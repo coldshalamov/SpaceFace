@@ -41,7 +41,7 @@ test('ordinary Kessler list and reply close the paid first ticket, preserving th
  assert.equal(contact.choices.filter(c=>c.id==='helios_local_work').length,1);
  assert.equal(contact.choices.find(c=>c.id==='helios_local_work').label,'About my first iron ticket.');
  const r=buildReply(contact.role,'helios_local_work',{state:f.s,bus:f.sim.bus},STATION,contact);
- assert.match(r.text,/420 cr paid/);assert.match(r.text,/3u free iron/);assert.match(r.text,/No later Helios iron sale/);
+ assert.match(r.text,/420 cr paid/);assert.match(r.text,/3 units of free iron/);assert.match(r.text,/No later Helios iron sale/);
  assert.equal(r.missionOffer,f.s.missions.boards[STATION].slots.find(m=>m.params?.starterJobId==='starter_hitch'&&m.params.starterStep===2));
  assert.ok(r.firstShiftMarket);assert.equal(JSON.stringify([f.s.player,f.s.missions]),before);
  }finally{f.close();}
@@ -50,10 +50,10 @@ test('ordinary Kessler list and reply close the paid first ticket, preserving th
 test('actual partial and full market sales change the return scene without claiming provenance or another payment',()=>{
  const f=fixture();try{
  complete(f);addCargo(f.s,IRON,3);f.s.simTime=21;const first=sale(f,1);
- let r=reply(f);assert.match(r.text,/2u free iron/);assert.ok(r.text.includes(`1u for ${first.total} cr`));
- assert.doesNotMatch(r.text,/rails repaired|all your ore|berth repaired/);
+ let r=reply(f);assert.match(r.text,/2 units of free iron/);assert.ok(r.text.includes(`1 units for ${first.total} cr`));
+ assert.doesNotMatch(r.text,/rails repaired|all your ore|dock repaired/);
  f.s.simTime=22;const last=sale(f,2);const credits=f.s.player.credits;
- r=reply(f);assert.match(r.text,/No iron is aboard/);assert.ok(r.text.includes(`2u for ${last.total} cr`));assert.equal(r.firstShiftMarket,undefined);
+ r=reply(f);assert.match(r.text,/No iron is aboard/);assert.ok(r.text.includes(`2 units for ${last.total} cr`));assert.equal(r.firstShiftMarket,undefined);
  for(let i=0;i<4;i++)reply(f);assert.equal(f.s.player.credits,credits);
  assert.equal(f.s.missions.receipts.filter(r=>r.missionId===f.mission.id).length,1);
  }finally{f.close();}
@@ -76,7 +76,7 @@ test('real expiry offers the same first step without claiming paid work or losin
  const f=fixture();try{
  addCargo(f.s,IRON,1);f.mission.deadline_s=f.s.simTime-1;f.owner.update(1/60,f.s);dock(f);f.owner.ensureBoard(STATION);
  assert.equal(f.mission.status,'expired');assert.equal(f.s.missions.starterJobStep?.starter_hitch||0,0);
- const r=reply(f);assert.match(r.text,/ticket is expired\. No ticket pay/);assert.match(r.text,/1u free iron/);
+ const r=reply(f);assert.match(r.text,/ticket is expired\. No ticket pay/);assert.match(r.text,/1 units? of free iron/);
  assert.equal(r.missionOffer?.params.starterStep,1);assert.ok(r.firstShiftMarket);
  const before=JSON.stringify([f.s.player,f.s.missions]);reply(f);assert.equal(JSON.stringify([f.s.player,f.s.missions]),before);
  }finally{f.close();}
@@ -123,7 +123,7 @@ test('cutter guidance states the remaining live quota instead of promising a who
  assert.equal(f.mission.objectiveProgress,1);assert.equal(f.mission.params.progress,0);
  const identity=firstIronContactIdentity(f.s,worker);assert.ok(identity);
  const r=firstIronContactReply(f.s,worker,{firstIronHail:identity,expiresAt:f.s.simTime+8,actions:[{id:'route'}]});
- assert.match(r.firstIronCourse.reason,/Ticket: 1\/2u iron cut/);assert.match(r.firstIronCourse.reason,/small face may run out/);
+ assert.match(r.firstIronCourse.reason,/Ticket: 1\/2 iron cut/);assert.match(r.firstIronCourse.reason,/small face may run out/);
  assert.equal(f.mission.status,'active');assert.equal(f.s.missions.receipts.length,0);
  }finally{f.close();}
 });

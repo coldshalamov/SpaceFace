@@ -36,6 +36,8 @@ export const EMERGENT_TUNING = Object.freeze({
   shrapnelSpeed: 150,
   shrapnelMass: 1.4,
   shrapnelLife: 1.4,
+  // Each fragment's own hit; the shop's detonator line reads it (fragments × this).
+  shrapnelDamage: 2,
   primerSpeed: 300,
   primerLife: 2.5,
   coatSeconds: 8,

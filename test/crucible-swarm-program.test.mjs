@@ -152,10 +152,9 @@ test('stakes are pure frozen data with an honest ordering and one default', () =
     assert.ok(Number.isFinite(stake.pressure) && stake.pressure > 0);
     assert.ok(Number.isFinite(stake.earn) && stake.earn > 0);
     const pitch = swarmStakePitch(stake.id);
-    assert.ok(
-      stake.purse > 0 ? pitch.includes(`${stake.purse} cr`) : pitch.includes('no purse'),
-      `${stake.id} pitch names its purse`,
-    );
+    // Plain words: every run starts at 0 Scrap, and no purse, × or 'standard' reaches the player.
+    assert.ok(pitch.startsWith(`Start with ${stake.purse} Scrap`), `${stake.id} pitch says what the run starts with`);
+    assert.doesNotMatch(pitch, /purse|×|standard/i, `${stake.id} pitch is plain words`);
   }
   const audit = validateSwarmStakes();
   assert.ok(audit.ok, `stake validation clean: ${audit.issues.join('; ')}`);
@@ -623,7 +622,8 @@ test('a catalog gun carries its figures; a stake tile carries its yield', () => 
   const rig = MODULES.find((m) => m.slotType === 'utility');
   assert.equal(catalogBlurbFor(rig).includes('dps'), false, 'a rig keeps its sentence');
   for (const stake of SWARM_STAKES) {
-    assert.equal(swarmStakeYield(stake.id), `pays ×${stake.earn} · scores ×${stake.score}`);
+    assert.match(swarmStakeYield(stake.id), /^(normal|half|double|\d+% (more|less)) pay · (normal|half|double|\d+% (more|less)) score$/,
+      'pay and score are spelled out once in plain words, never as ×');
   }
 });
 

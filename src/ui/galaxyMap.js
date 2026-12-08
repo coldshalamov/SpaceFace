@@ -167,6 +167,8 @@ import {
 } from './map/mapRouteRibbon.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { createJournalStrip } from './kit/journalStrip.js';
+import { flightObjectiveWords } from './hud.js';
+import { objectiveText } from './sim/missionRecap.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 
@@ -3690,19 +3692,6 @@ export function bestKnownSellOffers(state, commodityId, limit = 3) {
     }));
 }
 
-function missionSummary(mission) {
-  if (!mission) return 'Proceed to the objective';
-  const progress = Math.max(0, Number(mission.objectiveProgress) || 0);
-  const target = Math.max(1, Number(mission.objectiveTarget) || 1);
-  if (mission.params && mission.params.works) return worksObjectiveLine(mission);
-  if (mission.type === 'mining_quota') return `Mine ${progress}/${target} units`;
-  if (mission.type === 'bulk_haul') return `Haul ${progress}/${target} bulk units`;
-  if (mission.type === 'bulk_trade') return `Sell ${progress}/${target} units`;
-  if (mission.type === 'patrol_clear') return `Clear ${progress}/${target} hostiles`;
-  if (mission.type === 'recon_scan') return `Scan ${progress}/${target} sites`;
-  return mission.objectiveProgress ? `${progress}/${target}` : 'Proceed to the objective';
-}
-
 /**
  * Chart title for a mission. Instances are stamped with `title` (systems/missions.js
  * `_instanceFromOffer`) and never with `name`, so the older `mission.name` read fell through to the
@@ -3715,22 +3704,32 @@ function missionChartTitle(mission) {
 }
 
 /**
- * One dry line of leg prose for the inspector. Prefers an authored `brief`, then a per-step brief
- * for multi-stage contracts, then the mechanical progress summary. Defensive by design: a mission
- * that carries none of these still reads correctly.
+ * The mission's objective line on the Chart. The job the current goal belongs to reads the goal's
+ * own words (chartGoal, the flight tracker's line); any other job reads the HUD's projection of its
+ * objective (sim/missionRecap.js objectiveText), so a contract never reads one way here and another
+ * in flight.
  */
-function missionChartBrief(mission) {
+function missionChartBrief(mission, goal = null) {
   if (!mission) return '';
-  let brief = mission.brief;
-  // Multi-stage contracts may carry per-stage prose keyed by stage id. No generator writes this
-  // yet — it is a reader seam so a set-piece can light it up without touching the map — so the
-  // key must be a real stage identity, never the offer id it was rolled from.
-  if (!brief && mission.stepBriefs && typeof mission.stepBriefs === 'object') {
-    const stepId = mission.stepId || mission.stageId;
-    if (stepId) brief = mission.stepBriefs[stepId];
-  }
-  const text = String(brief || '').trim();
-  return text || missionSummary(mission);
+  if (goal && goal.missionId && goal.missionId === mission.id && goal.line) return goal.line;
+  return objectiveText(mission);
+}
+
+/**
+ * The Chart's ONE goal string: hud.js flightObjectiveWords, the words the flight tracker paints
+ * (the same owner rule, the same short action line), with the Chart's own surface rules: no
+ * bearing arrow and no "open the Chart" key hints in the reading. `line` is the action, `reading`
+ * the distance/route line under it, `missionId` the job the goal belongs to. Every place on the
+ * Chart that names the current goal prints this value.
+ */
+export function chartGoal(state) {
+  let words = null;
+  try { words = flightObjectiveWords(state, { surface: 'chart' }); } catch (_) { words = null; }
+  if (!words || !words.dest || !words.dest.show || !words.action) return null;
+  const command = words.command;
+  const missionId = (command && command.mission && command.mission.id)
+    || (command && command.waypoint && command.waypoint.missionId) || null;
+  return { line: String(words.action).trim(), reading: String(words.readings[0] || '').trim(), missionId };
 }
 
 /**
@@ -3739,7 +3738,7 @@ function missionChartBrief(mission) {
  * inspector caches on rendered HTML, so per-frame text would force a DOM write every refresh and
  * break the no-churn contract.
  */
-function missionChartBlockHtml(mission, sectionTitle, geometry) {
+function missionChartBlockHtml(mission, sectionTitle, geometry, goal = null) {
   if (!mission) return '';
   const progress = Math.max(0, Number(mission.objectiveProgress) || 0);
   const target = Math.max(0, Number(mission.objectiveTarget) || 0);
@@ -3769,7 +3768,7 @@ function missionChartBlockHtml(mission, sectionTitle, geometry) {
         <div class="gm-ins-section">
           <div class="gm-ins-title" style="color:${INK.amberHot};">${escapeMapHtml(sectionTitle)}</div>
           <div class="gm-mission-name">${escapeMapHtml(missionChartTitle(mission))}</div>
-          <div class="gm-mission-brief">${escapeMapHtml(missionChartBrief(mission))}</div>${meter}${pointsRow}
+          <div class="gm-mission-brief">${escapeMapHtml(missionChartBrief(mission, goal))}</div>${meter}${pointsRow}
         </div>
       `;
 }
@@ -5273,6 +5272,13 @@ export const galaxyMapScreen = {
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => this._resize());
       this._ro.observe(this._body);
+      const inspectorContent = rootEl.querySelector('.gm-inspector-content');
+      if (this._nearbyRo) this._nearbyRo.disconnect();
+      this._nearbyRo = null;
+      if (inspectorContent) {
+        this._nearbyRo = new ResizeObserver(() => this._fitNearby());
+        this._nearbyRo.observe(inspectorContent);
+      }
     }
 
     this._resize();
@@ -6154,6 +6160,7 @@ _stepAnimation(now) {
       if (this._inspectorDetailsHtml !== defaultHtml) {
         detailsEl.innerHTML = defaultHtml;
         this._inspectorDetailsHtml = defaultHtml;
+        this._fitNearby();
       }
       if (!btn.hidden) btn.hidden = true;
       if (!btn.disabled) btn.disabled = true;
@@ -6310,7 +6317,7 @@ _stepAnimation(now) {
 
       if (relevantMission) {
         html += missionChartBlockHtml(relevantMission, 'Active Mission',
-          missionMapGeometry(state, relevantMission));
+          missionMapGeometry(state, relevantMission), chartGoal(state));
       }
 
       // Sector market memory: show the best quote the pilot actually knows, regardless of station order.
@@ -6438,7 +6445,7 @@ _stepAnimation(now) {
 
       if (relevantMission) {
         html += missionChartBlockHtml(relevantMission, 'Active Mission Target',
-          missionMapGeometry(state, relevantMission));
+          missionMapGeometry(state, relevantMission), chartGoal(state));
       }
 
       {
@@ -6567,6 +6574,36 @@ _stepAnimation(now) {
       resolveGalaxyMapPrimaryAction(state, t));
   },
 
+  /**
+   * The Here tab's Nearby list is its own box of whole rows. It takes the height the inspector
+   * column has left under the place and the goal, floored to whole rows (28px rows on a desktop,
+   * 44px touch rows on a phone; at least one), so its edge always falls between two rows and none
+   * rests sliced; the "n · scroll" count in its title shows only while rows sit past that edge.
+   * A column with room for every row (or a phone page, which scrolls as a whole) shows them all.
+   */
+  _fitNearby() {
+    if (!HAS_DOC || !this._root) return;
+    const content = this._root.querySelector('.gm-inspector-content');
+    const markers = content && content.querySelector('.gm-ov-markers');
+    if (!markers) return;
+    const first = markers.firstElementChild;
+    if (markers.style.maxHeight) markers.style.maxHeight = '';
+    const rowH = first ? first.offsetHeight : 0;
+    let cap = '';
+    if (rowH > 0 && content.scrollHeight > content.clientHeight + 1) {
+      // everything in the column except the list itself, at the list's full height
+      const rest = content.scrollHeight - markers.offsetHeight;
+      const rows = Math.max(1, Math.floor((content.clientHeight - rest) / rowH));
+      if (rows < markers.children.length) cap = `${rows * rowH}px`;
+    }
+    if (cap) markers.style.maxHeight = cap;
+    const count = content.querySelector('.gm-ov-near-count');
+    if (count) {
+      const more = markers.scrollHeight > markers.clientHeight + 1;
+      if (count.hidden === more) count.hidden = !more;
+    }
+  },
+
   _paintInspectorBody(state, detailsEl, btn, selectionHtml, buttonLabel, primary) {
     const tabbed = this._tabHtml(state, selectionHtml);
     if (this._inspectorDetailsHtml !== tabbed) {
@@ -6574,6 +6611,7 @@ _stepAnimation(now) {
       this._inspectorDetailsHtml = tabbed;
       // a long tab (a sector's overview is nine sections) reads as an accordion
       enhanceInspectorSections(detailsEl, { tab: this._activeTab });
+      this._fitNearby();
     }
     if (btn.textContent !== buttonLabel) btn.textContent = buttonLabel;
     paintJumpToll(btn, primary);
@@ -6869,42 +6907,32 @@ _stepAnimation(now) {
         .replace(/<\/div>\s*$/, '</div>')
       : '';
 
-    // Section 2: Active Waypoint & Mission Contract
+    // Section 2: the goal. ONE line, read from the flight HUD's resolver (chartGoal), so the Chart
+    // and the HUD never name the current goal two ways; the job it serves and where that job ends
+    // sit under it as facts, not as a second wording of the objective.
     const wp = state.nav && state.nav.waypoint;
-    const wpPos = localMapWaypointPosition(state, wp);
-    let wpHtml = '';
-    if (wp && wpPos && Number.isFinite(wpPos.x) && Number.isFinite(wpPos.z)) {
-      const wpDist = Math.round(Math.hypot(wpPos.x - globalPos.x, wpPos.z - globalPos.z));
-      const wpBrg = compassOctant(wpPos.x - globalPos.x, wpPos.z - globalPos.z);
-      const isMissionWp = !!(wp.missionId || wp.onboarding || wp.markerKind === 'mission-objective');
-      const wpKind = isMissionWp
-        ? 'Job goal'
-        : wp.stationId || wp.type === 'station'
-          ? 'Station'
-          : wp.type === 'gate'
-            ? 'Jump gate'
-            : 'Marked point';
-      const wpReason = String(wp.reason || wp.label || 'Manual course fix').replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').trim();
-      wpHtml = `
-        <div class="gm-ov-wp-box">
-          <div class="gm-ins-row"><span>Heading for</span><span class="gm-ins-row-val" style="color:${INK.amberHot};">◆ ${escapeMapHtml(waypointMapLabel(wp))}</span></div>
-          <div class="gm-ins-row"><span>${escapeMapHtml(wpKind)}</span><span class="gm-ins-row-val">${escapeMapHtml(formatDistanceWU(wpDist))} away</span></div>
-          ${wpReason && wpReason.toLowerCase() !== waypointMapLabel(wp).toLowerCase()
-            ? `<div class="gm-ins-note">${escapeMapHtml(wpReason)}</div>`
-            : ''}
-        </div>`;
-    } else if (wp && mapWaypointSector(state, wp) && mapWaypointSector(state, wp) !== sectorId) {
-      const remoteSector = mapWaypointSector(state, wp);
-      wpHtml = `<div class="gm-ov-wp-box"><div class="gm-ins-row"><span>Heading for</span>
-        <span class="gm-ins-row-val">◆ ${escapeMapHtml(waypointMapLabel(wp))}</span></div>
-        <div class="gm-ins-note">In ${escapeMapHtml(sectorNameOf(state, remoteSector))} — plot a route to reach it.</div></div>`;
-    } else {
-      wpHtml = '<div class="gm-ins-note">Nowhere marked yet. Click a place below, or drag from your ship to set a course.</div>';
-    }
-
+    const goal = chartGoal(state);
     const activeMissions = ((state.missions && state.missions.active) || []).filter((m) => m && m.status === 'active');
     const tracked = trackedMissionOf(state);
     const primaryMission = tracked || activeMissions[0] || null;
+    let goalHtml = '';
+    if (goal) {
+      const remoteSector = wp ? mapWaypointSector(state, wp) : null;
+      const remoteNote = wp && !localMapWaypointPosition(state, wp) && remoteSector && remoteSector !== sectorId
+        // the reading already names the route step ("Plot route to …", "Next jump: …")
+        && !/^(?:Plot route|Next)\b/i.test(goal.reading)
+        ? `<div class="gm-ins-note">In ${escapeMapHtml(sectorNameOf(state, remoteSector))} — plot a route to reach it.</div>`
+        : '';
+      goalHtml = `
+        <div class="gm-ov-wp-box" data-chart-goal>
+          <div class="gm-ov-goal-line"><b aria-hidden="true">◆</b> ${escapeMapHtml(goal.line)}</div>
+          ${goal.reading ? `<div class="gm-ov-goal-reading">${escapeMapHtml(goal.reading)}</div>` : ''}
+          ${remoteNote}
+        </div>`;
+    } else {
+      goalHtml = '<div class="gm-ins-note">Nowhere marked yet. Click a place below, or drag from your ship to set a course.</div>';
+    }
+
     let missionHtml = '';
     if (primaryMission) {
       const progress = Math.max(0, Number(primaryMission.objectiveProgress) || 0);
@@ -6926,10 +6954,9 @@ _stepAnimation(now) {
         : '';
       missionHtml = `
         <div class="gm-ov-contract">
-          <div class="gm-mission-name">${escapeMapHtml(missionChartTitle(primaryMission))}</div>
-          <div class="gm-mission-brief">${escapeMapHtml(missionChartBrief(primaryMission))}</div>
-          ${pct != null ? `<div class="gm-mission-meter" role="img" aria-label="Objective ${pct} percent complete"><span class="gm-mission-meter-fill" style="width:${pct}%"></span></div>` : ''}
-          <div class="gm-ins-row"><span>Objective area</span><span class="gm-ins-row-val">${escapeMapHtml(whereStr)}${geo.length > 1 ? ` · ${geo.length} marks` : ''}</span></div>
+          <div class="gm-ins-row"><span>Job</span><span class="gm-ins-row-val">${escapeMapHtml(missionChartTitle(primaryMission))}${pct != null ? ` · ${pct}%` : ''}</span></div>
+          ${pct != null ? `<div class="gm-mission-meter" role="img" aria-label="Job ${pct} percent complete"><span class="gm-mission-meter-fill" style="width:${pct}%"></span></div>` : ''}
+          <div class="gm-ins-row"><span>Ends at</span><span class="gm-ins-row-val">${escapeMapHtml(whereStr)}${geo.length > 1 ? ` · ${geo.length} marks` : ''}</span></div>
           ${switchers}
         </div>`;
     } else {
@@ -6956,36 +6983,26 @@ _stepAnimation(now) {
       }).join('')}</div>`
       : '<div class="gm-ins-note">No contacts or stations in immediate range.</div>';
 
+    // The Here tab reads in the order a pilot asks: the goal, what is near, then the place's facts.
+    // The chart's own title already names the sector "you are here", so the facts carry no second
+    // heading of it; on a short column they are what moves below the fold, never a Nearby row.
     const out = `
       <div class="gm-ins-section">
-        <div class="gm-ins-kind">You are here</div>
-        <div class="gm-ins-target-name"><span${entityAttr('sector:' + sectorId)}>${escapeMapHtml(sectorName)}</span></div>
+        <div class="gm-ins-title" style="color:${INK.amberHot};">Your goal</div>
+        ${goalHtml}
+        ${missionHtml}
+      </div>
+      <div class="gm-ins-section gm-ov-near">
+        <div class="gm-ins-title">Nearby${markerEntries.length > 1 ? `<span class="gm-ov-near-count" hidden>${markerEntries.length} · scroll</span>` : ''}</div>
+        ${markersHtml}
+      </div>
+      <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
+        <div class="gm-ins-title">You are here</div>
         <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span> · ${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
         <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneLine)}</span></div>
         ${hereChatterHtml}
         <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${speed > 1 ? `${speed} m/s` : 'Holding still'}</span></div>
         ${careersInner}
-      </div>
-      <div class="gm-ins-section">
-        <div class="gm-ins-title" style="color:${INK.amberHot};">Your goal</div>
-        ${wpHtml}
-        ${missionHtml}
-      </div>
-      <div class="gm-ins-section">
-        <div class="gm-ins-title">Nearby</div>
-        ${markersHtml}
-        <div class="gm-ov-key-grid" role="list" aria-label="Chart symbol key">
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#fcf9f0">⊙</b> You</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:${INK.amberHot}">◆</b> Your goal</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#f2d9a6">⬢ ⚒ ⛏ ⚙ ⛨ ◬ ✧</b> Station types</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#f2d9a6">▪</b> Other station</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#8fcbff">⊂⊃</b> Jump Gate</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:${INK.red}">◆</b> Hostile</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#b8c7d9">➤</b> Ship / Drone</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#8fcbff">◇</b> Scan / Site</span>
-          <span class="gm-ov-key-item" role="listitem"><b style="color:#e8e2d4">▸</b> Off screen</span>
-        </div>
-        <div class="gm-ins-note"><b>Drag from your ship</b> to preview a course; click any marker to inspect or double-click to set course.</div>
       </div>`;
 
     // Guard against dynamic text colliding with foot-band reserved uppercase tokens in map-one-answer.test.mjs
@@ -7039,10 +7056,12 @@ _stepAnimation(now) {
     if (!missions.length) {
       return '<div class="gm-ins-section"><div class="gm-ins-title">Missions</div><div class="gm-ins-note">No active missions.</div></div>';
     }
+    const goal = chartGoal(state);
     return missions.map((m) => missionChartBlockHtml(
       m,
       m.id === trackedId ? 'Tracked mission' : 'Active mission',
       missionMapGeometry(state, m),
+      goal,
     )).join('');
   },
 
@@ -8045,7 +8064,7 @@ _stepAnimation(now) {
    *  collapsed section costs nothing, which is what makes disclosure cheap enough to default to. */
   _updateRailSections(state) {
     if (!HAS_DOC || !this._root || !state) return;
-    this._journalStrip?.update(state);
+    this._journalStrip?.update(state, null, { guideShowing: !!chartGoal(state) });
     const goal = activeMapGoal(state);
     if (this._locateGoalButton) {
       const button = this._locateGoalButton;
@@ -8073,13 +8092,14 @@ _stepAnimation(now) {
 
     const missionsHost = openOf('missions') && this._root.querySelector('#gm-rail-missions');
     if (missionsHost) {
+      const railGoal = missions.length ? chartGoal(state) : null;
       const html = missions.length
         ? missions.map((m) => {
           const tracked = m.id === trackedId;
           const dest = m.destSectorId || (m.params && m.params.sectorId) || null;
           const destName = dest ? escapeMapHtml(sectorNameOf(state, dest)) : 'No fixed destination';
           return `<button ${mapControlAttrs('rail-mission')} class="gm-rail-item k-row${tracked ? ' is-tracked' : ''}" type="button" data-rail-mission="${escapeMapHtml(m.id)}"${tracked ? ' aria-current="true" aria-selected="true"' : ''}>
-            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(missionSummary(m))}</span>
+            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(missionChartBrief(m, railGoal))}</span>
             <span class="gm-rail-item-s k-row__sub">${destName}${tracked ? ' · tracked' : ''}</span>
           </button>`;
         }).join('')

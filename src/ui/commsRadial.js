@@ -6,7 +6,6 @@ import {
   CONTACT_HAIL_ACTION_HELP,
   CONTACT_HAIL_ACTION_RECOVER,
   CONTACT_HAIL_ACTION_STEAL,
-  CONTACT_HAIL_RANGE,
   CONTACT_HAIL_RECEIPT_TTL_S,
   CONTACT_HAIL_REQUEST_TTL_S,
   GENERIC_ROLE_LABELS,
@@ -20,8 +19,7 @@ import { SHIPS } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { buildSlotList, fits } from '../systems/ships.js';
 import { isUiInteractionFenced, spatialFocusTarget } from './input.js';
-import { indexedShipLikeScan } from '../world/livingWorldViews.js';
-import { laneInputWrite } from '../core/simLaneCommands.js';
+import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 import { icon as stationIcon } from './station/icons.js';
 import { crestSvg } from './orrery/crests.js';
 import { dpIcon } from './deckplate/icons.js';
@@ -278,36 +276,6 @@ const HAIL_ACTION_LABELS = Object.freeze({
   status: 'Ask for status', identify: 'Ask who they are', help: 'Ask for help',
 });
 
-function nearestHailAvailability(state) {
-  const playerEntity = entityById(state, state && state.playerId);
-  if (!playerEntity || !playerEntity.pos || !state || !state.player) return null;
-  let bestId = null;
-  let bestAvailability = null;
-  let bestDistance = Infinity;
-  const candidates = indexedShipLikeScan(state);
-  const now = Number(state.simTime) || 0;
-  for (const candidate of candidates) {
-    if (!candidate || candidate.alive === false || (candidate.type !== 'ship' && candidate.type !== 'drone')) continue;
-    const dx = (Number(candidate.pos && candidate.pos.x) || 0) - (Number(playerEntity.pos.x) || 0);
-    const dz = (Number(candidate.pos && candidate.pos.z) || 0) - (Number(playerEntity.pos.z) || 0);
-    const distance = Math.hypot(dx, dz);
-    if (!(distance <= CONTACT_HAIL_RANGE)) continue;
-    const probeState = { ...state, player: { ...state.player, targetId: candidate.id } };
-    const availability = contactHailAvailability(probeState);
-    if (!availability.enabled) continue;
-    const offer = createContactHailOffer(probeState, availability, '__probe__', now + CONTACT_HAIL_REQUEST_TTL_S);
-    if (!offer || !Array.isArray(offer.actions) || offer.actions.length === 0) continue;
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      bestId = candidate.id;
-      bestAvailability = availability;
-    }
-  }
-  if (bestId == null || !bestAvailability) return null;
-  laneInputWrite(state, 'player.targetId', bestId);
-  return bestAvailability;
-}
-
 function isFlightBlocked(state) {
   if (!state || state.mode !== 'flight') return true;
   if (state.ui && state.ui.docked) return true;
@@ -484,6 +452,9 @@ export function createCommsRadial(ctx) {
     const actions = offer.actions
       .map((row) => {
         const id = String(row?.id || '').toLowerCase();
+        // The first-iron course is a named job step ("Mark first iron" in the ticket), not a generic
+        // route question: show the offer's own words so the wheel says what the brief told the pilot.
+        if (id === 'route' && offer.firstIronHail && row?.label) return { id, label: hailCaseWord(row.label) };
         return { id, label: HAIL_ACTION_LABELS[id] || String(row?.label || '') };
       })
       .filter((row) => KNOWN_ACTION_IDS.has(row.id));
@@ -511,13 +482,25 @@ export function createCommsRadial(ctx) {
       const keyDigit = promptAnswerKey(i) || '';
       button.setAttribute('aria-keyshortcuts', String(keyDigit));
       button.setAttribute('aria-label', `${action.label} (key ${keyDigit})${why ? `. ${why}` : ''}`);
-      button.innerHTML = `
-        ${wedgeIconSvg(action.id)}
-        <span class="sf-commsfan__action-copy"><span class="sf-commsfan__verb"></span><span class="sf-commsfan__why"></span></span>
-        <kbd class="sf-commsfan__keychip" aria-hidden="true">${keyDigit}</kbd>
-      `;
-      button.querySelector('.sf-commsfan__verb').textContent = action.label;
-      button.querySelector('.sf-commsfan__why').textContent = why;
+      // The icon is authored SVG markup; the words and the key chip are built as nodes so the label
+      // text never passes through HTML parsing (and the wedge reads the same in every DOM).
+      button.innerHTML = wedgeIconSvg(action.id);
+      const copy = document.createElement('span');
+      copy.className = 'sf-commsfan__action-copy';
+      const verbEl = document.createElement('span');
+      verbEl.className = 'sf-commsfan__verb';
+      verbEl.textContent = action.label;
+      const whyEl = document.createElement('span');
+      whyEl.className = 'sf-commsfan__why';
+      whyEl.textContent = why;
+      copy.appendChild(verbEl);
+      copy.appendChild(whyEl);
+      const keychip = document.createElement('kbd');
+      keychip.className = 'sf-commsfan__keychip';
+      keychip.setAttribute('aria-hidden', 'true');
+      keychip.textContent = String(keyDigit);
+      button.appendChild(copy);
+      button.appendChild(keychip);
       if (reason) {
         button.classList.add('is-dim');
         button.setAttribute('aria-disabled', 'true');
@@ -567,8 +550,17 @@ export function createCommsRadial(ctx) {
 
   function buildTargetAvailability() {
     let availability = contactHailAvailability(state);
-    if (!availability.enabled && (!state.player || state.player.targetId == null)) {
-      availability = nearestHailAvailability(state) || availability;
+    // Holding hail talks to the nearest ship that will answer unless the pilot has chosen a ship:
+    // a rock, wreck or crate under the bracket (Shift-Tab picks those) is not someone to talk to,
+    // so it must not turn the key dead beside a ship that would answer (the first job's cutter).
+    // In a live arena run (Swarm) a selected rock is a throw being lined up: never steal it there.
+    // The chip reads the same rule from hailTarget.js so Hold Alt and tap HAIL always agree.
+    if (!availability || !availability.enabled) {
+      const fallback = hailFallbackAvailability(state);
+      if (fallback) {
+        selectHailTarget(state, fallback.targetId);
+        availability = fallback;
+      }
     }
     if (!availability || !availability.enabled) return null;
     const probe = createContactHailOffer(

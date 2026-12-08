@@ -4,15 +4,20 @@
 // Intent memory helps ENTER line control, but never keeps winding after an axis returns neutral.
 export const MASSLINE_HOLD_S = 0.16;
 
-/** Shown on an unbound reel rebind row. Names the hold path; does not invent a key. */
-export function reelUnboundHoldSentence() {
-  return `Hold the Line to reel in; hold it with S to pay out. A tap (under ${MASSLINE_HOLD_S}s) throws or lets go.`;
+/**
+ * Shown on an unbound reel rebind row. Names the hold path; does not invent a key. `reverseKey` is the
+ * player's live reverse-thrust key label (the axis that pays out), read by the caller from its own
+ * binding map; this module stays a leaf. An unbound reverse names the verb instead of a key.
+ */
+export function reelUnboundHoldSentence(reverseKey = 'S') {
+  const payOut = reverseKey ? `with ${reverseKey}` : 'with reverse thrust';
+  return `Hold the Line to reel in; hold it ${payOut} to pay out. Let go to throw. A tap (under ${MASSLINE_HOLD_S} s) lets go.`;
 }
 
 /** Unbound reel rows name the hold path. A bound row returns '' so the key label wins. */
-export function reelRebindText(action, codes) {
+export function reelRebindText(action, codes, reverseKey = 'S') {
   const bound = Array.isArray(codes) && codes.some((code) => typeof code === 'string' && code.length > 0);
-  if ((action === 'reelIn' || action === 'reelOut') && !bound) return reelUnboundHoldSentence();
+  if ((action === 'reelIn' || action === 'reelOut') && !bound) return reelUnboundHoldSentence(reverseKey);
   return '';
 }
 export const MASSLINE_INTENT_WINDOW_S = 0.22;

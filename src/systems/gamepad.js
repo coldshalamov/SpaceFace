@@ -113,7 +113,7 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   rig: Object.freeze(['l1']),          // LB toggles the Plow
   cycleTarget: Object.freeze(['l1+r3']), // LB+R3 is Tab: pick the nearest enemy, again to walk them (R3 alone is the camera)
   cycleObject: Object.freeze(['l1+l3']), // LB+L3 is Shift-Tab: pick a rock, wreck or crate
-  autoTarget: Object.freeze(['l1+dUp']), // LB+D-pad up toggles draw-to-fly / auto-target
+  autoTarget: Object.freeze(['l1+dUp']), // LB+D-pad up toggles the G combat stick (auto-target)
   map: Object.freeze(['view']),
   steeringView: Object.freeze(['r3']), // R3: chase / overhead camera
   codex: Object.freeze(['home']),
@@ -337,7 +337,7 @@ export function gamepadButtonLabels(action, map, { dual = false, glyphSet = 'xb'
 }
 
 // FB-003: keyboard flight verbs whose pad route is a differently-named channel rather than a
-// binding of their own. The rope verb rides the Massline button; draw-to-fly is the auto-target
+// binding of their own. The rope verb rides the Massline button; the combat stick is the auto-target
 // toggle; reel is the left stick while the Massline's line-control owns the axis. The help/test
 // coverage check reads this so a named route is a route, not a hand-waved "the stick does it".
 export const GAMEPAD_VERB_ALIASES = Object.freeze({

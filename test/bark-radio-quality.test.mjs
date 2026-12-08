@@ -233,15 +233,15 @@ test('the squelch tail and duck ride the heard duration, not the authored second
 test('the radio pans to the speaker\'s bearing without distance culling', () => {
   const entities = new Map();
   entities.set('player', { id: 'player', pos: { x: 0, z: 0 } });
-  entities.set('right', { id: 'right', pos: { x: 400, z: 0 } });
-  entities.set('left', { id: 'left', pos: { x: -400, z: 0 } });
+  entities.set('right', { id: 'right', pos: { x: -400, z: 0 } });
+  entities.set('left', { id: 'left', pos: { x: 400, z: 0 } });
   const { host, plays } = audioHost({ state: { playerId: 'player', entities } });
   host._onBarkVoice({ factionId: 'faction_dmc', situation: 'taunt', text: 'Move.', entityId: 'right' });
   const rightPlay = plays.find((p) => p.recipeId === BARK_RECIPE_ID);
-  assert.ok(rightPlay.opts.pan > 0, 'a speaker to starboard pans right');
+  assert.ok(rightPlay.opts.pan > 0, 'camera frame: world -X is screen-right and pans positive');
   plays.length = 0;
   host._onBarkVoice({ factionId: 'faction_dmc', situation: 'taunt', text: 'Move.', entityId: 'left' });
-  assert.ok(plays.find((p) => p.recipeId === BARK_RECIPE_ID).opts.pan < 0, 'a speaker to port pans left');
+  assert.ok(plays.find((p) => p.recipeId === BARK_RECIPE_ID).opts.pan < 0, 'camera frame: world +X is screen-left and pans negative');
   plays.length = 0;
   host._onBarkVoice({ factionId: 'faction_dmc', situation: 'taunt', text: 'Move.' });
   assert.equal(plays.find((p) => p.recipeId === BARK_RECIPE_ID).opts.pan, 0, 'no bearing pans center');

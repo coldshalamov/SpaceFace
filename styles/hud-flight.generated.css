@@ -1,5 +1,9 @@
 
   /* ===== SpaceFace flight HUD ===== */
+  /* ONE backing for every label the HUD or the world prints over the playfield (the Swarm round plate,
+     the Scrap / Score purse, the contact tags): a dark rounded plate, so near-white and red text hold on
+     the brightest Foundry floor. markerCanvas.js paints its tags from the same three numbers. */
+  :root { --sf-label-plate-bg:rgb(6 8 12 / .86); --sf-label-plate-edge:rgb(255 255 255 / .14); --sf-label-plate-radius:10px; }
   /* No italic or bold file ships beyond the variable uprights: the browser never shears or smears a
      face to fake one (the speed figure's faux italic was the owner's "looks off", 2026-12-01). */
   #hud { font-size:calc(var(--dp-fs-data) * var(--ui-scale, 1)); font-synthesis:none; }
@@ -631,7 +635,7 @@
      screen to read by silhouette. The radar's IFF shapes (hostile triangle, friendly diamond,
      neutral square); a dashed outline when the hull is down, a filled core when it has the player
      in its sights. Static: reduced motion and flash need no variant. Tokens only. */
-  .sf-cmark { position:absolute; left:0; top:0; width:17px; height:17px; pointer-events:none; z-index:12;
+  .sf-cmark { position:absolute; left:0; top:0; width:22px; height:22px; pointer-events:none; z-index:12;
     opacity:0; visibility:hidden; will-change:transform;
     transition:opacity .12s ease, visibility 0s linear .12s; color:var(--sf-neutral); }
   .sf-cmark.visible { visibility:visible; opacity:.88; transition:opacity .12s ease; }
@@ -653,8 +657,8 @@
      carries the acquisition ring: a registered hostile is a different claim than a registered
      neutral, so shape-plus-frame says it before colour does. Filter cost is eight 17px marks
      at most — no per-frame JS. */
-  .sf-cmark__back { fill:var(--dp-void, #07090d); fill-opacity:.6; stroke:var(--dp-void, #07090d);
-    stroke-width:3.6; stroke-linejoin:round; opacity:.78; }
+  .sf-cmark__back { fill:var(--dp-void, #07090d); fill-opacity:.7; stroke:var(--dp-void, #07090d);
+    stroke-width:4.2; stroke-linejoin:round; opacity:.9; }
   .sf-cmark[data-relation="hostile"] svg { filter:drop-shadow(0 0 2.4px var(--sf-hostile)); }
   .sf-cmark[data-relation="friendly"] svg { filter:drop-shadow(0 0 2.2px var(--sf-friendly)); }
   .sf-cmark[data-relation="hostile"] .sf-cmark__shape { fill-opacity:.3; }
@@ -699,7 +703,7 @@
      the edge — body face, tabular figures, a dark underlay so it reads over a lit floor. */
   .sf-threat-halo__tag {
     position:absolute; display:none; align-items:baseline; gap:6px; white-space:nowrap;
-    padding:2px 6px; border-radius:2px; background:rgb(6 8 12 / .62);
+    padding:2px 8px; border-radius:var(--sf-label-plate-radius); background:var(--sf-label-plate-bg); box-shadow:inset 0 0 0 1px var(--sf-label-plate-edge);
     font:600 var(--dp-fs-data)/1.3 var(--dp-face-read, "Instrument Sans", "Segoe UI", sans-serif);
     font-variant-numeric:tabular-nums; letter-spacing:.01em;
     color:var(--dp-ink, #e8e2d4); text-shadow:0 1px 2px rgb(0 0 0 / .8);

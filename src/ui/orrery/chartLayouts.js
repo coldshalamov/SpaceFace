@@ -37,6 +37,7 @@ const SPINE = `linear-gradient(90deg, transparent ${SPINE_X - 1}px, rgb(${BONE} 
 const SEG = (a = 1, x = '0') => `background:linear-gradient(90deg, rgb(248 244 234 / ${a}) 0 2px, transparent 2px) ${x} 50% / 2px 72% no-repeat !important;`;
 /** visually hidden, still read aloud */
 // the chart in a desktop window: never the phone sheet (mobileScreenLayouts owns that)
+const DESK = 'html:not([data-sf-mobile="1"]) body #screens #sf-galaxymap.of-chart.orr-chart';
 const CD = 'html:not([data-sf-mobile="1"]) body #screens #sf-galaxymap.of-chart.orr-chart[data-layout="narrow"]';
 const COMPACT_DESKTOP = 'html:not([data-sf-mobile="1"]) body #screens #sf-galaxymap.of-chart.orr-chart:is([data-layout="compact"], [data-layout="narrow"])';
 const SR = 'position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; margin:0 !important; padding:0 !important;';
@@ -54,6 +55,12 @@ const CSS = `
 ${C} { pointer-events:none; }
 ${C} .gm-viewport, ${C} .gm-viewport canvas { pointer-events:auto; }
 /* ============================ THE HEADER ============================================ */
+/* The header's tracked strip (journalStrip.js) always gets its own line UNDER the scale keys
+   (Local / System / Galaxy, .gm-rail): the strip's own sheet places it at row 3, which the
+   short-screen header's rail also spans (rows 2-3), so both printed on one spot at 1280x720.
+   Each header fold names the strip's row below its last word; the header grows to hold it.
+   Desktop only — the phone sheet owns its own head rows. */
+${DESK} .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:5 !important; align-self:start !important; margin:2px 0 0 !important; }
 ${C} .gm-title { text-shadow:0 2px 28px rgb(5 7 10 / .7); }
 ${C} .gm-stamp { ${LABEL} font-size:12px !important; letter-spacing:.06em !important; color:rgb(${BONE} / .7) !important; }
 /* CONTROLS and CLOSE are words; CLOSE keeps its ESC key glyph */
@@ -241,6 +248,12 @@ ${C} .gm-place-btn:not(:disabled):is(:hover, :focus-visible) { outline:none !imp
 ${C} .gm-place-btn:is(:disabled, [aria-disabled="true"]) { color:rgb(${BONE} / .58) !important; }
 ${C} .gm-ins-section { background-image:linear-gradient(90deg, rgb(${BONE} / .34), rgb(${BONE} / .06)) !important; background-size:100% 1.5px !important; background-repeat:no-repeat !important; }
 ${C} .gm-ins-section:first-child { background-image:none !important; }
+/* the inspector rows sit in from the section rules, never flush to their ends */
+${C} .gm-ins-section { padding-left:8px !important; padding-right:8px !important; }
+/* the goal: one line in the goal ink, the HUD's distance reading under it */
+${C} .gm-ov-goal-line { font-size:14px; font-weight:700; line-height:1.3; color:var(--dp-hand-hot, #ffd98c); }
+${C} .gm-ov-goal-line > b { font-weight:700; margin-right:4px; }
+${C} .gm-ov-goal-reading { margin-top:2px; font-size:12px; line-height:1.3; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; }
 ${C} .gm-ins-row-val { color:var(--dp-phos, #dfeeff) !important; }
 /* the chosen sector's own render heads its record, slowly turning toward the pointer (a tilt plate) */
 ${C} .gm-ins-plate { position:relative; display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; margin:0 0 6px; padding:8px 0 12px 8px; overflow:visible; --gm-plate:108px; }
@@ -277,7 +290,13 @@ ${C} .gm-ov-mission-pill.is-active { color:rgb(252 249 240) !important; backgrou
 ${C} .gm-ov-mission-pill:is(:hover, :focus-visible) { color:rgb(252 249 240) !important; outline:none !important; ${SEG()} }
 ${C} .gm-ov-mission-pill-g { color:var(--dp-hand-hot, #ffd98c); font-size:12px; flex:0 0 12px; }
 ${C} .gm-ov-mission-pill-t { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-${C} .gm-ov-markers { display:flex; flex-direction:column; gap:2px; margin:4px 0 8px; }
+/* Nearby is its own box of whole rows: a fixed row pitch, snapping row by row. Its height is the
+   column's spare room floored to whole rows (galaxyMap.js _fitNearby), so no row ever rests sliced
+   at its edge; while rows sit past it the thin rail shows and the title carries the count. */
+${C} .gm-ov-markers { display:flex; flex-direction:column; gap:0; margin:4px 0 8px; overflow-y:auto; overscroll-behavior:contain;
+  scroll-snap-type:y mandatory; scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .55) rgb(${BONE} / .08); }
+${C} .gm-ov-markers > .gm-ov-marker-row { flex:0 0 28px; height:28px; min-height:28px !important; scroll-snap-align:start; box-sizing:border-box; }
+${C} .gm-ov-near-count { margin-left:6px; font-weight:500; color:rgb(${BONE} / .6); }
 ${C} .gm-ov-marker-row { ${PLAIN} display:grid !important; grid-template-columns:16px minmax(0, 1fr) auto auto; align-items:center; gap:6px; width:100%; min-height:26px !important; padding:3px 4px 3px 6px !important; font-size:12px !important; color:rgb(${BONE} / .88) !important; text-align:left; cursor:pointer; border-bottom:1px solid rgb(${BONE} / .08) !important; }
 ${C} .gm-ov-marker-row:is(:hover, :focus-visible) { color:rgb(252 249 240) !important; outline:none !important; background:linear-gradient(90deg, rgb(${BONE} / .1), transparent) !important; }
 ${C} .gm-ov-marker-row[data-marker-tone="goal"] { background:linear-gradient(90deg, rgb(242 185 80 / .14), transparent) !important; }
@@ -287,11 +306,6 @@ ${C} .gm-ov-marker-g { font-size:13px; text-align:center; color:rgb(248 244 234)
 ${C} .gm-ov-marker-n { font-weight:600; color:rgb(252 249 240); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 ${C} .gm-ov-marker-k { font-size:12px; color:rgb(${BONE} / .64); white-space:nowrap; }
 ${C} .gm-ov-marker-d { font-family:var(--dp-face-mono, "JetBrains Mono", monospace); font-size:12px; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; white-space:nowrap; }
-${C} .gm-ov-key-grid { display:flex; flex-wrap:wrap; gap:4px 10px; padding-top:4px; border-top:1px solid rgb(${BONE} / .14); }
-${C} .gm-ov-key-item { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:rgb(${BONE} / .72); white-space:nowrap; }
-${C} .gm-ov-key-g { color:rgb(252 249 240); font-weight:700; }
-${C} .gm-ov-key-item[data-key-tone="goal"] .gm-ov-key-g { color:var(--dp-hand-hot, #ffd98c); }
-${C} .gm-ov-key-item[data-key-tone="hostile"] .gm-ov-key-g { color:var(--dp-danger, #ff5038); }
 
 /* ============================ THE FOOT: ONE TAPE ==================================== */
 ${C} .gm-navfoot { position:relative; padding-top:24px !important; border:0 !important;
@@ -358,6 +372,7 @@ html.sf-reduce-motion ${C} .gm-navfoot.is-locking::after { animation:none; displ
   ${C} .gm-hint-btn { grid-column:3 !important; grid-row:1 !important; }
   ${C} .gm-close { grid-column:4 !important; grid-row:1 !important; }
   ${C} .gm-weather { grid-column:2 / span 3 !important; grid-row:2 !important; align-self:end; }
+  ${DESK} .gm-head .sf-journal-strip[data-surface="chart"] { grid-row:3 !important; }
   ${C} .gm-weather-bar { display:none !important; }
   ${C} .gm-navfoot { padding-top:20px !important; }
   ${C} .gm-navfoot .gm-nav-row::before { top:-16px; }
@@ -459,6 +474,7 @@ ${C} .gm-apron:has(.gm-deck:not([hidden])) { height:var(--gm-apron-h); }
   ${CD} .gm-search-container { grid-column:1 / -1 !important; grid-row:3 !important; width:100% !important; }
   ${CD} .gm-weather { grid-column:1 / -1 !important; grid-row:4 !important; justify-self:start; text-align:left; }
   ${CD} .gm-rail { grid-column:1 / -1 !important; grid-row:5 !important; }
+  ${CD} .gm-head .sf-journal-strip[data-surface="chart"] { grid-row:6 !important; }
   /* Desktop English tab strip (~875px) was one nowrap row; wrap starts only at 761px, so on
      narrow desktop Services/Discovery/History sat past the right edge with no pointer reach.
      Mirror the ≥761 wrap here (phone sheet already wraps under mobileScreenLayouts). */
@@ -737,7 +753,7 @@ ${F} .gm-ins-row { color:${MUTE} !important; }
 ${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist, ${F} .gm-ov-contract-prog, ${F} .gm-ov-contract-loc { color:${INK} !important; }
 ${F} .gm-ins-section { background-image:linear-gradient(${LINE_SOFT}, ${LINE_SOFT}) !important; background-size:100% 1px !important; }
 ${F} .gm-ov-wp-box { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:6px !important; }
-${F} .gm-ov-contract, ${F} .gm-ov-mission-switch, ${F} .gm-ov-key-grid { border-top:1px solid ${LINE_SOFT} !important; }
+${F} .gm-ov-contract, ${F} .gm-ov-mission-switch { border-top:1px solid ${LINE_SOFT} !important; }
 ${F} .gm-ov-contract-bar { background:${LINE_SOFT} !important; border-radius:2px !important; }
 ${F} .gm-ov-contract-bar > span { background:${GOLD} !important; border-radius:2px !important; }
 ${F} .gm-ov-mission-pill { border-radius:6px !important; color:${INK} !important; }

@@ -54,7 +54,7 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'pierce_core', defId: 'mod_piercing_core', verb: 'Punch',
     kind: 'verb', shape: null,
-    blurb: 'Shots carry through the first hull into whatever is behind it.',
+    blurb: 'Shots go through the first hull and hit the one behind it.',
   },
   {
     id: 'fork', defId: 'mod_forked_core', verb: 'Fork',
@@ -79,7 +79,7 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'ion', defId: 'mod_ion_payload', verb: 'Short',
     kind: 'verb', shape: null,
-    blurb: 'Hits bleed into systems, not just plating.',
+    blurb: 'Hits jam their guns and slow their engines.',
   },
   {
     id: 'incendiary', defId: 'mod_incendiary_payload', verb: 'Burn',
@@ -104,7 +104,7 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'reel', defId: 'mod_winch_hd', verb: 'Reel',
     kind: 'verb', shape: 'reel',
-    blurb: 'The line hauls them to you. You are the winch, not the bait.',
+    blurb: 'The Line reels in hard: what you rope comes to you, not you to it.',
   },
   {
     id: 'charges', defId: 'mod_charge_rack', verb: 'Charges',

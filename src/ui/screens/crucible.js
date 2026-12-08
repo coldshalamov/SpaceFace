@@ -113,7 +113,6 @@ import {
   SWARM_WAVE_MAX,
   isSwarmBossWave,
 } from '../../data/swarmMode.js';
-import { kilnHostsArena } from '../../data/swarmJuice.js';
 import { survivalArenaById } from '../../data/survivalArenas.js';
 import { SURVIVAL_RUN_WAVE_COUNT, BLOCK_RULESET } from '../../systems/survivalRun.js';
 import { CIRCUIT_TOTAL_ROUNDS } from '../../systems/survivalCircuit.js';
@@ -2404,7 +2403,7 @@ export const crucibleScreen = {
       if (practicePreset) {
         const practiceRow = el('div', 'k-row sf-crd-practice');
         const practiceWord = word('Practice room', 'k-word--emph');
-        practiceWord.setAttribute('aria-label', 'Practice room: sling range. No records, no rewards. Spawn, latch, throw, and slow time stay on screen. Relaunch to reset.');
+        practiceWord.setAttribute('aria-label', 'Practice room: sling range. No records, no rewards. Rope, reel, and throw on screen. Relaunch to reset.');
         // Hover/focus dwell on the door is real warm lead — the preset's sector + hull are
         // fixed, so arm the same embark speculation the click re-arms at request time (the
         // renderer latches by signature, repeat arms are near-free).
@@ -4315,7 +4314,12 @@ export const crucibleResultsScreen = {
   // the spec is plain data (no renderer import), and null is the designed fallback every
   // time: under reduced motion, after the visible SKIP, or when no tape was recorded.
   stage(ctx) {
-    if (resultsOwner(ctx)?.lastResult?.()?.stopReason === 'player_retired') return null;
+    const last = resultsOwner(ctx)?.lastResult?.();
+    if (last?.stopReason === 'player_retired') return null;
+    // Run Over, Run ended and Cashed out read on a still plate: no film behind them. Only the
+    // round-30 win and the Gauntlet plates keep their staged replay.
+    const plate = swarmPlateKind(last);
+    if (plate && plate !== 'win') return null;
     return killcamStageRequestFor(ctx && ctx.state);
   },
 
@@ -4353,11 +4357,14 @@ export const crucibleResultsScreen = {
 
     // Seal the kill-cam tape once, engraved with the run's seed; the stage's own seal is
     // idempotent and gets exactly this tape. A seal failure must never take down the plate.
-    try { if (result?.stopReason !== 'player_retired') takeKillcamTape({ seed: result && result.seed }); } catch { /* the replay is optional */ }
-
-    // RUN OVER (04_SWARM.md §8): a Swarm death reads in six lines, then Again under Enter. An
-    // ended run, a cash-out at the Bench and the round-30 win read on the same plate.
     const plateKind = swarmPlateKind(result);
+    try {
+      if (result?.stopReason !== 'player_retired' && (!plateKind || plateKind === 'win')) takeKillcamTape({ seed: result && result.seed });
+    } catch { /* the replay is optional */ }
+
+    // RUN OVER: a Swarm death reads as a short line, who killed you, your build, round, kills and
+    // time, then Again under Enter. An ended run, a cash-out at the Bench and the round-30 win
+    // read on the same plate.
     if (plateKind) {
       this._mountRunOver(rootEl, ctx, result, plateKind);
       return;
@@ -4687,7 +4694,8 @@ export const crucibleResultsScreen = {
       startRunOverAgain(this, rootEl, ctx, doc, live, again);
     });
     foot.appendChild(again);
-    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change ship');
+    // Named by the setup screen's own title, so the word a player presses is the screen they land on.
+    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Back to Swarm');
     hangar.type = 'button';
     hangar.dataset.action = 'hangar';
     hangar.addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
@@ -4726,11 +4734,11 @@ export const crucibleResultsScreen = {
     const plate = el('section', 'sf-runover__plate');
     const title = el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat);
     title.id = 'sf-crucible-results-title';
-    const kiln = el('p', 'sf-runover__kiln');
-    kiln.appendChild(el('span', 'sf-runover__quote', `“${kilnPlateLine(result, kind)}”`));
-    kiln.appendChild(el('span', 'sf-runover__by', 'Madame Kiln'));
     plate.appendChild(title);
-    plate.appendChild(kiln);
+    // The short line rides the quote's type (crucibleResultsLayouts); it has no speaker now.
+    const lead = el('p', 'sf-runover__kiln');
+    lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
+    plate.appendChild(lead);
     if (result.recordRules?.mode === 'practice') plate.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
     else if (kind === 'retired') plate.appendChild(el('p', 'sf-runover__note', 'Ended early, so this run is unranked.'));
 
@@ -4749,13 +4757,7 @@ export const crucibleResultsScreen = {
       const killer = runOverKiller(result);
       row('Killed by', killer.name, killer.detail);
     }
-    // A cash-out's headline is the payout: name the banked Scrap before the run's story.
-    if (kind === 'extracted') {
-      const banked = Math.max(0, Math.trunc(Number(result && result.bankedBounty) || 0));
-      if (banked > 0) row('Banked', `${banked.toLocaleString('en-US')} Scrap`);
-    }
-    row('Best moment', runOverBestMoment(result));
-    plate.appendChild(rows);
+    if (kind === 'defeat') plate.appendChild(rows);
 
     const figs = el('div', 'sf-runover__figures');
     let profile = null;
@@ -4806,18 +4808,6 @@ export const crucibleResultsScreen = {
     }
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);
-    const take = runOverTakeLine(result);
-    if (take) plate.appendChild(el('p', 'sf-runover__take', take));
-    // W4: the quiet shop-window line — where Adventure hands over what the Pit just proved.
-    try {
-      const meta = loadCrucibleMeta();
-      const rows = swarmShopWindowEntries(meta && meta.crossover).slice(0, 2);
-      if (rows.length) {
-        const clues = rows.map((row) => `${row.name}: ${row.clue}`).join(' · ');
-        plate.appendChild(el('p', 'sf-runover__take sf-runover__shopwindow', `Find in Adventure — ${clues}`));
-      }
-    } catch (_) { /* the plate never breaks on a missing profile */ }
-
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
@@ -4892,17 +4882,9 @@ export const crucibleResultsScreen = {
     };
     // There is deliberately no second Same seed / fresh seed fork. The primary above is the
     // debrief's one retry control, and buildSwarmAgainRequest draws a fresh seed the way Launch does.
-    if (result?.stopReason !== 'player_retired' && ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
-      const skip = quiet('Skip replay', 'sf-runover__skip');
-      skip.addEventListener('click', () => {
-        skipKillcamPlayback();
-        const ui = ctx.state && ctx.state.ui;
-        if (ui && ui.stageRequest && ui.stageRequest.scene === 'crucible-killcam') ui.stageRequest = null;
-        rootEl.dataset.kStage = 'plate';
-        skip.hidden = true;
-      });
-    }
-    quiet('Change ship', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
+    // No film plays behind this plate, so there is no Skip word either.
+    // Named by the setup screen's own title ('Swarm'), so the word is the screen it opens.
+    quiet('Back to Swarm', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
     quiet('Menu', 'sf-runover__menu').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
     // DEMO-SWARM-UX-2: the share/debug register (run code, ghost file, copy links) is behind one
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so
@@ -5238,18 +5220,6 @@ export const RUN_OVER_TITLES = Object.freeze({
   defeat: 'Run over', retired: 'Run ended', extracted: 'Cashed out', win: 'The Pit is yours',
 });
 
-/** Kiln's line for any six-line plate: the death's own line, or one for the other endings. */
-export function kilnPlateLine(result, kind = 'defeat') {
-  const round = runOverRound(result);
-  if (kind === 'win') {
-    return (Number(result && result.bestChain) || 0) >= 25
-      ? 'Thirty rounds, and you made it dance.' : 'Thirty rounds. I need a bigger room.';
-  }
-  if (kind === 'retired') return round <= 1 ? 'Leaving already? The doors stay open.' : `Round ${round}, then you walked. Noted.`;
-  if (kind === 'extracted') return 'You took the money. Sensible. Boring.';
-  return kilnRunOverLine(result, runOverKiller(result));
-}
-
 function runOverRound(result) {
   return Math.max(Number(result && result.deepestWave) || 0, Number(result && result.wave) || 0);
 }
@@ -5342,55 +5312,6 @@ function runOverBossDetail(result, killerName) {
   return `Boss: ${name} · ${left}`;
 }
 
-/** Lines for a boss round lost to something else: the boss is still standing, nothing says what killed you. */
-const RUN_OVER_BOSS_STILL_STANDING = Object.freeze([
-  'It never laid a hand on you.',
-  'The room got you before it did.',
-]);
-
-/** True when the Killed-by row's killer is the round's champion (by name; the row is the one cause owner). */
-function runOverKillerIsBoss(result, killer) {
-  const raw = result && result.boss && result.boss.name;
-  const boss = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  const name = killer && typeof killer.name === 'string' ? killer.name.trim().toLowerCase() : '';
-  return !!boss && !!name && (name === boss || name.includes(boss) || boss.includes(name));
-}
-
-/** Madame Kiln's one line about what the pilot did — eight words or fewer, never a stat dump. */
-export function kilnRunOverLine(result, killer = runOverKiller(result)) {
-  const round = runOverRound(result);
-  const kills = Number(result && result.kills) || 0;
-  const chain = Number(result && result.bestChain) || 0;
-  const moment = result && result.bestMoment;
-  if (round <= 1 && kills < 5) return 'Round one. The doors barely opened.';
-  const frac = isSwarmBossWave(round) ? runOverBossFrac(result) : null;
-  if (frac != null) {
-    // R45-RUNOVER-BOSS: how close the pilot came is the reason to press Again — say it.
-    // W1-KILN-LINE: the Killed-by row owns the cause. Only a boss kill gets the boss's name in
-    // Kiln's mouth; any other death gets a line about the boss that implies no cause.
-    const bossName = typeof result.boss.name === 'string' ? result.boss.name.trim() : '';
-    if (runOverKillerIsBoss(result, killer)) {
-      if (frac <= 0.25) return 'One more bite, darling. One more.';
-      if (frac <= 0.5) return 'Half fed. It wanted seconds.';
-      return `${bossName || 'The boss'} sends its regards.`;
-    }
-    if (frac <= 0.25) return 'It was nearly done for, darling. Nearly.';
-    const seed = Number.isInteger(result.seed) ? Math.abs(result.seed) : 0;
-    return RUN_OVER_BOSS_STILL_STANDING[(seed + round) % RUN_OVER_BOSS_STILL_STANDING.length];
-  }
-  // SWARM-FIRST-RUN-1 — "my room" is a host's claim, and she hosts the Foundry alone: the
-  // same stunt elsewhere reads "the room", never "my room".
-  if (moment && moment.kind === 'stunt' && kills >= 6) {
-    return kilnHostsArena(result && result.arenaId)
-      ? 'You made my room do the killing.' : 'You made the room do the killing.';
-  }
-  if (chain >= 15) return `A chain of ${chain}. The crowd noticed.`;
-  if (round >= 20) return 'Twenty rounds. You are getting expensive.';
-  if (round >= 10) return 'Past round ten. Now I am watching.';
-  if (kills === 0) return 'Not one kill. Bold choice.';
-  return `Round ${round}. Bring a better plan.`;
-}
-
 const RUN_OVER_BEARING = Object.freeze({
   FRONT: 'head-on', AFT: 'from behind', PORT: 'from the left', STARBOARD: 'from the right', CONTACT: 'point blank',
 });
@@ -5421,6 +5342,10 @@ export function runOverKiller(result) {
   const environmental = defeat.source?.kind === 'environment';
   let name = environmental ? (defeat.source.label || null) : (defeat.attacker || defeat.source?.label || null);
   if (!name || NAMELESS.test(String(name))) name = null;
+  // A killer the receipt cannot name is still a body: the last damaging hit's attacker kind.
+  if (!name && last && typeof last.attackerLabel === 'string' && last.attackerLabel && !NAMELESS.test(last.attackerLabel)) {
+    name = last.attackerLabel;
+  }
   const how = defeat.physicalLabel || defeat.weapon || lastSource || null;
   const detail = [];
   if (!name) name = how ? (RUN_OVER_CAUSE_NAMES[String(how).toLowerCase()] || capFirst(how)) : 'The room';
@@ -5434,49 +5359,44 @@ export function runOverKiller(result) {
   return { name, detail: detail.join(' · ') };
 }
 
-const anArticle = (name) => (/^[aeiou]/i.test(name) ? `an ${name}` : `a ${name}`);
-const RUN_OVER_MOMENT = Object.freeze({
-  rock_discovery: (v) => `You put ${anArticle(v)} into a rock`,
-  wrecking_ball: (v) => `You swung ${anArticle(v)} into its friends`,
-  bolas: (v) => `You threw ${anArticle(v)} to its death`,
-  well_golf: (v) => `You sank ${anArticle(v)} in a Pull well`,
-});
-
-/** The run's best moment in one sentence ("You put a Wasp into a rock in round 4."). */
-export function runOverBestMoment(result) {
-  const moment = result && result.bestMoment;
-  const inRound = (wave) => (Number.isInteger(wave) && wave > 0 ? ` in round ${wave}` : '');
-  if (moment && moment.kind === 'stunt') {
-    const victim = moment.victim && !NAMELESS.test(moment.victim) ? moment.victim : 'ship';
-    const phrase = RUN_OVER_MOMENT[moment.trickId];
-    // The trick's own name leads: the word the in-flight callout taught the pilot.
-    if (phrase && moment.name) return `${moment.name}: ${phrase(victim).replace(/^Y/, 'y')}${inRound(moment.wave)}.`;
-    if (phrase) return `${phrase(victim)}${inRound(moment.wave)}.`;
-    return `${moment.name || 'A room kill'} on ${anArticle(victim)}${inRound(moment.wave)}.`;
-  }
-  if (moment && moment.kind === 'chain') return `${moment.count} kills in one chain${inRound(moment.wave)}.`;
-  if (moment && moment.kind === 'round' && moment.kills > 0) {
-    return `${counted(moment.kills, 'kill', 'kills')}${inRound(moment.wave)}, your busiest.`;
-  }
-  const chain = Number(result && result.bestChain) || 0;
-  if (chain >= 5) return `${chain} kills in one chain.`;
-  const kills = Number(result && result.kills) || 0;
-  if (kills > 0) return `${counted(kills, 'kill', 'kills')} before the end.`;
-  return 'No kills this run.';
+/** A run clock as m:ss (h:mm:ss past an hour); null when the run recorded none. */
+export function runOverTime(seconds) {
+  if (seconds == null) return null;
+  const total = Math.floor(Number(seconds));
+  if (!Number.isFinite(total) || total < 0) return null;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
 /**
- * Round, kills and best chain — exactly the three big figures the Run over plate carries.
- * The Director's review (2026-12-02) pinned these three and allows no fourth: a run clock
- * would make four wells in the same 600px column, so it reads on the full flight record and
- * the win's fastest time stays on the ladder. Do not add Time back here without that ruling.
+ * Round, kills and time — the three big figures the Run over plate carries (owner's lead,
+ * 2026-12-07). The best chain moved into the plate's one short line, where the killer is named.
  */
 export function runOverFigures(result) {
-  return [
+  const figures = [
     ['Round', String(runOverRound(result))],
     ['Kills', String(Number(result && result.kills) || 0)],
-    ['Best chain', String(Number(result && result.bestChain) || 0)],
   ];
+  const time = runOverTime(result && result.durationS);
+  if (time) figures.push(['Time', time]);
+  return figures;
+}
+
+/**
+ * The plate's one short line, built from who ended the run and the best chain.
+ * "Wasp took you out. Best chain 24." / "Round 5." / "Cashed out at round 8."
+ */
+export function runOverLine(result, kind = 'defeat') {
+  const chain = Number(result && result.bestChain) || 0;
+  const tail = chain >= 2 ? ` Best chain ${chain}.` : '';
+  const round = runOverRound(result);
+  if (kind === 'win') return `Thirty rounds, and the Pit is yours.${tail}`;
+  if (kind === 'retired') return `Round ${round}.${tail}`;
+  if (kind === 'extracted') return `Cashed out at round ${round}.${tail}`;
+  const killer = runOverKiller(result);
+  return `${killer.name} took you out.${tail}`;
 }
 
 const RUN_OVER_FIGURE_VALUE = Object.freeze({
@@ -5540,30 +5460,6 @@ export function runOverBuildLine(pilot, hullName = null, gunName = null) {
   if (tkLevel > 1) branches.push(`Telekinesis ${tkLevel}`);
   // A pilot who took no branches reads only what they flew: no clause, no slogan for it.
   return branches.length ? `${head} — ${branches.join(' · ')}` : head;
-}
-
-/**
- * What the run paid toward the next one: new stars, a banked checkpoint, an unlock. The next
- * arena's star gate is the door's business, not this screen's — a death that paid none of
- * these three reads no take line at all.
- */
-export function runOverTakeLine(result) {
-  if (!result || result.recordRules?.mode === 'practice') return null;
-  const parts = [];
-  const zones = result.ladderDelta && typeof result.ladderDelta.zones === 'object' ? result.ladderDelta.zones : {};
-  const gained = Object.values(zones).reduce((sum, row) => sum + Math.max(0, Number(row && row.gained) || 0), 0);
-  if (gained > 0) parts.push(`★ ${counted(gained, 'new star', 'new stars')}`);
-  const cp = result.ladderDelta && result.ladderDelta.newCheckpoint;
-  if (cp && Number.isInteger(cp.startWave)) parts.push(`next run can start at round ${cp.startWave}`);
-  for (const row of Array.isArray(result.unlocksEarned) ? result.unlocksEarned : []) {
-    const id = typeof row === 'string' ? row : row && (row.id || row.defId);
-    const entry = SURVIVAL_UNLOCK_CATALOG.find((item) => item && item.id === id);
-    const label = (entry && entry.label) || (row && typeof row === 'object' && (row.label || row.name)) || null;
-    if (label) { parts.push(`unlocked ${label}`); break; }
-  }
-  if (!parts.length) return null;
-  const text = parts.join(' · ');
-  return text[0] === '★' ? text : capFirst(text);
 }
 
 /** The run in four figures, for the head of the plate beside the death dial. */

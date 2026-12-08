@@ -317,7 +317,7 @@ export const SCENARIO_PRESETS = Object.freeze([
     // results settle). Bounded on purpose: this is a room, not an editor.
     id: 'sling_practice',
     title: 'Sling Practice',
-    description: 'One anchor, two targets, the physics kit. Latch, swing, and throw a target into collision — relaunch to reset. Nothing here pays or records.',
+    description: 'One anchor, two targets, the physics kit. Rope, swing, and throw a target into collision — relaunch to reset. Nothing here pays or records.',
     config: Object.freeze({
       scenarioId: 'sling_practice',
       seed: 39039,

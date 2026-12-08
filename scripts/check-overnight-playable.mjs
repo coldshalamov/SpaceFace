@@ -1,7 +1,7 @@
 /**
  * Overnight B1 playable-core gates — drives REAL shipped modules (no reimplementation).
  * Covers: latch grace widen, nose spool lever, undock invuln, bank standstill, flyby focus pick,
- * starter ship display name, soft-latch exports, discoverability prompts (pointer draw / G / F).
+ * starter ship display name, soft-latch exports, discoverability prompts (right mouse telekinesis / F Line).
  */
 import assert from 'node:assert/strict';
 import {
@@ -170,35 +170,34 @@ assert.ok(FLIGHT_BANK_TUNING.BANK_RATE_GAIN <= 0.26, 'bank rate gain should be c
   assert.ok(live.length >= 15, `VISIBLE_IN_PLAY places expected ≥15, got ${live.length}`);
 }
 
-// --- Discoverability: helm + pilot prompts expose pointer draw-to-fly, G auto-target, F massline ---
+// --- Discoverability: helm + pilot prompts expose right-mouse telekinesis and the F Line ---
 // Drives the real controlPrompt() resolver (same path UI uses), not a string reimplementation.
 {
   function assertDiscoverable(scheme, key) {
     setPromptScheme(scheme);
     const text = controlPrompt(key, 'kbm');
     assert.ok(typeof text === 'string' && text.length > 20, `${scheme}/${key} prompt missing`);
-    assert.match(text, /draw with pointer|draw to fly/i,
-      `${scheme}/${key} must teach the live pointer draw-to-fly route`);
-    assert.match(text, /\bG\b.*auto-target|auto-target.*\bG\b/i,
-      `${scheme}/${key} must teach G auto-target`);
-    assert.match(text, /\bF\b.*massline|massline.*\bF\b/i,
-      `${scheme}/${key} must teach F massline`);
+    assert.doesNotMatch(text, /draw with pointer|draw to fly/i,
+      `${scheme}/${key} must not teach the retired pointer draw-to-fly route`);
+    assert.match(text, /right mouse:\s*telekinesis/i,
+      `${scheme}/${key} must teach the right-mouse telekinesis route`);
+    assert.match(text, /\bF\b.*\bLine\b/i,
+      `${scheme}/${key} must teach the F Line`);
+    assert.match(text, /\bLMB\s+fire\b/i,
+      `${scheme}/${key} must name LMB fire`);
     return text;
   }
 
   for (const scheme of ['pilot', 'helm-assist']) {
-    const flight = assertDiscoverable(scheme, 'flight');
-    const combat = assertDiscoverable(scheme, 'combat');
-    // First combat teaches the actual G route. Flyby Focus announces on its later, conditional
-    // high-speed near-miss event, and Massline is already present in both live prompt surfaces.
+    assertDiscoverable(scheme, 'flight');
+    assertDiscoverable(scheme, 'combat');
+    // First combat teaches the F Line and states what the guns do once locked.
     setPromptScheme(scheme);
     const firstCombat = controlPrompt('firstCombat', 'kbm');
-    assert.match(firstCombat, /\bG\b.*auto-target|auto-target.*\bG\b/i,
-      `${scheme}/firstCombat must teach G auto-target`);
+    assert.match(firstCombat, /\bF\b.*\bLine\b/i,
+      `${scheme}/firstCombat must teach the F Line`);
     assert.match(firstCombat, /guns track lock/i,
-      `${scheme}/firstCombat must state the auto-target outcome`);
-    assert.match(combat, /guns track lock/i,
-      `${scheme}/combat must state the auto-target outcome`);
+      `${scheme}/firstCombat must state the gun outcome`);
   }
 
   // Resolver must switch schemes (proves we hit real scheme tables)

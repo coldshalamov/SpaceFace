@@ -28,31 +28,37 @@
 
 import { ARENA_BOSS_IDS, arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
+import { SWARM_COURSE_CAST, swarmCastFor } from './swarmCourseCast.js';
 
 function roomSpec(phase, machines = []) {
   return Object.freeze({ phase, machines: Object.freeze(machines.slice(0, 2)) });
 }
 
 function courseRound(round, name, twist, twistId, question = null, room = null) {
-  return Object.freeze({ round, name, twist, twistId, question, room: room || roomSpec('idle') });
+  const cast = SWARM_COURSE_CAST[round - 1] || null;
+  const resolvedQuestion = cast && typeof cast.question === 'string' && cast.question ? cast.question : question;
+  const answerVerb = cast && typeof cast.answerVerb === 'string' ? cast.answerVerb : null;
+  return Object.freeze({
+    round, name, twist, twistId, question: resolvedQuestion, answerVerb, room: room || roomSpec('idle'), cast,
+  });
 }
 
 export const SWARM_COURSE = Object.freeze([
   // The first lesson is only ship, pack and loose rock; no machine crowds the rope lesson.
-  courseRound(1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.', null, null,
+  courseRound(1, 'Doors Open', 'Ten Wasps, one gate. Box and throw.', null, null,
     roomSpec('idle')),
   // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
-  courseRound(2, 'Second Helpings', 'Two gates. Mind both doors.', null,
-    'Second helpings, darling. Mind both doors.', roomSpec('idle')),
+  courseRound(2, 'Second Helpings', 'Two Lancers at range. Tab to lead.', null, null,
+    roomSpec('idle')),
   // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
-  courseRound(3, 'Hot Potato', 'Catch the dart. Throw it home.', null,
-    'Hot potato. Hands quick, heart quicker.', roomSpec('idle')),
+  courseRound(3, 'Hot Potato', 'Catch the dart. Throw it home.', null, null,
+    roomSpec('idle')),
   // The start press is always hall machinery; the round teaches it without spending a machine slot.
-  courseRound(4, 'Mind the Gap', 'The lane kills for you. Stand clear.', null,
-    'Mind the gap. It bites both ways.', roomSpec('idle')),
+  courseRound(4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.', null, null,
+    roomSpec('idle')),
   // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
-  courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null,
-    'Patience, darling. Let it shout first.', roomSpec('boss', ['furnace'])),
+  courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null, null,
+    roomSpec('boss', ['furnace'])),
   // A slow cross-lean makes straight charges miss the pilot who sidesteps.
   courseRound(6, 'The Charge', 'They charge straight. Be somewhere else.', null,
     'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters'])),
@@ -138,16 +144,13 @@ export const SWARM_COURSE = Object.freeze([
 // in rounds 1–5; the other four name things every arena has (gates, Wasps, darts, the
 // wall guns src/data/swarmFloor.js mounts per arena, a boss).
 export const SWARM_COURSE_LANE_ARENAS = Object.freeze(['helios_core', 'tethys_hub']);
-export const SWARM_COURSE_NO_LANE_FIXES = Object.freeze({
-  4: Object.freeze({
-    twist: 'Both sides send Wasps. Use the walls.',
-    question: 'Both sides send them. Mind the walls.',
-  }),
-});
+export const SWARM_COURSE_NO_LANE_FIXES = Object.freeze({});
 
-const FOUNDRY_PRESS_ROUND = Object.freeze({
-  ...SWARM_COURSE[3], twist: 'The press kills for you. Mind the gap.',
-});
+// SWARM-ONE-ROUND-AUTHORITY-1 — the Foundry's rounds 1 and 4 are the SAME rounds as everywhere
+// else (one question, one twist, one answer verb); only their cast carries the press routing.
+const FOUNDRY_COURSE_ROUNDS = Object.freeze(Object.fromEntries([1, 4]
+  .filter((w) => SWARM_COURSE[w - 1] && swarmCastFor(w, FOUNDRY_ARENA_ID))
+  .map((w) => [w, Object.freeze({ ...SWARM_COURSE[w - 1], cast: swarmCastFor(w, FOUNDRY_ARENA_ID) })])));
 
 const ROUND_FIVE = 5;
 const LOCAL_BOSS_ROUND = new Map(ARENA_BOSS_IDS.map((arenaId) => [arenaId, Object.freeze({
@@ -166,7 +169,7 @@ const NO_LANE_ROUNDS = Object.freeze(Object.fromEntries(Object.entries(SWARM_COU
 export function swarmCourseFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
   if (!(w >= 1 && w <= SWARM_COURSE.length)) return null;
-  if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_ROUND;
+  if (arenaId === FOUNDRY_ARENA_ID && FOUNDRY_COURSE_ROUNDS[w]) return FOUNDRY_COURSE_ROUNDS[w];
   const base = SWARM_COURSE[w - 1];
   if (w === ROUND_FIVE) return LOCAL_BOSS_ROUND.get(arenaId) || base;
   if (typeof arenaId !== 'string' || SWARM_COURSE_LANE_ARENAS.includes(arenaId)) return base;

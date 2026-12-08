@@ -169,7 +169,7 @@ function makeFixture(t, { helpers, sab = false, onInputCommandSnapshot } = {}) {
     helpers,
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   return { lane, posts, state, receive, bus };
 }
 

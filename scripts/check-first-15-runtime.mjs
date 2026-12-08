@@ -103,7 +103,7 @@ try {
   assert.equal(routeReport.steps.length, 4, 'first-15 route rail should have four steps');
   // The rail promises the route the game runs (demo route 2026-11-23): latch the loose rock,
   // throw it, dock at Helios, take a job.
-  for (const [index, phrase] of [[0, 'Latch the loose rock'], [1, 'Throw it'], [2, 'Dock at Helios']]) {
+  for (const [index, phrase] of [[0, 'Rope the loose rock'], [1, 'Throw it'], [2, 'Dock at Helios']]) {
     assert(routeReport.steps[index].includes(phrase), `route rail step ${index + 1} must be "${phrase}": ${routeReport.steps[index]}`);
   }
   // The fourth row's heading follows the selected hull's actual Helios ticket (df437c6); the

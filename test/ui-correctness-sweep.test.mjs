@@ -7,7 +7,7 @@ import { BINDINGS } from '../src/ui/bindings.js';
 import { confirmGamepadAccept, confirmGamepadCancel, isConfirmOpen } from '../src/ui/confirm.js';
 import { createUiInput } from '../src/ui/input.js';
 import { cargoQty } from '../src/ui/market/tradeLogic.js';
-import { cycleTarget } from '../src/ui/uiRoot.js';
+import { tab } from './helpers/tabSelect.mjs';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { input } from '../src/systems/input.js';
 import { createTouch } from '../src/systems/touch.js';
@@ -97,8 +97,9 @@ test('Tab cycle skips contacts without a position and does not throw without a p
     playerId: player.id,
     entities,
     entityList: [player, ghost, hostile],
+    player: {},
   };
-  assert.doesNotThrow(() => cycleTarget(state, 1, { emit() {} }));
+  assert.doesNotThrow(() => tab(state));
   assert.equal(state.player.targetId, hostile.id);
 
   const empty = {
@@ -106,7 +107,7 @@ test('Tab cycle skips contacts without a position and does not throw without a p
     entities: new Map(),
     entityList: [entity('orphan', { pos: undefined })],
   };
-  assert.doesNotThrow(() => cycleTarget(empty, 1, { emit() {} }));
+  assert.doesNotThrow(() => tab(empty));
 });
 
 test('gamepad reset clears previous button edges so a reconnect cannot stick fire', () => {

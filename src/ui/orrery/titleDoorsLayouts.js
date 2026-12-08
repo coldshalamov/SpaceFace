@@ -51,8 +51,10 @@ ${T} .of-title-actions {
   overflow:visible !important;
   margin:0 !important; padding:0 !important; z-index:2; }
 ${T} .dp-title__eyebrow:empty { display:none !important; }
-/* the title shows no flight HUD: its gauges, radar and comms strip belong to flight, and they sat over the row of small keys */
-html body[data-game-mode="menu"] :is(#hud, #aim-reticle, #pilot-portrait), html body:has(#screens .of-title.orr-title--doors) :is(#hud, #aim-reticle, #pilot-portrait) { display:none !important; }
+/* the title shows no flight HUD: its gauges, radar and comms strip belong to flight, and they sat over the row of small keys.
+   Only while the title is the SHOWN screen: the screen manager keeps a hidden title mounted (aria-hidden, inert) for the
+   whole session, so matching its bare presence hid the flight HUD for every flight after the title (12-07 08:44-15:00). */
+html body[data-game-mode="menu"] :is(#hud, #aim-reticle, #pilot-portrait), html body:has(#screens .of-title.orr-title--doors:not([aria-hidden="true"])) :is(#hud, #aim-reticle, #pilot-portrait) { display:none !important; }
 ${T} .of-title-strap { margin:12px 0 0 !important; max-width:44ch; font:500 clamp(15px, 2.2vh, 18px)/1.4 ${READ}; letter-spacing:.01em;
   color:rgb(255 255 255 / .82); text-shadow:var(--dp-fin-ink-drop); }
 /* the attention pool and lamp beads of the light kit say "awake" a second time; the doors say it themselves */

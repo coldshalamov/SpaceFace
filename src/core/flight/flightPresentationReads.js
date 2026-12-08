@@ -13,7 +13,6 @@ import { resolveContract47aRecoveryTarget } from '../../ui/navigationWaypoint.js
 
 export const AUTOPILOT_ARRIVAL_RADIUS = 38;
 const AUTO_TARGET_HELM_MULT = 1.5;
-const AUTO_TARGET_PATH_OVERDRIVE_MULT = 1.6;
 
 // Phase 2b #9 (tuning lab): the station a docking autopilot targets is excluded from its own
 // obstacle list, so a hull starting behind the station flew the straight line to the corridor mouth
@@ -193,21 +192,6 @@ export function applyAutoTargetHelmProfile(profile) {
     yawBrake: Number.isFinite(profile.yawBrake)
       ? profile.yawBrake * AUTO_TARGET_HELM_MULT
       : profile.yawBrake,
-  };
-}
-
-export function applyAutoTargetPathProfile(profile) {
-  const scale = (value) => Number.isFinite(value)
-    ? value * AUTO_TARGET_PATH_OVERDRIVE_MULT
-    : value;
-  return {
-    ...profile,
-    mainAccel: scale(profile.mainAccel),
-    strafeAccel: scale(profile.strafeAccel),
-    reverseAccel: scale(profile.reverseAccel),
-    maxSpeed: scale(profile.maxSpeed),
-    combatSpeed: scale(profile.combatSpeed),
-    precisionSpeed: scale(profile.precisionSpeed),
   };
 }
 

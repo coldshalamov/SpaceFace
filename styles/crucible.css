@@ -628,6 +628,16 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
 html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__pin:focus-visible {
   outline: 2px solid #ffd98c;
   outline-offset: 2px;
+  /* A dark key plate under the ring: the gold ring read 1:1 against the gold hull. The plate is a
+     zero-blur spread that runs past the ring's outer edge (offset 2 + width 2), drawn under the
+     outline, and the pin lifts over its neighbours so a stacked pair never hides it. */
+  box-shadow: 0 0 0 12px var(--dp-metal-1, #12151a), 0 2px 8px rgb(0 0 0 / .7);
+  z-index: 3;
+}
+/* Entity links in a row or the inspector are 19px tall; their focus box grows to the 24px floor
+   without moving a word (vertical padding on an inline link adds no line height). */
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__item.sf-entity-link, html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__insp-name.sf-entity-link {
+  padding-block: 3px;
 }
 
 /* Selected slot inspector card */
@@ -1109,13 +1119,29 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__aside {
     overflow: visible;
   }
+  /* The phone stacks the ship's name, traits and six stat bars above the picture; a fixed 196px card
+     left the picture no height at all, so the hull and its slot pins vanished. The card takes its
+     content's height and the picture keeps a square-ish 280px of its own. */
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-card {
     flex: none;
-    height: 196px;
+    height: auto;
   }
-  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__pin {
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-canvas {
+    flex: none;
+    height: 280px;
+  }
+  /* Square pins: the phone's 44px button floor stretched them into tall bars that buried each other.
+     Each pin mirrors the full-width slot row above it, which stays the 44px touch target. */
+  html body #screens#screens#screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench .sf-bench__pin {
     width: 22px;
     height: 22px;
+    min-height: 0 !important;
+  }
+  /* A 44px invisible hit area around each 22px pin; the pin looks the same. */
+  html body #screens#screens#screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench .sf-bench__pin::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
   }
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-foot {
     flex: none !important;
@@ -1217,13 +1243,14 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
    edges, and the card takes the width the summary leaves, up to 440px. The row is content-sized (it is
    as tall as the taller column) and both columns stretch to it; centred apart, the two differed by
    12px at each end. Pinned to the screen's right edge, the card left a hole between them (layout pass,
-   2026-11-25). */
+   2026-11-25). The pair is centred as one block: started at the left it left ~40% of a 1920 frame as
+   dead backdrop on the right (FH1 look row). */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover {
   display: grid !important;
   grid-template-columns: auto minmax(0, 440px);
   grid-template-rows: minmax(0, auto);
   grid-template-areas: none !important;
-  justify-content: start;
+  justify-content: center;
   align-content: center;
   align-items: stretch;
   column-gap: 24px;
@@ -1680,6 +1707,12 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
 }
 html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__traits-tags[hidden] {
   display: none !important;
+}
+/* A fitted part's tags preview what stripping it costs: hidden at rest (equipped gear never wears red
+   minus tags), shown on the row's hover or keyboard focus. Visibility keeps the line's height, so the
+   list never jumps as the pointer moves. */
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-cru-row:not(:hover):not(:focus-within) .sf-bench__traits-tags.is-strip-preview {
+  visibility: hidden;
 }
 html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__tag-text.is-gain {
   color: #7fe7a6;

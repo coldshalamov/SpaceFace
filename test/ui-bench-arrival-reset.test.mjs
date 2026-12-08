@@ -64,12 +64,13 @@ test('walk arrival restores actual Help and station owners before the next contr
         assert.ok(before.jobs.length >= 2, 'the real board has posted job rows');
         // Service verbs are deliberately retired inside a work door; the player reaches them
         // through the hub's Service strip. Use that visible control rather than the hidden
-        // vitals markup still present in the frame.
+        // vitals markup still present in the frame. Rearm is offered only to a hull whose weapons
+        // draw munitions (the bench Hitch's do not), so the paid verb here is Repair.
         await page.locator('.sx-dock__back').click();
-        await page.locator('button[data-cc-service="resupply"]').click();
+        await page.locator('button[data-cc-service="repair"]').click();
         await page.waitForFunction(credits => window.__BENCH_STATE.player.credits < credits, before.credits);
         const spent = await snapshot();
-        assert.notDeepEqual(spent.cargo, before.cargo, 'the real economy purchase changes the hold');
+        assert.ok(spent.credits < before.credits, 'the real economy repair spends credits');
         await restoreArrival();
         assert.deepEqual(await snapshot(), before,
           'the next control sees the original money, hold, posted jobs and semantic identities');

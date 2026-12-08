@@ -49,6 +49,9 @@ import { isSwarmRuleset } from './survivalSwarm.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 
+// Telekinesis upgrade cards that lead the Swarm's early level-up hands (data/pilotTree.js Powers).
+const TELEKINESIS_CARD_IDS = new Set(['conjurer_strong_mind', 'conjurer_wide_mind', 'conjurer_cold_grip']);
+const EARLY_TELEKINESIS_LEVELS = 4;
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 const PURCHASE_RECEIPT_LIMIT = 64;
 // OVH-01a (04 §3): re-rolling the pilot offer costs Scrap from the run purse. The price is
@@ -971,6 +974,12 @@ export const runSession = {
       const card = getPilotCard(id);
       return card && card.kind !== 'evolution' ? card.branch : null;
     };
+
+    // Telekinesis is the Swarm's own power: in the first few levels one card of the hand is a
+    // telekinesis upgrade whenever one is open, so the first hour shows what the right mouse can grow into.
+    if (isSwarmRuleset(run.ruleset) && Number(pilot?.level) <= EARLY_TELEKINESIS_LEVELS) {
+      drawFrom(eligible.filter((card) => TELEKINESIS_CARD_IDS.has(card.id)));
+    }
 
     // Rule 1 — the deepest branch (Swarm only once more than two points are invested). When no
     // branch is reserved, rule 2 draws first so the "otherwise any" card can never steal the

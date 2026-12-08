@@ -30,7 +30,7 @@ export function marketBrowserHtml() {
       `<li><button type="button" class="k-word k-word--body sx-mkt-filter" data-market-filter="${f.id}" aria-pressed="false">${f.label}</button></li>`).join('')}</ul>
     <input class="k-input sx-mkt-search" type="search" data-market-search placeholder="Find a commodity" aria-label="Find a commodity" autocomplete="off" spellcheck="false"/>
     <div class="k-table-wrap sx-mkt-browser__rail"><table class="k-table sx-mkt-table">
-      <thead><tr><th class="k-caps" scope="col">Commodity</th><th class="k-caps k-num" scope="col">Buy</th><th class="k-caps k-num" scope="col">Sell</th><th class="k-caps k-num" scope="col">Stock</th><th class="k-caps" scope="col">Held</th></tr></thead>
+      <thead><tr><th class="k-caps" scope="col">Commodity</th><th class="k-caps k-num" scope="col">Buy <span class="sx-mkt-unit">cr</span></th><th class="k-caps k-num" scope="col">Sell <span class="sx-mkt-unit">cr</span></th><th class="k-caps k-num" scope="col">Stock <span class="sx-mkt-unit">units</span></th><th class="k-caps" scope="col">Held</th><th class="k-caps k-num sx-mkt-vs-head" scope="col" title="This dock's price against the average price for the good">vs avg</th></tr></thead>
       <tbody role="tablist" aria-label="Commodities"></tbody></table><p class="k-empty sx-mkt-browser__empty" hidden></p>
     </div></div>`;
 }
@@ -257,7 +257,22 @@ export function buildChart(history, average, gradientId, label, extras = {}) {
   </div>
 </figure>`;
 }
-export function marketRowHtml({ id, name, category = '', buy, sell, stock, held = 0, hist = [], demandWord = 'normal', driversSummary = '', selected = false, tracked = false, profitPct = null, presentation = null, soldOut = false, restockSeconds = null, order = 0 }) {
+/**
+ * The register's "vs avg" reading: this dock's price against the good's typical price, whole
+ * percent, a true minus sign, and the direction as a word for the colour hook. Null when either
+ * price is unknown, so the cell prints a dash rather than a made-up figure.
+ */
+export function marketVsAvg(price, avg) {
+  const p = Number(price);
+  const a = Number(avg);
+  if (price == null || avg == null || !Number.isFinite(p) || !Number.isFinite(a) || p <= 0 || a <= 0) return null;
+  const pct = Math.round(((p - a) / a) * 100);
+  const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+  const text = pct > 0 ? `+${pct}%` : pct < 0 ? `−${Math.abs(pct)}%` : '0%';
+  const spoken = pct > 0 ? `${pct} percent above average` : pct < 0 ? `${Math.abs(pct)} percent below average` : 'at the average price';
+  return { pct, dir, text, spoken };
+}
+export function marketRowHtml({ id, name, category = '', buy, sell, stock, held = 0, hist = [], demandWord = 'normal', driversSummary = '', selected = false, tracked = false, profitPct = null, presentation = null, soldOut = false, restockSeconds = null, order = 0, vsAvg = null }) {
   const family = marketFamily(category);
   const presentationId = presentation && typeof presentation.id === 'string' ? presentation.id.trim() : '';
   const presentationColor = presentation && typeof presentation.color === 'string'
@@ -285,9 +300,9 @@ export function marketRowHtml({ id, name, category = '', buy, sell, stock, held 
   // the pad's spatial focus, so a controller could not walk the register. Rows keep tabindex="0"
   // from birth; the row keydown still owns the arrows.
   return `<tr id="sx-market-tab-${escapeHtml(id)}" class="sx-mkt-row${selected ? ' is-active' : ''}${tracked ? ' is-tracked' : ''}" data-cmdty="${escapeHtml(id)}" role="tab" aria-selected="${!!selected}" tabindex="0" aria-controls="sx-market-instrument" data-family="${family}"${stagger}
-    aria-label="${escapeHtml(name)}, ${quoteFmt(buy)} credits, ${escapeHtml(demandWord)} demand${soldOut ? `, sold out, ${restockSpoken}` : ''}${held ? `, ${fmt(held)} units held` : ''}${profitBadge ? `, ${Math.round(profitPct)} percent over your cost basis` : ''}${tracked ? ', tracked for your active contract' : ''}. ${escapeHtml(driversSummary)}">
+    aria-label="${escapeHtml(name)}, ${quoteFmt(buy)} credits, ${escapeHtml(demandWord)} demand${soldOut ? `, sold out, ${restockSpoken}` : ''}${held ? `, ${fmt(held)} units held` : ''}${profitBadge ? `, ${Math.round(profitPct)} percent over your cost basis` : ''}${vsAvg ? `, ${vsAvg.spoken}` : ''}${tracked ? ', tracked for your active contract' : ''}. ${escapeHtml(driversSummary)}">
     <td class="k-name sx-mkt-row__name">${icon}${tracked ? '<span class="sx-mkt-row__flag k-t-fine k-signal" aria-hidden="true">◆ </span>' : ''}${escapeHtml(name)}${profitBadge}${soldOut ? `<br><span class="sx-mkt-row__none" style="white-space:normal">SOLD OUT · ${escapeHtml(restock)}</span>` : ''}</td>
-    <td class="k-num sx-mkt-row__price">${quoteFmt(buy)} ${trendHtml(hist)}</td><td class="k-num sx-mkt-row__sell">${quoteFmt(sell)}</td><td class="k-num sx-mkt-row__stock">${soldOut ? '0' : held > 0 ? `<span class="sx-mkt-row__heldtag">held ${fmt(held)}</span>` : (stock > 0 ? `${fmt(stock)}` :'<span class="sx-mkt-row__none">\u2014</span>')}</td><td class="k-t-data k-62 sx-mkt-row__held">${held > 0 ? fmt(held) + ' units' : '—'}</td></tr>`;
+    <td class="k-num sx-mkt-row__price">${quoteFmt(buy)} ${trendHtml(hist)}</td><td class="k-num sx-mkt-row__sell">${quoteFmt(sell)}</td><td class="k-num sx-mkt-row__stock">${soldOut ? '0' : held > 0 ? `<span class="sx-mkt-row__heldtag">held ${fmt(held)}</span>` : (stock > 0 ? `${fmt(stock)}` :'<span class="sx-mkt-row__none">\u2014</span>')}</td><td class="k-t-data k-62 sx-mkt-row__held">${held > 0 ? fmt(held) + ' units' : '—'}</td><td class="k-num sx-mkt-row__vs">${vsAvg ? `<span class="sx-mkt-row__vsv" data-vs="${vsAvg.dir}">${vsAvg.text}</span>` : '<span class="sx-mkt-row__none">—</span>'}</td></tr>`;
 }
 export function statRow(k, v, sub) {
   return `<li class="k-row k-row--static sx-stat"><span class="sx-stat__k">${escapeHtml(k)}${sub ? ` <span class="k-row__sub">${escapeHtml(sub)}</span>` : ''}</span><span class="k-row__num sx-stat__v">${escapeHtml(v)}</span></li>`;

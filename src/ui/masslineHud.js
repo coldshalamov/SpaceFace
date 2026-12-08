@@ -66,12 +66,10 @@ import {
   dartLessonIsCurrent,
   latchTargetWithinReach,
   resolveOrbitAssistRing,
-  resolveDrawFlightInk,
   previewStatusCopy,
   clampRange,
   finite,
   clamp01,
-  DRAW_INK_FADE_S,
   MASSLINE_VERDICT_PILL_S,
   throwArcRead,
 } from './line/model.js';
@@ -86,7 +84,6 @@ import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { targetDisplayName } from './targetPanel.js';
 import { massSeedLatchPreview } from '../systems/massSeed.js';
 import { resolveThrowCollateral, resolveThrowOwnRouteRisk } from '../combat/masslineReleaseGeometry.js';
-import { announceStrokeGrade } from './stuntCallout.js';
 import { formatSpeed } from './units.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { verbChip } from './controlPrompts.js';
@@ -580,22 +577,6 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-ghost-path { fill:none; stroke:rgba(140,190,235,0.5); stroke-width:1.4;
   stroke-dasharray:3 7; stroke-linecap:round; vector-effect:non-scaling-stroke; }
 #sf-ml2 svg.ml2-ghost.ml2-hot .ml2-ghost-path { stroke:rgba(255,217,140,0.85); }
-/* FB-007 — the drawn stroke is ink on the same glass: the flown prefix dims behind the ship,
-   the ink ahead stays bright, and the whole ribbon fades over DRAW_INK_FADE_S once graded. */
-#sf-ml2 svg.ml2-ink { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-#sf-ml2 .ml2-ink-ahead { fill:none; stroke:rgba(242,185,80,0.55); stroke-width:1.6;
-  stroke-dasharray:5 4; stroke-linecap:round; vector-effect:non-scaling-stroke; }
-#sf-ml2 .ml2-ink-flown { fill:none; stroke:rgba(242,185,80,0.22); stroke-width:1.6;
-  stroke-linecap:round; vector-effect:non-scaling-stroke; }
-/* A graded stroke keeps the verdict colours the release pill already uses. Live ink stays gold. */
-#sf-ml2 svg.ml2-ink[data-grade="razor"] .ml2-ink-ahead { stroke:rgba(133,233,202,0.92); }
-#sf-ml2 svg.ml2-ink[data-grade="razor"] .ml2-ink-flown { stroke:rgba(133,233,202,0.38); }
-#sf-ml2 svg.ml2-ink[data-grade="clean"] .ml2-ink-ahead { stroke:rgba(169,232,208,0.9); }
-#sf-ml2 svg.ml2-ink[data-grade="clean"] .ml2-ink-flown { stroke:rgba(169,232,208,0.36); }
-#sf-ml2 svg.ml2-ink[data-grade="good"] .ml2-ink-ahead { stroke:rgba(232,226,212,0.88); }
-#sf-ml2 svg.ml2-ink[data-grade="good"] .ml2-ink-flown { stroke:rgba(232,226,212,0.34); }
-#sf-ml2 svg.ml2-ink[data-grade="messy"] .ml2-ink-ahead { stroke:rgba(255,208,138,0.9); stroke-dasharray:2 6; }
-#sf-ml2 svg.ml2-ink[data-grade="messy"] .ml2-ink-flown { stroke:rgba(255,208,138,0.4); }
 /* The throw and self-sling aims are words only ('F · THROW'): no ring, diamond or tick sits on
    the target. The release ghost path draws where the throw will fly; the tag's colour names the
    timing. A degraded solution paints nothing at all. */
@@ -769,11 +750,6 @@ function writeMasslineHudFields(fields, state, player) {
   // CV-THROW-1: a live release verdict is world-anchored DOM work — it must leave the
   // quiescent path or the grade would never paint (post-release IS the idle case).
   const verdict0 = state.masslineReleaseVerdict;
-  // FB-007: a live drawn stroke is world-anchored ink — it leaves the quiescent path too, or
-  // the line would never paint while the pilot flies it.
-  const drawnStroke = state.input && state.input.autoTargetPath;
-  const inkActive = !!(drawnStroke && drawnStroke.active === true
-    && Array.isArray(drawnStroke.points) && drawnStroke.points.length >= 2);
   const quiescent = !throwState.armed && !solution.valid && !solution.onSolution
     && !selfSolution.onSolution && selfSolution.targetId == null
     && throwState.payloadId == null && throwState.aimTargetId == null
@@ -785,7 +761,7 @@ function writeMasslineHudFields(fields, state, player) {
     && !(playerState.tether && playerState.tether.active)
     && !(state.massSeed && state.massSeed.latchPreview && state.massSeed.latchPreview.word)
     && !cloak.active
-    && denial0 == null && verdict0 == null && !inkActive;
+    && denial0 == null && verdict0 == null;
   if (quiescent) {
     fields[index++] = 'idle';
     fields[index++] = video.fov;
@@ -962,20 +938,6 @@ function writeMasslineHudFields(fields, state, player) {
     ? Math.round(finite(rideMirror.speedGained) * 2) / 2 : 0;
   fields[index++] = rideMirror && rideMirror.active === true
     ? Math.round(finite(rideMirror.anchorSpeed) * 2) / 2 : 0;
-  // FB-007 — the drawn-stroke ink: presence, flown head, band and quantized fade so the lines
-  // repaint as the stroke grows, grades and fades without churning the whole signature.
-  fields[index++] = inkActive;
-  fields[index++] = inkActive ? drawnStroke.points.length : 0;
-  fields[index++] = inkActive ? finite(drawnStroke.pointIndex, 1) : 0;
-  const inkStroke = inkActive && drawnStroke.stroke && drawnStroke.stroke.band
-    ? drawnStroke.stroke : null;
-  fields[index++] = inkStroke ? inkStroke.band : null;
-  // The completed stroke fades over DRAW_INK_FADE_S; the alpha step joins the signature so the
-  // fade repaints in visible steps instead of churning the whole signature every tick.
-  const inkFade = inkStroke && state.masslineInk
-    ? 1 - Math.max(0, finite(state.simTime) - finite(state.masslineInk.fadeStart)) / DRAW_INK_FADE_S
-    : 1;
-  fields[index++] = inkStroke ? Math.max(0, Math.ceil(finite(inkFade) * 8)) : 0;
   fields[index++] = bridle.phase
     ? Math.max(0, Math.ceil(Number(bridle.expiresAt) - Number(state.simTime)))
     : '';
@@ -1017,15 +979,6 @@ function writeMasslineHudFields(fields, state, player) {
 
 export function masslineHudInputsUnchanged(state, player) {
   return hudFieldsUnchanged(state, 'masslineHud', writeMasslineHudFields, player);
-}
-
-function paintInkGrade(svg, grade) {
-  if (!svg || typeof svg.getAttribute !== 'function') return;
-  const next = grade || '';
-  const current = svg.getAttribute('data-grade') || '';
-  if (current === next) return;
-  if (next) svg.setAttribute('data-grade', next);
-  else if (typeof svg.removeAttribute === 'function') svg.removeAttribute('data-grade');
 }
 
 export const masslineHud = {
@@ -1238,7 +1191,6 @@ export const masslineHud = {
     if (this.state) {
       this.state.masslineDenial = null;
       this.state.masslineReleaseVerdict = null;
-      this.state.masslineInk = null;
     }
     clearHudSignatures(this.state);
   },
@@ -1296,7 +1248,6 @@ export const masslineHud = {
     this._updateThreatMark(dom, state, w2s);
     this._updateCloakRing(dom, ml2.cloak, player, w2s);
     this._updateOrbitRing(dom, player, state, w2s);
-    this._updateDrawInk(dom, state, w2s);
     // Swarm glass (S2 task 3) + X3 Adventure glass: the massline's physical marks stay —
     // they are how the Line is aimed and thrown — but its telemetry words do not draw.
     if (quietTelemetry) this._hideSwarmJargon(dom);
@@ -2198,65 +2149,6 @@ export const masslineHud = {
       + `M${(-r + k).toFixed(1)} ${r.toFixed(1)}H${(-r).toFixed(1)}V${(r - k).toFixed(1)}`);
   },
 
-  // FB-007 — the drawn stroke on the glass: the model decides what is true (resolveDrawFlightInk),
-  // this only projects and paints. A completed stroke stamps its fade start once (state.masslineInk,
-  // so the HUD signature can roll with the fade) and both paths fade out over DRAW_INK_FADE_S.
-  _updateDrawInk(dom, state, w2s) {
-    const svg = dom.inkSvg;
-    if (!svg) return;
-    const ink = resolveDrawFlightInk(state);
-    const leanInk = this._lean ? masslineMarkRecord.ink : null;
-    if (!ink) {
-      if (state && state.masslineInk) state.masslineInk = null;
-      if (leanInk) { leanInk.show = false; return; }
-      paintInkGrade(svg, '');
-      setStyle(svg, 'display', 'none');
-      return;
-    }
-    if (ink.fade <= 0) {
-      if (leanInk) { leanInk.show = false; return; }
-      setStyle(svg, 'display', 'none');
-      return;
-    }
-    if (ink.stroke && !state.masslineInk) {
-      state.masslineInk = { fadeStart: finite(state.simTime) };
-      // The follower published the band and never said it. One announce, on the frame it lands.
-      announceStrokeGrade(ink.stroke);
-    }
-    if (leanInk) {
-      leanInk.flown = ink.flown;
-      leanInk.ahead = ink.ahead;
-      leanInk.grade = ink.grade || '';
-      leanInk.opacity = ink.stroke ? Math.max(0, Math.min(1, ink.fade)) : 1;
-      leanInk.show = true;
-      return;
-    }
-    paintInkGrade(svg, ink.grade);
-    const paint = (path, points) => {
-      let d = '';
-      for (const p of points) {
-        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-        const s = projectWorld(w2s, p.x, p.z);
-        if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
-        d += `${d === '' ? 'M' : 'L'}${Math.round(s.x * 10) / 10} ${Math.round(s.y * 10) / 10}`;
-      }
-      return d;
-    };
-    const flownD = paint(dom.inkFlownPath, ink.flown);
-    const aheadD = paint(dom.inkAheadPath, ink.ahead);
-    if (flownD && dom.inkDFlown !== flownD) {
-      dom.inkDFlown = flownD;
-      dom.inkFlownPath.setAttribute('d', flownD);
-    }
-    if (aheadD && dom.inkDAhead !== aheadD) {
-      dom.inkDAhead = aheadD;
-      dom.inkAheadPath.setAttribute('d', aheadD);
-    }
-    setStyle(svg, 'display', 'block');
-    if (ink.stroke) setStyle(svg, 'opacity', String(Math.max(0, Math.min(1, ink.fade))));
-    else if (svg.style.opacity !== '1') svg.style.opacity = '1';
-  },
-
   // VERB-29: the ring the orbit assist is holding the pilot to, centered on the tether anchor.
   _updateOrbitRing(dom, player, state, w2s) {
     const ring = resolveOrbitAssistRing(state, player);
@@ -2420,8 +2312,6 @@ export const masslineHud = {
     setStyle(dom.ckPill, 'display', 'none');
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
-    if (dom.inkSvg) setStyle(dom.inkSvg, 'display', 'none');
-    this._ink = null;
     this._lineLoad = null;
     // The panel gates itself on tether.active, not on flight/docked — hide it explicitly here so
     // it never outlives the flight HUD (docked, flag off, dead player). hide() keeps the
@@ -2499,20 +2389,6 @@ export const masslineHud = {
     ghostPath.setAttribute('class', 'ml2-ghost-path');
     ghostSvg.appendChild(ghostPath);
     root.appendChild(ghostSvg);
-
-    // FB-007 — the drawn-stroke ink. Sits UNDER the marks like the ghost: the stroke is the
-    // future and the past of this flight, not a target.
-    const inkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    inkSvg.setAttribute('class', 'ml2-ink');
-    inkSvg.style.display = 'none';
-    inkSvg.setAttribute('aria-hidden', 'true');
-    const inkFlownPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    inkFlownPath.setAttribute('class', 'ml2-ink-flown');
-    inkSvg.appendChild(inkFlownPath);
-    const inkAheadPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    inkAheadPath.setAttribute('class', 'ml2-ink-ahead');
-    inkSvg.appendChild(inkAheadPath);
-    root.appendChild(inkSvg);
 
     const throwEl = document.createElement('div');
     throwEl.className = 'ml2-mark ml2-throw';
@@ -2638,7 +2514,6 @@ export const masslineHud = {
     this._dom = {
       root, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
       ghostSvg, ghostPath, ghostD: null,
-      inkSvg, inkAheadPath, inkFlownPath, inkD: null,
       throwEl, throwLabel, selfEl, selfLabel, ringSvg, ringCircle,
       orbitSvg, orbitCircle,
       threatMark, threatMarkLabel, snagMark, snagMarkLabel,
@@ -2721,9 +2596,6 @@ function clearMasslineMarkRecord() {
   const rec = masslineMarkRecord;
   rec.active = false;
   rec.ghost.show = false;
-  rec.ink.show = false;
-  rec.ink.flown = null;
-  rec.ink.ahead = null;
   rec.threat.show = false;
   rec.snag.show = false;
   rec.cloak.show = false;

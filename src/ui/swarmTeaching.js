@@ -40,7 +40,16 @@
 //
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
-import { SWARM_TEACHING_TTL_S, SWARM_TEACH_MECHANIC, SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
+import {
+  SWARM_TEACHING_TTL_S,
+  SWARM_TEACH_MECHANIC,
+  SWARM_TEACH_MECHANIC_BY_ENEMY,
+  SWARM_TEACHING_LADDER_ROUNDS,
+} from '../data/swarmTeaching.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
+import { getPromptDevice } from './bindings.js';
+import { selectNext } from '../combat/targetSelect.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
@@ -80,6 +89,161 @@ function clean(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+
+const THROW_PROVENANCE_TAGS = new Set(['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail']);
+
+/** The verb Round `wave` teaches on the five-round Swarm ladder, or null outside it. */
+export function swarmRoundVerbFor(wave, arenaId = null) {
+  if (!Number.isInteger(wave) || wave < 1 || wave > SWARM_TEACHING_LADDER_ROUNDS) return null;
+  // The one authority: the course entry the banner and announcer read. Rounds 1-5 are all inside
+  // the course, so there is no second table and no fallback.
+  const verb = swarmCourseFor(wave, arenaId)?.answerVerb;
+  return typeof verb === 'string' && verb ? verb : null;
+}
+
+function rockIsSwarmDebris(rock) {
+  return !!(rock && (rock.type === 'asteroid' || rock.type === 'wreck') && rock.data?.swarmArenaDebris === true);
+}
+
+function victimIsHostileForRockStrike(state, victimId, victim = undefined, flag = undefined) {
+  if (victimId == null || victimId === state?.playerId) return false;
+  if (flag === true) return true;
+  const body = victim !== undefined ? victim : state?.entities?.get?.(victimId);
+  if (!body) return flag !== false;
+  if (body.type !== 'ship' && body.type !== 'drone') return false;
+  const player = state?.playerId != null ? state.entities?.get?.(state.playerId) : null;
+  if (player && player.team != null && body.team != null && body.team === player.team) return false;
+  return true;
+}
+
+/** True when a Swarm arena debris rock (any debris rock, never one named rock) hit a hostile. */
+export function isSwarmRockStrike(state, payload, kind = null) {
+  if (!payload || typeof payload !== 'object') return false;
+  const whip = kind === 'whip' || (kind == null && payload.victimId != null);
+  const collision = kind === 'collision' || (kind == null && payload.otherId != null);
+  if (whip) {
+    const rock = state?.entities?.get?.(payload.targetId);
+    if (!rockIsSwarmDebris(rock)) return false;
+    return victimIsHostileForRockStrike(state, payload.victimId);
+  }
+  if (!collision) return false;
+  const prov = payload.provenance;
+  if (!prov || !THROW_PROVENANCE_TAGS.has(prov.tag)) return false;
+  if (state?.playerId != null && prov.actorId !== state.playerId) return false;
+  const rock = state?.entities?.get?.(payload.otherId);
+  if (!rockIsSwarmDebris(rock)) return false;
+  return victimIsHostileForRockStrike(state, payload.targetId, undefined, payload.targetHostile);
+}
+
+/** Build the one verb card a Swarm ladder round owns. Pure; null when the verb cannot be taught. */
+export function buildSwarmRoundCard(state, wave, verb = null) {
+  const v = clean(verb) || swarmRoundVerbFor(wave, state?.run?.arenaId);
+  if (!v) return null;
+  const device = getPromptDevice();
+  const id = `swarm:round:${wave}`;
+  const sticky = true;
+  const repeat = wave > 1;
+
+  if (v === 'telekinesis') {
+    if (!telekinesisOwned(state)) return null;
+    const tkKey = verbChipKey(state, 'telekinesis') || (device === 'kbm' ? 'RMB' : '');
+    if (device === 'kbm') {
+      return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker: `${tkKey} · Telekinesis`,
+        line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.', sticky, repeat };
+    }
+    if (device === 'gamepad') {
+      const fireKey = verbChipKey(state, 'fire');
+      const kicker = verbChip(state, 'telekinesis', 'Telekinesis');
+      if (tkKey && fireKey) {
+        return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker,
+          line: `Time almost stops. Press ${tkKey} to box targets, then ${fireKey} to throw along your aim.`, sticky, repeat };
+      }
+      if (tkKey) {
+        return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker,
+          line: `Time almost stops. Press ${tkKey} to box targets, then aim and throw.`, sticky, repeat };
+      }
+      return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker,
+        line: 'Time almost stops. Box targets, then aim and throw.', sticky, repeat };
+    }
+    return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis,
+      kicker: verbChip(state, 'telekinesis', 'Telekinesis'),
+      line: 'Time almost stops. Tap Telekinesis to box targets, then drag the way they go.', sticky, repeat };
+  }
+
+  if (v === 'lock') {
+    const kicker = verbChip(state, 'cycleTarget', 'Target');
+    if (device === 'kbm') {
+      const lockKey = verbChipKey(state, 'cycleTarget') || TARGET_KEY_HOSTILE;
+      const objKey = TARGET_KEY_OBJECT;
+      return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker: `${lockKey} · Target`,
+        line: `Press ${lockKey} to target the next enemy, and your guns lead it. ${objKey} targets an object.`, sticky, repeat };
+    }
+    if (device === 'gamepad') {
+      const lockKey = verbChipKey(state, 'cycleTarget');
+      const objKey = verbChipKey(state, 'cycleObject');
+      if (lockKey && objKey) {
+        return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
+          line: `Press ${lockKey} to lock the next enemy so your guns lead it. ${objKey} targets an object.`, sticky, repeat };
+      }
+      if (lockKey) {
+        return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
+          line: `Press ${lockKey} to lock the next enemy so your guns lead it.`, sticky, repeat };
+      }
+      return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
+        line: 'Lock the next enemy so your guns lead it.', sticky, repeat };
+    }
+    return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker,
+      line: 'Tap an enemy to lock it, and your guns lead it.', sticky, repeat };
+  }
+
+  if (v === 'rope') {
+    const lineKey = verbChipKey(state, 'tether');
+    const kicker = verbChip(state, 'tether', 'Line');
+    if (device === 'touch') {
+      return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
+        line: 'Tap Line to rope a ship or rock. Hold and release to throw it.', sticky, repeat };
+    }
+    if (lineKey) {
+      return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
+        line: `Hold ${lineKey} to rope a ship or rock. Let go to throw it.`, sticky, repeat };
+    }
+    return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
+      line: 'Rope a ship or rock. Let go to throw it.', sticky, repeat };
+  }
+
+  if (v === 'throw') {
+    const lineKey = verbChipKey(state, 'tether');
+    const tkKey = verbChipKey(state, 'telekinesis') || (device === 'kbm' ? 'RMB' : '');
+    const throwKeys = [lineKey, tkKey].filter(Boolean).join(' / ');
+    if (device === 'touch') {
+      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Line / Telekinesis · Throw',
+        line: 'Throw any rock into an enemy with Line or Telekinesis.', sticky, repeat };
+    }
+    if (device === 'gamepad') {
+      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
+        kicker: throwKeys ? `${throwKeys} · Throw` : 'Throw',
+        line: 'Throw any rock into an enemy with the Line or Telekinesis.', sticky, repeat };
+    }
+    return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
+      kicker: throwKeys ? `${throwKeys} · Throw` : 'Throw',
+      line: 'Throw any rock into an enemy. Rope one and let go, or RIGHT-drag a box and LEFT-drag to throw.', sticky, repeat };
+  }
+
+  if (v === 'shove') {
+    const copy = FLIGHT_POWER_COPY[POWER_SLOT.shove];
+    return { id, mechanic: SWARM_TEACH_MECHANIC.power('shove'),
+      kicker: verbChip(state, 'shove', copy.name), line: copy.caption, sticky, repeat };
+  }
+
+  if (v === 'well') {
+    const copy = FLIGHT_POWER_COPY[POWER_SLOT.pull];
+    return { id, mechanic: SWARM_TEACH_MECHANIC.power('pull'),
+      kicker: verbChip(state, 'pull', copy.name), line: copy.caption, sticky, repeat };
+  }
+
+  return null;
+}
+
 function wallNow() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now() : Date.now();
@@ -97,20 +261,10 @@ const cards = new Map();
 // game:new and the overlay's hide receipt arrive in either order across the menu and Again
 // routes, so a boolean armed by one and cleared by the other deadlocks half the rounds (found live).
 let veilRecheck = null;
-// Round one's rope gate: while the rope lesson is unlearned the round brief (the shoot line) and the
-// first-sighting card wait here, in offer order, so two cards never stack and the rope card is first.
-// The sim opens it at the wave plan and lets go after the rope window (sim time); a real throw lets
-// go at once. The lane never reads a clock of its own for this.
-const ropeGate = { hold: false, held: [] };
-const ROPE_LESSON_CARD_ID = 'swarm:lesson:rope';
-const ROPE_GATED = (id) => id === 'swarm:brief:1' || id.startsWith('swarm:teach:');
-
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   seen.clear();
   usedMechanics.clear();
-  ropeGate.hold = false;
-  ropeGate.held.length = 0;
   for (const rec of cards.values()) {
     if (rec.timer) clearTimeout(rec.timer);
     if (rec.exitTimer) clearTimeout(rec.exitTimer);
@@ -310,7 +464,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     const body = state.entities.get(targetId);
     const enemyId = body && body.data && typeof body.data.lootTableId === 'string' ? body.data.lootTableId : '';
     if (enemyId) return SWARM_TEACH_MECHANIC_BY_ENEMY[enemyId] || '';
-    // Latching a rock or crate proves nothing yet: the rope card retires on the throw, not the latch.
+    // Latching a rock or crate proves nothing about catching a taught hull on the Line.
     return '';
   }
 
@@ -348,7 +502,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     rec.shownAt = wallNow();
     rec.until = rec.shownAt + remaining;
     if (rec.timer) clearTimeout(rec.timer);
-    // A sticky card (round one's rope card) has no read clock: only its mechanic or the rope window ends it.
+    // A sticky ladder card has no read clock: only its mechanic or a round boundary ends it.
     if (rec.card.sticky) { rec.until = null; return; }
     rec.timer = setTimeout(() => { retireCard(rec.card.id); }, remaining);
     if (rec.timer && typeof rec.timer.unref === 'function') rec.timer.unref();
@@ -412,10 +566,6 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
    * it waits in offer order — behind the loading veil nothing seats at all.
    */
   const offer = (raw) => {
-    if (ropeGate.hold && raw && typeof raw === 'object' && ROPE_GATED(clean(raw.id))) {
-      if (!ropeGate.held.some((h) => clean(h.id) === clean(raw.id))) ropeGate.held.push(raw);
-      return 'held';
-    }
     const verdict = offerTeachingCard(raw);
     if (verdict !== 'accept') return verdict;
     const rec = {
@@ -456,56 +606,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     return retired;
   };
 
-  /**
-   * Telekinesis, the second thing a Swarm pilot is taught (owner 2026-12-07): one card, after the
-   * rope lesson has retired and the cards it held back have seated, so it queues behind them. It
-   * names the live key (right mouse unless the binding table says otherwise) and retires on the
-   * first cast.
-   */
-  const TK_MECHANIC = SWARM_TEACH_MECHANIC.power('telekinesis');
-  // Targeting (owner 2026-12-07): Tab picks the next enemy, Shift-Tab an object. One card, queued
-  // behind the telekinesis card, retired by the first Tab press (a keydown the page sees before the
-  // sim does, so the card never outlives the proof).
-  const TARGET_MECHANIC = SWARM_TEACH_MECHANIC.power('target');
-  const offerTelekinesisLesson = () => {
-    // Right mouse and Tab are keyboard-and-mouse seats: a pad or a touch screen has nothing to teach yet.
-    const key = verbChipKey(state, 'telekinesis');
-    if (key !== 'RMB') return;
-    if (telekinesisOwned(state)) {
-      offer({ id: 'swarm:tk:lesson', mechanic: TK_MECHANIC, kicker: `${key} · Telekinesis`,
-        line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' });
-    }
-    offer({ id: 'swarm:target:lesson', mechanic: TARGET_MECHANIC, kicker: `${TARGET_KEY_HOSTILE} · Target`,
-      line: `Press ${TARGET_KEY_HOSTILE} to target the next enemy, and your guns lead it. ${TARGET_KEY_OBJECT} targets an object.` });
-  };
-
-  /** The sticky rope card ends only on a real throw (or a run boundary), never on a clock. */
-  const retireStickyCards = () => {
-    for (const rec of [...cards.values()]) if (rec.card.sticky) retireCard(rec.card.id);
-  };
-
-  /**
-   * Let go of round one's rope gate so the cards held behind it can seat. A real throw also retires
-   * the sticky rope card; when the sim's rope window merely closed (`reason: 'window'`) the rope card
-   * stays up and the held cards queue behind it, seating the moment the throw retires it.
-   */
-  const releaseRopeGate = (reason = 'throw') => {
-    const wasHolding = ropeGate.hold || ropeGate.held.length > 0;
-    ropeGate.hold = false;
-    if (wasHolding) {
-      if (reason !== 'window') retireStickyCards();
-      const held = ropeGate.held.splice(0);
-      for (const raw of held) offer(raw);
-    }
-    offerTelekinesisLesson();
-  };
-
   /** The mechanic is a fact the player demonstrated, whether or not a card was live to retire. */
   const spend = (mechanic) => markTeachingMechanicUsed(mechanic);
 
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
-  const clearGlass = ({ keepGate = false } = {}) => {
-    if (!keepGate) { ropeGate.hold = false; ropeGate.held.length = 0; }
+  const clearGlass = () => {
     for (const id of [...cards.keys()]) retireCard(id);
   };
 
@@ -518,6 +623,21 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   }
   seatNext();
 
+  const isSwarmRun = (st) => !!(st && st.run && st.run.kind === 'survival' && st.run.ruleset === SWARM_RULESET);
+  const retireMechanics = (list) => {
+    for (const m of list) { spend(m); used(m); }
+  };
+  const isHostileVictim = (victimId, flag) => {
+    if (victimId == null || (state && state.playerId != null && victimId === state.playerId)) return false;
+    if (flag === true) return true;
+    const victim = state?.entities?.get?.(victimId);
+    if (!victim) return flag !== false;
+    if (victim.type !== 'ship' && victim.type !== 'drone') return false;
+    const player = state?.playerId != null ? state.entities?.get?.(state.playerId) : null;
+    if (player && player.team != null && victim.team != null && victim.team === player.team) return false;
+    return true;
+  };
+
   const unsubs = [];
   // A window resize re-flows the lane while a card is up: read its box again at that moment (an
   // event, not a frame tick), so the halo's reservation never goes stale under a live card.
@@ -529,8 +649,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   }
   if (view && typeof view.addEventListener === 'function') {
     const onTargetKey = (e) => {
-      if (!e || e.code !== 'Tab' || e.repeat) return;
-      spend(TARGET_MECHANIC); used(TARGET_MECHANIC);
+      if (!e || e.code !== 'Tab' || e.shiftKey || e.repeat) return;
+      const alreadyLocked = !!(state?.player?.targetId != null && state.player.targetKind !== 'object');
+      const playerEntity = state?.playerId != null ? state?.entities?.get?.(state.playerId) : null;
+      const predicted = !alreadyLocked && playerEntity?.pos
+        ? selectNext(state, 'hostile', null, state.player?.selectCycle)?.id != null : false;
+      if (!alreadyLocked && !predicted) return;
+      retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
     };
     view.addEventListener('keydown', onTargetKey, { capture: true, passive: true });
     unsubs.push(() => { try { view.removeEventListener('keydown', onTargetKey, { capture: true }); } catch { /* gone */ } });
@@ -549,61 +674,68 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
           line: 'Shove the pack into the press', detail: 'Put the Wasps between you and the press.' });
       } else offer(p);
     }));
-    // The Line is the mechanic the round brief and the first-sighting cards both teach — but only
-    // a catch on a hull whose lesson IS the line counts: latching a rock or a crate proves nothing
-    // about catching a Wasp (XR-DEMO-SWARM-TUTOR-1). The catch spends the lesson whether or not a
-    // card is still live to retire — a player hooking taught hulls does not need the lesson.
+    unsubs.push(bus.on('swarm:targetLocked', () => {
+      retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
+    }));
     unsubs.push(bus.on('tether:latched', (p) => {
-      const mechanic = taughtCatchMechanic(p);
-      if (!mechanic) return;
-      spend(mechanic);
-      used(mechanic);
-      // Roping a hostile is the tether lesson; a Wasp caught is also the first reel in.
-      spend(SWARM_TEACH_MECHANIC.tether);
-      used(SWARM_TEACH_MECHANIC.tether);
+      if (!p || p.targetId == null) return;
+      if (p.sourceId != null && state?.playerId != null && p.sourceId !== state.playerId) return;
+      if (state?.entities?.get && !state.entities.get(p.targetId)) return;
+      retireMechanics([SWARM_TEACH_MECHANIC.rope, SWARM_TEACH_MECHANIC.tether]);
+      const taught = taughtCatchMechanic(p);
+      if (taught) retireMechanics([taught]);
     }));
-    // The sim opens round one's rope gate at the wave plan and lets go after its sim-time window.
-    unsubs.push(bus.on('swarm:teachGate', (p) => {
+    unsubs.push(bus.on('telekinesis:cast', (p) => {
+      if (p && typeof p.thrown === 'number' && p.thrown <= 0) return;
+      retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
+    }));
+    unsubs.push(bus.on('massline:throw', (p) => {
+      if (p && p.cut && p.cut.accepted === false) return;
+      retireMechanics([SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]);
+    }));
+    unsubs.push(bus.on('tether:whipImpact', (p) => {
       if (!p || typeof p !== 'object') return;
-      if (p.hold === true) {
-        // Hold the shoot line and the first-sighting cards only for a rope card that can still be
-        // offered: on a later run in the same page session the card is already seen and would
-        // never come, so holding would leave the lane empty until the window closes.
-        if (!teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow) && !seen.has(ROPE_LESSON_CARD_ID)) ropeGate.hold = true;
-      } else releaseRopeGate(clean(p.reason));
+      if (!isHostileVictim(p.victimId)) return;
+      retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
     }));
-    // A real throw (a roped body let go with throw velocity) is the proof: it retires the rope card
-    // and the throw card, and lets the shoot line through. Roping or reeling alone never does.
-    unsubs.push(bus.on('massline:throw', () => {
-      for (const m of [SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]) { spend(m); used(m); }
-      retireStickyCards();
-      releaseRopeGate();
+    unsubs.push(bus.on('combat:collisionConsequence', (p) => {
+      if (!p || typeof p !== 'object') return;
+      const prov = p.provenance;
+      if (!prov || !THROW_PROVENANCE_TAGS.has(prov.tag)) return;
+      if (state?.playerId != null && prov.actorId !== state.playerId) return;
+      if (!isHostileVictim(p.targetId, p.targetHostile)) return;
+      retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
+      if (prov.tag === 'telekinesis') {
+        retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
+      }
     }));
-    // The first telekinesis cast (a release that fires, the sim's `telekinesis:cast`) is the proof.
-    unsubs.push(bus.on('telekinesis:cast', () => { spend(TK_MECHANIC); used(TK_MECHANIC); }));
-    // Round one teaches the gun first: the first player shot itself is the proof.
-    unsubs.push(bus.on('combat:fire', (p) => {
-      const shooter = p && (p.ownerId ?? p.sourceId);
-      if (shooter == null || shooter !== state.playerId) return;
-      spend(SWARM_TEACH_MECHANIC.shoot);
-      used(SWARM_TEACH_MECHANIC.shoot);
+    unsubs.push(bus.on('fields:deployed', (p) => {
+      if (!p || p.npc || p.planted || state?.playerId == null) return;
+      const deployment = state.fields?.deployed?.[p.fieldId];
+      const ownerMatches = p.sourceId === state.playerId
+        || state.entities?.get?.(p.sourceId)?.ownerId === state.playerId;
+      if (!ownerMatches) return;
+      if (p.kind === 'repulsor' && deployment?.powerVerb === 'shove') {
+        retireMechanics([SWARM_TEACH_MECHANIC.power('shove')]);
+      } else if (p.kind === 'well' && deployment?.powerVerb === 'pull') {
+        retireMechanics([SWARM_TEACH_MECHANIC.power('pull')]);
+      }
     }));
-    // A round brief describes ITS round. On the next round's start the previous brief (and any
-    // lesson card it ran with) retires at once, so round one's "Rope it and throw it"
-    // never sits over round two while the new contact card waits behind it. The new brief is
-    // offered from the same `run:waveStarted` beat; either subscription order still leaves only
-    // the current round's brief on the glass.
     unsubs.push(bus.on('run:waveStarted', (p) => {
       const wave = p && Number.isInteger(p.wave) ? p.wave : null;
       if (wave == null) return;
-      if (wave !== 1) { ropeGate.hold = false; ropeGate.held.length = 0; }
-      // The rope lesson already learned (a second run this session): no gate will release, so the
-      // telekinesis card comes with the round itself.
-      if (wave === 1 && !ropeGate.hold
-        && (teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow) || seen.has(ROPE_LESSON_CARD_ID))) offerTelekinesisLesson();
-      const keep = `swarm:brief:${wave}`;
+      const keepBrief = `swarm:brief:${wave}`;
+      const keepRound = `swarm:round:${wave}`;
       for (const id of [...cards.keys()]) {
-        if (id.startsWith('swarm:brief:') && id !== keep && !id.startsWith(`${keep}:`)) retireCard(id);
+        if ((id.startsWith('swarm:brief:') && id !== keepBrief && !id.startsWith(`${keepBrief}:`))
+          || (id.startsWith('swarm:round:') && id !== keepRound)
+          || id.startsWith('swarm:lesson:')) {
+          retireCard(id);
+        }
+      }
+      if (isSwarmRun(state) && wave >= 1 && wave <= SWARM_TEACHING_LADDER_ROUNDS) {
+        const card = buildSwarmRoundCard(state, wave);
+        if (card) offer(card);
       }
     }));
     // TEACH-1: Adventure's first-use hints come through the same one door. Onboarding and the
@@ -618,8 +750,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!verbId || !p.text) return;
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
     }));
-    // A new run empties the glass but keeps the rope gate: the wave plan that opens it can land first.
-    unsubs.push(bus.on('run:started', () => clearGlass({ keepGate: true })));
+    // A new run empties the glass; the session memory is what keeps Again quiet.
+    unsubs.push(bus.on('run:started', () => clearGlass()));
     unsubs.push(bus.on('run:ended', () => clearGlass()));
     unsubs.push(bus.on('run:resultsReady', () => clearGlass()));
     unsubs.push(bus.on('game:exitToMenu', () => clearGlass()));

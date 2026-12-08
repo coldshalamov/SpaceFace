@@ -402,8 +402,8 @@ function starterLoadoutRows(starter) {
 // rock, throw it, dock at Helios, take a job). Rendered as four static kit rows under the loadout
 // (check-new-game-first-run-rail); the fourth row follows the picked hull's own Helios ticket.
 const FIRST_MINUTES = [
-  ['Latch the loose rock', 'Aim at the marked rock beside you and use the Line (LINE_KEY).'],
-  ['Throw it at the wreck', 'Swing round, aim, and tap the Line again to let go.'],
+  ['Rope the loose rock', 'Aim at the marked rock beside you and tap the Line (LINE_KEY).'],
+  ['Throw it at the wreck', 'Hold the Line (LINE_KEY) to reel in, aim, and release to throw.'],
   ['Dock at Helios', 'DOCK_KEY · the autopilot flies you to the dock.'],
   ['Take a job', 'Pick work from the Helios Jobs board, then undock and do it.'],
 ];
@@ -1027,7 +1027,11 @@ export const newGameScreen = {
       cancelHullRelease();
       setLaunching(false);
       if (wasLaunching) {
-        launchError.textContent = `${failure?.text || 'The game could not finish loading.'} Try Launch again.`;
+        // The start-failure texts already end with "Retry Launch" (core/newGameStartTransition.js,
+        // simLaneLaunchWait.js). One retry sentence is enough; append only when the text has none.
+        const failureText = failure?.text || 'The game could not finish loading.';
+        const saysRetry = /\bretry\b|\btry launch again\b/i.test(failureText);
+        launchError.textContent = saysRetry ? failureText : `${failureText} Try Launch again.`;
         launchError.hidden = false;
       }
       const hull = this.hull;

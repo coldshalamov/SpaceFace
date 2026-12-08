@@ -40,14 +40,14 @@ function introSnapshotCallbackSource() {
 }
 
 test('the public settings actor only accepts the known First light choices', () => {
-  assert.equal(isFirstLightPrompt('Comfort preset','Keep my settings'),true);
-  assert.equal(isFirstLightPrompt(' Comfort preset ','KEEP MY SETTINGS\n'),true);
-  assert.equal(isFirstLightPrompt('Comfort preset','Keep my settingsESC'),true);
-  assert.equal(isFirstLightPrompt('Comfort preset','Keep my settings ESC'),true);
-  assert.equal(isFirstLightPrompt('Comfort preset','Turn on comfort preset ESC','Play'),true);
-  assert.equal(isFirstLightPrompt('Comfort preset','Turn on comfort preset ESC','Buy'),false);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Keep my settings'),true);
+  assert.equal(isFirstLightPrompt(' Start with a calmer picture? ','KEEP MY SETTINGS\n'),true);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Keep my settingsESC'),true);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Keep my settings ESC'),true);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Start calmer ESC','Play as-is'),true);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Start calmer ESC','Buy'),false);
   assert.equal(isFirstLightPrompt('Abandon the ship?','Keep my settings'),false);
-  assert.equal(isFirstLightPrompt('Comfort preset','Confirm purchase'),false);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Confirm purchase'),false);
 });
 
 test('the actual intro DOM predicate keeps an unrelated root confirmation blocking Space', () => {
@@ -93,7 +93,7 @@ test('the actual intro DOM predicate keeps an unrelated root confirmation blocki
   assert.equal(result.otherModalTitle, 'Confirm purchase');
 });
 
-function fixture({ title = 'Comfort preset', visible = true, cancel = 'Turn on comfort preset', confirm = 'Play',
+function fixture({ title = 'Start with a calmer picture?', visible = true, cancel = 'Start calmer', confirm = 'Play as-is',
   cancelVisible = true, confirmText = confirm, clickError = null, reenterHandlerDuringPlay = false,
   closePageOnClickError = false, introVisible = false, promptAfterFirstSpace = false,
   supersedeOnPlay = false, delayedPromptOpening = false, replacementDuringOpeningWait = false,
@@ -125,7 +125,7 @@ function fixture({ title = 'Comfort preset', visible = true, cancel = 'Turn on c
     async isVisible() { return active && this.shown; },
     async isEnabled() { return true; },
     async boundingBox() {
-      if (dismissBeforePlayBounds && name === 'Play') {
+      if (dismissBeforePlayBounds && name === 'Play as-is') {
         active = false;
         throw Object.assign(new Error('button disappeared while measuring its bounds'), { name: 'TimeoutError' });
       }
@@ -136,20 +136,20 @@ function fixture({ title = 'Comfort preset', visible = true, cancel = 'Turn on c
     async click(options) {
       locatorClicks.push(name);
       assert.equal(options, undefined, 'trusted default click; no force or dispatch bypass');
-      if (reenterHandlerDuringPlay && name === 'Play' && handler && !reentered) {
+      if (reenterHandlerDuringPlay && name === 'Play as-is' && handler && !reentered) {
         reentered = true;
         await handler();
       }
       return this.activate();
     },
     async activate() {
-      if (clickError && name === 'Play') {
+      if (clickError && name === 'Play as-is') {
         if (closePageOnClickError) pageClosed = true;
         throw clickError;
       }
       clicks.push(name);
       active = false;
-      if (supersedeOnPlay && name === 'Play') otherDialogTitle = 'Confirm purchase';
+      if (supersedeOnPlay && name === 'Play as-is') otherDialogTitle = 'Confirm purchase';
       dialogPresent = true;
       modalFence = true;
       cancelControl.shown = false;
@@ -181,27 +181,27 @@ function fixture({ title = 'Comfort preset', visible = true, cancel = 'Turn on c
       if (String(fn).includes('cinematic-splash')) {
         const excludesCinematic = String(fn).includes("node.id === 'cinematic-splash'");
         return { splashVisible, splashClosing: splashVisible && introClosing,
-          firstLightVisible: active && title.trim() === 'Comfort preset',
+          firstLightVisible: active && title.trim() === 'Start with a calmer picture?',
           firstLightDialogPresent: dialogPresent && !otherDialogTitle,
           otherModalActive: !!otherDialogTitle || (modalFence && !active && (!dialogPresent || !!otherDialogTitle))
             || (cinematicAriaModal && !excludesCinematic),
           otherModalTitle: otherDialogTitle || null };
       }
       if (String(fn).includes('dialogPresent')) return {
-        active: active && title.trim() === 'Comfort preset',
-        dialogPresent: dialogPresent && title.trim() === 'Comfort preset' && !otherDialogTitle,
+        active: active && title.trim() === 'Start with a calmer picture?',
+        dialogPresent: dialogPresent && title.trim() === 'Start with a calmer picture?' && !otherDialogTitle,
       };
-      return active && title.trim() === 'Comfort preset';
+      return active && title.trim() === 'Start with a calmer picture?';
     },
     getByRole(role, options) {
       assert.equal(role, 'dialog');
-      assert.deepEqual(options, { name: 'Comfort preset', exact: true });
+      assert.deepEqual(options, { name: 'Start with a calmer picture?', exact: true });
       return dialog;
     },
     mouse: { async click(x, y) {
       assert.equal(x, 140, 'public coordinate input clicks the center of the actual visible control');
       assert.equal(y, 215, 'public coordinate input clicks the center of the actual visible control');
-      const choice = controls.find((button) => active && button.shown && button.name === 'Play')
+      const choice = controls.find((button) => active && button.shown && button.name === 'Play as-is')
         || controls.find((button) => active && button.shown && button.name === 'Keep my settings');
       assert.ok(choice, 'the selected public prompt control is still present at click time');
       mouseClicks.push(choice.name);
@@ -222,7 +222,7 @@ function fixture({ title = 'Comfort preset', visible = true, cancel = 'Turn on c
         if (cinematicAriaModal) assert.ok(String(fn).includes("node.id === 'cinematic-splash'"),
           'the intro dialog is excluded from unrelated-modal checks');
         if (arg === true && introClosing) splashVisible = false;
-        assert.ok(!splashVisible || dialogPresent || (active && title.trim() === 'Comfort preset') || otherDialogTitle,
+        assert.ok(!splashVisible || dialogPresent || (active && title.trim() === 'Start with a calmer picture?') || otherDialogTitle,
           'intro polling wakes when Space dismisses the splash or the comfort preset interrupts it');
         return true;
       } else if (String(fn).includes("root.classList.contains('sf-confirm--in')")) {
@@ -291,23 +291,23 @@ test('visible known First light clicks Play without a cancel-control preconditio
   await f.install(); await f.install();
   assert.equal(f.registrations, 1, 'late prompt handler registers once');
   await f.answer();
-  assert.deepEqual(f.clicks, ['Play']);
-  assert.deepEqual(f.mouseClicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
+  assert.deepEqual(f.mouseClicks, ['Play as-is']);
   assert.deepEqual(f.locatorClicks, [], 'the handler never asks Playwright to run its own locator handler');
   assert.match(f.events[0][2], /Play.*shipped settings/);
 });
 
 test('the actor selects the accessible Play name rather than decorated raw text', async () => {
-  const f = fixture({ confirmText: 'Play ENTER' });
+  const f = fixture({ confirmText: 'Play as-is ENTER' });
   await f.install(); await f.answer();
-  assert.deepEqual(f.clicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
 });
 
 test('the locator handler does not wait for its title to hide inside another action deadline', async () => {
   const f = fixture();
   await f.install();
   await f.answer();
-  assert.deepEqual(f.clicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
   assert.deepEqual(f.handlerOptions, { noWaitAfter: true });
   assert.match(f.handlerSelector, /#sf-confirm-root\.sf-confirm--in #sf-confirm-title/,
     'the handler only owns an actively presented confirm, not its closing fade');
@@ -318,8 +318,8 @@ test('the public locator handler answers with trusted coordinates and never nest
   const f = fixture({ reenterHandlerDuringPlay: true });
   await f.install();
   await f.answer();
-  assert.deepEqual(f.clicks, ['Play']);
-  assert.deepEqual(f.mouseClicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
+  assert.deepEqual(f.mouseClicks, ['Play as-is']);
   assert.deepEqual(f.locatorClicks, []);
   assert.equal(f.handlerInvocations, 1, 'the Play activation did not recursively invoke the prompt handler');
   assert.equal(f.events.length, 1, 'the public choice is recorded exactly once');
@@ -329,8 +329,8 @@ test('a direct public answer shares the trusted-coordinate path when a locator h
   const f = fixture({ reenterHandlerDuringPlay: true });
   await f.install();
   await f.answerDirect();
-  assert.deepEqual(f.clicks, ['Play']);
-  assert.deepEqual(f.mouseClicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
+  assert.deepEqual(f.mouseClicks, ['Play as-is']);
   assert.deepEqual(f.locatorClicks, [], 'direct answer shares the reentrancy-safe coordinate path');
   assert.equal(f.events.length, 1, 'the direct answer is recorded exactly once');
 });
@@ -341,8 +341,8 @@ test('a late First light interrupts intro Space, is answered, then intro receive
   await f.install();
   const result = await f.dismissIntro();
   assert.deepEqual(result, { shown: true, spacePresses: 2, promptAnswers: 1 });
-  assert.deepEqual(f.clicks, ['Play']);
-  assert.deepEqual(f.mouseClicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
+  assert.deepEqual(f.mouseClicks, ['Play as-is']);
   assert.deepEqual(f.locatorClicks, [], 'the late prompt answer avoids recursive locator actionability');
   assert.equal(f.handlerInvocations, 0, 'the page-state observer uses the shared answer helper directly');
   assert.deepEqual(f.cleanupWaitObservations, [{ active: false, dialogPresent: true, modalFence: true }],
@@ -358,7 +358,7 @@ test('a mounted First light is observed through its delayed opening frame before
   await f.install();
   const result = await f.dismissIntro();
   assert.deepEqual(result, { shown: true, spacePresses: 2, promptAnswers: 1 });
-  assert.deepEqual(f.clicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
   assert.equal(f.otherDialogTitle, '', 'the expected First light prompt remains the dialog owner');
 });
 
@@ -394,7 +394,7 @@ test('intro cleanup finishing at the deadline is judged from a fresh visible-spl
   } finally {
     Date.now = originalNow;
   }
-  assert.deepEqual(f.clicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
   assert.equal(f.events.at(-1)[0], 'intro-dismissed');
   assert.match(f.events.at(-1)[2], /after 1 comfort preset interruption/i);
 });
@@ -408,7 +408,7 @@ test('a superseding dialog is preserved and never receives an intro Space press'
   assert.equal(f.otherDialogTitle, 'Confirm purchase', 'the new dialog remains the owner');
   assert.equal(f.handleJsonCalls, 1, 'the native Playwright handle result is consumed');
   assert.equal(f.handleDisposals, 1, 'the native Playwright handle is disposed after consumption');
-  assert.deepEqual(f.clicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
 });
 
 test('a prompt dismissed between active read and accessible controls is treated as dismissed', async () => {
@@ -431,11 +431,11 @@ test('a prompt dismissed during its button bounds lookup sends no click', async 
 test('Play takes precedence when legacy Keep my settings is also present', async () => {
   const f = fixture({ cancel: 'Keep my settings' });
   await f.install(); await f.answer();
-  assert.deepEqual(f.clicks, ['Play']);
+  assert.deepEqual(f.clicks, ['Play as-is']);
 });
 
 test('legacy Keep my settings is clicked by its accessible name despite the ESC keycap', async () => {
-  const f = fixture({ cancel: 'Keep my settings', confirm: 'Turn on comfort preset' });
+  const f = fixture({ cancel: 'Keep my settings', confirm: 'Start calmer' });
   await f.install(); await f.answer();
   assert.deepEqual(f.clicks, ['Keep my settings']);
   assert.match(f.events[0][2], /Keep my settings.*shipped settings/);

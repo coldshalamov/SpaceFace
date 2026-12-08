@@ -112,6 +112,19 @@ export function entityIsJournaled(e) {
     && !(e.type === 'projectile' && projectileSkipsVisualFactoryMesh(e)));
 }
 
+// Industrial-disaster site bodies are `_noMesh` natives: the ordinary journal never ships them, their own
+// feature packet (`industrialDisasters:poses`, workerAdapter) carries the pose and the view draws them.
+function isIndustrialDisasterBody(e) {
+  return e?._noMesh === true && e.data?.industrialDisasterSiteId != null;
+}
+
+/** The ONE answer to "does the main thread draw this body": the ordinary journal ships it, or the
+ * industrial-disaster packet does. The Line (tetherGameplay) takes only bodies this accepts, so F never
+ * latches a body the pilot cannot see (a Foundry hall wall, a setpiece collider). */
+export function entityIsPresented(e) {
+  return entityIsJournaled(e) || isIndustrialDisasterBody(e);
+}
+
 function pushAlive(out, row) {
   if (!row || row.alive === false || !entityIsJournaled(row)) return;
   out.push(row);

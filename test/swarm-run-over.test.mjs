@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isSwarmRunOver, kilnRunOverLine, runOverBestMoment, runOverBuildLine, runOverFigures,
+  isSwarmRunOver, runOverLine, runOverTime, runOverBuildLine, runOverFigures,
   runOverFigureDeltas, runOverKiller, damageBreakdown,
 } from '../src/ui/screens/crucible.js';
 import { bestMomentFor, hitSourceFallback } from '../src/systems/survivalResults.js';
@@ -20,16 +20,17 @@ test('only a Swarm death gets the six-line plate', () => {
   assert.equal(isSwarmRunOver({ ...DEATH, stopReason: 'player_retired' }), false);
 });
 
-test("Kiln's line is eight words or fewer for every shape of run", () => {
-  const shapes = [
-    { wave: 1, kills: 0 }, { wave: 5, kills: 20 }, { wave: 7, kills: 12, bestMoment: { kind: 'stunt' } },
-    { wave: 8, kills: 40, bestChain: 31 }, { wave: 22, kills: 300 }, { wave: 12, kills: 90 }, { wave: 3, kills: 0 },
-    { wave: 4, kills: 9 },
-  ];
-  for (const shape of shapes) {
-    const line = kilnRunOverLine({ ...DEATH, bestChain: 0, ...shape });
-    assert.ok(line.split(/\s+/).length <= 8, line);
-  }
+test('the short line names the killer and the best chain, for every ending', () => {
+  assert.equal(runOverLine(DEATH), 'Reaver Corsair took you out. Best chain 24.');
+  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }), 'Reaver Corsair took you out.');
+  assert.equal(runOverLine({ ...DEATH, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'The room took you out. Best chain 24.',
+    'a killer nothing can name is still a place, never "unknown"');
+  assert.equal(runOverLine(DEATH, 'retired'), 'Round 6. Best chain 24.');
+  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }, 'retired'), 'Round 6.');
+  assert.doesNotMatch(runOverLine(DEATH, 'retired'), /Run ended/i);
+  assert.equal(runOverLine(DEATH, 'extracted'), 'Cashed out at round 6. Best chain 24.');
+  assert.match(runOverLine(DEATH, 'win'), /^Thirty rounds/);
+  for (const kind of ['defeat', 'retired', 'extracted', 'win']) assert.doesNotMatch(runOverLine(DEATH, kind), /unknown|[?]|Kiln/i);
 });
 
 test('what killed you is always named, without a faction, a "?" or "unknown"', () => {
@@ -54,18 +55,16 @@ test('the recorder names every hit and keeps the best moment structured', () => 
   assert.equal(hitSourceFallback({}), 'impact');
   const stunt = bestMomentFor({ stuntKills: [{ name: 'Rock Discovery', trickId: 'rock_discovery', points: 50, victim: 'Wasp', wave: 4 }], bestChain: 30 });
   assert.deepEqual(stunt, { kind: 'stunt', trickId: 'rock_discovery', name: 'Rock Discovery', victim: 'Wasp', wave: 4 });
-  assert.equal(runOverBestMoment({ bestMoment: stunt }), 'Rock Discovery: you put a Wasp into a rock in round 4.');
   assert.deepEqual(bestMomentFor({ bestChain: 12, chainWave: 3 }), { kind: 'chain', count: 12, wave: 3 });
-  assert.equal(runOverBestMoment({ bestMoment: { kind: 'chain', count: 12, wave: 3 } }), '12 kills in one chain in round 3.');
-  assert.equal(runOverBestMoment({ kills: 0 }), 'No kills this run.');
 });
 
 test('figures and build read as a player says them', () => {
-  // CX-024 / the Director's review (2026-12-02): exactly three figures on the Run over plate —
-  // Round, Kills, Best chain. A fourth (Time) is not admitted; the run clock stays on the record.
-  assert.deepEqual(runOverFigures(DEATH), [['Round', '6'], ['Kills', '31'], ['Best chain', '24']]);
-  assert.deepEqual(runOverFigures({ ...DEATH, durationS: null }), runOverFigures(DEATH),
-    'a record without a clock reads the same three figures');
+  // Round, Kills, Time (lead, 2026-12-07). The best chain moved into the plate's one short line.
+  assert.deepEqual(runOverFigures(DEATH), [['Round', '6'], ['Kills', '31'], ['Time', '4:12']]);
+  assert.deepEqual(runOverFigures({ ...DEATH, durationS: null }), [['Round', '6'], ['Kills', '31']],
+    'a record without a clock reads two figures, never a fake 0:00');
+  assert.equal(runOverTime(3725), '1:02:05');
+  assert.equal(runOverTime(-1), null);
   assert.equal(runOverBuildLine({ points: { rigger: 9, gunner: 4 }, nodes: [] }, 'Hornet', 'Autocannon S'),
     'Hornet + Autocannon S — Line 9 · Guns 4');
   assert.equal(runOverBuildLine({ points: { rigger: 5, gunner: 5 }, nodes: ['evolution_orbital_saw'] }, 'Wasp'),
@@ -106,8 +105,8 @@ test('each figure carries ▲/▼ against the player’s own prior best', () => 
     'a practice run is not measured against the ranked line');
 });
 
-test('an ended run, a cash-out and the round-30 win read on the same plate, with their own titles and Kiln lines', async () => {
-  const { swarmPlateKind, kilnPlateLine, RUN_OVER_TITLES } = await import('../src/ui/screens/crucible.js');
+test('an ended run, a cash-out and the round-30 win read on the same plate, with their own titles and short lines', async () => {
+  const { swarmPlateKind, runOverLine: plateLine, RUN_OVER_TITLES } = await import('../src/ui/screens/crucible.js');
   assert.equal(swarmPlateKind(DEATH), 'defeat');
   assert.equal(swarmPlateKind({ ...DEATH, outcome: 'aborted', stopReason: 'player_retired' }), 'retired');
   assert.equal(swarmPlateKind({ ...DEATH, outcome: 'extracted', defeat: null }), 'extracted');
@@ -118,8 +117,8 @@ test('an ended run, a cash-out and the round-30 win read on the same plate, with
   for (const kind of ['defeat', 'retired', 'extracted', 'win']) {
     assert.ok(RUN_OVER_TITLES[kind], kind);
     for (const shape of [{ wave: 1, kills: 0 }, { wave: 7, kills: 40, bestChain: 30 }, { wave: 30, kills: 400 }]) {
-      const line = kilnPlateLine({ ...DEATH, ...shape }, kind);
-      assert.ok(line.split(/\s+/).length <= 8, `${kind}: ${line}`);
+      const line = plateLine({ ...DEATH, ...shape }, kind);
+      assert.ok(line.split(/\s+/).length <= 14, `${kind}: ${line}`);
       assert.doesNotMatch(line, /Crucible|unknown|\?$/i);
     }
   }

@@ -1,5 +1,6 @@
-// LEAN-SIM A2: the steering motor. A plan leaves a frozen goal on its request; between plans the
-// maneuver port's motor re-runs the planner's own control law from the live pose.
+// SIM-SWITCHES-1: the steering motor is the only motor. Every plan leaves a frozen goal on its
+// request; between plans the maneuver port's motor re-runs the planner's own control law from the
+// live pose.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -106,38 +107,9 @@ function directiveFor() {
   return { squadId: 'sq', tactic: 'press', formation: { kind: 'wedge', slot: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, bound: 170, breakFormation: true } };
 }
 
-const CONTROL_FIELDS = (r) => [r.kind, r.forceLocal.forward, r.forceLocal.right, r.torqueYaw, r.boost, r.brake, r.targetHeading, r.reason];
-
-test('on the plan tick the goal law reproduces the shipped plan tail bit for bit', () => {
-  for (const sc of SCENARIOS) {
-    const shipped = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
-    const lean = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
-    const ship = { ...structuredClone(sc.ship), wy: 0 };
-    const bodies = structuredClone(sc.bodies);
-    for (let tick = 1; tick <= 90; tick++) {
-      const perception = scenarioPerception(sc, ship, bodies, tick);
-      const args = { tick, entityId: SELF_ID, perception, behavior: sc.behavior, directive: directiveFor() };
-      const a = shipped.plan(structuredClone(args));
-      const b = lean.plan(structuredClone(args));
-      const av = CONTROL_FIELDS(a);
-      const bv = CONTROL_FIELDS(b);
-      for (let i = 0; i < av.length; i++) {
-        assert.ok(Object.is(av[i], bv[i]), `${sc.name} tick ${tick} field ${i}: shipped ${av[i]} vs lean ${bv[i]}`);
-      }
-      assert.deepEqual(a.trajectory, b.trajectory, `${sc.name} tick ${tick}: trajectory`);
-      assert.equal('goal' in a, false, 'flag off: the request has the shipped shape, no goal');
-      assert.ok(b.goal && Object.isFrozen(b.goal), 'lean: a frozen goal rides the request');
-      assert.equal(b.goal.planTick, tick);
-      assert.deepEqual(Object.keys(a), Object.keys(b).filter((key) => key !== 'goal'));
-      integrate(ship, a);
-      for (const body of bodies) moveBody(body);
-    }
-  }
-});
-
 test('the motor run on the plan pose returns exactly the plan\'s own controls', () => {
   for (const sc of SCENARIOS) {
-    const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
+    const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
     const ship = { ...structuredClone(sc.ship), wy: 0 };
     const bodies = structuredClone(sc.bodies);
     for (let tick = 1; tick <= 40; tick++) {
@@ -145,6 +117,8 @@ test('the motor run on the plan pose returns exactly the plan\'s own controls', 
       const runtime = planner.byEntity.get(SELF_ID);
       const before = runtime ? { ...runtime } : null;
       const request = planner.plan({ tick, entityId: SELF_ID, perception, behavior: sc.behavior, directive: directiveFor() });
+      assert.ok(request.goal && Object.isFrozen(request.goal), `${sc.name} tick ${tick}: every plan carries a frozen steering goal`);
+      assert.equal(request.goal.planTick, tick);
       if (before) {
         const live = planner.byEntity.get(SELF_ID);
         Object.assign(live, before);
@@ -166,7 +140,7 @@ test('the motor run on the plan pose returns exactly the plan\'s own controls', 
 });
 
 function chase({ motor, ticks = 240, interval = 6, targetVel = { x: 40, z: 0 } }) {
-  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
+  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
   const ship = { id: SELF_ID, occupantGeneration: 1, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, wy: 0 };
   const target = { id: 9, team: 2, alive: true, pos: { x: 300, z: 400 }, vel: { ...targetVel } };
   const state = { tick: 0, entities: new Map([[SELF_ID, ship], [9, target]]) };
@@ -216,7 +190,7 @@ test('in a chase of a moving target the motor closes the heading error monotonic
 });
 
 test('the motor follows the live target from the plan offset and reads its live bearing', () => {
-  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
+  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
   const ship = { id: SELF_ID, occupantGeneration: 1, alive: true, pos: { x: 0, z: 0 }, vel: { x: 40, z: 0 }, rot: 0 };
   const target = { id: 9, team: 2, alive: true, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } };
   const state = { tick: 10, entities: new Map([[SELF_ID, ship], [9, target]]) };
@@ -237,7 +211,7 @@ test('the motor follows the live target from the plan offset and reads its live 
 });
 
 test('the motor stands down when it cannot prove the request is still the plan\'s own', () => {
-  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
+  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
   const ship = { id: SELF_ID, occupantGeneration: 1, alive: true, pos: { x: 0, z: 0 }, vel: { x: 40, z: 0 }, rot: 0.2 };
   const target = { id: 9, team: 2, alive: true, pos: { x: 400, z: 100 }, vel: { x: 0, z: 0 } };
   const state = { tick: 20, entities: new Map([[SELF_ID, ship], [9, target]]) };
@@ -265,7 +239,7 @@ test('the motor stands down when it cannot prove the request is still the plan\'
 });
 
 test('the target is followed only when the plan saw it live', () => {
-  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
+  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
   const ship = { pos: { x: 0, z: 0 }, vel: { x: 40, z: 0 }, rot: 0 };
   const target = { id: 9, team: 2, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } };
   const behavior = { maneuver: { kind: ManeuverKind.INTERCEPT, targetId: 9, faceTarget: true, breakFormation: true, formationBound: 170 } };
@@ -289,7 +263,7 @@ test('through the real maneuver port the motor flies every off-plan step of a le
     const physicsSystem = sim.registry.get('physics');
     assert.equal(await physicsSystem.prepareBackend(state), true);
     const helpers = sim.registry.ctx.helpers;
-    const lean = new ManeuverPlanner({ seed: 7, config: { steeringGoals: true } });
+    const lean = new ManeuverPlanner({ seed: 7, config: {} });
     const slot = { x: 0, z: 600 };
     const maneuver = { kind: ManeuverKind.INTERCEPT, flightPoint: slot, formationSlot: slot, formationBound: 170, breakFormation: true };
     const directive = { squadId: String(craft.id), formation: { slot, bound: 170, breakFormation: true } };
@@ -328,24 +302,13 @@ test('through the real maneuver port the motor flies every off-plan step of a le
     assert.equal(helpers.inspectAIPorts().steeringStoodDown, 1, 'a shaper that owns the hull stands the motor down');
     helpers.aiManeuver.setSteeringShaper(null);
     assert.ok(Math.abs(craft.rot) > 0.05, 'the hull is turning onto its flight point');
-
-    // Flag off: the same port never steers and never grows the counter.
-    const shipped = new ManeuverPlanner({ seed: 7 });
-    const perception = helpers.aiSensors.frameFor(craft.id, state.tick + 1);
-    const plain = shipped.plan({ entityId: craft.id, tick: state.tick + 1, perception, behavior: { maneuver }, directive });
-    assert.equal('goal' in plain, false);
-    assert.equal(helpers.aiManeuver.request(plain), true);
-    sim.step(1 / 60);
-    assert.equal(helpers.aiManeuver.request({ ...plain, tick: state.tick + 1 }), true);
-    sim.step(1 / 60);
-    assert.equal(helpers.inspectAIPorts().steeredManeuvers, 10);
   } finally {
     sim.dispose();
   }
 });
 
 test('a heavy hull keeps its turn-carry momentum when the live turn from the motor opens past the gate', () => {
-  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false, steeringGoals: true } });
+  const planner = new ManeuverPlanner({ seed: 7, config: { squadFrames: false } });
   // A 400 t hull flying fast with its nose on the target's line: at plan time the heavy rule has
   // nothing to do (forward is well above the carry floor).
   const ship = { id: SELF_ID, alive: true, mass: 400, pos: { x: 0, z: 0 }, vel: { x: 30, z: 0 }, rot: 0, wy: 0 };

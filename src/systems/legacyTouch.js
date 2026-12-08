@@ -19,7 +19,6 @@
 // recency already works).
 
 import { perfNow } from '../core/perfRuntime.js';
-import { recordDrawFlightGesture } from './drawFlightInput.js';
 import { laneWriteSetting } from '../core/simLaneCommands.js';
 
 const STYLE_ID = 'sf-touch-style';
@@ -31,7 +30,7 @@ export const TRACKPAD_REEL_IN_CODES = Object.freeze(['KeyS', 'ArrowDown']);
 export const TRACKPAD_REEL_OUT_CODES = Object.freeze(['KeyW', 'ArrowUp']);
 export const TRACKPAD_THROW_CODES = Object.freeze(['KeyY']);
 export const TRACKPAD_BOOST_CODES = Object.freeze(['ShiftLeft', 'ShiftRight']);
-export const TRACKPAD_FIRST_TEN_VERBS = Object.freeze(['latch', 'reel', 'throw', 'stroke', 'boost']);
+export const TRACKPAD_FIRST_TEN_VERBS = Object.freeze(['latch', 'reel', 'throw', 'boost']);
 export const DECK_VIEWPORT = Object.freeze({ width: 1280, height: 800 });
 export const DECK_UI_SCALE = 1;
 export const DECK_CAPTURE_SEED = 16402;
@@ -98,8 +97,6 @@ export function emptyTrackpadState() {
     reelOutTicks: 0,
     throwTicks: 0,
     boostTicks: 0,
-    strokeDx: 0,
-    strokeDy: 0,
     pointer: { down: false, x: 0, y: 0, t: 0, moved: 0, button: 0 },
     lastVerb: null,
     verbs: [],
@@ -172,14 +169,6 @@ export function applyTrackpadToInputHost(touch, inputHost, liveState) {
     injectCodes(touch, inputHost, TRACKPAD_BOOST_CODES);
     tp.boostTicks -= 1;
   }
-  if ((tp.strokeDx || tp.strokeDy) && inputHost) {
-    const w = typeof innerWidth === 'number' && innerWidth > 0 ? innerWidth : 1280;
-    const h = typeof innerHeight === 'number' && innerHeight > 0 ? innerHeight : 800;
-    const now = (liveState && Number.isFinite(liveState.simTime) ? liveState.simTime : 0) * 1000;
-    recordDrawFlightGesture(inputHost, tp.strokeDx, tp.strokeDy, now, w, h);
-    tp.strokeDx = 0;
-    tp.strokeDy = 0;
-  }
   return { injected: touch._trackpadInjected.slice() };
 }
 
@@ -218,7 +207,7 @@ export function ingestTrackpadWheel(touch, ev, state) {
   return dy !== 0;
 }
 
-/** Pointer tap = latch, flick = throw, drag = stroke (draw-to-fly). */
+/** Pointer tap = latch, flick = throw. */
 export function ingestTrackpadPointer(touch, ev, state) {
   if (!touch || !ev) return false;
   const tp = touch.trackpad || (touch.trackpad = emptyTrackpadState());
@@ -233,24 +222,12 @@ export function ingestTrackpadPointer(touch, ev, state) {
     return button === 1;
   }
   if (type === 'pointermove' || type === 'mousemove') {
-    if (!tp.pointer.down) {
-      if (state && state.input && state.input.autoFire) {
-        tp.strokeDx += x - (tp.pointer.x || x);
-        tp.strokeDy += y - (tp.pointer.y || y);
-        tp.pointer.x = x;
-        tp.pointer.y = y;
-        if (Math.hypot(tp.strokeDx, tp.strokeDy) >= 1) noteVerb(tp, 'stroke');
-      }
-      return false;
-    }
+    if (!tp.pointer.down) return false;
     const dx = x - tp.pointer.x;
     const dy = y - tp.pointer.y;
     tp.pointer.moved += Math.hypot(dx, dy);
     tp.pointer.x = x;
     tp.pointer.y = y;
-    tp.strokeDx += dx;
-    tp.strokeDy += dy;
-    if (tp.pointer.moved >= TAP_MAX_PX) noteVerb(tp, 'stroke');
     return false;
   }
   if (type === 'pointerup' || type === 'mouseup' || type === 'pointercancel') {
@@ -300,17 +277,6 @@ export function driveTrackpadGesture(touch, verb, payload = {}, state = null) {
     ingestTrackpadWheel(touch, { deltaMode: 0, deltaY: 120, deltaX: 80 }, state || {
       player: { tether: { active: true } },
     });
-    return tp.lastVerb;
-  }
-  if (verb === 'stroke') {
-    const dx = payload.dx == null ? 48 : payload.dx;
-    const dy = payload.dy == null ? -24 : payload.dy;
-    ingestTrackpadPointer(touch, {
-      type: 'pointermove', clientX: 200, clientY: 200,
-    }, { input: { autoFire: true } });
-    ingestTrackpadPointer(touch, {
-      type: 'pointermove', clientX: 200 + dx, clientY: 200 + dy,
-    }, { input: { autoFire: true } });
     return tp.lastVerb;
   }
   if (verb === 'boost') {

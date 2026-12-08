@@ -599,13 +599,13 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     // verb name who moves — `F · ANCHOR` here — instead of refusing; the tonnage stays on the dossier.
     assert.equal(mark.classList.contains('ml2-shape-can'), true,
       'a valid target shows the open-diamond CAN shape on the mark');
-    assert.match(mark.attributes['aria-label'], /^RMB \/ \S+ · ANCHOR$/,
-      'the mark must still speak an honest label to assistive tech (R17: the Line is RMB and its key)');
+    assert.match(mark.attributes['aria-label'], /^\S+ · ANCHOR$/,
+      'the mark must still speak an honest label to assistive tech (F is the Line, right mouse is telekinesis, owner 12-07)');
     assert.equal(preview.attributes['data-bracket-state'], 'CAN',
       'the bracket state must be machine-readable before the press');
     assert.equal(preview.style.display, 'block',
       'a latchable body with mass prints the swing verdict on the caption line');
-    assert.match(preview.textContent, /^RMB \/ \S+ · ANCHOR$/,
+    assert.match(preview.textContent, /^\S+ · ANCHOR$/,
       'the caption is the same swing verdict the mark speaks');
 
     assert.equal(line.parentNode.style.display, 'none',
@@ -911,7 +911,8 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
         assert.equal(mark.style.display, hidden ? 'none' : 'block');
         if (!hidden) assert.match(mark.attributes['aria-label'], outcome === 'locking' ? /LOCKING/ : /HOLDS/);
         const { tetherPreview } = flightKeyDownDescriptor(state, { code: 'KeyF' });
-        if (hidden || outcome === 'locking') assert.equal(tetherPreview.selected, null);
+        // No painted mark never vetoes (owner 2026-12-07): the press carries no seed claim and the sim decides.
+        if (hidden || outcome === 'locking') assert.notEqual(tetherPreview?.selected?.targetId, seed.id);
         else {
           assert.equal(tetherPreview.selected?.targetId, seed.id);
           assert.equal(tetherPreview.selected.occupantGeneration, 73);
@@ -929,10 +930,11 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
           state.input.actions.tetherPreview = tetherPreview;
         });
         if (outcome === 'attached' || outcome === 'no packet') assert.equal(h.created[0]?.targetId, seed.id);
-        else {
+        else if (outcome === 'locking' || outcome === 'reused before paint') {
+          assert.notEqual(h.created[0]?.targetId, seed.id, 'an unshown seed is never what F takes');
+        } else {
           assert.equal(h.created.length, 0);
-          const reason = { locking: 'no-target', 'reused before paint': 'no-target',
-            'reused after press': 'target-lost', 'relocked after press': 'target-lost' }[outcome] ?? outcome;
+          const reason = { 'reused after press': 'target-lost', 'relocked after press': 'target-lost' }[outcome] ?? outcome;
           assert.equal(h.denied[0]?.reason, reason);
         }
       } finally {
@@ -942,7 +944,7 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
   }
 });
 
-test('an uncovered submission is required before F can consume a picture-owned target', t => {
+test('no painted mark never vetoes F: the press carries no picture and the sim latches its own selection', t => {
   const previousEnabled = MASSLINE2_FLAGS.enabled;
   MASSLINE2_FLAGS.enabled = true;
   t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
@@ -953,17 +955,14 @@ test('an uncovered submission is required before F can consume a picture-owned t
   });
   assert.equal(h.state.masslineAcquisition?.selected?.targetId, h.right.id);
   h.state.render = { ...h.state.render, getSubmittedLineMark: () => null };
-  const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' }, () => {
-    assert.fail('picture-owned input must not sample a newer aim ray');
-  });
-  assert.equal(tetherPreview.submittedPicture, true);
-  assert.equal(tetherPreview.selected, null);
+  const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' }, () => ({ ...h.right.pos, active: true }));
+  assert.notEqual(tetherPreview?.submittedPicture, true, 'an empty picture is never sent as authoritative');
   stepRuntime(h, state => {
     state.input.actions.tetherFire = true;
     state.input.actions.tetherPreview = tetherPreview;
   });
-  assert.equal(h.created.length, 0);
-  assert.equal(h.denied[0]?.reason, 'no-target');
+  assert.equal(h.created[0]?.targetId, h.right.id);
+  assert.equal(h.denied.length, 0);
 });
 
 // …and previewMatched must be a real signal, not a tautology. When the published receipt cannot be
@@ -1345,8 +1344,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     const words = findByClass(root, 'ml2-preview');
     // The aim tag names the active keyboard binding for the Line.
     // R17: the Line is right mouse and F, so the live key names both seats.
-    assert.equal(words.textContent, 'RMB / F · Latch Detonator');
-    assert.equal(mark.attributes['aria-label'], 'RMB / F · Latch Detonator');
+    assert.equal(words.textContent, 'F · Latch Detonator');
+    assert.equal(mark.attributes['aria-label'], 'F · Latch Detonator');
     assert.equal(words.attributes['data-target-id'], '20');
     const onBody = mark.style.transform;
     assert.match(onBody, /310px,\s*280px/);
@@ -1362,14 +1361,14 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
     state.settings.controls.bindings.tether = ['KeyY'];
     submit();
-    assert.equal(words.textContent, 'RMB / Y · Latch Detonator', 'R17: RMB stays, the keyboard seat follows the rebind');
+    assert.equal(words.textContent, 'Y · Latch Detonator', 'F is the Line, right mouse is telekinesis (owner 12-07): the key follows the rebind');
     dart.occupantGeneration++;
     submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
 
     state.masslineAcquisition.selected = { targetId: crate.id, occupantGeneration: crate.occupantGeneration, status: 'ready' };
     submit();
-    assert.equal(words.textContent, 'RMB / Y · TUG');
+    assert.equal(words.textContent, 'Y · TUG');
     assert.equal(words.attributes['data-target-id'], '21');
     state.masslineAcquisition.selected = { targetId: dart.id, occupantGeneration: dart.occupantGeneration,
       status: 'blocked', reason: 'blocked' };
@@ -1420,7 +1419,7 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
 
     spawn(dart.occupantGeneration);
     submit();
-    assert.equal(words.textContent, 'RMB / F · Latch');
+    assert.equal(words.textContent, 'F · Latch');
     assert.equal(words.attributes['data-target-id'], '20');
     assert.match(mark.style.transform, /310px,\s*280px/, 'the accepted Dart poses the diamond');
 

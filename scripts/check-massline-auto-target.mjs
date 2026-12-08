@@ -34,7 +34,8 @@ import {
   orbitalConstraintState, solveTetherLeadSolution, tetherPairKinematics, aimTrueProjectileVelocity,
 } from '../src/combat/tetherFireControl.js';
 import { weapons } from '../src/systems/weapons.js';
-import { targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
+import { tab } from '../test/helpers/tabSelect.mjs';
+import { tickSelection } from '../src/combat/targetSelect.js';
 import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 
@@ -51,7 +52,6 @@ assertStraightTowKeepsTheGunsButGoesLinear();
 assertMixedBatterySolvesPerMount();
 assertLiveMixedBatteryFiresOnDistinctHeadings();
 assertReticleLeadMatchesTheFirePath();
-assertNearestHostileScanPrefersTheTetheredHostile();
 assertQuietRefreshDoesNotStompAnExplicitPick();
 
 console.log('Massline auto-target wire checks OK');
@@ -185,7 +185,7 @@ function assertLiveMixedBatteryFiresOnDistinctHeadings() {
   const fired = [];
   const bus = {
     on: () => {},
-    emit: (name, payload) => { if (name === 'combat:fire') fired.push(payload); },
+    emit: (name, payload) => { if (name === 'combat:fire') fired.push({ ...payload }); },
   };
   const system = Object.create(weapons);
   system.init({
@@ -238,20 +238,6 @@ function assertReticleLeadMatchesTheFirePath() {
     `the pip (${pipAngle.toFixed(6)}) must be the fire solution (${gate.angle.toFixed(6)})`);
 }
 
-// 7. When the scan is the one choosing, it chooses the ship on the line.
-function assertNearestHostileScanPrefersTheTetheredHostile() {
-  const h = createHarness();
-  const near = makeShip(100, { x: 60, z: 0 }, { x: 0, z: 0 });
-  const held = makeShip(200, { x: 0, z: 140 }, { x: 90, z: 0 });
-  h.add(near, held);
-  h.state.player.targetId = null;      // nothing picked — the scan decides
-  h.latch(held.id);
-
-  targetNearestHostileToPlayer(h.state, null, {});
-  assert.equal(h.state.player.targetId, 200,
-    'the scan must lock the tethered hostile, not the nearer ship');
-}
-
 function assertQuietRefreshDoesNotStompAnExplicitPick() {
   const h = createHarness();
   const near = makeShip(100, { x: 60, z: 0 }, { x: 0, z: 0 });
@@ -260,7 +246,7 @@ function assertQuietRefreshDoesNotStompAnExplicitPick() {
   h.state.player.targetId = near.id;   // an explicit Tab/radar pick
   h.latch(held.id);
 
-  targetNearestHostileToPlayer(h.state, null, { quiet: true });
+  tickSelection(h.state);
   assert.equal(h.state.player.targetId, 100,
     'a quiet 0.12s refresh must preserve a valid explicit pick');
 }

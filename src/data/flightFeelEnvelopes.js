@@ -251,10 +251,6 @@ export function applyFeelEnvelope(profile, hullId, flightClass = null) {
   return felt;
 }
 
-export function pathFollowBlocksFeel(input) {
-  return !!(input && input.autoTargetPath && input.autoTargetPath.active);
-}
-
 /**
  * Enemy maneuver scales, derived from the player feel rows. Wasp is the reference so a Wasp
  * raider keeps the historical global caps (identity) and a heavier hull commits slower.

@@ -14,10 +14,10 @@ const STYLE_ID = 'sf-orrery-help-layouts';
 const H = 'html body #screens > .k-screen.of-help.orr-help';
 /** Help on a desktop (not the phone shell); same weight as H plus the mobile guard. */
 const HD = 'html:root:not([data-sf-mobile="1"]) body #screens > .k-screen.of-help.orr-help';
-/** The Controls tab only (the section row below 1500 wide is scoped to it). */
-const HDC = `${HD}[data-tab="controls"]`;
 // the flat-system block's weight (the end of the sheet): above every rule above it, on every size
 const HF = 'html:root:root:root body #screens > .k-screen.of-help.orr-help.orr-help';
+/** The flat system on a desktop (not the phone shell): one notch above HF. */
+const HFD = 'html:root:root:root:not([data-sf-mobile="1"]) body #screens > .k-screen.of-help.orr-help.orr-help';
 const BONE = '236 230 216';
 const HOT = '248 244 234';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important;';
@@ -181,10 +181,12 @@ ${H} .orr-hreg__row.is-echo > .orr-hkey:not(.orr-hkey--text) { color:rgb(255 255
   box-shadow:inset 0 -1px 0 rgb(0 0 0 / .4), 0 0 0 1px rgb(143 203 255 / .35), 0 0 10px rgb(143 203 255 / .45); }
 ${H} .orr-hreg__fine { margin:10px 0 0; padding-left:30px; font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif; font-size:clamp(12px, .6vw, 15px); line-height:1.4; color:rgb(${BONE} / .84); }
 ${H} .orr-hreg .orr-extent::before { left:7px; width:2px; }
-/* the shared MORE chip seats itself on the scroller's bottom rim, which in this narrow register is the last
-   visible row: it sat on top of "Map · M" and touched the rebind note. The rail's bright scroll segment and the
-   fold already say the list goes on, so the register keeps those and drops the chip (Settings does the same). */
-${H} .orr-hreg .orr-extent--foot { display:none !important; }
+/* the shared More chip seated itself over the register's last visible row (on "Map · M", against the rebind
+   note), so it stands in flow here: a fixed-height band between the list and the rebind note, the chip at the
+   list's text edge. It still shows only while rows are cut off and stands down at the end of the list; the band
+   keeps its height either way, so the list never resizes under the player's scroll. */
+${H} .orr-hreg .orr-extent--foot { position:static !important; top:auto !important; left:auto !important; display:block; height:24px; margin:6px 0 0 30px; }
+${H} .orr-hreg .orr-extent--foot::before { content:"More ▾"; width:max-content !important; white-space:nowrap; letter-spacing:0; font-size:12px; font-weight:600; padding:2px 8px; border-radius:4px; }
 
 /* ------------------------------------------------ the shared ladder + reading ------------------ */
 ${H} .orr-help-list { position:relative; display:grid; grid-template-columns:clamp(222px, 16vw, 340px) minmax(0, 1fr); grid-template-rows:minmax(0, 1fr);
@@ -708,28 +710,6 @@ ${SCROLL_EXTENT_CSS}
   .orr-hkey::after { background:CanvasText; }
 }
 
-/* Controls at 1201-1500 wide (first-hour pass): the six sections stand as one row of words on a rule beside
-   the title, as they already do under 1200, so the ship rig gets the width it needs. With the side ladder the
-   rig's column was ~617px at 1280 and its right-hand callouts (LATERAL RIGHT, COUNTERMEASURE) ran over EVERY KEY. */
-@media (min-width:1201px) and (max-width:1500px) {
-  ${HDC} { grid-template-columns:auto minmax(0, 1fr) !important; grid-template-rows:auto minmax(0, 1fr) auto !important;
-    grid-template-areas:"title hang" "stage stage" "foot foot" !important; }
-  ${HDC} > .k-hang { grid-area:hang; align-self:end; justify-self:end; -webkit-mask-image:none; mask-image:none; } /* one row: nothing scrolls, so the kit fade would only dim the rule */
-  ${HDC} > .k-foot { grid-area:foot; }
-  ${HDC} > .orr-help__stage { grid-area:stage; }
-  ${HDC} .orr-help__tabs { flex-direction:row !important; gap:clamp(14px, 2.2vw, 26px) !important; padding:0 14px 14px !important;
-    background:linear-gradient(rgb(${BONE} / .5) 0 0) 0 calc(100% - 4px) / 100% 2px no-repeat, linear-gradient(rgb(${BONE} / .12) 0 0) 0 calc(100% - 1.5px) / 100% 7px no-repeat !important; }
-  ${HDC} .orr-help__tabs > li { width:auto !important; flex:none; }
-  ${HDC} .orr-help__tabs > li::before { display:none; }
-  ${HDC} .orr-help__tabs .sf-tab { width:auto !important; min-height:32px !important; padding:3px 0 4px !important; font-size:12px !important; letter-spacing:.16em !important; }
-  ${HDC} .orr-help__tabs .sf-tab::before { left:50% !important; top:auto !important; bottom:-12px !important; width:2px !important; height:9px !important; margin:0 0 0 -1px !important; }
-  ${HDC} .orr-help__tabs .sf-tab:focus-visible:not([aria-selected="true"])::before,
-  html.sf-gamepad-focus:root:not([data-sf-mobile="1"]) body #screens > .k-screen.of-help.orr-help .orr-help__tabs .sf-tab:focus:not([aria-selected="true"])::before { left:50% !important; width:2px !important; height:12px !important; margin:0 0 0 -1px !important; }
-  ${HDC} .orr-help__tabs .sf-tab[aria-selected="true"]::before { left:50% !important; bottom:-14px !important; width:9px !important; height:9px !important; margin:0 0 0 -4.5px !important;
-    clip-path:none !important; border-radius:50% !important; filter:none !important; background:rgb(${HOT}) !important; box-shadow:0 0 8px rgb(255 244 222 / .55) !important; }
-  ${HDC}[data-tab="controls"] .orr-help__tabs .sf-tab[aria-selected="true"]::before { background:var(--dp-hand-hot, #ffd98c) !important; box-shadow:0 0 8px rgb(255 217 140 / .7) !important; }
-  ${HDC} .orr-help__tabs .sf-tab[aria-selected="true"]::after { content:none !important; display:none !important; }
-}
 
 /* ------------------------------------------------ the flat system (stationFlatLayouts.js) ------ */
 /* The title and every label read in sentence case without tracking; the six sections are keys (the ruled spine,
@@ -828,6 +808,18 @@ html.sf-reduce-motion ${HF} :is(.orr-help__tabs .sf-tab, .orr-hrig__devword, .or
   transition:none !important; }
 html.sf-reduce-motion ${HF} :is(.orr-help__tabs .sf-tab, .orr-hrig__devword, .orr-hreg__secword, .orr-help__close.sf-back.k-word):is(:hover, :focus-visible, :active) {
   transform:none !important; }
+/* A desktop 1201+ wide, every tab (lead, FH1-HELP-SETTINGS-WORDS-1): the six sections are one row of keys beside the
+   title. In the 234px side column the flat keys wrapped 3+2+1 with 1,300px of glass empty beside them, and the
+   list's old rules between rows nudged each key 3px lower than the one before. The stage takes the full width. */
+@media (min-width:1201px) and (min-height:461px) {
+  ${HFD} { grid-template-columns:auto minmax(0, 1fr) !important; grid-template-rows:auto minmax(0, 1fr) auto !important;
+    grid-template-areas:"title hang" "stage stage" "foot foot" !important; }
+  ${HFD} > .k-hang { grid-area:hang; align-self:end; justify-self:end; -webkit-mask-image:none !important; mask-image:none !important; }
+  ${HFD} > .orr-help__stage { grid-area:stage; }
+  ${HFD} > .k-foot { grid-area:foot; }
+  ${HFD} .orr-help__tabs { flex-wrap:nowrap !important; }
+  ${HFD} .orr-help__tabs > li + li { border-top:0 !important; padding-top:0 !important; }
+}
 `;
 
 export function injectHelpLayouts(doc = globalThis.document) {

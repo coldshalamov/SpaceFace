@@ -110,10 +110,22 @@ ${T} .sx-ct__active, ${T} .sx-ct__jobs, ${T} .sx-job { ${PLAIN} }
 ${T} .sx-job { padding:6px 0 !important; min-height:0 !important; }
 ${T} .sx-job__title { font-size:13px !important; color:rgb(248 244 234) !important; }
 ${T} .sx-job__meta { font-size: 12px !important; color:rgb(${BONE} / .6) !important; }
-${T} .sx-job__track { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:3px 0 !important; font-size: 12px !important; letter-spacing:.06em !important;
+/* a status line is never cut by an ellipsis (FH1-YOURS-ROUTE-1): the Yours route line wraps at whole
+   words onto as many lines as it needs at the same size and the card grows to hold it — the served
+   sheets clamp every card line to two (-webkit-box, line-clamp 2, station.css/station-workbench.css),
+   which ate where the job goes ('…Destination…'); the Tracked chip keeps its place beside the title */
+${T} .sx-ct__jobs .sx-job .k-row__sub { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; -webkit-line-clamp:none !important; line-clamp:none !important; max-height:none !important; max-width:none !important; }
+/* 8px of side padding: the flat sheet's pressed-key ring (stationFlatLayouts.js: gold 1px border, radius 8)
+   and its focus ring (offset -2px) both drew at the glyph edge — the ring's right edge cut the 'd' of
+   'Tracked'. 8px leaves the ring >=6px off the word at every desktop size; the chip grows rightward,
+   so the word's end never moves left of the title column. */
+${T} .sx-job__track { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:3px 8px !important; font-size: 12px !important; letter-spacing:.06em !important;
   color:rgb(${BONE} / .8) !important; }
 ${T} .sx-job__track::after { display:none !important; }
-${T} .sx-job__track::before { all:unset !important; content:"●  " !important; font-size: 12px; vertical-align:2px; color:rgb(248 244 234) !important; }
+/* the dot marks a pressed (tracked) button only: an untracked 'Track' keeps the glyph's box at
+   transparent ink, so the word holds its left inset and never jumps when the button toggles */
+${T} .sx-job__track::before { all:unset !important; content:"●  " !important; font-size: 12px; vertical-align:2px; color:transparent !important; }
+${T} .sx-job__track[aria-pressed="true"]::before { color:rgb(248 244 234) !important; }
 ${T} .sx-job__track:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
 ${T} .sx-ct__none { color:rgb(${BONE} / .6) !important; font-size:12.5px !important; }
 /* the dossier: no panel; the reading in the left column, the route orrery standing beside it */
@@ -1844,9 +1856,10 @@ ${T} .sx-ct__jobs .sx-job::before { content:""; position:absolute; left:-40px; t
 /* the board window's fade never cuts the spine: the window already ends on a whole row */
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
   ${T} .sx-ct__board[data-overflow="1"] { -webkit-mask-image:none !important; mask-image:none !important; }
-  /* a wider ladder measure and one-line YOURS rows so the tracked row lands above the tether */
+  /* a wider ladder measure and a one-line YOURS title so the tracked row lands above the tether
+     (the route line under it keeps its own wrap — never an ellipsis, see the round-1 block above) */
   ${T} .k-panel.sx-ct { grid-template-columns:345px minmax(0, 1fr) !important; }
-  ${T} .sx-ct__jobs .sx-job .k-row__name, ${T} .sx-ct__jobs .sx-job .k-row__sub { display:block; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; max-width:215px; }
+  ${T} .sx-ct__jobs .sx-job .k-row__name { display:block; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; max-width:215px; }
 }
 
 /* ================================ ROUND 11: INDUSTRY ======================================== */
@@ -1902,9 +1915,9 @@ ${T} .sx-ct__jobs .sx-job::before { top:var(--ct-row-y, .75em) !important; margi
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
   /* the ladder's measure: row text runs to x 420 so no reward orphans; the dossier keeps its place */
   ${T} .k-panel.sx-ct { grid-template-columns:388px minmax(0, 1fr) !important; column-gap:16px !important; }
-  /* the player's own contract is never cut: the title whole, TRACKED after it */
+  /* the player's own contract is never cut: the title whole, TRACKED after it
+     (the route line under it is owned by the round-1 never-cut rule, so no width cap here) */
   ${T} .sx-ct__jobs .sx-job .k-row__name { max-width:none !important; overflow:visible !important; text-overflow:clip !important; }
-  ${T} .sx-ct__jobs .sx-job .k-row__sub { max-width:250px !important; }
 }
 
 /* ================================ ROUND 12: INDUSTRY ======================================== */

@@ -1068,6 +1068,8 @@ test('first-use is teach-once and object-attached', () => {
   assert.equal(firstUseAttachKind('firstStation'), 'station');
   assert.equal(firstUseAttachKind('firstDrill'), 'rock');
   assert.equal(firstUseAttachKind('masslineThrow'), 'latch');
+  assert.equal(firstUseLine('masslineThrow'), 'Hold F to reel. Release to throw.');
+  assert.ok(firstUseLine('masslineThrow').split(/\s+/).length < 8);
   assert.equal(firstUseLine('firstCombat'), 'Return fire.');
   assert.doesNotMatch(firstUseLine('firstCombat'), /LMB|Space\/F|auto-target/i);
   // The fifth power is Plow everywhere a player reads it; the old geometry word never reaches the glass.

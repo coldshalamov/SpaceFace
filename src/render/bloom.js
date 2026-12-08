@@ -55,7 +55,7 @@ import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
 import { SLOW_TIME_POST_UNIFORMS } from './telekinesisVfx.js';
-import { createDrawCensus } from './frameStats.js';
+import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -2653,13 +2653,18 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   let atmosphere = null;
   let atmosphereCamera = null;
   // Draw census (uf.unified-frame R2-2): per pass, per category, per quality preset. Counters only;
-  // read with globalThis.__sfDrawCensus(). A scene walk runs on one frame in thirty.
-  const drawCensus = createDrawCensus({
-    getPreset: () => (instrument && typeof instrument.getPreset === 'function' ? instrument.getPreset() : 'unknown'),
-  });
-  if (typeof globalThis !== 'undefined') {
+  // read with globalThis.__sfDrawCensus(). The scene walk runs only when armed (?drawcensus in
+  // the URL or globalThis.__sfDrawCensus.arm()); unarmed play still laps the passes.
+  const drawCensus = instrument && instrument.drawCensus && typeof instrument.drawCensus.beginFrame === 'function'
+    ? instrument.drawCensus
+    : createDrawCensus({
+      getPreset: () => (instrument && typeof instrument.getPreset === 'function' ? instrument.getPreset() : 'unknown'),
+      armed: isDrawCensusQueryArmed(),
+    });
+  if (typeof globalThis !== 'undefined' && !(instrument && instrument.drawCensus === drawCensus)) {
     globalThis.__sfDrawCensus = () => drawCensus.snapshot();
     globalThis.__sfDrawCensus.reset = () => drawCensus.reset();
+    globalThis.__sfDrawCensus.arm = (on) => drawCensus.arm(on);
   }
   const atmosphereUvScale = new THREE.Vector2(1, 1);
 
@@ -3766,7 +3771,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     drawCensus.lapStart(renderer);
     timePassGroup('bloomScene', renderScenePass, scene, camera, tier1);
     drawCensus.lap(renderer, 'scene');
-    if (censusWalk) drawCensus.sampleScene(scene);
+    if (censusWalk) drawCensus.sampleScene(scene, camera);
 
     // from here we only draw the full-screen quad; disable autoClear so blits don't wipe each other
     renderer.autoClear = false;

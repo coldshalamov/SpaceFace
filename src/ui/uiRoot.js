@@ -60,7 +60,6 @@ import { laneInputWrite, laneSetComponentSelection, laneTargetWritePending } fro
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../combat/targetIdentity.js';
-import { ACQUISITION_PROTOTYPE, createAcquisitionTracker, resetAcquisitionTracker, stepAcquisition } from '../combat/targetAcquisition.js';
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
@@ -369,6 +368,21 @@ export function isCurrentDockedStationPresentation(owner, token, stationId) {
     && hasStationId(stationId));
 }
 
+/**
+ * A station that never opens must not leave the player docked, paused and fenced from E.
+ * Roll the dock back through the ordinary committed undock (uiRoot's own handler is the one
+ * writer of ui.docked; combat clears its flags from the same event). A stale or cancelled
+ * presentation token never releases a newer dock.
+ */
+export function releaseFailedDock(owner, token, stationId) {
+  if (!isCurrentDockedStationPresentation(owner, token, stationId)) return false;
+  if (owner.screenManager?.top?.() === 'station') return false;
+  console.error('[ui] station failed to open; releasing dock', stationId);
+  owner.bus?.emit?.('dock:undocked', { committed: true, intent: 'explicit', source: 'station-open-failed', stationId });
+  owner.bus?.emit?.('toast', { text: 'The station did not open. Press E to dock again.', kind: 'warn', ttl: 5 });
+  return true;
+}
+
 function isWorkerDockPresentationWaitingForMirror(owner, token, stationId) {
   const uiState = owner && owner.state && owner.state.ui;
   return !!(owner
@@ -457,7 +471,10 @@ export function reconcileDockedStationPresentation(owner) {
     owner.screenManager.syncVisibility?.();
     return true;
   }
-  owner._pushScreenWhenRegistered?.('station', 200);
+  const { token, stationId } = intent;
+  owner._pushScreenWhenRegistered?.('station', 200, {
+    onSettled: (opened, reason) => { if (!opened && reason === 'failed') releaseFailedDock(owner, token, stationId); },
+  });
   return true;
 }
 
@@ -1138,26 +1155,12 @@ export const ui = {
     let lastStickTransform = null;
     let lastStickActive = null;
 
-    const autoTargetFlightPath = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    autoTargetFlightPath.id = 'auto-target-flight-path';
-    autoTargetFlightPath.setAttribute('aria-hidden', 'true');
-    autoTargetFlightPath.innerHTML = '<polyline class="sf-flight-path__route" points=""></polyline><circle class="sf-flight-path__endpoint-ring" r="11"></circle><circle class="sf-flight-path__endpoint" r="3.5"></circle>';
-    hudRoot.appendChild(autoTargetFlightPath);
-    const autoTargetRouteLine = autoTargetFlightPath.querySelector('.sf-flight-path__route');
-    const autoTargetEndpointRing = autoTargetFlightPath.querySelector('.sf-flight-path__endpoint-ring');
-    const autoTargetEndpoint = autoTargetFlightPath.querySelector('.sf-flight-path__endpoint');
     let lastReticleX = NaN;
     let lastReticleY = NaN;
-    let lastFlightPathPoints = '';
     let lastReticleDisplay = null;
     let lastWorldPointer = false;
     let lastReticleMode = null;
     let lastCursorMode = null;
-    let lastFlightPathDisplay = null;
-    let lastFlightPathOpacity = null;
-    let lastEndpointCx = null;
-    let lastEndpointCy = null;
-    let lastFlightPathDrawing = null;
 
     // Bind-sheet copy lives in Help / Settings. The flight windshield no longer mounts a key laundry.
     setPromptScheme(this.state && this.state.settings && this.state.settings.gameplay
@@ -1186,10 +1189,7 @@ export const ui = {
       const padPosition = autoTarget ? null : padAimReticlePosition(this, st, viewW, viewH);
       const position = padPosition
         || flightReticlePosition(st, viewW, viewH, flightPointer.pointer);
-      const flightPath = st && st.input && st.input.autoTargetPath;
       const flightStick = st && st.input && st.input.autoTargetVector;
-      const pathActive = !!(autoTarget && flightPath && flightPath.active
-        && Array.isArray(flightPath.points) && flightPath.points.length >= 2);
       // Tick-independent pointer-lock watchdog: the sim-side reconcile stops while a menu
       // freezes ticks, so a lock held — or granted late — outside pure-flight+G-mode would
       // otherwise strand the player with no OS cursor (hidden by the lock) and no reticle
@@ -1263,16 +1263,6 @@ export const ui = {
           autoTargetFlightStick.classList.toggle('is-active', stickActive);
         }
       }
-      const nextFlightPathDisplay = autoTarget ? 'block' : 'none';
-      if (lastFlightPathDisplay !== nextFlightPathDisplay) {
-        lastFlightPathDisplay = nextFlightPathDisplay;
-        autoTargetFlightPath.style.display = nextFlightPathDisplay;
-      }
-      const nextFlightPathOpacity = pathActive ? '1' : '0';
-      if (lastFlightPathOpacity !== nextFlightPathOpacity) {
-        lastFlightPathOpacity = nextFlightPathOpacity;
-        autoTargetFlightPath.style.opacity = nextFlightPathOpacity;
-      }
       const x = position && position.x;
       const y = position && position.y;
       if (position && (!Number.isFinite(lastReticleX) || Math.abs(x - lastReticleX) > 0.1
@@ -1286,54 +1276,6 @@ export const ui = {
         lastReticleY = y;
       }
       if (!visible) return;
-      if (autoTarget) {
-        if (!pathActive || !this.helpers || typeof this.helpers.worldToScreen !== 'function') return;
-        const projectedPoints = [];
-        const player = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
-        if (player && player.pos) projectedPoints.push(player.pos);
-        const startIndex = Math.max(1, Number.isFinite(flightPath.pointIndex)
-          ? Math.floor(flightPath.pointIndex)
-          : 1);
-        for (let i = startIndex; i < flightPath.points.length; i++) {
-          projectedPoints.push(flightPath.points[i]);
-        }
-        // MACH-05 — one reused in/out pair for the whole polyline: per-point literal + result
-        // objects allocated two records for every path point on this overlay refresh.
-        const fpIn = this._flightPathProjIn || (this._flightPathProjIn = { x: 0, y: 0, z: 0 });
-        const fpOut = this._flightPathProjOut || (this._flightPathProjOut = { x: 0, y: 0, onScreen: false });
-        const screenPoints = [];
-        for (const point of projectedPoints) {
-          fpIn.x = point.x; fpIn.y = 0; fpIn.z = point.z;
-          const projected = this.helpers.worldToScreen(fpIn, fpOut);
-          if (projected && Number.isFinite(projected.x) && Number.isFinite(projected.y)) {
-            screenPoints.push(`${projected.x.toFixed(1)},${projected.y.toFixed(1)}`);
-          }
-        }
-        const pointsValue = screenPoints.join(' ');
-        if (pointsValue !== lastFlightPathPoints) {
-          autoTargetRouteLine.setAttribute('points', pointsValue);
-          lastFlightPathPoints = pointsValue;
-        }
-        const endpoint = screenPoints.length ? screenPoints[screenPoints.length - 1].split(',') : null;
-        if (endpoint) {
-          const x = endpoint[0];
-          const y = endpoint[1];
-          if (lastEndpointCx !== x || lastEndpointCy !== y) {
-            lastEndpointCx = x;
-            lastEndpointCy = y;
-            autoTargetEndpointRing.setAttribute('cx', x);
-            autoTargetEndpointRing.setAttribute('cy', y);
-            autoTargetEndpoint.setAttribute('cx', x);
-            autoTargetEndpoint.setAttribute('cy', y);
-          }
-        }
-        const drawing = !!flightPath.drawing;
-        if (lastFlightPathDrawing !== drawing) {
-          lastFlightPathDrawing = drawing;
-          autoTargetFlightPath.classList.toggle('is-drawing', drawing);
-        }
-        return;
-      }
     };
     this._syncFlightCursor = syncFlightCursor;
     const setFlightUI = (visible) => {
@@ -1462,13 +1404,10 @@ export const ui = {
       this._cancelPendingScreenRetry();
       this.screenManager.closeAll();
     });
-    this.bus.on('ui:cycleTarget', ({ dir } = {}) => cycleTarget(this.state, dir || 1, this.bus));
-    this.bus.on('ui:clearTarget', () => clearCombatTarget(this.state, this.bus));
     // PQ-015 component sub-selection: cycle a component (subsystem / salvage weak-point) on the
     // current target. Reachable via the target panel component chip (DOM); a keyboard binding is a
     // pending input.js shared-change request (see REPORT). Selection is transient on state.ui.
     this.bus.on('ui:cycleComponent', ({ dir } = {}) => cycleTargetComponent(this.state, dir || 1, this.bus));
-    this.bus.on('ui:targetNearestHostileToPlayer', (opts) => targetNearestHostileToPlayer(this.state, this.bus, opts || {}));
 
     // Dock transition overlay
     const dockFade = document.createElement('div');
@@ -1649,14 +1588,17 @@ export const ui = {
       const camCtrl = this.state.render && this.state.render.cameraCtrl;
       if (camCtrl && typeof camCtrl.pushZoom === 'function' && !reducedDock) camCtrl.pushZoom(0.25, 0.9);
 
-      scheduleDockedStationPresentation(this, stationId, (finish) => {
+      const dockToken = scheduleDockedStationPresentation(this, stationId, (finish) => {
         dockWord.hidden = true;
         if (dockSkipOff) dockSkipOff();
         // Phase 2: at peak darkness, do the screen swap. The station screen is a deferred-wave
         // import — if it has not registered yet, wait for it instead of dropping the push (a
         // dropped push while docked leaves the player staring at the fade with dead controls).
-        if (this.screenManager.top() !== 'station') this._pushScreenWhenRegistered('station', 200);
-        else this.screenManager.syncVisibility();
+        if (this.screenManager.top() !== 'station') {
+          this._pushScreenWhenRegistered('station', 200, {
+            onSettled: (opened, reason) => { if (!opened && reason === 'failed') releaseFailedDock(this, dockToken, stationId); },
+          });
+        } else this.screenManager.syncVisibility();
 
         // Phase 3: fade back in
         setTimeout(() => {
@@ -1760,7 +1702,7 @@ export const ui = {
         if (!mayPreload()) return;
         this._ensureStationScreenRegistered().catch(() => {});
         import('./sectorLawPresenter.js').then((m) => { this._stationNameFor = m.stationName; }).catch(() => {});
-      });
+      }, { timeout: 4000 });
     };
     this.bus.on('game:started', () => {
       if (this._stationWarmTimer) clearTimeout(this._stationWarmTimer);
@@ -1888,6 +1830,9 @@ export const ui = {
           && this.screenManager.top() !== 'station') {
           try { this._warmScreen('station'); } catch (e) { console.error(e); }
           try { this.screenManager.pushScreen('station'); } catch (e) { console.error(e); }
+          if (this.screenManager.top() !== 'station') {
+            releaseFailedDock(this, this._dockedStationPresentationToken, this.state.ui.dockedStationId);
+          }
         }
       })
       .catch((err) => {
@@ -1993,7 +1938,7 @@ export const ui = {
     if (pending.timerId != null) clearTimeout(pending.timerId);
     pending.timerId = null;
     if (this._pendingScreenRetry === pending) this._pendingScreenRetry = null;
-    pending.onSettled?.(false);
+    pending.onSettled?.(false, 'cancelled');
     return true;
   },
 
@@ -2017,13 +1962,13 @@ export const ui = {
     const finish = (opened) => {
       request.timerId = null;
       if (this._pendingScreenRetry === request) this._pendingScreenRetry = null;
-      request.onSettled?.(opened);
+      request.onSettled?.(opened, opened ? 'opened' : 'failed');
     };
     const tryOpen = (attempts) => {
       if (!isCurrentScreenPushRequest(this, request)) {
         request.cancelled = true;
         if (this._pendingScreenRetry === request) this._pendingScreenRetry = null;
-        request.onSettled?.(false);
+        request.onSettled?.(false, 'cancelled');
         return;
       }
       if (this._registeredScreens && this._registeredScreens.has(id)) {
@@ -2473,75 +2418,6 @@ export const ui = {
   },
 };
 
-function cycleTarget(state, dir, bus) {
-  if (!state || !state.entities || typeof state.entities.get !== 'function') return;
-  const player = state.entities.get(state.playerId);
-  if (!player || !player.pos) return;
-  if (!state.player) state.player = {};
-  const contacts = [];
-  const consider = (e) => {
-    if (!e || e.alive === false || e === player || !e.pos) return;
-    const explicitWorldSiteTarget = !!(e.data && e.data.worldSiteTargetable === true);
-    if (explicitWorldSiteTarget && !presentationAllowsPlayerFacingAction(e, state)) return;
-    if (!explicitWorldSiteTarget && !verbAcceptsType('target', e.type)) return; // PQ-015 membership + explicit site exception
-    if (!explicitWorldSiteTarget && !isHostileToPlayer(e, player.team, state)) return;
-    if (!presentationAllowsTargetLock(e, state)) return;
-    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d > SCANNER_CONTACT_RANGE) return;
-    contacts.push({ e, d });
-  };
-  const index = state.entityIndex;
-  const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.shipLike));
-  if (indexed) {
-    for (const e of indexedShipLikeScan(state)) consider(e);
-    for (const e of indexedTypeScan(state, 'wrecks')) {
-      if (e && e.data && e.data.worldSiteTargetable === true) consider(e);
-    }
-    for (const e of indexedTypeScan(state, 'payloads')) {
-      if (e && e.data && e.data.worldSiteTargetable === true) consider(e);
-    }
-  } else {
-    for (const e of state.entityList || []) consider(e);
-  }
-  contacts.sort((a, b) => a.d - b.d || String(a.e.id).localeCompare(String(b.e.id)));
-  if (!contacts.length) {
-    laneInputWrite(state, 'player.targetId', null);
-    if (bus) bus.emit('toast', { text: 'No contacts in scanner range', kind: 'info', ttl: 2 });
-    return;
-  }
-  const ids = contacts.map((c) => c.e.id);
-  const idx = ids.indexOf(state.player.targetId);
-  // Free aim is an explicit slot after the last contact. It must stay off until the next Tab;
-  // otherwise the automatic nearest-hostile refresh would immediately undo the release.
-  if (idx >= 0 && ((dir > 0 && idx === ids.length - 1) || (dir < 0 && idx === 0))) {
-    clearCombatTarget(state, bus);
-    return;
-  }
-  const nextIdx = idx < 0 ? (dir < 0 ? ids.length - 1 : 0) : idx + (dir < 0 ? -1 : 1);
-  const target = contacts[nextIdx].e;
-  laneInputWrite(state, 'player.targetId', target.id);
-  laneInputWrite(state, 'ui.objectSelection', null);
-  laneInputWrite(state, 'input.targetAssistDisabled', false);
-  if (bus) bus.emit('toast', { text: 'Target: ' + targetLabel(target), kind: 'info', ttl: 2 });
-}
-
-function clearCombatTarget(state, bus) {
-  if (!state?.player) return;
-  laneInputWrite(state, 'player.targetId', null);
-  laneInputWrite(state, 'ui.objectSelection', null);
-  laneInputWrite(state, 'input.targetAssistDisabled', true);
-  // Unconditional lane write — end state is null either way (was a truthy guard).
-  laneInputWrite(state, 'input.autoAim', null);
-  if (bus) bus.emit('toast', { text: 'Free aim · Tab to lock', kind: 'info', ttl: 2 });
-}
-
-// PQ-015: sub-select one component (combat subsystem / salvage weak-point) on the current target and
-// publish it TRANSIENTLY on state.ui.componentSelection (never serialized — verified by
-// check:save-schema). The pure cycle/enumeration lives in interactionDescriptors; this handler owns
-// the state write, target-change rebind, and player feedback. A null/absent selection leaves every
-// verb resolving exactly as before, so this is inert until the player opts in.
 export function cycleTargetComponent(state, dir, bus) {
   const targetId = state.player && state.player.targetId;
   const target = targetId != null && state.entities && state.entities.get ? state.entities.get(targetId) : null;
@@ -2567,239 +2443,6 @@ export function cycleTargetComponent(state, dir, bus) {
 function setComponentSelection(state, target, next) {
   laneSetComponentSelection(state, target, next);
 }
-
-function isScannerHostileLock(player, state, entity) {
-  if (!player || !entity || entity.alive === false || !entity.pos) return false;
-  if (!verbAcceptsType('target', entity.type)) return false; // PQ-015: shared target membership
-  if (!isHostileToPlayer(entity, player.team, state)) return false;
-  if (!presentationAllowsTargetLock(entity, state)) return false;
-  if (isPirateDisengaged(entity)) return false;
-  // Packet 02: a hull the player's sensors cannot see (cloak) is not a legal lock, and a recycled
-  // id is not the body the player picked — neither may keep (or inherit) a lock.
-  if (concealedFromPlayer(state, entity)) return false;
-  if (selectionIsRecycled(state, entity)) return false;
-  const dx = entity.pos.x - player.pos.x;
-  const dz = entity.pos.z - player.pos.z;
-  return (dx * dx + dz * dz) <= SCANNER_CONTACT_RANGE * SCANNER_CONTACT_RANGE;
-}
-
-function explicitObjectSelectionAlive(state, targetId) {
-  const sel = state.ui && state.ui.objectSelection;
-  if (!sel || sel.targetId !== targetId) return false;
-  const subject = resolveWorldPresentationEntity(state, targetId);
-  if (!subject || subject.alive === false) return false;
-  // A recorded pick token that no longer matches the resolved occupant is a recycled id: the
-  // selection named the dead body, not the heir holding its number.
-  const generation = occupantGenerationOf(subject);
-  if (sel.occupantGeneration != null && generation != null && generation !== sel.occupantGeneration) {
-    return false;
-  }
-  return true;
-}
-
-// The hostile the Massline is physically holding, if it is a legal scanner lock. Whenever this
-// function is the one CHOOSING (rather than preserving a pick the player made), the ship on the end
-// of your own line beats the ship that merely happens to be nearest — that near-miss is what had you
-// orbiting your catch while the target panel and the lead pip described a third ship.
-function tetheredHostileLock(player, state) {
-  const tether = state.player && state.player.tether;
-  if (!tether || !tether.active || tether.targetId == null) return null;
-  const target = state.entities.get(tether.targetId);
-  if (!isScannerHostileLock(player, state, target)) return null;
-  return target;
-}
-
-// A live selection that the nearest-hostile scan could not have produced by itself: a freighter, a
-// station, a rock — something the player clicked in the contact overview (`src/ui/hud.js:3180`)
-// rather than something auto-target acquired for them. Hostiles are deliberately NOT covered here:
-// a hostile lock that has died or left scanner range must still be replaced, and re-acquiring it is
-// the entire job of the quiet refresh.
-function isDeliberateNonHostilePick(player, state, entity) {
-  if (!player || !entity || entity.alive === false || !entity.pos) return false;
-  // A deliberate pick bound to an occupant token the live body no longer carries is a recycled
-  // id — the player selected the dead body, and the heir does not inherit the pick.
-  const sel = state.ui && state.ui.objectSelection;
-  const generation = occupantGenerationOf(entity);
-  if (sel && sel.targetId === entity.id && sel.occupantGeneration != null && generation != null
-      && generation !== sel.occupantGeneration) return false;
-  return !isHostileToPlayer(entity, player.team, state);
-}
-
-// SF-2b #8: automatic lock acquisition picks the hostile the player is pointing at. With a live
-// mouse cursor (pointer on the canvas, not G stick mode, not pad aim) the pick minimises
-//   |hostile - cursor| + LOCK_PICK_RANGE_WEIGHT * |hostile - player|
-// so the contact under the cursor wins and range only breaks ties. Without a cursor it is the
-// nearest hostile, as before. Lab bench (pinned packs, cursor on a seeded contact, up to 60 wu off):
-// nearest-only locked the intended contact 18-52% of the time; this locks it 100%.
-export const LOCK_PICK_RANGE_WEIGHT = ACQUISITION_PROTOTYPE.rangeWeight; // 0.25 — one number, owned by the picker
-// After a lock is lost (kill, out of range) with a live cursor, the quiet refresh waits this long
-// before picking again, so the cursor can travel to the next contact first. The refresh runs every
-// AUTO_TARGET_REFRESH_S (0.12 s), so the measured gap is ~0.23 s; it covers a ~0.25 s reaction.
-export const LOCK_REACQUIRE_GRACE_S = 0.15;
-const lockMemoByState = new WeakMap(); // state -> { id: last lock seen by the refresh, lostAt, tracker }
-
-/** The world point under the player's live mouse cursor, or null (no pointer, G mode, pad aim). */
-function lockCursorPoint(state) {
-  const inp = state && state.input;
-  if (!inp || inp.aimIntentActive !== true || inp.autoFire === true || inp.aimFromStick === true) return null;
-  const aim = inp.aimWorld;
-  return aim && Number.isFinite(aim.x) && Number.isFinite(aim.z) ? aim : null;
-}
-
-function rememberLock(state, id) {
-  // The acquisition tracker (combat/targetAcquisition.js) survives the memo reset: it is what makes
-  // a contact that briefly drops out of legality (scanner edge, cloak ring) the preferred
-  // re-acquisition instead of whichever contact happens to be cheapest this refresh.
-  const prior = lockMemoByState.get(state);
-  const tracker = prior && prior.tracker ? prior.tracker : createAcquisitionTracker();
-  // The held lock IS the picker's incumbent, whoever chose it (Tab, a click, the line, the refresh).
-  const held = state.entities && state.entities.get ? state.entities.get(id) : null;
-  tracker.id = id; tracker.gen = held ? (targetIdentityGeneration(held) || 0) : 0;
-  tracker.challengerId = null; tracker.challengerGen = 0; tracker.since = 0;
-  lockMemoByState.set(state, { id, lostAt: null, tracker });
-}
-
-// Reused per call: the quiet refresh runs at 8 Hz forever and must not allocate.
-const _acqCandidates = [];
-const _acqPool = [];
-const _acqIntent = { px: 0, pz: 0, hasCursor: false, cx: 0, cz: 0, aimAngle: NaN, heading: 0 };
-
-function acquisitionTrackerFor(state) {
-  let memo = lockMemoByState.get(state);
-  if (!memo) { memo = { id: null, lostAt: null, tracker: null }; lockMemoByState.set(state, memo); }
-  if (!memo.tracker) memo.tracker = createAcquisitionTracker();
-  return memo.tracker;
-}
-
-/**
- * The legal automatic-lock candidates (hostile, observed, in scanner range, presentable), in the
- * shape combat/targetAcquisition.js scores. Allocation-free after warm-up.
- */
-function collectAcquisitionCandidates(state, player) {
-  let n = 0;
-  const rangeSq = SCANNER_CONTACT_RANGE * SCANNER_CONTACT_RANGE;
-  // Hostility and distance come from the shared per-tick census (src/ui/contactCensus.js):
-  // the same contact set the halo and roster already scanned this tick. The legality
-  // predicates below stay per-call — they are presentation rules, not census data.
-  for (const row of contactCensus(state, player).rows) {
-    const e = row.e;
-    if (e === player) continue;
-    if (e.type !== 'ship' && e.type !== 'drone') continue;
-    if (!row.hostile) continue;
-    if (!presentationAllowsTargetLock(e, state)) continue;
-    if (isPirateDisengaged(e)) continue;
-    if (concealedFromPlayer(state, e)) continue;
-    if (row.distSq > rangeSq) continue;
-    const rec = _acqPool[n] || (_acqPool[n] = { id: null, gen: 0, x: 0, z: 0, radius: 0 });
-    rec.id = e.id; rec.gen = targetIdentityGeneration(e) || 0;
-    rec.x = e.pos.x; rec.z = e.pos.z; rec.radius = Number.isFinite(e.radius) ? e.radius : 0;
-    _acqCandidates[n] = rec;
-    n += 1;
-  }
-  _acqCandidates.length = n;
-  return _acqCandidates;
-}
-
-function targetNearestHostileToPlayer(state, bus, options = {}) {
-  if (state.input?.targetAssistDisabled === true) return;
-  if (options.quiet && laneTargetWritePending(state)) return;
-  const player = state.entities.get(state.playerId);
-  if (!player) return;
-  const quiet = !!options.quiet;
-  // Packet 02: the selection is a NUMBER; if that number now names a different occupant the picked
-  // body is gone. Retire it (free aim) rather than let the heir inherit the lock and the assist.
-  if (state.player && state.player.targetId != null && selectionRetired(state)) {
-    laneInputWrite(state, 'player.targetId', null);
-    laneInputWrite(state, 'ui.objectSelection', null);
-  }
-  const curId = state.player && state.player.targetId;
-  if (curId != null) {
-    const cur = state.entities.get(curId);
-    if (isScannerHostileLock(player, state, cur)) {
-      rememberLock(state, curId);
-      if (quiet) return;
-    } else if (quiet && explicitObjectSelectionAlive(state, curId)) {
-      return;
-    } else if (quiet && isDeliberateNonHostilePick(player, state, cur)) {
-      // A deliberate selection can seed the NEXT latch's transient releaseTarget. Once a line is
-      // latched, selection churn and this 0.12s housekeeping refresh no longer steer the armed
-      // throw; only explicit per-tick aim intent may repaint that captured destination. Preserve
-      // the pick anyway because it remains player-owned selection truth for the panel, hails,
-      // orders, self-sling aim, and future latches. Gun/tether reconciliation is unaffected —
-      // `resolvePlayerGunTarget()` derives the gun target from the tether without this variable.
-      return;
-    } else if (quiet && cur && cur.alive !== false) {
-      // INF-053: alive but no longer a legal lock — it left scanner range or dropped hostile
-      // intent. That is a LOST TRACK, never a kill, and it gets the info voice. Death is announced
-      // only by the world-anchored DESTROYED float over the wreck (floatingText.js); a dead or
-      // despawned lock falls through here silently because its story was already told.
-      if (bus) bus.emit('toast', { text: 'LOCK LOST · ' + targetLabel(cur), kind: 'info', ttl: 2 });
-    }
-  } else if (quiet) {
-    // No lock yet — quiet refresh may acquire the nearest hostile.
-  }
-  const cursor = lockCursorPoint(state);
-  if (quiet && cursor) {
-    // A lock just went away: give the cursor LOCK_REACQUIRE_GRACE_S to reach the next contact.
-    const memo = lockMemoByState.get(state);
-    if (memo && memo.id != null) {
-      const now = Number(state.simTime) || 0;
-      if (memo.lostAt == null) memo.lostAt = now;
-      if (now - memo.lostAt < LOCK_REACQUIRE_GRACE_S) return;
-    }
-  }
-  // Past the quiet early-out, so a Tab/radar pick is never stomped by the 0.12s refresh.
-  laneInputWrite(state, 'ui.objectSelection', null);
-  const tethered = tetheredHostileLock(player, state);
-  if (tethered) {
-  laneInputWrite(state, 'player.targetId', tethered.id);
-  rememberLock(state, tethered.id);
-    if (bus && !quiet) {
-      bus.emit('toast', { text: 'Target: ' + targetLabel(tethered) + ' (on the line)', kind: 'info', ttl: 2 });
-    }
-    return;
-  }
-  // Packet 02 acquisition: intent (the cursor, else the aim ray), never the nearest hostile behind
-  // the player, a stable id tie-break, and the contact that just dropped out of legality is the
-  // preferred re-acquisition (combat/targetAcquisition.js). Candidates are legal automatic locks.
-  const candidates = collectAcquisitionCandidates(state, player);
-  // Reaching this point means NO legal lock is held, so there is no incumbent to defend: a fresh
-  // acquisition (the sticky-lock contract — only Tab, a click, or losing the lock changes a lock —
-  // is the early return above). Dwell/margin hysteresis lives in the picker for soft retargeting.
-  const tracker = resetAcquisitionTracker(acquisitionTrackerFor(state));
-  const inp = state.input;
-  _acqIntent.px = player.pos.x; _acqIntent.pz = player.pos.z;
-  _acqIntent.hasCursor = !!cursor;
-  _acqIntent.cx = cursor ? cursor.x : 0; _acqIntent.cz = cursor ? cursor.z : 0;
-  _acqIntent.aimAngle = inp && Number.isFinite(inp.aimAngle) ? inp.aimAngle : NaN;
-  _acqIntent.heading = Number.isFinite(player.rot) ? player.rot : 0;
-  const picked = stepAcquisition(tracker, candidates, _acqIntent, Number(state.simTime) || 0,
-    { zoom: state.camera && state.camera.zoom });
-  let best = null;
-  if (picked.id != null) best = state.entities.get(picked.id) || null;
-  // A deliberate press (not the quiet refresh) always gets a target if any hostile is in range:
-  // the player asked for one. Nearest, because there is no intent left to read.
-  if (!best && !quiet) {
-    let bestD2 = Infinity;
-    for (let i = 0; i < candidates.length; i += 1) {
-      const c = candidates[i];
-      const d2 = (c.x - player.pos.x) ** 2 + (c.z - player.pos.z) ** 2;
-      if (d2 < bestD2 || (d2 === bestD2 && best && String(c.id) < String(best.id))) {
-        bestD2 = d2; best = state.entities.get(c.id) || null;
-      }
-    }
-  }
-  if (!best) {
-    laneInputWrite(state, 'player.targetId', null);
-    if (bus && !quiet) bus.emit('toast', { text: 'No hostile in range', kind: 'info', ttl: 2 });
-    return;
-  }
-  laneInputWrite(state, 'player.targetId', best.id);
-  rememberLock(state, best.id);
-  if (bus && !quiet) bus.emit('toast', { text: 'Target: ' + targetLabel(best), kind: 'info', ttl: 2 });
-}
-
-export { cycleTarget, clearCombatTarget, targetNearestHostileToPlayer };
 
 function targetLabel(e) {
   if (!e) return 'Contact';

@@ -1004,7 +1004,6 @@ export const masslineMarkRecord = {
   active: false,
   reducedMotion: false,
   ghost: { show: false, hot: false, count: 0, points: [] },
-  ink: { show: false, grade: '', opacity: 1, flown: null, ahead: null },
   threat: { show: false, x: 0, y: 0, fromX: 0, fromY: 0, movedAt: 0, offscreen: false },
   snag: { show: false, x: 0, y: 0, fromX: 0, fromY: 0, movedAt: 0, offscreen: false },
   cloak: { show: false, x: 0, z: 0, radius: 0 },
@@ -1068,15 +1067,7 @@ export function tweenedMarkPoint(mark, now, reduced) {
   return [mark.fromX + (mark.x - mark.fromX) * t, mark.fromY + (mark.y - mark.fromY) * t];
 }
 
-const INK_COLORS = {
-  '': ['rgba(242,185,80,0.55)', 'rgba(242,185,80,0.22)'],
-  razor: ['rgba(133,233,202,0.92)', 'rgba(133,233,202,0.38)'],
-  clean: ['rgba(169,232,208,0.9)', 'rgba(169,232,208,0.36)'],
-  good: ['rgba(232,226,212,0.88)', 'rgba(232,226,212,0.34)'],
-  messy: ['rgba(255,208,138,0.9)', 'rgba(255,208,138,0.4)'],
-};
-
-/** Massline world marks (ghost, ink, cut/snag glyphs, cloak and orbit ticks), from masslineHud.js lean records. */
+/** Massline world marks (ghost, cut/snag glyphs, cloak and orbit ticks), from masslineHud.js lean records. */
 export function drawMasslineMarks(ctx, layer, ml, project, now) {
   if (!ml || !ml.active || typeof project !== 'function') return;
   const reduced = !!ml.reducedMotion;
@@ -1087,19 +1078,6 @@ export function drawMasslineMarks(ctx, layer, ml, project, now) {
     ctx.lineCap = 'round';
     ctx.setLineDash([3, 7]);
     strokeWorldPath(ctx, project, ml.ghost.points, ml.ghost.count);
-    ctx.restore();
-  }
-  if (ml.ink.show) {
-    const [ahead, flown] = INK_COLORS[ml.ink.grade] || INK_COLORS[''];
-    ctx.save();
-    ctx.globalAlpha *= Math.max(0, Math.min(1, ml.ink.opacity));
-    ctx.lineWidth = 1.6;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = flown;
-    strokeWorldPath(ctx, project, ml.ink.flown);
-    ctx.setLineDash(ml.ink.grade === 'messy' ? [2, 6] : [5, 4]);
-    ctx.strokeStyle = ahead;
-    strokeWorldPath(ctx, project, ml.ink.ahead);
     ctx.restore();
   }
   if (ml.threat.show) {
@@ -1138,7 +1116,7 @@ export function drawMasslineMarks(ctx, layer, ml, project, now) {
   if (ml.orbit.show) cornerTicks(ctx, project, ml.orbit, 'rgba(140,190,235,0.52)', 1.2, 1);
 }
 
-export function drawFlightMarkers(layer, source = {}) {
+export function paintFlightMarkers(layer, source = {}) {
   if (!layer) return false;
   const ctx = layer.begin(source.root || null);
   if (!ctx) return false;

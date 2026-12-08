@@ -1,6 +1,6 @@
-// LEAN-SIM A2 steering motor (SF_SIM_LEAN, default off).
+// SIM-SWITCHES-1: the steering motor is the only motor.
 //
-// A hull decides on its own slot (every 6th tick under lean) and steers on every step. The plan
+// A hull decides on its own slot (every 6th tick) and steers on every step. The plan
 // leaves a frozen goal on its thruster request (src/ai/maneuver.js, STEERING_GOAL_FLAG); on each
 // later step the maneuver port hands that request here and the motor re-runs the planner's own
 // control law (steerGoalControls: desiredAxes, yawRateTorqueFor, smoothControls) from the hull's

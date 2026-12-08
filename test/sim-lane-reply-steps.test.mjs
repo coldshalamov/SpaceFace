@@ -70,7 +70,7 @@ function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = 
   t.after(() => {
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
-  receive({ kind: 'ready', seq: posts[0].seq, combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false }, combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   const diag = () => lane.getDiagnostics();
   const pump = () => lane.runner.prepareWithoutAdvance();
   // Any reply may park mid-mirror when the host is contended (node --test runs

@@ -58,7 +58,7 @@
 // would have fielded beside the champion — concurrency, quota and timing are untouched;
 // only the MIX is authored.
 
-import { SURVIVAL_GATE_GROUPS } from './survivalWaves.js';
+import { SURVIVAL_ANSWER_VERBS, SURVIVAL_GATE_GROUPS } from './survivalWaves.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { swarmCharacterFor } from './swarmCharacter.js';
 import { composeEncounter } from '../systems/encounterComposer.js';
@@ -87,6 +87,8 @@ function castRound(round, stream, packages) {
     round,
     stream: Object.freeze(stream.map(spec)),
     packages: Object.freeze(packages.map(spec)),
+    answerVerb: null,
+    question: null,
   });
 }
 
@@ -95,7 +97,7 @@ function castRound(round, stream, packages) {
  * its plan (jobs, plain-words line, groups) and its one best answer beside the packages the wave
  * owner already understands.
  */
-function recipeRound(round, stream, recipe, answer) {
+function recipeRound(round, stream, recipe, answer = null, lesson = null) {
   const plan = composeEncounter({ id: `swarm:r${round}`, ...recipe });
   return Object.freeze({
     round,
@@ -103,6 +105,8 @@ function recipeRound(round, stream, recipe, answer) {
     packages: Object.freeze(plan.packages.map(spec)),
     plan,
     answer,
+    answerVerb: lesson && typeof lesson.answerVerb === 'string' ? lesson.answerVerb : null,
+    question: lesson && typeof lesson.question === 'string' ? lesson.question : null,
   });
 }
 
@@ -120,14 +124,22 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 7 }], entrance: { gateIndex: 0, atTick: 0, afterOpeningBeat: true }, formation: 'river' },
     ],
-  }, 'Shoot the Wasps'),
+  }, null, {
+    answerVerb: 'telekinesis',
+    question: 'Ten Wasps through one gate. Box them and throw them into each other.',
+  }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
-    // A pincer: front and rear doors at once.
+    // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
+    // The reinforcement stream is Wasps only, so the two authored Lancers are the only Lancers of the round.
     groups: [
-      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
+      { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
     ],
-  }, 'Turn so both packs come from one side, then bowl one into the other'),
+  }, 'Tab a Lancer and let the guns lead it', {
+    answerVerb: 'lock',
+    question: 'Wasps close in while two Lancers snipe from range. Tab a Lancer and let your guns lead it.',
+  }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
     // Give the Dart the opening sightline. Its two passing targets stay separate.
     groups: [
@@ -136,16 +148,25 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],
-  }, 'Rope a Dart and throw it back into the Wasps'),
-  recipeRound(4, [W('wasp_swarmer', 9), W('choir_zealot', 1)], {
-    // The lane runs for the first time, with Wasps on both sides of it; one side's river carries a
-    // Zealot inside it, so that side holds together around the freight.
+  }, 'Rope a Dart and throw it back into the Wasps', {
+    answerVerb: 'rope',
+    question: 'Rope a Dart and throw it back into the Wasps.',
+  }),
+  recipeRound(4, [W('wasp_swarmer', 10)], {
+    // One gun-resistant Bruiser the guns cannot answer; Wasps on the diagonals are the room's
+    // ammunition. Reinforcements stay Wasps so only the one armored Bruiser ever spawns.
     groups: [
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }, { enemyId: 'choir_zealot', count: 1 }],
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1, weaponDamageMult: 0.08 }],
+        entrance: { gate: 'front', atTick: 0 }, formation: 'solo' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }],
         entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
+        entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
     ],
-  }, 'Shove the pack under the freight'),
+  }, 'Throw rocks at the armored Bruiser', {
+    answerVerb: 'throw',
+    question: 'Gunfire barely scratches the Bruiser. Throw rocks from the pile into it.',
+  }),
   recipeRound(5, [W('detonator_dart', 6), W('wasp_swarmer', 4)], {
     // Iron Maw (boss): four Darts at once, one staged Dart with time for a latch before its fuse.
     groups: [
@@ -153,21 +174,24 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { gate: 'free', atTick: 0, staged: true, distance: 335 }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gateIndex: 3, atTick: 12 }, formation: 'river' },
     ],
-  }, 'Throw anything in.'),
-  recipeRound(6, [W('bruiser_brawler', 6), W('wasp_swarmer', 4)], {
+  }, 'Throw anything in.', {
+    answerVerb: 'lock',
+    question: 'Tab the staged Dart, rope it before its fuse, and throw it into the four.',
+  }),
+  recipeRound(6, [W('bruiser_brawler', 5), W('wasp_swarmer', 3), W('choir_zealot', 2)], {
     // Wall with chaff: the first Bruiser commits alone; then three Bruisers charge with their own
     // Wasps trailing on the same bearing — sidestep and the charge bowls its own pack.
     groups: [
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { debut: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { staged: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'bruiser_brawler', count: 3 }, { enemyId: 'wasp_swarmer', count: 3 }],
+      { cast: [{ enemyId: 'bruiser_brawler', count: 3 }, { enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
         entrance: { gateIndex: 4, atTick: 252 }, formation: 'escort' },
     ],
   }, 'Sidestep in front of a rock: the Bruiser bowls its own Wasps'),
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
     // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
     groups: [
-      { cast: [{ enemyId: 'lancer_sniper', count: 1 }], entrance: { debut: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'lancer_sniper', count: 1 }], entrance: { staged: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 24 }, formation: 'river' },
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'line' },
@@ -392,9 +416,10 @@ export const SWARM_COURSE_CAST = Object.freeze([
 ]);
 
 const CAST_GATE_SET = new Set(SURVIVAL_GATE_GROUPS);
+const ANSWER_VERB_SET = new Set(SURVIVAL_ANSWER_VERBS);
 
 const FOUNDRY_PRESS_CAST = Object.freeze({
-  ...SWARM_COURSE_CAST[3], answer: 'Shove the pack into the press',
+  ...SWARM_COURSE_CAST[3], answer: 'Throw rocks at the armored Bruiser, or throw it into the press',
   pressApproaches: Object.freeze({
     diagonal_a: Object.freeze({
       doorId: 'door_pw_s_main',
@@ -520,6 +545,9 @@ function castIssuesFor(cast) {
     if (pkg.debut === true && swarmCastFirstWaveFor(pkg.enemyId) !== cast.round) {
       issues.push({ path: `cast[${cast.round}].packages[${i}]`, message: `round ${cast.round} debuts '${pkg.enemyId}' after its first appearance` });
     }
+  }
+  if (cast.answerVerb != null && !ANSWER_VERB_SET.has(cast.answerVerb)) {
+    issues.push({ path: `cast[${cast.round}].answerVerb`, message: `round ${cast.round} names unknown answer verb '${cast.answerVerb}'` });
   }
   if (opening > 24) {
     issues.push({ path: `cast[${cast.round}].packages`, message: `round ${cast.round} opening burst ${opening} exceeds budget 24` });

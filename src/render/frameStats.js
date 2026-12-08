@@ -1,3 +1,5 @@
+import { Frustum, Matrix4 } from 'three';
+
 // Draw census: how many draws a frame submits, by pass, by category and by quality preset
 // (uf.unified-frame step R2-2). It sets the brief's k, the factor by which batching can cut
 // submission: k = draws / distinct (geometry, material) keys, per category.
@@ -16,6 +18,90 @@ export const DRAW_CATEGORIES = Object.freeze([
   'hull', 'rock', 'projectile', 'pickup', 'wreck', 'station', 'vfx', 'backdrop', 'other',
 ]);
 
+const DRAW_CATEGORY_SET = new Set(DRAW_CATEGORIES);
+
+const KIND_TO_CATEGORY = new Map([
+  ['ship', 'hull'],
+  ['drone', 'hull'],
+  ['freighter', 'hull'],
+  ['fauna', 'hull'],
+  ['machine', 'hull'],
+  ['hull', 'hull'],
+  ['player', 'hull'],
+  ['enemy', 'hull'],
+  ['npc', 'hull'],
+  ['fighter', 'hull'],
+  ['cruiser', 'hull'],
+  ['frigate', 'hull'],
+  ['craft', 'hull'],
+  ['rover', 'hull'],
+  ['swarm', 'hull'],
+  ['asteroid', 'rock'],
+  ['rock', 'rock'],
+  ['boulder', 'rock'],
+  ['pebble', 'rock'],
+  ['ore', 'rock'],
+  ['slag', 'rock'],
+  ['projectile', 'projectile'],
+  ['mine', 'projectile'],
+  ['vectormine', 'projectile'],
+  ['bomb', 'projectile'],
+  ['charge', 'projectile'],
+  ['massSeed', 'projectile'],
+  ['massseed', 'projectile'],
+  ['masslineSnareAnchor', 'projectile'],
+  ['masslinesnareanchor', 'projectile'],
+  ['missile', 'projectile'],
+  ['torpedo', 'projectile'],
+  ['bolt', 'projectile'],
+  ['beam', 'projectile'],
+  ['pickup', 'pickup'],
+  ['payload', 'pickup'],
+  ['pod', 'pickup'],
+  ['cargo', 'pickup'],
+  ['crate', 'pickup'],
+  ['loot', 'pickup'],
+  ['salvage', 'pickup'],
+  ['wreck', 'wreck'],
+  ['debris', 'wreck'],
+  ['hulk', 'wreck'],
+  ['shard', 'wreck'],
+  ['fragment', 'wreck'],
+  ['station', 'station'],
+  ['place', 'station'],
+  ['gate', 'station'],
+  ['beacon', 'station'],
+  ['prop', 'station'],
+  ['scenario-prop', 'station'],
+  ['machineProp', 'station'],
+  ['machineprop', 'station'],
+  ['alienGrowth', 'station'],
+  ['aliengrowth', 'station'],
+  ['landmark', 'station'],
+  ['arena', 'station'],
+  ['structure', 'station'],
+  ['hall', 'station'],
+  ['foundry', 'station'],
+  ['dock', 'station'],
+  ['vfx', 'vfx'],
+  ['fx', 'vfx'],
+  ['particle', 'vfx'],
+  ['decal', 'vfx'],
+  ['trail', 'vfx'],
+  ['spark', 'vfx'],
+  ['shield', 'vfx'],
+  ['backdrop', 'backdrop'],
+  ['skybox', 'backdrop'],
+  ['starfield', 'backdrop'],
+  ['planet', 'backdrop'],
+  ['nebula', 'backdrop'],
+  ['sun', 'backdrop'],
+  ['atmosphere', 'backdrop'],
+]);
+
+const _frustum = new Frustum();
+const _projScreen = new Matrix4();
+
 const CATEGORY_RULES = [
   ['projectile', /(bolt|projectile|missile|torpedo|shell|slug|beam)/i],
   ['vfx', /(vfx|particle|spark|flash|smoke|trail|glow|ring|ribbon|decal|wake|shield|sprite|plume|exhaust|burst|ember)/i],
@@ -23,30 +109,61 @@ const CATEGORY_RULES = [
   ['wreck', /(wreck|debris|shard|chunk|fragment)/i],
   ['rock', /(asteroid|rock|boulder|pebble|slag|ore)/i],
   ['station', /(station|dock|gate|hall|foundry|arena|floor|wall|structure|prop)/i],
-  ['backdrop', /(backdrop|skybox|starfield|nebula|planet|sun|atmosphere|far)/i],
+  ['backdrop', /(backdrop|spacebackground|skybox|starfield|nebula|planet|sun|atmosphere|deep.?field|far)/i],
   ['hull', /(ship|hull|fighter|drone|frigate|cruiser|player|enemy|npc|swarm|rover|craft)/i],
 ];
 
-function nameOf(object) {
-  let text = object.name || '';
-  const data = object.userData;
-  if (data) {
-    if (typeof data.sfCategory === 'string') return data.sfCategory;
-    if (typeof data.kind === 'string') text += ' ' + data.kind;
-    if (typeof data.entityType === 'string') text += ' ' + data.entityType;
+function categoryFromTag(tag) {
+  const direct = KIND_TO_CATEGORY.get(tag);
+  if (direct) return direct;
+  const byLower = KIND_TO_CATEGORY.get(tag.toLowerCase());
+  if (byLower) return byLower;
+  for (let i = 0; i < CATEGORY_RULES.length; i++) {
+    if (CATEGORY_RULES[i][1].test(tag)) return CATEGORY_RULES[i][0];
   }
-  const parent = object.parent;
-  if (parent && parent.name) text += ' ' + parent.name;
-  return text;
+  return null;
 }
 
-/** One category label for a drawable, from its own and its parent's name and tags. */
+/** One category label for a drawable: nearest tagged ancestor first, name regex fallback last. */
 export function classifyDrawable(object) {
-  const text = nameOf(object);
-  for (let i = 0; i < CATEGORY_RULES.length; i++) {
-    if (CATEGORY_RULES[i][1].test(text)) return CATEGORY_RULES[i][0];
+  for (let cur = object; cur; cur = cur.parent) {
+    const data = cur.userData;
+    if (!data) continue;
+    if (typeof data.sfCategory === 'string' && data.sfCategory) {
+      if (DRAW_CATEGORY_SET.has(data.sfCategory)) return data.sfCategory;
+      const fromExplicit = categoryFromTag(data.sfCategory);
+      if (fromExplicit) return fromExplicit;
+    }
+    const tag = typeof data.kind === 'string' && data.kind
+      ? data.kind
+      : (typeof data.entityType === 'string' && data.entityType ? data.entityType : null);
+    if (tag) {
+      const fromTag = categoryFromTag(tag);
+      if (fromTag) return fromTag;
+    }
+    if (data.asteroidInstancePool === true) return 'rock';
+    if (data.spacefaceWeaponBoltPool === true) return 'projectile';
+    if (data.deepFieldRecipeId != null || data.assetId === 'SPACE_BACKGROUND') return 'backdrop';
+    if (data.floorMarksSystem === true) return 'vfx';
+  }
+  for (let cur = object; cur; cur = cur.parent) {
+    const name = cur.name;
+    if (!name) continue;
+    for (let i = 0; i < CATEGORY_RULES.length; i++) {
+      if (CATEGORY_RULES[i][1].test(name)) return CATEGORY_RULES[i][0];
+    }
   }
   return 'other';
+}
+
+export function isDrawCensusQueryArmed(search = typeof location !== 'undefined' && location ? location.search : '') {
+  if (typeof search !== 'string' || !search) return false;
+  try {
+    const value = new URLSearchParams(search).get('drawcensus');
+    return value != null && value !== '0' && value !== 'false';
+  } catch (_) {
+    return false;
+  }
 }
 
 function emptyCategory() {
@@ -59,32 +176,50 @@ function emptyPreset() {
 
 function visibleMaterialCount(object) {
   const material = object.material;
-  if (!Array.isArray(material)) return 1;
+  if (!Array.isArray(material)) return material.visible === false ? 0 : 1;
   const groups = object.geometry && object.geometry.groups;
   if (groups && groups.length) {
     let n = 0;
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i];
-      const m = material[g.materialIndex];
-      if (g.count > 0 && !(m && m.visible === false)) n++;
+      const m = g && material[g.materialIndex];
+      if (g && g.count > 0 && m && m.visible !== false) n++;
     }
-    return n || 1;
+    return n;
   }
-  return Math.max(1, material.length);
+  let n = 0;
+  for (let i = 0; i < material.length; i++) {
+    const m = material[i];
+    if (m && m.visible !== false) n++;
+  }
+  return n;
 }
 
-function materialKey(object) {
-  const material = object.material;
-  if (Array.isArray(material)) {
-    let key = '';
-    for (let i = 0; i < material.length; i++) key += (material[i] ? material[i].uuid : '-') + ',';
-    return key;
+function resourceId(resource) {
+  if (!resource) return 'none';
+  if (typeof resource.id === 'number') return resource.id;
+  return resource.uuid != null ? resource.uuid : 'none';
+}
+
+function drawKey(geometry, material) {
+  if (!Array.isArray(material)) {
+    const gId = geometry ? (typeof geometry.id === 'number' ? geometry.id : null) : -1;
+    const mId = typeof material.id === 'number' ? material.id : null;
+    if (gId !== null && mId !== null && gId >= -1 && gId < 0x3ffffff && mId >= 0 && mId < 0x3ffffff) {
+      return (gId + 1) * 0x4000000 + (mId + 1);
+    }
+    return `${resourceId(geometry)}|${resourceId(material)}`;
   }
-  return material ? material.uuid : 'none';
+  let key = `${resourceId(geometry)}|`;
+  for (let i = 0; i < material.length; i++) {
+    const m = material[i];
+    key += (m ? resourceId(m) : '-') + ',';
+  }
+  return key;
 }
 
 /**
- * @param {{ sampleEvery?: number, getPreset?: () => string }} [options]
+ * @param {{ sampleEvery?: number, getPreset?: () => string, armed?: boolean }} [options]
  */
 export function createDrawCensus(options = {}) {
   const sampleEvery = Math.max(1, (options.sampleEvery | 0) || 30);
@@ -95,6 +230,8 @@ export function createDrawCensus(options = {}) {
   let framePasses = new Map();
   let lapCalls = 0;
   let lapTris = 0;
+  let lapFrame = -1;
+  let walkArmed = options.armed === true;
 
   function presetRow(label) {
     let row = byPreset.get(label);
@@ -115,7 +252,7 @@ export function createDrawCensus(options = {}) {
       frameCounter++;
       framePasses.clear();
       activeRow();
-      return frameCounter % sampleEvery === 0;
+      return walkArmed && frameCounter % sampleEvery === 0;
     },
 
     /** Start reading laps: the next lap() is everything submitted since this call. */
@@ -123,6 +260,7 @@ export function createDrawCensus(options = {}) {
       const info = renderer && renderer.info && renderer.info.render;
       lapCalls = info ? info.calls : 0;
       lapTris = info ? info.triangles : 0;
+      lapFrame = info && typeof info.frame === 'number' ? info.frame : -1;
     },
 
     /**
@@ -134,10 +272,13 @@ export function createDrawCensus(options = {}) {
       const info = renderer && renderer.info && renderer.info.render;
       if (!info) return;
       const reset = renderer.info.autoReset === true;
+      const frameNum = typeof info.frame === 'number' ? info.frame : -1;
+      if (reset && frameNum >= 0 && frameNum === lapFrame) return;
       const calls = reset ? info.calls : info.calls - lapCalls;
       const tris = reset ? info.triangles : info.triangles - lapTris;
       lapCalls = info.calls;
       lapTris = info.triangles;
+      lapFrame = frameNum;
       let slot = framePasses.get(name);
       if (!slot) { slot = { calls: 0, triangles: 0 }; framePasses.set(name, slot); }
       if (calls > 0) slot.calls += calls;
@@ -158,22 +299,39 @@ export function createDrawCensus(options = {}) {
     },
 
     /** Walk the visible scene once and tally draws, distinct keys, instancing and casters. */
-    sampleScene(scene) {
+    sampleScene(scene, camera) {
       if (!scene || typeof scene.traverseVisible !== 'function') return;
       const row = activeRow();
       row.sampledFrames++;
+      let frustum = null;
+      if (camera && camera.projectionMatrix && camera.matrixWorldInverse) {
+        if (typeof camera.updateMatrixWorld === 'function') camera.updateMatrixWorld();
+        _projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _frustum.setFromProjectionMatrix(_projScreen);
+        frustum = _frustum;
+      }
+      const camLayers = camera && camera.layers && typeof camera.layers.test === 'function' ? camera.layers : null;
       const seen = new Map();
       scene.traverseVisible((object) => {
         if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite) || !object.material) return;
+        if (object.isInstancedMesh === true && !(object.count > 0)) return;
+        if (camLayers && object.layers && !camLayers.test(object.layers)) return;
         const geometry = object.geometry;
         if (geometry && geometry.drawRange && geometry.drawRange.count === 0) return;
+        const draws = visibleMaterialCount(object);
+        if (draws === 0) return;
+        if (frustum && object.frustumCulled !== false && object.matrixWorld) {
+          if (object.isSprite) {
+            if (!frustum.intersectsSprite(object)) return;
+          } else if (object.boundingSphere !== undefined || (geometry && geometry.boundingSphere !== undefined)) {
+            if (!frustum.intersectsObject(object)) return;
+          }
+        }
         const category = classifyDrawable(object);
         let cat = seen.get(category);
         if (!cat) { cat = emptyCategory(); seen.set(category, cat); }
-        if (object.isInstancedMesh === true && !(object.count > 0)) return;
-        const draws = visibleMaterialCount(object);
         cat.draws += draws;
-        cat.keys.add((geometry ? geometry.uuid : 'none') + '|' + materialKey(object));
+        cat.keys.add(drawKey(geometry, object.material));
         if (object.isInstancedMesh === true) cat.instanced += draws;
         if (object.castShadow === true) cat.casters += draws;
       });
@@ -229,7 +387,13 @@ export function createDrawCensus(options = {}) {
       return out;
     },
 
-    reset() { byPreset.clear(); current = null; frameCounter = 0; framePasses.clear(); },
+    arm(on = true) {
+      walkArmed = Boolean(on);
+      frameCounter = 0;
+      return walkArmed;
+    },
+
+    reset() { byPreset.clear(); current = null; frameCounter = 0; framePasses.clear(); lapFrame = -1; },
   };
   return api;
 }

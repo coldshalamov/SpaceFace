@@ -205,6 +205,9 @@ export const PRODUCTION_UPDATE_ORDER = Object.freeze([
   // recorder over the same settled phase and entity list, one slot after the kill-replay
   // ring; it writes nothing but its own ring buffers.
   'swarmChain', 'killReplay', 'killcamRecorder',
+  // survivalResults: holds a Swarm death's Run Over plate until the world clock says the
+  // explosion has played (RESULTS_DEATH_DELAY_S). Otherwise event-driven; its update is one compare.
+  'survivalResults',
   // swarmJuice: the arcade juice detector. It reads the same settled phase and the kill
   // receipts this tick committed, and ticks for the hit-stop lease and the boss bar.
   'swarmJuice',
@@ -682,7 +685,7 @@ export const TABLE_CLOCK_IDS = Object.freeze([
   'volatileExposure',
   // Survival/Crucible phase machines and per-tick recorders.
   'survivalArena', 'swarmArena', 'swarmFortify', 'survivalWave', 'survivalRun', 'swarmChain',
-  'killReplay', 'killcamRecorder',
+  'survivalResults', 'killReplay', 'killcamRecorder',
   // swarmJuice: hit-stop lease decay and boss-bar polling want the 60 Hz step.
   'swarmJuice',
   // swarmElites: affix stamps and live perk effects read the wave the same tick it materializes.
@@ -862,6 +865,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   swarmArena: MODE_SCOPE_SWARM_ONLY,
   survivalWave: MODE_SCOPE_SWARM_ONLY,
   survivalRun: MODE_SCOPE_SWARM_ONLY,
+  survivalResults: MODE_SCOPE_SWARM_ONLY,
   swarmChain: MODE_SCOPE_SWARM_ONLY,
   // killReplay owns the Adventure pose tape too (trailer landmarks, one-off dressing, the worker
   // pose mirror), so it runs wherever a pilot flies — E3's SWARM_ONLY scoping silently stopped

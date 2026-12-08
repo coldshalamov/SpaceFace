@@ -27,7 +27,6 @@ import {
   missingThreeBeatLine,
   missingThreeBoosting,
   missingThreeRangeRungId,
-  missingThreeStrokeActive,
   missingThreeWithinHour,
 } from '../src/onboarding/missingThree.js';
 import { MISSING_THREE_BEAT_LINES } from '../src/ui/hudAttention.js';
@@ -363,10 +362,10 @@ function driveRescueToGrab(h) {
 }
 
 test('missing-three contract: five verbs after grab, one line each, Range-backed where a rung exists', () => {
-  assert.deepEqual(MISSING_THREE_ORDER, ['boost', 'stroke', 'well', 'repulsor', 'cone']);
+  assert.deepEqual(MISSING_THREE_ORDER, ['boost', 'well', 'repulsor', 'cone']);
   assert.deepEqual(MISSING_THREE_BEATS.map((b) => b.key), MISSING_THREE_ORDER);
-  assert.deepEqual(MISSING_THREE_PREREQ, { boost: 'grab', stroke: 'boost', well: 'stroke', repulsor: 'well', cone: 'repulsor' });
-  assert.deepEqual(MISSING_THREE_GATE, { boost: 'seam', stroke: 'seam', well: 'seam', repulsor: 'seam', cone: 'seam' });
+  assert.deepEqual(MISSING_THREE_PREREQ, { boost: 'grab', well: 'boost', repulsor: 'well', cone: 'repulsor' });
+  assert.deepEqual(MISSING_THREE_GATE, { boost: 'seam', well: 'seam', repulsor: 'seam', cone: 'seam' });
   for (const key of MISSING_THREE_ORDER) {
     const line = missingThreeBeatLine(key);
     assert.ok(line, `missing-three beat needs its verb line: ${key}`);
@@ -376,17 +375,15 @@ test('missing-three contract: five verbs after grab, one line each, Range-backed
       `copy must not hard-code a physical binding: ${line}`);
   }
   assert.equal(missingThreeRangeRungId('boost'), 'boost_keep_speed');
-  assert.equal(missingThreeRangeRungId('stroke'), 'draw_the_stroke');
   assert.equal(missingThreeRangeRungId('well'), 'well_pulls_light');
   assert.equal(missingThreeRangeRungId('repulsor'), null, 'no authored repulsor rung — teach without pointing');
   assert.equal(missingThreeRangeRungId('cone'), null, 'no authored cone rung — teach without pointing');
   assert.equal(rangeRungIndex('swing_do_not_pull'), 2, 'swing rung index stays put');
   assert.equal(rangeRungIndex('boost_keep_speed'), 4);
-  assert.equal(rangeRungIndex('draw_the_stroke'), 5);
-  assert.equal(rangeRungIndex('well_pulls_light'), 6);
+  assert.equal(rangeRungIndex('draw_the_stroke'), -1, 'the draw-to-fly rung is gone');
+  assert.equal(rangeRungIndex('well_pulls_light'), 5);
   assert.ok(RANGE_RAIL_ROWS.some((row) => row.id === 'boost_keep_speed'));
   assert.ok(missingThreeBoosting({ input: { boost: true } }, null));
-  assert.ok(missingThreeStrokeActive({ autoTargetPath: { active: true, points: [{}, {}] } }));
   assert.equal(missingThreeWithinHour(100, 0, FIRST_HOUR_S), true);
   assert.equal(missingThreeWithinHour(4000, 0, FIRST_HOUR_S), false);
   assert.deepEqual(JSON.parse(JSON.stringify(freshMissingThreeState())), freshMissingThreeState());
@@ -429,11 +426,8 @@ test('Range fallback lands on the current missing-three rung', () => {
     onboarding: { missingThree: { current: 'boost' } },
   }), 4);
   assert.equal(resolveRescueEntryRung({
-    onboarding: { missingThree: { current: 'stroke' } },
-  }), 5);
-  assert.equal(resolveRescueEntryRung({
     onboarding: { missingThree: { current: 'well' } },
-  }), 6);
+  }), 5);
   assert.equal(resolveRescueEntryRung({
     onboarding: { missingThree: { current: 'repulsor' } },
   }), 0, 'a rung-less verb falls through to the rail start, never a wrong drill');
@@ -485,25 +479,12 @@ test('the five verbs complete in play after the rescue grab, then the job choice
   st.input.boost = false;
   advanceTime(h);
   tick(h);
-  assert.equal(st.onboarding.missingThree.current, 'stroke');
-  assert.equal(tutorialLines(h).at(-1), missingThreeBeatLine('stroke'));
-  assert.equal(resolveRescueEntryRung(st), 5);
-
-  st.input.autoTargetPath = {
-    active: true,
-    drawing: false,
-    points: [{ x: 0, z: 0 }, { x: 40, z: 10 }, { x: 80, z: 20 }],
-  };
-  tick(h);
-  assert.equal(st.onboarding.missingThree.beats.stroke.state, 'done');
-
-  st.input.autoTargetPath = { active: false, drawing: false, points: [] };
   advanceTime(h);
   tick(h);
   assert.equal(st.onboarding.missingThree.current, 'well');
   assert.equal(tutorialLines(h).at(-1), missingThreeBeatLine('well'));
   assert.ok(st.onboarding.missingThree.ids.scrap != null, 'well lesson stages light scrap');
-  assert.equal(resolveRescueEntryRung(st), 6);
+  assert.equal(resolveRescueEntryRung(st), 5);
 
   h.bus.emit('fields:deployed', { kind: 'well', sourceId: st.playerId, fieldId: 'field_well_test' });
   tick(h);
@@ -545,12 +526,11 @@ test('the five verbs complete in play after the rescue grab, then the job choice
   }
   const complete = h.seen.firsthour.find((e) => e.event === 'firsthour:complete');
   assert.ok(complete);
-  assert.deepEqual(complete.beats, ['boost', 'stroke', 'well', 'repulsor', 'cone']);
+  assert.deepEqual(complete.beats, ['boost', 'well', 'repulsor', 'cone']);
 
   const threeLines = tutorialLines(h).filter((t) => Object.values(MISSING_THREE_BEAT_LINES).includes(t));
   assert.deepEqual(threeLines, [
     missingThreeBeatLine('boost'),
-    missingThreeBeatLine('stroke'),
     missingThreeBeatLine('well'),
     missingThreeBeatLine('repulsor'),
     missingThreeBeatLine('cone'),

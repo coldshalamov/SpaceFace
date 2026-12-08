@@ -518,6 +518,9 @@ export function materializeWaveBatch(ctx, request) {
         }
       }
       if (typeof req.role === 'string') spec.data.runRole = req.role;
+      if (Number.isFinite(req.weaponDamageMult)) {
+        spec.data.weaponDamageMult = Math.max(0, Math.min(1, req.weaponDamageMult));
+      }
       // THE BOSS RECORD travels with the body: every system that must know "is this hull a
       // boss" (bar, music, stagger, death, reward, rim) reads data.boss, stamped here once.
       const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role);

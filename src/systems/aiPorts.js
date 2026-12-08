@@ -349,10 +349,10 @@ export const aiPorts = {
     return true;
   },
 
-  // LEAN-SIM A2: a request that carries a steering goal from an earlier plan tick is flown by the
-  // steering motor from the hull's live pose (src/ai/steeringMotor.js). On the plan tick, without
-  // a goal (flag off), or when the motor stands down (a shaper rewrote the controls, another hull,
-  // no planner runtime) the request is written as it stands. Counters exist only once a goal does.
+  // A request that carries a steering goal from an earlier plan tick is flown by the steering
+  // motor from the hull's live pose (src/ai/steeringMotor.js). On the plan tick, or when the motor
+  // stands down (a shaper rewrote the controls, another hull, no planner runtime) the request is
+  // written as it stands. Counters exist only once a goal does.
   // The live controls then pass the tactical owner's post-steer shaper (registered through
   // helpers.aiManeuver.setSteeringShaper): shapers that judge the controls themselves (the heavy
   // turn-carry rule) see the live turn, and a hull the shaper owns outright makes it stand down.
@@ -2099,7 +2099,7 @@ function normalizeManeuverRequest(request, fallbackTick) {
       tick: Number.isInteger(point && point.tick) ? point.tick : fallbackTick,
     })) : []),
     reason: String(request.reason || 'no_reason'),
-    // LEAN-SIM A2: the plan's steering goal (only present under SF_SIM_LEAN) survives a rebuild.
+    // The plan's steering goal survives a rebuild.
     ...(request.goal ? { goal: request.goal } : null),
   });
 }

@@ -293,3 +293,64 @@ test('a saved latest read-model receipt is not polled or replayed after a fresh 
   assert.equal(h.voices().length, before, 'the same current receipt object cannot replay');
   assert.equal(h.announce._linesThisWave, 0, 'loading never polls the saved impact log for feedback');
 });
+
+
+function telekinesisRockHit(h, { rock = h.rock, victim = h.victim, payloadPatch = {}, tickAdvance = true } = {}) {
+  if (tickAdvance) {
+    h.state.simTime += 1 / 60;
+    h.state.tick += 1;
+  }
+  const payload = {
+    tick: h.state.tick,
+    otherId: rock.id,
+    targetId: victim.id,
+    targetHostile: true,
+    provenance: { actorId: h.player.id, tag: 'telekinesis' },
+    ...payloadPatch,
+  };
+  h.bus.emit('combat:collisionConsequence', payload);
+  return payload;
+}
+
+test('any swarmArenaDebris rock thrown by Telekinesis earns the same first rock-strike acknowledgement', () => {
+  for (const data of [
+    { swarmArenaDebris: true, openingPocket: true, stockpileId: 'gate_court' },
+    { swarmArenaDebris: true, openingTerrainSlot: 8 },
+    { swarmArenaDebris: true, remnant: true },
+  ]) {
+    const h = harness({ rockPatch: { data } });
+    telekinesisRockHit(h);
+    const lines = h.voices().filter(line => line.id === 'survival:w1:court-impact');
+    assert.equal(lines.length, 1, JSON.stringify(data));
+    assert.equal(lines[0].text, 'Rock strike: Wasp Swarmer. Keep moving.');
+  }
+});
+
+test('a one-shot Telekinesis rock strike still acknowledges when the victim died in the same collision', () => {
+  const h = harness();
+  h.victim.alive = false;
+  telekinesisRockHit(h, { payloadPatch: { targetKilled: true } });
+  assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
+});
+
+test('Telekinesis rock-strike acknowledgement fails closed for non-debris rock, wrong actor, wrong tick and generation mismatch', () => {
+  const nonDebris = harness({ rockPatch: { data: { tetherPayload: true } } });
+  telekinesisRockHit(nonDebris);
+  assert.equal(nonDebris.voices().filter(line => line.id.includes('court-impact')).length, 0, 'non-debris rock');
+
+  const wrongActor = harness();
+  telekinesisRockHit(wrongActor, { payloadPatch: { provenance: { actorId: 999, tag: 'telekinesis' } } });
+  assert.equal(wrongActor.voices().filter(line => line.id.includes('court-impact')).length, 0, 'wrong actor');
+
+  const wrongTick = harness();
+  wrongTick.state.tick += 1;
+  wrongTick.bus.emit('combat:collisionConsequence', {
+    tick: wrongTick.state.tick + 1, otherId: wrongTick.rock.id, targetId: wrongTick.victim.id,
+    provenance: { actorId: wrongTick.player.id, tag: 'telekinesis' },
+  });
+  assert.equal(wrongTick.voices().filter(line => line.id.includes('court-impact')).length, 0, 'wrong tick');
+
+  const generation = harness();
+  telekinesisRockHit(generation, { payloadPatch: { otherGeneration: generation.rock.occupantGeneration + 1 } });
+  assert.equal(generation.voices().filter(line => line.id.includes('court-impact')).length, 0, 'rock generation mismatch');
+});

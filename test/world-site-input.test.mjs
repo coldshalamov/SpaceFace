@@ -5,7 +5,7 @@ import { input } from '../src/systems/input.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { selectedWorldSiteTarget } from '../src/core/inputCapture.js';
 import { mining } from '../src/systems/mining.js';
-import { cycleTarget } from '../src/ui/uiRoot.js';
+import { tab, shiftTab, clearSelection } from './helpers/tabSelect.mjs';
 
 function entitiesFixture() {
   const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, flags: {} };
@@ -53,9 +53,8 @@ test('Tab/X target cycle explicitly includes non-hostile World Site proxies', ()
   const events = [];
   const bus = { emit(name, payload) { events.push({ name, payload }); } };
   state.player.targetId = null;
-  cycleTarget(state, 1, bus);
+  shiftTab(state);
   assert.equal(state.player.targetId, site.id);
-  assert.match(events.at(-1).payload.text, /target/i);
 });
 
 test('browser target cycling excludes a proxy until its presentation owner is admitted', () => {
@@ -70,10 +69,10 @@ test('browser target cycling excludes a proxy until its presentation owner is ad
   state.entities.set(root.id, root);
   state.entityList.push(root);
   state.player.targetId = null;
-  cycleTarget(state, 1, { emit() {} });
+  shiftTab(state);
   assert.notEqual(state.player.targetId, site.id);
   root.presentationAdmission = 'ready';
-  cycleTarget(state, 1, { emit() {} });
+  shiftTab(state);
   assert.equal(state.player.targetId, site.id);
 });
 

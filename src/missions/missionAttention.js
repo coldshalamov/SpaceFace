@@ -7,6 +7,13 @@ import { releasableContractUnits, sellableCargoQuantity } from '../systems/cargo
 import { unsatisfiedRequiredConditions } from '../data/contractClauses.js';
 import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement, CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 
+export const MISSION_ATTENTION_KIND = Object.freeze({
+  TURN_IN: 'turn_in',
+  PICKUP: 'pickup',
+  ACCEPT: 'accept',
+  ACTIVE: 'active',
+});
+
 const TURN_IN_TYPES = new Set([
   'cargo_delivery',
   'passenger_transport',
@@ -42,6 +49,17 @@ function mid(m) {
 function activeMissions(state) {
   const list = state && state.missions && state.missions.active;
   return (Array.isArray(list) ? list : []).filter((m) => m && (m.status == null || m.status === 'active'));
+}
+
+export function isUnassignedContract47a(state, mission) {
+  if (!mission || mission.storyTag !== CONTRACT_47A_B0_TAG) return false;
+  if (mission.params && mission.params.sampleRecovered === true) return false;
+  const items = state && state.player && state.player.cargo && state.player.cargo.items;
+  if (Number(items && items.cmdty_47a_assay_sample) > 0) return false;
+  const gameplay = state && state.settings && state.settings.gameplay;
+  if (gameplay && gameplay.tutorialHints === false) return false;
+  const ob = state && state.onboarding;
+  return !!(ob && ob.active === true && ob.finished !== true);
 }
 
 function boardOffers(state, stationId, eligibility) {
@@ -94,6 +112,22 @@ function titleOf(m) {
   return String(m.type || 'mission').replace(/_/g, ' ');
 }
 
+// Delivery-style jobs whose berth is this station. The installed cold-start 47-A is not a turn-in
+// until the sample is aboard: the pilot has not been sent for it yet, so the Jobs door must not
+// call it a missing-cargo problem.
+function destinationBerthJobs(active, stationId) {
+  return active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type)
+    && !(m.storyTag === CONTRACT_47A_B0_TAG && m.type === 'salvage_retrieval'
+      && !(m.params && m.params.sampleRecovered)));
+}
+
+/** Every active job that can settle at this berth now (the same readiness rule 1 below uses). */
+export function readyTurnInsAt(state, stationId) {
+  if (!state || !stationId) return [];
+  const active = activeMissions(state).filter((m) => !isUnassignedContract47a(state, m));
+  return destinationBerthJobs(active, stationId).filter((m) => berthReadiness(state, m).ready);
+}
+
 /**
  * @returns {null|{
  *   focusMissionId: string,
@@ -107,23 +141,20 @@ function titleOf(m) {
  */
 export function missionDockAttention(state, stationId, options = {}) {
   if (!state || !stationId) return null;
-  const active = activeMissions(state);
+  const active = activeMissions(state).filter((m) => !isUnassignedContract47a(state, m));
   const tracked = state.ui && state.ui.trackedMissionId != null
     ? String(state.ui.trackedMissionId) : null;
   const offers = boardOffers(state, stationId, options.offerEligible);
 
   // 1) Destination berth for delivery-style work (ready to settle, or stuck missing cargo).
-  // The installed cold-start 47-A is not a turn-in until the sample is aboard: the pilot has not been sent
-  // for it yet, so the Jobs door must not call it a missing-cargo problem.
-  const atDest = active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type)
-    && !(m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)));
+  const atDest = destinationBerthJobs(active, stationId);
   const readiness = new Map(atDest.map((m) => [m, berthReadiness(state, m)]));
   const readyTurnIns = atDest.filter((m) => readiness.get(m).ready);
   const ready = (tracked && readyTurnIns.find((m) => String(mid(m)) === tracked)) || readyTurnIns[0];
   if (ready) {
     return {
       focusMissionId: String(mid(ready)),
-      kind: 'turn_in',
+      kind: MISSION_ATTENTION_KIND.TURN_IN,
       reason: readiness.get(ready).reason || 'Mission objective can settle at this berth',
       autoOpen: true,
       badge: '!',
@@ -135,7 +166,7 @@ export function missionDockAttention(state, stationId, options = {}) {
   if (stuck) {
     return {
       focusMissionId: String(mid(stuck)),
-      kind: 'active',
+      kind: MISSION_ATTENTION_KIND.ACTIVE,
       reason: readiness.get(stuck).reason || 'At destination — required cargo is not in the hold',
       autoOpen: true,
       badge: '!',
@@ -152,7 +183,7 @@ export function missionDockAttention(state, stationId, options = {}) {
   if (pickup) {
     return {
       focusMissionId: String(mid(pickup)),
-      kind: 'pickup',
+      kind: MISSION_ATTENTION_KIND.PICKUP,
       reason: 'Active mission starts or resupplies at this station',
       autoOpen: true,
       badge: '!',
@@ -167,7 +198,7 @@ export function missionDockAttention(state, stationId, options = {}) {
     if (trackedMission) {
       return {
         focusMissionId: tracked,
-        kind: 'active',
+        kind: MISSION_ATTENTION_KIND.ACTIVE,
         reason: 'Tracked mission',
         autoOpen: false,
         badge: 1,
@@ -184,7 +215,7 @@ export function missionDockAttention(state, stationId, options = {}) {
     const holdUsed = Number(state.player && state.player.cargo && state.player.cargo.usedVolume) || 0;
     return {
       focusMissionId: String(mid(offer)),
-      kind: 'accept',
+      kind: MISSION_ATTENTION_KIND.ACCEPT,
       reason: 'Jobs posted at this berth — accept one to bind a route',
       autoOpen: holdUsed <= 0,
       badge: offers.length,
@@ -198,7 +229,7 @@ export function missionDockAttention(state, stationId, options = {}) {
     const offer = recommendedBoardRow(state, offers, options.recommend) || offers[0];
     return {
       focusMissionId: String(mid(offer)),
-      kind: 'accept',
+      kind: MISSION_ATTENTION_KIND.ACCEPT,
       reason: 'Additional jobs on the board',
       autoOpen: false,
       badge: offers.length,

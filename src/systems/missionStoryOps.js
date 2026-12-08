@@ -3088,7 +3088,9 @@ export const missionStoryOps = {
     // Once B4's authored delivery is accepted, that physical mission must own its route. The
     // tutorial remains active only to await completion and present B5; keeping the Helios marker
     // here would strand the player at the origin with a tracked job pointing nowhere.
-    return !!(ob && ob.active && !ob.finished && !ob.recommendedMissionId);
+    // A job accepted at the first dock queues in deferredMissionId while the staged tableau runs.
+    const legacyB4Delivery = !!(ob && ob.recommendedMissionId && ob.deferredMissionId == null);
+    return !!(ob && ob.active && !ob.finished && !legacyB4Delivery);
   },
 
   serialize() {

@@ -37,7 +37,7 @@ import { createIndustryScreen } from './screens/industry.js';
 import { createBarScreen } from './screens/bar.js';
 import { createLedgerScreen } from './screens/ledger.js';
 import { createConcourseScreen } from './screens/concourse.js';
-import { buildServiceBundle } from './concourseModel.js';
+import { buildServiceBundle, munitionsService } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
@@ -66,12 +66,11 @@ import { injectOrreryStationTabs } from '../orrery/stationTabsLayouts.js';
 import { injectOrreryStationFlat } from '../orrery/stationFlatLayouts.js';
 import { injectStationStandard } from '../orrery/stationStandard.js';
 import { createStationRow } from '../orrery/stopDial.js';
-import { AMMO_BATCH as MUNITIONS_LOAD } from './serviceQuotes.js';
 import { clearTradeExpectation, consumeStationTradeReceipt, TRADE_EXPECTATION_KEY } from './tradeReceipt.js';
 import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
-import { stationArrivalDestination } from '../../presentation/stationBerthStage.js';
+import { isChoiceDock, stationArrivalDestination } from '../../presentation/stationBerthStage.js';
 
 
 export function stationReceiptOverlapsControls(receiptRect, controls) {
@@ -478,7 +477,9 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       elementResize: true,
       animationFrame: false,
     });
-    requestUiFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
+    // The departure check opens on its primary word, so Enter / pad A launches and a fix row is one
+    // step away; other popovers focus their first control.
+    requestUiFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('[data-pop-launch]') || popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
   }
   function closePop() {
     if (popEl.hidden) return;
@@ -757,21 +758,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     resolveHandoffTarget: (tab) => resolveTarget(tab),
     onOpenDoor: (dest, options = {}) => navigate(dest, options),
     onServiceAll: () => runAction('service-all'),
-    onServiceOne: (id) => {
-      if (id === 'resupply') {
-        const bundle = buildServiceBundle(state(), playerEntity(state()), opts.serviceQuote);
-        const item = bundle.items.find((i) => i.id === 'resupply');
-        if (item && item.done) {
-          if (ctx?.bus) ctx.bus.emit('toast', { text: 'Munitions already stocked', kind: 'info', ttl: 2 });
-          return;
-        }
-        if (item && item.actionable && item.amount > 0) {
-          runAction('resupply', { amount: item.amount });
-          return;
-        }
-      }
-      runAction(id);
-    },
+    onServiceOne: (id) => runAction(id),
     onDismissHandoff: () => {
       if (ctx && ctx.screenMemory) ctx.screenMemory.set('station', { firstDockHandoffDismissed: true });
       renderHandoff();
@@ -1143,7 +1130,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // mission handoff already used it, the Missions badge updates without yanking the player back.
     // INF-095: hidden in flight, this is pure waste (plus hidden auto-opens) — onShow recomputes.
     if (!shown) return;
-    applyDockAttention({ allowAutoOpen: !kiteOpen && payload.onboardingChoice === true, refreshActive: !kiteOpen });
+    applyDockAttention({
+      allowAutoOpen: !kiteOpen && payload.onboardingChoice === true,
+      refreshActive: !kiteOpen,
+      choiceDock: !kiteOpen && payload.onboardingChoice === true,
+    });
   });
   subscribe('credits:changed', (p = {}) => {
     const reason = String(p.reason || '');
@@ -1263,7 +1254,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       return {
         repair: toCost(q('repair'), 'repair'),
         refuel: toCost(q('refuel'), 'refuel'),
-        resupply: toCost(q('ammo'), 'ammo'),
         insurance: toCost(q('insurance'), 'insurance'),
         // FB-049/FB-124 — the note and the manifest cover are berth services like the rest:
         // quote them through the same table so every verb shows its live number. A draw
@@ -1297,7 +1287,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     return {
       repair: hullMissing > 0 ? { text: fmtCr(Math.ceil(hullMissing * 6)) + ' cr', tone: 'warn' } : { text: 'Hull OK', disabled: true, tone: 'gain' },
       refuel: fuelMissing > 0 ? { text: fmtCr(Math.ceil(fuelMissing * 3)) + ' cr', tone: 'warn' } : { text: 'Fuel OK', disabled: true, tone: 'gain' },
-      resupply: { text: 'Rearm', tone: '' },
       wash: { text: 'Offline', disabled: true, title: 'Hull wash quote unavailable' },
       rights: { text: 'Offline', disabled: true, title: 'Salvage rights quote unavailable' },
       undock,
@@ -1307,10 +1296,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   function commitUndock() {
     if (ctx && ctx.bus) ctx.bus.emit('dock:undocked', { committed: true, intent: 'explicit', source: 'sx-dock' });
   }
+  function departurePopOpen() { return !popEl.hidden && popKind === 'sx-pop--dep'; }
 
   function runAction(id, actionOpts = {}) {
     const bus = ctx && ctx.bus;
     if (id === 'undock') {
+      // A second Launch press over the open check is the confirmation.
+      if (departurePopOpen()) { closePop(); commitUndock(); return true; }
       const dep = departureNow();
       if (dep.state !== 'ready') { openDeparturePop(); return false; } // surface the risk, don't strand them
       commitUndock();
@@ -1319,7 +1311,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (id === 'service-all') {
       const bundle = buildServiceBundle(state(), playerEntity(state()), opts.serviceQuote);
       if (bundle.ready) {
-        if (bus) bus.emit('toast', { text: 'Ship is ready — hull, fuel, and munitions are topped off', kind: 'info', ttl: 2 });
+        const armed = bundle.items.some((item) => item.id === 'resupply');
+        if (bus) bus.emit('toast', { text: armed ? 'Ship is ready — hull, fuel, and munitions are topped off' : 'Ship is ready — hull and fuel are topped off', kind: 'info', ttl: 2 });
         return false;
       }
       if (!bundle.actionableItems.length) {
@@ -1338,6 +1331,17 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       refresh();
       setTimeout(refresh, 60);
       return true;
+    }
+    if (id === 'resupply' && !(Number(actionOpts.amount) > 0)) {
+      // Rearm loads what the one munitions source says (the hub strip and the vital read it too):
+      // a top-up to a full load, never a second batch on top of a full magazine.
+      const munitions = munitionsService(state(), playerEntity(state()), opts.serviceQuote);
+      if (!munitions.shown) return false;
+      if (munitions.item.done) {
+        if (bus) bus.emit('toast', { text: 'Munitions already stocked', kind: 'info', ttl: 2 });
+        return false;
+      }
+      if (munitions.item.actionable && munitions.item.amount > 0) return runAction('resupply', { amount: munitions.item.amount });
     }
     if (id === 'decant') {
       // U5 self-serve decant: the yard is not involved, so no quote and no pricing —
@@ -1660,19 +1664,25 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         ],
       });
     }
-    // Munitions has no meter in state, so it appears only when there is something to load — an
-    // action-only unit rather than a permanently-present tile reading "Rearm".
-    const muniAboard = Math.max(0, Math.floor(Number(cargo.items && cargo.items.cmdty_munitions) || 0));
-    if (costs.resupply && !costs.resupply.disabled) {
+    // Munitions has no meter in state, so it appears only when there is something to load, and only
+    // on a hull whose weapons draw munitions. Count, load and price come from the same source the
+    // hub's service strip reads (munitionsService), so the two screens never disagree.
+    const munitions = munitionsService(s, ship, opts.serviceQuote);
+    if (munitions.shown && munitions.need > 0) {
+      const rearm = munitions.item;
+      const muniAboard = munitions.aboard;
+      const load = munitions.target;
       vitals.push({
         k: 'muni', label: 'Munitions',
-        frac: Math.min(1, muniAboard / MUNITIONS_LOAD),
+        frac: Math.min(1, muniAboard / load),
         // the tile speaks its own urgency: an empty magazine is a bad reading (red dial), a thin
         // one warns, a topped-up one is merely a fact (stationLayouts data-tone hues)
-        tone: muniAboard <= 0 ? 'bad' : muniAboard < MUNITIONS_LOAD * 0.3 ? 'warn' : 'ok',
+        tone: muniAboard <= 0 ? 'bad' : muniAboard < load * 0.3 ? 'warn' : 'ok',
         track: false,
-        value: `${fmtCr(muniAboard)} / ${MUNITIONS_LOAD}`, aria: `Munitions low: ${fmtCr(muniAboard)} aboard of a ${MUNITIONS_LOAD}-round load`,
-        acts: [vitalActHtml('resupply', costs.resupply, 'Rearm')],
+        value: `${fmtCr(muniAboard)} / ${fmtCr(load)}`, aria: `Munitions low: ${fmtCr(muniAboard)} aboard of a ${fmtCr(load)}-round load`,
+        acts: [vitalActHtml('resupply', rearm.actionable
+          ? { text: `${fmtCr(rearm.amount)} mun · ${rearm.priceText}`, tone: 'warn', title: `Rearm · ${rearm.detail} · ${rearm.priceText}` }
+          : { text: rearm.priceText, disabled: true, tone: 'gain', why: rearm.why }, 'Rearm')],
       });
     }
     // Claimed rights surface only while there is something to redeem — like Munitions, this is
@@ -1794,7 +1804,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   launchEl.addEventListener('click', () => runAction('undock'));
 
-  function applyDockAttention({ allowAutoOpen = false, refreshActive = true } = {}) {
+  function applyDockAttention({ allowAutoOpen = false, refreshActive = true, choiceDock = false } = {}) {
     const s = state();
     if (isChoiceECourierReady(s, stationId())) {
       lastMissionAttention = null;
@@ -1825,12 +1835,12 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     } else {
       dock.setAttention(null);
     }
-    if (allowAutoOpen && attention && attention.autoOpen && !attentionAutoOpenedThisDock) {
+    if ((choiceDock || (allowAutoOpen && attention && attention.autoOpen)) && !attentionAutoOpenedThisDock) {
       attentionAutoOpenedThisDock = true;
       navigate('contracts', {
-        missionId: attention.focusMissionId,
+        missionId: attention && attention.focusMissionId,
         attention,
-        focusSurface: attention.surface,
+        focusSurface: choiceDock ? 'board' : ((attention && attention.surface) || 'board'),
       });
       restoreDestinationGloss();
       return attention;
@@ -1887,6 +1897,15 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   // backdrop dead). Two paths reach us: the exit gate calls the registered owner (Esc/keys), and the
   // screen-manager backdrop emits station:exitRequest straight on the bus. Handle both.
   function requestStationExit(req = {}) {
+    // A second leave request over the open departure check confirms it: E pressed twice launches,
+    // the same as the check's own Launch word (lane 1, 12-07: keyboard and pad players were stuck
+    // docked because E re-opened the check forever). A click on the backdrop is a click away and
+    // only closes the check. Esc and pad B close it before they reach here (back()).
+    if (departurePopOpen()) {
+      closePop();
+      if (req.source !== 'backdrop') commitUndock();
+      return;
+    }
     const dep = departureNow();
     const intent = req.intent === 'explicit' ? 'explicit' : 'implicit';
     if (stationExitNeedsConfirm(intent, dep.state, !!req.held)) { openDeparturePop(); return; }
@@ -1956,11 +1975,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       footEl.classList.remove('k-out');
       // A stranger's first dock has one obvious next action: the job board, with the recommended
       // job selected. Every later dock arrives in the bay (the hub).
+      const choiceArrival = enteringDock && isChoiceDock(state(), stationId());
       const arrivalDoor = enteringDock ? stationArrivalDestination(state(), stationId()) : null;
       if (arrivalDoor && activeId !== arrivalDoor) {
         // A door that cannot mount must never strand the arrival: the hub always can.
-        try { navigate(arrivalDoor); } catch (_) { navigate('concourse'); }
+        try { navigate(arrivalDoor, choiceArrival ? { focusSurface: 'board' } : undefined); } catch (err) { console.error('[station] arrival door failed', arrivalDoor, err); navigate('concourse'); }
       }
+      if (choiceArrival) attentionAutoOpenedThisDock = true;
       renderStatus();
       berth.show(state());
       berth.setActive(activeId);

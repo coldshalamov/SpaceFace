@@ -11,7 +11,8 @@ export async function load(url, context, next) {
     source: String(result.source) + '\\nexport { cycleTargetComponent as orchardRouteCycleComponent };\\n' };
   return result;
 }`), import.meta.url);
-const { cycleTarget, orchardRouteCycleComponent } = await import('../src/ui/uiRoot.js');
+const { orchardRouteCycleComponent } = await import('../src/ui/uiRoot.js');
+const { shiftTab } = await import('./helpers/tabSelect.mjs');
 
 import { mining } from '../src/systems/mining.js';
 import { cargo } from '../src/systems/cargo.js';
@@ -161,7 +162,7 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
     // G18-02 (b931aac851f): siteBeam ships unbound; this pilot rebinds it to B and the winch to ], as a player may.
     state.settings.controls.bindings = { ...state.settings.controls.bindings, siteBeam: ['KeyB'], reelOut: ['BracketRight'] };
     const keys = sim.registry.get('input');
-    for(let i=0;i<state.entityList.length && state.player.targetId!==frame.id;i++) cycleTarget(state,1,sim.bus);
+    for(let i=0;i<state.entityList.length && state.player.targetId!==frame.id;i++) shiftTab(state);
     assert.equal(state.player.targetId,frame.id);
     for(let i=0;i<4 && state.ui.componentSelection?.componentId!==`orchard_socket_${SOCKET}`;i++)
       orchardRouteCycleComponent(state,1,sim.bus);

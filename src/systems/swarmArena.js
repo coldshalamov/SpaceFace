@@ -553,6 +553,8 @@ export function swarmDebrisLiveMassT(radius, densityMult) {
 }
 
 export { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+// SWARM-ONE-ROUND-AUTHORITY-1 — the rounds whose question names the rock pile restock it at round start.
+const ROUND_START_RESTOCK_ROUNDS = new Set([4, 5]);
 
 /** Nothing spawns closer than this to the player, whatever the roll says. */
 export const SWARM_DEBRIS_SAFE_RADIUS = 120;
@@ -1218,7 +1220,7 @@ export const swarmArena = {
     // the 45s hold. Later rounds still settle so leftover 12–16 u/s rocks do
     // not enter the next breath.
     if (wave > 1) this._settleRoom(carried);
-    this._topUp(run, wave);
+    this._topUp(run, wave, { roundStart: true });
     this._installSlalomWells(run);
     const lesson = payload && payload.plan && payload.plan.openingLesson;
     this._lessonHoldS = lesson && wave <= 1 && Number.isFinite(lesson.holdTicks) && lesson.holdTicks > 0
@@ -1263,6 +1265,10 @@ export const swarmArena = {
     if (Number.isInteger(run.wave) && run.wave > 1) this._settleRoom();
     // B4 — the Hive's room lands with the wave: first wall ring standing, sacs pulsing.
     if (run.arenaId === HIVE_ARENA_ID) this._hiveInstall(run);
+    if (ROUND_START_RESTOCK_ROUNDS.has(run.wave)) {
+      const hall = activeFoundryHall(this.state);
+      if (hall) this._topUpHallStockpiles(run, run.wave, hall, { roundStart: true });
+    }
     this._pressureAlive = liveCohortCount(this.state);
   },
 
@@ -1718,18 +1724,28 @@ export const swarmArena = {
     budget.setMax(prior);
   },
 
-  _topUpHallStockpiles(run, wave, hall) {
+  _topUpHallStockpiles(run, wave, hall, opts = null) {
     const state = this.state;
     if (!state || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const pilot = playerAnchor(state);
+    const forceRestock = Boolean(opts && opts.roundStart) && ROUND_START_RESTOCK_ROUNDS.has(wave);
+    const piles = planFoundryRockStockpiles(hall);
+    const pileById = new Map(piles.map((p) => [p.id, p]));
     const counts = new Map();
+    const nearCounts = new Map();
     let loose = 0;
     for (const entity of state.entities ? state.entities.values() : []) {
       if (!liveSwarmDebris(entity)) continue;
       loose++;
       const id = entity.data && entity.data.stockpileId;
-      if (id) counts.set(id, (counts.get(id) || 0) + 1);
+      if (id) {
+        counts.set(id, (counts.get(id) || 0) + 1);
+        const pile = pileById.get(id);
+        if (pile && entity.pos && Math.hypot(entity.pos.x - pile.x, entity.pos.z - pile.z) <= 400) {
+          nearCounts.set(id, (nearCounts.get(id) || 0) + 1);
+        }
+      }
     }
     const surviving = [];
     for (const entity of state.entities ? state.entities.values() : []) {
@@ -1741,9 +1757,10 @@ export const swarmArena = {
       Number.isInteger(wave) ? wave : 1,
     ));
     let added = 0;
-    for (const pile of planFoundryRockStockpiles(hall)) {
-      if ((counts.get(pile.id) || 0) > 0) continue;
-      if (Math.hypot(pilot.x - pile.x, pilot.z - pile.z) <= 600) continue;
+    for (const pile of piles) {
+      const present = forceRestock ? (nearCounts.get(pile.id) || 0) : (counts.get(pile.id) || 0);
+      if (present > 0) continue;
+      if (!forceRestock && Math.hypot(pilot.x - pile.x, pilot.z - pile.z) <= 600) continue;
       for (const spot of pile.spots) {
         if (loose + added >= SWARM_DEBRIS_MAX) break;
         const typeId = spot.material === 'metal' ? 'ast_metallic' : TYPE_ID;
@@ -1767,7 +1784,7 @@ export const swarmArena = {
     }
   },
 
-  _topUp(run, wave) {
+  _topUp(run, wave, opts = null) {
     const state = this.state;
     const helpers = this.helpers;
     if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
@@ -1779,7 +1796,7 @@ export const swarmArena = {
     const spaceLevel = activeSwarmSpaceLevel(state);
     const anchor = spaceLevel ? { x: spaceLevel.at.x, z: spaceLevel.at.z } : playerAnchor(state);
     if (hall) {
-      this._topUpHallStockpiles(run, wave, hall);
+      this._topUpHallStockpiles(run, wave, hall, opts);
       return;
     }
     const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r)

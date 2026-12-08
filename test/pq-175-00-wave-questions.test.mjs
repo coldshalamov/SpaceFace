@@ -65,6 +65,40 @@ test('PQ-175.00: every authored recipe declares a question and a 174.03 verb', (
   }
 });
 
+test('PQ-175.00: rounds 1-5 teach the core verbs from the extended vocabulary', () => {
+  assert.deepEqual(
+    [...SURVIVAL_ANSWER_VERBS],
+    ['rope', 'telekinesis', 'lock', 'throw', 'shove', 'well'],
+  );
+  const expected = new Map([
+    [1, ['identical_mass', 'telekinesis']],
+    [2, ['strafer_lead', 'lock']],
+    [3, ['tether_pull', 'rope']],
+    [4, ['heavy_only_mass', 'throw']],
+    [5, ['ace_in_the_noise', 'lock']],
+  ]);
+  for (const [wave, [id, answerVerb]] of expected) {
+    assert.equal(SURVIVAL_TEMPLATE_QUESTIONS[wave].id, id, `round ${wave} id`);
+    assert.equal(SURVIVAL_TEMPLATE_QUESTIONS[wave].answerVerb, answerVerb, `round ${wave} verb`);
+  }
+  assert.deepEqual(
+    [...new Set([1, 2, 3, 4, 5].map((wave) => SURVIVAL_TEMPLATE_QUESTIONS[wave].answerVerb))],
+    ['telekinesis', 'lock', 'rope', 'throw'],
+    'rounds 1-5 are answered by the core verbs',
+  );
+  assert.deepEqual(
+    [6, 7, 8, 9, 10].map((wave) => SURVIVAL_TEMPLATE_QUESTIONS[wave].id),
+    ['snare_holds_the_room', 'ghosts_and_choir', 'twin_silhouette', 'exam_screens', 'fortress_behind'],
+    'rounds 6-10 keep their existing ids',
+  );
+  for (let wave = 6; wave <= 10; wave += 1) {
+    assert.ok(
+      SURVIVAL_ANSWER_VERBS.includes(SURVIVAL_TEMPLATE_QUESTIONS[wave].answerVerb),
+      `round ${wave} answerVerb stays inside the extended vocabulary`,
+    );
+  }
+});
+
 test('PQ-175.00: validator rejects a recipe with no question', () => {
   const base = SURVIVAL_WAVES[0];
   const stripped = {

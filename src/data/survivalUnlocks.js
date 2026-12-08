@@ -85,7 +85,7 @@ export const SURVIVAL_STARTERS = freezeDeep([
     'Hitch Screen',
     'wpn_flak_turret_s',
     'Screen',
-    'Starts answering incoming ordnance. Lower direct damage than Pulse; a different job.',
+    'Starts shooting down incoming missiles. Lower direct damage than Pulse; a different job.',
   ),
   starter(
     'starter_hitch_sidearm',

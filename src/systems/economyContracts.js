@@ -867,8 +867,9 @@ export const economyContracts = {
     const eventId = mission.cause.shortageEventId;
     if (own.shortageRepairs?.[eventId]) return;
     const station = STATION_INFO.get(fact.stationId);
-    const text = `${station.name}: ${cmdtyName(fact.commodityId)} stock restored — ${fact.qty}u received. `
-      + `Parts-counter price correction: ${SHORTAGE_GATE_REPAIR.correctionDurationS}s.`;
+    const minutes = Math.round(SHORTAGE_GATE_REPAIR.correctionDurationS / 60);
+    const text = `${station.name}: ${cmdtyName(fact.commodityId)} back in stock (${fact.qty} received). `
+      + `Parts prices ease for the next ${minutes} minute${minutes === 1 ? '' : 's'}.`;
     const receipt = { ...fact, shortageEventId: eventId,
       completionMethod: mission.params.contractWreckGone === 'drained' ? 'salvaged_workpiece' : 'replacement_delivery',
       correctionDurationS: SHORTAGE_GATE_REPAIR.correctionDurationS, text };

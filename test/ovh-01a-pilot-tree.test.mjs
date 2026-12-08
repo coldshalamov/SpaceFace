@@ -113,7 +113,7 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   const counts = {};
   for (const node of PILOT_NODES) counts[node.branch] = (counts[node.branch] || 0) + 1;
   assert.deepEqual(counts, {
-    gunner: 7, bruiser: 7, rigger: 7, conjurer: 11, juggernaut: 9, ghost: 6,
+    gunner: 7, bruiser: 7, rigger: 7, conjurer: 15, juggernaut: 9, ghost: 6,
     trader: 8, prospector: 8, builder: 8,
   });
   assert.equal(new Set(PILOT_NODES.map((node) => node.id)).size, PILOT_NODES.length, 'ids are unique');
@@ -138,7 +138,8 @@ test('data shape: six shared combat branches plus three Adventure-only work bran
     'Guns', 'Knockback', 'Line', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
   ]);
   assert.deepEqual(PILOT_BRANCHES.filter((b) => b.adventureOnly).map((b) => b.id), ['trader', 'prospector', 'builder']);
-  assert.equal(PILOT_NODES.filter((node) => node.adventureOnly).length, 0, 'no single node is door-flagged');
+  // One node is door-flagged: Telekinesis. Swarm owns it from round one, so only Adventure takes it.
+  assert.deepEqual(PILOT_NODES.filter((node) => node.adventureOnly).map((node) => node.id), ['conjurer_telekinesis']);
 });
 
 test('tier gates: 2 / 4 / 6 points in-branch with the point in hand; Stealth nodes need the Cloak', () => withAllCardsLive(() => {

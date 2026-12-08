@@ -773,6 +773,7 @@ test('death at the boundary is a death, not a surviving-wave award', () => {
     const ending = named(h.emitted, 'run:endRequested').at(-1).payload;
     assert.equal(ending.outcome, 'defeat');
     assert.equal(ending.reason, 'player_death');
+    h.state.simTime += 1.3; survivalResults.update(DT, h.state); // the Swarm death plate waits 1.2 s of world time
     assert.equal(named(h.emitted, 'run:resultsReady').at(-1).payload.outcome, 'defeat');
   } finally {
     survivalRewards.destroy();

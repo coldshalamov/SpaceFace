@@ -23,6 +23,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import {
   HEAVY_TERRAIN_MIN_MASS,
+  SURVIVAL_ANSWER_VERBS,
   SURVIVAL_TEMPLATE_QUESTIONS,
   SURVIVAL_WAVES,
   WAVE_10_FOUNDRY_QUESTION,
@@ -31,7 +32,9 @@ import {
   physicalProblemFromPackages,
   questionPropsIssues,
   templateQuestionOf,
+  THROW_CLASS_MAX_MASS,
 } from '../src/data/survivalWaves.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import {
   COLLISION_CONSEQUENCE_LIMITS,
@@ -139,9 +142,39 @@ test('PQ-140: each template question names bodies the wave actually fields', () 
     for (const enemyId of shipped) {
       assert.ok(ENEMY_BY_ID.has(enemyId), `${recipe.id} ships unknown ${enemyId}`);
     }
-    // The question's answer verb is one of the four starter-kit verbs (PQ-174.03 vocabulary).
-    assert.ok(['well', 'rope', 'shove', 'throw'].includes(asked.answerVerb), asked.id);
+    // The question's answer verb is inside the single wave-question vocabulary.
+    assert.ok(SURVIVAL_ANSWER_VERBS.includes(asked.answerVerb), `${asked.id}: answerVerb ${asked.answerVerb} must be in the extended core-verb list`);
   }
+});
+
+test('PQ-140: wave 2 fields a fast ranged strafer beside the closing mass, and wave 4 fields heavy plus throwable mass', () => {
+  const wave2 = SURVIVAL_WAVES.find((r) => r.arenaId === ARENA && r.wave === 2);
+  assert.equal(wave2.questionId, 'strafer_lead');
+  assert.equal(wave2.answerVerb, 'lock');
+  const closingPack = wave2.packages.find((pkg) => pkg.enemyId === 'wasp_swarmer');
+  const straferPack = wave2.packages.find((pkg) => pkg.enemyId === 'lancer_sniper');
+  assert.ok(closingPack, 'wave 2 keeps the closing wasp pack');
+  assert.ok(straferPack, 'wave 2 fields the strafer');
+  assert.equal(closingPack.role, 'mass');
+  assert.equal(straferPack.role, 'reach');
+  const wasp = ENEMY_BY_ID.get('wasp_swarmer');
+  const lancer = ENEMY_BY_ID.get('lancer_sniper');
+  assert.equal(lancer.combatDoctrineId, 'ranged_disengager');
+  assert.ok(
+    lancer.maxSpeed > wasp.maxSpeed,
+    `the strafer must be faster than the closing mass (${lancer.maxSpeed} <= ${wasp.maxSpeed})`,
+  );
+
+  const wave4 = SURVIVAL_WAVES.find((r) => r.arenaId === ARENA && r.wave === 4);
+  assert.equal(wave4.questionId, 'heavy_only_mass');
+  assert.equal(wave4.answerVerb, 'throw');
+  assert.ok(wave4.packages.some((pkg) => pkg.enemyId === 'bruiser_brawler'), 'wave 4 fields the heavy');
+  const throwablePack = wave4.packages.find((pkg) => pkg.enemyId === 'wasp_swarmer');
+  assert.ok(throwablePack, 'wave 4 fields throwable mass');
+  assert.ok(
+    MASS_OF('wasp_swarmer') <= THROW_CLASS_MAX_MASS,
+    `wasp mass ${MASS_OF('wasp_swarmer')} exceeds throw class ${THROW_CLASS_MAX_MASS}`,
+  );
 });
 
 test('PQ-140: the Foundry wave-ten override is named once and ships once', () => {
@@ -391,14 +424,22 @@ test('PQ-140: swapped and generated compositions name the problem their bodies a
   }
 });
 
-test('PQ-140: a swarm wave names the problem its opening poses; the boss circuit stays silent', () => {
+test('PQ-140: an authored Swarm round speaks its course question; the open ladder names the problem its opening poses', () => {
   const SWARM_RULESET = 'swarm';
   const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 3, ruleset: SWARM_RULESET });
   const lines = waveStartLines(3, plan);
   const why = lines.find((l) => l.id === 'survival:w3:why');
   assert.ok(why, 'swarm wave names its problem');
-  const derived = physicalProblemFromPackages(plan.packages);
-  assert.equal(why.text, derived.question);
+  const authored = swarmCourseFor(3, ARENA)?.question;
+  assert.equal(authored, 'Rope a Dart and throw it back into the Wasps.');
+  assert.equal(why.text, authored, 'an authored course round keeps its own question');
+
+  const openPlan = planWave({ seed: SEED, arenaId: ARENA, wave: 31, ruleset: SWARM_RULESET });
+  const openLines = waveStartLines(31, openPlan);
+  const openWhy = openLines.find((l) => l.id === 'survival:w31:why');
+  assert.ok(openWhy, 'open-ladder swarm wave names its problem');
+  const derived = physicalProblemFromPackages(openPlan.packages);
+  assert.equal(openWhy.text, derived.question, 'past the course the packages own the question');
 
   const circuit = planWave({ seed: SEED, arenaId: ARENA, wave: 1, ruleset: 'boss_circuit' });
   const circuitLines = waveStartLines(1, circuit);

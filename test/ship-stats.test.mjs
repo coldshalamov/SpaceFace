@@ -3,7 +3,8 @@
 // Protects the contracts every surface that reads the model makes:
 //   1. one scale — exactly six bounded 1–10 stats with absolute anchors;
 //   2. the readings match their meaning — Firepower includes every damaging mount and no phantom
-//      starter gun, Speed includes the live burner gain, Endurance is a duration, Muscle is tow class;
+//      starter gun, Speed includes the live burner gain, Endurance is a duration, Ram power is ram
+//      weight plus tow class;
 //   3. monotonicity — adding a gun or mass to the SAME fit never lowers the relevant stat;
 //   4. headroom — a full legal fit is not permanently pinned at 10;
 //   5. distinctness — the starter hulls read as different characters.
@@ -308,7 +309,7 @@ test('Endurance is a duration: sustained fire when bounded, capacitor reserve wh
   assert.ok(Math.abs(stat(open, 'power').raw - reserveSeconds) < 0.06, 'an open burst limit falls back to the capacitor');
 });
 
-test('Muscle reads dry-mass ram authority with tow weight; cargo never raises it', () => {
+test('Ram power reads dry-mass ram weight with tow class; cargo never raises it', () => {
   const ids = ['ship_mule', 'ship_kestrel', 'ship_atlas', 'ship_hawser'];
   const loads = [0, 200, 600, 1000];
   for (const id of ids) {
@@ -323,9 +324,9 @@ test('Muscle reads dry-mass ram authority with tow weight; cargo never raises it
         const expected = derived.dryMass * derived.dryMass * (derived.boost?.dashImpulse || 0) / 1000
           * (1 + Math.max(0, towClassMassFor(derived)) / 1200);
         assert.ok(Math.abs(muscle.raw - expected) < 0.06,
-          `${id} (${label}) Muscle reads mass x ram momentum plus tow (${muscle.raw} vs ${expected})`);
+          `${id} (${label}) Ram power reads mass x ram momentum plus tow (${muscle.raw} vs ${expected})`);
         assert.ok(muscle.raw <= previous + 1e-9,
-          `${id} (${label}) Muscle rose with cargo ${previous} -> ${muscle.raw} at ${usedMass} t`);
+          `${id} (${label}) Ram power rose with cargo ${previous} -> ${muscle.raw} at ${usedMass} t`);
         previous = muscle.raw;
         if (!hasTowRating(derived)) assert.match(muscle.meaning, /No Line load/i, `${id} (${label}) has no rating and says so`);
       }
@@ -336,7 +337,7 @@ test('Muscle reads dry-mass ram authority with tow weight; cargo never raises it
   assert.ok(ironback.detail.ramWeight > 0, 'ram weight is kept in Details');
 });
 
-test('the starter trio reads Wasp light, Hitch middle and Mule heavy on Muscle', () => {
+test('the starter trio reads Wasp light, Hitch middle and Mule heavy on Ram power', () => {
   const sheets = Object.fromEntries(['ship_wasp', 'ship_kestrel', 'ship_mule']
     .map((id) => [id, stat(shipStatSheet({ shipId: id }), 'muscle')]));
   assert.ok(sheets.ship_wasp.raw < sheets.ship_kestrel.raw,
@@ -592,7 +593,7 @@ test('the sheet sentence never repeats a stat name as its whole message', () => 
     const sheet = shipStatSheet({ shipId: shipDef.id });
     const line = shipSheetSentence(sheet);
     assert.ok(line && line.length > 16, `${shipDef.id} has a sentence`);
-    assert.ok(!/^(Firepower|Toughness|Speed|Handling|Endurance|Muscle)\.$/.test(line), 'not a naked stat name');
+    assert.ok(!/^(Firepower|Toughness|Speed|Handling|Endurance|Ram power)\.$/.test(line), 'not a naked stat name');
   }
 });
 

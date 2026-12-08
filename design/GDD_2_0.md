@@ -232,7 +232,7 @@ All via existing pooled VFX/audio/floating-text systems — this is wiring + tun
 ### 7.1 Key policy (the "M" complaint, solved by convention)
 - **M** = **Local System Map** (what is around me — the thing every space game binds to M).
 - **N** = Galaxy/Sector map (rebrand in UI as "NAV CHART"; N for Nav keeps muscle memory).
-- **Tab** = cycle hostiles, **T** = target under cursor/nearest, **C** = scanner pulse, **V** = cruise
+- **Tab** = cycle targets, **T** = target under cursor/nearest, **C** = scanner pulse, **V** = cruise
   (Tab was cruise in §4.2 — resolve: cruise on **V**, Tab stays targeting). Full sheet on F1.
 
 ### 7.2 Discovery policy — "charted space is charted"

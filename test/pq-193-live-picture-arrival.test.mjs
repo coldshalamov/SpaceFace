@@ -25,7 +25,7 @@ import {
   TABLE_REFERENCE_SPEED_WU,
 } from '../src/render/tabletopPolicy.js';
 import { TRAFFIC_ROLES } from '../src/systems/traffic.js';
-import { cycleTarget } from '../src/ui/uiRoot.js';
+import { tab } from './helpers/tabSelect.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -232,7 +232,7 @@ test('a required body that is still pending is not a lockable on-glass target', 
   assert.equal(presentationAllowsTargetLock(pending, state), false);
   assert.equal(presentationAllowsTargetLock(ready, state), true);
 
-  cycleTarget(state, 1, { emit() {} });
+  tab(state);
   assert.equal(state.player.targetId, ready.id);
 
   setPresentationAdmission(pending, PRESENTATION_ADMISSION.ready);

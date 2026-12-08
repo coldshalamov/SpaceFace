@@ -105,7 +105,7 @@ export function bombWords(act) {
     return {
       name: 'Bomb', verb: 'Throw charge', role: 'Detonate', glyph: 'power_charge',
       sentence: `Throws a sticky impulse charge that sticks where it lands (${wu(c.radius)} blast). Press Bomb again once armed to detonate it where you choose.`,
-      limits: [`Up to ${act.capacity} deployed at once; a new throw needs ${sec(c.armTimeS)} between lobs. Cycle the ordnance to reach your drift bombs.`],
+      limits: [`Up to ${act.capacity} deployed at once; a new throw needs ${sec(c.armTimeS)} between lobs. Cycle bombs to reach your drift bombs.`],
       target: 'your aim', range: { shape: 'ring', radiusWu: c.radius, reachWu: c.throwSpeed * 3 },
       cost: { kind: 'stock', unit: 'charge' }, cooldownS: c.armTimeS,
       combos: ['Throw a charge onto a body or rock, then press Bomb again to detonate it into the next thing.'],
@@ -200,7 +200,7 @@ export function cloakWords(read) {
 
 // Baselines for the verbs whose meaning depends on state (the live projection says which variant is
 // effective; a surface with no state says both).
-const BOMB_BASELINE = 'Throws a sticky charge, or drops the chosen drift bomb when none are aboard. Press Bomb again to detonate armed ordnance.';
+const BOMB_BASELINE = 'Throws a sticky charge, or drops the chosen drift bomb when none are aboard. Press Bomb again to set off your armed charges.';
 const RIG_BASELINE = 'Opens the forward clearing wedge: it pushes loose debris out of your path. The socket names the state before you press.';
 
 /**

@@ -88,10 +88,11 @@ function assertRestored(h, mission, method) {
   assert.equal(restored[0].receiptId, `mission-delivery:${mission.id}`);
   assert.equal(restored[0].completionMethod, method);
   const receipt = h.state.missions.receipts.find((r) => r.missionId === mission.id && r.outcome === 'completed');
-  assert.match(receipt.restoration.text, /Hull Plate stock restored/);
+  assert.match(receipt.restoration.text,
+    /^Forge Foundry: Hull Plate back in stock \(4 received\)\. Parts prices ease for the next 3 minutes\.$/);
   assert.equal(receipt.restoration.stationId, DEST);
   assert.equal(receipt.rewardCr, mission.reward_cr);
-  assert.equal(facts(h, 'comms:popup').filter((p) => /Hull Plate stock restored/.test(p.text)).length, 1);
+  assert.equal(facts(h, 'comms:popup').filter((p) => /Hull Plate back in stock/.test(p.text)).length, 1);
   const correction = h.state.economy.econEvents.find((e) => e.type === 'boom' && e.stationId === DEST && e.commodityId === PART);
   assert.equal(correction.duration, 180);
   return correction;
@@ -109,7 +110,10 @@ test('M15 seed 4242: a posted industrial shortage boards an offer, exposes prere
     assert.equal(row.collateral_cr, 0);
     assert.match(row.brief, /Ceres Refinery.*salvage beam/);
     assert.match(row.brief, /claimed.*2.8 units of cargo room/);
-    assert.match(row.cause.details, /public gate route stays open.*Decline.*abort/i);
+    assert.match(row.cause.details, /^Carry 4 units of Hull Plate to Forge Foundry's gate-side parts counter\.$/,
+      'the details are one plain haul sentence');
+    assert.doesNotMatch(row.cause.details, /price correction|decline|abort/i,
+      'the old decline/abort and price-correction lines are gone');
     assert.match(missionDossierSummary(row), /salvage beam.*2.8 units of cargo room/,
       'the actual pre-accept dossier projection exposes both acquisition routes and their prerequisites');
     dock(h, SUPPLIER); // leave the offer without accepting or moving cargo
@@ -297,6 +301,6 @@ test('M15 seed 4242: stock, the restoration receipt and its once-only aftermath 
     assert.equal(facts(restored, 'economy:shortageRepairRestored').length, 0);
     assert.equal(offer(restored), undefined);
     assert.match(restored.state.missions.receipts.find((r) => r.missionId === mission.id).restoration.text,
-      /Hull Plate stock restored/);
+      /Hull Plate back in stock/);
   } finally { h.sim.dispose(); restored.sim.dispose(); }
 });

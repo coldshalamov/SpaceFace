@@ -29,7 +29,6 @@
 //      as `input.travelDrive` and only ever SHAPES the governor's cap. The kernel stays pure —
 //      the latch, its timers and its bindings live with the input owner.
 
-import { drawFlightAcceleration, validDrawFlight } from './drawFlightControl.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
 import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
 import { travelFlag } from '../../data/featureFlags.js';
@@ -222,10 +221,6 @@ export function stepPropulsion(args = {}) {
 
     if (input.rendezvous) return stepRendezvous(body, input, profile, runtime, environment, dt);
 
-    if (validDrawFlight(input.drawFlight) && !input.brake) {
-      return stepDrawFlight(body, input, profile, runtime, environment, dt);
-    }
-
     switch (profile.family) {
       case DRIVE_FAMILIES.GRAVIMETRIC:
         return stepGravimetric(body, input, profile, runtime, environment, dt);
@@ -404,34 +399,6 @@ function advanceTravelDrive(drive, profile, baseCap, forwardSpeed, dt, out = nul
   o.ramping = false; o.physicsEarnedMomentum = cap > 0;
   o.disrupted = drive.disrupted === true;
   return o;
-}
-
-// Owner-selected arcade mode: finite-rate vectoring, constant combat-speed command. Normal
-// manual/AI thrust, brake, collisions, boost resource gating and environmental forces are unchanged.
-function stepDrawFlight(body, input, profile, runtime, environment, dt) {
-  const motion = drawFlightAcceleration(body, input.drawFlight, profile, dt, input.boost);
-  const drive = channelScale('forward');
-  if (drive !== 1) {
-    motion.x *= drive;
-    motion.z *= drive;
-  }
-  const environmental = environmentalDragAcceleration(body, environment);
-  const accel = add2(motion, environmental);
-  const yaw = computeHeadingControl(body, motion.targetHeading, profile, dt, input);
-  const demand = resourceDemand(profile, accel, input.boost, dt);
-  const nextRuntime = coolRuntime(runtime, profile, demand, dt);
-  return makeResult({
-    body, profile, input, runtime: nextRuntime, acceleration: accel,
-    angularAcceleration: yaw.angularAcceleration,
-    // The authority clamps only control-made speed, never an impact/sling already above it.
-    maxSpeed: motion.cap, demand, events: transitionEvents(runtime, nextRuntime, input, profile),
-    telemetry: { driveState: 'draw-flight', desiredHeading: motion.targetHeading,
-      targetYawRate: yaw.targetYawRate, boostFraction: input.boost ? 1 : 0,
-      environmentalAcceleration: environmental,
-      drawFlight: { speedCommand: motion.cap, turnRate: motion.turnRate,
-        exhausted: !!input.drawFlight.exhausted },
-    },
-  });
 }
 
 // An explicitly engaged flight computer may command a moving frame. This is a bounded
@@ -1606,7 +1573,7 @@ const _packetVelocityVectoring = {
 };
 const _packetInputSubs = { travelDrive: _packetTravelDrive, velocityVectoring: _packetVelocityVectoring };
 const _packetInput = {
-  drawFlight: null, throttle: 0, strafe: 0, turn: 0, boost: false, brake: false,
+  throttle: 0, strafe: 0, turn: 0, boost: false, brake: false,
   boostPressed: false, boostReleased: false, physicsEarnedMomentum: false,
   earnedMomentumDecayTauS: 6, earnedMomentumAssistScale: 1, coastAssistScale: 1,
   assistMode: 'assisted', travelDrive: _packetTravelDrive, velocityVectoring: null,
@@ -1661,7 +1628,6 @@ function normalizeBody(body = {}, out = null) {
 
 function normalizeInput(input = {}, out = null, subs = null) {
   const o = out || {};
-  o.drawFlight = validDrawFlight(input.drawFlight) ? input.drawFlight : null;
   const rendezvous = input.rendezvous;
   o.rendezvous = rendezvous && Number.isFinite(rendezvous.velocity?.x) && Number.isFinite(rendezvous.velocity?.z)
     && Number.isFinite(rendezvous.heading) ? rendezvous : null;

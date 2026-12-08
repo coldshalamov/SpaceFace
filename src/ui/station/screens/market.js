@@ -2,7 +2,7 @@ import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../.
 import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
 import { bestKnownSell } from '../../marketIntelligence.js';
 import { maxAffordableQuantity } from '../../../economy/tradePlanning.js';
-import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketQuoteHtml, marketTradeHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
+import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
 import { marketFrameHtml } from '../../views/stationFrames.js';
 // src/ui/station/screens/market.js — "Market": the dense register (Frontend Task C §1.3).
 // Left half: the commodity table — name, buy, sell, stock, held — twelve rows visible with hairlines,
@@ -979,7 +979,7 @@ function marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: dem
     + `<dl class="sx-mkt-brief__grid">`
     + `<div class="sx-mkt-brief__cell"><dt>Buy here</dt><dd>${escapeHtml(buyText)}</dd></div>`
     + `<div class="sx-mkt-brief__cell"><dt>Sell here</dt><dd>${escapeHtml(sellText)}</dd></div>`
-    + `<div class="sx-mkt-brief__cell"><dt>Typical</dt><dd>${escapeHtml(avgText)}</dd></div>`
+    + `<div class="sx-mkt-brief__cell"><dt>Average</dt><dd>${escapeHtml(avgText)}</dd></div>`
     + `<div class="sx-mkt-brief__cell"><dt>Demand</dt><dd>${escapeHtml(cap(demandText))}</dd></div>`
     + `</dl>`
     + `<dl class="sx-mkt-brief__lines">`
@@ -1719,6 +1719,9 @@ export function createMarketScreen(ctx) {
       buy, sell, stock, held, hist, demandWord: demandWord(demand),
       ...marketStockStatus(state, sid, r.id),
       profitPct: heldProfitPct(state, r.id, sell, r.def),
+      // The same average the instrument's avg line and the brief's Average cell read: the side the
+      // pilot is trading against it, so a bargain or a fat sale shows without opening the row.
+      vsAvg: marketVsAvg(mode === 'sell' ? sell : buy, Number(r.def.basePrice) || null),
       driversSummary: drivers.accessibleSummary, selected, tracked: r.id === tracked_,
       order,
       presentation: commodityPresentationFor(r.def) }), r.def);
@@ -2030,7 +2033,6 @@ export function createMarketScreen(ctx) {
     renderLaunderLedger(state);
     renderTradingSkillReceipts(state, r.id);
     instrumentStage(state, r, { buy, sell, demandLevel: demand, demandWord: demandWord(demand) });
-    syncTicker();
   }
 
   // THE INSTRUMENT DRESSING. The quote's grids dissolve onto the trace: the hero numeral moves to
@@ -2243,48 +2245,6 @@ export function createMarketScreen(ctx) {
     const row = tradedList(state).find((x) => x.id === selectedId);
     if (!row) return;
     syncGhost(plot, impact01Of(selectedTradeQuote(state, row)), mode);
-  }
-
-  // The tape: the ladder's prices streaming under the trace. Built from the rendered rows
-  // (the same numbers the player reads), in ladder order, capped; two identical halves loop
-  // the marquee. The ladder holds every reading accessibly, so the tape is motion only.
-  let tickerSig = '';
-  function syncTicker() {
-    const instrument = quoteEl.querySelector('.sx-mkt-instrument');
-    // the tape foots the analysis: after the sale line when there is one, else the instrument
-    const anchor = quoteEl.querySelector('.sx-mkt-sale') || instrument;
-    const prev = quoteEl.querySelector('.orr-mkt-tape');
-    const items = [];
-    if (anchor && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-      for (const row of rowEls().slice(0, 14)) {
-        const def = CMDTY_BY_ID.get(row.getAttribute('data-cmdty') || '');
-        const priceCell = row.querySelector('.sx-mkt-row__price');
-        const price = priceCell && priceCell.firstChild ? String(priceCell.firstChild.textContent || '').trim() : '';
-        const tr = row.querySelector('.sx-mkt-row__tr');
-        const flat = !tr || (tr.classList && tr.classList.contains('is-flat')) || tr.getAttribute('aria-label') === 'History unavailable';
-        const trend = tr && !flat ? String(tr.textContent || '').trim() : '';
-        if (!def || !price) continue;
-        items.push({ name: def.name, price, trend });
-      }
-    }
-    if (!anchor || !items.length) {
-      if (prev) prev.remove();
-      tickerSig = '';
-      return;
-    }
-    const sig = items.map((it) => `${it.name}|${it.price}|${it.trend}`).join('~');
-    if (prev && sig === tickerSig) return;
-    tickerSig = sig;
-    const half = items.map((it) => `<span class="orr-mkt-tape__it">${escapeHtml(String(it.name)).toUpperCase()} `
-      + `<span class="orr-mkt-tape__p">${escapeHtml(it.price)}</span>`
-      + (it.trend ? ` <span class="orr-mkt-tape__t">${escapeHtml(it.trend)}</span>` : '') + '</span>').join('');
-    const tape = document.createElement('div');
-    tape.className = 'orr-mkt-tape';
-    tape.setAttribute('aria-hidden', 'true');
-    tape.innerHTML = `<div class="orr-mkt-tape__run"><div class="orr-mkt-tape__half">${half}</div><div class="orr-mkt-tape__half">${half}</div></div>`;
-    if (prev) prev.replaceWith(tape);
-    else if (anchor.parentNode) anchor.parentNode.insertBefore(tape, anchor.nextSibling);
-    else quoteEl.appendChild(tape);
   }
 
   // The total as a rolling counter: the digits roll, the unit suffix stands beside them.

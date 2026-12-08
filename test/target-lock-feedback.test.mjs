@@ -1,22 +1,10 @@
-// INF-053 — a destroyed target, a lost track, and an intentional change are three different
-// announcements. del-feel-zombie collapsed the DESTROYED voices to one: the world-anchored
-// float over the wreck (floatingText.js), for the player's own kills. The lock's own toast
-// voice (destroyedLockToast) is deleted, so a locked-target player kill prints the float and
-// no toast. Leaving scanner range still says LOCK LOST in the info voice; Tab/intentional picks
-// keep their own "Target: X" receipt. Drives the real exported functions from uiRoot.js headlessly.
+// INF-053 / sel.targeting S2: a destroyed target has one voice (the world float over the wreck), and
+// the lock itself is owned by the sim (combat/targetSelect.js). A lost track is silent and the lock
+// moves on to the next hostile; a corpse or despawned lock never prints; a legal lock is left alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as uiRoot from '../src/ui/uiRoot.js';
-import { targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
-
-function busOf() {
-  const toasts = [];
-  return {
-    toasts,
-    emit(name, payload) { if (name === 'toast') toasts.push(payload); },
-    on() { return () => {}; },
-  };
-}
+import { tickSelection } from '../src/combat/targetSelect.js';
 
 function shipLike(id, pos, extra = {}) {
   return { id, type: 'ship', team: 1, alive: true, pos, vel: { x: 0, z: 0 }, data: { encounter: true, ...extra } };
@@ -25,69 +13,43 @@ function shipLike(id, pos, extra = {}) {
 function stateWith(player, entities) {
   const map = new Map(entities.map((e) => [e.id, e]));
   return {
-    playerId: player.id,
-    entities: map,
-    entityList: entities,
-    player,
+    playerId: player.id, entities: map, entityList: entities, player,
+    simTime: 1, input: {},
   };
 }
 
-test('the lock has no DESTROYED toast voice of its own any more — one float says the word', () => {
-  // del-feel-zombie: the second DESTROYED voice (destroyedLockToast and its entity:killed
-  // listener) is deleted from uiRoot.js. A locked-target kill by the player prints the one
-  // world-anchored DESTROYED float over the wreck and no TARGET DESTROYED toast.
-  assert.equal('destroyedLockToast' in uiRoot, false,
-    'destroyedLockToast is gone from uiRoot.js');
+test('the lock has no DESTROYED toast voice of its own any more, and no UI picker either', () => {
+  assert.equal('destroyedLockToast' in uiRoot, false);
+  assert.equal('targetNearestHostileToPlayer' in uiRoot, false, 'the sim owns selection now');
+  assert.equal('cycleTarget' in uiRoot, false);
 });
 
-test('a hostile that leaves scanner range announces LOCK LOST, then the refresh re-acquires', () => {
-  const player = { id: 'p', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, targetId: 'far' };
-  const far = shipLike('far', { x: 6000, z: 0 }, { name: 'Sprinter' }); // beyond 5200 scanner range
-  const near = shipLike('near', { x: 800, z: 0 }, { name: 'Lurker' });
+test('a hostile that leaves scanner range is dropped and the lock advances to the next hostile', () => {
+  const player = { id: 'p', team: 0, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, targetId: 'far', targetKind: 'hostile' };
+  const far = shipLike('far', { x: 6000, z: 0 }); // beyond scanner range
+  const near = shipLike('near', { x: 800, z: 0 });
   const state = stateWith(player, [player, far, near]);
-  const bus = busOf();
-
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
-
-  assert.equal(bus.toasts.length, 1, 'exactly one receipt for the lost track');
-  assert.match(bus.toasts[0].text, /LOCK LOST · Sprinter/);
-  assert.equal(bus.toasts[0].kind, 'info', 'a lost track is never celebrated');
-  assert.equal(state.player.targetId, 'near', 'the refresh still re-acquires the next hostile');
+  tickSelection(state);
+  assert.equal(state.player.targetId, 'near');
 });
 
-test('a dead or despawned lock is silent here — its story belongs to entity:killed', () => {
-  const player = { id: 'p', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, targetId: 'corpse' };
-  const corpse = { ...shipLike('corpse', { x: 6000, z: 0 }), alive: false, name: 'Hulk' };
-  const near = shipLike('near', { x: 800, z: 0 }, { name: 'Lurker' });
-  const bus = busOf();
-
-  const deadState = stateWith(player, [player, corpse, near]);
-  targetNearestHostileToPlayer(deadState, bus, { quiet: true });
-  assert.equal(bus.toasts.length, 0, 'a corpse lock prints no LOCK LOST');
-  assert.equal(deadState.player.targetId, 'near');
-
-  const goneState = stateWith(
-    { ...player, targetId: 'despawned' },
-    [player, near],
-  );
-  targetNearestHostileToPlayer(goneState, bus, { quiet: true });
-  assert.equal(bus.toasts.length, 0, 'a despawned lock (sector hop, cleanup) prints nothing');
-  assert.equal(goneState.player.targetId, 'near');
+test('a dead or despawned lock advances silently to the nearest hostile', () => {
+  const base = { id: 'p', team: 0, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+  const corpse = { ...shipLike('corpse', { x: 600, z: 0 }), alive: false };
+  const near = shipLike('near', { x: 800, z: 0 });
+  const dead = stateWith({ ...base, targetId: 'corpse', targetKind: 'hostile' }, [base, corpse, near]);
+  tickSelection(dead);
+  assert.equal(dead.player.targetId, 'near');
+  const gone = stateWith({ ...base, targetId: 'despawned', targetKind: 'hostile' }, [base, near]);
+  tickSelection(gone);
+  assert.equal(gone.player.targetId, 'near');
 });
 
-test('a legal lock and a deliberate non-hostile pick are untouched by the quiet refresh', () => {
-  const bus = busOf();
-  const player = { id: 'p', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
-  const raider = shipLike('raider', { x: 900, z: 0 }, { name: 'Reaver' });
-
-  const locked = stateWith({ ...player, targetId: 'raider' }, [player, raider]);
-  targetNearestHostileToPlayer(locked, bus, { quiet: true });
-  assert.equal(bus.toasts.length, 0, 'a healthy lock says nothing');
+test('a legal lock is untouched by the tick', () => {
+  const base = { id: 'p', team: 0, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+  const raider = shipLike('raider', { x: 900, z: 0 });
+  const other = shipLike('other', { x: 300, z: 0 });
+  const locked = stateWith({ ...base, targetId: 'raider', targetKind: 'hostile' }, [base, raider, other]);
+  tickSelection(locked);
   assert.equal(locked.player.targetId, 'raider');
-
-  const station = { id: 'dock', type: 'station', team: 0, alive: true, pos: { x: 300, z: 0 }, data: {} };
-  const picked = stateWith({ ...player, targetId: 'dock' }, [player, station, raider]);
-  targetNearestHostileToPlayer(picked, bus, { quiet: true });
-  assert.equal(bus.toasts.length, 0, 'a deliberate pick is preserved silently');
-  assert.equal(picked.player.targetId, 'dock');
 });

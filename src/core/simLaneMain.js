@@ -65,9 +65,6 @@ import {
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
 const WORLD_HOLD_PLATE_MS = 200;
-import {
-  bindSabEnvelopeChannel,
-} from '../../scripts/lib/simSabEnvelope.mjs';
 import { flattenEventPayload, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
@@ -80,12 +77,11 @@ import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  createRenderTable, createRenderTableReader, getActiveRenderTable, setActiveRenderTable, TRANSPORT_LEAN_DEFAULT,
+  createRenderTable, createRenderTableReader, getActiveRenderTable, setActiveRenderTable,
 } from './renderTable.js';
 import { createSimEventRingBuffer, SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
-import { leanEnabled } from '../runtime/renderPath.js';
 import { registerActivityPresentationMirror } from './worldActivityManager.js';
 import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
 import {
@@ -765,7 +761,7 @@ export function createSimLaneRuntime({
   // A plain-buffer table is invisible to a worker realm (it would be copied, not shared).
   const renderTableForWorker = renderTableDescriptor?.shared === true ? renderTableDescriptor : null;
   if (renderTableDescriptor) setActiveRenderTable(renderTableDescriptor);
-  const leanRequested = workerClockMode === 'worker-local' && leanEnabled(TRANSPORT_LEAN_DEFAULT);
+  const leanRequested = workerClockMode === 'worker-local';
   const leanRingBuffer = leanRequested ? createSimEventRingBuffer({ shared: true }) : null;
   const leanRingShared = !!leanRingBuffer && typeof SharedArrayBuffer === 'function'
     && leanRingBuffer instanceof SharedArrayBuffer && globalThis.crossOriginIsolated !== false;
@@ -1788,7 +1784,15 @@ export function createSimLaneRuntime({
           state.weaponVfxProjectiles = combatDrawView.entities;
         }
         applyInitReply(msg);
-        if (leanRequested && msg.leanTransport?.enabled === true) startLeanTransport(msg);
+        if (leanRequested && msg.leanTransport?.enabled !== true) {
+          // The worker-local lane publishes only through the lean table: a worker that answers
+          // ready without it would step and publish nothing. Fail loud, not frozen.
+          const lt = msg.leanTransport;
+          failLane(`sim worker lean transport unavailable: ${lt?.initError || lt?.tableError || (lt ? 'not enabled' : 'ready carried no lean block')}`, 'ready');
+          tracked.reject?.(new Error('sim worker lean transport unavailable'));
+          return;
+        }
+        if (leanRequested) startLeanTransport(msg);
         else leanReady = msg.leanTransport ?? null;
         ready = true;
         tracked.resolve?.(msg);
@@ -3003,7 +3007,7 @@ export function createSimLaneRuntime({
   }
 
   function captureCursorAim() {
-    if (state.mode !== 'flight' || recoveryAimUnavailable()) return null;
+    if (state.mode !== 'flight' || state.render?.contextRecovery?.simPaused === true) return null;
     const hit = raycastCursor();
     return hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)
       ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }
@@ -3333,10 +3337,18 @@ export function createSimLaneRuntime({
       bus,
       canvas,
       windowTarget: window,
-      onMouseDown: (e, currentCanvas) => laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st)),
+      onMouseDown: (e, currentCanvas) => {
+        // The press carries the floor point under the pointer AT the press: seat the pointer first, since
+        // coalesced moves are only applied once a frame.
+        rememberPointerPosition(e);
+        laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st, captureCursorAim));
+      },
       suppressContextMenu: true,
     });
-    listen(window, 'mouseup', (e) => laneDomEvent(flightMouseUpDescriptor(e)), { capture: true });
+    listen(window, 'mouseup', (e) => {
+      rememberPointerPosition(e);
+      laneDomEvent(flightMouseUpDescriptor(e, captureCursorAim));
+    }, { capture: true });
     listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'pointerlockchange', () => {

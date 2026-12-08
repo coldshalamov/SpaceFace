@@ -32,18 +32,6 @@ const DEFAULTS = Object.freeze({
   /** The quantized per-body SG-02 snapshot is built lazily at a checkpoint, not every tick. */
   lazySg02Snapshot: true,
   /**
-   * Let resting rocks, wrecks, payloads, debris and pickups sleep in Rapier.
-   * DEFAULT OFF (SIM-WASTE-1, 2026-11-30): the Lantern Ward route and the focused sleep tests pass
-   * with the flag on, and the wake paths were hardened (a minted body with authored spin stays
-   * awake for its first solve; a sleeping body's mirrored velocity is zeroed so a save no longer
-   * wakes it with pre-sleep motion). It still cannot ship: `check:sim` reload-at 600 diverges at
-   * tick 706 because Rapier's island/solver state is not part of the save, so a restored run
-   * re-mints the two asleep bodies and drifts from the uninterrupted one. The 47-A golden is the
-   * determinism contract; sleep needs saved solver/island state before it can be enabled. Off
-   * keeps the always-awake island.
-   */
-  s0BodySleep: false,
-  /**
    * Broken rock is debris with a budget (FREEZE lane, 2026-11-23): a rock too small to split
    * into throwable pieces crumbles to grit, and past ROCK_FRAGMENT_BUDGET live fragments the
    * oldest ones out of the player's sight crumble away. DEFAULT ON. Off restores unbounded
@@ -163,36 +151,14 @@ const DEFAULTS = Object.freeze({
    * this switch cannot change them.
    */
   floorGravity: false,
-  /**
-   * LEAN-SIM (2026-12-04): the simulation's gameplay-changing performance steps. DEFAULT OFF, so
-   * the shipped path stays byte-identical; `SF_SIM_LEAN=1` in the environment turns it on unless
-   * the active override source names `simLean` itself. Under it the tactical stack decides at
-   * 10 Hz per hull (slot id % 6) with steering every step, hulls beyond 1200 WU of the pilot
-   * decide at 5 Hz, and the call-paced thinkers (encounter director, squad commander, enemy mind)
-   * keep their 20 Hz pace so the fight's tempo is unchanged. The lead flips it and re-records the
-   * replays.
-   */
-  simLean: false,
 });
 
 let overrides = null;
 
 function readOverrides() {
   if (overrides) return overrides;
-  overrides = withLeanEnv(readOverrideSource());
+  overrides = readOverrideSource();
   return overrides;
-}
-
-// SF_SIM_LEAN=1 switches simLean on for a headless run (behaviour-lock, the sim CLI) without
-// writing an override set. An override source that names simLean (the bench --ab arms, an
-// SF_SIM_CORE JSON) wins. The merge is a copy: the source object is never written.
-function withLeanEnv(source) {
-  const proc = typeof process !== 'undefined' ? process : null;
-  const lean = proc && proc.env ? proc.env.SF_SIM_LEAN : null;
-  if (lean !== '1' || typeof source.simLean === 'boolean') return source;
-  const merged = Object.assign(Object.create(null), source);
-  merged.simLean = true;
-  return merged;
 }
 
 function readOverrideSource() {
@@ -221,11 +187,6 @@ export function simCoreFlag(name) {
   const v = o[name];
   if (typeof v === 'boolean') return v;
   return DEFAULTS[name] !== false;
-}
-
-/** LEAN-SIM switch (default off): see DEFAULTS.simLean. */
-export function simLean() {
-  return simCoreFlag('simLean');
 }
 
 export function simCoreFlagDefaults() {

@@ -933,6 +933,24 @@ function telekinesisAiming(host) {
   return telekinesisPhase(host) === 'aim';
 }
 
+/**
+ * True when the cast is open or about to open on the step these edges ride: a right press still in
+ * the unpublished buffer, with the power ready, opens aim before the telekinesis system reads the
+ * left edge that follows it on the same step (it reads the list in order). At the 0.03x crawl one sim
+ * step spans about half a second of wall time, so a quick box-then-arrow lands both drags on one
+ * step; read only from the published phase, that left press went to the guns and the cast never
+ * threw (lane 1, 12-07: one box, slowed time, the rock never moved).
+ */
+function telekinesisAimingOrOpening(host) {
+  if (telekinesisAiming(host)) return true;
+  const pending = host._tkPending;
+  if (!pending || !pending.some((edge) => edge.kind === 'right' && edge.pressed)) return false;
+  if (telekinesisPhase(host) !== 'idle' && telekinesisPhase(host) != null) return false;
+  const tk = host.state?.player?.telekinesis;
+  const now = host.state?.simTime;
+  return !(tk && Number.isFinite(tk.readyAt) && Number.isFinite(now) && now < tk.readyAt);
+}
+
 function telekinesisCursor(host) {
   // The combat stick (autoFire) pins the pointer ndc to the screen centre, so a right drag would be
   // zero-size; the lane's own cursor projection stays the real cursor in that mode.
@@ -1019,7 +1037,7 @@ export function domMouseDownEvent(host, d = {}) {
   }
   if (d.button === 0) {
     if (!host._m0 && !host._tkLeftDown && d.neutralize !== true && d.uiCommand !== true) {
-      if (telekinesisAiming(host)) {
+      if (telekinesisAimingOrOpening(host)) {
         // Guns do not fire while aiming: the left button is the throw direction.
         host._tkLeftDown = true;
         pushTelekinesisEdge(host, 'left', true);
@@ -1944,6 +1962,7 @@ export const input = {
     this._touchThrow = null;
     if (acts.touchThrow) delete acts.touchThrow;
     if (acts.throwTap) delete acts.throwTap;
+    if (acts.throwLaunch) delete acts.throwLaunch;
     const flightInputNeutralized = shouldNeutralizeFlightInput(state, modalInputActive());
     if (flightInputNeutralized) {
       // Keep ordinary pad holds fenced for the whole non-flight interval. This covers direct
@@ -2310,14 +2329,19 @@ export const input = {
       this._linePressSimTime = state.simTime || 0;
     }
     if (this._keyLatchIssued) {
-      this._keyReelLine = captureLineIdentity(state);
-      this._keyLatchIssued = false;
+      // The press that latches the body is the press that reels it. The worker attaches a tick or
+      // more after the press, so keep looking for the new attachment until it exists (or the key is
+      // let go); capturing once, empty, left a held Line stuck at "latched" and never towing.
+      const line = captureLineIdentity(state);
+      this._keyReelLine = line;
+      if (line) this._keyLatchIssued = false;
     }
     let releasedKeyLine;
     const keyPressSource = this._linePressSource;
     if (!keyLineHeld && this._keyThrowLineAtPress !== undefined) {
       releasedKeyLine = this._keyThrowLineAtPress;
       this._keyThrowLineAtPress = undefined;
+      this._keyLatchIssued = false;
       this._keyReelLine = undefined;
       this._linePressSource = null;
       this._linePressSimTime = null;
@@ -2472,8 +2496,11 @@ export const input = {
       this._padLinePressSimTime = state.simTime || 0;
     }
     if (this._padLatchIssued) {
-      this._padReelLine = captureLineIdentity(state);
-      this._padLatchIssued = false;
+      // Same as the key: the worker attaches a tick or more after the press, so keep looking until the
+      // new attachment exists (or the button is let go); one empty capture left a held LT stuck at latched.
+      const line = captureLineIdentity(state);
+      this._padReelLine = line;
+      if (line) this._padLatchIssued = false;
     }
     let releasedPadLine;
     let padPressS;
@@ -2484,6 +2511,7 @@ export const input = {
         padPressS = Math.max(0, sampledPadLine.sampledAtMs - this._padLinePressWallMs) / 1000;
       }
       this._padLineAtPress = undefined;
+      this._padLatchIssued = false;
       this._padReelLine = undefined;
       this._padLinePressWallMs = null;
       this._padLinePressSimTime = null;
@@ -2569,7 +2597,7 @@ export const input = {
     // is the one existing path: the same throwTap a short tap raises, aimed by the lock or pointer.
     if (releasedKeyLine !== undefined && !tetherHeld) {
       if (this._holdThrowReady && !acts.throwTap && throwMode !== 'arm' && keyPressSource !== 'touch'
-        && activeLine === tether && canAimAttachedThrow(state)) acts.throwTap = true;
+        && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
       this._holdThrowReady = false;
     } else if (keyLineHeld && masslineCommand.lineControl && keyPressSource !== 'touch'
       && activeLine === tether && canAimAttachedThrow(state)) {
@@ -2583,6 +2611,19 @@ export const input = {
       // The quick press that switches off a latched reel ends that existing hold.
       if (throwable && !wasToggledPadReel && throwMode !== 'arm') acts.throwTap = true;
       if (!currentLine || throwable) masslineCommand.cut = false;
+    }
+    // Same verb on the pad: hold the Line button (LT) to tow and reel, let go to throw the body at
+    // the lock, exactly the keyboard hold-F rule above. A toggled reel (no physical hold) never throws.
+    // A captured, quarantined, lost or disconnected pad is not a release (the grammar's silentRelease rule): never throw then.
+    const padSilent = !!gp?.deviceLostThisFrame || cargoCapturesPad || !gamepadLineAllowed || !(gp?.isConnected?.());
+    if (releasedPadLine !== undefined && !gpMasslineHeld) {
+      if (this._padHoldThrowReady && !padSilent && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
+        && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
+      this._padHoldThrowReady = false;
+    } else if (gpMasslineHeld && masslineCommand.lineControl && activeLine === tether && canAimAttachedThrow(state)) {
+      this._padHoldThrowReady = true;
+    } else if (!gpMasslineHeld) {
+      this._padHoldThrowReady = false;
     }
     if (masslineCommand.latch && (this._keyThrowLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
     if (masslineCommand.latch && this._keyThrowLineAtPress === null) this._keyLatchIssued = true;

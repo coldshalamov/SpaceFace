@@ -520,7 +520,7 @@ ${P} .sxb-ops .sx-dock__group--nav, ${P} .sxb-strip { counter-reset:sxdock; gap:
   ${P} .sxb-ops .sx-dock__group--nav { padding-top:0 !important; padding-bottom:0 !important; margin-bottom:0 !important; }
 }
 ${P} .sx-dock { gap:0 !important; }
-${P} .sx-dock :is(button, a), ${P} .sx-tile { text-transform:uppercase !important; letter-spacing:.05em !important;
+${P} .sx-dock :is(button, a), ${P} .sx-tile { text-transform:none !important; letter-spacing:0 !important;
   padding:7px 11px !important; min-height:34px !important; height:auto !important;
   border:1px solid rgb(154 198 218 / .26) !important; border-radius:2px !important;
   background:linear-gradient(180deg, rgb(22 35 46 / .94), rgb(12 20 29 / .97)) !important;
@@ -1385,11 +1385,20 @@ ${PA} .sx-cc__eyebrow {
 ${PA} .sx-cc__eyebrow .sf-entity-link { color:${ICE}; text-decoration:none; border-bottom:1px dotted rgb(158 220 233 / .45); }
 ${PA} .sx-cc__eyebrow .sf-entity-link:is(:hover, :focus-visible) { color:#fff1cf; border-bottom-color:${GOLD}; }
 ${PA} .sx-cc__name {
-  margin:0;
+  /* the focus ring (below) is the doors' gold outline: the walk reads the 2px band just outside it,
+     so the title keeps ~9px clear of the eyebrow's descenders and dotted underline above and ~7px of
+     the note below — they sat so tight that the band crossed their bright glyphs and the gold ring
+     measured 1.6:1 however bright it was (FH1-YOURS-ROUTE-1) */
+  margin:9px 0 7px;
   font-family:${TITLE}; font-size:clamp(26px, 2.8vw, 38px); font-weight:700; line-height:1.08;
   letter-spacing:.01em; color:#f4f7f5;
 }
 ${PA} .sx-cc__name .sf-entity-link { color:inherit; text-decoration:none; border-bottom:0; }
+/* the title's link takes the doors' own gold ring where keyboard focus lands: the faint field the
+   shared link sheet lays under a focused link (styles/ui.css) measures 1.6:1 on the hero backdrop,
+   and a keyboard player could not see where focus was (FH1-YOURS-ROUTE-1). !important because the
+   shared sheet zeroes the outline on every entity link. */
+${PA} .sx-cc__name .sf-entity-link:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 ${PA} .sx-cc__note {
   margin:6px 0 0; max-width:68ch;
   font-family:${UI}; font-size:14px; font-weight:500; line-height:1.4;
@@ -1733,10 +1742,21 @@ ${PA} .sx-tile__key {
   font-size:12px; font-weight:600; line-height:16px; color:${ICE};
 }
 ${PA} .sx-tile.is-active .sx-tile__key { color:#f3d178; border-color:${GOLD}; }
-/* In People the number keys answer the person in front of you (1-3), so the rail prints no door
-   keys there: a "1" on Jobs would promise a key that picks a reply instead. The cap keeps its box (hidden,
-   not removed) so the tabs hold the same seats they have on every other station screen. */
-${PA}[data-operation="bar"] .sx-dock .sx-tile__key { visibility:hidden !important; }
+/* One casing on every station screen: the four places read Title Case ("1 Jobs"), untracked. The old
+   station sheet's tracked capitals were only ever taken off by the type governor's late inline patch, so
+   Jobs (painted before the governor reached the rail) read "1 JOBS" while Market read "2 Market". */
+${PA} .sxb-ops .sx-dock .sx-tile .sx-tile__label { text-transform:none !important; letter-spacing:0 !important; }
+/* In People the number keys answer the person in front of you (1-3), not the doors. The caps stay on the
+   rail (the bar never changes shape between screens) but dim, so they read as "not live here". */
+${PA}[data-operation="bar"] .sx-dock .sx-tile__key { opacity:.38 !important; }
+/* Only the screen you are on is lit. The station parks its arrival focus quietly on a rail tile; on a
+   screen the rail has no tab for (Factions, Works, Ledger) that tile is not yours, so its quiet focus
+   draws no ring. The first key press clears the quiet mark and the normal focus ring returns. The ring is
+   painted in the sf-finish layer (tokens.js), which outranks every unlayered !important, so this answer
+   sits in that same layer. */
+@layer sf-finish {
+  #screens > .sx-berth.orr-station .sxb-ops .sx-tile[data-sx-quiet-focus]:not(.is-active):focus-visible { outline:none !important; }
+}
 ${PA} .sx-tile { display:inline-flex !important; align-items:center !important; }
 ${PA} .sx-dock__back {
   display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 12px 0 8px; box-sizing:border-box;
@@ -1861,21 +1881,25 @@ ${PA}[data-operation="concourse"] .sxb-ops {
    wrapped line. The kind of job now sits on its own quiet line above the job's own words, and
    the pay stands at the right. */
 ${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title > .sx-ct-row__type {
-  display:flex !important; width:max-content; margin:0 0 2px !important;
+  /* the badge word is never cut: when kind and badge don't share one line, the badge drops whole to
+     its own line under the kind ('Mining quota' / 'RECOMMENDED') — never an ellipsis, never a smaller
+     font than the kind. The cell clamps the line (the rows scroller clips at its right edge), so the
+     line wraps instead of painting past the edge. Same rule for FEATURED. */
+  display:flex !important; width:max-content; max-width:100%; flex-wrap:wrap; margin:0 0 2px !important;
   font-size:12px !important; letter-spacing:.08em !important; opacity:.7 !important;
 }
 ${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; }
-/* The route card's caption is one line in the label voice: "1 JUMP · TO TETHYS JUNCTION". Its
-   number was a 24-26px display numeral that hung off the card's left edge like a stray "1". */
-${PA} :is(.sx-dossier .orr-route__caption, .sx-ct-tether__caption) {
+/* The route card's caption is one line in the label voice under the chart: "1 JUMP · TO TETHYS JUNCTION".
+   Its number was a 24-26px display numeral that hung off the card's left edge like a stray "1". */
+${PA} .sx-dossier .orr-route__caption {
   font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important;
   letter-spacing:.08em !important; gap:6px !important; color:rgb(${BONE} / .72) !important;
 }
-${PA} :is(.sx-dossier .orr-route__caption, .sx-ct-tether__caption) > .orr-route__jumps {
+${PA} .sx-dossier .orr-route__caption > .orr-route__jumps {
   font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important;
   letter-spacing:0 !important; line-height:inherit !important; color:#f4f7f5 !important;
 }
-${PA} :is(.sx-dossier .orr-route__caption, .sx-ct-tether__caption) > .orr-route__via {
+${PA} .sx-dossier .orr-route__caption > .orr-route__via {
   font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important; letter-spacing:.08em !important;
 }
 

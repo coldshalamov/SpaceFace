@@ -19,7 +19,6 @@ import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { shippedQuestionFor, templateQuestionOf } from '../data/survivalWaves.js';
 import { verbChipKey } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
@@ -96,9 +95,11 @@ const ANSWER_VERB_WORD = Object.freeze({
  */
 export function swarmRoundAnswer(wave, arenaId = null) {
   if (!Number.isInteger(wave) || wave < 1) return null;
-  const row = shippedQuestionFor(arenaId, wave) || templateQuestionOf(wave);
-  if (!row || typeof row.answerVerb !== 'string' || !ANSWER_VERB_WORD[row.answerVerb]) return null;
-  return Object.freeze({ verb: row.answerVerb, word: ANSWER_VERB_WORD[row.answerVerb], question: String(row.question || '') });
+  const course = swarmCourseFor(wave, arenaId);
+  if (!course || typeof course.answerVerb !== 'string' || !ANSWER_VERB_WORD[course.answerVerb]) return null;
+  const question = typeof course.question === 'string' ? course.question.trim() : '';
+  if (!question) return null;
+  return Object.freeze({ verb: course.answerVerb, word: ANSWER_VERB_WORD[course.answerVerb], question });
 }
 
 /** The key glyphs that answer a verb, from the live binding table (words only where no key reads). */
@@ -131,25 +132,15 @@ export function swarmAnswerKeys(state, verb) {
  * round that also debuts a new threat still introduces the newcomer), then a boss name, then
  * the authored round's one-line question or opening twist clause.
  */
-const LADDER_ROUNDS = 5;
-function slamAskedFor(wave, arenaId) {
-  if (!Number.isInteger(wave) || wave < 1 || wave > LADDER_ROUNDS) return null;
-  const asked = swarmRoundAnswer(wave, arenaId);
-  if (!asked || !asked.question.trim()) return null;
-  if (swarmCourseFor(wave, arenaId) !== swarmCourseFor(wave, null)) return null;
-  return asked;
-}
-
 export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const bossName = boss && typeof boss.name === 'string' && boss.name ? boss.name : '';
   const newName = newcomer && typeof newcomer.name === 'string' && newcomer.name ? newcomer.name : '';
+  // The first five rounds are the one-verb teaching ladder: they ALWAYS say their authored
+  // verb-ladder question, even when the round introduces a new enemy or the Iron Maw.
+  const asked = Number.isInteger(wave) ? swarmRoundAnswer(wave, arenaId) : null;
+  if (asked) return asked.question;
   if (newName) return `New threat · ${newName}`;
   if (bossName) return `Boss · ${bossName}`;
-  // The first five rounds are the one-verb teaching ladder: they say the wave table's question, the one
-  // the answer verb below belongs to. A room whose authored round carries a room-true fix (an arena
-  // without the lane the round names) keeps that fix and shows no verb.
-  const asked = slamAskedFor(wave, arenaId);
-  if (asked) return asked.question.trim();
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
   if (course && typeof course.question === 'string' && course.question.trim()) {
     return course.question.trim();
@@ -170,7 +161,7 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaI
 export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const sub = swarmSlamSub({ wave, boss, newcomer, arenaId });
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
-  const answer = (!(boss && boss.name) && !(newcomer && newcomer.name)) ? slamAskedFor(wave, arenaId) : null;
+  const answer = Number.isInteger(wave) ? swarmRoundAnswer(wave, arenaId) : null;
   // A ladder card is the question and its key; her start quote would be a third line over the fight.
   const subIsKiln = !!answer || !!(course && typeof course.question === 'string'
     && sub === course.question.trim());
@@ -800,7 +791,7 @@ export const swarmJuiceHud = {
       ...swarmSlamBanner({ ...p, wave, arenaId }),
       threat: !!(p.boss?.name || p.newcomer?.name),
       shownAt: null,
-      until: now + (this._slamAnswer(wave, arenaId, p) ? SLAM_ANSWER_S : SLAM_MAX_S),
+      until: now + (this._slamAnswer(wave, arenaId) ? SLAM_ANSWER_S : SLAM_MAX_S),
     };
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
@@ -810,8 +801,8 @@ export const swarmJuiceHud = {
   },
 
   /** Whether this round's card carries an answering verb (its card then holds ~3 s). */
-  _slamAnswer(wave, arenaId, p) {
-    return !(p && (p.boss?.name || p.newcomer?.name)) && !!slamAskedFor(wave, arenaId);
+  _slamAnswer(wave, arenaId) {
+    return !!swarmRoundAnswer(wave, arenaId);
   },
 
   _onFight(p) {

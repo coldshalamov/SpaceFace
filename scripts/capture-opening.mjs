@@ -648,8 +648,9 @@ async function stepDock(deadline) {
   const tryDock = async () => {
     noteKey(page, 'KeyE');
     await page.keyboard.press('KeyE');
-    return page.waitForFunction(() => !!window.SF?.state?.ui?.docked
-      || window.SF?.ctx?.screenManager?.top?.() === 'station', null, { timeout: 6000 })
+    // Success is the station screen on top, not ui.docked alone: a dock whose screen never opens
+    // is exactly the failure this harness must report.
+    return page.waitForFunction(() => window.SF?.ctx?.screenManager?.top?.() === 'station', null, { timeout: 6000 })
       .then(() => true, () => false);
   };
   let askedAutopilot = false;
@@ -727,7 +728,9 @@ async function stepDock(deadline) {
 }
 
 async function stationNav(id, waitS = 1200) {
-  const tile = page.locator(`[data-nav="${id}"]`).first();
+  // The hub hides the rail; its door cards carry data-cc-door instead.
+  let tile = page.locator(`[data-nav="${id}"]`).first();
+  if (!await tile.isVisible().catch(() => false)) tile = page.locator(`[data-cc-door="${id}"]`).first();
   if (!await tile.isVisible().catch(() => false)) return `door ${id}: no rail control`;
   await tile.click();
   await page.waitForTimeout(waitS);
@@ -751,10 +754,13 @@ async function clickFirstVisible(page, selectors) {
 }
 
 async function stepStation() {
-  // The hub mounts after ui.docked latches — wait for the door rail to exist first.
-  const railUp = await page.waitForSelector('[data-nav]', { timeout: 15000 }).then(() => true, () => false);
-  if (!railUp) throw new Error('station door rail never appeared after docking');
-  const notes = [];
+  // The hub mounts after ui.docked latches. The station may open on the hub (no rail, door cards)
+  // or on a door (rail): wait for the first VISIBLE door control of either kind.
+  const railUp = await page.locator('#screens :is([data-nav],[data-cc-door])').locator('visible=true').first()
+    .waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
+  if (!railUp) throw new Error('station door controls never appeared after docking');
+  const openedOn = await page.evaluate(() => document.querySelector('#screens [data-operation]')?.dataset?.operation || null).catch(() => null);
+  const notes = [`station opened on: ${openedOn || 'unknown'}`];
   const doors = ['market', 'shipworks', 'industry', 'contracts', 'factions', 'bar', 'ledger'];
   for (const d of doors) notes.push(await stationNav(d));
   const opened = notes.filter((n) => !n.includes('no rail control')).length;
@@ -800,6 +806,8 @@ async function stepUndock() {
   // Only press Esc while actually docked — in plain flight Esc is the pause key.
   const docked = await page.evaluate(() => !!window.SF?.state?.ui?.docked).catch(() => false);
   if (!docked) throw new Error('never docked — no station to leave');
+  const stationTop = await page.evaluate(() => window.SF?.ctx?.screenManager?.top?.() === 'station').catch(() => false);
+  if (!stationTop) throw new Error('docked but the station screen is not on top — nothing to undock from');
   // Ordinary exit: Esc asks for departure → the check pop's primary button undocks.
   noteKey(page, 'Escape');
   await page.keyboard.press('Escape');

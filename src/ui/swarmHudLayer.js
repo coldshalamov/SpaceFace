@@ -857,8 +857,11 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 /* desktop: a framed bar with its own ends, not a hairline that runs off both edges of the screen */
 :root:not([data-sf-mobile="1"]) .sf-swhud__xp-rail {
-  left: 24px;
-  right: 24px;
+  /* sits on the badge's row, starting where the LV badge ends, 8 px tall */
+  top: calc(15px + var(--sf-safe-inset-top, 0px));
+  left: calc(104px + var(--sf-safe-inset-x, 0px));
+  right: calc(130px + var(--sf-safe-inset-x, 0px));
+  height: 8px;
   border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-radius: 3px;
 }

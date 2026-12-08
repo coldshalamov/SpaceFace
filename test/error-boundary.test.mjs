@@ -58,6 +58,17 @@ test('with window.SF undefined, an uncaught error toasts exactly once and lands 
   assert.equal(ring[0].simTime, 42.3);
 });
 
+test('the browser ResizeObserver loop notice is not an error: no toast, no ring entry', () => {
+  const { target, toasts, boundary, logged } = rig();
+  target.dispatchEvent(errorEvent(null, 'ResizeObserver loop completed with undelivered notifications.'));
+  target.dispatchEvent(errorEvent(null, 'ResizeObserver loop limit exceeded'));
+  assert.equal(toasts.length, 0, 'a resize notice never tells the player something went wrong');
+  assert.equal(boundary.recent().length, 0, 'and never fills the diagnostics ring');
+  assert.equal(logged.length, 0);
+  target.dispatchEvent(errorEvent(new Error('ResizeObserver loop in a real thrown error')));
+  assert.equal(toasts.length, 1, 'a real thrown error with the same words still toasts');
+});
+
 test('an unhandled rejection toasts exactly once and lands in the ring', () => {
   const { target, toasts, boundary } = rig();
   target.dispatchEvent(rejectionEvent(new Error('texture decode failed')));

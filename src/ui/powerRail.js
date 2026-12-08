@@ -121,7 +121,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
  */
 export const POWER_STRIP = Object.freeze([
   Object.freeze({ id: 'telekinesis', name: 'Telekinesis', action: 'telekinesis', fallback: 'RMB', icon: 'target',
-    line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' }),
+    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.' }),
   Object.freeze({ id: 'line', name: FLIGHT_POWER_COPY[6].name, action: 'tether', fallback: 'F', icon: 'line',
     line: 'Rope a ship or rock. Swing on heavy things, throw light ones.' }),
   Object.freeze({ id: 'pull', name: FLIGHT_POWER_COPY[1].name, action: 'pull', fallback: '1', icon: 'well', line: FLIGHT_POWER_COPY[1].caption }),
@@ -653,8 +653,8 @@ export function readBombBayModel(state, nowS) {
   const worldFull = worldCount >= BOMB_DRIFT.maxWorldActive;
   const full = bayFull || worldFull;
   const fullWhy = bayFull
-    ? 'Bay is full — trigger armed ordnance'
-    : 'Field is full of armed ordnance — wait for one to finish';
+    ? 'Bay is full — set off a bomb you placed'
+    : 'Too many bombs out — wait for one to go off';
   const owner = state.entities?.get?.(state.playerId);
   const locked = !owner?.alive || owner.flags?.docked || state.mode !== 'flight';
   if (cells && !def) {

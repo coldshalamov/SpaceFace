@@ -83,6 +83,7 @@ import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { powerKeyLabel } from '../powerRail.js';
+import { binding as bindingCodes, formatBindingCode } from '../../data/inputBindingLabels.js';
 
 
 /**
@@ -170,6 +171,24 @@ function setKeyLabel(button, label, key, shortcut) {
     button.dataset.label = label;
     button.dataset.key = key || '';
   }
+}
+
+/**
+ * The refit's hold-to-end key is the Line key the player has bound (F out of the box). The words,
+ * the cap and the keydown all read this one live binding, so a rebind can never leave the prompt
+ * naming a key that does nothing. Space stays Keep Going's, and mouse buttons are not holds here.
+ */
+export function refitEndHoldCodes(state) {
+  let codes = [];
+  try { codes = state ? bindingCodes(state, 'tether') : []; } catch { codes = []; }
+  return (Array.isArray(codes) ? codes : [])
+    .filter((code) => typeof code === 'string' && code && code !== 'Space' && !/^mouse/i.test(code));
+}
+
+/** The printed name of that key ('F'), or '' when the Line has no keyboard key. */
+export function refitEndHoldKey(state) {
+  const codes = refitEndHoldCodes(state);
+  return codes.length ? formatBindingCode(codes[0]) : '';
 }
 
 /** Guarded kit motion: the unit tests import this module under node with no frame clock. */
@@ -617,28 +636,34 @@ function createBenchShipView({ host, stage, onPick }) {
   function slotPoints(hullId, nodes) {
     const entry = manifest && manifest.hulls && manifest.hulls[hullId] && manifest.hulls[hullId].top;
     const marks = entry && entry.marks ? entry.marks : null;
-    const counts = new Map();
-    for (const n of nodes) counts.set(n.slotType, (counts.get(n.slotType) || 0) + 1);
+    // One step is a lit pin (24px scaled 1.14) plus a 4px gap, as a share of the square pin box.
+    const step = ((28 + 4) / (pins.clientHeight || 343)) * 100;
     const seen = new Map();
-    // Slots sharing a socket step apart in shares of the picture, but never further than about
-    // 72px: on a large picture the outer pins stay beside their socket instead of drifting off.
-    // Every share below scales together, the least gap between pins included.
-    const side = pins.clientWidth || 0;
-    const scale = side > 0 ? Math.min(1, 343 / side) : 1;
-    const raw = nodes.map((n, i) => {
+    // Each slot's own socket, unspread (count 1): a socket that several slots share is found below.
+    const sockets = nodes.map((n) => {
       const ord = seen.get(n.slotType) || 0;
       seen.set(n.slotType, ord + 1);
-      const totalOfType = counts.get(n.slotType) || 1;
-      const uv = marks ? markForSlot(marks, n.slotType, ord, totalOfType) : null;
+      return marks ? markForSlot(marks, n.slotType, ord, 1) : null;
+    });
+    const sharing = new Map();
+    sockets.forEach((uv, i) => {
+      if (!uv) return;
+      const key = `${uv[0]},${uv[1]}`;
+      if (!sharing.has(key)) sharing.set(key, []);
+      sharing.get(key).push(i);
+    });
+    const raw = nodes.map((n, i) => {
+      const uv = sockets[i];
       if (uv) {
-        let x = uv[0] * 100;
+        const x = uv[0] * 100;
         let y = uv[1] * 100;
-        // Fan multiple slots sharing one projected socket (e.g. 3 nose guns or 2 dorsal utilities)
-        // cleanly across port/center/starboard so numbered pins never pile on top of each other.
-        if (totalOfType > 1) {
-          const offset = ord - (totalOfType - 1) / 2;
-          x += offset * (n.slotType === 'weapon' ? 21 : 18) * scale;
-          if (n.slotType === 'weapon') y += Math.abs(offset) * 4 * scale;
+        // Slots that share one socket (the Hornet's three nose guns, its two dorsal utilities) run
+        // down the hull's centreline from it, one pin under the next, instead of fanning sideways
+        // off a nose only a pin wide. A stack that would run past the bottom edge starts higher.
+        const group = sharing.get(`${uv[0]},${uv[1]}`);
+        if (group.length > 1) {
+          const top = Math.max(12, Math.min(y, 88 - (group.length - 1) * step));
+          y = top + group.indexOf(i) * step;
         }
         return { x, y };
       }
@@ -646,7 +671,8 @@ function createBenchShipView({ host, stage, onPick }) {
       const row = 20 + Math.floor(i / 2) * (60 / Math.max(1, Math.ceil(nodes.length / 2) - 1));
       return { x: col, y: Math.min(84, row) };
     });
-    const separated = separateBeads(raw, 19 * scale);
+    // The least gap between any two pins is one step, so a stack is never pushed further apart.
+    const separated = separateBeads(raw, step - 0.01);
     return separated.map((p) => ({
       x: Math.max(12, Math.min(88, p.x)),
       y: Math.max(12, Math.min(88, p.y)),
@@ -806,12 +832,17 @@ function offerCompare(offer, best = {}) {
   const def = offer && WEAPON_DEF_BY_ID.get(offer.defId);
   if (!def) return null;
   const fitted = offer.replaces ? WEAPON_DEF_BY_ID.get(offer.replaces) : null;
-  const root = svgNode('svg', { viewBox: '0 0 360 64', width: 360, height: 64, class: 'orr-svg orr-armory-compare', 'aria-hidden': 'true' });
+  // Only the axes this gun has are drawn, packed from the top: a zero axis (the detonator's direct
+  // fire) is neither an empty bar reading 0 nor a blank row left where that bar would have been.
+  const axes = [['dps', 'Fire'], ['impulsePerHit', 'Impact']].filter(([key]) => finiteNum(def[key]) > 0);
+  if (!axes.length) return null;
+  const tall = axes.length * 30 + 4;
+  const root = svgNode('svg', { viewBox: `0 0 360 ${tall}`, width: 360, height: tall, class: 'orr-svg orr-armory-compare', 'aria-hidden': 'true' });
   if (!root) return null;
   const x0 = 70; const x1 = 290;
-  [['dps', 'Fire', 20], ['impulsePerHit', 'Impact', 50]].forEach(([key, word, y]) => {
+  axes.forEach(([key, word], i) => {
+    const y = 20 + i * 30;
     const mine = finiteNum(def[key]);
-    if (mine == null) return;
     const theirs = fitted ? finiteNum(fitted[key]) : null;
     const max = Math.max(mine, theirs || 0, Number(best[key]) || 0) || 1;
     const label = svgNode('text', { x: 0, y: y + 4, class: 'orr-armory-compare__word' });
@@ -940,7 +971,7 @@ export function extractionPreviewLines(run) {
  * win with a worse name. Extraction stays legal on the bus; it is just not offered as a third way
  * to stop. Continue is only ever offered where canContinueSurvivalEndless allows it.
  */
-export function refitFootLines(run) {
+export function refitFootLines(run, { holdKey = '' } = {}) {
   const r = run && typeof run === 'object' && !Array.isArray(run) ? run : {};
   const wave = Number.isInteger(r.wave) && r.wave > 0 ? r.wave : 0;
   if (r.phase === 'draft') {
@@ -970,7 +1001,10 @@ export function refitFootLines(run) {
     contNote: contOk
       ? `Wave ${wave + 1} and on, with no finish line. Death ends the run where it falls.`
       : '',
-    extract: extractOk ? (swarm ? 'Cash out — end the run here' : 'Extract — end the run here') : '',
+    // The key is named in the words ('Hold F to cash out'), read from the live binding by the caller.
+    extract: !extractOk ? ''
+      : holdKey ? (swarm ? `Hold ${holdKey} to cash out` : `Hold ${holdKey} to extract`)
+        : (swarm ? 'Cash out' : 'Extract'),
     extractNote: preview ? `${preview.secured}${preview.amounts ? ` ${preview.amounts}` : ''}` : '',
     bank: offer ? (swarm ? `Bank ${offer.amount} Scrap, keep flying` : `Bank ${offer.amount} cr, keep flying`) : '',
     bankNote: !offer ? ''
@@ -2771,6 +2805,8 @@ export const crucibleRefitScreen = {
     stage.appendChild(aside);
     this._benchAside = aside;
     this._benchInspector = inspector;
+    this._benchSell = null;
+    this._benchSellFoot = null;
     this._benchData = [];
     this._benchShip = createBenchShipView({
       host: shipCard,
@@ -2813,7 +2849,13 @@ export const crucibleRefitScreen = {
         // On Swarm Bench, only focus/click selects a slot so moving the mouse toward the right-hand
         // inspector never accidentally switches slots on the way over.
         if (event.type === 'pointerover') return;
-        this._selectBenchSlot(index);
+        // Focus only lights the row and its pin. Repainting the inspector on every Tab stop
+        // changed which controls exist ahead of the walk (and relabelled Sell), so Shift+Tab met
+        // different keys than Tab. A click, a row key or Right-arrow selects the slot for real.
+        this._benchData.forEach((entry, i) => {
+          if (entry.item && entry.item.classList) entry.item.classList.toggle('is-lit', i === index);
+        });
+        if (this._benchShip) this._benchShip.light(index);
         return;
       }
       if (!this._jig) return;
@@ -2823,6 +2865,14 @@ export const crucibleRefitScreen = {
       this._jig.light(index);
     };
     rows.addEventListener('focusin', lightRow);
+    if (this._isSwarmBench) {
+      // Capture: the slot is selected before the row key's own handler reads it.
+      rows.addEventListener('click', (event) => {
+        const rowEl = event.target && event.target.closest ? event.target.closest('.sf-cru-row') : null;
+        const index = rowEl ? [...rows.children].indexOf(rowEl) : -1;
+        if (index >= 0 && index !== this._lit) this._selectBenchSlot(index);
+      }, true);
+    }
     rows.addEventListener('pointerover', lightRow);
 
     this._ctx = ctx;
@@ -2890,7 +2940,7 @@ export const crucibleRefitScreen = {
     // is the one surface that is open at a ten-wave boundary, which is exactly the window
     // extraction is legal in, so the offer belongs here and nowhere else.
     {
-      const out = addWord(words, word('Extract — end the run here', 'k-word--emph'));
+      const out = addWord(words, word('Extract', 'k-word--emph'));
       this._extract = out;
       out.addEventListener('click', () => {
         requestSurvivalExtraction(ctx.bus);
@@ -2907,7 +2957,7 @@ export const crucibleRefitScreen = {
     rootEl.appendChild(foot);
     // D30: ending a run is a hold, not a tap — the win on the last wave (the done word) or the
     // extraction walk-away. One shared helper per word owns the timer and the filling ring;
-    // keyboard F and pad X feed it through _feedEndHold.
+    // the bound Line key (refitEndHoldCodes, F by default) and pad X feed it through _feedEndHold.
     this._doneHold = attachHoldVerb(done, { ms: 600, onFire: () => done.click() });
     this._extractHold = attachHoldVerb(this._extract, { ms: 600, onFire: () => this._extract.click() });
     this._syncFoot(ctx);
@@ -2950,7 +3000,7 @@ export const crucibleRefitScreen = {
         }
         return;
       }
-      if (event.key === 'f' || event.key === 'F') {
+      if (refitEndHoldCodes(ctx.state).includes(event.code)) {
         const a = document.activeElement;
         const tag = a && a.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') this._feedEndHold(true);
@@ -2979,6 +3029,26 @@ export const crucibleRefitScreen = {
         }
         return;
       }
+      // Swarm Bench: Right from a slot row crosses to that slot's inspector (its spare picker and
+      // Sell key), Left from the inspector's Sell comes back to the row. Without this the inspector
+      // is only reached by walking past every other row, and each row it crosses re-selects.
+      if (this._isSwarmBench && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+        const a = document.activeElement;
+        const live = (node) => node && !node.disabled && !node.hidden && typeof node.focus === 'function';
+        if (event.key === 'ArrowRight' && a && a.closest && a.closest('.sf-cru-row') && a.tagName !== 'SELECT') {
+          const rowEl = a.closest('.sf-cru-row');
+          const rowIndex = [...rows.children].indexOf(rowEl);
+          if (rowIndex >= 0 && rowIndex !== this._lit) this._selectBenchSlot(rowIndex);
+          const inspector = this._benchInspector;
+          const target = inspector && [...inspector.querySelectorAll('[data-spare][aria-checked="true"], .sf-bench__sell, button')].find(live);
+          if (target) { event.preventDefault(); target.focus(); return; }
+        } else if (event.key === 'ArrowLeft' && a && a.closest && a.closest('.sf-bench__inspector')) {
+          const entry = this._benchData && this._benchData[this._lit];
+          const item = entry && entry.item;
+          const back = item && [...item.querySelectorAll('.sf-cru-act, button')].find(live);
+          if (back) { event.preventDefault(); back.focus(); return; }
+        }
+      }
       // INF-060 keyboard parity with the pad's spatial nav: Up/Down walk the hardpoint rows.
       // A focused select keeps its native arrows (they change the spare), so the walk only
       // claims the key on buttons.
@@ -2997,7 +3067,7 @@ export const crucibleRefitScreen = {
       }
     });
     rootEl.addEventListener('keyup', (event) => {
-      if (event.key === 'f' || event.key === 'F') this._feedEndHold(false);
+      if (refitEndHoldCodes(ctx.state).includes(event.code)) this._feedEndHold(false);
     });
     // Scroll-to-focused: a pad move (the shared gamepad layer moves DOM focus) or a keyboard walk
     // to a hardpoint below the fold must bring the row into the scroll column.
@@ -3104,7 +3174,10 @@ export const crucibleRefitScreen = {
   /** The three keys, their words and their fine print, for the run as it stands now. */
   _syncFoot(context) {
     const run = context && context.state ? context.state.run : null;
-    const lines = refitFootLines(run);
+    const holdKey = refitEndHoldKey(context && context.state);
+    const lines = refitFootLines(run, { holdKey });
+    const holdCap = holdKey ? `Hold ${holdKey}` : 'Hold X';
+    const holdShortcut = holdKey ? holdKey.toLowerCase() : '';
     const setNote = (node, text) => {
       if (!node) return;
       if (node.textContent !== text) node.textContent = text;
@@ -3114,7 +3187,7 @@ export const crucibleRefitScreen = {
     // run-ending word (the win or the walk-away) to a 0.6 s hold of F / pad X — the ring on the
     // word is the hold's progress, so the cap is what fires it, not a tooltip.
     setKeyLabel(this._done, lines.primary,
-      lines.finishes ? 'hold F·X' : 'Enter', lines.finishes ? 'f' : 'Enter');
+      lines.finishes ? holdCap : 'Enter', lines.finishes ? holdShortcut : 'Enter');
     if (this._done) {
       this._done.disabled = false;
       this._done.setAttribute('aria-disabled', 'false');
@@ -3133,7 +3206,8 @@ export const crucibleRefitScreen = {
     setNote(this._continueNote, lines.contNote);
 
     setWordShown(this._extract, !!lines.extract);
-    if (this._extract && lines.extract) setKeyLabel(this._extract, lines.extract, 'hold F·X', 'f');
+    // The words already name the key ('Hold F to cash out'); no second cap repeats it.
+    if (this._extract && lines.extract) setKeyLabel(this._extract, lines.extract, holdKey ? '' : 'Hold X', holdShortcut);
     if (this._extract && this._extract.dataset) {
       if (lines.extract) this._extract.dataset.hold = '1'; else delete this._extract.dataset.hold;
     }
@@ -3300,7 +3374,9 @@ export const crucibleRefitScreen = {
         // ship — fitting the chosen spare, or stripping the fitted part. It is the same delta the
         // ghost bars draw beside the ship, not a second comparison.
         const rowChange = this._benchTraitChange(context, row, state);
-        const tagsEl = el('span', 'sf-bench__traits-tags');
+        // A fitted row's tags preview the strip (all minus): they rest hidden and show on the row's
+        // hover or focus, so equipped gear never wears red loss tags at rest (styles/crucible.css).
+        const tagsEl = el('span', `sf-bench__traits-tags${state === 'fitted' ? ' is-strip-preview' : ''}`);
         const tagCount = appendTraitTagWords(tagsEl, rowChange ? rowChange.tags : []);
         if (!tagCount && rowChange) tagsEl.textContent = 'No stat change';
         tagsEl.hidden = !rowChange;
@@ -3656,6 +3732,9 @@ export const crucibleRefitScreen = {
   _renderBenchInspector(context) {
     const host = this._benchInspector;
     if (!host || !Array.isArray(this._benchData) || !this._benchData.length) return;
+    // The Sell key is ONE persistent button, re-seated on every paint (below). Wiping the host
+    // would detach it, drop focus to the page and strand a pad or keyboard player on it.
+    let sellHadFocus = !!this._benchSell && host.ownerDocument?.activeElement === this._benchSell;
     host.innerHTML = '';
     const entry = this._benchData[this._lit] || this._benchData[0];
     if (!entry) return;
@@ -3790,16 +3869,36 @@ export const crucibleRefitScreen = {
       const part = row.defId ? row : this._chosenSpare(row);
       const sellPrice = part?.defId && !part.startingEquipment ? swarmSellPrice(part.defId) : null;
       if (sellPrice != null && sellPrice > 0) {
-        const sellTarget = row.defId ? { slotIndex: row.slotIndex } : { instanceId: part.instanceId };
-        const foot = el('div', 'sf-bench__insp-foot');
-        const sell = el('button', 'sf-bench__sell', `Sell · ${sellPrice} Scrap`);
-        sell.type = 'button';
-        sell.disabled = pending;
-        sell.addEventListener('click', () => {
-          this._emitIntentAndRefresh(context, 'run:refitSellRequested', sellTarget);
-        });
-        foot.appendChild(sell);
-        host.appendChild(foot);
+        this._benchSellTarget = row.defId ? { slotIndex: row.slotIndex } : { instanceId: part.instanceId };
+        if (!this._benchSell) {
+          const foot = el('div', 'sf-bench__insp-foot');
+          const sell = el('button', 'sf-bench__sell', '');
+          sell.type = 'button';
+          sell.addEventListener('click', () => {
+            if (this._benchSellTarget) this._emitIntentAndRefresh(this._ctx, 'run:refitSellRequested', this._benchSellTarget);
+          });
+          foot.appendChild(sell);
+          this._benchSell = sell;
+          this._benchSellFoot = foot;
+        }
+        this._benchSell.textContent = `Sell · ${sellPrice} Scrap`;
+        // One constant name: moving focus between rows relabels the price, and a walk forward then back must meet the same key.
+        this._benchSell.setAttribute('aria-label', 'Sell this part');
+        this._benchSell.disabled = pending;
+        host.appendChild(this._benchSellFoot);
+        if (sellHadFocus && !pending) {
+          try { this._benchSell.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
+        }
+        sellHadFocus = false;
+      }
+    }
+    // The part just sold (or the slot just emptied): the Sell key is gone, so focus goes to the
+    // lit row's own control rather than falling to the page.
+    if (sellHadFocus) {
+      const item = entry.item;
+      const next = item && (item.querySelector('.sf-cru-act:not([hidden]):not(:disabled)') || item.querySelector('button'));
+      if (next && typeof next.focus === 'function') {
+        try { next.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
       }
     }
   },

@@ -18,6 +18,7 @@ const ACTION_KEYS = Object.freeze([
   'cloakToggle',
   'throwArm',
   'throwTap',
+  'throwLaunch',
   'travelBurn',
   'deployMassSeed',
   'deployWell',

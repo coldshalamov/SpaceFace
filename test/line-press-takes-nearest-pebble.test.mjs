@@ -127,14 +127,14 @@ test('a locked rock in reach beats a nearer pebble when the mouse is not paintin
   assert.equal(h.events.latched[0]?.targetId, 10, JSON.stringify(h.events.denied));
 });
 
-test('a locked hostile in reach is the press even with the mouse pointing away', () => {
+test('a Tab-locked hostile is the aim, not the catch: the press still ropes the nearest pebble', () => {
   const wasp = { id: 30, type: 'ship', team: 1, alive: true, pos: { x: 150, z: 20 }, vel: { x: 0, z: 0 }, radius: 12, mass: 80,
     data: { ai: { archetype: 'pirate' }, combat: {} } };
   const h = harness([pebble(12, 80, -70), wasp], { aimWorld: { x: -300, z: 0 } });
   h.state.player.targetId = 30; h.state.player.targetKind = 'hostile';
   settle(h);
   press(h);
-  assert.equal(h.events.latched[0]?.targetId, 30, JSON.stringify(h.events.denied));
+  assert.equal(h.events.latched[0]?.targetId, 12, JSON.stringify(h.events.denied));
 });
 
 test('with no lock a roped-nothing press still takes the nearest pebble (the lock does not leak)', () => {
@@ -144,10 +144,10 @@ test('with no lock a roped-nothing press still takes the nearest pebble (the loc
   assert.equal(h.events.latched[0]?.targetId, 12);
 });
 
-test('a pebble the mouse is painting still beats the lock (deliberate aim is the pilot word)', () => {
+test('the Shift-Tab object beats a pebble the mouse happens to rest on (the sim selection decides, owner 2026-12-07)', () => {
   const h = harness([pebble(12, 80, 5), pebble(10, 95, 60)], { aimWorld: { x: 80, z: 5 } });
   h.state.player.targetId = 10; h.state.player.targetKind = 'object';
   settle(h);
   press(h);
-  assert.equal(h.events.latched[0]?.targetId, 12);
+  assert.equal(h.events.latched[0]?.targetId, 10);
 });

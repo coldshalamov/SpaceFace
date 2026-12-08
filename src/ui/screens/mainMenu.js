@@ -59,11 +59,12 @@ const LS_PREFIX = 'sf.save.';
 // never applied: `firstLightOffered` records the question, `firstLightChoice` records the answer.
 // ---------------------------------------------------------------------------------------------------
 export const FIRST_LIGHT_OFFER = Object.freeze({
-  title: 'Comfort preset',
-  // Play is the primary verb — the calm cut is the offer beside it, never the gate on playing.
-  body: 'Play as-is, or start with calmer motion, reduced flashing, high contrast, larger text and backed captions. Settings > Access has them any time.',
-  confirmLabel: 'Play',
-  cancelLabel: 'Turn on comfort preset',
+  title: 'Start with a calmer picture?',
+  // Play is the primary verb (the lit button Enter presses): a player who just wants to play keeps the
+  // shipped picture. 'Start calmer' is the offer beside it and is the only answer that applies the cut.
+  body: 'Calmer motion, reduced flashing, high contrast, larger text and backed captions. Settings > Access has them any time.',
+  confirmLabel: 'Play as-is',
+  cancelLabel: 'Start calmer',
   cancelValue: 'calm',
   dismissValue: 'play',
   danger: false,
@@ -450,7 +451,7 @@ export const TITLE_DOORS = Object.freeze({
 });
 
 /** The one line under the name. */
-export const TITLE_STRAPLINE = 'A space brawler where everything has mass.';
+export const TITLE_STRAPLINE = 'Rope it, throw it, fight.';
 
 /** A just-created save shell is not progress worth offering as Continue. Older saves without a
  *  playtime meter still count; a save that has not yet measured a minute of play does not. */
@@ -504,12 +505,12 @@ function titleSpatialTarget(items, active, key) {
  * already promised ("the scored ten-wave Survival run", "the authored intro cinematics").
  */
 export const MENU_MODE_GLOSSES = Object.freeze({
-  swarm: 'Choose a ship and gun. Level up, pick a build, survive.',
+  swarm: 'Quick fights. Rope, throw, survive.',
   crucible: 'Short scored fights',
   archive: 'Watch the intro stories',
   circuits: 'Timed obstacle runs',
   sandbox: 'Fly free, no fight',
-  physics: 'Orbital physics challenges',
+  physics: 'Fly the orbit challenges',
 });
 
 /** TITLE-01: the Adventure door's line (the glosses above are the secondary verbs'). */
@@ -679,7 +680,7 @@ export const mainMenuScreen = {
     if (bQuit) bQuit.setAttribute('aria-label', coreText('quitGame'));
     if (bHelp) bHelp.setAttribute('aria-label', 'Help and controls');
     if (bSandbox) bSandbox.setAttribute('aria-label', 'Free flight sandbox');
-    if (bPhysics) bPhysics.setAttribute('aria-label', 'Orbital physics challenges');
+    if (bPhysics) bPhysics.setAttribute('aria-label', 'Fly the orbit challenges');
 
     // Web build: no shell to quit, so no Quit verb (it stays in the DOM, hidden like an empty
     // Continue, so the hooks and the verb order are unchanged).
@@ -692,8 +693,8 @@ export const mainMenuScreen = {
     const lineKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'tether')) || 'F').replace(/^RMB\s*\/\s*/, '') || 'F';
     const dockKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'dock')) || 'E');
     const DOOR_VERBS = {
-      swarm: [[lineKey, 'Rope'], ['RMB', 'Telekinesis'], [TARGET_KEY_HOSTILE, 'Target']],
-      adventure: [[lineKey, 'Rope'], [TARGET_KEY_HOSTILE, 'Target'], [dockKey, 'Dock']],
+      swarm: [[lineKey, 'Line'], ['RMB', 'Telekinesis'], [TARGET_KEY_HOSTILE, 'Target']],
+      adventure: [[lineKey, 'Line'], [TARGET_KEY_HOSTILE, 'Target'], [dockKey, 'Dock']],
     };
     const dressDoor = (button, door, go, art) => {
       if (!button) return null;
@@ -1079,6 +1080,7 @@ export const mainMenuScreen = {
       // local save the verb renders immediately below instead of dead-blocking up to the
       // shared store's 10s timeout behind 'Checking saves'.
       setDisabled(refs.bContinue, true, 'Checking saves');
+      setDisabled(refs.bLoad, true, 'Checking saves');
       refs.saveSummary.classList.remove('has-save');
       refs.saveSummary.textContent = 'Checking saves…';
       this._syncCurrent();
@@ -1282,8 +1284,8 @@ export const mainMenuScreen = {
       // Navigated away or disposed while the words were up: no late write to a settings tree the
       // next screen (or the next run) already owns.
       if (this._showToken !== shownToken) return;
-      // 'calm' is the only answer that applies the preset: Play (the lamp key), Esc, backdrop,
-      // and an away-dismiss all mean "keep my settings" — the offer stays an offer, not a gate.
+      // 'calm' (the 'Start calmer' button) is the only answer that applies the cut: Play as-is (the lit
+      // key), Esc, backdrop and an away-dismiss all mean "keep my settings" — an offer, never a gate.
       const settled = accepted === 'calm';
       if (settled) applyFirstLightPreset(settings, rootElement());
       // `access` predates the first mirror: the direct-write path replaces settings.accessibility

@@ -357,11 +357,6 @@ function completeFiveVerbs(h) {
   tick(h);
   st.input.boost = false;
   advanceTime(h); tick(h);
-  assert.equal(st.onboarding.missingThree.current, 'stroke');
-  st.input.autoTargetPath = { active: true, drawing: false, points: [{ x: 0, z: 0 }, { x: 40, z: 10 }, { x: 80, z: 20 }] };
-  tick(h);
-  st.input.autoTargetPath = { active: false, drawing: false, points: [] };
-  advanceTime(h); tick(h);
   assert.equal(st.onboarding.missingThree.current, 'well');
   h.bus.emit('fields:deployed', { kind: 'well', sourceId: st.playerId, fieldId: 'pace_well' });
   tick(h);
@@ -374,7 +369,7 @@ function completeFiveVerbs(h) {
   h.bus.emit('fields:coneToggled', { active: true, fieldId: 'pace_cone' });
   tick(h);
   assert.equal(st.onboarding.missingThree.completed, true);
-  for (const key of ['boost', 'stroke', 'well', 'repulsor', 'cone']) {
+  for (const key of ['boost', 'well', 'repulsor', 'cone']) {
     assert.equal(st.onboarding.missingThree.beats[key].state, 'done');
     assert.equal(tutorialLines(h).filter((line) => line === missingThreeBeatLine(key)).length, 1);
   }
@@ -447,8 +442,8 @@ test('seed 4242 route: rope and throw, berth, raid, claimed, seam and dock in si
   advanceTime(h); tick(h);
   assert.deepEqual(ob.pace.folded, { thrust: 'flown', brake: 'flown' });
   assert.equal(h.seen.folded.length, 2);
-  assert.ok(!tutorialLines(h).includes('Thrust until the speed shows 40.'));
-  assert.ok(!tutorialLines(h).includes('Brake until it shows 10.'));
+  assert.ok(!tutorialLines(h).includes('Thrust until the speed shows 40 m/s.'));
+  assert.ok(!tutorialLines(h).includes('Brake until the speed shows 10 m/s.'));
   driveDrillTo(h, 'burst');
   const actor = h.sys._trainingActor();
   const dx = actor.pos.x - player.pos.x, dz = actor.pos.z - player.pos.z;

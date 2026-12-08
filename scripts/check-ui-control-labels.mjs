@@ -99,7 +99,7 @@ assert.ok(line.tip.includes(`${resolveActionLabel(PILOT_STATE, 'reverse').split(
   'the active Line reveal must name the resolved reverse key as pay-out');
 // G18-02 (b931aac8) moved the Line to RMB in every door — "a key seat stays rebindable" — with
 // test/swarm-controls.test.mjs pinning the compact set. The live resolver's answer is the contract.
-assert.equal(tether, 'RMB / F', 'the Line resolves to the mouse seat and the restored keyboard label');
+assert.equal(tether, 'F', 'the Line resolves to the mouse seat and the restored keyboard label');
 // G18-02: full stop is the wheel latch; S/Down commands governed reverse thrust, and the
 // dedicated brake seat is empty in every scheme by design.
 assert.equal(brake, 'X', 'the dedicated brake seat resolves live (X)');

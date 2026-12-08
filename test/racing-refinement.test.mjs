@@ -357,7 +357,7 @@ test('real flight owner holds the grid against raw thrust, yaw, boost and draw-f
   state.missions.active=[{type:'race',status:'active',params:{racingContractId:'test',gridUntilSimS:3}}];
   state.input.autoFire=true;
   host.init({state,bus});
-  host._stepCraft(p,{thrust:1,turn:1,strafe:1,boost:true,drawFlight:{active:true}},1/60,state,true);
+  host._stepCraft(p,{thrust:1,turn:1,strafe:1,boost:true},1/60,state,true);
   const cmd=consumePhysicsCommand(p);
   assert.ok(cmd);assert.deepEqual(cmd.control.force,{x:0,y:0,z:0});
   assert.equal(Math.abs(cmd.control.torque.y),0);assert.equal(cmd.impulses.length,0);

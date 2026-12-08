@@ -40,9 +40,9 @@ import { createPoseTableWriter } from './simPoseTable.js';
 import {
   createGameplayFactWriter, killFactClaimId, leanPayload, LEAN_DURABLE_KIND, LEAN_RECORD,
 } from './simGameplayFactChannel.js';
-import { createRenderTableWriter, TRANSPORT_LEAN_DEFAULT } from './renderTable.js';
+import { createRenderTableWriter } from './renderTable.js';
 import { SimEventRingProducer, EVENT_KIND, HOT_KIND_FOR_EVENT } from './simEventRing.js';
-import { leanEnabled, setRenderPathFromInit } from '../runtime/renderPath.js';
+import { setRenderPathFromInit } from '../runtime/renderPath.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketWriter,
@@ -67,7 +67,6 @@ import {
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
 import {
-  bindSabEnvelopeChannel,
   encodeReplyForSab,
   sabEnvelopeDrain,
   sabEnvelopePostReply,
@@ -77,7 +76,6 @@ import {
   SAB_ENV_KIND,
   SAB_REPLY_FREE_INDEX,
   SAB_REPLY_SEQ_INDEX,
-  SAB_STRUCTURED_CODEC,
 } from '../../scripts/lib/simSabEnvelope.mjs';
 
 // Shared pose table writer (simPoseTable.js). Bound on a worker-local init; every fixed step
@@ -274,7 +272,7 @@ function configureLeanTransport(msg, result = null) {
     }
   }
   const ring = msg.eventRing;
-  if (localClock.enabled && ring && leanEnabled(TRANSPORT_LEAN_DEFAULT)) {
+  if (localClock.enabled && ring) {
     // A SharedArrayBuffer (or, for an in-page sim, the plain buffer itself) is the ring. A realm
     // that cannot share memory sends { spillOnly: true }: every record then rides the turn's spill.
     const spillOnly = ring === true || ring.spillOnly === true;
@@ -285,6 +283,9 @@ function configureLeanTransport(msg, result = null) {
       lean.ringMode = buffer ? 'ring' : 'spill';
     } catch (error) {
       lean.initError = error?.message || String(error);
+      // A worker that cannot publish must say so: main fails the lane on this error instead of
+      // waiting on a table nobody writes.
+      postErrorToMain({ kind: 'error', message: `lean transport init failed: ${lean.initError}`, stack: error?.stack || null });
     }
   }
   return {
@@ -1262,9 +1263,8 @@ function postLaneRecord(msg, port = self) {
 }
 
 function postErrorToMain(msg) {
-  try {
-    if (sabEnv && typeof sabEnvelopeTryPostReply(sabEnv, msg, SAB_ENV_KIND.ERROR) === 'number') return;
-  } catch { /* an unencodable error still reaches main as a message */ }
+  // Errors always travel as a plain message: main no longer drains any reply ring, so a record
+  // posted there would never reach failLane.
   self.postMessage(msg);
 }
 
@@ -2551,12 +2551,7 @@ async function dispatchDirective(msg) {
       self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
       // Arm the envelope rings only after 'ready' posts — the channel contract
       // flips post-arm and stray pre-arm messages must drain first.
-      const arena = bindSabJournalArena(msg.sabArena);
-      localClock.sabArena = arena;
-      if (arena) {
-        sabEnv = bindSabEnvelopeChannel(arena, SAB_STRUCTURED_CODEC);
-        if (sabEnv) offerCombatDrawSpare();
-      }
+      localClock.sabArena = bindSabJournalArena(msg.sabArena);
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
     } else if (msg.kind === 'clockCommand') {

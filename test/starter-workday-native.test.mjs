@@ -7,7 +7,7 @@ import { domKeyEvent } from '../src/systems/input.js';
 import { starterBuoySpec, starterBuoySavedMass, registerStarterBuoyTow, isOriginalStarterBuoyTow } from '../src/missions/starterWorkday.js';
 import { packagedPropSpec } from '../src/render/visualOverrides.js';
 import { authoredPrewarmRequestsForEntities } from '../src/render/partsLibrary.js';
-import { cycleTarget } from '../src/ui/uiRoot.js';
+import { shiftTab } from './helpers/tabSelect.mjs';
 
 for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains native winching and recovers its original buoy after a broken line`, async () => {
   const flags=snapshotFeatureMaps();
@@ -38,7 +38,7 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     const visual=packagedPropSpec(buoy);assert.ok(visual,'actual packaged-prop owner admits the mission payload');
     const prewarm=authoredPrewarmRequestsForEntities([buoy],{assetMode:'release',sectorId:'sector_helios_prime'});
     assert.ok(prewarm.some(p=>String(p.url).endsWith('/places/place_lane_beacon.glb')),'actual visible-body prewarm admits the same beacon');
-    for(let i=0;i<40&&s.player.targetId!==buoy.id;i++)cycleTarget(s,1,runtime.bus);
+    for(let i=0;i<40&&s.player.targetId!==buoy.id;i++)shiftTab(s);
     assert.equal(s.player.targetId,buoy.id,'ordinary target cycling must expose the accepted authored buoy');
     const station=s.entityList.find(e=>e.alive&&e.data?.stationId==='station_helios');
     const distance=Math.hypot(buoy.pos.x-station.pos.x,buoy.pos.z-station.pos.z);

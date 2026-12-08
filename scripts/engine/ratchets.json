@@ -5,7 +5,6 @@
     "src/ai/tensionDirector.js",
     "src/ai/tensionWindow.js",
     "src/combat/actions.js",
-    "src/combat/drawFlightPath.js",
     "src/combat/validate.js",
     "src/core/bootScheduler.js",
     "src/core/bootShellPacing.js",

@@ -1,7 +1,8 @@
 // Read-only, request-time advice from the actual working cutter. Navigation, mining,
 // cargo and mission settlement keep their existing owners.
 import { activeOwnedShip, shipCarriesModule } from './starterJobs.js';
-import { ASTEROIDS, BEAMS } from './mining.js';
+import { ASTEROIDS } from './mining.js';
+import { beamRangeFor, isBeamTargetEligible } from '../systems/miningBeamTargetingRead.js';
 import { nearestMiningResourceFace } from '../missions/starterWorkday.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { modelTruthPlanarRadius } from './modelTruth.js';
@@ -54,7 +55,6 @@ function ironBuyer(state) {
 export function firstIronContactIdentity(state, worker) {
   const identity = workingCutterIdentity(state, worker), ship = activeOwnedShip(state);
   if (!identity || !Number.isSafeInteger(identity.playerGeneration) || identity.playerGeneration < 1
-    || state.onboarding?.active && !state.onboarding.finished
     || ship?.defId !== 'ship_kestrel' || !shipCarriesModule(ship, 'mod_drill_amp')
     || !shipCarriesModule(ship, 'mod_mining_laser_s')) return null;
   const missions = (state.missions?.active || []).filter(m => m.status === 'active'
@@ -72,28 +72,93 @@ export function firstIronContactIdentity(state, worker) {
     enterSerial: state.world.enterSerial ?? 0 } : null;
 }
 
-function workingPosition(state, player, face, worker = null) {
-  const beam = player.data?.miningBeam || state.player.miningBeam;
-  const range = beam?.range || BEAMS.find(b => b.id === beam?.tierId)?.range || 240;
-  const hullRadius = radius(player), standOff = radius(face) + hullRadius + 35;
-  if (!Number.isFinite(standOff) || standOff > range + (Number(face.radius) || 0) - 20) return null;
+// A ship under way (a hauler passing, a tumbling hull) clears a spot on its own within seconds;
+// only bodies that stay put can block a working position.
+function underWay(body) {
+  const vel = body.vel;
+  return body.type === 'ship' && !!vel && Number.isFinite(vel.x) && Number.isFinite(vel.z)
+    && Math.hypot(vel.x, vel.z) > 20;
+}
+
+// The cutter keeps its own beam line: a spot on it parks the pilot inside the cutter's cut.
+function onCutterBeamLine(pos, worker, face, clearance) {
+  const dx = face.pos.x - worker.pos.x, dz = face.pos.z - worker.pos.z, length2 = dx * dx + dz * dz;
+  const t = length2 > 0
+    ? Math.max(0, Math.min(1, ((pos.x - worker.pos.x) * dx + (pos.z - worker.pos.z) * dz) / length2)) : 0;
+  return distance(pos, { x: worker.pos.x + t * dx, z: worker.pos.z + t * dz }) < clearance;
+}
+
+// How decisively the ordinary aimed beam locks the face from `pos`; above zero the face wins.
+// Unless the pilot's cursor rests on a rock (stick and touch aim never do), mining's free aim scan
+// (src/systems/mining.js _acquireTarget) locks the beam-eligible body within beam range plus its
+// own radius that scores best on 2 x cos(angle off the aim) - distance / range. Aimed at its
+// centre, the face scores 2 - distance / range; any rival scoring as high takes the beam (a tie
+// goes to scan order, so zero counts as lost). No rival in reach: Infinity.
+function faceLockMargin(pos, face, rivals, range) {
+  const toFace = distance(pos, face.pos), scale = Math.max(1, range);
+  if (!(toFace > 0)) return -Infinity;
+  const aimX = (face.pos.x - pos.x) / toFace, aimZ = (face.pos.z - pos.z) / toFace;
+  let rival = -Infinity;
+  for (const body of rivals) {
+    const dx = body.pos.x - pos.x, dz = body.pos.z - pos.z, d = Math.hypot(dx, dz);
+    if (d > range + (Number(body.radius) || 0)) continue;
+    const inv = 1 / (d || 1);
+    rival = Math.max(rival, (dx * inv * aimX + dz * inv * aimZ) * 2 - d / scale);
+  }
+  return 2 - toFace / scale - rival;
+}
+
+// What a working position is judged against, gathered once per request.
+function workingSite(state, player) {
   const bodies = [...(state.entityList || []), ...(state.world?.dressing?.rows || [])];
   forEachFieldRock(state, rock => { if (rock.fieldResident) bodies.push(rock); });
+  return {
+    player, range: beamRangeFor(player, state) || 240, hullRadius: radius(player),
+    // Bodies that leave no room to hold station.
+    solids: bodies.filter(e => e !== player && e?.alive !== false && e.collides !== false
+      && e.physicsBody !== false && finite(e.pos) && !['pickup', 'projectile'].includes(e.type)
+      && !underWay(e)),
+    // Bodies the ordinary beam could lock instead of the face. Hulls use the beam's hold rule (any
+    // damage), stricter than the scan's limping bar: a scratched hull in the cone rejects the spot
+    // rather than let a weld steal the cut.
+    beamBodies: bodies.filter(e => e?.alive && finite(e.pos) && !underWay(e) && isBeamTargetEligible(e, state)),
+  };
+}
+
+// Candidate spots sit 15 degrees apart on rings 15 wu apart, finer than a hull's clearance, so a
+// gap between two loose rocks is not stepped over.
+const SLOTS_PER_RING = 24, RING_STEP = 15;
+// A face that wins the beam by this much (24 wu of distance on the 240 wu beam, or a few degrees of
+// stick aim toward a rock beside it) holds the lock as surely as any; past it, tighter is better.
+const DECISIVE_LOCK = 0.1;
+
+// The spot, from the tight stand-off out to the beam's reach, where the pilot fits and the ordinary
+// aimed beam locks this face: the first spot tried (tighter ring first, then round from the pilot's
+// side) that wins it decisively, else the one that wins it by the most. A crowded seam still has one
+// when a wider ring clears the loose rock.
+function workingPosition(site, face, worker = null) {
+  const { player, range, hullRadius } = site;
+  const standOff = radius(face) + hullRadius + 35, reach = range + (Number(face.radius) || 0) - 20;
+  if (!Number.isFinite(standOff) || standOff > reach) return null;
+  const solids = site.solids.filter(e => e !== face
+    && distance(e.pos, face.pos) < reach + radius(e) + hullRadius + 20);
+  const rivals = site.beamBodies.filter(e => e !== face
+    && distance(e.pos, face.pos) <= reach + range + (Number(e.radius) || 0));
+  const occupied = pos => solids.some(e => distance(pos, e.pos) < radius(e) + hullRadius + 20);
   const bearing = Math.atan2(player.pos.z - face.pos.z, player.pos.x - face.pos.x);
-  for (let i = 0; i < 12; i++) {
-    const angle = bearing + i * Math.PI / 6;
-    const pos = { x: face.pos.x + Math.cos(angle) * standOff, z: face.pos.z + Math.sin(angle) * standOff };
-    if (worker) {
-      const dx = face.pos.x - worker.pos.x, dz = face.pos.z - worker.pos.z, length2 = dx * dx + dz * dz;
-      const t = length2 > 0 ? Math.max(0, Math.min(1, ((pos.x - worker.pos.x) * dx + (pos.z - worker.pos.z) * dz) / length2)) : 0;
-      if (distance(pos, { x: worker.pos.x + t * dx, z: worker.pos.z + t * dz }) < hullRadius + 35) continue;
+  let best = null, bestMargin = 0;
+  for (let ring = 0; standOff + ring * RING_STEP <= reach; ring++) {
+    const ringRadius = standOff + ring * RING_STEP;
+    for (let i = 0; i < SLOTS_PER_RING; i++) {
+      const angle = bearing + i * 2 * Math.PI / SLOTS_PER_RING;
+      const pos = { x: face.pos.x + Math.cos(angle) * ringRadius, z: face.pos.z + Math.sin(angle) * ringRadius };
+      if ((worker && onCutterBeamLine(pos, worker, face, hullRadius + 35)) || occupied(pos)) continue;
+      const margin = faceLockMargin(pos, face, rivals, range);
+      if (margin >= DECISIVE_LOCK) return pos;
+      if (margin > bestMargin) { best = pos; bestMargin = margin; }
     }
-    if (!bodies.some(e => e !== player && e !== face && e?.alive !== false
-      && e.collides !== false && e.physicsBody !== false && finite(e.pos)
-      && !['pickup', 'projectile'].includes(e.type)
-      && distance(pos, e.pos) < radius(e) + hullRadius + 20)) return pos;
   }
-  return null;
+  return best;
 }
 
 export function firstIronWorkingPosition(state, worker) {
@@ -101,6 +166,7 @@ export function firstIronWorkingPosition(state, worker) {
   if (!finite(player?.pos) || !finite(worker?.pos)) return null;
   const current = state.entities?.get(worker.data?.minerShiftRockId);
   const entry = state.npcJobs?.byId?.[worker.data?.jobId];
+  const site = workingSite(state, player);
   // Prefer the actual live cut, whose published owner yields to real extraction.
   // Reading a face never starts a reservation or interrupts the worker.
   if (current && entry?.job?.phase === 'work' && !entry.heliosShiftStopped) {
@@ -108,7 +174,7 @@ export function firstIronWorkingPosition(state, worker) {
     const { face } = nearestMiningResourceFace(state, { sectorId: SECTOR, center: current.pos,
       commodityId: 'cmdty_ore_iron' }, ASTEROIDS, candidate => {
       if (candidate !== current || candidate.fieldResident || distance(candidate.pos, worker.pos) > 240 + radius(candidate)) return false;
-      place = workingPosition(state, player, candidate, worker); return !!place;
+      place = workingPosition(site, candidate, worker); return !!place;
     });
     if (face) return { pos: place, facePos: { x: face.pos.x, z: face.pos.z }, sharedFace: true,
       faceId: face.id, faceGeneration: face.occupantGeneration };
@@ -117,7 +183,7 @@ export function firstIronWorkingPosition(state, worker) {
   const { face } = nearestMiningResourceFace(state, { sectorId: SECTOR,
     center: player.pos, commodityId: 'cmdty_ore_iron' }, ASTEROIDS, candidate => {
     if (candidate === current || distance(candidate.pos, worker.pos) > 900) return false;
-    const place = workingPosition(state, player, candidate);
+    const place = workingPosition(site, candidate);
     if (!place) return false;
     pos = place; return true;
   });

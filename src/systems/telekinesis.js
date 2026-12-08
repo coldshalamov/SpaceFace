@@ -20,15 +20,20 @@
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
+import { ensureCombatant } from '../combat/runtime.js';
 import { momentDetector } from './momentDetector.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
-  TELEKINESIS_AIM_WINDOW_S, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
+  TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
   telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
 } from '../data/telekinesis.js';
 
 const LAST_CAST_IDS_MAX = 32;
+// While a body stays boxed its hold has no end of its own: a far 'until' and a long tick budget, both
+// replaced by the 2 s release stamp when the cast ends.
+const COLD_GRIP_BOXED_S = 600;
+const COLD_GRIP_BOXED_TICKS = 36000;
 const SLOW_REQUEST = Object.freeze({
   scale: TELEKINESIS_SCALE, easeMs: TELEKINESIS_EASE_IN_MS, releaseEaseMs: TELEKINESIS_EASE_OUT_MS,
 });
@@ -66,6 +71,7 @@ export const telekinesis = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
+    this.registry = ctx.registry || null;
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
     this._gameSpeedApplied = null;
     this._rightFrom = null;
@@ -153,7 +159,10 @@ export const telekinesis = {
         const box = telekinesisBox(this._rightFrom, edge);
         this._rightFrom = null;
         if (box) {
-          if (tk.boxes.length < telekinesisMaxBoxes(state)) tk.boxes.push(box);
+          if (tk.boxes.length < telekinesisMaxBoxes(state)) {
+            tk.boxes.push(box);
+            if (telekinesisHasColdGrip(state)) this._coldGrip(state, box);
+          }
         } else if (tk.boxes.length === 0) {
           // A tap with no box and no drag leaves at once, the tap that opened aim included: hold and
           // drag to cast, so aim is never left open at the crawl with nothing to do.
@@ -174,6 +183,71 @@ export const telekinesis = {
     }
   },
 
+  // Cold Grip: a body inside a freshly closed box stops dead (a counter-impulse cancels its velocity) and
+  // loses control (status_tumbling, the same fact the AI reads as decontrolled) for as long as it stays
+  // boxed, then for TELEKINESIS_COLD_GRIP_S more seconds after the throw or the leave (_coldRelease).
+  // tumbleStates ends a tumble when simTime reaches data.until, so the open-ended hold carries a far
+  // 'until' and a long tick budget; the release re-stamps both to now + 2 s.
+  _holdStatus(state, body, kernel, ticks, untilS) {
+    const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
+    const runtime = ensureCombatant(state, body, kernel.catalog);
+    kernel.statuses.schedule(body, runtime, {
+      id: 'status_tumbling', stacks: 1, durationTicks: ticks, applyTick: state.tick,
+      data: { kind: 'weapon_tumble', startedAt: now, until: now + untilS },
+    }, { attackerId: state.playerId, actionId: null });
+  },
+
+  _coldRelease(state) {
+    // The held ids live on the cast record (state.player.telekinesis.coldHeld), so a save and reload
+    // while bodies are boxed still releases them. The field exists only while something is held.
+    const tk = state && state.player && state.player.telekinesis;
+    const held = tk && tk.coldHeld;
+    if (!Array.isArray(held)) return;
+    const kernel = this._kernel();
+    if (kernel) {
+      for (let i = 0; i < held.length; i++) {
+        const body = state.entities && state.entities.get(held[i]);
+        if (!body || body.alive === false) continue;
+        this._holdStatus(state, body, kernel, Math.ceil(TELEKINESIS_COLD_GRIP_S * 60), TELEKINESIS_COLD_GRIP_S);
+      }
+    }
+    delete tk.coldHeld;
+  },
+
+  _kernel() {
+    const combat = this.registry && this.registry.get && this.registry.get('combat');
+    return combat && combat.kernel && combat.kernel.statuses && combat.kernel.catalog ? combat.kernel : null;
+  },
+
+  _coldGrip(state, box) {
+    const kernel = this._kernel();
+    const tk = ensureTelekinesis(state);
+    telekinesisBoxQuery(box, _query);
+    queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
+      collisionRadii: true,
+      contains: (body) => telekinesisBoxCatches(box, body),
+    });
+    for (let i = 0; i < _bodies.length; i++) {
+      const body = _bodies[i];
+      if (!telekinesisEligible(body, state.playerId)) continue;
+      const mass = Math.max(0, Number(body.mass) || 0);
+      const vx = Number(body.vel && body.vel.x) || 0; const vz = Number(body.vel && body.vel.z) || 0;
+      if (mass > 0 && Math.hypot(vx, vz) > 0.5) {
+        _impulse.x = -vx * mass; _impulse.z = -vz * mass;
+        deliverPhysicalImpulseDetailed(state, body, _impulse, {
+          kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
+          provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
+        }, _impulseOptions);
+      }
+      if (kernel) {
+        this._holdStatus(state, body, kernel, COLD_GRIP_BOXED_TICKS, COLD_GRIP_BOXED_S);
+        if (!Array.isArray(tk.coldHeld)) tk.coldHeld = [];
+        if (!tk.coldHeld.includes(body.id)) tk.coldHeld.push(body.id);
+      }
+    }
+    _bodies.length = 0;
+  },
+
   _enter(state, tk) {
     tk.phase = 'aim';
     tk.boxes.length = 0;
@@ -189,6 +263,7 @@ export const telekinesis = {
 
   _leave(state, tk, reason) {
     const wasAim = tk.phase === 'aim';
+    this._coldRelease(state);
     tk.phase = 'idle';
     tk.boxes.length = 0;
     tk.vectorFrom = null;
@@ -254,6 +329,7 @@ export const telekinesis = {
   _hardReset(refill) {
     this._rightFrom = null;
     const state = this.state;
+    if (state) this._coldRelease(state);
     if (!state) return;
     const tk = state.player && state.player.telekinesis;
     const wasAim = !!(tk && tk.phase === 'aim');

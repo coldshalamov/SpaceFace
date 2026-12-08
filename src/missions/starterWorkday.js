@@ -8,7 +8,7 @@ export const STARTER_WORKDAY_VERSION = 1;
 export const STARTER_WORK_SITES = Object.freeze({
   starter_hitch: Object.freeze([
     { label: 'Inner claim — first iron', line: 'Mine 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
-      brief: 'Cut 2 iron for Kessler’s repairs. Inner claim marked; any Helios iron you cut counts. For a working position, select the seam cutter and choose Hail, then Mark first iron. The cutter keeps working if you pass by. This ticket pays for your cut; scoop the loose ore yourself. A small face may not fill the quota. Afterward, dock at Helios: the Market buys free iron, and Kessler at the Bar can read your two receipts.' },
+      brief: 'Cut 2 iron for Kessler’s repairs. Inner claim marked; any Helios iron you cut counts. For a working position, hail the seam cutter (hold Alt, or tap HAIL), then pick Mark first iron. The cutter keeps working if you pass by. This ticket pays for your cut; scoop the loose ore yourself. A small face may not fill the quota. Afterward, dock at Helios: the Market buys free iron, and Kessler at the Bar can read your two receipts.' },
     { label: 'Claim rim — replacement stock', line: 'Mine 2 iron at the Claim rim', pos: { x: 830, z: -180 }, radius: 300,
       brief: '2 more iron for replacement rails. Work the claim rim, or find your own Helios face.' },
     { label: 'Outer seam — yard order', line: 'Mine 2 iron at the Outer seam', pos: { x: -900, z: 640 }, radius: 380,

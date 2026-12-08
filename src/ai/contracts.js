@@ -175,9 +175,8 @@ export function makeThrusterRequest(entityId, tick, values = {}, options = {}) {
     trajectory: freeze(trajectory),
     reason: String(values.reason || 'no_reason'),
   };
-  // LEAN-SIM A2: a plan's frozen steering goal rides its request (and every retick of it) to the
-  // maneuver port, where the steering motor flies it between plans. Only present under
-  // SF_SIM_LEAN; without one the request has exactly the shipped shape.
+  // A plan's frozen steering goal rides its request (and every retick of it) to the maneuver
+  // port, where the steering motor flies it between plans.
   if (values.goal != null && typeof values.goal === 'object') request.goal = values.goal;
   return freezeWithFlag(request, NORMALIZED_THRUSTER_REQUEST_FLAG, freeze);
 }

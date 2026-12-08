@@ -12,7 +12,8 @@ export async function load(url, context, next) {
     source: String(result.source) + '\\nexport { cycleTargetComponent as orchardRouteCycleComponent };\\n' };
   return result;
 }`), import.meta.url);
-const { cycleTarget, orchardRouteCycleComponent } = await import('../src/ui/uiRoot.js');
+const { orchardRouteCycleComponent } = await import('../src/ui/uiRoot.js');
+const { shiftTab } = await import('./helpers/tabSelect.mjs');
 const { createSimulation } = await import('../src/core/sim.js');
 const { physics } = await import('../src/core/physics.js');
 const { input, applyFlightKeyEvent } = await import('../src/systems/input.js');
@@ -90,7 +91,6 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
         livePerDurableId: { collector: 1, receiver: 1 }, nativeAdmission }));
       return workers;
     };
-    sim.bus.on('ui:cycleTarget', ({ dir }) => cycleTarget(state, dir, sim.bus));
     sim.bus.on('ui:cycleComponent', ({ dir }) => orchardRouteCycleComponent(state, dir, sim.bus));
     let pickupEvents = 0;
     sim.bus.on('pickup:collected', () => { pickupEvents++; });
@@ -114,9 +114,9 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
       press('Digit0', true);
     };
     const selectSocket = (socket) => {
-      // These are the shipped UI bus commands, not raw Tab/DOM click delivery.
+      // Tab selection is a sim edge now (no ui:cycleTarget bus command); the helper delivers that edge.
       for (let i = 0; i < state.entityList.length && state.player.targetId !== frame.id; i++)
-        sim.bus.emit('ui:cycleTarget', { dir: 1 });
+        shiftTab(state);
       assert.equal(state.player.targetId, frame.id);
       for (let i = 0; i < 4 && (state.ui.componentSelection?.targetId !== frame.id
         || state.ui.componentSelection?.componentId !== `orchard_socket_${socket}`); i++)

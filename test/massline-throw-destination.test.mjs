@@ -17,7 +17,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
-import { targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
+import { tab } from './helpers/tabSelect.mjs';
+import { tickSelection } from '../src/combat/targetSelect.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { resolvePlayerGunTarget } from '../src/combat/autoTargetMode.js';
 import { SCANNER_CONTACT_RANGE } from '../src/systems/scanner.js';
@@ -40,7 +41,7 @@ test('a deliberate non-hostile pick survives the 0.12s quiet refresh and stays t
     'precondition: the selected freighter is the throw destination');
 
   // The quiet refresh fires whether or not the player did anything.
-  targetNearestHostileToPlayer(h.state, null, { quiet: true });
+  tickSelection(h.state);
 
   assert.equal(h.state.player.targetId, freighter.id,
     'the quiet refresh must not spend an explicit non-hostile selection on the body already on the line');
@@ -60,7 +61,7 @@ test('the refresh survives repetition — six ticks of auto-target do not erode 
   h.latch(held.id);
   h.state.player.targetId = rock.id;
 
-  for (let i = 0; i < 6; i += 1) targetNearestHostileToPlayer(h.state, null, { quiet: true });
+  for (let i = 0; i < 6; i += 1) tickSelection(h.state);
 
   assert.equal(h.state.player.targetId, rock.id, 'six refreshes must be as harmless as one');
   assert.equal(h.throwAim().aimTargetId, rock.id, 'the rock is still the throw destination');
@@ -77,7 +78,7 @@ test('the guns stay reconciled with the tether even while the selection is elsew
   h.latch(held.id);
   h.state.player.targetId = freighter.id;
 
-  targetNearestHostileToPlayer(h.state, null, { quiet: true });
+  tickSelection(h.state);
 
   assert.equal(h.state.player.targetId, freighter.id, 'the selection is the players');
   assert.equal(resolvePlayerGunTarget(h.state).id, held.id,
@@ -91,7 +92,7 @@ test('a stale hostile lock is still replaced — the refresh keeps doing its act
   h.add(fled, inRange);
   h.state.player.targetId = fled.id;   // hostile lock that has left scanner range
 
-  targetNearestHostileToPlayer(h.state, null, { quiet: true });
+  tickSelection(h.state);
 
   assert.equal(h.state.player.targetId, inRange.id,
     'an out-of-range HOSTILE lock must still be re-acquired; only non-hostile picks are held');
@@ -105,13 +106,13 @@ test('a dead non-hostile pick is released rather than held forever', () => {
   h.state.player.targetId = wreckedTrader.id;
   wreckedTrader.alive = false;
 
-  targetNearestHostileToPlayer(h.state, null, { quiet: true });
+  tickSelection(h.state);
 
-  assert.equal(h.state.player.targetId, hostile.id,
-    'a destroyed selection is not a destination — the refresh may re-acquire');
+  assert.equal(h.state.player.targetId, null,
+    'a destroyed object selection is released and never auto-advances to a hostile');
 });
 
-test('the explicit (non-quiet) call still prefers the hostile on the line', () => {
+test('an explicit Tab takes the body nearest the pointer, whatever is on the line', () => {
   const h = createHarness();
   const near = makeHostile(100, { x: 60, z: 0 }, { x: 0, z: 0 });
   const held = makeHostile(200, { x: 0, z: 140 }, { x: 90, z: 0 });
@@ -120,10 +121,10 @@ test('the explicit (non-quiet) call still prefers the hostile on the line', () =
   h.latch(held.id);
   h.state.player.targetId = freighter.id;
 
-  targetNearestHostileToPlayer(h.state, null, {});   // a deliberate Tab / auto-target toggle
+  tab(h.state);   // a deliberate Tab / auto-target toggle
 
-  assert.equal(h.state.player.targetId, held.id,
-    'an explicit re-target is the player asking; it may take the ship on the line');
+  assert.equal(h.state.player.targetId, near.id,
+    'an explicit Tab is the player asking: the nearest hostile to the pointer');
 });
 
 test('a restored Raider line picks up its late marked rock once and keeps deliberate aim', () => {
@@ -178,7 +179,7 @@ test('a restored Raider line picks up its late marked rock once and keeps delibe
   }
 });
 
-test('release target is captured once per latch and only precise live aim intent may replace it', () => {
+test('the lock is the release target and follows the lock live; the pointer paints only with nothing locked', () => {
   const h = createHarness();
   const held = makeHostile(200, { x: 0, z: 140 }, { x: 90, z: 0 });
   const freighter = makeTrader(300, { x: 900, z: 0 }, { x: -12, z: 0 });
@@ -212,26 +213,23 @@ test('release target is captured once per latch and only precise live aim intent
   h.state.tick += 1;
   h.state.simTime = h.state.tick / 60;
   runtime = stepThrowSystem(system, h.state);
-  assert.equal(runtime.aimTargetId, freighter.id,
-    'auto-target churn and a stale aimWorld cannot continuously retarget a held throw');
+  assert.equal(runtime.aimTargetId, patrol.id, 'the throw follows the lock when the lock changes');
   assert.equal(runtime.releaseTarget.source, 'selection');
 
   h.state.input.aimIntentActive = true;
+  h.state.input.aimWorld = { x: freighter.pos.x, z: freighter.pos.z };
   h.state.tick += 1;
   h.state.simTime = h.state.tick / 60;
   runtime = stepThrowSystem(system, h.state);
-  assert.equal(runtime.aimTargetId, patrol.id,
-    'an active precise pointer may deliberately paint a new release target');
-  assert.equal(runtime.releaseTarget.source, 'pointer');
+  assert.equal(runtime.aimTargetId, patrol.id, 'an active pointer cannot paint over a lock');
+  assert.equal(runtime.releaseTarget.source, 'selection');
 
-  h.state.input.aimIntentActive = false;
-  h.state.input.aimWorld = { x: 1700, z: -900 };
-  h.state.player.targetId = freighter.id;
+  h.state.player.targetId = null;
   h.state.tick += 1;
   h.state.simTime = h.state.tick / 60;
   runtime = stepThrowSystem(system, h.state);
-  assert.equal(runtime.aimTargetId, patrol.id,
-    'the deliberate paint remains authoritative after analog/mouse aim returns neutral');
+  assert.equal(runtime.aimTargetId, freighter.id, 'with nothing locked the pointer deliberately paints the target');
+  assert.equal(runtime.releaseTarget.source, 'pointer');
   system.destroy();
 });
 
@@ -256,6 +254,7 @@ test('latched precision intent paints the release target before throw-arm is hel
   assert.equal(runtime.solution.decisionTick, h.state.tick,
     'the unarmed read is a current decision, not a cached sample');
 
+  h.state.player.targetId = null; // nothing locked: the pointer paints
   h.state.input.aimIntentActive = true;
   h.state.input.aimWorld = { x: 460, z: -340 };
   h.state.tick += 1;

@@ -359,7 +359,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'back_with_your_name',
     category: 'massline',
     name: 'Back With Your Name On It',
-    description: 'Return hostile ordnance to kill its owner.',
+    description: "Throw an enemy's shot back and kill the ship that fired it.",
     icon: 'icon-munitions',
     rule: { source: 'trick', trickId: 'return_to_sender' },
   }),

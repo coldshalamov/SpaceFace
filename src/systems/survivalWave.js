@@ -1309,6 +1309,7 @@ export const survivalWave = {
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,
         distance: Number.isFinite(entry.distance) ? entry.distance : this._spawnDistance,
+        ...(Number.isFinite(entry.weaponDamageMult) ? { weaponDamageMult: entry.weaponDamageMult } : {}),
         wall: entry.wall === true,
         roomAnchor: entry.wall === true ? this._massGapAnchor : null,
         // PQ-133.08: law arenas stamp their wave-10 boss's dressing kind off this id.

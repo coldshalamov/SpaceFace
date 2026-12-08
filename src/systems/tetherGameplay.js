@@ -60,6 +60,7 @@ import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechn
 import { firstUseLine } from '../ui/hudAttention.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { entityIsPresented } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
 // PQ-137.09 — the tag a shared helm loss carries, and the loop guard. A shared tumble never
@@ -613,9 +614,16 @@ export const tetherGameplay = {
     const def = attachmentDef(kernel, TETHER_DEF_ID);
     // The nearest-only programmatic mode and the rover's exact request bypass the scored preview.
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
-    const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    let captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    // A painted mark on a body other than the Shift-Tab object never overrides that selection: the sim's own
+    // acquisition ropes the selected object. The mark only confirms a latch on the body it names.
+    if (captured?.selected && state.player?.targetKind === 'object') {
+      const selectedObject = lockedBody(state);
+      if (selectedObject && captured.selected.targetId !== selectedObject.id) captured = { ...captured, selected: null, submittedPicture: false };
+    }
     const marked = captured?.selected;
-    const submittedPicture = captured?.submittedPicture === true;
+    // A painted mark may only confirm a latch; an empty picture never vetoes the sim's own selection.
+    const submittedPicture = captured?.submittedPicture === true && !!captured.selected;
     let selectionReceipt = marked || submittedPicture ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
     const publishedReceipt = nearestOnly ? null : selectionReceipt || state.masslineAcquisition;
@@ -3217,7 +3225,7 @@ function intentWorldDirection(player, intent) {
   return length > 1e-6 ? { x: x / length, z: z / length } : { x: fx, z: fz };
 }
 
-function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
+export function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
   const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
     * tetherReachScale(state, player);
   const focus = state.player && state.player.flybyFocus;
@@ -3260,7 +3268,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   appendExactCandidate(candidates, selectedPayloadId != null && state.entities?.get
     ? state.entities.get(selectedPayloadId) : null);
   appendExactCandidate(candidates, focusTarget);
-  appendExactCandidate(candidates, lockedBody(state));
+  appendExactCandidate(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null);
   appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
 
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
@@ -3292,6 +3300,15 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   }
   physicallyEligible.sort(compareEntityIds);
   deniedCandidates.sort(compareEntityIds);
+  // The Shift-Tab object is the selection and the Line takes exactly it or says why not. Shift-Tab reads the
+  // whole scanner range while the Line reaches a few hundred wu, so a selection past reach (or behind a
+  // station hull) must refuse with its reason, never fall through to the nearest other body (cloud playtest
+  // 2026-12-07: rock 363 selected, F roped 215). A named admission (Twin Bridle, rover drill) keeps its request.
+  if (!admissionSource && state.player && state.player.targetKind === 'object') {
+    const selected = lockedBody(state);
+    const selectedDenial = selected ? denialById.get(selected.id) : null;
+    if (selectedDenial) return emptyAcquisitionSnapshot(selectedDenial, intent);
+  }
   // Priority is allowed to choose only inside the physically valid set. Retain invalid records
   // solely when no valid body exists so the receipt can still explain blocked/out-of-range truth.
   let rankingCandidates = physicallyEligible.length ? physicallyEligible : deniedCandidates;
@@ -3302,12 +3319,12 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     && isAuthorizedFocusTarget(state, player, focusTarget)
     ? focusTarget.id
     : null;
-  // The pilot's lock (Tab / Shift-Tab, combat/targetSelect.js) is a command, not a guess: a locked body
-  // in reach is the pick, ahead of the nearest-throwable fallback and the cursor. A locked hostile
-  // yields while the pilot is steering hard (a turn asks for an anchor swing, not the locked ship).
+  // The pilot's Shift-Tab object (combat/targetSelect.js) is a command, not a guess: a selected object
+  // in reach is what the Line ropes, ahead of the nearest-throwable fallback and the cursor. A Tab-locked
+  // hostile is the AIM, not the rope's catch: it is where the throw goes, so it never claims the press
+  // (owner 2026-12-07: hold F ropes the selected object, then the nearest; release throws at the lock).
   const lock = lockedBody(state);
-  const lockId = lock && physicallyEligibleIds.has(lock.id)
-    && (lockedKind(state, lock) === 'object' || Math.abs(finite(intent && intent.turn, 0)) < 0.2)
+  const lockId = lock && physicallyEligibleIds.has(lock.id) && lockedKind(state, lock) === 'object'
     ? lock.id : null;
   const eligibleSelectedPayloadId = physicallyEligibleIds.has(selectedPayloadId) ? selectedPayloadId : null;
   const eligibleRouteId = physicallyEligibleIds.has(routeId) ? routeId : null;
@@ -3325,7 +3342,11 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   // The scanner's explicit choice (and the Swarm gun lock) is a command, not a guess: it leases the
   // pick. Everything else — cursor, nose, closeness, focus, route — is weighed, never forced.
   const forceId = eligibleSelectedPayloadId;
-  if (cursorActive && physicallyEligible.length > 0 && forceId == null) {
+  // The Swarm throw-assist narrows the press to throwable hostiles near the cursor, but never past a
+  // Shift-Tab object in reach: the selection decides (owner 2026-12-07), and a narrowed list without
+  // the lock would rope the hostile under the cursor instead (lane 1, 12-07: F roped Wasp 352 with
+  // rock 331 selected).
+  if (cursorActive && physicallyEligible.length > 0 && forceId == null && lockId == null) {
     const aimed = swarmCursorCandidates(host, physicallyEligible, player, state, aimField);
     if (aimed.length) rankingCandidates = aimed;
   }
@@ -3357,7 +3378,11 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   let leaseId = forceId;
   if (lockId != null && forceId == null && !admissionSource) {
     const first = ranked.find((record) => record.score > 0);
-    const painted = first && first.id !== lockId && first.reasons.context.source === 'cursor-paint';
+    // The Shift-Tab object (the sim wrote targetKind 'object') is the selection and the Line ropes exactly it, even
+    // with the cursor resting on some other body (owner 2026-12-07: the selection decides, the latch reads it).
+    // A lock the sim did not mark as a Shift-Tab object still yields to a deliberately painted body.
+    const painted = first && first.id !== lockId && first.reasons.context.source === 'cursor-paint'
+      && state.player.targetKind !== 'object';
     if (!painted && !(first && first.id === lockId)) {
       const locked = rankMasslineIntent(player, rankingCandidates, {
         maxRange: maxLength,
@@ -3635,6 +3660,8 @@ export function acquisitionDenialReason(entity, playerId) {
   const explicitlyTetherable = entity.data?.masslineTetherable === true
     || entity.flags?.masslineTetherable === true;
   if (!explicitlyTetherable && TRANSIENT_NON_TETHERABLE_TYPES.has(entity.type)) return 'not-tetherable';
+  // A solid the main thread never draws (a Foundry hall wall or machine) is machinery to the pilot, not cargo.
+  if (!entityIsPresented(entity)) return 'site-machinery';
   return 'target-lost';
 }
 
@@ -4112,6 +4139,11 @@ export function survivalRoundWreckLatchLegal(entity, state) {
 export function isAttachable(entity, playerId, state) {
   if (!entity || !entity.pos || entity.id === playerId) return false;
   if (!Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
+  // The Line never takes a body the main thread cannot draw: a mesh-less solid (a Foundry hall wall or
+  // machine, a setpiece collider) has no presented mirror, so a rope to it grabs nothing the pilot can
+  // see (cloud playtest 2026-12-07: F roped hall obstacle 215). The mirror's own predicate decides.
+  // The industrial-disaster bodies their own packet ships are drawn too: entityIsPresented knows both routes.
+  if (!entityIsPresented(entity)) return false;
   if (survivalRoundWreckLatchLegal(entity, state)) return true;
   if (!entity.alive) return false;
   if (entity.data?.masslineTetherable === false || entity.flags?.masslineTetherable === false) return false;

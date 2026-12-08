@@ -9,11 +9,14 @@ import { HELIOS_CLAIM_OPENING, stepHeliosClaimOpening } from '../src/systems/hel
 import { expireRichSeamOpportunities, richSeamOpportunityReadout, fieldDepletion } from '../src/systems/fieldDepletion.js';
 import { economy } from '../src/systems/economy.js';
 import { world } from '../src/systems/world.js';
+import { onboarding, BEATS } from '../src/systems/onboarding.js';
 import { contactHailAvailability, createContactHailOffer, createContactHailResponse } from '../src/data/contactHail.js';
 import { firstIronContactIdentity, firstIronWorkingPosition } from '../src/data/heliosFirstIronContact.js';
+import { hailFallbackAvailability } from '../src/ui/hailTarget.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { stampSolidDressing } from '../src/world/solidDressing.js';
 import { modelTruthPlanarRadius } from '../src/data/modelTruth.js';
+import { beamRangeFor } from '../src/systems/miningBeamTargetingRead.js';
 
 const SECTOR = 'sector_helios_prime';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -65,14 +68,45 @@ test('advice rejects wrong ticket, fit, worker, player lifetime and stale contex
     f => f.worker.occupantGeneration++, f => f.player.occupantGeneration++,
     f => f.state.npcJobs.byId[f.worker.data.jobId].control = {}, f => f.state.world.enterSerial = 1,
     f => f.state.world.currentSectorId = 'sector_ceres_belt', f => f.state.ui.docked = true,
-    f => f.state.save = { restoring: true }, f => f.state.onboarding.active = true,
+    f => f.state.save = { restoring: true },
     f => f.state.player.targetId = null, f => f.state.simTime += 8,
     f => f.state.npcJobs.byId[f.worker.data.jobId].job.phase = 'flee'];
   for (const change of changes) {
-    const f = fixture(); try { const o = offer(f); if (change === changes[11]) f.state.onboarding.finished = false;
+    const f = fixture(); try { const o = offer(f);
       change(f); assert.equal(reply(f, o), null, String(change));
     } finally { f.close(); }
   }
+});
+
+// The first job's ticket tells a new pilot to hail the cutter and pick Mark first iron while the
+// tutorial rail is still live (the job is taken at the first dock; the rail ends at its last beat).
+// The hail must answer the ticket then, not only after the rail finishes.
+test('the ticket hail marks first iron while the tutorial rail is still live', () => {
+  const f = fixture();
+  try {
+    f.state.onboarding = { active: true, finished: false, currentBeat: 2 };
+    const o = offer(f);
+    assert.deepEqual(o.actions.map(a => a.id), ['status', 'identify', 'route'], 'the cutter offers Mark first iron during the rail');
+    assert.equal(o.actions[2].label, 'MARK FIRST IRON');
+    assert.ok(reply(f, o)?.firstIronCourse, 'and picking it marks the face');
+  } finally { f.close(); }
+});
+
+// With nobody selected, HAIL (Alt or the HUD chip) talks to the contact carrying the ticket: on the
+// claim the fence salvor and freight pocket sit nearer the pilot than the seam cutter.
+test('with nothing selected the hail goes to the ticket cutter, not a nearer ship that only says hello', () => {
+  const f = fixture();
+  try {
+    const near = f.sim.spawn({ type: 'ship', team: 2, pos: { x: 40, z: 0 }, radius: 10, mass: 30,
+      hull: 100, hullMax: 100, data: { ai: { passive: true }, trafficRole: 'hauler', callsign: 'FENCE SALVOR' } });
+    f.state.player.targetId = near.id;
+    const nearOffer = createContactHailOffer(f.state, contactHailAvailability(f.state), 'near', f.state.simTime + 8);
+    assert.ok(nearOffer?.actions?.length, 'the nearer ship answers a hail too');
+    assert.ok(!nearOffer.firstIronHail, 'but it carries no ticket');
+    f.state.player.targetId = null;
+    const fallback = hailFallbackAvailability(f.state);
+    assert.equal(fallback?.targetId, f.worker.id, 'the hail picks the cutter the ticket names');
+  } finally { f.close(); }
 });
 
 test('current mineable iron, not ice, spent faces, foreign rocks or the cutter’s own cut', () => {
@@ -101,6 +135,43 @@ test('solid dressing measured skin and dormant field rocks exclude occupied work
   } finally { f.close(); }
 });
 
+test('the marked spot is one where the ordinary aimed beam locks the face: a nearer rock in its cone or a crowded stand-off moves it', () => {
+  const f = fixture({ withMining: true }); try {
+    const s = f.state, beam = f.sim.registry.get('mining'), range = beamRangeFor(f.player, s), home = { ...f.player.pos };
+    const hull = Math.max(f.player.radius, modelTruthPlanarRadius(f.player) || 0);
+    // Stick or touch aim straight at the face (no cursor resting on a rock): mining's free aim scan.
+    const lockFrom = pos => { f.player.pos = { ...pos };
+      s.input.aimAngle = Math.atan2(f.rock.pos.z - pos.z, f.rock.pos.x - pos.x);
+      const id = beam._acquireTarget(f.player, range, s)?.id; f.player.pos = { ...home }; return id; };
+    const tight = firstIronWorkingPosition(s, f.worker);
+    assert.equal(lockFrom(tight.pos), f.rock.id);
+    // A loose ice rock (never an iron face itself) 42 wu out and 18 degrees off the aim leaves the
+    // tight spot room to hold station and sits clear of the beam line, yet is nearer than the face,
+    // so the scan would take it.
+    const off = Math.atan2(f.rock.pos.z - tight.pos.z, f.rock.pos.x - tight.pos.x) + Math.PI / 10;
+    const loose = f.sim.spawn({ type: 'asteroid', radius: 4, mass: 20, hull: 10, hullMax: 10,
+      pos: { x: tight.pos.x + Math.cos(off) * 42, z: tight.pos.z + Math.sin(off) * 42 },
+      data: { typeId: 'ast_ice', oreHP: 10, oreHPMax: 10, yieldU: 2 } });
+    assert.ok(distance(loose.pos, tight.pos) > Math.max(loose.radius, modelTruthPlanarRadius(loose) || 0) + hull + 20);
+    assert.equal(lockFrom(tight.pos), loose.id, 'from the tight spot the ordinary beam would cut the loose rock');
+    const marked = firstIronWorkingPosition(s, f.worker);
+    assert.equal(marked?.faceId, f.rock.id);
+    assert.ok(distance(marked.pos, tight.pos) > 1, 'a spot whose beam locks another body is never marked');
+    assert.ok(Math.abs(distance(marked.pos, f.rock.pos) - distance(tight.pos, f.rock.pos)) < 1,
+      'a decisive spot round the tight ring beats a lonelier one out at the edge of beam reach');
+    assert.equal(lockFrom(marked.pos), f.rock.id, 'from the marked spot the ordinary beam locks the face');
+    // A stand-off crowded all round (a static hull wrapped about the face) moves the mark out to a
+    // wider ring the beam still reaches, instead of giving up on the face.
+    f.sim.spawn({ type: 'station', pos: { ...f.rock.pos }, radius: 50, mass: 1e6, hull: 1000, hullMax: 1000 });
+    const wider = firstIronWorkingPosition(s, f.worker);
+    assert.equal(wider?.faceId, f.rock.id);
+    assert.ok(distance(wider.pos, f.rock.pos) > distance(tight.pos, f.rock.pos) + 1,
+      'the tight ring is full, so the mark sits on a wider ring');
+    assert.ok(distance(wider.pos, f.rock.pos) <= range + f.rock.radius - 20, 'the wider ring stays inside beam reach');
+    assert.equal(lockFrom(wider.pos), f.rock.id);
+  } finally { f.close(); }
+});
+
 async function mountHails(f,{radial=false}={}){
  const {fakeDom}=await import('./helpers/fake-dom.mjs');
  const {createContactHailPrompt}=await import('../src/ui/contactHailPrompt.js');
@@ -108,7 +179,7 @@ async function mountHails(f,{radial=false}={}){
  const doc=fakeDom(),listeners=new Map(),old=globalThis.document;
  const make=tag=>{
   const e=doc._make(tag),keys=new Map();
-  e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1];if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
+  e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1]||(/^\.([\w-]+)$/.exec(selector)?'.'+/^\.([\w-]+)$/.exec(selector)[1]:null);if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
   e.removeChild=child=>{const i=e.children.indexOf(child);if(i>=0)e.children.splice(i,1);child.parentNode=null;};
   e.remove=()=>e.parentNode?.removeChild(e);
   e.replaceChildren=(...rows)=>{for(const child of [...e.children])e.removeChild(child);e.append(...rows);};
@@ -150,6 +221,40 @@ test('mounted pointer and keyboard hail plot exactly once through the ordinary w
       f.bus.emit('contactHail:response', responses[0]); assert.equal(courses.length, 1);
     } finally { mounted?.close(); f.close(); }
   }
+});
+
+// The ticket is in hand while the tutorial rail still teaches (the job is taken at the first dock).
+// Marking first iron then is a pilot-chosen course: the rail yields the arrow to it, a later beat
+// does not stamp over it, and the rail's own marker returns once the course is cleared.
+test('a first-iron course marked mid-rail keeps the arrow until it clears, then the rail marker returns', async () => {
+  const f = fixture(); let mounted; try {
+    const beat = BEATS.findIndex(b => b.key === 'thrust');
+    f.state.onboarding = { active: true, finished: false, currentBeat: beat, beatDoneAt: {}, firedFollowups: {} };
+    mounted = await mountHails(f); const { ui } = mounted;
+    const courses = [];
+    f.bus.on('ui:setCourse', c => { courses.push(c); world._onSetCourse.call({ state: f.state, bus: f.bus }, c); });
+    f.bus.emit('contactHail:availability', contactHailAvailability(f.state)); ui.request();
+    const panel = ui.el.querySelector('[data-k="panel"]'), actions = panel.querySelector('[data-k="actions"]');
+    assert.deepEqual(actions.children.map(e => e.dataset.choice), ['status', 'identify', 'route']);
+    for (const fn of panel.listeners.click) fn({ target: actions.children[2] });
+    assert.equal(courses.length, 1, 'Mark first iron plots one course during the rail');
+    const marked = structuredClone(f.state.nav.waypoint);
+    assert.notEqual(marked?.onboarding, true);
+    const tutorial = Object.assign(Object.create(onboarding), { state: f.state, bus: f.bus });
+    for (const key of ['thrust', 'brake', 'marker']) {
+      f.state.onboarding.currentBeat = BEATS.findIndex(b => b.key === key);
+      tutorial._setObjectiveWaypoint(true);
+      assert.deepEqual(f.state.nav.waypoint, marked, `the ${key} beat does not stamp over the marked face`);
+    }
+    // This fixture has no station body; give the dock beat its berth so the marker has a place.
+    tutorial._findHelios = () => ({ pos: { x: 0, z: 600 }, label: 'Helios Station' });
+    f.state.onboarding.currentBeat = BEATS.findIndex(b => b.key === 'dock');
+    tutorial._setObjectiveWaypoint(true);
+    assert.deepEqual(f.state.nav.waypoint, marked, 'the dock beat yields too');
+    f.state.nav.waypoint = null;
+    tutorial._setObjectiveWaypoint(true);
+    assert.equal(f.state.nav.waypoint?.onboarding, true, 'with the course cleared the rail marker returns');
+  } finally { mounted?.close(); f.close(); }
 });
 
 test('new course, Close, target replacement, expired offer and load prevent late guidance from stealing navigation', async () => {
@@ -300,7 +405,7 @@ test('published fallback cutter offers its actual shared face without stopping i
 
 test('the existing first ticket and tracked inner claim explain the optional ordinary Hail route', () => {
   const f=fixture();try{
-    assert.match(f.mission.brief,/Kessler.*select the seam cutter.*Hail.*Mark first iron/);
+    assert.match(f.mission.brief,/Kessler.*hail the seam cutter \(hold Alt, or tap HAIL\).*Mark first iron/, 'the ticket names both hail routes (holding Alt opens the hail wheel; tapping the HUD HAIL chip is the pointer route) and the wheel option Mark first iron');
     assert.match(f.mission.brief,/any Helios iron you cut counts.*keeps working if you pass by/);
   }finally{f.close();}
 });

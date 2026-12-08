@@ -4,7 +4,7 @@ import { SECTORS } from './sectors.js';
 import { canonicalContactsForStation, LANTERN_WARD_RESIDENT } from './stationResidents.js';
 import { stationContactMemoryFor } from './stationContacts.js';
 import { depthContactsForStation, DEPTH_PROGRAM_CONTACTS } from '../story/campaign47a/embodiedDialogue.js';
-import { missionDockAttention } from '../missions/missionAttention.js';
+import { missionDockAttention, MISSION_ATTENTION_KIND } from '../missions/missionAttention.js';
 import { lanternWardDialogueFacts, lanternWardLiveNessa } from './lanternWardHail.js';
 import { lanternWardWorkGuidance } from './lanternWardGuidance.js';
 import { selectLanternWardDialogue } from '../missions/lanternWardStory.js';
@@ -73,8 +73,8 @@ export function stationResidentWork(state, stationId, offerEligibility = null) {
   const attention = missionDockAttention(state, stationId, { localOnly: true,
     offerEligible: offerEligibility ? offer => offerEligibility(offer).ok === true : undefined });
   if (!attention) return null;
-  const status = attention.kind === 'turn_in' ? 'ready'
-    : attention.kind === 'accept' ? 'available' : 'active';
+  const status = attention.kind === MISSION_ATTENTION_KIND.TURN_IN ? 'ready'
+    : attention.kind === MISSION_ATTENTION_KIND.ACCEPT ? 'available' : 'active';
   const signal = RESIDENT_WORK_SIGNALS[status];
   const list = attention.surface === 'board'
     ? state.missions?.boards?.[stationId]?.slots : state.missions?.active;

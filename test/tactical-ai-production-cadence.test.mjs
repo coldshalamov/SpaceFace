@@ -4,14 +4,14 @@ import test from 'node:test';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { COHORT_RECIPE_RIVER } from '../src/ai/fodderCohort.js';
 import { shouldRunOnTick } from '../src/core/activityScheduler.js';
-import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
-test('production Tactical AI decisions run at 20 Hz while physical requests remain 60 Hz', () => {
-  // ENGINE job 6: a fixed, load-independent decision cadence; the last maneuver is replayed on
-  // every tick in between so thrust stays continuous.
-  assert.equal(createTacticalAISystem().decisionIntervalTicks, 3,
-    'the live helper-port stack must amortize full decisions across three fixed ticks');
+test('production Tactical AI decisions run at 10 Hz while physical requests remain 60 Hz', () => {
+  // SIM-SWITCHES-1: the lean schedule is the only schedule now. A fixed, load-independent
+  // decision cadence; the plan's steering goal is flown by the steering motor on every tick in
+  // between so thrust stays continuous.
+  assert.equal(createTacticalAISystem().decisionIntervalTicks, 6,
+    'the live helper-port stack must amortize full decisions across six fixed ticks');
 });
 
 test('injected Tactical AI fixtures retain every-tick decisions unless explicitly configured', () => {

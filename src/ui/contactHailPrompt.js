@@ -21,8 +21,12 @@ import {
 } from './commsRadial.js';
 import { getPromptDeck } from './promptDeck.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
+import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 
 const ROUTE_READING_GRACE_S = 30;
+// The chip's nearest-contact watch: four reads a second of simulation time, the same bounded
+// cadence the scanner polls range/classification at — never a per-frame scan.
+const FALLBACK_PROBE_S = 0.25;
 
 function clamp01(value) {
   const n = Number(value);
@@ -95,6 +99,8 @@ export function createContactHailPrompt(ctx) {
   let active = null;
   let routeReadUntil = null;
   let availability = { enabled: false, targetId: null, kind: null, label: 'HAIL' };
+  let fallback = null;
+  let nextFallbackProbeAt = 0;
   let destroyed = false;
   let previousFreq = '';
   let nextRibbonUpdateAt = 0;
@@ -158,6 +164,8 @@ export function createContactHailPrompt(ctx) {
     firstIronOffer = null;
     active = null;
     routeReadUntil = null;
+    fallback = null;
+    nextFallbackProbeAt = 0;
     if (panel.contains(document.activeElement)) hailButton.focus?.();
     closeBtn.hidden = true;
     if (panelHandle) { panelHandle.clear(); panelHandle = null; }
@@ -166,7 +174,7 @@ export function createContactHailPrompt(ctx) {
     panel.removeAttribute('tabindex');
     linesEl.replaceChildren();
     actionsEl.replaceChildren();
-    root.hidden = !availability.enabled;
+    root.hidden = !chipAvailability();
     updateDeckVisual(true);
   }
 
@@ -284,22 +292,52 @@ export function createContactHailPrompt(ctx) {
     return true;
   }
 
+  // The chip answers for the scanner-published contact when it has one; otherwise for the
+  // nearest answering contact the fallback watch found (the same contact Hold Alt would hail).
+  function chipAvailability() {
+    if (availability.enabled) return availability;
+    return fallback && fallback.enabled ? fallback : null;
+  }
+
+  function paintChip() {
+    const shown = chipAvailability();
+    hailButton.disabled = !shown;
+    hailButton.textContent = shown && shown.workGlyph ? `${shown.workGlyph} HAIL` : 'HAIL';
+    hailButton.setAttribute('aria-label', shown
+      ? [shown.label, shown.workLabel].filter(Boolean).join('. ')
+      : 'Hail unavailable for selected contact');
+    root.classList.toggle('sf-contact-hail--ready', !!shown);
+    root.hidden = !shown && !active;
+  }
+
   function applyAvailability(payload) {
     availability = payload || { enabled: false, targetId: null, kind: null, label: 'HAIL' };
-    hailButton.disabled = !availability.enabled;
-    hailButton.textContent = availability.enabled && availability.workGlyph ? `${availability.workGlyph} HAIL` : 'HAIL';
-    hailButton.setAttribute('aria-label', availability.enabled
-      ? [availability.label, availability.workLabel].filter(Boolean).join('. ')
-      : 'Hail unavailable for selected contact');
-    root.classList.toggle('sf-contact-hail--ready', !!availability.enabled);
+    // The scanner just spoke about the selection: any nearest-contact guess is stale until the
+    // next fallback probe reads the current world.
+    fallback = null;
+    nextFallbackProbeAt = 0;
+    paintChip();
     if (active && (!availability.enabled || availability.targetId !== active.targetId)) hidePanel();
-    root.hidden = !availability.enabled && !active;
     updateDeckVisual(true);
   }
 
+  function watchNearestHail() {
+    if (availability.enabled) return false;
+    if (state.mode !== 'flight' || state.ui && state.ui.docked) return false;
+    // A live Swarm round is a fight: the chip never lights beside whichever raider is nearest, and
+    // no offer is built four times a second over the crowd. Holding Alt still hails there on demand.
+    if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') return false;
+    return !isUiInteractionFenced(state);
+  }
+
   function request(source = 'pointer') {
-    if (isUiInteractionFenced(state) || !availability.enabled) return false;
-    bus.emit('contactHail:request', { targetId: availability.targetId, source });
+    if (isUiInteractionFenced(state)) return false;
+    const shown = chipAvailability();
+    if (!shown || !shown.enabled) return false;
+    // The radial writes the selection before the request; the chip does the same so the scanner
+    // validates the offer against the contact the player actually tapped.
+    if (!availability.enabled) selectHailTarget(state, shown.targetId);
+    bus.emit('contactHail:request', { targetId: shown.targetId, source });
     return true;
   }
 
@@ -381,6 +419,20 @@ export function createContactHailPrompt(ctx) {
         nextRibbonUpdateAt = now + 0.12;
       }
     }
+    if (!watchNearestHail() || !panel.hidden) {
+      if (fallback) {
+        fallback = null;
+        paintChip();
+      }
+      return;
+    }
+    const now = Number(state.simTime) || 0;
+    if (now < nextFallbackProbeAt) return;
+    nextFallbackProbeAt = now + FALLBACK_PROBE_S;
+    const next = hailFallbackAvailability(state);
+    const previousTarget = fallback && fallback.enabled ? fallback.targetId : null;
+    fallback = next && next.enabled ? next : null;
+    if ((fallback ? fallback.targetId : null) !== previousTarget) paintChip();
   }
 
   function destroy() {
@@ -418,9 +470,9 @@ export function createContactHailPrompt(ctx) {
   for (const [event, handler] of busBindings) bus.on(event, handler);
 
   return { el: root, tick, request, choose, hide: hidePanel, destroy,
-    // tick() only works while an offer lives or the panel still shows (ribbon refresh);
-    // hidePanel() clears both together, so a false flag cannot strand a visible panel.
-    get isActive() { return !destroyed && (active != null || !panel.hidden); } };
+    // tick() works while an offer lives, the panel still shows (ribbon refresh), or the chip is
+    // watching for a contact the player can hail without choosing one first.
+    get isActive() { return !destroyed && (active != null || !panel.hidden || watchNearestHail()); } };
 }
 
 

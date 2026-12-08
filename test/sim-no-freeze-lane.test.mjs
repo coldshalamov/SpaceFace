@@ -129,7 +129,7 @@ test('the main lane serves poses from the table while the reply journal is stall
     channelFactory: () => ({ post(msg) { posts.push(msg); }, onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   const descriptor = posts[0].poseTable;
   assert.ok(descriptor && descriptor.sab instanceof SharedArrayBuffer, 'init ships the shared pose table');
 
@@ -190,7 +190,7 @@ test('held input is state: pointer motion and key repeats mint no transport post
     }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   lane.runner.setClockActive(true);
   lane.runner.prepareWithoutAdvance();
   const commandsBefore = posts.filter((m) => m.kind === 'clockCommand').length;

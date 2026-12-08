@@ -12,7 +12,8 @@ import { ensureLocalizationReady } from '../src/localization/gameLocalization.js
 import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { isMapScreenId, openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { BENCH_HELIOS_BOARD } from './ui-bench-board.js';
-import { missions } from '../src/systems/missions.js';
+import { missions, stationInfoFor } from '../src/systems/missions.js';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { buildDefeatReceipt } from '../src/combat/playerDefeat.js';
 import { createRunState } from '../src/core/runState.js';
@@ -188,6 +189,30 @@ function seedRiskScaleShot(state, kind) {
     if (slots[0].economyTerms) slots[0].economyTerms.riskTier = 0;
   }
   board.slots = slots;
+  if (kind === 'firstDock') seedFirstDockBoard(state, board);
+  else unseedFirstDockBoard(state);
+}
+
+/** FIRST-DOCK-BOARD-1: a New Game Hitch's first Helios dock. The onboarding is live, the hull wears
+ *  the opening fit, and the board carries what the game's own owner posts there on a first dock:
+ *  the speed race, the Ice Volatiles run and the pilot's own starter job (the real sync methods). */
+let benchFirstDockSaved = null;
+function seedFirstDockBoard(state, board) {
+  if (!benchFirstDockSaved) benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null) };
+  state.onboarding = { ...(state.onboarding || {}), active: true, finished: false, choiceOfferIds: [] };
+  // restoreBaseline() owns ownedShips: every shot after this one starts from the bench's own hull
+  state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [...NEW_GAME.fittedModules] }];
+  const owner = benchMissionOwner;
+  const info = owner && stationInfoFor(state, 'station_helios');
+  if (!owner || !info) return;
+  owner._syncAdventureSpeedOffers(info, board);
+  owner._syncWarmCargoOffer(info, board);
+  owner._syncStarterJobOffer(info, board);
+}
+function unseedFirstDockBoard(state) {
+  if (!benchFirstDockSaved) return;
+  state.onboarding = benchFirstDockSaved.onboarding;
+  benchFirstDockSaved = null;
 }
 
 /** `lawFine: 'offered'` docks a wanted pilot: a lawful Helios berth, a heat tier the law asks about,
@@ -224,6 +249,7 @@ function unseedLawFineShot(state) {
   state.entities.delete(7701);
 }
 
+let benchMissionOwner = null;
 function seededState() {
   const state = createGameState(4242);
   state.mode = 'flight';
@@ -237,6 +263,7 @@ function seededState() {
   // exist yet at this point in the module, so the owner init runs over an inert stub — the
   // installer only emits, which the stub swallows. Never append a second 47-A entry.
   const missionOwner = Object.create(missions);
+  benchMissionOwner = missionOwner;
   missionOwner.init({
     state,
     bus: { on: () => () => {}, once: () => () => {}, off() {}, emit() {} },
@@ -1188,7 +1215,7 @@ const BENCH_PICKS = Object.freeze([
 /** A filled flight record so --shot=crucibleResults is the plate a player sees, not the empty. */
 const BENCH_CRUCIBLE_RESULT = Object.freeze({
   outcome: 'defeat', seed: 4242, arenaId: 'helios_core', ruleset: 'swarm',
-  wave: 6, deepestWave: 6, wavesCleared: 5, kills: 31, score: 1240, credits: 88, xp: 640, level: 4,
+  wave: 6, deepestWave: 6, wavesCleared: 5, kills: 31, durationS: 252, score: 1240, credits: 88, xp: 640, level: 4,
   bestChain: 24, bestChainPoints: 960, lastRoundCleared: 5, remainingEnemies: 6,
   roundThreatResolved: 18, roundThreatBudget: 24,
   picks: BENCH_PICKS,

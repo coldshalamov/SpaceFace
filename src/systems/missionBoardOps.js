@@ -1486,6 +1486,7 @@ export const missionBoardOps = {
       const who = next.step.runnerName;
       offer.params.markName = who;
       offer.brief = `${who} is running the gate. The plate closes the writ. A gun does not.`;
+      offer.summary = offer.brief;
       const prior = offer.storyTarget && typeof offer.storyTarget === 'object' ? offer.storyTarget : {};
       offer.storyTarget = {
         ...prior,

@@ -185,6 +185,7 @@ function clonePackage(pkg, gateGroup) {
     count,
     batchSize,
     batchGapTicks,
+    ...(Number.isFinite(pkg.weaponDamageMult) ? { weaponDamageMult: pkg.weaponDamageMult } : {}),
   };
 }
 
@@ -217,6 +218,7 @@ function expandSchedule(packages) {
       if (pkg.afterOpeningBeat === true) entry.afterOpeningBeat = true;
       if (typeof pkg.characterScoreId === 'string') entry.characterScoreId = pkg.characterScoreId;
       if (Number.isFinite(pkg.distance)) entry.distance = pkg.distance;
+      if (Number.isFinite(pkg.weaponDamageMult)) entry.weaponDamageMult = pkg.weaponDamageMult;
       entries.push(entry);
       remaining -= n;
       if (remaining > 0) tick += gap;

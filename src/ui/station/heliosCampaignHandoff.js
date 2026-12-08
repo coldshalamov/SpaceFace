@@ -10,6 +10,8 @@ const ALLOYS = 'campaign47a:b1:alloy_run';
 const FILE = 'helios_47a_file';
 const ORIGINAL = 'helios_47a_original';
 const positive = n => Number.isSafeInteger(n) && n > 0;
+const nonNegInt = n => Number.isSafeInteger(n) && n >= 0;
+const SETTLED_OUTCOMES = new Set(['completed', 'failed', 'expired', 'abandoned']);
 const finitePoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 
 function atDesk(s, stationId) {
@@ -26,14 +28,21 @@ function completed(s, beat) {
 // Wasp's ram job, or any other desk job that paid out. The chair opens on one clean receipt, so a
 // duplicated or half-written row never counts. (It used to read the Hitch mining ticket alone, which
 // left every other starter hull without the 47-A conversation.)
-function paidFirstShift(s) {
-  if (!Array.isArray(s.missions?.receipts)) return false;
-  const paid = s.missions.receipts.filter(r => r?.outcome === 'completed'
-    && !/^contract_47a/.test(String(r.sourceOfferId || '')) // the campaign's own settlement is not a desk wage
-    && typeof r.missionId === 'string' && !!r.missionId.trim() && r.id === `${r.missionId}:completed`
-    && positive(r.rewardCr) && Number.isFinite(r.at_s) && r.at_s >= 0 && r.at_s <= s.simTime
-    && s.missions.receipts.filter(other => other?.missionId === r.missionId).length === 1);
-  return paid.length > 0;
+export function isFirstShiftDeskReceipt(s, r, { paidOnly = true } = {}) {
+  const receipts = s?.missions?.receipts;
+  if (!Array.isArray(receipts) || !r || !Number.isFinite(s?.simTime)) return false;
+  if (/^contract_47a/.test(String(r.sourceOfferId || '')) // the campaign's own settlement is not a desk wage
+    || /^campaign47a:/.test(String(r.storyTag || ''))) return false;
+  if (typeof r.missionId !== 'string' || !r.missionId.trim()) return false;
+  if (!SETTLED_OUTCOMES.has(r.outcome) || r.id !== `${r.missionId}:${r.outcome}`) return false;
+  if (!Number.isFinite(r.at_s) || r.at_s < 0 || r.at_s > s.simTime) return false;
+  if (receipts.filter(other => other?.missionId === r.missionId).length !== 1) return false;
+  if (paidOnly) return r.outcome === 'completed' && positive(r.rewardCr);
+  return nonNegInt(r.rewardCr);
+}
+export function paidFirstShift(s) {
+  const receipts = s?.missions?.receipts;
+  return Array.isArray(receipts) && receipts.some(r => isFirstShiftDeskReceipt(s, r, { paidOnly: true }));
 }
 function originalKept(s) {
   return stationContactMemoryFor(s, 'contact_station_helios_kessler')?.flags?.[`choice_${ORIGINAL}`] === true;

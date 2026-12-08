@@ -46,13 +46,13 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['W A S D', 'Move'],
   ['Mouse', 'Aim'],
   ['LMB', 'Fire'],
-  ['RMB', 'Telekinesis: slow time, drag boxes, throw', 'telekinesis'],
-  ['F', 'Line: rope, swing, throw', 'tether'],
+  ['RMB', 'Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw', 'telekinesis'],
+  ['F', 'Line: rope, hold to reel, let go to throw', 'tether'],
   ['1–5', 'Pull · Shove · Pin · Bomb · Plow'],
   ['Shift', 'Boost / dash', 'boost'],
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)
   ['E', 'Interact'],
-  ['Tab', 'Pick an enemy · Shift+Tab a rock or wreck'],
+  ['Tab', 'Pick an enemy · Shift-Tab a rock or wreck'],
   ['C', 'Scoreboard'],
   ['Esc', 'Pause'],
 ]);

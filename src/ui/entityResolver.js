@@ -388,7 +388,7 @@ function moduleDossier(state, id) {
   if (m.desc) lines.push({ label: 'About', text: String(m.desc) });
   const kindWord = factsForPart && factsForPart.kind === 'weapon'
     ? 'Weapon'
-    : (factsForPart && factsForPart.kind === 'bomb' ? 'Ordnance' : (m.slotType ? 'Module' : 'Installation'));
+    : (factsForPart && factsForPart.kind === 'bomb' ? 'Bomb' : (m.slotType ? 'Module' : 'Installation'));
   const kicker = factsForPart
     ? `${kindWord} · ${factsForPart.role} · ${factsForPart.tier}`
     : kindWord;

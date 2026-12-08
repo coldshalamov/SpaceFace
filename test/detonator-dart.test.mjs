@@ -785,19 +785,28 @@ test('a doctrineless dart stays a plain detonation — no commit, no doctrine cu
 
 // ── the authored route ────────────────────────────────────────────────────────
 
-test('wave 2 of the default authored route fields the dart in its rear pressure package', () => {
+test('wave 2 of SURVIVAL_WAVES is now the strafer_lead lock lesson; the dart validates in endless overlays and debuts on Swarm round 3', () => {
   const arenaId = COMBAT_LAB_ARENAS[0].id;
   const recipe = SURVIVAL_WAVES.find((r) => r.arenaId === arenaId && r.wave === 2);
-  const pkg = recipe.packages.find((p) => p.enemyId === 'detonator_dart');
-  assert.ok(pkg, 'the dart rides the authored wave-2 route');
-  assert.equal(pkg.role, 'pressure', 'the dart is part of the rear pressure push');
-  assert.equal(pkg.gateGroup, recipe.packages.find((p) => p.enemyId === 'reaver_pirate').gateGroup,
-    'darts arrive through the same rear gate as the raider pressure');
+  assert.equal(recipe.questionId, 'strafer_lead');
+  assert.equal(recipe.answerVerb, 'lock');
+  assert.deepEqual(recipe.packages.map((p) => p.enemyId), ['wasp_swarmer', 'lancer_sniper'],
+    'wave 2 is the lock lesson: closing wasps plus fast ranged strafers');
+  assert.ok(!recipe.packages.some((p) => p.enemyId === 'detonator_dart'),
+    'the dart no longer rides the authored wave-2 route');
   assert.ok(validateWaveRecipe(recipe).ok);
   assert.equal(catalogQuestionIssues().length, 0, 'the wave-2 question still names bodies that ship');
 
+  const overlay = SURVIVAL_ENDLESS_OVERLAYS.find((row) => row.pressureEnemyId === 'detonator_dart'
+    || row.massEnemyId === 'detonator_dart' || row.controlEnemyId === 'detonator_dart');
+  assert.ok(overlay, 'the dart still validates into an endless overlay composition');
+  assert.equal(overlay.id, 'fuse_runners');
+  assert.equal(swarmCastFor(3).packages[0].enemyId, 'detonator_dart',
+    'the dart debuts on Swarm course round 3');
+
   const plan = planWave({ seed: 47, arenaId, wave: 2, act: 0, difficulty: 1, mutators: [], buildSummary: null });
-  assert.ok(plan.packages.some((p) => p.enemyId === 'detonator_dart'), 'the planner carries the package');
+  assert.ok(!plan.packages.some((p) => p.enemyId === 'detonator_dart'),
+    'the planner carries the strafer lesson, not the old dart package');
 });
 
 test('the authored course introduces the Dart in round 3 before its round 5 roster unlock', () => {

@@ -199,3 +199,112 @@ test('the sim publishes one unsaved lead: target id plus the offset from the tar
   publishAimLead(h.state);
   assert.deepEqual([h.state.player.aimLead.valid, h.state.player.aimLead.targetId], [false, null], 'no lock, no lead');
 });
+
+// The pilot nodes change the cast itself: Strong Mind throws harder, Wide Mind lays more boxes.
+function castImpulse(nodes) {
+  const h = boot();
+  h.state.run.pilot = { nodes, points: {}, level: 5 };
+  h.step(R(true, 0, 0));
+  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+  h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+  const c = consumePhysicsCommand(h.ids.find((e) => e.id === 2));
+  return { h, x: c?.impulses?.[0]?.x ?? 0 };
+}
+
+test('Strong Mind: the same cast throws the same body harder', () => {
+  const base = castImpulse([]);
+  const strong = castImpulse(['conjurer_strong_mind']);
+  assert.ok(base.x > 0 && strong.x > base.x, 'level 2 impulse ' + strong.x + ' beats level 1 ' + base.x);
+  assert.ok(strong.h.tk().lastCast, 'it cast');
+});
+
+test('Wide Mind: two more boxes in one cast', () => {
+  const lay = (nodes) => {
+    const h = boot();
+    h.state.run.pilot = { nodes, points: {}, level: 5 };
+    h.step(R(true, 0, 0));
+    for (let i = 0; i < 6; i++) { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); } // 12 ticks, inside the aim window
+    return h.tk();
+  };
+  assert.equal(lay([]).boxes.length, TELEKINESIS_BASE_BOXES);
+  assert.equal(lay(['conjurer_wide_mind']).boxes.length, TELEKINESIS_BASE_BOXES + 2);
+  assert.equal(lay(['conjurer_wide_mind']).maxBoxes, TELEKINESIS_BASE_BOXES + 2, 'the render limit follows');
+});
+
+test('Cold Grip: a freshly boxed body is stopped dead and loses control, ready for the throw; without the node nothing holds', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const run = (nodes) => {
+    const h = boot();
+    h.state.run.pilot = { nodes, points: {}, level: 5 };
+    const kernel = createCombatKernel({ state: h.state, bus: h.system.bus, helpers: {} });
+    const scheduled = [];
+    const real = kernel.statuses.schedule.bind(kernel.statuses);
+    kernel.statuses.schedule = (victim, rt, spec, ctx) => { scheduled.push([victim.id, spec.id, spec.durationTicks]); return real(victim, rt, spec, ctx); };
+    h.system.registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
+    const body = h.ids.find((e) => e.id === 2); body.vel = { x: 30, z: 0 };
+    h.step(R(true, 0, 0));
+    h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+    const status = scheduled.find(([id]) => id === 2);
+    const cmd = consumePhysicsCommand(body);
+    return { status, impulse: cmd?.impulses?.[0] };
+  };
+  const plain = run([]);
+  assert.ok(!plain.status && !plain.impulse, 'no node, no hold');
+  const cold = run(['conjurer_cold_grip']);
+  assert.deepEqual(cold.status.slice(0, 2), [2, 'status_tumbling'], 'the boxed body lost control (the two-second tail is tested below)');
+  assert.ok(cold.impulse && cold.impulse.x < 0 && Math.abs(cold.impulse.z) < 1e-6, 'a counter-impulse cancels its drift');
+});
+
+test('Cold Grip: the hold outlasts the next tick, lasts while boxed, and ends about two seconds after the throw', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const { tumbleStates } = await import('../src/systems/tumbleStates.js');
+  const h = boot();
+  h.state.run.pilot = { nodes: ['conjurer_cold_grip'], points: {}, level: 5 };
+  const kernel = createCombatKernel({ state: h.state, bus: h.system.bus, helpers: {} });
+  h.system.registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state: h.state, bus: h.system.bus, helpers: {}, registry: h.system.registry });
+  const held = () => !!h.state.combat?.entities?.['2']?.statuses?.status_tumbling;
+  const tick = (...edges) => { h.step(...edges); kernel.prePhysics(DT); tumble.update(DT, h.state); };
+  tick(R(true, 0, 0));
+  tick(R(true, 80, 80)); tick(R(false, 150, 150));
+  for (let i = 0; i < 8; i++) tick();
+  assert.equal(h.tk().phase, 'aim', 'still aiming');
+  assert.ok(held(), 'boxed: still held several ticks after the box closed');
+  tick(L(true, 0, 0)); tick(L(false, 100, 0));
+  assert.equal(h.tk().phase, 'idle', 'the throw ended the cast');
+  for (let i = 0; i < 100; i++) tick();
+  assert.ok(held(), 'a second after the throw it is still out of control');
+  for (let i = 0; i < 40; i++) tick();
+  assert.ok(!held(), 'about two seconds after the throw the hold is over');
+});
+
+test('Cold Grip: the held bodies survive a save and reload while boxed, and the throw still gives them the two-second tail', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const { tumbleStates } = await import('../src/systems/tumbleStates.js');
+  const h = boot();
+  h.state.run.pilot = { nodes: ['conjurer_cold_grip'], points: {}, level: 5 };
+  const kernel = createCombatKernel({ state: h.state, bus: h.system.bus, helpers: {} });
+  const registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
+  h.system.registry = registry;
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state: h.state, bus: h.system.bus, helpers: {}, registry });
+  const held = () => !!h.state.combat?.entities?.['2']?.statuses?.status_tumbling;
+  let sys = h.system;
+  const tick = (...edges) => { h.state.input.telekinesisEdges = edges; h.state.tick++; h.state.simTime += DT; sys.update(DT, h.state); kernel.prePhysics(DT); tumble.update(DT, h.state); };
+  tick(R(true, 0, 0)); tick(R(true, 80, 80)); tick(R(false, 150, 150));
+  tick();
+  assert.ok(held() && h.tk().coldHeld.includes(2), 'boxed bodies are listed on the cast record');
+  // the reload: the cast record goes through JSON and a brand new system takes over
+  h.state.player.telekinesis = JSON.parse(JSON.stringify(h.tk()));
+  sys = Object.create(telekinesis);
+  sys.init({ state: h.state, bus: h.system.bus, helpers: {}, registry, timeEffects: h.effects });
+  assert.deepEqual(h.tk().coldHeld.slice().sort(), [2, 3], 'the held ids came through the reload');
+  tick(L(true, 0, 0)); tick(L(false, 100, 0));
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.tk().coldHeld, undefined, 'released and cleared');
+  for (let i = 0; i < 100; i++) tick();
+  assert.ok(held(), 'a second after the throw it is still held');
+  for (let i = 0; i < 40; i++) tick();
+  assert.ok(!held(), 'two seconds after the throw it is released, not left at the long boxed budget');
+});

@@ -12,7 +12,7 @@
 // exists because the pilot pressed Tab, or because a stick-aim mode (G, an idle pad stick) needs a
 // body to follow and asks for the nearest hostile.
 import { isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
-import { presentationAllowsTargetLock } from '../core/presentationAdmission.js';
+import { presentationAllowsPlayerFacingAction, presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { isPirateDisengaged } from '../systems/pirateDisengage.js';
 import { bindSelection, concealedFromPlayer } from './targetIdentity.js';
@@ -56,6 +56,11 @@ export function isSelectableHostile(state, player, e) {
 /** A free rock, wreck, pickup or cargo body the Line could throw. Never a landmark, station or gate. */
 export function isSelectableObject(state, player, e) {
   if (!player || !player.pos || !e || e === player || e.alive === false || !e.pos) return false;
+  // An authored World Site body (a mission payload, a site proxy) is selectable whatever its type,
+  // once its presentation admits player-facing action.
+  if (e.data && e.data.worldSiteTargetable === true) {
+    return presentationAllowsPlayerFacingAction(e, state) && inRange(player, e);
+  }
   if (!OBJECT_TYPES.has(e.type)) return false;
   if (e.data && (e.data.masslineTetherable === false || e.data.role === 'world_site_component'
     || e.data.role === 'world_site_collision')) return false;
@@ -77,9 +82,11 @@ function bodyDistance(player, e) {
   return Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
 }
 
+// The entity map is the authority; entityList is a convenience view that can lag it (a frame or site body
+// admitted through the index is in the map first).
 function entityRows(state) {
-  if (Array.isArray(state.entityList)) return state.entityList;
-  return state.entities && typeof state.entities.values === 'function' ? [...state.entities.values()] : [];
+  if (state.entities && typeof state.entities.values === 'function') return state.entities.values();
+  return Array.isArray(state.entityList) ? state.entityList : [];
 }
 
 /** Legal bodies of one kind, ordered by distance from the ship then id. */
@@ -87,9 +94,7 @@ export function collectSelectable(state, kind) {
   const player = playerOf(state);
   const rows = [];
   if (!player || !player.pos) return rows;
-  const list = entityRows(state);
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
+  for (const e of entityRows(state)) {
     if (legal(state, kind, player, e)) rows.push({ e, d: bodyDistance(player, e) });
   }
   rows.sort(compareRows);
@@ -124,12 +129,19 @@ export function selectNext(state, kind, pointer, cycle) {
   if (!player || !player.pos) return { id: null, kind: k, cycle: null };
 
   if (cycle && cycle.kind === k && Array.isArray(cycle.ids) && cycle.ids.length && now <= cycle.until) {
-    const n = cycle.ids.length;
+    // The walk order stays frozen, but a body that became legal since the first press (a site frame whose
+    // presentation just admitted it) joins the end of the list rather than being missed for two seconds.
+    const known = new Set(cycle.ids);
+    let ids = cycle.ids;
+    for (const row of collectSelectable(state, k)) {
+      if (!known.has(row.e.id)) { if (ids === cycle.ids) ids = ids.slice(); ids.push(row.e.id); }
+    }
+    const n = ids.length;
     for (let step = 1; step <= n; step++) {
       const index = (finite(cycle.index) + step) % n;
-      const e = state.entities.get(cycle.ids[index]);
+      const e = state.entities.get(ids[index]);
       if (legal(state, k, player, e)) {
-        return { id: e.id, kind: k, cycle: { kind: k, ids: cycle.ids, index, until: now + SELECT_CYCLE_WINDOW_S } };
+        return { id: e.id, kind: k, cycle: { kind: k, ids, index, until: now + SELECT_CYCLE_WINDOW_S } };
       }
     }
   }
@@ -157,7 +169,7 @@ const memoByState = new WeakMap();
 
 function memoFor(state) {
   let m = memoByState.get(state);
-  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0 }; memoByState.set(state, m); }
+  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0, lockedByEdge: false }; memoByState.set(state, m); }
   return m;
 }
 
@@ -181,6 +193,13 @@ function writeSelection(state, memo, id, kind, cycle) {
   memo.id = id;
   memo.gen = e ? finite(occupantGenerationOf(e)) : 0;
   memo.kind = id == null ? null : kind;
+  memo.lockedByEdge = false;
+}
+
+/** True while the current selection was made by a player press (Tab, pad lock, touch lock), not by an auto handoff, auto-fire or an adopted write. */
+export function selectionMadeByPlayerEdge(state) {
+  const memo = memoByState.get(state);
+  return !!memo && memo.lockedByEdge === true && memo.id != null && memo.id === state?.player?.targetId;
 }
 
 function applyEdge(state, memo, player, edge) {
@@ -196,6 +215,7 @@ function applyEdge(state, memo, player, edge) {
       return;
     }
     writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
+    memo.lockedByEdge = true;
     if (inp) inp.targetAssistDisabled = false;
   } else if (kind === 'break' || kind === 'clear') {
     writeSelection(state, memo, null, null, null);
@@ -252,6 +272,13 @@ export function tickSelection(state) {
       memo.id = id;
       memo.gen = finite(occupantGenerationOf(e));
       memo.kind = kind;
+      memo.lockedByEdge = false;
+    }
+    if (memo.kind === 'hostile' && memo.id === id && !(e.pos && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= SCANNER_CONTACT_RANGE)) {
+      // A hostile that left sensor range is a lost track: the lock moves on to the next hostile.
+      writeSelection(state, memo, null, null, null);
+      advanceHostile(state, memo, player);
+      return;
     }
     state.player.targetKind = memo.kind;
     return;

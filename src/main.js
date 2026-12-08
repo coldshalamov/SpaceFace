@@ -42,13 +42,17 @@ import {
   describeGameStartFailure,
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
+import {
+  SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch,
+} from './core/simLaneLaunchWait.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
 import * as pipelineReadiness from './render/pipelineReadiness.js';
-import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
+import { createCanvasDrainLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
+import { registerTitleWarmLanes } from './render/titlePipelineWarm.js';
 import { setBackgroundIntake } from './render/compilePresentSlice.js';
 import { setStarPrepIntake } from './render/spaceBackground.js';
 import { setFloorMarksIdleIntake } from './render/floorMarks.js';
@@ -558,10 +562,20 @@ async function bootBody(handoff = null) {
         if (simLaneStartWaiting) return;
         simLaneStartWaiting = true;
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
-          label: 'Waking the flight simulation', detail: 'The opening room follows the worker' });
-        simLaneReadyPromise.then((ready) => {
-          simLaneStartWaiting = false;
-          if (ready?.ok === true) startNewGameTransition(preparedOpeningRoom);
+          label: 'Waking the flight simulation', detail: 'Readying your ship' });
+        waitForSimLaneLaunch({
+          readyPromise: simLaneReadyPromise,
+          isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
+          onReady: () => { simLaneStartWaiting = false; startNewGameTransition(preparedOpeningRoom); },
+          onFail: (reason) => {
+            simLaneStartWaiting = false;
+            console.error('[SpaceFace] sim worker not ready at launch:', reason);
+            // game:startFailed is what arms Retry (gameStartRecovery) and raises the pane.
+            bus.emit('game:startFailed', {
+              code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready', retryable: true,
+              error: 'The sim worker did not answer (' + reason + ').', text: SIM_WORKER_UNAVAILABLE_TEXT,
+            });
+          },
         });
       };
       const saveSystem = registry.get('save');
@@ -710,96 +724,29 @@ async function bootBody(handoff = null) {
     // bursts are still useful admission rather than duplication.
     if (state.render?.renderer && state.render.scene && state.render.camera) {
       const warmOwner = state.render;
-      // One material per unit: compileAsync always covers a node's whole subtree, so any wider
-      // unit is an unsliceable synchronous compile issue — the multi-second door-screen frames
-      // lane 1 profiled (getParameters/getProgram self-time storms) were exactly those units.
-      const MAX_WARM_UNIT_MATERIALS = 1;
-      // One dwell-lane job: the same global compile as before, but its only pauses are the
-      // runner's: every `await yieldToMain()` parks until the runner's next 4 ms tick, so the
-      // compile can no longer stack on top of a full frame. It starts when the runner starts
-      // (the title-interactive mark), so there is no 150 ms poll.
-      const titlePipelineWarm = async ({ yieldToMain }) => {
-        if (state.mode !== 'menu' || state.render !== warmOwner) return;
-        let precompile, compileModule;
-        try {
-          [precompile, compileModule] = await Promise.all([
-            import('./render/precompile.js'),
-            import('./render/compilePipelinesSafely.js'),
-          ]);
-        } catch (error) { console.warn('[boot] title pipeline warm failed', error); return; }
-        if (!precompile || !compileModule || state.mode !== 'menu' || state.render !== warmOwner) return;
-        const { renderer, scene, camera } = warmOwner;
-        // Menu-interactive contract: only the parallel-compile path may run here. Without
-        // KHR_parallel_shader_compile every link is a synchronous main-thread stretch, so the
-        // dwell warm stands down and the veil pays the compile instead.
-        if (!renderer.extensions?.get?.('KHR_parallel_shader_compile')) {
-          bootMark('title-pipeline-warm-done', 'no-parallel-compile');
-          return;
-        }
-        const compileSafely = compileModule.compileScenePipelinesSafely;
-        // Host contract: preparePipelines(subject) compiles every pipeline under
-        // that subject. Split it into small units — a subtree of a few programs,
-        // or one material-owning node — so software-GL bursts stay bounded and a
-        // menu task always gets a slot between them.
-        const unitsFor = (subject) => {
-          const units = [];
-          const push = (node) => {
-            let materials = 0;
-            node.traverse((o) => { if (o.material) materials++; });
-            if (!materials) return;
-            if (materials <= MAX_WARM_UNIT_MATERIALS || node.material) {
-              units.push({ node, materials });
-              return;
-            }
-            for (const child of node.children) push(child);
-          };
-          // A material-owning subject compiles its whole subtree as one unit —
-          // compileAsync always covers descendants, so queuing children beside
-          // it would link the same programs twice.
-          if (subject.material) return [{ node: subject, materials: Infinity }];
-          for (const child of subject.children) push(child);
-          // Densest families first: the authored canopy/opaque/rock cohorts are
-          // exactly what the cook's required-first-picture links, so they get
-          // the earliest dwell share; thinner families follow.
-          return units.sort((a, b) => b.materials - a.materials);
-        };
-        const preparePipelines = async (subject) => {
-          for (const unit of unitsFor(subject)) {
-            // A New Game press stops the queue cold: the warm must not burn CPU
-            // inside the cook's gate — measured +7-11 s on the swarm armory leg
-            // when it ran through. retainWarmupOnEarlyExit keeps the programs
-            // already linked, so progress is surrendered, not wasted.
-            if (state.mode !== 'menu' || state.render !== warmOwner || dwellRunner.isAborted()) {
-              const err = new Error('title dwell ended'); err.name = 'AbortError'; throw err;
-            }
-            await compileSafely(renderer, unit.node, camera, scene);
-            await yieldToMain();
-          }
-        };
-        bootMark('title-pipeline-warm-start');
-        return precompile.precompileGlobalPipelines(renderer, scene, camera, {
-          incremental: true,
-          preparePipelines,
-          yieldToMain,
-          // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
-          dwellSliceMs: 3,
-          retainWarmupOnEarlyExit: true,
-        }).then((result) => {
-          bootMark('title-pipeline-warm-done',
-            result && (result.reason || `${result.programs ?? '?'} programs`));
-        }).catch((error) => {
-          if (error && error.name === 'AbortError') bootMark('title-pipeline-warm-done', 'aborted');
-          else console.warn('[boot] title pipeline warm failed', error);
-        });
-      };
-      dwellRunner.registerLane(createParkedJobLane({
-        id: 'global-compile',
-        priority: 10,
-        run: titlePipelineWarm,
+      // Two dwell lanes share one job shape: the global program set, and the Adventure opening sector's
+      // ship and station probes (src/render/titlePipelineWarm.js owns the lanes and their order).
+      const warmLanes = registerTitleWarmLanes({
         runner: dwellRunner,
         now: () => performance.now(),
-        shouldRun: () => state.mode === 'menu' && state.render === warmOwner,
-      }));
+        isLive: () => state.mode === 'menu' && state.render === warmOwner,
+        gpu: warmOwner,
+        loadModules: () => Promise.all([
+          import('./render/precompile.js'),
+          import('./render/compilePipelinesSafely.js'),
+        ]),
+        bootMark,
+        // The warm links through the renderer's own post-route compile (bloom target, graph target or
+        // the screen), the very call the opening drain makes, so it links the variant flight draws.
+        compileUnit: (node) => warmOwner._compilePostRoute(
+          warmOwner._selectPostRoute(), node, warmOwner.camera, warmOwner.scene),
+        proofPasses: () => [warmOwner._selectPostRoute() === 'straight' ? 'screen' : 'offscreen'],
+      });
+      bus.on('mode:changed', ({ mode } = {}) => {
+        if (mode === 'menu') warmLanes.reoffer();
+        else if (mode === 'flight') warmLanes.release();
+      });
+      bus.on('game:startFailed', () => warmLanes.reoffer());
     }
     // A player who dives into a route and returns still earns the warm: every menu re-entry
     // re-offers it (the module dedupes a compiled set and a rejected run clears its cache entry).
@@ -1061,8 +1008,13 @@ async function bootBody(handoff = null) {
   }
 }
 
-// How long boot waits for a live-but-slow sim worker before the in-process fallback (see boot()).
-const SIM_WORKER_INIT_WINDOW_MS = 180_000;
+// How long boot waits for the sim worker's readiness before failing to the Retry screen
+// (Retry reloads the page on the main-thread lane, so it never reuses the dead worker).
+// Measured 2026-12-07 in node on the show machine: the worker's module graph
+// (src/core/wholeSimBrowserWorker.js) evaluates in 5.8 s cold and 4.9-5.2 s warm.
+// Window = max(45 s, 5 x cold 5.8 s = 29 s) = 45 s, so a dead worker fails within a minute
+// while a cold, slow start still has ~8x headroom.
+const SIM_WORKER_INIT_WINDOW_MS = 45_000;
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
@@ -1138,12 +1090,10 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
             && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'draft'
             && run.wave === startWave - 1 && Number.isFinite(run.credits)
             && draft?.wave === run.wave && draft.offers?.length) {
-          const accepted = await loadingPresenter.reviewOpeningArmory({ wave: run.wave, isCurrent });
+          await loadingPresenter.reviewOpeningArmory({ wave: run.wave, isCurrent });
           if (!isCurrent()) return;
-          if (!accepted) {
-            throw new GameStartReadinessError('OPENING_ARMORY_UNAVAILABLE', 'preparing-run',
-              'The opening Swarm Armory could not finish reviewing equipment.');
-          }
+          // A review that ends unanswered (a real hang, already skipped to the current loadout) never
+          // fails the start: the launch goes on with whatever fit the player has.
           const fittedPlayer = state.entities.get(state.playerId);
           acceptedOpeningRoom = { playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
             simTime: state.simTime, seed: run.seed, wave: run.wave };

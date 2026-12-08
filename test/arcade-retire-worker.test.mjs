@@ -42,7 +42,12 @@ test('default production worker retires only the selected run and ships result b
   const retryPhase=state.run.phase;await send({token});assert.equal(state.run.phase,retryPhase);
   state.settings.gameplay.difficulty='ironman';const retryPlayer=state.entities.get(state.playerId);
   assert.ok(retryPlayer?.alive);registry.get('combat').kill(retryPlayer,null,{});
-  const defeat=await send();assert.ok(defeat.events.some(e=>e.t==='run:resultsReady' && e.p.outcome==='defeat'));
+  // A Swarm death holds its plate for 1.2 s of world time: not inside the death's own tick...
+  const dying=await send();assert.equal(dying.events.some(e=>e.t==='run:resultsReady'),false,'the explosion plays first');
+  // ...then the worker steps the world and the result wakes the main thread.
+  const settled=await lane.tick({tick:++tick,steps:90,ackEnd:init.initRebuild?.end??0,commands:[]});
+  const defeat={events:[...dying.events,...settled.events]};
+  assert.ok(defeat.events.some(e=>e.t==='run:resultsReady' && e.p.outcome==='defeat'));
   assert.equal(domains.get('survivalResultsPublic').result.outcome,'defeat','natural combat defeat uses the same snapshot-before-wakeup path');
 
  } finally {lane.shutdown();}

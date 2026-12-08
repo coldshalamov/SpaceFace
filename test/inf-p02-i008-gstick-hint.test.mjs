@@ -1,6 +1,6 @@
 // SFQ-I008 — toggling the G combat stick on desktop keyboard-and-mouse speaks one
 // hint naming the live-bound key and explaining the relative cursor-origin stick, and a
-// live stick deflection counts as the missing-three stroke. Seed 4242. The device gate
+// (draw-to-fly removed by the owner 12-07; the missing-three stroke beat is gone). Seed 4242. The device gate
 // reads state.input.promptDevice (worker-visible, kept current by the worker lane under
 // D214), never the main-thread-only prompt-device flag, and the hint fires through the
 // real onboarding system update.
@@ -10,7 +10,6 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { onboarding } from '../src/systems/onboarding.js';
-import { missingThreeStrokeActive } from '../src/onboarding/missingThree.js';
 import { verbBindingLabel } from '../src/onboarding/verbSpeech.js';
 import { toggleAutoTarget } from '../src/combat/autoTargetMode.js';
 
@@ -118,43 +117,6 @@ function boot(device = 'kbm') {
 function expectedHint(label) {
   return `${label} — the cursor is the stick's center. Deflect from that center to fly.`;
 }
-
-test('SFQ-I008 seed 4242: a live stick deflection counts as the stroke, a resting stick does not', () => {
-  assert.equal(missingThreeStrokeActive({
-    autoFire: true,
-    autoTargetVector: { active: true, magnitude: 0.42 },
-  }), true, 'autoFire plus a live deflection is the stroke');
-  assert.equal(missingThreeStrokeActive({
-    autoFire: true,
-    autoTargetVector: { active: true, magnitude: 0.42 },
-    autoTargetPath: { active: false, drawing: false, points: [] },
-  }), true, 'the vector counts even when no path is drawn');
-  assert.equal(missingThreeStrokeActive({
-    autoTargetPath: { active: true, points: [{}, {}] },
-  }), true, 'a drawn path is still the stroke');
-  assert.equal(missingThreeStrokeActive({
-    autoTargetPath: { drawing: true, points: [] },
-  }), true, 'a path still being drawn is still the stroke');
-
-  assert.equal(missingThreeStrokeActive({
-    autoFire: false,
-    autoTargetVector: { active: true, magnitude: 0.42 },
-  }), false, 'deflection while the stick is off is not the stroke');
-  assert.equal(missingThreeStrokeActive({
-    autoFire: true,
-    autoTargetVector: { active: false, magnitude: 0.42 },
-  }), false, 'an inactive vector is not a deflection');
-  assert.equal(missingThreeStrokeActive({
-    autoFire: true,
-    autoTargetVector: { active: true, magnitude: 0 },
-  }), false, 'a centered stick is not a deflection');
-  assert.equal(missingThreeStrokeActive({
-    autoFire: true,
-    autoTargetVector: null,
-  }), false);
-  assert.equal(missingThreeStrokeActive({}), false);
-  assert.equal(missingThreeStrokeActive(null), false);
-});
 
 test('SFQ-I008 seed 4242: toggling the stick on in flight names the key and the cursor center once', () => {
   const h = boot('kbm');

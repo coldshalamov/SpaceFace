@@ -342,6 +342,9 @@ export class SpaceRenderGraph {
     this._distortionProducerLiveCount = 0;
     // Runtime owns the shared pass; the graph owns only its binding and already-existing depth.
     this.atmosphere = null;
+    this.drawCensus = options && options.drawCensus && typeof options.drawCensus.beginFrame === 'function'
+      ? options.drawCensus
+      : null;
     this._atmosphereCamera = null;
     this._rendererClearColorScratch = new THREE.Color();
     this._distortionNeutralClear = new THREE.Color(0, 0, 0);
@@ -418,6 +421,9 @@ export class SpaceRenderGraph {
     const previousOverride = scene.overrideMaterial;
     renderer.autoClear = true;
 
+    const census = this.drawCensus;
+    const censusWalk = census ? census.beginFrame() : false;
+    if (census) census.lapStart(renderer);
     try {
       this._renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard,
         frame.withWorldShadows, frame.getWorldNormalScope?.());
@@ -429,6 +435,7 @@ export class SpaceRenderGraph {
           if (frame.confirmWorld() !== true) return false;
         } else if (complete !== true) return false;
       }
+      if (censusWalk) census.sampleScene(scene, camera);
       if (this.options.ao) {
         const timedAo = gpu?.begin('graphAo', gpuOrigin);
         try { if (this._renderAo(camera) === false) return false; }
@@ -439,8 +446,10 @@ export class SpaceRenderGraph {
         this.atmosphere.setSize(this.sceneTarget.width, this.sceneTarget.height);
         this._atmosphereCamera = camera;
         const timedAtmosphere = gpu?.begin('graphAtmosphere', gpuOrigin);
-        try { this.atmosphere.render(this.sceneTarget.depthTexture, camera); }
-        finally { if (timedAtmosphere) gpu.end(); }
+        try {
+          const drawn = this.atmosphere.render(this.sceneTarget.depthTexture, camera);
+          if (drawn !== false && census) census.lap(renderer, 'atmosphere');
+        } finally { if (timedAtmosphere) gpu.end(); }
       }
       if (this._bloomActive()) {
         const timedBloom = gpu?.begin('graphBloom', gpuOrigin);
@@ -462,6 +471,7 @@ export class SpaceRenderGraph {
         if (timedComposite) gpu.end();
       }
     } finally {
+      if (census) census.endFrame();
       scene.overrideMaterial = previousOverride;
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
@@ -517,6 +527,7 @@ export class SpaceRenderGraph {
         renderGraphWorldPass(renderer, () => renderer.render(scene, camera),
           gpu, gpuOrigin, 'graphScene', 'graphShadow');
       }
+      if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
       scene.overrideMaterial = this.normalMaterial;
       renderer.setRenderTarget(this.normalTarget);
       renderer.clear(true, true, true);
@@ -531,6 +542,7 @@ export class SpaceRenderGraph {
           renderGraphWorldPass(renderer, normalScope ? () => normalScope(drawNormals) : drawNormals,
             gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
         }
+        if (this.drawCensus) this.drawCensus.lap(renderer, 'normal');
       } finally {
         renderer.__sfGraphNormalPass = previousNormalPass;
         scene.overrideMaterial = previousOverride;
@@ -539,6 +551,7 @@ export class SpaceRenderGraph {
       renderGraphWorldPass(renderer, commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
         : () => renderer.render(scene, camera),
         gpu, gpuOrigin, 'graphScene', 'graphShadow');
+      if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
     }
   }
 
@@ -841,6 +854,7 @@ export class SpaceRenderGraph {
     this.neutralAoTexture.dispose();
     this.blackBloomTexture.dispose();
     this.quad.dispose();
+    this.drawCensus = null;
   }
 
   _renderAo(camera) {
@@ -853,6 +867,7 @@ export class SpaceRenderGraph {
     aoU.uNear.value = camera.near;
     aoU.uFar.value = camera.far;
     if (!this.quad.render(renderer, this.aoMaterial, this.aoTarget)) return false;
+    if (this.drawCensus) this.drawCensus.lap(renderer, 'ao');
 
     const blurU = this.blurMaterial.uniforms;
     blurU.tDepth.value = this.sceneTarget.depthTexture;
@@ -860,9 +875,12 @@ export class SpaceRenderGraph {
     blurU.tAo.value = this.aoTarget.texture;
     blurU.uDirection.value.set(1,0);
     if (!this.quad.render(renderer, this.blurMaterial, this.aoBlurTarget)) return false;
+    if (this.drawCensus) this.drawCensus.lap(renderer, 'ao');
     blurU.tAo.value = this.aoBlurTarget.texture;
     blurU.uDirection.value.set(0,1);
-    return this.quad.render(renderer, this.blurMaterial, this.aoTarget);
+    const aoOk = this.quad.render(renderer, this.blurMaterial, this.aoTarget);
+    if (aoOk && this.drawCensus) this.drawCensus.lap(renderer, 'ao');
+    return aoOk;
   }
 
   _renderBloom() {
@@ -881,6 +899,7 @@ export class SpaceRenderGraph {
       down.uThreshold.value = this.options.bloomThreshold;
       down.uBright.value = i === 0 ? 1 : 0;
       if (!this.quad.render(renderer, this.bloomDownsampleMaterial, target)) return false;
+      if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
       source = target.texture;
       sourceW = target.width;
       sourceH = target.height;
@@ -894,6 +913,7 @@ export class SpaceRenderGraph {
       up.uUvScale.value.set(1, 1);
       up.uScatter.value = scatter[i];
       if (!this.quad.render(renderer, this.bloomUpsampleMaterial, this.bloomTargets[i])) return false;
+      if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
     }
     return true;
   }
@@ -919,14 +939,18 @@ export class SpaceRenderGraph {
     u.uDistortion.value = this._distortionLive ? 1 : 0;
     u.uBloomStrength.value = this._effectiveBloomStrength();
     u.uGrainFrame.value = Math.floor(this.time * POST_GRAIN_FPS);
-    return this.quad.render(this.renderer, this.compositeMaterial, outputTarget);
+    const ok = this.quad.render(this.renderer, this.compositeMaterial, outputTarget);
+    if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'composite');
+    return ok;
   }
 
   /** FB-085: the photo grade — one fullscreen pass over the composite, photo mode only. */
   _renderPhotoGrade(outputTarget) {
     const u = this.gradeMaterial.uniforms;
     u.tSource.value = this.gradeTarget.texture;
-    return this.quad.render(this.renderer, this.gradeMaterial, outputTarget);
+    const ok = this.quad.render(this.renderer, this.gradeMaterial, outputTarget);
+    if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'photoGrade');
+    return ok;
   }
 
   _effectiveBloomStrength() {
@@ -1003,6 +1027,7 @@ export class SpaceRenderGraph {
       this._forEachDistortionProducer((producer) => {
         if (producer && producer.hasLive && producer.scene) {
           renderer.render(producer.scene, camera);
+          if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
         }
       });
     } finally {

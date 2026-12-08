@@ -38,9 +38,11 @@ ${TAB} .sx-dossier::before { content:none !important; display:none !important; }
 @media (max-height:540px) { ${TAB} .sx-dossier { padding:6px 8px !important; margin-right:6px !important; } }
 /* a phone's one-scroll sheet: the card keeps its width so the title holds one line and ACCEPT its first-paint seat */
 @media (max-width:650px) { ${TAB} .sx-dossier { padding:8px 8px 10px !important; margin-right:0 !important; } }
-/* the commit under its terms: in flow, unplated, nothing over-paints the reading */
+/* the commit under its terms: in flow, unplated, nothing over-paints the reading. The retired sticky band's
+   rightward fade mask (stationTabsLayouts.js) stands down with it: a mask clips to the foot's box, so it cut
+   the key's resting hold ring (9px outside the key) down to its right edge, a stray ')' beside Accept. */
 ${TAB} .sx-dossier__foot { position: static !important; bottom: auto !important; background: none !important;
-  z-index: auto !important; padding-block: 0 !important; }
+  z-index: auto !important; padding-block: 0 !important; -webkit-mask-image: none !important; mask-image: none !important; }
 /* A short, mid-width berth leaves too little width for the dossier's two columns.
    Keep the reading and its final action in one independently scrolling column. */
 @media (min-width:801px) and (max-width:900px) and (max-height:460px) {
@@ -66,6 +68,52 @@ ${TAB} .sx-dossier__foot { position: static !important; bottom: auto !important;
   ${DTAB} .sx-ct__hang { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 6px), transparent) !important;
     mask-image: linear-gradient(180deg, #000 calc(100% - 6px), transparent) !important; }
 }
+/* the payouts are one column: every job's price ("1,963 cr") stands right-aligned at the row's end, level with
+   the title's last line, in tabular figures, so the eye runs down the prices like a ledger. The older tab sheet
+   ran each price inline after its title, so the numbers zig-zagged with the title lengths. */
+${TAB} .sx-ct__rows .sx-ct-row:has(> .sx-ct-row__rew) { display:grid !important; grid-template-columns:minmax(0, 1fr) max-content !important;
+  column-gap:14px !important; align-items:end !important; align-items:last baseline !important; }
+${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__title { grid-column:1 !important; grid-row:1 !important; display:block !important; min-width:0; }
+${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2 !important; grid-row:1 !important; display:block !important;
+  justify-self:end !important; text-align:right !important; margin:0 !important; white-space:nowrap !important; font-variant-numeric:tabular-nums !important; }
+/* a tall desktop stage: the open job takes the stage's whole height. The card reaches the stage's foot and the
+   route chart fills the card's right column, so no dead band sits under the job (the card stopped where the
+   chart's fixed height ended, ~140px above the foot at 1920x1080). The reading column keeps its rows packed at
+   the top; the free height goes to one last row the chart spans. */
+@media (min-width:1101px) and (min-height:801px) {
+  ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(max-content, 1fr) !important; }
+  ${DTAB} .sx-dossier > .orr-ct-route { height:auto !important; min-height:clamp(380px, 52vh, 560px); align-self:stretch !important; }
+  /* the card reads terms at the top and the action at its foot: Accept takes the last row, level with the chart's
+     route reading, so the job's height is one composed card, not a 430px hole under a key at mid-height. The row
+     is never shorter than the key, so a job with long terms pushes the key down, never up over them. */
+  ${DTAB} .sx-dossier > .sx-dossier__foot { grid-row:18 !important; align-self:end !important; }
+  /* the chart's route reading ("1 jump · to Tethys Junction") stands inside its glass, off the bottom edge */
+  ${DTAB} .sx-dossier > .orr-ct-route > .orr-route__caption { bottom:14px !important; }
+}
+/* a mid desktop (1101-1799 wide, so 1536x864, 1600x900 and 1680x1050 too): the chart's column was a 300-370px
+   sliver beside a reading column with 150-200px of air at its right, so the full-height chart was a small dial
+   with colliding names in a tall empty glass. The two halves share the card. */
+@media (min-width:1101px) and (max-width:1799px) and (min-height:801px) {
+  ${DTAB} .sx-ct__dossier > .sx-dossier { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; }
+  /* the consequence scales are a 520-wide drawing fitted to the column; in a half-card column it draws at
+     .8-.9, so its 12px words would read at ~10px. They are set larger here to land near 12px on screen. */
+  ${DTAB} .orr-ct-scales text:is(.orr-ct-scale__end, .orr-ct-scale__key, .orr-ct-scale__word) { font-size:14px !important; }
+}
+/* a short desktop stage (1101+ wide, 800 or less tall): the same whole-height card. Accept keeps the top of the
+   chart's column and the chart (rows 4-18) takes the freed height under it, so no 100-140px dead band sits
+   under the card at 1366x768 or 1280x720. Its route reading hangs under its glass, inside the card. */
+@media (min-width:1101px) and (max-height:800px) {
+  ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(0, 1fr) !important; }
+  ${DTAB} .sx-dossier > .orr-ct-route { grid-row:4 / 19 !important; height:auto !important; min-height:clamp(206px, calc(37vh - 34px), 266px);
+    align-self:stretch !important; margin-bottom:28px !important; }
+}
+/* 1300+ wide and short (1366x768): the chart's column was ~290px, so the taller glass held the same small dial.
+   The card's halves share the width; the short reading (scales capped at 400px) fits its half whole. */
+@media (min-width:1300px) and (max-height:800px) {
+  ${DTAB} .sx-ct__dossier > .sx-dossier { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; }
+}
+/* a hyphenated code in a Yours title or line ("47-A") holds one line (contracts.js keepCodesWhole) */
+${TAB} .sx-nobr { white-space:nowrap; }
 /* the consequence scales' unpainted parts (the svg carries classes only, no colour literals):
    the risk band is the bone track under the lit stretch; the blade is bone, threat-red at the
    high stops — red stays threat only (ORRERY.md §3.3) */

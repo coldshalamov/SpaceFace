@@ -152,9 +152,27 @@ ${M} .sx-mkt-browser__rail { overflow:auto !important; scrollbar-width:thin !imp
 ${M} .sx-mkt-browser__rail[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 28px), transparent); padding-bottom:28px !important; }
 ${M} .sx-mkt-browser__rail { ${PLAIN} }
 ${M} .sx-mkt-table { ${PLAIN} border-collapse:separate !important; border-spacing:0 !important; table-layout:fixed !important; width:100% !important; }
-${M} .sx-mkt-table thead th:nth-child(2), ${M} .sx-mkt-row td:nth-child(2) { width:96px; }
-${M} .sx-mkt-table thead th:nth-child(3), ${M} .sx-mkt-row td:nth-child(3) { width:88px; }
-${M} .sx-mkt-table thead th:nth-child(4), ${M} .sx-mkt-row td:nth-child(4) { width:92px; }
+${M} .sx-mkt-table thead th:nth-child(2), ${M} .sx-mkt-row td:nth-child(2) { width:76px; }
+${M} .sx-mkt-table thead th:nth-child(3), ${M} .sx-mkt-row td:nth-child(3) { width:64px; }
+${M} .sx-mkt-table thead th:nth-child(4), ${M} .sx-mkt-row td:nth-child(4) { width:84px; }
+/* vs avg: the price against the good's average, the register's last column; up and down take the trend's two inks */
+${M} .sx-mkt-table thead th:nth-child(6), ${M} .sx-mkt-row td:nth-child(6) { width:68px; }
+${M} .sx-mkt-table thead .sx-mkt-unit { font-weight:500; text-transform:none; color:rgb(${BONE} / .38) !important; }
+${M} .sx-mkt-row .sx-mkt-row__vs { font-size:13px !important; font-variant-numeric:tabular-nums; font-weight:650; padding-right:10px !important; }
+/* the ink sits on the figure's own span: the station standard paints every register cell bone with
+   !important, and a child's own colour is the one rule that cell colour cannot reach (the trend's pattern) */
+${M} .sx-mkt-row .sx-mkt-row__vsv[data-vs="flat"] { color:rgb(${BONE} / .6) !important; }
+${M} .sx-mkt-row .sx-mkt-row__vsv[data-vs="up"] { color:var(--dp-phos, #dfeeff) !important; }
+${M} .sx-mkt-row .sx-mkt-row__vsv[data-vs="down"] { color:var(--dp-danger, #ff5038) !important; }
+/* A phone's register, and the compact desktop band where the family filters stand in a column
+   beside it (e.g. 1024x768), have no room for a fifth figure: names keep the width, the row's
+   spoken label keeps the reading. The desktop hide outranks the station standard's
+   display:table-cell on every register cell. */
+@media (max-width:700px) { .sx-mkt.orr-market .sx-mkt-table :is(th, td):nth-child(6), .sx-mkt.orr-market .sx-mkt-table thead .sx-mkt-unit { display:none !important; } }
+@media (max-width:1100px) and (min-height:641px) and (max-height:800px) {
+  html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-mkt.orr-market .sx-mkt-table :is(th, td):nth-child(6),
+  html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-mkt.orr-market .sx-mkt-table thead .sx-mkt-unit { display:none !important; }
+}
 ${M} .sx-mkt-table thead th:nth-child(5) { display:none !important; }
 ${M} .sx-mkt-table thead th:nth-child(1) { color:transparent !important; }
 ${M} .sx-mkt-table thead, ${M} .sx-mkt-table thead tr { background:none !important; box-shadow:none !important; position:static !important; }
@@ -314,26 +332,9 @@ ${M} .so-route-disclosure > summary::-webkit-details-marker { display:none; }
 ${M} .so-route-disclosure > summary::before { content:"›  "; }
 ${M} .so-route-disclosure[open] > summary::before { content:"‹  "; }
 ${M} .so-route-disclosure > summary:is(:hover, :focus-visible) { color:rgb(248 244 234) !important; outline:none; }
-/* the tape: the ladder's prices streaming under the analysis — one ruled line, names dim, prices lit, movers in ice */
-${M} .orr-mkt-tape { position:relative; overflow:hidden; margin:14px 0 0 !important; padding:9px 0 11px !important;
-  -webkit-mask-image:linear-gradient(to right, #000 88%, transparent 100%) !important; mask-image:linear-gradient(to right, #000 88%, transparent 100%) !important;
-  background:repeating-linear-gradient(90deg, rgb(${BONE} / .34) 0 1.5px, transparent 1.5px 8px) 0 0 / 100% 5px no-repeat,
-    linear-gradient(rgb(${BONE} / .55), rgb(${BONE} / .55)) 0 0 / 100% 2px no-repeat !important;
-  -webkit-mask-image:linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
-  mask-image:linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
-${M} .orr-mkt-tape__run { display:flex !important; width:max-content; animation:orr-mkt-tape 48s linear infinite; }
-${M} .orr-mkt-tape__half { display:inline-flex !important; align-items:baseline; white-space:nowrap; }
-${M} .orr-mkt-tape__it { ${LABEL} font-size:12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .6) !important; padding:0 4px 0 22px !important; }
-${M} .orr-mkt-tape__p { ${NUMERAL} color:rgb(248 244 234) !important; letter-spacing:.02em !important; }
-${M} .orr-mkt-tape__t { color:rgb(${BONE} / .7) !important; }
 ${M} .sx-mkt-chain__dock { color:rgb(${BONE} / .72) !important; }
 ${M} .sx-mkt-instrument__y { color:rgb(${BONE} / .6) !important; }
 ${M} .sx-mkt-instrument__avg { color:rgb(${BONE} / .6) !important; }
-@keyframes orr-mkt-tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-${M} .orr-mkt-tape:hover .orr-mkt-tape__run { animation-play-state:paused; }
-html.sf-reduce-motion ${M} .orr-mkt-tape__run { animation:none; flex-wrap:wrap; width:auto; }
-html.sf-reduce-motion ${M} .orr-mkt-tape__half { display:contents !important; }
-html.sf-reduce-motion ${M} .orr-mkt-tape__half + .orr-mkt-tape__half { display:none !important; }
 
 /* ---- the trade: a dial of light round the amount, the total rolling, the verb a Lamp Key ------ */
 ${M} .sx-mkt__console, ${M} .sx-mkt__trade { ${PLAIN} padding:0 !important; }
@@ -570,7 +571,6 @@ const compactBerth = (M, MQ) => `
   ${M} .orr-mkt-spread__v { padding-bottom:2px; font-size:13px !important; }
   ${M} .orr-mkt-spread__k { display:inline !important; margin-left:5px; font-size:12px !important; }
   ${M} .sx-mkt-instrument__plot { height:56px !important; }
-  ${M} .orr-mkt-tape { display:none !important; }
   ${M} .orr-mkt-subkey { display:grid !important; grid-template-columns:repeat(2, max-content); margin:4px 0 0 2px !important; gap:3px 20px !important; }
   ${M} .orr-mkt-subkey__bit { font-size:12px !important; letter-spacing:.08em !important; }
   /* console: dial, the three dial words under it, the total, the quote breakdown, the verbs */
@@ -1152,6 +1152,27 @@ ${M} .so-trade-breakdown[open] .sx-trade__rows > li > .k-row__num { flex:1 1 aut
       mask-image:linear-gradient(90deg, transparent calc(var(--sx-mkt-fam-fl) / 4), #000 var(--sx-mkt-fam-fl), #000 calc(100% - var(--sx-mkt-fam-fr)), transparent calc(100% - var(--sx-mkt-fam-fr) / 4)) !important;
       animation:sx-mkt-fam-edges linear both; animation-timeline:scroll(self inline); }
   }
+}
+/* ---- 651–1279 × 641–800 desktop (e.g. 1024×768, FH1-SCREEN-CUTS-1): the three-column stage ran the
+   trade console BESIDE the item details, and the stage's half of the panel is too narrow for it —
+   the 146px console box held a ~276px Fewer / qty / More stepper and the BUY pill painted ~15px past
+   the panel's right edge, so Buy and Sell sliced mid-word. Below 1280 the quantity + Buy/Sell block
+   stands UNDER the item details instead: the stage is one column — the details keep the flexible row
+   and scroll inside it (their own foot fade says so, unchanged from today), a pending decision sits
+   under them, and the trade block is pinned whole at the foot, never folded away. 1280+ keeps
+   today's three columns exactly (1366x768, 1920x1080). This block is emitted last, so it outranks
+   the compact-berth and short-screen console seats above at equal weight. */
+@media (min-width:651px) and (max-width:1279px) and (min-height:641px) and (max-height:800px) {
+  ${MD} .sx-mkt__stage, ${MD} .sx-mkt__stage:has(.sx-mkt__decision:not(:empty)) { grid-template-columns:minmax(0, 1fr) !important;
+    grid-template-rows:minmax(0, 1fr) max-content max-content !important; row-gap:10px !important; overflow:hidden !important; }
+  ${MD} .sx-mkt__analysis { grid-column:1 !important; grid-row:1 !important; min-height:0 !important; overflow:hidden auto !important; }
+  ${MD} .sx-mkt__decision:not(:empty) { grid-column:1 !important; grid-row:2 !important; max-height:none !important; overflow:visible !important; }
+  ${MD} .sx-mkt__console, ${MD} .sx-mkt__stage:has(.sx-mkt__decision:not(:empty)) .sx-mkt__console { grid-column:1 !important; grid-row:3 !important;
+    width:auto !important; max-height:none !important; overflow:visible !important; }
+  /* the stepper takes its natural width back: the 146px seat was what squeezed it past the edge */
+  ${MD} .sx-trade > .sx-qty { width:auto !important; max-width:100% !important; }
+  /* and the verb row: at its 146px seat width BUY 1 and SELL wrapped, SELL under the fold */
+  ${MD} .sx-trade__words { width:auto !important; max-width:100% !important; }
 }
 `;
 

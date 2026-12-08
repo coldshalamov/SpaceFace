@@ -1,0 +1,43 @@
+// Wave 2: the Powers-branch telekinesis nodes. Telekinesis itself is the Adventure grant (pilot
+// level 3 and up); Swarm owns it from round one, so the nodes that build on it open there at once.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isPilotCardEligible, getPilotCard, pilotNodeStanding } from '../src/data/pilotTree.js';
+import {
+  telekinesisLevelFor, telekinesisMaxBoxes, telekinesisRechargeFor, telekinesisRechargeS,
+  TELEKINESIS_BASE_BOXES, TELEKINESIS_MAX_BOXES,
+} from '../src/data/telekinesis.js';
+
+const pilot = (over = {}) => ({ level: 1, points: {}, nodes: [], banked: 1, ...over });
+const card = (id) => getPilotCard(id);
+
+test('Telekinesis is an Adventure grant that waits for pilot level 3, and Swarm never offers it', () => {
+  const tk = card('conjurer_telekinesis');
+  assert.ok(tk, 'the node exists');
+  assert.equal(isPilotCardEligible(tk, pilot({ level: 2 }), 'adventure'), false, 'level 2 is too low');
+  assert.equal(pilotNodeStanding(tk, pilot({ level: 2 }), 'adventure').needs, 'Needs pilot level 3');
+  assert.equal(isPilotCardEligible(tk, pilot({ level: 3 }), 'adventure'), true);
+  assert.equal(isPilotCardEligible(tk, pilot({ level: 9 }), 'swarm'), false, 'Swarm owns it already');
+});
+
+test('the level nodes wait for Telekinesis in Adventure and are open from round one in Swarm', () => {
+  for (const id of ['conjurer_strong_mind', 'conjurer_wide_mind', 'conjurer_cold_grip']) {
+    const node = card(id);
+    assert.ok(node, id);
+    assert.equal(isPilotCardEligible(node, pilot({ level: 5 }), 'adventure'), false, id + ' needs the root in Adventure');
+    assert.equal(isPilotCardEligible(node, pilot({ level: 5, nodes: ['conjurer_telekinesis'] }), 'adventure'), true);
+    assert.equal(isPilotCardEligible(node, pilot(), 'swarm'), true, id + ' is open in Swarm');
+  }
+});
+
+test('level, boxes and recharge read the owned nodes', () => {
+  const state = (nodes) => ({ run: { pilot: { nodes, points: {}, level: 1 } } });
+  assert.equal(telekinesisLevelFor(state([])), 1);
+  assert.equal(telekinesisLevelFor(state(['conjurer_strong_mind'])), 2);
+  assert.equal(telekinesisLevelFor(state(['conjurer_strong_mind', 'conjurer_gravity_storm'])), 4);
+  assert.equal(telekinesisMaxBoxes(state([])), TELEKINESIS_BASE_BOXES);
+  assert.equal(telekinesisMaxBoxes(state(['conjurer_wide_mind'])), TELEKINESIS_MAX_BOXES);
+  assert.equal(TELEKINESIS_MAX_BOXES - TELEKINESIS_BASE_BOXES, 2, 'Wide Mind is two more boxes');
+  assert.equal(telekinesisRechargeFor(state([]), 1), telekinesisRechargeS(1));
+  assert.equal(telekinesisRechargeFor(state(['conjurer_gravity_storm']), 1), telekinesisRechargeS(1) * 0.5);
+});

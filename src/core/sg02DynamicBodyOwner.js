@@ -126,16 +126,28 @@ function ceresSlideRoleFor(entity) {
   return manifest ? ceresWorkfleetSlideRole(entity, manifest) : null;
 }
 
+// A loose body that is exactly resting sleeps in Rapier: asteroids, wrecks, payloads, debris and
+// pickups below the abstract/dormant/aggregate tiers. The wake paths keep authored spin (a minted
+// body with spin stays awake for its first solve) and the save carries the body's sleep state.
+function isLooseRestingBody(type) {
+  return type === 'asteroid'
+    || type === 'wreck'
+    || type === 'payload'
+    || type === 'debris'
+    || type === 'pickup';
+}
+
 export function mayRapierIslandSleep(entity, spec) {
   if (!entity || !spec || spec.dynamic !== true) return false;
   if (LEAN_STEP) {
-    // The same verdict with the cheapest decisive input first. A projectile never sleeps, and
-    // outside the abstract, dormant and aggregate tiers nothing sleeps while s0BodySleep is off,
-    // so the common Swarm body (S0/S1, switch off) needs none of the identity or data reads below.
+    // The same verdict with the cheapest decisive input first. A projectile never sleeps, and a
+    // hull that is not one of the loose resting types sleeps only in the abstract/dormant/
+    // aggregate tiers, so the common Swarm ship needs none of the identity or data reads below.
     if (spec.material === 'projectile') return false;
-    const tier = entity.activity && entity.activity.simTier;
-    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE
-      && !simCoreFlag('s0BodySleep')) return false;
+    if (!isLooseRestingBody(entity.type)) {
+      const tier = entity.activity && entity.activity.simTier;
+      if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
+    }
   }
   if (entity.isPlayer === true) return false;
   if (entity.type === 'projectile' || spec.material === 'projectile') return false;
@@ -146,13 +158,7 @@ export function mayRapierIslandSleep(entity, spec) {
   if (tier === SIM_TIER.S2_ABSTRACT
     || tier === SIM_TIER.S3_DORMANT
     || tier === SIM_TIER.S4_AGGREGATE) return true;
-  if (!simCoreFlag('s0BodySleep')) return false;
-  const type = entity.type;
-  return type === 'asteroid'
-    || type === 'wreck'
-    || type === 'payload'
-    || type === 'debris'
-    || type === 'pickup';
+  return isLooseRestingBody(entity.type);
 }
 
 /** Sleeping islands keep last pose; skip WASM translation/linvel writeback. */
@@ -2521,6 +2527,10 @@ export class Sg02DynamicBodyOwner {
 
   _captureExpectedKinematics(rec) {
     if (rec.floorBody === true) return this._captureFloorExpected(rec);
+    // Stamp the step this prediction belongs to. A body that slept through the pre-step capture and
+    // was woken by a contact inside world.step has no prediction for this step (its `expected` is
+    // the mint default or an old step's), and the structural give must not enforce that stale pose.
+    rec._expectedTick = this.tick;
     const v = bodyLinvel(rec.body);
     // A controlled body was sampled while its command torque was clamped, and queued yaw
     // impulses update that retained sample. Reusing it removes a second Rapier vector wrapper in
@@ -3179,6 +3189,7 @@ export class Sg02DynamicBodyOwner {
   _applyStructuralGive(rec) {
     const e = rec.expected;
     if (!e) return;
+    if (rec._expectedTick !== this.tick - 1) return;
     this._repairSolverPoseJump(rec, e);
     if (this._stepIsPlayer(rec)) {
       this._applyPlayerStructuralGive(rec);
@@ -3528,8 +3539,8 @@ export class Sg02DynamicBodyOwner {
         }
       }
       // Rapier sleep clears velocities. A minted body with authored spin must not be put to sleep
-      // before its first solve: with s0BodySleep on, a spinning rock (a fracture shard, a thrown
-      // payload) would lose its spin and hang in place. Only an exactly resting body starts asleep.
+      // before its first solve: a spinning rock (a fracture shard, a thrown payload) would lose its
+      // spin and hang in place. Only an exactly resting body starts asleep.
       if (!floorBody && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
         && yawRate === 0
         && typeof body.sleep === 'function') {

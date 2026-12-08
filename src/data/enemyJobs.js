@@ -69,6 +69,7 @@ export const ENEMY_JOBS = Object.freeze({
   yardmaster: row('wall', 'tactical', 18, 'broadside_charge'),
   adjudicator_44c: row('wall', 'tactical', 16, 'broadside_charge'),
   last_argument: row('wall', 'tactical', 24, 'broadside_charge'),
+  the_anvil: row('wall', 'tactical', 20, 'broadside_charge'),
   enemy_iron_kraken: row('wall', 'tactical', 16, 'broadside_charge'),
   enemy_iron_kraken_colossus: row('wall', 'tactical', 22, 'broadside_charge'),
   patrol_lawman: row(null, 'tactical', 4, null),

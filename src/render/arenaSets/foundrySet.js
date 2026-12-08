@@ -6,7 +6,7 @@ import {
   FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
-import { FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
+import { FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
@@ -33,6 +33,26 @@ import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundr
 import { nocturneForScene } from '../nocturne/bridge.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
+// The working floor: sodium work-lamp pools on a staggered lattice over the deck (the splat window only
+// draws those near the camera, so far ones cost nothing), plus a stronger one on the pilot's start pad.
+// Local and low, so ships, rocks and the orange-red enemy bolts still stand off a dark deck.
+const WORK_POOL_COLOR = 0xffb061;
+export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
+  const pools = [];
+  const startX = FOUNDRY_HALL_START.x;
+  const startZ = FOUNDRY_HALL_START.z;
+  for (let row = -7; row <= 7; row++) {
+    for (let col = -9; col <= 9; col++) {
+      const x = col * 300 + (row & 1 ? 150 : 0);
+      const z = startZ + row * 250;
+      if (Math.abs(x) > 2300 || Math.abs(z) > 1800) continue;
+      if (Math.hypot(x - startX, z - startZ) < 200) continue;
+      pools.push(Object.freeze({ x, z, radius: 110, colorHex: WORK_POOL_COLOR, intensity: 0.34, steady: true }));
+    }
+  }
+  pools.push(Object.freeze({ x: startX, z: startZ, radius: 110, colorHex: 0xffbe78, intensity: 0.6, steady: true }));
+  return pools;
+})());
 
 // Deck albedo is one table. Plating reads as dark steel at about 0.085 linear luminance once the worn-steel
 // map (mean linear luminance FOUNDRY_WORN_STEEL_MEAN, measured from foundry-worn-steel-v2.png) multiplies it;
@@ -1302,9 +1322,10 @@ function* createFoundrySetSteps(scene, {
     storedLight.occupancy.setStatic(foundryOccupancyBoxes());
     // Furnace mouths and the hearth are live splat sources: the stored pools carry their slow authored
     // light, these carry the flare and flicker on top. One splat per fixture, no per-particle light.
-    storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
+    storedLight.eventLight.setSustained([...heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
       ? { x: machine.x, z: machine.z, radius: 95, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.45 }
-      : { x: machine.x, z: machine.z - (machine.halfZ ?? 15) - 14, radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.35 })));
+      : { x: machine.x, z: machine.z - (machine.halfZ ?? 15) - 14, radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.35 })),
+      ...FOUNDRY_WORK_POOLS]);
     publishBankSolids();
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill

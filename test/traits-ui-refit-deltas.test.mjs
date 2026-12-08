@@ -52,7 +52,7 @@ test('the tags are the strongest one or two non-zero moves, signed and labelled'
     { id: 'speed', label: 'Speed', delta: 6, tone: 'gain' },
     { id: 'handling', label: 'Handling', delta: -4, tone: 'loss' },
     { id: 'power', label: 'Endurance', delta: 10, tone: 'gain' },
-    { id: 'muscle', label: 'Muscle', delta: 0, tone: 'same' },
+    { id: 'muscle', label: 'Ram power', delta: 0, tone: 'same' },
   ];
   const tags = traitTagsForDelta(rows, { limit: 2 });
   assert.deepEqual(tags.map((tag) => tag.text), ['+Endurance', '+Speed']);

@@ -17,7 +17,7 @@ function fixture(t, mode = 'flight') {
       onMessage: handler => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   lane.runner.setClockActive(true);
   let clockSequence = 0;
   return { state, bus, lane, posts, commands: () => posts.filter(p => p.kind === 'clockCommand'),

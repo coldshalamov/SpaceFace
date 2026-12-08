@@ -19,7 +19,7 @@ test('published production cutter, ordinary Hail and real extraction carry the a
   const player=r.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:s.player,team:0,pos:{x:0,z:0}}));s.playerId=player.id;
   world.enterSector('sector_helios_prime');s.onboarding={active:false,finished:true};
   const posting=missions.ensureBoard('station_helios').slots.find(m=>m.params?.starterJobId==='starter_hitch');
-  assert.match(posting.brief,/Hail.*Mark first iron/);assert.equal(missions.acceptMission(posting.id),true);
+  assert.match(posting.brief,/hail.*Mark first iron/i,'the ticket says how to hail the cutter and names the wheel option');assert.equal(missions.acceptMission(posting.id),true);
   const mission=s.missions.active.find(m=>m.params?.starterJobId==='starter_hitch');
   await r.getSystem('physics').prepareBackend(s);
   let worker;
@@ -76,7 +76,10 @@ test('published production cutter, ordinary Hail and real extraction carry the a
   assert.deepEqual(Object.fromEntries(Object.keys(snapshot.activeMission).map(key=>[key,restoredMission[key]])),snapshot.activeMission);
   assert.equal(heliosSharedCutRead(s,restored),null);
   restored=s.entities.get(s.npcJobs.byId[jobId]?.entityId);s.player.targetId=restored.id;
-  for(let i=0;i<2400&&!firstIronContactIdentity(s,restored);i++)r.step(DT);
+  // Continue resumes play, not a frozen frame: the identity holds on the first restored tick, so
+  // wait until the restored cutter has also taken ore from its saved face before the fresh hail.
+  for(let i=0;i<2400&&!(firstIronContactIdentity(s,restored)
+   &&s.entities.get(restored.data.minerShiftRockId)?.data?.oreHP<snapshot.ore);i++)r.step(DT);
   const renewed=hail();assert.equal(renewed.sharedFace,true);
   const savedFace=s.entities.get(renewed.faceId);assert.equal(savedFace?.data?.resourceBodyId,snapshot.resourceBodyId);
   assert.ok(savedFace.data.oreHP<snapshot.ore,'same finite face resumes after load');

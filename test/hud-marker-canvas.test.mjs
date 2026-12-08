@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { createMarkerCanvas, drawFlightMarkers } from '../src/ui/markerCanvas.js';
+import { createMarkerCanvas, paintFlightMarkers } from '../src/ui/markerCanvas.js';
 
 function fakeContext() {
   const calls = [];
@@ -117,11 +117,11 @@ test('flight marker drawing reads detached state records and paints the migrated
     attrs: { 'data-edge': 'bottom', 'aria-label': 'Current objective: test' },
     style: { transform: 'translate3d(960px,1046px,0)', display: 'block' },
   });
-  // drawFlightMarkers reads the arrow's accessible name from the binder's published slot
+  // paintFlightMarkers reads the arrow's accessible name from the binder's published slot
   // (the writer is hud.js setAttr), not from a live attribute read.
   arrow._sfAttr = { 'aria-label': 'Current objective: test' };
   const arrowLabel = { textContent: 'GOAL · TEST · 1.0 km' };
-  assert.equal(drawFlightMarkers(layer, {
+  assert.equal(paintFlightMarkers(layer, {
     contactMarkEls: [contact], leadPip, arrow, arrowLabel, reducedMotion: true,
   }), true);
   assert.ok(ctx.calls.some((call) => call[0] === 'translate' && call[1] === 100 && call[2] === 50),
@@ -150,9 +150,9 @@ test('the HUD has one canvas paint path and no mounted DOM copies of migrated ma
     assert.equal(src.includes(`root.appendChild(${name})`), true,
       `${name} stays mounted as the edge cue's presenter (f137f9312ee)`);
   }
-  assert.equal((src.match(/drawFlightMarkers\(markerCanvas, flightMarkerSource\)/g) || []).length, 1,
+  assert.equal((src.match(/paintFlightMarkers\(markerCanvas, flightMarkerSource\)/g) || []).length, 1,
     'the HUD presents the migrated marker families through one canvas draw call');
-  assert.ok(src.indexOf('drawFlightMarkers(markerCanvas, flightMarkerSource)') > src.indexOf('updateTargetArcs();'),
+  assert.ok(src.indexOf('paintFlightMarkers(markerCanvas, flightMarkerSource)') > src.indexOf('updateTargetArcs();'),
     'the canvas draws after the frame positions are current');
   assert.ok(src.includes('getWorldMarkerState'), 'tests and probes retain a deliberate state seam');
 

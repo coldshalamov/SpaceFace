@@ -41,10 +41,10 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  in Madame Kiln's voice; round 14 renamed Hands Off -> Pinned Down so the name
  *  matches what the round does to your throws). */
 const AUTHORED = [
-  [1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.'],
-  [2, 'Second Helpings', 'Two gates. Mind both doors.'],
+  [1, 'Doors Open', 'Ten Wasps, one gate. Box and throw.'],
+  [2, 'Second Helpings', 'Two Lancers at range. Tab to lead.'],
   [3, 'Hot Potato', 'Catch the dart. Throw it home.'],
-  [4, 'Mind the Gap', 'The lane kills for you. Stand clear.'],
+  [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
   [6, 'The Charge', 'They charge straight. Be somewhere else.'],
   [7, 'Long Shots', 'Hide behind rocks. Pick off the edges.'],
@@ -160,7 +160,7 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     const row = SWARM_COURSE[round - 1];
     assert.ok(row, `round ${round} exists`);
     assert.ok(Object.isFrozen(row), `round ${round} is frozen`);
-    assert.deepEqual(Object.keys(row).sort(), ['name', 'question', 'room', 'round', 'twist', 'twistId']);
+    assert.deepEqual(Object.keys(row).sort(), ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId']);
     assert.ok(row.question === null || typeof row.question === 'string');
     assert.equal(row.round, round);
     assert.equal(row.name, name, `round ${round}'s name is verbatim`);
@@ -305,7 +305,7 @@ test('the Iron Maw keeps its hull name — the round name is not the ship', () =
   // (a stale pin on "before the guns fire" went red when the data line was reworded).
   assert.match(texts[0], /Cross its bow before it fires\./);
   assert.equal(texts[1], swarmCourseFor(5).twist);
-  assert.ok(texts.includes('Patience, darling. Let it shout first.'));
+  assert.ok(texts.includes(swarmCourseFor(5).question), 'round 5 speaks its one authored question');
   survivalAnnounce.destroy();
 });
 

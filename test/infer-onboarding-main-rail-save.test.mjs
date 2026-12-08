@@ -268,13 +268,13 @@ test('claimed resolves a taken cargo whose heat never escalated', () => {
   };
   owner._beatDone = beat => { ob.beatDoneAt[beat.key] = state.simTime; };
   owner._emitMilestone = () => {};
-  state.simTime = 119;
+  state.simTime = 24;
   owner._tickClaimed();
   assert.equal(ob.claimed.resolved, false, 'the stand-down clock honors the full window');
-  state.simTime = 121;
+  state.simTime = 26;
   owner._tickClaimed();
   assert.equal(ob.claimed.resolved, true, 'taken cargo with no escalation resolves on the take clock');
-  assert.equal(ob.beatDoneAt.claimed, 121);
+  assert.equal(ob.beatDoneAt.claimed, 26);
 });
 
 test('claimed re-arms the clear clock from live wanted state after a restore', () => {
@@ -363,7 +363,7 @@ test('the missing three advance when a scenario slice has no rescue rail', () =>
   ob.missingThree = {
     active: true, completed: false, current: null,
     beats: Object.fromEntries(
-      ['boost', 'stroke', 'well', 'repulsor', 'cone']
+      ['boost', 'well', 'repulsor', 'cone']
         .map(k => [k, { state: 'pending', fails: 0, doneAt: null }])),
     used: {}, ids: { scrap: null, clump: [], lane: [] },
   };

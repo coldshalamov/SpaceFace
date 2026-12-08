@@ -15,8 +15,6 @@ export const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
 // slower real-time cadence when bullet time reduces sim updates to ~21 Hz.
 export const MARK_PREDICTION_S = 1 / 120;
-// FB-007 - the drawn stroke fades over 2 s after it completes (the packet's fade law).
-export const DRAW_INK_FADE_S = 2;
 // CV-THROW-1: a deliberate release gets a 1.8 s verdict pill anchored where the payload left.
 export const MASSLINE_VERDICT_PILL_S = 1.8;
 
@@ -445,38 +443,6 @@ export function resolveOrbitAssistRing(state, player) {
     direction: oa.direction,
     reason: oa.reason,
   };
-}
-
-// FB-007 — the drawn stroke as a paint model, pure over state: the ink ahead of the ship, the
-// flown prefix behind it, and the completed stroke's grade. The follower owns the measurement
-// (src/combat/drawFlightPath.js publishes `route.stroke`); this only decides what the glass says.
-// Returns null with no live stroke — an inactive route paints nothing.
-export function resolveDrawFlightInk(state) {
-  const input = state && state.input;
-  const route = input && input.autoTargetPath;
-  if (!route || route.active !== true || !Array.isArray(route.points) || route.points.length < 2) {
-    return null;
-  }
-  const points = route.points;
-  const flownIndex = Math.max(1, Math.min(points.length, finite(route.pointIndex, 1)));
-  const stroke = route.stroke && route.stroke.band ? route.stroke : null;
-  const fade = stroke && state.masslineInk
-    ? Math.max(0, Math.min(1, 1 - (finite(state.simTime) - finite(state.masslineInk.fadeStart)) / DRAW_INK_FADE_S))
-    : 1;
-  return {
-    ahead: points.slice(Math.min(flownIndex - 1, points.length - 1)),
-    flown: points.slice(0, flownIndex),
-    stroke,
-    fade,
-    points: points.length,
-    grade: drawInkGrade(stroke && stroke.band),
-  };
-}
-
-/** The verdict colour a completed stroke may wear. Live ink, and any band the law does not name, stays unmarked. */
-export function drawInkGrade(band) {
-  if (band === 'razor' || band === 'clean' || band === 'good' || band === 'messy') return band;
-  return '';
 }
 
 export function previewStatusCopy(status, reason) {

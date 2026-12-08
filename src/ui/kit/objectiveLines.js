@@ -10,6 +10,7 @@ import { contract47aReadout, playerFacingContractTitle } from '../sim/missionRec
 import { swarmCircuitClosingLine } from '../../systems/survivalAnnounce.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
+import { isUnassignedContract47a } from '../../missions/missionAttention.js';
 
 function prettyId(id) {
   return String(id || '')
@@ -211,13 +212,37 @@ export function objectiveLines(state) {
   const tracked = trackedJob(state);
   // The tutorial rail owns the objective line while it is teaching: the HUD prints the lesson's
   // marker (resolveFlightObjectiveCommand gives a non-mission waypoint to navigation), so Pause
-  // names the same current step first and the tracked job sits under it. The two never disagree.
+  // names the same current step first and the unassigned background contract sits under it.
   const lessonWp = state && state.nav && state.nav.waypoint;
   const onboarding = state && state.onboarding;
-  if (lessonWp && lessonWp.onboarding === true && onboarding && onboarding.active && !onboarding.finished) {
+  const onboardingActive = !!(onboarding && onboarding.active && !onboarding.finished);
+  const unassigned47a = (tracked && isUnassignedContract47a(state, tracked))
+    ? tracked
+    : active.find((m) => isUnassignedContract47a(state, m)) || null;
+  if (onboardingActive && lessonWp && lessonWp.onboarding === true) {
+    const wpLine = lessonWp.reason || waypointText(lessonWp);
+    const next = tracked && isUnassignedContract47a(state, tracked)
+      ? 'Background contract: ' + missionTitle(tracked)
+      : tracked
+        ? 'Job: ' + missionTitle(tracked)
+        : unassigned47a
+          ? 'Background contract: ' + missionTitle(unassigned47a)
+          : 'Next: ' + routeNextText(pauseMapAction(state));
+    return { objective: 'NOW · ' + wpLine, next };
+  }
+  if (tracked && isUnassignedContract47a(state, tracked)) {
+    const bgLine = 'Background contract: ' + missionTitle(tracked);
+    if (onboarding.beatAction) return { objective: 'NOW · ' + onboarding.beatAction, next: bgLine };
+    if (lessonWp) {
+      const mapAction = pauseMapAction(state);
+      return {
+        objective: ((mapAction && mapAction.objectiveLabel) || 'Nav set') + ' · ' + waypointText(lessonWp),
+        next: bgLine,
+      };
+    }
     return {
-      objective: 'NOW · ' + waypointText(lessonWp),
-      next: tracked ? 'Job: ' + missionTitle(tracked) : 'Next: ' + routeNextText(pauseMapAction(state)),
+      objective: 'Background contract · ' + missionTitle(tracked),
+      next: 'Next: dock at a station, accept and track a job, then undock.',
     };
   }
   if (tracked) {
@@ -226,8 +251,9 @@ export function objectiveLines(state) {
       next: missionNextStep(tracked),
     };
   }
-  if (active.length) {
-    const candidate = active[0];
+  const assignedActive = active.filter((m) => !isUnassignedContract47a(state, m));
+  if (assignedActive.length) {
+    const candidate = assignedActive[0];
     return {
       objective: 'NOT PINNED · ' + missionTitle(candidate) + ' · ' + missionProgress(candidate) + deadlineText(state, candidate),
       next: 'Next: open Mission Log' + pauseKeyHint(BINDINGS.missionLog) + ' and track a job.',
@@ -238,7 +264,15 @@ export function objectiveLines(state) {
     const mapAction = pauseMapAction(state);
     return {
       objective: ((mapAction && mapAction.objectiveLabel) || 'Nav set') + ' · ' + waypointText(wp),
-      next: 'Next: ' + routeNextText(mapAction),
+      next: unassigned47a
+        ? 'Background contract: ' + missionTitle(unassigned47a)
+        : 'Next: ' + routeNextText(mapAction),
+    };
+  }
+  if (unassigned47a) {
+    return {
+      objective: 'Background contract · ' + missionTitle(unassigned47a),
+      next: 'Next: dock at a station, accept and track a job, then undock.',
     };
   }
   return {

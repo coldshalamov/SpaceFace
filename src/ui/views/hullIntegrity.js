@@ -159,13 +159,18 @@ export function shipConditionMarkup(defId = 'ship_kestrel', namespace, { compact
     '<path class="sf-integrity__recharge" d="M65 13l5 5 5-5M65 20l5 5 5-5"/>' +
     '</svg>';
   if (compact) {
+    // Each vital is its own reading: the number row, then the same thin segmented bar HEAT wears
+    // (visorInstruments.js owns the bar's look). The bar follows the model value the number prints.
+    const bar = (kind) => `<div class="orr-visor__meter" aria-hidden="true"><span class="orr-visor__meter-fill sf-integrity__bar-fill sf-integrity__bar-fill--${kind}"></span></div>`;
     return art + '<div class="sf-integrity__compact-readouts">' +
-      '<div class="sf-integrity__hull-readout" role="img" aria-label="Hull telemetry unavailable">' +
-        '<span class="sf-integrity__label" aria-hidden="true">HULL</span>' +
-        '<span class="sf-integrity__hull-value" aria-hidden="true">—</span></div>' +
-      '<div class="sf-integrity__shield-readout" role="img" aria-label="Shield telemetry unavailable">' +
-        '<span class="sf-integrity__shield-label" aria-hidden="true">SHIELD</span>' +
-        '<span class="sf-integrity__shield-value" aria-hidden="true">—</span></div>' +
+      '<div class="orr-visor__reading" data-meter="hull">' +
+        '<div class="sf-integrity__hull-readout" role="img" aria-label="Hull telemetry unavailable">' +
+          '<span class="sf-integrity__label" aria-hidden="true">HULL</span>' +
+          '<span class="sf-integrity__hull-value" aria-hidden="true">—</span></div>' + bar('hull') + '</div>' +
+      '<div class="orr-visor__reading" data-meter="shield">' +
+        '<div class="sf-integrity__shield-readout" role="img" aria-label="Shield telemetry unavailable">' +
+          '<span class="sf-integrity__shield-label" aria-hidden="true">SHIELD</span>' +
+          '<span class="sf-integrity__shield-value" aria-hidden="true">—</span></div>' + bar('shield') + '</div>' +
       '</div>';
   }
   return art +
@@ -230,7 +235,7 @@ function mount(host) {
     hullMeter:q('.sf-integrity__hull-readout'), shieldMeter:q('.sf-integrity__shield-readout'),
     digits:host.querySelectorAll('.sf-integrity__figures path'), number:null,
     hullState:q('.sf-integrity__hull-state'), shieldState:q('.sf-integrity__shield-state'), hullValue:q('.sf-integrity__hull-value'),
-    shieldValue:q('.sf-integrity__shield-value'), shieldRail:q('.sf-integrity__rail-fill'),
+    shieldValue:q('.sf-integrity__shield-value'), hullFill:q('.sf-integrity__bar-fill--hull'), shieldFill:q('.sf-integrity__bar-fill--shield'), shieldRail:q('.sf-integrity__rail-fill'),
     envelope:host.querySelectorAll('.sf-integrity__envelope'), echoes:host.querySelectorAll('.sf-integrity__envelope-echo') };
   wireGeometry(c); CACHE.set(host, c); return c;
 }
@@ -244,6 +249,21 @@ function figures(c, value) {
     attr(c.digits[i], 'd', SPEED_FIGURES[digit]);
     attr(c.digits[i], 'transform', `translate(${(3 - value.length + i) * 48} 0)`);
   }
+}
+// The compact bars move by transform only, written on change, like the heat bar beside them.
+function barFill(el, fraction) {
+  if (!el) return;
+  const pct = Math.round(clamp(fraction) * 1000) / 10;
+  const m = _attrs(el);
+  if (m.get(' bar') === pct) return;
+  m.set(' bar', pct);
+  el.style.transform = `translateX(${(pct - 100).toFixed(1)}%)`;
+}
+function cls(el, name, on) {
+  const m = _attrs(el);
+  if (m.get(' ' + name) === on) return;
+  m.set(' ' + name, on);
+  el.classList.toggle(name, on);
 }
 function meter(el, label, fraction, maximum, raw, available, absent = false) {
   const percent = integrityPercent(fraction, available);
@@ -323,6 +343,9 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   text(c.hullState, m.repair > 0 && m.hullState === 'stable' && m.hull < 1 ? 'REPAIRING' : HULL_WORDS[m.hullState]);
   text(c.shieldState, SHIELD_WORDS[m.shieldState]);
   text(c.shieldValue, m.shieldAvailable ? integrityPercent(m.shield) + '%' : '—');
+  barFill(c.hullFill, m.hullAvailable ? m.hull : 0);
+  barFill(c.shieldFill, m.shieldAvailable ? m.shield : 0);
+  if (c.hullFill) { const crit = m.hullAvailable && m.hull <= .3; const r = c.hullFill.parentNode && c.hullFill.parentNode.parentNode; if (r) cls(r, 'has-critical', crit); }
   const h = m.hull * INTEGRITY_LAMINAE, ht = m.hullTrail * INTEGRITY_LAMINAE;
   for (let i = 0; i < c.cells.length; i++) {
     opacity(c.cells[i], clamp(h - i));

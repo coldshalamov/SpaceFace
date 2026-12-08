@@ -173,7 +173,7 @@ const onboarding = read('src/systems/onboarding.js');
 for (const forbidden of ['turn rocks into credits', 'Reach the starter claim', 'Mine and collect 3 units of ore', 'ORE:', 'mineable rocks', 'RMB samples ore']) {
   assert(!onboarding.includes(forbidden), `onboarding must not keep mining-first copy: ${forbidden}`);
 }
-assert(onboarding.includes('Papers say one weight. Your scale says another.'), 'onboarding intro should carry the live 47-A mass-discrepancy cold-open premise');
+assert(onboarding.includes('The contract says one weight. Your scale says another.'), 'onboarding intro should carry the live 47-A mass-discrepancy cold-open premise');
 assert(onboarding.includes('Pulse Laser S'), 'onboarding should expose the starter weapon');
 assert(onboarding.includes('SAMPLE:'), 'onboarding progress should frame the first collection as a 47-A sample');
 

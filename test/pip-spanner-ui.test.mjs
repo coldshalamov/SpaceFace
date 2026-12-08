@@ -31,10 +31,12 @@ const accepted = { generation:4, sequence:1, outcome:'accepted', offerId:'gun', 
 
 test('crew inspect and pending never claim a fit; only the owner receipt closes the jaws', () => {
   const view = crew(); view.inspect(offer);
-  assert.match(view.status.textContent, /Mount 3/); assert.equal(view.root.dataset.state, 'inspect');
+  // No crew names or idle chatter reach the player: inspect is silent (the inspector says where it goes).
+  assert.equal(view.status.textContent, ''); assert.equal(view.root.dataset.state, 'inspect');
   view.pending(offer); assert.equal(view.root.dataset.state, 'pending');
   view.receipt(accepted); assert.equal(view.root.dataset.state, 'accepted');
-  assert.match(view.status.textContent, /76 run credits spent/);
+  assert.match(view.status.textContent, /^Rail gun installed\. Rail gun fitted\. 76 run credits spent\.$/);
+  assert.doesNotMatch(view.status.textContent, /Pip|Spanner/);
   view.receipt({ ...accepted, sequence:2, outcome:'denied', text:'Not enough run credits.' });
   assert.equal(view.root.dataset.state, 'denied'); assert.match(view.status.textContent, /Not enough run credits/);
 });
@@ -94,7 +96,7 @@ test('accepted repair receipt states exact committed deltas, including zero and 
     view.receipt({ ...accepted, kind:'service', offerId:'svc_weld', name:'Hull weld', text:'Welded to full.',
       restoredHull, restoredArmor, price:12.5 });
     assert.equal(view.status.textContent,
-      `Spanner: Hull weld ready. Welded to full. Restored ${restoredHull} hull · ${restoredArmor} armor. 12.5 run credits spent.`);
+      `Hull weld installed. Welded to full. Restored ${restoredHull} hull and ${restoredArmor} armor. 12.5 run credits spent.`);
   }
 });
 
@@ -110,11 +112,11 @@ test('legacy, invalid, non-repair and uncommitted receipts never invent restorat
   ]) {
     const view = crew();
     view.receipt({ ...accepted, kind:'service', offerId:'svc_weld', ...fields });
-    assert.equal(view.status.textContent, 'Spanner: Rail gun ready. Rail gun fitted. 76 run credits spent.');
+    assert.equal(view.status.textContent, 'Rail gun installed. Rail gun fitted. 76 run credits spent.');
   }
   const free = crew();
   free.receipt({ ...accepted, kind:'service', offerId:'svc_weld', restoredHull:0.5, restoredArmor:0, charged:false, price:0 });
-  assert.match(free.status.textContent, /Restored 0.5 hull · 0 armor\. No run credits spent\./);
+  assert.match(free.status.textContent, /Restored 0.5 hull and 0 armor\. Free\./);
   for (const outcome of ['pending', 'denied']) {
     const view = crew();
     view.receipt({ ...accepted, kind:'service', offerId:'svc_weld', outcome, restoredHull:40, restoredArmor:20 });

@@ -19,6 +19,21 @@ function fmtCr(n) {
   return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 }
 
+// The service keys hug their words on one row (the shared station sheet stretches each key to
+// fill the strip). This screen's own sheet out-specifies the station standard's rule for the
+// same keys, so the hub keeps its row without editing that file.
+const SERVICE_ROW_STYLE_ID = 'sf-concourse-service-row';
+const SERVICE_ROW_CSS =
+  'html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-concourse .sx-cc-svc__items .sx-cc-svc__item { flex: 0 1 auto; }';
+
+function ensureServiceRowStyle() {
+  if (typeof document === 'undefined' || !document.head || document.getElementById(SERVICE_ROW_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = SERVICE_ROW_STYLE_ID;
+  style.textContent = SERVICE_ROW_CSS;
+  document.head.appendChild(style);
+}
+
 function playerEntity(state) {
   return state && state.entities && typeof state.entities.get === 'function' && state.playerId != null
     ? state.entities.get(state.playerId) : null;
@@ -42,6 +57,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
   el.className = 'sx-concourse';
   el.setAttribute('aria-label', 'Station concourse');
   ensureJournalStripStyle();
+  ensureServiceRowStyle();
 
   let lastSignature = '';
   let currentDoors = [];
@@ -216,7 +232,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
     const serviceHtml = `<section class="sx-cc__service" aria-label="Ship service">` +
       `<div class="sx-cc-svc__top">` +
         servicePrimaryHtml +
-        `<span class="sx-cc-svc__status">${escapeHtml(service.summaryLine)}</span>` +
+        (service.summaryLine ? `<span class="sx-cc-svc__status">${escapeHtml(service.summaryLine)}</span>` : '') +
       `</div>` +
       `<div class="sx-cc-svc__items" role="group" aria-label="Individual ship services">${serviceQuietHtml}${serviceItemsHtml}${decantBtnHtml}</div>` +
       yardNoticeHtml +
@@ -257,8 +273,9 @@ export function createConcourseScreen(ctx, hooks = {}) {
           `</div>` +
         `</div>` +
       `</header>` +
-      // what you are doing and the next step: the same strip Pause and the chart show
-      journalStripHtml(state, 'concourse') +
+      // what you are doing and the next step: the same strip Pause and the chart show. While the
+      // next-step guide below is up it is the hub's one ask, so the strip keeps its title only.
+      journalStripHtml(state, 'concourse', { guideShowing: !!(handoff && handoff.next) }) +
       newsHtml +
       // The guide sits between the berth's own line and the open window over the 3D bay: where you
       // are, then the one thing to do, then the ship you can see. Dismissed or finished, it is gone

@@ -320,7 +320,7 @@ check('matching persistent objective suppresses only the duplicate visual tutori
   onboarding.state = { simTime: 3, onboarding: {} };
   onboarding.bus = { emit: (type, payload) => emitted.push({ type, payload }) };
   onboarding.helpers = { voice: { say: (payload) => { surfaced.push(payload); return true; } } };
-  onboarding._sayTutorial('Thrust until the speed shows 40.', { visual: false });
+  onboarding._sayTutorial('Thrust until the speed shows 40 m/s.', { visual: false });
 
   assert.equal(emitted.filter((event) => event.type === 'tutorial:say').length, 1,
     'tutorial event remains available to audio, audit, and cadence consumers');

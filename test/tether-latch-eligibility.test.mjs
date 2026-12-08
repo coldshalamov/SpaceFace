@@ -909,7 +909,7 @@ test('T04 §5: two identical runs produce byte-equal observed event streams', ()
 });
 
 // Sanity: TETHER_DEF still matches catalog maxLength used by harness kernel.
-test('a press made without a submitted mark cannot latch an unshown authority preview', () => {
+test('an empty submitted picture never vetoes F: the sim latches the selection it owns', () => {
   const rock = asteroid(15, { pos: { x: 100, z: 0 } });
   const h = buildHarness([rock], { aimWorld: { x: 100, z: 0 } });
   h.system.update(DT, h.state);
@@ -917,13 +917,8 @@ test('a press made without a submitted mark cannot latch an unshown authority pr
   h.state.tick++;
   const noShownMark = { submittedPicture: true, selected: null, aim: { active: false } };
   fireLatch(h, { tetherPreview: noShownMark });
-  assert.equal(h.events.latched.length, 0);
-  assert.equal(h.events.denied.at(-1)?.reason, 'no-target');
-
-  h.state.tick++;
-  h.state.input.tetherMode = 'nearest';
-  fireLatch(h, { tetherPreview: noShownMark });
   assert.equal(h.events.latched.at(-1)?.targetId, rock.id);
+  assert.equal(h.events.denied.length, 0);
 });
 
 test('T04 fixture: tether_standard maxLength matches TETHER_DEF', () => {

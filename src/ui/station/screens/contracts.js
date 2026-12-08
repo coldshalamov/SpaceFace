@@ -15,6 +15,7 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // `.sx-ct-commit[data-accept]`, `.sx-dossier__summary` and `.sx-tag[data-why]` are inert hooks the
 // checks and probes query.
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY } from '../../../data/commodities.js';
+import { MISSION_ATTENTION_KIND } from '../../../missions/missionAttention.js';
 import { economyReadView } from '../../../systems/economy.js';
 import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
@@ -39,7 +40,15 @@ import { mountDataState } from '../../uiPrimitives.js';
 import { icon } from '../icons.js';
 import { crestSvg } from '../../orrery/crests.js';
 import { missionBoardReadiness } from '../stationHubModel.js';
-import { recommendMissionBoardOffer } from '../stationMissionModel.js';
+import {
+  FIRST_TRADE_SOURCE,
+  firstHourBoardOfferPresentation,
+  boardRecommendedOfferId,
+  boardLeadOfferId,
+  boardOpeningOfferId,
+  isFinalDispositionFiling,
+  isPilotStarterLeadOffer,
+} from '../stationMissionModel.js';
 import { acceptMissionOnLane, chooseAdventureDecision, presentSurfaceDecisions } from '../../adventureDecisions.js';
 import { objectiveText } from '../../screens/missionLog.js';
 import { playerFacingContractTitle } from '../../sim/missionRecap.js';
@@ -79,9 +88,8 @@ const STATION_DEF = new Map(SECTORS.flatMap((sector) => (
 )));
 
 const RISK_LABEL = ['Routine', 'Low', 'Elevated', 'High', 'Severe', 'Severe'];
-const FIRST_TRADE_SOURCE = 'firstTradeContract';
-const WARM_CARGO_SOURCE = 'warmCargoContract';
-const ONBOARDING_CHOICE_SOURCE = 'onboardingChoice';
+// The board's lead job has one owner (stationMissionModel.js); its readers stay importable from here.
+export { firstHourBoardOfferPresentation, boardRecommendedOfferId, boardLeadOfferId, boardOpeningOfferId };
 
 const mid = (m) => (m && (m.id != null ? m.id : m.missionId));
 const num = (v) => Math.max(0, Math.round(Number(v) || 0));
@@ -151,8 +159,13 @@ export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
   }
   const board = state && state.missions && state.missions.boards
     && state.missions.boards[stationId];
-  const hasFirstTrade = board && Array.isArray(board.slots)
-    && board.slots.some((offer) => offer && offer.source === FIRST_TRADE_SOURCE);
+  const slots = board && Array.isArray(board.slots) ? board.slots : [];
+  const hasFirstTrade = slots.some((offer) => offer && offer.source === FIRST_TRADE_SOURCE);
+  // The pilot's own starter job leads the first-hour board: it is work, not a delivery.
+  if (ob && ob.active && !ob.finished && choiceIds.length === 0
+    && slots.some((offer) => isPilotStarterLeadOffer(state, offer))) {
+    return 'FIRST FLIGHT / RECOMMENDED JOB';
+  }
   if (ob && ob.active && !ob.finished && hasFirstTrade) {
     return 'FIRST FLIGHT / RECOMMENDED DELIVERY';
   }
@@ -299,75 +312,6 @@ function sortFocusFirst(list, focusId) {
   });
 }
 
-/** First-hour board labels are presentation over mission-owned provenance, never a second offer. */
-export function firstHourBoardOfferPresentation(state, offer) {
-  const ob = state && state.onboarding;
-  if (!ob || !ob.active || ob.finished || !offer) return null;
-  const id = String(mid(offer));
-  const choiceIds = Array.isArray(ob.choiceOfferIds) ? ob.choiceOfferIds.map(String) : [];
-  const choiceIndex = choiceIds.indexOf(id);
-  if (offer.source === ONBOARDING_CHOICE_SOURCE && choiceIndex >= 0) {
-    const authored = offer.onboardingChoice || {};
-    const fallback = ['HAUL', 'BOUNTY', 'SURVEY'][choiceIndex] || 'CHOICE';
-    return { label: String(authored.label || fallback).toUpperCase(), rank: choiceIndex, kind: 'choice' };
-  }
-  if (offer.source === WARM_CARGO_SOURCE && choiceIds.length === 0) {
-    return { label: 'RECOMMENDED', rank: -2, kind: 'recommended' };
-  }
-  if (offer.source === FIRST_TRADE_SOURCE && choiceIds.length === 0) {
-    // The mass-handling Ice Volatiles run is the first recommendation while it is posted. The old
-    // preloaded fuel-cell haul remains the fallback recommendation only when that Line job is absent.
-    const stationId = offer.stationId || (offer.params && offer.params.stationId);
-    const board = stationId && state.missions && state.missions.boards && state.missions.boards[stationId];
-    const warmPosted = !!(board && Array.isArray(board.slots)
-      && board.slots.some((row) => row && row.source === WARM_CARGO_SOURCE));
-    if (!warmPosted) return { label: 'RECOMMENDED', rank: -1, kind: 'recommended' };
-  }
-  return null;
-}
-
-/**
- * The one best-next pick for an ORDINARY board, as `{ missionId, label }` — the shared policy in
- * stationMissionModel decides it, this only decides whether the board is allowed to show one.
- * Two suppressions, both about not competing with a stronger authored voice:
- *  · any authored first-hour presentation on the board owns the badge slot outright, so a second
- *    "RECOMMENDED"-class badge cannot appear on a different row;
- *  · final-disposition filings are withdrawn from the input — a filing carries no payout and no
- *    accept blocker, so the score would happily "recommend" an irreversible ending.
- * The result is a badge and aria prefix only: order, selection, and every other offer are untouched.
- */
-export function boardRecommendedOfferId(list = [], state = {}) {
-  const offers = (Array.isArray(list) ? list : []).filter(Boolean);
-  if (offers.some((offer) => firstHourBoardOfferPresentation(state, offer))) return { missionId: null, label: '' };
-  const ordinary = offers.filter((offer) => !finalDispositionPresentation(offer));
-  if (!ordinary.length) return { missionId: null, label: '' };
-  const pick = recommendMissionBoardOffer(ordinary, state);
-  if (!pick || pick.missionId == null) return { missionId: null, label: '', blocker: '' };
-  return {
-    missionId: String(pick.missionId),
-    label: String(pick.label || ''),
-    blocker: String(pick.blocker || ''),
-  };
-}
-
-/**
- * The ONE offer the board leads with, as a mission id (or null) — presentation's read of the shared
- * policy, never a second opinion about it. Two sources, in the order the badge already resolves:
- *  · the ordinary board's ready pick (a blocked pick is a prep target, not a job to hand a stranger);
- *  · the authored first-hour RECOMMENDED delivery, which owns the badge whenever it is posted.
- * The row it names is the loud one; every other offer keeps its place and its full terms.
- */
-export function boardLeadOfferId(list = [], state = {}) {
-  const offers = (Array.isArray(list) ? list : []).filter(Boolean);
-  const pick = boardRecommendedOfferId(offers, state);
-  if (pick && pick.missionId && !pick.blocker) return String(pick.missionId);
-  const authored = offers.find((offer) => {
-    const firstHour = firstHourBoardOfferPresentation(state, offer);
-    return !!firstHour && firstHour.kind === 'recommended';
-  });
-  return authored ? String(mid(authored)) : null;
-}
-
 /** The badge names the blocker when the pick is prep-gated; a bare PREP FIRST hides the work. */
 function recommendedBadge(pick, missionId) {
   if (!pick || pick.missionId == null || String(pick.missionId) !== String(missionId)) return '';
@@ -409,9 +353,9 @@ export function missionDossierSummary(mission) {
 
 /** Final-disposition offers reuse the mission board transport, but are filings rather than jobs. */
 export function finalDispositionPresentation(mission) {
-  const choiceId = String(mission && mission.storyDisposition || '').trim();
-  const raw = mission && mission.finalDisposition;
-  if (!choiceId || !raw || String(raw.choiceId || '') !== choiceId) return null;
+  if (!isFinalDispositionFiling(mission)) return null;
+  const choiceId = String(mission.storyDisposition).trim();
+  const raw = mission.finalDisposition;
   const clean = (value, fallback = '') => {
     const text = typeof value === 'string' ? value.trim() : '';
     return text || fallback;
@@ -426,6 +370,13 @@ export function finalDispositionPresentation(mission) {
     continuityObjective: clean(raw.continuityObjective, 'Continue working in the same living world.'),
     destinationName: clean(mission.destinationName, 'ASH CACHE FILING DESK'),
   };
+}
+
+/** A hyphenated code ("47-A") never breaks at its hyphen: the Yours card's narrow title column split the
+ *  sample's name as "Bring back the 47-" / "A sample". The words stay byte-identical; a nowrap span holds
+ *  the code on one line (station-contractsLayouts.js). Takes and returns escaped markup. */
+function keepCodesWhole(html) {
+  return String(html).replace(/\w+(?:-\w+)+/g, (code) => `<span class="sx-nobr">${code}</span>`);
 }
 
 /** One static row of the dossier's terms: label · value (· a fine note). */
@@ -763,6 +714,12 @@ ${ROWS} .sx-ct-row${PICK}:is(.is-active, .is-selected, [aria-selected="true"]) {
   background-image:linear-gradient(90deg, #ffcf5c 0 3px, rgb(242 185 80 / 0) 3px) !important;
   outline:1px solid #f2b950 !important;
 }
+/* the plate's own outline must not swallow the keyboard ring: the lead row is the one a first
+   dock opens on and focuses, so focus draws a brighter, wider ring outside the plate */
+${ROWS} .sx-ct-row${PICK}:focus-visible {
+  outline:2px solid #fff1cf !important;
+  outline-offset:2px !important;
+}
 ${ROWS} .sx-ct-row${PICK} .sx-ct-row__title {
   color:#fffaf0 !important;
   font-size:14.5px !important;
@@ -966,11 +923,9 @@ export function createContractsScreen(ctx) {
     const list = sortBoardOffers(offers(state), state, focusId());
     const stationId = state && state.ui && state.ui.dockedStationId;
     if (list.length && !contractSelectionIsLive(selectedId, list, acceptedHere(state))) {
-      // The board opens on its one recommendation when it has one (sorted to the top), so the
-      // dossier beside it is the job to take and Accept is the one obvious press.
-      const pick = boardRecommendedOfferId(list, state);
-      selectedId = pick && pick.missionId && list.some((offer) => String(mid(offer)) === pick.missionId)
-        ? pick.missionId : String(mid(list[0]));
+      // The board opens on the row it leads with (the same row the dock's attention names and the
+      // badge marks), so the dossier beside it is the job to take and Accept is the one obvious press.
+      selectedId = boardOpeningOfferId(list, state) || String(mid(list[0]));
     }
     const dispatch = missionBoardDispatchLabel(state, stationId, list.length);
     const standing = [replayStandingLines(state).join(' '), standingOrderProgressLines(state, stationId).join(' ')].filter(Boolean).join(' ');
@@ -1112,11 +1067,11 @@ export function createContractsScreen(ctx) {
   /** The ORRERY instruments on a rendered dossier: the route beam, the words that resolve, the
    *  rolling reward, the hold ring on Accept. Everything here is presentation over the markup the
    *  pure builder made; tests read that markup, not this. */
-  // The tether: choosing a mission draws one line across the whole screen — the ladder's arm, the terms'
-  // spine, the key, then this line from the key's edge across the glass into the orrery's origin, where
-  // the beam takes over to the destination. The route reading (jumps, destination) rides the line.
-  // The hold IS the route: one combined path (tether, then beam, key to station to berth) in one mpath
-  // carries the one ambient pulse, and the hold's progress lights a fill along that same path.
+  // The route light: the hold IS the route. The orrery's beam (this station to the berth) carries the tab's
+  // one ambient pulse, and the hold's progress lights a fill along that same beam while the key's own ring
+  // fills. No line leaves the Accept key: the old tether ran a wire from the key across the glass into the
+  // chart, which read as a leader line out of the button. The route reading (jumps, destination) is the
+  // chart's own caption.
   let tetherSeq = 0;
   function layTether(dossier, routeHost, g) {
     try {
@@ -1127,15 +1082,10 @@ export function createContractsScreen(ctx) {
         return node;
       };
       let tether = dossier.querySelector(':scope > .sx-ct-tether');
-      let cap = dossier.querySelector(':scope > .sx-ct-tether__caption');
       if (!tether) {
         tether = document.createElementNS(SVG_NS, 'svg');
         tether.setAttribute('class', 'sx-ct-tether');
         tether.setAttribute('aria-hidden', 'true');
-        for (const [name, cls] of [['path', 'sx-ct-tether__bloom'], ['path', 'sx-ct-tether__core']]) tether.appendChild(mk(name, cls));
-        const bead = mk('circle', 'sx-ct-tether__bead');
-        bead.setAttribute('r', '2.5');
-        tether.appendChild(bead);
         // the hold's light on the combined path: amber bloom under an amber core, pathLength 100 so the
         // hold fraction paints it, plus a head bead the clock seats with getPointAtLength each frame
         const holdBloom = mk('path', 'sx-ct-tether__holdbloom');
@@ -1162,9 +1112,8 @@ export function createContractsScreen(ctx) {
         headBloom.style.display = 'none';
         head.style.display = 'none';
         tether.append(headBloom, head);
-        // the pulse: one bead of ice on the ONE combined path — it rests at the key, runs key to
-        // station to berth, rests, and goes again. The only moving light on the tab, so the eye learns
-        // the key and the chart are one instrument. (The orrery's own beam pulse is off on this tab.)
+        // the pulse: one bead of ice on the beam — it rests at this station, runs to the berth, rests, and
+        // goes again. The only moving light on the tab. (The orrery's own beam pulse is off on this tab.)
         const reduce = document.documentElement && document.documentElement.classList.contains('sf-reduce-motion');
         if (!reduce) {
           const id = `sx-ct-route-core-${++tetherSeq}`;
@@ -1186,83 +1135,43 @@ export function createContractsScreen(ctx) {
         }
         dossier.appendChild(tether);
       }
-      if (!cap) {
-        cap = document.createElement('p');
-        cap.className = 'sx-ct-tether__caption';
-        cap.setAttribute('aria-hidden', 'true');
-        cap.innerHTML = '<span class="orr-route__jumps"></span><span class="orr-route__via"></span>';
-        dossier.appendChild(cap);
-      }
-      const key = dossier.querySelector('.sx-dossier__foot .orr-lampkey, .sx-dossier__foot button');
       const dr = dossier.getBoundingClientRect();
       const rr = routeHost.getBoundingClientRect();
-      const kr = key ? key.getBoundingClientRect() : null;
-      const hide = () => { tether.style.display = 'none'; cap.style.display = 'none'; };
-      if (!kr || !(dr.width > 0) || !(kr.width > 0)) { hide(); return; }
-      // at 1440p the station shell is zoomed: rects come back in zoomed px while the route orrery's origin and
-      // every style length are the element's own css px. The tether's viewBox is the dossier's rect, so path
-      // coordinates stay in rect px; the orrery's origin is scaled INTO rect px and style lengths OUT of it.
+      const hide = () => { tether.style.display = 'none'; };
+      if (!(dr.width > 0) || !(rr.width > 0)) { hide(); return; }
+      // at 1440p the station shell is zoomed: rects come back in zoomed px while the route orrery's points are
+      // the element's own css px. The light's viewBox is the dossier's rect, so the points are scaled INTO it.
       let z = dossier.offsetWidth > 0 ? dr.width / dossier.offsetWidth : 1;
       if (!Number.isFinite(z) || z <= 0) z = 1;
       let zr = routeHost.offsetWidth > 0 ? rr.width / routeHost.offsetWidth : z;
       if (!Number.isFinite(zr) || zr <= 0) zr = z;
-      // the bead stands 20 css px off the key's edge, never closer than 16 at any scale: the key's hold
-      // silhouette reaches 9 px past the field, and the r11 fusion put the hold ring on the bead
-      const kx = kr.right - dr.left + Math.max(16, 20) * z;
-      // snapped to the pixel grid so the 1px core reads as one row, not two half rows
-      const ky = Math.round(kr.top - dr.top + kr.height / 2) + 0.5;
-      const ox = rr.left - dr.left + g.origin.x * zr;
-      const oy = rr.top - dr.top + g.origin.y * zr;
-      if (!(ox > kx + 80 * z)) { hide(); return; }
+      const beam = Array.isArray(g.beam) ? g.beam : [];
+      // a job at this berth has no beam: there is no route to light, the key's ring alone carries the hold
+      if (beam.length < 2) { hide(); return; }
+      // the light's own box is the frame: its viewBox is its rect, so a point lands where the chart drew it
+      // (measured off the dossier's rect, the old line sat 16px below the key it left on a 1080 stage)
+      tether.style.display = '';
+      const tr = tether.getBoundingClientRect();
+      if (!(tr.width > 0) || !(tr.height > 0)) { hide(); return; }
       lastTetherG = g;
-      const dy = ky - oy;
-      const ex = ox - Math.abs(dy);
-      const d = ex > kx + 24 * z ? `M ${kx} ${ky} H ${ex.toFixed(1)} L ${ox.toFixed(1)} ${oy.toFixed(1)}` : `M ${kx} ${ky} L ${ox.toFixed(1)} ${oy.toFixed(1)}`;
-      // the combined path: the tether, then the beam's own points (the first is the origin again, so it
-      // is dropped) carried from the orrery's css px into this rect. One path, key to station to berth.
-      const beamTail = (Array.isArray(g.beam) ? g.beam : []).slice(1)
-        .map((p) => `L ${(rr.left - dr.left + p.x * zr).toFixed(1)} ${(rr.top - dr.top + p.y * zr).toFixed(1)}`)
-        .join(' ');
-      const combinedD = beamTail ? `${d} ${beamTail}` : d;
-      tether.setAttribute('viewBox', `0 0 ${Math.max(1, dr.width)} ${Math.max(1, dr.height)}`);
-      const core = tether.querySelector('.sx-ct-tether__core');
-      core.setAttribute('d', d);
-      tether.querySelector('.sx-ct-tether__bloom').setAttribute('d', d);
+      const at = (p) => `${(rr.left - tr.left + p.x * zr).toFixed(1)} ${(rr.top - tr.top + p.y * zr).toFixed(1)}`;
+      const routeD = `M ${at(beam[0])} ${beam.slice(1).map((p) => `L ${at(p)}`).join(' ')}`;
+      tether.setAttribute('viewBox', `0 0 ${tr.width.toFixed(1)} ${tr.height.toFixed(1)}`);
       const holdCore = tether.querySelector('.sx-ct-tether__hold');
       const holdBloom = tether.querySelector('.sx-ct-tether__holdbloom');
       const head = tether.querySelector('.sx-ct-tether__head');
       const headBloom = tether.querySelector('.sx-ct-tether__headbloom');
-      if (holdCore) {
-        holdCore.setAttribute('d', combinedD);
-        holdCore.setAttribute('pathLength', '100');
-        holdCore.setAttribute('stroke-dasharray', '100');
-        holdCore.setAttribute('stroke-dashoffset', '100');
+      for (const path of [holdCore, holdBloom]) {
+        if (!path) continue;
+        path.setAttribute('d', routeD);
+        path.setAttribute('pathLength', '100');
+        path.setAttribute('stroke-dasharray', '100');
+        path.setAttribute('stroke-dashoffset', '100');
       }
-      if (holdBloom) {
-        holdBloom.setAttribute('d', combinedD);
-        holdBloom.setAttribute('pathLength', '100');
-        holdBloom.setAttribute('stroke-dasharray', '100');
-        holdBloom.setAttribute('stroke-dashoffset', '100');
-      }
-      const bead = tether.querySelector('.sx-ct-tether__bead');
-      bead.setAttribute('cx', String(kx)); bead.setAttribute('cy', String(ky));
-      // where the tether ends on the combined run: the hold's midpoint lands exactly on THIS STATION —
-      // the first half of the press charges the tether, the second half the beam
-      let junction = 0.45;
       let runLen = 0;
-      try {
-        const tl = core.getTotalLength ? core.getTotalLength() : 0;
-        const al = holdCore && holdCore.getTotalLength ? holdCore.getTotalLength() : 0;
-        if (tl > 0 && al > 0) { junction = Math.max(0.05, Math.min(0.95, tl / al)); runLen = al; }
-      } catch (_) { /* a headless host has no lengths to measure */ }
-      const fracOf = (p) => {
-        const c = Math.max(0, Math.min(1, p));
-        if (c <= 0) return 0;
-        if (c >= 1) return 1;
-        return c <= 0.5 ? (c / 0.5) * junction : junction + ((c - 0.5) / 0.5) * (1 - junction);
-      };
+      try { runLen = holdCore && holdCore.getTotalLength ? holdCore.getTotalLength() : 0; } catch (_) { /* a headless host has no lengths to measure */ }
       paintHoldPath = (p) => {
-        const frac = fracOf(p);
+        const frac = Math.max(0, Math.min(1, p));
         const off = String(100 - frac * 100);
         if (holdCore) holdCore.setAttribute('stroke-dashoffset', off);
         if (holdBloom) holdBloom.setAttribute('stroke-dashoffset', off);
@@ -1276,55 +1185,20 @@ export function createContractsScreen(ctx) {
             headBloom.setAttribute('cx', pt.x.toFixed(1)); headBloom.setAttribute('cy', pt.y.toFixed(1));
           } catch (_) { head.style.display = 'none'; headBloom.style.display = 'none'; }
         }
-        return { p: Math.max(0, Math.min(1, p)), frac, junction };
+        return { p: frac, frac };
       };
-      // the deterministic hold still: dossier.__ctHoldPath.set(0.5) seats the head on THIS STATION
+      // the deterministic hold still: dossier.__ctHoldPath.set(0.5) seats the head halfway to the berth
       try { dossier.__ctHoldPath = { set: (p) => (paintHoldPath ? paintHoldPath(p) : null) }; } catch (_) { /* inert */ }
       if (hold && hold.frac > 0) paintHoldPath(hold.frac);
-      cap.querySelector('.orr-route__jumps').textContent = g.jumpsText || '';
-      cap.querySelector('.orr-route__via').textContent = g.viaText || '';
-      cap.style.left = `${Math.round(kx / z + 22)}px`;
-      // the reading hangs from the line (never up into the terms at a short height)
-      // at 720 the reading stands above the line (the column's foot fades below it); at full size it hangs under the line
-      cap.style.top = `${Math.round(ky / z + (window.innerHeight <= 800 ? -30 : 18))}px`;
-      // a reading that runs past the tab panel's visible glass folds back ABOVE the line: the
-      // dossier's own rect can be taller than the window the shell clips it to, so the clamp
-      // measures the nearest clipping ancestor, not `dr` (bench 1440x900: Tethys Junction)
-      const clip = (() => {
-        for (let n = cap.parentElement; n && n !== document.body; n = n.parentElement) {
-          const o = getComputedStyle(n).overflowY;
-          if (o === 'hidden' || o === 'auto' || o === 'scroll' || o === 'clip') return n;
-        }
-        return null;
-      })();
-      if (clip) {
-        const over = cap.getBoundingClientRect().bottom - clip.getBoundingClientRect().bottom + 6;
-        if (over > 0) {
-          const capH = cap.offsetHeight || 0;
-          cap.style.top = `${Math.max(8, Math.round(ky / z - capH - 10))}px`;
-        }
-      }
       tether.style.display = '';
-      cap.style.display = '';
-      // the ladder's foot closes on the tether's line: the YOURS block bottom-anchors six px above it, so the
-      // left column ends where the instrument's line begins (no push when it already reaches the foot)
+      // the ladder's ticks: YOURS sits where the column puts it, right under the board (it was pushed down to
+      // the old tether's line, which left a dead gap above it), and the tick series is phased from there
       try {
         const yours = document.querySelector('.sx-ct__yours');
         const firstJob = document.querySelector('.sx-job');
         const list = firstJob ? firstJob.parentElement : null;
         if (yours && list) {
           yours.style.removeProperty('margin-top');
-          const bottom = list.getBoundingClientRect().bottom;
-          // the line as drawn (its path's lowest row is the horizontal run), not the key box's arithmetic
-          const drawn = tether.querySelector('.sx-ct-tether__core').getBoundingClientRect();
-          const lineY = drawn.height > 0 ? drawn.bottom - 0.5 : dr.top + ky;
-          // ...but never past the column's own foot: a push the column cannot hold is taken back by flex
-          // from the tracked row (sliced through its name) and the board, leaving a dead gap above YOURS
-          const hangBox = yours.parentElement ? yours.parentElement.getBoundingClientRect() : null;
-          const reach = hangBox ? Math.min(lineY - 6, hangBox.bottom - 2) : lineY - 6;
-          const push = (reach - bottom) / z;
-          // the sheet's own margin is !important: the push must be too
-          if (push > 0) yours.style.setProperty('margin-top', `${Math.round(push)}px`, 'important');
           // the seam between the board and YOURS carries the rail, so the ladder stays one scale with a block gap
           const board = document.querySelector('.sx-ct__board');
           const seam = board ? Math.max(0, (yours.getBoundingClientRect().top - board.getBoundingClientRect().bottom) / z) : 0;
@@ -1359,20 +1233,19 @@ export function createContractsScreen(ctx) {
           }
         }
       } catch (_) { /* cosmetic */ }
-      // the dossier settles after the orrery's first layout (the scales land, the key seats): measure again on
-      // the next frames and redraw if anything moved; at most two extra passes per layout
+      // the dossier settles after the orrery's first layout (the scales land, the chart takes its height):
+      // measure again on the next frames and redraw if anything moved; at most two extra passes per layout
       if (!g.__settled && typeof requestAnimationFrame === 'function') {
         const again = (n) => requestUiFrame(() => {
-          const kr2 = key.getBoundingClientRect(); const dr2 = dossier.getBoundingClientRect();
-          const moved = Math.abs(kr2.top - kr.top) > 0.5 || Math.abs(kr2.right - kr.right) > 0.5 || Math.abs(dr2.top - dr.top) > 0.5 || Math.abs(dr2.left - dr.left) > 0.5 || Math.abs(dr2.width - dr.width) > 0.5;
+          const rr2 = routeHost.getBoundingClientRect(); const dr2 = dossier.getBoundingClientRect();
+          const moved = Math.abs(rr2.top - rr.top) > 0.5 || Math.abs(rr2.left - rr.left) > 0.5 || Math.abs(rr2.height - rr.height) > 0.5 || Math.abs(dr2.top - dr.top) > 0.5 || Math.abs(dr2.left - dr.left) > 0.5 || Math.abs(dr2.width - dr.width) > 0.5;
           if (moved) layTether(dossier, routeHost, { ...g, __settled: n >= 2 });
           else if (n < 2) again(n + 1);
         });
         again(1);
       }
-      // the tail: the reward counter and the resolving words keep nudging the key's edge for most of a
-      // second after the settle passes run, which once reseated the bead on the key's edge at 1920. One
-      // re-lay per dossier, after the arrival motion lands.
+      // the tail: the reward counter and the resolving words keep nudging the reading for most of a second
+      // after the settle passes run. One re-lay per dossier, after the arrival motion lands.
       if (!tetherTailArmed && typeof setTimeout === 'function') {
         tetherTailArmed = true;
         if (tetherTailTimer) clearTimeout(tetherTailTimer);
@@ -1412,10 +1285,10 @@ export function createContractsScreen(ctx) {
     routeHost.className = 'orr-ct-route';
     routeHost.setAttribute('aria-hidden', 'true');
     dossier.appendChild(routeHost);
-    // pulse:false: the tab's one ambient pulse rides the combined key-to-berth path in layTether,
-    // not a second loop on the beam
+    // pulse:false: the tab's one ambient pulse rides the hold's path on the beam in layTether, not a
+    // second loop. The chart prints its own route reading ("1 jump · to Tethys Junction") as its caption.
     routeInstrument = createRouteOrrery(routeHost, {
-      caption: 'tether', pulse: false, instant: !animate,
+      pulse: false, instant: !animate,
       onLayout: (g) => layTether(dossier, routeHost, g),
     });
     routeInstrument.set({
@@ -1423,7 +1296,6 @@ export function createContractsScreen(ctx) {
       originName: (ctx.station && ctx.station.name) || 'This station',
       dest: destSectorIdOf(m),
       destName: destName(m),
-      tether: true,
     });
     // the consequences as instruments: the risk on a banded track, the standing as a bipolar Arc
     // Gauge — the loss half dim like a ghost, the gain half lit. The sentence stays for the ear.
@@ -1780,7 +1652,7 @@ export function createContractsScreen(ctx) {
       dressDossier();
       return;
     }
-    const focusAccept = attention && attention.kind === 'accept'
+    const focusAccept = attention && attention.kind === MISSION_ATTENTION_KIND.ACCEPT
       && String(attention.focusMissionId) === String(mid(m));
     const filing = finalDispositionPresentation(m);
     if (filing) {
@@ -1812,11 +1684,11 @@ export function createContractsScreen(ctx) {
           const id = String(mid(m));
           const tracked = trackedId != null && String(trackedId) === id;
           const needs = attention && String(attention.focusMissionId) === id
-            && (attention.surface === 'active' || attention.kind === 'turn_in' || attention.kind === 'pickup');
+            && (attention.surface === 'active' || attention.kind === MISSION_ATTENTION_KIND.TURN_IN || attention.kind === MISSION_ATTENTION_KIND.PICKUP);
           const atDest = sid && m.destStationId === sid;
-          const status = needs && attention.kind === 'turn_in'
+          const status = needs && attention.kind === MISSION_ATTENTION_KIND.TURN_IN
             ? 'Ready at this berth'
-            : (needs && attention.kind === 'pickup'
+            : (needs && attention.kind === MISSION_ATTENTION_KIND.PICKUP
               ? 'Starts here'
               : (atDest ? 'Destination berth' : destName(m)));
           // INF-058: the station row carries the same objective wording as the HUD, log and map —
@@ -1824,8 +1696,8 @@ export function createContractsScreen(ctx) {
           const sub = [String(objectiveText(m) || '').replace(/\.\s*$/, ''), status].filter(Boolean).join(' · ');
           return (
             `<li class="k-row k-row--static sx-job${tracked ? ' is-tracked' : ''}${needs ? ' is-attention' : ''}" data-active-mid="${escapeHtml(id)}">` +
-              `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${escapeHtml(playerFacingContractTitle(m) || typeLabel(m.type, m))}</span>` +
-              `<span class="k-row__sub sx-job__meta${needs ? ' k-signal' : ''}">${escapeHtml(sub)}</span>` +
+              `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${keepCodesWhole(escapeHtml(playerFacingContractTitle(m) || typeLabel(m.type, m)))}</span>` +
+              `<span class="k-row__sub sx-job__meta${needs ? ' k-signal' : ''}">${keepCodesWhole(escapeHtml(sub))}</span>` +
               `<button type="button" ${stationControlAttrs('track')} class="k-word k-word--fine sx-job__track" data-track="${escapeHtml(id)}" aria-pressed="${tracked}">${tracked ? 'Tracked' : 'Track'}</button>` +
             `</li>`
           );

@@ -78,7 +78,7 @@ export function stepRacingDraft(state, mission, entrants, dt) {
     const isPlayer = follower === player;
     const input = state.input;
     const braking = isPlayer ? input?.actions?.brake || input?.brake || input?.fullStop || input?.flipBurn
-      || (!input?.drawFlight?.active && (input?.moveZ ?? input?.throttle ?? 0) < -0.55)
+      || ((input?.moveZ ?? input?.throttle ?? 0) < -0.55)
       : follower.data?.intent?.brake || (follower.data?.intent?.moveZ ?? 0) < -0.1;
     let bestLeader = null, bestGain = 0;
     for (const candidate of entrants) {

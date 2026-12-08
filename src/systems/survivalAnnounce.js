@@ -50,6 +50,7 @@ import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
 import { SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 
@@ -202,6 +203,8 @@ const SPECIALIST_RANK = Object.freeze(['elite', 'control', 'anchor', 'disruptor'
 // on load, and this weak set also rejects duplicate delivery while the module stays alive.
 const FIRST_COURT_IMPACT_RECEIPTS = new WeakSet();
 
+const FIRST_COURT_THROW_TAGS = new Set(['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail']);
+
 /** Live-run guard, mirroring survivalRun.js / survivalResults.js exactly. */
 function liveSurvivalRun(state) {
   if (!state) return null;
@@ -257,8 +260,12 @@ function questionClauseFor(wave, plan, arenaId) {
   // for rounds without one and for the open ladder past the course, which has no row.
   // SWARM-FIRST-RUN-1 — the question is read in the room the player is in: an arena without
   // the thing the round names must not hear the authored line.
-  const authored = plan.swarm && !plan.swarm.circuit ? swarmCourseFor(wave, arenaId)?.question : null;
-  if (typeof authored === 'string' && authored.length > 0) return authored;
+  if (plan.swarm && !plan.swarm.circuit) {
+    const course = swarmCourseFor(wave, arenaId);
+    if (course) {
+      return typeof course.question === 'string' && course.question.length > 0 ? course.question : null;
+    }
+  }
   const derived = Boolean(plan.swarm) || plan.heaviesOnly === true || plan.mode === 'endless'
     || !Number.isInteger(wave) || wave < 1 || wave > SURVIVAL_TEMPLATE_BLOCK;
   const row = derived
@@ -488,6 +495,7 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('run:waveMaterialized', (p) => this._onWaveMaterialized(p)));
     this._unsubs.push(this.bus.on('tether:latched', (p) => this._onFirstCourtRockLatched(p)));
     this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onFirstCourtRockImpact(p)));
+    this._unsubs.push(this.bus.on('combat:collisionConsequence', (p) => this._onFirstCourtRockCollision(p)));
     this._unsubs.push(this.bus.on('swarm:pressureTelegraph', (p) => this._onPressureTelegraph(p)));
     this._unsubs.push(this.bus.on('swarm:broodTelegraph', (p) => this._onBroodTelegraph(p)));
     this._unsubs.push(this.bus.on('swarm:affix', (p) => this._onAffix(p)));
@@ -515,6 +523,7 @@ export const survivalAnnounce = {
     this._plateTheftStatus = null;
     this._plateTheftWarned = false;
     this._lastClearLine = null;
+    this._lastLockedHostileId = null;
   },
 
   newGame() {
@@ -534,6 +543,7 @@ export const survivalAnnounce = {
     this._arenaIntroTicks = 0;
     this._mineThinAt = null;
     this._mineGoneAt = null;
+    this._lastLockedHostileId = null;
     this._resetWave(0);
   },
 
@@ -558,6 +568,7 @@ export const survivalAnnounce = {
     this._plateTheftStatus = null;
     this._plateTheftWarned = false;
     this._lastClearLine = null;
+    this._lastLockedHostileId = null;
   },
 
   // ── emit helpers ──────────────────────────────────────────────────────────────────────────────
@@ -637,6 +648,29 @@ export const survivalAnnounce = {
       }
     } else {
       this._waveIntroArmed = 0;
+    }
+    if (run.ruleset === 'swarm' && run.phase === 'active') this._pollSwarmTargetLock(run);
+  },
+
+  _pollSwarmTargetLock(run) {
+    const state = this.state;
+    const tid = state?.player?.targetId;
+    if (tid == null || state.player.targetKind !== 'hostile') {
+      this._lastLockedHostileId = null;
+      return;
+    }
+    if (tid === this._lastLockedHostileId) return;
+    // The lock card retires on a lock the pilot made (Tab, pad lock, touch lock). A kill handoff,
+    // auto-fire or idle-stick aim writes the same field and must not count as pressing lock.
+    if (!selectionMadeByPlayerEdge(state)) return;
+    const player = state?.entities?.get?.(state.playerId);
+    const target = state?.entities?.get?.(tid);
+    if (!player || player.alive === false || !target || target.alive === false
+      || (target.type !== 'ship' && target.type !== 'drone')
+      || !isHostileToPlayer(target, player.team, state)) return;
+    this._lastLockedHostileId = tid;
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('swarm:targetLocked', { targetId: target.id, wave: run.wave });
     }
   },
 
@@ -1099,6 +1133,45 @@ export const survivalAnnounce = {
     this._say('bark', 'survival:w1:court-impact', `Rock strike: ${enemy.name || 'a hostile'}. Keep moving.`, 3);
   },
 
+  /** A thrown Swarm debris rock striking a wave-one hostile counts the same as a Line whip impact. */
+  _onFirstCourtRockCollision(payload) {
+    const track = this._firstCourtRock;
+    const state = this.state;
+    if (!track || track.consumed || !payload || typeof payload !== 'object'
+      || FIRST_COURT_IMPACT_RECEIPTS.has(payload)) return;
+    if (!Number.isFinite(state.tick) || payload.tick !== state.tick) return;
+    const prov = payload.provenance;
+    if (!prov || prov.actorId !== track.playerId || !FIRST_COURT_THROW_TAGS.has(prov.tag)) return;
+    FIRST_COURT_IMPACT_RECEIPTS.add(payload);
+
+    const run = liveSurvivalRun(state);
+    if (!run || run.seed !== track.seed || run.ruleset !== 'swarm' || run.wave !== 1
+      || run.arenaId !== 'helios_core' || run.phase !== 'active' || state.mode !== 'flight'
+      || (Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) return;
+    const player = state.entities?.get?.(state.playerId);
+    if (!player || player !== track.player || player.alive === false
+      || occupantGenerationOf(player) !== track.generation) return;
+
+    const rock = state.entities?.get?.(payload.otherId);
+    if (!rock || rock.alive === false || (rock.type !== 'asteroid' && rock.type !== 'wreck')
+      || rock.data?.swarmArenaDebris !== true || occupantGenerationOf(rock) == null) return;
+    if (payload.otherGeneration != null && payload.otherGeneration !== occupantGenerationOf(rock)) return;
+    const victim = state.entities?.get?.(payload.targetId);
+    if (!victim || (victim.alive === false && payload.targetKilled !== true)
+      || (victim.type !== 'ship' && victim.type !== 'drone')
+      || occupantGenerationOf(victim) == null) return;
+    if (payload.targetGeneration != null && payload.targetGeneration !== occupantGenerationOf(victim)) return;
+    if (!isHostileToPlayer(victim, player.team, state)
+      || victim.data?.runCohort !== 'survival' || victim.data?.runWave !== 1) return;
+    const enemy = ENEMY_BY_ID.get(victim.data?.lootTableId);
+    if (!enemy) return;
+
+    track.consumed = true;
+    if (this._linesThisWave < MAX_LINES_PER_WAVE - 1) {
+      this._say('bark', 'survival:w1:court-impact', `Rock strike: ${enemy.name || 'a hostile'}. Keep moving.`, 3);
+    }
+  },
+
   /**
    * The wave-10 boss gets a real arrival: its own authored telegraph, a camera beat, and a danger
    * alert — fired when the hull actually exists, not when the wave nominally opens.
@@ -1130,6 +1203,11 @@ export const survivalAnnounce = {
 
   /** Teach an archetype's counter the first time it is really on the field, once per run. */
   _tryCounterHint(enemyId) {
+    const run = liveSurvivalRun(this.state);
+    if (run && run.ruleset === 'swarm' && this._wave === 1) {
+      this._hintedEnemyIds.add(enemyId);
+      return;
+    }
     if (this._hintedEnemyIds.has(enemyId)) return;
     if (this._hintsThisWave >= MAX_HINTS_PER_WAVE) return;
     // The boss is on the field: its card and bar are the one callout. A tip about a lesser hull
