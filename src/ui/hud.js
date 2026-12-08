@@ -820,6 +820,14 @@ function journeyActTrackerFullLine(state) {
   return act ? localizeText(journeyActLabel(act)) : '';
 }
 
+/** True while a Swarm run (any phase but inactive) owns the screen: the campaign tracker stays out of it. */
+export function swarmOwnsObjective(state) {
+  const run = state && state.run;
+  if (!run || typeof run !== 'object') return false;
+  if (run.phase === 'inactive') return false;
+  return run.ruleset === 'swarm' || run.kind === 'survival' || isRunSealed(state);
+}
+
 /**
  * One painted destination for the live flight tracker: where, then a line break, then the readings
  * (the tracker sets white-space:pre-line). Titles and GOAL restatements stay off. `surface: 'chart'`
@@ -831,9 +839,9 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
   if (temporaryCircuit && command?.owner === 'story') {
     return { show: false, line: '', urgent: false, actLine };
   }
-  // Crucible runs are sealed from campaign navigation. Keep the mission tracker quiet at its
-  // owner, rather than relying only on the run-focus stylesheet to catch inherited story state.
-  if (state && state.run && state.run.kind === 'survival' && isRunSealed(state)) {
+  // Swarm never shows Adventure's objective tracker or act line, however the page got here (a cold
+  // Swarm start, or a Swarm run after an Adventure run on the same page): the run's door decides.
+  if (swarmOwnsObjective(state)) {
     return { show: false, line: '', urgent: false, actLine: '' };
   }
   if (!command) return { show: false, line: '', urgent: false, actLine };
@@ -5268,7 +5276,8 @@ export function createHud(ctx, alerts) {
     // mtTime's display is owned by paintTutorialTrackerCaption below; pre-hiding it here
     // flipped its inline display none -> block on every tick while a caption was up.
     if (dest.line) rememberObjective(objectiveRecall, dest.line);
-    const showObjective = objectiveVisible(objectiveRecall, dest.show);
+    // A pinned recall must not carry an Adventure line into Swarm.
+    const showObjective = !swarmOwnsObjective(state) && objectiveVisible(objectiveRecall, dest.show);
     // W1 Journey: the act is its own line above the objective, not a prefix buried in the
     // action string (which prefers the beat-specific reason). The line also survives a
     // dock-modal because the persistent `act:<n>` receipt is separate.
