@@ -59,9 +59,10 @@ const _submitCullCache = {
   result: { glass: { halfX: 0, halfZ: 0 }, runway: 0, halfX: 0, halfZ: 0 },
 };
 
-/** Typical live maxSpeed (engine.topSpeed * SPEED_SCALE) used when state has no ship. */
 /** Swarm view area relative to Adventure (owner ruling: tighter than the old 1.6). */
 export const SWARM_FRAME_AREA = 1.2;
+
+/** Typical live maxSpeed (engine.topSpeed * SPEED_SCALE) used when state has no ship. */
 export const TABLE_REFERENCE_SPEED_WU = 160;
 
 /** How far ahead a submitted root may sit so a fast crosser cannot pop. */
