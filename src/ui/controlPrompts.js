@@ -76,7 +76,7 @@ function buildKbmPromptsRaw(state) {
   const mapChart = `${BINDINGS.localmap.label} map  •  ${BINDINGS.starmap.label} chart`;
 
   const classic = {
-    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  ${fire} fire  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${boost} boost  •  ${counter} countermeasure  •  Tab target  •  ${maps}`,
+    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  ${fire} fire  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${boost} boost  •  ${counter} countermeasure  •  Tab cycle targets  •  ${maps}`,
     mining: `${mine} select · hold to mine  •  ${beam} site beam  •  Release to cool  •  Fly through cargo drift  •  ${tether} rope, then ${BINDINGS.drill.label} enter asteroid  •  Tab next signal`,
     combat: `${fire} fire  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle targets  •  ${counter} countermeasure  •  ${bomb} bomb  •  ${bombCycle} cycle bombs  •  ${autoFire} auto-target  •  ${boost} boost to dodge`,
     station: `${BINDINGS.dock.label} dock  •  Hub: move between tabs  •  press to act  •  ${BINDINGS.dock.label} undocks`,
@@ -93,7 +93,7 @@ function buildKbmPromptsRaw(state) {
   if (scheme === 'helm-assist') {
     return {
       ...classic,
-      flight: `Mouse steer+aim  •  ${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${strafe} strafe  •  ${fire} fire  •  ${mine} select · hold to use  •  ${boost} boost  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  Tab target  •  ${mapChart}`,
+      flight: `Mouse steer+aim  •  ${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${strafe} strafe  •  ${fire} fire  •  ${mine} select · hold to use  •  ${boost} boost  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  Tab cycle targets  •  ${mapChart}`,
       combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${fire} fire  •  ${brake} or ${reverse} brake  •  ${bomb} bomb  •  ${bombCycle} cycle bombs`,
       tutorialFlight: `Follow the yellow nav arrow. Nose follows the mouse — ${forwardFirst} thrusts, ${brake} or ${reverse} brakes, ${tether} Line: rope, hold to reel, let go to throw.`,
       firstFlight: `Nose follows the mouse. ${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop.`,
@@ -103,7 +103,7 @@ function buildKbmPromptsRaw(state) {
   if (scheme === 'pilot') {
     return {
       ...classic,
-      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  ${fire} fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${boost} boost  •  Tab target  •  ${mapChart}`,
+      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  ${fire} fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${boost} boost  •  Tab cycle targets  •  ${mapChart}`,
       combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${fire} fire  •  ${bomb} bomb  •  ${bombCycle} cycle bombs`,
       tutorialFlight: `Follow the yellow nav arrow. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Line: rope, hold to reel, let go to throw.`,
       firstFlight: `${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop. ${yaw} turn. Mouse aims.`,

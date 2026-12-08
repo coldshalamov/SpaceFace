@@ -36,10 +36,13 @@ function actor(s, slot, recordId = null) {
     if (old && (old.entity !== e || old.life !== e.occupantGeneration)) {
       // The world owner may rematerialize a shelved hull. Rebind only its durable,
       // alive original record after the previous healthy incarnation left canon.
+      // A shelved hull stays in the entity map with alive=false (world.js marks it
+      // dead and spawns the record again), so mere map presence is not "still canon";
+      // only an alive or same-instance prior holds the old binding.
       const rec = s.world?.records?.byId?.[recordId || e.data.worldRecordId],
         prior = old.entity,
         key = `charon:activity:${slot}`;
-      if (prior === e || prior.alive || s.entities.get(prior.id) === prior || !(prior.hull > 0) || !e.data.durable || e.data.identityKey !== key || prior.data?.identityKey !== key || rec?.recordId !== e.data.worldRecordId || rec.identityKey !== key || rec.alive !== true || rec.outcome !== 'active' || rec.homeSectorId !== C.sectorId) return null;
+      if (prior === e || prior.alive || !(prior.hull > 0) || !e.data.durable || e.data.identityKey !== key || prior.data?.identityKey !== key || rec?.recordId !== e.data.worldRecordId || rec.identityKey !== key || rec.alive !== true || rec.outcome !== 'active' || rec.homeSectorId !== C.sectorId) return null;
       lives.set(slot, {
         entity: e,
         life: e.occupantGeneration

@@ -10,7 +10,7 @@ import {
 // The keyboard families teach the live bindings. The Line phrase is exactly "Line: rope, hold to reel, let go to throw"
 // (director 2026-11-23). Unbound verbs are omitted, so the strings follow the keys that are bound now.
 const CLASSIC_KBM = Object.freeze({
-  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab target  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
+  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
   mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
   combat: 'LMB fire  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Shift boost to dodge',
   station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
@@ -27,14 +27,14 @@ const CLASSIC_KBM = Object.freeze({
 const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
   'helm-assist': Object.freeze({
-    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  Right mouse: telekinesis  •  Tab target  •  M map  •  N chart',
+    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  Right mouse: telekinesis  •  Tab cycle targets  •  M map  •  N chart',
     combat: 'Right mouse: telekinesis  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  LMB fire  •  X or S/Down brake  •  4 bomb',
     tutorialFlight: 'Follow the yellow nav arrow. Nose follows the mouse — W thrusts, X or S/Down brakes, F Line: rope, hold to reel, let go to throw.',
     firstFlight: 'Nose follows the mouse. W thrusts. X or S/Down brakes to a stop.',
     firstCombat: 'F Line: rope, hold to reel, let go to throw. 2 shove. Guns track lock.',
   }),
   pilot: Object.freeze({
-    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab target  •  M map  •  N chart',
+    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
     combat: 'Right mouse: telekinesis  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  LMB fire  •  4 bomb',
     tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Line: rope, hold to reel, let go to throw.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',

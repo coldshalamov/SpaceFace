@@ -175,14 +175,17 @@ test('original worker has concise default offer/STATUS and a wrapped read-only S
     assert.equal(f.prompt.el.nodes.panel.classList.contains('sf-contact-hail__panel--detail'), false);
     const status = hail(f, 'status');
     assert.deepEqual(status.lines, offer.lines);
-    assert.deepEqual(visibleLines(f), status.lines);
-    assert.equal(f.prompt.el.nodes.panel.attrs['aria-label'], status.lines.join(' '));
+    // The hail prompt sentence-cases shouty scanner lines on purpose (labelCaseLine): the lead
+    // ('VISITING SALVAGE') stays as written and the message folds to sentence case. The scanner
+    // receipt itself keeps the capitals asserted above.
+    assert.deepEqual(visibleLines(f), ['VISITING SALVAGE · No residents', '6 KITS LOOSE · Round waiting'], 'prompt shows the scanner line in sentence case');
+    assert.equal(f.prompt.el.nodes.panel.attrs['aria-label'], 'VISITING SALVAGE · No residents 6 KITS LOOSE · Round waiting');
     assert.equal(f.prompt.el.nodes.panel.attrs.tabindex, undefined);
     assert.match(livingWorkStatusText(f.r, { state: f.state, depth: 'lock' }), /SUPPLY.*6 KITS LOOSE/);
     const route = hail(f, 'route');
     assert.match(route.lines[0], /colony was evacuated/);
     assert.match(route.lines[0], /Taking any cancels/);
-    assert.match(route.lines[1], /drift within 2 WU\/s.*release your tether/);
+    assert.match(route.lines[1], /drift within 2 m\/s.*release your tether/, 'speeds read m/s, the shipped player unit');
     assert.equal(route.actions.length, 0);
     assert.deepEqual(visibleLines(f), route.lines);
     assert.equal(f.prompt.el.nodes.panel.attrs['aria-label'], route.lines.join(' '));
@@ -308,7 +311,9 @@ test('production Save/Continue and world leave/reentry retain readable original 
     assert.equal(f.runtime.getSystem('mining')._collectPayload(f.source(), f.state.entities.get(f.state.playerId)), true);
     f.runtime.step(1 / 60);
     const before = readout.charonSupplyFacts(f.state);
-    assert.equal(before.player, 1); assert.equal(before.loose, 5);
+    // One sealed pod carries all six kits; a 1-volume hold is still 8 slot-law rows, so the
+    // whole stack is accepted and the crew's reserve is short by the full pod.
+    assert.equal(before.player, 6, 'the collected sealed pod holds all six kits'); assert.equal(before.loose, 0);
     assert.match(select().offer.lines[1], /ROUND CANCELLED/);
     assert.equal(f.save.loadEnvelope(f.save.serialize('charon-supply-readout')), true);
     assert.match(select().offer.lines[1], /ROUND CANCELLED/);
@@ -325,7 +330,7 @@ test('production Save/Continue and world leave/reentry retain readable original 
     assert.equal(route.lines.length, 2);
     assert.match(route.lines[1], /taken or lost/);
     const after = readout.charonSupplyFacts(f.state);
-    assert.equal(after.player, 1); assert.equal(after.loose, 5);
+    assert.equal(after.player, 6, 'reentry retains the full collected pod'); assert.equal(after.loose, 0);
   } finally { f.close(); }
 });
 
@@ -350,12 +355,12 @@ test('selected-target lock resolves original identities once and skips detailed-
       const detailed = readout.charonSupplyPresentation(f.state, f.r);
       assert.deepEqual(compact.compact, detailed.compact);
       assert.equal(compact.status, detailed.status);
-      assert.match(detailed.route[1], /drift within 2 WU\/s.*release your tether/);
+      assert.match(detailed.route[1], /drift within 2 m\/s.*release your tether/, 'speeds read m/s, the shipped player unit');
     } finally { list.filter = filter; }
   } finally { f.restore(); }
 });
 
-test('actual partial pickup during original jobs reports reserve shortfall before round boundary', async () => {
+test('actual pickup during original jobs reports reserve shortfall before round boundary', async () => {
   const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
   const { materializeCharonSupply } = await import('../src/world/charonSalvageSupply.js');
@@ -391,8 +396,8 @@ test('actual partial pickup during original jobs reports reserve shortfall befor
     state.player.cargo.capVolume = 1; state.player.cargo.usedVolume = 0;
     assert.equal(runtime.getSystem('mining')._collectPayload(pod, player), true);
     assert.equal(book.phase, 'awaiting_round', 'pickup does not forge the deferred physical phase');
-    assert.equal(readout.charonSupplyFacts(state).player, 1);
-    assert.equal(readout.charonSupplyFacts(state).loose, 5);
+    assert.equal(readout.charonSupplyFacts(state).player, 6, 'the sealed pod carries all six kits');
+    assert.equal(readout.charonSupplyFacts(state).loose, 0);
     const before = JSON.stringify(book);
     state.player.targetId = actor.id;
     const offer = createContactHailOffer(state, contactHailAvailability(state), 'partial-before-boundary', state.simTime + 8);
@@ -401,7 +406,7 @@ test('actual partial pickup during original jobs reports reserve shortfall befor
     const status = createContactHailResponse(state, offer, 'status');
     assert.match(status.lines[1], /RESERVE SHORT/);
     const route = createContactHailResponse(state, offer, 'route');
-    assert.match(route.lines[1], /5.*loose.*1.*recovered by you/);
+    assert.match(route.lines[1], /0.*loose.*6.*recovered by you/, 'the whole pod is the recovered stock');
     assert.match(route.lines[1], /next cutting round cannot start/);
     assert.doesNotMatch(route.lines.join(' '), /before recovering|Taking any cancels|Bring the original loose/);
     assert.equal(JSON.stringify(book), before, 'readout preserves physical phase and quantities');
