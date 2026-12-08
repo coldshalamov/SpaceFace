@@ -34,3 +34,6 @@ Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall
 
 ## Do not touch
 src/ui/floatingText.js (held by D-FH2-TIDY-B6), src/ui/uiRoot.js, src/ui/uiFrameClock.js, src/core/timeEffects.js, src/systems/survivalArena.js, src/systems/swarmArena.js, src/systems/heroBeat.js, design/program/engine/replays, and anything outside each job's files.
+
+## Resume (lead, 12-08 15:20)
+The zcode run ended its turn while its background builders were still running, so exit 0 hid zero work (seat-ledger 12-08). Moved to deepseek after the show. Edit directly in the main session, or wait for every subagent before ending the turn. Commit any file that holds others' uncommitted edits (fieldBuildMode.js) with scripts/fleet/own-commit.sh.
