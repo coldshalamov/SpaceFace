@@ -95,3 +95,27 @@ test('hit ticks flash 130 ms, kill 240 ms, and a landed hit by the player lights
   assert.equal(reticle._debug.tick.alpha, 0, 'kill tick gone after 240 ms');
   reticle.dispose();
 });
+
+// Pad, touch and combat-stick play (no mouse pointer): the lock still owns one lead glyph and the
+// hit tick, since the DOM #aim-reticle ticks and the canvas lead pip are gone (fh2 gate25c fix-soon).
+test('without the mouse pointer a lock still draws the lead glyph and flashes landed hits', () => {
+  const saved = globalThis.document;
+  globalThis.document = { body: { classList: { contains: () => false } } };
+  try {
+    const { fake, reticle } = lockedRig({ targetId: 9, dx: 12, dz: -7, valid: true });
+    drive(reticle, fake.state, 20);
+    const g = reticle._debug.glyph;
+    assert.ok(g.on && g.alpha > 0.9, 'glyph shows for a pad lock');
+    assert.ok(Math.abs(g.x - 52) < 0.5 && Math.abs(g.z - 3) < 0.5, `at the lead point, got ${g.x},${g.z}`);
+    assert.equal(reticle._debug.points.visible, true);
+    reticle.noteDamage({ attackerId: 1, targetId: 9, shieldHit: false });
+    drive(reticle, fake.state, 1);
+    assert.ok(reticle._debug.tick.alpha > 0, 'tick flashes on the glyph');
+    drive(reticle, fake.state, 30);
+    assert.equal(reticle._debug.tick.kind, null, 'the tick ages out');
+    fake.state.player.targetId = null;
+    drive(reticle, fake.state, 3);
+    assert.equal(reticle._debug.points.visible, false, 'no lock, nothing drawn');
+    reticle.dispose();
+  } finally { globalThis.document = saved; }
+});

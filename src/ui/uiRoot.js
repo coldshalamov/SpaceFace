@@ -82,12 +82,6 @@ const RETICLE_SVG = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/sv
     <path d="M26 66h12v12"/><path d="M74 66H62v12"/>
   </g>
   <circle cx="50" cy="50" r="3" fill="#4f8fdd"/>
-  <g class="sf-reticle-hit-ticks" fill="none" stroke-width="2.5" stroke-linecap="round">
-    <line x1="39" y1="39" x2="31" y2="31"/>
-    <line x1="61" y1="39" x2="69" y2="31"/>
-    <line x1="39" y1="61" x2="31" y2="69"/>
-    <line x1="61" y1="61" x2="69" y2="69"/>
-  </g>
 </svg>`;
 
 // Presentation owns the pointer's location independently of transient gameplay input.
@@ -1110,9 +1104,7 @@ export const ui = {
     const flightPointer = createFlightPointerTracker(window, document);
     const nativeCursor = installNativeFlightCursor(document);
 
-    let hitTickTimeout = null;
     this._destroyFlightCursor = () => {
-      if (hitTickTimeout) clearTimeout(hitTickTimeout);
       flightPointer.destroy();
       nativeCursor.destroy();
       document.body.classList.remove('sf-flight-cursor', 'sf-flight-pointer', 'sf-flight-pointer-world');
@@ -1120,31 +1112,6 @@ export const ui = {
       this._syncFlightCursor = null;
       this._destroyFlightCursor = null;
     };
-    const triggerHitTick = (kind) => {
-      const el = document.getElementById('aim-reticle') || reticle;
-      if (!el) return;
-      el.dataset.hit = kind;
-      if (hitTickTimeout) clearTimeout(hitTickTimeout);
-      const durationMs = kind === 'kill' ? 240 : 130;
-      hitTickTimeout = setTimeout(() => {
-        delete el.dataset.hit;
-      }, durationMs);
-    };
-
-    if (this.bus && typeof this.bus.on === 'function') {
-      this.bus.on('combat:damage', (payload) => {
-        if (!payload || payload.attackerId !== this.state?.playerId) return;
-        if (payload.targetId === this.state?.playerId) return;
-        const isShield = !!(payload.shieldHit && payload.shieldDamage > 0);
-        triggerHitTick(isShield ? 'shield' : 'hull');
-      }, { presentation: true });
-
-      this.bus.on('entity:killed', (payload) => {
-        if (!payload || payload.killerId !== this.state?.playerId) return;
-        if (payload.id === this.state?.playerId) return;
-        triggerHitTick('kill');
-      }, { presentation: true });
-    }
     const autoTargetFlightStick = document.createElement('div');
     autoTargetFlightStick.id = 'auto-target-flight-stick';
     autoTargetFlightStick.setAttribute('aria-hidden', 'true');

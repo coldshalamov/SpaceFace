@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
+import { createFreePointer } from './freePointer.js';
 import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
 
 // The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
@@ -227,6 +228,8 @@ export function createTargetReticle({
   const group = new THREE.Group();
   group.name = 'sf-target-reticle-group';
   group.add(points);
+  const pointer = createFreePointer({ renderOrder: RETICLE.renderOrder });
+  group.add(pointer.mesh);
   if (scene && scene.add) scene.add(group);
 
   // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
@@ -362,6 +365,7 @@ export function createTargetReticle({
 
   function hide() {
     if (points.visible) points.visible = false;
+    pointer.hide();
     if (sigilOn) { sigil.clear(0, null); sigilOn = false; }
     mode = 'free'; lockId = null; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
   }
@@ -378,9 +382,11 @@ export function createTargetReticle({
     const step = Math.min(Math.max(Number(opts && opts.wallDt) || 0, 0), 0.1);
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
+    if (hitKind) hitT += step;   // ages on wall time whether or not the world pointer is drawn
     const render = state && state.render;
     lastFlightOn = !!flightOn;
     if (!state || !state.player) {
+      pointer.hide();
       if (live || points.visible || sigilOn) hide();
       live = false;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
@@ -388,9 +394,9 @@ export function createTargetReticle({
       return false;
     }
     if (!flightOn) {
+      pointer.hide();
       // No mouse pointer to draw (stick or auto-target play, an unfocused page, a pad), but a
       // selection still owns its circle: the lock is the selection's, not the cursor's.
-      if (points.visible) points.visible = false;
       live = false;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
       if (render && render.pointerWorld) render.pointerWorld.ok = false;
@@ -401,8 +407,15 @@ export function createTargetReticle({
         offX = offZ = 0; leanX = leanZ = 0;
         sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass, reach: only.reach }, only.x, only.z, step, state.settings);
         sigilOn = true;
+        // Pad, touch and combat-stick play: no pointer to draw, but the lock still shows where the
+        // guns meet the target and flashes landed hits, on the same glyph the mouse sees.
+        alphas.fill(0);
+        placeGlyph(only, reduced);
+        points.visible = true;
+        for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
       } else {
         const prevId = lockId;
+        if (points.visible) points.visible = false;
         if (lockId != null) { lockId = null; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
         if (sigilOn) dropSigil(state, prevId, step);
       }
@@ -497,6 +510,32 @@ export function createTargetReticle({
     return show;
   }
 
+  // The hard lead glyph: where the guns meet the target (presented position + the sim's lead), the
+  // target centre when there is no lead, plus the leash lean. Hit ticks ride the glyph, or the free
+  // pointer when nothing is locked.
+  function leadOffset(sub) {
+    const rec = lastState && lastState.player && lastState.player.aimLead;
+    const led = rec && rec.valid === true && rec.targetId === sub.id && Number.isFinite(rec.dx) && Number.isFinite(rec.dz);
+    return led ? rec : null;
+  }
+  function placeGlyph(sub, reduced) {
+    glyph.on = mode === 'locked' && !!sub;
+    if (glyph.on) {
+      const led = leadOffset(sub);
+      glyph.x = sub.x + (led ? led.dx : 0) + leanX;
+      glyph.z = sub.z + (led ? led.dz : 0) + leanZ;
+      putShape(I_GLYPH, glyph.x, glyph.z, Math.min(1, burstT / 0.1 + 0.4), GLYPH_PX, GLYPH_COLOR);
+    } else alphas[I_GLYPH] = 0;
+    const tickLen = hitKind ? HIT_TICK_S[hitKind] : 0;
+    if (hitKind && hitT < tickLen && (glyph.on || mode === 'free')) {
+      const fade = reduced ? 1 : 1 - (hitT / tickLen) * 0.6;
+      putShape(I_TICK, glyph.on ? glyph.x : cx, glyph.on ? glyph.z : cz, fade, TICK_PX, HIT_COLOR[hitKind]);
+    } else {
+      alphas[I_TICK] = 0;
+      if (hitKind && hitT >= tickLen) hitKind = null;
+    }
+  }
+
   function draw(step, reduced, wpp, sub) {
     // The core colour: the lock colour while locked, neutral once it is leaving.
     tint.copy(NEUTRAL).lerp(lockSecondary, colorMix);
@@ -506,24 +545,20 @@ export function createTargetReticle({
     // The spark: the live pointer in free mode, flying to the target in sweep, dissolving into the
     // circle at the end of the sweep. Locked, there is no core and no halo (the glyph is the sight).
     const sparkA = mode === 'free' ? 1 : sweeping ? 1 - Math.min(1, Math.max(0, (sweepT - 0.6) / 0.4)) : 0;
-    put(I_CORE, cx, cz, sparkA, CORE_PX, tint);
+    // Free mode draws the neon-clockwork pointer (freePointer.js); the spark remains for the sweep and the leave.
+    const showSpark = mode !== 'free' || colorMix > 0.02;
+    put(I_CORE, cx, cz, showSpark ? sparkA : 0, CORE_PX, tint);
+    const ptrA = gather > 0.02 ? Math.min(1, gather * 1.4) : 0;
+    const flashCalm = !!(stateRef && stateRef.settings && stateRef.settings.video && stateRef.settings.video.flashReduce);
+    pointer.draw(cx, RETICLE.y, cz, screen.x, screen.y, step, clock, ptrA, 0.45 + 0.55 * gather, reduced, flashCalm);
 
-    // Crosshair arms: gather into the core while sweeping, gone while locked.
-    for (let a = 0; a < ARMS; a++) {
-      const ang = a * (TAU / ARMS);
-      const dx = Math.cos(ang); const dz = Math.sin(ang);
-      for (let s = 0; s < ARM_STEPS; s++) {
-        const i = I_ARM + a * ARM_STEPS + s;
-        const r = ARM_PX[s] * wpp * gather;
-        const tw = reduced ? 1 : 0.78 + 0.22 * Math.sin(clock * 7 + a * 1.7 + s * 2.1);
-        put(i, cx + dx * r, cz + dz * r, gather > 0.02 ? (0.95 - s * 0.18) * tw * Math.min(1, gather * 1.4) : 0, ARM_SIZE_PX - s * 0.5, tint2);
-      }
-    }
+    // The old crosshair arms are retired: the free pointer is drawn by freePointer.js.
+    hideRange(I_ARM, N_ARM);
 
     // Comet tail behind the core while it moves (free and sweep).
     const vx = cx - px; const vz = cz - pz;
     const sp = Math.hypot(vx, vz);
-    const moving = !reduced && mode !== 'locked' && sp > 0.4 * wpp;
+    const moving = !reduced && mode === 'sweep' && sp > 0.4 * wpp;
     for (let t = 0; t < N_TRAIL; t++) {
       const i = I_TRAIL + t;
       if (!moving) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
@@ -535,6 +570,8 @@ export function createTargetReticle({
     // Leash tail: a stretched run of motes from the sigil centre to the leaning core.
     const lean = Math.hypot(leanX, leanZ);
     const leashOn = mode === 'locked' && sub && lean > 0.35 * wpp;
+    const tailLed = leashOn ? leadOffset(sub) : null;
+    const tx = leanX + (tailLed ? tailLed.dx : 0); const tz = leanZ + (tailLed ? tailLed.dz : 0);
     for (let t = 0; t < N_TAIL; t++) {
       const i = I_TAIL + t;
       if (!leashOn) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
@@ -542,31 +579,11 @@ export function createTargetReticle({
       // The spring sags slightly: motes bow sideways in proportion to the stretch, a little more at the middle.
       const bow = Math.sin(k * Math.PI) * Math.min(0.12, lean * 0.0015);
       const nx = -leanZ / lean; const nz = leanX / lean;
-      put(i, sub.x + leanX * k + nx * bow * lean, sub.z + leanZ * k + nz * bow * lean,
+      put(i, sub.x + tx * k + nx * bow * lean, sub.z + tz * k + nz * bow * lean,
         (0.4 + 0.6 * k) * Math.min(1, lean / (6 * wpp + 1e-6)), 3 + 3 * k, tint2);
     }
 
-    // The hard lead glyph: where the guns meet the target (presented position + the sim's lead), the
-    // target centre when there is no lead, plus the leash lean.
-    glyph.on = mode === 'locked' && !!sub;
-    if (glyph.on) {
-      const rec = lastState && lastState.player && lastState.player.aimLead;
-      const led = rec && rec.valid === true && rec.targetId === sub.id && Number.isFinite(rec.dx) && Number.isFinite(rec.dz);
-      glyph.x = sub.x + (led ? rec.dx : 0) + leanX;
-      glyph.z = sub.z + (led ? rec.dz : 0) + leanZ;
-      putShape(I_GLYPH, glyph.x, glyph.z, Math.min(1, burstT / 0.1 + 0.4), GLYPH_PX, GLYPH_COLOR);
-    } else alphas[I_GLYPH] = 0;
-
-    // Hit ticks ride the glyph, or the free pointer when nothing is locked.
-    if (hitKind) hitT += step;
-    const tickLen = hitKind ? HIT_TICK_S[hitKind] : 0;
-    if (hitKind && hitT < tickLen && (glyph.on || mode === 'free')) {
-      const fade = reduced ? 1 : 1 - (hitT / tickLen) * 0.6;
-      putShape(I_TICK, glyph.on ? glyph.x : cx, glyph.on ? glyph.z : cz, fade, TICK_PX, HIT_COLOR[hitKind]);
-    } else {
-      alphas[I_TICK] = 0;
-      if (hitKind && hitT >= tickLen) hitKind = null;
-    }
+    placeGlyph(sub, reduced);
 
     // Assembly burst: motes run out from the centre to the rim as the circle draws itself.
     const burstOn = mode === 'locked' && burstT < RETICLE.burstS && sub;
@@ -599,6 +616,7 @@ export function createTargetReticle({
         for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
       }
       group.removeFromParent();
+      pointer.dispose();
       geometry.dispose();
       material.dispose();
       sigil.dispose();

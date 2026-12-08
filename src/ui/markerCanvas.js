@@ -556,42 +556,6 @@ function drawAimTag(ctx, layer, el, textEl) {
   layer.inkText(ctx, text, x0 + 22, y, { fill: color, size, align: 'left', weight: 400, tracking: .08 });
 }
 
-function drawLeadPip(ctx, layer, source) {
-  const el = source.leadPip;
-  if (!displayVisible(el)) return;
-  const pos = hudPosition(el, el.firstElementChild);
-  if (!pos) return;
-  const solved = !!(el.classList && el.classList.contains('on-solution'));
-  const blocked = el.getAttribute('data-denial') === 'blocked';
-  const color = solved ? layer.colors.good : layer.colors.lamp;
-  ctx.save();
-  ctx.translate(pos.x, pos.y);
-  ctx.globalAlpha *= .92;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.6;
-  if (blocked) ctx.globalAlpha *= .5;
-  if (solved) {
-    tracePoly(ctx, [[0, -8], [8, 0], [0, 8], [-8, 0]], 1);
-    ctx.stroke();
-  } else {
-    const tm = /rotate\(\s*(-?[\d.]+)\s+11\s+11\s*\)/.exec(source.leadPipArc && source.leadPipArc.getAttribute('transform') || '');
-    ctx.save();
-    ctx.rotate((tm ? Number(tm[1]) : 0) * Math.PI / 180);
-    ctx.translate(-11, -11);
-    ctx.beginPath();
-    ctx.moveTo(6.5, 4.5); ctx.lineTo(11, 3); ctx.lineTo(17.5, 9.5);
-    ctx.moveTo(17.5, 12.5); ctx.lineTo(11, 19); ctx.lineTo(6.5, 17.5);
-    ctx.stroke();
-    ctx.restore();
-  }
-  ctx.globalAlpha = Math.min(1, ctx.globalAlpha / .92);
-  if (blocked) ctx.globalAlpha = 1;
-  line(ctx, 0, -8.8, 0, -5.6, color, 1.5);
-  line(ctx, -8.8, 0, -5.6, 0, color, 1.5);
-  if (blocked) line(ctx, -7.4, 7.4, 7.4, -7.4, layer.colors.hostile, 1.8);
-  ctx.restore();
-}
-
 function drawLockDiamond(ctx, layer, el, now, reduced) {
   if (!displayVisible(el)) return;
   const inner = el.firstElementChild;
@@ -1133,7 +1097,6 @@ export function paintFlightMarkers(layer, source = {}) {
   drawObjectiveLike(ctx, layer, source.arrow, source.arrowLabel);
   drawTargetArcs(ctx, layer, source);
   drawAimTag(ctx, layer, source.lineTargetTag, source.lineTargetText);
-  drawLeadPip(ctx, layer, source);
   drawLockDiamond(ctx, layer, source.lockDiamond, now, reduced);
   drawProTick(ctx, layer, source.proTick);
   drawLockRing(ctx, layer, source);
