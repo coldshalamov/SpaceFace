@@ -168,6 +168,12 @@ function installDom() {
       if (child.id) byId.set(child.id, child);
       return child;
     }
+    insertBefore(child, ref) {
+      this.appendChild(child);
+      const at = ref ? this.children.indexOf(ref) : -1;
+      if (at >= 0) { this.children.pop(); this.children.splice(at, 0, child); }
+      return child;
+    }
     prepend(child) {
       if (child.parentNode) child.parentNode.removeChild(child);
       child.parentNode = this;
@@ -1451,3 +1457,38 @@ function mountActiveScreenButton(id = 'confirm-screen-fallback') {
 }
 
 console.log('toast-modal-focus-fast-follow: toast steal/strand + confirm cancel/repair/ownership + screen restore OK');
+
+// ── Run-card keys: Enter and Space press a focused chip or key inside the card ──
+// input.js preventDefaults every key while a dialog is open, so the dialog itself must press them.
+{
+  installDom();
+  let chipClicks = 0, moreClicks = 0;
+  const pending = confirm({
+    title: 'Run card',
+    render: () => {
+      const box = document.createElement('div');
+      const chip = document.createElement('button');
+      chip.className = 'sf-confirm__key sf-swarm-card__threat';
+      chip.addEventListener('click', () => { chipClicks++; });
+      const more = document.createElement('button');
+      more.className = 'sf-confirm__key sf-swarm-card__more';
+      more.addEventListener('click', () => { moreClicks++; });
+      box.appendChild(chip); box.appendChild(more);
+      return box;
+    },
+  });
+  const dialog = document.querySelector('#sf-confirm-root .sf-confirm');
+  const chip = dialog.querySelector('.sf-swarm-card__threat');
+  const more = dialog.querySelector('.sf-swarm-card__more');
+  chip.focus();
+  let prevented = 0;
+  const key = (k, extra = {}) => dialog.dispatchEvent('keydown', { key: k, preventDefault() { prevented++; }, stopPropagation() {}, ...extra });
+  key('Enter'); assert.equal(chipClicks, 1, 'Enter presses the focused Threat chip');
+  key(' '); assert.equal(chipClicks, 2, 'Space presses the focused Threat chip');
+  key('Enter', { repeat: true }); assert.equal(chipClicks, 2, 'a held key does not repeat the press');
+  more.focus(); key('Enter'); assert.equal(moreClicks, 1, 'Enter presses the Ship and room key');
+  assert.equal(isConfirmOpen(), true, 'pressing a chip does not close the card');
+  assert.ok(prevented > 0);
+  dialog.querySelector('.sf-confirm__cancel').click();
+  await pending;
+}

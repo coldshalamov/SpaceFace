@@ -291,13 +291,25 @@ export function confirm(opts) {
   });
   // backdrop click (on the root, not the dialog) cancels
   root.addEventListener('click', onBackdropClick);
+  // Enter or Space on a focused key inside the card's own controls (Threat chips, Ship and room) presses it:
+  // input.js preventDefaults every key while a dialog is open, so the native button press never fires.
+  const pressExtraKey = (ev) => {
+    const at = document.activeElement;
+    if (!extraNode || !at || at === okBtn || at === cancelBtn || typeof extraNode.contains !== 'function' || !extraNode.contains(at)) return false;
+    if (!/(^|\s)sf-confirm__key(\s|$)/.test(String(at.className || ''))) return false;
+    ev.preventDefault(); ev.stopPropagation();
+    if (!ev.repeat) at.click();
+    return true;
+  };
   // Esc cancels. Enter follows the focused button so danger dialogs can default safely to Cancel.
   dialog.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(dismissValue); }
     else if (ev.key === 'Enter') {
       if (document.activeElement === okBtn) { ev.preventDefault(); ev.stopPropagation(); close(true); }
       else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); close(cancelValue); }
+      else pressExtraKey(ev);
     }
+    else if (ev.key === ' ') pressExtraKey(ev);
     else if (ev.key === 'Tab' || (extraNode && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown'))) {
       ev.preventDefault();
       ev.stopPropagation();

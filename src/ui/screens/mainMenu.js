@@ -590,6 +590,7 @@ export function openSwarmRunCard(threatRows) {
       chip.setAttribute('role', 'checkbox');
       chip.setAttribute('aria-checked', 'false');
       chip.setAttribute('aria-description', threat.blurb);
+      chip.title = threat.blurb;
       chip.style.cssText = 'flex:1 1 30%;min-width:170px;justify-content:flex-start;';
       chip.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -1072,6 +1073,7 @@ export const mainMenuScreen = {
    */
   async _playSwarm(ctx) {
     if (this._swarmDoorBusy) return;
+    if (ctx && ctx.state && ctx.state.mode !== 'menu') return;
     this._swarmDoorBusy = true;
     let launched = false;
     let offs = [];
@@ -1086,7 +1088,7 @@ export const mainMenuScreen = {
       const { SWARM_THREATS } = await import('../../data/swarmThreats.js');
       // A new game or a load (from any door) ends the card; it must never stay over the loading cover.
       const closeCard = () => { try { dismissConfirm(); } catch (_) { /* nothing open */ } };
-      if (ctx.bus && typeof ctx.bus.on === 'function') offs = [ctx.bus.on('game:new', closeCard), ctx.bus.on('game:load', closeCard)];
+      if (ctx.bus && typeof ctx.bus.on === 'function') offs = [ctx.bus.on('game:new', closeCard), ctx.bus.on('game:load', closeCard), ctx.bus.on('game:startFailed', () => { this._swarmDoorBusy = false; })];
       const answer = await openSwarmRunCard(SWARM_THREATS);
       if (answer && answer.more) pushWhenReady(ctx, 'crucible', 'Swarm');
       else if (answer && answer.play) {
