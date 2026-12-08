@@ -1,0 +1,1 @@
+{"levelId":"swarm:pack:brood_queen","records":{"enemy-hull|brood_queen|ship_saucer|drone_swarm":{"budget":76,"family":"enemy-hull","id":"brood_queen","tier":"pack","kind":"authored","assets":[{"file":"wholeships/saucer_production_v1.glb","key":"saucer-production-v1"}]}},"schema":"spaceface.archetypeTable.v1"}

@@ -134,6 +134,11 @@ async function main() {
   const options = parseAssetIndexArgs(process.argv.slice(2));
   const result = await buildAssetIndex(options);
   console.log(`asset-index: ${result.action} ${result.count} assets at ${ASSET_INDEX_RELATIVE_PATH}`);
+  // The archetype tables derive from this index; the release build writes (or checks) them every
+  // time. Imported after the index is written so the cook reads the fresh bytes.
+  const { buildArchetypeTables, ARCHETYPE_TABLE_DIR } = await import('./build-archetype-table.mjs');
+  const tables = await buildArchetypeTables(options);
+  console.log(`archetype-table: ${tables.action} ${tables.count} files in ${ARCHETYPE_TABLE_DIR}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
