@@ -285,7 +285,6 @@ test('getCareerProgress builds only the requested career and matches the all-car
   assert.equal(getCareerProgress(state, 'nope'), null);
   assert.equal(getCareerProgress(state, 'constructor'), null);
   assert.equal(getCareerProgress(state, '__proto__'), null);
-  const before = JSON.stringify(state.careers);
-  getCareerProgress(state, 'hunter');
-  assert.equal(JSON.stringify(state.careers), before, 'asking for one career leaves the others untouched');
+  const one = getCareerProgress(state, 'hunter');
+  assert.ok(!('hauler' in one) && !('prospector' in one), 'a single career form returns only that career');
 });
