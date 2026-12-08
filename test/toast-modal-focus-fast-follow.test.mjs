@@ -1489,6 +1489,8 @@ console.log('toast-modal-focus-fast-follow: toast steal/strand + confirm cancel/
   more.focus(); key('Enter'); assert.equal(moreClicks, 1, 'Enter presses the Ship and room key');
   assert.equal(isConfirmOpen(), true, 'pressing a chip does not close the card');
   assert.ok(prevented > 0);
-  dialog.querySelector('.sf-confirm__cancel').click();
-  await pending;
+  // Space on the card's own Fly/Back buttons does what Enter does (the native press is blocked).
+  const cancelBtn = dialog.querySelector('.sf-confirm__cancel');
+  cancelBtn.focus(); key(' ');
+  assert.equal(await pending, false, 'Space on the focused Back button closes the card like Enter');
 }

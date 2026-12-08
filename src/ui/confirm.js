@@ -309,7 +309,12 @@ export function confirm(opts) {
       else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); close(cancelValue); }
       else pressExtraKey(ev);
     }
-    else if (ev.key === ' ') pressExtraKey(ev);
+    else if (ev.key === ' ') {
+      // Space presses the card's own Fly/Back buttons like Enter (input.js blocks the native press).
+      if (document.activeElement === okBtn) { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) close(true); }
+      else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) close(cancelValue); }
+      else pressExtraKey(ev);
+    }
     else if (ev.key === 'Tab' || (extraNode && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown'))) {
       ev.preventDefault();
       ev.stopPropagation();
