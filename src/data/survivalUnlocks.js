@@ -282,22 +282,6 @@ export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
     grants: { trials: ['trial_one_weapon'] },
   }),
   entry({
-    id: 'unlock_mark_maw',
-    kind: 'cosmetic',
-    label: 'Maw Stencil',
-    blurb: "A Maw stencil for your ship's second panel. No combat effect.",
-    earn: { kind: 'waves_cleared', min: 5 },
-    grants: { cosmetics: ['mark_maw_stencil'] },
-  }),
-  entry({
-    id: 'unlock_mark_foreman',
-    kind: 'cosmetic',
-    label: "Foreman's Mark",
-    blurb: "The foundry foreman's mark, for the second panel. No combat effect.",
-    earn: { kind: 'waves_cleared', min: 15 },
-    grants: { cosmetics: ['mark_foreman'] },
-  }),
-  entry({
     id: 'unlock_mark_foundry',
     kind: 'cosmetic',
     label: 'Foundry Clearance',
