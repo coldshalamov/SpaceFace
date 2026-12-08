@@ -53,6 +53,7 @@ import {
 const workerSource = readFileSync(new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url), 'utf8');
 const adapterSource = workerSource
   .replace(/import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*/g, '')
+  .replace(/export\s*\{[^}]+\}\s*from\s*['"][^'"]+['"];/g, '')
   .replace(/export\s*\{[^}]+\};/g, '')
   .replace(/export\s+(?=function|const)/g, '')
   // The whole-step debt lives in the worker's one FixedStepClock now; the harness reads it through
