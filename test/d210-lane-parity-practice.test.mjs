@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Worker } from 'node:worker_threads';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc, laneSetMode } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { CERES_REFERENCE_ACCEPTANCE_ENTRY } from '../src/data/sectorActivityPockets.js';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
@@ -33,25 +33,41 @@ for (const laneName of ['main', 'worker']) {
       };
       probe = async () => ({ seed: state.meta.seed });
     } else {
-      const worker = new Worker(new URL('./fixtures/whole-sim-browser-worker-thread.mjs', import.meta.url), { type: 'module' });
+      // The lean transport: the sim host runs in this realm and the harness supplies the worker side
+      // of the ring/durable wire, exactly as test/r2-d214-gamepad-lane.test.mjs does.
+      const simHost = createSimHost({ onStep: s => leanH?.onStep(s) });
+      let leanH = null;
       state = createGameState(4242);
       bus = createBus();
       // ships has no page-side facade: setup must run against its native owner.
       registry = { get: () => undefined };
       helpers = {};
-      let receive;
-      worker.on('message', message => receive?.(message));
+      let deliver;
       const lane = createSimLaneRuntime({
         state, bus, registry, helpers: { scenarioContract },
         flags: { lane: 'worker', warnings: [], sab: false },
         channelFactory: () => ({
-          post: message => worker.postMessage(message),
-          onMessage: handler => { receive = handler; },
-          onError: handler => worker.on('error', handler),
+          onMessage(fn) { deliver = fn; },
+          onError() {},
           terminate() {},
+          post(message) {
+            if (message.kind === 'shutdown') return;
+            const msg = structuredClone(message);
+            const isInit = msg.kind === 'init';
+            if (isInit) { leanH = createLeanWorkerHarness({ init: msg, host: simHost.host }); }
+            const op = isInit ? simHost.init(msg) : simHost.tick({ ...msg, kind: 'tick' });
+            Promise.resolve(op).then(reply => {
+              if (isInit) deliver({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: leanH.ready });
+              else {
+                reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+                leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+              }
+              pumpLane(lane);
+            }, error => deliver({ kind: 'error', seq: msg.seq, message: String(error) }));
+          },
         }),
       });
-      close = async () => { lane.close(); await worker.terminate(); };
+      close = async () => { lane.close(); simHost.shutdown(); };
       await lane.readyPromise;
       boot = async opts => {
         laneSetMode(state, bus, 'loading');
