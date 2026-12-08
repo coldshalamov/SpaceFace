@@ -49,7 +49,9 @@ bounce once, twice, three times and then the screen is filled with shots". A sma
 "your powers get more and more insane until you're like GOD", while crazy enemies with crazy powers of their own push back.
 Adventure spreads that rush into episodes and missions, and the god-tier build a player reached in Swarm becomes the thing to
 climb toward in the real world. Both Swarm escalation switches (perks reaching the run, weapon levels on sale) are built and
-OFF; the core-loop plan decides them first.
+OFF; the core-loop plan decides them first. The power-ups are stacking primitives (owner): pierce, bounce, double and
+triple shot, flame, knockback and kin, each stacking by level, each composing with every other one and with rope, telekinesis
+and tumble. "The fun comes from combining powerups." The combinations emerge from the primitives, never one-off authored combos.
 
 **An experience, not a loop (owner, 12-08).** "The global understanding of the value of cool and unique styling and just
 making this game an 'experience' or a 'moment'." Diverse but thematic moments run through the whole game and are tied to skill
