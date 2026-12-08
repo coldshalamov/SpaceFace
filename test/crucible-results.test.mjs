@@ -522,7 +522,7 @@ test('seeds are validated into the range the wave planner accepts without silent
   assert.equal(emitted.length, 0);
 });
 
-test('survivalResults ticks only to hold a Swarm death plate: 1.2 s of world time after the death, never inside the fan-out', () => {
+test('survivalResults ticks only to hold a Swarm death plate: 0.6 s of world time after the death, never inside the fan-out', () => {
   assert.equal(PRODUCTION_UPDATE_ORDER.includes('survivalResults'), true);
   const h = boot();
   beginActive(h, 'swarm');
@@ -530,12 +530,12 @@ test('survivalResults ticks only to hold a Swarm death plate: 1.2 s of world tim
   h.bus.emit('player:death', { ...DEFEAT_RECEIPT });
   assert.equal(named(h.emitted, 'run:resultsReady').length, 0, 'nothing opens inside the death fan-out');
   assert.ok(survivalResults.lastResult(), 'the record is already settled and readable');
-  h.state.simTime = 51.1;
+  h.state.simTime = 50.5;
   survivalResults.update(1 / 60, h.state);
-  assert.equal(named(h.emitted, 'run:resultsReady').length, 0, 'the explosion is still playing at 1.1 s');
-  h.state.simTime = 51.25;
+  assert.equal(named(h.emitted, 'run:resultsReady').length, 0, 'the explosion is still playing at 0.5 s');
+  h.state.simTime = 50.65;
   survivalResults.update(1 / 60, h.state);
-  assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'the plate opens at 1.2 s on the world clock');
+  assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'the plate opens at 0.6 s on the world clock');
   survivalResults.update(1 / 60, h.state);
   assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'once');
   // A run left before the plate was due opens no plate over the next screen but still announces its result once.

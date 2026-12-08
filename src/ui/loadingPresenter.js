@@ -36,8 +36,8 @@ const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
 // absolute ceiling bounds the whole wait whatever the renderer does.
 const OPENING_ARMORY_LIVE_LIMIT_MS = 10000;
 const OPENING_ARMORY_CEILING_MS = 30000;
-const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 800 });
-const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
+export const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 300 });
+const NOOP = { show() {}, hide() {}, setWorkerWait() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
 // the cold boot is headed for the title, which the wordmark already names, so it prints nothing
 // ("Command deck" sat jammed under the wordmark on the desktop build and meant nothing to a stranger).
@@ -1361,6 +1361,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null;
     startupFailure = startupFailureCopy(payload);
+    removeWorkerEscape();
     stallWatch.stop();
     resetStall();
     activeStage = null;
@@ -1407,6 +1408,37 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     overlay.dataset.startupFailure = startupFailure.code;
     pane.sfStateVerb?.focus?.();
     return true;
+  }
+  // While the simulation worker has not answered, the card carries its own way out from the first
+  // second: Retry restarts the load, Quit leaves (offered only where the shell can quit). The row
+  // is a child of the overlay, so it shows and hides with the card; main.js clears it on ready.
+  let workerEscape = null;
+  function removeWorkerEscape() {
+    try { workerEscape?.parentNode?.removeChild(workerEscape); } catch (_) { /* gone with the overlay */ }
+    workerEscape = null;
+  }
+  function setWorkerWait(handlers) {
+    removeWorkerEscape();
+    if (disposed || !handlers || !document || typeof document.createElement !== 'function') return;
+    const row = make('div', 'boot-escape');
+    row.setAttribute('data-loading-escape', '');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Loading options');
+    Object.assign(row.style || {}, {
+      position: 'absolute', left: '50%', bottom: '24px', transform: 'translateX(-50%)', zIndex: '2',
+      display: 'flex', gap: '12px',
+    });
+    const button = (verb, text, fn) => {
+      const b = make('button', 'sf-state__verb sf-state__verb--quiet', text);
+      b.type = 'button';
+      b.setAttribute('data-sf-verb', verb);
+      b.addEventListener('click', () => { try { fn?.(); } catch (_) { /* the shell owns its failure */ } });
+      return b;
+    };
+    row.appendChild(button('loading-retry', 'Retry', handlers.onRetry));
+    if (typeof handlers.onQuit === 'function') row.appendChild(button('loading-quit', 'Quit', handlers.onQuit));
+    overlay.appendChild(row);
+    workerEscape = row;
   }
   function resetForNewSession() {
     finishOpeningArmoryReview(false);
@@ -1551,14 +1583,14 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     ring?.start(); const art = artwork(); art.start();
     art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
   }
-  return { show, hide, reviewOpeningArmory, destroy() {
+  return { show, hide, setWorkerWait, reviewOpeningArmory, destroy() {
     finishOpeningArmoryReview(false);
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
     unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
-    hideTimer = null; detachPointer(); removeFailurePane(); (terminalArt || NO_ART).destroy();
+    hideTimer = null; detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
     flightCard = null; flightCardList = null; flightCardPainted = null;
     terminalArt = null; retainedCanvas = null; ring?.destroy(); disposed = true;

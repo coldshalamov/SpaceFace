@@ -569,7 +569,7 @@ export function stuntRoundRows(combo, options = {}) {
 }
 
 /** How long after a Swarm death the Run Over plate opens, on the world clock (the explosion plays first). */
-export const RESULTS_DEATH_DELAY_S = 1.2;
+export const RESULTS_DEATH_DELAY_S = 0.6;
 const RESULTS_DEATH_DELAY_TICKS = 240; // 4 s of ticks: the plate can never be held by a stalled clock
 
 export const survivalResults = {

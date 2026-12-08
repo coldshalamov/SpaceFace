@@ -4057,11 +4057,11 @@ function runOverPlateIsTop(ctx, screenDef) {
   return true;
 }
 
-// Rule (owner, 2026-12): the killer screen is read, not skipped. SurvivalResults already holds 1.2 s
+// Rule (owner, 2026-12): the killer screen is read, not skipped. SurvivalResults already holds 0.6 s
 // for the explosion; a short 280 ms guard matches the spray-in entrance so a key held through death
 // cannot skip the plate while avoiding any dead wait once the beat lands. Space never restarts.
 const RUN_OVER_LOCKOUT_MS = 280;
-// Only a defeat is preceded by the 1.2 s explosion hold; the win, retired and cashed-out plates open
+// Only a defeat is preceded by the 0.6 s explosion hold; the win, retired and cashed-out plates open
 // cold, so a mash through the final kill needs the longer guard there.
 const RUN_OVER_LOCKOUT_COLD_MS = 700;
 const runOverLockoutMs = (screenDef) => (screenDef && screenDef._runOverKind && screenDef._runOverKind !== 'defeat' ? RUN_OVER_LOCKOUT_COLD_MS : RUN_OVER_LOCKOUT_MS);
@@ -4070,7 +4070,7 @@ function runOverLocked(screenDef) {
   return screenDef && screenDef._runOverOpenedAt != null && runOverClock() - screenDef._runOverOpenedAt < runOverLockoutMs(screenDef);
 }
 
-function mountRunOverKeys(screenDef, doc, isTop, confirm) {
+export function mountRunOverKeys(screenDef, doc, isTop, confirm) {
   removeRunOverKeys(screenDef, doc);
   screenDef._runOverKeySpec = { isTop, confirm };
   screenDef._runOverOpenedAt = runOverClock();
