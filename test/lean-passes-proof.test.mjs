@@ -68,9 +68,9 @@ function body(material) {
 
 const scene = { traverse() {} };
 
-test('track C default is legacy until its cutover', () => {
-  assert.equal(PASSES_LEAN_DEFAULT, false);
-  withRenderPath(null, () => assert.equal(leanPassesEnabled(), false));
+test('track C runs lean by default; SF_RENDER_PATH=legacy is the one-line way back', () => {
+  assert.equal(PASSES_LEAN_DEFAULT, true);
+  withRenderPath(null, () => assert.equal(leanPassesEnabled(), true));
   withRenderPath('lean', () => assert.equal(leanPassesEnabled(), true));
   withRenderPath('legacy', () => assert.equal(leanPassesEnabled(), false));
 });

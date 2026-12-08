@@ -46,7 +46,7 @@ import { materialTextureFault, materialTextureSlots } from './textureReadiness.j
 import { detachedPresentedDrawBlocked, orientationDetachedHoldActive } from './packageCpuDetach.js';
 
 /** Track C default. The cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
-export const PASSES_LEAN_DEFAULT = false;
+export const PASSES_LEAN_DEFAULT = true;
 
 /**
  * Track-only A/B: SF_LEAN_PASSES=lean|legacy (URL param, or globalThis.__sfRfx.leanPasses) decides
