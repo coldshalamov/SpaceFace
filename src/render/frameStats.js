@@ -249,6 +249,7 @@ export function createDrawCensus(options = {}) {
   const api = {
     /** Open a frame. Returns true when this frame should also take the scene walk. */
     beginFrame() {
+      if (!walkArmed) return false;
       frameCounter++;
       framePasses.clear();
       activeRow();
@@ -257,6 +258,7 @@ export function createDrawCensus(options = {}) {
 
     /** Start reading laps: the next lap() is everything submitted since this call. */
     lapStart(renderer) {
+      if (!walkArmed) return;
       const info = renderer && renderer.info && renderer.info.render;
       lapCalls = info ? info.calls : 0;
       lapTris = info ? info.triangles : 0;
@@ -269,6 +271,7 @@ export function createDrawCensus(options = {}) {
      * the value read now is that render's own total (one render per lapped pass).
      */
     lap(renderer, name) {
+      if (!walkArmed) return;
       const info = renderer && renderer.info && renderer.info.render;
       if (!info) return;
       const reset = renderer.info.autoReset === true;
@@ -287,6 +290,7 @@ export function createDrawCensus(options = {}) {
 
     /** Fold the frame's pass counters into the running per-preset totals. */
     endFrame() {
+      if (!walkArmed) return;
       const row = activeRow();
       row.frames++;
       for (const [name, slot] of framePasses) {
@@ -390,6 +394,8 @@ export function createDrawCensus(options = {}) {
     arm(on = true) {
       walkArmed = Boolean(on);
       frameCounter = 0;
+      framePasses.clear();
+      lapFrame = -1;
       return walkArmed;
     },
 

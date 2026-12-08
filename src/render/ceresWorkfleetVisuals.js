@@ -91,6 +91,7 @@ import { readCeresWorkfleetActuation } from '../core/ceresWorkfleetActuation.js'
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { worldNowFor } from './worldFrame.js';
 const propulsionBindings = new WeakMap();
+let liveBindingCount = 0;
 export const CERES_WORKFLEET_NOZZLE_CAPACITY = 16;
 export function isCeresWorkfleetPropulsion(entity) {
   const role = ceresWorkfleetRole(entity);
@@ -205,7 +206,7 @@ export function createCeresWorkfleetPropulsionDriver(root, entity) {
   const identity={id:entity.id,worldRecordId:entity.data.worldRecordId,life:entity.occupantGeneration};
   let boundEntity=entity, activated=entity.deferAuthoredMotionRegistration!==true, set=null;
   const register=owner=>{
-    set=propulsionBindings.get(owner);if(!set)propulsionBindings.set(owner,set=new Set());set.add(binding);
+    set=propulsionBindings.get(owner);if(!set)propulsionBindings.set(owner,set=new Set());if(!set.has(binding)){set.add(binding);liveBindingCount++;}
   };
   if(activated)register(boundEntity);
   const clear=()=>{for(const sample of samples) {sample.force=sample.level=0;
@@ -235,11 +236,12 @@ export function createCeresWorkfleetPropulsionDriver(root, entity) {
   };
   const dispose=()=>{clear();binding.disposed=true;
     if(cutterContact){cutterContact.socket.remove(cutterContact.mesh);cutterContact.geometry.dispose();cutterContact.material.dispose();cutterContact=null;}
-    if(set){set.delete(binding);if(!set.size)propulsionBindings.delete(boundEntity);}};
+    if(set){if(set.delete(binding))liveBindingCount--;if(!set.size)propulsionBindings.delete(boundEntity);}};
   return {update,clear,activate,dispose,binding};
 }
 
 export function ceresWorkfleetPropulsionAwake(state) {
+  if(liveBindingCount===0)return false;
   for(const entity of state?.entities?.values()||[]) {
     if(!isCeresWorkfleetPropulsion(entity))continue;
     const receipt=readCeresWorkfleetActuation(entity,state);
