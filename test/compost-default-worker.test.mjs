@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { DOMAIN_COLD_TICKS, DOMAIN_ENUM_TICKS } from '../scripts/lib/simReadModel.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -21,8 +22,9 @@ const iron = 'cmdty_ore_iron';
 // are staged. The jettison and garden receipt are produced by their real owners; no
 // ordinary mining, flight, Line tow, browser, visual or audio acceptance is claimed.
 test('Compost cargo action and objective cross the production worker using the same native pod', async () => {
-  const host = createSimHost(), main = createGameState(47), bus = createBus();
-  let receive, pending = Promise.resolve(), tick = 0, lane;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: state => stepHook.fn?.(state) }), main = createGameState(47), bus = createBus();
+  let receive, pending = Promise.resolve(), tick = 0, lane, leanH;
   const asWorker = async fn => { const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); } };
   const drain = async () => { for (;;) { const prior = pending; await prior; if (prior === pending) break; } };
@@ -31,12 +33,14 @@ test('Compost cargo action and objective cross the production worker using the s
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { receive = fn; }, terminate() {}, post(message) {
         if (message.kind === 'init') pending = pending.then(async () => {
+          leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep;
           const reply = await asWorker(() => host.init({ ...structuredClone(message), profile: 'production', seed: 47, scenarioContract }));
-          receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply }));
+          receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready }));
         });
         if (message.kind === 'clockCommand') pending = pending.then(async () => {
           const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
-          receive(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane);
         });
       } }) });
     await lane.readyPromise;
@@ -55,13 +59,13 @@ test('Compost cargo action and objective cross the production worker using the s
     await asWorker(() => gardenOwner.update(0, state));
     const garden = state.entityList.find(e => e.alive && e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
     assert.ok(garden); await asWorker(() => missions._ensureStoryWaypoint());
-    const sync = async () => { const reply = await asWorker(() => host.tick({ tick: ++tick, steps: 0, commands: [] }));
-      receive(structuredClone({ kind: 'clockTick', ...reply })); return reply; };
+    const sync = async () => { await drain(); const reply = await asWorker(() => host.tick({ tick: ++tick, steps: 0, commands: [] }));
+      reply.commandSequence = 0; leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane); return reply; };
     await sync();
     assert.match(main.nav.waypoint.reason, /free Iron Ore: jettison 17u/);
     assert.equal(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).show, true);
     const cargoFacade = createLaneSystemFacade({ state: main, bus })('cargo');
-    const request = cargoFacade.jettison(iron, 17);
+    await drain(); const request = cargoFacade.jettison(iron, 17); 
     lane.runner.prepareWithoutAdvance(); await drain();
     assert.equal(await request, 17);
     const pods = state.entityList.filter(e => e.alive && e.data?.jettisonedCargo);

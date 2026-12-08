@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
 import { missionMapAction, mapActionButtonAttrs, mapOpenIntentFromButton } from '../src/ui/screens/missionLog.js';
 import { normalizeMapOpenIntent } from '../src/ui/mapAuthority.js';
@@ -157,16 +158,18 @@ test('production 47-A chart Track follows the bound moving asteroid and rejects 
 });
 
 test('a restored 47-A Track replays through the actual main bridge without echoing into the worker', async () => {
-  const worker = createSimHost(), main = createGameState(4242), bus = createBus(), posts = [];
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: state => stepHook.fn?.(state) }), main = createGameState(4242), bus = createBus(), posts = [];
   let receive, initRequest, tick = 0;
   const lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {},
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ onMessage(fn) { receive = fn; },
       post(msg) { posts.push(msg); if (msg.kind === 'init') initRequest = msg; }, terminate() {} }) });
   try {
+    const leanH = createLeanWorkerHarness({ init: initRequest, host: worker.host }); stepHook.fn = leanH.onStep;
     const init = await worker.init({ ...initRequest,
       scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')) });
-    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init }));
+    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: leanH.ready }));
     await lane.readyPromise;
     const { state, registry, runtime } = worker.host;
     state.mode = 'flight';
@@ -180,7 +183,7 @@ test('a restored 47-A Track replays through the actual main bridge without echoi
     const source = owner._resolveContract47aSampleSource(mission);
     const deliver = async () => {
       const reply = await worker.tick({ tick: ++tick, steps: 0, commands: [] });
-      receive(structuredClone({ kind: 'clockTick', ...reply })); return reply;
+      reply.commandSequence = 0; leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane); return reply;
     };
     await deliver();
     const target = resolveMapOpenTarget(main, missionMapAction(main, main.missions.active.find(m => m.id === mission.id), true));

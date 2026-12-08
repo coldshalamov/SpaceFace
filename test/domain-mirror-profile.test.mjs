@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { resolveSimLaneFlags, createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { powerPreviewPlan } from '../src/data/powerPreview.js';
 import { readRailModel } from '../src/ui/powerRail.js';
@@ -66,7 +67,8 @@ test('selected profile reaches facade config and worker init before first tick',
   t.after(() => lane.close());
 
   assert.deepEqual(posts[0].domainMirroring, createDomainMirroringProfile('commodity'));
-  receive({ kind: 'ready', seq: posts[0].seq });
+  const leanH = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: leanH.ready });
   await lane.readyPromise;
   assert.equal(lane.getDiagnostics().domainProfile, 'commodity');
   assert.equal(lane.getDiagnostics().domainProfileRequested, 'commodity');
@@ -106,15 +108,17 @@ test('worker lane preserves domain root and nested identities across consecutive
     progress: { activeId: 'm2', amount: 2 },
   };
   const init = posts[0];
-  receive({ kind: 'ready', seq: init.seq, stateTick: 0, simTime: 0,
+  const leanH = createLeanWorkerHarness({ init, host: null });
+  receive({ kind: 'ready', seq: init.seq, stateTick: 0, simTime: 0, leanTransport: leanH.ready,
     domainUpdates: [{ segs: ['missions'], v: first }] });
   await lane.readyPromise;
 
   const root = state.missions;
   const nested = root.progress;
   const active = root.active;
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60,
-    domainUpdates: [{ segs: ['missions'], v: second }] });
+  leanH.publish({ stateTick: 1, tick: 1, simTime: 1 / 60, commandSequence: 0,
+    domainUpdates: [{ segs: ['missions'], v: second }] }, { deliver: receive });
+  pumpLane(lane);
 
   assert.strictEqual(state.missions, root, 'a later root snapshot must mutate the existing facade root');
   assert.strictEqual(state.missions.progress, nested, 'a later nested snapshot must mutate the existing nested object');
@@ -143,8 +147,9 @@ test('worker facade mirrors the selected Frag, preview readiness and loaded coun
   t.after(() => lane.close());
   const differ = createDomainDiffer();
   const updates = tick => differ.diff(worker, tick).updates;
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, simTime: 0, domainUpdates: updates(0), spawnInfos: [
-    { entityId: 1, type: 'ship', team: 0, isPlayer: true, radius: 14, data: {} },
+  const leanH = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, simTime: 0, leanTransport: leanH.ready, domainUpdates: updates(0), spawnInfos: [
+    { entityId: 1, type: 'ship', team: 0, isPlayer: true, radius: 14, x: 0, z: 0, data: {} },
     { entityId: 2, type: 'fauna', radius: 12, x: 65,
       data: { ecology: { speciesId: 'casket_worm', siteId: 'closed_refinery' } } },
   ] });
@@ -154,16 +159,20 @@ test('worker facade mirrors the selected Frag, preview readiness and loaded coun
   assert.equal(snapshot?.selectedId, 'bomb_frag');
   assert.equal(snapshot.stock, undefined, 'hangar inventory stays with its owner');
   assert.equal(snapshot.rack.sockets, undefined);
-  assert.match(readRailModel(state, 0)[4].description, /Frag cassette ×3 loaded/);
-  const plan = powerPreviewPlan(state);
+  // The bay slot no longer words its loaded count; it carries the selected Frag and its loaded stock.
+  assert.equal(readRailModel(state, 0)[4].glyph, 'bomb_frag');
+  assert.equal(readRailModel(state, 0)[4].stock, 3, 'three Frag cassettes loaded');
+  // Powers fire on press by default, so the bomb plan is asked for by name rather than by a held key.
+  const plan = powerPreviewPlan(state, 'bomb');
   assert.ok(plan.areas.some(area => area.role === 'casket-risk'));
   assert.ok(!updates(1).some(update => update.segs[0].startsWith('bombs.')), 'unchanged stock ships no updates');
 
   bodies.rack.cells[0].count = 2;
   bodies.cooldownUntil = 1.25;
-  receive({ kind: 'clockTick', stateTick: 2, simTime: 2 / 60, domainUpdates: updates(2) });
+  leanH.publish({ stateTick: 2, tick: 2, simTime: 2 / 60, commandSequence: 0, domainUpdates: updates(2) }, { deliver: receive });
+  pumpLane(lane);
   assert.equal(state.bombs, snapshot);
   assert.equal(state.bombs.rack.cells[0].count, 2);
   assert.equal(readRailModel(state, state.simTime)[4].state, 'cooling');
-  assert.equal(powerPreviewPlan(state).blocked?.startsWith('Recharging'), true);
+  assert.equal(powerPreviewPlan(state, 'bomb').blocked?.startsWith('Recharging'), true);
 });
