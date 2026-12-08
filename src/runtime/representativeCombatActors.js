@@ -169,8 +169,9 @@ const spawnMaterialBySubstance = {
   cooked_rock: 'volatile', ice: 'cryo',
 };
 for (const { id, substance, radius } of ROCK_BODIES) {
-  const material = spawnMaterialBySubstance[substance];
-  if (!material) continue;
+  if (!spawnMaterialBySubstance[substance]) continue;
+  // The surface family the sim stamps on this substance (slag is calcite), so stock matches.
+  const material = ROCK_SUBSTANCES[substance].envMaterial;
   const placeId = `place_${id}`;
   const data = environmentSurfaceData(material, {
     typeId: material === 'metal' ? 'ast_metallic' : 'ast_common_rock',

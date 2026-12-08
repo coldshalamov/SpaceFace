@@ -2125,6 +2125,10 @@ export const swarmArena = {
         // A remnant keeps the parent's substance contract and asks for the family body at
         // its own radius — the same authored geology stamp the spawner writes.
         applyRockSubstance(remnantData, d.substance);
+        if (ROCK_SUBSTANCES[d.substance]) {
+          // Same surface family the spawner stamped, so the remnant resolves its stock recipe.
+          Object.assign(remnantData, environmentSurfaceData(ROCK_SUBSTANCES[d.substance].envMaterial, remnantData));
+        }
         const remnantPlaceId = authoredRockPlaceId(d.substance, radius);
         if (remnantPlaceId) {
           remnantData.authoredGeologySkin = true;
@@ -2320,8 +2324,10 @@ export const swarmArena = {
     // What a rock does matches what it looks like: a themed body stamps its surface (reflectivity,
     // conductivity, optics, tint, volatile and cryo reserves) from its OWN family, never from the
     // rolled slot. The wreck-vs-asteroid decision below stays on the rolled material.
-    const bodyFamily = themedBody && ROCK_SUBSTANCES[themedBody.substance]
-      ? ROCK_SUBSTANCES[themedBody.substance].envMaterial : material;
+    // Keyed on the stamped substance (themed or fallback) so the surface family always matches
+    // the substance's prepared render stock.
+    const bodyFamily = substance && ROCK_SUBSTANCES[substance]
+      ? ROCK_SUBSTANCES[substance].envMaterial : material;
     const data = environmentSurfaceData(bodyFamily, {
       typeId,
       tier: 0,
@@ -2489,7 +2495,8 @@ export const swarmArena = {
         1,
       ) ^ 0x1e55);
       const lessonSubstance = pickDebrisSubstance('rock', lessonRng);
-      const lessonData = environmentSurfaceData('rock', {
+      const lessonData = environmentSurfaceData(
+        ROCK_SUBSTANCES[lessonSubstance] ? ROCK_SUBSTANCES[lessonSubstance].envMaterial : 'rock', {
         typeId: TYPE_ID,
         tier: 0,
         tierCap: 0,
