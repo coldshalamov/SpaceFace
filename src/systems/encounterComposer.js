@@ -1,7 +1,7 @@
 // The encounter composer (design/overhaul/03_COMBAT.md §9A.3, ruling R19): one module builds
 // every fight from the same parts — a cast list, an entrance, a formation and a budget — and says
 // in plain words what the fight is. Swarm rounds call it through their recipes
-// (src/data/swarmCourseCast.js); Adventure spawners call it for pirates, bounties and raids.
+// (src/data/swarmCourseCast.js); Adventure does not call it yet.
 //
 // Pure and deterministic: data in, a plan out. It never spawns; the caller's own owner (the wave
 // owner, an encounter director) materializes the plan through spawnBudget as before.

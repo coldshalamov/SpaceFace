@@ -61,8 +61,10 @@
 // Two independent guarantees, either of which alone is sufficient:
 //   1. STRUCTURAL. `scripts/sf-sim.mjs` runs the 47a golden from a hardcoded curated systems array
 //      and never imports `registry.js`, so registering here cannot move that hash.
-//   2. FLAG. Every write is behind `travelFlag('laneBoost')`, read at CALL TIME, defaulting to
-//      IS_BROWSER — false under node. With the flag off `update()` returns before touching anything.
+//   2. FLAG. Every write is behind `travelFlag('laneBoost')`, read at CALL TIME, defaulting to the
+//      runtime feature profile — ON in production, OFF in the legacy47a golden (src/runtime/
+//      runtimeProfiles.js and src/data/featureFlags.js). With the flag off `update()` returns
+//      before touching anything.
 // Determinism: no `Math.random`, no `Date.now`. Traffic position is a closed-form function of
 // `state.simTime`, so it is reproducible from the clock alone and holds no integrated state.
 
@@ -958,7 +960,6 @@ export const travelLanes = {
     const mass = bodyMass(entity);
     const impulse = deltaV * mass;
     const axis = ring.axis;
-    if (entity.id === 6 && process.env.SF_PROBE6) console.error(`SLING6 boost-impulse dt=${dt.toFixed(3)} dV=${deltaV.toFixed(3)} pos=(${entity.pos.x.toFixed(1)},${entity.pos.z.toFixed(1)}) along=${bodyAlongSpeed(entity, ring).toFixed(1)}`);
     queuePhysicsImpulse(entity, { x: axis.x * impulse, y: 0, z: axis.z * impulse });
     return true;
   },
@@ -999,7 +1000,6 @@ export const travelLanes = {
     if (id != null && !this._slingThrownIds.has(id)) {
       this._slingThrownIds.add(id);
       const need = target - along;
-      if (entity.id === 6 && process.env.SF_PROBE6) console.error(`SLING6 fling-catchup dt=${dt.toFixed(3)} need=${need.toFixed(3)} pos=(${entity.pos.x.toFixed(1)},${entity.pos.z.toFixed(1)}) along=${along.toFixed(1)}`);
       if (need > 0) {
         const impulse = need * mass;
         queuePhysicsImpulse(entity, { x: dir.x * impulse, y: 0, z: dir.z * impulse });
@@ -1008,7 +1008,6 @@ export const travelLanes = {
     }
     if (along >= target) return true;
     const impulse = SLING_THROW_ACCEL_WU_S2 * mass * dt;
-    if (entity.id === 6 && process.env.SF_PROBE6) console.error(`SLING6 fling-sustain dt=${dt.toFixed(3)} pos=(${entity.pos.x.toFixed(1)},${entity.pos.z.toFixed(1)}) along=${along.toFixed(1)}`);
     queuePhysicsImpulse(entity, { x: dir.x * impulse, y: 0, z: dir.z * impulse });
     return true;
   },

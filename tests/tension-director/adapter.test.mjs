@@ -81,7 +81,6 @@ test('all protected modes disable the policy and freeze active pacing', () => {
     s => { s.player.flags.docked = true; }, s => { s.ui = { docked: true }; },
     s => { s.onboarding = { active: true, finished: false }; },
     s => { s.run = { kind: 'survival', phase: 'active' }; },
-    s => { s.settings.gameplay.tensionDirector = false; },
     s => { s.entities.get(1).alive = false; },
   ];
   for (const change of modifiers) {

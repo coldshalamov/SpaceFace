@@ -42,7 +42,7 @@ export async function runScenario({ archetype = 'hunter', seed = 4242, seconds =
     pos: { x: 0, y: 0, z: 0 } };
   const state = { simTime: 0, tick: 0, mode: 'flight', playerId: 1,
     player: { flags: {}, credits: 100 }, entities: new Map([[1, player]]),
-    settings: { gameplay: { difficulty: 'standard', tensionDirector: enabled } },
+    settings: { gameplay: { difficulty: 'standard' } },
     world: { currentSectorId: 'sector_test' }, rng: seeded(seed),
     encounterDirector: { live: {}, pending: [], pressure: { combat: 30, civilian: 20 },
       noise: { mining: 0 }, window: [], cooldowns: {}, stats: { fired: 0, fizzled: 0 },
@@ -142,7 +142,7 @@ export async function runScenario({ archetype = 'hunter', seed = 4242, seconds =
     // Simulate a station stop without replaying a backlog on undock.
     state.player.flags.docked = t % 1800 >= 1700 && t % 1800 < 1740;
     const beforeSequence = state.tensionDirector.sequence;
-    system.update(1, state);
+    if (enabled) system.update(1, state);
     const model = state.tensionDirector;
     actual.advanceSessionRhythm(d, state, t);
     host._accrue(d, state, 1);

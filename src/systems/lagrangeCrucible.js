@@ -107,9 +107,11 @@ function roomPoint(at, x, z) {
 
 /**
  * PURE throat descriptor. Its radial intake is distinct from the two ambient field slots.
- * The shared crusher adapter currently supports only a cone or a sheet. Keep this descriptor
- * outside install.toys until that adapter accepts fieldKind 'well': treating it as a cone
- * would make a singularity shove everything east instead of drawing bodies into its throat.
+ * The shared crusher adapter handles `fieldKind: 'well'` radially (stepCrusher in
+ * data/arenaModuleLibrary.js), so the room installs this descriptor as `innerThroat`;
+ * listArenaToys appends it to the toy roster with the other furniture. It stays out of
+ * `install.toys` because it is a radial intake, not a cone: treating it as a cone would
+ * shove everything east instead of drawing bodies into its throat.
  */
 export function lagrangeInnerThroat(at = { x: 0, z: 0 }) {
   const center = roomPoint(at, LAGRANGE_CORE.x, LAGRANGE_CORE.z);
@@ -231,8 +233,9 @@ export function planLagrangeSpaceInstall({
     fields,
     mines: [],
     cover: false,
-    // Furnace declarations are accepted safely by the shared toy contract, but that owner
-    // still needs a heat consumer. Do not invent burn damage or a third field here.
+    // The furnace is live: survivalArena consumes `kind: 'furnace'` with
+    // `effect: 'reentry_burn'` as real burning exposure inside its annulus. It is authored
+    // furniture, not a third field slot.
     toys: [reentryBurn(at)],
     innerThroat: lagrangeInnerThroat(at),
   };

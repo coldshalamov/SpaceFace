@@ -16,7 +16,6 @@ const entityOf = (state) => state?.entities?.get?.(state.playerId) || null;
 const tokenOf = (v) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 90) : '';
 
 export function tensionSuspensionReason(state, player = entityOf(state)) {
-  if (state?.settings?.gameplay?.tensionDirector === false) return 'disabled';
   if (state?.run?.kind === 'survival' && state.run.phase !== 'inactive') return 'survival';
   if (state?.paused === true) return 'paused';
   if (state?.mode && state.mode !== 'flight') return 'not_flight';
