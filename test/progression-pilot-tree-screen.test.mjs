@@ -108,3 +108,16 @@ test('every visible node states a real effect, cost, prerequisite and state, wit
     }
   }
 });
+
+test('Swarm hides the cards it never deals, but Gauntlet lists them and never hides one the pilot holds', () => {
+  const run = (ruleset, nodes) => ({
+    run: { kind: 'survival', ruleset, phase: 'active', level: 3, xp: 80, pilot: { points: { gunner: nodes.length }, nodes, banked: 0, offer: null } },
+  });
+  const swarm = readPilotTree(run('swarm', ['gunner_drum']));
+  assert.ok(!swarm.nodes.some((n) => n.id === 'gunner_ricochet' || n.id === 'gunner_gold_thread'), 'a Swarm run does not list what Swarm never deals');
+  const five = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_ricochet', 'gunner_gold_thread'];
+  const scored = readPilotTree(run('scored', five));
+  assert.ok(scored.nodes.some((n) => n.id === 'gunner_ricochet'), 'a Gauntlet run lists Ricochet');
+  assert.ok(scored.nodes.some((n) => n.id === 'gunner_gold_thread'), 'a Gauntlet run lists Gold Thread');
+  assert.equal(scored.taken, 5, 'every node the Gauntlet pilot holds is counted');
+});

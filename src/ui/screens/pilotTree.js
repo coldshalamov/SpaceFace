@@ -13,6 +13,7 @@
 //
 // READ-ONLY on state; emits intents only. No 'three' import. Export: pilotTreeScreen (id 'pilotTree').
 
+import { SWARM_RULESET } from '../../data/swarmRuleset.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { createConstellation } from '../orrery/constellation.js';
 import { injectConstellationScreens, legendStarSvg } from '../orrery/constellationLayouts.js';
@@ -78,7 +79,7 @@ export function readPilotTree(state) {
   const branches = DIAL_ORDER.map((id) => getPilotBranch(id)).filter((b) => b && (door === 'adventure' || !b.adventureOnly));
   const nodes = [];
   for (const branch of branches) {
-    const own = PILOT_NODES.filter((n) => n.branch === branch.id && live.has(n.id) && !(door === 'swarm' && n.swarmHidden));
+    const own = PILOT_NODES.filter((n) => n.branch === branch.id && live.has(n.id) && !(swarmRun && run.ruleset === SWARM_RULESET && n.swarmHidden && !(Array.isArray(pilot.nodes) && pilot.nodes.includes(n.id))));
     const byTier = { 1: [], 2: [], 3: [], capstone: [] };
     for (const n of own) (byTier[n.tier] || (byTier[n.tier] = [])).push(n);
     const order = [1, 2, 3, 'capstone'];
