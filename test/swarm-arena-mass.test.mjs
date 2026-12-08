@@ -1,9 +1,9 @@
 // FOUNDRY-HALL-1 step 4 — each Swarm arena throws what belongs there.
 //
 // The debris family roll used to ignore the arena, so every room threw the same rock. Now the
-// Foundry's loose mass is slag and ore (no placeholder crystal anywhere), the Cryo Drift's is
-// ice, and so on — a fixed data table, seeded like every other roll — and the Foundry's bodies are
-// never cast bigger than its floor allows.
+// Foundry's loose mass is slag, ore and junk (no placeholder crystal anywhere), the Cryo Drift's
+// is ice with silicate as its second pebble family, and so on — a fixed data table, seeded like
+// every other roll — and the Foundry's bodies are never cast bigger than its floor allows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -63,11 +63,12 @@ test('two arenas roll different families, from one fixed table', () => {
   assert.equal(arenaDebrisSubstance('cryo_drift', 'cryo', a()), 'ice');
 });
 
-test('the Foundry throws slag and ore cast small enough to rest over its floor; the Cryo Drift throws ice', () => {
+test('the Foundry throws slag, ore and junk cast small enough to rest over its floor; the Cryo Drift throws its ice family', () => {
   const foundry = bootArena('helios_core');
   assert.ok(foundry.length > 4, `the Foundry has loose mass (${foundry.length})`);
   for (const rock of foundry) {
-    assert.ok(['slag', 'metallic_ore'].includes(rock.data.substance), `Foundry body is ${rock.data.substance}`);
+    assert.ok(['slag', 'metallic_ore', 'junk'].includes(rock.data.substance),
+      `Foundry body is ${rock.data.substance}`);
     assert.ok(rock.radius <= FOUNDRY_MASS_MAX_RADIUS, `Foundry body radius ${rock.radius}`);
     assert.ok(!/crystal/.test(String(rock.data.placeId)), 'no placeholder crystal in the Foundry');
   }
