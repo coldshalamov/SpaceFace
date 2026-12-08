@@ -428,7 +428,7 @@ for (const mode of ['snap', 'off', 'arm']) {
     sample(true, 1400); step(host, state, 12);
     assert.equal(actions.massline.reelIn, 1, 'holding LT still reels');
     sample(false, 1600); step(host, state);
-    assert.equal(actions.throwTap, undefined, 'a reel hold does not throw on release');
+    assert.equal(actions.throwTap, isArm ? undefined : true, 'letting go of a reel hold throws in Snap and Off (owner 2026-12-07, 70809594436); Arm only throws what it armed');
     assert.equal(actions.tetherCut, false);
 
     sample(true, 1700); step(host, state);
