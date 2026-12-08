@@ -931,7 +931,7 @@ export const mainMenuScreen = {
         const off = ctx.bus.on(evt, () => { if (refs) this._render(ctx); });
         if (typeof off === 'function') this._offBus.push(off);
       }
-      this._offBus.push(bindTitleSaveWrites(() => { if (refs) this._render(ctx); }));
+      this._offBus.push(bindTitleSaveWrites(() => { if (refs && this._shown) this._render(ctx); }));
       const offFailure = ctx.bus.on('save:error', (payload = {}) => {
         if (refs) handleTitleContinueLoadFailure(ctx, refs, payload);
       });
@@ -1126,7 +1126,8 @@ export const mainMenuScreen = {
       setDisabled(refs.bLoad, false, '');
       bContinueRow(refs, true);
     } else {
-      refs.saveSummary.textContent = coreText('noSave');
+      // A save too young to Continue still opens the Load door, so the line does not claim there is none.
+      refs.saveSummary.textContent = titleLoadAvailable(scannedLatest) ? '' : coreText('noSave');
       setDisabled(refs.bContinue, true, 'No save found yet');
       if (titleLoadAvailable(scannedLatest)) setDisabled(refs.bLoad, false, '');
       else setDisabled(refs.bLoad, true, 'No save found yet');

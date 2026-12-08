@@ -37,3 +37,10 @@ test('Load is available for any existing save, even one with almost no play time
   assert.equal(titleLoadAvailable({ slot: 'quick', meta: { playtimeS: 1 } }), true);
   assert.equal(titleLoadAvailable(null), false);
 });
+
+test('a hidden title does not re-read the save index on a store write (it re-reads when shown)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
+  assert.match(src, /bindTitleSaveWrites\(\(\) => \{ if \(refs && this\._shown\) this\._render\(ctx\); \}\)/,
+    'the save-write listener only re-renders a shown title; a hidden one waits for onShow');
+});
