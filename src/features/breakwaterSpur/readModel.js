@@ -115,15 +115,13 @@ export function breakwaterViewStamp(row) {
   const rc = row.receipts;
   if (rc) {
     k += rc.length;
-    const last = rc.length ? rc[rc.length - 1] : null;
-    if (last) k += ',' + last.at + ',' + last.kind + ',' + last.text;
+    for (let i = Math.max(0, rc.length - 4); i < rc.length; i++) { const r = rc[i]; k += "," + r.at + "," + r.kind + "," + r.text; }
   }
   k += '|';
   const it = fr && fr.itinerary;
   if (it) {
     k += it.length;
-    const last = it.length ? it[it.length - 1] : null;
-    if (last) k += ',' + last.at + ',' + last.text;
+    for (let i = Math.max(0, it.length - 3); i < it.length; i++) { const r = it[i]; k += "," + r.at + "," + r.text; }
   }
   return k;
 }

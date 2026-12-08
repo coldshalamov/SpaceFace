@@ -623,10 +623,12 @@ export function createTowjawSystem() {
         const result = runtime.restore(saved);
         if (!result.ok) runtime.dispose('invalid_restore', { retireBodies: false });
       }
-      const result = ACTIVE.get(state)?.step(dt);
+      const rt = ACTIVE.get(state);
+      const result = rt?.step(dt);
+      const after = ACTIVE.get(state);
       // Publish the bounded view so the worker-lane mirror can project the fight's
       // warning geometry on the main thread (same convention as the circuit view).
-      state.towjawView = result?.state || null;
+      state.towjawView = after === rt ? (result?.state || null) : (after?.getView() || null);
       return result;
     },
     serialize() { return ctx ? ACTIVE.get(ctx.state)?.snapshot() || pending || null : null; },

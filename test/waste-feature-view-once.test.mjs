@@ -13,7 +13,7 @@ import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { traffic } from '../src/systems/traffic.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { TOWJAW } from '../src/features/towjaw/catalog.js';
-import { createTowjawRuntime, createTowjawSystem } from '../src/features/towjaw/runtime.js';
+import { createTowjawRuntime, createTowjawSystem, getActiveTowjawRuntime } from '../src/features/towjaw/runtime.js';
 import { createBreakwaterSpurSystem } from '../src/features/breakwaterSpur/runtime.js';
 import { createBreakwaterRow } from '../src/features/breakwaterSpur/project.js';
 import { getBreakwaterSpurStatus, breakwaterViewStamp } from '../src/features/breakwaterSpur/readModel.js';
@@ -47,6 +47,12 @@ test('towjaw: the view built for the tick is the one presentation, the step resu
     const again = system.update(DT, state);
     assert.deepEqual(again.commands, []);
     assert.strictEqual(state.towjawView, again.state);
+    // A tick that disposes the runtime publishes no view, as before.
+    state.world.currentSectorId = "waste-elsewhere";
+    state.tick++; state.simTime += DT;
+    system.update(DT, state);
+    assert.equal(state.towjawView, null);
+    assert.equal(getActiveTowjawRuntime(state), null);
   } finally { system.destroy(); runtime.dispose(); sim.dispose(); }
 });
 
