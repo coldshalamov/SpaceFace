@@ -6836,7 +6836,7 @@ export const vfx = {
         this._arcadeStructural.shards.spawn(spec);
       }
     }
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       // A freighter coming apart throws freight. Cosmetic only: quarks cargo debris creates no
       // pickup, carries no value and adds no body — authoritative cargo stays with the cargo system.

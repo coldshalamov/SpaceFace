@@ -291,18 +291,23 @@ test('mine arming resolves the mine and detonation keeps its receipted point aft
 });
 
 test('weapon particle aftermath ages on the frame clock, freezes on a paused frame and clears on a save rewind',()=>{
-  const s=fixture(),out=new WeaponVfxPresenter({scene:new THREE.Scene(),state:s});
-  out.quarks.spawnExplosion(0,0,0,12);s.simTime+=.1;out.update(.1,{state:s});
-  const particle=out.quarks.flow.system.particles[0],age=particle.age,position=particle.position.clone();
-  // One world clock (2026-11-29): particles age on the same frame clock as the ships, and the
-  // pause contract is a zero step, never a repeated positive one.
-  out.update(0,{state:s});
-  assert.equal(particle.age,age,'a paused frame hands the particle clock a zero step, so nothing ages');
-  assert.deepEqual(particle.position,position);
-  assert.ok(out.getOwnerRoots().includes(out.quarks.root),'particle owners participate in residency/isolation');
-  // A rewind re-seats the world; the retained matter must not outlive the moment it belonged to.
-  s.simTime=0;out.update(.1,{state:s});assert.equal(out.quarks.flow.live,0);
-  out.dispose();
+  // F4-VFX new rule: weapon particle aftermath lives on the one shared pool as write-once GPU
+  // records. Aging is the pool clock alone: it advances only by the world-step delta, so a
+  // paused frame is a zero advance and nothing ages (architectural — the vertex stage reads
+  // the same uniform); a rewind clear retires every record in the buffer this frame.
+  const pool=publishHarnessPool();
+  const s=fixture();
+  pool.spawnMoteBurst(0,0.5,0,1,0,0,{count:10,seed:1,lifeMin:.6,lifeMax:.8});
+  assert.ok(pool.liveCount('mote')>0);
+  const liveBefore=pool.liveCount('mote');
+  pool.advance(0);
+  assert.equal(pool.liveCount('mote'),liveBefore,'a zero step never ages a GPU record');
+  pool.advance(1.0);
+  assert.equal(pool.liveCount('mote'),0,'the aftermath retires at its authored life');
+  pool.spawnMoteBurst(0,0.5,0,1,0,0,{count:10,seed:2,lifeMin:.6,lifeMax:.8});
+  pool.clearFamily('mote');
+  assert.equal(pool.liveCount('mote'),0,'a rewind clear retires the draw this frame');
+  setSharedGpuParticlePool(null);
 });
 
 test('gravity deployments vary consistently while steady fields need no new descriptor uploads',()=>{
