@@ -157,7 +157,13 @@ test('the yield sheet never hides a lamp, demo review 2026-11-23', () => {
   assert.match(css, /sf-alert--dock:not\(\.sf-alert--lamp\)/);
   assert.match(css, /:not\(\.sf-alert--lamp\)/);
   const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  const hidden = hud.slice(hud.indexOf('function tickHidden'), hud.indexOf('function tickHidden') + 700);
+  // The whole tickHidden body. 655c37f331a grew the function past the old fixed 700-character
+  // window (the glance-chrome release sits above the yield reset), so read to its sibling.
+  const lines = hud.split(/\r?\n/);
+  const hiddenFrom = lines.findIndex((line) => line.includes('function tickHidden'));
+  const hiddenTo = lines.findIndex((line, index) => index > hiddenFrom && /^  function /.test(line));
+  assert.ok(hiddenFrom >= 0 && hiddenTo > hiddenFrom, 'tickHidden is a bounded function in src/ui/hud.js');
+  const hidden = lines.slice(hiddenFrom, hiddenTo).join('\n');
   assert.match(hidden, /lastVoiceYields = ''/);
   assert.match(hidden, /removeAttribute\('data-sf-voice-yields'\)/);
 });

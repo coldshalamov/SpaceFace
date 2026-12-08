@@ -77,8 +77,10 @@ test('a live Swarm round never prints a world-site work row; Adventure still doe
   } };
   const state = { sites: { worldById: { [site.id]: record } }, entities: new Map([[12, target]]) };
   const player = { data: { miningBeam: { range: 200 } } };
-  assert.match(authoredSiteRosterDetail(state, target, player, 20), /Select CARGO BRACE first/);
-  assert.match(objectInfoLine(target, state, player, 20), /Select CARGO BRACE first/);
+  // 485b7cb47d4 sentence-cased the manifest label ('Cargo brace', src/data/worldSiteManifests.js)
+  // and targetPanel renders `Select ${name} first`; the uppercase variant must still miss.
+  assert.match(authoredSiteRosterDetail(state, target, player, 20), /Select Cargo brace first/);
+  assert.match(objectInfoLine(target, state, player, 20), /Select Cargo brace first/);
 
   const swamState = { ...state, run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } };
   assert.equal(authoredSiteRosterDetail(swamState, target, player, 20), null);
