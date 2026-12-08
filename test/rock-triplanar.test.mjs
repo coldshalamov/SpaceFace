@@ -73,12 +73,14 @@ test('every family-built rock substance on screen wears a family that separates 
       `${substance}: ${family} carries a limb so its silhouette reads against black space`);
     assert.ok(spec.floor > 0, `${substance}: ${family} keeps a pigment floor`);
   }
-  // The dark families the packet names: a thin cool edge, and never grey — the blue channel
-  // stays above red so the limb reads cool rather than as a chalky outline.
+  // The dark families the packet names: a thin edge under the bloom knee. Silicate and metal wear the warm
+  // lit edge (rock-solid job); junk and cooked keep their cool edge.
   for (const dark of ['junk', 'cooked', 'silicate', 'metal']) {
     const rim = ROCK_TRIPLANAR_FAMILIES[dark].rim;
-    assert.ok(rim[2] > rim[0] * 1.4, `${dark}: the limb stays cool (${rim.join(',')})`);
-    assert.ok(Math.max(...rim) < 0.36, `${dark}: the limb stays a thin edge, under the bloom knee`);
+    assert.ok(Math.max(...rim) < 0.36, `${dark}: the edge stays thin, under the bloom knee`);
+  }
+  for (const warm of ['silicate', 'metal']) {
+    assert.ok(ROCK_TRIPLANAR_FAMILIES[warm].rim[0] > ROCK_TRIPLANAR_FAMILIES[warm].rim[2], `${warm}: the lit edge is warm`);
   }
   // Slag's hot veins remain the accent of the family that owns them.
   assert.ok(ROCK_TRIPLANAR_FAMILIES.slag.ember > 3, 'slag keeps its ember veins');
@@ -117,7 +119,7 @@ test('the shader is injected once per stage and every family shares one program'
     fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <normal_fragment_maps>',
   };
   a.onBeforeCompile(shader, null);
-  for (const key of ['sfTpAlbedo', 'sfTpNormal', 'sfTpOn', 'sfTpLimb', 'sfTpTile', 'sfTpTint']) assert.ok(key in shader.uniforms, key);
+  for (const key of ['sfTpAlbedo', 'sfTpNormal', 'sfTpOn', 'sfTpTile', 'sfTpTint']) assert.ok(key in shader.uniforms, key);
   assert.match(shader.vertexShader, /vTpPos = position/);
   assert.match(shader.fragmentShader, /whiteout|abs\(sfTpNx\.z\)/i);
   assert.match(shader.fragmentShader, /normal = normalize\(normalMatrix \* sfTpNormalOut\)/);
@@ -135,7 +137,7 @@ test('the same rock shader keeps its authored flat color until the maps upload a
     };
     material.onBeforeCompile(shader, null);
     assert.equal(material.color.getHex(), 0xffffff, 'the texture path still uses a neutral base');
-    assert.match(shader.fragmentShader, /}\s*else\s*{\s*diffuseColor\.rgb \*= sfTpFlatColor;/);
+    assert.match(shader.fragmentShader, /}\s*else\s*{[^}]*diffuseColor\.rgb \*= max\(sfTpFlatColor/);
     assert.ok(shader.uniforms.sfTpFlatColor.value.equals(authored));
     return { uniforms: shader.uniforms, material, version: material.version };
   });

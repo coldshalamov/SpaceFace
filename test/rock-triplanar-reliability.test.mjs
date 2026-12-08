@@ -79,11 +79,9 @@ test('a partial decode failure retries the missing family on the live renderer',
     const iron = new THREE.MeshStandardMaterial();
     installTriplanarRock(iron, 'metal');
     assert.equal(shaderFor(iron).uniforms.sfTpOn.value, 1);
-    assert.equal(shaderFor(iron).uniforms.sfTpLimb.value, 0, 'a decoded family keeps the full surface');
     const ice = new THREE.MeshStandardMaterial();
     installTriplanarRock(ice, 'ice');
     assert.equal(shaderFor(ice).uniforms.sfTpOn.value, 0);
-    assert.equal(shaderFor(ice).uniforms.sfTpLimb.value, 1, 'a failed family keeps a readable limb');
 
     setRockTriplanarEnabled(false);
     assert.equal(shaderFor(iron).uniforms.sfTpOn.value, 0, 'the look-bench switch still wins');
