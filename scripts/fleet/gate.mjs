@@ -16,6 +16,7 @@
 //                                               mesh, world, controls, no exception/shader error
 //   5. boot-swarm      npm run player-truth -- --mode=swarm --rounds=1 --duration=10   headless Swarm boot: 10 sim-s of live play (a whole round is too slow under software GL)
 //   6. sim-47a         npm run check:sim          deterministic 47-A replay
+//   7. sim-budget      npm run check:sim-budget   per-tick allocation/walk/think counters vs design/program/engine/budget.json
 //
 // Prints one line per step (PASS boot-adventure 74s / FAIL boot-swarm: <first error line>),
 // then GATE PASS or GATE FAIL, writes the same to .devshots/fleet/gate-last.txt, and exits
@@ -162,7 +163,7 @@ async function main(quick) {
     { name: 'content', args: ['run', 'content:check'] },
     { name: 'boot-adventure', args: ['run', 'check:playable'] },
   ];
-  if (!quick) steps.push(createSwarmBootStep(OUT_DIR, candidateSource), { name: 'sim-47a', args: ['run', 'check:sim'] });
+  if (!quick) steps.push(createSwarmBootStep(OUT_DIR, candidateSource), { name: 'sim-47a', args: ['run', 'check:sim'] }, { name: 'sim-budget', args: ['run', 'check:sim-budget'] });
   const lines = [];
   const emit = (l) => { lines.push(l); console.log(l); };
   emit(`budget scale ${BUDGET_SCALE}`);

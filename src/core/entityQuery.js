@@ -457,7 +457,12 @@ function readOrder(order) {
   throw new TypeError(`entity query order must be 'list' or 'map', got ${String(order)}`);
 }
 
+// Full entity-list/map walks since load: the sim budget gate (fh2-engine-sim-10) reads the delta per tick.
+let entityListWalks = 0;
+export function entityListWalkCount() { return entityListWalks; }
+
 function walkInto(state, mode, pred, out) {
+  entityListWalks++;
   out.length = 0;
   if (mode === ORDER_MAP) {
     const entities = state && state.entities;

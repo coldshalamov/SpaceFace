@@ -3,25 +3,29 @@
   "margin": 1.1,
   "scenes": {
     "swarm6": {
-      "allocBytesPerTick": 1556185,
+      "allocBytesPerTick": 1528578,
+      "entityWalksPerTick": 0,
       "systemsPerTick": 63.033,
       "aiThinksPerTick": 3.698,
       "projectileHitsPerTick": 0.244
     },
     "swarm12": {
-      "allocBytesPerTick": 1827091,
+      "allocBytesPerTick": 1816709,
+      "entityWalksPerTick": 0,
       "systemsPerTick": 63.033,
       "aiThinksPerTick": 7.093,
       "projectileHitsPerTick": 0.276
     },
     "adventure": {
-      "allocBytesPerTick": 2232669,
+      "allocBytesPerTick": 2223333,
+      "entityWalksPerTick": 0,
       "systemsPerTick": 112.933,
       "aiThinksPerTick": 0.122,
       "projectileHitsPerTick": 0.097
     },
     "god": {
-      "allocBytesPerTick": 2259574,
+      "allocBytesPerTick": 2238869,
+      "entityWalksPerTick": 0,
       "systemsPerTick": 63.033,
       "aiThinksPerTick": 17.984,
       "projectileHitsPerTick": 21.553
