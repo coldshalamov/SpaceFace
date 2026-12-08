@@ -113,3 +113,18 @@ test('the cooked table reader finds a level through the index and reads it once'
   assert.equal(await read('sector:none'), null);
   assert.deepEqual(fetched, ['assets/cooked/archetypes.index.json', 'assets/cooked/archetypes.sector.x.json']);
 });
+
+test('with no crowd registry (the default launch) the bodies step is skipped: no table fetch, no append, nothing extra to await', async () => {
+  const fetched = [];
+  const hooks = [];
+  const { bank, loadItem } = setup({
+    bodiesAvailable: () => false,
+    readLevelTable: createCookedTableReader({ fetchJson: async (path) => { fetched.push(path); return fetchJson(path); } }),
+    makeBodiesResident: async (request) => { hooks.push(request); return { ok: true }; },
+  });
+  const outcome = await bank.prefetchSector(CERES, { owner: 'charge', loadItem }).ready;
+  assert.deepEqual(fetched, [], 'no cooked file is fetched');
+  assert.equal(hooks.length, 0);
+  assert.equal(outcome.bodies, undefined);
+  assert.equal(bank.isSectorLoaded(CERES), true, 'the run clears with the files');
+});

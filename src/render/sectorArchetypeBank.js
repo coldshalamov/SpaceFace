@@ -316,6 +316,9 @@ export function createSectorArchetypeBank(options = {}) {
   const inFlightBySector = new Map(); // sectorId -> Promise
   const readLevelTable = typeof options.readLevelTable === 'function' ? options.readLevelTable : createCookedTableReader();
   const makeBodiesResident = typeof options.makeBodiesResident === 'function' ? options.makeBodiesResident : null;
+  // Asked once per load: false when the renderer holds no crowd registry to append to (the default launch), so
+  // the step is skipped outright: no table fetch and no extra await before the run clears.
+  const bodiesAvailable = typeof options.bodiesAvailable === 'function' ? options.bodiesAvailable : () => true;
   const registeredLevels = new Map(); // levelId -> summary (registerLevel)
   let activeSectorId = null;
 
@@ -649,10 +652,14 @@ export function createSectorArchetypeBank(options = {}) {
     if (entry.run) return entry.run;
     const filesRun = startFileRun(entry, { state, loadItem, concurrency });
     const isActive = () => entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
-    const run = filesRun.then(async (outcome) => {
+    const run = filesRun.then((outcome) => {
+      if (!makeBodiesResident || !bodiesAvailable()) return outcome;
+      return runBodiesAndJoin(outcome);
+    }).finally(() => { if (entry.run === run) entry.run = null; });
+    const runBodiesAndJoin = async (outcome) => {
       const bodies = await runBodiesStep(entry, { state, isActive });
       return bodies ? Object.freeze({ ...outcome, bodies }) : outcome;
-    }).finally(() => { if (entry.run === run) entry.run = null; });
+    };
     entry.run = run;
     return run;
   }

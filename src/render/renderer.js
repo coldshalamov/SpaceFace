@@ -10558,6 +10558,10 @@ export const render = {
       renderer,
       planTable: this._residencyPlanTable,
       makeBodiesResident: (request) => this._makeLevelBodiesResident(request),
+      bodiesAvailable: () => {
+        const lean = this._leanBodies;
+        return !!(lean && !lean.disposed && lean.frozen && typeof this._leanBodyAppend === 'function');
+      },
     });
     if (state.render) {
       state.render.sectorArchetypeBank = this._sectorArchetypeBank;
@@ -22922,6 +22926,7 @@ export const render = {
       infrastructure: createInfrastructureMotionTracker(),
     });
     let trackers = makeTrackers();
+    let appendsInFlight = 0;
     const a11y = { reducedMotion: false, reducedFlash: false };
     const craftOptions = {
       motionReduce: false, playerMiningActive: false, playerId: null, playerTargetId: null,
@@ -23035,8 +23040,13 @@ export const render = {
       // Sector loads append to this registry (sectorArchetypeBank -> _makeLevelBodiesResident): the
       // probe trackers are made again for each append and dropped after it.
       this._leanBodyAppend = (specs, appendOptions) => {
+        // Overlapping appends share the set; the last one to finish drops it.
         trackers = trackers || makeTrackers();
-        return lean.registerSpecs(specs, appendOptions).finally(() => { trackers = null; });
+        appendsInFlight += 1;
+        return lean.registerSpecs(specs, appendOptions).finally(() => {
+          appendsInFlight -= 1;
+          if (appendsInFlight === 0) trackers = null;
+        });
       };
       this._noteArchetypeLoadCard('door', lean);
       if (globalThis.__verbose) {
