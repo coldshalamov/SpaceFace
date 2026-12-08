@@ -466,6 +466,8 @@ export function createSectorArchetypeBank(options = {}) {
         sectorId: sid,
         manifestId,
         manifestIds: Object.freeze(stack.filter((level) => level.tier !== 'mode').map((level) => level.manifestId)),
+        // The cooked tables are keyed on the bare levelId ('sector:sector_helios_prime'), not the hashed manifestId.
+        levelIds: Object.freeze(stack.filter((level) => level.tier !== 'mode').map((level) => level.levelId)),
         items,
         bytes: items.length * FILE_BYTES_ESTIMATE,
         leases: new Set(),
@@ -560,7 +562,7 @@ export function createSectorArchetypeBank(options = {}) {
     if (owner === 'arrival' && entry.plan) planTable.demotePlan(entry.plan, entry.leases.size > 0 ? DEADLINE_CLASS.RUNWAY : DEADLINE_CLASS.BACKGROUND);
     if (entry.leases.size === 0) {
       // Leaving a sector releases its keys: the next visit reads its cooked tables again.
-      for (const levelId of entry.manifestIds) registeredLevels.delete(levelId);
+      for (const levelId of entry.levelIds) registeredLevels.delete(levelId);
       entry.bodies = null;
     }
     if (entry.leases.size === 0 && entry.pinned) {
@@ -607,7 +609,7 @@ export function createSectorArchetypeBank(options = {}) {
     const id = entryIdBySector.get(String(sectorId || ''));
     const entry = id ? sectorLoads.get(id) : null;
     const out = [];
-    if (entry) for (const levelId of entry.manifestIds) { const level = registeredLevels.get(levelId); if (level) out.push(...level.keys); }
+    if (entry) for (const levelId of entry.levelIds) { const level = registeredLevels.get(levelId); if (level) out.push(...level.keys); }
     return out;
   }
 
@@ -620,7 +622,7 @@ export function createSectorArchetypeBank(options = {}) {
     if (!makeBodiesResident) return null;
     const started = Date.now();
     const levels = [];
-    for (const levelId of entry.manifestIds) {
+    for (const levelId of entry.levelIds) {
       if (!isActive()) return null;
       let level = registeredLevels.get(levelId);
       if (!level) {
