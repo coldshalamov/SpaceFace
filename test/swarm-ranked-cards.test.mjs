@@ -96,6 +96,9 @@ test('the card face prints rank pips and the next rank\'s one line', () => {
   assert.match(face.text, /twice/);
   const fresh = pilotCardFace({ run: runWith([]) }, SWARM_RANK_SHOT_ID);
   assert.equal(fresh.tag, 'Rank 1 of 2');
+  assert.equal(face.final, false, 'Bounce held once: the next pick is rank 2, not the last');
+  const last = pilotCardFace({ run: runWith(times('conjurer_strong_mind', 2)) }, 'conjurer_strong_mind');
+  assert.equal(last.final, true, 'Strong Mind held twice: the next pick buys the last rank');
 });
 
 test('Shield ranks weld +12 shield each and survive a refit that rebuilds shieldMax', async () => {

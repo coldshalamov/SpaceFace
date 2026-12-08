@@ -30,7 +30,7 @@ export const PILOT_CARDS_CSS = `
 .pc__hand { display:flex; justify-content:center; align-items:stretch; gap:clamp(14px, 1.8vw, 22px); width:100%; max-width:1090px; }
 .pc__card { --pc:#f2b950; --pc-bar:var(--pc);
   position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:348px; min-height:0;
-  display:grid; grid-template-rows:auto auto 1fr auto; row-gap:0; justify-items:stretch; text-align:left;
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; row-gap:0; justify-items:stretch; text-align:left;
   padding:0; overflow:hidden; cursor:pointer; color:inherit; font:inherit;
   border:1px solid rgb(242 240 234 / .15); border-radius:6px;
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 9%, #1d2028) 0%, #14161c 42%, #0f1116 100%);
@@ -234,6 +234,12 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__icon { width:28px; height:28px; }
   .pc__branch { font-size:13px; }
   .pc__tag { font-size:12px; padding:3px 6px; }
+  /* pips drop under the branch name so a phone-width header never outgrows the card */
+  .pc__top { flex-wrap:wrap; }
+  .pc__pips { order:3; flex-basis:100%; margin-left:36px; }
+  .pc__pips + .pc__tag { margin-left:auto; }
+  .pc__pip { width:6px; }
+  .pc__pips[data-rank] .pc__pip { width:10px; }
   .pc__art { height:48px; margin:0 10px; }
   .pc__body { padding:8px 10px 10px; gap:4px; }
   .pc__name { font-size:18px; }
