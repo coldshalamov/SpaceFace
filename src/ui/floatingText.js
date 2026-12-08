@@ -474,7 +474,7 @@ export function createFloatingText(ctx) {
 
   function syncPadLabels() {
     padLabelRects.length = 0;
-    if (floorPadDots) floorPadDots.count = 0;
+    floorPadDots.count = 0;
     // The loading shell covers the HUD: the pad pass under it only restyles elements nobody sees.
     if (loadingShellVisible(document)) return;
     if (!helpers.worldToScreen || typeof state.entities?.values !== 'function') return;
