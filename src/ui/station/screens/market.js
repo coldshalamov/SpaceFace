@@ -1540,11 +1540,31 @@ export function createMarketScreen(ctx) {
     return rows;
   }
 
+  // One redraw prices each (berth, commodity, side) once: the row, the change signature, the
+  // stage and the console all read this book. It exists only inside one synchronous redraw, so a
+  // button handler or a later tick always asks the economy fresh.
+  let quoteBook = null;
+  function withQuoteBook(fn) {
+    if (quoteBook) return fn();
+    quoteBook = new Map();
+    try { return fn(); } finally { quoteBook = null; }
+  }
   function counterQuote(def, side) {
     const owner = ctx.registry && typeof ctx.registry.get === 'function' ? ctx.registry.get('economy') : null;
     const sid = stationId(ctx.state || {});
     if (!owner || typeof owner.quote !== 'function' || !sid || !def) return null;
-    try { return owner.quote(sid, def.id, side, 1) || null; } catch (_) { return null; }
+    let q = null;
+    try { q = bookedQuote(owner, sid, def.id, side, 1) || null; } catch (_) { q = null; }
+    return q;
+  }
+  // The single-unit quote of a commodity at a berth, shared by every reader inside one redraw.
+  function bookedQuote(owner, sid, commodityId, side, qty, ...rest) {
+    if (!quoteBook || rest.length || qty !== 1) return owner.quote(sid, commodityId, side, qty, ...rest);
+    const key = `${sid}|${commodityId}|${side}`;
+    if (quoteBook.has(key)) return quoteBook.get(key);
+    const q = owner.quote(sid, commodityId, side, qty);
+    quoteBook.set(key, q);
+    return q;
   }
   function counterUnit(def, side) {
     const q = counterQuote(def, side);
@@ -1555,7 +1575,7 @@ export function createMarketScreen(ctx) {
 
   function quotedRoutes(state, sid) {
     const owner = ctx.registry && typeof ctx.registry.get === 'function' ? ctx.registry.get('economy') : null;
-    return computeBestTrades(state, sid, { quote: (...args) => owner && typeof owner.quote === 'function' ? owner.quote(...args) : null });
+    return computeBestTrades(state, sid, { quote: (...args) => owner && typeof owner.quote === 'function' ? bookedQuote(owner, ...args) : null });
   }
 
   function selectedTradeQuote(state, row, quantity = qty) {
@@ -1849,7 +1869,8 @@ export function createMarketScreen(ctx) {
     focusNamedStationControl(pressedFilterEl, listEl);
   }
 
-  function renderList(state) {
+  function renderList(state) { return withQuoteBook(() => renderListBody(state)); }
+  function renderListBody(state) {
     const sid = stationId(state);
     ensureMarketHistory(state, sid);
     const rows = tradedList(state);
@@ -1936,7 +1957,8 @@ export function createMarketScreen(ctx) {
     syncScrollExtent(listEl.querySelector('.sx-mkt-browser__rail'));
   }
 
-  function renderStage(state) {
+  function renderStage(state) { return withQuoteBook(() => renderStageBody(state)); }
+  function renderStageBody(state) {
     const rows = tradedList(state);
     const r = rows.find((x) => x.id === selectedId) || null;
     if (!r) {
@@ -2335,7 +2357,8 @@ export function createMarketScreen(ctx) {
     if (box.innerHTML !== html) box.innerHTML = html;
   }
 
-  function renderConsole(state, { receiptOnly = false } = {}) {
+  function renderConsole(state, opts) { return withQuoteBook(() => renderConsoleBody(state, opts)); }
+  function renderConsoleBody(state, { receiptOnly = false } = {}) {
     if (pendingTrade) {
       selectedId = pendingTrade.commodityId;
       mode = pendingTrade.side;
@@ -2539,7 +2562,8 @@ export function createMarketScreen(ctx) {
     }
   }
 
-  function renderAll(state) {
+  function renderAll(state) { return withQuoteBook(() => renderAllBody(state)); }
+  function renderAllBody(state) {
     renderAdBoardNotice(adBoardEl, state);
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     const editingQuantity = !!(active && tradeEl.contains(active) && active.classList.contains('sx-qty__in'));
@@ -2628,7 +2652,7 @@ export function createMarketScreen(ctx) {
       marketFilter = filter.getAttribute('data-market-filter') || 'all';
       listRenderSignature = '';
       const state = ctx.state || {};
-      renderList(state); renderStage(state); renderConsole(state);
+      withQuoteBook(() => { renderList(state); renderStage(state); renderConsole(state); });
       if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tick' });
       return;
     }
@@ -2656,7 +2680,7 @@ export function createMarketScreen(ctx) {
     marketQuery = ev.target.value || '';
     listRenderSignature = '';
     const state = ctx.state || {};
-    renderList(state); renderStage(state); renderConsole(state);
+    withQuoteBook(() => { renderList(state); renderStage(state); renderConsole(state); });
   });
   listEl.addEventListener('keydown', (ev) => {
     if (ev.target.matches('[data-market-search]')) {
@@ -2667,7 +2691,7 @@ export function createMarketScreen(ctx) {
       marketQuery = '';
       listRenderSignature = '';
       const state = ctx.state || {};
-      renderList(state); renderStage(state); renderConsole(state);
+      withQuoteBook(() => { renderList(state); renderStage(state); renderConsole(state); });
       return;
     }
     // Arrow / Home / End over the register rows: selection follows focus.
@@ -2826,7 +2850,7 @@ export function createMarketScreen(ctx) {
       openTradeMode(nextMode, ctx.state || {}, { cargoOnly: nextMode === 'sell' });
       arrive(quoteEl);
       if (decisionEl) arrive(decisionEl);
-      renderList(ctx.state || {}); renderStage(ctx.state || {}); renderConsole(ctx.state || {});
+      withQuoteBook(() => { renderList(ctx.state || {}); renderStage(ctx.state || {}); renderConsole(ctx.state || {}); });
       placeTradeHand();
       if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tick' });
       return;
