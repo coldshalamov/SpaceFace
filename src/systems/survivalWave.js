@@ -17,7 +17,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { swarmCastFor } from '../data/swarmCourseCast.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSurvivalRun } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
   findSwarmArrival,
@@ -143,14 +143,31 @@ const SWARM_PACK_CALL_SEED_OFFSET = 0x4000;
  * Both use materializeWaveBatch and the same physical enemy/weapon builders. Legacy timed
  * plans remain readable, but the current ruleset never ends a round over a living champion.
  */
-function liveSurvivalRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
+/** A hull that can neither drive nor shoot, or that is flagged down, no longer fights. */
+function memberDisabled(entity, combat) {
+  if (!entity) return false;
+  if (entity.alive === false) return true;
+  if (entity.disabled === true || entity.data?.disabled === true || entity.data?.neutralized === true) return true;
+  if (entity.flags && entity.flags.disabled === true) return true;
+  if (entity.data && entity.data.ai && entity.data.ai.state === 'disabled') return true;
+  if (combat && combat.capabilities
+    && combat.capabilities.drive === false && combat.capabilities.weapon === false) return true;
+  return false;
+}
+
+/**
+ * The wave's roster. A Map that counts its own membership changes, so the per-tick census
+ * knows whether the pack it counted is still the pack in the room.
+ */
+class CohortMap extends Map {
+  constructor(entries) {
+    super();
+    this.rev = 0;
+    if (entries) for (const [k, v] of entries) super.set(k, v);
+  }
+  set(key, value) { this.rev++; return super.set(key, value); }
+  delete(key) { const had = super.delete(key); if (had) this.rev++; return had; }
+  clear() { this.rev++; super.clear(); }
 }
 
 export function waveOwnerId(wave) {
@@ -662,14 +679,15 @@ export const survivalWave = {
       }
       const data = entity.data || {};
       if (data.boss != null) continue;
+      const combat = this._combatRuntimes()?.[id];
       // A hull the morale rules routed — surrendered or broken off — resolves the round
       // without a kill: its crew's fate belongs to the surrender-recovery/aftermath flow,
       // and executing it here would record a death the pilot never ordered.
-      if (this._isCohortMemberOutOfFight(id, member, entity)) {
+      if (this._memberOutOfFight(id, entity)) {
         this._resolveCohort(id);
         continue;
       }
-      if (!this._isCohortMemberDisabled(id, member)) continue;
+      if (!memberDisabled(entity, combat)) continue;
       // The defeat the round already recorded, pronounced honestly: dead
       // before the emit, exactly like every real emitter (SF-069).
       entity.alive = false;
@@ -1688,8 +1706,9 @@ export const survivalWave = {
     // The pilot's first act still opens damage admission elsewhere; it no longer gates fire.
     if (swarmPilotIsActing(state)) noteSwarmPilotAction(state);
     if (!this._swarm) return;
-    for (const [id, member] of this._cohort) {
-      const entity = this._resolveCohortEntity(id, member);
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const entity = census.rows[i].entity;
       if (!entity || entity.alive === false || !entity.pos || !entity.data?.ai) continue;
       const ai = entity.data.ai;
       // A hive node is a rooted sac with no guns: it holds fire because it has nothing to fire.
@@ -1988,36 +2007,6 @@ export const survivalWave = {
     return member ? member.entity : null;
   },
 
-  _isCohortMemberDisabled(id, member) {
-    const entity = this._resolveCohortEntity(id, member);
-    if (!entity) return false;
-    if (entity.alive === false) return true;
-    if (entity.disabled === true || entity.data?.disabled === true || entity.data?.neutralized === true) {
-      return true;
-    }
-    if (entity.flags && entity.flags.disabled === true) {
-      return true;
-    }
-    if (entity.data && entity.data.ai && entity.data.ai.state === 'disabled') {
-      return true;
-    }
-    const combat = this.state && this.state.combat && this.state.combat.entities
-      ? this.state.combat.entities[String(id)] : null;
-    if (combat && combat.capabilities) {
-      if (combat.capabilities.drive === false && combat.capabilities.weapon === false) {
-        return true;
-      }
-    }
-    return false;
-  },
-
-  _isCohortMemberActionable(id, member) {
-    const entity = this._resolveCohortEntity(id, member);
-    if (!entity || entity.alive === false) return false;
-    return !this._isCohortMemberOutOfFight(id, member, entity)
-      && !this._isCohortMemberDisabled(id, member);
-  },
-
   /**
    * A hull the morale rules already took out of the fight — surrendered or broken off —
    * has lost the round: combatOutcome records 'surrendered'/'fled' as its terminal outcome
@@ -2028,7 +2017,7 @@ export const survivalWave = {
    * defeat authority. `ai.fsm` alone is not trusted — tacticalAI may
    * rewrite it next tick — so the check binds the durable morale stamps instead.
    */
-  _isCohortMemberOutOfFight(id, _member, entity) {
+  _memberOutOfFight(id, entity) {
     if (!entity || !entity.data) return false;
     if (this._bossIds && this._bossIds.has(id)) return false;
     const data = entity.data;
@@ -2040,12 +2029,76 @@ export const survivalWave = {
   },
 
   _disabledCohortCount() {
-    if (!this._cohort || this._cohort.size === 0) return 0;
-    let count = 0;
-    for (const [id, member] of this._cohort.entries()) {
-      if (this._isCohortMemberDisabled(id, member)) count += 1;
+    return this._census().disabled;
+  },
+
+  _combatRuntimes() {
+    return this.state && this.state.combat && this.state.combat.entities || null;
+  },
+
+  /**
+   * One census of the pack per tick, in cohort insertion order. Every pass that used to walk
+   * the cohort (and re-resolve each hull, re-key its combat record and re-derive disabled /
+   * out-of-fight) reads these rows instead. The rows are reused objects: nothing is allocated
+   * per tick once the pack has reached its high-water size. A census built for this tick is
+   * reused until the roster changes (admission, resolution), then rebuilt.
+   */
+  _census() {
+    const cohort = this._cohort;
+    const c = this._censusState || (this._censusState = {
+      rows: [], count: 0, actionable: 0, disabled: 0,
+      cohort: null, rev: -1, cursor: NaN, player: null,
+    });
+    if (c.cohort === cohort && cohort && typeof cohort.rev === 'number'
+      && c.rev === cohort.rev && c.cursor === this._cursor) return c;
+    this._censusBuilds = (this._censusBuilds || 0) + 1;
+    const state = this.state;
+    const entities = state && state.entities && typeof state.entities.get === 'function' ? state.entities : null;
+    const player = entities ? entities.get(state.playerId) : null;
+    const px = player && player.alive !== false && player.pos ? player.pos.x : NaN;
+    const pz = player && player.alive !== false && player.pos ? player.pos.z : NaN;
+    const runtimes = this._combatRuntimes();
+    const bossIds = this._bossIds;
+    const rows = c.rows;
+    let n = 0;
+    let actionable = 0;
+    let disabledCount = 0;
+    if (cohort) {
+      for (const [id, member] of cohort) {
+        const row = rows[n] || (rows[n] = {
+          id: null, member: null, entity: null, combat: null, actionable: false, disabled: false,
+          outOfFight: false, bossId: false, dataBoss: false, dist2: NaN,
+        });
+        n++;
+        const entity = this._resolveCohortEntity(id, member);
+        // The combat-runtime record rides the member; the per-tick read is an index lookup
+        // on the runtime table, never a minted String(id).
+        const combat = runtimes ? runtimes[id] || null : null;
+        if (member) member.combat = combat;
+        row.id = id;
+        row.member = member;
+        row.entity = entity;
+        row.combat = combat;
+        row.bossId = !!(bossIds && bossIds.has(id));
+        row.dataBoss = !!(entity && entity.data && entity.data.boss != null);
+        row.outOfFight = entity ? this._memberOutOfFight(id, entity) : false;
+        row.disabled = entity ? memberDisabled(entity, combat) : false;
+        row.actionable = !!entity && entity.alive !== false && !row.outOfFight && !row.disabled;
+        row.dist2 = entity && entity.pos && px === px
+          ? (entity.pos.x - px) * (entity.pos.x - px) + (entity.pos.z - pz) * (entity.pos.z - pz)
+          : NaN;
+        if (row.actionable) actionable++;
+        if (row.disabled) disabledCount++;
+      }
     }
-    return count;
+    c.count = n;
+    c.actionable = actionable;
+    c.disabled = disabledCount;
+    c.cohort = cohort;
+    c.rev = cohort && typeof cohort.rev === 'number' ? cohort.rev : -1;
+    c.cursor = this._cursor;
+    c.player = player;
+    return c;
   },
 
   /**
@@ -2070,10 +2123,14 @@ export const survivalWave = {
     const rows = [];
     let committed = 0;
     const off2 = SWARM_LAST_THREE_OFFSCREEN_WU * SWARM_LAST_THREE_OFFSCREEN_WU;
-    for (const [id, member] of this._cohort.entries()) {
-      if (!this._isCohortMemberActionable(id, member)) continue;
-      if (this._bossIds && this._bossIds.has(id)) return;
-      const entity = this._resolveCohortEntity(id, member);
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (!row.actionable) continue;
+      if (row.bossId) return;
+      const id = row.id;
+      const member = row.member;
+      const entity = row.entity;
       if (!entity || !entity.pos) continue;
       const data = entity && entity.data;
       if (data && data.boss != null) return;
@@ -2150,10 +2207,14 @@ export const survivalWave = {
     const range2 = SWARM_HUNT_RANGE_WU * SWARM_HUNT_RANGE_WU;
     const rows = [];
     let nearest2 = Infinity;
-    for (const [id, member] of this._cohort.entries()) {
-      if (this._isBossHull(id, member)) continue;
-      if (!this._isCohortMemberActionable(id, member)) continue;
-      const entity = this._resolveCohortEntity(id, member);
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (row.bossId || row.dataBoss) continue;
+      if (!row.actionable) continue;
+      const id = row.id;
+      const member = row.member;
+      const entity = row.entity;
       if (!entity || !entity.pos) continue;
       rows.push([id, member, entity]);
       const dx = entity.pos.x - player.pos.x;
@@ -2225,17 +2286,19 @@ export const survivalWave = {
     const structuralLeash = activeFoundryHall(state) ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
     // Range first (two subtractions), the heavier actionable read only for bodies already past
     // the leash — the whole cohort is walked each tick now that no head-count gate cuts it short.
-    for (const [id, member] of this._cohort.entries()) {
-      if (this._bossIds && this._bossIds.has(id)) continue;
-      const entity = this._resolveCohortEntity(id, member);
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (row.bossId) continue;
+      const id = row.id;
+      const member = row.member;
+      const entity = row.entity;
       if (!entity || !entity.pos) continue;
       const data = entity.data || {};
       if (data.boss != null) continue;
-      const dx = entity.pos.x - player.pos.x;
-      const dz = entity.pos.z - player.pos.z;
       const leash = swarmStragglerLeashFor(entity, structuralLeash);
-      if (dx * dx + dz * dz < leash * leash) { member.strayTicks = 0; continue; }
-      if (!this._isCohortMemberActionable(id, member)) continue;
+      if (row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
+      if (!row.actionable) continue;
       member.strayTicks = (member.strayTicks || 0) + 1;
       const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
       const hasOrder = data.ai && data.ai.swarmHunt === true
@@ -2311,9 +2374,11 @@ export const survivalWave = {
       if (this._elapsedSeconds() < budgetSeconds) return;
     }
     const rows = [];
-    for (const [id, member] of this._cohort.entries()) {
-      if (!this._isCohortMemberActionable(id, member)) continue;
-      rows.push([id, member]);
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (!row.actionable) continue;
+      rows.push([row.id, row.member]);
       if (rows.length > SWARM_LAST_STAND_MAX) return;
     }
     for (const [id, member] of rows) {
@@ -2346,16 +2411,17 @@ export const survivalWave = {
     if (!entities || typeof entities.get !== 'function') return;
     const run = liveSurvivalRun(this.state);
     const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
-    for (const [id, member] of this._cohort.entries()) {
-      const entity = this._resolveCohortEntity(id, member);
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      const id = row.id;
+      const entity = row.entity;
       if (!entity || entity.alive === false) continue;
       const data = entity.data;
       const call = data && data.reinforcements;
       if (!call || data.swarmPackCalled === true) continue;
       if (Number.isFinite(call.turretsLostAtLeast)) {
-        const runtime = this.state.combat && this.state.combat.entities
-          && this.state.combat.entities[String(id)];
-        if (turretLossCount(runtime) < call.turretsLostAtLeast) continue;
+        if (turretLossCount(row.combat) < call.turretsLostAtLeast) continue;
       }
       const threshold = Number.isFinite(call.hullThreshold) ? call.hullThreshold : 0.3;
       const hullMax = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : 1;
@@ -2392,12 +2458,7 @@ export const survivalWave = {
   },
 
   _actionableCohortCount() {
-    if (!this._cohort || this._cohort.size === 0) return 0;
-    let count = 0;
-    for (const [id, member] of this._cohort.entries()) {
-      if (this._isCohortMemberActionable(id, member)) count += 1;
-    }
-    return count;
+    return this._census().actionable;
   },
 
   _checkCleared(run) {
@@ -2529,9 +2590,11 @@ export const survivalWave = {
       return;
     }
     if (this._pendingBodies() > 0) return;
-    for (const [id, member] of this._cohort.entries()) {
-      if (this._isCohortMemberActionable(id, member)) {
-        if (this._blockingRoles.size === 0 || this._blockingRoles.has(member && member.role)) return;
+    const census = this._census();
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (row.actionable) {
+        if (this._blockingRoles.size === 0 || this._blockingRoles.has(row.member && row.member.role)) return;
       }
     }
     this._retireDisabledLeftovers();
@@ -2596,7 +2659,7 @@ export const survivalWave = {
     this._wave = 0;
     this._pending = [];
     this._freightQueue = [];
-    this._cohort = new Map();
+    this._cohort = new CohortMap();
     this._blockingRoles = new Set();
     this._cursor = -1;
     this._active = false;
