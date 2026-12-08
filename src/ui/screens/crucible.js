@@ -4470,8 +4470,7 @@ export const crucibleResultsScreen = {
     // FB-086 — one kill recorder: the results replay IS the killcam tape (the staged film above
     // and its visible Skip). The two-body ring's words retired — the ring flattened the fight to
     // two dots while the tape played the same five seconds with every hull and round. The result
-    // model keeps `result.killReplay` (survivalResults still records it) until the ring system's
-    // registry retirement lands.
+    // model no longer records a kill replay at all; the killcam tape is the one results replay.
     // C01-03 — the round-30 win offers exactly two ways off the plate, nothing else: bank it
     // and leave through the ordinary hangar exit, or keep going into the deep course with
     // the win already banked. The run's phase machine owns the resume; the plate only asks.

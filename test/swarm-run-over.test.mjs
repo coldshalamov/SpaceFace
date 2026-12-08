@@ -5,7 +5,7 @@ import {
   isSwarmRunOver, runOverLine, runOverTime, runOverBuildLine, runOverFigures,
   runOverFigureDeltas, runOverKiller, damageBreakdown,
 } from '../src/ui/screens/crucible.js';
-import { bestMomentFor, hitSourceFallback } from '../src/systems/survivalResults.js';
+import { hitSourceFallback } from '../src/systems/survivalResults.js';
 
 const DEATH = Object.freeze({
   ruleset: 'swarm', outcome: 'defeat', wave: 6, kills: 31, bestChain: 24, durationS: 252,
@@ -47,15 +47,12 @@ test('what killed you is always named, without a faction, a "?" or "unknown"', (
   assert.deepEqual(rows, ['Collision', 'Impact'], 'weaponless hits name what they did');
 });
 
-test('the recorder names every hit and keeps the best moment structured', () => {
+test('the recorder names every hit', () => {
   assert.equal(hitSourceFallback({ origin: { kind: 'hazard_radiation' } }), 'radiation');
   assert.equal(hitSourceFallback({ origin: { kind: 'furnace_mouth_hazard' } }), 'the room');
   assert.equal(hitSourceFallback({ type: 'kinetic' }, 'Wasp'), 'ram');
   assert.equal(hitSourceFallback({ type: 'thermal' }), 'heat');
   assert.equal(hitSourceFallback({}), 'impact');
-  const stunt = bestMomentFor({ stuntKills: [{ name: 'Rock Discovery', trickId: 'rock_discovery', points: 50, victim: 'Wasp', wave: 4 }], bestChain: 30 });
-  assert.deepEqual(stunt, { kind: 'stunt', trickId: 'rock_discovery', name: 'Rock Discovery', victim: 'Wasp', wave: 4 });
-  assert.deepEqual(bestMomentFor({ bestChain: 12, chainWave: 3 }), { kind: 'chain', count: 12, wave: 3 });
 });
 
 test('figures and build read as a player says them', () => {

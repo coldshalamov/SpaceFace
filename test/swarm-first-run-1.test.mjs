@@ -365,10 +365,6 @@ test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
   for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive', null]) {
     assert.equal(kilnHostsArena(arenaId), false, `${arenaId} is not Kiln's room`);
   }
-  const stunt = (arenaId) => ({
-    arenaId, deepestWave: 6, wave: 6, kills: 9, bestChain: 4,
-    bestMoment: { kind: 'stunt', trickId: 'bolas' },
-  });
   assert.equal(swarmStyleReadout(100, { arenaId: 'helios_core' }).kilnTop, "The room's yours.");
   assert.equal(swarmStyleReadout(100, { arenaId: 'the_hive' }).kilnTop, 'Yours. All of it.');
   assert.equal(swarmStyleReadout(150, {}).kilnTop, 'Yours. All of it.', 'no arena, no claim');
