@@ -534,8 +534,6 @@ export function killcamStageRequestFor(state) {
   if (session.skipped) return null;
   const video = state && state.settings && state.settings.video;
   if (video && video.motionReduce) return null;
-  // The game's Motion setting decides (accessibility.js puts it on the root); the OS flag never does.
-  if (typeof document !== 'undefined' && document.documentElement?.classList?.contains('sf-reduce-motion')) return null;
   const tape = takeKillcamTape();
   if (!isKillcamTape(tape)) return null;
   const survival = state?.run?.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive';
