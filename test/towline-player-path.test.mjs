@@ -43,20 +43,26 @@ test('production registry owns the prompt on main and the actual worker offer/ac
   const {TOWLINE_TABLE:C}=await import('../src/data/towlineTable.js');
   const {laneCommandSink,uninstallSimCommandSink,installSimCommandSink}=await import('../src/core/simLaneCommands.js');
   const {default:contract}=await import('../src/data/scenarios/47a.scenario.json',{with:{type:'json'}});
-  const oldStorage=globalThis.localStorage,worker=createSimHost(),state=createGameState(806),bus=createBus(),entries=new Map(),events=[];
-  let deliver,registry;let commandsDone=Promise.resolve();const saved=[];
+  const {createLeanWorkerHarness,pumpLane}=await import('../scripts/test-kit/leanWorkerHarness.mjs');
+  const stepHook={fn:null};
+  const oldStorage=globalThis.localStorage,worker=createSimHost({onStep:s=>stepHook.fn?.(s)}),state=createGameState(806),bus=createBus(),entries=new Map(),events=[];
+  let deliver,registry,leanH=null,lane,posted=0;let commandsDone=Promise.resolve();const saved=[];
   const asWorker=async fn=>{const sink=laneCommandSink();uninstallSimCommandSink();try{return await fn();}finally{if(sink)installSimCommandSink(sink);}};
-  const lane=createSimLaneRuntime({state,bus,registry:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
+  lane=createSimLaneRuntime({state,bus,registry:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
     channelFactory:()=>({onMessage(fn){deliver=fn;},terminate(){worker.shutdown();},post(message){
+      if(message.kind==='init'){leanH=createLeanWorkerHarness({init:message,host:worker.host});stepHook.fn=leanH.onStep;}
       if(message.kind==='init')asWorker(()=>worker.init({...structuredClone(message),scenarioContract:contract}))
-        .then(reply=>deliver(structuredClone({kind:'ready',seq:message.seq,...reply})))
+        .then(reply=>deliver(structuredClone({kind:'ready',seq:message.seq,...reply,leanTransport:leanH.ready})))
         .catch(e=>deliver({kind:'error',seq:message.seq,message:String(e)}));
+      if(message.kind==='clockCommand')posted++;
       if(message.kind==='clockCommand') commandsDone=commandsDone.then(async()=>{
         assert.equal(message.steps,0,'fixture must not step production/native world');
         const reply=await asWorker(()=>worker.tick({...structuredClone(message),kind:'tick',steps:0}));
-        deliver(structuredClone({kind:'clockTick',...reply,commandSequence:message.commandSequence}));
+        reply.commandSequence=Number.isSafeInteger(message.commandSequence)?message.commandSequence:0;leanH.publish(reply,{deliver:m=>deliver(structuredClone(m))});pumpLane(lane);
       });
     }})});
+  // The lean clock posts a click's command from the frame pump: pump until no new batch appears and the last one has applied.
+  const settle=async()=>{for(let quiet=0,seen=posted,i=0;quiet<24&&i<200;i++){await new Promise(r=>setTimeout(r,5));pumpLane(lane);await commandsDone;pumpLane(lane);if(posted===seen)quiet++;else{quiet=0;seen=posted;}}};
   setPromptDeck({offerDecision(s){entries.set(s.id,s);return true;},resolveDecision(id){return entries.delete(id);}});
   bus.on('ui:setCourse',p=>events.push(p));
   try {
@@ -77,11 +83,12 @@ test('production registry owns the prompt on main and the actual worker offer/ac
     await asWorker(()=>owner.update(1/60,authority));
     const crew=owner._find('mara');assert.ok(crew);player.pos.copy(crew.pos);
     await asWorker(()=>owner.offer('mara'));
-    const flush=async()=>{const reply=await asWorker(()=>worker.tick({kind:'tick',steps:0,tick:0,commands:[]}));deliver(structuredClone({kind:'clockTick',...reply}));};
+    const flush=async()=>{const reply=await asWorker(()=>worker.tick({kind:'tick',steps:0,tick:0,commands:[]}));reply.commandSequence=0;leanH.publish(reply,{deliver:m=>deliver(structuredClone(m))});pumpLane(lane);};
     await flush();const spec=entries.get('towline-table:decision');assert.ok(spec,'worker offer creates actual main-owned prompt');
     assert.equal(state.towlineTable,undefined,'no full authoritative ledger copied into main');
+    await settle(); // no worker op may be mid-flight: the click's command sink is swapped out while one runs
     spec.onChoose('course');
-    await commandsDone;
+    await settle();
     assert.equal(events.at(-1)?.sectorId,C.sectorId,'actual production owner emits course after main click crosses worker');
     assert.equal(lane.getDiagnostics().unforwardedEmitCount,0);
     // Continue the same real prompt/bridge route with a declared scalar attachment
@@ -92,14 +99,14 @@ test('production registry owns the prompt on main and the actual worker offer/ac
     try {
       const body=owner._find('mara','cleanup');player.pos.copy(body.pos);
       await asWorker(()=>owner.offer('mara'));await flush();
-      entries.get('towline-table:decision').onChoose('take');await commandsDone;
+      entries.get('towline-table:decision').onChoose('take');await settle();
       assert.equal(owner._row.members.mara.source.status,'player');
       const anchor=owner._anchor(body);body.pos.set(anchor.x+20,0,anchor.z);body.vel.set(0,0,0);
       player.pos.set(anchor.x,0,anchor.z);player.vel.set(0,0,0);crew.pos.set(anchor.x+35,0,anchor.z);crew.vel.set(0,0,0);
       const line=await asWorker(()=>getCombatKernel(owner.ctx).attachments.create({defId:'attachment_massline',ownerId:player.id,targetId:body.id,sourceWorld:player.pos,targetWorld:body.pos}));
       assert.equal(line.ok,true);authority.player.targetId=body.id;
       await asWorker(()=>owner.offer('mara'));await flush();const handover=entries.get('towline-table:decision');
-      assert.ok(handover.choices.some(c=>c.id==='deliver'));handover.onChoose('deliver');await commandsDone;
+      assert.ok(handover.choices.some(c=>c.id==='deliver'));handover.onChoose('deliver');await settle();
       assert.equal(owner._row.members.mara.benefit.status,'earned');assert.equal(owner._row.members.mara.source.receipt.by,'player');
       const receipt=structuredClone(owner._row.members.mara.source.receipt),credits=authority.player.credits;
       const save=owners.get('save');

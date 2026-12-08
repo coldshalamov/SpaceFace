@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRegistry } from '../src/core/registry.js';
@@ -44,12 +45,15 @@ function epilogueFixture(bus, state) {
 
 // Only the transport is injected. Both sides use production code: actual main lane forward/
 // replay/mirrors and actual default production worker host, with structured-cloned envelopes.
-// There is no browser, external worker process, GPU or synthetic success responder.
+// The worker side of the lean transport (render table, event ring, one durable message per turn)
+// is the shared Node harness. There is no browser, external worker process, GPU or synthetic
+// success responder.
 async function fixture() {
-  const worker = createSimHost(), mainState = createGameState(4242), mainBus = createBus();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: state => stepHook.fn?.(state) }), mainState = createGameState(4242), mainBus = createBus();
   const replies = [], posts = [];
-  let receive, completed, chain = Promise.resolve();
-  const lane = createSimLaneRuntime({ state: mainState, bus: mainBus, registry: {},
+  let receive, lane, leanH = null, chain = Promise.resolve(), failure = null;
+  lane = createSimLaneRuntime({ state: mainState, bus: mainBus, registry: {},
     flags: { lane: 'worker', sab: false, warnings: [] }, helpers: { scenarioContract: contract },
     channelFactory: () => ({
       onMessage(fn) { receive = fn; },
@@ -57,11 +61,19 @@ async function fixture() {
         const msg = structuredClone(message); posts.push(msg);
         if (msg.kind === 'shutdown') return;
         chain = chain.then(async () => {
-          const reply = msg.kind === 'init' ? await worker.init(msg) : await worker.tick(msg);
-          const packet = structuredClone({ ...reply, kind: msg.kind === 'init' ? 'ready' : 'tickDone', seq: msg.seq });
-          replies.push(packet); receive(packet);
-          if (msg.kind === 'tick' && completed) { const done = completed; completed = null; done.resolve(packet); }
-        }).catch(error => { if (completed) completed.reject(error); else throw error; });
+          if (msg.kind === 'init') {
+            leanH = createLeanWorkerHarness({ init: msg, host: worker.host }); stepHook.fn = leanH.onStep;
+            const reply = await worker.init(msg);
+            const packet = structuredClone({ ...reply, kind: 'ready', seq: msg.seq, leanTransport: leanH.ready });
+            replies.push(packet); receive(packet);
+          } else if (msg.kind === 'clockCommand') {
+            const reply = await worker.tick({ ...msg, kind: 'tick' });
+            reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+            replies.push(reply);
+            leanH.publish(reply, { deliver: m => receive(structuredClone(m)) });
+            pumpLane(lane);
+          }
+        }).catch(error => { failure = error; });
       },
       terminate() {}, // no external process exists; the isolated runtime is disposed below
     }),
@@ -80,13 +92,20 @@ async function fixture() {
     resolveDecision() { this.card = null; } };
   setPromptDeck(deck);
   const prompt = createSpecial500ConfessionalPrompt({ bus: mainBus, state: mainState });
-  const flush = () => new Promise((resolve, reject) => {
-    completed = { resolve, reject };
-    // An idle directive-driven twin does not post a tick just to drain worker output.
-    // A genuine mount-ready request supplies a command without advancing simulation.
+  // The lean clock posts a command batch from the frame pump and applies each reply's records on
+  // the next pump; settle until no new batch appears and the last one has applied.
+  const flush = async () => {
+    // An idle lane does not post just to drain worker output. A genuine mount-ready request
+    // supplies a command without advancing simulation.
     mainBus.emit('ui:confessionalReady', {});
-    lane.runner.prepareWithoutAdvance();
-  });
+    for (let quiet = 0, seen = posts.length, i = 0; quiet < 3 && i < 200; i++) {
+      await chain; pumpLane(lane);
+      await new Promise(r => setTimeout(r, 2));
+      if (failure) { const e = failure; failure = null; throw e; }
+      if (posts.length === seen) quiet++; else { quiet = 0; seen = posts.length; }
+    }
+    await chain; pumpLane(lane);
+  };
   const send = async (name, payload) => { mainBus.emit(name, payload); return flush(); };
   const visitBooth = () => send('dock:committed', { stationId: 'station_depot3' });
   function fresh() {
@@ -101,7 +120,7 @@ async function fixture() {
   }
   return { worker, lane, state, bus, registry, runtime, mainState, mainBus, offers, receipts,
     popups, rep, cues, delivered, deck, prompt, posts, replies, flush, send, visitBooth, fresh,
-    dispose() { prompt.destroy(); setPromptDeck(null); lane.close(); runtime.dispose(); } };
+    dispose() { try { prompt.destroy(); } finally { setPromptDeck(null); try { lane.close(); } finally { runtime.dispose(); } } } };
 }
 
 test('incoming systems settle and resume through the real production main/worker boundary', async t => {
@@ -138,7 +157,7 @@ test('incoming systems settle and resume through the real production main/worker
       assert.equal(oldCard.onChoose('file', 'stale-closure'), false);
       assert.equal(f.state.player.credits, 60);
       assert.equal(f.state.factions.faction_choir.rep, choirBefore + 1);
-      assert.ok(f.posts.some(post => post.kind === 'tick' && post.commands?.length));
+      assert.ok(f.posts.some(post => post.kind === 'clockCommand' && post.commands?.length));
       assert.equal(f.lane.getDiagnostics().unforwardedEmitTypes['ui:confessionalChoose'], undefined);
     });
 
