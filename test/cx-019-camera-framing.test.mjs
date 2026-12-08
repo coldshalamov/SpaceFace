@@ -750,13 +750,18 @@ test('CX-019 1,000-frame bot/combat harness: central 70% player (100%), >=90% im
   assert.ok(analytic.onScreen, 'analytic ground projection agrees on in-view test point');
 });
 
-// sel.targeting S5: a held selection widens the frame to keep the ship and the target in view.
-test('S5 a held selection keeps ship and target in view within a clamped zoom, eases, and returns when the lock drops', () => {
-  const { state, player, cam } = makeRig({ zoom: 144 });
-  const baseZoom = 144;
-  const rock = spawnRock(state, 20, 230, 100, 14);
-  for (let i = 0; i < 400; i++) { state.tick++; cam.follow(DT, 1); }
-  const zoomBefore = cam.obj.position.y;
+// A lock frames the fight with the Line's two-point fit; the ceiling is a minimum hull size.
+function lockRig(rockZ, rockRadius) {
+  const rig = makeRig({ zoom: 144 });
+  const rock = spawnRock(rig.state, 20, rockZ, 100, rockRadius);
+  for (let i = 0; i < 400; i++) { rig.state.tick++; rig.cam.follow(DT, 1); }
+  rig.zoomBefore = rig.cam.obj.position.y;
+  rig.rock = rock;
+  return rig;
+}
+
+test('S5 a held lock puts ship and target in one shot, eased, and returns when the lock drops', () => {
+  const { state, player, cam, rock, zoomBefore } = lockRig(230, 14);
   state.player.targetId = rock.id;
   state.player.targetKind = 'object';
   const heights = [];
@@ -764,23 +769,29 @@ test('S5 a held selection keeps ship and target in view within a clamped zoom, e
   const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
   const tNdc = projectNdc(cam.obj, rock.pos.x, rock.pos.z);
   assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'the ship stays in the central view');
-  assert.ok(Math.abs(tNdc.x) <= 1 && Math.abs(tNdc.y) <= 1, `the target is in view (${tNdc.x.toFixed(2)}, ${tNdc.y.toFixed(2)}; ship ${pNdc.x.toFixed(2)}, ${pNdc.y.toFixed(2)}; h ${cam.obj.position.y.toFixed(1)} vs ${zoomBefore.toFixed(1)})`);
-  const zoomed = heights[heights.length - 1];
-  assert.ok(zoomed > zoomBefore, 'the frame widened');
-  assert.ok(zoomed <= zoomBefore * CAMERA_FRAMING_CONFIG.selectionFraming.maxZoomMultiplier * 1.02, 'within the clamped zoom range');
-  // eased: no frame moves the height by more than a few percent
+  const safe = CAMERA_FRAMING_CONFIG.lineFraming.safeNdc + 0.02;
+  assert.ok(Math.abs(tNdc.x) <= safe && Math.abs(tNdc.y) <= safe, `the target sits inside the safe frame (${tNdc.x.toFixed(2)}, ${tNdc.y.toFixed(2)})`);
+  assert.ok(Math.abs(pNdc.x) <= safe && Math.abs(pNdc.y) <= safe, 'so does the ship');
+  assert.ok(heights[heights.length - 1] > zoomBefore, 'the frame widened');
+  assert.equal(cam.zoomDiagnostics().framing.targetOffFrame, false, 'the fit fits under the ceiling');
   for (let i = 1; i < heights.length; i++) assert.ok(Math.abs(heights[i] - heights[i - 1]) < zoomBefore * 0.06, `eased frame ${i}`);
-  assert.ok(baseZoom > 0);
-  // drop the lock: the frame returns
   state.player.targetId = null;
   for (let i = 0; i < 600; i++) { state.tick++; cam.follow(DT, 1); }
   assert.ok(Math.abs(cam.obj.position.y - zoomBefore) < zoomBefore * 0.03, `the frame returns when the lock drops (${cam.obj.position.y} vs ${zoomBefore})`);
-  // a far target is capped, never dragging the camera off the ship
+});
+
+test('S5b a lock too far to read holds at the hull-size ceiling, keeps the ship central and flags the target off frame', () => {
+  const { state, player, cam, rock, zoomBefore } = lockRig(230, 14);
   rock.pos.x = 5000; rock.pos.z = 5000;
   state.player.targetId = rock.id;
-  for (let i = 0; i < 180; i++) { state.tick++; cam.follow(DT, 1); }
+  state.player.targetKind = 'object';
+  for (let i = 0; i < 240; i++) { state.tick++; cam.follow(DT, 1); }
   const farP = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  const farT = projectNdc(cam.obj, rock.pos.x, rock.pos.z);
   assert.ok(Math.abs(farP.x) <= 0.70 && Math.abs(farP.y) <= 0.70, 'a far lock never pulls the ship out of the central view');
+  assert.ok(Math.abs(farT.x) > 1 || Math.abs(farT.y) > 1, 'the target is out of frame');
+  assert.equal(cam.zoomDiagnostics().framing.targetOffFrame, true, 'targetOffFrame is raised for the arrow');
+  assert.ok(cam.obj.position.y > zoomBefore, 'the camera backed out toward the ceiling');
 });
 
 test('telekinesis aim entry kisses the zoom from the main thread (the sim cannot reach the camera)', () => {

@@ -226,7 +226,8 @@ export function requiredLineSwingZoom(
   tiltDeg = DEFAULT_TILT_DEG, safeNdc = 0.82, arcMarginFraction = 0.18,
   maxZoom = CAMERA_ZOOM_CEILING, out = null,
 ) {
-  const dst = out || { zoom: 0, fitsAtBase: false, marginWu: 0 };
+  const dst = out || { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 };
+  dst.fitsAtMax = true;
   const px = finiteOr(playerX, 0);
   const pz = finiteOr(playerZ, 0);
   const tx = finiteOr(targetX, px);
@@ -278,6 +279,7 @@ export function requiredLineSwingZoom(
   if (!fits(hi)) {
     dst.zoom = hi;
     dst.fitsAtBase = false;
+    dst.fitsAtMax = false;
     return dst;
   }
   for (let i = 0; i < 24; i++) {
@@ -432,7 +434,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
     _line: { active: false, latched: false, selection: false, tk: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
-    _lineZoom: { zoom: 0, fitsAtBase: false, marginWu: 0 },
+    _lineZoom: { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
     _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
     _threats: threats,
@@ -455,6 +457,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       fightExtent: 0,
       zoomMultiplier: 1,
       clampedToSafeZone: false,
+      targetOffFrame: false,
     },
   };
 }
@@ -492,6 +495,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.fightExtent = 0;
   framingState.output.zoomMultiplier = 1;
   framingState.output.clampedToSafeZone = false;
+  framingState.output.targetOffFrame = false;
   return framingState;
 }
 
@@ -634,7 +638,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       out.active = true;
       out.latched = false;
       out.selection = true;
-      out.maxMult = selCfg.maxZoomMultiplier;
+      out.maxMult = 1; // unused: a lock's ceiling is a minimum hull size, solved in the main step
       out.x = sel.x - frameOriginX;
       out.z = sel.z - frameOriginZ;
       out.radius = Math.max(0, finiteOr(sel.radius, 6));
@@ -719,22 +723,23 @@ export function stepCameraFraming(
   const line = resolveLineTargetLocal(
     state, player, px, pz, frameOriginX, frameOriginZ, framingState, step, cfg, framingState._line,
   );
+  const lockFit = line.active && line.selection && !line.tk;
   let targetLineBiasX = 0;
   let targetLineBiasZ = 0;
   if (line.active) {
     let ldx = line.x - px;
     let ldz = line.z - pz;
-    if (line.selection) {
-      // Cap the pull on the focus (zoom still sees the real target): a far lock is partly framed,
-      // never allowed to drag the camera off the ship.
-      const reach = Math.max(screenW, screenH)
-        * (line.tk ? cfg.telekinesisFraming.reachScreens : cfg.selectionFraming.reachScreens);
+    if (line.tk) {
+      // Cap the pointer's pull on the focus (zoom still sees the real pointer).
+      const reach = Math.max(screenW, screenH) * cfg.telekinesisFraming.reachScreens;
       const rd = Math.hypot(ldx, ldz);
       if (rd > reach && rd > 1e-6) { ldx *= reach / rd; ldz *= reach / rd; }
     }
-    const wx = cfg.lineFraming.midpointWeight * line.blend;
+    // A lock holds a ship-weighted two-fighter frame; the Line keeps its midpoint weights.
+    const lockScale = lockFit ? (1 - cfg.selectionFraming.shipWeight) / cfg.lineFraming.midpointWeight : 1;
+    const wx = cfg.lineFraming.midpointWeight * lockScale * line.blend;
     const wzBase = ldz < 0 ? cfg.lineFraming.southZWeight : cfg.lineFraming.northZWeight;
-    const wz = wzBase * line.blend;
+    const wz = wzBase * lockScale * line.blend;
     targetLineBiasX = ldx * wx;
     targetLineBiasZ = ldz * wz;
   }
@@ -982,16 +987,29 @@ export function stepCameraFraming(
       zoomMultiplier = Math.max(1 - zoomBand, 1 - cfg.extentZoom.idleTightenFraction);
     }
   }
+  let targetOffFrame = false;
+  let lockCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (lockFit) {
+    // The ceiling is a minimum on-screen hull size: the smaller hull may not shrink below
+    // minHullScreenFraction of the short screen side. Hull diameter / short side = r / (depth * tanHalf * min(1, aspect)).
+    const tanHalfFov = Math.tan(clamp(fov, 10, 140) * Math.PI / 360);
+    const minR = Math.max(1, Math.min(playerRadius, line.radius));
+    const floorZoom = minR / (Math.max(1e-4, cfg.selectionFraming.minHullScreenFraction) * tanHalfFov * Math.min(1, aspect));
+    lockCeilingZoom = clamp(floorZoom, baseZoom, CAMERA_ZOOM_CEILING);
+  }
   if (line.active) {
     const lineZoom = requiredLineSwingZoom(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc, cfg.lineFraming.arcMarginFraction,
-      baseZoom * line.maxMult, framingState._lineZoom,
+      lockFit ? lockCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
     );
+    if (lockFit) targetOffFrame = lineZoom.fitsAtMax === false;
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
   }
-  const zoomMaxBound = line.active
+  const zoomMaxBound = lockFit
+    ? Math.max(lockCeilingZoom, baseZoom * (1 + zoomBand))
+    : line.active
     ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult)
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
   const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR, zoomMaxBound);
@@ -1038,8 +1056,9 @@ export function stepCameraFraming(
     cfg,
     framingState._clamp,
   );
-  out.focusX = line.active ? rawFinalX : finalClamp.x;
-  out.focusZ = line.active ? rawFinalZ : finalClamp.z;
+  const lineOwnsFocus = line.active && !lockFit;
+  out.focusX = lineOwnsFocus ? rawFinalX : finalClamp.x;
+  out.focusZ = lineOwnsFocus ? rawFinalZ : finalClamp.z;
   out.zoom = liveZoom;
   out.targetZoom = targetZoom;
   out.leadX = framingState.leadSpring.x;
@@ -1055,6 +1074,7 @@ export function stepCameraFraming(
   out.fightExtent = fightExtent;
   out.zoomMultiplier = zoomMultiplier;
   out.clampedToSafeZone = finalClamp.clamped;
+  out.targetOffFrame = targetOffFrame;
 
   return out;
 }

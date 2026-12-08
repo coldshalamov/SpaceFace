@@ -82,9 +82,6 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     maxZoomMultiplier: 4.50,   // Line-owned zoom may exceed the ordinary fight band, still bounded
   }),
 
-  // A held selection (Tab lock) widens the frame to keep the ship and the target in view. Same
-  // machinery as the Line, with a much tighter zoom clamp and a bounded reach so a far target never
-  // drags the camera off the ship. Eased by the Line spring (about 300 ms), no shake.
   // Telekinesis aim: the frame widens so the boxes you can draw and the bodies near the pointer are
   // in view. Wall time only (the world is held at 0.03x): out in about 250 ms, back in about 90 ms.
   telekinesisFraming: Object.freeze({
@@ -98,10 +95,15 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     returnHoldS: 0.6,          // how long the fast return rule outlasts the aim
   }),
 
+  // A held selection (Tab lock) frames the fight like a fighting game holds two fighters: the Line's
+  // two-point fit (requiredLineSwingZoom, lineFraming.safeNdc) with a ship-weighted focus. The ceiling
+  // is a minimum on-screen hull size, not a fixed zoom: the smaller of the two hulls may not fall below
+  // minHullScreenFraction of the short screen side (about 22 px at 720p). Past it the camera holds, the
+  // ship stays in the central 70% and framing.targetOffFrame is true for the off-screen arrow.
   selectionFraming: Object.freeze({
     enabled: true,
-    maxZoomMultiplier: 1.7,   // clamped zoom range for a selection
-    reachScreens: 0.42,       // the target's pull is capped at this fraction of the screen span
+    minHullScreenFraction: 0.030,
+    shipWeight: 0.62,         // focus sits 0.62 on the ship, 0.38 toward the target
     zoomOutSettleS: 0.30,     // the widening eases in over about 300 ms
   }),
 
