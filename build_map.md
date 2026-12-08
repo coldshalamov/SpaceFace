@@ -38,6 +38,17 @@ game is) and [`design/game/`](design/game/README.md) (docs 09–20, what the wor
 [rulings](design/overhaul/00_RULINGS.md) override older wording wherever they conflict. Completed
 work is struck from here and recorded in [`build_map_done.md`](build_map_done.md).
 
+> **Waste and inefficiency analysis — read this before rebuilding, moving or "optimising" a system.**
+> A full-repo audit lives at [`design/program/waste/README.md`](design/program/waste/README.md):
+> one report per folder family (core/sim/world, systems, plants, combat/AI, render, UI, data,
+> audio/presentation, save/runtime, features/missions/story) plus four cross-cutting passes
+> (semantic duplicates, dead/unwired code, runtime hot paths, context/doc drift). Every finding
+> carries the file:line proof, scale, a mechanical convergence/removal plan and the risk/guard.
+> **Before a chunk rebuilds, moves, deletes or tunes a system, read the report for its folder and
+> the matching cross-cutting pass.** If your change contradicts a finding, say why in the commit.
+> The two historical audits are copied beside it (`00a-` and `00b-`). This is a findings register,
+> not a queue: work still lands through this map, the first-hour plan and the INFERENCE board.
+
 Landed since this map was consolidated (2026-11-27) also appears in `build_map_done.md`; an open
 row below whose work already landed gets struck in the same commit that lands it.
 
@@ -230,6 +241,9 @@ and lands it in slices. Take one chunk; do not spread ten ways. Within a chunk:
 
 1. **Look before planning.** Read the live owners the chunk names and the ordinary route a stranger
    hits. If the outcome is already true on the default route, strike the row instead of rebuilding it.
+   Then read the matching folder report in [`design/program/waste/`](design/program/waste/README.md):
+   it names the one authority, the dead copies and the fragile contracts in that area, so a chunk
+   does not rebuild a second system or delete a still-live consumer.
 2. **Invent the mechanism.** The chunk names the feeling and the outcome, not the implementation. A
    better foundation than the paragraph is the point.
 3. **Land slices the player can feel.** One slice = one commit the player can perceive on the
