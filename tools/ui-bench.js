@@ -1114,7 +1114,7 @@ async function mountLoadingShot(shot = {}) {
     const { beginBootWork } = await import('../src/core/bootWork.js');
     bus.emit('game:loadingProgress', {
       id: 'render-pipelines', progress: 0.86, ceiling: 0.90,
-      label: 'Lighting the scene', detail: '',
+      label: 'Warming the lights', detail: '',
     });
     await sleep(120);
     const work = beginBootWork(state.render, 'textures', 11);

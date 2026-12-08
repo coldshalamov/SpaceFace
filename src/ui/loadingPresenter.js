@@ -212,7 +212,7 @@ const PLAIN_STAGE_LABELS = Object.freeze({
   'restoring-save': 'Opening your save',
   'preparing-run': 'Getting the ship ready',
   'authored-library': 'Getting the ship ready',
-  'authored-visuals': 'Setting out the hangar',
+  'authored-visuals': 'Setting the stage',
   'render-pipelines': 'Warming the lights',
   'gpu-resources': 'Almost there',
   'physics-authority': 'Almost there',
@@ -238,9 +238,9 @@ export function systemsOnlineDetail(completed, total) {
 // done, so a long gate reads as progress rather than a hang (packet DEMO-LOAD-1). cook-step
 // receipts carry no total — they arrive as warm-up milestones instead.
 const WORK_KIND_WORDS = Object.freeze({
-  geometry: 'Setting out the hangar',
+  geometry: 'Pieces placed',
   textures: 'Getting the pictures ready',
-  programs: 'Warming the lights',
+  programs: 'Lights warmed',
   'first-draws': 'Lining up the first view',
   meshes: 'Raising the arena',
 });
@@ -249,7 +249,7 @@ const WORK_KIND_WORDS = Object.freeze({
 // it read as "done but not done" on every load (FRAME-QA-2 row 3). Same rule as the boot systems
 // count above: when the last unit lands, the line says so.
 const WORK_KIND_DONE_WORDS = Object.freeze({
-  geometry: 'The hangar is set out',
+  geometry: 'Every piece is placed',
   textures: 'The pictures are ready',
   programs: 'The lights are warm',
   'first-draws': 'The first view is lined up',
@@ -263,11 +263,11 @@ const WORK_KIND_DONE_WORDS = Object.freeze({
 export const COOK_STEP_WORDS = Object.freeze([
   ['mesh', 'Preparing ships'],
   ['library', 'Preparing ships'],
-  ['pipeline', 'Warming the lights'],
-  ['drain', 'Warming the lights'],
+  ['pipeline', 'Lights nearly warm'],
+  ['drain', 'Lights nearly warm'],
   ['residency', 'Getting the pictures ready'],
   ['gpu', 'Getting the pictures ready'],
-  ['sector', 'Setting out the hangar'],
+  ['sector', 'Placing the last pieces'],
   ['seal', 'Preparing the first look'],
   ['capture', 'Preparing the first look'],
   ['submission', 'Preparing the first look'],
@@ -280,7 +280,7 @@ export function plainCookWords(step) {
     if (name.includes(needle)) return words;
   }
   // No second stage label. An unknown cook step used to print "Preparing the scene" under a
-  // stage that already said "Lighting the scene"; two vague sentences read as two stages.
+  // stage that already said "Warming the lights"; two vague sentences read as two stages.
   return '';
 }
 export function plainWorkDetail(receipt, work) {

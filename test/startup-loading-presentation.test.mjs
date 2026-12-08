@@ -49,12 +49,12 @@ test('loading presenter replaces a frozen route with stage progress and releases
   assert.equal(overlay.dataset.loadingStage, 'authored-visuals');
   // doc 20's plain phrase stands; DEMO-LOAD-1 adds the stage's own plain detail so the line
   // tells the player which piece of the phase is running instead of sitting blank.
-  assert.equal(label.textContent, 'Building the scene');
+  assert.equal(label.textContent, 'Setting the stage');
   assert.equal(detail.textContent, 'Loading only assets visible at launch');
   assert.equal(progress.style.width, '50%');
 
   bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
-  assert.equal(label.textContent, 'Building the scene',
+  assert.equal(label.textContent, 'Setting the stage',
     'the loading mode event must not overwrite a truthful New Game stage with Continue copy');
 
   bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
@@ -89,12 +89,12 @@ test('counted renderer work paints a plain n-of-m detail under the stage label',
   const programs = beginBootWork(rendererOwner, 'programs', 40);
   programs.update(12);
   await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(detail.textContent, 'Getting the lighting ready — 12 of 40');
+  assert.equal(detail.textContent, 'Lights warmed — 12 of 40');
   programs.update(40);
   reportBootWork(rendererOwner, { kind: 'cook-step', step: 'wait.prepareLiveSectorBeforeFlight', outcome: 'resolved' });
   await new Promise((resolve) => setTimeout(resolve, 150));
   // FIRST-PICTURE-1: warm-up milestones read as player words, never steps.
-  assert.equal(detail.textContent, 'Building the scene');
+  assert.equal(detail.textContent, 'Placing the last pieces');
   presenter.destroy();
 });
 

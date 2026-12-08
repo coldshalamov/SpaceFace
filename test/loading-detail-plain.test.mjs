@@ -145,9 +145,9 @@ test('counted loading detail stays the presenter sentence, never glyph noise', a
     { total: 40, milestones: 0 },
   ));
   assert.deepEqual(lines, [
-    'Warming the lights — 3 of 40',
-    'Warming the lights — 9 of 40',
-    'Warming the lights — 17 of 40',
+    'Lights warmed — 3 of 40',
+    'Lights warmed — 9 of 40',
+    'Lights warmed — 17 of 40',
   ]);
 
   const w = world();
