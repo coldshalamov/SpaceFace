@@ -57,6 +57,72 @@ change. Build what a studio shipping in 2026 would build, sized for this engine.
 a better idea than the brief, say so in your report: the owner wants inspired work, not only correct
 work.
 
+## Global plan (advisor, 12-08 01:00): half rebuild, half polish
+
+The owner: "equal parts roughly rebuilding and optimizing bad systems to do what we're doing better, and also adding
+new features and polish to make this game seem more professional with a higher attention to detail." Inputs: the three
+waste audits, `catalog/` (plan catalog, built-but-off, regressions), the five rebuild briefs with their critiques.
+Every job below honours the keep list above. Only rows a verifier checked in code become jobs-v2 ops.
+
+**Show day, before the 10:00 cut (nothing else lands in the candidate):**
+1. Play builds and is pinned: gate fix, candidate from that exact commit, pin, one Play boot. Never without a pinned good build;
+   every later promotion of the pin = candidate from that commit + one boot.
+2. Push master (title Load guard landed; second gate review; mechanical push gate).
+3. Sharp 720p and the 1080p setting (render). Frames opened at both show sizes.
+4. Swarm round 1 says each thing once (screens): the telekinesis card stays until the first throw; the duplicate key chip and
+   the repeated round title go; no refusal label unasked.
+5. The Foundry's floor gravity ON, flip-only, golden and lock re-recorded in the same commit, only Foundry replays may move;
+   judged in the 08:00 play (throws cross the hall, bodies tumble and settle, the ship unchanged); any doubt, revert before 10:00.
+6. Tracks C, D and E flip-only (one-line reverts), judged in the 08:00 play.
+7. One flight system (flight.js deleted, hash exact, lock 17/17) lands after the first pin, through the refuter, pin promoted
+   only if a candidate from it builds and boots.
+8. The 08:00 play is on the pinned candidate, never the dev tree.
+
+**After the show: rebuild and optimise (ranked; the production-build bench re-take decides R3):**
+- R1 AI core (brief A): critic fixes 1-5 binding (steer and write after flight; a two-steps-per-frame test; event-count gate vs
+  HEAD; 1.5 ms expected, 2.0 ms kill line; 40-ship crowd gate).
+- R2 One presentation feed (brief E rewritten): absorbs Track A, Track B, the renderer's inline lean feed and the five lean gates
+  into one profile. The surviving table is chosen first (TARGET's one render table); nothing wires to a table being deleted.
+- R3 Body authority (B) or system schedule (C), whichever the production bench shows larger; each rewritten against its critique,
+  re-critiqued once; a second "unsound" means the lead writes the design call.
+- R4 One particle engine (F4-VFX: the lean pool takes every family, vfx.js and quarks shrink).
+- R5 Boot (D, rewritten after a cold-boot time on the pinned bundle): the en-US duplicate, the attract tape and the dev harness
+  leave src.
+- R6 Mechanical convergence (DeepSeek, one family per packet, hash exact): entity access, the index-read helper, the run gate,
+  the ForBench purge, dead state and exports, the math/plain kit (honest 56/80/239/379 baselines).
+- R7 The save worker one-sourced; the simCoreFlags legacy arms; the main-lane delete; the input ring wired.
+
+**After the show: features and polish (O = owner's words; L = lead's reading, confirmed by one play or clip before a builder starts):**
+- P1 (O) Sharp at 720p and 1080p. Judged by frame.
+- P2 (O) The selection sigil on enemies, pointer VFX, camera framing. Clip.
+- P3 (O) The Foundry polished as a factory: floor law, contact shadows, stencils and spray on plates and crates. Same-place before/after.
+- P4 (O) DIE LAUGHING back on the ship; the regression list worked through (owner-named ideas restored at once, the rest as one
+  short list to the owner with the lead's default). Frame.
+- P5 (O) Arenas 2 and 3 each pushed toward their own law and hazard; hazard totems (Arc Coil, brazier) on. One frame and one throw each.
+- P6 (L) The bullet-time look: the world visibly stops, the telekinesis zone as the owner's summoning circle, the audio ducks. Clip.
+- P7 (L) Enemy size and silhouette on the floor, HUD weight (lighter, no redesign), station materials in the Foundry's language. One play first.
+- P8 The impact chain (hitstop, tumble, spark, sound, score pop); death and restart; a sound beat for every verb. Clip.
+
+**Rulings.** Heat: one door into heat (if the heat owner's comment says witnessed incidents only, heists file an incident, the four
+`heat:add` emits go, tests assert heat moved). flightDynamics.js waits until `resolveFlightProfile` and `FLIGHT_TUNING` move. The
+input ring after the show; never the input path on show day. Deletes of authored content (waste audit W2-F11, built-but-off rows
+27, 29, 30, the discovery tables) wait for the regression pass: those are product calls.
+
+**Quality checklist (what the reviewer swarm checks; how it is judged):**
+- Look (frame): nothing stretched or soft at 720p/1080p; each place recognisable as itself in one frame and different from the
+  others in law, light and hazard; nothing on the keep list missing in an after-frame; stations in the Foundry's material language;
+  player and enemies identifiable at a glance.
+- Readability (frame): each instruction on one surface; no label pointing at nothing; verb words identical everywhere (Rope).
+- HUD (frame): the play area around the ship unobstructed; no overlap at phone and desktop sizes.
+- Feel (one play each): a throw that hits has stop, tumble, sound and reward; bullet time unmistakable; every refusal says why.
+- Sound (one play): every verb, hit, death and round change has a beat; no silent kill.
+- Onboarding (one play from cold): first rope and first throw inside a minute without reading a card twice.
+- Performance (headless, player build): sim step mean and p99 vs 16.7 ms; lagTicks and maxDrainMs on the pinned build; cold-boot seconds.
+- Stability (headless): check:sim exact and the lock 17/17; every pinned commit builds and boots; no main-thread work from hidden
+  screens during play.
+- Saves (headless): old saves load; title Load and Continue agree with what exists.
+- Done means on: no new default-off feature switch (`test/no-new-off-switches.test.mjs`); the built-but-off list only shrinks.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
