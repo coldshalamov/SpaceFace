@@ -785,9 +785,10 @@ export const MOBILE_SCREEN_CSS = `
 
   /* Chart keeps a real viewport, then an inspector. The map owns gestures, the page owns scroll. */
   ${C} { overflow-y:auto !important; overflow-x:hidden !important; --gm-inspector-w:100%; }
-  /* Four head rows: title+CONTROLS/CLOSE, search, QUIET reading, then LOCAL/SYSTEM/GALAXY — without
-     a weather row, QUIET sat on the search underline (bench: buried). */
-  ${C} .gm-head { grid-template-columns:minmax(0,1fr) auto auto !important; grid-template-rows:auto auto auto auto !important; gap:8px !important; }
+  /* Five head rows: title+CONTROLS/CLOSE, search, QUIET reading, LOCAL/SYSTEM/GALAXY, then the
+     tracked line — the header's own last row, as on the desktop (chartLayouts.js): the strip's
+     sheet places it at row 3, where the QUIET reading sits, and both printed on one spot. */
+  ${C} .gm-head { grid-template-columns:minmax(0,1fr) auto auto !important; grid-template-rows:auto auto auto auto auto !important; gap:8px !important; }
   ${C} .gm-title-lockup { grid-column:1 !important; grid-row:1 !important; min-width:0; }
   ${C} .gm-hint-btn { grid-column:2 !important; grid-row:1 !important; }
   ${C} .gm-close { grid-column:3 !important; grid-row:1 !important; }
@@ -802,6 +803,9 @@ export const MOBILE_SCREEN_CSS = `
   }
   ${C} .gm-weather { grid-column:1 / -1 !important; grid-row:3 !important; justify-self:start; text-align:left; }
   ${C} .gm-rail { grid-column:1 / -1 !important; grid-row:4 !important; }
+  /* the tracked line sits under the weather and the scale keys, the head's own last row
+     (journalStrip.js's sheet would put it on the QUIET reading's row 3) */
+  ${C} .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:5 !important; align-self:start !important; margin:2px 0 0 !important; }
   /* Zoom strip: on phone --gm-foot clears the stacked inspector + foot; +28px sits the strip
      in the map stage just above OVERVIEW/ROUTE, fully clear of the foot rail and detail lines. */
   ${C} .gmh-tools { bottom:calc(var(--gm-foot, 220px) + 28px) !important; left:calc(var(--gm-stage-x, 14px) + 8px) !important; }
@@ -991,12 +995,12 @@ export const MOBILE_SCREEN_CSS = `
 }
 /* Phone on its side (compact chart, <=540 tall): the four-row phone head took 188 of 390px, and the
    lens band, sky and inspector shared the 41px left, so the map sat under every word and ENGAGE ROUTE
-   was out of reach. Head in two rows, then the sky as a real window, then the inspector, then the
-   foot: the page scrolls past the sky, as in portrait. */
+   was out of reach. Head in three rows (the tracked line owns the last, as in portrait), then the sky
+   as a real window, then the inspector, then the foot: the page scrolls past the sky, as in portrait. */
 @media (max-height:540px) and (pointer:coarse) {
   ${C}[data-layout="compact"] { grid-template-rows:repeat(3, max-content) !important; align-content:start !important;
     row-gap:10px !important; background-attachment:local !important; }
-  ${C}[data-layout="compact"] .gm-head { grid-template-columns:auto minmax(max-content,1fr) auto auto !important; grid-template-rows:auto auto !important;
+  ${C}[data-layout="compact"] .gm-head { grid-template-columns:auto minmax(max-content,1fr) auto auto !important; grid-template-rows:auto auto auto !important;
     column-gap:24px !important; row-gap:4px !important; align-items:center; }
   ${C}[data-layout="compact"] .gm-title-lockup { grid-column:1 !important; grid-row:1 !important; }
   ${C}[data-layout="compact"] .gm-rail { grid-column:2 !important; grid-row:1 !important; justify-self:center; }
@@ -1013,6 +1017,7 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="compact"] .gm-locate-goal .gm-locate-action { font-size:14px !important; line-height:44px !important; margin:0 !important; padding:0 !important; }
   ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
   ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
+  ${C}[data-layout="compact"] .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:3 !important; align-self:start !important; margin:2px 0 0 !important; }
   ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:minmax(0,1fr) !important; grid-template-rows:repeat(3, max-content) !important;
     grid-template-areas:"hang" "stage" "inspector" !important; row-gap:10px !important; }
   ${C}[data-layout="compact"] .gm-left-rail { max-height:44px !important; position:relative; z-index:1; }

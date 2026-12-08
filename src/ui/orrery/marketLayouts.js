@@ -403,9 +403,15 @@ ${M} .sx-trade__words { grid-area:verb; display:flex !important; flex-direction:
 ${M} .sx-trade__words li { margin:0 !important; }
 ${M} .sx-trade__words li:has([data-go]) { order:-1; }
 /* the commit is the tab's Lamp Key; the kit's words must not repaint it */
-${M} .sx-trade__go.orr-lampkey { min-height:46px !important; font-size:16px !important; padding:0 26px 0 20px !important; color:#1c1406 !important;
+${M} .sx-trade__go.orr-lampkey { min-height:46px !important; font-size:16px !important; padding:0 26px 0 20px !important; color:var(--dp-fin-lamp-ink, #1c1406) !important;
   background:none !important; background-image:none !important; text-shadow:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; }
-${M} .sx-trade__go.orr-lampkey:is(:hover, :focus-visible, :active) { color:#1c1406 !important; background-image:none !important; text-shadow:none !important; }
+${M} .sx-trade__go.orr-lampkey:is(:hover, :focus-visible, :active) { color:var(--dp-fin-lamp-ink, #1c1406) !important; background-image:none !important; text-shadow:none !important; }
+/* The station flat sheet paints every station primary's word neutral #141414, and its PRIMARY list
+   names .orr-lampkey, so the word on the gold band read as grey on lamp (bench GREY ON LAMP) instead
+   of the dark ink the finish layer's other gold keys wear (--dp-fin-lamp-ink, tokens.js). This rule
+   carries one more #screens and :root than that sheet's, so it wins at !important; disabled keeps
+   the flat sheet's muted word on its dark well, so only the lit key is re-inked. */
+html:root:root:root:root:root:root:root:root:root body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-trade__go.orr-lampkey:not(:disabled, [aria-disabled="true"]) { color:var(--dp-fin-lamp-ink, #1c1406) !important; }
 ${M} .sx-trade__go.orr-lampkey:disabled { color:rgb(${BONE} / .76) !important; }
 /* the verb morphs between BUY and SELL */
 ${M} .orr-lampkey__word.orr-mkt-morph { display:inline-block; animation:orr-mkt-morph-in .3s var(--dp-ease-out, ease-out); }
