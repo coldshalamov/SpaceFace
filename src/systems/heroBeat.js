@@ -7,9 +7,9 @@
 //   bossBreak      - a Swarm champion wing is down
 //
 // One gate for all four: at most one beat per HERO_BEAT_REARM_S of SIM time (0.8 s). The clock is
-// state.simTime, so replays stay exact; the wall-clock stop belongs to presentation, which
-// subscribes to hero:beat and calls timeEffects.holdFor. The payload is deliberately free of
-// wall time:
+// state.simTime, so replays stay exact. The stop is the sim's: the authoritative stepper
+// subscribes to hero:beat and holds the world for 3 ticks (core/timeEffects requestHitStop).
+// The payload is deliberately free of wall time:
 //
 //   { cause, pos: { x, z }, impactNormal: { x, z }, massClass }
 //

@@ -51,8 +51,6 @@ export function readTimeEaseMs(state) {
 // only: nothing in the simulation reads either.
 const PACING_BY_STATE = new WeakMap();
 function pacingEntry(state, nowMs) {
-  expireHolds(state, nowMs);
-  expireHitStop(state, nowMs);
   let entry = PACING_BY_STATE.get(state);
   if (!entry) {
     entry = { ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1), lastMs: nowMs };
@@ -72,97 +70,42 @@ export function pacingScaleForFrame(state, nowMs = perfNow()) {
   return mean;
 }
 
-// One entry point stops the world for a hit. A stop is a scale-0 request on HIT_STOP_TIME_SOURCE
-// that lasts `ticks` fixed 60 Hz steps of wall time. Requests never add: a second request while a
-// stop is live (same tick or overlapping) only lengthens it to the longest, measured from now.
-// Nothing else in this file writes that source. Expiry is polled by the presentation pacing read
-// and by getEffectiveScale, so the stop releases without a timer.
-export const HIT_STOP_TIME_SOURCE = 'feel:hit-stop';
-export const HIT_STOP_MAX_TICKS = 12;
-const HIT_STOP_TICK_MS = 1000 / 60;
-const HIT_STOP_UNTIL = new WeakMap();
+// One entry point stops the world for a hit, counted in SIM ticks. A world stop is not a time-scale
+// request: a scale of 0 starves the fixed-step runner of ticks, so a tick deadline could never
+// count down. The stepper (core/authoritativeSimStep) holds the world instead: while ticks are
+// owed it runs the frozen keepalive step (the tick counter and input still run, no system
+// advances, simTime stands still) and spends one owed tick. Requests never add: a second request
+// while a stop is owed only raises it to the longest. Nothing here reads wall time, so replays
+// stay exact.
+export const HIT_STOP_MAX_TICKS = 3;
+const HIT_STOP_TICKS_OWED = new WeakMap();
 
-function expireHitStop(state, nowMs) {
-  const until = HIT_STOP_UNTIL.get(state);
-  if (until !== undefined && nowMs >= until) {
-    HIT_STOP_UNTIL.delete(state);
-    SERVICE_BY_STATE.get(state)?.clear(HIT_STOP_TIME_SOURCE);
-  }
-}
-
-export function requestHitStop(state, ticks, source = 'hit', nowMs = perfNow()) {
-  assertSource(source);
-  if (typeof ticks !== 'number' || !Number.isFinite(ticks) || ticks <= 0) return false;
-  const service = createTimeEffects(state);
-  expireHitStop(state, nowMs);
-  const until = nowMs + Math.min(ticks, HIT_STOP_MAX_TICKS) * HIT_STOP_TICK_MS;
-  const live = HIT_STOP_UNTIL.get(state);
-  if (live !== undefined && live >= until) return false;
-  HIT_STOP_UNTIL.set(state, until);
-  service.set(HIT_STOP_TIME_SOURCE, { scale: 0 });
-  return true;
-}
-
-export function releaseExpiredHitStop(state, nowMs = perfNow()) {
-  expireHitStop(state, nowMs);
-}
-
-// Wall-time holds. A named beat may stop or slow the world for a bounded slice of WALL time: a
-// world stop must expire even while the scale it asks for has nearly stopped the simulation
-// clock, so the deadline is perfNow() and the presentation pacing readers release it. The sim
-// never calls this. Each source is its own time-effects request, so the existing minimum rule
-// composes a hold against telekinesis and against every other hold (the lowest scale wins).
-// Re-requesting a live source only stretches it to the longer deadline; it never shortens one and
-// never raises the scale another request is holding down.
-//
-// `holdMs` is the flat hold and `easeOutMs` becomes the request's release ease when the hold
-// expires, so a hero stop of 45 + 15 reads as 60 ms of near-zero time. The reader that notices
-// expiry is whichever presentation call ran first for this state
-// (`easedPacingScale` / `pacingScaleForFrame`), or getEffectiveScale.
-const HOLD_UNTIL_BY_STATE = new WeakMap();
-
-function holdEntry(state) {
-  let holds = HOLD_UNTIL_BY_STATE.get(state);
-  if (!holds) { holds = new Map(); HOLD_UNTIL_BY_STATE.set(state, holds); }
-  return holds;
-}
-
-function expireHolds(state, nowMs) {
-  const holds = HOLD_UNTIL_BY_STATE.get(state);
-  if (!holds || holds.size === 0) return;
-  const service = SERVICE_BY_STATE.get(state);
-  for (const [source, hold] of holds) {
-    if (nowMs < hold.untilMs) continue;
-    holds.delete(source);
-    service?.clear(source, { easeMs: hold.easeOutMs });
-  }
-  if (holds.size === 0) HOLD_UNTIL_BY_STATE.delete(state);
-}
-
-/**
- * Request a wall-clock hold for one presentation source.
- * @returns {boolean} true when a hold is live after the call.
- */
-export function holdFor(state, source, options = {}, nowMs = perfNow()) {
+export function requestHitStop(state, ticks) {
   assertState(state);
-  assertSource(source);
-  assertScale(options.scale);
-  assertEase(options.easeOutMs);
-  const holdMs = Number(options.holdMs);
-  if (!Number.isFinite(holdMs) || holdMs < 0 || holdMs > 5000) {
-    throw new RangeError('time-effects holdMs must be a finite number in [0, 5000]');
-  }
-  const easeOutMs = options.easeOutMs || 0;
-  expireHolds(state, nowMs);
-  if (holdMs <= 0) return false;
-  const holds = holdEntry(state);
-  const live = holds.get(source);
-  const scale = live ? Math.min(live.scale, options.scale) : options.scale;
-  const liveEase = live ? Math.max(live.easeOutMs, easeOutMs) : easeOutMs;
-  const untilMs = Math.max(live ? live.untilMs : -Infinity, nowMs + holdMs);
-  holds.set(source, { untilMs, scale, easeOutMs: liveEase });
-  createTimeEffects(state).set(source, { scale, releaseEaseMs: liveEase });
+  if (typeof ticks !== 'number' || !Number.isFinite(ticks) || ticks <= 0) return false;
+  const want = Math.min(Math.ceil(ticks), HIT_STOP_MAX_TICKS);
+  const owed = HIT_STOP_TICKS_OWED.get(state) || 0;
+  if (owed >= want) return false;
+  HIT_STOP_TICKS_OWED.set(state, want);
   return true;
+}
+
+/** Spend one owed stop tick. True when this step must hold the world. */
+export function consumeHitStopTick(state) {
+  const owed = HIT_STOP_TICKS_OWED.get(state);
+  if (!owed) return false;
+  if (owed <= 1) HIT_STOP_TICKS_OWED.delete(state);
+  else HIT_STOP_TICKS_OWED.set(state, owed - 1);
+  return true;
+}
+
+/** The hero beat is the one thing that stops the world: three ticks, once per heroBeat's 0.8 s gate. */
+export const HERO_BEAT_STOP_TICKS = 3;
+export function wireHeroBeatHitStop(state, bus) {
+  if (!state || !bus || typeof bus.on !== 'function') return null;
+  const onBeat = () => { requestHitStop(state, HERO_BEAT_STOP_TICKS); };
+  const off = bus.on('hero:beat', onBeat);
+  return typeof off === 'function' ? off : () => { if (typeof bus.off === 'function') bus.off('hero:beat', onBeat); };
 }
 
 export function readTimeEffectScale(state, source) {
@@ -387,8 +330,6 @@ export function createTimeEffects(state) {
     },
 
     getEffectiveScale() {
-      expireHolds(state, perfNow());
-      expireHitStop(state, perfNow());
       return applyMinimum();
     },
 

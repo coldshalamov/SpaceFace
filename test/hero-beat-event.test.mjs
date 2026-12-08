@@ -1,16 +1,9 @@
 // feel-verbs hero-beat-world-stop: the sim names one hero beat (four causes, one 0.8 s gate on
-// state.simTime) with a wall-free payload; the presentation hold lives in timeEffects.holdFor and
-// expires on the pacing readers' wall clock.
+// state.simTime) with a wall-free payload; the stop that follows is the sim's (hero-beat-world-stop.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { heroBeat, HERO_BEAT_REARM_S } from '../src/systems/heroBeat.js';
-import {
-  easedPacingScale,
-  holdFor,
-  pacingScaleForFrame,
-  readTimeEffectsRequests,
-} from '../src/core/timeEffects.js';
 import { ploughKill } from '../src/combat/ploughFlight.js';
 
 function world(simTime = 1) {
@@ -106,32 +99,4 @@ test('ploughKill publishes the internal source with the contact facts', () => {
     mass: 120,
   });
   assert.ok(Math.abs(state.massline2.plough.speed[7] - 70) < 1e-9, 'the carry still pays the kill');
-});
-
-test('holdFor stops the pacing reader for holdMs and eases out over easeOutMs (fake clock)', () => {
-  const state = { timeScale: 1 };
-  const t0 = 10_000_000;
-  assert.equal(holdFor(state, 'test:hero-beat', {
-    scale: 0.001, holdMs: 45, easeOutMs: 15,
-  }, t0), true);
-  assert.equal(state.timeScale, 0.001, 'the stop lands immediately');
-  assert.equal(pacingScaleForFrame(state, t0 + 1), 0.001, 'held on the first frame');
-  assert.equal(easedPacingScale(state, t0 + 44), 0.001, 'still held at 44 ms');
-  assert.equal(pacingScaleForFrame(state, t0 + 45), 0.001, 'the deadline releases the hold');
-  assert.equal(readTimeEffectsRequests(state)['test:hero-beat'], undefined);
-  const mid = easedPacingScale(state, t0 + 52.5);
-  assert.ok(mid > 0.2 && mid < 0.8, `mid ease-out is partial (${mid})`);
-  assert.equal(easedPacingScale(state, t0 + 60), 1, 'released at hold + ease-out');
-});
-
-test('holdFor composes by the minimum rule against a slower request', () => {
-  const state = { timeScale: 1 };
-  const t0 = 20_000_000;
-  holdFor(state, 'telekinesis', { scale: 0.35, holdMs: 200, easeOutMs: 120 }, t0);
-  holdFor(state, 'hero', { scale: 0.001, holdMs: 45, easeOutMs: 15 }, t0 + 10);
-  assert.equal(state.timeScale, 0.001, 'the lower request wins');
-  assert.equal(easedPacingScale(state, t0 + 20), 0.001);
-  easedPacingScale(state, t0 + 55);
-  assert.equal(readTimeEffectsRequests(state).hero, undefined, 'the hero hold expires');
-  assert.equal(state.timeScale, 0.35, 'telekinesis still holds its own slower scale');
 });

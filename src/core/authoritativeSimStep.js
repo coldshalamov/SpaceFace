@@ -2,6 +2,7 @@
 import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
+import { consumeHitStopTick, wireHeroBeatHitStop } from './timeEffects.js';
 import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
 
 export function createAuthoritativeStepper({
@@ -21,6 +22,8 @@ export function createAuthoritativeStepper({
   const keepaliveRequest = { state, input, getSystem, dt: 0, wallDt: 0, onInvoke: null };
   const systemNames = postInputPartitions?.all.map(system => system.name) || [];
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
+  // A hero beat stops the whole world for 3 sim ticks; the stop is owed here and spent below.
+  wireHeroBeatHitStop(state, bus);
 
   function recordTiming(perf, profile, now, name, startTime) {
     const elapsed = now() - startTime;
@@ -46,7 +49,8 @@ export function createAuthoritativeStepper({
     const start = perf ? perfNow() : 0;
     const tier1 = worker ? null : (perf || state.perfRuntime)?.tier1;
     const countSystems = !!tier1 && tier1.isEnabled();
-    const frozen = shouldSkipFullTickSystems(state);
+    // A menu freeze owns the step first and never spends an owed hit stop.
+    const frozen = shouldSkipFullTickSystems(state) || consumeHitStopTick(state);
 
     // Worker presentation already flows through its journal. Preserve its spawn
     // batch independently of the registry's per-player presentation deferral.
