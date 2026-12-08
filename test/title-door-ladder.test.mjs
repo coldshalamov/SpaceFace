@@ -178,7 +178,7 @@ test('a press on a still-loading door opens its screen on the first UI frame aft
   let intervals = 0;
   globalThis.setInterval = (...args) => { intervals += 1; return realSetInterval(...args); };
   t.after(() => { globalThis.setInterval = realSetInterval; h.done(); resetUiFrameClockForTests(); });
-  h.door('swarm').click();
+  h.door('swarmSetup').click();
   pumpUiFrame(1000);
   assert.deepEqual(h.manager.pushed, [], 'nothing opens while the screen is missing');
   registered.add('crucible');

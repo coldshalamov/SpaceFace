@@ -20,7 +20,7 @@ import { buildSlotList } from '../systems/ships.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { loadCrucibleMeta, normalizeBestLine } from '../systems/survivalRecords.js';
+import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine } from '../systems/survivalRecords.js';
 import { isModeAvailable } from '../systems/survivalUnlocks.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
@@ -380,7 +380,42 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     lastSetup.retryOpeningEquipment = copyOpeningEquipment(config.retryOpeningEquipment);
   }
   requestSandboxGame(bus, config);
+  if (setup.bootRehearsal !== true) bumpRunsStarted();
   return true;
+}
+
+/** Runs this profile has launched (`crucible_meta.runsStarted`; 0 = a truly fresh pilot). */
+export function swarmRunsStarted(profile = null) {
+  let meta = profile;
+  if (!meta) { try { meta = loadCrucibleMeta(); } catch { meta = null; } }
+  return meta && Number.isInteger(meta.runsStarted) && meta.runsStarted > 0 ? meta.runsStarted : 0;
+}
+
+/** One launched run, counted once, on the launch itself. Best-effort: a full disk never blocks a run. */
+function bumpRunsStarted() {
+  try {
+    const meta = loadCrucibleMeta();
+    meta.runsStarted = swarmRunsStarted(meta) + 1;
+    saveCrucibleMeta(meta);
+  } catch { /* the counter is optional */ }
+}
+
+/**
+ * THE TITLE'S SWARM DOOR (one press to play). A pilot who has never launched a run goes straight
+ * into round 1 with the defaults; from run 2 the door shows the one run card first. Pure on the
+ * profile so the title and the test read the same answer.
+ */
+export function swarmDoorRoute(profile = null) {
+  return swarmRunsStarted(profile) === 0 ? 'launch' : 'card';
+}
+
+/** Launch the door's default run (the Foundry, the starter hull, no stake change), optionally wagering Threats. */
+export function launchSwarmDoor(bus, { threats = null } = {}) {
+  const setup = swarmPlaySetup();
+  if (!setup) return false;
+  const picked = normalizeThreatIds(threats);
+  if (picked.length) setup.swarmThreats = picked;
+  return requestCrucibleRun(bus, setup, SWARM_RULESET);
 }
 
 /**
