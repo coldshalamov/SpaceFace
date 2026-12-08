@@ -174,15 +174,33 @@ export function writeBootMark(name, detail) {
 }
 
 const watchedOpeningHandles = new WeakMap();
+const watchedSessionHandles = new WeakMap();
 
 /** Watch the seven opening-admission promises once each; safe to call every frame. */
 export function watchOpeningHandles(session, ledger = bootLedger) {
   const promises = session && session.promises;
   if (!promises) return;
+  // A replaced or retried launch leaves unresolved handles behind. Their spans must end, or the
+  // next load's card reads a dead stage as still running (and the log pins the old start time).
+  if (session.aborted === true) return;
   for (const key of OPENING_ADMISSION_HANDLES) {
     const handle = promises[key];
-    if (!handle || typeof handle.then !== 'function' || watchedOpeningHandles.has(handle)) continue;
-    watchedOpeningHandles.set(handle, true);
+    if (!handle || typeof handle.then !== 'function') continue;
+    // One watch per (promise, stage): the submission drain is also the exact-pipeline warmup, so
+    // one underlying promise carries two stage names. Both rows belong in the table.
+    let watchedKeys = watchedOpeningHandles.get(handle);
+    if (!watchedKeys) { watchedKeys = new Set(); watchedOpeningHandles.set(handle, watchedKeys); }
+    if (watchedKeys.has(key)) continue;
+    watchedKeys.add(key);
+    if (typeof session.onAbort === 'function') {
+      let sessionKeys = watchedSessionHandles.get(session);
+      if (!sessionKeys) {
+        sessionKeys = new Set();
+        watchedSessionHandles.set(session, sessionKeys);
+        session.onAbort(() => { for (const name of sessionKeys) ledger.end(name); });
+      }
+      sessionKeys.add(key);
+    }
     ledger.begin(key);
     Promise.resolve(handle).then(
       () => { ledger.end(key); },

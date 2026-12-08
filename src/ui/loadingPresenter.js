@@ -6,7 +6,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
-import { bootLedger, getLoadSession } from '../core/loadSession.js';
+import { bootLedger, getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -794,6 +794,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (t - pctSince >= PCT_STALL_MS) markStalled(true);
   }
   function paint(fraction, formatted) {
+    // The card's own frame loop is the one place alive while a launch waits: start a span for
+    // every admission handle as soon as its owner publishes it, not after the wait has ended.
+    if (state) watchOpeningHandles(getLoadSession(state));
     if (!visible() || disposed || startupFailure) return;
     if (progress) progress.style.width = raf ? `${(fraction * 100).toFixed(2)}%` : `${Math.round(fraction * 100)}%`;
     if (pctEl && pctEl.textContent !== formatted) pctEl.textContent = formatted;

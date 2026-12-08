@@ -11,6 +11,7 @@ import {
   OPENING_ADMISSION_HANDLES,
   bootLedger,
   createBootLedger,
+  createLoadSession,
   watchOpeningHandles,
   writeBootMark,
 } from '../src/core/loadSession.js';
@@ -63,6 +64,38 @@ test('watchOpeningHandles closes the span when the handle rejects', async () => 
   await Promise.resolve();
   assert.equal(ledger.label(), null);
   assert.notEqual(ledger.spans()[0].endMs, null);
+});
+
+test('one underlying promise shared by two stages records both rows', async () => {
+  let resolveHandle;
+  const shared = new Promise((resolve) => { resolveHandle = resolve; });
+  const session = { promises: { exactPipelineWarmup: shared, openingSubmission: shared } };
+  const ledger = createBootLedger(() => 5);
+  watchOpeningHandles(session, ledger);
+  assert.deepEqual(ledger.open(), ['exactPipelineWarmup', 'openingSubmission']);
+  resolveHandle(true);
+  await shared;
+  await Promise.resolve();
+  assert.deepEqual(ledger.open(), []);
+  assert.deepEqual(ledger.spans().map((span) => span.name), ['exactPipelineWarmup', 'openingSubmission']);
+});
+
+test('aborting a launch closes the stages it still has open and never starts a dead one', () => {
+  const session = createLoadSession();
+  session.promises.pipelinePrecompile = new Promise(() => {});
+  const ledger = createBootLedger(() => 5);
+  watchOpeningHandles(session, ledger);
+  assert.equal(ledger.label(), 'Compiling shaders');
+  session.abort('replaced');
+  assert.equal(ledger.label(), null);
+  assert.notEqual(ledger.spans()[0].endMs, null, 'the abandoned wait is no longer reported as running');
+
+  const dead = createLoadSession();
+  dead.abort('replaced');
+  dead.promises.pipelinePrecompile = new Promise(() => {});
+  const after = createBootLedger(() => 5);
+  watchOpeningHandles(dead, after);
+  assert.equal(after.spans().length, 0, 'a dead launch begins no span');
 });
 
 test('every admission handle and door word names a kind and a plain label', () => {
@@ -166,6 +199,51 @@ test('the load card names the open stage, then falls back to the phase word', as
   } finally {
     closeSingletonSpans();
     presenter.destroy();
+  }
+});
+
+test('the presenter starts the ledger watch from its frame loop, before the wait ends', async () => {
+  closeSingletonSpans();
+  const { createBus } = await import('../src/core/eventBus.js');
+  const { createLoadingPresenter, plainStageLabel } = await import('../src/ui/loadingPresenter.js');
+  const el = () => {
+    const classes = new Set();
+    return {
+      textContent: '', style: {}, dataset: {}, attributes: new Map(), parentNode: null,
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+      setAttribute(name, value) { this.attributes.set(name, String(value)); },
+    };
+  };
+  const overlay = el(), label = el(), detail = el(), bar = el(), pct = el(), row = el();
+  pct.parentNode = row;
+  overlay.classList.add('hidden');
+  overlay.style.display = 'none';
+  const nodes = new Map([
+    ['[data-loading-label]', label], ['[data-loading-detail]', detail],
+    ['[data-loading-progress]', bar], ['[data-loading-pct]', pct],
+  ]);
+  const document = {
+    defaultView: { performance: { now: () => 0 } },
+    getElementById: (id) => (id === 'boot-overlay' ? overlay : null),
+    querySelector: (selector) => nodes.get(selector) || null,
+  };
+  const session = createLoadSession();
+  let resolveHandle;
+  session.promises.pipelinePrecompile = new Promise((resolve) => { resolveHandle = resolve; });
+  const bus = createBus();
+  const presenter = createLoadingPresenter({ document, bus, state: { render: { loadSession: session } } });
+  const stage = { id: 'authored-visuals', progress: 0.5 };
+  try {
+    bus.emit('game:loadingProgress', stage);
+    assert.equal(label.textContent, 'Compiling shaders', 'the frame loop watches the live session and names its wait');
+    resolveHandle(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(label.textContent, plainStageLabel(stage), 'the card returns to the phase word when the wait settles');
+  } finally {
+    closeSingletonSpans();
+    presenter.destroy();
+    session.abort('test');
   }
 });
 
