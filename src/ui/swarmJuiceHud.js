@@ -39,6 +39,8 @@ const STYLE_ID = 'sf-sj-css';
 const POPUP_POOL = 40;
 /** Sim-second lifetimes — pause and slow-time hold the beat with the world. */
 const POPUP_TTL_S = 1.05;
+/** One kill word on screen; the next inside this window is dropped (a hero may replace a multi). */
+const WORD_GATE_S = 1.2;
 const CALL_TTL_S = 1.25;
 const TIER_TTL_S = 1.4;
 const SLAM_LINGER_S = 0.75;
@@ -227,9 +229,9 @@ export const swarmJuiceHud = {
     this._resetModel();
     this._unsubs = [];
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    // FIX-04: `swarm:killPopup` keeps emitting (the juice event is the kill ledger the
-    // score/tally read), but the world-anchored "+100 PUNCHED"-style score words no
-    // longer paint — the centre callout and the SCORE figure already carry the news.
+    // The one word surface: `swarm:word` (multi-kills and hero beats only) paints a stencilled
+    // word at the kill point. Per-kill `swarm:killPopup` is the score ledger and paints nothing.
+    this._unsubs.push(this.bus.on('swarm:word', (p) => this._onWord(p)));
     this._unsubs.push(this.bus.on('swarm:announce', (p) => this._onAnnounce(p)));
     this._unsubs.push(this.bus.on('swarm:roundSlam', (p) => this._onSlam(p)));
     this._unsubs.push(this.bus.on('swarm:roundClear', (p) => this._onClear(p)));
@@ -296,6 +298,8 @@ export const swarmJuiceHud = {
     this._tierUntil = 0;
     this._calls = [];
     this._popups = [];
+    this._lastWordAt = -Infinity;
+    this._wordKind = '';
     this._slam = null;
     this._fightUntil = 0;
     this._clear = null;
@@ -608,7 +612,7 @@ export const swarmJuiceHud = {
       setHidden(dom.shatter, true);
     }
 
-    // --- the popups (FIX-04 retired subscription; pool stays clean with zero layout reads) --
+    // --- the kill word (one at a time; pool stays clean with zero layout reads) --
     let write = 0;
     for (let i = 0; i < this._popups.length; i++) {
       const p = this._popups[i];
@@ -693,13 +697,22 @@ export const swarmJuiceHud = {
     return this._avoidRects;
   },
 
-  _onPopup(p) {
+  // One word at a time. A second word inside WORD_GATE_S of the last is dropped, unless it is a
+  // `hero` beat and the word up is a `multi`: then the hero replaces it.
+  _onWord(p) {
     if (!p || !p.pos || !Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return;
-    const text = swarmPopupText(p);
+    const kind = p.kind === 'hero' ? 'hero' : 'multi';
+    let text = swarmPopupText(p);
+    if (Number.isFinite(p.mult) && p.mult > 0) text += ` x${Math.round(p.mult * 10) / 10}`;
     if (!text || !this._dom) return; // transient — if the layer isn't mounted there is nothing to show
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    // G16-04: the same word near in time and place folds into one label (+12 SHUNTED and +256
-    // SHUNTED read "+268 SHUNTED"), and four words at most live on screen across the float layers.
+    if (now - this._lastWordAt < WORD_GATE_S) {
+      if (!(kind === 'hero' && this._wordKind === 'multi')) return;
+      for (const r of this._popups) { r.node.hidden = true; if (r.entry) { floatLedger.release(r.entry); r.entry = null; } }
+      this._popups.length = 0;
+    }
+    this._lastWordAt = now;
+    this._wordKind = kind;
     let sx = 0, sy = 0;
     const project = this.helpers && typeof this.helpers.worldToScreen === 'function' ? this.helpers.worldToScreen : null;
     if (project) {
@@ -720,6 +733,7 @@ export const swarmJuiceHud = {
     if (!node) { floatLedger.release(entry); return; }
     node.textContent = text;
     node.dataset.cause = p.cause || '';
+    node.dataset.kind = kind;
     node.style.filter = '';
     node.hidden = false;
     const rec = { node, wx: p.pos.x, wz: p.pos.z, at: now, text, entry, w: 0, h: 0, filter: '', tx: NaN, ty: NaN, nodeHidden: false };
@@ -1240,10 +1254,11 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__bossdown[hidden] { display:none; }
 /* — the kill popups — */
 .sf-sj__pops { position:absolute; inset:0; }
-.sf-sj__pop { position:absolute; top:0; left:0; font-weight:750; font-size:15px;
-  letter-spacing:.12em; text-transform:uppercase; font-variant-numeric:tabular-nums;
+.sf-sj__pop { position:absolute; top:0; left:0; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
+  font-weight:850; font-size:26px; letter-spacing:.14em; paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85); text-transform:uppercase; font-variant-numeric:tabular-nums;
   color:var(--dp-ink, var(--sf-paper)); text-shadow:var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8));
   animation:sf-sj-float 1.05s ease-out both; will-change:transform; white-space:nowrap; }
+.sf-sj__pop[data-kind="hero"] { font-size:34px; color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }
 /* — beats — */
