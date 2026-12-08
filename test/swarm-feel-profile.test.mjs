@@ -45,14 +45,16 @@ test('swarmFeel resolves only inside a live Swarm run', () => {
   assert.throws(() => { feel.contact.impactTransferDv = 1; }, TypeError, 'profile is frozen');
 });
 
-test('dyingWindowS: the feel gate bursts light hulls and caps mediums, heavies unchanged', () => {
+test('dyingWindowS: the feel gate bursts light hulls and keeps the long window for mediums, heavies unchanged', () => {
   const feel = SWARM_FEEL_PROFILE;
   // Fodder band (wasp 16t, zealot 17t, dart 20t): burst on the kill tick.
   assert.equal(dyingWindowS({ mass: 16, radius: 12, feel }), 0);
   assert.equal(dyingWindowS({ mass: 32, radius: 14, feel }), 0);
-  // Medium (50t) caps at the profile window even with a big overkill-free law value.
+  // Medium (50t) is uncapped: it dies the law's own long throwable death.
   const medium = dyingWindowS({ mass: 50, radius: 18, feel });
-  assert.ok(medium > 0 && medium <= feel.dying.mediumWindowS, `medium cap ${medium}`);
+  assert.equal(medium, dyingWindowS({ mass: 50, radius: 18 }), 'mass 50 window equals the uncapped law');
+  assert.ok(medium >= 0.9, `medium window ${medium}`);
+  assert.equal(dyingWindowS({ mass: 20, radius: 12, feel }), 0, 'mass 20 stays instant');
   // Heavy (300t) keeps the authored law � big deaths still earn their window.
   assert.equal(
     dyingWindowS({ mass: 300, radius: 30, feel }),

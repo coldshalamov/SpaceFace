@@ -101,12 +101,6 @@ export function dyingWindowS(input = {}) {
   }
   const overkill = Math.max(0, Math.min(1, finite(input.overkill, 0)));
   seconds *= 1 - (1 - law.overkillFloor) * overkill;
-  if (feelDying
-    && Number.isFinite(feelDying.mediumWindowS)
-    && Number.isFinite(feelDying.mediumBelowMassT)
-    && mass < feelDying.mediumBelowMassT) {
-    seconds = Math.min(seconds, feelDying.mediumWindowS);
-  }
   seconds = Math.max(law.minS, Math.min(law.maxS, seconds));
   // Quantize to the 60 Hz sim so the schedule is the same on every host.
   return Math.ceil(seconds * 60 - 1e-9) / 60;

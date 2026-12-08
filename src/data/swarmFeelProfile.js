@@ -68,8 +68,6 @@ export const SWARM_FEEL_PROFILE = Object.freeze({
   // law so the big deaths still earn their window.
   dying: Object.freeze({
     instantBelowMassT: 32,
-    mediumBelowMassT: 80,
-    mediumWindowS: 0.5,
   }),
 
   // AUDIT V2 / S8 — a heavy kill is ammunition and a shove, not just a flash. The rupture
