@@ -165,6 +165,7 @@ export function scanFile(filePath, source) {
     { re: /\bMath\s*\.\s*random\b/g, pattern: 'Math.random' },
     { re: /\bDate\s*\.\s*now\b/g, pattern: 'Date.now' },
     { re: /\bperformance\s*\.\s*now\b/g, pattern: 'performance.now' },
+    { re: /\bnew\s+Date\s*\(/g, pattern: 'new Date' },
   ];
   for (const { re, pattern } of clockPatterns) {
     re.lastIndex = 0;
@@ -487,7 +488,14 @@ if (isMainModule()) {
   const record = process.argv.includes('--record');
   const current = collectCurrent();
   if (record) {
-    const ratchet = ratchetsFromCurrent(current);
+    // Keep keys this script does not own (e.g. simStepWire) instead of dropping them.
+    let existing;
+    try {
+      existing = loadRatchets();
+    } catch {
+      existing = {};
+    }
+    const ratchet = { ...existing, ...ratchetsFromCurrent(current) };
     fs.writeFileSync(RATCHETS_PATH, `${JSON.stringify(ratchet, null, 2)}\n`);
     console.log('recorded scripts/engine/ratchets.json');
     for (const line of summarizeRatchets(ratchet)) console.log(line);
