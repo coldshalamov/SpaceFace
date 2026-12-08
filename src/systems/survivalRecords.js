@@ -31,6 +31,7 @@ import {
 } from '../save/sharedPlayerStore.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
@@ -726,7 +727,7 @@ function emptyGhosts() {
 }
 
 export function emptyCrucibleProfile() {
-  return {
+  return applyFirstHourDefaults('crucible_meta', {
     schemaVersion: CRUCIBLE_META_SCHEMA_VERSION,
     unlocks: {},
     records: { byKey: {}, lifetime: emptyLifetime() },
@@ -755,7 +756,7 @@ export function emptyCrucibleProfile() {
     // round's own start boundary, read by the door's Resume word, cleared when the run
     // truly ends. A quit or a closed window leaves it intact.
     resume: null,
-  };
+  });
 }
 
 function emptyLineMeta() {
@@ -985,6 +986,12 @@ function migrateProfile(raw) {
   if (!src) return empty;
   const version = Number.isInteger(src.schemaVersion) ? src.schemaVersion : 0;
   if (version < 1) return empty;
+  // Additive first-hour rows are not part of the v1 whitelist above; carry their saved
+  // values into the rebuilt record and let the one table own the shape and defaults.
+  const firstHourSaved = {};
+  for (const row of firstHourRowsFor('crucible_meta')) {
+    if (Object.hasOwn(src, row.key)) firstHourSaved[row.key] = cloneJson(src[row.key]);
+  }
   const unlocks = asObject(src.unlocks) ? { ...src.unlocks } : {};
   const recordsIn = asObject(src.records) ? src.records : {};
   const lifetimeIn = asObject(recordsIn.lifetime) ? recordsIn.lifetime : {};
@@ -1046,6 +1053,16 @@ function migrateProfile(raw) {
       ) continue;
       profile[key] = cloneJson(src[key]);
     }
+  }
+  Object.assign(profile, firstHourSaved);
+  Object.assign(profile, applyFirstHourDefaults('crucible_meta', profile));
+  // An old save that already played (a recorded run or a deepest wave) but predates the
+  // counter has started at least one run; 0 is reserved for a truly fresh profile.
+  if (!Object.hasOwn(src, 'runsStarted')) {
+    const lifetime = profile.records && profile.records.lifetime;
+    const played = (Number.isInteger(lifetime && lifetime.runs) && lifetime.runs > 0)
+      || (Number.isInteger(lifetime && lifetime.deepestWave) && lifetime.deepestWave > 0);
+    if (played) profile.runsStarted = 1;
   }
   return profile;
 }

@@ -34,6 +34,7 @@ import { QUIET_BERTH_TUNING, QUIET_BERTH_TYPE, SPLIT_MANIFEST_LOTS, SPLIT_MANIFE
 import { missionIdentityOf } from '../world/worldRecords.js';
 import { passengerBeatLine } from '../data/barks.js';
 import { MISSION_TUNING, STORY_BEATS, STORY_BRANCH_INTRO_TAG } from '../data/missions.js';
+import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { journeyActForBeat, journeyActLabel, journeyActsThroughBeat, journeyActStoryClosed, journeyActRecord } from '../data/journeyActs.js';
 import { counterweightRuntime, heistMissionRuntime } from '../missions/heistMissionRuntime.js';
 import { snapshotWorkingBattlefield } from './workingBattlefieldRuntime.js';
@@ -2975,6 +2976,9 @@ export const missionStoryOps = {
     delete state.missions.captainOrderCycles;
     state.missions.nextId = 1;
     state.missions.config = MISSION_TUNING;
+    // fh2-content-first-hour-profile-keys-one-owner — a new game starts with the one table's
+    // defaults, same as boot and load, so a future episode runner never reads an undefined bag.
+    state.missions = applyFirstHourDefaults('mission_save', state.missions);
     // Clear story spine + any prior campaign47a sidecar (nested under state.story).
     state.story = { beatIndex: 0, branch: null, flags: {}, chainProgress: 0, persistentCargo: [], journeyActs: { seen: [], current: null } };
     if (campaign && !racingSession) {
@@ -3137,6 +3141,12 @@ export const missionStoryOps = {
       nextId: m.nextId, config: m.config || MISSION_TUNING,
       story: this.state.story,
     };
+    // fh2-content-first-hour-profile-keys-one-owner — the mission bag's additive first-hour
+    // rows (today `episodes`) travel in the bag; the one table in firstHourProfileKeys.js
+    // owns their shape and defaults on load.
+    if (m.episodes && typeof m.episodes === 'object' && !Array.isArray(m.episodes)) {
+      serialized.episodes = m.episodes;
+    }
     if (m.furnaceWorksiteAftermath) serialized.furnaceWorksiteAftermath = m.furnaceWorksiteAftermath;
     if (m.slateCoreAftermath) serialized.slateCoreAftermath = JSON.parse(JSON.stringify(m.slateCoreAftermath));
     if (m.mawWorksiteAftermath) serialized.mawWorksiteAftermath = JSON.parse(JSON.stringify(m.mawWorksiteAftermath));
@@ -3217,6 +3227,11 @@ export const missionStoryOps = {
     state.missions.boards = data.boards || {};
     state.missions.completedLog = data.completedLog || [];
     state.missions.receipts = normalizeMissionReceipts(data.receipts);
+    // The additive first-hour rows keep their saved values; a garbled or absent bag is left
+    // for the save:loaded normalizer, which applies the one table's defaults and shape.
+    state.missions.episodes = data.episodes && typeof data.episodes === 'object' && !Array.isArray(data.episodes)
+      ? { ...data.episodes }
+      : {};
     const blackFlagJobs = normalizeBlackFlagJobs(data.blackFlagJobs);
     if (blackFlagJobs) state.missions.blackFlagJobs = blackFlagJobs;
     else delete state.missions.blackFlagJobs;

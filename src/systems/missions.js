@@ -83,6 +83,7 @@ import { ensureSpineBreakWorksite, isSpineBreakOperation, spineBreakOutcome, SPI
 //
 // DETERMINISM (§0.5): board offers + spawn rolls use mulberry32(hash32(seed, …)); never Math.random.
 import { dedupWarn } from '../core/warnDedup.js';
+import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { installBlackFlagMissions, normalizeBlackFlagJobs } from '../missions/blackFlagMissions.js';
 import { CLEAN_CYLINDER, buildCleanCylinderOffer } from '../data/cleanCylinder.js';
 import { QUIET_PASSAGE, buildQuietPassageOffer, evaluatePassengerHeatProximity } from '../data/heatLure.js';
@@ -474,6 +475,15 @@ function createMissionStepBus(bus) {
 export * from './missionShared.js';
 
 
+/**
+ * fh2-content-first-hour-profile-keys-one-owner — the additive first-hour rows the mission
+ * bag owns (today `episodes`) are filled from the one table on every new game and every
+ * load. A saved entry map survives; a garbled value falls back to the table default.
+ */
+export function normalizeFirstHourMissionRows(bag) {
+  return applyFirstHourDefaults('mission_save', bag);
+}
+
 export const missions = {
   // The ops spreads must stay in the literal, not only in init: tests and tools clone or
   // call the exported composite without init, and a consumer that never initializes must
@@ -653,6 +663,7 @@ export const missions = {
 
     // Ensure the state tree exists (gameState seeds it, but be defensive for headless tests).
     if (!state.missions) state.missions = { boards: {}, active: [], completedLog: [], receipts: [], nextId: 1, config: null };
+    state.missions = normalizeFirstHourMissionRows(state.missions);
     state.missions.receipts = normalizeMissionReceipts(state.missions.receipts);
     const setPieceSettlements = normalizeSetPieceSettlements(
       state.missions.setPieceSettlements,
@@ -689,6 +700,9 @@ export const missions = {
     };
     this._unsubs.push(bus.on('faction:repChanged', this._onCompletionRepApplied));
     this._unsubs.push(bus.on('save:loaded', () => {
+      // First-hour rows are additive; a save restored through any path gets its defaults
+      // here, after the mission bag has been replaced by the loaded one.
+      this.state.missions = normalizeFirstHourMissionRows(this.state.missions);
       // Persistent trains must rebind while the restore's identity window is open,
       // even if 3/3 couplers are already complete or the player saved in another sector.
       for (const m of this.state.missions?.active || []) {

@@ -1,0 +1,95 @@
+// Every additive save key the first-hour programme introduces has one owner here.
+//
+// `store` names the record that owns the key:
+//   crucible_meta — the Swarm meta record behind `sf.save.crucible_meta`, normalized by
+//                   `migrateProfile` in src/systems/survivalRecords.js;
+//   mission_save  — the Adventure mission bag (`state.missions`), normalized by
+//                   `normalizeFirstHourMissionRows` in src/systems/missions.js;
+//   profile       — the shared profile record in src/save/profileSettings.js.
+//
+// A row is additive: `default` is both the value a missing key receives and the shape
+// validator (number = non-negative integer, object = plain object with those keys, empty
+// object = open map with no fixed keys). No per-job migration and no save version bump:
+// every older save loads and gains the row. A job that needs a new first-hour key adds one
+// row here; it must not add a second normalizer.
+
+const SEED_ROWS = Object.freeze([
+  Object.freeze({ key: 'runsStarted', store: 'crucible_meta', default: 0 }),
+  Object.freeze({
+    key: 'verbsDone',
+    store: 'crucible_meta',
+    default: Object.freeze({ rope: 0, throw: 0, tab: 0, tk: 0 }),
+  }),
+  Object.freeze({ key: 'episodes', store: 'mission_save', default: Object.freeze({}) }),
+]);
+
+export const FIRST_HOUR_PROFILE_KEYS = SEED_ROWS;
+
+const ROWS_BY_STORE = new Map();
+for (const row of SEED_ROWS) {
+  if (!ROWS_BY_STORE.has(row.store)) ROWS_BY_STORE.set(row.store, []);
+  ROWS_BY_STORE.get(row.store).push(row);
+}
+for (const rows of ROWS_BY_STORE.values()) Object.freeze(rows);
+
+/** The frozen rows owned by one store, in table order. */
+export function firstHourRowsFor(store) {
+  return ROWS_BY_STORE.get(store) || Object.freeze([]);
+}
+
+function cloneDefault(value) {
+  if (Array.isArray(value)) return value.map(cloneDefault);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) out[key] = cloneDefault(value[key]);
+    return out;
+  }
+  return value;
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * One value against its default shape. Missing keys receive the default; a value of the
+ * wrong shape is dropped to the default; a shaped object keeps its known keys and fills the
+ * missing ones (unknown keys are dropped); an open map (`{}` default) keeps every entry.
+ */
+function normalizeAgainstDefault(fallback, value) {
+  if (typeof fallback === 'number') {
+    return Number.isInteger(value) && value >= 0 ? value : fallback;
+  }
+  if (Array.isArray(fallback)) {
+    return Array.isArray(value) ? cloneDefault(value) : cloneDefault(fallback);
+  }
+  if (isPlainObject(fallback)) {
+    if (!isPlainObject(value)) return cloneDefault(fallback);
+    const out = {};
+    const keys = Object.keys(fallback);
+    if (keys.length === 0) {
+      for (const key of Object.keys(value)) {
+        // Never let a corrupted save walk into the prototype chain.
+        if (key === '__proto__') continue;
+        out[key] = value[key];
+      }
+      return out;
+    }
+    for (const key of keys) out[key] = normalizeAgainstDefault(fallback[key], value[key]);
+    return out;
+  }
+  return value === undefined ? fallback : value;
+}
+
+/**
+ * Return a copy of `record` with every first-hour row this store owns filled from the table.
+ * Pure: the caller's record is never mutated; defaults are cloned per record so no two saves
+ * share a bag. Never throws: a non-object record becomes a fresh bag.
+ */
+export function applyFirstHourDefaults(store, record) {
+  const target = isPlainObject(record) ? { ...record } : {};
+  for (const row of firstHourRowsFor(store)) {
+    target[row.key] = normalizeAgainstDefault(row.default, target[row.key]);
+  }
+  return target;
+}
