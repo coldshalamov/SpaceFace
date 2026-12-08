@@ -45,5 +45,5 @@ export function stationArrivalDestination(state, stationId) {
 
 // The Concourse has a clear window onto the bay. Work doors use the station plate.
 export function stationBerthStage(stationId, destination = 'concourse') {
-  return destination === 'concourse' && stationId !== 'station_helios' ? BERTH_STAGE : null;
+  return destination === 'concourse' ? BERTH_STAGE : null;
 }
