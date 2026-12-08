@@ -856,6 +856,8 @@ export function createScreenManager(ctx) {
     register, pushScreen, popScreen, replaceScreen, closeAll, releaseScreen,
     isOpen, hasScreen, top, getActiveScreenDef, refreshTop, syncVisibility, syncHudAccessibility,
     isLiveOverlay, locked, destroy, prewarm, paintWarm,
+    // The mode presentation shows, worker edges included: the same answer body[data-game-mode] paints.
+    mode: () => effectiveMode(),
     screenMemory,
   };
 }

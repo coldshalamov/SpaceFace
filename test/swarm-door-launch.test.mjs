@@ -5,6 +5,7 @@ import {
 } from '../src/ui/crucibleLaunch.js';
 import { loadCrucibleMeta, saveCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { SWARM_THREATS } from '../src/data/swarmThreats.js';
+import { installDom } from './helpers/mini-dom.mjs';
 
 function memoryStorage() {
   clearCrucibleSetup();
@@ -18,6 +19,29 @@ function memoryStorage() {
 function recordingBus() {
   const events = [];
   return { events, emit(name, payload) { events.push({ name, payload }); }, on() { return () => {}; } };
+}
+// The doors subscribe for the life of a latched press, so a test bus needs real listeners.
+function liveBus() {
+  const events = [];
+  const listeners = new Map();
+  return {
+    events,
+    emit(name, payload) {
+      events.push({ name, payload });
+      const list = listeners.get(name);
+      if (list) for (const fn of [...list]) fn(payload);
+    },
+    on(name, fn) {
+      const list = listeners.get(name) || [];
+      list.push(fn);
+      listeners.set(name, list);
+      return () => {
+        const at = list.indexOf(fn);
+        if (at >= 0) list.splice(at, 1);
+      };
+    },
+    count(name) { return (listeners.get(name) || []).length; },
+  };
 }
 
 test('a fresh pilot presses Swarm and launches round 1 on the Foundry with no Threat', () => {
@@ -87,22 +111,71 @@ test('the worker settling a run against its boot-time copy cannot send the pilot
   assert.equal(swarmDoorRoute(), 'card', 'the second press still gets the card');
 });
 
-test('the Swarm door guard reads the shown mode and never blocks on an unknown one', async (t) => {
+test('the Swarm door guard reads the mode the screen manager shows and never blocks on an unknown one', async () => {
   const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
-  const hadDocument = Object.prototype.hasOwnProperty.call(globalThis, 'document');
-  const priorDocument = globalThis.document;
-  t.after(() => { if (hadDocument) globalThis.document = priorDocument; else delete globalThis.document; });
-  const press = async (shownMode, stateMode) => {
+  const press = async (managerMode, stateMode) => {
     memoryStorage();
-    globalThis.document = { body: { dataset: shownMode === undefined ? {} : { gameMode: shownMode } } };
-    const bus = recordingBus();
+    const bus = liveBus();
     const host = Object.create(mainMenuScreen);
     host._swarmDoorBusy = false;
-    await host._playSwarm({ bus, state: stateMode === undefined ? {} : { mode: stateMode } });
-    return bus.events.some((e) => e.name === 'game:new');
+    await host._playSwarm({
+      bus,
+      screenManager: managerMode === undefined ? undefined : { mode: () => managerMode },
+      state: stateMode === undefined ? {} : { mode: stateMode },
+    });
+    const launched = bus.events.some((e) => e.name === 'game:new');
+    // A launched press holds the door for ten seconds; release it so no timer outlives the test.
+    if (host._swarmDoorBusy) bus.emit('game:startFailed', { code: 'test_release' });
+    return launched;
   };
   assert.equal(await press(undefined, undefined), true, 'an undefined mode does not block the door');
-  assert.equal(await press('menu', 'flight'), true, 'the shown title mode wins over a lagged state copy');
+  assert.equal(await press('menu', 'paused'), true, 'the shown title mode wins over a lagged paused state copy');
   assert.equal(await press('flight', 'menu'), false, 'a non-menu shown mode blocks the door');
   assert.equal(await press(undefined, 'flight'), false, 'a non-menu state mode blocks when nothing is shown yet');
+});
+
+test('game:startFailed frees the Swarm door after the one-press launch', async () => {
+  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  memoryStorage();
+  assert.equal(swarmDoorRoute(), 'launch');
+  const bus = liveBus();
+  const host = Object.create(mainMenuScreen);
+  host._swarmDoorBusy = false;
+  await host._playSwarm({ bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } });
+  assert.ok(bus.events.some((e) => e.name === 'game:new'), 'the press launched');
+  assert.equal(host._swarmDoorBusy, true, 'the door stays latched over the loading cover');
+  assert.equal(bus.count('game:startFailed'), 1, 'the failure release outlives the press');
+  bus.emit('game:startFailed', { code: 'boot_failed', stage: 'boot' });
+  assert.equal(host._swarmDoorBusy, false, 'a failed start frees the door at once');
+  assert.equal(bus.count('game:startFailed'), 0, 'and the release lets go');
+});
+
+test('game:startFailed frees the Swarm door after the run card launches too', async (t) => {
+  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  memoryStorage();
+  launchSwarmDoor(recordingBus()); // the first run counts, so this press opens the run card
+  assert.equal(swarmDoorRoute(), 'card');
+  const dom = installDom();
+  t.after(() => dom.restore());
+  // The shared confirm traps focus on document; the mini DOM needs those two hooks.
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+  const bus = liveBus();
+  const host = Object.create(mainMenuScreen);
+  host._swarmDoorBusy = false;
+  const press = host._playSwarm({ bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } });
+  let fly = null;
+  for (let i = 0; i < 20 && !fly; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fly = dom.document.querySelector('#sf-confirm-root .sf-confirm__ok');
+  }
+  assert.ok(fly, 'the run card mounted its Fly key');
+  fly.click();
+  await press;
+  assert.ok(bus.events.some((e) => e.name === 'game:new'), 'the card launched the run');
+  assert.equal(host._swarmDoorBusy, true, 'the door stays latched over the loading cover');
+  assert.equal(bus.count('game:startFailed'), 1, 'the failure release outlives the card press');
+  bus.emit('game:startFailed', { code: 'boot_failed', stage: 'boot' });
+  assert.equal(host._swarmDoorBusy, false, 'a failed start frees the door at once');
+  assert.equal(bus.count('game:startFailed'), 0, 'and the release lets go');
 });

@@ -156,7 +156,7 @@ function screenReady(ctx, id) {
   return screenRegistered(ctx, id) || !!(ctx && ctx.gameStreaming === true);
 }
 // aria-disabled only (kit spec 6.5): the word stays in the DOM flow and clickable so a refused pick
-// sounds deny; the legacy utton:disabled opacity never applies to a word.
+// sounds deny; the legacy button:disabled opacity never applies to a word.
 function setDisabled(button, disabled, title) {
   if (!button) return;
   if (disabled) button.setAttribute('aria-disabled', 'true');
@@ -1073,15 +1073,33 @@ export const mainMenuScreen = {
    */
   async _playSwarm(ctx) {
     if (this._swarmDoorBusy) return;
-    // The shown mode (body[data-game-mode], written each frame by uiRoot) wins over the lagged state copy;
-    // an unknown mode never blocks the door.
-    const shownMode = (typeof document !== 'undefined' && document.body && document.body.dataset && document.body.dataset.gameMode)
+    // The mode the screen manager shows wins over the lagged state copy and the body attribute a
+    // frame behind it; an unknown mode never blocks the door.
+    const mgr = getManager(ctx);
+    const shownMode = (mgr && typeof mgr.mode === 'function' && mgr.mode())
       || (ctx && ctx.state && ctx.state.mode) || '';
     if (shownMode && shownMode !== 'menu') return;
     this._swarmDoorBusy = true;
+    const latch = (this._swarmDoorLatch = (this._swarmDoorLatch || 0) + 1);
     let launched = false;
     let offs = [];
+    let offFailed = null;
+    let unlockTimer = null;
+    // After a launch the door stays latched until the title hides, so a held Enter cannot open the
+    // card over the loading cover. A failed start arrives after this press has returned, so its
+    // release is subscribed here — before the route split, on the one-press launch and the card
+    // route alike — and lives until the latch opens.
+    const unlock = () => {
+      if (unlockTimer !== null) { clearTimeout(unlockTimer); unlockTimer = null; }
+      if (offFailed) { try { offFailed(); } catch (_) { /* best-effort */ } offFailed = null; }
+      if (this._swarmDoorLatch !== latch) return;
+      this._swarmDoorLatch = 0;
+      this._swarmDoorBusy = false;
+    };
     try {
+      if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
+        offFailed = ctx.bus.on('game:startFailed', unlock);
+      }
       const launch = await import('../crucibleLaunch.js');
       if (launch.swarmDoorRoute() === 'launch') {
         cue('confirm');
@@ -1092,7 +1110,7 @@ export const mainMenuScreen = {
       const { SWARM_THREATS } = await import('../../data/swarmThreats.js');
       // A new game or a load (from any door) ends the card; it must never stay over the loading cover.
       const closeCard = () => { try { dismissConfirm(); } catch (_) { /* nothing open */ } };
-      if (ctx.bus && typeof ctx.bus.on === 'function') offs = [ctx.bus.on('game:new', closeCard), ctx.bus.on('game:load', closeCard), ctx.bus.on('game:startFailed', () => { this._swarmDoorBusy = false; })];
+      if (ctx.bus && typeof ctx.bus.on === 'function') offs = [ctx.bus.on('game:new', closeCard), ctx.bus.on('game:load', closeCard)];
       const answer = await openSwarmRunCard(SWARM_THREATS);
       if (answer && answer.more) pushWhenReady(ctx, 'crucible', 'Swarm');
       else if (answer && answer.play) {
@@ -1103,10 +1121,9 @@ export const mainMenuScreen = {
       pushWhenReady(ctx, 'crucible', 'Swarm');
     } finally {
       for (const off of offs) { try { if (typeof off === 'function') off(); } catch (_) { /* best-effort */ } }
-      // After a launch the door stays latched until the title hides, so a held Enter cannot open the
-      // card over the loading cover; a failed launch frees it at once.
-      if (launched) setTimeout(() => { this._swarmDoorBusy = false; }, 10000);
-      else this._swarmDoorBusy = false;
+      // A failed launch frees the door at once; a launched one keeps the release until it lands.
+      if (launched && this._swarmDoorLatch === latch) unlockTimer = setTimeout(unlock, 10000);
+      else unlock();
     }
   },
 
