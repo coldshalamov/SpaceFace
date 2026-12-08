@@ -70,7 +70,8 @@ test('reeling a line that is still up names the dead spool once', () => {
   sys._emitLineControlDenied(state, 'spool_out', -1, { id: 'line-1' });
   const toasts = events.filter((event) => event.name === 'toast');
   assert.equal(toasts.length, 1);
-  assert.equal(toasts[0].payload.text, 'Massline reel-in blocked: the spool is out');
+  assert.equal(toasts[0].payload.text, 'Line reel-in blocked: the spool is out',
+    'the player-facing name is Line (owner rule: the Line is F), so the refusal names Line, not Massline');
 });
 
 test('the latch mark says the spool is out', () => {

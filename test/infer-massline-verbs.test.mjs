@@ -239,8 +239,20 @@ test('VERB-25 aiming at a seed publishes eligibility and the hold word', () => {
   assert.equal(masslineSeedPreviewText(published), 'ANCHOR · HOLDS');
   assert.deepEqual(massSeedLatchPreview(holding), published);
 
+  // The sim's acquisition receipt entry owns the seed flag and hold word (tetherGameplay
+  // acquisitionReceiptEntry copies massSeedLatchPreview). The HUD only paints the live body; it
+  // must not write the receipt, so the selected entry is frozen and built exactly as the sim
+  // publishes it.
+  const seedRead = massSeedLatchPreview(holding);
   state.masslineAcquisition = {
-    selected: { targetId: holding.id, status: 'ready', reason: null, targetType: 'massSeed' },
+    selected: Object.freeze({
+      targetId: holding.id,
+      status: 'ready',
+      reason: null,
+      targetType: 'massSeed',
+      isMassSeedTetherEligible: seedRead.isMassSeedTetherEligible,
+      seedStateWord: seedRead.word,
+    }),
   };
   masslineHud._updateAcquisitionPreview(dom, state, player, w2s);
   assert.equal(state.masslineAcquisition.selected.isMassSeedTetherEligible, true);
