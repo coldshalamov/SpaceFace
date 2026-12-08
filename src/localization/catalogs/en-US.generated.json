@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "7a76e8f2391f980d70a6d4826eeb5053e40fdc9ec56bf32256ac40d348d6ff8d",
+  "inventoryDigest": "64c19d57847ef0257555695839b2e7149b843da42e03cf2447459411452b6190",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -18158,7 +18158,6 @@
     "loc.src.ui.stucktowprompt.field.name.8ddd8b7eac1c": "stuckTowPrompt",
     "loc.src.ui.stuntcallout.field.name.1ccfc8e26946": "CRUSHED",
     "loc.src.ui.stuntcallout.field.name.1dc495e9d2af": "LOST",
-    "loc.src.ui.stuntcallout.field.name.3266de300b42": "LATCHED",
     "loc.src.ui.stuntcallout.field.name.578928174159": "BRIDLE CUT",
     "loc.src.ui.stuntcallout.field.name.5b26b30ee45e": "SHUNT",
     "loc.src.ui.stuntcallout.field.name.78a2c1a7a2d8": "RIDE",
@@ -18166,6 +18165,7 @@
     "loc.src.ui.stuntcallout.field.name.b7e88e2c33bb": "FLING",
     "loc.src.ui.stuntcallout.field.name.b966a5bc8404": "THROWN",
     "loc.src.ui.stuntcallout.field.name.c4d4b52c87cc": "WINDOW CLOSED",
+    "loc.src.ui.stuntcallout.field.name.c705003245de": "ROPED",
     "loc.src.ui.stuntcallout.field.name.d7f60c3665a3": "PUMP HOT",
     "loc.src.ui.survivalhud.attr.aria.label.222997d4b692": "Swarm run status",
     "loc.src.ui.survivalhud.attr.aria.label.4c4054e31e0c": "Hostiles remaining",
