@@ -91,7 +91,7 @@ export const PALETTE = Object.freeze({
 const MAX_STEP_SECONDS = 0.1;
 const TINT_TAU_SECONDS = 0.09;
 // The vernier pointer's mechanism: hold at the mark, snap past it, rock back, hold again.
-const VERNIER_DETENTS = 24;
+const VERNIER_DETENTS = 30; // 12 degrees = two ticks of the 60-tick chronometer bezel
 const VERNIER_HOLD_SECONDS = 0.40;
 const VERNIER_MOVE_SECONDS = 0.22;
 
@@ -112,8 +112,8 @@ export function classifySelectionSubject(entity, hostile, focus = false) {
 export const SIGIL_OBJECT_SCALE = 0.8;
 /**
  * Layer heights. The circle lies UNDER the hull, never through it: a presented hull's lowest point is
- * about SIGIL_HULL_BASE_RADII of its radius below its origin, the floating rune ring hangs 0.4 to 1.2
- * WU below that point (a bigger hull hangs it lower), and the deck layer (pool, hexagram, tick band,
+ * about SIGIL_HULL_BASE_RADII of its radius below its origin, the floating bezel layer hangs 0.4 to 1.2
+ * WU below that point (a bigger hull hangs it lower), and the deck layer (the gear rings
  * posts) lies a few WU lower still, so the chase camera gets parallax between the two without either
  * layer cutting the body.
  */
@@ -122,8 +122,6 @@ export const SIGIL_RUNE_GAP_MIN = 0.4;
 export const SIGIL_RUNE_GAP_MAX = 1.2;
 export const SIGIL_PARALLAX_MIN = 1.5;
 export const SIGIL_PARALLAX_MAX = 5;
-/** Runes are 12 stencil cells, one per 30 degrees, each held to its neighbours by a bridge. */
-export const SIGIL_RUNE_CELLS = 12;
 
 /** {deck, rune, parallax}: local y of the deck layer and the rune layer for a presented body radius. */
 export function sigilLayerHeights(bodyRadius) {
@@ -137,11 +135,8 @@ export function sigilLayerHeights(bodyRadius) {
 }
 /** The hostile circle's outer ring breathes on this period (seconds). */
 export const SIGIL_BREATH_SECONDS = 1.2;
-/** Ember motes rising from the hostile ring (one Points draw, no per-frame allocation). */
-export const SIGIL_EMBERS = 40;
-export const SIGIL_POST_HEIGHT_RADII = 0.42;
-export const SIGIL_POST_HEIGHT_MIN = 7;
-export const SIGIL_POST_HEIGHT_MAX = 30;
+/** An object pick past the Line's reach: the clockwork runs at this fraction of its speed (near-stalled). */
+export const SIGIL_OUT_CLOCK = 0.2;
 /** Object circles are the same marker at low intensity. */
 export const SIGIL_OBJECT_ALPHA = 0.55;
 
@@ -256,23 +251,24 @@ void main() {
 }
 `;
 
-// Summoning circle. One analytic SDF figure per layer: the BASE layer lies on the deck (pool, rim,
-// graduated tick band, hexagram, vertex nodes), the UPPER layer floats a few units above it (a rune
-// ring that counter-rotates, and an inner triangle), so the eye gets parallax from two heights
-// under the tilted chase camera. Short light posts rise from the hexagon vertices (a third mesh).
-// Class is shape first: hostile = hexagram + runes + posts (red); object = ONE graduated ring,
-// slow, 0.8x (gray); focus = rings + rotating brackets, no hexagram (blue, the game's own pointing).
-// `uPhase` carries every angle pre-multiplied by motion, so reduced motion is one uniform at zero.
+// Neon clockwork. A machined mechanism laid on the floor under the unit: dark worn-metal bodies (the
+// soft ink draw) inlaid with neon (the additive draw). DECK layer: an outer gear ring with cog teeth,
+// small idler gears around the rim (hostile only) and an inner toothed ring turning the other way.
+// UPPER layer (lifted, so the chase camera gets parallax): a chronometer bezel with major and minor
+// ticks that turns in discrete escapement steps (a tick lights as it passes the fixed pointer), and a
+// ratchet escapement wheel with spokes at the hub that steps the opposite way. Bright points race along
+// the tooth outlines and rails; the mechanism spins up from fast to its resting cadence as it engages and
+// the neon lights as it locks. Out of reach: dashed neon, dim, the mechanism near-stalled (see setSubject).
+// Everything is procedural from uniforms; there are no particles on the CPU and no per-frame allocation.
 const SIGIL_FRAG = /* glsl */`
 precision highp float;
-const float SIGIL_OBJECT_ALPHA_GLSL = ${SIGIL_OBJECT_ALPHA.toFixed(2)};
 varying vec2 vP;
 
 uniform vec3  uPrimary;
 uniform vec3  uSecondary;
 uniform float uKlass;   // 0 hostile, 1 focus (blue), 2 object (gray)
 uniform float uPhase;
-uniform float uStepped; // unused (kept so older callers' uniform writes stay valid)
+uniform float uStepped; // the escapement angle: holds, snaps one detent, rocks back, holds
 uniform float uAge;
 uniform float uInstant;
 uniform float uRetract;
@@ -280,66 +276,79 @@ uniform float uFlash;
 uniform float uHull;
 uniform float uGain;
 uniform float uLayer;   // 0 deck, 1 upper
-uniform float uBreath;  // 0..1, the outer ring's slow pulse
-uniform float uOut;     // 1 = an object pick past the Line's reach: quiet, broken rim
-uniform float uInkOnly; // 1 = the early dark-ink draw (over), 0 = the lit draw (additive)
+uniform float uBreath;  // 0..1, the outer gear's slow pulse
+uniform float uOut;     // 1 = an object pick past the Line's reach: quiet, dashed neon
+uniform float uInkOnly; // 1 = the early dark-metal draw (over), 0 = the lit neon draw (additive)
 
 const float TAU = 6.28318530718;
 const float PI = 3.14159265359;
 float gpx;
+vec3 L;
+float ink;
+float dashM;
+float Q;
+float T;
 
 float gPixel(vec2 p) { return max(length(dFdx(p)), length(dFdy(p))) * 0.75 + 1e-6; }
 float stroke(float d, float w) { return 1.0 - smoothstep(max(w - gpx, 0.0), w + gpx, d); }
-float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
-
-// Distance to the outline of a regular n-gon of circumradius R.
-float polyOutline(vec2 p, float n, float R) {
-  float seg = TAU / n;
-  float k = floor(atan(p.y, p.x) / seg + 0.5) * seg;
-  vec2 q = rot(p, -k);
-  float ap = R * cos(seg * 0.5);
-  float half_ = R * sin(seg * 0.5);
-  return length(vec2(q.x - ap, max(abs(q.y) - half_, 0.0)));
-}
-
-// Distance to a {n/2} star polygon of circumradius R (n straight chords).
-float starOutline(vec2 p, float n, float R) {
-  float d = 1e9;
-  for (int i = 0; i < 7; i++) {
-    float a0 = float(i) * TAU / n + PI * 0.5;
-    float a1 = float(i + 2) * TAU / n + PI * 0.5;
-    vec2 A = vec2(cos(a0), sin(a0)) * R;
-    vec2 B = vec2(cos(a1), sin(a1)) * R;
-    vec2 ab = B - A;
-    float t = clamp(dot(p - A, ab) / dot(ab, ab), 0.0, 1.0);
-    d = min(d, length(p - A - ab * t));
-  }
-  return d;
-}
-
 float sg(vec2 p, vec2 a, vec2 b) {
   vec2 ab = b - a;
   float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
   return length(p - a - ab * t);
 }
 
-// Twelve stencil runes as SDF strokes, in a box about x +-1.9, y +-0.85 (units of the band's half height).
-float runeD(float i, vec2 q) {
-  float d = 1e9;
-  if (i < 0.5) { d = min(sg(q, vec2(-1.2, -0.8), vec2(-1.2, 0.8)), min(sg(q, vec2(-1.2, 0.8), vec2(0.6, 0.0)), sg(q, vec2(0.6, 0.0), vec2(-1.2, -0.8)))); d = min(d, sg(q, vec2(1.2, -0.8), vec2(1.2, 0.8))); }
-  else if (i < 1.5) { d = min(sg(q, vec2(-1.4, 0.0), vec2(1.4, 0.0)), min(sg(q, vec2(0.0, -0.8), vec2(0.0, 0.8)), sg(q, vec2(-1.4, -0.8), vec2(-0.7, -0.2)))); }
-  else if (i < 2.5) { d = min(sg(q, vec2(-1.5, 0.8), vec2(0.0, -0.8)), min(sg(q, vec2(0.0, -0.8), vec2(1.5, 0.8)), sg(q, vec2(-0.75, 0.0), vec2(0.75, 0.0)))); }
-  else if (i < 3.5) { d = min(sg(q, vec2(-1.3, -0.8), vec2(-1.3, 0.8)), min(sg(q, vec2(-1.3, 0.8), vec2(0.4, 0.8)), min(sg(q, vec2(0.4, 0.8), vec2(0.4, -0.1)), sg(q, vec2(0.4, -0.1), vec2(1.4, -0.8))))); }
-  else if (i < 4.5) { d = min(abs(length(q) - 0.55), min(sg(q, vec2(0.55, 0.0), vec2(1.6, 0.0)), sg(q, vec2(-0.55, 0.0), vec2(-1.6, 0.0)))); }
-  else if (i < 5.5) { d = min(sg(q, vec2(-1.5, -0.8), vec2(-0.5, 0.8)), min(sg(q, vec2(-0.5, 0.8), vec2(0.5, -0.8)), sg(q, vec2(0.5, -0.8), vec2(1.5, 0.8)))); }
-  else if (i < 6.5) { d = min(sg(q, vec2(-1.0, -0.8), vec2(-1.0, 0.8)), min(sg(q, vec2(1.0, -0.8), vec2(1.0, 0.8)), sg(q, vec2(-1.0, 0.0), vec2(1.0, 0.0)))); }
-  else if (i < 7.5) { d = min(sg(q, vec2(0.0, 0.85), vec2(-1.4, -0.8)), min(sg(q, vec2(0.0, 0.85), vec2(1.4, -0.8)), sg(q, vec2(-1.4, -0.8), vec2(1.4, -0.8)))); }
-  else if (i < 8.5) { d = min(sg(q, vec2(-1.5, 0.0), vec2(-0.4, 0.8)), min(sg(q, vec2(-0.4, 0.8), vec2(0.7, -0.8)), sg(q, vec2(0.7, -0.8), vec2(1.5, 0.0)))); }
-  else if (i < 9.5) { d = min(sg(q, vec2(-1.3, 0.8), vec2(1.3, -0.8)), sg(q, vec2(-1.3, -0.8), vec2(1.3, 0.8))); }
-  else if (i < 10.5) { d = min(sg(q, vec2(-0.3, -0.85), vec2(-0.3, 0.85)), min(sg(q, vec2(-0.3, 0.1), vec2(1.4, 0.85)), sg(q, vec2(-0.3, -0.3), vec2(-1.5, 0.3)))); }
-  else { d = min(sg(q, vec2(-1.5, -0.8), vec2(-1.5, 0.8)), min(sg(q, vec2(-1.5, 0.8), vec2(0.0, 0.8)), min(sg(q, vec2(0.0, 0.8), vec2(0.0, -0.8)), sg(q, vec2(0.0, -0.8), vec2(1.5, -0.8))))); }
-  return d;
+// Tooth profile, 0..1 over one pitch. kind 0 = cog (flat top, flat root, ramped flanks), 1 = ratchet.
+float prof(float x, float kind) {
+  float f = fract(x);
+  float cog = smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.38, 0.5, f));
+  float saw = min(f / 0.85, (1.0 - f) / 0.15);
+  return kind < 0.5 ? cog : saw;
+}
+// Signed distance to a toothed disc (negative inside). N must be a whole number so the seam closes.
+float gearSD(float r, float ang, float a, float N, float base, float h, float kind) {
+  float rg = base + h * prof((ang - a) / TAU * N, kind);
+  float f = r - rg;
+  float s = gpx / 0.75;
+  float g = length(vec2(dFdx(f), dFdy(f)));
+  // The slope correction is only trustworthy next to the edge; far from it the estimate fans into rays.
+  g = mix(s, max(g, s), 1.0 - smoothstep(0.012, 0.04, abs(f)));
+  return f * s / g;
+}
+
+// Dark worn metal: a solid body with a soft shadow beyond it, never a crisp black drawing.
+void metal(float sd, float halo) {
+  float inside = 1.0 - smoothstep(-gpx * 1.5, gpx * 1.5, sd);
+  float soft = (1.0 - smoothstep(0.0, halo, sd)) * 0.5;
+  ink = max(ink, max(inside * 0.9, soft));
+}
+
+// A light packet running along a path: a hot head, a short fading tail. th is the 0..1 path parameter,
+// n whole packets per path, lap laps per second, dir +-1, seg the path length per packet in plane units.
+float pk(float th, float n, float lap, float dir, float seg) {
+  float p = fract(n * (th - dir * T * lap));
+  float t = dir > 0.0 ? 1.0 - p : p;
+  float tail = exp(-t * 5.0) * (1.0 - smoothstep(0.7, 1.0, t));
+  float dt = t * seg / 0.032;
+  return tail * 0.8 + exp(-dt * dt) * 2.2;
+}
+
+// A thin neon tube: hot near-white core, coloured body and glow.
+void neonX(float d, float w, float lvl, float dash) {
+  if (d > w * 9.0) return;
+  float core = stroke(d, w * 0.36);
+  float body = stroke(d, w);
+  float glow = exp(-d / (w * 2.2)) * 0.26;
+  L += (uPrimary * (body * 0.8 + glow) * lvl + mix(uSecondary, vec3(1.0), 0.72) * core * (0.45 + 0.55 * lvl)) * (mix(1.0, dashM, dash) * Q);
+}
+// Rails and rings dash when out of reach; machined outlines (teeth, ticks, spokes) stay whole so they never break into odd marks.
+void neon(float d, float w, float lvl) { neonX(d, w, lvl, 1.0); }
+void neonF(float d, float w, float lvl) { neonX(d, w, lvl, 0.0); }
+void neonP(float d, float w, float base, float th, float n, float lap, float dir, float seg) {
+  neonX(d, w, base + pk(th, n, lap, dir, seg), 1.0);
+}
+void neonPF(float d, float w, float base, float th, float n, float lap, float dir, float seg) {
+  neonX(d, w, base + pk(th, n, lap, dir, seg), 0.0);
 }
 
 void main() {
@@ -347,210 +356,121 @@ void main() {
   float r = length(vP);
   if (r > 0.995) discard;
   float ang = atan(vP.y, vP.x);
-  float klass = uKlass;
-  bool hostile = klass < 0.5;
-  bool focus = klass > 0.5 && klass < 1.5;
-  bool object = klass > 1.5;
+  float th = ang / TAU + 0.5;
+  bool hostile = uKlass < 0.5;
+  bool focus = uKlass > 0.5 && uKlass < 1.5;
+  bool object = uKlass > 1.5;
 
-  // Arrival draws outward from the centre; retraction runs it back in. Reduced motion is instant.
-  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.30, 0.0, 1.0);
+  // Retraction folds the mechanism back inward; arrival is the spin-up below, so the reveal is quick.
+  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.24, 0.0, 1.0);
   float front = (1.0 - pow(1.0 - e, 2.4)) * 1.02 * uRetract;
   float shown = 1.0 - smoothstep(front - 0.05, front, r);
   if (shown <= 0.001) discard;
 
-  vec3 L = vec3(0.0);
+  T = uPhase * 1.6;
   float ph = uPhase;
-  // The dark under-stroke: every main stroke is also painted as ink, 2 px wider on each side, so the
-  // figure keeps its edge on any floor. Contrast comes from outline, not glow; nothing flips with the
-  // background. Premultiplied into the same single draw (alpha = ink, rgb = ink colour).
-  float ink = 0.0;
-  float E = gpx * 2.6;
+  float lockK = uInstant > 0.5 ? 1.0 : smoothstep(0.08, 0.30, uAge);
+  // Engaging: every ring starts well ahead of its cadence and decelerates onto it (angle offset, zero at rest).
+  float spin = uInstant > 0.5 ? 0.0 : 7.0 * pow(1.0 - clamp(uAge / 0.28, 0.0, 1.0), 2.0);
+  Q = (object ? 0.72 : 1.0) * mix(0.3, 1.0, lockK);
+  dashM = uOut > 0.5 ? step(0.4, fract(th * 16.0)) : 1.0;
+  L = vec3(0.0);
+  ink = 0.0;
+  float breathe = hostile ? 0.9 + 0.2 * uBreath : 1.0;
 
   if (uLayer < 0.5) {
-    // pool + crisp rim
-    float pool = (0.05 + 0.10 * smoothstep(0.45, 0.97, r)) * (1.0 - smoothstep(0.965, 0.985, r));
-    L += uPrimary * pool * (object ? 0.6 : 1.0);
-    float breathe = hostile ? 0.78 + 0.5 * uBreath : 1.0;
-    L += uPrimary * stroke(abs(r - 0.965), 0.011 + (hostile ? 0.004 * uBreath : 0.0)) * 1.15 * breathe;
-    ink = max(ink, stroke(abs(r - 0.965), 0.011 + 0.004 * uBreath + E));
-    if (hostile) L += uPrimary * stroke(abs(r - 0.965), 0.05) * 0.16 * uBreath;
-    if (object) {
-      // faint heptagram, slow: the same marker, gray
-      L += uPrimary * stroke(starOutline(rot(vP, -ph * 0.12), 7.0, 0.80), 0.006) * SIGIL_OBJECT_ALPHA_GLSL;
-      // one graduated ring, slow
-      L += uSecondary * stroke(abs(r - 0.86), 0.010) * 0.95;
-      ink = max(ink, stroke(abs(r - 0.86), 0.010 + E));
-      float t = fract((ang + ph * 0.18) / TAU * 48.0);
-      float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.14, 0.24, t));
-      L += uPrimary * tick * smoothstep(0.88, 0.89, r) * (1.0 - smoothstep(0.945, 0.95, r)) * 0.9;
-      // Symmetric around the tick's centre (t about 0.115, wrapped), so the outline is even on both flanks.
-      float tc = fract(t + 0.385) - 0.5;
-      ink = max(ink, (1.0 - smoothstep(0.035 + E * 6.0, 0.115 + E * 6.0, abs(tc))) * smoothstep(0.875, 0.885, r) * (1.0 - smoothstep(0.95, 0.96, r)));
-    } else {
-      L += uPrimary * stroke(abs(r - 0.885), 0.006) * 0.75;
-      ink = max(ink, stroke(abs(r - 0.885), 0.006 + E));
-      float t = fract((ang + ph * 0.35) / TAU * 72.0);
-      float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.12, 0.2, t));
-      float longTick = step(fract((ang + ph * 0.35) / TAU * 12.0), 0.04);
-      float band = smoothstep(0.905, 0.915, r) * (1.0 - smoothstep(0.945 + 0.012 * longTick, 0.955, r));
-      L += uPrimary * tick * band * 0.9;
-      if (hostile) {
-        // hexagram, counter-rotating against the tick band
-        vec2 q = rot(vP, -ph * 0.5);
-        float d1 = polyOutline(q, 3.0, 0.80);
-        float d2 = polyOutline(rot(q, PI / 3.0), 3.0, 0.80);
-        L += uPrimary * stroke(min(d1, d2), 0.0075) * 1.1;
-        ink = max(ink, stroke(min(d1, d2), 0.0075 + E));
-        // vertex nodes
-        for (int i = 0; i < 6; i++) {
-          vec2 v = rot(vec2(0.80, 0.0), float(i) * PI / 3.0 - ph * 0.5 + PI * 0.5);
-          L += uSecondary * (1.0 - smoothstep(0.024 - gpx, 0.024 + gpx, length(vP - v))) * 1.5;
-        }
-        L += uPrimary * stroke(abs(r - 0.46), 0.006) * 0.7;
-      } else {
-        // focus: rotating brackets
-        float seg = fract((ang - ph * 0.6) / TAU * 4.0);
-        float arc = step(seg, 0.22) * stroke(abs(r - 0.74), 0.014);
-        L += uSecondary * arc * 1.2;
-        ink = max(ink, step(seg, 0.22) * stroke(abs(r - 0.74), 0.014 + E));
-        L += uPrimary * stroke(abs(r - 0.5), 0.006) * 0.8;
-      }
+    // A faint plate under the whole mechanism so the neon never sits straight on a light floor.
+    ink = max(ink, (1.0 - smoothstep(0.78, 0.80, r)) * 0.2);
+
+    // Outer gear ring: cog teeth, turning slowly one way.
+    float nO = object ? 24.0 : (focus ? 30.0 : 36.0);
+    float sdO = gearSD(r, ang, ph * 0.32 + spin, nO, 0.935, 0.05, 0.0);
+    metal(max(sdO, 0.885 - r), 0.05);
+    neonPF(abs(sdO), 0.0115, 0.6 * breathe, th, object ? 2.0 : 3.0, 0.31, 1.0, TAU * 0.96 / (object ? 2.0 : 3.0));
+    neonP(abs(r - 0.91), 0.0058, 0.45, th, 2.0, 0.22, -1.0, TAU * 0.91 * 0.5);
+    neon(abs(r - 0.885), 0.0045, 0.4);
+
+    if (!object) {
+      // Inner toothed ring turning the other way.
+      float nI = hostile ? 24.0 : 18.0;
+      float sdI = gearSD(r, ang, -(ph * 0.5 + spin * 1.4), nI, 0.595, 0.04, 0.0);
+      metal(max(sdI, 0.515 - r), 0.04);
+      neonPF(abs(sdI), 0.0095, 0.6, th, 2.0, 0.4, -1.0, TAU * 0.62 * 0.5);
+      neon(abs(r - 0.515), 0.0045, 0.35);
+    }
+    if (hostile) {
+      // Three small idler gears around the rim, each turning against its neighbours.
+      float sec = TAU / 3.0;
+      float k = floor((ang - PI * 0.5) / sec + 0.5);
+      float ca = PI * 0.5 + k * sec;
+      vec2 pq = vP - vec2(cos(ca), sin(ca)) * 0.715;
+      float rr = length(pq);
+      float aa = atan(pq.y, pq.x);
+      float sdS = gearSD(rr, aa, ph * 0.9 + spin * 1.3, 12.0, 0.062, 0.026, 0.0);
+      float inS = 1.0 - step(0.14, rr);
+      sdS = mix(1.0, sdS, inS);
+      metal(sdS, 0.03);
+      neonPF(abs(sdS), 0.0075, 0.55 * inS, aa / TAU + 0.5, 1.0, 0.5, 1.0, TAU * 0.07);
+      neon(abs(rr - 0.026) + (1.0 - inS), 0.006, 0.7);
     }
   } else {
-    // Stencil rune ring, counter-rotating: 12 cells of 30 degrees, each rune a few SDF strokes cut
-    // like a spray stencil. A bridge (the gap a real stencil needs to stay in one piece) separates
-    // the cells, the edge is hard, and a thin grained overspray fringe sits just outside it.
-    float cells = 12.0;
-    float a = (ang - ph * (object ? 0.3 : 0.8)) / TAU * cells;
-    float idx = mod(floor(a), cells);
-    float u = fract(a);
-    float rMid = 0.6625;
-    float cellW = r * TAU / cells;
-    vec2 q = vec2((u - 0.5) * cellW, r - rMid) / 0.055;
-    float inBand = step(0.585, r) * step(r, 0.74);
-    float bridge = smoothstep(0.022 - gpx, 0.022 + gpx, min(u, 1.0 - u) * cellW);
-    float dRune = runeD(idx, q) * 0.055;
-    float hard = stroke(dRune, 0.0085);
-    float fringeBand = (1.0 - smoothstep(0.0085, 0.0085 + 0.0075, dRune)) * (1.0 - hard);
-    float grain = step(0.5, hash(dot(floor(vP * 260.0), vec2(1.0, 57.0)) + idx * 3.0));
-    float runes = (hard * 0.94 + fringeBand * grain * 0.06) * bridge * inBand;
-    float rails = (stroke(abs(r - 0.585), 0.005) + stroke(abs(r - 0.74), 0.005)) * bridge;
-    float lowK = object ? SIGIL_OBJECT_ALPHA_GLSL : 1.0;
-    // Lit paint, never a glow ball: the runes are held at or under 1.0 radiance.
-    L += uSecondary * runes * lowK;
-    ink = max(ink, stroke(dRune, 0.0085 + E) * bridge * inBand);
-    // No ink on the 0.74 rail for the focus class: the deck's blue focus brackets sit at that radius.
-    ink = max(ink, (stroke(abs(r - 0.585), 0.005 + E) + stroke(abs(r - 0.74), 0.005 + E) * (focus ? 0.0 : 1.0)) * bridge);
-    L += uPrimary * rails * 0.8 * lowK;
-    if (object) {
-      // no inner figure
-    } else if (hostile) {
-      vec2 q = rot(vP, ph * 1.1);
-      L += uPrimary * stroke(polyOutline(q, 3.0, 0.40), 0.007) * 0.95;
-    } else {
-      L += uPrimary * stroke(abs(r - 0.30), 0.006) * 0.8;
-    }
-  }
+    // Chronometer bezel: 60 ticks, every fifth a long one. The ring steps in escapement detents.
+    float rail1 = 0.795;
+    float rail2 = 0.865;
+    metal(abs(r - 0.83) - 0.035, 0.045);
+    neonP(abs(r - rail1), 0.0045, 0.4, th, 3.0, 0.16, -1.0, TAU * 0.8 / 3.0);
+    neonP(abs(r - rail2), 0.0045, 0.4, th, 3.0, 0.2, 1.0, TAU * 0.865 / 3.0);
+    float aB = uStepped;
+    float x = (ang - aB) / TAU * 60.0;
+    float idx = floor(x + 0.5);
+    float df = abs(fract(x + 0.5) - 0.5);
+    float major = mod(idx, 5.0) < 0.5 ? 1.0 : 0.0;
+    float len = mix(0.03, 0.062, major);
+    float dT = df * TAU * r / 60.0;
+    float dR = max(abs(r - (rail2 - len * 0.5)) - len * 0.5, 0.0);
+    float dTick = length(vec2(dT, dR));
+    // The tick that sits at the fixed pointer (screen top) lights; as the ring snaps, each passing tick lights.
+    float ptr = -PI * 0.5;
+    float world = idx * TAU / 60.0 + aB;
+    float diff = abs(mod(world - ptr + PI, TAU) - PI);
+    float hit = exp(-pow(diff / (TAU / 60.0 * 0.8), 2.0));
+    float runs = pk(th, 2.0, 0.18, 1.0, TAU * 0.83 * 0.5) * 0.45;
+    neonF(dTick, 0.0046, mix(0.42, 0.7, major) + hit * 1.7 + runs);
+    // Fixed pointer chevron.
+    vec2 qp = rot(vP, -ptr);
+    float dPtr = min(sg(qp, vec2(0.915, -0.03), vec2(0.868, 0.0)), sg(qp, vec2(0.915, 0.03), vec2(0.868, 0.0)));
+    neonF(dPtr, 0.0055, 1.15);
 
-  // Acquire flash: a travelling ring on arrival (off under reduced motion; softer under flashReduce).
-  if (uInstant < 0.5 && uAge < 0.55 && uLayer < 0.5) {
-    float f = clamp(uAge / 0.46, 0.0, 1.0);
-    float rr = mix(0.10, 1.01, 1.0 - pow(1.0 - f, 2.4));
-    L += uPrimary * stroke(abs(r - rr), 0.014) * sin(PI * f) * 1.0 * uFlash;
+    // Hub: a ratchet escapement wheel on three spokes, stepping the opposite way to the bezel.
+    float aW = -uStepped * (5.0 / 3.0); // one 20 degree tooth per 12 degree detent
+    float sdW = gearSD(r, ang, aW, 18.0, 0.19, 0.06, 1.0);
+    metal(sdW, 0.035);
+    neonPF(abs(sdW), 0.0085, 0.65, th, 1.0, 0.6, 1.0, TAU * 0.24);
+    neon(abs(r - 0.06), 0.005, 0.8);
+    float sec = TAU / 3.0;
+    float a0 = aW + PI * 0.5;
+    float kk = floor((ang - a0) / sec + 0.5);
+    vec2 qs = rot(vP, -(a0 + kk * sec));
+    neonF(sg(qs, vec2(0.06, 0.0), vec2(0.20, 0.0)), 0.0045, 0.6);
+    if (!object) neonP(abs(r - 0.42), 0.0045, 0.32, th, 2.0, 0.27, 1.0, TAU * 0.42 * 0.5);
   }
 
   if (uOut > 0.5) {
-    // Out of the Line's reach: the same figure, desaturated and dim, its rim broken into dashes.
+    // Out of the Line's reach: the same mechanism, desaturated and dim, its neon dashed, near-stalled.
     float grey = dot(L, vec3(0.2126, 0.7152, 0.0722));
-    float rim = smoothstep(0.93, 0.945, r);
-    float dash = mix(1.0, step(0.45, fract(ang / TAU * 24.0)), rim);
-    L = vec3(grey) * 0.5 * dash;
-    ink *= 0.5 * dash;
+    L = vec3(grey) * 0.5;
+    ink *= 0.5;
   }
 
   if (uInkOnly > 0.5) {
-    // Ink draw: premultiplied over, only darkens.
+    // Metal draw: premultiplied over, only darkens.
     float inkA = clamp(ink, 0.0, 1.0) * 0.78 * shown;
     if (inkA <= 0.001) discard;
-    gl_FragColor = vec4(vec3(8.0, 10.0, 16.0) / 255.0 * inkA, inkA);
+    gl_FragColor = vec4(vec3(12.0, 15.0, 22.0) / 255.0 * inkA, inkA);
   } else {
-    // Lit draw: plain additive light (alpha 1 so AdditiveBlending's source-alpha factor is a no-op).
+    // Neon draw: plain additive light (alpha 1 so AdditiveBlending's source-alpha factor is a no-op).
     gl_FragColor = vec4(L * shown * uGain, 1.0);
   }
-}
-`;
-
-const POST_VERT = /* glsl */`
-attribute float aU;
-varying float vH;
-varying float vU;
-void main() {
-  vH = position.y;
-  vU = aU;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-// Short light posts rising from the hexagon vertices: hot at the base, fading to nothing at the tip.
-const POST_FRAG = /* glsl */`
-precision highp float;
-varying float vH;
-varying float vU;
-uniform vec3 uPrimary;
-uniform vec3 uSecondary;
-uniform float uAge;
-uniform float uInstant;
-uniform float uRetract;
-uniform float uGain;
-void main() {
-  float e = uInstant > 0.5 ? 1.0 : clamp((uAge - 0.12) / 0.26, 0.0, 1.0);
-  float h = clamp(vH, 0.0, 1.0);
-  // A hot thin core and a wide soft additive column around it, both fading to nothing at the tip.
-  float across = 1.0 - abs(vU);
-  float core = pow(across, 6.0);
-  float column = pow(across, 1.3) * 0.62;
-  float a = pow(1.0 - h, 1.5) * e * uRetract * (core + column);
-  vec3 c = mix(uPrimary, uSecondary, pow(1.0 - h, 3.0) * (0.35 + core));
-  gl_FragColor = vec4(c * a * 1.7 * uGain, 1.0);
-}
-`;
-
-// Ember motes: a few dozen points rise from the hostile ring and fade. Positions are computed in the
-// vertex shader from a per-mote seed and the circle's clock, so the draw has no per-frame CPU work.
-const EMBER_VERT = /* glsl */`
-attribute vec4 aSeed; // angle, rise rate, phase, size px
-uniform float uTime;
-uniform float uHeight;
-uniform float uDpr;
-uniform float uAge;
-uniform float uInstant;
-uniform float uRetract;
-varying float vA;
-varying float vC;
-void main() {
-  float life = fract(uTime * aSeed.y + aSeed.z);
-  float ang = aSeed.x + life * 0.5 * (aSeed.z > 0.5 ? 1.0 : -1.0);
-  float r = 0.955 + 0.03 * sin(life * 5.0 + aSeed.x * 3.0);
-  vec3 p = vec3(cos(ang) * r, life * uHeight, sin(ang) * r);
-  float e = uInstant > 0.5 ? 1.0 : clamp((uAge - 0.2) / 0.3, 0.0, 1.0);
-  vA = sin(3.14159265 * life) * (1.0 - life * 0.6) * e * uRetract;
-  vC = 1.0 - life;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  gl_PointSize = aSeed.w * uDpr * (1.0 - 0.55 * life);
-}
-`;
-const EMBER_FRAG = /* glsl */`
-precision highp float;
-uniform vec3 uPrimary;
-uniform vec3 uSecondary;
-uniform float uGain;
-varying float vA;
-varying float vC;
-void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  if (d > 1.0 || vA <= 0.003) discard;
-  float g = exp(-d * d * 3.0);
-  vec3 c = mix(uPrimary, uSecondary, vC * vC) * g + vec3(1.0, 0.9, 0.8) * exp(-d * d * 16.0) * 0.5 * vC;
-  gl_FragColor = vec4(c * vA * 2.2 * uGain, 1.0);
 }
 `;
 
@@ -573,6 +493,8 @@ export class SelectionSigil {
         uBreath: { value: 0.5 },
         uOut: { value: 0 },
         uInkOnly: { value: 0 },
+        // Explicit: all four draws share one GL program, so an unset uLayer would inherit the last draw's value.
+        uLayer: { value: 0 },
         uHull: { value: 1 / SIGIL_RADIUS_SCALE },
         // The selected body is the combat subject. Keep the instrument below the
         // radiance of a weapon contact so chips, shield hits and attached tools
@@ -599,7 +521,7 @@ export class SelectionSigil {
 
     const mesh = new THREE.Mesh(geometry, material);
     // Upper layer: the same plane lifted a little, sharing every uniform cell but its layer id, so the
-    // rune ring parallaxes against the deck under the tilted camera. One extra draw, no extra state.
+    // bezel layer parallaxes against the deck under the tilted camera. One extra draw, no extra state.
     const upperMaterial = material.clone();
     upperMaterial.uniforms = { ...material.uniforms, uLayer: { value: 1 } };
     upperMaterial.forceSinglePass = true;
@@ -635,79 +557,6 @@ export class SelectionSigil {
     mesh.add(inkUpper);
     this._inkUpper = inkUpper;
     this._inks = [inkDeck, inkUpper];
-    // Light posts at the six hexagon vertices (hostile only): two crossed quads each, y 0..1.
-    const postGeometry = new THREE.BufferGeometry();
-    {
-      const pos = [];
-      const idx = [];
-      const us = [];
-      const w = 0.075;
-      for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3 + Math.PI / 2;
-        const cx = Math.cos(a) * 0.80; const cz = Math.sin(a) * 0.80;
-        for (let k = 0; k < 2; k++) {
-          const dx = k === 0 ? w : 0; const dz = k === 0 ? 0 : w;
-          const base = pos.length / 3;
-          pos.push(cx - dx, 0, cz - dz, cx + dx, 0, cz + dz, cx + dx, 1, cz + dz, cx - dx, 1, cz - dz);
-          us.push(-1, 1, 1, -1);
-          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        }
-      }
-      postGeometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      postGeometry.setAttribute('aU', new THREE.Float32BufferAttribute(us, 1));
-      postGeometry.setIndex(idx);
-    }
-    const postMaterial = new THREE.ShaderMaterial({
-      name: 'sf-selection-sigil-posts',
-      uniforms: {
-        uPrimary: material.uniforms.uPrimary, uSecondary: material.uniforms.uSecondary,
-        uAge: material.uniforms.uAge, uInstant: material.uniforms.uInstant,
-        uRetract: material.uniforms.uRetract, uGain: material.uniforms.uGain,
-      },
-      vertexShader: POST_VERT, fragmentShader: POST_FRAG,
-      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending, toneMapped: false,
-    });
-    postMaterial.forceSinglePass = true;
-    const posts = new THREE.Mesh(postGeometry, postMaterial);
-    posts.name = 'sf-selection-sigil-posts';
-    posts.frustumCulled = false;
-    posts.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 2;
-    posts.visible = false;
-    mesh.add(posts);
-    // Ember motes (hostile only), one extra draw.
-    const seeds = new Float32Array(SIGIL_EMBERS * 4);
-    for (let i = 0; i < SIGIL_EMBERS; i++) {
-      const f = (n) => { const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
-      seeds[i * 4] = f(1) * Math.PI * 2;
-      seeds[i * 4 + 1] = 0.16 + f(2) * 0.22;
-      seeds[i * 4 + 2] = f(3);
-      seeds[i * 4 + 3] = 4.5 + f(4) * 4;
-    }
-    const emberGeometry = new THREE.BufferGeometry();
-    emberGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SIGIL_EMBERS * 3), 3));
-    emberGeometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
-    emberGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-    const emberMaterial = new THREE.ShaderMaterial({
-      name: 'sf-selection-sigil-embers',
-      uniforms: {
-        uPrimary: material.uniforms.uPrimary, uSecondary: material.uniforms.uSecondary,
-        uAge: material.uniforms.uAge, uInstant: material.uniforms.uInstant,
-        uRetract: material.uniforms.uRetract, uGain: material.uniforms.uGain,
-        uTime: { value: 0 }, uHeight: { value: 10 }, uDpr: { value: 1 },
-      },
-      vertexShader: EMBER_VERT, fragmentShader: EMBER_FRAG,
-      transparent: true, depthWrite: false, depthTest: true,
-      blending: THREE.AdditiveBlending, toneMapped: false,
-    });
-    const embers = new THREE.Points(emberGeometry, emberMaterial);
-    embers.name = 'sf-selection-sigil-embers';
-    embers.frustumCulled = false;
-    embers.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 3;
-    embers.visible = false;
-    mesh.add(embers);
-    this._embers = embers;
-    this._posts = posts;
     this._upper = upper;
     mesh.name = 'sf-selection-sigil';
     mesh.userData.presentationRole = 'target-instrument';
@@ -834,7 +683,9 @@ export class SelectionSigil {
       this._vernierMove = 1;
     }
     this._retract = 1;
-    if (!this._motionReduce) this._clock += step;
+    const out = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT;
+    const run = out ? step * SIGIL_OUT_CLOCK : step;
+    if (!this._motionReduce) this._clock += run;
     this._age += step;
 
     const fit = SIGIL_RADIUS_SCALE * (klass === SIGIL_CLASS.CARGO ? SIGIL_OBJECT_SCALE : 1);
@@ -843,7 +694,7 @@ export class SelectionSigil {
     this._x = x;
     this._z = z;
     this._radius = radius;
-    // The circle lies under the hull: deck layer on the ground under it, rune ring just below its base.
+    // The circle lies under the hull: deck layer on the ground under it, bezel layer just below its base.
     const heights = sigilLayerHeights(subject && subject.radius);
     this._parallax = heights.parallax;
     this.mesh.position.set(x, heights.deck, z);
@@ -852,39 +703,24 @@ export class SelectionSigil {
     this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
       ? Math.min(0.8, Math.max(1 / SIGIL_RADIUS_SCALE, base / radius)) : 1 / SIGIL_RADIUS_SCALE;
     this._u.uGain.value = 1.0;
-    this._u.uOut.value = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT ? 1 : 0;
+    this._u.uOut.value = out ? 1 : 0;
     this._tint(klass, step);
 
     this._u.uPhase.value = this._clock * 0.62;
     this._u.uAge.value = this._age;
     this._u.uRetract.value = 1;
-    this._stepVernier(step);
-    this._syncPosts(radius, klass === SIGIL_CLASS.HOSTILE);
+    this._stepVernier(run);
+    this._syncLayers();
     this.mesh.visible = true;
     return true;
   }
 
-  _syncPosts(radius, show) {
-    const posts = this._posts;
-    if (!posts) return;
-    posts.visible = show;
-    const height = Math.min(SIGIL_POST_HEIGHT_MAX, Math.max(SIGIL_POST_HEIGHT_MIN, radius * SIGIL_POST_HEIGHT_RADII));
-    // The rune layer floats a few WU above the deck layer, still under the hull: parallax from the chase camera.
+  _syncLayers() {
+    // The bezel layer floats a few WU above the deck layer, still under the hull: parallax from the chase camera.
     if (this._upper) this._upper.position.y = this._parallax;
     if (this._inkUpper) this._inkUpper.position.y = this._parallax;
-    // The outer ring breathes (reduced motion holds it at half).
+    // The outer gear breathes (reduced motion holds it at half).
     this._u.uBreath.value = this._motionReduce ? 0.5 : 0.5 + 0.5 * Math.sin(this._clock * Math.PI * 2 / SIGIL_BREATH_SECONDS);
-    const embers = this._embers;
-    if (embers) {
-      embers.visible = show && !this._motionReduce;
-      const eu = embers.material.uniforms;
-      eu.uTime.value = this._clock;
-      eu.uHeight.value = height * 1.1;
-      eu.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    }
-    // The hexagon turns with the deck layer (shader: -phase * 0.5); a Y rotation of +a is a plane rotation of -a.
-    posts.rotation.y = this._u.uPhase.value * 0.5;
-    posts.scale.y = height;
   }
 
   /**
@@ -917,7 +753,7 @@ export class SelectionSigil {
     this._u.uAge.value = this._age;
     this._u.uRetract.value = this._retract;
     this._stepVernier(step);
-    this._syncPosts(this._radius, this._klass === SIGIL_CLASS.HOSTILE);
+    this._syncLayers();
   }
 
   /** World rebase: the local frame moved under the marker; keep it on the same body. */
@@ -951,8 +787,6 @@ export class SelectionSigil {
       if (this.mesh.material) this.mesh.material.dispose();
       if (this._upper && this._upper.material) this._upper.material.dispose();
       if (this._inks) for (const o of this._inks) o.material.dispose();
-      if (this._posts) { this._posts.geometry.dispose(); this._posts.material.dispose(); }
-      if (this._embers) { this._embers.geometry.dispose(); this._embers.material.dispose(); }
       this.mesh = null;
     }
     this._u = null;
