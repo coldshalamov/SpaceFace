@@ -290,6 +290,54 @@ input ring after the show; never the input path on show day. Deletes of authored
 - Only one sim writer may move replay goldens at a time. A second sim writer takes only replay-exact jobs.
 - A reverted job stays open, so its dependents wait for its new approach.
 
+### Advisor call 4 (12-08 04:00): the engine plan
+
+**Evidence:**
+- The production sim bench on the T4 at b4fde745950. Mean step: swarm6 17.8 ms, swarm12 19.9 ms, adventure 20.3 ms. p99 is 43-49 ms; the max is 128 ms.
+- The waste register in design/program/waste (20 reports). 09-ui-core-orrery.md is linked but was never written.
+- The Swarm slice's cost check for a god build (+1 Shot 2, Bounce 3, Pierce 3): about three times the kills. Physics went from 11.8 to 21.8 ms on a loaded machine.
+
+**1. Hitches first.**
+- Every bucket's max is 10-25 times its own p95. That is a pause landing on whichever system is running, not one system spiking.
+- **Job zero** (scripts only, safe for the show): the bench counts steps over 33 ms and marks GC pauses, from one --trace-gc run.
+- **If the pauses line up with the long steps,** build the allocation list from the register:
+  - the run-envelope clones per kill in runSession (about 1,000 kills a run);
+  - the survivalWave String(id) mints;
+  - the per-tick Sets in collisionConsequences and rockCore;
+  - the combat trace canonicalising with the digest off.
+- **If they don't,** the long steps are spawn and death bursts: build pooling. The god build triples kills, so this matters more as the curve lands.
+- These jobs are replay-exact and small, so they are the only engine work eligible for the 10:00 cut.
+- The runSession clone fix runs after the slice and before the swarm-curve chain, because they share the file.
+
+**2. Mean.** These are replay-moving, so lanes and master only, never show.
+- **AI:** continue the core port that PR 1365 began on its lane. No JS trimming.
+- **Physics:** one batched sync for awake dynamic bodies.
+  - At swarm12, Rapier's own step is 3.0 of physics' 5.0 ms. About 2 ms is the JS wrap, for 94 dynamic bodies out of 393.
+  - The brief writer checks whether the roughly 300 non-dynamic bodies are written every tick, and what sg02.worldStep is.
+  - A second world stepping every tick becomes a merge job.
+- **The ~6.4 ms spread:** one per-mode system set in the manifest, not dormancy checks inside each system. Verify first that the manifest lacks one.
+
+**3. Tail** (3.1 ms in no bucket).
+- The engine-sim reader first reads, at HEAD, what the bench counts as tail.
+- **If it is bench-only,** swarm6 is already under budget on the mean, and ruling 2 loses urgency.
+- **If it is snapshot or diff publish,** it is the third-largest cost and gets its own job.
+
+**4. Scope.**
+- Engine plans take only runtime-waste and save/load findings on the Swarm and first-hour route.
+- Accessor sprawl, dead exports and ForBench seams move no milliseconds; they go to the converge queue.
+- Every job names its files, 30 or fewer.
+
+**5. Two numbers in the 06:35 quiet window.**
+- **Boot:** per-stage load-card times in the one Play boot. The boot plan-expand waits for them; the only number so far is 60-90 s on a busy machine.
+- **Sim:** one production `bench-sim-fight --scene=swarm6 --profile` through game-lock on this PC. If the mean is comfortably under 16.7 ms and p99 is under budget, no engine work goes onto show.
+- `check:sim` runs on pure HEAD at the candidate sha.
+
+**6. Render and save.**
+- **Render:** the render lane's next packet is the next TARGET.md structure after PR 1364. GPU ms are taken per batch on the T4.
+- **Save:** joins the hitch list only if an autosave fires mid-flight in the first hour. Otherwise it waits until after the show.
+
+**7. The missing UI-core/orrery report** blocks planning for that area only, not engine-sim.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
