@@ -20,6 +20,7 @@ import { resolveActuatorScale, resolveRcsFirings } from '../src/render/rcsJets.j
 import { vfx } from '../src/render/vfx.js';
 import { PLAYER_RETRO_VOLUME_RECIPE } from '../src/render/thruster/recipes/plasmaStreamRecipe.js';
 import {
+  applyPlayerRetroVolume,
   PlayerRetroJets,
   productionPlayerReverseNeedleSprites,
   RETRO_JET_CONSTRUCTION,
@@ -27,7 +28,6 @@ import {
   retroEnvelopeForDemand,
   retroEnvelopeIsJetLike,
   selectRetroJets,
-  updatePlayerRetroVolume,
 } from '../src/render/thruster/systems/playerRetroVolume.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,6 +74,24 @@ function reverseActuators(ticks = 8) {
   return { actuators: telemetry.actuators, pose, scale, firings };
 }
 
+function retroSocketsFromActuators(actuators, pose, scale) {
+  const jets = selectRetroJets(resolveRcsFirings(actuators, pose, scale));
+  let peak = 0;
+  const sockets = [];
+  for (let i = 0; i < jets.length; i++) {
+    if (jets[i].intensity > peak) peak = jets[i].intensity;
+    sockets.push({
+      x: jets[i].x,
+      y: 0,
+      z: jets[i].z,
+      ax: -jets[i].dirX,
+      ay: 0,
+      az: -jets[i].dirZ,
+    });
+  }
+  return { sockets, peak };
+}
+
 test('both bow jets stay live while reverse demand is held (seed 19302)', () => {
   const { actuators, pose, scale, firings } = reverseActuators();
   assert.ok(actuators.reverse > 0.001, 'held reverse must produce reverse demand');
@@ -82,9 +100,11 @@ test('both bow jets stay live while reverse demand is held (seed 19302)', () => 
   assert.deepEqual(jets.map((j) => j.role).sort(), ['reverse-left', 'reverse-right']);
 
   const volume = mockVolume();
+  const params = {};
   const frames = [];
   for (let i = 0; i < 120; i++) {
-    const result = updatePlayerRetroVolume(volume, { actuators, pose, scale, dt: DT });
+    const { sockets, peak } = retroSocketsFromActuators(actuators, pose, scale);
+    const result = applyPlayerRetroVolume(volume, sockets, peak, DT, null, params);
     frames.push(result.live);
   }
   assert.equal(frames.length, 120);
@@ -102,7 +122,9 @@ test('production player reverse spawns zero needle sprites', () => {
   assert.equal(productionPlayerReverseNeedleSprites(), 0);
   const { actuators, pose, scale } = reverseActuators();
   const volume = mockVolume();
-  const result = updatePlayerRetroVolume(volume, { actuators, pose, scale, dt: DT });
+  const params = {};
+  const { sockets, peak } = retroSocketsFromActuators(actuators, pose, scale);
+  const result = applyPlayerRetroVolume(volume, sockets, peak, DT, null, params);
   assert.equal(result.needles, 0);
   assert.equal(result.live, 2);
   assert.equal(result.construction, RETRO_JET_CONSTRUCTION);

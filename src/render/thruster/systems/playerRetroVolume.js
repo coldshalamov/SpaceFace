@@ -6,7 +6,6 @@
 
 import { DriveForge } from '../ribbon/driveForge.js';
 import { PlasmaRibbonPlume } from '../ribbon/plasmaRibbons.js';
-import { resolveRcsFirings } from '../../rcsJets.js';
 import { PLAYER_RETRO_VOLUME_RECIPE } from '../recipes/plasmaStreamRecipe.js';
 import { getEngineProfileBase } from '../../vfxProfiles.js';
 import { retroProfileFor, retroWorldScale } from '../retroProfiles.js';
@@ -194,63 +193,6 @@ export function applyPlayerRetroVolume(volume, sockets, peak, dt, a11y, paramsOu
     needles: productionPlayerReverseNeedleSprites(),
     envelope,
     construction: (result && result.construction) || RETRO_JET_CONSTRUCTION,
-  };
-}
-
-/**
- * Shipped retro update: light the bow pair from reverse demand and drive the jets.
- * Production player needle count is always zero.
- */
-export function updatePlayerRetroVolume(volume, opts = {}) {
-  const dt = Number.isFinite(opts.dt) ? opts.dt : 1 / 60;
-  const a11y = opts.a11y || null;
-  let firings = opts.firings || null;
-  if (!firings && opts.actuators && opts.pose) {
-    firings = resolveRcsFirings(opts.actuators, opts.pose, opts.scale, opts.out);
-  }
-  const jets = selectRetroJets(firings);
-  if (!volume) {
-    return {
-      live: 0,
-      needles: productionPlayerReverseNeedleSprites(),
-      envelope: null,
-      roles: [],
-      construction: RETRO_JET_CONSTRUCTION,
-    };
-  }
-  if (!jets.length) {
-    if (typeof volume.reset === 'function') volume.reset();
-    return {
-      live: 0,
-      needles: productionPlayerReverseNeedleSprites(),
-      envelope: null,
-      roles: [],
-      construction: RETRO_JET_CONSTRUCTION,
-    };
-  }
-  let peak = 0;
-  const sockets = opts.sockets ? opts.sockets : [];
-  for (let i = 0; i < jets.length; i++) {
-    if (jets[i].intensity > peak) peak = jets[i].intensity;
-    if (!opts.sockets) {
-      sockets.push({
-        x: jets[i].x,
-        y: 0,
-        z: jets[i].z,
-        ax: -jets[i].dirX,
-        ay: 0,
-        az: -jets[i].dirZ,
-      });
-    }
-  }
-  if (Number.isFinite(opts.peak)) peak = Math.max(peak, opts.peak);
-  const applied = applyPlayerRetroVolume(volume, sockets, peak, dt, a11y, opts.params);
-  return {
-    live: applied.live,
-    needles: applied.needles,
-    envelope: applied.envelope,
-    roles: jets.map((jet) => jet.role),
-    construction: applied.construction,
   };
 }
 
