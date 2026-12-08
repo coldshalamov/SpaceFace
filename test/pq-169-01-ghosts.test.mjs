@@ -160,7 +160,7 @@ test('an offered Best Line ghost follows saved poses after worker launch and sam
     const owner = registry.get('survivalResults');
     assert.equal(owner.lastResult().recordRules.mode, 'practice');
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
-    click(result, 'Run it again — same seed');
+    click(result, 'Play again');
     await fly(launchRequest(result));
     assertGhost();
 
