@@ -493,3 +493,6 @@ light marker." And: "it has to be largely procedurally generated and responsive 
 - Natural state is a blue pointer. On Tab or Shift-Tab it sweeps across the screen to the selection and re-forms under it:
   red under enemies, smaller and grey under objects. Releasing sends it back to the pointer.
 - The 12-08 house-style ruling above still holds: neon clockwork, never fantasy, never steam.
+- Scope for the 12-08 show (owner: "we don't have time for that full version"): the marker under enemies (red) and objects
+  (grey) becomes the particle neon clockwork; the free pointer stays flat but is upgraded from the old sparkle into a
+  designed blue neon instrument. The particle pointer and the sweep from pointer to selection come after the show.
