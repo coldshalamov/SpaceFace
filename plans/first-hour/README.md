@@ -255,6 +255,41 @@ input ring after the show; never the input path on show day. Deletes of authored
 - Not before the cut: onboarding, 47-A, economy numbers, the deed-decal overwrite in ships.js, the berth flip, and anything that changes save shape.
 - For call 4: Helios's tick cost. Episodes need the 12 ms target inside a trafficked sector.
 
+### Advisor call 3 (12-08 03:25): UI/UX and the converge queue
+
+**The show line.** The show build is cut from one master commit at about 06:35. Every commit that lands before then goes into it. Until then, only pre-cut work lands: the Swarm slice, totems, the music fight line, reduced motion, the UI word fixes below, Helios materials and the Foundry light rebake. Plan lanes start after the cut, and a `show` ref is frozen at the candidate. Post-play fixes go onto that ref with the merge-tree plumbing.
+
+**Pre-cut, found by the converge judge.**
+- **Reduced motion is the top screens job.** Windows animations are off on the owner's PC, so `prefers-reduced-motion` is true there. About fifteen modules read the OS flag directly, which freezes the kill-cam, docked-bay traffic and panel motion even with Motion = Full. One owner: the game's Motion setting decides, CSS keys off a root attribute, and every direct read is deleted.
+- **The Foundry light bake is stale** (its shipped test is red). A fresh machine waits up to 20 s for a lit hall. Rebake it as the last asset step after the final hall edit. The candidate gets one boot on a quiet machine, with seat starts paused.
+- **Helios.** The berth flip stays after the cut (call 2). Helios materials may land pre-cut, but berth numerals land only if seen right in a still.
+- **Music.** The fight track waits for the player to get hurt. If one threshold fixes it, it lands pre-cut and is judged by ear at 08:00.
+- **The Swarm setup screen** must not sell Rerolls or a Perks loadout the run ignores. One still after the slice.
+
+**UI/UX rulings.** Judge on fresh stills: dossier 05's frames predate the lean HUD, CAS and Rope.
+1. **Pointer:** the comet as built. The job is to make it read (size, tail, red, gray, blue), judged by one clip. No ballistic arc and no spray stroke.
+2. **Camera:** widen on a lock, as built. A short accent as the sweep lands is allowed only as tuning of the existing ease. Never frame the free pointer.
+3. **Telekinesis on the HUD:** a lead socket on the power row, with readiness as its fill (R17's "on the power's tile"), showing the LB+X chord glyph. Gyre and Cloak leave the adapter. It is pre-cut only if it is a table row plus an icon and a still passes.
+4. **Bottom third:** speed is never the largest type (now). Dim the cluster in calm after the show. Never fold the readouts into the hull silhouette.
+5. **F is Rope:** done. The last "NO LINE FORMED" refusals are swept.
+6. **Punk:** one stencil display face from one source for round titles, Run Over and station names, after the show.
+7. **Station hub:** keep the painting and the four doors, and remove the triplicate hull read-out. Restyle the strips in each station's own material, never another place's.
+8. **Pad:** the LB+X chord stays; the new socket shows its glyph.
+- **Pre-cut words and CSS,** each with a still: the unasked "CAN'T ROPE THIS" refusal, the Load card's dev words, and Adventure's doubled opening objective.
+
+**Converge rulings.**
+- **Heist recovery (#29):** ON, then delete the flag, after the show.
+- **Shipworks read-outs (#27):** DELETE, keeping stopDistanceEstimate.
+- **Momentum-inherited shots (#30):** DELETE. They fight lead aim.
+- **hudMeta:** not first-hour, so it is left alone.
+- **The converge planning area** is section 2 plus the Finish rows on the first-hour route, about 25 rows ranked by its "five things" list. The other Finish rows are not expanded.
+- **Section 3 deletes** go to the deepseek seat as packets. Catalog-regenerating ones run one at a time. Switch deletes (floor law, totems, Tracks C/D/E) wait until the 08:00 play keeps each flip.
+
+**Pipeline rules.**
+- The Swarm curve jobs wait for the hand slice, then get diffed against it: delivered ones are marked, and the rest are rewritten as deltas.
+- Only one sim writer may move replay goldens at a time. A second sim writer takes only replay-exact jobs.
+- A reverted job stays open, so its dependents wait for its new approach.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
