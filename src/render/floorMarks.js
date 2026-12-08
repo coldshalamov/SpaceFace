@@ -32,7 +32,10 @@ export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
 // Totem scorch and char (an Arc Coil strike, a brazier wake): at most this many live hall-wide, and
 // the oldest past the cap fades out slowly instead of vanishing.
 export const FLOOR_MARK_TOTEM_CAP = 120;
-export const FLOOR_MARK_TOTEM_FADE_S = 40;
+export const FLOOR_MARK_TOTEM_FADE_S = 1;
+// The cap counts live and fading marks together. Live marks stop at the cap minus this reserve, so a mark
+// pushed out has room to fade; a burst that outruns the reserve cuts the oldest fading mark short.
+export const FLOOR_MARK_TOTEM_FADE_RESERVE = 8;
 export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
 export const FLOOR_MARK_SLAG_COOL_S = 4.0;
 export const FLOOR_MARK_PRESS_GLOW_S = 2.0;
@@ -720,6 +723,21 @@ export class FloorMarkRing {
     this.retiring[i] = 1;
     this.retireElapsed[i] = 0;
     this.retireSpan[i] = spanS > 0 ? spanS : FLOOR_MARK_RETIRE_FADE_S;
+    this._touch(i);
+    return true;
+  }
+
+  /** Take a fading mark off the floor now. Left to finish on the next step when a queued mark waits for its slot. */
+  cutShortSlot(i) {
+    if (!(i >= 0) || i >= this.capacity || this.active[i] !== 1 || this.retiring[i] !== 1) return false;
+    if (this._pendCount > 0) {
+      this.retireElapsed[i] = this.retireSpan[i];
+      return true;
+    }
+    this.active[i] = 0;
+    this.retiring[i] = 0;
+    this.retireElapsed[i] = 0;
+    this.activeCount = Math.max(0, this.activeCount - 1);
     this._touch(i);
     return true;
   }
@@ -2387,21 +2405,45 @@ export function createFloorMarksSystem(scene, options = {}) {
     return dt === 'crush' || kid.includes('press') || kid.includes('crusher') || kid.includes('ram');
   }
 
-  // Totem marks (an Arc Coil strike, a brazier's wake): the live ones are a ring of
-  // (slot, birth serial) pairs. Past the cap the oldest fades out slowly. A pair whose slot was
-  // reused for something else (the serial no longer matches) is skipped.
+  // Totem marks (an Arc Coil strike, a brazier's wake): a ring of (slot, birth serial) pairs in birth order.
+  // Live and fading marks both stay in it until the fade finishes, so the cap of 120 is the real number on the
+  // floor. The first `totemFading` entries are the ones already fading (fades start oldest first, so they are
+  // always a prefix). A pair whose slot was reused for something else (the serial no longer matches) is stale.
+  // Kill and blast scorches are not in this ring and are never evicted by it.
   const totemSlot = new Int32Array(FLOOR_MARK_TOTEM_CAP).fill(-1);
   const totemSerial = new Uint32Array(FLOOR_MARK_TOTEM_CAP);
   let totemHead = 0;
   let totemCount = 0;
+  let totemFading = 0;
+
+  function totemEntryLive(at) {
+    const slot = totemSlot[at];
+    return slot >= 0 && ring.active[slot] === 1 && ring.birthOrder[slot] === totemSerial[at];
+  }
+
+  function popTotemHead() {
+    totemHead = (totemHead + 1) % FLOOR_MARK_TOTEM_CAP;
+    totemCount -= 1;
+    if (totemFading > 0) totemFading -= 1;
+  }
 
   function addTotemMark(x, z, size, angle, sizeAcross) {
     if (!active) return -1;
-    if (totemCount >= FLOOR_MARK_TOTEM_CAP) {
-      const old = totemSlot[totemHead];
-      if (old >= 0 && ring.birthOrder[old] === totemSerial[totemHead]) ring.retireSlot(old, FLOOR_MARK_TOTEM_FADE_S);
-      totemHead = (totemHead + 1) % FLOOR_MARK_TOTEM_CAP;
-      totemCount -= 1;
+    while (totemCount > 0 && !totemEntryLive(totemHead)) popTotemHead();
+    const liveCap = FLOOR_MARK_TOTEM_CAP - FLOOR_MARK_TOTEM_FADE_RESERVE;
+    while (totemCount - totemFading >= liveCap) {
+      const at = (totemHead + totemFading) % FLOOR_MARK_TOTEM_CAP;
+      if (totemEntryLive(at)) ring.retireSlot(totemSlot[at], FLOOR_MARK_TOTEM_FADE_S);
+      totemFading += 1;
+    }
+    while (totemCount >= FLOOR_MARK_TOTEM_CAP) {
+      // Fading marks outran the reserve: the oldest is cut short, and its slot is free for this mark.
+      if (totemEntryLive(totemHead)) {
+        const old = totemSlot[totemHead];
+        ring.retireSlot(old, FLOOR_MARK_TOTEM_FADE_S);
+        ring.cutShortSlot(old);
+      }
+      popTotemHead();
     }
     const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);
     if (slot < 0) return -1;
@@ -2668,6 +2710,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     ring.clear();
     totemHead = 0;
     totemCount = 0;
+    totemFading = 0;
     scrapeEntityIds.fill(null);
     scrapeThrownUntil.fill(0);
     glowTargetId = null;

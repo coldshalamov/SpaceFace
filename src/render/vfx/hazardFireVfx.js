@@ -8,6 +8,8 @@ import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from 
 
 const TAU = Math.PI * 2;
 const WAKE_LIMIT = FIRE_BRAZIER.charged.pointLimit;
+// One char per three wake samples (a sample lands every 6 ticks): a dotted burn trail, about 3 a second.
+const WAKE_CHAR_TICKS = 18;
 const WAKE_LIFETIME = FIRE_BRAZIER.charged.pointLifetimeTicks;
 const roots = new Map();
 const wakes = new Map();
@@ -308,7 +310,7 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
       const to = points[i + 1] || point;
       const heading = Math.atan2(to.z - from.z, from.x - to.x);
       // A new wake sample chars the plate under it once, along the tow heading.
-      if (marks && point.tick > wake.charTick) {
+      if (marks && point.tick >= wake.charTick + WAKE_CHAR_TICKS) {
         wake.charTick = point.tick;
         marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x));
       }
