@@ -123,12 +123,13 @@ Every effect has three parts, and switching the effect off leaves the bodies' mo
 2. **A light** that lands on what the force touches.
 3. **Matter** that moves because of it — debris, sparks, dust shed from surfaces, the bodies themselves.
 
-**Owner ruling (2026-11-28): no rings around anything.** No ring is drawn around a ship, a target, a
-boss or a minimap glyph — the owner hates "Sonic rings" and reads them as a sticker pasted over the
-picture. An effect that announces force is force made visible on surfaces (§4 gives it something to
-land on): a shockwave travels across plating, rock or decking, and the body it hits moves. The one
-remaining ring is geometry the player flies past (Helios' lane segment, §5) — scenery, not a marker
-over a body.
+**Owner ruling (2026-11-28): no rings around anything.** The one exception (owner, 2026-12-07): the
+3D selection circle — red on enemies, gray on objects — is the one ring allowed on screen. No other
+ring is drawn around a ship, a target, a boss or a minimap glyph — the owner hates "Sonic rings" and
+reads them as a sticker pasted over the picture. An effect that announces force is force made visible
+on surfaces (§4 gives it something to land on): a shockwave travels across plating, rock or decking,
+and the body it hits moves. The one other ring is geometry the player flies past (Helios' lane
+segment, §5) — scenery, not a marker over a body.
 
 Rebuild list (`03` §4, §6, §7 have the physics):
 

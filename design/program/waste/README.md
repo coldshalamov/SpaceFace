@@ -51,6 +51,7 @@ and the cross-area summary.
 | Cross-cutting: dead and unwired | [`21-dead-unwired.md`](21-dead-unwired.md) | non-export dead code, flags, data tables, assets, save fields, routes |
 | Cross-cutting: runtime hot paths | [`22-runtime-hot-paths.md`](22-runtime-hot-paths.md) | per-tick/per-frame work not in the first audit |
 | Cross-cutting: context and docs | [`23-context-docs.md`](23-context-docs.md) | >1,500-line files, duplicate comments, stale line refs, living docs vs code |
+| Cross-cutting: hitch and GC | [`24-hitch-gc.md`](24-hitch-gc.md) | production swarm6 long steps are work bursts (physics, fields, tacticalAI, actions), not GC; GC pauses sit under the worst few spikes; 12-08 |
 
 ## How to read a finding
 
