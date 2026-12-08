@@ -51,19 +51,53 @@ test('a corrupt lots bag fails closed instead of throwing', () => {
   assert.equal(lot.costBasis, 50);
 });
 
-test('the trade lanes find a runtime berth through the one station lookup', async () => {
+test('the trade lanes name and place authored stations and a claimed Long Berth', async () => {
   const { LONG_BERTH_STATION_ID } = await import('../src/data/longBerth.js');
+  const { SECTORS } = await import('../src/data/sectors.js');
+  const { STATION_INFO } = await import('../src/systems/missionShared.js');
+  const { buildTradeLanesModel } = await import('../src/ui/navigation/cargoDeck.js');
   const { stationSectorIdById, stationPositionById, stationNameById } = __cargoDeckInternals;
-  const state = {
-    world: { sectors: { s_a: { id: 's_a', stations: [{ id: 'st_authored', name: 'Authored Dock', pos: { x: 5, z: 7 } }] } } },
-    content: { sectors: [{ id: 'sector_runtime', stations: [{ id: LONG_BERTH_STATION_ID, name: 'The Long Berth', pos: { x: 11, z: 13 } }] }] },
-  };
-  assert.equal(stationNameById(state, LONG_BERTH_STATION_ID), 'The Long Berth');
-  assert.equal(stationSectorIdById(state, LONG_BERTH_STATION_ID), 'sector_runtime');
-  assert.deepEqual(stationPositionById(state, LONG_BERTH_STATION_ID), { x: 11, z: 13 });
-  assert.equal(stationNameById(state, 'st_authored'), 'Authored Dock');
-  assert.equal(stationSectorIdById(state, 'st_authored'), 's_a');
-  assert.deepEqual(stationPositionById(state, 'st_authored'), { x: 5, z: 7 });
-  assert.equal(stationNameById(state, 'st_nowhere'), 'st_nowhere');
-  assert.equal(stationSectorIdById(state, 'st_nowhere'), null);
+  const authored = SECTORS.find((s) => (s.stations || []).some((st) => st.id === 'station_helios'));
+  const helios = authored.stations.find((st) => st.id === 'station_helios');
+  const wasSet = STATION_INFO.has(LONG_BERTH_STATION_ID);
+  // The claimed berth registers the way the game does: no record, no pos, a sector id.
+  if (!wasSet) {
+    STATION_INFO.set(LONG_BERTH_STATION_ID, {
+      id: LONG_BERTH_STATION_ID, name: 'The Long Berth', type: 'yard', size: 'S',
+      sectorId: 'sector_ceres_belt', services: [], record: null,
+    });
+  }
+  try {
+    const sectors = {};
+    for (const sec of SECTORS) sectors[sec.id] = sec;
+    const berthMarker = { pos: { x: 400, z: -250 } };
+    const state = {
+      world: { sectors, currentSectorId: authored.id },
+      entityIndex: { byStationId: new Map([[LONG_BERTH_STATION_ID, berthMarker]]) },
+      economy: {
+        marketIntel: {
+          [LONG_BERTH_STATION_ID]: {
+            seenAtT: 0,
+            snapshot: { cmdty_ore_iron: { buy: 9000, sell: 9000, mid: 9000, stock: 0, role: 'consume' } },
+          },
+        },
+      },
+      simTime: 10,
+    };
+    assert.equal(stationNameById(state, 'station_helios'), helios.name);
+    assert.equal(stationSectorIdById(state, 'station_helios'), authored.id);
+    assert.equal(stationNameById(state, LONG_BERTH_STATION_ID), 'The Long Berth');
+    assert.equal(stationSectorIdById(state, LONG_BERTH_STATION_ID), 'sector_ceres_belt');
+    assert.deepEqual(stationPositionById(state, LONG_BERTH_STATION_ID), { x: 400, z: -250 });
+    assert.equal(stationNameById(state, 'st_nowhere'), 'st_nowhere');
+    assert.equal(stationSectorIdById(state, 'st_nowhere'), null);
+
+    const routes = buildTradeLanesModel(state, 50, { includeHeldCargo: false });
+    const toBerth = routes.find((r) => r.destinationId === LONG_BERTH_STATION_ID);
+    assert.ok(toBerth, 'a remembered quote at the berth makes it a route end');
+    assert.equal(toBerth.destinationName, 'The Long Berth');
+    assert.equal(toBerth.destSectorId, 'sector_ceres_belt');
+  } finally {
+    if (!wasSet) STATION_INFO.delete(LONG_BERTH_STATION_ID);
+  }
 });

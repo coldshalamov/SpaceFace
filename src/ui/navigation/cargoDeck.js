@@ -34,15 +34,9 @@ function sectorRecords(state) {
   return list && typeof list === 'object' ? Object.values(list) : [];
 }
 
-// One station lookup for the trade lanes: the live world's sectors first (authored answers stay
-// exactly as they were), then the one shared catalogue lookup (authored table, then runtime
-// berths in state.content.sectors such as a claimed Long Berth).
+// One station lookup for the trade lanes: the shared catalogue (authored table, then runtime
+// berths in state.content.sectors). world.sectors shares the same station objects.
 function stationEntry(state, stationId) {
-  for (const sector of sectorRecords(state)) {
-    for (const station of (sector && sector.stations) || []) {
-      if (station && station.id === stationId) return { record: station, sectorId: sector.id || null };
-    }
-  }
   const info = stationInfoFor(state, stationId);
   return info ? { record: info.record || null, sectorId: info.sectorId || null, name: info.name } : null;
 }
