@@ -156,7 +156,7 @@ test('a mapped corpse keeps its bookkeeping until the next membership move', () 
 
 test('the production removal helper re-arms the sweep — not a fixture version bump', () => {
   // The gate's load-bearing premise is that the SANCTIONED path bumps the membership
-  // version: helpers.removeEntity → _removeEntityAtIndex → removeEntityIndex. Drive that
+  // version: helpers.removeEntity → _removeEntityAtIndex → removeEntitiesFromIndex. Drive that
   // path end-to-end on a real simulation so a future change that drops the bump goes red
   // here instead of silently starving the sweep in production.
   const sim = createSimulation({ seed: 6, systems: [] });

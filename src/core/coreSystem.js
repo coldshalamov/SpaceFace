@@ -807,47 +807,24 @@ export const core = {
     }
   },
 
+  // One corpse takes the same single-pass removal as many: a one-slot scratch through the batch
+  // method, so the per-corpse bookkeeping and the lane strip live in exactly one place.
   _removeEntityAtIndex(i, state, opts) {
     const list = state.entityList;
-    const e = list[i];
-    if (!e) return false;
-    const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
-    e.alive = false;
-    clearEntityRuntime(e);
-    this._publishPresentation?.('recordDestroy', e);
-    markDirty(state, e.id, DIRTY.MEMBERSHIP);
-    removeEntityIndex(state.entityIndex, e);
-    // The entity ref rides the receipt because ids recycle — a queued receipt can flush
-    // after a different occupant took the id, and identity subscribers (spawnBudget's slot
-    // release) compare this ref, not the id alone.
-    const destroyed = { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, entity: e };
-    noteRemovalReason(destroyed, e, opts);
-    this.bus.queue('entity:destroyed', destroyed);
-    noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
-    releaseEntityTransform(state.transforms, e);
-    // Far shelving writes its row before removing the body, and dressing/field rows can hold an
-    // id too. Recycling a held id let the next spawn or row take it, so two world objects shared
-    // one mesh and presentation slot. The id comes back once that row promotes and the body dies.
-      if (!worldLedgerHoldsId(state.world, e.id)) {
-      clearRecycledEntityPointers(state, e.id);
-      state.freeIds.push(e.id);
-    }
-    const last = list.pop();
-    if (i < list.length) list[i] = last;
-    noteEntityListSwapPop(list, e, i);
-    settleEntityIndexSource(state.entityIndex, list, wasSynced);
-    return true;
+    if (!list || !list[i]) return false;
+    const one = this._singleCorpseScratch || (this._singleCorpseScratch = [0]);
+    one[0] = i;
+    return this._removeEntitiesAtIndices(one, state, opts) === 1;
   },
 
-  // Batch twin of _removeEntityAtIndex for multi-corpse ticks: same per-corpse bookkeeping and
-  // the same swap-pop applied highest-index-first, but the index strip runs once via
-  // removeEntitiesFromIndex instead of re-scanning every bucket per corpse.
+  // Removal for one or many corpses: per-corpse bookkeeping and swap-pop applied highest-index-first,
+  // with the index strip run once via removeEntitiesFromIndex (one filter per bucket).
   _removeEntitiesAtIndices(indices, state, opts) {
     const list = state.entityList;
     if (!Array.isArray(list) || !indices || indices.length === 0) return 0;
     const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
     // Copy before sorting unless caller guarantees strictly descending unique indices (lifetimeSweep).
-    if (!(opts && opts.sortedUniqueDesc === true)) {
+    if (indices.length > 1 && !(opts && opts.sortedUniqueDesc === true)) {
       indices = [...new Set(indices)].sort((a, b) => b - a);
     }
     const corpses = this._corpseScratch || (this._corpseScratch = []);
@@ -1613,93 +1590,6 @@ function appendTypedLaneMembership(index, e) {
   e._indexType = e.type;
 }
 
-function removeEntityIndex(index, e) {
-  if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
-  repairEntityIndex(index);
-  if (e.id != null && !index._indexedIds.has(e.id)) return;
-  if (e.id != null) index._indexedIds.delete(e.id);
-  // Capture before the stamps clear below: the type the entity was indexed under
-  // decides whether its removal ever mattered to classifier discovery.
-  const stampedType = e._indexType !== undefined ? e._indexType : e.type;
-  const mask = ENTITY_INDEX_MASK.get(e);
-  const m = mask !== undefined ? mask : IDX_MASK_ALL;
-  ENTITY_INDEX_MASK.delete(e);
-  if ((m & IDX_M_COLLIDABLE) && removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
-  const removedSpatialStatic = (m & IDX_M_SPATIAL_STATIC) ? removeFromIndexArray(index.spatialStatics, e) : false;
-  if ((m & IDX_M_SPATIAL_DYNAMIC) && removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
-  if (m & IDX_M_PHYSICS) removeFromIndexArray(index.physicsBodies, e);
-  const removedPhysicsStatic = (m & IDX_M_PHYSICS_STATIC) ? removeFromIndexArray(index.physicsStatics, e) : false;
-  if (m & IDX_M_PHYSICS_DYNAMIC) removeFromIndexArray(index.physicsDynamics, e);
-  if (m & IDX_M_MOVABLE) removeFromIndexArray(index.movables, e);
-  if (m & IDX_M_RADAR_CONTACT) removeFromIndexArray(index.radarContacts, e);
-  if (m & IDX_M_RADAR_ASTEROID) removeFromIndexArray(index.radarAsteroids, e);
-  removeTypedLaneMembership(index, e, m);
-  removeEntityTags(index, e);
-  if (e.data && e.data.machine) bumpLaneVersion(index, 'machines');
-  if (e.data && (e.data.flavorTargetRef != null || e.data.flavorSourceId != null)) {
-    bumpLaneVersion(index, 'flavorCarriers');
-  }
-  if (e.data && e.data.role === 'world_site_root') bumpLaneVersion(index, 'worldSiteRoots');
-  const removedWorldSiteId = e.data && e.data.worldSiteId;
-  if (removedWorldSiteId != null) {
-    const bucket = index.byWorldSiteId.get(removedWorldSiteId);
-    if (bucket && bucket.delete(e)) {
-      if (bucket.size === 0) index.byWorldSiteId.delete(removedWorldSiteId);
-      bumpLaneVersion(index, 'worldSites');
-    }
-  }
-  if (e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey)
-      && index.capitalBossCast.delete(e)) {
-    bumpLaneVersion(index, 'capitalBossCast');
-  }
-  if (e._indexActivityObjectSlotId !== undefined) {
-    unindexSlotMember(index.byActivityObjectSlotId, e._indexActivityObjectSlotId, e);
-    e._indexActivityObjectSlotId = undefined;
-  }
-  if (e._indexActivityActorSlotId !== undefined) {
-    unindexSlotMember(index.byActivityActorSlotId, e._indexActivityActorSlotId, e);
-    e._indexActivityActorSlotId = undefined;
-  }
-  if (e._indexSectorKey !== undefined) {
-    unindexSlotMember(index.bySectorId, e._indexSectorKey, e);
-    e._indexSectorKey = undefined;
-    bumpLaneVersion(index, 'sectorMemberships');
-  }
-  // Vacated worldRecordId slots remap to the next live holder so map lookups answer the same
-  // entity the entityList walk would have found (duplicate keepers exist for malformed rows).
-  // Decrement the id the entity was COUNTED under — a post-spawn re-stamp can leave
-  // data.worldRecordId pointing at a later id than the one the count incremented.
-  const worldRecordId = e.data && e.data.worldRecordId;
-  const countedWorldRecordId = e && e._wrIndexStamp !== undefined ? e._wrIndexStamp : worldRecordId;
-  if (countedWorldRecordId != null && index.byWorldRecordIdCount instanceof Map) {
-    const n = (index.byWorldRecordIdCount.get(countedWorldRecordId) || 0) - 1;
-    if (n > 0) index.byWorldRecordIdCount.set(countedWorldRecordId, n);
-    else index.byWorldRecordIdCount.delete(countedWorldRecordId);
-  }
-  if (countedWorldRecordId != null) {
-    bumpLaneVersion(index, 'worldRecordIds');
-    e._wrIndexStamp = undefined;
-  }
-  e._indexType = undefined;
-  if (countedWorldRecordId != null && index.byWorldRecordId.get(countedWorldRecordId) === e) {
-    index.byWorldRecordId.delete(countedWorldRecordId);
-    const source = index._sourceList;
-    if (Array.isArray(source)) {
-      for (const survivor of source) {
-        if (survivor && survivor !== e && survivor.alive !== false
-          && survivor.data && survivor.data.worldRecordId === countedWorldRecordId) {
-          index.byWorldRecordId.set(countedWorldRecordId, survivor);
-          break;
-        }
-      }
-    }
-  }
-  if (removedSpatialStatic) index.spatialStaticVersion++;
-  if (removedPhysicsStatic) index.physicsStaticVersion++;
-  index.version++;
-  if (stampedType !== 'projectile') index.classifiableVersion++;
-}
-
 function bumpLaneVersion(index, lane) {
   const laneVersions = index.laneVersions;
   if (laneVersions) laneVersions[lane] = (laneVersions[lane] || 0) + 1;
@@ -1998,7 +1888,7 @@ export function syncEntityCollisionIndexMembership(index, e) {
   index.classifiableVersion++;
 }
 
-// Batch counterpart of removeEntityIndex for multi-corpse ticks (sweep, sector despawn). One
+// Index strip for every removal, one corpse or many (sweep, sector despawn). One
 // membership filter per bucket drops the whole corpse set while preserving survivor order
 // exactly as the sequential indexOf+splice pass did — same final index state, and the version
 // counters keep their exact per-corpse increments.
@@ -2006,7 +1896,7 @@ function removeEntitiesFromIndex(index, corpses) {
   if (!index || !index.__spacefaceEntityIndexV1 || !corpses || corpses.length === 0) return;
   repairEntityIndex(index);
   // Corpses whose id is no longer indexed were already stripped once — same early-return
-  // removeEntityIndex applies per entity, so they must not be filtered a second time.
+  // the strip applies per entity, so they must not be filtered a second time.
   const removed = new Set();
   let indexed = 0;
   let classifiableIndexed = 0;
@@ -2020,7 +1910,7 @@ function removeEntitiesFromIndex(index, corpses) {
     const em = ENTITY_INDEX_MASK.get(e);
     unionMask |= (em !== undefined ? em : IDX_MASK_ALL);
     ENTITY_INDEX_MASK.delete(e);
-    // Same stamp rule as removeEntityIndex, read before the stamps clear below.
+    // Stamp rule: read before the stamps clear below.
     const stampedType = e._indexType !== undefined ? e._indexType : e.type;
     if (stampedType !== 'projectile') classifiableIndexed++;
   }
