@@ -75,6 +75,27 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     };
   }
 
+  function shipFrame() {
+    const ship = serialize();
+    touch._activityPending = false;
+    const json = JSON.stringify(ship);
+    if (json !== lastJson) {
+      lastJson = json;
+      if (ship.active === false && wasActive === false) {
+        // nothing enabled yet — the single inert frame establishes the
+        // descriptor sequence; no need to ship it again.
+      } else {
+        // A frame whose touch verbs changed (or that cancels one) is a press: the worker
+        // answers it at once, while a held stick or finger rides the read-model interval.
+        const verbs = ship.actions ? Object.keys(ship.actions).join(',') : '';
+        const edge = verbs !== lastVerbs || (ship.cancelledRoles && ship.cancelledRoles.length > 0);
+        lastVerbs = verbs;
+        laneDomEvent(edge ? { type: 'touchFrame', frame: ship, edge: true } : { type: 'touchFrame', frame: ship });
+      }
+      wasActive = ship.active === true;
+    }
+  }
+
   function drive() {
     if (destroyed) return;
     const nowMs = perfNow();
@@ -84,24 +105,10 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     lastMs = nowMs;
     try {
       touch.tick(dt, state, stub);
-      const ship = serialize();
-      touch._activityPending = false;
-      const json = JSON.stringify(ship);
-      if (json !== lastJson) {
-        lastJson = json;
-        if (ship.active === false && wasActive === false) {
-          // nothing enabled yet — the single inert frame establishes the
-          // descriptor sequence; no need to ship it again.
-        } else {
-          // A frame whose touch verbs changed (or that cancels one) is a press: the worker
-          // answers it at once, while a held stick or finger rides the read-model interval.
-          const verbs = ship.actions ? Object.keys(ship.actions).join(',') : '';
-          const edge = verbs !== lastVerbs || (ship.cancelledRoles && ship.cancelledRoles.length > 0);
-          lastVerbs = verbs;
-          laneDomEvent(edge ? { type: 'touchFrame', frame: ship, edge: true } : { type: 'touchFrame', frame: ship });
-        }
-        wasActive = ship.active === true;
-      }
+      // Desktop steady state: the deck is off and the inert frame already went out, so there is
+      // nothing to build, stringify or compare. The tick above still runs (trackpad latches).
+      if (touch.active !== true && !wasActive && lastJson !== '') touch._activityPending = false;
+      else shipFrame();
     } catch (error) {
       try { console.warn('[simLane] mobile touch frame dropped:', (error && error.message) || error); } catch (_) {}
     }
