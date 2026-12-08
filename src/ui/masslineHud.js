@@ -24,7 +24,6 @@
 // master flag is off or the DOM is absent (headless-safe by construction).
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
-import { representativeActorForId, representativePlayer } from '../render/representativeCombatActors.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import {
@@ -64,6 +63,8 @@ import {
   EMPTY_HUD_OBJECT,
   lineAcquisition,
   acquisitionDisplayTarget,
+  drawnBodyForId,
+  drawnPlayer,
   dartLessonIsCurrent,
   latchTargetWithinReach,
   resolveOrbitAssistRing,
@@ -1144,7 +1145,7 @@ export const masslineHud = {
       || mark?.selected?.status !== 'ready' || mark.displayed !== true || mark.submittedPicture !== true
       || glyph?.style.display !== 'block' || glyph.classList.contains('ml2-offscreen')
       || render?.getSubmittedLineMark?.() !== mark || displayedPlayerLine(state)) return false;
-    const source = representativePlayer(state) || state.entities?.get?.(state.playerId);
+    const source = drawnPlayer(state) || state.entities?.get?.(state.playerId);
     if (!source?.alive || source.id !== mark.sourceId || (source.occupantGeneration ?? null) !== mark.sourceGeneration
       || !acquisitionDisplayTarget(state, mark.selected)) return false;
     const now = globalThis.performance?.now() ?? Date.now();
@@ -1209,7 +1210,7 @@ export const masslineHud = {
     if (!dom) return;
     if (state.mode !== 'flight' || (state.ui && state.ui.docked)) { this._hideAll(); return; }
     const w2s = this.helpers && this.helpers.worldToScreen;
-    const player = representativePlayer(state) || state.entities?.get?.(state.playerId);
+    const player = drawnPlayer(state) || state.entities?.get?.(state.playerId);
     if (typeof w2s !== 'function' || !player || !player.alive) { this._hideAll(); return; }
 
     const ml2 = state.massline2 || EMPTY_HUD_OBJECT;
@@ -1268,7 +1269,7 @@ export const masslineHud = {
   // The frame owner calls this only after an uncovered flight draw succeeded.
   paintSubmittedLineMark(state, previousMark = null, acquisition = lineAcquisition(state)) {
     const dom = this._dom;
-    const source = representativePlayer(state) || state.entities?.get?.(state.playerId);
+    const source = drawnPlayer(state) || state.entities?.get?.(state.playerId);
     const w2s = this.helpers?.worldToScreen;
     if (!dom || !massline2Flag('enabled') || state.mode !== 'flight' || state.ui?.docked
       || !source?.alive || typeof w2s !== 'function') {
@@ -1283,8 +1284,8 @@ export const masslineHud = {
     }
     const line = state.render?.combatLine;
     const selected = acquisition?.selected;
-    const followsActor = (selected?.status === 'ready' && representativeActorForId(state, selected.targetId))
-      || (previousMark?.selected.status === 'ready' && representativeActorForId(state, previousMark.selected.targetId));
+    const followsActor = (selected?.status === 'ready' && drawnBodyForId(state, selected.targetId))
+      || (previousMark?.selected.status === 'ready' && drawnBodyForId(state, previousMark.selected.targetId));
     const visibleLine = previousMark && displayedPlayerLine(state);
     const tethered = visibleLine && visibleLine.remote !== true
       && (line?.managed || state.player?.remoteMassline?.active !== true);
@@ -1342,7 +1343,7 @@ export const masslineHud = {
   // A ready visor caption can have a short mark-to-caption leader. Only the real cable joins bodies.
   _updateAcquisitionPreview(dom, state, player, w2s, hud, receipt = lineAcquisition(state)) {
     const source = player;
-    player = representativePlayer(state) || player;
+    player = drawnPlayer(state) || player;
     const displayedLine = displayedPlayerLine(state);
     const managedLine = state.render?.combatLine?.managed === true;
     const remoteActive = managedLine ? displayedLine?.remote === true

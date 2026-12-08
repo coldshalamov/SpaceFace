@@ -618,18 +618,19 @@ test('the acquisition preview marks the candidate itself and never draws a cable
 
     anchor.occupantGeneration = 41;
     drawn.selected.occupantGeneration = 41;
-    const represented = { ...anchor, pos: { x: 60, z: 70 } };
-    const actors = new Map([[anchor.id, represented]]);
-    state.render.combatActors = { active: true, entities: actors,
-      owns: (id, generation) => actors.get(id)?.occupantGeneration === generation };
+    // The mark reads the one presented pose (frame record), not the sim position.
+    state.render.frameRecord = { frame: 1, presented: (id, out) => {
+      if (id !== anchor.id) return null;
+      out.x = 60; out.z = 70; return out;
+    } };
     submittedMark = hud.paintSubmittedLineMark(state);
     assert.equal(submittedMark?.selected.occupantGeneration, 41);
-    assert.equal(mark.style.transform, 'translate3d(360px, 270px, 0)', 'the mark follows the represented pose');
-    actors.set(anchor.id, { ...represented, occupantGeneration: 42 });
+    assert.equal(mark.style.transform, 'translate3d(360px, 270px, 0)', 'the mark follows the presented pose');
+    anchor.occupantGeneration = 42;
     submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
     assert.equal(mark.style.display, 'none');
     assert.equal(flightKeyDownDescriptor(state, { code: 'KeyF' }, null).tetherPreview.selected, null);
-    delete state.render.combatActors;
+    delete state.render.frameRecord;
     anchor.occupantGeneration = 43;
     hud.update(1 / 60, state);
     submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
@@ -1401,8 +1402,10 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
   const state = { mode: 'flight', tick: 735, simTime: 12.25, playerId: p.id,
     player: { tether: { active: false } }, run: { kind: 'survival', ruleset: 'swarm', wave: 3, phase: 'active' },
     entities: readModel.entities, massline2: {}, settings: { controls: { bindings: {} } },
-    render: { combatActors: { active: true, epoch: 1, entities: new Map([[dart.id, dart]]),
-      owns: (id, generation) => id === dart.id && generation === dart.occupantGeneration } },
+    render: { frameRecord: { frame: 1, presented: (id, out) => {
+      if (id !== dart.id) return null;
+      out.x = dart.pos.x; out.z = dart.pos.z; return out;
+    } } },
     masslineAcquisition: { id: 'lesson-dart', validUntil: 16,
       selected: { targetId: dart.id, occupantGeneration: dart.occupantGeneration, status: 'ready' } } };
   const hud = Object.assign({}, masslineHud);

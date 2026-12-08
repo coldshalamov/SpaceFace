@@ -35,7 +35,7 @@ import { runPerkIds, SWARM_PERK_BY_ID } from '../../data/swarmPerks.js';
 import { travelFlag } from '../../data/featureFlags.js';
 import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
-import { representativeActorForId } from '../../render/representativeCombatActors.js';
+import { drawnBodyForId } from '../line/model.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
 import { createFlightCluster, FLIGHT_CLUSTER_SIZE } from './flightCluster.js';
@@ -780,7 +780,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         if (identity?.sourceId === p.id && Number.isSafeInteger(identity.sourceGeneration)
           && identity.sourceGeneration === p.occupantGeneration
           && Number.isSafeInteger(identity.targetGeneration)) {
-          const target = representativeActorForId(liveState, identity.targetId) || liveState.entities.get(identity.targetId);
+          const target = drawnBodyForId(liveState, identity.targetId) || liveState.entities.get(identity.targetId);
           if (target?.occupantGeneration === identity.targetGeneration) cargo = project(liveState, target, cargoScreen);
         }
       }

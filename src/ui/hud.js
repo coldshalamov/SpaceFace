@@ -14,7 +14,7 @@
 //
 // The HUD READS state for display and never mutates sim state (§5, §0.6).
 
-import { representativeActorForId } from '../render/representativeCombatActors.js';
+import { drawnBodyForId } from './line/model.js';
 import { adventureSenseFor, isAdventureSensesActive } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createRadar } from './radar.js';
@@ -1553,7 +1553,7 @@ const TELL_URGENCY = Object.freeze({ INCOMING: 3, LAUNCH: 2 });
 /** The one tell that speaks: most urgent kind, nearest carrier; `count` = live tells of that kind. */
 function doctrineTellSlotSource(state, slot) {
   return slot.dangerTell
-    ? resolveDoctrineDangerTellSource(state, slot.dangerTell, representativeActorForId(state, slot.entityId))
+    ? resolveDoctrineDangerTellSource(state, slot.dangerTell, drawnBodyForId(state, slot.entityId))
     : state.entities?.get?.(slot.entityId);
 }
 

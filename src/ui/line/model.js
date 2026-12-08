@@ -7,9 +7,34 @@ import { isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { targetDisplayName } from '../targetPanel.js';
 import { lineReachForEntity } from '../radar.js';
 import { INPUT_WINDOWS } from '../../data/inputWindows.js';
-import { representativeActorForId, structuralActorIsSuperseded } from '../../render/representativeCombatActors.js';
+import { presentedXZ } from '../../render/frameView.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
+// The body the player sees: the live entity (id, life, data) with its position replaced by the
+// pose the renderer drew this frame (frame record presented(id)). One reader for every HUD mark,
+// bracket and readout, so they sit on the hull even while the sim is stalled. Null when the body is
+// not drawn. The overlay reads through to the entity; one scratch per id, reused every frame.
+const _drawnOverlays = new Map();
+const _drawnXZ = { x: 0, z: 0 };
+export function drawnBodyForId(state, id) {
+  if (id == null) return null;
+  const entity = state?.entities?.get?.(id);
+  if (!entity || entity.alive === false || !entity.pos) return null;
+  if (!presentedXZ(state, entity, _drawnXZ)) return null;
+  let ov = _drawnOverlays.get(id);
+  if (!ov || Object.getPrototypeOf(ov) !== entity) {
+    if (_drawnOverlays.size > 256) _drawnOverlays.clear();
+    ov = Object.create(entity);
+    ov.pos = { x: 0, y: 0, z: 0 };
+    _drawnOverlays.set(id, ov);
+  }
+  ov.pos.x = _drawnXZ.x;
+  ov.pos.y = Number.isFinite(entity.pos.y) ? entity.pos.y : 0;
+  ov.pos.z = _drawnXZ.z;
+  return ov;
+}
+export const drawnPlayer = (state) => drawnBodyForId(state, state?.playerId);
+
 export const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
 
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
@@ -405,9 +430,7 @@ export function lineAcquisition(state) {
 
 export function acquisitionDisplayTarget(state, selected) {
   if (selected?.targetId == null) return null;
-  const actor = representativeActorForId(state, selected.targetId);
-  const structural = actor ? null : state.entities?.get?.(selected.targetId);
-  const target = actor || (structuralActorIsSuperseded(state, structural) ? null : structural);
+  const target = drawnBodyForId(state, selected.targetId);
   return target?.pos && target.alive !== false
     && (selected.occupantGeneration ?? null) === (target.occupantGeneration ?? null) ? target : null;
 }
