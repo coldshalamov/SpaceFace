@@ -143,6 +143,15 @@ export const TEAM_FALLBACK_PALETTES = Object.freeze({
   }),
 });
 
+// Hostile hulls light their trim in the warm family; cool light is reserved for the player and
+// friendlies. Keyed by the dyingHullTier weight class (capital shares the heavy crimson).
+export const HOSTILE_TRIM = Object.freeze({
+  light: 0xff6a2a,
+  medium: 0xffb02e,
+  heavy: 0xff3340,
+  capital: 0xff3340,
+});
+
 // PAINT_PROFILES — the soul of the art direction. Maps a faction's `personality` to a paint profile
 // that the render track reads to decide how grimy/chrome/graffitied a ship looks. This makes the
 // "dirty outlaw vs clean authority" contrast DATA-DRIVEN: every NPC inherits its look from its

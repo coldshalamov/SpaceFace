@@ -72,7 +72,8 @@ import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
 import { textureGpuResident } from './startupGpuResidency.js';
-import { FACTION_PALETTES, TEAM_FALLBACK_PALETTES, paintDecalForPersonality } from '../data/palettes.js';
+import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, paintDecalForPersonality } from '../data/palettes.js';
+import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
@@ -14458,6 +14459,7 @@ export function flightRootTemplateKey({
       finish: palette && palette.finish,
       wear: palette && palette.wear,
       decalId: palette && palette.decalId,
+      trimEmissive: palette && palette.trimEmissive,
     },
     // Whole-ship bodies also mount fitted weapons/modules on their sockets (PQ-176.04), so the
     // loadout must key the template for every body â€” otherwise a refit reuses a stale composition.
@@ -20031,7 +20033,7 @@ function installShipStencils(material, base, palette) {
   material.userData = { ...(material.userData || {}), spacefaceHullStencils: payload };
 }
 
-function sharedMaterialFor(base, tags, palette) {
+export function sharedMaterialFor(base, tags, palette) {
   const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true;
   const role = authoredSurfaceTintRole(tags, base);
   const tint = tintHex(palette, role);
@@ -20044,7 +20046,7 @@ function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : ''}`;
+  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : ''}|${palette.trimEmissive || ''}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
     const clonedBase = cloneMaterialPreservingShaderHooks(base);
@@ -20062,6 +20064,7 @@ function sharedMaterialFor(base, tags, palette) {
       material.emissiveIntensity = Math.max(Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 0, 1.15);
       material.color?.lerp?.(new THREE.Color(1.0, 0.52, 0.16), 0.35);
     }
+    hostileWarmTrim(material, base, palette);
     installShipStencils(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
@@ -20090,6 +20093,25 @@ function sharedMaterialFor(base, tags, palette) {
   return resolveCanonicalHullMaterial(material, hullMaterialSuffix(tint), palette.decalId);
 }
 
+const HOSTILE_TRIM_HSL = { h: 0, s: 0, l: 0 };
+/**
+ * Hostile hulls: a material whose authored emissive is a cool hue (cyan through violet) takes the
+ * weight-class warm trim colour at its authored, post-calibration intensity. The caller already
+ * holds a per-(source, palette) clone from the share/mutable key, which carries the trim token,
+ * so there is one warm clone per source material per trim family, never one per ship.
+ */
+export function hostileWarmTrim(material, base, palette) {
+  const warm = palette && palette.trimEmissive;
+  if (warm == null || !material || !material.emissive || !base || !base.emissive) return material;
+  if (!(Number(material.emissiveIntensity) > 0)) return material;
+  const hsl = base.emissive.getHSL(HOSTILE_TRIM_HSL);
+  if (hsl.s < 0.25 || hsl.l < 0.04 || hsl.h < 0.45 || hsl.h > 0.8) return material;
+  material.emissive.set(warm);
+  material.userData = { ...(material.userData || {}), spacefaceHostileTrim: warm };
+  material.needsUpdate = true;
+  return material;
+}
+
 function dedicatedMaterialFor(base, tags, palette, cache, instanceKey) {
   if (!materialNeedsShipLocalMutation(tags)) return sharedMaterialFor(base, tags, palette);
   return mutableMaterialFor(base, tags, palette, cache, instanceKey);
@@ -20106,7 +20128,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? Number(palette.wear).toFixed(2) : '-';
   const decalToken = palette.decalId || 'none';
-  const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}`;
+  const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${palette.trimEmissive || ''}`;
   let material = cache.get(key);
   if (!material) {
     material = applyAppearanceFinish(
@@ -20114,6 +20136,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
         applyAuthoredSurfaceTint(cloneMaterialPreservingShaderHooks(base), tint, role, explicitTint), base, role,
       ), palette, role,
     );
+    hostileWarmTrim(material, base, palette);
     installShipStencils(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {
@@ -20766,6 +20789,9 @@ export function paletteFor(entity) {
     base = { hull: civilian.hull, accent: civilian.accent, thruster: civilian.thruster, dark: civilian.dark };
   }
   const palette = paletteWithShipAppearance(entity, base);
+  // Hostile hulls (team 1) light their trim warm by weight class; the player and friendlies
+  // keep the authored cyan and blue. Applied per material in hostileWarmTrim.
+  if (entity.team === 1) palette.trimEmissive = HOSTILE_TRIM[dyingHullTier(entity.mass, entity.radius)] ?? HOSTILE_TRIM.medium;
   // G08-01: a stamped Swarm hull keeps its body paint but wears its sheet hue on the
   // accent/emissive parts â€” accent tint and engine glow, never the hull mesh.
   const swarmAccent = swarmCharacterDrawSpec(entity).accentHex;
