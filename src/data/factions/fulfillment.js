@@ -117,7 +117,7 @@ export const FULFILLMENT_ORDER_ONE = Object.freeze({
   // the ticket once it sits inside the station's berth (hull/dock radius + slack) with the
   // player close by — towed, pushed, or flown in beside it.
   destinationStationId: 'station_ashcache',
-  destinationLabel: 'Sump at Helios (Ruined Cache Station) — tow it into the berth',
+  destinationLabel: 'Sump at Ash Cache (Ruined Cache Station) — tow it into the berth',
   deliverySlackWU: 90,
   deliverPlayerR: 1500,
   deliveryPayCr: 600,       // paid through the economy intent — the Pit tips its sweeper's courier

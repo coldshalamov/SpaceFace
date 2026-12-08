@@ -106,7 +106,7 @@ test('one pulse resolves contact, identified, and deep tiers by range', () => {
     const deep = state.entities.get(12).data.scanRevealed;
     assert.equal(deep.quality, 'deep');
     assert.match(deep.story, /Drift hauler went dark/);
-    assert.equal(deep.salvageHint, 'cmdty_medical (6u aboard)');
+    assert.equal(deep.salvageHint, 'cmdty_medical (6 units aboard)');
     assert.equal(deep.cold, false);
     assert.equal(revealed.length, 3);
   } finally {
@@ -123,7 +123,7 @@ test('generic debris never borrows a story, but its manifest still reads', () =>
     assert.equal(reveal.quality, 'deep');
     assert.equal(reveal.lossId, null);
     assert.equal(reveal.story, null);
-    assert.equal(reveal.salvageHint, 'cmdty_ore_iron (5u aboard)');
+    assert.equal(reveal.salvageHint, 'cmdty_ore_iron (5 units aboard)');
   } finally {
     teardown(system, bus);
   }
@@ -232,6 +232,7 @@ test('intervention wrecks carry their cause into the deep reveal', () => {
     pulse(bus);
     const reveal = state.entities.get(51).data.scanRevealed;
     assert.equal(reveal.cause, 'raided');
+    assert.equal(reveal.salvageHint, 'cmdty_scrap_metal (1 unit aboard)');
   } finally {
     teardown(system, bus);
   }

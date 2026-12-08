@@ -180,15 +180,20 @@ export function vonnFreightLossMapOffer(state) {
   };
 }
 
+/** Singular for one, plural otherwise: the disposition never says "1 units". */
+function unitWord(qty) {
+  return qty === 1 ? 'unit' : 'units';
+}
+
 export function vonnFreightLossDisposition(caseFile) {
   const normalized = normalizeVonnFreightLoss(caseFile);
   const receipt = normalized && normalized.custody;
   if (!receipt) return 'The custody receipt has not settled yet.';
   const parts = [];
-  if (receipt.playerCollectedQty) parts.push(`${receipt.playerCollectedQty}u in your hold`);
-  if (receipt.raiderSecuredQty) parts.push(`${receipt.raiderSecuredQty}u taken by raiders`);
-  if (receipt.stationRecoveredQty) parts.push(`${receipt.stationRecoveredQty}u recovered by the station`);
-  if (receipt.deliveredQty) parts.push(`${receipt.deliveredQty}u delivered`);
-  if (receipt.lostQty) parts.push(`${receipt.lostQty}u lost in the drift`);
+  if (receipt.playerCollectedQty) parts.push(`${receipt.playerCollectedQty} ${unitWord(receipt.playerCollectedQty)} in your hold`);
+  if (receipt.raiderSecuredQty) parts.push(`${receipt.raiderSecuredQty} ${unitWord(receipt.raiderSecuredQty)} taken by raiders`);
+  if (receipt.stationRecoveredQty) parts.push(`${receipt.stationRecoveredQty} ${unitWord(receipt.stationRecoveredQty)} recovered by the station`);
+  if (receipt.deliveredQty) parts.push(`${receipt.deliveredQty} ${unitWord(receipt.deliveredQty)} delivered`);
+  if (receipt.lostQty) parts.push(`${receipt.lostQty} ${unitWord(receipt.lostQty)} lost in the drift`);
   return parts.length ? `Custody closed: ${parts.join(', ')}.` : 'Custody closed with no surviving cargo claim.';
 }

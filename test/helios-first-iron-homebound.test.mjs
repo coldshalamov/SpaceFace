@@ -109,7 +109,7 @@ test('first-ticket completion and actually held free iron unlock an optional buy
     assert.equal(r.firstIronCourse.targetEntityId,f.station.id);
     assert.deepEqual(r.firstIronCourse.pos,{x:f.station.pos.x,z:f.station.pos.z});
     assert.equal(r.firstIronCourse.autopilot,false);
-    assert.match(r.lines.join(' '),/3u unsealed iron.*Market.*separate from your ticket pay/);
+    assert.match(r.lines.join(' '),/3 units of unsealed iron.*Market.*separate from your ticket pay/);
     assert.equal(unchanged(),before); assert.equal(grants.length,1); assert.equal(grants[0].amount,420);
   } finally { f.close(); }
 });
@@ -138,7 +138,7 @@ test('partial reservations describe only free units, and replaying a sale cannot
     complete(f);addCargo(f.state,IRON,5);
     f.state.missions.active.push({id:'sealed',status:'active',type:'cargo_delivery',params:{cmdtyId:IRON,qty:2,preloadedCargo:true},preloadedCargo:true});
     const free=sellableCargoQuantity(f.state,IRON);assert.equal(free,3);
-    assert.match(reply(f).lines.join(' '),/3u unsealed/);
+    assert.match(reply(f).lines.join(' '),/3 units of unsealed/);
     f.state.ui.docked=true;f.state.ui.dockedStationId=STATION;
     const econ=f.sim.registry.get('economy'), q=econ.quote(STATION,IRON,'sell',free);
     const sold=econ.execute(STATION,IRON,'sell',free,{expectedTotal:q.total,intentId:'first-iron-sale'});
@@ -208,7 +208,7 @@ test('buyer offers reject changed positive free-iron quantities without restorin
       assert.equal(reply(f, old), null, `${change.name}: reject the outdated offer before creating a reply`);
       const fresh = reply(f);
       assert.equal(fresh.firstIronCourse.freeIronQuantity, change.free, change.name);
-      assert.ok(fresh.lines.some(line => line.includes(`${change.free}u unsealed iron`)), change.name);
+      assert.ok(fresh.lines.some(line => line.includes(`${change.free} units of unsealed iron`)), change.name);
       assert.equal(homeboundOwnedState(f), before, `${change.name}: advice cannot repair or consume cargo`);
     } finally { f.close(); }
   }
@@ -222,7 +222,7 @@ test('queued buyer replies reject partial removal, reservation or pickup and a f
       f.bus.emit('ui:setCourse', { pos: { x: 9, z: 9 }, sectorId: SECTOR, autopilot: false });
       const previousNavigation = JSON.stringify(f.state.nav);
       const old = offer(f), queued = reply(f, old), courses = [];
-      assert.ok(queued.lines.some(line => line.includes('2u unsealed iron')));
+      assert.ok(queued.lines.some(line => line.includes('2 units of unsealed iron')));
       f.bus.emit('contactHail:offer', old); change.apply(f);
       assert.equal(f.state.player.cargo.items[IRON], change.held, change.name);
       assert.equal(sellableCargoQuantity(f.state, IRON), change.free, change.name);
@@ -232,14 +232,14 @@ test('queued buyer replies reject partial removal, reservation or pickup and a f
       assert.equal(JSON.stringify(f.state.nav), previousNavigation, `${change.name}: preserve the player's course`);
       const lines = m.ui.el.querySelector('[data-k="panel"]').querySelector('[data-k="lines"]');
       assert.match(lines.children.map(row => row.textContent).join(' '), /COURSE NOT MARKED/);
-      assert.doesNotMatch(lines.children.map(row => row.textContent).join(' '), /2u unsealed iron/);
+      assert.doesNotMatch(lines.children.map(row => row.textContent).join(' '), /2 units of unsealed iron/);
       assert.equal(homeboundOwnedState(f), before, `${change.name}: reject without changing stock or reservations`);
       const fresh = createContactHailOffer(f.state, contactHailAvailability(f.state), 'renewed-homebound', f.state.simTime + 8);
       f.bus.emit('contactHail:offer', fresh); f.bus.emit('contactHail:response', reply(f, fresh));
       assert.equal(courses.length, 1, `${change.name}: a fresh choice succeeds`);
       assert.equal(courses[0].targetEntityId, f.station.id);
       assert.equal(courses[0].autopilot, false);
-      assert.ok(courses[0].reason.includes(`${change.free}u unsealed iron`), change.name);
+      assert.ok(courses[0].reason.includes(`${change.free} units of unsealed iron`), change.name);
       assert.equal(homeboundOwnedState(f), before, `${change.name}: current advice is read-only too`);
     } finally { m?.close(); f.close(); }
   }

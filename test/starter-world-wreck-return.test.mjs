@@ -143,7 +143,7 @@ describe('opening raid wreck return', { concurrency: false }, () => {
     assert.equal(returned.data.aftermath.freightIdentity.freighterKey, 'wr_starter_world_test_carrier');
     const again = scanStory(state, returned);
     assert.match(again.story, /Reach raid wing/);
-    assert.equal(again.salvageHint, 'cmdty_scrap_metal (1u aboard)');
+    assert.equal(again.salvageHint, 'cmdty_scrap_metal (1 unit aboard)');
 
     const saved = JSON.parse(JSON.stringify(wrecks.serialize()));
     assert.equal(saved.runToken, 0);

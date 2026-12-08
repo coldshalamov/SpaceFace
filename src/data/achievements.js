@@ -132,7 +132,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'made_contact',
     category: 'massline',
     name: 'Made Contact',
-    description: 'Rope another body with the Rope.',
+    description: 'Rope another body.',
     icon: 'icon-line',
     rule: { source: 'counter', key: 'latches', target: 1 },
   }),

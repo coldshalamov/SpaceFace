@@ -122,7 +122,7 @@ export function wreckSalvageHintForEntity(entity) {
   const lots = wreckPoolLots(entity);
   if (!lots.length) return 'picked clean';
   const total = lots.reduce((s, lot) => s + lot.qty, 0);
-  return `${lots[0].id} (${total}u aboard)`;
+  return `${lots[0].id} (${total} ${total === 1 ? 'unit' : 'units'} aboard)`;
 }
 
 export function buildWreckScanReveal(entity, state, options = {}) {
