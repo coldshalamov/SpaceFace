@@ -5,201 +5,279 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 
 ## Next waves (fh2 build jobs)
 
-166 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
+244 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
 
-### Wave 0 (3 jobs)
+### Wave 0 (6 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
-| fh2-feel-environment-totems-on | A coil and a brazier stand in the Foundry from the first frame | sim | lane | 40 min | fh2-feel-environment-totem-floor-proof |
+| fh2-look-bodies-foundry-wall-dark-steel | The Foundry walls draw as dark worn steel, not pale slabs | render | lane | 40 min | none |
 | fh2-feel-environment-totem-floor-proof | The Arc Coil still tows right on the Foundry floor | sim | lane | 45 min | none |
+| fh2-feel-environment-totems-on | A coil and a brazier stand in the Foundry from the first frame | sim | lane | 40 min | fh2-feel-environment-totem-floor-proof |
+| fh2-look-bodies-hitch-mark-never-hidden | No paint choice and no deed ever hides the lettering on the Hitch | render | lane | 35 min | none |
+| fh2-look-world-foundry-light-bake-ship | The Foundry is lit the moment a round loads (ship the baked light) | render | lane | 40 min | none |
 | fh2-feel-frame-28-rubric-allows-selection-circle | The reviewer stops failing the selection circle | screens | deepseek | 20 min | none |
 
-### Wave 1 (34 jobs)
+### Wave 1 (52 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
-| fh2-feel-environment-foundry-hazard-markings | The Foundry marks its own danger with stencilled chevrons and warning light | render | lane | 80 min | none |
-| fh2-feel-frame-02-lock-two-point-fit | A lock frames the fight: ship and target share one shot | render | lane | 90 min | fh2-feel-frame-01-presented-pose-camera |
-| fh2-content-first-hour-one-press-play | Swarm door to round 1 in one press | screens | lane | 75 min | none |
+| fh2-feel-verbs-hero-beat-world-stop | Big hits are named once in the sim: the hero:beat event and the wall-time hold primitive | sim | lane | 60 min | none |
 | fh2-feel-verbs-again-instant | Death to Again is fast: 0.6 s plate, resident-arena restart, veil under 300 ms | screens | lane | 60 min | none |
-| content.swarm-rounds-1-5 | Rounds 1-5 teach one verb each; one debut clock; ladder test | sim | lane | 75 min | none |
-| fh2-content-first-hour-first-hand | Zero-kill round 1 still pays a first hand; the break waits for the pick | sim | lane | 45 min | fh2-feel-swarm-curve-01, fh2-feel-swarm-curve-04 |
-| fh2-feel-environment-foundry-first-frame | Round 1 opens on a fight: Wasps in view, a rock in reach, the coil beside you (absorbs round1-first-frame) | sim | lane | 60 min | fh2-feel-environment-totems-on, content.swarm-rounds-1-5 |
-| fh2-feel-environment-foundry-machines-catch-throws | Throw a Wasp at the furnace, press or crusher and the machine takes him | sim | lane | 80 min | fh2-feel-environment-switches-closeout |
 | fh2-feel-swarm-curve-01 | One stacking-primitive table: every Swarm power is a rank on one record | sim | lane | 60 min | none |
 | fh2-feel-swarm-curve-01b | The gun compiles from ranks; the folded pilot nodes and the ricochet branch leave | sim | lane | 75 min | fh2-feel-swarm-curve-01 |
 | fh2-feel-swarm-curve-02 | +1 Shot: parallel side-by-side bolts, like a bow loaded with three arrows | sim | lane | 75 min | fh2-feel-swarm-curve-01b |
 | fh2-feel-swarm-curve-03 | Flame and Knockback ranks: burning that spreads, hits that shove | sim | lane | 85 min | fh2-feel-swarm-curve-02 |
 | fh2-feel-swarm-curve-04 | The level-up hand: three ranked cards, one rank-up, one partner, one wild | sim | lane | 80 min | fh2-feel-swarm-curve-03 |
-| fh2-feel-swarm-curve-19 | One level per round: the XP table that makes the hand a rhythm | sim | lane | 70 min | fh2-feel-swarm-curve-06 |
-| fh2-feel-verbs-hero-beat-world-stop | Big hits are named once in the sim: the hero:beat event and the wall-time hold primitive | sim | lane | 60 min | none |
-| fh2-feel-verbs-hero-sound-recipes | Hero sound recipes: wallop, throw impacts, rope snap and throw, tumble, split, champion, boss, round clear, death, stamp | assets | lane | 80 min | none |
-| fh2-feel-environment-totem-floor-read | The coil grounds its lightning on the plate and leaves scorch | render | lane | 75 min | fh2-feel-environment-totems-on |
+| fh2-feel-environment-foundry-hazard-markings | The Foundry marks its own danger with stencilled chevrons and warning light | render | lane | 80 min | none |
+| content.swarm-rounds-1-5 | Rounds 1-5 teach one verb each; one debut clock; ladder test | sim | lane | 75 min | none |
+| fh2-feel-environment-foundry-first-frame | Round 1 opens on a fight: Wasps in view, a rock in reach, the coil beside you (absorbs round1-first-frame) | sim | lane | 60 min | fh2-feel-environment-totems-on, content.swarm-rounds-1-5 |
+| fh2-look-bodies-swarm-base-zoom | Swarm frames a little tighter so every hull reads bigger | render | lane | 35 min | none |
+| fh2-look-bodies-hostile-warm-trims | Every hostile hull lights its trim in the warm family; cool light means you and friends | render | lane | 80 min | none |
+| fh2-look-bodies-hitch-bold-mark | The Hitch wears one bold X-eyed grin you can read from the chase camera | render | lane | 80 min | fh2-look-bodies-hitch-mark-never-hidden |
 | fh2-feel-frame-01-presented-pose-camera | Ship and target are framed from the same instant | render | lane | 80 min | none |
+| fh2-feel-frame-02-lock-two-point-fit | A lock frames the fight: ship and target share one shot | render | lane | 90 min | fh2-feel-frame-01-presented-pose-camera |
 | fh2-feel-frame-12-sigil-stencil-runes-under-hull | The red summoning circle lies under the enemy, cut like a stencil | render | lane | 90 min | none |
-| fh2-feel-frame-14-hard-lead-glyph | A hard glyph shows where your guns lead the target (reads aimLead, hit ticks live here) | render | lane | 90 min | fh2-feel-frame-13-pointer-and-ring-contrast |
-| fh2-feel-verbs-tumble-read | Knocked ships visibly tumble: smoke, sparks, stuttering jets, a hot recovery burst | render | lane | 75 min | fh2-feel-verbs-verb-stills |
-| fh2-content-first-hour-helios-berth-window | Docking at Helios shows the berth window | screens | lane | 60 min | none |
-| fh2-content-first-hour-one-teaching-ledger | Round 1 shows one instruction at a time | screens | lane | 60 min | none |
-| fh2-feel-verbs-tk-cast-sound | The telekinesis throw is heard | screens | lane | 25 min | none |
-| fh2-content-first-hour-adventure-missing-three-delete | Delete the missing-three lines and holds; one rail instruction | sim | lane | 60 min | none |
-| fh2-feel-environment-lagrange-throat-swallows | The Lagrange core throat swallows hulls and the room pays | sim | lane | 90 min | fh2-feel-environment-foundry-machines-catch-throws |
-| fh2-feel-swarm-curve-06 | Plating, Shield, Strong Mind, Wide Mind, Long Reel and Rapid Fire as ranks | sim | lane | 80 min | fh2-feel-swarm-curve-04 |
 | fh2-feel-verbs-rope-live-spring | The rope keeps its live spring when the hitch retargets; legacy_rope deleted everywhere (absorbs tow-keeps-tether) | sim | lane | 60 min | none |
+| fh2-feel-verbs-hero-sound-recipes | Hero sound recipes: wallop, throw impacts, rope snap and throw, tumble, split, champion, boss, round clear, death, stamp | assets | lane | 80 min | none |
+| fh2-feel-verbs-tk-cast-sound | The telekinesis throw is heard | screens | lane | 25 min | none |
+| fh2-feel-swarm-curve-06 | Plating, Shield, Strong Mind, Wide Mind, Long Reel and Rapid Fire as ranks | sim | lane | 80 min | fh2-feel-swarm-curve-04 |
+| fh2-feel-swarm-curve-19 | One level per round: the XP table that makes the hand a rhythm | sim | lane | 70 min | fh2-feel-swarm-curve-06 |
+| fh2-content-first-hour-first-hand | A zero-kill round 1 still pays your first hand, and the break waits for you | sim | lane | 45 min | fh2-feel-swarm-curve-01, fh2-feel-swarm-curve-04, fh2-feel-swarm-curve-19 |
+| fh2-feel-environment-totem-floor-read | The coil grounds its lightning on the plate and leaves scorch | render | lane | 75 min | fh2-feel-environment-totems-on |
+| fh2-content-first-hour-helios-berth-window | Docking at Helios shows the berth window | screens | lane | 60 min | none |
+| fh2-look-bodies-helios-civil-paint | Helios Station is clean painted plate with a livery band and no cyan tube | assets | lane | 60 min | none |
+| fh2-look-bodies-rock-solid-placeholder | A rock is always a solid lit rock with a lit edge, never a see-through ghost | render | lane | 60 min | none |
+| fh2-look-bodies-hitch-key-light | The Hitch carries a real warm key light that lands on rocks and deck | render | lane | 60 min | fh2-look-world-foundry-light-bake-ship |
+| fh2-content-first-hour-adventure-missing-three-delete | The "missing three" lines and holds are gone and the rail says one thing | sim | lane | 60 min | none |
+| fh2-content-first-hour-adventure-five-beats | The Adventure opening is five named beats, and the ticket is offered at first dock | sim | lane | 75 min | fh2-content-first-hour-adventure-missing-three-delete |
+| fh2-content-first-hour-one-teaching-ledger | Round 1 shows one instruction at a time and it leaves when you do it | screens | lane | 60 min | none |
 | fh2-feel-frame-13-pointer-and-ring-contrast | The pointer and the gray ring read on any floor | render | lane | 60 min | fh2-feel-frame-12-sigil-stencil-runes-under-hull |
+| fh2-feel-frame-14-hard-lead-glyph | A hard glyph shows where your guns lead the target (reads aimLead, hit ticks live here) | render | lane | 90 min | fh2-feel-frame-13-pointer-and-ring-contrast |
 | fh2-feel-verbs-verb-stills | Stills of slow time, tumble, hero hit, shatter and a bolt storm so every look job can be opened and judged | render | lane | 60 min | none |
-| fh2-feel-swarm-curve-38 | The hand is identical run to run, and the Swarm goldens are re-recorded once | sim | lane | 45 min | fh2-feel-swarm-curve-19 |
+| fh2-feel-verbs-tumble-read | Knocked ships visibly tumble: smoke, sparks, stuttering jets, a hot recovery burst | render | lane | 75 min | fh2-feel-verbs-verb-stills |
 | fh2-feel-verbs-wreck-split-chunks | A medium or larger kill announces wreck:split; the existing 32-piece cap stays the one cap | sim | lane | 40 min | none |
-| fh2-feel-environment-floor-law-always-on | The Foundry floor law stops being a switch | sim | lane | 50 min | fh2-feel-environment-totems-on, fh2-feel-environment-totem-floor-proof |
+| fh2-feel-swarm-curve-38 | The hand is identical run to run, and the Swarm goldens are re-recorded once | sim | lane | 45 min | fh2-feel-swarm-curve-19 |
+| fh2-look-bodies-hitch-ghost-and-deed-panel | The Hitch's ghost, tallies and earned deed tags each get a panel and none erase another | render | lane | 70 min | fh2-look-bodies-hitch-bold-mark |
+| fh2-look-bodies-foundry-crew-tag-wall | The crews leave one big sprayed grin on the Foundry wall, two on the deck | render | lane | 65 min | fh2-look-bodies-foundry-wall-dark-steel, fh2-look-bodies-hitch-bold-mark |
+| fh2-look-bodies-foundry-cargo-pod-livery | Foundry cargo pods carry a hazard band, a lot stencil and a cage lamp even at 40 px | assets | lane | 90 min | none |
+| fh2-look-bodies-helios-berth-fixtures-numerals | Helios berths get lamp masts, lane beacon posts and stencilled numbers 1 to 4 | assets | lane | 70 min | fh2-look-bodies-helios-civil-paint, fh2-content-first-hour-helios-berth-window |
+| fh2-look-world-place-stills | Stills of every place at play zoom (Lagrange, Cryo, Helios, yard, reveal, boss entry, between rounds) | render | lane | 75 min | fh2-feel-verbs-verb-stills |
+| fh2-content-first-hour-profile-keys-one-owner | Every new first-hour save key has one owner and an old save still loads | sim | lane | 60 min | none |
+| fh2-content-first-hour-one-press-play | Play on the title puts you in Swarm round 1 in one press | screens | lane | 75 min | fh2-feel-verbs-again-instant, fh2-content-first-hour-profile-keys-one-owner |
+| fh2-content-first-hour-first-unlocks-table | You earn something to keep in your first ten rounds | sim | lane | 45 min | fh2-content-first-hour-profile-keys-one-owner |
 | fh2-feel-environment-switches-closeout | Totems stop being a switch | sim | lane | 35 min | fh2-feel-environment-totems-on, fh2-feel-environment-totem-floor-proof |
+| fh2-feel-environment-foundry-machines-catch-throws | Throw a Wasp at the furnace, press or crusher and the machine takes him | sim | lane | 80 min | fh2-feel-environment-switches-closeout |
+| fh2-feel-environment-lagrange-throat-swallows | The Lagrange core throat swallows hulls and the room pays | sim | lane | 90 min | fh2-feel-environment-foundry-machines-catch-throws |
+| fh2-feel-environment-floor-law-always-on | The Foundry floor law stops being a switch | sim | lane | 50 min | fh2-feel-environment-totems-on, fh2-feel-environment-totem-floor-proof |
+| fh2-look-bodies-dying-hull-medium-window | Medium hulls die the long throwable death; light hulls stay instant | sim | lane | 55 min | fh2-feel-environment-floor-law-always-on |
+| fh2-look-bodies-dead-body-render-deletes | Delete the never-on authored-plate opaque batch | render | lane | 75 min | none |
+| fh2-look-bodies-ashline-palette-delete | Delete the bench-only Ashline factor palette | render | lane | 70 min | fh2-look-bodies-dead-body-render-deletes |
+| fh2-look-bodies-retro-wrapper-delete | Delete the uncalled retro-jet wrapper; the live path is applyPlayerRetroVolume | render | zcode | 20 min | none |
 
-### Wave 2 (41 jobs)
+### Wave 2 (60 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
 | fh2-feel-verbs-time-beats-presentation | One owner for every beat that bends time: 60 ms hero stop, with the camera-only hold and dead feel remnants deleted | render | lane | 60 min | fh2-feel-verbs-hero-beat-world-stop |
 | fh2-feel-swarm-curve-05 | Cards that show rank pips, the change, and what combines | screens | lane | 90 min | fh2-feel-swarm-curve-04 |
-| fh2-content-first-hour-adventure-five-beats | Five named opening beats; ticket offered at first dock | sim | lane | 75 min | fh2-content-first-hour-adventure-missing-three-delete |
+| fh2-feel-swarm-curve-32 | A combination of two primitives gets a name the first time it happens | sim | lane | 60 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-38 |
 | fh2-feel-swarm-curve-14 | Rope and telekinesis throws carry your Flame and Knockback | sim | lane | 85 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-32 |
 | fh2-feel-swarm-curve-16 | A named champion every round from round 6 | sim | lane | 75 min | fh2-feel-swarm-curve-38 |
-| fh2-feel-swarm-curve-32 | A combination of two primitives gets a name the first time it happens | sim | lane | 60 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-38 |
-| fh2-feel-environment-environment-verb-sounds | The furnace, press, crusher, crane and coil each have a voice | assets | lane | 70 min | fh2-feel-verbs-hero-sound-recipes, fh2-feel-environment-foundry-machines-catch-throws |
-| fh2-feel-environment-lagrange-core-read | The Lagrange core reads as a real singularity | render | lane | 80 min | fh2-feel-environment-lagrange-throat-swallows |
-| fh2-feel-frame-23-tk-colour-cutout-slow-time | Time nearly stops and the world goes grey except what matters | render | lane | 90 min | fh2-feel-verbs-verb-stills |
-| fh2-feel-swarm-curve-08 | Bolts that grow with rank: width, muzzle flare, bounce flash | render | lane | 80 min | fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-01b |
+| fh2-feel-frame-31-lock-handoff-on-kill | Kill your lock and the circle jumps to the next enemy, the shot glides | sim | lane | 70 min | none |
 | fh2-feel-verbs-impact-chain-table | One impact chain: flash, spark, stop, tumble, sound, score pop on one timeline | render | lane | 70 min | fh2-feel-verbs-hero-beat-world-stop |
 | fh2-feel-verbs-rope-tension-read | The rope frays before it parts and names the release grade | render | lane | 45 min | fh2-feel-verbs-impact-chain-table |
+| fh2-feel-swarm-curve-08 | Bolts that grow with rank: width, muzzle flare, bounce flash | render | lane | 80 min | fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-01b |
 | fh2-feel-swarm-curve-30 | Round 1 ends with one Kiln line, then the hand; taking a card is a beat | screens | lane | 55 min | fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-31 | A one-line strip of what you hold: at the break, in pause and on Run Over | screens | lane | 60 min | fh2-feel-swarm-curve-05 |
-| fh2-content-first-hour-build-name | Your build gets a name | sim | lane | 60 min | fh2-feel-swarm-curve-01 |
-| fh2-content-first-hour-first-purchase-line-head | Coupler Head at 4,800 from first dock, no Swarm gate | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats |
-| fh2-content-first-hour-mastery-feats | Five hard feats earned and kept on the profile | sim | lane | 75 min | none |
-| fh2-feel-environment-cryo-mass-and-rim | Cryo opens with ice in reach and a closed rim | sim | lane | 75 min | fh2-feel-environment-lagrange-slingshot |
-| fh2-feel-environment-lagrange-mass-and-rim | Lagrange opens with rock in reach and a physical rim | sim | lane | 80 min | fh2-feel-environment-lagrange-throat-swallows |
-| fh2-feel-environment-lagrange-slingshot | Lagrange slingshot: the core flings what you throw past it | sim | lane | 70 min | fh2-feel-environment-lagrange-mass-and-rim |
-| fh2-feel-environment-space-totem-director | The Gravity Core: a towable neutron chunk for Lagrange | sim | lane | 90 min | fh2-feel-environment-cryo-mass-and-rim |
-| fh2-feel-frame-31-lock-handoff-on-kill | Kill your lock and the circle jumps to the next enemy, the shot glides | sim | lane | 70 min | none |
 | fh2-feel-swarm-curve-13 | Hundreds of bolts, capped and folded into damage at spawn | sim | zcode | 80 min | fh2-feel-swarm-curve-38 |
 | fh2-feel-swarm-curve-21 | One debut clock, and one tell per enemy job | sim | lane | 70 min | fh2-feel-swarm-curve-16 |
+| fh2-feel-environment-environment-verb-sounds | The furnace, press, crusher, crane and coil each have a voice | assets | lane | 70 min | fh2-feel-verbs-hero-sound-recipes, fh2-feel-environment-foundry-machines-catch-throws |
+| fh2-feel-environment-lagrange-mass-and-rim | Lagrange opens with rock in reach and a physical rim | sim | lane | 80 min | fh2-feel-environment-lagrange-throat-swallows |
+| fh2-feel-environment-lagrange-slingshot | Lagrange slingshot: the core flings what you throw past it | sim | lane | 70 min | fh2-feel-environment-lagrange-mass-and-rim |
+| fh2-feel-environment-lagrange-core-read | The Lagrange core reads as a real singularity | render | lane | 80 min | fh2-feel-environment-lagrange-throat-swallows |
+| fh2-feel-environment-cryo-mass-and-rim | Cryo opens with ice in reach and a closed rim | sim | lane | 75 min | fh2-feel-environment-lagrange-slingshot |
+| fh2-feel-environment-space-totem-director | The Gravity Core: a towable neutron chunk for Lagrange | sim | lane | 90 min | fh2-feel-environment-cryo-mass-and-rim |
+| fh2-feel-frame-23-tk-colour-cutout-slow-time | Time nearly stops and the world goes grey except what matters | render | lane | 90 min | fh2-feel-verbs-verb-stills |
+| fh2-look-bodies-hostile-rim-and-value | Dark enemy hulls get a value floor and a warm rim so they never read as specks | render | lane | 65 min | fh2-look-bodies-hostile-warm-trims, fh2-look-bodies-swarm-base-zoom |
+| fh2-look-world-helios-berth-work-lights | Helios berth floodlights and lane beacons light the apron and your hull (one lamp, one light) | render | lane | 80 min | fh2-look-bodies-helios-civil-paint, fh2-look-bodies-helios-berth-fixtures-numerals, fh2-content-first-hour-helios-berth-window, fh2-look-world-place-stills |
+| fh2-content-first-hour-episode-frame-data | An episode is one record shape with a save key that old saves load | sim | lane | 45 min | fh2-content-first-hour-profile-keys-one-owner |
+| fh2-content-first-hour-episode-frame | An Adventure episode is a composed fight at a world place that you choose to enter | sim | lane | 60 min | fh2-content-first-hour-episode-frame-data |
 | fh2-feel-frame-03-free-pointer-no-pull | Only a lock frames: the free pointer never drags the camera | render | lane | 45 min | fh2-feel-frame-02-lock-two-point-fit |
 | fh2-feel-frame-04-frame-insets-camera | The frame leaves room for the HUD (frameInsets module finished here) | render | lane | 60 min | fh2-feel-frame-02-lock-two-point-fit |
 | fh2-feel-frame-15-rope-prompt-in-sigil | The circle is the rope prompt: F glyph, dashed rim past reach | render | lane | 60 min | fh2-feel-frame-14-hard-lead-glyph |
-| fh2-feel-verbs-big-throw-shake | A big throw landing kicks the camera once, through the one shake gate | render | lane | 40 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-verbs-time-beats-presentation |
-| fh2-feel-verbs-flight-never-ignores | The ship shows its stun, its tow and its guns' weight | render | lane | 60 min | fh2-feel-verbs-time-beats-presentation |
-| fh2-content-first-hour-friendly-contact-glyph | Hailable contact glyph and minimap legend | screens | lane | 60 min | none |
 | fh2-feel-frame-16-delete-dom-reticle-and-pip | No screen-space gunsight or lead dot: one pointer, in the world | screens | lane | 80 min | fh2-feel-frame-14-hard-lead-glyph |
-| fh2-content-first-hour-room-line-variants | Kiln's room lines for the two space rooms | sim | lane | 60 min | none |
 | fh2-feel-frame-25-touch-tap-select | On a phone, tap a body to lock it | sim | lane | 75 min | none |
 | fh2-feel-frame-29-pad-lock-select | On a controller, flick the stick to lock a target; LB+B releases | sim | lane | 75 min | none |
+| fh2-feel-verbs-big-throw-shake | A big throw landing kicks the camera once, through the one shake gate | render | lane | 40 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-verbs-time-beats-presentation |
+| fh2-feel-verbs-flight-never-ignores | The ship shows its stun, its tow and its guns' weight | render | lane | 60 min | fh2-feel-verbs-time-beats-presentation |
+| fh2-feel-swarm-curve-10b | Chain reactor and Overclock become cards with their own rules | sim | lane | 60 min | fh2-feel-swarm-curve-06 |
+| fh2-look-bodies-directed-wear-sheet | One directed-wear sheet gives the Hitch and raiders streaks, scorch and dock rash, never noise | render | lane | 70 min | fh2-look-bodies-hitch-ghost-and-deed-panel, fh2-look-bodies-hostile-rim-and-value |
+| fh2-look-bodies-wear-by-class | One wear number per body class: wrecks heaviest, civil none | render | lane | 60 min | fh2-look-bodies-directed-wear-sheet |
+| fh2-look-bodies-raider-spray | Outlaw raiders wear the crews' tag and scratch tallies | render | lane | 70 min | fh2-look-bodies-wear-by-class, fh2-look-bodies-hitch-bold-mark |
+| fh2-look-bodies-station-owner-material-split | Civil stations stay clean painted; yards and outlaw stations wear the Foundry look | render | lane | 75 min | fh2-look-bodies-wear-by-class, fh2-look-bodies-helios-civil-paint, fh2-look-bodies-foundry-wall-dark-steel |
+| fh2-look-bodies-foundry-body-contact-shadow | Rocks, wrecks and pods cast the Foundry's contact shadow, not just hulls | render | lane | 55 min | fh2-feel-environment-floor-law-always-on |
+| fh2-look-world-foundry-light-splat-hdr-lit-deck | Finish the lit deck: albedo bands and lit paint (verify then close) | render | lane | 20 min | fh2-look-bodies-foundry-wall-dark-steel, fh2-look-world-foundry-light-bake-ship |
+| fh2-look-world-foundry-light-splat-masking | Light pools stop at walls; walls get a dark foot and lit edge (then rebake) | render | lane | 80 min | fh2-look-world-foundry-light-splat-hdr-lit-deck |
+| fh2-look-world-foundry-light-splat-sources | Muzzle, slag spit and furnace light the deck (register missing event kinds) | render | lane | 70 min | fh2-look-world-foundry-light-splat-masking |
+| fh2-look-world-foundry-scorch-decals | Kills leave scorch sized by what died, with wall-base half-moons (extend existing floor marks) | render | lane | 60 min | fh2-feel-environment-totem-floor-read |
+| fh2-look-world-texture-sharpness | Crisp plates and stencils: one ANISOTROPY_MAX constant on every texture | render | deepseek | 40 min | none |
+| fh2-look-world-arena-rock-themes | Themed rocks per arena (slag, scorched metal, ice) via arena body-id table | sim | lane | 50 min | none |
+| fh2-look-world-lagrange-own-light | Lagrange is lit by its core: warm core-facing edges, cold far side | render | lane | 80 min | fh2-feel-environment-lagrange-core-read, fh2-look-world-place-stills |
+| fh2-content-first-hour-build-name | Your build gets a name you can say out loud | sim | lane | 60 min | fh2-feel-swarm-curve-01 |
+| fh2-content-first-hour-first-purchase-line-head | A Line head you can afford at first dock | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats |
+| fh2-content-first-hour-friendly-contact-glyph | A hailable contact wears a glyph, and the minimap has a legend | screens | lane | 60 min | fh2-content-first-hour-one-teaching-ledger |
+| fh2-content-first-hour-helios-bay-harbour-window | Helios's berth window looks out on its harbour painting, lit warm | render | lane | 60 min | fh2-content-first-hour-helios-berth-window |
+| fh2-content-first-hour-mastery-feats | Your first hard feats are remembered on your profile | sim | lane | 75 min | fh2-content-first-hour-profile-keys-one-owner |
+| fh2-content-first-hour-room-line-variants | Kiln speaks each room's own lines in the rounds written for the Foundry | sim | lane | 60 min | none |
+| fh2-feel-frame-32-hail-target-mirror | The sim publishes who you are hailing | sim | lane | 30 min | none |
+| fh2-feel-verbs-pad-hero-rumble | The pad feels hero hits and throws through the existing haptics table | sim | lane | 25 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-frame-29-pad-lock-select |
+| fh2-feel-swarm-curve-10 | Perks and Hangar ranks leave the code | sim | deepseek | 45 min | fh2-feel-swarm-curve-10b |
 | fh2-feel-swarm-curve-09 | The Bench stops selling weapon levels | sim | zcode | 60 min | fh2-feel-swarm-curve-10 |
 | fh2-feel-swarm-curve-09b | The 15 shelf recipes and the trait rows leave the Bench | sim | zcode | 75 min | fh2-feel-swarm-curve-09 |
-| fh2-feel-swarm-curve-10b | Chain reactor and Overclock become cards with their own rules | sim | lane | 60 min | fh2-feel-swarm-curve-06 |
 | fh2-feel-environment-delete-law-only-rooms-door | The Swarm door offers three rooms and no hidden switch | screens | deepseek | 50 min | fh2-feel-environment-switches-closeout |
-| fh2-feel-frame-32-hail-target-mirror | The sim publishes who you are hailing | sim | lane | 30 min | none |
-| fh2-feel-swarm-curve-10 | Perks and Hangar ranks leave the code | sim | deepseek | 45 min | fh2-feel-swarm-curve-10b |
-| fh2-feel-verbs-pad-hero-rumble | The pad feels hero hits and throws through the existing haptics table | sim | lane | 25 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-frame-29-pad-lock-select |
+| fh2-look-world-foundry-light-bake-runtime-delete | One light-bake system: delete the runtime bake worker and fallback | render | lane | 60 min | fh2-look-world-foundry-light-bake-ship, fh2-look-world-foundry-light-splat-sources, fh2-look-world-foundry-light-splat-masking, fh2-look-bodies-foundry-wall-dark-steel |
+| fh2-look-world-arena-rock-themes-preload | Themed rocks preloaded so none pops in | render | lane | 30 min | fh2-look-world-arena-rock-themes |
+| fh2-look-world-frame-cost-ledger | One test caps the combined draw, light and pass cost of the look jobs | render | lane | 45 min | fh2-look-world-foundry-light-splat-sources |
 
-### Wave 3 (49 jobs)
+### Wave 3 (68 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
-| fh2-feel-swarm-curve-25 | At god rank the ship itself shows it: a long trail, hot barrels, bright lights | render | lane | 75 min | fh2-feel-swarm-curve-08, fh2-feel-swarm-curve-07 |
 | fh2-feel-verbs-godmode-readability | Fights stay readable when the screen fills with shots (absorbs chaos-readability) | render | lane | 80 min | fh2-feel-swarm-curve-13, fh2-feel-swarm-curve-08, fh2-feel-verbs-verb-stills |
 | fh2-feel-swarm-curve-12 | The seven room legendaries become rare cards | sim | lane | 70 min | fh2-feel-swarm-curve-09b, fh2-feel-swarm-curve-05 |
-| fh2-feel-swarm-curve-27b | Hour one of Adventure sells you your first primitive | sim | lane | 60 min | fh2-feel-swarm-curve-27 |
 | fh2-feel-swarm-curve-34 | The round-5 boss drops a hand with a legendary in it | sim | lane | 40 min | fh2-feel-swarm-curve-12 |
-| fh2-feel-frame-11-throw-release-second-point | Throw a rock and the shot follows it into the enemy | render | lane | 80 min | fh2-feel-frame-02-lock-two-point-fit, fh2-feel-frame-08-delete-chase-composition |
-| fh2-feel-swarm-curve-07 | A sound beat for every pick and a rising volley voice | render | lane | 60 min | fh2-feel-swarm-curve-01b, fh2-feel-swarm-curve-05, fh2-feel-verbs-tk-cast-sound |
-| fh2-feel-swarm-curve-22 | Each enemy job lights its own tell, all in the warm family | render | lane | 80 min | fh2-feel-swarm-curve-21 |
-| fh2-feel-environment-machine-kill-word | A machine kill is stencilled on the floor and pays out loud | screens | lane | 45 min | fh2-feel-environment-foundry-machines-catch-throws, fh2-feel-swarm-curve-32b |
 | fh2-feel-frame-30-teach-lock-first-hostile | The first hostile teaches the lock and the box on every device | screens | lane | 60 min | fh2-feel-frame-29-pad-lock-select, fh2-feel-frame-25-touch-tap-select, content.swarm-rounds-1-5 |
-| fh2-feel-swarm-curve-17 | The champion wears its name in stencil for the whole round | screens | lane | 60 min | fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-05 |
-| fh2-feel-swarm-curve-32b | The combo word draws in stencil, once | screens | lane | 40 min | fh2-feel-swarm-curve-32, fh2-feel-swarm-curve-05 |
 | fh2-feel-verbs-mastery-marks | The game stamps your firsts: rope, throw, razor, heavy throw-kill, plough, big box | screens | lane | 50 min | fh2-content-first-hour-mastery-feats, fh2-feel-verbs-impact-chain-table |
-| fh2-content-first-hour-47a-towed-sample | The 47-A sample is a towed rock that weighs wrong | sim | lane | 90 min | fh2-feel-verbs-rope-tension-read, fh2-content-first-hour-adventure-five-beats, fh2-feel-verbs-rope-live-spring |
-| fh2-content-first-hour-first-board-and-faction-cap | First board of three verb tickets; four factions in hour one | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-hull-first-chains |
-| fh2-content-first-hour-god-build-bridge | Episodes pay the same primitives Swarm deals | sim | lane | 75 min | fh2-feel-swarm-curve-27, fh2-content-first-hour-build-name |
-| fh2-content-first-hour-hitch-iron-then-rope | Hitch ticket: cut iron, then swing a boulder into the hopper | sim | lane | 90 min | fh2-content-first-hour-adventure-five-beats |
-| fh2-content-first-hour-hull-first-chains | Pelican and Mule first chains; identity jobs pay best | sim | lane | 45 min | fh2-content-first-hour-adventure-five-beats |
-| fh2-feel-environment-heat-core-cryo | The heat manifold becomes the Cryo totem: tow warmth through the freeze | sim | lane | 85 min | fh2-feel-environment-space-totem-director |
+| fh2-feel-verbs-tk-fire-freeze | What the telekinesis box holds can burn (Flame) or freeze (Strong Mind 3) | sim | lane | 70 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06 |
+| fh2-feel-swarm-curve-07 | A sound beat for every pick and a rising volley voice | render | lane | 60 min | fh2-feel-swarm-curve-01b, fh2-feel-swarm-curve-05, fh2-feel-verbs-tk-cast-sound |
+| fh2-feel-swarm-curve-25 | At god rank the ship itself shows it: a long trail, hot barrels, bright lights | render | lane | 75 min | fh2-feel-swarm-curve-08, fh2-feel-swarm-curve-07 |
+| fh2-feel-swarm-curve-32b | The combo word draws in stencil, once | screens | lane | 40 min | fh2-feel-swarm-curve-32, fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-15 | Thrown bodies pierce and bounce | sim | lane | 85 min | fh2-feel-swarm-curve-14 |
+| fh2-feel-swarm-curve-17 | The champion wears its name in stencil for the whole round | screens | lane | 60 min | fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-05 |
+| fh2-feel-swarm-curve-22 | Each enemy job lights its own tell, all in the warm family | render | lane | 80 min | fh2-feel-swarm-curve-21 |
 | fh2-feel-swarm-curve-18 | Tougher hulls after round 10, and throws keep pace | sim | lane | 80 min | fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-15 |
-| fh2-feel-swarm-curve-23 | Tidal Engine: the room drags you toward its core, and you can drag it back | sim | lane | 80 min | fh2-feel-swarm-curve-20 |
-| fh2-feel-swarm-curve-23b | Manifold Warden: it collects the heat you owe, and you can bill it back | sim | lane | 75 min | fh2-feel-swarm-curve-23 |
 | fh2-feel-swarm-curve-26 | Rank cap to five | sim | lane | 30 min | fh2-feel-swarm-curve-13, fh2-feel-swarm-curve-19, fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-27 | Adventure ship fittings hold primitive ranks | sim | lane | 75 min | fh2-feel-swarm-curve-01b |
-| fh2-feel-verbs-tk-fire-freeze | What the telekinesis box holds can burn (Flame) or freeze (Strong Mind 3) | sim | lane | 70 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06 |
-| fh2-feel-swarm-curve-24 | Tidal Engine gets its own hull | assets | lane | 90 min | none |
-| fh2-feel-swarm-curve-24b | Manifold Warden gets its own hull | assets | lane | 90 min | fh2-feel-swarm-curve-24 |
-| fh2-feel-environment-cryo-warmth-read | Cryo reads cold with warm hulls and frost | render | lane | 80 min | fh2-feel-environment-cryo-mass-and-rim, fh2-feel-environment-lagrange-core-read |
-| fh2-feel-frame-07-group-fit-into-framing | The group fit lives in the one framing | render | lane | 70 min | fh2-feel-frame-06-flyby-focus-into-framing |
-| fh2-feel-frame-33-hail-glyph-and-frame | Hail a ship and it wears the blue circle; the shot holds you both | render | lane | 75 min | fh2-feel-frame-32-hail-target-mirror, fh2-feel-frame-12-sigil-stencil-runes-under-hull, fh2-feel-frame-02-lock-two-point-fit |
-| fh2-feel-frame-35-box-entry-release-beat | Slow time has a draw-in and a release snap | render | lane | 50 min | fh2-feel-verbs-tk-box-spray-edges |
-| fh2-feel-verbs-tk-box-spray-edges | The telekinesis box is spray-painted and its stroke is the cut-out edge | render | lane | 60 min | fh2-feel-frame-23-tk-colour-cutout-slow-time, fh2-feel-frame-04-frame-insets-camera, fh2-feel-verbs-verb-stills |
+| fh2-feel-swarm-curve-27b | Hour one of Adventure sells you your first primitive | sim | lane | 60 min | fh2-feel-swarm-curve-27 |
+| fh2-feel-environment-machine-kill-word | A machine kill is stencilled on the floor and pays out loud | screens | lane | 45 min | fh2-feel-environment-foundry-machines-catch-throws, fh2-feel-swarm-curve-32b |
+| fh2-feel-environment-heat-core-cryo | The heat manifold becomes the Cryo totem: tow warmth through the freeze | sim | lane | 85 min | fh2-feel-environment-space-totem-director |
+| fh2-look-bodies-wreck-burnt-plate | Wrecks read as burnt-out plate with hot seams, and the pieces you throw are lit | render | lane | 60 min | fh2-look-bodies-wear-by-class |
+| fh2-content-first-hour-first-minute-sounds | The first minute of Swarm is not silent: hand, card, plate | sim | lane | 45 min | fh2-content-first-hour-one-teaching-ledger, fh2-content-first-hour-first-hand, fh2-feel-frame-30-teach-lock-first-hostile, fh2-feel-verbs-hero-sound-recipes, fh2-feel-environment-environment-verb-sounds |
 | fh2-feel-frame-05-frame-insets-publish | The HUD tells the camera where it sits (desktop and phone) | screens | lane | 45 min | fh2-feel-frame-04-frame-insets-camera |
 | fh2-feel-frame-18-rope-one-mark-and-word | One rope mark, one verb word: Rope | screens | lane | 75 min | fh2-feel-frame-15-rope-prompt-in-sigil, fh2-feel-frame-16-delete-dom-reticle-and-pip |
 | fh2-feel-frame-26-offscreen-arrow-past-ceiling | A lock too far to frame gets an edge arrow with distance | screens | lane | 60 min | fh2-feel-frame-02-lock-two-point-fit, fh2-feel-frame-04-frame-insets-camera |
-| fh2-feel-swarm-curve-35 | Round 5 ends with a preview of the first champion | screens | lane | 40 min | fh2-feel-swarm-curve-17, fh2-feel-swarm-curve-31 |
+| fh2-feel-frame-33-hail-glyph-and-frame | Hail a ship and it wears the blue circle; the shot holds you both | render | lane | 75 min | fh2-feel-frame-32-hail-target-mirror, fh2-feel-frame-12-sigil-stencil-runes-under-hull, fh2-feel-frame-02-lock-two-point-fit |
+| fh2-feel-verbs-tk-box-spray-edges | The telekinesis box is spray-painted and its stroke is the cut-out edge | render | lane | 60 min | fh2-feel-frame-23-tk-colour-cutout-slow-time, fh2-feel-frame-04-frame-insets-camera, fh2-feel-verbs-verb-stills |
+| fh2-feel-frame-35-box-entry-release-beat | Slow time has a draw-in and a release snap | render | lane | 50 min | fh2-feel-verbs-tk-box-spray-edges |
 | fh2-feel-verbs-line-aim-mass-tag | The rope shows how heavy the target is (x1.4 HEAVY), never refuses for weight | screens | lane | 40 min | fh2-feel-frame-18-rope-one-mark-and-word, fh2-feel-frame-15-rope-prompt-in-sigil |
-| fh2-content-first-hour-adventure-returning-pilot-skip | Returning pilots skip the lessons | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats |
-| fh2-content-first-hour-black-line-presentation | A black ship escorts you home: the hour-end hook | sim | lane | 45 min | fh2-content-first-hour-47a-towed-sample |
-| fh2-content-first-hour-first-bench-shelf | Round 10's first Bench has three things worth buying | sim | lane | 45 min | fh2-feel-swarm-curve-09 |
-| fh2-content-first-hour-sound-beats | Named cues for hand deal, rare card, feat, champion, ticket | sim | lane | 45 min | fh2-feel-swarm-curve-04, fh2-content-first-hour-mastery-feats, fh2-feel-verbs-hero-sound-recipes, fh2-feel-environment-environment-verb-sounds |
+| fh2-feel-swarm-curve-35 | Round 5 ends with a preview of the first champion | screens | lane | 40 min | fh2-feel-swarm-curve-17, fh2-feel-swarm-curve-31 |
 | fh2-feel-swarm-curve-20 | Mirrorjaw fires your volley back, ranks and all | sim | lane | 55 min | fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-15 |
+| fh2-feel-swarm-curve-23 | Tidal Engine: the room drags you toward its core, and you can drag it back | sim | lane | 80 min | fh2-feel-swarm-curve-20 |
+| fh2-feel-swarm-curve-23b | Manifold Warden: it collects the heat you owe, and you can bill it back | sim | lane | 75 min | fh2-feel-swarm-curve-23 |
+| fh2-feel-swarm-curve-24 | Tidal Engine gets its own hull | assets | lane | 90 min | none |
+| fh2-feel-swarm-curve-24b | Manifold Warden gets its own hull | assets | lane | 90 min | fh2-feel-swarm-curve-24 |
+| fh2-feel-environment-cryo-warmth-read | Cryo reads cold with warm hulls and frost | render | lane | 80 min | fh2-feel-environment-cryo-mass-and-rim, fh2-feel-environment-lagrange-core-read |
+| fh2-look-bodies-damage-stages-on-hull | Hulls show 60, 30 and 10 percent damage stages you can read | render | lane | 70 min | fh2-look-bodies-directed-wear-sheet |
+| fh2-look-bodies-dying-hull-ramp-read | A dying hull ramps smoke, sparks and fire, then one hot rupture | render | lane | 70 min | fh2-look-bodies-dying-hull-medium-window, fh2-look-bodies-damage-stages-on-hull |
+| fh2-look-bodies-civil-traffic-livery | Helios traders wear a clean livery band so you read the faction in the first Adventure minute | render | lane | 55 min | fh2-look-bodies-wear-by-class, fh2-look-bodies-raider-spray |
+| fh2-look-bodies-affix-marks-warm | Champion affix hardware stays in the warm family, so cool light still means friends | render | lane | 40 min | fh2-look-bodies-hostile-warm-trims, fh2-feel-swarm-curve-24, fh2-feel-swarm-curve-24b |
+| fh2-look-world-cryo-own-light | Cryo is lit by a pale star and the heat core you tow | render | lane | 70 min | fh2-feel-environment-cryo-warmth-read, fh2-feel-environment-heat-core-cryo, fh2-look-world-lagrange-own-light, fh2-look-world-place-stills |
+| fh2-look-world-helios-planet-read | Helios planet is a world: shared rim and terminator, ring shadow, bigger | render | lane | 80 min | none |
+| fh2-look-world-place-light-rig-from-sky | In Adventure the key light on every hull comes from the visible sun | render | lane | 70 min | fh2-look-world-helios-planet-read |
+| fh2-look-world-particle-pool-spark-ember-families | GPU pool gains spark and ember families (floor plane setter) | render | lane | 60 min | none |
+| fh2-look-world-yard-station-worn-look | Yards and outlaw stations: sodium work lamps, soot and scrape on the apron | render | lane | 50 min | fh2-look-world-helios-berth-work-lights, fh2-look-bodies-station-owner-material-split, fh2-look-world-place-stills |
+| fh2-content-first-hour-47a-towed-sample | The 47-A sample is a towed rock whose mass reads wrong on the rope | sim | lane | 90 min | fh2-feel-verbs-rope-tension-read, fh2-content-first-hour-adventure-five-beats, fh2-feel-verbs-rope-live-spring |
+| fh2-content-first-hour-adventure-returning-pilot-skip | A pilot who has done this before skips the lessons | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-47a-towed-sample, fh2-content-first-hour-profile-keys-one-owner |
+| fh2-content-first-hour-black-line-presentation | A black ship shadows the sample, so the hour ends on a hook | sim | lane | 45 min | fh2-content-first-hour-47a-towed-sample |
+| fh2-content-first-hour-chaff-surge-payoff | Twice a zone a stream of chaff comes through the gate for your build to eat | sim | lane | 75 min | fh2-feel-swarm-curve-13, fh2-feel-swarm-curve-16 |
+| fh2-content-first-hour-checkpoint-catch-up-hands | Starting a run at a banked zone deals the hands you earned to get there | sim | lane | 60 min | fh2-content-first-hour-first-hand, fh2-feel-swarm-curve-04 |
+| fh2-content-first-hour-first-bench-shelf | Round 10's first Bench has three things worth buying | sim | lane | 45 min | fh2-feel-swarm-curve-09 |
+| fh2-content-first-hour-hull-first-chains | Each starter hull's identity job pays best, and the Pelican and Mule have a designed first hour | sim | lane | 45 min | fh2-content-first-hour-adventure-five-beats |
+| fh2-content-first-hour-hitch-iron-then-rope | The Hitch cuts iron, then swings a boulder into a hopper from the same claim | sim | lane | 90 min | fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-47a-towed-sample, fh2-content-first-hour-hull-first-chains |
+| fh2-content-first-hour-first-board-and-faction-cap | After the ticket the first board is three tickets with a verb each, from at most four factions | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-hull-first-chains, fh2-content-first-hour-hitch-iron-then-rope |
+| fh2-content-first-hour-rounds-6-9-answer-rocks | Rounds 6 to 9 each hand you the thing that beats them | sim | lane | 75 min | content.swarm-rounds-1-5, fh2-feel-swarm-curve-21, fh2-content-first-hour-room-line-variants, fh2-feel-frame-30-teach-lock-first-hostile |
+| fh2-content-first-hour-rounds-11-14-answer-rocks | Rounds 11 to 14 stay readable once your build is loud | sim | lane | 75 min | fh2-content-first-hour-rounds-6-9-answer-rocks, fh2-feel-swarm-curve-01, fh2-feel-swarm-curve-16, fh2-feel-frame-30-teach-lock-first-hostile |
+| fh2-content-first-hour-sound-beats | Every content moment has a sound | sim | lane | 45 min | fh2-feel-swarm-curve-04, fh2-content-first-hour-mastery-feats, fh2-feel-verbs-hero-sound-recipes, fh2-feel-environment-environment-verb-sounds, fh2-content-first-hour-first-minute-sounds |
+| fh2-content-first-hour-yard-raid-round | Episode one, the Forge yard raid | sim | lane | 75 min | fh2-content-first-hour-episode-frame, fh2-content-first-hour-hitch-iron-then-rope, fh2-content-first-hour-first-board-and-faction-cap |
+| fh2-content-first-hour-sluice-run-episode | Episode two, the Cinder Sluice run | sim | lane | 45 min | fh2-content-first-hour-yard-raid-round |
+| fh2-content-first-hour-episode-board-card | The board shows an episode as a place, a cast and a plain answer | screens | lane | 60 min | fh2-content-first-hour-yard-raid-round, fh2-content-first-hour-episode-frame-data |
+| fh2-content-first-hour-episode-goal-marker | After you take the raid, the flight HUD points you to the ring and the gate | screens | lane | 60 min | fh2-content-first-hour-episode-frame, fh2-content-first-hour-episode-board-card |
 | fh2-feel-frame-06-flyby-focus-into-framing | Flyby focus is one more subject of the one framing | render | lane | 70 min | fh2-feel-frame-03-free-pointer-no-pull |
-| fh2-feel-frame-08-delete-chase-composition | One camera brain: the old chase composition code is deleted (part a) | render | zcode | 90 min | fh2-feel-frame-07-group-fit-into-framing, fh2-feel-frame-09-delete-gyre-camera-branch |
-| fh2-feel-swarm-curve-11 | Hangar picker and perk chips leave the screens | screens | lane | 50 min | fh2-feel-swarm-curve-10 |
+| fh2-feel-frame-07-group-fit-into-framing | The group fit lives in the one framing | render | lane | 70 min | fh2-feel-frame-06-flyby-focus-into-framing |
 | fh2-feel-frame-19-pointer-ray-core | One cursor-to-world rule, shared by sim and render | sim | lane | 75 min | none |
+| fh2-feel-swarm-curve-11 | Hangar picker and perk chips leave the screens | screens | lane | 50 min | fh2-feel-swarm-curve-10 |
+| fh2-look-world-arena-circuit-signage | The three rooms read as one circuit: Kiln's numerals and tags on every gate | render | lane | 60 min | fh2-feel-environment-lagrange-core-read, fh2-feel-environment-cryo-warmth-read, fh2-look-world-foundry-light-splat-sources, fh2-look-world-place-stills |
 | fh2-feel-frame-09-delete-gyre-camera-branch | The Gyre Snare camera branch is deleted (runs before 08) | render | deepseek | 60 min | fh2-feel-frame-07-group-fit-into-framing |
+| fh2-feel-frame-08-delete-chase-composition | One camera brain: the old chase composition code is deleted (part a) | render | zcode | 90 min | fh2-feel-frame-07-group-fit-into-framing, fh2-feel-frame-09-delete-gyre-camera-branch |
+| fh2-feel-frame-11-throw-release-second-point | Throw a rock and the shot follows it into the enemy | render | lane | 80 min | fh2-feel-frame-02-lock-two-point-fit, fh2-feel-frame-08-delete-chase-composition |
 | fh2-feel-frame-17-delete-lead-pip-solver | The HUD lead-pip solver is deleted; the sim lead is the only lead | sim | deepseek | 45 min | fh2-feel-frame-16-delete-dom-reticle-and-pip |
 
-### Wave 4 (27 jobs)
+### Wave 4 (47 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
-| fh2-feel-frame-34-boss-framing | A boss bigger than the screen is framed as a fight, with a phase-break beat | render | lane | 80 min | fh2-feel-frame-10-camera-request-queue, fh2-feel-frame-11-throw-release-second-point |
-| fh2-feel-verbs-rank-up-moment | Taking a power card flares the ship and stencils the card's name | render | lane | 40 min | fh2-feel-swarm-curve-04, fh2-feel-swarm-curve-07, fh2-feel-verbs-impact-chain-table, fh2-feel-verbs-mastery-marks |
 | fh2-feel-verbs-silent-verbs-wiring | Every verb has its own voice: rope throw, release, hero hits, tumble, split, champion, round clear, death | screens | lane | 55 min | fh2-feel-verbs-hero-sound-recipes, fh2-feel-verbs-tk-cast-sound, fh2-feel-verbs-hero-beat-world-stop, fh2-feel-verbs-wreck-split-chunks, fh2-feel-swarm-curve-07 |
+| fh2-feel-verbs-rank-up-moment | Taking a power card flares the ship and stencils the card's name | render | lane | 40 min | fh2-feel-swarm-curve-04, fh2-feel-swarm-curve-07, fh2-feel-verbs-impact-chain-table, fh2-feel-verbs-mastery-marks |
 | fh2-feel-environment-adventure-slag-yard-coil | A coil in the first raiders' scrap yard | sim | lane | 70 min | fh2-feel-environment-space-totem-director, fh2-feel-environment-switches-closeout, fh2-content-first-hour-47a-towed-sample |
+| fh2-feel-frame-10-camera-request-queue | One camera request queue for kills, bosses, docks, death and the hand | render | lane | 90 min | fh2-feel-frame-08-delete-chase-composition, fh2-feel-frame-02-lock-two-point-fit |
+| fh2-feel-frame-34-boss-framing | A boss bigger than the screen is framed as a fight, with a phase-break beat | render | lane | 80 min | fh2-feel-frame-10-camera-request-queue, fh2-feel-frame-11-throw-release-second-point |
+| fh2-look-world-boss-arena-entry-look | A boss turns the hall amber and dark; its fall snaps the light back | render | lane | 60 min | fh2-feel-frame-34-boss-framing, fh2-look-world-place-stills, fh2-look-world-foundry-light-splat-sources |
+| fh2-look-world-helios-arrival-frame | Helios arrival is one composed frame: planet, lit station and harbour together | render | lane | 45 min | fh2-look-world-helios-planet-read, fh2-look-world-place-light-rig-from-sky, fh2-look-world-helios-berth-work-lights, fh2-feel-frame-10-camera-request-queue, fh2-content-first-hour-helios-berth-window |
+| fh2-feel-verbs-tk-shatter | A frozen body that hits near-lethally shatters into six shards, replacing its normal death chunks | sim | lane | 55 min | fh2-feel-verbs-tk-fire-freeze, fh2-feel-verbs-wreck-split-chunks |
+| fh2-feel-swarm-curve-28 | The Shipworks fit screen shows primitive ranks | screens | lane | 90 min | fh2-feel-swarm-curve-27b, fh2-feel-swarm-curve-05 |
+| fh2-feel-swarm-curve-29 | Swarm milestones stock Adventure fittings earlier | sim | lane | 50 min | fh2-feel-swarm-curve-27b |
+| fh2-feel-environment-totem-read-space | Gravity bends the light, heat lights the frost | render | lane | 85 min | fh2-feel-environment-space-totem-director, fh2-feel-environment-cryo-warmth-read, fh2-feel-environment-heat-core-cryo, fh2-feel-environment-totem-floor-read |
+| fh2-feel-environment-foundry-billet-prop | A 55 t steel billet is a real prop that flattens what it lands on | sim | lane | 60 min | fh2-feel-environment-foundry-machines-catch-throws |
 | fh2-feel-environment-totem-models-foundry | GLB models for the coil and the brazier (assets only) | assets | lane | 90 min | none |
 | fh2-feel-environment-totem-models-space | GLB models for the Gravity Core and Heat Core (assets only) | assets | lane | 90 min | fh2-feel-environment-space-totem-director |
-| fh2-feel-environment-totem-read-space | Gravity bends the light, heat lights the frost | render | lane | 85 min | fh2-feel-environment-space-totem-director, fh2-feel-environment-cryo-warmth-read, fh2-feel-environment-heat-core-cryo, fh2-feel-environment-totem-floor-read |
-| fh2-feel-frame-10-camera-request-queue | One camera request queue for kills, bosses, docks, death and the hand | render | lane | 90 min | fh2-feel-frame-08-delete-chase-composition, fh2-feel-frame-02-lock-two-point-fit |
-| fh2-feel-swarm-curve-28 | The Shipworks fit screen shows primitive ranks | screens | lane | 90 min | fh2-feel-swarm-curve-27b, fh2-feel-swarm-curve-05 |
-| fh2-content-first-hour-adventure-skill-marks | Adventure stamps the hard version too | sim | lane | 45 min | fh2-content-first-hour-mastery-feats, fh2-feel-verbs-mastery-marks |
-| fh2-content-first-hour-black-line-latch | The black ship ropes your tow; pull rule with numbers | sim | devin-lane1 | 75 min | fh2-content-first-hour-black-line-presentation, fh2-feel-verbs-rope-live-spring |
-| fh2-content-first-hour-black-line-tug | Win or lose the tug: two story branches | sim | devin-lane1 | 60 min | fh2-content-first-hour-black-line-latch |
-| fh2-content-first-hour-death-makes-a-job | Adventure death wakes you at the berth with a recovery job | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats |
-| fh2-content-first-hour-route-tests | One headless test per door walks the first hour | sim | lane | 75 min | fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-first-hand |
-| fh2-feel-environment-foundry-billet-prop | A 55 t steel billet is a real prop that flattens what it lands on | sim | lane | 60 min | fh2-feel-environment-foundry-machines-catch-throws |
-| fh2-feel-environment-foundry-bridge-crane | The bridge crane: a billet falls where the siren says | sim | lane | 60 min | fh2-feel-environment-foundry-billet-prop, fh2-feel-environment-foundry-hazard-markings, fh2-feel-environment-delete-law-only-rooms-systems |
-| fh2-feel-swarm-curve-29 | Swarm milestones stock Adventure fittings earlier | sim | lane | 50 min | fh2-feel-swarm-curve-27b |
-| fh2-feel-verbs-tk-shatter | A frozen body that hits near-lethally shatters into six shards, replacing its normal death chunks | sim | lane | 55 min | fh2-feel-verbs-tk-fire-freeze, fh2-feel-verbs-wreck-split-chunks |
+| fh2-look-world-foundry-gate-light-shafts | Light shafts from the gate that thicken in a fight (quarter-res pass, every tier) | render | lane | 90 min | fh2-look-world-frame-cost-ledger, fh2-look-world-foundry-light-splat-sources, fh2-look-world-particle-pool-spark-ember-families, render-frame.post-graph-default |
+| fh2-content-first-hour-adventure-skill-marks | Adventure marks the hard version too | sim | lane | 45 min | fh2-content-first-hour-mastery-feats, fh2-feel-verbs-mastery-marks |
+| fh2-content-first-hour-black-line-latch | The black ship can rope what you are towing | sim | lane | 75 min | fh2-content-first-hour-black-line-presentation, fh2-feel-verbs-rope-live-spring, fh2-content-first-hour-hitch-iron-then-rope |
+| fh2-content-first-hour-black-line-tug | Win or lose the tug, the story goes one of two ways | sim | lane | 60 min | fh2-content-first-hour-black-line-latch |
+| fh2-content-first-hour-death-makes-a-job | Dying in Adventure wakes you at the berth with a wreck-recovery job | sim | lane | 60 min | fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-black-line-tug |
+| fh2-content-first-hour-death-salvor-race | A salvor races you to your wreck | sim | lane | 60 min | fh2-content-first-hour-death-makes-a-job |
+| fh2-content-first-hour-god-build-bridge | Clearing an Adventure episode pays a rank of the same power Swarm deals | sim | lane | 75 min | fh2-feel-swarm-curve-27, fh2-feel-swarm-curve-27b, fh2-content-first-hour-build-name, fh2-content-first-hour-episode-frame, fh2-content-first-hour-adventure-returning-pilot-skip, fh2-content-first-hour-sluice-run-episode, fh2-content-first-hour-profile-keys-one-owner |
+| fh2-content-first-hour-run-over-teach-data | A death result carries the killer's plain answer and the next round's question | sim | lane | 45 min | fh2-feel-verbs-again-instant, fh2-feel-swarm-curve-11 |
+| fh2-content-first-hour-swarm-returning-pilot | A pilot who has played before skips the lessons they have already earned, in both doors | sim | lane | 60 min | fh2-content-first-hour-profile-keys-one-owner, fh2-content-first-hour-one-teaching-ledger, fh2-content-first-hour-adventure-returning-pilot-skip, fh2-feel-frame-30-teach-lock-first-hostile |
+| fh2-content-first-hour-zone-plate-data | The round slam carries the zone it opens and Kiln's two chapter lines | sim | lane | 45 min | fh2-content-first-hour-first-hand, fh2-feel-verbs-impact-chain-table, fh2-feel-verbs-mastery-marks, fh2-feel-verbs-rank-up-moment |
+| fh2-content-first-hour-maw-climax | Round 5 is the Iron Maw, and the room is how you kill it | sim | lane | 75 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-swarm-curve-34, fh2-feel-verbs-impact-chain-table, fh2-feel-verbs-mastery-marks, fh2-feel-verbs-rank-up-moment, fh2-content-first-hour-zone-plate-data |
+| fh2-content-first-hour-corsair-wing-climax | Round 10 is the Corsair Wing, and breaking it is the payoff before the first Bench | sim | lane | 75 min | fh2-content-first-hour-maw-climax, fh2-content-first-hour-first-bench-shelf, fh2-feel-verbs-mastery-marks, fh2-feel-verbs-hero-beat-world-stop |
+| fh2-content-first-hour-maw-firebox-feed-flare | When you feed the Maw, its throat flares white and the jaw gapes | render | lane | 45 min | fh2-content-first-hour-maw-climax |
+| fh2-content-first-hour-zone-chapter-plates | Rounds 1, 11 and 21 open a chapter with its own name | screens | lane | 45 min | fh2-content-first-hour-one-teaching-ledger, fh2-content-first-hour-zone-plate-data |
 | fh2-feel-frame-20-pointer-ray-render-adopt | The pointer and the telekinesis box use the one cursor rule | render | lane | 60 min | fh2-feel-frame-19-pointer-ray-core |
 | fh2-feel-frame-21-verb-marks-one-draw | Sigil and pointer draw as one mark batch | render | lane | 90 min | fh2-feel-frame-20-pointer-ray-render-adopt, fh2-feel-frame-15-rope-prompt-in-sigil |
 | fh2-feel-frame-22-verb-marks-tk-preview | Telekinesis marks and power previews share the mark batch (look unchanged) | render | lane | 80 min | fh2-feel-frame-21-verb-marks-one-draw, fh2-feel-verbs-tk-box-spray-edges |
 | fh2-feel-frame-36-marks-clear-for-hand-and-death | Cards and the Run Over screen never open over a circle and a gunsight | render | lane | 45 min | fh2-feel-frame-14-hard-lead-glyph, fh2-feel-frame-10-camera-request-queue, fh2-feel-swarm-curve-04 |
-| fh2-content-first-hour-death-salvor-race | A salvor races you to your wreck | sim | lane | 60 min | fh2-content-first-hour-death-makes-a-job |
-| fh2-content-first-hour-kill-record-delete | Delete the Swarm-death kill replay and best-moment recorder | sim | deepseek | 45 min | fh2-feel-verbs-again-instant, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-11, fh2-feel-environment-delete-law-only-rooms-door |
 | fh2-feel-environment-delete-law-only-rooms-sim | The four law-only rooms leave the Swarm data tables | sim | deepseek | 60 min | fh2-feel-environment-delete-law-only-rooms-door, fh2-feel-swarm-curve-30, fh2-feel-swarm-curve-32b, fh2-feel-swarm-curve-35, fh2-feel-environment-machine-kill-word |
 | fh2-feel-environment-delete-law-only-rooms-systems | The four law-only rooms leave the Swarm systems | sim | deepseek | 70 min | fh2-feel-environment-delete-law-only-rooms-sim, fh2-feel-environment-switches-closeout, fh2-feel-environment-foundry-machines-catch-throws |
+| fh2-feel-environment-foundry-bridge-crane | The bridge crane: a billet falls where the siren says | sim | lane | 60 min | fh2-feel-environment-foundry-billet-prop, fh2-feel-environment-foundry-hazard-markings, fh2-feel-environment-delete-law-only-rooms-systems |
+| fh2-content-first-hour-kill-record-delete | Delete the Swarm-death kill replay and best-moment recorder | sim | deepseek | 45 min | fh2-feel-verbs-again-instant, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-11, fh2-feel-environment-delete-law-only-rooms-door |
+| fh2-content-first-hour-run-over-build-and-again | Run Over shows the build you made | screens | lane | 75 min | fh2-content-first-hour-build-name, fh2-content-first-hour-mastery-feats, fh2-content-first-hour-one-press-play, fh2-content-first-hour-kill-record-delete, fh2-content-first-hour-first-unlocks-table |
+| fh2-content-first-hour-kiln-wager-and-run-over-line | Kiln offers a wager and has the last word on Run Over | screens | lane | 75 min | fh2-feel-swarm-curve-30, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-19, fh2-feel-environment-foundry-first-frame, fh2-feel-swarm-curve-16, fh2-content-first-hour-kill-record-delete, fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-rounds-11-14-answer-rocks |
+| fh2-look-world-between-rounds-lit-surfaces | Tally board, wager card and Run Over frame lit by the hall | screens | lane | 50 min | fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-kiln-wager-and-run-over-line, fh2-look-world-foundry-light-splat-hdr-lit-deck, fh2-look-world-texture-sharpness |
+| fh2-content-first-hour-bridge-hints | Each door tells you how the other earns the same cards | screens | lane | 30 min | fh2-content-first-hour-god-build-bridge, fh2-content-first-hour-kill-record-delete, fh2-content-first-hour-kiln-wager-and-run-over-line, fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-zone-chapter-plates |
+| fh2-content-first-hour-run-over-teach-line | Run Over tells you what beat you and what answers it | screens | lane | 45 min | fh2-content-first-hour-run-over-teach-data, fh2-content-first-hour-kill-record-delete, fh2-content-first-hour-bridge-hints |
+| fh2-content-first-hour-door-goal-line | The Swarm door says what the next run is chasing | screens | lane | 45 min | fh2-content-first-hour-run-over-teach-line, fh2-content-first-hour-first-unlocks-table, fh2-content-first-hour-checkpoint-catch-up-hands |
+| fh2-content-first-hour-input-reach-new-screens | Every new first-hour surface works on keyboard, controller and touch | screens | lane | 60 min | fh2-content-first-hour-one-press-play, fh2-content-first-hour-kiln-wager-and-run-over-line, fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-episode-board-card |
+| fh2-content-first-hour-route-test-swarm | One headless test walks the whole Swarm first hour in order | sim | lane | 75 min | fh2-content-first-hour-one-press-play, fh2-content-first-hour-one-teaching-ledger, fh2-content-first-hour-first-hand, fh2-content-first-hour-first-minute-sounds, fh2-content-first-hour-first-unlocks-table, fh2-content-first-hour-maw-climax, fh2-content-first-hour-rounds-6-9-answer-rocks, fh2-content-first-hour-chaff-surge-payoff, fh2-content-first-hour-corsair-wing-climax, fh2-content-first-hour-first-bench-shelf, fh2-content-first-hour-zone-chapter-plates, fh2-content-first-hour-rounds-11-14-answer-rocks, fh2-content-first-hour-build-name, fh2-content-first-hour-mastery-feats, fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-run-over-teach-line, fh2-content-first-hour-checkpoint-catch-up-hands, fh2-content-first-hour-door-goal-line, fh2-content-first-hour-swarm-returning-pilot |
+| fh2-content-first-hour-route-test-adventure | One headless test walks the whole Adventure first hour in order | sim | lane | 60 min | fh2-content-first-hour-route-test-swarm, fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-helios-berth-window, fh2-content-first-hour-hull-first-chains, fh2-content-first-hour-hitch-iron-then-rope, fh2-content-first-hour-first-board-and-faction-cap, fh2-content-first-hour-first-purchase-line-head, fh2-content-first-hour-yard-raid-round, fh2-content-first-hour-episode-board-card, fh2-content-first-hour-episode-goal-marker, fh2-content-first-hour-sluice-run-episode, fh2-content-first-hour-god-build-bridge, fh2-content-first-hour-47a-towed-sample, fh2-content-first-hour-black-line-tug, fh2-content-first-hour-death-makes-a-job, fh2-content-first-hour-adventure-returning-pilot-skip, fh2-content-first-hour-adventure-skill-marks |
+| fh2-look-world-helios-harbour-underlay | Helios harbour depth: gantries, decks and tug lights below the play plane | render | lane | 90 min | fh2-look-world-frame-cost-ledger, fh2-look-world-place-light-rig-from-sky, fh2-look-world-helios-berth-work-lights |
 | fh2-feel-frame-08b-chase-tests-rewrite | The camera tests assert what the player sees (part b) | render | zcode | 60 min | fh2-feel-frame-08-delete-chase-composition |
 
-### Wave 5 (10 jobs)
+### Wave 5 (9 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
-| fh2-content-first-hour-maw-climax | Round 5 Iron Maw is a climax the room helps you win | sim | lane | 75 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-swarm-curve-34, fh2-feel-verbs-impact-chain-table, fh2-feel-verbs-mastery-marks, fh2-feel-verbs-rank-up-moment |
-| fh2-content-first-hour-run-over-build-and-again | Run Over shows your build, feats and one-line hits | screens | lane | 75 min | fh2-content-first-hour-build-name, fh2-content-first-hour-mastery-feats, fh2-content-first-hour-one-press-play, fh2-content-first-hour-kill-record-delete |
-| fh2-feel-environment-totem-glb-loader | The totems render from their real models and the procedural drums go | render | lane | 50 min | fh2-feel-environment-totem-models-foundry, fh2-feel-environment-totem-models-space, fh2-feel-environment-totem-read-space, fh2-feel-environment-totem-floor-read |
 | fh2-feel-frame-27-lock-sweep-break-audio-twin | Locking on has a sound: sweep, thunk, break | render | lane | 60 min | fh2-feel-frame-14-hard-lead-glyph, fh2-feel-verbs-tk-cast-sound, fh2-feel-verbs-hero-sound-recipes, fh2-feel-verbs-silent-verbs-wiring, fh2-feel-environment-environment-verb-sounds |
 | fh2-feel-verbs-death-beat | Your death is a vanquish: a 500 ms slow-time dip, not a cut | render | lane | 45 min | fh2-feel-verbs-time-beats-presentation, fh2-feel-verbs-again-instant, fh2-feel-verbs-silent-verbs-wiring |
-| fh2-content-first-hour-kiln-wager-and-run-over-line | Kiln's wager card and Run Over line | screens | lane | 75 min | fh2-feel-swarm-curve-30, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-19, fh2-feel-environment-foundry-first-frame, fh2-feel-swarm-curve-16, fh2-content-first-hour-kill-record-delete |
 | fh2-feel-environment-gauntlet-fold-door | One course at the Swarm door | screens | lane | 50 min | fh2-feel-environment-delete-law-only-rooms-door, fh2-content-first-hour-kill-record-delete |
-| fh2-feel-environment-delete-law-only-rooms-sets | The four law-only rooms leave the stage sets | render | deepseek | 40 min | fh2-feel-environment-delete-law-only-rooms-systems, fh2-feel-environment-cryo-warmth-read |
+| fh2-feel-environment-totem-glb-loader | The totems render from their real models and the procedural drums go | render | lane | 50 min | fh2-feel-environment-totem-models-foundry, fh2-feel-environment-totem-models-space, fh2-feel-environment-totem-read-space, fh2-feel-environment-totem-floor-read |
 | fh2-feel-verbs-tk-shatter-shards | The crystal burst looks like ice breaking | render | lane | 30 min | fh2-feel-verbs-tk-shatter |
-| fh2-content-first-hour-bridge-hints | Each door says how the other earns the same cards | screens | lane | 30 min | fh2-content-first-hour-god-build-bridge, fh2-content-first-hour-kill-record-delete |
+| fh2-look-world-particle-pool-callers-move | Sparks and embers come from the pool on every impact and kill | render | lane | 60 min | fh2-look-world-particle-pool-spark-ember-families, fh2-feel-verbs-tk-shatter-shards, fh2-look-world-foundry-light-splat-sources |
+| fh2-feel-environment-delete-law-only-rooms-sets | The four law-only rooms leave the stage sets | render | deepseek | 40 min | fh2-feel-environment-delete-law-only-rooms-systems, fh2-feel-environment-cryo-warmth-read |
+| fh2-look-world-particle-route-shield-debris-smoke | Shield breaks, debris, spall and smoke come from the pool | render | lane | 90 min | fh2-look-world-particle-pool-callers-move |
+| fh2-look-world-particle-legacy-spall-delete | Delete the second particle engine (quarksSystem) | render | lane | 60 min | fh2-look-world-particle-route-shield-debris-smoke |
 
 ### Wave 6 (2 jobs)
 

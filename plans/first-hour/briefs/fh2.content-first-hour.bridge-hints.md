@@ -9,5 +9,5 @@
 - **Done means on:** Run Over and the Helios board.
 - **Check:** `node --test test/bridge-hints.test.mjs`.
 - **Budget:** 30 minutes. **Seat:** lane
-- **Depends on:** fh2-content-first-hour-god-build-bridge, fh2-content-first-hour-kill-record-delete
-- **Wave:** 5
+- **Depends on:** fh2-content-first-hour-god-build-bridge, fh2-content-first-hour-kill-record-delete, fh2-content-first-hour-kiln-wager-and-run-over-line, fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-zone-chapter-plates
+- **Wave:** 4

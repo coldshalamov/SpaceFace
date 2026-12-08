@@ -9,5 +9,5 @@
 - **Done means on:** Swarm round 1 and Run Over.
 - **Check:** `node --test test/swarm-kiln-wager.test.mjs`; `node scripts/ui-bench.mjs --shot=crucible-results --walk`.
 - **Budget:** 75 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-30, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-19, fh2-feel-environment-foundry-first-frame, fh2-feel-swarm-curve-16, fh2-content-first-hour-kill-record-delete
-- **Wave:** 5
+- **Depends on:** fh2-feel-swarm-curve-30, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-19, fh2-feel-environment-foundry-first-frame, fh2-feel-swarm-curve-16, fh2-content-first-hour-kill-record-delete, fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-rounds-11-14-answer-rocks
+- **Wave:** 4

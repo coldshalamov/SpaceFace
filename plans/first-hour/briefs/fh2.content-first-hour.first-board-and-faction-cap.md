@@ -9,5 +9,5 @@
 - **Done means on:** Adventure after the ticket beat.
 - **Check:** `node --test test/first-board.test.mjs`; `npm run -s check:sim`.
 - **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-hull-first-chains
+- **Depends on:** fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-hull-first-chains, fh2-content-first-hour-hitch-iron-then-rope
 - **Wave:** 3

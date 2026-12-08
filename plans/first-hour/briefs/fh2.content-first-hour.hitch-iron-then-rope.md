@@ -9,5 +9,5 @@
 - **Done means on:** new Adventure save with the Hitch.
 - **Check:** `node --test test/hitch-first-ticket.test.mjs`; `npm run -s check:sim`.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-content-first-hour-adventure-five-beats
+- **Depends on:** fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-47a-towed-sample, fh2-content-first-hour-hull-first-chains
 - **Wave:** 3

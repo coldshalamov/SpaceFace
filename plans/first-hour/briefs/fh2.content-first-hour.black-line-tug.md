@@ -8,6 +8,6 @@
 - **Deletes:** the presentation-only escort op once the latch ships.
 - **Done means on:** the 47-A chain.
 - **Check:** `node --test test/black-line-branches.test.mjs`.
-- **Budget:** 60 minutes. **Seat:** devin-lane1
+- **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-black-line-latch
 - **Wave:** 4

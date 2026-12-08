@@ -9,5 +9,5 @@
 - **Done means on:** any Adventure death after the opening.
 - **Check:** `node --test test/death-makes-a-job.test.mjs`; `npm run -s check:sim`.
 - **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-content-first-hour-adventure-five-beats
+- **Depends on:** fh2-content-first-hour-adventure-five-beats, fh2-content-first-hour-black-line-tug
 - **Wave:** 4

@@ -10,4 +10,4 @@
 - **Check:** `node --test test/adventure-five-beats.test.mjs`; `npm run -s check:sim`; `node scripts/engine/behaviour-lock.mjs check`; re-record the `adv-*` goldens and say so.
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-adventure-missing-three-delete
-- **Wave:** 2
+- **Wave:** 1
