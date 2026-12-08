@@ -10,6 +10,7 @@ import { packCombatTable } from '../src/core/combatTable.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
+import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import {
   TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS, TELEKINESIS_AIM_WINDOW_S,
   TELEKINESIS_BASE_BOXES, TELEKINESIS_TIME_SOURCE, telekinesisRechargeS,
@@ -99,6 +100,9 @@ test('fire throws caught bodies along the arrow with player provenance, spends t
   const hit = new Map(commands.filter(([, c]) => c?.impulses?.length).map(([id, c]) => [id, c]));
   assert.deepEqual([...hit.keys()].sort(), [2, 3]);
   for (const [, c] of hit) assert.equal(c.impulses.length, 1, 'one impulse per body');
+  for (const e of h.ids.filter((row) => hit.has(row.id))) {
+    assert.equal(readRecentImpulseProvenance(e, h.state.tick)?.actorId, h.state.playerId, 'a TK throw credits the hull to the pilot, as the rope does');
+  }
   assert.equal(h.tk().readyAt, h.state.simTime + telekinesisRechargeS(1));
   assert.ok(h.events.some(([n, p]) => n === 'telekinesis:cast' && p.thrown === 2));
   // recharging: a new press is refused

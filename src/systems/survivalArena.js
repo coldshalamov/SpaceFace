@@ -2310,6 +2310,20 @@ export const survivalArena = {
     let damage = swallow ? 1 : terrainCrumpleDamage(crush.speed, mass);
     if (!(damage > 0)) return;
     if (swallow && (entity.id === state.playerId || entity.data.boss != null)) return;
+    // Kill credit follows the player's causal truth, not merely the body the jaws met: the victim
+    // itself may carry the pilot's throw, and a trap stroke may have been sprung by a separate
+    // rock or hull the pilot sent into the bed. `_tickPressTrap` stamps that second case on the
+    // toy for the stroke. Anything else is the arena's kill, never a bonus the room cannot explain.
+    const provenance = readRecentImpulseProvenance(entity, tick);
+    const victimPlayerCaused = provenance?.actorId === state.playerId;
+    const trapPlayerCaused = crush.trap === true && toy?.trapAttackerId != null
+      && toy.trapAttackerId === state.playerId
+      && (!Number.isFinite(toy.trapAttackerTick) || tick - toy.trapAttackerTick <= IMPULSE_PROVENANCE_MAX_AGE_TICKS);
+    // R11: in Swarm a machine kills only what the pilot put under it, with any verb (a throw, a whip, the
+    // rope, telekinesis, a field, a sprung trap). A hull flying in under its own power, however fast, is
+    // shoved, never killed: the machines are the pilot's weapon.
+    if (run && isSwarmRuleset(run.ruleset) && entity.id !== state.playerId && !victimPlayerCaused
+      && !trapPlayerCaused && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) return;
     // The machine takes him. The crumple law caps a mid hull's reading below its hull (a Reaver
     // is 120 hull against a 108 cap), so a body caught under a surging jaw would walk out. Any
     // non-heavy hostile (not the pilot, not a boss) the press stamps, or any jaw meets at full crumple speed, is killed outright.
@@ -2325,20 +2339,6 @@ export const survivalArena = {
       : (this.ctx && this.ctx.helpers && typeof this.ctx.helpers.routeCombatDamage === 'function'
         ? this.ctx.helpers.routeCombatDamage : null);
     if (!routeDamage) return;
-    // Kill credit follows the player's causal truth, not merely the body the jaws met: the victim
-    // itself may carry the pilot's throw, and a trap stroke may have been sprung by a separate
-    // rock or hull the pilot sent into the bed. `_tickPressTrap` stamps that second case on the
-    // toy for the stroke. Anything else is the arena's kill, never a bonus the room cannot explain.
-    const provenance = readRecentImpulseProvenance(entity, tick);
-    const victimPlayerCaused = provenance?.actorId === state.playerId;
-    const trapPlayerCaused = crush.trap === true && toy?.trapAttackerId != null
-      && toy.trapAttackerId === state.playerId
-      && (!Number.isFinite(toy.trapAttackerTick) || tick - toy.trapAttackerTick <= IMPULSE_PROVENANCE_MAX_AGE_TICKS);
-    // R11: in Swarm a machine kills only what the pilot moved in the last 3 s (a throw, a whip, the
-    // tether, a field). An idle hull nobody has touched is never a free kill, however it got under the jaws.
-    if (run && isSwarmRuleset(run.ruleset) && entity.id !== state.playerId && !victimPlayerCaused
-      && !trapPlayerCaused && Math.hypot(finiteOf(entity.vel && entity.vel.x, 0), finiteOf(entity.vel && entity.vel.z, 0)) < TERRAIN_CRUMPLE_LAW.threshold
-      && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) return;
     data.crusherCrushAt = tick;
     const attackerId = victimPlayerCaused || trapPlayerCaused ? state.playerId
       : (state.run && state.run.arenaId) || 'survival_arena';

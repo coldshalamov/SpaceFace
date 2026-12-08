@@ -21,6 +21,7 @@
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { ensureCombatant } from '../combat/runtime.js';
+import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { momentDetector } from './momentDetector.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
@@ -42,6 +43,15 @@ const _query = { center: { x: 0, z: 0 }, radius: 0 };
 const _bodies = [];
 const _impulse = { x: 0, z: 0 };
 const _impulseOptions = { scaleEnvironment: false };
+
+// Every telekinesis verb (hold, throw, shove, box) credits the hull to the pilot in the one impulse-provenance
+// record the rope and the guns write, so the machines and the kill credit read a TK-moved hull as the player's.
+function creditTelekinesis(state, body, impulse) {
+  recordImpulseProvenance(body, {
+    actorId: state.playerId, weaponId: null, tag: 'telekinesis', appliedTick: state.tick | 0,
+    magnitude: Math.hypot(impulse.x, impulse.z),
+  });
+}
 
 export function createTelekinesisState() {
   return { phase: 'idle', boxes: [], level: 1, maxBoxes: 4, readyAt: 0, aimUntil: 0, vectorFrom: null, lastCast: null };
@@ -237,10 +247,11 @@ export const telekinesis = {
       const vx = Number(body.vel && body.vel.x) || 0; const vz = Number(body.vel && body.vel.z) || 0;
       if (mass > 0 && Math.hypot(vx, vz) > 0.5) {
         _impulse.x = -vx * mass; _impulse.z = -vz * mass;
-        deliverPhysicalImpulseDetailed(state, body, _impulse, {
+        const gripped = deliverPhysicalImpulseDetailed(state, body, _impulse, {
           kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
           provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
         }, _impulseOptions);
+        if (gripped.accepted) creditTelekinesis(state, body, _impulse);
       }
       if (kernel) {
         this._holdStatus(state, body, kernel, COLD_GRIP_BOXED_TICKS, COLD_GRIP_BOXED_S);
@@ -312,6 +323,7 @@ export const telekinesis = {
         telekinesisImpulse(level, boxes, body, dir, _impulse);
         const delivery = deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _impulseOptions);
         if (!delivery.accepted) continue;
+        creditTelekinesis(state, body, _impulse);
         thrown++;
         if (ids.length < LAST_CAST_IDS_MAX) ids.push(body.id);
       }

@@ -125,7 +125,7 @@ test('the Foundry ram uses its translated throat and waits twelve sim seconds to
   const body = { pos: press.pos, vel: { x: 0, z: 0 }, mass: 16, radius: 12 };
   assert.equal(stepCrusher(toy, body, 13.49).crushed, false);
   assert.equal(stepCrusher(toy, body, 13.5).crushed, true, 'the ram stamps the anvil even when the body is still');
-  const outside = { ...body, pos: { x: press.pos.x + 22.01, z: press.pos.z } };
+  const outside = { ...body, pos: { x: press.pos.x + toy.anvilRadius + 0.01, z: press.pos.z } };
   assert.equal(stepCrusher(toy, outside, 13.5).crushed, false, 'the actual body center must be inside the anvil');
 });
 

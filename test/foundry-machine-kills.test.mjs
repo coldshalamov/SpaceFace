@@ -82,7 +82,8 @@ test('a Wasp thrown into the start press on a surge dies, the pilot keeps 55% hu
   const { hall, state, bus, pilot, room, ram, awards, chips, kills, rewards } = boot();
   // The ram is the press's own law, not a machine-rect stamp: the numbers are the plan's.
   assert.equal(ram.kind, 'crusher');
-  assert.equal(ram.anvilRadius, 22);
+  // 46 WU: the start press's trap stroke (FOUNDRY_PRESS_TRAP.anvilRadius, 58c9e1c5159, R13-6) is the whole bed, on purpose.
+  assert.equal(ram.anvilRadius, 46);
   assert.equal(ram.radius, 60);
   assert.equal(ram.strength, 240);
   assert.deepEqual(ram.anvil, { x: hall.at.x, z: hall.at.z + 430 });
@@ -123,11 +124,14 @@ test('a Wasp thrown into the start press on a surge dies, the pilot keeps 55% hu
 test('the ram bites by anvilRadius, not by the press machine rectangle', () => {
   const { state, pilot, room, ram } = boot();
   pilot.pos = { x: ram.anvil.x, z: ram.anvil.z - 200 };
-  // Inside the press machine rectangle (halfX 46, halfZ 38) but 22.01 WU from the anvil centre.
-  const justOutside = wasp(state, 3, { x: ram.anvil.x + ram.anvilRadius + 0.01, z: ram.anvil.z });
+  const moved = (id, pos) => { const e = wasp(state, id, pos); recordImpulseProvenance(e, { actorId: pilot.id, tag: 'massline_throw', appliedTick: Math.round((ram.firstWarningDelayS + ram.cycle.warningS + 0.2) * 60), magnitude: 900 }); return e; };
+  // Just past the anvil's 46 WU reach from its centre.
+  const justOutside = moved(3, { x: ram.anvil.x + ram.anvilRadius + 0.01, z: ram.anvil.z });
+  const justInside = moved(4, { x: ram.anvil.x - ram.anvilRadius + 0.5, z: ram.anvil.z });
   stepIntoSurge({ state, room, ram });
   assert.equal(justOutside.alive, true,
-    'a body the press’s rectangle covers but the anvil does not must survive');
+    'a pilot-moved body the press’s rectangle covers but the anvil does not must survive');
+  assert.equal(justInside.alive, false, 'a pilot-moved body inside the anvil reach dies');
 });
 
 test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t) => {
@@ -153,22 +157,25 @@ test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t)
 });
 
 test('the start press bite uses current center and fixed ram speed for edge and parallel motion', () => {
-  function strike(offsetX, velocityZ, id) {
-    const { state, bus, room, ram, rewards } = boot();
+  function strike(offsetX, velocityZ, id, moved = true) {
+    const { state, bus, room, ram, rewards, pilot } = boot();
     const victim = wasp(state, id, { x: ram.anvil.x + offsetX, z: ram.anvil.z });
     victim.vel = { x: 0, z: velocityZ };
     const bites = [];
     bus.on('combat:crushed', receipt => bites.push(receipt));
     enterSurge(state, ram);
+    if (moved) recordImpulseProvenance(victim, { actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900 });
     room._tickToys(DT, state);
     rewards.destroy();
     return { victim, bite: bites.find(row => row.entityId === victim.id) ?? null, ram };
   }
 
-  const edge = strike(22, 0, 20);
-  assert.ok(edge.bite, 'a current body center exactly on the 22 WU edge is bitten');
-  const outside = strike(22.01, 0, 21);
-  assert.equal(outside.bite, null, 'a current center outside 22 WU is not bitten');
+  const edge = strike(46, 0, 20);
+  assert.ok(edge.bite, 'a pilot-moved body center exactly on the 46 WU edge is bitten');
+  const outside = strike(46.01, 0, 21);
+  assert.equal(outside.bite, null, 'a current center outside 46 WU is not bitten');
+  const idle = strike(0, 0, 24, false);
+  assert.equal(idle.bite, null, 'an idle Wasp nobody moved is shoved, never bitten');
   const parallel = strike(0, 30, 22);
   const opposite = strike(0, -30, 23);
   assert.ok(parallel.bite && opposite.bite, 'both motion directions are bitten');
@@ -193,4 +200,25 @@ test('the hearth keeps its drawn cycle but deals no thermal damage in Swarm', ()
   room._tickToys(DT, state);
   assert.equal(bystander.alive, true, 'the hearth is a furnace mouth, not a thermal field');
   assert.equal(bystander.hull, bystander.hullMax, 'no heat damage was routed');
+});
+
+test('a hull thrown with telekinesis dies in the bite, and a hull flying under its own thrust at 40 WU/s survives the stamp', () => {
+  const tk = boot();
+  const thrown = wasp(tk.state, 30, tk.ram.anvil);
+  enterSurge(tk.state, tk.ram);
+  // What the telekinesis system records for every hull a cast moves.
+  recordImpulseProvenance(thrown, { actorId: tk.pilot.id, weaponId: null, tag: 'telekinesis',
+    appliedTick: tk.state.tick, magnitude: 400 });
+  tk.room._tickToys(DT, tk.state);
+  assert.equal(thrown.alive, false, 'a telekinesis throw into the press is the pilot kill');
+  assert.equal(tk.kills.find(kill => kill.id === thrown.id)?.killerId, tk.pilot.id);
+  tk.rewards.destroy();
+
+  const own = boot();
+  const flier = wasp(own.state, 31, own.ram.anvil);
+  flier.vel = { x: 0, z: 40 };
+  enterSurge(own.state, own.ram);
+  own.room._tickToys(DT, own.state);
+  assert.equal(flier.alive, true, 'enemies that fly in under their own power are shoved, not killed');
+  own.rewards.destroy();
 });
