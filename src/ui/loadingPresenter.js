@@ -477,8 +477,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     try { touch = document.documentElement.getAttribute('data-sf-mobile') === '1'; } catch (_) { touch = false; }
     if (touch) rows = flightCardTouchRows();
     else {
-      try { rows = flightCardRows(state || { settings: {} }); }
-      catch (_) { rows = flightCardRows({ settings: {} }); }
+      try { rows = flightCardRows(state || { settings: {} }, { scene }); }
+      catch (_) { rows = flightCardRows({ settings: {} }, { scene }); }
     }
     const painted = `${touch ? 'touch:' : ''}${rows.map(flightCardRowText).join('|')}`;
     if (flightCardPainted === painted) return;

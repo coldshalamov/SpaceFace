@@ -12,11 +12,13 @@ import { createGameState } from '../src/core/gameState.js';
 import { flightCardRows } from '../src/ui/loadingFlightCard.js';
 
 const COLD_BOOT = { settings: {} };
-const ADVENTURE = (pilot) => ({
-  settings: {},
-  run: { kind: 'adventure', phase: 'active' },
-  ...(pilot ? { player: { pilot } } : {}),
-});
+// An Adventure launch is the real boot state plus the adventure scene the presenter knows about.
+const ADVENTURE = (pilot) => {
+  const state = createGameState(7);
+  if (pilot) state.player.pilot = pilot;
+  return state;
+};
+const ADVENTURE_SCENE = { scene: 'adventure' };
 
 test('the real boot state keeps the Telekinesis row index.html ships', () => {
   // The boot state is not empty: createGameState carries an inactive Adventure envelope, so the
@@ -30,11 +32,12 @@ test('the real boot state keeps the Telekinesis row index.html ships', () => {
   assert.ok(!flightCardRows(pilotNoNode).some((row) => row.verb === 'Telekinesis'),
     'a loaded pilot record with no node hides the row even on an inactive run');
 
-  const adventureActive = createGameState(7);
-  adventureActive.run.kind = 'adventure';
-  adventureActive.run.phase = 'active';
-  assert.ok(!flightCardRows(adventureActive).some((row) => row.verb === 'Telekinesis'),
-    'an active Adventure run without the node stays hidden');
+  assert.ok(!flightCardRows(createGameState(7), ADVENTURE_SCENE).some((row) => row.verb === 'Telekinesis'),
+    'an Adventure launch (stranger state, adventure scene) is not taught the locked verb');
+  assert.ok(!flightCardRows(createGameState(7), { scene: 'restore' }).some((row) => row.verb === 'Telekinesis'),
+    'a restore launch is not taught the locked verb');
+  assert.ok(flightCardRows(createGameState(7), { scene: 'swarm' }).some((row) => row.verb === 'Telekinesis'),
+    'a Swarm launch still teaches it');
 });
 
 test('a cold boot keeps Telekinesis in its seat after Target, before Powers', () => {
@@ -48,11 +51,11 @@ test('a cold boot keeps Telekinesis in its seat after Target, before Powers', ()
 });
 
 test('an Adventure launch teaches Telekinesis only after the pilot takes the Powers node', () => {
-  assert.ok(!flightCardRows(ADVENTURE()).some((row) => row.verb === 'Telekinesis'),
+  assert.ok(!flightCardRows(ADVENTURE(), ADVENTURE_SCENE).some((row) => row.verb === 'Telekinesis'),
     'an Adventure launch without the node is not taught what it has not unlocked');
   assert.ok(!flightCardRows({ settings: {}, player: { pilot: { nodes: [] } } }).some((row) => row.verb === 'Telekinesis'),
     'a loaded pilot record with no node hides the row even before a run starts');
-  assert.ok(flightCardRows(ADVENTURE({ nodes: ['conjurer_telekinesis'] })).some((row) => row.verb === 'Telekinesis'),
+  assert.ok(flightCardRows(ADVENTURE({ nodes: ['conjurer_telekinesis'] }), ADVENTURE_SCENE).some((row) => row.verb === 'Telekinesis'),
     'an Adventure pilot holding conjurer_telekinesis is taught it');
   for (const phase of ['inactive', 'active']) {
     assert.ok(flightCardRows({ settings: {}, run: { ruleset: 'swarm', phase } }).some((row) => row.verb === 'Telekinesis'),

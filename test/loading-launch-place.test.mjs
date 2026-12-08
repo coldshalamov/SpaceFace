@@ -3,6 +3,7 @@
 // and one controls card. The boot film's wireframe sweep belongs to the cold boot only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createGameState } from '../src/core/gameState.js';
 import { existsSync, readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
@@ -72,7 +73,7 @@ test('the loading card leads with the Line, then says the five things a stranger
   const tk = swarmRows.find((row) => row.verb === 'Telekinesis');
   assert.ok(tk, 'a Swarm card teaches Telekinesis');
   assert.equal(tk.keys, 'Right mouse');
-  const adventureRows = flightCardRows({ ...STRANGER_STATE, run: { kind: 'adventure', phase: 'active' } });
+  const adventureRows = flightCardRows(createGameState(7), { scene: 'adventure' });
   assert.ok(!adventureRows.some((row) => row.verb === 'Telekinesis'), 'Adventure does not teach what it has not unlocked');
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });

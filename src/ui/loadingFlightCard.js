@@ -40,8 +40,10 @@ function telekinesisKeys(state) {
  * (createRunState), so "no run set" means no live phase: the card still teaches the verb there.
  * Every other state teaches it only where it is owned: Swarm always, Adventure after the Powers node.
  */
-function teachesTelekinesis(state) {
+function teachesTelekinesis(state, scene) {
   if (telekinesisOwned(state)) return true;
+  // An Adventure launch (or restore) looks like a cold boot in state, but the verb is locked there.
+  if (scene === 'adventure' || scene === 'restore') return false;
   const run = state?.run;
   const runLive = !!run && typeof run.phase === 'string' && run.phase !== 'inactive';
   return !runLive && !activePilotRecord(state);
@@ -68,7 +70,7 @@ function turnNote(state) {
 
 /** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s).
  *  The first row is the Line (`lead`): it reads as one sentence, `<keys>: rope something...`. */
-export function flightCardRows(input) {
+export function flightCardRows(input, { scene } = {}) {
   // The presenter can paint before any state exists; a bare card still reads its live defaults.
   const state = input || { settings: {} };
   // One key per direction: the primary seat, not every arrow alias. The card teaches the letter
@@ -89,7 +91,7 @@ export function flightCardRows(input) {
     { verb: 'Target', keys: TARGET_KEY_HOSTILE, note: `target the next enemy (your guns lead it) · ${TARGET_KEY_OBJECT}: target an object` },
     // Taught on a cold boot (no live run, no pilot record yet) and wherever it is owned: Swarm
     // always, Adventure after the Powers node.
-    ...(teachesTelekinesis(state) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' }] : []),
+    ...(teachesTelekinesis(state, scene) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' }] : []),
     { verb: 'Powers', keys: powerKeys(state) },
     ...(boostKey ? [{ verb: 'Boost', keys: boostKey }] : []),
     { verb: 'Pause', keys: 'Esc' },
