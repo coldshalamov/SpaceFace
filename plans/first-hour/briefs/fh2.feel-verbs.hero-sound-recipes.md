@@ -1,0 +1,18 @@
+# fh2-feel-verbs-hero-sound-recipes: Hero sounds with weight: wallop, throw impacts, rope snap and throw, tumble, wreck split, champion, boss, round clear, death, stamp
+
+- **Player gets:** The loudest moments, and the rope itself, get their own synthesized voices instead of the generic hull scrape: a razor release snaps, a throw whooshes, a cannon wallop hits a heavy, a boss falls with a horn.
+- **Feel / skill / environment:** Feel: heavy and industrial, a hammer on sheet steel, never bleeps. Skill: impact voices step up by mass class, so the player hears how big a throw was. Environment: the Foundry hall rings (existing reverb send), open space is dry.
+- **Design call:** Owner R8 and dossier 06 decision 6: A now (fill silent verbs in the synth pipeline), licensed library after the show. Add to `assets/audio/generate-samples.mjs`, written into the EXISTING category folders that `src/audio/sampleLibrary.js` already maps (no new folder): `assets/audio/impact/`: `sfx_hero_wallop` (cannon round on a fighter: 70 Hz thump, 2 kHz crack, 90 ms), `sfx_throw_impact_light/medium/heavy` (body 140/90/55 Hz, longer tail per step, metal ring at 1.1 kHz). `assets/audio/massline/`: `sfx_rope_release_snap` (the razor release: 3 kHz snap, 220 Hz twang decay, 160 ms), `sfx_rope_throw_whoosh` (filtered noise rising 300 to 1200 Hz, 220 ms, played at the throw), `sfx_tumble_whoosh` (noise sweep 400 to 900 Hz, 350 ms, quiet). `assets/audio/explosion/`: `sfx_wreck_split` (crack plus low rumble, 250 ms). `assets/audio/combat/`: `sfx_champion_arrive` (descending three-note horn stab, 600 ms), `sfx_boss_down` (the wallop layered under a descending four-note horn, 900 ms), `sfx_round_clear` (short rising chord), `sfx_death_sting` (low slide down plus tape-stop), `sfx_mastery_stamp` (an ink-stamp thunk, 120 ms, quiet). Each recipe row carries a `twin:` naming the presentation EVENT that draws its visual twin so a muted game loses nothing, and each has a caption row in `src/audio/recipeCaptions.js` so a sound-off player reads it: wallop to `hero:beat` flash, throw impacts to `bodyHitRead` sparks, rope snap to `tether:releaseRated` (release arc), rope throw to `massline:throw` (throw streak), tumble to `combat:tumbled` (trail), wreck split to `wreck:split` (chunk burst), champion to `swarm:bossIntro` (banner), boss to `swarm:bossDown` (stencil word), round clear to `swarm:roundClear` (tally count-up), death sting to the death vignette on the player kill, stamp to its own stamp.
+- **Build:**
+  1. Add the recipes to the generator and regenerate only the new wav files into the folders above; register each in `src/audio/sampleLibrary.js` at the residency tier impact samples use.
+  2. Add rows with `twin` fields to `src/data/audioRecipes.js` and caption rows to `src/audio/recipeCaptions.js`.
+  3. `test/audio-visual-twin.test.mjs`: every new recipe names a twin event, has a caption, and that event has a subscriber under `src/render` or `src/ui` (the test scans sources for `bus.on('<event>'`/`onBus('<event>'`).
+  4. Keep each wav under 60 KB (mono 22 kHz); the 20 MB encode is a separate job.
+- **Files:** assets/audio/generate-samples.mjs, src/audio/sampleLibrary.js, src/data/audioRecipes.js, src/audio/recipeCaptions.js, assets/audio/impact/, assets/audio/massline/, assets/audio/explosion/, assets/audio/combat/ (new wav files only), test/audio-visual-twin.test.mjs (new). **Lane:** assets
+- **Deletes:** Nothing; the generic scrape stays for chip damage.
+- **Done means on:** Played by `silent-verbs-wiring` and `boss-kill-moment` on the ordinary route. Lands switched on, no flag.
+- **Check:** node --test test/audio-visual-twin.test.mjs test/sample-library*.test.mjs
+- **Budget:** 80
+- **Seat:** lane
+- **Depends on:** none
+- **Wave:** 1

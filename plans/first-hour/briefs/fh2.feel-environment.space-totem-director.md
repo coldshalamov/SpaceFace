@@ -1,0 +1,26 @@
+# fh2-feel-environment-space-totem-director: The Gravity Core: a towable neutron chunk for Lagrange
+
+- **Player gets:** A dense, dark chunk drifts near the Lagrange start. Rope it and tow it through the pack and everything near it is dragged toward it, bunching the swarm into one clump you can fire into, throw or ram. Drop it and its pull fades; park it and it keeps a weak pull.
+- **Feel / skill / environment:** Feel: a pocket singularity on a leash, the most Lagrange thing there is. Skill: new pilots tow it blindly, good ones tow it through a gate to funnel arrivals, masters tow it into the real core to see what happens. Environment: it is mass first (a 90 t body on the rope), so the tow drags the ship and the geometry decides the rest.
+- **Design call:**
+  - Advisor call 1 (rooms): "One law-matched totem per space room." Dossier 03: gravity core in Lagrange, heat core in Cryo; the gravity core is unbuilt. This job builds the Gravity Core and generalises the director to every place; the Heat Core is the next job.
+  - Director: `planFoundryHazardSpots(hall)` becomes `planHazardSpots(place)` reading a per-arena table (`HAZARD_SPOTS_BY_ARENA`: helios_core keeps the four Foundry spots, lagrange_crucible gets `gravity_start`, cryo_drift gets `heat_start` in the next job). The director spawns for any place whose table has rows; `activeFoundryHall(state)` is replaced by the active-place lookup the space-level runtime already provides (`swarmSpaceLevelRuntime.js`). Foundry behaviour stays byte-identical.
+  - Gravity Core row: id `gravity`, mass 90 t, radius 20, hull 100000 (indestructible, never hurts pilot or ally). Dormant: weak pull, reach 160 WU, 40 WU/s^2 toward the core on hostile loose bodies and hulls, scaled by 1/sqrt(mass). Charged (rope on it plus 2 s after release): reach 300 WU, 120 WU/s^2, hostiles only (never the pilot or allies); a hostile within 40 WU of the core takes 8 percent max hull per second; shove capped like the coil (`shoveMassCap` 140).
+  - The core never pulls the player's hull or allies; the rope still drags the ship by mass as for any towed body (that is the tow, not the pull). It pulls only hostile loose bodies and hostile hulls. Two gravity sources are not built: the Lagrange core well and planet limb stay the room's field-kernel law, and the Gravity Core is a separate small towable object. A Gravity Core thrown into the Lagrange well simply obeys the well like any 90 t mass, and its own pull keeps acting on hostiles near it; there is no combined force term between them.
+  - It is a per-tick impulse through the same intent route as the coil's shove, NOT a kernel field slot: Lagrange's two field slots are both used (core well, planet limb) and the field budget is fixed. The effect function is data-addressed (`kind.effect` = `pull`); the director never branches on the kind name.
+  - Spot `gravity_start` at about (150, 60) from the anchor: inside rope reach of the start (80, 220), outside both Lagrange wells (core distance 1,200, planet distance 2,003) so the resting core is not already being pulled, at least 100 WU clear of the start pocket (centre about (120, 380)), the rim and the gate runways. Confirm by the same field sampling as the pocket.
+  - Teaching card id `swarm:teach:hazard_gravity_core`, line "Rope the Gravity Core. Tow the swarm into a knot." shown once, near 400 WU.
+  - No drawn rings: reach, throat and rim read through bodies, arcs and light (no-rings ruling, 00_RULINGS.md; only the Tab selection circle is exempt). No camera shake on hazard kills (R10: the camera answers your ship and hero beats; the hit lands on the body that was hit).
+- **Build:**
+  1. Add `GRAVITY_CORE` to `hazardTotems.js` data, register it in `HAZARD_TOTEM_KINDS`, add `HAZARD_SPOTS_BY_ARENA` with `FOUNDRY_HAZARD_SPOTS` as the helios_core value.
+  2. Generalise the director: replace the hall-only gate with the place lookup (test A: the Foundry spawn list is unchanged).
+  3. Write the `pull` effect function and its tick; reuse `hazard:totemMode` and `hazard:totemHum` so audio gets it for free.
+  4. Write `test/hazard-gravity-core.test.mjs`: dormant pull weak, charged pull strong, the pilot and allies never pulled, a towed core in Lagrange stays inside the room and obeys rim collisions, two identical runs digest identically.
+  5. Name replays that move (space-room Swarm replays if any exist; nothing in the Foundry); adventure exact.
+- **Files:** `src/data/hazardTotems.js`, `src/systems/hazardTotems.js`, `src/data/lagrangeLevel.js`, `test/hazard-gravity-core.test.mjs` (new), `design/program/engine/replays`. Read only: `src/systems/survivalArena.js`, `src/systems/swarmArena.js`, `src/data/swarmSpaceLevels.js`. **Lane:** sim
+- **Deletes:** The Foundry-only hall lookup in the director and the separate `planFoundryHazardSpots` name.
+- **Done means on:** A Swarm run in Lagrange Rift spawns a Gravity Core near the start; no setting. No flag, no default-off switch (`test/no-new-off-switches.test.mjs`).
+- **Check:** node --test test/hazard-gravity-core.test.mjs test/hazard-tow-1.test.mjs test/hazard-totem-floor-law.test.mjs; npm run -s check:sim. Never a game boot.
+- **Budget:** 90 minutes. **Seat:** lane
+- **Depends on:** fh2-feel-environment-cryo-mass-and-rim
+- **Wave:** 2
