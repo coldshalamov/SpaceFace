@@ -343,7 +343,10 @@ const HALO_RANGE = SCANNER_CONTACT_RANGE;
 const HALO_RANGE_SQ = HALO_RANGE * HALO_RANGE;
 
 const EDGE_BAND_PX = 24;
-const EDGE_CENTER_PX = EDGE_BAND_PX * 0.5 + 6;   // inset: the indicator never touches the screen edge
+// Inset: a chevron can sit rotated at any bearing, so its reach from centre is the half diagonal of
+// its 26 px box (13 * sqrt 2), and a clear strip of EDGE_CLEAR_PX must remain past that reach.
+const EDGE_CLEAR_PX = 6;
+const EDGE_CENTER_PX = Math.ceil(13 * Math.SQRT2 + EDGE_CLEAR_PX);
 const EDGE_GAP_PX = 4;
 
 const ARC_SPAN_PX = 26;
@@ -962,9 +965,9 @@ export function createThreatHalo(root, busOrOpts) {
   const TAG_ARROW_HALF_PX = 13;
   const TAG_HEIGHT_PX = 20;
   function edgeTagSide(edge, cx, cy, chars) {
-    const w = Math.round(chars * 7 + 20);
+    const w = Math.round(chars * 7.4 + 20);
     const h = TAG_HEIGHT_PX;
-    const fits = (x, y) => x >= 4 && y >= 4 && x + w <= viewportW - 4 && y + h <= viewportH - 4
+    const fits = (x, y) => x >= EDGE_CLEAR_PX && y >= EDGE_CLEAR_PX && x + w <= viewportW - EDGE_CLEAR_PX && y + h <= viewportH - EDGE_CLEAR_PX
       && !overlapsReservedOrClear(x, y, w, h);
     const beside = cy - h / 2;
     if (edge === EDGE_TOP || edge === EDGE_BOTTOM) {
@@ -1391,8 +1394,10 @@ export function createThreatHalo(root, busOrOpts) {
     const halfCross = horizontal ? height * 0.5 : width * 0.5;
 
     const axisLimit = horizontal ? viewportW : viewportH;
-    const minAlong = halfAlong + EDGE_GAP_PX;
-    const maxAlong = axisLimit - halfAlong - EDGE_GAP_PX;
+    // Along the edge the rotated glyph reaches 1.42x its half span; keep EDGE_CLEAR_PX past it.
+    const alongReach = halfAlong * 1.42 + EDGE_CLEAR_PX;
+    const minAlong = Math.max(halfAlong + EDGE_GAP_PX, alongReach);
+    const maxAlong = axisLimit - Math.max(halfAlong + EDGE_GAP_PX, alongReach);
     if (!(maxAlong > minAlong)) return false;
     along = clamp(along, minAlong, maxAlong);
 

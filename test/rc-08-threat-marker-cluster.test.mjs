@@ -130,8 +130,8 @@ test('RC-08: a lower-left off-screen hostile parks beside the visor power bar, n
       const edge = marks[0].getAttribute('data-edge');
       assert.ok(edge === 'bottom' || edge === 'left', `${w}x${h}: a lower-left bearing stays low or left`);
       const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-      if (edge === 'bottom') assert.ok(Math.abs(cy - (h - 18)) < 0.2, 'pinned to the bottom edge band');
-      else assert.ok(Math.abs(cx - 18) < 0.2, 'pinned to the left edge band');
+      if (edge === 'bottom') assert.ok(Math.abs(cy - (h - 25)) < 0.2, 'pinned to the bottom edge band');
+      else assert.ok(Math.abs(cx - 25) < 0.2, 'pinned to the left edge band');
       assert.ok(box.width >= 24 && box.height >= 24, 'chevron keeps full legible size');
     } finally {
       f.restore();
@@ -150,7 +150,7 @@ test('RC-08: a straight-down left-side hostile clears the left column and the vi
     const edge = marks[0].getAttribute('data-edge');
     assert.equal(edge, 'left');
     const cx = box.x + box.width / 2;
-    assert.ok(Math.abs(cx - 18) < 0.2, 'still pinned to the left edge band');
+    assert.ok(Math.abs(cx - 25) < 0.2, 'still pinned to the left edge band');
   } finally {
     f.restore();
   }

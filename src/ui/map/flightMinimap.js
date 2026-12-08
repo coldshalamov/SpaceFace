@@ -610,6 +610,10 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
   let pickedCourses = [];
   const footprints = new WeakMap();
   const occupiedRects = [];
+  // The cluster-count boxes drawn this frame: label placement treats them as obstacles so a name
+  // never prints over a count (pooled objects, no per-frame allocation).
+  const countRects = [];
+  let countRectN = 0;
   const hitFlashes = [];
   const hoverTargets = [];
   let drawHalo = createHaloCache(doc, dpr);
@@ -1645,8 +1649,15 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       if (!(count > 1)) return;
       const text = count > 99 ? '99+' : String(count);
       drawCountGlyph(ctx, text, x + 7, y - 6, color, canvasFont(700, textPx, 'data'));
+      const rect = countRects[countRectN] || (countRects[countRectN] = { x: 0, y: 0, w: 0, h: 0 });
+      countRectN += 1;
+      rect.x = x + 5;
+      rect.y = y - 6 - textPx * 0.5 - 1;
+      rect.w = text.length * textPx * 0.64 + 5;
+      rect.h = textPx + 2;
     };
 
+    countRectN = 0;
     hoverTargets.length = 0;
     activeContactIds.clear();
     // `hostile` is the contact's stance toward the player; the caption ladder prefers an enemy.
@@ -2103,6 +2114,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       { x: width - 78, y: height - 26, w: 72, h: 22 },
     );
     if (blind) occupiedRects.push({ x: 10, y: 6, w: 124, h: 20 });
+    for (let i = 0; i < countRectN; i += 1) occupiedRects.push(countRects[i]);
 
     // `steady` is the part that stays put (a name); `changing` is the part that ticks (the distance).
     const drawSmartLabel = (steady, changing, anchor, color, { tagged = false, markRadius = 10 } = {}) => {
