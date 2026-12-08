@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { isHostileToPlayer } from '../src/systems/scanner.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
@@ -79,7 +79,7 @@ function boot({
     radius: 8,
   });
   state.playerId = player.id;
-  state.player.cargo.items = { ...cargoItems };
+  for (const [commodityId, qty] of Object.entries(cargoItems)) addCargo(state, commodityId, qty);
   sim.registry.get('cargo').recompute();
 
   const pirates = [];
@@ -181,8 +181,11 @@ function testComplyDropsTitheAndBreaksOff() {
   assert.equal((t.state.player.cargo.items[resolved.p.tithe.commodityId] || 0),
     (before[resolved.p.tithe.commodityId] || 0) - resolved.p.tithe.qty,
     'tithe is removed through cargo ownership');
-  assert.ok(t.state.entityList.some((e) => e.type === 'pickup' && e.data && e.data.commodityId === resolved.p.tithe.commodityId),
-    'tithe is dropped into space as recoverable cargo');
+  // cargo.jettison() drops a tetherable payload pod (spawnJettisonedCargoPod), not a TTL pickup;
+  // the pod-type expectation was stale until the seeded hold let this path run at all.
+  assert.ok(t.state.entityList.some((e) => e.type === 'payload' && e.data
+    && e.data.commodityId === resolved.p.tithe.commodityId),
+  'tithe is dropped into space as recoverable cargo');
   for (const e of allPirates(t)) {
     assert.equal(e.data.ai.passive, true, 'complied squad stays passive while breaking off');
     assert.equal(e.data.pirateParley.phase, 'break-off', 'entity carries break-off phase');

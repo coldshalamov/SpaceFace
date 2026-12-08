@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { pirateParley } from '../src/systems/pirateParley.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 
@@ -30,11 +30,9 @@ function bootBribe({ cargoItems = { cmdty_refined_metals: 18 }, seed = 4701, pir
   };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200 });
   state.playerId = player.id;
-  // Slot law (CARGO-BUILD-1): the slot list is the hold's truth — clear it so the seeded
-  // item map repacks into stacks on the recompute below.
-  state.player.cargo.items = { ...cargoItems };
-  state.player.cargo.slots = null;
-  sim.registry.get('cargo').recompute();
+  // Load the tithe through cargo's own writer so the slot list (the hold's truth) is populated;
+  // a direct items write skipped the slot bookkeeping the jettison path reads.
+  for (const [commodityId, qty] of Object.entries(cargoItems)) addCargo(state, commodityId, qty);
   const crew = [];
   for (let i = 0; i < pirates; i += 1) {
     crew.push(sim.spawn({

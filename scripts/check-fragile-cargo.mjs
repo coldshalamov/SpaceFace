@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import {
   FRAGILE_CARGO_HARD_DELTA_V,
   applyFragileCargoImpact,
@@ -42,11 +42,9 @@ function makeHarness() {
   const sim = createSimulation({ seed: 5202, bus, helpers, systems: [cargo, fragileCargo] });
   const state = sim.state;
   state.player.cargo.capVolume = 200;
-  state.player.cargo.items = {
-    cmdty_crystal_lumin: 10,
-    cmdty_gem_emerald: 3,
-    cmdty_ore_iron: 12,
-  };
+  addCargo(state, 'cmdty_crystal_lumin', 10);
+  addCargo(state, 'cmdty_gem_emerald', 3);
+  addCargo(state, 'cmdty_ore_iron', 12);
   sim.registry.get('cargo').recompute();
   return { sim, state, bus, helpers, log, sys: sim.registry.get('fragileCargo') };
 }

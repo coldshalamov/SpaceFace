@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { heat } from '../src/systems/heat.js';
@@ -43,13 +43,11 @@ function boot({
   };
   state.player.credits = 5000;
   state.player.heat = 0;
-  state.player.cargo.items = { ...cargoItems };
-  // createSimulation seeds cargo.slots as an empty list; without this the slot list stays the truth and wipes the fixture items.
-  delete state.player.cargo.slots;
-  state.player.cargo.usedVolume = 0;
-  state.player.cargo.usedMass = 0;
   state.player.cargo.capVolume = 80;
   state.player.cargo.capMass = 80;
+  // Load the fixture through cargo's own writer so the slot list (the hold's truth) and the
+  // items mirror agree; a direct items write left the slots empty, so scans saw no contraband.
+  for (const [commodityId, qty] of Object.entries(cargoItems)) addCargo(state, commodityId, qty);
   if (customsHotUntil) state.player.customsHotUntil = { ...customsHotUntil };
 
   const player = sim.spawn({
@@ -75,8 +73,6 @@ function boot({
       intent: {}, combat: {},
     },
   });
-  const cargoSystem = sim.registry.get('cargo');
-  cargoSystem.recompute();
   return { sim, state, bus, player, station, patrol };
 }
 
