@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "193834670104db56a734a123ef7a8eb92bed5f0b3078c817c49a01755e499917",
+  "inventoryDigest": "16276e24eb5b35818369169558cd51eb5b2e99c83f6f6fa33016345ec8768dfa",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -18196,7 +18196,6 @@
     "loc.src.ui.swarmhudlayer.dom.textcontent.eb552b6044e0": "LV",
     "loc.src.ui.swarmjuicehud.field.name.174af718b341": "swarmJuiceHud",
     "loc.src.ui.swarmjuicehud.field.text.4e759bc71849": "Chain {ended} — broken",
-    "loc.src.ui.swarmteaching.field.detail.541ca2a5a9fa": "Put the Wasps between you and the press.",
     "loc.src.ui.swarmteaching.field.line.067a7d1a711b": "Time almost stops. Box targets, then aim and throw.",
     "loc.src.ui.swarmteaching.field.line.1ca18c45b644": "Throw any rock into an enemy. Rope one and let go, or RIGHT-drag a box and LEFT-drag to throw.",
     "loc.src.ui.swarmteaching.field.line.208e2b7dfa20": "Press {lockKey} to lock the next enemy so your guns lead it.",
@@ -18209,7 +18208,6 @@
     "loc.src.ui.swarmteaching.field.line.850ae0eb4e40": "Tap an enemy to lock it, and your guns lead it.",
     "loc.src.ui.swarmteaching.field.line.945efbd2d456": "Lock the next enemy so your guns lead it.",
     "loc.src.ui.swarmteaching.field.line.a82bddec9a42": "Throw any rock into an enemy with the Line or Telekinesis.",
-    "loc.src.ui.swarmteaching.field.line.a88839e38d5c": "Shove the pack into the press",
     "loc.src.ui.swarmteaching.field.line.bdce9337675e": "Throw any rock into an enemy with Line or Telekinesis.",
     "loc.src.ui.swarmteaching.field.line.d163dad88b15": "Time almost stops. Press {tkKey} to box targets, then {fireKey} to throw along your aim.",
     "loc.src.ui.swarmteaching.field.line.e1f02237dbe0": "Time almost stops. Press {tkKey} to box targets, then aim and throw.",
