@@ -4,6 +4,8 @@
 // longer sells a level row; a level already recorded on a run still reads back (old runs keep
 // what they flew), so the reader stays.
 // Seed 4242.
+// Commit d4db73990f7 made the Bench the only equipment stop — every tenth round — so this test
+// opens the shop at wave 10, not at the old round-5 stop (04_SWARM.md §2).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +19,7 @@ import { runSession } from '../src/systems/runSession.js';
 import { ships } from '../src/systems/ships.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
 
-function shopRound(wave = 5) {
+function shopRound(wave = 10) {
   const state = createGameState(4242);
   const bus = createBus();
   const registry = { get: (name) => ({ ships, economy, survivalDraft })[name] };
@@ -38,7 +40,7 @@ function shopRound(wave = 5) {
 }
 
 test('the Swarm shop sells no weapon level — guns keep their trade-off', () => {
-  const h = shopRound(5);
+  const h = shopRound(10);
   assert.equal(h.state.run.phase, 'draft');
   const offers = survivalDraft.currentOffers();
   assert.ok(offers.length > 0, 'the shop is stocked');
