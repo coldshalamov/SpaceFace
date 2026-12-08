@@ -1,6 +1,6 @@
 # fh2-engine-sim-01: A kill no longer copies the whole run record three or four times
 
-- **Player gets:** Kill streaks in Swarm stop causing small stalls; a god build that triples the kills does not triple the garbage collector work.
+- **Player gets:** Kill streaks in Swarm stop paying three or four whole-record serialisations per kill, so a god build that triples the kills does not triple that work (a CPU cost on the kill path, not a GC claim: job zero found GC is not the main hitch cause).
 - **Feel / skill / environment:** Feel: smooth bursts when a whole pack dies in one throw. Skill: a skilled player who clears fast is not punished with hitches. Environment: every arena, because every kill pays through the run record.
 - **Design call:**
   - Advisor call 4, item 1 (hitches first): "the run-envelope clones per kill in runSession (about 1,000 kills a run)". Waste X1 (design/program/waste/02-systems-survival-swarm.md): `cloneRun` is JSON.parse(JSON.stringify(run)) and runs for award, spend, setThreat, recordModifier, transitions and pilot offers; `_commitRun` then deep-validates the clone. A kill pays award twice plus swarmChain plus setThreat, so 3-4 full serialisations per kill.

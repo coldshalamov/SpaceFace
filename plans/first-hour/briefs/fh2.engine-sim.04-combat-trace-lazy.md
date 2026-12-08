@@ -1,7 +1,7 @@
 # fh2-engine-sim-04: The combat trace stops canonicalising every event nobody reads
 
-- **Player gets:** Every hit, action and attachment event stops paying a number-rounding and key-sorting walk; fights have less garbage.
-- **Feel / skill / environment:** Feel: fewer micro-pauses in dense fights. Skill: none directly. Environment: none.
+- **Player gets:** Every hit, action and attachment event stops paying a number-rounding and key-sorting walk; fights do less work and make less garbage per event.
+- **Feel / skill / environment:** Feel: less per-event work in dense fights. Skill: none directly. Environment: none.
 - **Design call:**
   - Advisor call 4 item 1: "the combat trace canonicalising with the digest off". src/combat/trace.js appendCombatTrace runs `canonicalizeInPlace` (or a deep `canonicalize` clone) on every event even when `combatTraceDigest` is OFF (the shipped default), then `trace.events.splice(0, excess)` on a 4096-entry array once full.
   - Store the raw event frozen-by-convention and canonicalise at the boundaries that read it: `readCombatTrace` (used by scripts/sf-sim-cli.mjs) and the save capture of `combat.trace`. When the digest is ON (golden runs) the append path is unchanged. The ring drops by head index with a compaction every 512 drops instead of a splice per append.

@@ -1,6 +1,6 @@
 # fh2-engine-sim-40: Physics reads and writes bodies without allocating a wrapper per field
 
-- **Player gets:** Fewer garbage pauses inside physics (the largest max in the profile) with identical physics results.
+- **Player gets:** Physics stops paying three wasm crossings and a wrapper per field per body (physics.authority is the largest bucket in the worst steps of the job zero run), with identical physics results.
 - **Feel / skill / environment:** Feel: steadier ticks in a crowd of tumbling bodies. Skill: none. Environment: rocks, wrecks and debris cost less to keep in motion.
 - **Design call:**
   - plans/first-hour/briefs/rebuild.B-body-authority.md critic: "wiring the wrapper-free reader into readRows/writeRows" is one of the three parts worth keeping. `rapierBodyIO.readRows/writeRows` (rapierBodyIO.js:60-138) still call the class accessors (body.translation(), body.linvel(), setLinvel...) which wrap each wasm box in a RawVector, register it with a FinalizationRegistry and free it: three crossings plus GC per field per body. `rapierBatchIO.js` (readPlanar/writePlanar over raw exports, layout self-checked, f32-exact) exists and nothing calls it ("only its layout constants are imported", built-but-off row 9).

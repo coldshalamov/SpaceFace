@@ -5,7 +5,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 
 ## Next waves (fh2 build jobs)
 
-353 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
+357 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
 
 ### Wave 0 (9 jobs)
 
@@ -21,7 +21,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-render-hitch-ring-player-build | A quiet record of the worst frames in every session | sim | lane | 60 min | none |
 | fh2-engine-render-hitstop-time-effects | One entry point stops the world for a hit | sim | lane | 30 min | none |
 
-### Wave 1 (90 jobs)
+### Wave 1 (91 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -41,10 +41,10 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-swarm-curve-01 | One stacking-primitive table: every Swarm power is a rank on one record | sim | lane | 60 min | none |
 | fh2-feel-swarm-curve-01b | The gun compiles from ranks; the folded pilot nodes and the ricochet branch leave | sim | lane | 75 min | fh2-feel-swarm-curve-01 |
 | fh2-feel-swarm-curve-02 | +1 Shot: parallel side-by-side bolts, like a bow loaded with three arrows | sim | lane | 75 min | fh2-feel-swarm-curve-01b |
-| fh2-feel-swarm-curve-03 | Flame and Knockback ranks: burning that spreads, hits that shove | sim | lane | 85 min | fh2-feel-swarm-curve-02 |
-| fh2-feel-swarm-curve-04 | The level-up hand: three ranked cards, one rank-up, one partner, one wild | sim | lane | 80 min | fh2-feel-swarm-curve-03 |
-| fh2-feel-swarm-curve-06 | Plating, Shield, Strong Mind, Wide Mind, Long Reel and Rapid Fire as ranks | sim | lane | 80 min | fh2-feel-swarm-curve-04 |
-| fh2-feel-swarm-curve-19 | One level per round: the XP table that makes the hand a rhythm | sim | lane | 70 min | fh2-feel-swarm-curve-06 |
+| fh2-feel-swarm-curve-03 | Flame and Knockback ranks: burning that spreads, hits that shove | sim | lane | 85 min | none |
+| fh2-feel-swarm-curve-04 | The level-up hand: three ranked cards, one rank-up, one partner, one wild | sim | lane | 80 min | fh2-feel-swarm-curve-01 |
+| fh2-feel-swarm-curve-06 | Plating, Shield, Strong Mind, Wide Mind, Long Reel and Rapid Fire as ranks | sim | lane | 80 min | fh2-feel-swarm-curve-01 |
+| fh2-feel-swarm-curve-19 | One level per round: the XP table that makes the hand a rhythm | sim | lane | 70 min | none |
 | fh2-feel-swarm-curve-38 | The hand is identical run to run, and the Swarm goldens are re-recorded once | sim | lane | 45 min | fh2-feel-swarm-curve-19 |
 | fh2-feel-environment-switches-closeout | Totems stop being a switch | sim | lane | 35 min | fh2-feel-environment-totems-on, fh2-feel-environment-totem-floor-proof |
 | fh2-feel-environment-floor-law-always-on | The Foundry floor law stops being a switch | sim | lane | 50 min | fh2-feel-environment-totems-on, fh2-feel-environment-totem-floor-proof |
@@ -72,11 +72,13 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-look-world-place-stills | Stills of every place at play zoom (Lagrange, Cryo, Helios, yard, reveal, boss entry, between rounds) | render | lane | 75 min | fh2-feel-verbs-verb-stills |
 | fh2-content-first-hour-adventure-five-beats | The Adventure opening is five named beats, and the ticket is offered at first dock | sim | lane | 75 min | fh2-content-first-hour-adventure-missing-three-delete |
 | fh2-content-first-hour-adventure-missing-three-delete | The "missing three" lines and holds are gone and the rail says one thing | sim | lane | 60 min | none |
-| fh2-content-first-hour-first-hand | A zero-kill round 1 still pays your first hand, and the break waits for you | sim | lane | 45 min | fh2-feel-swarm-curve-01, fh2-feel-swarm-curve-04, fh2-feel-swarm-curve-19 |
+| fh2-content-first-hour-first-hand | A zero-kill round 1 still pays your first hand, and the break waits for you | sim | lane | 45 min | fh2-feel-swarm-curve-04, fh2-feel-swarm-curve-19 |
 | fh2-content-first-hour-first-unlocks-table | You earn something to keep in your first ten rounds | sim | lane | 45 min | fh2-content-first-hour-profile-keys-one-owner |
 | fh2-content-first-hour-one-press-play | Play on the title puts you in Swarm round 1 in one press | screens | lane | 75 min | fh2-feel-verbs-again-instant, fh2-content-first-hour-profile-keys-one-owner |
 | fh2-content-first-hour-one-teaching-ledger | Round 1 shows one instruction at a time and it leaves when you do it | screens | lane | 60 min | none |
 | fh2-content-first-hour-profile-keys-one-owner | Every new first-hour save key has one owner and an old save still loads | sim | lane | 60 min | none |
+| fh2-engine-sim-45 | A wave arriving and a pack dying are paid out over a few ticks, not on one | sim | lane | 90 min | none |
+| fh2-engine-render-sim-garbage | The simulation stops allocating on kills and every tick (allocation owner) | sim | lane | 90 min | fh2-engine-sim-45 |
 | fh2-engine-sim-01 | A kill no longer copies the whole run record three or four times | sim | lane | 75 min | none |
 | fh2-engine-sim-02 | The wave director counts its pack once per tick instead of seven times | sim | lane | 80 min | none |
 | fh2-engine-sim-03 | The rope stops rebuilding its bookkeeping sixty times a second | sim | lane | 60 min | none |
@@ -113,10 +115,9 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-render-readers-camera-vfx-move | Camera, VFX and effects find a ship's drawn position through the one reader | render | lane | 80 min | fh2-engine-render-presented-reader |
 | fh2-engine-render-readers-hud-move | HUD, marker and mass-line readouts read the one presented pose | screens | lane | 60 min | fh2-engine-render-presented-reader |
 | fh2-engine-render-resident-actor-templates | Bosses, the player's hull and the verb props are made once and cloned, never built in flight | render | lane | 80 min | fh2-engine-render-archetype-load-step |
-| fh2-engine-render-sim-garbage | The simulation stops allocating on kills and every tick | sim | lane | 90 min | none |
 | fh2-engine-render-worker-single-publish | The worker publishes each step once | sim | lane | 60 min | fh2-engine-render-combat-readers-move, fh2-engine-render-readers-camera-vfx-move |
 
-### Wave 2 (96 jobs)
+### Wave 2 (98 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -134,15 +135,16 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-verbs-big-throw-shake | A big throw landing kicks the camera once, through the one shake gate | render | lane | 40 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-verbs-time-beats-presentation |
 | fh2-feel-verbs-flight-never-ignores | The ship shows its stun, its tow and its guns' weight | render | lane | 60 min | fh2-feel-verbs-time-beats-presentation |
 | fh2-feel-verbs-pad-hero-rumble | The pad feels hero hits and throws through the existing haptics table | sim | lane | 25 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-frame-29-pad-lock-select |
-| fh2-feel-swarm-curve-05 | Cards that show rank pips, the change, and what combines | screens | lane | 90 min | fh2-feel-swarm-curve-04 |
+| fh2-feel-swarm-curve-05 | Cards that show rank pips, the change, and what combines | screens | lane | 90 min | fh2-feel-swarm-curve-01 |
 | fh2-feel-swarm-curve-08 | Bolts that grow with rank: width, muzzle flare, bounce flash | render | lane | 80 min | fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-01b |
 | fh2-feel-swarm-curve-30 | Round 1 ends with one Kiln line, then the hand; taking a card is a beat | screens | lane | 55 min | fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-31 | A one-line strip of what you hold: at the break, in pause and on Run Over | screens | lane | 60 min | fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-13 | Hundreds of bolts, capped and folded into damage at spawn | sim | zcode | 80 min | fh2-feel-swarm-curve-38 |
 | fh2-feel-swarm-curve-10b | Chain reactor and Overclock become cards with their own rules | sim | lane | 60 min | fh2-feel-swarm-curve-06 |
 | fh2-feel-swarm-curve-10 | Perks and Hangar ranks leave the code | sim | deepseek | 45 min | fh2-feel-swarm-curve-10b, fh2-engine-sim-01 |
-| fh2-feel-swarm-curve-09 | The Bench stops selling weapon levels | sim | zcode | 60 min | fh2-feel-swarm-curve-10 |
+| fh2-feel-swarm-curve-09 | The Bench stops selling weapon levels | sim | zcode | 60 min | fh2-feel-swarm-curve-10, fh2-feel-swarm-curve-09c |
 | fh2-feel-swarm-curve-09b | The 15 shelf recipes and the trait rows leave the Bench | sim | zcode | 75 min | fh2-feel-swarm-curve-09 |
+| fh2-feel-swarm-curve-09c | The weapon-levels off switch and its dead sale path leave survivalDraft | sim | lane | 30 min | none |
 | fh2-feel-swarm-curve-32 | A combination of two primitives gets a name the first time it happens | sim | lane | 60 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-38 |
 | fh2-feel-swarm-curve-14 | Rope and telekinesis throws carry your Flame and Knockback | sim | lane | 85 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-32 |
 | fh2-feel-swarm-curve-16 | A named champion every round from round 6 | sim | lane | 75 min | fh2-feel-swarm-curve-38 |
@@ -180,6 +182,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-content-first-hour-helios-bay-harbour-window | Helios's berth window looks out on its harbour painting, lit warm | render | lane | 60 min | fh2-content-first-hour-helios-berth-window |
 | fh2-content-first-hour-mastery-feats | Your first hard feats are remembered on your profile | sim | lane | 75 min | fh2-content-first-hour-profile-keys-one-owner |
 | fh2-content-first-hour-room-line-variants | Kiln speaks each room's own lines in the rounds written for the Foundry | sim | lane | 60 min | none |
+| fh2-engine-sim-46 | The worker's reply stops rebuilding what did not change | sim | lane | 80 min | fh2-engine-sim-05, fh2-engine-render-sim-garbage, fh2-engine-sim-45 |
 | fh2-engine-sim-11 | A bolt is a row in a table, not a whole entity | sim | devin-lane2 | 90 min | fh2-feel-swarm-curve-38, fh2-engine-sim-09, fh2-engine-sim-44, fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06, fh2-engine-sim-39, fh2-engine-render-sim-garbage |
 | fh2-engine-sim-12 | Bolt collision runs over the table | sim | devin-lane2 | 90 min | fh2-engine-sim-11, fh2-feel-swarm-curve-13 |
 | fh2-engine-sim-13 | Guns write bolt rows; no bolt takes an entity id | sim | devin-lane2 | 80 min | fh2-engine-sim-12, fh2-feel-swarm-curve-13 |
@@ -217,7 +220,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-render-title-plate | The title shows the punk smiley plate and a small live layer while the run prepares | screens | lane | 60 min | fh2-engine-render-boot-stage-ledger |
 | fh2-engine-render-wave-proof-readout | The player build writes one proof line per session for the lead boot | sim | lane | 45 min | fh2-engine-render-hitch-ring-player-build, fh2-engine-render-load-step-hooks, fh2-engine-render-boot-stage-ledger |
 
-### Wave 3 (93 jobs)
+### Wave 3 (94 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -256,6 +259,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-swarm-curve-24b | Manifold Warden gets its own hull | assets | lane | 90 min | fh2-feel-swarm-curve-24 |
 | fh2-feel-swarm-curve-25 | At god rank the ship itself shows it: a long trail, hot barrels, bright lights | render | lane | 75 min | fh2-feel-swarm-curve-08, fh2-feel-swarm-curve-07 |
 | fh2-feel-swarm-curve-26 | Rank cap to five | sim | lane | 30 min | fh2-feel-swarm-curve-13, fh2-feel-swarm-curve-19, fh2-feel-swarm-curve-05 |
+| fh2-feel-swarm-curve-26b | +1 Shot rank 3: four bolts return after the death-burst fix | sim | lane | 30 min | fh2-feel-swarm-curve-26, fh2-engine-sim-45 |
 | fh2-feel-swarm-curve-27 | Adventure ship fittings hold primitive ranks | sim | lane | 75 min | fh2-feel-swarm-curve-01b |
 | fh2-feel-swarm-curve-27b | Hour one of Adventure sells you your first primitive | sim | lane | 60 min | fh2-feel-swarm-curve-27 |
 | fh2-feel-environment-machine-kill-word | A machine kill is stencilled on the floor and pays out loud | screens | lane | 45 min | fh2-feel-environment-foundry-machines-catch-throws, fh2-feel-swarm-curve-32b |
