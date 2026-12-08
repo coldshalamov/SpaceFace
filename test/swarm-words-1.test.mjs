@@ -65,11 +65,12 @@ test('the slam card carries the round words once — no ROUND/N under the Round 
   assert.equal(round1.title, '', 'the persistent plate already says Doors Open');
   // Rounds 1-5 are the one-verb ladder: the card says the wave table's own question (its verb sits under it).
   assert.equal(round1.sub, swarmRoundAnswer(1, 'helios_core').question);
-  assert.equal(round1.kiln, null, 'round one stays quiet until the pilot acts');
+  assert.equal(round1.kiln, 'Doors open, darling. Do try.',
+    'round one carries her one opening line above the question — the announcer no longer speaks it');
 
   const round2 = swarmSlamBanner({ wave: 2, arenaId: 'helios_core' });
   assert.equal(round2.sub, swarmRoundAnswer(2, 'helios_core').question);
-  assert.equal(round2.kiln, null, 'the ladder card is the question and its key — no second line');
+  assert.equal(round2.kiln, null, 'a later ladder card is the question and its key — no second line');
 });
 
 test('run:waveStarted does not wipe the round-one plate', () => {

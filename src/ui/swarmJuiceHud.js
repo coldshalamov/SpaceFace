@@ -155,14 +155,18 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaI
 /**
  * The round-slam card's words. The persistent Round Plate already reads `ROUND N · <Name> · N
  * left`, so the card below it must not repeat the kicker or the name; it carries the round's one
- * subtitle and, only when that subtitle is not already Madame Kiln's own authored question, her
- * one start line. Two near-identical Kiln sentences in a row (round 2) read as a stutter.
+ * subtitle and her host line. Round one always carries her opening line above the ladder question
+ * (the neutral announcer no longer takes the floor); later cards add her start line only when the
+ * subtitle is not already Madame Kiln's own authored question. Two near-identical Kiln sentences
+ * in a row (round 2) read as a stutter.
  */
 export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const sub = swarmSlamSub({ wave, boss, newcomer, arenaId });
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
   const answer = Number.isInteger(wave) ? swarmRoundAnswer(wave, arenaId) : null;
-  // A ladder card is the question and its key; her start quote would be a third line over the fight.
+  // On rounds 2+ a ladder card is the question and its key; her start quote would be a third line
+  // over the fight. Round one is the exception: the neutral announcer no longer takes the floor, so
+  // her one opening line rides the card above the question.
   const subIsKiln = !!answer || !!(course && typeof course.question === 'string'
     && sub === course.question.trim());
   return Object.freeze({
@@ -170,7 +174,7 @@ export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, are
     title: '',
     sub,
     answer,
-    kiln: subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
+    kiln: (subIsKiln && wave !== 1) ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
   });
 }
 

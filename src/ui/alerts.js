@@ -19,6 +19,7 @@ import { BINDINGS, promptLabel } from './bindings.js';
 import { stationName } from './sectorLawPresenter.js';
 import { SECTORS } from '../data/sectors.js';
 import { hazardLanguageFor } from '../data/hazardLanguage.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { playerSubsystemNotice } from '../combat/subsystems.js';
 import {
   WORLD_FEEL_SEAM_IDS,
@@ -474,12 +475,14 @@ export function createAlerts(ctx) {
     return 'info';
   }
 
-  // The neutral Swarm announcer is deleted (advisor call 2): a round's opening line never takes the
-  // floor; the round banner and Madame Kiln speak for the round instead.
+  // The neutral Swarm announcer is deleted (advisor call 2): a Swarm round's opening line never
+  // takes the floor; the round banner and Madame Kiln speak for the round instead. The Gauntlet
+  // ('scored') still shows its mode card and needs its opener, so the filter is Swarm-only.
   const ANNOUNCER_OPEN = /^survival:w\d+:open$/;
   function surfaceFloor(p) {
     if (!root || !p || !p.text) return;
-    if (typeof p.id === 'string' && ANNOUNCER_OPEN.test(p.id)) return;
+    if (typeof p.id === 'string' && ANNOUNCER_OPEN.test(p.id)
+      && ctx.state?.run?.ruleset === SWARM_RULESET) return;
     const nextFloorId = p.id != null ? String(p.id) : '_floor';
     const sev = floorSeverity(p);
     if (!floorEl) {
