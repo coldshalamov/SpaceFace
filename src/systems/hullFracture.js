@@ -610,6 +610,16 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       position: { x: note.pos.x, z: note.pos.z },
       gain: note.overkill === true ? 1 : 0.85,
     });
+    // Smaller hulls die in one rupture; a medium or larger hull's long throwable death gets
+    // its own named beat so the sound layer can hear the split without re-deriving it from
+    // hull:fractured. Once per victim rides the same consumeBreakup guard as the pieces.
+    if (pieces.length && classId !== 'light') {
+      ctx.bus.emit('wreck:split', {
+        pos: { x: note.pos.x, z: note.pos.z },
+        massClass: classId,
+        pieces: pieces.length,
+      });
+    }
   }
 
   return { seam, pieces, hullClass: classId };
