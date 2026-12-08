@@ -15,13 +15,16 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = 'test/dead-state-ratchet.test.mjs';
 const SCAN_ROOTS = ['src', 'test', 'scripts', 'tools'];
+// Coarse prefilter for git grep; the exact rule below still decides every hit.
+const PREFILTER = 'lastPresentedCallbackMs|persistentSubmitUploads|state\\.render\\.persistentSubmitLanes';
 
 // persistentSubmitLanes is banned only as a state.render field: the module path,
 // createPersistentSubmitLanes and the `_persistentSubmitLanes` owner keep their names.
@@ -35,13 +38,16 @@ const SKIPPED_DIRTY_FILE_PASS = new Map([
   ['src/render/renderer.js', /\bpersistentSubmitUploads\b|state\.render\.persistentSubmitLanes\b/],
 ]);
 
-function walkFiles(dir, out = []) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walkFiles(full, out);
-    else if (/\.(?:js|mjs|cjs)$/.test(entry.name)) out.push(full);
+/** Tracked source files (and untracked new ones) that can hold one of the dead fields. */
+function candidateFiles() {
+  let listed = '';
+  try {
+    listed = execFileSync('git', ['grep', '-l', '--untracked', '-E', PREFILTER, '--', ...SCAN_ROOTS],
+      { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+  } catch (error) {
+    if (error.status !== 1) throw error; // git grep exits 1 when nothing matches
   }
-  return out;
+  return listed.split('\n').filter(Boolean);
 }
 
 export function scanText(rel, text) {
@@ -55,18 +61,15 @@ export function scanText(rel, text) {
 
 test('burned-down dead state stays deleted across src, test, scripts and tools', () => {
   const hits = [];
-  for (const root of SCAN_ROOTS) {
-    for (const file of walkFiles(path.join(ROOT, root))) {
-      const rel = path.relative(ROOT, file).split(path.sep).join('/');
-      if (rel === SELF) continue;
-      const text = readFileSync(file, 'utf8');
-      const pending = SKIPPED_DIRTY_FILE_PASS.get(rel) || null;
-      const lines = text.split(/\r?\n/);
-      for (let i = 0; i < lines.length; i += 1) {
-        if (!DEAD_STATE.test(lines[i])) continue;
-        if (pending && pending.test(lines[i])) continue; // the reported renderer pass still owes these
-        hits.push(`${rel}:${i + 1}`);
-      }
+  for (const rel of candidateFiles()) {
+    if (rel === SELF) continue;
+    const text = readFileSync(path.join(ROOT, rel), 'utf8');
+    const pending = SKIPPED_DIRTY_FILE_PASS.get(rel) || null;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!DEAD_STATE.test(lines[i])) continue;
+      if (pending && pending.test(lines[i])) continue; // the reported renderer pass still owes these
+      hits.push(`${rel}:${i + 1}`);
     }
   }
   assert.deepEqual(hits, [],
