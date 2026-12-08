@@ -43,3 +43,55 @@ for (const hold of [{ vfxFrozen: true }, { perf: true }, {}]) {
     reticle.dispose();
   });
 }
+
+// The hard lead glyph (job fh2-feel-frame-14): drawn at the sim's lead, hit ticks live on it.
+function lockedRig(lead) {
+  const r = rig({});
+  r.fake.state.player.aimLead = lead;
+  const step = (n) => { for (let i = 0; i < n; i++) { try { vfx._updateFrame.call(r.fake, 1 / 60); } catch (e) { if (!/is not a function|undefined/.test(String(e))) throw e; } } };
+  return { ...r, step };
+}
+function drive(reticle, state, n, dt = 1 / 60) {
+  const loc = (x, z, o) => { o.x = x; o.z = z; return o; };
+  for (let i = 0; i < n; i++) reticle.update(state, loc, { wallDt: dt, wallT: i * dt, reduced: false });
+}
+
+test('the glyph sits at the target plus the sim lead; no lead rides the target centre', () => {
+  const { fake, reticle } = lockedRig({ targetId: 9, dx: 12, dz: -7, valid: true });
+  drive(reticle, fake.state, 30);
+  const g = reticle._debug.glyph;
+  assert.ok(g.on && g.alpha > 0.9, 'glyph shows once locked');
+  assert.ok(Math.abs(g.x - 52) < 0.5 && Math.abs(g.z - 3) < 0.5, `glyph at lead point, got ${g.x},${g.z}`);
+  assert.equal(reticle._debug.alphas[reticle._debug.I_CORE], 0, 'no core while locked');
+  // The target moves: the lead point moves with it.
+  fake.state.entities.get(9).pos.x = 100;
+  drive(reticle, fake.state, 2);
+  assert.ok(Math.abs(reticle._debug.glyph.x - 112) < 0.5);
+  fake.state.player.aimLead = { targetId: 9, dx: 0, dz: 0, valid: false };
+  drive(reticle, fake.state, 2);
+  assert.ok(Math.abs(reticle._debug.glyph.x - 100) < 0.5 && Math.abs(reticle._debug.glyph.z - 10) < 0.5, 'no lead: target centre');
+  reticle.dispose();
+});
+
+test('hit ticks flash 130 ms, kill 240 ms, and a landed hit by the player lights the glyph', () => {
+  const { fake, reticle } = lockedRig({ targetId: 9, dx: 0, dz: 0, valid: false });
+  drive(reticle, fake.state, 30);
+  reticle.noteDamage({ attackerId: 2, targetId: 9, shieldHit: true, shieldDamage: 4 });
+  drive(reticle, fake.state, 1);
+  assert.equal(reticle._debug.tick.kind, null, 'a hit by someone else does nothing');
+  reticle.noteDamage({ attackerId: 1, targetId: 9, shieldHit: true, shieldDamage: 4 });
+  drive(reticle, fake.state, 1);
+  assert.equal(reticle._debug.tick.kind, 'shield');
+  assert.ok(reticle._debug.tick.alpha > 0, 'tick is drawn');
+  drive(reticle, fake.state, 6);   // ~117 ms
+  assert.ok(reticle._debug.tick.alpha > 0, 'still lit at ~120 ms');
+  drive(reticle, fake.state, 3);   // ~167 ms
+  assert.equal(reticle._debug.tick.alpha, 0, 'gone after 130 ms');
+  reticle.noteKilled({ killerId: 1, id: 9 });
+  drive(reticle, fake.state, 12);  // 200 ms
+  assert.equal(reticle._debug.tick.kind, 'kill');
+  assert.ok(reticle._debug.tick.alpha > 0, 'kill tick still lit at 200 ms');
+  drive(reticle, fake.state, 5);   // 283 ms
+  assert.equal(reticle._debug.tick.alpha, 0, 'kill tick gone after 240 ms');
+  reticle.dispose();
+});

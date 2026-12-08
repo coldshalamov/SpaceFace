@@ -8,10 +8,13 @@
 //            draws; `state.render.worldPointerLive` tells the UI layer so).
 //   sweep    on a new lock the core flies to the target (~150 ms, ease-out), the crosshair arms
 //            gathering into it.
-//   locked   the core sits at the target and the selection sigil assembles outward under the hull:
-//            hostile red (counter-rotating glyph layers, light posts), object gray (0.8x, one graduated
-//            ring), game focus blue. The core leans off the centre along the leash offset with a
-//            stretched tail back to the centre; the colour never changes while the leash holds.
+//   locked   the spark has dissolved into the circle: no core, no halo. The selection sigil assembles
+//            outward under the hull (hostile red, object gray, game focus blue) and a HARD lead glyph
+//            (thin cross inside a diamond, dark under-stroke) sits where the guns meet the target:
+//            the target's presented position plus the sim's `state.player.aimLead` (dx, dz), or the
+//            target centre when there is no lead. The glyph leans along the leash offset with a
+//            stretched tail back to the centre. Hit ticks (shield white, hull red, kill lamp-hot; 130
+//            ms, kill 240 ms) flash on the glyph, or on the free pointer when nothing is locked.
 //   leave    when the lock drops (break, clear, death) the sigil folds, the core turns neutral and
 //            returns to the live pointer, carrying the direction it was dragged.
 //
@@ -48,7 +51,9 @@ const I_ARM = N_CORE;
 const I_TRAIL = I_ARM + N_ARM;
 const I_TAIL = I_TRAIL + N_TRAIL;
 const I_BURST = I_TAIL + N_TAIL;
-const N_LIT = I_BURST + N_BURST;
+const I_GLYPH = I_BURST + N_BURST;
+const I_TICK = I_GLYPH + 1;
+const N_LIT = I_TICK + 1;
 // Every lit particle has a dark twin at the same place, 1.6x its size, drawn first in the same draw
 // (contrast comes from outline, not glow, so it reads on a light shaft and on tan decking alike).
 const DARK_AT = N_LIT;
@@ -58,6 +63,18 @@ export const RETICLE_PARTICLES = N_LIT * 2;
 
 const ARM_PX = [11, 16.5, 22];
 const CORE_PX = 7.5;
+// The lead glyph and its hit ticks are one point sprite each, drawn by shape id in the same shader.
+const SHAPE_DISC = 0; const SHAPE_GLYPH = 1; const SHAPE_TICK = 2;
+const GLYPH_PX = 34;
+const TICK_PX = 54;
+export const HIT_TICK_S = Object.freeze({ shield: 0.13, hull: 0.13, kill: 0.24 });
+const HIT_RANK = { shield: 1, hull: 2, kill: 3 };
+const HIT_COLOR = {
+  shield: new THREE.Color(0.86, 0.96, 1.0),
+  hull: new THREE.Color(1.0, 0.24, 0.2),
+  kill: new THREE.Color(1.0, 0.85, 0.55),
+};
+const GLYPH_COLOR = new THREE.Color(0.9, 0.98, 1.0);
 const ARM_SIZE_PX = 3.6;
 const NEUTRAL = new THREE.Color(0.72, 0.95, 1.0);
 const TAU = Math.PI * 2;
@@ -69,8 +86,11 @@ attribute float aAlpha;
 attribute float aSize;
 attribute vec3 aTint;
 attribute float aDark;
+attribute float aShape;
 uniform float uDpr;
 varying float vDark;
+varying float vShape;
+varying float vPx;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vHot;
@@ -78,6 +98,8 @@ void main() {
   vAlpha = aAlpha;
   vTint = aTint;
   vDark = aDark;
+  vShape = aShape;
+  vPx = aSize;
   vHot = aSize > 14.0 ? 1.0 : 0.0;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -91,7 +113,47 @@ varying float vAlpha;
 varying vec3 vTint;
 varying float vHot;
 varying float vDark;
+varying float vShape;
+varying float vPx;
+uniform float uDpr;
+// Distance (in CSS px) from p to the segment a-b.
+float segPx(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a; vec2 ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
 void main() {
+  if (vShape > 0.5) {
+    // Hard glyphs: coverage from exact line distances, a firm dark under-stroke around a lit line,
+    // so they read on a light shaft and on tan decking alike. Lit adds light, ink takes it away.
+    vec2 p = (gl_PointCoord - 0.5) * vPx; p.y = -p.y;   // CSS px from the centre, y up
+    float aa = 0.75 / uDpr;
+    float lit = 0.0;
+    float ink = 0.0;
+    if (vShape < 1.5) {
+      // Lead glyph: thin cross (arms 5 px, 2 px gap at the centre) inside a diamond.
+      float dia = abs(abs(p.x) + abs(p.y) - 13.0) * 0.70710678;
+      vec2 ap = abs(p);
+      float arm = min(segPx(ap, vec2(2.0, 0.0), vec2(7.0, 0.0)), segPx(ap, vec2(0.0, 2.0), vec2(0.0, 7.0)));
+      float d = min(dia, arm);
+      lit = 1.0 - smoothstep(0.75 - aa, 0.75 + aa, d);
+      ink = (1.0 - smoothstep(2.25 - aa, 2.25 + aa, d)) * 0.88;
+    } else {
+      // Hit ticks: three short marks standing off the diamond, and the diamond itself flashed.
+      float dia = abs(abs(p.x) + abs(p.y) - 13.0) * 0.70710678;
+      float t = 1e3;
+      for (int i = 0; i < 3; i++) {
+        float ang = -1.5707963 + float(i) * 2.0943951;
+        vec2 dir = vec2(cos(ang), sin(ang));
+        t = min(t, segPx(p, dir * 17.0, dir * 22.0));
+      }
+      float d = min(dia, t);
+      lit = 1.0 - smoothstep(1.1 - aa, 1.1 + aa, d);
+      ink = (1.0 - smoothstep(2.6 - aa, 2.6 + aa, d)) * 0.7;
+    }
+    if (vAlpha <= 0.002 || (lit <= 0.002 && ink <= 0.002)) discard;
+    gl_FragColor = vec4(vTint * lit * vAlpha, ink * vAlpha);
+    return;
+  }
   vec2 q = gl_PointCoord - 0.5;
   float d = length(q) * 2.0;
   if (d > 1.0 || vAlpha <= 0.002) discard;
@@ -131,6 +193,9 @@ export function createTargetReticle({
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(new THREE.BufferAttribute(order, 1));
   geometry.setAttribute('aDark', new THREE.BufferAttribute(darks, 1));
+  const shapes = new Float32Array(RETICLE_PARTICLES);
+  shapes[I_GLYPH] = SHAPE_GLYPH; shapes[I_TICK] = SHAPE_TICK;
+  geometry.setAttribute('aShape', new THREE.BufferAttribute(shapes, 1));
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aTint', new THREE.BufferAttribute(tints, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
@@ -226,6 +291,27 @@ export function createTargetReticle({
   const tint = new THREE.Color();
   const tint2 = new THREE.Color();
   let live = false;
+  let hitKind = null; let hitT = 9;     // the last landed hit and its age (wall seconds)
+  const glyph = { x: 0, z: 0, on: false };
+
+  /** A hit the player landed (combat:damage / entity:killed receipts): flash the ticks on the glyph. */
+  function noteHit(kind) {
+    const rank = HIT_RANK[kind];
+    if (!rank) return;
+    const live = hitKind && hitT < HIT_TICK_S[hitKind];
+    if (live && HIT_RANK[hitKind] > rank) return;
+    hitKind = kind; hitT = 0;
+  }
+  function noteDamage(p) {
+    const me = stateRef && stateRef.playerId;
+    if (!p || me == null || p.attackerId !== me || p.targetId === me) return;
+    noteHit(p.shieldHit && p.shieldDamage > 0 ? 'shield' : 'hull');
+  }
+  function noteKilled(p) {
+    const me = stateRef && stateRef.playerId;
+    if (!p || me == null || p.killerId !== me || p.id === me) return;
+    noteHit('kill');
+  }
 
   function setLockColors(klass) {
     // The sigil owns the palette; read it back from its uniforms after the first setSubject, and
@@ -244,6 +330,13 @@ export function createTargetReticle({
     tints[m] = 8 / 255; tints[m + 1] = 10 / 255; tints[m + 2] = 16 / 255;
     positions[m] = x; positions[m + 1] = RETICLE.y; positions[m + 2] = z;
     alphas[j] = i >= I_BURST ? 0 : a * UNDER_ALPHA; sizes[j] = s * SIZE_SCALE * UNDER_SCALE;
+  }
+  function putShape(i, x, z, a, px, c) {
+    const k = i * 3;
+    positions[k] = x; positions[k + 1] = RETICLE.y; positions[k + 2] = z;
+    tints[k] = c.r; tints[k + 1] = c.g; tints[k + 2] = c.b;
+    alphas[i] = a; sizes[i] = px;
+    alphas[DARK_AT + i] = 0;
   }
   function hideRange(from, n) { for (let i = from; i < from + n; i++) { alphas[i] = 0; alphas[DARK_AT + i] = 0; } }
 
@@ -410,7 +503,10 @@ export function createTargetReticle({
     tint2.copy(NEUTRAL).lerp(lockPrimary, colorMix);
     const sweeping = mode === 'sweep';
     const gather = mode === 'free' ? 1 : sweeping ? 1 - easeOut(sweepT) : 0;
-    put(I_CORE, cx, cz, 1, CORE_PX + (mode === 'locked' ? 1.5 : 0), tint);
+    // The spark: the live pointer in free mode, flying to the target in sweep, dissolving into the
+    // circle at the end of the sweep. Locked, there is no core and no halo (the glyph is the sight).
+    const sparkA = mode === 'free' ? 1 : sweeping ? 1 - Math.min(1, Math.max(0, (sweepT - 0.6) / 0.4)) : 0;
+    put(I_CORE, cx, cz, sparkA, CORE_PX, tint);
 
     // Crosshair arms: gather into the core while sweeping, gone while locked.
     for (let a = 0; a < ARMS; a++) {
@@ -450,6 +546,28 @@ export function createTargetReticle({
         (0.4 + 0.6 * k) * Math.min(1, lean / (6 * wpp + 1e-6)), 3 + 3 * k, tint2);
     }
 
+    // The hard lead glyph: where the guns meet the target (presented position + the sim's lead), the
+    // target centre when there is no lead, plus the leash lean.
+    glyph.on = mode === 'locked' && !!sub;
+    if (glyph.on) {
+      const rec = lastState && lastState.player && lastState.player.aimLead;
+      const led = rec && rec.valid === true && rec.targetId === sub.id && Number.isFinite(rec.dx) && Number.isFinite(rec.dz);
+      glyph.x = sub.x + (led ? rec.dx : 0) + leanX;
+      glyph.z = sub.z + (led ? rec.dz : 0) + leanZ;
+      putShape(I_GLYPH, glyph.x, glyph.z, Math.min(1, burstT / 0.1 + 0.4), GLYPH_PX, GLYPH_COLOR);
+    } else alphas[I_GLYPH] = 0;
+
+    // Hit ticks ride the glyph, or the free pointer when nothing is locked.
+    if (hitKind) hitT += step;
+    const tickLen = hitKind ? HIT_TICK_S[hitKind] : 0;
+    if (hitKind && hitT < tickLen && (glyph.on || mode === 'free')) {
+      const fade = reduced ? 1 : 1 - (hitT / tickLen) * 0.6;
+      putShape(I_TICK, glyph.on ? glyph.x : cx, glyph.on ? glyph.z : cz, fade, TICK_PX, HIT_COLOR[hitKind]);
+    } else {
+      alphas[I_TICK] = 0;
+      if (hitKind && hitT >= tickLen) hitKind = null;
+    }
+
     // Assembly burst: motes run out from the centre to the rim as the circle draws itself.
     const burstOn = mode === 'locked' && burstT < RETICLE.burstS && sub;
     if (burstOn) burstT += step;
@@ -468,6 +586,8 @@ export function createTargetReticle({
     group,
     sigil,
     update,
+    noteDamage,
+    noteKilled,
     /** World rebase: the local frame moved under everything this owns. */
     reproject(dx, dz) {
       if (!dx && !dz) return;
@@ -493,6 +613,9 @@ export function createTargetReticle({
       get core() { return { x: cx, z: cz }; },
       get lean() { return { x: leanX, z: leanZ }; },
       get colorMix() { return colorMix; },
+      get glyph() { return { x: glyph.x, z: glyph.z, on: glyph.on, alpha: alphas[I_GLYPH] }; },
+      get tick() { return { kind: hitKind, t: hitT, alpha: alphas[I_TICK] }; },
+      I_GLYPH, I_TICK, I_CORE,
       points,
       alphas,
       sizes,

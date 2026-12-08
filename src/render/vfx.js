@@ -3049,6 +3049,9 @@ export const vfx = {
     add('combat:bankShot', (p) => this._onArcadeBankShot(p, 'combat:bankShot'));
     add('combat:bounceContinued', (p) => this._onArcadeBankShot(p, 'combat:bounceContinued'));
     add('combat:damage', committedImpact((p) => this._onDamage(p)), { committedPresentation: true });
+    // The lead glyph's hit ticks (targetReticle.js): the same receipts the old DOM ticks listened to.
+    add('combat:damage', committedImpact((p) => this._targetReticle?.noteDamage(p)), { committedPresentation: true });
+    add('entity:killed', committedImpact((p) => this._targetReticle?.noteKilled(p)), { committedPresentation: true });
     add('combat:weakPointHit', (p) => this._onWeakPointHit(p));
     add('physics:impact', (p) => { this._onPhysicsImpact(p); this._onChainPhysicsImpact(p); });
     // FLOOR-GRAVITY-1: a body crashing onto an arena floor throws grit and sparks off the deck.
