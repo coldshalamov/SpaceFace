@@ -255,14 +255,28 @@ uniform float uAge;
 uniform float uInstant;
 uniform float uRetract;
 uniform float uOut;
+uniform float uKlass;
+uniform vec3 uPrimary;
+uniform float uPhase;
 void main() {
   float r = length(vP);
   if (r > 0.995) discard;
   float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.3, 0.0, 1.0);
   float band = smoothstep(0.40, 0.58, r) * (1.0 - smoothstep(0.86, 0.985, r));
-  float a = band * 0.5 * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
-  if (a <= 0.002) discard;
-  gl_FragColor = vec4(vec3(12.0, 15.0, 22.0) / 255.0 * a, a);
+  float a = band * (uKlass < 0.5 ? 0.62 : 0.5) * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
+  // The faint modeled guide: a low neon line under each ring path; the particles shimmer along it.
+  float w = max(length(vec2(dFdx(r), dFdy(r))), 1e-4);
+  float g = 0.0;
+  g += 1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.885));
+  g += 1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.935));
+  g += (uKlass > 1.5 ? 0.0 : 1.0) * (1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.515)));
+  g += 0.7 * (1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.83)));
+  float ang = atan(vP.y, vP.x);
+  g *= 0.55 + 0.45 * sin(ang * 6.0 - uPhase * 2.0);
+  float lit = g * 0.38 * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.3 : 1.0);
+  float aa = clamp(a, 0.0, 1.0);
+  if (aa <= 0.002 && lit <= 0.002) discard;
+  gl_FragColor = vec4(vec3(12.0, 15.0, 22.0) / 255.0 * aa + uPrimary * lit, aa);
 }
 `;
 
@@ -271,7 +285,7 @@ void main() {
 //   ring 0 outer gear outline   1 outer rail   2 inner gear outline   3 inner rail
 //        4 bezel ticks (u = tick, v = along the tick)   5 bezel rails   6 hub ratchet + hub ring
 //        7 hub spokes   8 idler gears   9 loose dust
-const RING_COUNTS = Object.freeze([900, 260, 360, 200, 360, 320, 150, 36, 132, 120]);
+const RING_COUNTS = Object.freeze([1100, 360, 420, 240, 400, 360, 170, 36, 150, 50]);
 export const SIGIL_PARTICLE_COUNT = RING_COUNTS.reduce((a, b) => a + b, 0);
 
 const PARTICLE_VERT = /* glsl */`
@@ -313,7 +327,7 @@ float pk(float u, float n, float lap, float dir, float T) {
   float t = dir > 0.0 ? 1.0 - p : p;
   float tail = exp(-t * 5.0) * (1.0 - smoothstep(0.7, 1.0, t));
   float tu = t / n;
-  return tail * 0.8 + exp(-pow(tu / 0.012, 2.0)) * 2.2;
+  return tail * 0.8 + exp(-pow(tu / 0.016, 2.0)) * 2.2;
 }
 vec3 hueRot(vec3 c, float a) {
   float s = sin(a), co = cos(a);
@@ -331,7 +345,7 @@ void main() {
   bool object = uKlass > 1.5;
   float T = uPhase * 1.6;
   float spin = uInstant > 0.5 ? 0.0 : 7.0 * pow(1.0 - clamp(uAge / 0.5, 0.0, 1.0), 2.0);
-  float slide = 0.010 * sin(uPhase * 1.3 + s1 * TAU);   // particles trade places along their ring
+  float slide = 0.0035 * sin(uPhase * 1.3 + s1 * TAU);   // particles trade places along their ring
 
   vec2 p = vec2(0.0);
   float lay = 0.0;
@@ -346,7 +360,7 @@ void main() {
     r = gearR(th, N, 0.935, 0.05, 0.0) * (1.0 + (hostile ? 0.012 * (uBreath - 0.5) : 0.0)) + (s2 - 0.5) * 0.007;
     a = th + uPhase * 0.32 + spin;
     p = r * vec2(cos(a), sin(a));
-    bright = 0.62 + (1.0 - uCalm) * pk(u, object ? 2.0 : 3.0, 0.31, 1.0, T);
+    bright = 0.62 + (1.0 - uCalm) * pk(u, object ? 2.0 : 4.0, 0.42, 1.0, T);
     sz = 0.0135;
   } else if (ring < 1.5) {
     th = (u + slide) * TAU;
@@ -432,7 +446,7 @@ void main() {
     r = 0.12 + 0.84 * pow(s1, 0.8) + 0.03 * sin(uPhase * 0.8 + s3 * TAU);
     a = s2 * TAU + dir * uPhase * (0.18 + 0.5 * s3) + spin * (0.5 + s3);
     p = r * vec2(cos(a), sin(a));
-    bright = 0.35 + 0.45 * s3;
+    bright = 0.22 + 0.3 * s3;
     sz = 0.0085;
   }
 
@@ -464,8 +478,9 @@ void main() {
   bright = (bright + ripple) * twinkle;
 
   // Colour: the class colour with the hue drifting inside it; grey (object, out of reach) barely tints.
-  float amp = object ? 0.25 : 0.1;
-  float hue = amp * sin(s1 * TAU + atan(pos.y, pos.x) + uPhase * 1.1);
+  float wave = 0.5 + 0.5 * sin(s1 * TAU + atan(pos.y, pos.x) * 2.0 + uPhase * 1.1);
+  // Hostile hue drifts red -> magenta -> hot pink (a negative turn); the others drift a little either way.
+  float hue = object ? 0.25 * (wave - 0.5) * 2.0 : -0.38 * wave * wave;
   vec3 col = hueRot(mix(uPrimary, uSecondary, 0.18 * s2), hue);
   if (uOut > 0.5) col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))) * 0.8;
   vCol = col * bright * uGain * (object ? 1.0 : 2.0) * vis;
@@ -473,7 +488,7 @@ void main() {
 
   vec4 mv = modelViewMatrix * vec4(pos.x, lay * uParallax, pos.y, 1.0);
   float depth = projectionMatrix[3][3] > 0.5 ? 1.0 : max(-mv.z, 0.01);
-  float sizePx = 1.9 * sz * (0.85 + 0.3 * s4) * uScale * projectionMatrix[1][1] * uViewH * 0.5 / depth;
+  float sizePx = 2.5 * sz * (0.85 + 0.3 * s4) * uScale * projectionMatrix[1][1] * uViewH * 0.5 / depth;
   // Distant markers keep a readable dot rather than vanishing; the extra size is paid for in brightness.
   vCol *= clamp(sizePx / 3.0, 0.4, 1.0);
   gl_PointSize = clamp(sizePx, 3.0, 40.0);
@@ -489,9 +504,9 @@ void main() {
   vec2 c = gl_PointCoord * 2.0 - 1.0;
   float d2 = dot(c, c);
   if (d2 > 1.0) discard;
-  float body = exp(-d2 * 5.0);
+  float body = exp(-d2 * 2.6) * 0.62;
   float core = exp(-d2 * 14.0);
-  vec3 col = vCol * body + mix(vCol, vec3(1.0), 0.3) * core * (0.45 + vHot * 1.4);
+  vec3 col = vCol * body + mix(vCol, vec3(1.0), 0.55) * core * (0.5 + vHot * 1.6);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
