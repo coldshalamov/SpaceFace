@@ -97,7 +97,7 @@ function createTrack() {
  * Never interpolates across lives. A bolt that has left the newest packet is still drawn until
  * the presented clock reaches the tick it ended on; a bolt the clock has not reached yet waits.
  */
-export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE } = {}) {
+export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActorRecipe, getValidatedProjectileEnd } = {}) {
   const entities = [];
   const spare = [];
   const tracks = new Map();
@@ -204,15 +204,24 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE } = {})
     samples[o + 7] = snap ? 1 : 0;
   }
 
-  function apply(frame, projectileEnd = frame.rowCount) {
+  function apply(frame) {
     if (frame.scope !== scope) return;
     if (frame.epoch < receivedEpoch || (frame.epoch === receivedEpoch && receivedSequence >= frame.sequence)) return;
     const { rows } = frame;
+    const validatedEnd = getValidatedProjectileEnd?.(frame);
+    if (validatedEnd === undefined && isActorRecipe && !frame.fromTable) {
+      for (let index = 0; index < frame.rowCount; index++) {
+        const at = index * ROW.STRIDE;
+        const visualKey = rows[at + ROW.VISUAL_KEY];
+        if (!weaponDrawRecipe(visualKey) && !isActorRecipe(visualKey)) return;
+      }
+    }
     if (receivedEpoch !== frame.epoch) clear();
     const tick = frame.coverageTick;
     const time = Number.isFinite(frame.simTime) ? frame.simTime : tick * TICK_S;
     pushClock(tick, time);
     applied++;
+    const projectileEnd = validatedEnd ?? frame.rowCount;
     for (let index = 0; index < projectileEnd; index++) {
       const at = index * ROW.STRIDE;
       const recipe = weaponDrawRecipe(rows[at + ROW.VISUAL_KEY]);
@@ -266,7 +275,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE } = {})
 
   // The render table's projectile group, laid out as the draw rows (same columns), is the one
   // feed: a slot is a sample of the fight at one tick, written in the seqlock window of the poses.
-  const tableFrame = { scope, epoch: 0, sequence: 0, rows: null, rowCount: 0, coverageTick: 0, simTime: 0, worldEpoch: 0 };
+  const tableFrame = { scope, epoch: 0, sequence: 0, rows: null, rowCount: 0, coverageTick: 0, simTime: 0, worldEpoch: 0, fromTable: true };
 
   /** Take one render-table slot's projectile group as a commit. A group the writer dropped is held, not emptied. */
   function applyTable(slot, worldEpoch = slot?.epoch) {

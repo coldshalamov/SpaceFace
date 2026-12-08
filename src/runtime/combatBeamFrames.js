@@ -120,7 +120,7 @@ export function createCombatBeamDrawView() {
   }
 
   return {
-    beams: active, applyTable, clear,
+    beams: active, validate, apply, applyTable, clear,
     get epoch() { return epoch; },
     get sequence() { return sequence; },
     get tick() { return tick; },

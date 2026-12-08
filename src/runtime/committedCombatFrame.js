@@ -4,7 +4,7 @@ import { createCombatLineAcquisitionView, createCommittedLineView, fillCommitted
 import { createProjectileDrawView } from './projectileDrawFrames.js';
 import { isAdventurePlayerRecipeKey, readAdventurePlayerRecipe } from './adventurePlayerPictureRecipe.js';
 import {
-  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorView,
+  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorView, representativeCombatActorRecipe,
 } from './representativeCombatActors.js';
 
 const CONTENT_VERSION = 1;
@@ -69,9 +69,17 @@ export function writeCommittedCombatFrame(writer, state, coverage, {
 /** Retain the covered picture and its observation across all presentation adapters. */
 export function createCommittedCombatFrameView() {
   const readerProofs = new WeakMap();
-  // Bolts, beams and the tether line are fed from the render table (feedCombatTable below), not
-  // from this packet: the views are owned here only so one lifecycle clears them together.
-  const projectiles = createProjectileDrawView({ scope: REPRESENTATIVE_COMBAT_SCOPE });
+  // Bolts, beams and the tether line are fed from the render table when a feeder is attached
+  // (setTableFed: the worker lane with a shared table). Otherwise (the in-process lane, or a page
+  // without a shared table) the committed packet feeds them, as before.
+  let tableFed = false;
+  let validatedProjectileFrame = null;
+  let validatedProjectileEnd;
+  const projectiles = createProjectileDrawView({
+    scope: REPRESENTATIVE_COMBAT_SCOPE,
+    isActorRecipe: key => isAdventurePlayerRecipeKey(key) || representativeCombatActorRecipe(key),
+    getValidatedProjectileEnd: frame => frame === validatedProjectileFrame ? validatedProjectileEnd : undefined,
+  });
   const actors = createRepresentativeCombatActorView();
   const beams = createCombatBeamDrawView();
   const line = createCommittedLineView();
@@ -132,7 +140,8 @@ export function createCommittedCombatFrameView() {
       validateSample(frame) {
         if (frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration()
             || (lifecycleGeneration && frame.lifecycleGeneration !== lifecycleGeneration())
-            || !validatePlayerRecipe(frame) || !actors.validateRows(frame, ranges)) return false;
+            || (!tableFed && !beams.validate(frame)) || !validatePlayerRecipe(frame)
+            || !actors.validateRows(frame, ranges)) return false;
         validated = frame;
         return true;
       },
@@ -153,6 +162,7 @@ export function createCommittedCombatFrameView() {
       proof.epoch = frame.epoch;
       proof.sequence = frame.sequence;
       proof.actorStart = ranges.actorStart;
+      proof.projectileEnd = ranges.projectileEnd;
       return frame;
     };
     return reader;
@@ -170,6 +180,19 @@ export function createCommittedCombatFrameView() {
         admission: frame.admissionGeneration, lifecycle: frame.lifecycleGeneration, playerId: frame.playerId };
     } else if (acceptedPlayerRecipe && acceptedPlayerRecipe.epoch !== frame.epoch) {
       acceptedPlayerRecipe = null;
+    }
+    if (!tableFed) {
+      if (verified) {
+        validatedProjectileFrame = frame;
+        validatedProjectileEnd = proof.projectileEnd;
+      }
+      try {
+        projectiles.apply(frame);
+      } finally {
+        validatedProjectileFrame = null;
+      }
+      beams.apply(frame);
+      line.apply(frame);
     }
     projectileProjectionPending = false;
     shownAcquisition = acquisition.apply(frame, admissionGeneration);
@@ -203,6 +226,8 @@ export function createCommittedCombatFrameView() {
 
   return {
     projectiles, actors, beams, line, createReader, applyAccepted,
+    /** Attach (true) or detach the render-table feeder; the packet then stops feeding bolts, beams and the rope. */
+    setTableFed(value) { tableFed = value === true; },
     get observation() { return shown ? observation : null; },
     get acquisition() { return shownAcquisition; },
     get presentedTimeS() { return shown ? presentedSimTime : NaN; },

@@ -1761,6 +1761,7 @@ export function createSimLaneRuntime({
         if (combatDrawEnabled) {
           combatDrawAdmissionGeneration = drawAdmissionGeneration();
           combatFrameView = createCommittedCombatFrameView();
+          combatFrameView.setTableFed(combatTableReader !== null);
           combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
           combatDrawView = combatFrameView.projectiles;
           combatActorView = combatFrameView.actors;
