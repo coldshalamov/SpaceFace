@@ -341,7 +341,7 @@ export function liveTeachingVerb() {
 const VERB_WORDS = Object.freeze({
   [SWARM_TEACH_MECHANIC.rope]: /\b(rope|tether|hook)\b/i,
   [SWARM_TEACH_MECHANIC.line]: /\b(rope|tether|hook|line)\b/i,
-  [SWARM_TEACH_MECHANIC.lock]: /\b(lock|target|tab)\b/i,
+  [SWARM_TEACH_MECHANIC.lock]: /\b(lock|target|tab to (lead|lock)|tab an? lancer)\b/i,
   [SWARM_TEACH_MECHANIC.telekinesis]: /\b(telekinesis|time almost stops|stop time|box(es|ed)?)\b/i,
   [SWARM_TEACH_MECHANIC.throwHit]: /\b(throw|thrown|ammunition)\b/i,
 });

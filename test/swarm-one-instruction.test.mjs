@@ -19,6 +19,7 @@ import { survivalHud } from '../src/ui/survivalHud.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { createRunState } from '../src/core/runState.js';
 
 function installDom() {
@@ -227,9 +228,9 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     assert.ok(!cleared.includes('plain'), 'an unrelated line is never dropped');
     assert.ok(!cleared.includes('danger'), 'a danger line is never dropped');
     assert.ok(expected.length >= 1, 'at least one line names the live verb: ' + verb);
-    if (/telekinesis/i.test(verb)) {
-      for (const id of realIds) assert.ok(cleared.includes(id), 'the real round-1 line ' + id + ' is retracted while its card is up');
-    }
+    assert.match(verb, /telekinesis/i, 'round 1 teaches Telekinesis');
+    assert.ok(realIds.length >= 1, 'the real round-1 course supplies lines');
+    for (const id of realIds) assert.ok(cleared.includes(id), 'the real round-1 line ' + id + ' is retracted while its card is up');
     assert.deepEqual(cancelled.slice().sort(), expected.slice().sort(), 'the arbiter is told to cancel every retracted line');
     assert.deepEqual(cleared.sort(), expected.sort(), 'every announce line naming the live verb is retracted, at most the card remains');
   });
@@ -317,6 +318,10 @@ test('the real round 1-4 lines name their verbs to the one-instruction rule', ()
     const card = buildSwarmRoundCard(state, 1);
     lane.offer({ ...card, id: 'p-lock', mechanic: 'lock', repeat: true });
     for (const t of ['Tab to lead', 'Tab a Lancer']) assert.equal(repeatsLiveTeachingVerb(t), true, t);
+    const r5 = swarmCastFor(5, FOUNDRY_ARENA_ID);
+    const q5 = r5 && r5.question;
+    assert.match(q5 || '', /^Tab the staged Dart/, 'round 5 question read from the real cast');
+    assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card never retires the Round 5 Dart instruction');
     lane.used('lock');
     lane.offer({ ...card, id: 'p-tk', mechanic: 'telekinesis', repeat: true });
     for (const t of ['Ten Wasps, one gate. Box and throw.', 'Ten Wasps through one gate. Box them and throw them into each other.']) {
