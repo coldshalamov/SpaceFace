@@ -389,7 +389,7 @@ const DEMO_GROUPS = Object.freeze([
   demoPower('3', 'Pin', 'seed', 'pin'),
   demoPower('4', 'Bomb', 'munitions', 'bomb'),
   demoPower('5', 'Plow', 'cone', 'plow'),
-  demoPower('6', 'Line', 'line', 'line', PREVIEW_LINE_KEY),
+  demoPower('6', 'Rope', 'line', 'line', PREVIEW_LINE_KEY),
 ]);
 // the ship the visor's hull block reads (updateShipCondition): the same hull and shield as DEMO
 const DEMO_SHIP = Object.freeze({ id: 'settings-preview', hull: DEMO.hull, hullMax: DEMO.hullMax, shield: DEMO.shield, shieldMax: DEMO.shieldMax });

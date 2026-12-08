@@ -198,10 +198,10 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
 
   if (v === 'rope') {
     const lineKey = verbChipKey(state, 'tether');
-    const kicker = verbChip(state, 'tether', 'Line');
+    const kicker = verbChip(state, 'tether', 'Rope');
     if (device === 'touch') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-        line: 'Tap Line to rope a ship or rock. Hold and release to throw it.', sticky, repeat };
+        line: 'Tap Rope to rope a ship or rock. Hold and release to throw it.', sticky, repeat };
     }
     if (lineKey) {
       return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
@@ -217,12 +217,12 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     const throwKeys = [lineKey, tkKey].filter(Boolean).join(' / ');
     if (device === 'touch') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Line / Telekinesis · Throw',
-        line: 'Throw any rock into an enemy with Line or Telekinesis.', sticky, repeat };
+        line: 'Throw any rock into an enemy with Rope or Telekinesis.', sticky, repeat };
     }
     if (device === 'gamepad') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
         kicker: throwKeys ? `${throwKeys} · Throw` : 'Throw',
-        line: 'Throw any rock into an enemy with the Line or Telekinesis.', sticky, repeat };
+        line: 'Throw any rock into an enemy with Rope or Telekinesis.', sticky, repeat };
     }
     return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
       kicker: throwKeys ? `${throwKeys} · Throw` : 'Throw',
@@ -667,7 +667,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!p || typeof p !== 'object') return;
       // A card that names a verb shows that verb's live key from the binding map, never a typed key.
       if (p.verb) {
-        offer({ ...p, kicker: verbChip(state, clean(p.verb), clean(p.kicker) || 'Line') });
+        offer({ ...p, kicker: verbChip(state, clean(p.verb), clean(p.kicker) || 'Rope') });
       } else offer(p);
     }));
     unsubs.push(bus.on('swarm:targetLocked', () => {

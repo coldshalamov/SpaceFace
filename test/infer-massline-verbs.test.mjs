@@ -170,7 +170,7 @@ test('VERB-20 a bridle with two endpoints publishes both load fractions', () => 
   assert.equal(model.text, 'A 0.75 · B 0.25');
 
   const strainText = el();
-  strainText.textContent = 'LINE';
+  strainText.textContent = 'ROPE';
   const dom = {
     btPill: el(), btFill: el(), ckPill: el(), ckFill: el(),
     strainPill: el(), strainFill: el(), strainText,

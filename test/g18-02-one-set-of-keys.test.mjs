@@ -149,7 +149,7 @@ test('G18-02: the flight help card teaches the wheel', () => {
   const wheelRow = rows.find(([, verb]) => verb.startsWith('Wheel'));
   assert.ok(wheelRow, 'wheel row present');
   assert.equal(wheelRow[0], 'Q');
-  const lineRow = rows.find(([, verb]) => verb.startsWith('Line'));
+  const lineRow = rows.find(([, verb]) => verb.startsWith('Rope'));
   assert.equal(lineRow[0], 'F');
   const fireRow = rows.find(([, verb]) => verb === 'Fire');
   assert.equal(fireRow[0], 'LMB');
@@ -160,7 +160,7 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Move'], 'W A S D');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
-  assert.equal(verbs['Line: rope, hold to reel, let go to throw'], 'F', 'the Line is F; right mouse is telekinesis');
+  assert.equal(verbs['Rope: hold to reel, let go to throw'], 'F', 'the Rope is F; right mouse is telekinesis');
   assert.equal(verbs['Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw'], 'RMB');
   assert.equal(verbs['Boost / dash'], 'Shift');
   assert.equal(verbs['Interact'], 'E');

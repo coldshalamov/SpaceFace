@@ -47,7 +47,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['Mouse', 'Aim'],
   ['LMB', 'Fire'],
   ['RMB', 'Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw', 'telekinesis'],
-  ['F', 'Line: rope, hold to reel, let go to throw', 'tether'],
+  ['F', 'Rope: hold to reel, let go to throw', 'tether'],
   ['1–5', 'Pull · Shove · Pin · Bomb · Plow'],
   ['Shift', 'Boost / dash', 'boost'],
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)

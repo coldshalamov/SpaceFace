@@ -149,7 +149,7 @@ export const LINE_BANK = 'throw the Line onto a body and haul it — tap to rope
 
 export function lineWords() {
   return {
-    name: 'Line', verb: 'Haul', role: 'Haul', glyph: 'power_massline',
+    name: 'Rope', verb: 'Haul', role: 'Haul', glyph: 'power_massline',
     sentence: `${LINE_BANK[0].toUpperCase()}${LINE_BANK.slice(1)}.`,
     limits: [arsenalSentence('power_massline')],
     target: 'body in reach', range: null, cost: null, cooldownS: 0,

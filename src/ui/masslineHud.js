@@ -2234,7 +2234,7 @@ export const masslineHud = {
       const read = strainBarRead(shown, share, warned);
       setStyle(dom.strainFill, 'transform', `scaleX(${read.fill})`);
       setClass(dom.strainPill, 'ml2-warn', read.warn);
-      const label = share ? share.text : (coupling ? coupling.short : 'LINE');
+      const label = share ? share.text : (coupling ? coupling.short : 'ROPE');
       if (dom.strainText && dom.strainText.textContent !== label) dom.strainText.textContent = label;
       setAttr(dom.strainPill, 'aria-label', share
         ? `Load split ${share.text}`
@@ -2247,7 +2247,7 @@ export const masslineHud = {
             : `Massline line load ${Math.round(clamp01(shown) * 100)} percent`);
     } else if (prev && prev.warned) {
       setClass(dom.strainPill, 'ml2-warn', false);
-      if (dom.strainText && dom.strainText.textContent !== 'LINE') dom.strainText.textContent = 'LINE';
+      if (dom.strainText && dom.strainText.textContent !== 'ROPE') dom.strainText.textContent = 'ROPE';
     }
     // FB-006 — the RIDE chip. The fill is the share of the anchor's speed the ride has lent the
     // player; the words stay in the pill grammar (FOCUS/CLOAK/LINE) with the numbers in the
@@ -2484,7 +2484,7 @@ export const masslineHud = {
       return { pill, bar, text };
     };
     const ck = makePill('CLOAK', 'ml2-cloak');
-    const strain = makePill('LINE', 'ml2-strain');
+    const strain = makePill('ROPE', 'ml2-strain');
     // FB-006 — the RIDE chip: the same pill grammar, naming the hitchhike state while it lives.
     const ride = makePill('RIDE', 'ml2-ride');
     root.appendChild(meters);

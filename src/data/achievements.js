@@ -27,7 +27,7 @@ export const ACHIEVEMENT_DESCRIPTION_MAX = 120;
 
 export const ACHIEVEMENT_CATEGORIES = Object.freeze([
   Object.freeze({ id: 'adventure', label: 'Adventure' }),
-  Object.freeze({ id: 'massline', label: 'Line' }),
+  Object.freeze({ id: 'massline', label: 'Rope' }),
   Object.freeze({ id: 'crucible', label: 'Swarm' }),
   Object.freeze({ id: 'career', label: 'Career' }),
 ]);

@@ -50,8 +50,8 @@ test('HUD-POWER-BAR: six tiles share one plain-word grammar with no forbidden ja
   const ord = readOrdnanceModel(state, createCooldownTracker(), bindings);
   assert.deepEqual(
     ['1', '2', '3', '4', '5', '6'].map((id) => [ord[id].key, ord[id].label]),
-    // The Line is F alone now: right mouse is telekinesis (owner 2026-12-07).
-    [['1', 'Pull'], ['2', 'Shove'], ['3', 'Pin'], ['4', 'Bomb'], ['5', 'Plow'], ['F', 'Line']],
+    // The Rope is F alone: right mouse is telekinesis (owner verb list: rope, telekinesis, target).
+    [['1', 'Pull'], ['2', 'Shove'], ['3', 'Pin'], ['4', 'Bomb'], ['5', 'Plow'], ['F', 'Rope']],
   );
   for (const id of ['1', '2', '3', '4', '5', '6']) {
     const copy = FLIGHT_POWER_COPY[Number(id)];

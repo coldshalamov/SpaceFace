@@ -43,7 +43,7 @@ function fixture(extra = {}) {
   return state;
 }
 // A verb is a collapsed node (data-group = its name) until it is the armed one, then an unfolded key (data-slot = its index).
-const SLOT_OF = { Pull: '1', Shove: '2', Pin: '3', Bomb: '4', Plow: '5', Line: '6', Gather: '7', Cloak: '8' };
+const SLOT_OF = { Pull: '1', Shove: '2', Pin: '3', Bomb: '4', Plow: '5', Rope: '6', Gather: '7', Cloak: '8' };
 const socketOf = (root, name) => findAll(root, (n) => n.getAttribute && (n.getAttribute('data-group') === name || n.getAttribute('data-slot') === SLOT_OF[name]))[0];
 const wordsOf = (node) => findAll(node, (n) => n.className === 'orr-cluster__keyword')[0]?.textContent;
 const shortWordsOf = (node) => findAll(node, (n) => n.className === 'orr-cluster__keyshort')[0]?.textContent;
@@ -77,7 +77,7 @@ test('visor sockets show a short action name with the authored mark and the full
     assert.match(socketOf(view.root, 'Bomb').getAttribute('data-why'), /^Detonate — Sticks a charge\. Press again to detonate \(4\)/,
       'the fixture\'s armed charge reads as the press-again Detonate tile');
     assert.equal(wordsOf(socketOf(view.root, 'Shove')), 'Shove', 'no narrow word either');
-    assert.match(socketOf(view.root, 'Line').getAttribute('data-why'), /^Line — Hook anything/);
+    assert.match(socketOf(view.root, 'Rope').getAttribute('data-why'), /^Rope — Hook anything/);
     // S5: the flight bar is six sockets — the five powers and the Line. Gather and Cloak are
     // support verbs on the context wheel and take no seat here at all.
     assert.equal(socketOf(view.root, 'Gather'), undefined, 'the Gather has no flight-bar socket');

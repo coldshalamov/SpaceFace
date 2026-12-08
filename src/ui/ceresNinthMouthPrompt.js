@@ -9,7 +9,7 @@ export function ninthMouthControlHint(state, guidance, device = getPromptDevice(
   const label = action => device === 'touch' ? '' : device === 'gamepad'
     ? gamepadGlyphForAction(action) : resolveActionLabel(state, action);
   const line=label('tether'), brake=label('brake');
-  const tap=line ? `Tap ${line}: attach/release Line` : 'Tap Line to attach/release';
+  const tap=line ? `Tap ${line}: attach/release Rope` : 'Tap Rope to attach/release';
   return `${tap} · ${brake ? `${brake}: brake` : 'Use the brake control'}`;
 }
 export function createCeresNinthMouthPrompt({ state, bus, helpers }) {
