@@ -1,39 +1,34 @@
-// src/render/selectionSigil.js — the ORRERY selection sigil.
+// src/render/selectionSigil.js — the ORRERY selection marker: a mechanism made of light.
 //
-// The action-RPG "this one" marker, as a SpaceFace instrument. INF-045's flat ring said *where* the
-// lock is, never what the game thought of it, and a thin torus at 1.18x hull radius reads as debug
-// chrome the moment a fight gets busy. This is the successor: a ground-plane astrolabe deck, drawn
-// entirely from light, that assembles itself onto a subject and then keeps working.
+// This is a procedural marker draw with no particle simulation (all motion is a pure function of uniforms in
+// the vertex shader); it folds into a GPU particle pool family after the show.
 //
-// WHY A SINGLE QUAD AND NOT GEOMETRY. Every element here is an analytic 2D shape in the flight
-// plane: rings, arc segments, a graduated scale, radial hairlines, regular polygons, L-brackets.
-// A tessellated version would need thousands of vertices to stay crisp at a chase camera and would
-// still alias. An SDF fragment program is exact at every zoom, costs one draw call, and — because
-// edges antialias against screen derivatives rather than a fixed pixel width — the hairline scale
-// keeps its designed weight whether the target is a hull filling the screen or a distant speck.
-// This is the same argument the force-surface language makes, applied to a flat object.
+// The mark under a Tab-locked enemy or a Shift-Tab object is NOT a model. It is a swarm of about 2.4k
+// additive light particles that gather into a clockwork and keep working: an outer toothed gear ring,
+// an inner toothed ring turning the other way, a chronometer bezel whose ticks step in escapement
+// detents and light as they pass the fixed pointer, a ratchet wheel with spokes at the hub, small idler
+// gears (hostile only) and loose dust that swirls between the rings and trades places. Bright packets
+// race along the teeth and rails. The hue shimmers inside the class colour; the class always dominates.
 //
-// WHY IT IS NOT A SOFT CARD. It is a world-space object lying in the flight plane, not a
-// camera-facing quad, and it is not a card: there is no radial-alpha blob standing in for the
-// object. The wash under the instrument is a designed pool with a crisp inner rim, and every other
-// layer is a hard-edged analytic figure.
+// ALL MOTION IS IN THE VERTEX SHADER. One THREE.Points draw reads a STATIC attribute buffer (ring id,
+// angular slot, radial slot, four seeds) written once in the constructor; every frame only a handful
+// of uniforms change (clock, escapement angle, assembly age, retract, class colour). There is no CPU
+// loop over particles, no buffer upload and no allocation per frame. Under it sits one faint dark
+// pool (the early 'over' draw at SELECTION_SIGIL_INK_RENDER_ORDER) so the light reads on the Foundry's
+// tan floors; it is a soft annulus, never an outline.
 //
-// LAYERING (outermost first). Brackets sit outside a graduated bezel rail; the rail carries a
-// 96-division scale and a travelling index arm; two counter-rotating arc cages turn inside it; a
-// 48/49 vernier pair beats against itself; the class emblem holds the centre. No two layers share a
-// radius band, so nothing z-fights and the eye reads depth from the ordering alone.
+// CLASS IS FORM FIRST, TINT SECOND. hostile = 36-tooth gear, 24-tooth inner ring, three idlers and all
+// 60 ticks; focus (blue) = 30 and 18 teeth, every second tick; object = 24 teeth, no inner ring, no
+// idlers, only the 12 long ticks. So the marker reads in greyscale. Out of the Line's reach the same
+// mechanism is sparse (gaps, half the particles), grey and dim, with its clock near-stalled.
 //
-// CLASS IS SHAPE FIRST, TINT SECOND. hostile/friendly/cargo are three different emblems, so the
-// marker is legible in greyscale, under any colour-vision, and to a player who never looks at the
-// HUD bracket. Tint reinforces; it never carries the information alone. The class reuses
-// the selection rule, so the world circle and the target panel cannot disagree.
+// ARRIVAL / DEPARTURE are structural: on a new lock the particles stream in from a wide scatter and
+// snap into the clockwork (staggered by seed); on release they unravel outward and fade over
+// SIGIL_RETRACT_SECONDS.
 //
-// ACCESSIBILITY. `motionReduce` pins every phase to zero and completes the assembly instantly: the
-// fully-arranged instrument is strictly MORE information than the animated one, so reduced motion
-// loses nothing but movement. `flashReduce` drops hot-core radiance and the travelling acquire
-// ring while leaving every figure at full strength. Nothing here dims as an animation channel
-// (VFX standard B17): arrival and departure are structural — the layers draw themselves outward
-// from the centre and retract inward again.
+// ACCESSIBILITY. `motionReduce` holds the arranged mechanism still (clock frozen, so no drift or hue
+// cycling) and assembles instantly. `flashReduce` (uCalm) removes the travelling bright packets, the
+// lit tick, the lock ripple and the twinkle; every figure stays at full strength.
 
 import * as THREE from 'three';
 
@@ -82,7 +77,7 @@ export const PALETTE = Object.freeze({
   // Blue leans cyan and gray leans cool so both stay in their colour family when the light-adding
   // blend lands on the orange Foundry floor (a plain blue went violet there, a plain gray peach).
   friendly: Object.freeze({ primary: 0x2eaaff, secondary: 0xb4e4ff }),
-  // Lifted to about 0.9 luminance and edged in dark ink (SIGIL_FRAG's `ink`), so the gray reads as
+  // Lifted to about 0.9 luminance and lit as particles, so the gray reads as
   // plainly as the red on a light shaft or the tan floor.
   cargo: Object.freeze({ primary: 0xc6d6ea, secondary: 0xf0f6ff }),
 });
@@ -243,332 +238,391 @@ export function sigilRadius(entityRadius, scale = SIGIL_RADIUS_SCALE) {
   return Math.min(SIGIL_RADIUS_MAX, Math.max(SIGIL_RADIUS_MIN, base * mul));
 }
 
-const SIGIL_VERT = /* glsl */`
+
+// ---------------------------------------------------------------------------------------------------
+// The dark pool: one soft annulus under the light, so red and grey never sit straight on a light floor.
+const POOL_VERT = /* glsl */`
 varying vec2 vP;
 void main() {
   vP = position.xz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
-
-// Neon clockwork. A machined mechanism laid on the floor under the unit: dark worn-metal bodies (the
-// soft ink draw) inlaid with neon (the additive draw). DECK layer: an outer gear ring with cog teeth,
-// small idler gears around the rim (hostile only) and an inner toothed ring turning the other way.
-// UPPER layer (lifted, so the chase camera gets parallax): a chronometer bezel with major and minor
-// ticks that turns in discrete escapement steps (a tick lights as it passes the fixed pointer), and a
-// ratchet escapement wheel with spokes at the hub that steps the opposite way. Bright points race along
-// the tooth outlines and rails; the mechanism spins up from fast to its resting cadence as it engages and
-// the neon lights as it locks. Out of reach: dashed neon, dim, the mechanism near-stalled (see setSubject).
-// Everything is procedural from uniforms; there are no particles on the CPU and no per-frame allocation.
-const SIGIL_FRAG = /* glsl */`
+const POOL_FRAG = /* glsl */`
 precision highp float;
 varying vec2 vP;
-
-uniform vec3  uPrimary;
-uniform vec3  uSecondary;
-uniform float uKlass;   // 0 hostile, 1 focus (blue), 2 object (gray)
-uniform float uPhase;
-uniform float uStepped; // the escapement angle: holds, snaps one detent, rocks back, holds
 uniform float uAge;
 uniform float uInstant;
 uniform float uRetract;
-uniform float uFlash;
-uniform float uHull;
+uniform float uOut;
+void main() {
+  float r = length(vP);
+  if (r > 0.995) discard;
+  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.3, 0.0, 1.0);
+  float band = smoothstep(0.40, 0.58, r) * (1.0 - smoothstep(0.86, 0.985, r));
+  float a = band * 0.5 * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
+  if (a <= 0.002) discard;
+  gl_FragColor = vec4(vec3(12.0, 15.0, 22.0) / 255.0 * a, a);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------------
+// The particles. position = (ring, u, v); aSeed = four fixed random numbers. Everything else is time.
+//   ring 0 outer gear outline   1 outer rail   2 inner gear outline   3 inner rail
+//        4 bezel ticks (u = tick, v = along the tick)   5 bezel rails   6 hub ratchet + hub ring
+//        7 hub spokes   8 idler gears   9 loose dust
+const RING_COUNTS = Object.freeze([900, 260, 360, 200, 360, 320, 150, 36, 132, 120]);
+export const SIGIL_PARTICLE_COUNT = RING_COUNTS.reduce((a, b) => a + b, 0);
+
+const PARTICLE_VERT = /* glsl */`
+precision highp float;
+attribute vec4 aSeed;
+uniform vec3  uPrimary;
+uniform vec3  uSecondary;
+uniform float uKlass;    // 0 hostile, 1 focus (blue), 2 object (gray)
+uniform float uPhase;    // the mechanism clock (frozen under reduced motion, crawling out of reach)
+uniform float uStepped;  // the escapement angle: holds, snaps one detent, rocks back, holds
+uniform float uAge;
+uniform float uInstant;
+uniform float uRetract;
+uniform float uCalm;     // 1 = reduced flash: no travelling packets, lit tick, ripple or twinkle
+uniform float uOut;      // 1 = an object pick past the Line's reach: sparse, grey, dim
+uniform float uScale;    // marker radius in world units
+uniform float uParallax; // height of the bezel layer above the deck layer
+uniform float uViewH;    // render-target height in px (point sizes are screen-consistent)
+uniform float uBreath;
 uniform float uGain;
-uniform float uLayer;   // 0 deck, 1 upper
-uniform float uBreath;  // 0..1, the outer gear's slow pulse
-uniform float uOut;     // 1 = an object pick past the Line's reach: quiet, dashed neon
-uniform float uInkOnly; // 1 = the early dark-metal draw (over), 0 = the lit neon draw (additive)
+varying vec3  vCol;
+varying float vHot;
 
 const float TAU = 6.28318530718;
 const float PI = 3.14159265359;
-float gpx;
-vec3 L;
-float ink;
-float dashM;
-float Q;
-float T;
 
-float gPixel(vec2 p) { return max(length(dFdx(p)), length(dFdy(p))) * 0.75 + 1e-6; }
-float stroke(float d, float w) { return 1.0 - smoothstep(max(w - gpx, 0.0), w + gpx, d); }
-vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
-float sg(vec2 p, vec2 a, vec2 b) {
-  vec2 ab = b - a;
-  float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
-  return length(p - a - ab * t);
-}
-
-// Tooth profile, 0..1 over one pitch. kind 0 = cog (flat top, flat root, ramped flanks), 1 = ratchet.
+vec2 rot2(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+// Tooth profile over one pitch. kind 0 = cog (flat top, flat root, ramped flanks), 1 = ratchet.
 float prof(float x, float kind) {
   float f = fract(x);
   float cog = smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.38, 0.5, f));
   float saw = min(f / 0.85, (1.0 - f) / 0.15);
   return kind < 0.5 ? cog : saw;
 }
-// Signed distance to a toothed disc (negative inside). N must be a whole number so the seam closes.
-float gearSD(float r, float ang, float a, float N, float base, float h, float kind) {
-  float rg = base + h * prof((ang - a) / TAU * N, kind);
-  float f = r - rg;
-  float s = gpx / 0.75;
-  float g = length(vec2(dFdx(f), dFdy(f)));
-  // The slope correction is only trustworthy next to the edge; far from it the estimate fans into rays.
-  g = mix(s, max(g, s), 1.0 - smoothstep(0.012, 0.04, abs(f)));
-  return f * s / g;
-}
-
-// Dark worn metal: a solid body with a soft shadow beyond it, never a crisp black drawing.
-void metal(float sd, float halo) {
-  float inside = 1.0 - smoothstep(-gpx * 1.5, gpx * 1.5, sd);
-  float soft = (1.0 - smoothstep(0.0, halo, sd)) * 0.5;
-  ink = max(ink, max(inside * 0.9, soft));
-}
-
-// A light packet running along a path: a hot head, a short fading tail. th is the 0..1 path parameter,
-// n whole packets per path, lap laps per second, dir +-1, seg the path length per packet in plane units.
-float pk(float th, float n, float lap, float dir, float seg) {
-  float p = fract(n * (th - dir * T * lap));
+float gearR(float th, float n, float base, float h, float kind) { return base + h * prof(th / TAU * n, kind); }
+// A bright packet running along a path parameter u: hot head, fading tail.
+float pk(float u, float n, float lap, float dir, float T) {
+  float p = fract(n * (u - dir * T * lap));
   float t = dir > 0.0 ? 1.0 - p : p;
   float tail = exp(-t * 5.0) * (1.0 - smoothstep(0.7, 1.0, t));
-  float dt = t * seg / 0.032;
-  return tail * 0.8 + exp(-dt * dt) * 2.2;
+  float tu = t / n;
+  return tail * 0.8 + exp(-pow(tu / 0.012, 2.0)) * 2.2;
 }
-
-// A thin neon tube: hot near-white core, coloured body and glow.
-void neonX(float d, float w, float lvl, float dash) {
-  if (d > w * 9.0) return;
-  float core = stroke(d, w * 0.36);
-  float body = stroke(d, w);
-  float glow = exp(-d / (w * 2.2)) * 0.26;
-  L += (uPrimary * (body * 0.8 + glow) * lvl + mix(uSecondary, vec3(1.0), 0.72) * core * (0.45 + 0.55 * lvl)) * (mix(1.0, dashM, dash) * Q);
-}
-// Rails and rings dash when out of reach; machined outlines (teeth, ticks, spokes) stay whole so they never break into odd marks.
-void neon(float d, float w, float lvl) { neonX(d, w, lvl, 1.0); }
-void neonF(float d, float w, float lvl) { neonX(d, w, lvl, 0.0); }
-void neonP(float d, float w, float base, float th, float n, float lap, float dir, float seg) {
-  neonX(d, w, base + pk(th, n, lap, dir, seg), 1.0);
-}
-void neonPF(float d, float w, float base, float th, float n, float lap, float dir, float seg) {
-  neonX(d, w, base + pk(th, n, lap, dir, seg), 0.0);
+vec3 hueRot(vec3 c, float a) {
+  float s = sin(a), co = cos(a);
+  vec3 k = vec3(0.57735027);
+  return c * co + cross(k, c) * s + k * dot(k, c) * (1.0 - co);
 }
 
 void main() {
-  gpx = gPixel(vP);
-  float r = length(vP);
-  if (r > 0.995) discard;
-  float ang = atan(vP.y, vP.x);
-  float th = ang / TAU + 0.5;
+  float ring = floor(position.x + 0.5);
+  float u = position.y;
+  float v = position.z;
+  float s1 = aSeed.x, s2 = aSeed.y, s3 = aSeed.z, s4 = aSeed.w;
   bool hostile = uKlass < 0.5;
   bool focus = uKlass > 0.5 && uKlass < 1.5;
   bool object = uKlass > 1.5;
+  float T = uPhase * 1.6;
+  float spin = uInstant > 0.5 ? 0.0 : 7.0 * pow(1.0 - clamp(uAge / 0.5, 0.0, 1.0), 2.0);
+  float slide = 0.010 * sin(uPhase * 1.3 + s1 * TAU);   // particles trade places along their ring
 
-  // Retraction folds the mechanism back inward; arrival is the spin-up below, so the reveal is quick.
-  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.24, 0.0, 1.0);
-  float front = (1.0 - pow(1.0 - e, 2.4)) * 1.02 * uRetract;
-  float shown = 1.0 - smoothstep(front - 0.05, front, r);
-  if (shown <= 0.001) discard;
+  vec2 p = vec2(0.0);
+  float lay = 0.0;
+  float bright = 0.6;
+  float sz = 0.0125;
+  float alive = 1.0;
+  float th, r, a;
 
-  T = uPhase * 1.6;
-  float ph = uPhase;
-  float lockK = uInstant > 0.5 ? 1.0 : smoothstep(0.08, 0.30, uAge);
-  // Engaging: every ring starts well ahead of its cadence and decelerates onto it (angle offset, zero at rest).
-  float spin = uInstant > 0.5 ? 0.0 : 7.0 * pow(1.0 - clamp(uAge / 0.28, 0.0, 1.0), 2.0);
-  Q = (object ? 0.72 : 1.0) * mix(0.3, 1.0, lockK);
-  dashM = uOut > 0.5 ? step(0.4, fract(th * 16.0)) : 1.0;
-  L = vec3(0.0);
-  ink = 0.0;
-  float breathe = hostile ? 0.9 + 0.2 * uBreath : 1.0;
-
-  if (uLayer < 0.5) {
-    // A faint plate under the whole mechanism so the neon never sits straight on a light floor.
-    ink = max(ink, (1.0 - smoothstep(0.78, 0.80, r)) * 0.2);
-
-    // Outer gear ring: cog teeth, turning slowly one way.
-    float nO = object ? 24.0 : (focus ? 30.0 : 36.0);
-    float sdO = gearSD(r, ang, ph * 0.32 + spin, nO, 0.935, 0.05, 0.0);
-    metal(max(sdO, 0.885 - r), 0.05);
-    neonPF(abs(sdO), 0.0115, 0.6 * breathe, th, object ? 2.0 : 3.0, 0.31, 1.0, TAU * 0.96 / (object ? 2.0 : 3.0));
-    neonP(abs(r - 0.91), 0.0058, 0.45, th, 2.0, 0.22, -1.0, TAU * 0.91 * 0.5);
-    neon(abs(r - 0.885), 0.0045, 0.4);
-
-    if (!object) {
-      // Inner toothed ring turning the other way.
-      float nI = hostile ? 24.0 : 18.0;
-      float sdI = gearSD(r, ang, -(ph * 0.5 + spin * 1.4), nI, 0.595, 0.04, 0.0);
-      metal(max(sdI, 0.515 - r), 0.04);
-      neonPF(abs(sdI), 0.0095, 0.6, th, 2.0, 0.4, -1.0, TAU * 0.62 * 0.5);
-      neon(abs(r - 0.515), 0.0045, 0.35);
-    }
-    if (hostile) {
-      // Three small idler gears around the rim, each turning against its neighbours.
-      float sec = TAU / 3.0;
-      float k = floor((ang - PI * 0.5) / sec + 0.5);
-      float ca = PI * 0.5 + k * sec;
-      vec2 pq = vP - vec2(cos(ca), sin(ca)) * 0.715;
-      float rr = length(pq);
-      float aa = atan(pq.y, pq.x);
-      float sdS = gearSD(rr, aa, ph * 0.9 + spin * 1.3, 12.0, 0.062, 0.026, 0.0);
-      float inS = 1.0 - step(0.14, rr);
-      sdS = mix(1.0, sdS, inS);
-      metal(sdS, 0.03);
-      neonPF(abs(sdS), 0.0075, 0.55 * inS, aa / TAU + 0.5, 1.0, 0.5, 1.0, TAU * 0.07);
-      neon(abs(rr - 0.026) + (1.0 - inS), 0.006, 0.7);
-    }
-  } else {
-    // Chronometer bezel: 60 ticks, every fifth a long one. The ring steps in escapement detents.
-    float rail1 = 0.795;
-    float rail2 = 0.865;
-    metal(abs(r - 0.83) - 0.035, 0.045);
-    neonP(abs(r - rail1), 0.0045, 0.4, th, 3.0, 0.16, -1.0, TAU * 0.8 / 3.0);
-    neonP(abs(r - rail2), 0.0045, 0.4, th, 3.0, 0.2, 1.0, TAU * 0.865 / 3.0);
-    float aB = uStepped;
-    float x = (ang - aB) / TAU * 60.0;
-    float idx = floor(x + 0.5);
-    float df = abs(fract(x + 0.5) - 0.5);
-    float major = mod(idx, 5.0) < 0.5 ? 1.0 : 0.0;
-    float len = mix(0.03, 0.062, major);
-    float dT = df * TAU * r / 60.0;
-    float dR = max(abs(r - (rail2 - len * 0.5)) - len * 0.5, 0.0);
-    float dTick = length(vec2(dT, dR));
-    // The tick that sits at the fixed pointer (screen top) lights; as the ring snaps, each passing tick lights.
-    float ptr = -PI * 0.5;
-    float world = idx * TAU / 60.0 + aB;
-    float diff = abs(mod(world - ptr + PI, TAU) - PI);
+  if (ring < 0.5) {
+    float N = object ? 24.0 : (focus ? 30.0 : 36.0);
+    th = (u + slide) * TAU;
+    r = gearR(th, N, 0.935, 0.05, 0.0) * (1.0 + (hostile ? 0.012 * (uBreath - 0.5) : 0.0)) + (s2 - 0.5) * 0.007;
+    a = th + uPhase * 0.32 + spin;
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.62 + (1.0 - uCalm) * pk(u, object ? 2.0 : 3.0, 0.31, 1.0, T);
+    sz = 0.0135;
+  } else if (ring < 1.5) {
+    th = (u + slide) * TAU;
+    a = th - uPhase * 0.22 - spin * 0.6;
+    r = 0.885 + (s2 - 0.5) * 0.006;
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.45 + (1.0 - uCalm) * 0.7 * pk(u, 2.0, 0.22, -1.0, T);
+    sz = 0.010;
+  } else if (ring < 2.5) {
+    alive = object ? 0.0 : 1.0;
+    float N = hostile ? 24.0 : 18.0;
+    th = (u + slide) * TAU;
+    r = gearR(th, N, 0.595, 0.04, 0.0) + (s2 - 0.5) * 0.006;
+    a = th - (uPhase * 0.5 + spin * 1.4);
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.62 + (1.0 - uCalm) * pk(u, 2.0, 0.4, -1.0, T);
+    sz = 0.0125;
+  } else if (ring < 3.5) {
+    alive = object ? 0.0 : 1.0;
+    th = (u + slide) * TAU;
+    a = th + uPhase * 0.3 + spin * 0.8;
+    r = 0.515 + (s2 - 0.5) * 0.008;
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.4;
+    sz = 0.009;
+  } else if (ring < 4.5) {
+    // Chronometer ticks: the whole bezel steps with uStepped; the tick at the fixed pointer lights.
+    float i = floor(u * 60.0);
+    float major = mod(i, 5.0) < 0.5 ? 1.0 : 0.0;
+    alive = object ? major : (focus ? (mod(i, 2.0) < 0.5 ? 1.0 : 0.0) : 1.0);
+    float len = mix(0.030, 0.062, major) * (object ? 1.3 : 1.0);
+    r = 0.865 - len * v;
+    a = i * TAU / 60.0 + uStepped + (s2 - 0.5) * 0.010 / r;
+    p = r * vec2(cos(a), sin(a));
+    float diff = abs(mod(a + PI * 0.5 + PI, TAU) - PI);
     float hit = exp(-pow(diff / (TAU / 60.0 * 0.8), 2.0));
-    float runs = pk(th, 2.0, 0.18, 1.0, TAU * 0.83 * 0.5) * 0.45;
-    neonF(dTick, 0.0046, mix(0.42, 0.7, major) + hit * 1.7 + runs);
-    // Fixed pointer chevron.
-    vec2 qp = rot(vP, -ptr);
-    float dPtr = min(sg(qp, vec2(0.915, -0.03), vec2(0.868, 0.0)), sg(qp, vec2(0.915, 0.03), vec2(0.868, 0.0)));
-    neonF(dPtr, 0.0055, 1.15);
-
-    // Hub: a ratchet escapement wheel on three spokes, stepping the opposite way to the bezel.
-    float aW = -uStepped * (5.0 / 3.0); // one 20 degree tooth per 12 degree detent
-    float sdW = gearSD(r, ang, aW, 18.0, 0.19, 0.06, 1.0);
-    metal(sdW, 0.035);
-    neonPF(abs(sdW), 0.0085, 0.65, th, 1.0, 0.6, 1.0, TAU * 0.24);
-    neon(abs(r - 0.06), 0.005, 0.8);
-    float sec = TAU / 3.0;
-    float a0 = aW + PI * 0.5;
-    float kk = floor((ang - a0) / sec + 0.5);
-    vec2 qs = rot(vP, -(a0 + kk * sec));
-    neonF(sg(qs, vec2(0.06, 0.0), vec2(0.20, 0.0)), 0.0045, 0.6);
-    if (!object) neonP(abs(r - 0.42), 0.0045, 0.32, th, 2.0, 0.27, 1.0, TAU * 0.42 * 0.5);
-  }
-
-  if (uOut > 0.5) {
-    // Out of the Line's reach: the same mechanism, desaturated and dim, its neon dashed, near-stalled.
-    float grey = dot(L, vec3(0.2126, 0.7152, 0.0722));
-    L = vec3(grey) * 0.5;
-    ink *= 0.5;
-  }
-
-  if (uInkOnly > 0.5) {
-    // Metal draw: premultiplied over, only darkens.
-    float inkA = clamp(ink, 0.0, 1.0) * 0.78 * shown;
-    if (inkA <= 0.001) discard;
-    gl_FragColor = vec4(vec3(12.0, 15.0, 22.0) / 255.0 * inkA, inkA);
+    bright = mix(0.85, 1.3, major) + (1.0 - uCalm) * hit * 2.4;
+    lay = 1.0;
+    sz = 0.0115;
+  } else if (ring < 5.5) {
+    th = (u + slide) * TAU;
+    float outer = v < 0.5 ? 0.0 : 1.0;
+    a = th + (outer > 0.5 ? 1.0 : -1.0) * uPhase * 0.16;
+    r = mix(0.795, 0.865, outer) + (s2 - 0.5) * 0.008;
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.4 + (1.0 - uCalm) * 0.7 * pk(u, 3.0, 0.18, outer > 0.5 ? 1.0 : -1.0, T);
+    lay = 1.0;
+    sz = 0.0095;
+  } else if (ring < 6.5) {
+    float aW = -uStepped * (5.0 / 3.0);
+    th = u * TAU;
+    r = v < 0.7 ? gearR(th, 18.0, 0.19, 0.06, 1.0) : 0.06;
+    a = th + aW;
+    p = (r + (s2 - 0.5) * 0.008) * vec2(cos(a), sin(a));
+    bright = 0.7 + (1.0 - uCalm) * 0.9 * pk(u, 1.0, 0.6, 1.0, T);
+    lay = 1.0;
+    sz = 0.0125;
+  } else if (ring < 7.5) {
+    float aW = -uStepped * (5.0 / 3.0);
+    float k = floor(u * 3.0);
+    a = aW + PI * 0.5 + k * TAU / 3.0 + (s2 - 0.5) * 0.03;
+    r = 0.06 + 0.14 * v;
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.65;
+    lay = 1.0;
+    sz = 0.011;
+  } else if (ring < 8.5) {
+    alive = hostile ? 1.0 : 0.0;
+    float k = floor(u * 3.0);
+    float u2 = fract(u * 3.0);
+    float ca = PI * 0.5 + k * TAU / 3.0;
+    th = u2 * TAU;
+    float dirk = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+    float gr = th + dirk * uPhase * 0.9 + spin * 1.3;
+    float rr = v < 0.75 ? gearR(th, 12.0, 0.062, 0.026, 0.0) : 0.026;
+    p = 0.715 * vec2(cos(ca), sin(ca)) + rr * vec2(cos(gr), sin(gr));
+    bright = 0.75;
+    sz = 0.0105;
   } else {
-    // Neon draw: plain additive light (alpha 1 so AdditiveBlending's source-alpha factor is a no-op).
-    gl_FragColor = vec4(L * shown * uGain, 1.0);
+    // Loose dust: orbits between the rings in both directions, drifting in and out.
+    alive = object ? step(0.5, fract(s4 * 7.3)) : 1.0;
+    float dir = s4 > 0.5 ? 1.0 : -1.0;
+    r = 0.12 + 0.84 * pow(s1, 0.8) + 0.03 * sin(uPhase * 0.8 + s3 * TAU);
+    a = s2 * TAU + dir * uPhase * (0.18 + 0.5 * s3) + spin * (0.5 + s3);
+    p = r * vec2(cos(a), sin(a));
+    bright = 0.35 + 0.45 * s3;
+    sz = 0.0085;
   }
+
+  // Out of the Line's reach: half the particles gone and the rest in dashes (sparse, broken, quiet).
+  if (uOut > 0.5) {
+    alive *= step(0.5, fract(s3 * 13.7 + s1 * 3.1));
+    alive *= step(0.3, fract(u * 16.0));
+    bright *= 0.55;
+  }
+
+  // Wander: every particle jitters on its own phases (frozen under reduced motion, where the clock is 0).
+  p += 0.0030 * (0.6 + s3) * vec2(sin(uPhase * 3.1 + s1 * 37.0), cos(uPhase * 2.7 + s2 * 29.0));
+
+  // Assembly: staggered by seed, streaming in from a wide scatter and snapping onto the mechanism.
+  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.5 * 1.7 - s3 * 0.7, 0.0, 1.0);
+  float snap = 1.0 - pow(1.0 - e, 3.0);
+  vec2 scat = rot2(p * (1.5 + 1.6 * s4), (s1 - 0.5) * 3.2);
+  vec2 pos = mix(scat, p, snap);
+  // Release: unravel outward and fade (structural, over SIGIL_RETRACT_SECONDS).
+  float rel = 1.0 - clamp(uRetract, 0.0, 1.0);
+  float d = clamp(rel * 1.4 - s2 * 0.4, 0.0, 1.0);
+  pos = mix(pos, rot2(p * (1.8 + 1.4 * s4), (s2 - 0.5) * 2.4), d * d);
+  float vis = alive * (1.0 - d) * smoothstep(0.0, 0.2, e + 0.15);
+
+  // Lock ripple: a brief hot flash as each particle snaps home (none in reduced flash / reduced motion).
+  float lt = max(uAge - (0.2 + 0.3 * s3), 0.0);
+  float ripple = (1.0 - uCalm) * (uInstant > 0.5 ? 0.0 : 1.6 * min(lt * 14.0, 1.0) * exp(-lt * 7.0));
+  float twinkle = 1.0 + (1.0 - uCalm) * 0.18 * sin(uPhase * 5.0 + s1 * 50.0);
+  bright = (bright + ripple) * twinkle;
+
+  // Colour: the class colour with the hue drifting inside it; grey (object, out of reach) barely tints.
+  float amp = object ? 0.25 : 0.1;
+  float hue = amp * sin(s1 * TAU + atan(pos.y, pos.x) + uPhase * 1.1);
+  vec3 col = hueRot(mix(uPrimary, uSecondary, 0.18 * s2), hue);
+  if (uOut > 0.5) col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))) * 0.8;
+  vCol = col * bright * uGain * (object ? 1.0 : 2.0) * vis;
+  vHot = clamp((bright - 0.9) * 0.45, 0.0, 1.0);
+
+  vec4 mv = modelViewMatrix * vec4(pos.x, lay * uParallax, pos.y, 1.0);
+  float depth = projectionMatrix[3][3] > 0.5 ? 1.0 : max(-mv.z, 0.01);
+  float sizePx = 1.9 * sz * (0.85 + 0.3 * s4) * uScale * projectionMatrix[1][1] * uViewH * 0.5 / depth;
+  // Distant markers keep a readable dot rather than vanishing; the extra size is paid for in brightness.
+  vCol *= clamp(sizePx / 3.0, 0.4, 1.0);
+  gl_PointSize = clamp(sizePx, 3.0, 40.0);
+  gl_Position = vis > 0.003 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 
+const PARTICLE_FRAG = /* glsl */`
+precision highp float;
+varying vec3  vCol;
+varying float vHot;
+void main() {
+  vec2 c = gl_PointCoord * 2.0 - 1.0;
+  float d2 = dot(c, c);
+  if (d2 > 1.0) discard;
+  float body = exp(-d2 * 5.0);
+  float core = exp(-d2 * 14.0);
+  vec3 col = vCol * body + mix(vCol, vec3(1.0), 0.3) * core * (0.45 + vHot * 1.4);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+// Static particle layout, written once. Deterministic: the same marker on every launch.
+function buildParticleGeometry() {
+  const n = SIGIL_PARTICLE_COUNT;
+  const slot = new Float32Array(n * 3);
+  const seed = new Float32Array(n * 4);
+  let st = 0x9e3779b1;
+  const rnd = () => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return st / 4294967296; };
+  let i = 0;
+  const put = (ring, u, v) => {
+    slot[i * 3] = ring; slot[i * 3 + 1] = u; slot[i * 3 + 2] = v;
+    seed[i * 4] = rnd(); seed[i * 4 + 1] = rnd(); seed[i * 4 + 2] = rnd(); seed[i * 4 + 3] = rnd();
+    i++;
+  };
+  for (let ring = 0; ring < RING_COUNTS.length; ring++) {
+    const c = RING_COUNTS[ring];
+    for (let k = 0; k < c; k++) {
+      if (ring === 4) {
+        const per = c / 60;
+        const tick = Math.floor(k / per);
+        const j = k % per;
+        put(4, (tick + 0.5) / 60, (j + rnd() * 0.8) / per);
+      } else if (ring === 7) {
+        const per = c / 3;
+        put(7, (Math.floor(k / per) + 0.5) / 3, ((k % per) + rnd() * 0.8) / per);
+      } else if (ring === 8) {
+        const per = c / 3;
+        put(8, (Math.floor(k / per) + ((k % per) + rnd() * 0.8) / per) / 3, rnd());
+      } else {
+        put(ring, (k + rnd() * 0.8) / c, rnd());
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(slot, 3));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
+  // The unit-disc layout never leaves a radius of about 3 (the scatter), so cull with a fixed sphere.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 4);
+  return geometry;
+}
+
+const _viewSize = new THREE.Vector2();
+
 export class SelectionSigil {
   constructor(scene = null) {
+    const uniforms = {
+      uPrimary: { value: new THREE.Color(PALETTE.friendly.primary) },
+      uSecondary: { value: new THREE.Color(PALETTE.friendly.secondary) },
+      uKlass: { value: CLASS_CODE.friendly },
+      uPhase: { value: 0 },
+      uStepped: { value: 0 },
+      uAge: { value: 1 },
+      uInstant: { value: 0 },
+      uRetract: { value: 1 },
+      uFlash: { value: 1 },
+      uCalm: { value: 0 },
+      uBreath: { value: 0.5 },
+      uOut: { value: 0 },
+      uScale: { value: 1 },
+      uParallax: { value: SIGIL_PARALLAX_MIN },
+      uViewH: { value: 800 },
+      uHull: { value: 1 / SIGIL_RADIUS_SCALE },
+      // The selected body is the combat subject. Keep the light below the radiance of a weapon
+      // contact so chips, shield hits and attached tools stay readable inside it.
+      uGain: { value: 1.0 },
+    };
+
+    // The dark pool: the early 'over' draw (premultiplied), the root of the marker.
     const geometry = new THREE.PlaneGeometry(2, 2, 1, 1);
     geometry.rotateX(-Math.PI / 2);
-    const material = new THREE.ShaderMaterial({
-      name: 'sf-selection-sigil',
-      uniforms: {
-        uPrimary: { value: new THREE.Color(PALETTE.friendly.primary) },
-        uSecondary: { value: new THREE.Color(PALETTE.friendly.secondary) },
-        uKlass: { value: CLASS_CODE.friendly },
-        uPhase: { value: 0 },
-        uStepped: { value: 0 },
-        uAge: { value: 1 },
-        uInstant: { value: 0 },
-        uRetract: { value: 1 },
-        uFlash: { value: 1 },
-        uBreath: { value: 0.5 },
-        uOut: { value: 0 },
-        uInkOnly: { value: 0 },
-        // Explicit: all four draws share one GL program, so an unset uLayer would inherit the last draw's value.
-        uLayer: { value: 0 },
-        uHull: { value: 1 / SIGIL_RADIUS_SCALE },
-        // The selected body is the combat subject. Keep the instrument below the
-        // radiance of a weapon contact so chips, shield hits and attached tools
-        // remain readable inside it at the gameplay camera.
-        uGain: { value: 1.0 },
-      },
-      vertexShader: SIGIL_VERT,
-      fragmentShader: SIGIL_FRAG,
+    const poolMaterial = new THREE.ShaderMaterial({
+      name: 'sf-selection-sigil-ink',
+      uniforms,
+      vertexShader: POOL_VERT,
+      fragmentShader: POOL_FRAG,
       transparent: true,
       depthWrite: false,
       depthTest: true,
       side: THREE.DoubleSide,
-      // The lit paint only adds light, so these two layers stay commutative with the other additive
-      // effects. The dark ink is separate early draws (inkDeck / inkUpper below), premultiplied over.
-      blending: THREE.AdditiveBlending,
-      // rtScene is linear HDR and a raw ShaderMaterial never receives three's tonemapping chunk,
-      // so this program writes linear radiance deliberately: the rails sit near 1.0 and the hot
-      // figures run past 2.0, which is what the selective bright-pass feeds on. Nothing is clamped
-      // flat, and nothing is authored as a flat bright sticker either.
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
       toneMapped: false,
     });
-    // A planar additive surface cannot contribute from a back-face pass. See planarAdditivePolicy.
-    material.forceSinglePass = true;
-
-    const mesh = new THREE.Mesh(geometry, material);
-    // Upper layer: the same plane lifted a little, sharing every uniform cell but its layer id, so the
-    // bezel layer parallaxes against the deck under the tilted camera. One extra draw, no extra state.
-    const upperMaterial = material.clone();
-    upperMaterial.uniforms = { ...material.uniforms, uLayer: { value: 1 } };
-    upperMaterial.forceSinglePass = true;
-    const upper = new THREE.Mesh(geometry, upperMaterial);
-    upper.name = 'sf-selection-sigil-upper';
-    upper.position.y = SIGIL_PARALLAX_MIN;
-    upper.frustumCulled = false;
-    upper.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 1;
-    mesh.add(upper);
-    // The ink-only twins of both layers: same geometry and shared uniforms, drawn early (2.6) so the dark
-    // edge sits on the floor beneath trails, rope and combat sprites. Premultiplied "over".
-    const makeInk = (layer) => {
-      const m = material.clone();
-      m.uniforms = { ...material.uniforms, uLayer: { value: layer }, uInkOnly: { value: 1 } };
-      m.name = 'sf-selection-sigil-ink';
-      m.forceSinglePass = true;
-      m.blending = THREE.CustomBlending;
-      m.blendEquation = THREE.AddEquation;
-      m.blendSrc = THREE.OneFactor;
-      m.blendDst = THREE.OneMinusSrcAlphaFactor;
-      m.blendSrcAlpha = THREE.ZeroFactor;
-      m.blendDstAlpha = THREE.OneFactor;
-      const o = new THREE.Mesh(geometry, m);
-      o.name = 'sf-selection-sigil-ink';
-      o.frustumCulled = false;
-      o.renderOrder = SELECTION_SIGIL_INK_RENDER_ORDER + layer * 0.01;
-      return o;
-    };
-    const inkDeck = makeInk(0);
-    const inkUpper = makeInk(1);
-    inkUpper.position.y = SIGIL_PARALLAX_MIN;
-    mesh.add(inkDeck);
-    mesh.add(inkUpper);
-    this._inkUpper = inkUpper;
-    this._inks = [inkDeck, inkUpper];
-    this._upper = upper;
+    poolMaterial.forceSinglePass = true;
+    const mesh = new THREE.Mesh(geometry, poolMaterial);
     mesh.name = 'sf-selection-sigil';
     mesh.userData.presentationRole = 'target-instrument';
     // A selection must answer immediately; prepare this live material before flight handoff.
     mesh.userData.spacefaceOpeningImmediateFirstUse = true;
     mesh.frustumCulled = false;
-    mesh.renderOrder = SELECTION_SIGIL_RENDER_ORDER;
+    mesh.renderOrder = SELECTION_SIGIL_INK_RENDER_ORDER;
     mesh.visible = false;
+
+    // The light: one Points draw, plain additive. rtScene is linear HDR and a raw ShaderMaterial never
+    // receives three's tonemapping chunk, so this writes linear radiance deliberately; the hot cores run
+    // past 1.0 so the selective bright-pass blooms them.
+    const pointsMaterial = new THREE.ShaderMaterial({
+      name: 'sf-selection-sigil-particles',
+      uniforms,
+      vertexShader: PARTICLE_VERT,
+      fragmentShader: PARTICLE_FRAG,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    pointsMaterial.forceSinglePass = true;
+    const pointsGeometry = buildParticleGeometry();
+    const points = new THREE.Points(pointsGeometry, pointsMaterial);
+    points.name = 'sf-selection-sigil-particles';
+    points.frustumCulled = false;
+    points.renderOrder = SELECTION_SIGIL_RENDER_ORDER;
+    // Point sizes are screen-consistent: tell the shader the height of whatever is being drawn into.
+    points.onBeforeRender = (renderer) => {
+      const rt = renderer.getRenderTarget();
+      uniforms.uViewH.value = rt ? rt.height : renderer.getDrawingBufferSize(_viewSize).y;
+    };
+    mesh.add(points);
     if (scene && typeof scene.add === 'function') scene.add(mesh);
 
     this.mesh = mesh;
-    this._u = material.uniforms;
+    this._points = points;
+    this._u = uniforms;
     this._x = 0;
     this._z = 0;
     this._radius = 0;
@@ -577,13 +631,12 @@ export class SelectionSigil {
     this._tintTarget = null;
     this._tintSettled = false;
     this._clock = 0;
-    // Reduced motion freezes the clock itself rather than only the arrival: uPhase is the only
-    // driver of the rotating cages and the travelling index arm, so advancing it would keep the
-    // instrument moving under a preference that asked it not to.
+    // Reduced motion freezes the clock itself rather than only the arrival: uPhase drives every
+    // rotor, drift and hue cycle, so advancing it would keep the marker moving under a preference
+    // that asked it not to.
     this._motionReduce = false;
     this._age = 0;
     this._retract = 1;
-    this._parallax = SIGIL_PARALLAX_MIN;
     this._vernierHold = 0;
     this._vernierMove = 1;
     this._vernierIndex = 0;
@@ -596,10 +649,12 @@ export class SelectionSigil {
     if (profile.id === this._accessibilityId) return;
     this._accessibilityId = profile.id;
     const reducedMotion = profile.id === 'reduced-motion' || profile.id === 'reduced-motion-and-flash';
+    const reducedFlash = profile.id === 'reduced-flash' || profile.id === 'reduced-motion-and-flash';
     this._u.uInstant.value = reducedMotion ? 1 : 0;
     this._motionReduce = reducedMotion;
-    // flashOpacityScale is the shared authored answer for "this much less radiance". Identity —
-    // every figure, every graduation, the whole emblem — is untouched by it.
+    // Reduced flash: no travelling bright packets, lit tick, lock ripple or twinkle (uCalm); every
+    // figure stays at full strength. uFlash keeps the shared profile's authored scale for diagnostics.
+    this._u.uCalm.value = reducedFlash ? 1 : 0;
     this._u.uFlash.value = profile.flashOpacityScale;
   }
 
@@ -658,7 +713,7 @@ export class SelectionSigil {
 
 
   /**
-   * Track a subject. Called every frame it exists, so it also advances the instrument's clock.
+   * Track a subject. Called every frame it exists, so it also advances the marker's clock.
    * @param {{id:*, radius:number, klass:string}} subject resolved by resolveSelectionSigil.
    * @param {number} x local-frame X (the caller keeps its own rebase scratch).
    * @param {number} z local-frame Z.
@@ -675,7 +730,7 @@ export class SelectionSigil {
       : SIGIL_CLASS.FRIENDLY;
 
     this._applyAccessibility(settings);
-    // A new subject re-runs the whole arrival. The instrument is born on the new body rather than
+    // A new subject re-runs the whole arrival: the particles stream in onto the new body rather than
     // sliding across the sector, so a retarget reads as a fresh acquisition, not a teleport.
     if (!subject || subject.id !== this._id) {
       this._age = 0;
@@ -694,14 +749,15 @@ export class SelectionSigil {
     this._x = x;
     this._z = z;
     this._radius = radius;
-    // The circle lies under the hull: deck layer on the ground under it, bezel layer just below its base.
+    // The marker lies under the hull: deck layer on the ground under it, bezel layer just below its base.
     const heights = sigilLayerHeights(subject && subject.radius);
-    this._parallax = heights.parallax;
     this.mesh.position.set(x, heights.deck, z);
     this.mesh.scale.set(radius, 1, radius);
     const base = Number(subject && subject.radius);
     this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
       ? Math.min(0.8, Math.max(1 / SIGIL_RADIUS_SCALE, base / radius)) : 1 / SIGIL_RADIUS_SCALE;
+    this._u.uScale.value = radius;
+    this._u.uParallax.value = heights.parallax;
     this._u.uGain.value = 1.0;
     this._u.uOut.value = out ? 1 : 0;
     this._tint(klass, step);
@@ -710,28 +766,25 @@ export class SelectionSigil {
     this._u.uAge.value = this._age;
     this._u.uRetract.value = 1;
     this._stepVernier(run);
-    this._syncLayers();
+    this._syncBreath();
     this.mesh.visible = true;
     return true;
   }
 
-  _syncLayers() {
-    // The bezel layer floats a few WU above the deck layer, still under the hull: parallax from the chase camera.
-    if (this._upper) this._upper.position.y = this._parallax;
-    if (this._inkUpper) this._inkUpper.position.y = this._parallax;
+  _syncBreath() {
     // The outer gear breathes (reduced motion holds it at half).
     this._u.uBreath.value = this._motionReduce ? 0.5 : 0.5 + 0.5 * Math.sin(this._clock * Math.PI * 2 / SIGIL_BREATH_SECONDS);
   }
 
   /**
-   * Begin (or continue) folding the instrument away. Structural, not a dissolve: each layer's
-   * front runs back inward in the reverse of its arrival, then the mesh is hidden outright.
+   * Begin (or continue) unravelling the marker. Structural, not a dissolve: the particles stream
+   * outward and thin out over SIGIL_RETRACT_SECONDS, then the mesh is hidden outright.
    */
   clear(dt = 0, settings = null) {
     if (this._disposed || !this.mesh || !this.mesh.visible) return;
     this._applyAccessibility(settings);
     const step = Math.min(Math.max(Number(dt) || 0, 0), MAX_STEP_SECONDS);
-    // Reduced motion reaches every state instantly. A fold nothing can see is just a delayed
+    // Reduced motion reaches every state instantly. An unravel nothing can see is just a delayed
     // disappearance, so the mark goes now.
     if (this._u.uInstant.value > 0.5 || step <= 0) {
       this._retract = 1;
@@ -753,7 +806,7 @@ export class SelectionSigil {
     this._u.uAge.value = this._age;
     this._u.uRetract.value = this._retract;
     this._stepVernier(step);
-    this._syncLayers();
+    this._syncBreath();
   }
 
   /** World rebase: the local frame moved under the marker; keep it on the same body. */
@@ -770,11 +823,12 @@ export class SelectionSigil {
     return {
       schema: 'spaceface.selection-sigil.v1',
       visible: !!(this.mesh && this.mesh.visible),
-      renderOrder: this.mesh ? this.mesh.renderOrder : null,
+      renderOrder: this._points ? this._points.renderOrder : null,
       klass: this._klass,
       radius: this._radius,
       x: this._x,
       z: this._z,
+      particles: SIGIL_PARTICLE_COUNT,
     };
   }
 
@@ -785,10 +839,13 @@ export class SelectionSigil {
       this.mesh.removeFromParent();
       if (this.mesh.geometry) this.mesh.geometry.dispose();
       if (this.mesh.material) this.mesh.material.dispose();
-      if (this._upper && this._upper.material) this._upper.material.dispose();
-      if (this._inks) for (const o of this._inks) o.material.dispose();
+      if (this._points) {
+        this._points.geometry.dispose();
+        this._points.material.dispose();
+      }
       this.mesh = null;
     }
+    this._points = null;
     this._u = null;
   }
 }
