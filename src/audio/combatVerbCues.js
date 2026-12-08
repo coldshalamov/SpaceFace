@@ -1,6 +1,8 @@
 // Every player-caused gameplay emit names an existing recipe, or SILENT with a reason.
 // No new recordings. Internal bookkeeping may be SILENT.
 
+import { registerFeelVerbCues } from './feelVerbCues.js';
+
 const SILENT = (reason) => Object.freeze({ recipe: 'SILENT', reason });
 
 // One refusal voice and one withdrawal shape. The deny recipe is already a short
@@ -200,7 +202,7 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'tether:rebound': 'sfx_tether_twang',
   'tether:snagCleared': SILENT('A cleared snag is the reel moving again, which already has its voice.'),
   'tether:released': 'sfx_tether_twang',
-  'tether:releaseRated': 'sfx_tether_twang',
+  'tether:releaseRated': 'sfx_rope_release_snap',
   'tether:strain': SILENT('Strain is the continuous rope voice, not a one-shot.'),
   'tether:reel': SILENT('Reel is the continuous winch voice.'),
   'tether:reelPump': SILENT('Reel pump is the same winch voice.'),
@@ -321,6 +323,22 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // burst; the members emit on the same tick (admitted in playAuthoredVerbCue).
   'combat:surrendered': 'sfx_wanted_clear',
   'player:respawn': 'sfx_respawn_chime',
+  // Hero moments (fh2-feel-verbs-hero-sound-recipes): the throw leaves with a rope whoosh, a
+  // tumbling hull whooshes past (capped in playAuthoredVerbCue), a cleared round, a champion's
+  // arrival and a boss's fall each get a heavy voice.
+  'massline:throw': 'sfx_rope_throw_whoosh',
+  'combat:tumbled': 'sfx_tumble_whoosh',
+  'swarm:roundClear': 'sfx_round_clear',
+  'swarm:bossIntro': 'sfx_champion_arrive',
+  'swarm:bossDown': 'sfx_boss_down',
+
+  // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
+  // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
+  // latch ping per caught body; the recharge refusal is the shared deny tick; only a cancelled
+  // aim lets go with the undock release (every other end rides the bullet-time out cue).
+  'telekinesis:cast': 'sfx_tether_twang',
+  'telekinesis:refused': REFUSAL_ROW,
+  'telekinesis:end': 'sfx_undock_release',
 });
 
 export const COMBAT_VERB_IDS = Object.freeze(Object.keys(COMBAT_VERB_CUES));
@@ -383,6 +401,9 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'dock:undocked': 'audioSystem._onUndocked',
   'bombs:detonated': 'bombs detonation audio cue',
   'player:respawn': 'audioSystem._onPlayerRespawn',
+  'telekinesis:cast': 'feelVerbCues',
+  'telekinesis:refused': 'feelVerbCues',
+  'telekinesis:end': 'feelVerbCues',
 });
 
 export const REFUSAL_EVENT_IDS = Object.freeze([
@@ -471,6 +492,21 @@ export function admitSurrenderVoice(book, groupId, nowMs, gapMs = 250) {
   return true;
 }
 
+export const TUMBLE_ADMIT_WINDOW_MS = 200;
+export const TUMBLE_ADMIT_MAX = 3;
+
+// A thrown body's landing steps up with its mass: the same light/heavy cut-offs the collision
+// cue uses (<= 32 light, >= 110 heavy). No mass on the payload keeps the table's recipe.
+export const THROW_IMPACT_LIGHT_MAX_MASS = 32;
+export const THROW_IMPACT_HEAVY_MIN_MASS = 110;
+export function throwImpactRecipe(mass, fallback) {
+  const m = Number(mass);
+  if (!(m > 0)) return fallback;
+  if (m >= THROW_IMPACT_HEAVY_MIN_MASS) return 'sfx_throw_impact_heavy';
+  if (m <= THROW_IMPACT_LIGHT_MAX_MASS) return 'sfx_throw_impact_light';
+  return 'sfx_throw_impact_medium';
+}
+
 export function playAuthoredVerbCue(host, id, payload) {
   const row = combatVerbCueRow(id);
   if (!host || !row || row.recipe === 'SILENT' || !row.recipe) return null;
@@ -506,6 +542,15 @@ export function playAuthoredVerbCue(host, id, payload) {
     const now = typeof host._wallClockMs === 'function' ? host._wallClockMs() : 0;
     if (!admitSurrenderVoice(book, id, now)) return null;
   }
+  if (id === 'combat:tumbled') {
+    // A pile-up tumbles several hulls on one tick: at most three whooshes per 200 ms.
+    const rt = host.rt || (host.rt = {});
+    const book = rt._tumbleAdmit || (rt._tumbleAdmit = []);
+    const now = typeof host._wallClockMs === 'function' ? host._wallClockMs() : 0;
+    while (book.length && now - book[0] >= TUMBLE_ADMIT_WINDOW_MS) book.shift();
+    if (book.length >= TUMBLE_ADMIT_MAX) return null;
+    book.push(now);
+  }
   if (typeof host.play !== 'function') return null;
   // Emitters name a point two ways: pos {x,z} or bare x/z (pirateDisengage's surrender).
   const pos = payload
@@ -516,7 +561,8 @@ export function playAuthoredVerbCue(host, id, payload) {
     : null;
   const recipe = row.shape === REFUSAL_SHAPE
     ? resolveRefusalRecipe(payload && payload.reason)
-    : row.recipe;
+    : id === 'tether:whipImpact' ? throwImpactRecipe(payload && payload.mass, row.recipe)
+      : row.recipe;
   const played = host.play(recipe, {
     gain: row.shape === REFUSAL_SHAPE ? 0.62 : 0.55,
     refusalSource: row.shape === REFUSAL_SHAPE ? id : undefined,
@@ -540,5 +586,6 @@ export function installCombatVerbCueDispatch(host, bus) {
   for (const id of ids) {
     bus.on(id, (payload) => playAuthoredVerbCue(host, id, payload));
   }
+  registerFeelVerbCues(bus, host);
   return ids;
 }

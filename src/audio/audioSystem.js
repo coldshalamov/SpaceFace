@@ -6847,6 +6847,7 @@ export const audio = {
     this._duckMusic(2.0, { source: 'death' });
     this._triggerHush({ kind: 'death' });
     this.play('sfx_player_death', { gain: 1.0, captionOwned: true });
+    this.play('sfx_death_sting', { gain: 0.8, captionOwned: true });
     this._emitNamedCaption(DEATH_CAPTION, { assertive: true });
   },
 
