@@ -20059,7 +20059,7 @@ export function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : ''}|${palette.trimEmissive || ''}`;
+  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : ''}|${warmTrimShareToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
     const clonedBase = cloneMaterialPreservingShaderHooks(base);
@@ -20113,12 +20113,23 @@ const HOSTILE_TRIM_HSL = { h: 0, s: 0, l: 0 };
  * holds a per-(source, palette) clone from the share/mutable key, which carries the trim token,
  * so there is one warm clone per source material per trim family, never one per ship.
  */
+function baseTakesWarmTrim(base) {
+  if (!base || !base.emissive) return false;
+  const hsl = base.emissive.getHSL(HOSTILE_TRIM_HSL);
+  return !(hsl.s < 0.25 || hsl.l < 0.04 || hsl.h < 0.45 || hsl.h > 0.8);
+}
+
+// Share-key token: only materials that hostileWarmTrim will actually recolour split by trim colour.
+function warmTrimShareToken(base, palette) {
+  const warm = palette && palette.trimEmissive;
+  return warm != null && baseTakesWarmTrim(base) ? warm : '';
+}
+
 export function hostileWarmTrim(material, base, palette) {
   const warm = palette && palette.trimEmissive;
   if (warm == null || !material || !material.emissive || !base || !base.emissive) return material;
   if (!(Number(material.emissiveIntensity) > 0)) return material;
-  const hsl = base.emissive.getHSL(HOSTILE_TRIM_HSL);
-  if (hsl.s < 0.25 || hsl.l < 0.04 || hsl.h < 0.45 || hsl.h > 0.8) return material;
+  if (!baseTakesWarmTrim(base)) return material;
   material.emissive.set(warm);
   material.userData = { ...(material.userData || {}), spacefaceHostileTrim: warm };
   material.needsUpdate = true;
@@ -20141,7 +20152,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? Number(palette.wear).toFixed(2) : '-';
   const decalToken = hullStencilToken(palette);
-  const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${palette.trimEmissive || ''}`;
+  const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
   let material = cache.get(key);
   if (!material) {
     material = applyAppearanceFinish(
@@ -20781,6 +20792,25 @@ function swarmScaledDrawEntity(entity) {
     : entity;
 }
 
+// Trim class comes from identity every render path carries (the Swarm sheet stamp, then the enemy
+// def mass by lootTableId); live packet actors have no mass, so entity.mass is the last resort.
+// The Quiet Ghost shimmers cold on purpose and keeps its authored trim.
+const HOSTILE_TRIM_SHEET_TIER = Object.freeze({ fodder: 'light', light: 'light', medium: 'medium', heavy: 'heavy' });
+let enemyMassById = null;
+export function hostileTrimFor(entity) {
+  const data = entity && entity.data;
+  const sheet = data && data.swarmCharacter;
+  if (sheet && sheet.silhouette === 'shimmer') return undefined;
+  let tier = sheet && HOSTILE_TRIM_SHEET_TIER[sheet.tier];
+  if (!tier && data && data.lootTableId) {
+    if (!enemyMassById) enemyMassById = new Map(ENEMY_TYPES.map((def) => [def.id, def.mass]));
+    const mass = enemyMassById.get(data.lootTableId);
+    if (mass != null) tier = dyingHullTier(mass, entity.radius);
+  }
+  if (!tier) tier = dyingHullTier(entity.mass, entity.radius);
+  return HOSTILE_TRIM[tier] ?? HOSTILE_TRIM.medium;
+}
+
 export function paletteFor(entity) {
   const faction = entity.factionId && FACTION_PALETTES[entity.factionId];
   let base;
@@ -20804,7 +20834,10 @@ export function paletteFor(entity) {
   const palette = paletteWithShipAppearance(entity, base);
   // Hostile hulls (team 1) light their trim warm by weight class; the player and friendlies
   // keep the authored cyan and blue. Applied per material in hostileWarmTrim.
-  if (entity.team === 1) palette.trimEmissive = HOSTILE_TRIM[dyingHullTier(entity.mass, entity.radius)] ?? HOSTILE_TRIM.medium;
+  if (entity.team === 1) {
+    const trim = hostileTrimFor(entity);
+    if (trim != null) palette.trimEmissive = trim;
+  }
   // G08-01: a stamped Swarm hull keeps its body paint but wears its sheet hue on the
   // accent/emissive parts â€” accent tint and engine glow, never the hull mesh.
   const swarmAccent = swarmCharacterDrawSpec(entity).accentHex;

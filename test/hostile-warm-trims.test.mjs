@@ -54,3 +54,41 @@ test('already warm or non-emissive materials are not recoloured', () => {
   hostileWarmTrim(plain, plain, palette);
   assert.equal(plain.emissive.getHex(), 0);
 });
+
+test('every run roster id gets the same trim on the live packet actor and the warm/stock path', async () => {
+  const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
+  const { makeSwarmStockVisualSpec, representativeCombatRecipeForEntity } = await import('../src/runtime/representativeCombatActors.js');
+  const ids = swarmRunEnemyIds();
+  assert.ok(ids.length >= 30, 'run roster is the full set');
+  let checked = 0;
+  for (const id of ids) {
+    const stock = makeSwarmStockVisualSpec(id);
+    const recipe = representativeCombatRecipeForEntity(stock);
+    if (!recipe) continue; // no packet recipe: drawn by the direct path, which has the entity mass
+    checked++;
+    // What the worker packet actor carries: recipe data and radius, no mass.
+    const live = { team: 1, radius: stock.radius, factionId: recipe.factionId, data: { ...recipe.data } };
+    assert.equal(live.mass, undefined);
+    const a = paletteFor(live);
+    const b = paletteFor(stock);
+    assert.equal(a.trimEmissive, b.trimEmissive, `${id} trim class`);
+    const mine = JSON.stringify({ t: a.trimEmissive, h: a.hull, a: a.accent });
+    assert.equal(mine, JSON.stringify({ t: b.trimEmissive, h: b.hull, a: b.accent }), `${id} palette`);
+  }
+  assert.ok(checked >= 20, `only ${checked} roster ids have packet recipes`);
+});
+
+test('the Quiet Ghost shimmers cold and keeps its authored trim', async () => {
+  const { makeSwarmStockVisualSpec } = await import('../src/runtime/representativeCombatActors.js');
+  const ghost = makeSwarmStockVisualSpec('quiet_ghost');
+  assert.equal(paletteFor(ghost).trimEmissive, undefined);
+  const base = cyanTrim();
+  assert.equal(hex(sharedMaterialFor(base, tags, paletteFor(ghost))), base.emissive.getHex());
+  assert.notEqual(paletteFor(makeSwarmStockVisualSpec('reaver_pirate')).trimEmissive, undefined);
+});
+
+test('materials the warm trim leaves alone share one pool across trim colours', () => {
+  const plain = new THREE.MeshStandardMaterial({ color: 0x336699 });
+  plain.userData.spacefaceMaterialRole = 'hull';
+  assert.equal(sharedMaterialFor(plain, tags, paletteFor(hostile(10))), sharedMaterialFor(plain, tags, paletteFor(hostile(120))));
+});
