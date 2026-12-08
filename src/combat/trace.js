@@ -39,24 +39,18 @@ export function appendCombatTrace(combat, tick, kind, fields = {}) {
   const trace = ensureCombatTrace(combat);
   const digestOn = traceDigestEnabled();
   const raw = { seq: trace.nextSeq++, tick: integerTick(tick), kind, ...fields };
-  // Perf: the hot path (a busy wave appends several events per tick) previously cloned the whole
-  // event through canonicalize() only to stringify the clone. canonicalJson produces the byte-
-  // identical string from the event itself, rounding numbers and skipping undefined/function
-  // values in place — the stored/returned event is then the same canonical shape callers and
-  // readers observed before (canonicalize's output was already the rounded, key-sorted view).
-  // Events carrying Map/Set or other exotic nodes bail to the original clone path unchanged.
-  let event;
-  if (isCanonicallyEncodable(raw)) {
-    event = canonicalizeInPlace(raw) ? raw : canonicalize(raw);
-    if (digestOn) {
-      const encoded = canonicalJson(event) + '\n';
-      trace.hashU32 = fnv1a(encoded, trace.hashU32);
-    }
-  } else {
-    event = canonicalize(raw);
-    if (digestOn) {
-      const encoded = stableStringify(event) + '\n';
-      trace.hashU32 = fnv1a(encoded, trace.hashU32);
+  // Lazy canonical form: with the digest OFF (the shipped default) nobody hashes the event, so the
+  // raw record is stored as-is and canonicalised only where a reader needs the canonical bytes
+  // (readCombatTrace, digestRetainedEvents). In-sim readers use ids, kinds and ticks. With the digest ON
+  // (golden runs) the event is canonicalised and hashed here exactly as before.
+  let event = raw;
+  if (digestOn) {
+    if (isCanonicallyEncodable(raw)) {
+      event = canonicalizeInPlace(raw) ? raw : canonicalize(raw);
+      trace.hashU32 = fnv1a(canonicalJson(event) + '\n', trace.hashU32);
+    } else {
+      event = canonicalize(raw);
+      trace.hashU32 = fnv1a(stableStringify(event) + '\n', trace.hashU32);
     }
   }
   if (digestOn) {
@@ -200,13 +194,8 @@ function digestRetainedEvents(events) {
   for (let i = 0; i < events.length; i++) {
     const event = events[i];
     if (!event || typeof event !== 'object') continue;
-    let encoded;
-    if (event.digest === undefined && isCanonicallyEncodable(event)) {
-      encoded = canonicalJson(event) + '\n';
-    } else {
-      const { digest: _digest, ...payload } = event;
-      encoded = stableStringify(payload) + '\n';
-    }
+    const { digest: _digest, ...payload } = event;
+    const encoded = stableStringify(payload) + '\n';
     hash = fnv1a(encoded, hash);
   }
   return hex32(hash);
