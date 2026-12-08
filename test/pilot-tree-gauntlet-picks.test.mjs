@@ -5,8 +5,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createPilotProgress, createRunState } from '../src/core/runState.js';
+import { runSession } from '../src/systems/runSession.js';
 import {
-  PILOT_NODES, PILOT_BEND_GROUPS, pilotCardMaxRank, pilotPicksRemaining,
+  PILOT_NODES, PILOT_BEND_GROUPS, PILOT_EVOLUTIONS, pilotCardMaxRank, pilotPicksRemaining,
 } from '../src/data/pilotTree.js';
 // pilotTree.js reads the live set but does not re-export the accessor; import it from its owner.
 import { pilotLiveNodeIds } from '../src/data/pilotLive.js';
@@ -41,9 +45,8 @@ test('a scored (Gauntlet) allowance banks no pick for a Swarm-only card; a Swarm
   const swarm = pilotPicksRemaining(empty, 'swarm', 'swarm');
   const scored = pilotPicksRemaining(empty, 'swarm', 'scored');
   assert.equal(swarm - scored, expected, `${expected} Swarm-only cards are banked by Swarm and not by Gauntlet`);
-  // Callers that pass no ruleset keep the door's old answer (documented fallback); the run owner
-  // passes next.ruleset so a Gauntlet run never reaches that path.
-  assert.equal(pilotPicksRemaining(empty, 'swarm'), swarm, 'no ruleset keeps the door answer');
+  // No ruleset is not Swarm: it skips the Swarm-only cards exactly as 'scored' does.
+  assert.equal(pilotPicksRemaining(empty, 'swarm'), scored, 'no ruleset behaves like a non-Swarm run');
 });
 
 test('every Swarm-only card at max rank changes only the Swarm allowance', () => {
@@ -86,4 +89,47 @@ test('ordinary cards stay counted in a scored allowance', () => {
     scored - 1,
     `${ordinary.id} is still counted in a scored (Gauntlet) allowance`,
   );
+});
+
+// A pilot with every pick it can be dealt already taken: every live ordinary card at its rank
+// cap (one bend per group), every live evolution taken, and no Swarm-only card taken.
+function pilotWithOnlySwarmCardsLeft() {
+  const live = pilotLiveNodeIds();
+  const nodes = [];
+  for (const node of PILOT_NODES) {
+    if (!live.has(node.id) || node.swarmOnly) continue;
+    const group = PILOT_BEND_GROUPS.find((row) => row.bends.includes(node.id));
+    if (group && group.bends.some((id) => nodes.includes(id))) continue;
+    for (let rank = pilotCardMaxRank(node, 'swarm'); rank > 0; rank -= 1) nodes.push(node.id);
+  }
+  for (const evolution of PILOT_EVOLUTIONS) if (live.has(evolution.id)) nodes.push(evolution.id);
+  return { ...createPilotProgress(), nodes };
+}
+
+function bootRun(ruleset, pilot) {
+  const state = createGameState(7);
+  state.run = createRunState({ kind: 'survival', ruleset, seed: 7 });
+  state.run.phase = 'loadout';
+  state.run.pilot = pilot;
+  state.tick = 0;
+  runSession.init({ state, bus: createBus() });
+  return state;
+}
+
+test('the run award call site passes the ruleset, so Gauntlet banks no Swarm-only pick', () => {
+  const cards = liveSwarmOnlyCards();
+  const pilot = pilotWithOnlySwarmCardsLeft();
+  assert.equal(pilotPicksRemaining(pilot, 'swarm', 'scored'), 0, 'Gauntlet has no card left to be dealt');
+  assert.equal(pilotPicksRemaining(pilot, 'swarm', 'swarm'), cards.length, 'Swarm has one card per Swarm-only card');
+
+  // 25 xp is past the level-2 threshold (24), so a pick would bank if the allowance counted one.
+  const gauntlet = bootRun('scored', pilot);
+  assert.equal(runSession.award({ xp: 25, reason: 'test_levelup' }), true);
+  assert.equal(gauntlet.run.level, 2, 'the award gains a level');
+  assert.equal(gauntlet.run.pilot.banked, 0, 'Gauntlet banks no pick for Swarm-only cards');
+
+  const swarm = bootRun('swarm', pilot);
+  assert.equal(runSession.award({ xp: 25, reason: 'test_levelup' }), true);
+  assert.equal(swarm.run.level, 2, 'the award gains a level');
+  assert.ok(swarm.run.pilot.banked >= 1, 'Swarm banks the Swarm-only picks');
 });
