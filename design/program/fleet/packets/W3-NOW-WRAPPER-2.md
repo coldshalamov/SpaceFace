@@ -19,7 +19,7 @@ Shared checkout: several agents edit this folder at once. Before editing any fil
 Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall with downward gravity; the open-space arenas stay open space; the worn-metal neon industrial look stays, punk only as a slight drift; the HUD's typographic voice, the title screen, the ship model and the three verbs (rope, throw, telekinesis) stay.
 
 ## Check
-`npm run -s check:sim` must stay exact through own-tree with your files as --own; a moved hash is a bug in your change. Also node --test test/one-frame-loop.test.mjs, the raw-clock lint test (git grep -l "raw-clock\|rawClock" -- test scripts), and tests of touched files, at most 8 per call. `node --check` every touched file. Do not boot the game.
+`npm run -s check:sim:quick` must stay exact through own-tree with your files as --own; a moved hash is a bug in your change. Also node --test test/one-frame-loop.test.mjs, the raw-clock lint test (git grep -l "raw-clock\|rawClock" -- test scripts), and tests of touched files, at most 8 per call. `node --check` every touched file. Do not boot the game.
 
 ## Do not touch
 Any simulation-path logic; only the wrapper helper line, its call sites, clock.js and the two ratchet files.

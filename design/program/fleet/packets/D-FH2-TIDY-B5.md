@@ -4,7 +4,7 @@ Seat: deepseek. Batch packet: follow the Batch packets section of design/program
 Checklist row: gate 15 (.devshots/director/gates/gate15.md), the D-GATE9-FIX-B1 run that timed out at 60 min with job 5 unfinished, and the seat-ledger follow-ups of 12-08 (.devshots/codex/deep-review/seat-ledger.md "Best next job kinds").
 
 Changes: every job below, each built by its own subagent, refuted by a fresh one, and committed on its own with its [fh2:<job id>] tag.
-Number: every job LANDED or REVERTED with the refuter's reason; `npm run -s check:sim` stays exact (sha256 5d8d588f...); each job's named tests pass at HEAD plus the batch.
+Number: every job LANDED or REVERTED with the refuter's reason; `npm run -s check:sim:quick` stays exact (sha256 5d8d588f...); each job's named tests pass at HEAD plus the batch.
 
 Budget: 60 minutes. Commit each job as soon as it is green; do not hold finished jobs for the others.
 
@@ -14,7 +14,7 @@ Budget: 60 minutes. Commit each job as soon as it is green; do not hold finished
 Files: src/systems/survivalDraft.js
 - A weapon-level sale block sits behind a hardcoded `false` (about line 106 and lines 1461-1487). Delete the dead branch and anything only it uses. Behaviour does not change.
 - The file usually carries another agent's uncommitted lines. Commit only your hunks with scripts/fleet/own-commit.sh (PROTOCOL.md rule 2).
-Checks: `node --check`; test/swarm-ranked-cards.test.mjs and up to 5 other tests that import survivalDraft.js (`git grep -l survivalDraft -- test`) through own-tree; check:sim through game-lock, exact.
+Checks: `node --check`; test/swarm-ranked-cards.test.mjs and up to 5 other tests that import survivalDraft.js (`git grep -l survivalDraft -- test`) through own-tree; check:sim:quick through game-lock, exact.
 
 ## Job 3 — tidy5-runover-guard: the Run Over reading plate keeps the long guard, and a test pins the split
 Files: src/ui/screens/crucible.js, test/crucible-results.test.mjs
@@ -35,7 +35,7 @@ Files: test/crucible-opening-lesson-choice.test.mjs, plus src only under the rul
 - Find the commit that changed it: `git log -8 --format='%h %s' -- <the data file that names that hull>`. Never search history with -S, -G or --all.
 - If the rename was on purpose, rewrite the test to the new name and name the commit.
 - If the opening fight now shows the wrong ship (a regression), fix the src in 10 lines or fewer, and only if the file is clean.
-Checks: that file through own-tree, plus check:sim through game-lock if src changed.
+Checks: that file through own-tree, plus check:sim:quick through game-lock if src changed.
 
 ## Job 6 — tidy5-lean-comment: one stale comment
 Files: src/render/leanDrawProof.js

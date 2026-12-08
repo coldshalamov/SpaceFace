@@ -5,7 +5,7 @@ Checklist row: Waste convergence (.devshots/waste-audit-2026-12-08.md): one syst
 
 Changes: W3-INDEX-READ-1 timed out at 91 minutes as one 122-file run. Its refactor replaces the inline `__spacefaceEntityIndexV1 ... ready` checks and the nine private entityIndexVersion helpers with imports of entityIndexReady / entityIndexVersion / entityIndexLane from src/core/entityIndexRead.js, which is already at HEAD with test/entity-index-read.test.mjs. The refactor was parked per file in `.devshots/director/park/W3-INDEX-READ-1/sections/<path with / as __>.patch`, and README.md beside it explains the leftovers. This batch splits it into six folder jobs that run in parallel.
 
-Number: `git grep -l __spacefaceEntityIndexV1 -- src` lists only src/core/coreSystem.js and src/core/entityIndexRead.js; the private helpers go from 9 to 0; `npm run -s check:sim` stays exact (no behaviour change).
+Number: `git grep -l __spacefaceEntityIndexV1 -- src` lists only src/core/coreSystem.js and src/core/entityIndexRead.js; the private helpers go from 9 to 0; `npm run -s check:sim:quick` stays exact (no behaviour change).
 
 Budget: 60 minutes.
 
@@ -14,7 +14,7 @@ Budget: 60 minutes.
 - Then finish the leftovers in your files: any inline `__spacefaceEntityIndexV1` check still there, and any private entityIndexVersion-style helper.
 - **Same rule, never a different value.** Replace an inline reader with the leaf export that has exactly the same rule. Where a helper's rule differs from the leaf export, build the same rule from leaf calls. Example: src/world/livingWorldViews.js:112 exports entityIndexVersion that returns null unless ready === true, while the leaf's returns the version whenever the marker is present. So it becomes `entityIndexReady(s) ? leafVersion(s) : null`, with the import aliased so the two names cannot be confused. Hot-path files (combat, weapons, fields, bombs, mining, activityRuntime, physics) keep their exact semantics.
 - Never edit src/core/entityIndexRead.js or src/core/coreSystem.js; no job owns them. Keep the SF_QUERY_VERIFY=1 assertion in the leaf.
-- Builders run no check:sim and no bench. The batch lead runs check:sim once per job, through own-tree with that job's files as --own and through game-lock.
+- Builders run no check:sim:quick and no bench. The batch lead runs check:sim:quick once per job, through own-tree with that job's files as --own and through game-lock.
 
 ## Job 1 — index-read-systems-a: src/systems a-f
 Files: src/systems/aftermathWrecks.js src/systems/aiFireIntent.js src/systems/aiPorts.js src/systems/alienEcology.js src/systems/alphabet.js src/systems/anvilWork.js src/systems/asteroidSites.js src/systems/automation.js src/systems/barkDirector.js src/systems/bombs.js src/systems/capitalBossEncounters.js src/systems/choirReliefBerth.js src/systems/claims.js src/systems/combat.js src/systems/countermeasures.js src/systems/environmentalMachinery.js src/systems/factions.js src/systems/fields.js src/systems/flightV3.js
@@ -43,7 +43,7 @@ Files: src/ai/adventureSenses.js src/ai/engagementAuthority.js src/ai/fodderCoho
 ## Checks (batch lead, one at a time)
 For each job that survives its refuter:
 - `node --check` every touched file;
-- `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<job files> -- npm run -s check:sim`, which must stay exact;
+- `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<job files> -- npm run -s check:sim:quick`, which must stay exact;
 - `node --import ./scripts/test-kit/register.mjs --test test/entity-index-read.test.mjs` plus up to 7 tests that import that job's hot-path files (`git grep -l <basename> -- test`), with SF_QUERY_VERIFY=1 set.
 
 When all six are done, `git grep -l __spacefaceEntityIndexV1 -- src` and the receipt say which files are left and why.

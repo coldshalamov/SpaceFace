@@ -5,7 +5,7 @@ Checklist row: Waste convergence: one system instead of copies; delete the old o
 
 Changes: Sole owner of this delete. Keep the fatal-blow data. Keep the Adventure black box (survivalResults.js ~1103, uniqueWrecks.js, runShareCode.js, killReplay.js itself): those serve ghost wrecks. Delete only the Swarm result path. 1. In src/systems/survivalResults.js remove this._lastKillReplay (lines ~699, ~845), the captureKillReplay call at ~845 and the result.killReplay block at ~1370-1376 (line numbers are approximate; find them with git grep -n). 2. Delete bestMomentFor (~356) and its use at ~1278 only if git grep bestMoment -- src shows no reader in src/ui/screens/crucible.js; delete its test case in test/swarm-run-over.test.mjs (~lines 8, 56-58) and the pin at test/swarm-first-run-1.test.mjs (~370). 3. Update the comment at src/ui/screens/crucible.js ~4552 (comment only).
 
-Number: the Swarm death path allocates 0 replay buffers; check:sim and the behaviour lock stay exact.
+Number: the Swarm death path allocates 0 replay buffers; check:sim:quick and the behaviour lock stay exact.
 
 Budget: 45 minutes.
 
@@ -19,7 +19,7 @@ Shared checkout: several agents edit this folder at once. Before editing any fil
 Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall with downward gravity; the open-space arenas stay open space; the worn-metal neon industrial look stays, punk only as a slight drift; the HUD's typographic voice, the title screen, the ship model and the three verbs (rope, throw, telekinesis) stay.
 
 ## Check
-`npm run -s check:sim` and `node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/D-FH2-KILL-RECORD` must stay exact (a pure delete moves no replay), run through own-tree with your files as --own; plus the two tests: `node --test test/swarm-run-over.test.mjs test/swarm-first-run-1.test.mjs`.
+`npm run -s check:sim:quick` and `node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/D-FH2-KILL-RECORD` must stay exact (a pure delete moves no replay), run through own-tree with your files as --own; plus the two tests: `node --test test/swarm-run-over.test.mjs test/swarm-first-run-1.test.mjs`.
 
 ## Do not touch
 src/systems/uniqueWrecks.js, src/systems/runShareCode.js, killReplay.js, the Adventure black box, src/core/simLaneMain.js, src/systems/input.js, src/render/*.
