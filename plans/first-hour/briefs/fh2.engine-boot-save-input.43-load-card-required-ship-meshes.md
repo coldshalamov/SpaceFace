@@ -1,0 +1,18 @@
+# fh2-engine-boot-save-input-43-load-card-required-ship-meshes: The loading card holds until the ships in your opening actually have their bodies
+
+- **Player gets:** You never launch into a fight where a ship is a blank placeholder; the card finishes only when every ship the opening needs is drawn.
+- **Feel / skill / environment:** Feel: the first frame is the real picture. Skill: none. Environment: none.
+- **Design call:**
+- The boot dossier recorded Electron New Game reaching flight with four required ships meshless. The boot ledger (`fh2-engine-render-boot-stage-ledger`) names stages; nothing ties the card to this pop-in.
+- Design call: add one load step `requiredShipMeshes` to the opening handles in `src/core/loadSession.js` (the seven `OPENING_ADMISSION_HANDLES` become eight). It completes when every hull id in the opening set has a built mesh in the render table (the set comes from the archetype load step, `fh2-engine-render-archetype-load-step`). The ledger records it as stage `required-meshes` with kind decode, and the card says Building ships. The veil lifts only after it. A required hull that fails to build shows the existing Retry pane rather than a placeholder.
+- **Build:**
+1. Add the handle and its completion predicate against the archetype table.
+2. Ledger stage and card label; Retry pane on failure.
+3. Test with a fake table: three of four hulls built keeps the card up; the fourth releases it; a failed hull raises Retry.
+- **Files:** src/core/loadSession.js, src/render/pipelineReadiness.js, test/load-card-required-meshes.test.mjs (new). **Lane:** render
+- **Deletes:** Any placeholder-mesh draw path the flight scene used for required ships.
+- **Done means on:** Every launch, both doors.
+- **Check:** `node --test test/load-card-required-meshes.test.mjs test/boot-stage-ledger.test.mjs`.
+- **Budget:** 75 minutes. **Seat:** lane
+- **Depends on:** fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-engine-render-archetype-load-step
+- **Wave:** 3
