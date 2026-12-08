@@ -2765,6 +2765,13 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       // viewport. Off-glass points still report onScreen:false; this is never
       // an always-visible stub.
       worldToScreen: (pos, out) => tableWorldToScreen(host.state, host.laneViewport, pos, out),
+      // Moment framing measures the presentation glass, which only exists in a DOM realm. The
+      // simulation worker and node adapters answer null, exactly as the retired window guard did.
+      viewportSize: () => {
+        if (typeof window === 'undefined' || !window) return null;
+        const width = Number(window.innerWidth), height = Number(window.innerHeight);
+        return Number.isFinite(width) && Number.isFinite(height) ? { width, height } : null;
+      },
       // The input system lives in this realm — its touch deck is DOM, so it
       // gets the lane reducer: resolved mobile frames arrive as descriptors.
       mobileSeams: { lane: 'worker' },

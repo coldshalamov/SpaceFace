@@ -217,10 +217,11 @@ export const momentDetector = {
     return center?.onScreen===true&&edge&&Math.hypot(edge.x-center.x,edge.y-center.y)>=3;
   },
   _framingSafe(trick) {
-    if(typeof window==='undefined'||!this.helpers?.worldToScreen)return false;
+    const viewport=this.helpers?.viewportSize?.();
+    if(!this.helpers?.worldToScreen||!viewport||!Number.isFinite(viewport.width)||!Number.isFinite(viewport.height))return false;
     const player=this.state.entities.get(this.state.playerId);
     if(Math.hypot(player?.vel?.x??0,player?.vel?.z??0)>=1.25*(trick.metrics?.referenceCruise??0))return false;
-    const w=window.innerWidth,h=window.innerHeight;
+    const w=viewport.width,h=viewport.height;
     // The per-entity `collides !== false` re-check keeps membership identical to the map walk:
     // post-spawn flips run both directions (spent/retire T→F; decorate/recollect F→T — the
     // latter re-keyed via syncEntityCollisionIndexMembership) and T→F husks can linger in the
