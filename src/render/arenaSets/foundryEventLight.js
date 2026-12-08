@@ -37,6 +37,11 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     // Slag landing: a hot orange splash that lingers a little.
     spec = { colorHex: 0xff7a2a, intensity: 0.9, ttl: 0.4 };
     radius = clamp(distance * 0.5, 24, 70);
+  } else if (eventKind === 'machine_warning') {
+    // A machine about to cycle: an amber work-light pooled over its footprint. `distance` is the footprint's
+    // reach; the pool lasts the machine's warning phase (the set feeds its level, ttl is only the cap).
+    spec = { colorHex: 0xffa13b, intensity: 1.1, ttl: Infinity };
+    radius = clamp(distance, 40, 110);
   } else if (eventKind === 'collision' && eventSeverity === 'crush') {
     spec = { colorHex: 0xffb070, intensity: 1.4, ttl: 0.2 };
     radius = 80;
@@ -71,6 +76,8 @@ export function createFoundryEventLight() {
   // Furnace mouths and the hearth: hall-space sources that never age out. Their strength follows one live gain.
   let sustained = [];
   let sustainedGain = 1;
+  // Machine work-lights: one pooled glow per machine, level 0..1 set by the set each frame from the machine's clock.
+  let warnings = [];
   let centerX = NaN;
   let centerZ = NaN;
 
@@ -124,8 +131,10 @@ export function createFoundryEventLight() {
         frameSplats.push(splat);
       }
     }
+    const camAtForWindow = camera?.position && (sustained.length > 0 || warnings.length > 0)
+      ? hallPoint(worldToHall, camera.position.x, camera.position.z) : null;
+    const camAt = camAtForWindow;
     if (sustained.length > 0) {
-      const camAt = camera?.position ? hallPoint(worldToHall, camera.position.x, camera.position.z) : null;
       for (const fixed of sustained) {
         // Only the window around the camera is drawn, so far furnaces spend nothing.
         if (camAt && (Math.abs(fixed.x - camAt.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + fixed.radius
@@ -133,6 +142,13 @@ export function createFoundryEventLight() {
         fixed.intensity = fixed.base * (fixed.steady ? 1 : sustainedGain);
         frameSplats.push(fixed);
       }
+    }
+    for (const glow of warnings) {
+      if (glow.level <= 0) continue;
+      if (camAtForWindow && (Math.abs(glow.x - camAtForWindow.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + glow.radius
+        || Math.abs(glow.z - camAtForWindow.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + glow.radius)) continue;
+      glow.intensity = glow.base * glow.level;
+      frameSplats.push(glow);
     }
     if (frameSplats.length > FOUNDRY_EVENT_CAP) {
       frameSplats.sort((a, b) => b.intensity * (1 - b.age / b.ttl) - a.intensity * (1 - a.age / a.ttl));
@@ -216,6 +232,18 @@ export function createFoundryEventLight() {
         r: channel(item.colorHex, 16), g: channel(item.colorHex, 8), b: channel(item.colorHex, 0),
       }));
     },
+    /** Machine warning lights: [{ x, z, reach }] in hall space; they stay dark until `setMachineWarning` raises them. */
+    setMachineWarnings(list) {
+      warnings = list.map(item => {
+        const spec = foundryGroundEventSpec('machine_warning', '', { distance: item.reach });
+        return {
+          x: item.x, z: item.z, age: 0, ttl: Infinity, level: 0, radius: spec.radius, base: spec.intensity, intensity: 0,
+          r: channel(spec.colorHex, 16), g: channel(spec.colorHex, 8), b: channel(spec.colorHex, 0),
+        };
+      });
+    },
+    /** Raise or drop one machine's work-light (0 = dark, 1 = full amber). */
+    setMachineWarning(index, level) { if (warnings[index]) warnings[index].level = clamp(level, 0, 1); },
     /** The live flare: the set feeds its dial (flicker and hearth swell) here once per frame. */
     setSustainedGain(gain) { sustainedGain = Math.max(0, gain); },
     get activeCount() { return lit ? frameSplats.length : 0; },

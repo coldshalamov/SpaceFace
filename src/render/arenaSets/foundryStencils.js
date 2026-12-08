@@ -5,13 +5,21 @@
 // decal by vertex colour. Never touches the hall's shape, gravity or colliders: the marks are flat
 // quads a hair above the paint layers, placed only where no solid stands.
 import * as THREE from 'three';
-import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS } from '../../data/foundryHall.js';
+import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID } from '../../data/foundryHall.js';
 import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS } from './foundryLevelArchitecture.js';
 
 export const FOUNDRY_STENCIL_TEXTURE_PATH = 'assets/background/foundry-stencils-v1.png';
 /** Atlas cells, row-major from the top-left of a 4 x 4 sheet. Digits are cells 0-9. */
-export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: 12, triangle: 13, keepClear: 14, smileyFlip: 15 });
+export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: 12, triangle: 13, keepClear: 14, smileyFlip: 15, solid: 16 });
+/**
+ * `solid` is not a cell: it is a worn, near-opaque 16 px patch inside the atlas (a stroke of the digit 1), the
+ * paint the hazard chevrons are cut from, so they take the same grain and wear as every other stencil without an
+ * atlas edit. Rows of this kind carry their own four `corners` instead of a centre, size and heading.
+ */
+const SOLID_PATCH = Object.freeze({ u0: 394 / 1024, u1: 410 / 1024, v0: 1 - 118 / 1024, v1: 1 - 102 / 1024 });
+const HAZARD_BLACK = 0x1c1812;
+const HAZARD_YELLOW = 0xd9a11f;
 /** Just above the highest paint layer (slats top out at floor + 0.9). */
 export const STENCIL_Y = FOUNDRY_FLOOR_TOP_Y + 1.05;
 
@@ -26,6 +34,7 @@ export const MAX_SMILEY_TAGS = 3;
 const SPRAY = [0xd22f78, 0xcfc6ac, 0x2fb7c9];
 
 export function stencilCellUv(cell) {
+  if (cell === STENCIL_CELL.solid) return SOLID_PATCH;
   const col = cell % 4;
   const row = Math.floor(cell / 4);
   return { u0: col / 4, u1: (col + 1) / 4, v0: 1 - (row + 1) / 4, v1: 1 - row / 4 };
@@ -34,6 +43,90 @@ export function stencilCellUv(cell) {
 function bayExtents(bay) {
   const e = FOUNDRY_BAY_EXTENTS[bay.stamp] || FOUNDRY_BAY_EXTENTS.Y;
   return bay.yaw % 2 ? { hx: e.hz, hz: e.hx } : e;
+}
+
+
+const HAZARD_GAP = 10; // plate left bare between the machine and its paint
+const HAZARD_BAND = 22; // width of a chevron band
+const CHEVRON_PITCH = 38;
+const CHEVRON_ARM = 9;
+
+/**
+ * Every machine that can take a body, at the footprint the hall plan authors for it (the same numbers the
+ * simulation's kill zones read), hall-local: { id, kind, x, z, halfX, halfZ, open }, where `open` lists the unit
+ * normals of the sides a body can enter from. The two live presses (the start press and the crusher) are open at
+ * the throat ends only; the hearth is open all round; a smelter is open on its mouth side and its flanks.
+ */
+export function machineFootprints(plan) {
+  const out = [];
+  for (const press of plan.presses) {
+    if (press.id !== FOUNDRY_START_PRESS_ID && press.id !== FOUNDRY_CRUSHER_PRESS.id) continue;
+    out.push({
+      id: press.id, kind: 'press', x: press.local.x, z: press.local.z, halfX: press.halfX, halfZ: press.halfZ,
+      open: press.yaw % 2 === 0 ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]],
+    });
+  }
+  for (const m of plan.machines) {
+    if (m.kind === 'hearth') {
+      out.push({ id: m.id, kind: 'hearth', x: m.x, z: m.z, halfX: m.halfX, halfZ: m.halfZ, open: [[0, 1], [0, -1], [1, 0], [-1, 0]] });
+    } else if (m.kind === 'smelter') {
+      out.push({ id: m.id, kind: 'smelter', x: m.x, z: m.z, halfX: m.halfX, halfZ: m.halfZ, open: [[0, 1], [1, 0], [-1, 0]] });
+    }
+  }
+  return out;
+}
+
+/**
+ * The danger paint at each machine: a black band cut with yellow chevrons that point at the machine, one band on
+ * every open side, a little worn (alpha and dirt from a hash of the row), and a KEEP CLEAR stencil beyond the
+ * first open side. A band that would run into a wall piece is left off whole, never half painted.
+ * Returns { strips, keepClear, boxes }: flat strip rows, KEEP CLEAR rows to place, and the boxes the bands cover.
+ */
+function hazardRows(plan, blockers) {
+  const strips = [];
+  const keepClear = [];
+  const boxes = [];
+  for (const fp of machineFootprints(plan)) {
+    let first = null;
+    fp.open.forEach(([nx, nz], side) => {
+      const ex = -nz;
+      const ez = nx; // along the band
+      const length = nx !== 0 ? fp.halfZ * 2 : fp.halfX * 2;
+      const reach = nx !== 0 ? fp.halfX : fp.halfZ;
+      const ox = fp.x + nx * (reach + HAZARD_GAP); // band origin: the machine-side edge, centred along it
+      const oz = fp.z + nz * (reach + HAZARD_GAP);
+      const count = Math.max(1, Math.floor(length / CHEVRON_PITCH));
+      const centers = [];
+      for (let i = 0; i < count; i++) centers.push((i - (count - 1) / 2) * CHEVRON_PITCH);
+      const mx = ox + nx * HAZARD_BAND * 0.5;
+      const mz = oz + nz * HAZARD_BAND * 0.5;
+      if (!centers.every(c => blockers(mx + ex * c, mz + ez * c, 10))) return;
+      // (a, d): along the band, out from the machine.
+      const at = (pa, pd) => [ox + ex * pa + nx * pd, oz + ez * pa + nz * pd];
+      const paint = (corners, hex, k) => strips.push({ cell: STENCIL_CELL.solid, corners, hex, k });
+      const half = length / 2;
+      const hash = hash32(Math.round(fp.x), Math.round(fp.z), side + 31);
+      const dirt = h => 0.42 + 0.58 * (((h >>> 3) % 100) / 100) ** 0.7; // wear: some paint is half gone
+      paint([at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)], HAZARD_BLACK, dirt(hash));
+      centers.forEach((c, i) => {
+        const wear = dirt(hash32(i, hash, 9));
+        const w = CHEVRON_PITCH * 0.5 - 1;
+        const t = CHEVRON_ARM;
+        // Each chevron is two arms that meet on the machine-side edge: the point faces the machine.
+        for (const sign of [-1, 1]) {
+          paint([at(c + sign * w, HAZARD_BAND), at(c + sign * (w - t), HAZARD_BAND), at(c - sign * t * 0.5, 0), at(c + sign * t * 0.5, 0)],
+            HAZARD_YELLOW, wear);
+        }
+      });
+      boxes.push([mx, mz, nx !== 0 ? HAZARD_BAND * 0.5 : half, nx !== 0 ? half : HAZARD_BAND * 0.5]);
+      if (!first) first = { nx, nz, ox, oz };
+    });
+    if (first) {
+      const dist = HAZARD_BAND + 48;
+      keepClear.push([STENCIL_CELL.keepClear, first.ox + first.nx * dist, first.oz + first.nz * dist, 64, first.nx, first.nz, YELLOW]);
+    }
+  }
+  return { strips, keepClear, boxes };
 }
 
 /**
@@ -48,6 +141,13 @@ export function foundryStencilRows(plan) {
       solids.push([s.local.x, s.local.z, s.halfX + 8, s.halfZ + 8]);
     }
   }
+  // Danger paint first, while only walls are in the way: it is cut to the machines' own footprints.
+  const hazards = hazardRows(plan, (x, z, r) => {
+    for (const [sx, sz, hx, hz] of solids) if (Math.abs(x - sx) < hx + r && Math.abs(z - sz) < hz + r) return false;
+    return true;
+  });
+  rows.push(...hazards.strips);
+  solids.push(...hazards.boxes);
   for (const m of plan.machines) solids.push([m.x, m.z, (m.halfX ?? 20) + 8, (m.halfZ ?? 20) + 8]);
   const clear = (x, z, r) => {
     for (const [sx, sz, hx, hz] of solids) {
@@ -61,6 +161,7 @@ export function foundryStencilRows(plan) {
     solids.push([x, z, size * 0.3, size * 0.3]);
     return rows;
   };
+  for (const args of hazards.keepClear) add(...args);
   const rot = (yaw) => [Math.sin(yaw), Math.cos(yaw)]; // yaw 0 = top of the decal points +z (screen-up in the gameplay camera)
 
   // Door mouths: a lane arrow pointing in, KEEP CLEAR further out on every other door, and a
@@ -139,10 +240,11 @@ export function buildFoundryStencilGeometry(rows) {
     const rz = ux; // decal right: top (0, 1) puts right at (-1, 0), a half turn from the north-up case
     const half = size / 2;
     // top-left, top-right, bottom-right, bottom-left
-    const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([r, u]) => [x + rx * r * half + ux * u * half, z + rz * r * half + uz * u * half]);
+    const corners = row.corners
+      || [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([r, u]) => [x + rx * r * half + ux * u * half, z + rz * r * half + uz * u * half]);
     const { u0, u1, v0, v1 } = stencilCellUv(cell);
     const uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
-    color.setHex(hex).multiplyScalar(STENCIL_GAIN);
+    color.setHex(hex).multiplyScalar(STENCIL_GAIN * (row.k ?? 1));
     corners.forEach(([cx, cz], k) => {
       const o = i * 12 + k * 3;
       positions[o] = cx; positions[o + 1] = STENCIL_Y; positions[o + 2] = cz;

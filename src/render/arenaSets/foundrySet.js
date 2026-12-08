@@ -28,7 +28,7 @@ import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStor
 import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard } from './foundryTallyBoard.js';
-import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows } from './foundryStencils.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints } from './foundryStencils.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
@@ -118,6 +118,13 @@ const GANTRIES = [
 const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
 const LEVEL_ROWS = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
 const STENCIL_ROWS = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
+// Each painted machine's amber work-light: the same footprints the chevrons ring, so the light, the paint and the
+// kill zone cannot disagree. `machine` is the plan row for the clocked ones (hearth, smelters); presses read their motion.
+const WARNING_LIGHTS = machineFootprints(FOUNDRY_LEVEL_PLAN).map(fp => ({
+  ...fp, reach: Math.max(fp.halfX, fp.halfZ) + 36, machine: FOUNDRY_LEVEL_PLAN.machines.find(m => m.id === fp.id && m.kind !== 'press'),
+}));
+// The work-light ramps up fast, then breathes (steady under reduced flashing) until the surge cuts it.
+const warningLevel = (age, flashReduce) => Math.min(1, age / 0.25) * (flashReduce ? 0.85 : 0.8 + 0.2 * Math.sin(age * 18));
 const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(id => {
   const press = FOUNDRY_LEVEL_PLAN.presses.find(row => row.id === id);
   const columns = FOUNDRY_LEVEL_PLAN.solids.filter(toy => toy.pressId === id);
@@ -1354,6 +1361,7 @@ function* createFoundrySetSteps(scene, {
       ? { x: machine.x, z: machine.z, radius: 95, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.45 }
       : { x: machine.x, z: machine.z - (machine.halfZ ?? 15) - 14, radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.35 })),
       ...FOUNDRY_WORK_POOLS]);
+    storedLight.eventLight.setMachineWarnings(WARNING_LIGHTS.map(({ x, z, reach }) => ({ x, z, reach })));
     publishBankSolids();
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
@@ -1671,7 +1679,7 @@ function* createFoundrySetSteps(scene, {
       const pressElapsed = simTime - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
       for (const press of livePresses) {
-        press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
+        press.frame = press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
       }
       let hearthSwell = Math.min(1, furnaceFlare ? Math.max(150 / 231, roundFurnace * 2.2) : roundFurnace);
@@ -1698,6 +1706,21 @@ function* createFoundrySetSteps(scene, {
           gateDoor?.open ?? 0);
         storedLight.housePulse.value = housePulse > 0 && !flashReduce ? 1.15 : 1;
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
+        WARNING_LIGHTS.forEach((light, i) => {
+          let level = 0;
+          if (light.machine) {
+            const clock = foundryMachinePhase(light.machine, machineElapsed);
+            if (clock?.phase === 'warning') level = warningLevel(clock.time, flashReduce);
+          } else {
+            const press = livePresses.find(row => row.id === light.id);
+            const frame = press?.frame;
+            if (frame?.phase === 'warning') {
+              const elapsedS = light.id === 'foundry_start_press' ? machineElapsed : pressElapsed;
+              level = warningLevel(Math.max(0, elapsedS - frame.sampledAtS) + 0.05, flashReduce);
+            }
+          }
+          storedLight.eventLight.setMachineWarning(i, level);
+        });
         storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }
