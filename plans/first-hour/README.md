@@ -42,6 +42,13 @@ its own identity, never against the title cards. "Does not match the concept art
   regression list is `catalog/regressions.md`.
 The bar: a stranger watching over the owner's shoulder says *what is that, I want to play it*.
 
+**An experience, not a loop (owner, 12-08).** "The global understanding of the value of cool and unique styling and just
+making this game an 'experience' or a 'moment'." Diverse but thematic moments run through the whole game and are tied to skill
+gain. Unlocks are explicit (powers and gear) and implicit: the player's growing mastery of the powers, the gear and the physics
+opens new strategies, because the environment is a tool and a weapon ("sort of how Mortal Kombat would"). Every brief answers three
+questions. What is this place's or moment's own feel within the theme? How does it mark skill gain? What does the environment let a
+skilled player do here that a new one cannot?
+
 **Keep list (binding in every brief and every review).** The Foundry stays an enclosed factory hall with
 downward gravity; each open-space arena keeps its own law; the worn-metal neon industrial look stays, punk
 only as a slight drift; Adventure's backdrop, the ship model, the HUD's typographic voice, the title screen
