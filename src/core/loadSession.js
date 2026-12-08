@@ -247,57 +247,6 @@ export class LoadSession {
   }
 }
 
-// ---- The loading step: one ordered list per door, one `load()` that runs it ----
-//
-// A door (Swarm run, Adventure opening, Continue) is a named list of steps. `load()` awaits each
-// step's hook in order; a step with no hook yet is a resolved stub, so a render job fills its slot
-// without touching the list. `bodies` is the resident-set slot: it resolves once every body the
-// opening shows (ships, rocks, wrecks, pickups, vfx) is built, so frame one draws finished scenes.
-// The veil waits on the whole list: there is no timer that fails it open. A hook that returns false
-// or throws raises a retryable LoadStepError, which the start transition shows as the Retry pane.
-export const LOAD_STEP_LISTS = Object.freeze({
-  swarm: Object.freeze(['plan', 'bodies', 'programs']),
-  'adventure-opening': Object.freeze(['sim', 'bodies', 'programs']),
-  continue: Object.freeze(['save', 'bodies', 'programs']),
-});
-
-export class LoadStepError extends Error {
-  constructor(stage, message, cause = null) {
-    super(message);
-    this.name = 'LoadStepError';
-    this.code = 'LOAD_STEP_FAILED';
-    this.stage = stage;
-    this.retryable = true;
-    if (cause) this.cause = cause;
-  }
-}
-
-/**
- * Run the step list `listName` for `session`. `hooks` maps step name to `async (session) => ok`.
- * Resolves `{ ok: true, ran }`, or `{ aborted: true, ran }` when the session was dropped; throws
- * LoadStepError when a step fails.
- */
-export async function load(session, listName, hooks = {}) {
-  const list = LOAD_STEP_LISTS[listName];
-  if (!list) throw new LoadStepError('load', `Unknown load list "${listName}".`);
-  const ran = [];
-  for (const step of list) {
-    if (!session || session.aborted) return { aborted: true, ran };
-    const hook = hooks && hooks[step];
-    if (typeof hook === 'function') {
-      let ok;
-      try { ok = await hook(session); } catch (error) {
-        if (session.aborted) return { aborted: true, ran };
-        throw new LoadStepError(step, (error && error.message) || `Load step "${step}" failed.`, error);
-      }
-      if (session.aborted) return { aborted: true, ran };
-      if (ok === false) throw new LoadStepError(step, `Load step "${step}" did not finish.`);
-    }
-    ran.push(step);
-  }
-  return { ok: true, ran };
-}
-
 export function createLoadSession(options = {}) {
   return new LoadSession(options);
 }
