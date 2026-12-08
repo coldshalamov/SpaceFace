@@ -54,3 +54,28 @@ test('a towed brazier and a charged coil for 60 s keep the totem marks at 120 an
   assert.equal(worstPending, 0, 'the pending queue never filled');
   fm.dispose();
 });
+
+test('a brazier laying 10 chars a second for 60 s, the old rate, still holds the cap and never queues', () => {
+  const fm = makeSystem();
+  const blast = fm.add(FLOOR_MARK_KIND.scorch, 3000, 3000, 30);
+  let worstPending = 0;
+  let worst = 0;
+  for (let tick = 0; tick < 60 * 60; tick++) {
+    if (tick % 6 === 0) fm.addWakeChar(tick * 1.1, 40, 0.2);
+    fm.ring.step(1 / 60);
+    worst = Math.max(worst, fm.ring.activeCount - 1);
+    worstPending = Math.max(worstPending, fm.ring._pendCount);
+  }
+  assert.ok(worst <= FLOOR_MARK_TOTEM_CAP, `peaked at ${worst}`);
+  assert.equal(fm.ring.active[blast], 1);
+  assert.equal(worstPending, 0);
+  fm.dispose();
+});
+
+test('a full ring leaves a totem mark out instead of queueing it past the cap', () => {
+  const fm = makeSystem();
+  for (let i = 0; i < fm.ring.capacity; i++) fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20);
+  assert.equal(fm.addWakeChar(1, 1, 0), -1);
+  assert.equal(fm.ring._pendCount, 0);
+  fm.dispose();
+});

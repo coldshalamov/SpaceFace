@@ -592,9 +592,18 @@ export class FloorMarkRing {
         changed = true;
       }
       if (this.retiring[i] === 1) {
+        const span = this.retireSpan[i];
+        const before = this.retireElapsed[i];
         this.retireElapsed[i] += stepDt;
-        this._touch(i);
-        changed = true;
+        // A long fade rewrites its instance only when its alpha moves a 1/32 step (a floor costs its newest
+        // marks per frame, not every fading one); the 2 s fade is short and keeps its per-frame update.
+        const stepped = span <= FLOOR_MARK_RETIRE_FADE_S
+          || this.retireElapsed[i] >= span
+          || Math.floor((before / span) * 32) !== Math.floor((this.retireElapsed[i] / span) * 32);
+        if (stepped) {
+          this._touch(i);
+          changed = true;
+        }
         if (this.retireElapsed[i] >= this.retireSpan[i]) {
           if (this._pendCount > 0) {
             const pi = this._pendHead;
@@ -2445,6 +2454,8 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
       popTotemHead();
     }
+    // A full ring would queue this mark and push an older one of any kind out: a totem mark waits instead.
+    if (ring.activeCount >= ring.capacity) return -1;
     const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);
     if (slot < 0) return -1;
     const at = (totemHead + totemCount) % FLOOR_MARK_TOTEM_CAP;
