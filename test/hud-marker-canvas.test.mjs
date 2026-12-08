@@ -101,14 +101,10 @@ test('the canvas layer sizes backing pixels at device pixel ratio and cleans its
   }
 });
 
-test('flight marker drawing reads detached state records and paints the migrated families', () => {
+test('flight marker drawing reads plain mark records and paints the migrated families', () => {
   const ctx = fakeContext();
   const layer = fakeLayer(ctx);
-  const contact = fakeElement({
-    classes: ['visible'],
-    attrs: { 'data-relation': 'hostile', 'data-shape': 'triangle', 'data-variant': 'on-you' },
-    x: 100, y: 50,
-  });
+  const contactMarkRecs = [{ x: 100, y: 50, relation: 'hostile', shape: 'triangle', variant: 'on-you' }];
   const leadPip = fakeElement({ classes: ['visible', 'on-solution'], x: 200, y: 150 });
   const leadLag = { _sfLagQx: 150, _sfLagQy: -100 };
   leadPip.firstElementChild = leadLag;
@@ -122,7 +118,7 @@ test('flight marker drawing reads detached state records and paints the migrated
   arrow._sfAttr = { 'aria-label': 'Current objective: test' };
   const arrowLabel = { textContent: 'GOAL · TEST · 1.0 km' };
   assert.equal(paintFlightMarkers(layer, {
-    contactMarkEls: [contact], leadPip, arrow, arrowLabel, reducedMotion: true,
+    contactMarkRecs, contactMarkCount: 1, leadPip, arrow, arrowLabel, reducedMotion: true,
   }), true);
   assert.ok(ctx.calls.some((call) => call[0] === 'translate' && call[1] === 100 && call[2] === 50),
     'the hostile contact lands at its stored screen centre');

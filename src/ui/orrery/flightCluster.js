@@ -26,7 +26,6 @@ import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
 import { dpIcon } from '../deckplate/icons.js';
-import { isHudPresentationLean } from '../hudLeanInputs.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
 // held, firing, running, armed to detonate) so the HUD can skip the slow ordnance read while the
@@ -356,8 +355,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   injectStyle();
   const visor = layout === 'visor';
   const root = el('section', visor ? 'orr-cluster orr-cluster--visor' : 'orr-cluster');
-  // Resolved once per cluster: the legacy path never reads the lean bookkeeping below.
-  const lean = isHudPresentationLean();
+  const lean = true;
   const liveness = { live: false };
   clusterLiveness.set(root, liveness);
   root.setAttribute('aria-label', 'Ship status');

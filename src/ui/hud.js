@@ -156,7 +156,7 @@ import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { createMarkerCanvas, paintFlightMarkers, masslineMarkRecord } from './markerCanvas.js';
 import {
-  isHudPresentationLean, createHudLeanInputs, createHudLeanView, captureHudLeanInputs,
+  createHudLeanInputs, createHudLeanView, captureHudLeanInputs,
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
 } from './hudLeanInputs.js';
 import { heldPower } from '../systems/powerVerbs.js';
@@ -1878,11 +1878,10 @@ export function createHud(ctx, alerts) {
   const geometry = createHudGeometry({ onChange: () => { invalidateAndPlaceHudOverlays(); publishClusterReserve(); } });
   setAvoidRectReader((el) => geometry.rect(el));
   hudUnsubscribers.push(() => { setAvoidRectReader(null); geometry.destroy(); });
-  // Lean presentation (track D, src/ui/hudLeanInputs.js): one input record per HUD; each family
-  // paints only when its slice changed or its own animation is live. Null on the legacy path, so
-  // every `hudLean` branch below leaves the old code exactly as it was.
-  const hudLean = isHudPresentationLean() ? createHudLeanInputs() : null;
-  const hudLeanView = hudLean ? createHudLeanView() : null;
+  // Presentation input record (src/ui/hudLeanInputs.js): one per HUD; each family paints only when
+  // its slice changed or its own animation is live.
+  const hudLean = createHudLeanInputs();
+  const hudLeanView = createHudLeanView();
   // The HUD frame is the single pre-paint placement owner. Event bursts only mark it dirty.
   let receiptLanePlacementDirty = true;
   let receiptIdleSlowTicks = 0;
@@ -2073,8 +2072,8 @@ export function createHud(ctx, alerts) {
       }
     }
     const tapeEmpty = !commsTapeSlots.childElementCount && (!newsTickerHost || newsTickerHost.hidden);
-    // Lean: the tape's hidden flag is written only when it flips (a settled tick writes nothing).
-    if (hudLean && (commsTape.getAttribute('hidden') !== null) === tapeEmpty) return;
+    // The tape's hidden flag is written only when it flips (a settled tick writes nothing).
+    if ((commsTape.getAttribute('hidden') !== null) === tapeEmpty) return;
     if (tapeEmpty) commsTape.setAttribute('hidden', '');
     else commsTape.removeAttribute('hidden');
   };
@@ -2980,34 +2979,9 @@ export function createHud(ctx, alerts) {
   // and the selected hull never get one. A fixed pool of the nearest few; static (no animation),
   // so reduced motion needs no variant.
   const CONTACT_MARK_POOL = 8;
-  // One path per mark, its geometry swapped by shape — plus a second dark-ink pass underneath
-  // (the decal the lit stroke prints on; see .sf-cmark__back in hudStyles). 4 DOM nodes a mark,
-  // not 6: the flight HUD is already over its DOM grammar budget, so the pool stays small.
-  const CONTACT_MARK_PATH = {
-    triangle: 'M7 2.6 11.8 11 2.2 11Z',
-    square: 'M3 3H11V11H3Z',
-    diamond: 'M7 1.8 12.2 7 7 12.2 1.8 7Z',
-  };
   const CONTACT_MARK_RANGE_SQ = 900 * 900;
-  const contactMarkEls = [];
-  // Lean (D3): the marks are plain records the marker canvas paints from; no detached element
-  // takes an attribute, class or transform write. Legacy keeps the element pool below.
-  const contactMarkRecs = hudLean
-    ? Array.from({ length: CONTACT_MARK_POOL }, () => ({ x: 0, y: 0, relation: 'neutral', shape: 'square', variant: '' }))
-    : null;
-  for (let i = 0; i < (contactMarkRecs ? 0 : CONTACT_MARK_POOL); i++) {
-    const el = document.createElement('div');
-    el.className = 'sf-cmark';
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML =
-      '<svg viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-      '<path class="sf-cmark__back" d="M7 2.6 11.8 11 2.2 11Z"/>' +
-      '<path class="sf-cmark__shape" d="M7 2.6 11.8 11 2.2 11Z"/>' +
-      '<circle class="sf-cmark__core" cx="7" cy="7" r="1.5"/></svg>';
-    el._sfShapePath = el.querySelector('.sf-cmark__shape');
-    el._sfBackPath = el.querySelector('.sf-cmark__back');
-    contactMarkEls.push(el);
-  }
+  // The marks are plain records the marker canvas paints from; no element takes a write.
+  const contactMarkRecs = Array.from({ length: CONTACT_MARK_POOL }, () => ({ x: 0, y: 0, relation: 'neutral', shape: 'square', variant: '' }));
   const contactMarkNear = Array.from({ length: CONTACT_MARK_POOL }, () => ({ e: null, d2: 0 }));
   const contactMarkClass = {};
   const contactMarkWorld = { x: 0, y: 0, z: 0 };
@@ -3033,9 +3007,7 @@ export function createHud(ctx, alerts) {
   // Shared hidden verdict: computeLeadPipOverlay is only called with a live target; the
   // no-target path below runs every frame and never mutates the verdict (visible/x/y reads).
   const leadPipHidden = Object.freeze({ visible: false });
-  const threatHalo = hudLean
-    ? createThreatHalo(root, { bus: ctx.bus, lean: true })
-    : createThreatHalo(root, ctx.bus);
+  const threatHalo = createThreatHalo(root, { bus: ctx.bus, lean: true });
   const flightMarkerSource = {
     root,
     threatArcs,
@@ -3062,15 +3034,14 @@ export function createHud(ctx, alerts) {
     sensePips,
     lineTargetTag,
     lineTargetText,
-    contactMarkEls,
     reducedMotion: false,
-    // Lean (D3) record families, all null on the legacy path so the canvas reads the elements.
+    // Record families the canvas paints from.
     contactMarkRecs,
     contactMarkCount: 0,
-    threatHalo: hudLean && threatHalo.leanRecords ? threatHalo.leanRecords : null,
-    floorPads: hudLean && floatingText.floorPadDots ? floatingText.floorPadDots : null,
-    massline: hudLean ? masslineMarkRecord : null,
-    worldToScreen: hudLean ? (world, out) => helpers.worldToScreen(world, out) : null,
+    threatHalo: threatHalo.leanRecords || null,
+    floorPads: floatingText.floorPadDots || null,
+    massline: masslineMarkRecord,
+    worldToScreen: (world, out) => helpers.worldToScreen(world, out),
   };
 
   // ---- death / respawn feedback banner ----
@@ -3816,9 +3787,8 @@ export function createHud(ctx, alerts) {
   // Combat HUD update — lock ring + target lock diamond
   // ---------------------------------------------------------------------------
   function hideContactMarks(from = 0) {
-    // Lean: the records past `from` simply stop being painted.
-    if (contactMarkRecs) { flightMarkerSource.contactMarkCount = from; return; }
-    for (let j = from; j < contactMarkEls.length; j++) setClass(contactMarkEls[j], 'visible', false);
+    // The records past `from` simply stop being painted.
+    flightMarkerSource.contactMarkCount = from;
   }
   // One lean contact mark: plain values at the 0.1 px the element path stored, read by the canvas.
   function writeContactMarkRec(i, mark, x, y) {
@@ -3833,11 +3803,7 @@ export function createHud(ctx, alerts) {
   // The Swarm round panel, resolved once and re-looked-up at most every 250 ms while absent
   // (Adventure) instead of a document-wide querySelector on every frame.
   let contactCrunEl = null;
-  let contactCrunQueriedAt = -Infinity;
-  // A live class collection: the DOM keeps it current, so a lookup is an index, never a
-  // selector scan (steady flight runs no querySelector at all).
-  let contactCrunList = null;
-  // Lean: survivalHud mounts the round panel into this HUD's own left context strip (else #hud),
+  // survivalHud mounts the round panel into this HUD's own left context strip (else #hud),
   // so its reference comes from a walk of those two child lists, and only when one of them gained
   // or lost a child. No document lookup runs in flight.
   let leanCrunScanKey = -1;
@@ -3865,26 +3831,8 @@ export function createHud(ctx, alerts) {
     contactCrunEl = leanCrunInChildren(leftContext) || leanCrunInChildren(root);
     return contactCrunEl;
   }
-  // Every caller asks through here: the lean path walks the HUD's own strip, legacy keeps the
-  // paced document lookup below.
   function roundPanelElement() {
-    return hudLean ? contactCrunElementLean() : contactCrunElement();
-  }
-  function contactCrunElement() {
-    if (typeof document === 'undefined') return null;
-    if (contactCrunEl && contactCrunEl.isConnected) return contactCrunEl;
-    if (!contactCrunList && typeof document.getElementsByClassName === 'function') {
-      contactCrunList = document.getElementsByClassName('sf-crun');
-    }
-    // While the panel is absent the look-up is paced at a fixed 4 Hz. A live class collection is
-    // not free to read: the browser drops its cache on every DOM change, and a fight changes the
-    // DOM every frame, so each read of an empty list re-walked the whole document (bind-on-change
-    // profile: 0.57 ms of every fight frame from the four call sites).
-    const now = performance.now();
-    if (now - contactCrunQueriedAt < 250) return null;
-    contactCrunQueriedAt = now;
-    contactCrunEl = (contactCrunList ? contactCrunList[0] : document.querySelector?.('.sf-crun')) || null;
-    return contactCrunEl;
+    return contactCrunElementLean();
   }
 
   // HUD-FRAME-BREADTH: which contacts earn a mark is decided by the 'contact-marks' scheduler
@@ -3968,16 +3916,7 @@ export function createHud(ctx, alerts) {
       if (pointInHudPanels(markX, markY, markClipRects, 14) || pointInHudPanels(c.x, c.y, markClipRects, 8)) continue;
       const mark = contactMark(spec.cls, px);
       if (!mark) continue;
-      if (contactMarkRecs) { writeContactMarkRec(used++, mark, markX, markY); continue; }
-      const el = contactMarkEls[used++];
-      const markPath = CONTACT_MARK_PATH[mark.shape] || CONTACT_MARK_PATH.square;
-      setAttr(el._sfShapePath, 'd', markPath);
-      setAttr(el._sfBackPath, 'd', markPath);
-      setAttr(el, 'data-shape', mark.shape);
-      setAttr(el, 'data-variant', mark.variant);
-      setAttr(el, 'data-relation', mark.relation);
-      setClass(el, 'visible', true);
-      setHudScreenTransform(el, markX, markY);
+      writeContactMarkRec(used++, mark, markX, markY);
     }
     hideContactMarks(used);
   }
@@ -5052,7 +4991,6 @@ export function createHud(ctx, alerts) {
   const hudTasks = createFrameTaskScheduler({ name: 'hud', budgetMs: 1.5 });
   let targetPanelSlowDue = true;
   let lastBudgetedTargetId;
-  let targetPanelRuns = 0;
   const radarTask = hudTasks.register('scope', () => { radar.draw(); }, { hz: HUD_RATES.scope, priority: 2 });
   // Lean: a new selection or surrender still forces the paint (targetPanelSlowDue); otherwise
   // the card repaints when the target's id, condition, range or bearing moved (2 Hz floor).
@@ -5073,11 +5011,11 @@ export function createHud(ctx, alerts) {
     return true;
   }
   const targetPanelTask = hudTasks.register('target-card', () => {
-    if (hudLean && !targetCardLeanDue()) return;
+    if (!targetCardLeanDue()) return;
     const tgtId = projectTargetTruth(state, targetTruth).selectedId;
     const target = tgtId != null ? resolveWorldPresentationEntity(state, tgtId) : null;
     // The card's own slow readings keep their old 10 Hz: every other 20 Hz run.
-    const slow = targetPanelSlowDue || (hudLean !== null && leanCardSlow) || (++targetPanelRuns % 2 === 0);
+    const slow = targetPanelSlowDue || leanCardSlow;
     targetPanelSlowDue = false;
     paintTargetPanel(tgtId, target, isSurrenderedContact(target), slow);
   }, { hz: HUD_RATES.targetCard, priority: 3 });
@@ -5120,16 +5058,15 @@ export function createHud(ctx, alerts) {
     // socket is live (cooldown, held, firing, running) or when its inputs moved; a settled rail
     // keeps the 2 Hz safety refresh. The per-frame cluster pass (speed, drift, flashes) is untouched.
     if (orreryCluster && typeof orreryCluster.updateSlow === 'function'
-      && leanFamilyDue(HUD_FAMILY.POWER_RAIL, hudLean ? flightClusterLive(orreryClusterEl) : false)) {
+      && leanFamilyDue(HUD_FAMILY.POWER_RAIL, flightClusterLive(orreryClusterEl))) {
       orreryCluster.updateSlow(state, p);
     }
     if (!p) return;
     runSlowTetherBlock(p, dtS);
   }
 
-  // The family gate for the lean path; the legacy path always answers yes.
+  // The family gate: true when the family's inputs moved, its own animation is live, or its safety refresh came.
   function leanFamilyDue(family, live = false) {
-    if (!hudLean) return true;
     if (!hudLean.due(family, live)) return false;
     hudLean.ran(family);
     return true;
@@ -5149,8 +5086,8 @@ export function createHud(ctx, alerts) {
       }
       lastObservedPlayerHull = p.hull;
     }
-    if (hudLean) {
-      // Lean: hull-hit tracking above and the bloom decay below step on every tick; the chip
+    {
+      // Hull-hit tracking above and the bloom decay below step on every tick; the chip
       // adoption keeps its own once-a-second count. The attention, job, chrome and tether paint
       // runs when its inputs moved, while the line is held (its load animates), or at 2 Hz.
       if (++adoptCommsTicks % 10 === 1) adoptCommsChrome();
@@ -5161,9 +5098,7 @@ export function createHud(ctx, alerts) {
       // hostile closing to weapons range flips the HUD into its fight state on time.
       const hudAttention = resolveHudAttention(state, { lastPlayerHullHitAt });
       hudLean.put(HUD_SLOT.attention, hudLean.intern(hudAttention));
-      if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, false, hudAttention);
-    } else {
-      paintSlowTetherReadouts(tether, latching, ml, true);
+      if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
     // Reticle accuracy bloom: decay _recoilBloom toward 0. Sustained fire expands the crosshair
     // (1 -> 1.25); it contracts as you stop. Purely cosmetic readability.
@@ -5176,7 +5111,7 @@ export function createHud(ctx, alerts) {
     _recoilBloom = Math.max(0, _recoilBloom - dtS * 2.2);
   }
 
-  function paintSlowTetherReadouts(tether, latching, ml, adopt, resolvedAttention) {
+  function paintSlowTetherReadouts(tether, latching, ml, resolvedAttention) {
     const hudAttention = resolvedAttention !== undefined
       ? resolvedAttention : resolveHudAttention(state, { lastPlayerHullHitAt });
     setAttr(root, 'data-hud-attention', hudAttention);
@@ -5217,7 +5152,6 @@ export function createHud(ctx, alerts) {
       // row is already correct the moment the run ends.
       // HUD-2 item 15: adoption walks six document lookups; chips mount once per session, so
       // once a second is soon enough to pick up a late one (it was every 10 Hz tick).
-      if (adopt && ++adoptCommsTicks % 10 === 1) adoptCommsChrome();
       // Swarm only: a Gauntlet or Foundry block run is an Adventure-shaped run and keeps the
       // open-world chrome it has always had (this brief covers a Swarm fight). isSwarmGlass is
       // the same predicate every other Swarm rule in this file uses.
@@ -5231,9 +5165,9 @@ export function createHud(ctx, alerts) {
   let leanTrackerWp = null;
   function runMissionTrackerTick() {
     speakPlottedRouteTeach(state, ctx.bus);
-    // Lean: the teach line above is an event and always runs; the tracker's text, dial and
+    // The teach line above is an event and always runs; the tracker's text, dial and
     // details repaint when position, speed, nav, missions or the clock second moved (2 Hz floor).
-    if (hudLean) {
+    {
       // The stern view measures the needle against the presented camera's yaw (flightBearingAngle):
       // turning in place moves the needle without moving the ship. Overhead keeps a fixed frame.
       hudLean.put(HUD_SLOT.trackerYaw, resolveSteeringView(state) === 'racing'
@@ -5261,7 +5195,7 @@ export function createHud(ctx, alerts) {
     lastFlightObjectiveOwner = command?.owner || null;
     // the dial's needle takes the nearest way round to the objective's bearing
     const needleWp = (command && command.waypoint) || wp;
-    if (hudLean) leanTrackerWp = command?.owner === 'counterweight-course' ? null : (needleWp || null);
+    leanTrackerWp = command?.owner === 'counterweight-course' ? null : (needleWp || null);
     const bearingDeg = command?.owner === 'counterweight-course'
       ? null : objectiveBearingDeg(state, needleWp);
     if (bearingDeg != null && mtNeedle) {
@@ -5346,7 +5280,7 @@ export function createHud(ctx, alerts) {
   function runContextRowTick() {
     // Lean: the receipt-lane safety tick, decision line, context classes and voice seat run when
     // a card, caption, tell or decision came or went (2 Hz floor for everything else).
-    if (hudLean && !leanFamilyDue(HUD_FAMILY.CONTEXT_ROW)) return;
+    if (!leanFamilyDue(HUD_FAMILY.CONTEXT_ROW)) return;
     // Idle HUD (no receipt, caption, alert or external caption on screen): geometry only changes
     // through the explicit invalidations (layout/settings/resize events), so re-placing on every
     // 10 Hz tick just re-reads rects. Keep a 2 Hz safety refresh; stay at 10 Hz while any
@@ -5490,7 +5424,6 @@ export function createHud(ctx, alerts) {
 
   // ---------------------------------------------------------------------------------------------
   // Lean presentation (track D): input capture and the per-family gates. Every helper here is
-  // reached only when `hudLean` is set; the legacy path never calls them.
   // ---------------------------------------------------------------------------------------------
   function anyLiveTell() {
     for (let i = 0; i < tellSlots.length; i++) if (tellSlots[i].age < Infinity) return true;
@@ -5571,7 +5504,6 @@ export function createHud(ctx, alerts) {
   // under half a quantum rounds to 0 like a clear screen, and only the flag makes the next exact
   // zero a change, so the zero branch always runs and arms the 220 ms sleep.
   function leanGlocDue(fraction, active) {
-    if (!hudLean) return true;
     hudLean.put(HUD_SLOT.glocFraction, quantiseHudInput(fraction, HUD_QUANTA.glocFraction));
     hudLean.put(HUD_SLOT.glocActive, active ? (fraction > 0 ? 2 : 1) : 0);
     if (!hudLean.due(HUD_FAMILY.GLOC)) return false;
@@ -5603,12 +5535,11 @@ export function createHud(ctx, alerts) {
     setLagTranslate(reticleInner, x, y, reticleLeanOpts);
   }
   function updateFlightCargoBarFamily() {
-    if (!hudLean) { updateFlightCargoBar(); return; }
     if (!hudLean.due(HUD_FAMILY.CARGO_BAR)) return;
     hudLean.ran(HUD_FAMILY.CARGO_BAR);
     updateFlightCargoBar();
   }
-  if (hudLean) {
+  {
     // Inputs the record cannot read cheaply arrive as events: each bumps its family's version.
     const bumpOn = (event, slot) => on(event, () => hudLean.bump(slot));
     for (const event of ['cargo:changed', 'cargo:delivered', 'cargo:full', 'cargo:splitStack', 'cargo:sortBag']) {
@@ -5659,11 +5590,11 @@ export function createHud(ctx, alerts) {
     const p = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
       : null;
-    if (hudLean) captureLeanFrame(p, frameDt);
+    captureLeanFrame(p, frameDt);
     resolveReticle();
     const swarmTells = isSwarmGlass(state);
     // Lean: a frame with no live tell skips the whole pass (the pass itself has nothing to place).
-    if (!swarmTells && (!hudLean || anyLiveTell())) updateDoctrineTells(frameDt, false);
+    if (!swarmTells && anyLiveTell()) updateDoctrineTells(frameDt, false);
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
@@ -5722,17 +5653,8 @@ export function createHud(ctx, alerts) {
 
     resolveReticle();
     const reticleInner = elReticle && (elReticle._sfInner || (elReticle._sfInner = elReticle.firstElementChild));
-    if (reticleInner && hudLean) {
+    if (reticleInner) {
       paintReticleLean(reticleInner);
-    } else if (reticleInner) {
-      // The one writer of the crosshair transform: the optical lag offset plus the accuracy bloom
-      // the slow tick computed. `plain` is the bloom scale on its own so the settled form is
-      // `scale(1.000)` — a stable string, not a transform that flips between two shapes.
-      const bloomScale = (1 + Math.round(_recoilBloom * 0.25 * 1000) / 1000).toFixed(3);
-      setLagTranslate(reticleInner, opticalGLag.x, opticalGLag.y, {
-        suffix: ` scale(${bloomScale})`,
-        plain: `scale(${bloomScale})`,
-      });
     }
 
     // ORRERY Cluster: ordnance on the readouts scheduler job, speed/drift every frame; its own
@@ -5815,7 +5737,7 @@ export function createHud(ctx, alerts) {
     if (overlayTick) floatingText.update(overlayPassDt || frameDt);
     // Floor labels publish their painted seats in the overlay pass. The warning yields to
     // those seats, and the floor pass never uses a warning's position in return.
-    if (swarmTells && (!hudLean || anyLiveTell())) updateDoctrineTells(frameDt, true);
+    if (swarmTells && anyLiveTell()) updateDoctrineTells(frameDt, true);
 
     // directional damage indicators advance + reposition on the overlay cadence.
     if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, helpers);
@@ -5843,7 +5765,7 @@ export function createHud(ctx, alerts) {
   function tickHidden(dt) {
     // Lean: whatever changed while the flight HUD was off the glass, every family repaints on
     // the first frame back.
-    if (hudLean) hudLean.invalidateAll();
+    hudLean.invalidateAll();
     if (markerCanvas) markerCanvas.clear();
     syncSwarmHudClass(false);
     // The flight HUD is off the glass (dock, pause, a menu): the glance pass's inline hides have
@@ -6598,7 +6520,7 @@ export function createHud(ctx, alerts) {
     return liveLaneChildren(host, 'sf-alert').filter((el) => !el.hidden);
   }
   // The Swarm callout column mounts and unmounts with rounds: keep it while connected and
-  // re-ask at most every 250 ms while absent, the same contract as contactCrunElement.
+  // re-ask at most every 250 ms while absent, the same contract as the round panel look-up.
   let swarmColumnEl = null;
   let swarmColQueriedAt = -Infinity;
   let swarmColumnList = null;
@@ -7645,7 +7567,7 @@ export function createHud(ctx, alerts) {
   }
 
   function forceRefresh() {
-    if (hudLean) hudLean.invalidateAll();
+    hudLean.invalidateAll();
     radarTask.request();
     targetPanelSlowDue = true;
     targetPanelTask.request();
@@ -7706,7 +7628,7 @@ export function createHud(ctx, alerts) {
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,
     getWorldMarkerState: () => ({ canvas: markerCanvas, source: flightMarkerSource }),
     getGLagOffset: () => ({ x: opticalGLag.x, y: opticalGLag.y }),
-    // The lean input record (null on the legacy path): tests and diagnostics read family stats.
+    // The presentation input record: tests and diagnostics read family stats.
     getPresentationLean: () => hudLean,
     getGLocVignetteOpacity: () => Number(glocVignette ? glocVignette.style.opacity || 0 : 0),
     triggerElectronicDisruption,

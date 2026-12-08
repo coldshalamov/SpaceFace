@@ -410,13 +410,6 @@ test('lean activity gate: only the render mirror under the lean path takes it; t
     assert.equal(activityPresentationLean(world), false, 'the authoritative world keeps the full pass');
     assert.match(getActivityFrame(mirror.state).classifyMode, /^lean/);
     assert.doesNotMatch(getActivityFrame(world).classifyMode, /^lean/);
-
-    process.env.SF_RENDER_PATH = 'legacy';
-    resetRenderPathForTests();
-    const legacyMirror = createMirror();
-    legacyMirror.sync(world);
-    assert.equal(activityPresentationLean(legacyMirror.state), false);
-    assert.doesNotMatch(getActivityFrame(legacyMirror.state).classifyMode, /^lean/);
   } finally {
     if (prior === undefined) delete process.env.SF_RENDER_PATH;
     else process.env.SF_RENDER_PATH = prior;

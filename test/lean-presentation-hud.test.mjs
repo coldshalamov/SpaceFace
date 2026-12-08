@@ -11,7 +11,7 @@ import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import {
   createHudLeanInputs, quantiseHudInput, hudActionMask, HUD_FAMILY, HUD_FAMILIES, HUD_SLOT,
-  HUD_SLOT_COUNT, HUD_MISSING, HUD_QUANTA, PRESENTATION_LEAN_DEFAULT, isHudPresentationLean,
+  HUD_SLOT_COUNT, HUD_MISSING, HUD_QUANTA,
   captureHudLeanInputs, createHudLeanView,
 } from '../src/ui/hudLeanInputs.js';
 
@@ -454,10 +454,14 @@ const realWrites = (writes) => writes.filter((line) => !line.startsWith('attr:da
 
 // ---- the record itself (pure) -----------------------------------------------------------------
 
-test('the lean presentation path is on by default (Track D is switched on) and the switch forces either way', () => {
-  assert.equal(PRESENTATION_LEAN_DEFAULT, true, 'Track D is ON by default; reverting is this one constant');
-  assert.equal(withRenderPath('lean', () => isHudPresentationLean()), true);
-  assert.equal(withRenderPath('legacy', () => isHudPresentationLean()), false);
+test('the lean presentation path has no switch: SF_RENDER_PATH=legacy still builds the one HUD', () => {
+  const fx = mountLeanFixture({ renderPath: 'legacy' });
+  try {
+    assert.ok(fx.record, 'the HUD always owns an input record');
+    fx.steps(30);
+  } finally {
+    fx.restore();
+  }
 });
 
 test('every slot belongs to exactly one family, laid out contiguously', () => {
@@ -531,16 +535,6 @@ test('the action mask tells pressed from held and sees every power verb', () => 
 });
 
 // ---- the HUD on the lean path ------------------------------------------------------------------
-
-test('the legacy path builds no input record', () => {
-  const fx = mountLeanFixture({ renderPath: 'legacy' });
-  try {
-    assert.equal(fx.record, null);
-    fx.steps(30);
-  } finally {
-    fx.restore();
-  }
-});
 
 test('lean: nothing changes -> zero DOM writes, and the families skip', () => {
   const fx = mountLeanFixture();

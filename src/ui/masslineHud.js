@@ -92,7 +92,6 @@ import { releaseWindowOpen, throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
-import { isHudPresentationLean } from './hudLeanInputs.js';
 import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
 
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
@@ -993,7 +992,7 @@ export const masslineHud = {
     this.state = ctx.state;
     this.helpers = ctx.helpers;
     // Lean presentation (track D, step D3): world marks become records for the HUD marker canvas.
-    this._lean = isHudPresentationLean();
+    this._lean = true;
     this.registry = ctx.registry;
     this._flightTextObstacles = EMPTY_FLIGHT_OBSTACLES;
     this._dartCaptionObstacles = [];

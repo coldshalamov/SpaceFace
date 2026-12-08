@@ -358,18 +358,7 @@ const CONTACT_MARK_SHAPES = {
   diamond: [[7, 1.8], [12.2, 7], [7, 12.2], [1.8, 7]],
 };
 
-// Legacy reader: a detached state element the HUD wrote attributes and a transform onto.
-function drawContactMark(ctx, layer, el) {
-  if (!displayVisible(el)) return;
-  const pos = hudPosition(el);
-  if (!pos) return;
-  paintContactMark(ctx, layer, pos.x, pos.y,
-    el.getAttribute('data-relation') || 'neutral',
-    el.getAttribute('data-shape') || 'square',
-    el.getAttribute('data-variant') || '');
-}
-
-/** One contact mark in the radar's IFF shapes, centred on (x, y) in CSS px. Shared by both paths. */
+/** One contact mark in the radar's IFF shapes, centred on (x, y) in CSS px.  */
 export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape = 'square', variant = '') {
   const color = relation === 'hostile' ? layer.colors.hostile : relation === 'friendly' ? layer.colors.friendly : layer.colors.neutral;
   const s = 22 / 14; // one size step over the old 17 px: the far marks held no read on a bright floor
@@ -1134,8 +1123,6 @@ export function paintFlightMarkers(layer, source = {}) {
       const rec = recs[i];
       paintContactMark(ctx, layer, rec.x, rec.y, rec.relation, rec.shape, rec.variant);
     }
-  } else {
-    for (const el of source.contactMarkEls || []) drawContactMark(ctx, layer, el);
   }
   for (const el of source.gravityMarkOverlays || []) drawGravityMark(ctx, layer, el, now, reduced);
   for (const rec of source.momentumSinkOverlays || []) drawMomentumSink(ctx, layer, rec);

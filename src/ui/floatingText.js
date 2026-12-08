@@ -21,7 +21,6 @@ import { swarmTapModById } from '../data/swarmMods.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
-import { isHudPresentationLean } from './hudLeanInputs.js';
 
 const POOL = 56;
 
@@ -341,7 +340,7 @@ export function createFloatingText(ctx) {
   // Lean presentation (track D, step D3): far floor-pad dots draw on the HUD's marker canvas,
   // pad cards and floating words write their transform only when they moved half a pixel, and
   // pad words come from the quantised format cache. Legacy is unchanged.
-  const lean = isHudPresentationLean();
+  const lean = true;
   const floorPadDots = lean ? { count: 0, dots: [] } : null;
   injectStyle();
   const layer = document.createElement('div');
