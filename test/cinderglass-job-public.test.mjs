@@ -221,6 +221,11 @@ function promptDeckDocument(width, height) {
       replaceChildren(...children) { for (const child of [...this.children]) detach(child); this.append(...children); },
       remove() { detach(this); },
       contains(target) { return target === this || this.children.some((child) => child.contains(target)); },
+      querySelector(sel) {
+        const cls = sel.startsWith('.') ? sel.slice(1) : null;
+        const walk = (n) => { for (const c of n.children) { if (cls ? c.classList.contains(cls) : c.tagName === sel) return c; const r = walk(c); if (r) return r; } return null; };
+        return walk(this);
+      },
       setAttribute(name, value) { this.attrs[name] = String(value); },
       getAttribute(name) { return this.attrs[name] ?? null; },
       removeAttribute(name) { delete this.attrs[name]; },
