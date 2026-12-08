@@ -356,6 +356,12 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor.is-arriving .orr-visor__readouts { animation:orr-visor-enter 230ms cubic-bezier(.2,.7,.2,1) both; }
 .orr-cluster--visor.is-arriving.is-ship-under .orr-visor__readouts { animation:none; }
 @keyframes orr-visor-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+/* Below 1600 px the lead power sheds its printed name like every tile does in the compact layout (the name stays in the tip and aria label), and the cluster takes the 52vw the narrow step uses, so no label runs into its neighbour. */
+@media (max-width:1599px) {
+  .orr-cluster.orr-cluster--visor { width:52vw; }
+  .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] { flex:1 1 0; min-width:56px; }
+  .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] .orr-cluster__keyword { display:none; }
+}
 @media (max-width:1520px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.66; --visor-readout-height:132px; }
   .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { gap:4px; }
