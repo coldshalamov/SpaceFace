@@ -119,6 +119,7 @@ export function lagrangeInnerThroat(at = { x: 0, z: 0 }) {
     id: 'crucible-inner-throat',
     kind: 'crusher',
     fieldKind: 'well',
+    swallow: true,
     verb: 'kill',
     hazardType: 'debris',
     usable: true,

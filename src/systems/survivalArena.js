@@ -152,6 +152,7 @@ import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
+import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 
@@ -218,6 +219,12 @@ export const ARENA_MINE_MAX = 4;
 
 const _arenaBodiesScratch = [];
 const _throatImpulseResult = { accepted: false, x: 0, y: 0, z: 0 };
+const _throatScratch = [];
+// The Lagrange throat: a centre held inside the radius this long is consumed; the pilot pays a
+// fraction of max hull per second instead; a towed totem is shoved back out at this acceleration.
+const THROAT_DWELL_S = 0.25;
+const THROAT_PILOT_HULL_PER_S = 0.2;
+const THROAT_TOTEM_PUSH = 300;
 const _arenaProjectileScratch = [];
 const _heldBodyScratch = new Set();
 
@@ -2091,8 +2098,23 @@ export const survivalArena = {
         // LOOK-6: the press speaks on its own phase edges (audio-only, out of the replay hash).
         if (toy.pressId != null) emitFoundryPressCues(toy, pressPhase, this.bus);
         if (ram && pressPhase !== 'surge') continue;
-        const candidates = ram ? ((index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
+        const swallows = radial && toy.swallow === true;
+        let candidates = ram ? ((index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
           || state.entities.values()) : bodies;
+        if (swallows) {
+          // The throat pulls and eats loose rocks and wrecks by the same law as hulls.
+          const all = _throatScratch;
+          all.length = 0;
+          for (let b = 0; b < bodies.length; b++) all.push(bodies[b]);
+          for (const [lane, type] of [['asteroids', 'asteroid'], ['wrecks', 'wreck']]) {
+            for (const rock of indexedTypeScan(state, lane)) {
+              if (!rock || rock.type !== type || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
+                || rock.physicsBody?.dynamic === false) continue;
+              all.push(rock);
+            }
+          }
+          candidates = all;
+        }
         const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
         for (const entity of candidates) {
           if (ram && (!entity?.pos || entity.alive === false || entity.type === 'projectile'
@@ -2123,7 +2145,8 @@ export const survivalArena = {
           // crumple speed. The bite is the terrain-crumple law's own reading, credited to
           // whoever set the body moving — the hazard is a weapon the physics aims. The ram
           // is the same law with a body: surge + a centre inside `anvilRadius` (CX-181 §2 A).
-          if (next.crushed) this._crushBody(entity, toy, next, state);
+          if (swallows) this._throatStep(entity, toy, step, state);
+          else if (next.crushed) this._crushBody(entity, toy, next, state);
         }
       } else if (reentryFurnace && this.ctx) {
         // An annulus around the planetoid, including both authored edges.
@@ -2267,7 +2290,7 @@ export const survivalArena = {
    * same mass-scaled reading as everything else the room catches.
    */
   _crushBody(entity, toy, crush, state) {
-    if (!entity || entity.alive === false) return;
+    if (!entity || entity.alive === false) return false;
     // R13-6: a trap-fired stroke is aimed at what tripped it; only the ambient cycle, with its full
     // tell, threatens the pilot.
     if (crush && crush.trap === true && entity.id === state.playerId) return;
@@ -2277,20 +2300,23 @@ export const survivalArena = {
     const tick = state.tick | 0;
     const data = entity.data || (entity.data = {});
     const last = Number(data.crusherCrushAt);
-    const cooldown = toy?.ram ? Math.max(CRUSH_RECEIPT_COOLDOWN_TICKS,
+    const swallow = crush && crush.swallow === true;
+    const cooldown = swallow ? 0 : toy?.ram ? Math.max(CRUSH_RECEIPT_COOLDOWN_TICKS,
       Math.ceil(finiteOf(toy.cycle?.surgeS, 0) / ARENA_TOY_DT)) : CRUSH_RECEIPT_COOLDOWN_TICKS;
     if (Number.isFinite(last) && tick - last < cooldown) return;
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(entity.mass) ? entity.mass : 1);
-    let damage = terrainCrumpleDamage(crush.speed, mass);
+    let damage = swallow ? 1 : terrainCrumpleDamage(crush.speed, mass);
     if (!(damage > 0)) return;
+    if (swallow && (entity.id === state.playerId || entity.data.boss != null)) return;
     // The machine takes him. The crumple law caps a mid hull's reading below its hull (a Reaver
     // is 120 hull against a 108 cap), so a body caught under a surging jaw would walk out. Any
     // non-heavy hostile (not the pilot, not a boss) the press stamps, or any jaw meets at full crumple speed, is killed outright.
     const lawCap = TERRAIN_CRUMPLE_LAW.maxDamage
       * Math.min(1, Math.max(TERRAIN_CRUMPLE_LAW.massFloor, TERRAIN_CRUMPLE_LAW.refMass / mass));
-    if (entity.id !== state.playerId && mass < HEAVY_HULL_MASS && entity.data.boss == null && (toy?.ram === true || damage >= lawCap * 0.5)) {
+    if (entity.id !== state.playerId && entity.data.boss == null && (swallow
+      || (mass < HEAVY_HULL_MASS && (toy?.ram === true || damage >= lawCap * 0.5)))) {
       const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
       damage = Math.max(damage, life * 2 + 25);
     }
@@ -2346,6 +2372,65 @@ export const survivalArena = {
       t: simTimeOf(state),
       tick,
     });
+    return true;
+  },
+
+  /**
+   * The Lagrange throat's verdict on one body this tick. Always on, no timer. A hostile hull or
+   * loose rock whose centre stays inside the throat for THROAT_DWELL_S is consumed (a hull through
+   * `_crushBody`, so the kill is credited and paid like any room kill; a rock silently). The pilot
+   * is never consumed: inside the throat the hull drains instead. A towed hazard totem is never
+   * lost: it is shoved back out and never pays.
+   */
+  _throatStep(entity, toy, dt, state) {
+    if (!entity || entity.alive === false || !entity.pos) return;
+    const dx = entity.pos.x - toy.pos.x;
+    const dz = entity.pos.z - toy.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const data = entity.data || (entity.data = {});
+    const inside = dist <= toy.radius;
+    if (!inside) { if (data.throatDwellS) data.throatDwellS = 0; return; }
+    const mass = Number.isFinite(entity.mass) ? entity.mass : 1;
+    if (typeof data[HAZARD_TOTEM_TAG] === 'string') {
+      const out = dist > 1e-6 ? { x: dx / dist, z: dz / dist } : { x: 1, z: 0 };
+      deliverContinuousImpulseInto(state, entity, {
+        x: out.x * THROAT_TOTEM_PUSH * mass * dt, z: out.z * THROAT_TOTEM_PUSH * mass * dt,
+      }, { kind: 'arena_throat' }, dt, _throatImpulseResult);
+      return;
+    }
+    if (entity.id === state.playerId) {
+      const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
+      const hullMax = finiteOf(entity.hullMax, 0);
+      if (!kernel || typeof kernel.routeDamage !== 'function' || !(hullMax > 0)) return;
+      kernel.routeDamage({
+        attackerId: (state.run && state.run.arenaId) || 'survival_arena',
+        targetId: entity.id,
+        packet: scalarHitToDamagePacket({
+          damage: hullMax * THROAT_PILOT_HULL_PER_S * dt,
+          damageType: 'kinetic',
+          pos: { x: entity.pos.x, z: entity.pos.z },
+          approach: { x: dx !== 0 || dz !== 0 ? -dx : 1, z: -dz },
+          source: { kind: 'crusher_jaws', hullId: String(toy.id) },
+        }),
+        origin: { kind: 'crusher_jaws', id: String(toy.id) },
+      });
+      return;
+    }
+    const dwell = finiteOf(data.throatDwellS, 0) + dt;
+    data.throatDwellS = dwell;
+    if (dwell < THROAT_DWELL_S) return;
+    if (entity.type === 'asteroid' || entity.type === 'wreck') {
+      const remove = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
+      if (typeof remove === 'function') remove(entity.id, { reason: 'lagrange_swallowed' });
+      else entity.alive = false;
+      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment' });
+      return;
+    }
+    const player = state.entities.get(state.playerId);
+    if (!player || entity.team === player.team) return;
+    if (this._crushBody(entity, toy, { speed: 0, vel: entity.vel, swallow: true }, state)) {
+      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment' });
+    }
   },
 
   /**
