@@ -140,6 +140,42 @@ export function createSimStepProfiler(options = {}) {
     samplesTaken: 0,
   };
 
+  // GC observation. Node (bench harnesses, the lab) exposes exact pause durations through
+  // perf_hooks; browsers expose none, so there a significant heap drop between two measured
+  // ticks is counted as one collection event (a count, never a duration) and labelled so.
+  const gc = {
+    source: 'none',
+    events: 0,
+    pauseMs: 0,
+    drops: 0,
+    observer: null,
+    observed: false,
+    windowStartMs: 0,
+    windowEndMs: 0,
+  };
+  function armGcObserver() {
+    if (gc.observed) return;
+    gc.observed = true;
+    try {
+      // PerformanceObserver is a realm global in Node 16+ and in browsers; only Node exposes
+      // the 'gc' entry type, so one code path serves both: where observing throws, the realm
+      // has no GC timing and the heap-drop proxy is what the report carries.
+      if (typeof PerformanceObserver === 'function') {
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            gc.events += 1;
+            gc.pauseMs += entry.duration || 0;
+          }
+        });
+        observer.observe({ entryTypes: ['gc'] });
+        gc.observer = observer;
+        gc.source = 'perf_hooks';
+        return;
+      }
+    } catch (_) { /* no GC timing in this realm: fall through to the heap-drop proxy */ }
+    gc.source = 'heap-drop';
+  }
+
   function recordFor(id) {
     let rec = records.get(id);
     if (!rec) {
@@ -185,6 +221,11 @@ export function createSimStepProfiler(options = {}) {
       lastAllocBytes = 0;
       counters.tickBegin = 0;
       counters.samplesTaken = 0;
+      gc.events = 0;
+      gc.pauseMs = 0;
+      gc.drops = 0;
+      gc.windowStartMs = 0;
+      gc.windowEndMs = 0;
       return this;
     },
 
@@ -203,6 +244,8 @@ export function createSimStepProfiler(options = {}) {
       tickHeapSource = heapAtStart ? heapAtStart.source : null;
       order.length = 0;
       tickCalls = 0;
+      if (!gc.observed) armGcObserver();
+      if (!gc.windowStartMs) gc.windowStartMs = tickStartNs / 1e6;
       return true;
     },
 
@@ -229,13 +272,19 @@ export function createSimStepProfiler(options = {}) {
         tickHeapDelta = end.bytes - heapAtStart.bytes;
         // A collection inside the window makes the delta negative; negative allocation is a
         // GC artifact, not a measurement. Clamp to zero and let the mean absorb it.
-        if (tickHeapDelta < 0) tickHeapDelta = 0;
+        if (tickHeapDelta < 0) {
+          // A negative delta is a collection inside the window. Under the heap-drop proxy
+          // (no perf_hooks in this realm) a drop past 256 KiB counts as one GC event.
+          if (gc.source === 'heap-drop' && tickHeapDelta < -256 * 1024) gc.drops += 1;
+          tickHeapDelta = 0;
+        }
         lastAllocBytes = tickHeapDelta;
         pushRing(allocRing, tickHeapDelta);
       }
       for (let i = 0; i < order.length; i++) pushRing(order[i].ring, order[i].lastMs);
       ticksMeasured++;
       counters.samplesTaken += tickCalls;
+      gc.windowEndMs = (nowNs()) / 1e6;
     },
 
     /** Rolling report. Sorted by total measured time, descending - the ranking the campaign uses. */
@@ -302,6 +351,21 @@ export function createSimStepProfiler(options = {}) {
             samples: allocRing.count,
           }
           : null,
+        gc: (() => {
+          const windowMs = Math.max(0, gc.windowEndMs - gc.windowStartMs);
+          const minutes = windowMs / 60000;
+          const events = gc.source === 'perf_hooks' ? gc.events : gc.drops;
+          return {
+            // perf_hooks: exact pause durations in Node. heap-drop: event count only — a
+            // browser exposes no GC timing, so pauseMs stays 0 there rather than guessing.
+            source: gc.source,
+            events,
+            pausesPerMinute: minutes > 0 ? round(events / minutes, 2) : 0,
+            pauseMsTotal: round(gc.pauseMs),
+            pauseMsPerMinute: minutes > 0 ? round(gc.pauseMs / minutes, 2) : 0,
+            windowMs: Math.round(windowMs),
+          };
+        })(),
         systems,
       };
     },

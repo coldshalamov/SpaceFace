@@ -918,6 +918,8 @@ async function runArm(label, flags) {
     if (PROFILE) {
       const snap = profiler.snapshot();
       out.profileStep = snap.step;
+      out.allocation = snap.allocation;
+      out.gc = snap.gc;
       if (SCENE === 'adventure') {
         // The Adventure opening's known per-tick taxes, read before the 0.004 ms filter drops
         // them; a row that never ran reports zero instead of vanishing.
@@ -942,7 +944,9 @@ async function runArm(label, flags) {
 function line(o) {
   const ra = o.replyClocks;
   const reply = ra ? `  [step p50 ${ra.stepsMs ? ra.stepsMs.p50 : '-'} mean ${ra.stepsMs ? ra.stepsMs.mean : '-'}; pack mean ${ra.packMs ? ra.packMs.mean : '-'}; tail mean ${ra.tailMs ? ra.tailMs.mean : '-'}]` : '';
-  return `${String(o.label).padEnd(10)} step mean ${String(o.meanMs).padStart(6)} cpu ${String(o.cpuMeanMs).padStart(6)}  p50 ${String(o.p50).padStart(6)}  p95 ${String(o.p95).padStart(6)}  p99 ${String(o.p99).padStart(6)}  max ${String(o.max).padStart(6)}  worst10s ${String(o.worst10sMeanMs).padStart(6)}  >16.7ms ${String(o.over16).padStart(4)}/${o.ticks}  ents ${o.entsMean}/${o.entsMax} ships ${o.shipsMean}/${o.shipsMax} deaths ${o.deaths} spawned ${o.spawned} wave ${o.run ? o.run.wave : '-'} ${o.physics ? `bodies ${o.physics.bodies} dyn ${o.physics.dynamic}` : ''}${o.hash ? ' hash ' + o.hash : ''}${reply}${o.census ? ' | census: ' + o.census.map(([k, n]) => k + ' ' + n).join(', ') : ''}`;
+  const mem = o.allocation ? `  alloc ${Math.round(o.allocation.bytesPerTickMean / 1024)}KiB/tick` : '';
+  const gc = o.gc ? `  gc ${o.gc.pausesPerMinute}/min${o.gc.source === 'perf_hooks' ? ` ${o.gc.pauseMsPerMinute}ms/min` : ' (heap-drop count)'}` : '';
+  return `${String(o.label).padEnd(10)} step mean ${String(o.meanMs).padStart(6)} cpu ${String(o.cpuMeanMs).padStart(6)}  p50 ${String(o.p50).padStart(6)}  p95 ${String(o.p95).padStart(6)}  p99 ${String(o.p99).padStart(6)}  max ${String(o.max).padStart(6)}  worst10s ${String(o.worst10sMeanMs).padStart(6)}  >16.7ms ${String(o.over16).padStart(4)}/${o.ticks}  ents ${o.entsMean}/${o.entsMax} ships ${o.shipsMean}/${o.shipsMax} deaths ${o.deaths} spawned ${o.spawned} wave ${o.run ? o.run.wave : '-'} ${o.physics ? `bodies ${o.physics.bodies} dyn ${o.physics.dynamic}` : ''}${o.hash ? ' hash ' + o.hash : ''}${reply}${mem}${gc}${o.census ? ' | census: ' + o.census.map(([k, n]) => k + ' ' + n).join(', ') : ''}`;
 }
 
 function referenceFightKey(result) {

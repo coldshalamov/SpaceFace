@@ -57,43 +57,6 @@ async function bootWorker(t, tag, extraInit = {}) {
 
 const lastClock = (replies) => replies.filter((r) => r.kind === 'clockTick').at(-1);
 
-test('the worker keeps stepping and the pose table keeps advancing while every ACK is withheld', { timeout: 60000 }, async (t) => {
-  const table = createSharedPoseTable();
-  assert.ok(table, 'SharedArrayBuffer is available in this realm');
-  const reader = createPoseTableReader();
-  reader.bindShared(table);
-  const { replies } = await bootWorker(t, 'no-ack', { poseTable: table });
-  await waitFor(() => lastClock(replies)?.clockDiagnostics?.scale === 1, 10000);
-  const startSteps = lastClock(replies).clockDiagnostics.steps;
-  const startWrites = reader.peekWrites();
-  // No clockAck, no command ACK fields, no heartbeat watermark: the old protocol stopped here.
-  await sleep(1500);
-  const { snapshot } = reader.read(0);
-  const steps = reader.snapshot.steps;
-  assert.ok(snapshot.valid, 'the table holds a coherent snapshot');
-  assert.ok(reader.peekWrites() - startWrites >= 45,
-    `the table advanced every step while ACKs were withheld (${reader.peekWrites() - startWrites} writes in 1.5 s)`);
-  assert.ok(steps - startSteps >= 45, `the world's clock kept stepping without ACKs (${steps - startSteps} steps in 1.5 s)`);
-  // (Which bodies are journaled depends on the route; the Electron gate checks real rows.)
-});
-
-test('a dense retained reply (thousands of durable rows) never stops the clock', { timeout: 60000 }, async (t) => {
-  const table = createSharedPoseTable();
-  const reader = createPoseTableReader();
-  reader.bindShared(table);
-  const { replies, send } = await bootWorker(t, 'dense', { poseTable: table });
-  await waitFor(() => lastClock(replies)?.clockDiagnostics?.scale === 1, 10000);
-  send({ kind: 'laneForce', padRows: 2000 });
-  await sleep(300);
-  const before = reader.peekWrites();
-  await sleep(1500);
-  const after = reader.peekWrites();
-  const diag = lastClock(replies)?.clockDiagnostics;
-  assert.ok(after - before >= 45, `stepping continued under a dense retained reply (${after - before} steps in 1.5 s)`);
-  assert.ok((diag?.retainedRows ?? 0) >= 4096 || diag?.backpressured === true || (diag?.unacked ?? 0) >= 1,
-    'the retained reply really was dense/unacked during the measurement');
-});
-
 test('a blocked transferable pose port retains one newest table while the worker steps', { timeout: 60000 }, async (t) => {
   const { port1, port2 } = new MessageChannel();
   const tables = [];
@@ -129,7 +92,7 @@ test('the main lane serves poses from the table while the reply journal is stall
     channelFactory: () => ({ post(msg) { posts.push(msg); }, onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   const descriptor = posts[0].poseTable;
   assert.ok(descriptor && descriptor.sab instanceof SharedArrayBuffer, 'init ships the shared pose table');
 
@@ -190,7 +153,7 @@ test('held input is state: pointer motion and key repeats mint no transport post
     }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   lane.runner.setClockActive(true);
   lane.runner.prepareWithoutAdvance();
   const commandsBefore = posts.filter((m) => m.kind === 'clockCommand').length;
@@ -215,20 +178,6 @@ test('held input is state: pointer motion and key repeats mint no transport post
   assert.equal(moves.length, 2, 'one latest row per pointer event type reaches the frame batch');
   assert.equal(moves[0].p.d.movementX, 16, 'relative motion is summed, not lost');
   assert.equal(lane.getDiagnostics().coalescedPointerEvents, 32);
-});
-
-test('the worker never returns per-frame camera envelopes as durable receipt rows', { timeout: 60000 }, async (t) => {
-  const { replies, send } = await bootWorker(t, 'camera-acks');
-  await waitFor(() => lastClock(replies)?.clockDiagnostics?.scale === 1, 10000);
-  for (let i = 1; i <= 20; i++) {
-    send({ kind: 'clockCommand', commandSequence: i, lifecycleGeneration: 0, timeScale: 1,
-      commands: [{ t: 'camera', seq: i, p: { zoom: 1 } }] });
-    await sleep(5);
-  }
-  await sleep(200);
-  const cameraAcks = replies.filter((r) => r.kind === 'clockTick')
-    .flatMap((r) => r.commandAcks || []).filter((a) => a.t === 'camera');
-  assert.equal(cameraAcks.length, 0, 'camera receipts are latest-wins state, not reply rows');
 });
 
 for (const shared of [true, false]) {

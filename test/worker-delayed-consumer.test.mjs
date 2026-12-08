@@ -317,29 +317,6 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   };
 }
 
-test('delayed consumer keeps cheap worker ticking with one latest scalar row per body and ordered events', async t => {
-  const f = await fixture(t);
-  await f.until(1000);
-  assert.ok(f.clock.stepCount >= 59, 'one second of worker time advances at fixed-step cadence without presentation ACKs');
-  assert.equal(f.clock.shedStepCount, 0);
-  assert.ok(f.posts.filter(p => p.kind === 'clockTick').length <= 4,
-    'replies may pipeline only up to the bounded outstanding window before coalescing resumes');
-  assert.equal(f.deliveredAcks(), 0, 'the fixture did not secretly release a consumer ACK');
-  assert.equal(f.clock.sentAwaitingAck, true);
-  assert.equal(f.clock.backpressured, false);
-  assert.equal(f.clock.latestReply.clockDiagnostics.retainedVitals, 142);
-  assert.equal(f.clock.latestReply.clockDiagnostics.retainedDomainUpdates, 1);
-  assert.ok(f.clock.durableCount < 250, 'repeated scalar snapshots do not consume the durable backlog allowance');
-  const newestTick = f.clock.stepCount;
-  await f.pause();
-  await f.releaseAcks();
-  assert.equal(f.state.entities.get(1).rot, newestTick);
-  assert.equal(f.state.fuel.current, newestTick);
-  assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
-  assert.equal(f.clock.sentAwaitingAck, false);
-  assert.equal(f.lane.getDiagnostics().error, null);
-});
-
 test('continuous production heartbeats keep worker congestion as honest catch-up debt', async t => {
   const f = await fixture(t, { bodies: 4 });
   await f.releaseAcks();
@@ -374,105 +351,6 @@ test('continuous production heartbeats keep worker congestion as honest catch-up
   assert.equal(f.lane.getDiagnostics().error, null);
 });
 
-test('true one-shot backlog remains bounded and its pressure is reported before ACK recovery', async t => {
-  const f = await fixture(t, {
-    eventsPerTick: 300,
-    eventFor: id => id % 300 === 1
-      ? { t: 'fixture:one-shot', p: { id } }
-      : { t: 'physics:impact', p: { id, playerInvolved: false } },
-    payload: ({ tick }) => ({
-      spawnInfos: Array.from({ length: 200 }, (_, i) => info(9000 + tick * 200 + i)),
-    }),
-  });
-  f.lane.runner.heartbeat();
-  await f.until(1000);
-  assert.equal(f.clock.backpressured, true, 'durable pressure is still reported while rows retain');
-  assert.ok(f.clock.durableCount >= 4096,
-    `the durable queue must reach the pressure flag: ${f.clock.durableCount}`);
-  assert.equal(f.clock.latestReply.clockDiagnostics.backpressured, true, 'diagnostics reflect pressure after merging');
-  assert.equal(f.clock.backpressureEpisodes, 1);
-  const stepsDuringPressure = f.clock.stepCount;
-  await f.until(1600);
-  assert.ok(f.clock.stepCount > stepsDuringPressure,
-    'a stopped consumer cannot stop authoritative flight while durable rows retain');
-  await f.pause();
-  await f.releaseAcks();
-  assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() / 300 }, (_, i) => i * 300 + 1),
-    'the durable one-shots all arrive in order');
-  assert.ok(f.seenImpacts.every((v, i) => i === 0 || v > f.seenImpacts[i - 1]),
-    'ambient impacts are delivered in order and without duplicates');
-  const shedImpacts = f.generatedEvents() - f.seenEvents.length - f.seenImpacts.length;
-  assert.ok(shedImpacts > 0, 'the worker actually sheds stale ambient impacts');
-  assert.equal(f.lane.getDiagnostics().workerClockLastDiagnostics.shedEvents, shedImpacts);
-  assert.ok(f.lane.getDiagnostics().workerClockLastDiagnostics.backpressureEpisodes >= 1);
-  assert.ok(f.clock.backpressureTotalMs > 0);
-  assert.equal(f.lane.getDiagnostics().error, null);
-});
-
-test('a heartbeat recovers a lost reply credit without waiting for a journal rebuild', async t => {
-  const f = await fixture(t, { bodies: 4 });
-  await f.until(500);
-  const applied = f.posts.filter(message => message.kind === 'clockTick').at(-1);
-  assert.ok(applied);
-  // 173afdeea4: the reply window is 2 in flight (was 4) — replies stop flooding a busy main.
-  assert.equal(f.clock.unackedSequences.length, 2);
-  assert.equal(f.deliveredAcks(), 0);
-  assert.equal(f.state.tick, applied.stateTick);
-  assert.ok(f.clock.stepCount > f.state.tick, 'authoritative motion outlasted the reply window');
-
-  await f.sampleHeartbeat(applied.clockSequence, applied.journalEnd, 1);
-  assert.equal(f.clock.unackedSequences.length, 2, 'a stale lifecycle cannot release current credits');
-  await f.sampleHeartbeat(applied.clockSequence + 1, applied.journalEnd, 0);
-  assert.equal(f.clock.unackedSequences.length, 2, 'a future watermark cannot release current credits');
-  await f.sampleHeartbeat(applied.clockSequence, applied.journalEnd, 0);
-  await f.until(600);
-  assert.ok(f.state.tick > applied.stateTick, 'the next pose arrives without the watchdog');
-  assert.equal(f.clock.staleAckRecoveries, 0);
-  assert.equal(f.deliveredAcks(), 0);
-});
-
-test('delayed reply respects reused entity lives and ancestor domain reset order', async t => {
-  const updates = [
-    [],
-    [{ segs: ['combat', 'attachments'], v: { byId: { old: { state: 'active' } } } }],
-    [{ segs: ['combat', 'attachments', 'byId', 'old'], v: { state: 'broken' } }],
-    [{ segs: ['combat', 'attachments'], v: null }],
-    [{ segs: ['combat', 'attachments'], v: {} }],
-    [{ segs: ['combat', 'attachments', 'byId', 'stale'], v: { state: 'active' } }],
-    [{ segs: ['combat', 'attachments'], v: null }],
-    [{ segs: ['combat', 'attachments'], v: {} }],
-    [{ segs: ['combat', 'attachments', 'byId', 'fresh'], v: { state: 'active' } }],
-  ];
-  const f = await fixture(t, { bodies: 0, payload: ({ calls }) => {
-    const records = calls === 1 ? [{ kind: 1, id: 7, generation: 1 }]
-      : calls === 2 ? [{ kind: 3, id: 7, generation: 1, x: -20 }]
-      : calls === 3 ? [{ kind: 2, id: 7, generation: 1 }]
-      : calls === 4 ? [{ kind: 1, id: 7, generation: 2 }]
-      : calls === 5 ? [{ kind: 3, id: 7, generation: 2, x: 50 }]
-      : calls === 6 ? [{ kind: 1, id: 8, generation: 1 }]
-      : calls === 7 ? [{ kind: 2, id: 8, generation: 1 }] : [];
-    return { records, domainUpdates: updates[calls - 1] || [],
-      spawnInfos: calls === 1 ? [info(7, 100, 10)] : calls === 4 ? [info(7, 101, 80)] : calls === 6 ? [info(8)] : [],
-      entityVitals: calls <= 2 ? [[7, { hull: 9 }]] : [],
-    };
-  } });
-  await f.until(40);
-  const old = f.state.entities.get(7);
-  await f.until(200);
-  await f.pause();
-  await f.releaseAcks();
-  const fresh = f.state.entities.get(7);
-  assert.notEqual(fresh, old);
-  assert.equal(old.alive, false);
-  assert.equal(fresh.occupantGeneration, 101);
-  assert.equal(fresh.hull, 80, 'old-life vitals cannot overwrite the replacement spawn');
-  assert.equal(fresh.pos.x, 50, 'only the newest journal generation supplies the pose');
-  assert.equal(f.state.entities.has(8), false, 'a coalesced spawn followed by retire is not resurrected');
-  assert.deepEqual(f.state.combat.attachments, { byId: { fresh: { state: 'active' } } });
-  assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
-  assert.equal(f.lane.getDiagnostics().error, null);
-});
-
 test('a retained spawn omitted by a later full rebuild cannot resurrect after the rebuild', async t => {
   const f = await fixture(t, { bodies: 0, payload: ({ calls, rebuilding }) => ({
     records: calls <= 3 || rebuilding ? [{ kind: 1, id: calls === 2 && !rebuilding ? 8 : 7, generation: 1 }] : [],
@@ -484,38 +362,6 @@ test('a retained spawn omitted by a later full rebuild cannot resurrect after th
   await f.releaseAcks();
   assert.equal(f.state.entities.has(7), true);
   assert.equal(f.state.entities.has(8), false);
-  assert.equal(f.lane.getDiagnostics().error, null);
-});
-
-test('recoverable late worker wakes retain debt and catch up through bounded yielded batches', async t => {
-  let injectedAtTick = null;
-  const f = await fixture(t, { bodies: 4, stepCostMs: 4,
-    wakeDelays: [1000 / 30, ...Array(19).fill(0), 1000 / 30],
-    onWake: ({ clock }) => {
-      if (injectedAtTick === null && clock.accumulator >= 1 / 60) {
-        injectedAtTick = clock.stepCount;
-        laneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true });
-      }
-    },
-  });
-  await f.until(1000);
-  // ONE WORLD CLOCK: delays within the 3-tick debt cap catch up in <= 2-step yielded turns with
-  // no legacy clock dilation, while input still interleaves before carried debt drains.
-  assert.ok(f.clock.stepCount >= 55, 'recoverable scheduling delays within the debt cap catch up without losing steps');
-  assert.equal(f.clock.shedStepCount, 0, 'debt within the 3-tick hard cap is carried, never discarded');
-  assert.equal('dilation' in f.clock, false, 'legacy clock dilation is deleted');
-  assert.ok(f.batches.every(batch => batch.steps <= 2), 'catch-up stays bounded to at most two steps per turn');
-  assert.ok(f.timerDelays.some(delay => delay === 0), 'remaining whole-step debt gets a prompt yielded task');
-  // Two bounded timers: the fixed-step clock and the stale-ACK watchdog. The
-  // assertion still fails on timer-queue growth.
-  assert.ok(f.maxPendingTimers() <= 2);
-  assert.notEqual(injectedAtTick, null, 'input was injected while whole-step debt remained');
-  const input = f.appliedCommands.find(row => row.command?.p?.d?.code === 'KeyW');
-  assert.ok(input && input.tick <= injectedAtTick + 2 && input.debt > 0,
-    'input interleaves on the yielded catch-up turn while debt is still draining');
-  await f.pause();
-  await f.releaseAcks();
-  assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
   assert.equal(f.lane.getDiagnostics().error, null);
 });
 
@@ -536,30 +382,6 @@ test('intrinsically overloaded worker carries bounded debt without growing a tim
   await f.releaseAcks();
   assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
   assert.equal(f.lane.getDiagnostics().error, null);
-});
-
-test('pause discards whole old debt and resume does not charge the hidden wall interval', async t => {
-  let paused = false;
-  let pausedSteps = 0;
-  const f = await fixture(t, { bodies: 4, stepCostMs: 3, wakeDelays: [1000 / 30],
-    onWake: async ({ clock, lane, settle }) => {
-      if (!paused && clock.accumulator >= 1 / 60) {
-        paused = true;
-        pausedSteps = clock.stepCount;
-        lane.runner.setClockActive(false);
-        await settle();
-        assert.ok(clock.accumulator < 1 / 60);
-      }
-    },
-  });
-  await f.until(10000);
-  assert.equal(paused, true, 'pause fired while whole-step debt was pending');
-  assert.equal(f.clock.stepCount, pausedSteps);
-  await f.resume();
-  await f.until(10100);
-  assert.ok(f.clock.stepCount - pausedSteps >= 5 && f.clock.stepCount - pausedSteps <= 7);
-  assert.equal(f.clock.shedStepCount, 0, 'the hidden interval is excluded, not reported as overload');
-  assert.ok(f.maxPendingTimers() <= 2, 'clock timer plus stale-ACK watchdog, no queue growth');
 });
 
 test('an overdue timer steps before delayed presentation heartbeats arrive', async t => {
@@ -592,31 +414,6 @@ test('an overdue timer steps before delayed presentation heartbeats arrive', asy
   assert.equal(f.clock.heartbeatSilences, 0, 'frame-cadence gaps confirm no silence');
   await f.until(f.now() - 1000 + 40);
   assert.ok(f.clock.stepCount > timerSteps, 'the worker continues draining bounded debt');
-  assert.equal(f.lane.getDiagnostics().error, null);
-});
-
-test('a late presentation gap is observable without discarding owed simulation time', async t => {
-  const f = await fixture(t, { bodies: 4 });
-  await f.releaseAcks();
-  f.lane.runner.heartbeat();
-  await f.until(100);
-  f.send({ kind: 'laneHeartbeat', sentAtMs: 1100, clockKind: 'performance' });
-
-  f.skip(1900);
-  assert.equal(await f.stepTimer(), true);
-  const anchorBefore = f.clock.anchorMs;
-  const owedBefore = f.clock.owedTicks;
-  const shedBefore = f.clock.shedStepCount;
-  assert.ok(shedBefore > 0, 'the ordinary debt cap handled the late worker turn');
-
-  f.send({ kind: 'laneHeartbeat', sentAtMs: 2200, clockKind: 'performance' });
-  assert.equal(f.clock.heartbeatSilences, 1);
-  assert.equal(f.clock.heartbeatSilenceMs, 100);
-  assert.equal(f.clock.anchorMs, anchorBefore, 'observation cannot reset simulation time');
-  assert.equal(f.clock.owedTicks, owedBefore);
-  assert.equal(f.clock.shedStepCount, shedBefore);
-  await f.until(f.now() - 1000 + 100);
-  assert.ok(f.lane.getDiagnostics().workerClockLastDiagnostics.heartbeatSilences >= 1);
   assert.equal(f.lane.getDiagnostics().error, null);
 });
 

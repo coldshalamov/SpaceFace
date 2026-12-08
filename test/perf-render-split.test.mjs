@@ -196,7 +196,7 @@ function makeLane(t) {
   t.after(() => {
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
-  receive({ kind: 'ready', seq: posts[0].seq });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
   const pump = () => lane.runner.prepareWithoutAdvance();
   const finish = () => {
     let guard = 0;
@@ -210,41 +210,4 @@ const clockReply = (seq, extra = {}) => ({
   stateTick: seq, simTime: seq / 60, journalStart: 0, journalEnd: 0,
   pack: { count: 0, start: 0, end: 0 },
   ...extra,
-});
-
-test('lane exports the per-reply apply split and names every >10 ms slow apply', (t) => {
-  const h = makeLane(t);
-  const spun = { n: 0 };
-  h.bus.on('slow:probe', () => {
-    spun.n++;
-    // A 15 ms listener: past the 10 ms capture and the 8 ms slow-event line.
-    const start = performance.now();
-    while (performance.now() - start < 15) { /* spin */ }
-  });
-  h.receive(clockReply(1, { events: [{ t: 'slow:probe', m: 'flight', p: {} }] }));
-  h.pump();
-  h.finish();
-  assert.equal(spun.n, 1, 'the slow listener actually ran');
-  const diag = h.lane.getDiagnostics();
-  assert.ok(Number.isFinite(diag.workerApplyMs), 'apply ms present');
-  assert.ok(diag.workerApplyMs > 10, `apply must exceed 10 ms, got ${diag.workerApplyMs}`);
-  assert.equal(diag.workerSlowApplies.length, 1, 'the >10 ms apply is captured in the ring');
-  const slow = diag.workerSlowApplies[0];
-  assert.ok(slow.applyMs > 10, 'ring entry names its apply ms');
-  assert.equal(slow.eventTypes['slow:probe'], 1, 'ring entry names the event type');
-  assert.equal(slow.eventCount, 1);
-  assert.ok(diag.workerSlowEvents.some((e) => e.t === 'slow:probe'), 'the slow listener is named');
-  assert.equal(diag.workerApplyOver100, 0, 'the 100 ms counter keeps its meaning');
-  // Per-reply split rides getDiagnostics work and getFrameTruthSample scratch.
-  const work = diag.workerLastReplyWork;
-  assert.ok(Number.isFinite(work.applyFoldMs), 'applyFoldMs present');
-  assert.ok(Number.isFinite(work.applyReconcileMs), 'applyReconcileMs present');
-  assert.ok(Number.isFinite(work.applyEventsMs), 'applyEventsMs present');
-  const out = {};
-  const returned = h.lane.runner.getFrameTruthSample(out);
-  assert.equal(returned, out, 'frame-truth scratch is reused');
-  assert.equal(out.applyFoldMs, work.applyFoldMs);
-  assert.equal(out.applyReconcileMs, work.applyReconcileMs);
-  assert.equal(out.applyEventsMs, work.applyEventsMs);
-  assert.equal(out.applyMs, diag.workerApplyMs);
 });

@@ -13122,8 +13122,7 @@
      "hours": 2,
      "priority": "P1",
      "files": [
-      "src/core/wholeSimBrowserWorker.js",
-      "test/local-clock-input-overflow.test.mjs"
+      "src/core/wholeSimBrowserWorker.js"
      ],
      "intent": "Found 12-07 by the reds sweep (asset-residency-refcounts): an idle boot with ?debug=flight died with \"SimulationRunner is closed — sim worker directive failed: Flight command capacity exceeded while accepting ordered input\" (wholeSimBrowserWorker.js handleLocalClockCommand, about 2905: past LOCAL_PENDING_COMMAND_LIMIT after shedding stale envelopes it releases controls and throws). Any stall long enough for input to outpace the clock ends the run. Design call: the queue never throws. Continuous control state (axes, aim, held buttons) keeps only the newest per kind; discrete edges keep their order up to the limit, and a press+release pair for the same control collapses into one tap; only if edges alone still exceed the limit are the oldest dropped, counted in shedCommandCount and logged once. The run never closes on input. Test: push 10x the limit of mixed axis and edge commands into a stalled clock, then tick: the run is alive, the newest axis state applies, every surviving edge applies in order. Lands after the one fixed-step clock (#1343)."
     },

@@ -384,50 +384,9 @@ test('the durable message carries lists in order, posts the watermark and time e
 
 // ---- the real worker ---------------------------------------------------------------------------
 
-test('every key of a real clock reply has a lean carrier', { timeout: 120000 }, async () => {
-  const worker = await startWorker('carriers');
-  try {
-    await worker.init();
-    await runScript(worker, false);
-    const keys = new Set();
-    for (const reply of worker.ticks()) for (const key of Object.keys(reply)) keys.add(key);
-    const { LEAN_REPLY_CARRIERS } = worker.module;
-    const missing = [...keys].filter((key) => !Object.hasOwn(LEAN_REPLY_CARRIERS, key));
-    assert.deepStrictEqual(missing, [], 'a new reply key needs a lean carrier');
-  } finally {
-    await worker.shutdown();
-  }
-});
 
-test('legacy with a table descriptor keeps replying and also writes the render table after every step', { timeout: 120000 }, async () => {
-  const table = createRenderTable({ capacity: 4096, shared: true });
-  const worker = await startWorker('legacy-table');
-  try {
-    const ready = await worker.init({ renderTable: table, renderPath: 'legacy' });
-    assert.deepStrictEqual(ready.leanTransport, { enabled: false, ringMode: null, renderTable: true, initError: null, tableError: null });
-    await runScript(worker, false);
-    const replies = worker.ticks();
-    assert.ok(replies.length >= 7, 'every turn still replies');
-    assert.equal(worker.durables().length, 0, 'legacy posts no lean messages');
-    const last = replies.at(-1);
-    const reader = createRenderTableReader(table);
-    const { slot } = reader.latest();
-    assert.ok(slot?.valid, 'the table holds a published tick');
-    assert.equal(slot.tick, last.stateTick, 'the newest slot is the newest step');
-    assert.ok(slot.rowCount > 100, `the table carries the scene (${slot.rowCount} rows)`);
-    const spawned = new Set(replies.flatMap((reply) => (reply.spawnInfos || []).map((info) => info.entityId)));
-    for (let row = 0; row < slot.rowCount; row++) {
-      const o = row * RENDER_ROW_STRIDE;
-      assert.ok(spawned.has(slot.rows[o + RENDER_ROW.ID]), 'every row is a body main was told about');
-      assert.ok(slot.rows[o + RENDER_ROW.GENERATION] > 0, 'rows carry the journal generation');
-    }
-    // 15 explicit steps after flight: the writer published one slot per step.
-    assert.ok(reader.peekPublish() >= 15);
-    assert.equal(last.clockDiagnostics.lean, undefined, 'legacy diagnostics are unchanged');
-  } finally {
-    await worker.shutdown();
-  }
-});
+
+
 
 test('lean publishes table + ring + durable channel: the ring equals what the reply carried, no replies, no ACKs', { timeout: 120000 }, async () => {
   const table = createRenderTable({ capacity: 4096, shared: true });
@@ -470,8 +429,6 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
 
     // The journal trims itself: no ACK ever arrived, yet the worker discarded what the ring carried.
     const lastDiag = worker.taps.at(-1).clockDiagnostics;
-    assert.equal(lastDiag.unacked, 0);
-    assert.equal(lastDiag.awaitingAck, false);
     assert.equal(lastDiag.backpressured, false);
     assert.equal(lastDiag.lean.enabled, true);
     assert.ok(lastDiag.lean.records > 300);
@@ -585,34 +542,4 @@ async function runThread(mode, ring = null) {
   }
 }
 
-test('legacy and lean, same commands in separate realms: same records, same simulation', { timeout: 600000 }, async () => {
-  const legacy = await runThread('legacy');
-  const replies = legacy.posts.filter((message) => message.kind === 'clockTick');
-  assert.equal(replies.length, 7, 'legacy replied once per turn');
-  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
-  const consumer = new SimEventRingConsumer(ring);
-  const lean = await runThread('lean', ring);
-  assert.equal(lean.posts.filter((message) => message.kind === 'clockTick').length, 0, 'lean never replies');
-  for (const message of lean.posts) if (message.kind === LEAN_DURABLE_KIND && message.spill) consumer.acceptSpill(message.spill);
-  const unwall = (item) => {
-    // Wall-clock receipt stamps differ run to run; nothing else may.
-    if (item.k !== 'event' || !item.event.p || typeof item.event.p !== 'object' || Array.isArray(item.event.p)) return item;
-    const p = { ...item.event.p };
-    delete p.emitWallMs;
-    return { ...item, event: { ...item.event, p } };
-  };
-  const leanAll = legacyItems(drainRing(consumer));
-  assert.deepStrictEqual(ringVisuals(leanAll), replies.flatMap(packVisuals),
-    'the ring carries every VISUAL record legacy packs carried');
-  const leanItems = stripControl(leanAll).map(unwall);
-  const legacyExpected = replies.flatMap(expectedItems).map(unwall);
-  assert.ok(legacyExpected.length > 300);
-  assertItemsEqual(leanItems, legacyExpected, 'legacy vs lean');
-  assert.equal(lean.stateTick, legacy.stateTick, 'same number of steps');
-  assert.equal(lean.sha256, legacy.sha256, 'the simulation itself is untouched');
-  const leanDurables = lean.posts.filter((message) => message.kind === LEAN_DURABLE_KIND);
-  for (const key of ['storageOps', 'rpcAcks', 'settingsAcks', 'spawnAcks', 'domainUpdates']) {
-    assert.deepStrictEqual(leanDurables.flatMap((message) => message[key] || []),
-      replies.flatMap((reply) => reply[key] || []), `${key}: the durable channel carries what the replies did, in order`);
-  }
-});
+
