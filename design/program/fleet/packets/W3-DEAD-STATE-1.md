@@ -7,7 +7,7 @@ Changes: Delete the writes of the twelve fields nobody reads: state.render.lastP
 
 Number: 12 never-read fields -> 0 writes; two allocations and one performance.now() per presented frame gone; no behaviour change.
 
-Budget: 90 minutes.
+Budget: 60 minutes (the runner stops at 60; commit each finished file group as you go so a stop never strands work).
 
 ## Files
 The writer files named above, the tests that pin the dead fields, and one new ratchet test. renderer.js and presentationRunner.js may be dirty from other work: use git diff --quiet first and, if dirty, skip only that file and report it (do the rest).

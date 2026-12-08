@@ -7,7 +7,7 @@ Changes: 36 private injectStyle helpers (src/ui/orrery/barReplyDial.js:50, chain
 
 Number: private injectStyle definitions 36 -> 0; one definition in src/ui/kit/style.js; the look of every screen is unchanged (same ids, same CSS).
 
-Budget: 90 minutes.
+Budget: 60 minutes (the runner stops at 60; commit each finished file group as you go so a stop never strands work).
 
 ## Files
 src/ui/kit/style.js (new), test/ui-kit-style.test.mjs (new: two components mount without duplicate style ids), and the UI files the audit lists. The look must not change: same style ids and CSS text.

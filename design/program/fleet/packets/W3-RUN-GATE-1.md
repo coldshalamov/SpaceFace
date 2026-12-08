@@ -7,7 +7,7 @@ Changes: The live-survival-run gate exists 8 times (survivalAnnounce.js:209, sur
 
 Number: 8 private copies -> 1 definition (git grep proves it); validator calls per tick in a live Swarm run drop from 8 to 1; no behaviour change.
 
-Budget: 90 minutes.
+Budget: 60 minutes (the runner stops at 60; commit each finished file group as you go so a stop never strands work).
 
 ## Files
 src/core/runState.js, the 8 files named above, test/run-state-tick-gate.test.mjs (extend it for the broader gate). Add a grep-style assertion in the test that only runState.js defines the gate.
