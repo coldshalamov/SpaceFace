@@ -123,3 +123,51 @@ test('an NPC tow plus a player line holds plating TTL, and cutting resumes decay
   for (let i = 0; i < 20; i++) holdAttachedPlatingLifetimes(state, 1 / 60);
   assert.equal(protectedPlatingRebuilds(state), before + 1, 'set rebuilt once after the cut, then reused');
 });
+
+// The real attachment service: rebind and transfer move endpoints in place, so they must bump
+// the revision or the cached census / protected set keep the old endpoint.
+async function realService() {
+  const { createAttachmentService } = await import('../src/combat/attachments.js');
+  const { createCombatCatalog, ensureCombatState } = await import('../src/combat/runtime.js');
+  const def = {
+    id: 'attachment_massline', version: 1, sourceSocketTags: ['tether'], targetSocketTags: ['tether'],
+    ownership: { policy: 'initiator', transferable: true },
+    break: { maxTension: 500, maxImpulse: 250, graceTicks: 1 },
+    spring: { K: 120, zeta: 0.8, captureS: 0.25 }, limits: { maxPerOwner: 4 },
+    cues: { created: 'combat.attachment.created', broken: 'combat.attachment.broken' },
+  };
+  const ent = (id, type, x) => ({ id, type, alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 50, data: { collisionTearOff: true }, ttl: 5 });
+  const list = [ent(1, 'ship', 0), ent(2, 'wreck', 60), ent(3, 'wreck', 90), ent(4, 'ship', 20)];
+  const state = { tick: 5, simTime: 0.1, playerId: 1, mode: 'flight', entities: new Map(list.map((e) => [e.id, e])), entityList: list,
+    player: { miningTargetId: null, tether: null, remoteMassline: null }, runtime: { features: {} } };
+  ensureCombatState(state);
+  const physics = { createAttachment: () => ({ id: 'j' }), cutAttachment: () => true, getAttachmentTelemetry: () => ({ tension: 0, impulse: 0, yank: 0 }), setAttachmentReel: () => true };
+  const service = createAttachmentService({ state, catalog: createCombatCatalog({ attachments: [def] }), helpers: { combatPhysics: physics }, bus: { emit() {} } });
+  return { state, service };
+}
+
+test('rebind and transfer keep the cached rope rating and plating set correct', async () => {
+  const { state, service } = await realService();
+  const sys = mkSystem(state);
+  const made = service.create({ defId: 'attachment_massline', ownerId: 1, targetId: 2 });
+  assert.equal(made.ok, true);
+  const check = (label) => {
+    sys.update(1 / 60, state);
+    const ref = referenceRating(state, state.rockCore.flail.links);
+    assert.equal(state.rockCore.ratingT, ref.ratingT, `rating ${label}`);
+    assert.equal(state.rockCore.lineBodies, ref.count, `bodies ${label}`);
+    const before = new Map([...state.entities].map(([id, e]) => [id, e.ttl]));
+    holdAttachedPlatingLifetimes(state, 1 / 60);
+    const prot = referenceProtected(state);
+    for (const [id, e] of state.entities) {
+      assert.equal(e.ttl !== before.get(id), prot.has(id) && e.type === 'wreck', `ttl hold ${id} ${label}`);
+    }
+  };
+  check('after create');
+  const r = service.rebind(made.attachment.id, 1, { targetId: 3 });
+  assert.equal(r.ok, true, r.reason);
+  check('after rebind');
+  const t = service.transfer(made.attachment.id, 1, 4);
+  assert.equal(t.ok, true, t.reason);
+  check('after transfer');
+});

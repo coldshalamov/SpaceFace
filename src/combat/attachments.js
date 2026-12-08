@@ -860,6 +860,7 @@ export function createAttachmentService(context) {
       return fail('physics_transfer_rebind_failed', rebound.error);
     }
     attachment.physicsHandle = serializableHandle(rebound.physicsHandle);
+    noteAttachmentRosterChanged(state.combat.attachments);
     appendCombatTrace(state.combat, state.tick, 'attachment.ownerTransferred', {
       actorId: fromOwnerId,
       targetId: toOwnerId,
@@ -992,6 +993,7 @@ export function createAttachmentService(context) {
     }
 
     attachment.physicsHandle = serializableHandle(rebound.physicsHandle);
+    noteAttachmentRosterChanged(state.combat.attachments);
     appendCombatTrace(state.combat, state.tick, 'attachment.rebound', {
       actorId: actorId == null ? attachment.controllerId ?? attachment.ownerId : actorId,
       attachmentId: attachment.id,
