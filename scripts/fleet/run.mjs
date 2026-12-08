@@ -343,8 +343,7 @@ async function zcodeWaitForReset(waitMs, useNow, pollCards = true) {
   const until = Date.now() + waitMs;
   if (useNow) {
     const ok = zcodeApplyCard();
-    log.write(`[fleet] banked reset applied: ${ok}
-`);
+    log.write(`[fleet] banked reset applied: ${ok}\n`);
     if (ok) return;
   }
   for (;;) {
@@ -352,8 +351,7 @@ async function zcodeWaitForReset(waitMs, useNow, pollCards = true) {
     if (slice <= 0) return;
     await new Promise((r) => setTimeout(r, slice));
     if (Date.now() >= until) return;
-    if (pollCards && zcodeApplyCard()) { log.write('[fleet] a reset card appeared and was applied
-'); return; }
+    if (pollCards && zcodeApplyCard()) { log.write('[fleet] a reset card appeared and was applied\n'); return; }
   }
 }
 
