@@ -152,5 +152,33 @@
       "adventure": 750,
       "swarm12": 950
     }
+  },
+  "simWallClockAllow": {
+    "src/core/bootScheduler.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/bootShellPacing.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/bootTimeline.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/errorBoundary.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/eventBus.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/frameTaskScheduler.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/frameTruth.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/hitchRecorder.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/hitchTelemetry.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/newGameBoot.js": "boot: picks a fresh seed for a brand-new game, before the sim runs",
+    "src/core/pacedSlice.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/perfRuntime.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/presentationRunner.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/runtimeWitness.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/sectorEnterDefer.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/simLaneCommands.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/simLaneMain.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/simStepProfiler.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/core/startupJournal.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/titleDwellRunner.js": "boot or presentation: wall-clock pacing and log stamps, outside the sim step",
+    "src/core/wholeSimBrowserWorker.js": "profiler: wall-clock measurement of the step, never feeds the sim",
+    "src/systems/achievements.js": "save-record timestamp for unlock time",
+    "src/systems/gamepad.js": "input timestamp for controller events",
+    "src/systems/survivalRecords.js": "save-record timestamp for the run record",
+    "src/systems/survivalRun.js": "save-record timestamp for the run record",
+    "src/systems/telemetry.js": "telemetry: session id and wall-clock listing stamps, never read by the sim"
   }
 }
