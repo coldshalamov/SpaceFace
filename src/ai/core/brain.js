@@ -29,6 +29,7 @@
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
+import { createCsrGrid } from '../../core/csrGrid.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
   chooseDirection,
@@ -55,7 +56,6 @@ const RECOVER_PHASE_NAME = 'extend';
 const NEAR_WU = 900;
 const MID_WU = 1800;
 const GRID_CELL = 160;
-const GRID_BUCKETS = 4096;
 const NEIGHBOR_WU = 170;
 // The world hash buckets bodies by centre, so the query reaches past the lookahead far enough to
 // catch the centre of a big station whose skin is already close.
@@ -163,7 +163,7 @@ export class AICoreBrain {
     this.units = [];
     this.cap = 0;
     this._grow(64);
-    this.gridHead = new Int32Array(GRID_BUCKETS);
+    this.shipGrid = createCsrGrid({ cellSize: GRID_CELL, capacity: 64 });
     this.flightKeys = new Map();
     this.flightCount = 0;
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
@@ -184,7 +184,7 @@ export class AICoreBrain {
     this.px = keep(this.px, Float32Array); this.pz = keep(this.pz, Float32Array);
     this.vx = keep(this.vx, Float32Array); this.vz = keep(this.vz, Float32Array);
     this.rad = keep(this.rad, Float32Array);
-    this.gridNext = keep(this.gridNext, Int32Array);
+    this.neighborScratch = keep(this.neighborScratch, Int32Array);
     this.flightOf = keep(this.flightOf, Int32Array);
     this.cap = cap;
   }
@@ -242,8 +242,6 @@ export class AICoreBrain {
     // ---- shared snapshot: every ship into one grid --------------------------------------------
     const n = ships.length;
     if (n > this.cap) this._grow(n);
-    const head = this.gridHead;
-    head.fill(-1);
     let anyDodger = false;
     for (let i = 0; i < n; i++) {
       const e = ships[i];
@@ -251,11 +249,8 @@ export class AICoreBrain {
       this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
       this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
       this.rad[i] = ok ? finite(e.radius, 12) : 0;
-      if (!ok) { this.gridNext[i] = -1; continue; }
-      const b = cellKey(this.px[i], this.pz[i]);
-      this.gridNext[i] = head[b];
-      head[b] = i;
     }
+    this.shipGrid.build(this.px, this.pz, n);
     // flights: one centroid / flow row per wing id
     this._buildFlights(ships, n);
     for (const rec of units) if (rec.arch.dodgeTier !== 'fodder') { anyDodger = true; break; }
@@ -708,13 +703,11 @@ export class AICoreBrain {
     // Ships: separation + reciprocal avoidance from relative motion.
     const sepWU = arch.separationWU;
     const myIndex = rec.slotIndex;
-    const head = this.gridHead; const next = this.gridNext;
-    const cx0 = Math.floor(ex / GRID_CELL); const cz0 = Math.floor(ez / GRID_CELL);
-    for (let gx = -1; gx <= 1; gx++) {
-      for (let gz = -1; gz <= 1; gz++) {
-        let j = head[bucketOf(cx0 + gx, cz0 + gz)];
-        while (j >= 0) {
-          if (j !== myIndex) {
+    const scratch = this.neighborScratch;
+    const nearCount = this.shipGrid.queryRadius(ex, ez, NEIGHBOR_WU, scratch);
+    for (let ni = 0; ni < nearCount; ni++) {
+      const j = scratch[ni];
+      if (j !== myIndex) {
             const ox = this.px[j] - ex; const oz = this.pz[j] - ez;
             const d2 = ox * ox + oz * oz;
             if (d2 < NEIGHBOR_WU * NEIGHBOR_WU && d2 > 1e-6) {
@@ -725,7 +718,7 @@ export class AICoreBrain {
               // The player is the run's target: a committed pass skims past, never rams.
               let clear;
               if (isPlayer) {
-                if (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'ram_fuse') { j = next[j]; continue; }
+                if (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'ram_fuse') continue;
                 clear = radius + this.rad[j] + (rec.phase === PACK_PHASE.STRIKE ? 14
                   : arch.attack === 'ram_fuse' && rec.phase === PACK_PHASE.WINDUP ? 70 : 60);
               } else {
@@ -755,9 +748,6 @@ export class AICoreBrain {
               }
             }
           }
-          j = next[j];
-        }
-      }
     }
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
     if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
@@ -1125,9 +1115,3 @@ function steeringRadius(b) {
   return value;
 }
 
-function bucketOf(cx, cz) {
-  return (((cx * 73856093) ^ (cz * 19349663)) >>> 0) & (GRID_BUCKETS - 1);
-}
-function cellKey(x, z) {
-  return bucketOf(Math.floor(x / GRID_CELL), Math.floor(z / GRID_CELL));
-}
