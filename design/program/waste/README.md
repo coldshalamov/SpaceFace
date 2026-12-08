@@ -211,8 +211,9 @@ the linked file):
     no gate — report 13.
 48. **Feature save hooks stack four ad hoc wrappers on `save._restoreChunks`/`world.serialize`**,
     and the queued cleanup job names files that do not exist — report 13.
-49. **`getCareerProgress` projects all three careers per call** (nine projections per ladder screen
-    build); 26 private clone helpers mix JSON and structuredClone semantics — report 13.
+49. **`getCareerProgress` projects all three careers per call**; correction: the ladder screen never
+    calls it (it reads careerLadders.getProgress, or pureProgress in worker mode), and nothing in
+    src or scripts calls it, so it is dead; 26 private clone helpers mix JSON and structuredClone semantics — report 13.
 50. **`rockCore` rebuilds the whole attachment census, a `Set` and a mapped array every 60 Hz
     tick** for a rating that only changes on attachment events — report 22.
 51. **`aiPorts` rebuilds an O(n) roster string key with `JSON.stringify` per AI hull every tick**,
