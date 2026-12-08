@@ -1347,8 +1347,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // The player's hull must never enter the instrument panel or minimap boxes because of
           // the camera's own offset (CX-019 proof 3). This is the shipped safe-rect owner, restored.
           // A live Line owns the frame (both ends must stay in view), so its swing is exempt: the
-          // Line framing test is the stronger containment there.
-          if (!framingOut.lineActive) {
+          // Line framing test is the stronger containment there. A Tab lock is a bounded pull, so the
+          // HUD-safe rect still applies to it.
+          if (!framingOut.lineActive || framingOut.lockFit) {
             _safeFocusInputScratch.x = fx;
             _safeFocusInputScratch.z = fz;
             _safeFocusOptionsScratch.zoom = _dynamicZoom;

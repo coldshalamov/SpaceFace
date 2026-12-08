@@ -794,6 +794,55 @@ test('S5b a lock too far to read holds at the hull-size ceiling, keeps the ship 
   assert.ok(cam.obj.position.y > zoomBefore, 'the camera backed out toward the ceiling');
 });
 
+// The lock pulls the focus toward the target, but never so far that the ship parks in a corner
+// under the HUD; the target may go off frame (the arrow shows it).
+const LOCK_SHIP_NDC_LIMIT = 0.36;
+const LOCK_ZOOM_CEILING = 330;
+
+test('S5c a far lock keeps the ship inside the HUD-safe area (600 and 2000 WU), not parked in a corner', () => {
+  for (const dist of [200, 400, 600, 2000]) {
+    const { state, player, cam, rock } = lockRig(230, 14);
+    rock.pos.x = dist * 0.6; rock.pos.z = dist * 0.8;
+    state.player.targetId = rock.id;
+    state.player.targetKind = 'object';
+    for (let i = 0; i < 420; i++) { state.tick++; cam.follow(DT, 1); }
+    const p = projectNdc(cam.obj, player.pos.x, player.pos.z);
+    if (process.env.LOCK_NDC_PRINT) console.log('lock', dist, 'ship ndc', p.x.toFixed(3), p.y.toFixed(3));
+    if (dist >= 600) {
+      assert.ok(Math.abs(p.x) <= LOCK_SHIP_NDC_LIMIT && Math.abs(p.y) <= LOCK_SHIP_NDC_LIMIT, `a ${dist} WU lock leaves the ship near the middle (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+    } else {
+      assert.ok(Math.abs(p.x) <= 0.5 && Math.abs(p.y) <= 0.5, `a ${dist} WU lock keeps the ship clear of the corners (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+    }
+  }
+});
+
+test('S5d roping a near rock while a 2000 WU lock is held never zooms past the ceiling or whips the focus', () => {
+  const { state, player, cam, rock } = lockRig(230, 14);
+  rock.pos.x = 1200; rock.pos.z = 1600;
+  state.player.targetId = rock.id;
+  state.player.targetKind = 'object';
+  for (let i = 0; i < 420; i++) { state.tick++; cam.follow(DT, 1); }
+  const near = spawnRock(state, 21, 60, 0, 14);
+  near.data = { tetherPayload: true };
+  state.player.tether = { active: true, targetId: near.id };
+  let prevFocus = null;
+  let maxJump = 0;
+  let maxZoom = 0;
+  for (let i = 0; i < 240; i++) {
+    state.tick++; cam.follow(DT, 1);
+    const fr = cam.zoomDiagnostics().framing;
+    maxZoom = Math.max(maxZoom, fr.zoom);
+    const fx = cam.obj.position.x; const fz = cam.obj.position.z;
+    if (prevFocus) maxJump = Math.max(maxJump, Math.hypot(fx - prevFocus.x, fz - prevFocus.z));
+    prevFocus = { x: fx, z: fz };
+    const p = projectNdc(cam.obj, player.pos.x, player.pos.z);
+    assert.ok(Math.abs(p.x) <= 0.70 && Math.abs(p.y) <= 0.70, `the ship stays central while roping (frame ${i})`);
+  }
+  if (process.env.LOCK_NDC_PRINT) console.log('rope maxZoom', maxZoom, 'maxJump', maxJump);
+  assert.ok(maxZoom <= LOCK_ZOOM_CEILING + 1e-6, `roping never zooms past the ceiling (${maxZoom})`);
+  assert.ok(maxJump < 8, `the focus never whips (max per-frame move ${maxJump.toFixed(2)} WU)`);
+});
+
 test('telekinesis aim entry kisses the zoom from the main thread (the sim cannot reach the camera)', () => {
   const { state, cam, bus } = makeRig({ zoom: 144 });
   let pushed = null;

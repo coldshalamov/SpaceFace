@@ -458,6 +458,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       zoomMultiplier: 1,
       clampedToSafeZone: false,
       targetOffFrame: false,
+      lockFit: false,
     },
   };
 }
@@ -496,6 +497,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.zoomMultiplier = 1;
   framingState.output.clampedToSafeZone = false;
   framingState.output.targetOffFrame = false;
+  framingState.output.lockFit = false;
   return framingState;
 }
 
@@ -724,6 +726,17 @@ export function stepCameraFraming(
     state, player, px, pz, frameOriginX, frameOriginZ, framingState, step, cfg, framingState._line,
   );
   const lockFit = line.active && line.selection && !line.tk;
+  // The lock's hull-size ceiling is known before the bias, so the bias can be capped by what the
+  // ceiling frame can show: the ship never settles further out than lockShipNdcCap from centre.
+  let lockCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (lockFit) {
+    // The ceiling is a minimum on-screen hull size: the smaller hull may not shrink below
+    // minHullScreenFraction of the short screen side. Hull diameter / short side = r / (depth * tanHalf * min(1, aspect)).
+    const tanHalfFov = Math.tan(clamp(fov, 10, 140) * Math.PI / 360);
+    const minR = Math.max(1, Math.min(playerRadius, line.radius));
+    const floorZoom = minR / (Math.max(1e-4, cfg.selectionFraming.minHullScreenFraction) * tanHalfFov * Math.min(1, aspect));
+    lockCeilingZoom = clamp(floorZoom, baseZoom, CAMERA_ZOOM_CEILING);
+  }
   let targetLineBiasX = 0;
   let targetLineBiasZ = 0;
   if (line.active) {
@@ -742,6 +755,15 @@ export function stepCameraFraming(
     const wz = wzBase * lockScale * line.blend;
     targetLineBiasX = ldx * wx;
     targetLineBiasZ = ldz * wz;
+    if (lockFit) {
+      // Clamp before the spring so it never winds up past what is shown (no pump when the Line
+      // takes the frame); the target may leave the frame, the off-frame marker shows it.
+      const zoomRatio = lockCeilingZoom / baseZoom;
+      const capX = cfg.selectionFraming.shipNdcCap * 0.5 * screenW * zoomRatio;
+      const capZ = cfg.selectionFraming.shipNdcCap * 0.5 * screenH * zoomRatio;
+      targetLineBiasX = clamp(targetLineBiasX, -capX, capX);
+      targetLineBiasZ = clamp(targetLineBiasZ, -capZ, capZ);
+    }
   }
   // Telekinesis aim eases out and back on the wall clock; the return is the fast one.
   const tkCfgS = cfg.telekinesisFraming;
@@ -988,20 +1010,11 @@ export function stepCameraFraming(
     }
   }
   let targetOffFrame = false;
-  let lockCeilingZoom = CAMERA_ZOOM_CEILING;
-  if (lockFit) {
-    // The ceiling is a minimum on-screen hull size: the smaller hull may not shrink below
-    // minHullScreenFraction of the short screen side. Hull diameter / short side = r / (depth * tanHalf * min(1, aspect)).
-    const tanHalfFov = Math.tan(clamp(fov, 10, 140) * Math.PI / 360);
-    const minR = Math.max(1, Math.min(playerRadius, line.radius));
-    const floorZoom = minR / (Math.max(1e-4, cfg.selectionFraming.minHullScreenFraction) * tanHalfFov * Math.min(1, aspect));
-    lockCeilingZoom = clamp(floorZoom, baseZoom, CAMERA_ZOOM_CEILING);
-  }
   if (line.active) {
     const lineZoom = requiredLineSwingZoom(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
-      cfg.lineFraming.safeNdc, cfg.lineFraming.arcMarginFraction,
+      cfg.lineFraming.safeNdc, lockFit ? 0 : cfg.lineFraming.arcMarginFraction,
       lockFit ? lockCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
     );
     if (lockFit) targetOffFrame = lineZoom.fitsAtMax === false;
@@ -1075,6 +1088,7 @@ export function stepCameraFraming(
   out.zoomMultiplier = zoomMultiplier;
   out.clampedToSafeZone = finalClamp.clamped;
   out.targetOffFrame = targetOffFrame;
+  out.lockFit = lockFit;
 
   return out;
 }

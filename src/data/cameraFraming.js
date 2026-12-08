@@ -103,6 +103,7 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   selectionFraming: Object.freeze({
     enabled: true,
     minHullScreenFraction: 0.030,
+    shipNdcCap: 0.3,          // a far lock never pulls the ship further than this from centre (ceiling frame)
     shipWeight: 0.62,         // focus sits 0.62 on the ship, 0.38 toward the target
     zoomOutSettleS: 0.30,     // the widening eases in over about 300 ms
   }),
