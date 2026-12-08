@@ -7570,6 +7570,9 @@ export function createHud(ctx, alerts) {
       }
       return nearest;
     };
+    // A card in the Stage prompt slot (the hail offer) keeps its own seat; the pinned Dock tag yields to it.
+    const promptCardEl = document.querySelector('#sf-stage-prompt .sf-stage__item');
+    const promptCard = promptCardEl && !promptCardEl.hidden && promptCardEl.isConnected ? readReceiptRect(promptCardEl) : null;
     const stationId = dock.getAttribute('data-dock-station');
     if (w >= 840 && document.documentElement.dataset.sfMobileFlight !== '1') {
       const station = followed?.station || resolveDockStation(stationId);
@@ -7582,7 +7585,7 @@ export function createHud(ctx, alerts) {
         const x = at.x + reach + width <= w - 18 ? at.x + reach : at.x - reach - width;
         const anchorBox = { x, y: Math.max(24, at.y - (wide ? 77 : 53)), width, height: wide ? 38 : 34 };
         const obs = objectiveEdgeObstacles();
-        const blockers = [obs?.left, obs?.right, obs?.orrery, obs?.rail, decision,
+        const blockers = [obs?.left, obs?.right, obs?.orrery, obs?.rail, decision, promptCard?.height > 0 ? promptCard : null,
           utilityRow && utilityRow.style.display !== 'none' ? plateBox(utilityRow) : null].filter(Boolean);
         const clear = x >= 18 && x + width <= w - 18 && blockers.every((b) => !rectsOverlap(anchorBox, b));
         if (clear) {
@@ -7598,16 +7601,17 @@ export function createHud(ctx, alerts) {
     clearAttr(dock, 'data-visor-anchored');
     visorDockCue.hide();
     const box = flightInstrumentRects(w, h).dockPrompt;
-    if (decision?.height > 0 && rectsOverlap(box, decision)) {
+    for (const cover of [decision, promptCard]) {
+      if (!(cover?.height > 0) || !rectsOverlap(box, cover)) continue;
       const gap = 12;
-      const rightEdge = Math.floor(decision.left) - gap;
+      const rightEdge = Math.floor(cover.left) - gap;
       if (rightEdge >= box.width + gap) {
         box.x = rightEdge - box.width;
         const objective = objectiveEdgeObstacles()?.left;
         if (objective && rectsOverlap(box, objective)) box.y = Math.ceil(objective.bottom) + gap;
       } else {
-        const above = Math.floor(decision.top) - box.height - gap;
-        box.y = above >= gap ? above : Math.min(h - box.height - gap, Math.ceil(decision.bottom) + gap);
+        const above = Math.floor(cover.top) - box.height - gap;
+        box.y = above >= gap ? above : Math.min(h - box.height - gap, Math.ceil(cover.bottom) + gap);
       }
     }
     placeFlightBox(dock, box);

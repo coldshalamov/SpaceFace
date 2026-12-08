@@ -232,11 +232,6 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
    bare item's own absolute seat (the deck root) resolves against the same box it measures. */
 #sf-stage-prompt .sf-stage__flow { position: absolute; inset: 0; justify-content: flex-start; align-items: flex-end; padding-top: max(56px, calc(var(--sf-hud-edge, 20px) + 36px)); padding-right: calc(100vw - var(--sf-rightdock-left, calc(100vw - 250px)) + 14px); box-sizing: border-box; z-index: 20; }
 #sf-stage-prompt .sf-stage__item { width: min(328px, calc(100vw - 32px)); }
-/* At 1400 px and narrower the prompt column reaches left under the E Dock tag (top centre): seat the plate just
-   below the tag instead of over it, so the Dock key stays readable while a hail channel is open. */
-@media (min-width: 901px) and (max-width: 1400px) and (min-height: 621px) {
-  #sf-stage-prompt .sf-stage__flow { padding-top: 206px; }
-}
 @media (max-width: 900px), (max-height: 620px) {
   #sf-stage-prompt .sf-stage__flow { justify-content: flex-end; align-items: flex-start; padding-top: 0; padding-right: 0; padding-bottom: max(224px, 25vh); padding-left: 12px; }
   #sf-stage-prompt .sf-stage__item { width: min(392px, calc(100vw - 172px)); }
