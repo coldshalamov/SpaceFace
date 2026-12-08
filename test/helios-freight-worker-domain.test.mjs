@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimLaneRuntime, resolveSimLaneFlags } from '../src/core/simLaneMain.js';
 import { custodyConsequences } from '../src/systems/custodyConsequences.js';
 import { missions } from '../src/systems/missions.js';
@@ -49,20 +50,30 @@ test('production worker transport exposes only cause facts and follows resume/pr
       onMessage(handler) { receive = handler; }, terminate() {} }),
   });
   t.after(() => { lane.close(); configureDomainMirroring({}); });
-  let differ, mirror, checker, tick = 0;
+  let differ, mirror, checker, tick = 0, lean = null;
   function resetDiffer(profile) {
     configureDomainMirroring(createDomainMirroringProfile(profile));
     differ = createDomainDiffer({ probe: true });
     mirror = new Map();
     checker = createDomainProbeChecker(mirror);
   }
-  function send(kind = 'clockTick') {
+  function send(kind = 'turn') {
     const result = differ.diff(authority, tick++);
     // Exercise both the wire/probe contract and the real main-side dotted-path graft.
     const wire = structuredClone(result.updates);
     for (const update of wire) applyDomainPathUpdate(mirror, update, new WeakSet());
     assert.deepEqual(checker.consume(result.probe).events, []);
-    receive({ kind, seq: posts[0].seq, stateTick: tick, simTime: tick / 60, domainUpdates: wire });
+    if (kind === 'ready') {
+      // The lean worker answers init with a ready block that names the table and ring it bound.
+      lean = createLeanWorkerHarness({ init: posts[0], host: null });
+      receive({ kind, seq: posts[0].seq, stateTick: tick, simTime: tick / 60, domainUpdates: wire,
+        leanTransport: lean.ready });
+    } else {
+      // Later turns ride the lean durable message the worker would post, applied by the frame pump.
+      lean.publish({ tick, stateTick: tick, simTime: tick / 60, domainUpdates: wire,
+        lifecycleGeneration: 0 }, { deliver: m => receive(structuredClone(m)) });
+      pumpLane(lane);
+    }
     return result;
   }
   function flush() { for (let i = 0; i <= DOMAIN_COLD_TICKS; i++) send(); }

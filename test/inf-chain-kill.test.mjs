@@ -7,6 +7,7 @@ import { discoveryCommsPayload } from '../src/ui/comms.js';
 import { currentChainWreckWitness } from '../src/combat/killCausality.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { readFileSync } from 'node:fs';
 import { createBus } from '../src/core/eventBus.js';
@@ -122,7 +123,7 @@ test('native subsequent wreck collision reaches the chain tape and comms', async
     // Replay the exact producer receipts through the production worker bridge and main lane.
     // Registration is root-owned, so this transport exercise carries the real receipts from
     // the native fixture above rather than pretending this explicit fixture is the manifest.
-    const worker=createSimHost(), main=createGameState(4242), mainBus=createBus();
+    const stepHook={fn:null}, worker=createSimHost({onStep:state=>stepHook.fn?.(state)}), main=createGameState(4242), mainBus=createBus();
     let receive, initRequest; const delivered=[];
     const lane=createSimLaneRuntime({state:main,bus:mainBus,registry:{},helpers:{},
       flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
@@ -130,12 +131,13 @@ test('native subsequent wreck collision reaches the chain tape and comms', async
     try {
       const scenarioContract=JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json',import.meta.url),'utf8'));
       const ready=await worker.init({...initRequest,scenarioContract});
-      receive(structuredClone({kind:'ready',seq:initRequest.seq,...ready})); await lane.readyPromise;
+      const leanH=createLeanWorkerHarness({init:initRequest,host:worker.host}); stepHook.fn=leanH.onStep;
+      receive(structuredClone({kind:'ready',seq:initRequest.seq,...ready,leanTransport:leanH.ready})); await lane.readyPromise;
       mainBus.on('combat:chainKill',p=>delivered.push({type:'chain',p}));
       mainBus.on('comms:log',p=>delivered.push({type:'line',p}));
       worker.host.bus.emit('combat:chainKill',chains[0].p); worker.host.bus.emit('comms:log',line.p);
       const reply=await worker.tick({tick:1,steps:0,commands:[],generation:0});
-      receive(structuredClone({kind:'clockTick',...reply}));
+      reply.commandSequence=0; leanH.publish(reply,{deliver:m=>receive(structuredClone(m))}); pumpLane(lane);
       assert.equal(delivered.filter(e=>e.type==='chain').length,1);
       assert.equal(discoveryCommsPayload(delivered.find(e=>e.type==='line').p).text,line.p.text);
     } finally {lane.close();worker.shutdown();mainBus.clear();}

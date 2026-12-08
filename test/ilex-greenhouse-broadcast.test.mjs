@@ -6,6 +6,7 @@ import { stationBroadcast, CADENCE_S, COMBAT_SILENCE_S } from '../src/systems/st
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
 
 function settled(ids) {
@@ -197,10 +198,10 @@ test('actual production worker owns PA and arbiter, and its caption crosses the 
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
 
   const { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } = await import('../src/core/simLaneCommands.js');
-  const previousStorage = globalThis.localStorage, worker = createSimHost();
+  const previousStorage = globalThis.localStorage, stepHook = { fn: null }, worker = createSimHost({ onStep: state => stepHook.fn?.(state) });
   const mainState = createGameState(804), mainBus = createBus(), presented = [], surfaced = [];
   const { default: contract } = await import('../src/data/scenarios/47a.scenario.json', { with: { type: 'json' } });
-  let deliver;
+  let deliver, leanRef = null;
   const asWorker = async operation => {
     const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await operation(); } finally { if (sink) installSimCommandSink(sink); }
@@ -210,8 +211,9 @@ test('actual production worker owns PA and arbiter, and its caption crosses the 
     channelFactory: () => ({ onMessage(fn) { deliver = fn; }, terminate() { worker.shutdown(); },
       post(message) {
         if (message.kind !== 'init') return;
+        const leanH = createLeanWorkerHarness({ init: message, host: worker.host }); stepHook.fn = leanH.onStep; leanRef = leanH;
         asWorker(() => worker.init({ ...structuredClone(message), scenarioContract: contract }))
-          .then(reply => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply })))
+          .then(reply => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })))
           .catch(error => deliver({ kind: 'error', seq: message.seq, message: String(error) }));
       } }) });
   mainBus.on('toast', p => { if (p._fromVoice && /Ceres greenhouse/.test(p.text)) presented.push(p); });
@@ -246,7 +248,7 @@ test('actual production worker owns PA and arbiter, and its caption crosses the 
     const reply = await asWorker(() => worker.tick({ kind: 'tick', steps: 0, tick: 0, commands: [] }));
     const wire = structuredClone(reply);
     assert.ok(wire.events.some(e => e.t === 'voice:surface' && /Ceres greenhouse/.test(e.p?.text)));
-    deliver({ kind: 'clockTick', ...wire });
+    wire.commandSequence = 0; leanRef.publish(wire, { deliver: m => deliver(structuredClone(m)) }); pumpLane(lane);
     assert.equal(presented.length, 1); assert.equal(surfaced.length, 1);
     assert.equal(surfaced[0].channel, 'ambient'); assert.equal(surfaced[0].priority, 1);
     assert.match(presented[0].text, /2\/6 Ilex seed lines accepted/);
