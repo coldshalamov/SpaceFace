@@ -218,7 +218,7 @@ test('Weapons cold skips the actual armory and stays on the result and same-seed
     now = '2026-09-21T00:00:01Z';
     assert.equal(weeklyMutatorForNow(), 'reef');
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
-    click(result, b => b.textContent === 'Run it again — same seed');
+    click(result, b => b.textContent === 'Play again');
     await flyAndLose(launchRequest(result));
   } finally {
     lane.shutdown();

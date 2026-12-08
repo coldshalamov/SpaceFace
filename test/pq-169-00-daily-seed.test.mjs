@@ -233,7 +233,7 @@ test('Daily overrides a checkpoint and Retry keeps the original board date acros
     assert.equal(loadCrucibleMeta(storage).daily.byDate[DATE_A].attempts, 1);
     now = `${DATE_B}T00:00:01.000Z`;
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
-    click(result, b => b.textContent === 'Run it again — same seed');
+    click(result, b => b.textContent === 'Play again');
     await flyAndLose(launchRequest(result), 230);
     const board = loadCrucibleMeta(storage).daily.byDate;
     assert.equal(board[DATE_A].attempts, 2);
