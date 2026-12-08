@@ -74,7 +74,7 @@ test('reduced motion fixes the active geometry and reduced flash softens it with
   for (const kind of ['chaff', 'ecm', 'decoy']) {
     const { state, out } = fixture(kind, 8);
     try {
-      state.settings.accessibility = { motionPreference: 'reduce' };
+      state.settings.video.motionReduce = true;
       state.simTime += 2;
       out.update(state);
       const first = out.batch.attributes.slice(0, 4).map(a => Array.from(a.array));

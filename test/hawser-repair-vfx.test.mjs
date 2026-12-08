@@ -95,7 +95,7 @@ test('repair patch follows real target, expires from receipt time and respects r
     assert.equal(f.out.emit(EVENT, f.pulse, f.state), true);
     const slot = f.out.slots.find(s => s.alive), x = slot.x;
     f.target.pos.x += 10;
-    f.state.settings.accessibility = { reducedMotion: true, reducedFlash: true };
+    f.state.settings.video = { motionReduce: true }; f.state.settings.accessibility = { flashReduce: true };
     assert.equal(f.out.update(f.state), 1);
     assert.equal(slot.x, x + 10);
     assert.equal(f.out.particleOptions.reducedMotion, true);

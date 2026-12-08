@@ -196,8 +196,8 @@ export function buildFireBrazierVisual(entity) {
       hz: FIRE_BRAZIER.look.flickerMinHz + i * (FIRE_BRAZIER.look.flickerMaxHz - FIRE_BRAZIER.look.flickerMinHz) / 2,
     });
   }
-  const body = { radius, top, fan, flames, flameTime: NaN, reduced: false };
-  updateFlames(body, 0, false);
+  const body = { radius, top, fan, flames, flameTime: NaN, reduced: false, flashReduced: false };
+  updateFlames(body, 0, false, false);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'fire';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
