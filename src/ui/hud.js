@@ -3129,7 +3129,7 @@ export function createHud(ctx, alerts) {
       z-index:40; }
     .sf-caption.show { opacity:1; transform:translate(-50%, 0); }
     .sf-caption.assertive { color:var(--k-signal); }
-    @media (prefers-reduced-motion: reduce) { .sf-caption { transition:opacity .18s ease; transform:translate(-50%,0); } }
+     html.sf-reduce-motion .sf-caption { transition:opacity .18s ease; transform:translate(-50%,0); } 
     `;
     document.head.appendChild(cs);
   }
@@ -3273,9 +3273,9 @@ export function createHud(ctx, alerts) {
     }
     html.sf-reduce-motion .sf-tell.is-pulse,
     html.sf-reduce-flash .sf-tell.is-pulse { animation:none !important; }
-    @media (prefers-reduced-motion: reduce) {
-      .sf-tell.is-pulse { animation:none !important; }
-    }
+    
+      html.sf-reduce-motion .sf-tell.is-pulse { animation:none !important; }
+    
     `;
     document.head.appendChild(ts);
   }
