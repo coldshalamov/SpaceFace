@@ -45,6 +45,40 @@ Other agents are editing this same folder right now.
 5. Run the packet's checks. If one fails, fix the cause and run it again.
 6. Commit (rule 4), then write your receipt. A receipt is required even if you failed.
 
+## Batch packets (a packet whose title starts with BATCH)
+
+A batch packet lists several jobs, each with its own brief and its own files. No two jobs share a file. You are the
+**lead of the batch**: you build nothing yourself, you never skip the review, and you run every heavy check.
+
+1. **Build in parallel.** Start one builder subagent per job, at most 6 at once. Give each one:
+   - its brief, quoted in full;
+   - its exact file list;
+   - this whole protocol;
+   - the rule that it edits only its own files, runs no game boots, no check:sim and no bench, commits nothing, and
+     ends by printing `git diff --stat -- <its files>`.
+2. **Refute every job.** When a builder finishes, start a **fresh** refuter subagent for that job. It must be new,
+   never the builder. Give it the brief and `git diff -- <the job's files>`. Tell it to try to prove the job is NOT
+   done, and to answer "refuted" whenever unsure. It checks:
+   - Does the change do what the brief asks, on the player's ordinary route? A built-but-unwired module fails.
+   - Did a caller, importer or emitter go unchanged? It must `git grep` the changed symbols.
+   - Did any default-off switch or second path appear?
+   - Did anything change outside the job's files?
+   - Did line endings flip (`git diff --stat` far larger than the real change)?
+   - Is there a test that pins the old rule and was not updated?
+   - For deletes: is a live consumer left?
+   It returns a list of concrete defects, each with file:line.
+3. **One fix round.** Send the defects to a new builder subagent for that job, then run a new refuter. If it is still
+   refuted, remove only that job's own hunks, using `git diff` on its files and taking out only what its builders
+   wrote. Mark the job REVERTED with the refuter's reason. Never retry it a third time.
+4. **Checks, one at a time, by you.** For each job that survived, run its brief's checks through own-tree with that
+   job's files as `--own`: focused `node --test` files (at most 8 per call), and
+   `node scripts/fleet/game-lock.mjs run -- npm run -s check:sim` when it touches the simulation. check:sim must stay
+   exact unless the brief says replays move. Never run two heavy checks at once.
+5. **One commit per job**, by exact path, with `[fh2:<job id>]` at the end of the message, so the lead's tools see it
+   as landed.
+6. The receipt adds a table with one row per job: id, LANDED `<sha>` or REVERTED `<reason>`, and what the refuter
+   found. Result is DONE when every job is LANDED or REVERTED with a reason.
+
 ## The receipt
 
 Write it to the path given in your prompt. Use exactly these headings:
