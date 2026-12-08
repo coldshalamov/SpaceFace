@@ -300,6 +300,25 @@ test('draw rule: a capstone appears only once its branch holds 5 points', () => 
   assert.equal(goldThreadSeen, false, 'Swarm no longer deals Gold Thread (ranked Pierce replaces it)');
 }));
 
+test('draw rule: Swarm never deals Ricochet or Gold Thread, even to a deep Guns pilot', () => withAllCardsLive(() => {
+  // The capstone test above holds Knockback points, so with zero Guns points it can never be dealt
+  // Gold Thread in the first place. This pilot holds the Guns branch five deep, where both cards
+  // would be eligible (Ricochet at tier 3, Gold Thread at the capstone), so only the Swarm filter
+  // at src/systems/runSession.js:961 keeps them out of the hand.
+  const gunsFive = [
+    'gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up', 'gunner_execution',
+  ];
+  for (let seed = 1; seed <= 40; seed++) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = { points: { gunner: 5 }, nodes: gunsFive.slice(), banked: 0, offer: null };
+    for (const id of drawPilotOffer(harness.state)) {
+      assert.notEqual(id, 'gunner_ricochet', `seed ${seed}: Swarm never deals Ricochet`);
+      assert.notEqual(id, 'gunner_gold_thread', `seed ${seed}: Swarm never deals Gold Thread`);
+    }
+  }
+}));
+
 test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(() => {
   const at = (points, nodes) => ({ points, nodes, banked: 0, offer: null });
   const gunnerFour = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'];

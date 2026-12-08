@@ -120,4 +120,6 @@ test('Swarm hides the cards it never deals, but Gauntlet lists them and never hi
   assert.ok(scored.nodes.some((n) => n.id === 'gunner_ricochet'), 'a Gauntlet run lists Ricochet');
   assert.ok(scored.nodes.some((n) => n.id === 'gunner_gold_thread'), 'a Gauntlet run lists Gold Thread');
   assert.equal(scored.taken, 5, 'every node the Gauntlet pilot holds is counted');
+  const held = readPilotTree(run('swarm', ['gunner_drum', 'gunner_ricochet']));
+  assert.ok(held.nodes.some((n) => n.id === 'gunner_ricochet'), 'a Swarm run still lists a card its pilot holds');
 });
