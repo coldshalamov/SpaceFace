@@ -457,7 +457,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
     const override = request.shipworksPreviewDecalId;
     const owned = activeOwnedShip(state);
     const ownedDecal = owned?.appearance?.decalId;
-    const personal = override !== undefined ? override === 'borrowed_time'
+    const personal = override !== undefined ? kestrelWearsPersonalMark({ decalId: override, ownedDecal: true })
       : owned?.defId === 'ship_kestrel'
         && (!SHIP_DECALS.includes(ownedDecal) || kestrelWearsPersonalMark({ decalId: ownedDecal, ownedDecal: true }));
     stage.hullPersonalMark.visible = personal;

@@ -195,7 +195,7 @@ export function resolvePalette(e) {
   const appearance = paletteWithShipAppearance(e, colors);
   if (Number.isFinite(Number(appearance.wear))) profile.grime = appearance.wear;
   const decalId = resolveShipDecal(e, appearance.decalId, paintDecalForPersonality(personality));
-  return Object.assign({}, appearance, { profile, isPlayer: e.isPlayer === true, ownedDecal: !!appearance.decalId, decalId });
+  return Object.assign({}, appearance, { profile, isPlayer: e.isPlayer === true, ownedDecal: e.isPlayer === true && !!appearance.decalId, decalId });
 }
 
 // Stable hash from an entity id (number or string) → small int, for seeding per-entity variety.
