@@ -369,7 +369,7 @@ function craftDistress(sectorId, wantKind) {
   // convoy_depart is a variant array — accept any departure ticker phrasing, not one fixed line.
   assert(first && /convoy|bulk haul|escorted train|Lane traffic|freighters rolling/i.test(first.text || ''),
     'departure announced on the ticker line');
-  tickS(sim, 400);                                     // transit + arrival (physical run ≈360s)
+  tickS(sim, 400);                                     // transit + arrival (physical run ≈95s)
   const cargoId = live.data.cargoId;
   assert(CONVOY_CARGO.some((c) => c.commodityId === cargoId), 'convoy carries planned cargo');
   const tp = log.pressure.filter((p) => p.stationId === 'st_tethys_hub' && p.good === cargoId);
