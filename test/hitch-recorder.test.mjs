@@ -162,14 +162,22 @@ test('hitch report reader prints the worst frame, prior events, counts and repor
 });
 
 test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, and it writes on hide and unload', async () => {
-  const { ensureHitchRecorder, HITCH_RING_SIZE } = await import('../src/core/hitchRecorder.js');
+  const { ensureHitchRecorder, HITCH_RING_SIZE, HITCH_RING_KEY_PREFIX } = await import('../src/core/hitchRecorder.js');
+  assert.ok(!HITCH_RING_KEY_PREFIX.startsWith('sf.'), 'hitch telemetry stays outside the save namespace');
   const frameTruth = { noteEvent() {}, exportJSON() { return {}; } };
   const storage = new Map();
   const handlers = {};
   const doc = { visibilityState: 'visible', addEventListener(t, h) { handlers[`doc:${t}`] = h; }, removeEventListener() {} };
+  const localStorageFake = {
+    get length() { return storage.size; },
+    key: (i) => [...storage.keys()][i] ?? null,
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
   const win = {
     document: doc,
-    localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+    localStorage: localStorageFake,
     addEventListener(t, h) { handlers[t] = h; },
     removeEventListener() {},
   };
@@ -207,17 +215,27 @@ test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, an
   }
   assert.ok(report.worstMs >= report.worst[0].ms - 0.06);
 
+  // Old builds wrote the ring inside the save namespace; seed those rows plus an unrelated save key.
+  storage.set('sf.hitchRing.index', JSON.stringify(['old-session']));
+  storage.set('sf.hitchRing.old-session', '{"schema":"spaceface.hitchRing.v1"}');
+  storage.set('sf.someSave', 'keep-me');
+
   doc.visibilityState = 'hidden';
   handlers['doc:visibilitychange']();
-  const index = JSON.parse(storage.get('sf.hitchRing.index'));
+  const index = JSON.parse(storage.get(`${HITCH_RING_KEY_PREFIX}index`));
   assert.equal(index.length, 1);
-  const saved = JSON.parse(storage.get(`sf.hitchRing.${index[0]}`));
+  const saved = JSON.parse(storage.get(`${HITCH_RING_KEY_PREFIX}${index[0]}`));
   assert.equal(saved.schema, 'spaceface.hitchRing.v1');
   assert.equal(saved.reason, 'visibilitychange');
   assert.equal(saved.worst.length, HITCH_RING_SIZE);
+  assert.deepEqual([...storage.keys()].filter((k) => k.startsWith('sf.hitchRing.')), [], 'legacy ring rows are swept');
+  assert.equal(storage.get('sf.someSave'), 'keep-me', 'unrelated save keys survive the sweep');
+  // The sweep runs once per recorder, not on every write.
+  storage.set('sf.hitchRing.late', 'late');
   handlers.beforeunload();
-  assert.equal(JSON.parse(storage.get('sf.hitchRing.index')).length, 1, 'one session, one row');
-  assert.equal(JSON.parse(storage.get(`sf.hitchRing.${index[0]}`)).reason, 'beforeunload');
+  assert.equal(JSON.parse(storage.get(`${HITCH_RING_KEY_PREFIX}index`)).length, 1, 'one session, one row');
+  assert.equal(JSON.parse(storage.get(`${HITCH_RING_KEY_PREFIX}${index[0]}`)).reason, 'beforeunload');
+  assert.equal(storage.get('sf.hitchRing.late'), 'late', 'the legacy sweep runs once per recorder');
   assert.equal(handlers.keydown, undefined, 'no hidden key in the player build');
   recorder.destroy();
 });

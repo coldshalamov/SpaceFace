@@ -13,6 +13,11 @@ export const HITCH_RING_SIZE = 256;
 export const HITCH_RING_MIN_MS = 25;
 export const HITCH_RING_SCHEMA = 'spaceface.hitchRing.v1';
 export const HITCH_RING_SESSION_LIMIT = 3;
+// The lane save copies every `sf.` localStorage key into the worker payload on save and load, so
+// the ring lives outside that namespace. Old builds wrote `sf.hitchRing.*`; those rows are swept
+// once per recorder so an existing player's save quota comes back.
+export const HITCH_RING_KEY_PREFIX = 'spaceface.hitchRing.';
+const HITCH_RING_LEGACY_KEY_PREFIX = 'sf.hitchRing.';
 
 // The recorder saves reports silently. A toast is a developer aid, opt-in only (localStorage sf.hitchToast = '1'):
 // a player must never be told on screen that the game just stuttered.
@@ -256,6 +261,7 @@ export function ensureHitchRecorder(state, options = {}) {
   let ringWorstMs = 0;
   let ringLastHeapMB = -1;
   let ringUploadEvents = 0;
+  let ringLegacySwept = false;
   const ringStartedAtMs = clock();
   const ringStartedIso = new Date().toISOString();
   const ringSessionId = `ring-${ringStartedIso.replace(/[:.]/g, '-')}`;
@@ -325,6 +331,27 @@ export function ensureHitchRecorder(state, options = {}) {
     };
   }
 
+  // localStorage has no prefix delete, so enumerate once and remove only the legacy ring keys.
+  function sweepLegacyRingKeys() {
+    if (ringLegacySwept) return;
+    ringLegacySwept = true;
+    const storage = win && win.localStorage;
+    if (!storage) return;
+    try {
+      if (typeof storage.key !== 'function' || typeof storage.removeItem !== 'function') return;
+      if (typeof storage.length !== 'number' || storage.length < 0) return;
+      const stale = [];
+      for (let i = 0; i < storage.length; i++) {
+        let key = null;
+        try { key = storage.key(i); } catch (_) { key = null; }
+        if (typeof key === 'string' && key.startsWith(HITCH_RING_LEGACY_KEY_PREFIX)) stale.push(key);
+      }
+      for (const key of stale) {
+        try { storage.removeItem(key); } catch (_) { /* gated */ }
+      }
+    } catch (_) { /* storage gated: nothing to sweep */ }
+  }
+
   // Synchronous on purpose: beforeunload/hidden writers do not get to await IndexedDB.
   function writeRingReport(reason) {
     if (destroyed || ringFrames === 0) return null;
@@ -334,17 +361,18 @@ export function ensureHitchRecorder(state, options = {}) {
       try { Promise.resolve(shell.saveHitchReport({ filename: `hitch-${ringSessionId}.json`, json: text })).catch(() => {}); } catch (_) { /* best effort */ }
     }
     if (win && win.localStorage) {
+      sweepLegacyRingKeys();
       try {
-        const indexKey = 'sf.hitchRing.index';
+        const indexKey = `${HITCH_RING_KEY_PREFIX}index`;
         let index = [];
         try { index = JSON.parse(win.localStorage.getItem(indexKey) || '[]'); } catch (_) { index = []; }
         if (!Array.isArray(index)) index = [];
         index = index.filter((id) => id !== ringSessionId);
         index.push(ringSessionId);
         while (index.length > HITCH_RING_SESSION_LIMIT) {
-          try { win.localStorage.removeItem(`sf.hitchRing.${index.shift()}`); } catch (_) { /* gated */ }
+          try { win.localStorage.removeItem(`${HITCH_RING_KEY_PREFIX}${index.shift()}`); } catch (_) { /* gated */ }
         }
-        win.localStorage.setItem(`sf.hitchRing.${ringSessionId}`, text);
+        win.localStorage.setItem(`${HITCH_RING_KEY_PREFIX}${ringSessionId}`, text);
         win.localStorage.setItem(indexKey, JSON.stringify(index));
       } catch (_) { /* storage full or gated: the shell copy stands */ }
     }
