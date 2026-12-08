@@ -3,8 +3,7 @@
 // The gate for switching totems on under the floor law (advisor call 1): a coil you tow across the
 // Foundry floor still drags the way it did, a coil you let go of skids and rests like the heavy
 // steel drum it is, and the same tow replays identically. Real Rapier, the real Line, the floor
-// law's own numbers (src/data/arenaFloorLaw.js). The totem switch is forced on through the harness
-// environment override only; no committed default is touched.
+// law's own numbers (src/data/arenaFloorLaw.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -14,8 +13,6 @@ import { FOUNDRY_FLOOR_LAW, FLOOR_LAW_LOOSE_TYPES } from '../src/data/arenaFloor
 import { ARC_COIL, FIRE_BRAZIER, HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
 import { HAZARD_DISCHARGE_EVENT, hazardTotemSpawnSpec } from '../src/systems/hazardTotems.js';
 import { bootFoundrySwarm, steer, DT } from './helpers/foundryHallRuntime.mjs';
-
-process.env.SF_HAZARD_TOTEMS = '1';
 
 // ---- A: rest — the body on the SG-02 owner with the floor law, no rope -----------------------
 
@@ -150,19 +147,20 @@ async function tow(towed) {
 }
 
 let towOnce = null;
-test('towing the coil costs the pilot about 13 percent of mean speed, and it stays on the floor', async (t) => {
+test('towing the coil costs the pilot about 13 percent of mean speed; a whip or hard corner can hop it about 6 WU, to about 1.2 above the hover plane', async (t) => {
   const free = await tow(false);
   towOnce = await tow(true);
   const drop = (1 - towOnce.meanSpeed / free.meanSpeed) * 100;
   t.diagnostic(`free ${free.meanSpeed.toFixed(1)} WU/s, towed ${towOnce.meanSpeed.toFixed(1)} WU/s, drop ${drop.toFixed(1)} %, coil y ${towOnce.minY.toFixed(2)}..${towOnce.maxY.toFixed(2)}`);
   assert.ok(Math.abs(drop - 13) <= 6, `documented -13 percent, tolerance 6 points (measured ${drop.toFixed(1)})`);
   assert.ok(towOnce.minY > FOUNDRY_FLOOR_LAW.floorTopY, `the coil is never under the floor (${towOnce.minY})`);
-  // Measured: the drum rests at about -4.8 and a whip impact or a hard corner hops it ~1.2 WU at most;
-  // it never climbs into the ships' plane (hover y = 0) by more than that 2 WU hop allowance.
-  assert.ok(towOnce.maxY < FOUNDRY_FLOOR_LAW.hoverY + 2, `and never up at hover height (${towOnce.maxY})`);
+  // Measured: the drum rests at about -4.8 and a whip impact or a hard corner hops it about 6 WU,
+  // topping out about 1.2 WU above the ships' hover plane (y = 0); hoverY + 2 is the allowance kept here.
+  assert.ok(towOnce.maxY < FOUNDRY_FLOOR_LAW.hoverY + 2, `a hop tops out about 1.2 WU above the hover plane, inside the 2 WU allowance (${towOnce.maxY})`);
 });
 
 test('towed coil under floor law replays identically', async () => {
+  towOnce ??= await tow(true);
   const again = await tow(true);
   assert.deepEqual(again.digest, towOnce.digest, 'a second tow in the same process matches every 60 ticks');
   const fresh = await tow(true);

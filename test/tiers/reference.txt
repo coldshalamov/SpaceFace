@@ -22,3 +22,4 @@ npm run check:save-fuzz
 npm run check:baseline
 npm run sf -- validate test/47a.inputs.json test/47a.telemetry.expected.json src/data/scenarios/47a.scenario.json
 node --test test/determinism-smoke-120-ticks.test.mjs
+node --test test/hazard-totem-floor-law.test.mjs
