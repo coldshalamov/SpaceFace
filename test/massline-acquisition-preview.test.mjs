@@ -1426,10 +1426,11 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
     setPromptDevice('gamepad');
     submit();
     assert.ok(gamepadGlyphForAction('tether'));
-    assert.equal(words.textContent, `${gamepadGlyphForAction('tether')} · Rope`);
+    assert.equal(words.textContent, `${gamepadGlyphForAction('tether')} · Rope`,
+      'the Line verb stays ROPE on the gamepad glyph, never Latch');
     setPromptDevice('touch');
     submit();
-    assert.equal(words.textContent, 'TAP · Rope');
+    assert.equal(words.textContent, 'TAP · Rope', 'the Line verb stays ROPE on touch, never Latch');
 
     state.masslineAcquisition.selected.status = 'blocked';
     submit();
