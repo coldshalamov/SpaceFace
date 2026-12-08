@@ -59,7 +59,7 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   // CONTROLLER-1: the five powers sit in rank order on the right thumb and the left bumper.
   assert.equal(rows.get('Shove: blasts things back'), 'B / ○');
   assert.equal(rows.get('Accept / confirm'), 'A / Cross');
-  assert.equal(rows.get('Line'), 'LT / L2');
+  assert.equal(rows.get('Rope'), 'LT / L2');
   assert.equal(rows.get('Countermeasure'), 'LB / L1 + A / Cross');
   assert.equal(rows.get('Bomb (selected bomb)'), 'Y / △');
   assert.equal(rows.get('Cycle bombs'), 'hold D-Pad Down — context wheel');
@@ -96,7 +96,7 @@ test('a remap re-labels the sheet in the same short register Settings shows', ()
   const rows = byLabel(gamepadControlRows(map));
   assert.equal(rows.get('Dock / activate'), 'Home (when prompted)');
   assert.equal(rows.get('Fire'), 'RT', 'an untouched verb keeps the stock button');
-  assert.equal(rows.get('Line'), 'LT');
+  assert.equal(rows.get('Rope'), 'LT');
 });
 
 test('no button is invented: every printed name comes from the label vocabulary', () => {

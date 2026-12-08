@@ -52,9 +52,9 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
         <svg class="mf-aimring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="mf-a-edge" cx="60" cy="60" r="55"/><path class="mf-a-arc" d=""/></svg>
         ${icon('gun')}<span class="mf-key-word">Gun</span>
       </div>
-      <button class="mf-key mf-tether sf-touch-tether" data-role="tether" aria-label="Line: tap to latch or throw; hold and slide to reel">
+      <button class="mf-key mf-tether sf-touch-tether" data-role="tether" aria-label="Rope: tap to latch or throw; hold and slide to reel">
         <svg class="mf-ring-art" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle class="mf-r-plate" cx="40" cy="40" r="37"/><circle class="mf-r-band" cx="40" cy="40" r="34"/><circle class="mf-r-edge" cx="40" cy="40" r="34"/><g class="mf-pulse"><circle class="mf-r-pulse" cx="40" cy="40" r="34"/></g></svg>
-        ${icon('tether')}<span class="mf-key-word">Line</span>
+        ${icon('tether')}<span class="mf-key-word">Rope</span>
       </button>
     </div>
     <div class="mf-reel" hidden><i class="mf-reel-up">Reel in</i><i class="mf-reel-rail"><b class="mf-reel-bead"></b></i><i class="mf-reel-down">Pay out</i></div>
@@ -92,8 +92,8 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     <ul class="mg-list">
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>The left side of the screen is your stick. Touch empty space and drag: it appears where you land. A light push is gentle thrust, the ring is full thrust, and holding still brakes.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>The right side aims and fires. Touch anywhere right of the middle and drag to aim; the gun fires while your thumb is down, and a beam shows where the shots go.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Line</b>The big Line key sits above your gun thumb. Tap to latch or throw. Hold and slide up to reel in, down to pay out, while your other thumb keeps flying.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Line. Tap one to use it. More opens every other power: gear, flight and navigation.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch or throw. Hold and slide up to reel in, down to pay out, while your other thumb keeps flying.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. More opens every other power: gear, flight and navigation.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
     </ul>
     <p class="mg-note">Equipment, cooldowns and the ship's turning limits still apply. Maps, pause and missions are in the More panel; docking has its own key when a station is in range.</p>

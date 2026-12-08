@@ -335,7 +335,7 @@ export function controlSections(state) {
       ['Rope: tap to rope under aim (or Shift-Tab object), hold to reel, release to throw at your Tab lock', 'tether'],
       ['Rope directional control', null, directional || '—'],
       ...(bound('reelIn') ? [['Reel the Rope in', 'reelIn']] : []),
-      ...(bound('reelOut') ? [['Reel the Line out', 'reelOut']] : []),
+      ...(bound('reelOut') ? [['Reel the Rope out', 'reelOut']] : []),
       // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
       // to move, drag an arrow, let go. The Line is its own key.
       [TK_ROW + tkNote, null, tkKey],

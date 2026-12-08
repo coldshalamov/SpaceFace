@@ -209,8 +209,8 @@ test('on touch the round card names the phone deck buttons, never TAP and never 
   const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
   try {
     setPromptDevice('touch');
-    assert.deepEqual(swarmAnswerKeys(state, 'rope'), ['Line'], 'the phone deck labels the rope button LINE');
-    assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['Line', 'Telekinesis']);
+    assert.deepEqual(swarmAnswerKeys(state, 'rope'), ['Rope'], 'the phone deck labels the rope button ROPE');
+    assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['Rope', 'Telekinesis']);
     for (const verb of ['telekinesis', 'lock', 'shove', 'well']) {
       assert.deepEqual(swarmAnswerKeys(state, verb), [], `${verb} has no distinct touch glyph, so the card shows its word alone`);
     }

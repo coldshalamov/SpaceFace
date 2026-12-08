@@ -216,7 +216,7 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     const tkKey = verbChipKey(state, 'telekinesis') || (device === 'kbm' ? 'RMB' : '');
     const throwKeys = [lineKey, tkKey].filter(Boolean).join(' / ');
     if (device === 'touch') {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Line / Telekinesis · Throw',
+      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Rope / Telekinesis · Throw',
         line: 'Throw any rock into an enemy with Rope or Telekinesis.', sticky, repeat };
     }
     if (device === 'gamepad') {

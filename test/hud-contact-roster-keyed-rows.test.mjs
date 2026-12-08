@@ -113,8 +113,8 @@ test('stable active Massline controls do not rewrite their accessible label at H
     const tipBefore = controls.getAttribute('data-why');
     // Tests follow f10cd0fe03 (HUD-POWER-BAR): the Line socket's accessible name carries every live
     // key it answers to, including the Line's current binding.
-    assert.match(labelBefore, /Line.*\bF\b/, 'the accessible name carries the live Massline keys');
-    assert.match(tipBefore, /Line/, 'the socket still explains its verb');
+    assert.match(labelBefore, /Rope.*\bF\b/, 'the accessible name carries the live Massline keys');
+    assert.match(tipBefore, /Rope/, 'the socket still explains its verb');
 
     let ariaLabelWrites = 0;
     let tipWrites = 0;

@@ -86,7 +86,7 @@ export const SWARM_DROP_DEFS = Object.freeze([
   Object.freeze({
     id: 'loose_cannon',
     name: 'Loose Cannon',
-    effect: 'a little auto-turret for 60 seconds: tow it with the Line',
+    effect: 'a little auto-turret for 60 seconds: tow it with the Rope',
     line: 'It\'s not house-trained.',
     weight: 1.0,
     durationS: 60,

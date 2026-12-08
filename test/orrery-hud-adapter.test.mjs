@@ -301,3 +301,13 @@ test('a settled Cluster frame writes nothing: springs at rest ignore a repeat ta
     globalThis.requestAnimationFrame = saved;
   }
 });
+
+test('every flight power group carries its tint: GROUP_NAME keys and GROUP_POWER keys cannot drift (the Rope lost its tint once)', () => {
+  const groups = buildOrdnanceGroups({ pull: ['Digit1'], shove: ['Digit2'], bomb: ['Digit4'], tether: ['KeyF'] });
+  for (const name of ['Pull', 'Shove', 'Pin', 'Bomb', 'Plow', 'Rope']) {
+    const g = groups.find((x) => x.name === name);
+    assert.ok(g, `${name} group exists`);
+    assert.notEqual(g.power, '', `${name} keeps its data-power tint`);
+  }
+  assert.equal(groups.find((x) => x.name === 'Rope').power, 'line');
+});
