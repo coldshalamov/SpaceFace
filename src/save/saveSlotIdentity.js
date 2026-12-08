@@ -12,7 +12,8 @@ export function isSaveSlotId(slot, {
   return typeof slot === 'string' && slot.length > 0 && slot !== 'index'
     && !isUnsafePlainKey(slot)
     && savePrefix + slot !== achievementsStorageKey
-    && savePrefix + slot !== crucibleMetaStorageKey;
+    && savePrefix + slot !== crucibleMetaStorageKey
+    && savePrefix + slot !== STORAGE_KEYS.crucibleResumeKey;
 }
 
 function isOccupiedSlotMeta(meta) {

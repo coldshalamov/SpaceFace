@@ -27,6 +27,7 @@ test('the table equals every key string a shipped build has written', () => {
     profileKey: 'sf.settings.profile.v1',
     achievementsKey: 'sf.save.achievements',
     crucibleMetaKey: 'sf.save.crucible_meta',
+    crucibleResumeKey: 'sf.save.crucible_resume',
     slotChars: 'A-Za-z0-9._-',
   });
   assert.equal(SHARED_PLAYER_STORE_INDEX_KEY, 'sf.save.index');
@@ -35,6 +36,7 @@ test('the table equals every key string a shipped build has written', () => {
   assert.equal(CRUCIBLE_META_STORAGE_KEY, 'sf.save.crucible_meta');
   assert.equal(isSaveSlotId('achievements'), false);
   assert.equal(isSaveSlotId('crucible_meta'), false);
+  assert.equal(isSaveSlotId('crucible_resume'), false);
   assert.equal(isSaveSlotId('index'), false);
   assert.equal(isSaveSlotId('quick'), true);
 });

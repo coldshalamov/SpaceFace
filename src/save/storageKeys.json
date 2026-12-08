@@ -8,5 +8,6 @@
   "profileKey": "sf.settings.profile.v1",
   "achievementsKey": "sf.save.achievements",
   "crucibleMetaKey": "sf.save.crucible_meta",
+  "crucibleResumeKey": "sf.save.crucible_resume",
   "slotChars": "A-Za-z0-9._-"
 }

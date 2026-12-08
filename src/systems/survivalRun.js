@@ -323,7 +323,6 @@ export const survivalRun = {
           practice: run.practice,
           telemetry: run.telemetry,
         },
-        savedAt: new Date().toISOString(),
       });
     } catch { /* the slot is best-effort — a store failure must never stall a transition */ }
   },

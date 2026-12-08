@@ -77,6 +77,7 @@ import { swarmThreatBountyMult, swarmThreatMutatorIds } from '../data/swarmThrea
 export const CRUCIBLE_META_FMT = 'spaceface-crucible-meta';
 export const CRUCIBLE_META_SCHEMA_VERSION = 1;
 export const CRUCIBLE_META_STORAGE_KEY = STORAGE_KEYS.crucibleMetaKey;
+export const CRUCIBLE_RESUME_STORAGE_KEY = STORAGE_KEYS.crucibleResumeKey;
 export const CRUCIBLE_HISTORY_LIMIT = 40;
 export const CABINET_ENTRY_LIMIT = 40;
 export const CRUCIBLE_DAILY_LABEL = 'spaceface-crucible-daily-v1';
@@ -863,26 +864,96 @@ export function normalizeSwarmResume(raw) {
   };
 }
 
-/** The door's read: the normalized record on a profile bag, or null. */
-export function swarmResumeFor(profile) {
-  return normalizeSwarmResume(asObject(profile) ? profile.resume : null);
+/**
+ * The interrupted-run slot has its own small key (`sf.save.crucible_resume`): a round break writes
+ * only that, never the whole profile bag (history rows, ghost tapes). The envelope is stamped on
+ * the storage side (the module clock), so the sim passes no wall time. `data: null` is a cleared
+ * slot, kept as an envelope so the shared store carries the clear.
+ */
+function resumeEnvelope(record) {
+  const savedAt = nowIso();
+  return JSON.stringify({
+    fmt: CRUCIBLE_META_FMT,
+    schemaVersion: CRUCIBLE_META_SCHEMA_VERSION,
+    savedAt,
+    updatedAt: savedAt,
+    data: record ? { ...record, savedAt } : null,
+  });
 }
 
-/** Write (or replace) the interrupted-run slot. Returns false when the record is unusable. */
+function putResumeKey(json, storage) {
+  if (!storage || typeof storage.setItem !== 'function') return false;
+  try {
+    storage.setItem(CRUCIBLE_RESUME_STORAGE_KEY, json);
+  } catch {
+    return false;
+  }
+  if (isSharedPlayerStoreKey(CRUCIBLE_RESUME_STORAGE_KEY) && sharedPlayerStoreAvailable()) {
+    try {
+      const pending = pushSharedPlayerStore({ [CRUCIBLE_RESUME_STORAGE_KEY]: json });
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+    } catch {
+      // sharing is best-effort; the local key already wrote
+    }
+  }
+  return true;
+}
+
+/** undefined: no small key yet (an old save). null: a cleared slot. Else the normalized record. */
+function readResumeKey(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return undefined;
+  let raw = null;
+  try {
+    raw = storage.getItem(CRUCIBLE_RESUME_STORAGE_KEY);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== 'string' || !raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return normalizeSwarmResume(asObject(parsed) && parsed.fmt === CRUCIBLE_META_FMT ? parsed.data : parsed);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The door's read: the small key first, else the slot an old profile still carries inside its bag
+ * (`profile.resume`), which migrates once: copied to the small key, then cleared from the bag.
+ */
+export function swarmResumeFor(profile, storage = liveStorage()) {
+  const own = readResumeKey(storage);
+  if (own !== undefined) return own;
+  const legacy = normalizeSwarmResume(asObject(profile) ? profile.resume : null);
+  if (!legacy) return null;
+  if (putResumeKey(resumeEnvelope(legacy), storage)) {
+    const bag = loadCrucibleMeta(storage);
+    if (bag.resume != null) {
+      bag.resume = null;
+      saveCrucibleMeta(bag, storage);
+    }
+  }
+  return legacy;
+}
+
+/** Write (or replace) the interrupted-run slot: one small key, nothing else. False when unusable. */
 export function writeSwarmResume(record, storage = liveStorage()) {
   const normalized = normalizeSwarmResume(record);
   if (!normalized) return false;
-  const profile = loadCrucibleMeta(storage);
-  profile.resume = normalized;
-  return saveCrucibleMeta(profile, storage);
+  return putResumeKey(resumeEnvelope(normalized), storage);
 }
 
 /** Clear the slot. Returns true when there was nothing to clear or the clear landed. */
 export function clearSwarmResume(storage = liveStorage()) {
-  const profile = loadCrucibleMeta(storage);
-  if (profile.resume == null) return true;
-  profile.resume = null;
-  return saveCrucibleMeta(profile, storage);
+  const own = readResumeKey(storage);
+  const bag = loadCrucibleMeta(storage);
+  let ok = true;
+  if (bag.resume != null) {
+    bag.resume = null;
+    ok = saveCrucibleMeta(bag, storage);
+  }
+  if (own) ok = putResumeKey(resumeEnvelope(null), storage) && ok;
+  return ok;
 }
 
 /** Row 489: settle the run onto the Line ledger — the same posture as the
