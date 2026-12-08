@@ -6,6 +6,7 @@
     "src/ai/tensionWindow.js",
     "src/combat/actions.js",
     "src/combat/validate.js",
+    "src/core/bootCapability.js",
     "src/core/bootScheduler.js",
     "src/core/bootShellPacing.js",
     "src/core/errorBoundary.js",
