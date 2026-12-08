@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DOMAIN_COLD_TICKS } from '../scripts/lib/simReadModel.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -13,29 +14,31 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 
 test('panel Mine drives a real worker wingman and survives save; Recall interrupts', async () => {
   const oldDocument = globalThis.document;
-  const host = createSimHost(), main = createGameState(4242), bus = createBus();
-  let lane, deliver, commandsDone = Promise.resolve(), serial = 0, screen;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: (state) => stepHook.fn?.(state) }), main = createGameState(4242), bus = createBus();
+  let lane, leanH, deliver, commandsDone = Promise.resolve(), serial = 0, screen;
   const asWorker = async (fn) => {
     const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); }
   };
-  const drain = async () => { for (;;) { const p = commandsDone; await p; if (p === commandsDone) return; } };
+  const drain = async () => { for (;;) { lane?.runner.prepareWithoutAdvance(); const p = commandsDone; await p; pumpLane(lane); if (p === commandsDone) return; } };
   const tick = async (steps = 0) => {
     await drain();
     const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++serial, steps, commands: [] }));
-    deliver(structuredClone({ kind: 'clockTick', ...reply })); await drain();
+    reply.commandSequence = 0; leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) }); pumpLane(lane); await drain();
   };
   try {
     const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
     lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {},
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { deliver = fn; }, terminate() {}, post(message) {
-        if (message.kind === 'init') asWorker(() => host.init({ ...structuredClone(message), profile: 'production', seed: 4242, scenarioContract: contract }))
-          .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply })))
+        if (message.kind === 'init') asWorker(() => { leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep; return host.init({ ...structuredClone(message), profile: 'production', seed: 4242, scenarioContract: contract }); })
+          .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })))
           .catch((error) => deliver({ kind: 'error', seq: message.seq, message: String(error) }));
         if (message.kind === 'clockCommand') commandsDone = commandsDone.then(async () => {
           const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
-          deliver(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) }); pumpLane(lane);
         });
       } }),
     });
@@ -46,7 +49,7 @@ test('panel Mine drives a real worker wingman and survives save; Recall interrup
     state.playerId = playerEntity.id;
     host.host.registry.get('world').enterSector('sector_helios_prime');
     // Configured progressed-state fixture: an owned spare hull, assigned through its real owner.
-    state.player.ownedShips = [{ defId: 'ship_kestrel' }, { defId: 'ship_kestrel', customName: 'Prospector' }];
+    state.player.ownedShips = [{ defId: 'ship_kestrel' }, { defId: 'ship_kestrel', customName: 'Prospector', fittings: [null, null, null, null, 'mod_mining_laser_s', null, null] }];
     state.player.activeShipIndex = 0;
     assert.equal(owner.assignFleet(1), true);
     host.host.registry.get('wingmen')._spawnWingmen();

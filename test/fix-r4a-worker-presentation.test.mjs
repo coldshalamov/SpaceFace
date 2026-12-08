@@ -5,6 +5,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createThreatHalo } from '../src/ui/threatHalo.js';
 import { MINE_ARM_DELAY_S } from '../src/systems/mines.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -16,24 +17,35 @@ async function workerLane(t) {
   const scenarioContract = JSON.parse(readFileSync(
     new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
   ));
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: (state) => stepHook.fn?.(state) });
+  let leanH = null;
+  let lane = null;
   let deliver;
   let pendingTick;
   const channelFactory = () => ({
     post(message) {
       if (message.kind === 'shutdown') return worker.shutdown();
-      const operation = message.kind === 'init'
-        ? worker.init({ ...message, scenarioContract })
-        : worker.tick(message);
+      const isInit = message.kind === 'init';
+      if (isInit) {
+        leanH = createLeanWorkerHarness({ init: message, host: worker.host });
+        stepHook.fn = leanH.onStep;
+      }
+      const operation = isInit
+        ? worker.init({ ...message, scenarioContract }) : worker.tick({ ...message, kind: 'tick' });
       Promise.resolve(operation).then((reply) => {
-        const envelope = structuredClone({
-          kind: message.kind === 'init' ? 'ready' : 'tickDone', seq: message.seq, ...reply,
-        });
-        deliver(envelope);
-        if (message.kind === 'tick' && message.steps > 0 && pendingTick) {
+        if (isInit) {
+          deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready }));
+          return;
+        }
+        // The lean worker answers a clock command with ring records plus one durable message.
+        reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+        leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) });
+        pumpLane(lane);
+        if (message.steps > 0 && pendingTick) {
           const pending = pendingTick;
           pendingTick = null;
-          pending.resolve(envelope);
+          pending.resolve(reply);
         }
       }, (error) => {
         deliver({ kind: 'error', seq: message.seq, message: String(error?.message || error) });
@@ -49,7 +61,7 @@ async function workerLane(t) {
   });
   const state = createGameState(4242);
   const bus = createBus();
-  const lane = createSimLaneRuntime({
+  lane = createSimLaneRuntime({
     state, registry: {}, bus,
     flags: { lane: 'worker', warnings: [], sab: false }, channelFactory,
   });
@@ -167,12 +179,17 @@ test('post-spawn boost-thrown decoy reaches retained VFX, follows cloned bait po
   t.after(() => out.dispose());
   const emissions = [];
   bus.on('countermeasure:deployed', (payload) => emissions.push(out.emit('countermeasure:deployed', payload, state)));
+  // Countermeasure has no stock key: the pilot rebinds it, as a saved control, before the deploy.
+  nativeState.settings.controls = { ...(nativeState.settings.controls || {}), bindings: { countermeasure: ['KeyV'] } };
   laneDomEvent({ type: 'keydown', pressed: true, code: 'ShiftLeft' });
   laneDomEvent({ type: 'keydown', pressed: true, code: 'KeyW' });
   await tick();
-  laneDomEvent({ type: 'keydown', pressed: true, code: 'KeyX' });
-  const deployedReply = await tick();
-  laneDomEvent({ type: 'keyup', pressed: false, code: 'KeyX' });
+  await tick();
+  laneDomEvent({ type: 'keydown', pressed: true, code: 'KeyV' });
+  // Lean clock: the key edge reaches the worker in the batch after the step, so the deploy lands on the next step.
+  const deployedReply = { events: [] };
+  for (let i = 0; i < 6 && !native.data.cm?.effect; i++) deployedReply.events.push(...((await tick()).events || []));
+  laneDomEvent({ type: 'keyup', pressed: false, code: 'KeyV' });
   laneDomEvent({ type: 'keyup', pressed: false, code: 'ShiftLeft' });
   laneDomEvent({ type: 'keyup', pressed: false, code: 'KeyW' });
   const nativeEffect = native.data.cm?.effect;
