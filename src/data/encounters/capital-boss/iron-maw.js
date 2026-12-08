@@ -58,7 +58,7 @@ export const IRON_MAW = freezeDeep({
     },
     recoveryTitle: 'Jaw open',
     recoveryThrowInstruction: 'Throw anything in.',
-    recoveryLatchInstruction: 'Latch something. Throw it in.',
+    recoveryLatchInstruction: 'Rope something. Throw it in.',
     recoveryHullInstruction: 'Ram it while it is open.',
   },
   subsystemRoles: SUBSYSTEM_ROLES,

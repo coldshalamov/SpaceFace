@@ -71,5 +71,5 @@ test('R12: the hover rope verb follows the acquisition verdict the latch uses, n
   assert.equal(ropeVerdictWord(state(receipt({ occupantGeneration: 3 })), rock, player), '', 'recycled id');
   assert.equal(ropeVerdictWord({ simTime: 11, masslineAcquisition: receipt() }, rock, player), '', 'expired receipt');
   assert.equal(ropeVerdictWord(state(receipt()), { ...rock, mass: 10 }, player), 'TOW');
-  assert.equal(ropeVerdictWord(state(receipt()), { ...rock, mass: 0 }, { id: 1 }), 'LATCH', 'unknown masses still name the verb');
+  assert.equal(ropeVerdictWord(state(receipt()), { ...rock, mass: 0 }, { id: 1 }), 'ROPE', 'unknown masses still name the rope verb, never LATCH');
 });

@@ -666,7 +666,7 @@ export function mountCrucibleLabControls(ctx, hostEl, options = {}) {
   bodyWords.setAttribute('aria-label', 'Physics lab');
   const spawnBtn = addWord(bodyWords, 'Spawn bodies', 'k-word--body',
     'Put three practice targets in reach of the rope');
-  const latchBtn = addWord(bodyWords, 'Latch', 'k-word--body',
+  const latchBtn = addWord(bodyWords, 'Rope', 'k-word--body',
     'Grab the nearest body with the rope');
   const throwBtn = addWord(bodyWords, 'Throw', 'k-word--body',
     'Let the roped body go, using your release setting');
@@ -793,11 +793,11 @@ export function mountCrucibleLabControls(ctx, hostEl, options = {}) {
     if (latchBtn.disabled) return;
     const result = applyCrucibleLabControl(ctx, requestLatch());
     if (result && result.attachmentId) {
-      say(result.already ? 'The rope is already on a body.' : 'Latched. The rope is on the nearest body.');
+      say(result.already ? 'The rope is already on a body.' : 'Roped. The rope is on the nearest body.');
     } else if (result && result.reason === 'rope') {
       say('The rope could not catch.');
     } else {
-      say('Nothing in reach to latch. Spawn a body first.');
+      say('Nothing in reach to rope. Spawn a body first.');
     }
   });
   throwBtn.addEventListener('click', () => {

@@ -196,7 +196,7 @@ export function controlPrompt(key, modality = 'kbm', state = null) {
 }
 
 /**
- * The one verb chip (20_THE_FIRST_HOUR rule 2): "<live key> · VERB", e.g. `F · LATCH`. The key is the
+ * The one verb chip (20_THE_FIRST_HOUR rule 2): "<live key> · VERB", e.g. `F · ROPE`. The key is the
  * player's current binding for the action (rebinds, gamepad glyph or touch included), never a
  * hardcoded name. Falls back to the bare verb when no key can be named.
  */

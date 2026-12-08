@@ -131,7 +131,7 @@ export const ARC_COIL = Object.freeze({
     mechanic: 'hazardTow',
     kicker: 'Hazard',
     title: 'Arc Coil',
-    line: 'Latch the Arc Coil — tow it through them.',
+    line: 'Rope the Arc Coil — tow it through them.',
     nearWu: 400,
   }),
 });

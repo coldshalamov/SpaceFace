@@ -1326,7 +1326,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     occupantGeneration: 9 };
   const state = { mode: 'flight', simTime: 12, playerId: p.id, player: { tether: { active: false } },
     run: { kind: 'survival', ruleset: 'swarm', wave: 5, phase: 'active' },
-    // W-2 2026-12-06: 'Latch Detonator' is the Maw round's caption, known by the live Swarm Maw fight, not by wave 5.
+    // W-2 2026-12-06: 'Rope the Detonator' is the Maw round's caption, known by the live Swarm Maw fight, not by wave 5.
     capitalBossEncounters: { fights: { 'swarm:w2': { fightId: 'swarm:w2', mode: 'swarm', wave: 2, encounterId: 'capital_boss_hulk', bossId: 99 } } },
     entities: new Map([[p.id, p], [dart.id, dart], [crate.id, crate]]), massline2: {},
     settings: { controls: { bindings: {} }, video: { motionReduce: true } },
@@ -1344,8 +1344,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     const words = findByClass(root, 'ml2-preview');
     // The aim tag names the active keyboard binding for the Line.
     // R17: the Line is right mouse and F, so the live key names both seats.
-    assert.equal(words.textContent, 'F · Latch Detonator');
-    assert.equal(mark.attributes['aria-label'], 'F · Latch Detonator');
+    assert.equal(words.textContent, 'F · Rope the Detonator', 'the Line ropes: the Detonator caption never says Latch');
+    assert.equal(mark.attributes['aria-label'], 'F · Rope the Detonator');
     assert.equal(words.attributes['data-target-id'], '20');
     const onBody = mark.style.transform;
     assert.match(onBody, /310px,\s*280px/);
@@ -1361,7 +1361,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
     state.settings.controls.bindings.tether = ['KeyY'];
     submit();
-    assert.equal(words.textContent, 'Y · Latch Detonator', 'F is the Line, right mouse is telekinesis (owner 12-07): the key follows the rebind');
+    assert.equal(words.textContent, 'Y · Rope the Detonator', 'F is the Line, right mouse is telekinesis (owner 12-07): the key follows the rebind and the verb stays ROPE');
     dart.occupantGeneration++;
     submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
@@ -1419,17 +1419,17 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
 
     spawn(dart.occupantGeneration);
     submit();
-    assert.equal(words.textContent, 'F · Latch');
+    assert.equal(words.textContent, 'F · Rope', 'the Round 3 lesson names the Line verb ROPE, never Latch');
     assert.equal(words.attributes['data-target-id'], '20');
     assert.match(mark.style.transform, /310px,\s*280px/, 'the accepted Dart poses the diamond');
 
     setPromptDevice('gamepad');
     submit();
     assert.ok(gamepadGlyphForAction('tether'));
-    assert.equal(words.textContent, `${gamepadGlyphForAction('tether')} · Latch`);
+    assert.equal(words.textContent, `${gamepadGlyphForAction('tether')} · Rope`);
     setPromptDevice('touch');
     submit();
-    assert.equal(words.textContent, 'TAP · Latch');
+    assert.equal(words.textContent, 'TAP · Rope');
 
     state.masslineAcquisition.selected.status = 'blocked';
     submit();

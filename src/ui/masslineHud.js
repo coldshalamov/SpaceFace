@@ -1429,8 +1429,8 @@ export const masslineHud = {
       && Number.isFinite(receipt.validUntil) && state.simTime <= receipt.validUntil
       && state.run?.phase === 'active' && isSwarmGlass(state);
     let dartCaption = '';
-    if (readyDart && liveSwarmIronMaw(state)) dartCaption = 'Latch Detonator';
-    if (readyDart && state.run.wave === 3 && dartLessonIsCurrent(state, target)) dartCaption = 'Latch';
+    if (readyDart && liveSwarmIronMaw(state)) dartCaption = 'Rope the Detonator';
+    if (readyDart && state.run.wave === 3 && dartLessonIsCurrent(state, target)) dartCaption = 'Rope';
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
     const seedText = masslineSeedPreviewText(seedPreview);
@@ -1440,7 +1440,7 @@ export const masslineHud = {
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
     const massText = !seedPreview && ready
       ? (quietTelemetry
-        ? verbChip(state, 'tether', dartCaption || relation || 'LATCH')
+        ? verbChip(state, 'tether', dartCaption || relation || 'ROPE')
         : massPreviewWord(target, playerMass, state))
       : '';
     const text = seedText || massText || bracketReadText(read);

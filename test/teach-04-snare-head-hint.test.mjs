@@ -107,7 +107,7 @@ test('TEACH-04: fitting the snare head speaks the deploy verb once, naming the b
       h.equip('mod_transverse_snare_m');
       const shown = h.hints();
       assert.equal(shown.length, 1, 'the first fit earns exactly one hint');
-      const key = resolveActionLabel(h.state, 'tether', { empty: 'LATCH' });
+      const key = resolveActionLabel(h.state, 'tether', { empty: 'ROPE' });
       assert.ok(shown[0].payload.text.includes(key),
         `the line names the player's own deploy key (${key})`);
       assert.match(shown[0].payload.text, /snare/i);

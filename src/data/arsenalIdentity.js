@@ -55,7 +55,7 @@ const rows = [
   ['power_charge', 'charge', 'Throw an impulse charge that sticks to a body. Detonate it when the shove will cause a collision.'],
   ['power_detonate', 'detonate', 'Trigger armed charges and drift bombs together. Clear the blast before committing.'],
   ['power_travel_burn', 'travel', 'Latch the travel drive: a long burn that holds your speed. Press again to disengage it.'],
-  ['power_massline', 'massline', 'Latch a body, reel and swing. Release the line to spend the momentum you built.'],
+  ['power_massline', 'massline', 'Rope a body, reel and swing. Release the line to spend the momentum you built.'],
   ['field_seed_standard', 'seed', 'Stake a moving ship or rock in place at your aim, or plant a temporary anchor for your Line.'],
   ['field_well_standard', 'well', 'Place a well at the aim point and pull loose bodies into a pile. The emitter can be destroyed.'],
   ['field_repulsor_standard', 'repulsor', 'Drop a repulsor under the ship. Its expanding shove clears space and piles bodies at the edge.'],

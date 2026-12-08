@@ -29,10 +29,11 @@ function hasOwn(o, k) {
   return !!o && Object.prototype.hasOwnProperty.call(o, k);
 }
 
-// The world tag now says `<key> · Latch` while the acquisition bracket may say `<key> · ANCHOR` on the
+// The world tag now says `<key> · Rope` while the acquisition bracket may say `<key> · ANCHOR` on the
 // same body. Both name one press of the Line, so they are the same chip for the one-voice rule; the
 // tag must not print a second copy of the instruction the bracket already gives.
-const LINE_PRESS_VERBS = new Set(['LATCH', 'ANCHOR', 'TOW', 'TUG']);
+// LATCH stays in the set so a tag still wearing the old word dedupes against a bracket that moved on.
+const LINE_PRESS_VERBS = new Set(['ROPE', 'LATCH', 'ANCHOR', 'TOW', 'TUG']);
 function sameLinePressChip(a, b) {
   const read = (text) => {
     if (typeof text !== 'string') return null;
@@ -74,7 +75,7 @@ export function ropeVerdictWord(state, entity, player) {
   const life = occupantGenerationOf(entity);
   if (sel.occupantGeneration != null && life != null && sel.occupantGeneration !== life) return '';
   if (Number.isFinite(receipt.validUntil) && Number.isFinite(state.simTime) && state.simTime > receipt.validUntil) return '';
-  return lineRelationWord(entity, lineBodyMassT(player)) || 'LATCH';
+  return lineRelationWord(entity, lineBodyMassT(player)) || 'ROPE';
 }
 
 export function classWord(entity) {
@@ -565,9 +566,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
     const hushed = openingHushesLatchVerb(state, entity);
-    // The world tag names the press: `F · Latch` on any body the Line can take, with the live key.
+    // The world tag names the press: `F · ROPE` on any body the Line can take, with the live key.
     // Who moves (TOW / TUG / ANCHOR) is the acquisition bracket's line, not this chip's.
-    return hushed ? '' : verbChip(state, 'tether', 'Latch');
+    return hushed ? '' : verbChip(state, 'tether', 'ROPE');
   }
   // The rope verb (who moves) and the work-tool / wheel guidance are separate segments of one hint.
   function beamHint(entity, player, scanLesson) {

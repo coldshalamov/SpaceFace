@@ -238,9 +238,9 @@ test('Wave B11: practice launch applies through the sandbox hook without a dev f
     assert.equal(ctx.state.sandbox, true, 'the flight that follows is the physics toy');
     assert.ok(doc.body.children.length > 0, 'lab controls stay on screen after launch');
     const spawnBtn = findText(doc.body, 'Spawn bodies');
-    const latchBtn = findText(doc.body, 'Latch');
+    const latchBtn = findText(doc.body, 'Rope');
     const throwBtn = findText(doc.body, 'Throw');
-    assert.ok(spawnBtn && latchBtn && throwBtn, 'spawn, latch, and throw are visible controls');
+    assert.ok(spawnBtn && latchBtn && throwBtn, 'spawn, rope, and throw are visible controls');
     bus.emit('game:exitToMenu');
   } finally {
     globalThis.document = prevDoc;
@@ -510,7 +510,7 @@ test('Wave B11: Spawn, latch, throw, and reset work from the lab controls', () =
     const handle = mountCrucibleLabControls(ctx, host);
     try {
       const spawnBtn = findText(host, 'Spawn bodies');
-      const latchBtn = findText(host, 'Latch');
+      const latchBtn = findText(host, 'Rope');
       const throwBtn = findText(host, 'Throw');
       const resetBtn = findText(host, 'Reset room');
       assert.ok(spawnBtn && latchBtn && throwBtn && resetBtn);

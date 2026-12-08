@@ -491,7 +491,7 @@ test('a Swarm bracket that already names the Line press owns that instruction', 
     document.documentElement = { dataset: {} };
     document.documentElement.dataset.sfMobileFlight = '0';
     const bracket = {
-      style: { display: 'block' }, textContent: 'RMB / F · LATCH', dataset: { targetId: String(rock.id) },
+      style: { display: 'block' }, textContent: 'RMB / F · ROPE', dataset: { targetId: String(rock.id) },
       classList: { contains: () => true }, hasAttribute: () => true, isConnected: true, getAttribute: () => null,
     };
     doc.querySelector = () => bracket;
@@ -501,7 +501,7 @@ test('a Swarm bracket that already names the Line press owns that instruction', 
     tick();
     const tag = hudEl.children[0];
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    assert.equal(hint.textContent, '', 'the fight tag does not print a second copy of the bracket latch press');
+    assert.equal(hint.textContent, '', 'the fight tag does not print a second copy of the bracket rope press');
   });
 });
 

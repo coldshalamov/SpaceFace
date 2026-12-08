@@ -100,11 +100,11 @@ test('the tracker and aim chip name the live Line key', (t) => {
   t.after(() => setPromptDevice('kbm'));
   const state = { settings: { controls: { bindings: { tether: ['KeyF'] } } } };
   setPromptDevice('kbm');
-  const chip = verbChip(state, 'tether', 'LATCH');
+  const chip = verbChip(state, 'tether', 'ROPE');
   const taught = taughtLatchKey(state);
   const keyed = resolveTrackerActionKey(state, 'Rope the loose rock. (F / RMB)');
   // R17: the Line is right mouse and F; every surface names both seats.
-  assert.equal(chip, 'F · LATCH');
+  assert.equal(chip, 'F · ROPE', 'the Line ropes: its verb chip never says LATCH');
   assert.equal(taught, 'F');
   assert.equal(keyed.key, taught);
   assert.equal(keyed.text, 'Rope the loose rock');

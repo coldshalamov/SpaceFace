@@ -153,7 +153,7 @@ export function lineWords() {
     sentence: `${LINE_BANK[0].toUpperCase()}${LINE_BANK.slice(1)}.`,
     limits: [arsenalSentence('power_massline')],
     target: 'body in reach', range: null, cost: null, cooldownS: 0,
-    combos: ['Latch a body, then Pin an anchor and swing, or let go to throw it.'],
+    combos: ['Rope a body, then Pin an anchor and swing, or let go to throw it.'],
     sources: { sentence: 'data/arsenalWords.LINE_BANK', detail: 'data/arsenalIdentity.power_massline' },
   };
 }
