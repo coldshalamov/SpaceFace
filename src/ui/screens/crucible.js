@@ -133,6 +133,8 @@ import {
   crucibleSwarmDepthView,
   SWARM_CHALLENGE_DAILY_WAVES,
   SWARM_CHALLENGE_DAILY_BOUNTY,
+  SWARM_CHALLENGE_WEEKLY_WAVES,
+  SWARM_CHALLENGE_WEEKLY_BOUNTY,
   setCruciblePerkLoadout,
   overconfidenceStreak,
   runWhatKilledYouOffer,
@@ -880,7 +882,7 @@ function weeklyDoorCard() {
     label: 'Weekly',
     name,
     blurb: `${name}. ${blurb}`,
-    sub: `${name}. ${blurb} Locked for this UTC week. Nothing you earn here follows you home.`,
+    sub: `${name}. ${blurb} Locked for this UTC week. Nothing you earn here follows you home. Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_WEEKLY_BOUNTY} cr bonus.`,
   };
 }
 
