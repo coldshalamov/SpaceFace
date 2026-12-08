@@ -18,6 +18,10 @@
      - No single step may exceed one frame's budget. The append already yields between bodies.
      - The whole step must finish inside the jump charge.
      - Write both numbers in the commit message.
+   - e. From gate 26j on a9ad6004193:
+     - Read all of a stack's level tables at once (`Promise.all` over `entry.levelIds`), not one after another.
+     - Run sector body appends one at a time in `_leanBodyAppend` (`appendTail = appendTail.then(() => lean.registerSpecs(...))`). Overlapping appends still share `loadWindow` and other state in `leanBodies.registerSpecs`. Serializing them also makes the `appendsInFlight` refcount unnecessary: delete it.
+     - Build the crowd registry on the Adventure route too, or state plainly that the bodies step is Swarm-only.
 - **Files:** src/render/instanceLayer/leanBodies.js, src/render/instanceLayer/bodyArchetypes.js, src/render/renderer.js, src/render/sectorArchetypeBank.js, test/no-per-entity-crowd-meshes.test.mjs (new), test/sector-bodies-step.test.mjs. **Lane:** render
 - **Deletes:** BODIES_LEAN_DEFAULT and the legacy per-entity crowd path; the batchers above.
 - **Done means on:** There is no off.
