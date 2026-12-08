@@ -44,22 +44,27 @@ test('cancel reads fresh owner availability rather than stale affordable visible
   assert.equal(h.screen._guardLaunch(h.ctx), true);
 });
 
-test('pad cancellation shares the guard, ignores another screen and unbinds on hide', () => {
+// Commit b28a36673ad replaced the old double-cancel launch rule in crucibleDraft onShow:
+// cancel/back now only moves focus to Launch, matching Escape, and never starts a round.
+test('pad cancellation focuses Launch without ever launching, ignores another screen and unbinds on hide', () => {
   const h = harness({ offers: [fitting] });
   h.screen.onShow(h.ctx);
   try {
-    h.bus.emit('ui:cancel', {});
-    assert.equal(h.launched, 0);
-    assert.equal(h.focused, 1);
-    h.bus.emit('ui:cancel', {});
-    assert.equal(h.launched, 1);
+    for (let press = 1; press <= 3; press++) {
+      h.bus.emit('ui:cancel', {});
+      assert.equal(h.launched, 0, `pad cancel ${press} must never start the round`);
+      assert.equal(h.focused, press, `pad cancel ${press} moves focus to Launch`);
+    }
     h.ctx.screenManager.top = () => 'crucibleRefit';
     h.bus.emit('ui:cancel', {});
-    assert.equal(h.launched, 1);
+    assert.equal(h.focused, 3, 'cancel for another top screen is ignored');
+    h.ctx.screenManager.top = () => 'crucibleDraft';
+    h.bus.emit('ui:cancel', {});
+    assert.equal(h.focused, 4, 'the handler still answers once this screen is top again');
   } finally { h.screen.onHide(); }
-  h.ctx.screenManager.top = () => 'crucibleDraft';
   h.bus.emit('ui:cancel', {});
-  assert.equal(h.launched, 1);
+  assert.equal(h.focused, 4, 'onHide unbinds the cancel listener');
+  assert.equal(h.launched, 0);
 });
 
 test('non-Swarm cancellation and the existing Circuit choice gate keep priority', () => {
