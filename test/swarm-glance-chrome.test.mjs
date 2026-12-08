@@ -6,8 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8');
+const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const css = readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 function between(source, from, to) {
   const start = source.indexOf(from);
