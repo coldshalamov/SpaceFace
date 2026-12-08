@@ -759,10 +759,11 @@ export function createLamplighter() {
           this.helpers.spawnEntity(lamplighterLampSpec(i));
         }
       }
-      const owed = lamplighterDeadOwed(this._deadAlive().length, lamplighterLitCount(mask));
+      const deadAlive = this._deadAlive();
+      const owed = lamplighterDeadOwed(deadAlive.length, lamplighterLitCount(mask));
       if (owed <= 0) return;
       const taken = new Set();
-      for (const dead of this._deadAlive()) {
+      for (const dead of deadAlive) {
         const idx = Number(dead.data?.lamplighterDeadIndex);
         if (Number.isInteger(idx)) taken.add(idx);
       }

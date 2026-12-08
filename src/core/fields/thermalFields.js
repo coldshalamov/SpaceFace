@@ -2,6 +2,8 @@ import { fieldContainsPoint } from './fieldKernel.js';
 import { witnessLineOfSight } from '../../combat/lineOfSight.js';
 import { scalarHitToDamagePacket } from '../../combat/damage.js';
 
+const THERMAL_TARGET_TYPES = Object.freeze(new Set(['ship', 'drone', 'asteroid', 'wreck', 'payload']));
+
 // Optional recipe on the ONE field kernel. Zero force, finite life, combat-owned damage/heat.
 export { normalizeKilnbackThermalRecipe as normalizeThermalRecipe } from '../../data/kilnback.js';
 export function thermalPointCooled(fields, point, family = 'kilnback') {
@@ -16,7 +18,7 @@ export function applyThermalFields({ state, fields, kernel, dt, bus, candidatesF
     const candidates = candidatesFor ? candidatesFor(field) : state.entityList;
     let affected = 0;
     for (const target of candidates) {
-      if (!target?.alive || !target.pos || !['ship', 'drone', 'asteroid', 'wreck', 'payload'].includes(target.type)) continue;
+      if (!target?.alive || !target.pos || !THERMAL_TARGET_TYPES.has(target.type)) continue;
       if (affected >= field.maxAffected) break;
       if (!fieldContainsPoint(field, target.pos.x, target.pos.z) || thermalPointCooled(fields, target.pos)) continue;
       const key = `${field.thermal.attackId}:${target.id}`;

@@ -1934,10 +1934,22 @@ export const economy = {
     const j0 = Math.floor(last / EVENT_CELL_S), j1 = Math.floor(now / EVENT_CELL_S);
     const seed = state.meta && state.meta.seed;
     for (const sector of SECTORS) {
-      const stationIds = Array.isArray(sector.stations)
-        ? sector.stations.map((s) => s && s.id).filter(Boolean) : [];
-      if (!stationIds.length) continue;
+      const stations = Array.isArray(sector.stations) ? sector.stations : null;
+      if (!stations || !stations.length) continue;
       const secCtx = sectorEventContext(state, sector.id);
+      const cachedIds = secCtx.stationIds;
+      let stationIds = [];
+      if (stations.length === cachedIds.length) {
+        let same = true;
+        for (let i = 0; i < stations.length; i += 1) {
+          if ((stations[i] && stations[i].id) !== cachedIds[i]) { same = false; break; }
+        }
+        if (same) stationIds = cachedIds;
+      }
+      if (!stationIds.length) {
+        stationIds = stations.map((s) => s && s.id).filter(Boolean);
+      }
+      if (!stationIds.length) continue;
       for (let j = j0; j <= j1; j++) {
         const ev = scheduledEventForEpoch(seed, sector.id, j, stationIds, MARKET_GOOD_POOL, secCtx);
         if (!ev) continue;
