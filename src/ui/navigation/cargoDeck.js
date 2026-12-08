@@ -9,6 +9,7 @@ import {
 import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorSim.js';
 import { getDerivedStats, shipworksStationAccess } from '../../systems/ships.js';
 import { SHIPS } from '../../data/ships.js';
+import { stationInfoFor } from '../../systems/missionShared.js';
 import { rankTradeRoutes } from './localSpaceMapModel.js';
 
 const DEFAULT_RISK = 0.18;
@@ -33,22 +34,27 @@ function sectorRecords(state) {
   return list && typeof list === 'object' ? Object.values(list) : [];
 }
 
-function findStationRecord(state, stationId) {
+// One station lookup for the trade lanes: the live world's sectors first (authored answers stay
+// exactly as they were), then the one shared catalogue lookup (authored table, then runtime
+// berths in state.content.sectors such as a claimed Long Berth).
+function stationEntry(state, stationId) {
   for (const sector of sectorRecords(state)) {
     for (const station of (sector && sector.stations) || []) {
-      if (station && station.id === stationId) return station;
+      if (station && station.id === stationId) return { record: station, sectorId: sector.id || null };
     }
   }
-  return null;
+  const info = stationInfoFor(state, stationId);
+  return info ? { record: info.record || null, sectorId: info.sectorId || null, name: info.name } : null;
+}
+
+function findStationRecord(state, stationId) {
+  const entry = stationEntry(state, stationId);
+  return (entry && entry.record) || null;
 }
 
 function stationSectorIdById(state, stationId) {
-  for (const sector of sectorRecords(state)) {
-    for (const station of (sector && sector.stations) || []) {
-      if (station && station.id === stationId) return sector.id || null;
-    }
-  }
-  return null;
+  const entry = stationEntry(state, stationId);
+  return (entry && entry.sectorId) || null;
 }
 
 function stationPositionById(state, stationId) {
@@ -62,8 +68,9 @@ function stationPositionById(state, stationId) {
 }
 
 function stationNameById(state, stationId) {
-  const rec = findStationRecord(state, stationId);
-  return (rec && (rec.name || rec.stationName)) || stationId || 'Station';
+  const entry = stationEntry(state, stationId);
+  const rec = entry && entry.record;
+  return (rec && (rec.name || rec.stationName)) || (entry && entry.name) || stationId || 'Station';
 }
 
 function stationRoleForCommodity(def, stationType) {

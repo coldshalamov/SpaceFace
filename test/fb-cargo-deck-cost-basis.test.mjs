@@ -50,3 +50,20 @@ test('a corrupt lots bag fails closed instead of throwing', () => {
   const [lot] = heldCargoLots(state);
   assert.equal(lot.costBasis, 50);
 });
+
+test('the trade lanes find a runtime berth through the one station lookup', async () => {
+  const { LONG_BERTH_STATION_ID } = await import('../src/data/longBerth.js');
+  const { stationSectorIdById, stationPositionById, stationNameById } = __cargoDeckInternals;
+  const state = {
+    world: { sectors: { s_a: { id: 's_a', stations: [{ id: 'st_authored', name: 'Authored Dock', pos: { x: 5, z: 7 } }] } } },
+    content: { sectors: [{ id: 'sector_runtime', stations: [{ id: LONG_BERTH_STATION_ID, name: 'The Long Berth', pos: { x: 11, z: 13 } }] }] },
+  };
+  assert.equal(stationNameById(state, LONG_BERTH_STATION_ID), 'The Long Berth');
+  assert.equal(stationSectorIdById(state, LONG_BERTH_STATION_ID), 'sector_runtime');
+  assert.deepEqual(stationPositionById(state, LONG_BERTH_STATION_ID), { x: 11, z: 13 });
+  assert.equal(stationNameById(state, 'st_authored'), 'Authored Dock');
+  assert.equal(stationSectorIdById(state, 'st_authored'), 's_a');
+  assert.deepEqual(stationPositionById(state, 'st_authored'), { x: 5, z: 7 });
+  assert.equal(stationNameById(state, 'st_nowhere'), 'st_nowhere');
+  assert.equal(stationSectorIdById(state, 'st_nowhere'), null);
+});
