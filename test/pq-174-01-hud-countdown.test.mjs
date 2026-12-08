@@ -263,7 +263,7 @@ test('seed 4242: the round readout counts the live cohort and the wave closes on
     assert.equal(progress0.durationTicks, undefined, 'no clock rides the cohort payload');
     // Swarm arcade HUD, owner 2026-11-23: top-centre Round Plate shows `<N> left`.
     assert.equal(t0.kicker, 'ROUND 1');
-    assert.equal(t0.name, 'Doors Open');
+    assert.equal(t0.name, 'Ten Wasps');
     assert.equal(t0.word, 'left');
     const cohort = progress0.total;
     assert.equal(t0.fig, String(cohort), `full cohort on the readout, got ${t0.fig}`);

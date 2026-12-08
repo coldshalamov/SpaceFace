@@ -41,7 +41,7 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  in Madame Kiln's voice; round 14 renamed Hands Off -> Pinned Down so the name
  *  matches what the round does to your throws). */
 const AUTHORED = [
-  [1, 'Doors Open', 'Ten Wasps, one gate. Box and throw.'],
+  [1, 'Ten Wasps', 'Ten Wasps, one gate. Box and throw.'],
   [2, 'Second Helpings', 'Two Lancers at range. Tab to lead.'],
   [3, 'Hot Potato', 'Catch the dart. Throw it home.'],
   [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
@@ -189,7 +189,7 @@ test('room column replaces the 6-round cycle: valid phases, at most two machines
 });
 
 test('swarmCourseFor answers inside the thirty and is quiet past the win', () => {
-  assert.equal(swarmCourseFor(1).name, 'Doors Open');
+  assert.equal(swarmCourseFor(1).name, 'Ten Wasps');
   assert.equal(swarmCourseFor(30).name, 'The Forge Regent');
   for (const wave of [0, -3, 31, 150, 'x', null, undefined]) {
     assert.equal(swarmCourseFor(wave), null, `wave ${wave} has no authored row`);

@@ -45,7 +45,7 @@ function courseRound(round, name, twist, twistId, question = null, room = null) 
 
 export const SWARM_COURSE = Object.freeze([
   // The first lesson is only ship, pack and loose rock; no machine crowds the rope lesson.
-  courseRound(1, 'Doors Open', 'Ten Wasps, one gate. Box and throw.', null, null,
+  courseRound(1, 'Ten Wasps', 'Ten Wasps, one gate. Box and throw.', null, null,
     roomSpec('idle')),
   // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
   courseRound(2, 'Second Helpings', 'Two Lancers at range. Tab to lead.', null, null,
@@ -136,15 +136,33 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('boss', ['furnace', 'crusher'])),
 ]);
 
-// SWARM-FIRST-RUN-1 — freight lanes exist only in the Foundry (round 4 on) and Tethys
-// (src/systems/freightLane.js arm(): arenaId === FOUNDRY_ARENA_ID with wave >=
-// FREIGHT_DEBUT_WAVE, else tethys_hub only). Rounds 1–5 are worded true to the room the
-// player is in: a round whose authored brief names a thing the room lacks carries a room-
-// true fix instead of a line about a lane that never crosses. Only round 4 names a lane
-// in rounds 1–5; the other four name things every arena has (gates, Wasps, darts, the
-// wall guns src/data/swarmFloor.js mounts per arena, a boss).
-export const SWARM_COURSE_LANE_ARENAS = Object.freeze(['helios_core', 'tethys_hub']);
-export const SWARM_COURSE_NO_LANE_FIXES = Object.freeze({});
+// SWARM-FIRST-RUN-1 — Kiln hosts all three arenas, so the authored rounds that name the
+// Foundry's own machinery carry a room-true line in the two space rooms. Each line is Kiln's
+// deadpan ledger voice over that room's landmarks: Lagrange = core, rim; Cryo = warm wreck,
+// cold front. Only the twist line changes; name, twistId, question, answerVerb, room and cast
+// stay the round's own. Rounds not named here read the same everywhere.
+export const SWARM_COURSE_ROOM_LINES = Object.freeze({
+  lagrange_crucible: Object.freeze({
+    10: Object.freeze({ twist: 'Break the wing. Then mind the core.' }),
+    12: Object.freeze({ twist: 'Cut it loose before the core pulls.' }),
+    13: Object.freeze({ twist: 'Follow the rim lights. Fear the dark.' }),
+    16: Object.freeze({ twist: 'Traffic rounds the core. Let it work.' }),
+    19: Object.freeze({ twist: 'They stop at the rim. Bait them.' }),
+    20: Object.freeze({ twist: "Watch the rim. They'll turn mid-fight." }),
+    27: Object.freeze({ twist: 'It rides the core. Hit from the rim.' }),
+    30: Object.freeze({ twist: 'Feed the core. Dodge. Kill Regent.' }),
+  }),
+  cryo_drift: Object.freeze({
+    10: Object.freeze({ twist: 'Break the wing. Then mind the cold front.' }),
+    12: Object.freeze({ twist: 'Cut it loose before the front takes it.' }),
+    13: Object.freeze({ twist: 'Follow the warm wreck. Fear the dark.' }),
+    16: Object.freeze({ twist: 'Traffic rides the cold front. Let it.' }),
+    19: Object.freeze({ twist: 'They stop at the warm wreck. Bait them.' }),
+    20: Object.freeze({ twist: "Watch the cold front. They'll turn mid-fight." }),
+    27: Object.freeze({ twist: 'It rides the front. Hit from the wreck.' }),
+    30: Object.freeze({ twist: 'Feed the cold. Dodge. Kill Regent.' }),
+  }),
+});
 
 // SWARM-ONE-ROUND-AUTHORITY-1 — the Foundry's rounds 1 and 4 are the SAME rounds as everywhere
 // else (one question, one twist, one answer verb); only their cast carries the press routing.
@@ -156,15 +174,13 @@ const ROUND_FIVE = 5;
 const LOCAL_BOSS_ROUND = new Map(ARENA_BOSS_IDS.map((arenaId) => [arenaId, Object.freeze({
   ...SWARM_COURSE[ROUND_FIVE - 1], name: arenaBossIdentityFor(arenaId, ROUND_FIVE).label,
 })]));
-const NO_LANE_ROUNDS = Object.freeze(Object.fromEntries(Object.entries(SWARM_COURSE_NO_LANE_FIXES)
-  .map(([wave, fix]) => [wave, Object.freeze({ ...SWARM_COURSE[Number(wave) - 1], ...fix })])));
 
 /**
  * The authored row for a course wave — literal rounds 1..30 only. The open ladder past
  * the win recombines names rather than replaying them, so it answers null here.
  *
- * With an arenaId, rounds the room cannot honestly brief are answered with the room-true
- * fix (see SWARM_COURSE_NO_LANE_FIXES). Round five names the local champion.
+ * With an arenaId, a place-bound round answers with that room's own line (see
+ * SWARM_COURSE_ROOM_LINES). Round five names the local champion.
  */
 export function swarmCourseFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
@@ -172,6 +188,6 @@ export function swarmCourseFor(wave, arenaId = null) {
   if (arenaId === FOUNDRY_ARENA_ID && FOUNDRY_COURSE_ROUNDS[w]) return FOUNDRY_COURSE_ROUNDS[w];
   const base = SWARM_COURSE[w - 1];
   if (w === ROUND_FIVE) return LOCAL_BOSS_ROUND.get(arenaId) || base;
-  if (typeof arenaId !== 'string' || SWARM_COURSE_LANE_ARENAS.includes(arenaId)) return base;
-  return NO_LANE_ROUNDS[w] || base;
+  const roomRow = typeof arenaId === 'string' ? SWARM_COURSE_ROOM_LINES[arenaId]?.[w] : null;
+  return roomRow ? Object.freeze({ ...base, twist: roomRow.twist }) : base;
 }
