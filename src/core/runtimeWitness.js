@@ -169,13 +169,19 @@ function readContextLost(state) {
   return false;
 }
 
+// The clamp renderer.js applies to render.renderScaleOverride (a probe's multiplier on the buffer ratio).
+function witnessedRenderScale(state) {
+  const override = state?.render?.renderScaleOverride;
+  return Number.isFinite(override) ? Math.max(0.5, Math.min(2, override)) : 1;
+}
+
 function collectWorldRaster(state, canvas) {
   const view = canvas?.ownerDocument?.defaultView;
   if (!(view?.innerWidth > 0 && view.innerHeight > 0)) return null;
   const resolution = normalizeWorldResolution(state?.settings?.video?.resolution);
   // The drawing buffer is the display; the scene is drawn at the Render resolution inside it.
   const plan = worldRasterPlan(view.innerWidth, view.innerHeight, view.devicePixelRatio,
-    state?.settings?.video?.pixelRatioCap, resolution);
+    state?.settings?.video?.pixelRatioCap, resolution, witnessedRenderScale(state));
   const bufferExpectedWidth = plan.bufferWidth;
   const bufferExpectedHeight = plan.bufferHeight;
   const expectedWidth = plan.contentWidth;

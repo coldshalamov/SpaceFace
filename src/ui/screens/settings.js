@@ -990,7 +990,7 @@ export const settingsScreen = {
           }).catch(() => {});
         }
       }
-      rowSelect('Resolution', () => String(normalizeWorldResolution(vd.resolution)),
+      rowSelect('Render resolution', () => String(normalizeWorldResolution(vd.resolution)),
         [['720', '720p'], ['1080', '1080p'], ['native', 'Native']],
         value => this._set(ctx, 'video', 'resolution', normalizeWorldResolution(value === 'native' ? value : Number(value))));
       const matched = matchingQualityPreset(vd);

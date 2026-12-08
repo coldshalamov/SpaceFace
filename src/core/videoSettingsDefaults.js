@@ -639,8 +639,8 @@ export function worldContentScale(bufferWidth, bufferHeight, resolution) {
 }
 
 // Everything the renderer and its witness need to agree on, from the window alone.
-export function worldRasterPlan(width, height, dpr, cap, resolution) {
-  const ratio = displayPixelRatio(dpr, cap);
+export function worldRasterPlan(width, height, dpr, cap, resolution, ratioScale = 1) {
+  const ratio = displayPixelRatio(dpr, cap) * (Number.isFinite(ratioScale) && ratioScale > 0 ? ratioScale : 1);
   const bufferWidth = Math.max(1, Math.floor(width * ratio));
   const bufferHeight = Math.max(1, Math.floor(height * ratio));
   const scale = worldContentScale(bufferWidth, bufferHeight, resolution);

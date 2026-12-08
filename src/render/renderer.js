@@ -10975,6 +10975,7 @@ export const render = {
       console.warn('[render] bloom unavailable, falling back:', err);
       this.bloom = null;
       this._postNativeFallbackReason = 'post-processor-unavailable';
+      publishWorldRaster(renderer, drawSize.x, drawSize.y);
     }
     state.render.bloom = this.bloom;
     this._firstPresentGpuReady = false;
@@ -36934,6 +36935,9 @@ export const render = {
       // display gate is reconciled.
       this.bloom.setContentScale((this.state?.render?.worldContentScale ?? 1) * dyn);
       this.bloom.setSize(drawSize.x, drawSize.y, drawSize.x, drawSize.y);
+    } else {
+      // Without the post chain the scene draws straight into the buffer at full size.
+      publishWorldRaster(this.renderer, drawSize.x, drawSize.y);
     }
     if (this._renderGraph && this.state?.settings?.video?.renderGraph === true) {
       const video = this.state?.settings?.video || {};

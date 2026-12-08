@@ -39,6 +39,7 @@ import { activeOwnedShip } from '../data/hullIdentity.js';
 import { loadAuthoredPart as loadAuthoredPartLive } from './assetLoader.js';
 import { getAssetResidency } from './assetResidency.js';
 import { detachStashedStaleWebGlDisposeListeners } from './contextResourceLifecycle.js';
+import { drawStageUpscaled, stageContentRect } from './uiStageUpscale.js';
 import { kestrelWearsPersonalMark, suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLibrary.js';
 import { SHIP_DECALS } from '../core/shipAppearance.js';
 import { dedupWarn } from '../core/warnDedup.js';
@@ -1466,7 +1467,10 @@ function drawStage(built, renderer, state, dt = 0, target = null) {
     renderer.autoClear = true;
     renderer.shadowMap.enabled = built.rig.shadows;
     renderer.setClearColor(built.spec.sky.ground, 1);
-    renderer.render(built.scene, built.camera);
+    // A canvas draw obeys the Render resolution like the world: draw the content rect, CAS it up.
+    const rect = target ? null : stageContentRect(renderer, state?.render?.worldContentScale);
+    if (rect) drawStageUpscaled(renderer, built.scene, built.camera, rect);
+    else renderer.render(built.scene, built.camera);
   } finally {
     renderer.setRenderTarget(previousTarget);
     renderer.autoClear = previousAutoClear;

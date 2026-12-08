@@ -1532,7 +1532,6 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uToe;       // lifted black floor 0..0.06 (0 = true blacks, the default)
   uniform float uGrainFrame;
   uniform float uSharpen; // 0 = off (default picture); >0 = cheap unsharp after compose
-  uniform float uAutoSharpen; // >0 = zero-extra-fetch diagonal unsharp for single-pass dyn-res upscale
   uniform vec2 uSceneTexel; // 1/allocated scene size (WebGL1-safe; no textureSize)
 
   ${SPACE_POST_PRESENTATION_GLSL}
@@ -1588,8 +1587,6 @@ const COMPOSITE_FRAG = /* glsl */`
       float sharpLuma = dot(scene, vec3(0.2126, 0.7152, 0.0722));
       float blurLuma = dot(blur, vec3(0.2126, 0.7152, 0.0722));
       color = clamp(color + (sharpLuma - blurLuma) * uSharpen, 0.0, 1.0);
-    } else if (uAutoSharpen > 0.001) {
-      color = clamp(color + edgeDetail * uAutoSharpen, 0.0, 1.0);
     }
     gl_FragColor = vec4(color, 1.0);
   }
@@ -2793,12 +2790,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   };
   let rtPost = null;
   // A below-display-resolution frame runs CasFilter; a full-res frame skips it entirely.
-  // On integrated GPUs under drsSmooth, scaled frames composite directly to the display in one
-  // pass with zero-extra-fetch diagonal unsharp instead of paying rtPost + 12-tap fullscreen CAS.
   let casEnabled = true;
   let casActive = false;
   let casScaling = false;
-  let singlePassUpscale = !!(instrumentation && instrumentation.singlePassUpscale === true);
   // The display footprint the CAS gate compares against is owned by the caller (renderer
   // passes it to setSize). Cache it so internal re-entry (a bloomLevels cap change from
   // setOptions re-running setSize at the same buffer size) keeps the same gate inputs.
@@ -3128,7 +3122,6 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     uUvScale: { value: new THREE.Vector2(1, 1) },
     uUvOffset: { value: new THREE.Vector2(0, 0) },
     uSharpen:    { value: 0 },        // 0 = default picture; integrated preset opt-in
-    uAutoSharpen: { value: 0 },       // >0 = zero-extra-fetch unsharp on single-pass dyn-res upscale
     uPresentationScale: { value: new THREE.Vector2(1, 1) },
     uSceneTexel: { value: new THREE.Vector2(1 / W, 1 / H) },
     tLookContrastLut: { value: null },
@@ -3767,39 +3760,14 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // reconstruct those bytes instead of sharpening an already bilinearly enlarged image.
     // Ratios beyond the vendor's 4x-area limit keep the legacy linear + sharpen handoff.
     // Native/supersampled content presents directly, with no CAS draw.
-    const fastUpscale = singlePassUpscale && contentScale < 0.999 && !!rtPost;
-    const sharpen = !fastUpscale && casActive && rtPost;
-    const useContentResComposite = (sharpen && casScaling) || fastUpscale;
+    const sharpen = casActive && rtPost;
+    const useContentResComposite = sharpen && casScaling;
     const compositeW = useContentResComposite ? contentW : W;
     const compositeH = useContentResComposite ? contentH : H;
-    compositeMat.uniforms.uAutoSharpen.value = fastUpscale ? 0.30 : 0.0;
     compositeMat.uniforms.uPresentationScale.value.set(W / compositeW, H / compositeH);
-    blit(compositeMat, (sharpen || fastUpscale) ? rtPost : null, compositeW, compositeH);
+    blit(compositeMat, sharpen ? rtPost : null, compositeW, compositeH);
     if (tier1) tier1.countRenderPassPixels(compositeW * compositeH, 'bloom-composite');
-    if (fastUpscale) {
-      // Hardware WebGL2 bilinear upscale from rtPost (contentW x contentH) to default framebuffer
-      // (W x H): composite runs on contentW x contentH (64% fewer pixels at 0.6 scale) with
-      // zero-extra-fetch diagonal unsharp, and fixed-function ROP blit avoids a 1920x1080 CAS pass.
-      const gl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
-      const rtProps = renderer.properties && typeof renderer.properties.get === 'function'
-        ? renderer.properties.get(rtPost) : null;
-      const srcFbo = rtProps && rtProps.__webglFramebuffer;
-      if (gl && srcFbo && typeof gl.blitFramebuffer === 'function' && gl.READ_FRAMEBUFFER != null) {
-        renderer.setRenderTarget(null);
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, srcFbo);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-        const hadScissor = gl.isEnabled(gl.SCISSOR_TEST);
-        if (hadScissor) gl.disable(gl.SCISSOR_TEST);
-        gl.blitFramebuffer(0, 0, contentW, contentH, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-        if (hadScissor) gl.enable(gl.SCISSOR_TEST);
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-      } else {
-        casMat.uniforms.tSrc.value = rtPost.texture;
-        blit(casMat, null);
-        casMat.uniforms.tSrc.value = null;
-      }
-      if (tier1) tier1.countRenderPassPixels(W * H, 'drs-upscale-blit');
-    } else if (sharpen) {
+    if (sharpen) {
       casMat.uniforms.tSrc.value = rtPost.texture;
       blit(casMat, null);
       casMat.uniforms.tSrc.value = null;
@@ -4160,7 +4128,6 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     if (typeof o.enabled === 'boolean') enabled = o.enabled;
     if (typeof o.bloom === 'boolean') enabled = o.bloom; // settings.video.bloom alias
     if (typeof o.compactBloom === 'boolean') compactBloom = o.compactBloom;
-    if (typeof o.singlePassUpscale === 'boolean') singlePassUpscale = o.singlePassUpscale;
     if (typeof o.casEnabled === 'boolean' && o.casEnabled !== casEnabled) {
       casEnabled = o.casEnabled;
       syncCasSetup();
