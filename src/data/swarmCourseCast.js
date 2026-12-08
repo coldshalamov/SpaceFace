@@ -118,10 +118,10 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // entrance and a formation, built by the one encounter composer, named in plain words and
   // carrying its one best answer. Ten casts, ten answers.
   recipeRound(1, [W('wasp_swarmer', 10)], {
-    // Three Wasps land first and stand alone while the newcomer's eye finds them; the other seven
+    // Three Wasps land first, 600 WU out so they are on screen at spawn (clump jitter keeps them under 700), and stand alone while the newcomer's eye finds them; the other seven
     // stay owed to the opening beat and follow through the same gate the tick it ends (PRI-11a).
     groups: [
-      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0, distance: 600 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 7 }], entrance: { gateIndex: 0, atTick: 0, afterOpeningBeat: true }, formation: 'river' },
     ],
   }, null, {
