@@ -1,11 +1,11 @@
 // A live convoy's physical run IS the encounter — arrival is endpoint geometry in convoyTick,
 // and the route spans dormant space (the fired lane sits ~14km of shelved space from the
-// player). The transit cast (haulers + escorts) now carries data.transitCritical from spawn, so
-// the classification pin holds them S0_EXACT for the whole run. Without it a dormant member
-// either freezes under native authority (partition 0) or — on the kinematic backend — kept
-// integrating while dormant and then caught a ballistic catch-up drift on wake re-entry,
-// double-counting the motion and throwing the hull ~14km past the exchange; the convoy could
-// never arrive and economy:applyTradePressure never fired (check-living-universe-events §J).
+// player). The transit cast (haulers + escorts) carries data.transitCritical from spawn, so
+// the classification pin holds them S0_EXACT for the whole run: their bodies stay in the
+// native dynamic set instead of freezing at partition 0. These cases boot the real
+// rapier-dynamic authority (the only backend flightV3 flies on) so the haulers are actually
+// flown and the end-to-end run proves physical arrival, not just the endpoint arithmetic
+// (check-living-universe-events §J).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,10 +33,10 @@ const SECTOR_ID = 'sector_tethys_junction';
 const STATION_ID = 'st_tethys_hub';
 const LANE_POS = Object.freeze({ x: 500, z: 1500 });      // Junction Trade Lane center
 const STATION_POS = Object.freeze({ x: 1050, z: 380 });   // Meridian Exchange
-// Same real stack as check-living-universe-events §J — kinematic backend, headless.
+// Same real stack as check-living-universe-events §J — native rapier-dynamic authority, headless.
 const SYSTEMS = [spawnBudget, cargo, economy, factions, heat, flight, physics, encounterDirector];
 
-function boot(seed) {
+async function boot(seed) {
   const sim = createSimulation({ seed, systems: SYSTEMS });
   const { state, bus } = sim;
   state.mode = 'flight';
@@ -50,7 +50,11 @@ function boot(seed) {
   state.world.activeSector = {
     stations: [{ id: STATION_ID, pos: { ...STATION_POS }, name: 'Meridian Exchange' }],
   };
-  state.settings.gameplay.physicsBackend = 'custom';   // headless boots have no rapier world
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  assert.equal(
+    await sim.registry.get('physics').prepareBackend(state), true,
+    'native physics authority comes up headless',
+  );
   const log = { pressure: [], receipts: [], resolved: [] };
   bus.on('economy:applyTradePressure', (p) => log.pressure.push(p));
   bus.on('encounter:receipt', (p) => log.receipts.push(p));
@@ -85,9 +89,13 @@ function members(h, live, role) {
     .filter((e) => e && e.alive !== false);
 }
 
-test('transit cast carries data.transitCritical and pins S0_EXACT far from the player', () => {
-  const h = boot(41);
+test('transit cast carries data.transitCritical and pins S0_EXACT far from the player', async () => {
+  const h = await boot(41);
   const { live } = fireConvoy(h);
+  const start = new Map();
+  for (const e of [...members(h, live, 'hauler'), ...members(h, live, 'escort')]) {
+    start.set(e.id, { x: e.pos.x, z: e.pos.z });
+  }
   h.sim.runTicks(60);
   ensureActivityClassified(h.state);
   const haulers = members(h, live, 'hauler');
@@ -107,48 +115,37 @@ test('transit cast carries data.transitCritical and pins S0_EXACT far from the p
     assert.equal(e.activity.simTier, SIM_TIER.S0_EXACT, 'cast stays exact beyond the physics rim');
     assert.equal(entityNeedsPhysics(e), true, 'cast keeps its physics body');
   }
-  // Mid-route — deep inside what was dormant space — the cast still cannot shelf.
-  h.sim.runTicks(150 * 60);
+  // Mid-route (61 s in, still kilometres out) — deep inside what was dormant space — the cast
+  // is still flying under native authority and still cannot shelf.
+  h.sim.runTicks(60 * 60);
   ensureActivityClassified(h.state);
-  for (const e of [...members(h, live, 'hauler'), ...members(h, live, 'escort')]) {
+  const mid = [...members(h, live, 'hauler'), ...members(h, live, 'escort')];
+  assert.ok(mid.length >= 3, 'the transit cast is still flying mid-route');
+  for (const e of mid) {
     const dist = Math.hypot(e.pos.x - h.player.pos.x, e.pos.z - h.player.pos.z);
     assert.ok(dist > reach, `mid-transit still outside the exact rim (${Math.round(dist)})`);
     assert.equal(
       e.activity.simTier, SIM_TIER.S0_EXACT,
       `mid-transit ${live.roles[e.id]} is pinned exact, never shelved`,
     );
+    const origin = start.get(e.id);
+    assert.ok(
+      Math.hypot(e.pos.x - origin.x, e.pos.z - origin.z) > 100,
+      `mid-transit ${live.roles[e.id]} physically flies under native authority`,
+    );
   }
 });
 
-test('kinematic integrate skips shelved bodies — catch-up owns their motion', () => {
-  const h = boot(61);
-  // A stamped-dormant mover: under the custom backend this body's position belongs to the
-  // wake-edge catch-up drift alone. Feeding it through pos += vel*dt every tick double-counts
-  // exactly what applyStamp drifts on re-entry — the observed §J teleport.
-  const sleeper = h.sim.spawn({
-    type: 'ship', team: 2,
-    pos: { x: LANE_POS.x + 5000, z: LANE_POS.z + 5000 },
-    vel: { x: 30, z: -10 },
-    hull: 100, hullMax: 100, radius: 8,
-  });
-  sleeper.activity = { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false };
-  const runner = h.sim.spawn({
-    type: 'ship', team: 2,
-    pos: { x: LANE_POS.x + 5100, z: LANE_POS.z + 5000 },
-    vel: { x: 30, z: 0 },
-    hull: 100, hullMax: 100, radius: 8,
-  });
-  const sx = sleeper.pos.x, sz = sleeper.pos.z, rx = runner.pos.x;
-  physics.integrate(1 / 60, h.state);
-  assert.equal(sleeper.pos.x, sx, 'dormant body is not kinematic-integrated');
-  assert.equal(sleeper.pos.z, sz);
-  assert.ok(runner.pos.x > rx, 'unclassified/exact bodies still integrate (stamp-less is unaffected)');
-});
-
-test('end to end: the convoy physically arrives and presses the market once', () => {
-  const h = boot(41);
+test('end to end: the convoy physically arrives and presses the market once', async () => {
+  const h = await boot(41);
   const { live, id } = fireConvoy(h);
-  h.sim.runTicks(400 * 60);                     // transit + arrival (physical run ≈360s)
+  const lead = members(h, live, 'hauler')[0];
+  assert.ok(lead, 'convoy spawns a lead hauler');
+  const startX = lead.pos.x, startZ = lead.pos.z;
+  h.sim.runTicks(30 * 60);                      // under native authority the haulers really fly
+  const flown = Math.hypot(lead.pos.x - startX, lead.pos.z - startZ);
+  assert.ok(flown > 500, `the lead hauler physically moves under native authority (got ${Math.round(flown)} wu)`);
+  h.sim.runTicks(370 * 60);                     // rest of transit + arrival (physical run ≈95s)
   const { cargoId } = live.data;
   assert.ok(CONVOY_CARGO.some((c) => c.commodityId === cargoId), 'convoy carries planned cargo');
   // Other scheduled freighters can deliver different cargo to the same station during transit.

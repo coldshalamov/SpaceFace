@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { encounterDirector, planEncounterShape } from '../src/systems/encounterDirector.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { heat } from '../src/systems/heat.js';
@@ -54,7 +54,11 @@ function boot(seed, sectorId, pos, opts = {}) {
   state.world.currentSectorId = sectorId;
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: pos.x, z: pos.z }, vel: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 6 });
   state.playerId = player.id;
-  if (opts.cargo) state.player.cargo.items = { ...opts.cargo };
+  if (opts.cargo) {
+    // Load contraband through cargo's own writer: the harness used to write cargo.items
+    // directly, which left the real slot list empty and made confiscation a no-op.
+    for (const [commodityId, qty] of Object.entries(opts.cargo)) addCargo(state, commodityId, qty);
+  }
   if (opts.credits != null) state.player.credits = opts.credits;
   const log = { events: [], receipts: [], resolved: [], choices: [], voice: [], pressure: [], losses: [], news: [], credits: [] };
   bus.on('encounter:receipt', (p) => log.receipts.push(p));
@@ -350,7 +354,8 @@ function craftDistress(sectorId, wantKind) {
 {
   const { sim, state, log } = boot(41, 'sector_tethys_junction', TETHYS_LANE, { credits: 100, systems: [spawnBudget, cargo, economy, factions, heat, flight, physics, encounterDirector] });
   state.world.activeSector = { stations: [{ id: 'st_tethys_hub', pos: { x: 1050, z: 380 }, name: 'Meridian Exchange' }] };
-  state.settings.gameplay.physicsBackend = 'custom';   // kinematic backend: headless boots have no rapier world to integrate intents
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  assert.equal(await sim.registry.get('physics').prepareBackend(state), true, 'native physics authority comes up');
   const { live, id } = forceFire(sim, 'convoy_departure', 'sector_tethys_junction');
   const haulers = squadEnts(state, live).filter((e) => live.roles[e.id] === 'hauler');
   const escorts = squadEnts(state, live).filter((e) => live.roles[e.id] === 'escort');
@@ -379,7 +384,8 @@ function craftDistress(sectorId, wantKind) {
 {
   const { sim, state, bus, log } = boot(42, 'sector_tethys_junction', TETHYS_LANE, { credits: 100, systems: [spawnBudget, cargo, economy, factions, heat, flight, physics, encounterDirector] });
   state.world.activeSector = { stations: [{ id: 'st_tethys_hub', pos: { x: 1050, z: 380 }, name: 'Meridian Exchange' }] };
-  state.settings.gameplay.physicsBackend = 'custom';   // kinematic backend: headless boots have no rapier world to integrate intents
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  assert.equal(await sim.registry.get('physics').prepareBackend(state), true, 'native physics authority comes up');
   createMarketNews({ state, bus, helpers: {} });       // UI-side freight:loss → news:headline surface (DOM-guarded)
   const { live, id } = forceFire(sim, 'convoy_departure', 'sector_tethys_junction');
   tickS(sim, 5);
@@ -401,7 +407,8 @@ function craftDistress(sectorId, wantKind) {
 {
   const { sim, state, log } = boot(43, 'sector_tethys_junction', TETHYS_LANE, { credits: 100, systems: [spawnBudget, cargo, economy, factions, heat, flight, physics, encounterDirector] });
   state.world.activeSector = { stations: [{ id: 'st_tethys_hub', pos: { x: 1050, z: 380 }, name: 'Meridian Exchange' }] };
-  state.settings.gameplay.physicsBackend = 'custom';   // kinematic backend: headless boots have no rapier world to integrate intents
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  assert.equal(await sim.registry.get('physics').prepareBackend(state), true, 'native physics authority comes up');
   const { live, id } = forceFire(sim, 'convoy_departure', 'sector_tethys_junction');
   const haulerIds = live.ids.filter((eid) => live.roles[eid] === 'hauler');
   killAs(sim, haulerIds, 999001);                      // off-player loss
