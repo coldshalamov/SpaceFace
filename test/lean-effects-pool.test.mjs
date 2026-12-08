@@ -121,8 +121,8 @@ function close(actual, expected, tol, label) {
     `${label}: ${actual} vs legacy ${expected}`);
 }
 
-test('effects lean path is off by default and SF_RENDER_PATH forces it', () => {
-  assert.equal(EFFECTS_LEAN_DEFAULT, false);
+test('effects lean path is the default and SF_RENDER_PATH can still force it off', () => {
+  assert.equal(EFFECTS_LEAN_DEFAULT, true);
   const saved = globalThis.__sfRfx;
   try {
     globalThis.__sfRfx = undefined;
