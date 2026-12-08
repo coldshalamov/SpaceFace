@@ -238,3 +238,16 @@ test('a selected answering ship keeps working exactly as today', () => {
     assert.equal(f.state.player.targetId, 'cutter');
   } finally { f.restore(); }
 });
+
+// A chip that is "shown" but sits in a display:none ancestor has no rect and cannot be tapped. The
+// top-right utility row is hidden below 1100x580 (visorHudSkin.js), so HUD adoption must keep the
+// HAIL chip on the comms tape at those sizes. A cloud playtest window hit exactly this.
+test('the HAIL chip is never adopted into the utility row when that row is not painted', async () => {
+  const { visorUtilityRowShown } = await import('../src/ui/hud.js');
+  const doc = (mobile) => ({ documentElement: { getAttribute: () => (mobile ? '1' : null) } });
+  assert.equal(visorUtilityRowShown(doc(false), { innerWidth: 1920, innerHeight: 1080 }), true);
+  assert.equal(visorUtilityRowShown(doc(false), { innerWidth: 1100, innerHeight: 580 }), true);
+  assert.equal(visorUtilityRowShown(doc(false), { innerWidth: 1024, innerHeight: 768 }), false, 'narrow window: row is display:none');
+  assert.equal(visorUtilityRowShown(doc(false), { innerWidth: 1600, innerHeight: 560 }), false, 'short window: row is display:none');
+  assert.equal(visorUtilityRowShown(doc(true), { innerWidth: 1920, innerHeight: 1080 }), false, 'mobile flight uses the tape');
+});

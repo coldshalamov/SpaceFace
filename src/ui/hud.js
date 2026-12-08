@@ -164,6 +164,15 @@ import { flightClusterLive } from './orrery/flightCluster.js';
 
 
 // ---- Aerospace Optical G-Lag & G-LOC simulation helpers (Blueprint Category D) ----
+// True when #sf-visor-utility-row is actually painted: desktop flight at >=1100x580. Mirrors the
+// media rule in orrery/visorHudSkin.js that sets the row to display:none below that size.
+export function visorUtilityRowShown(doc, win) {
+  if (doc?.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1') return false;
+  const w = Number(win?.innerWidth), h = Number(win?.innerHeight);
+  if (!(w > 0 && h > 0)) return true;
+  return w >= 1100 && h >= 580;
+}
+
 export function stepHudGLagSpring(spring, targetX, targetY, dt, reducedMotion = false) {
   if (!spring) return { x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 };
   if (reducedMotion) {
@@ -2030,8 +2039,9 @@ export function createHud(ctx, alerts) {
   ];
   let adoptCommsTicks = 0;
   const adoptCommsChrome = () => {
-    const mobileFlight = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
-    const host = mobileFlight ? commsTapeSlots : utilityRow;
+    // The utility row only exists on screen at desktop size (visorHudSkin hides it under 1100x580);
+    // a chip adopted into a hidden row has no rect, so a small window keeps them on the comms tape.
+    const host = visorUtilityRowShown(document, typeof window !== 'undefined' ? window : null) ? utilityRow : commsTapeSlots;
     if (host === utilityRow) {
       for (const resolve of UTILITY_ROW_SPECS) {
         const node = resolve();
