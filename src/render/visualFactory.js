@@ -8080,6 +8080,7 @@ export function buildMawWorksiteVisual(entity) {
 }
 
 // What the load makes resident: the closed list of cloned props, one template per distinct shape.
+const residentWarmWarned = new Set();
 const RESIDENT_ACTOR_WARM_LIST = Object.freeze([
   ['charge', 'charge', buildImpulseChargeShape],
   ['massSeed', 'massSeed', buildMassSeedShape],
@@ -8121,7 +8122,14 @@ export function createVisualFactory({
       // A builder that throws leaves the template out; the spawn falls back to the late-build path.
       try {
         if (!residentActors.hasResidentActor(kind, key)) residentActors.captureResidentActor(kind, key, shape());
-      } catch (_) { /* never escapes into renderer init or context-loss recovery */ }
+      } catch (err) {
+        // Never escapes into renderer init or context-loss recovery; said once per template.
+        const warnKey = `${kind}|${key}`;
+        if (!residentWarmWarned.has(warnKey)) {
+          residentWarmWarned.add(warnKey);
+          console.warn('[visualFactory] resident prop warm failed', kind, key, err);
+        }
+      }
     }
   };
   warmResidentActors();
