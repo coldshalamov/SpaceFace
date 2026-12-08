@@ -1,10 +1,11 @@
 // FIX-03 — two recoveries in one packet:
 //
-//   1. Until the crystal body asset is real it renders as a bare placeholder octahedron,
-//      so NO Swarm arena may mint the `crystal` debris substance — not just the Foundry
-//      (the old filter covered helios_core only). Proof: rounds 1–10 of every arena, and
-//      a direct crystal-material call into _spawnDebrisRock, never produce it. Adventure
-//      keeps its crystal — the hold-out is the Swarm roll alone.
+//   1. The crystal debris family used to render as a bare placeholder octahedron, so no
+//      Swarm arena minted it. The authored place_rock_crystal_* bodies now ship (see
+//      assets/ships/release/release_manifest.json) and fh2-look-world-arena-rock-themes
+//      gives Lagrange its crystal pebble family on purpose. The generic material roll
+//      still never mints crystal, and every other Swarm room still never fields it.
+//      Adventure keeps its crystal — the hold-out is the Swarm roll alone.
 //
 //   2. Beat 4 ("Swing the rock through the wreck") can no longer stick: the first
 //      massline:throw of ANY body completes it (ACCEPT-02's pilot threw two ordinary
@@ -90,14 +91,15 @@ function debrisRocks(h) {
   );
 }
 
-function assertNoCrystalDebris(h, where) {
+function assertNoUnofficialCrystalDebris(h, where, arenaId) {
   for (const rock of debrisRocks(h)) {
-    assert.notEqual(rock.data.substance, 'crystal',
-      `${where}: debris rock #${rock.id} must never mint the placeholder substance`);
-    assert.notEqual(rock.data.typeId, 'ast_crystalline',
-      `${where}: debris rock #${rock.id} must never take the crystal typeId`);
-    assert.notEqual(environmentMaterialOf(rock), 'crystal',
-      `${where}: debris rock #${rock.id} must never resolve the crystal material`);
+    if (rock.data.substance !== 'crystal') continue;
+    assert.equal(arenaId, 'lagrange_crucible',
+      `${where}: only the Lagrange theme may mint the authored crystal body`);
+    assert.equal(rock.data.placeId, 'place_rock_crystal_pebble',
+      `${where}: Lagrange's crystal is the authored pebble body`);
+    assert.equal(rock.data.typeId, 'ast_crystalline',
+      `${where}: the crystal body takes the crystal collider family`);
   }
 }
 
@@ -249,7 +251,7 @@ test('FIX-03: no Swarm arena rolls the crystal material family', () => {
     'an arena with no row keeps the shared rotation');
 });
 
-test('FIX-03: rounds 1-10 of every Swarm arena never spawn crystal debris', () => {
+test('FIX-03: only the Lagrange theme spawns the authored crystal body', () => {
   for (const arenaId of SWARM_ARENAS) {
     const h = bootSwarm(arenaId);
     assert.ok(h.state.run && h.state.run.kind === 'survival', `${arenaId}: the run launches`);
@@ -262,7 +264,7 @@ test('FIX-03: rounds 1-10 of every Swarm arena never spawn crystal debris', () =
       h.bus.emit('run:waveStarted', { wave });
       h.state.simTime += 1;
       swarmArena.update();
-      assertNoCrystalDebris(h, `${arenaId} wave ${wave}`);
+      assertNoUnofficialCrystalDebris(h, `${arenaId} wave ${wave}`, arenaId);
     }
     assert.ok(debrisRocks(h).length > 0, `${arenaId}: the proof actually fielded debris`);
   }

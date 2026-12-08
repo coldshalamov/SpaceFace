@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { swarmArenaTierForRun, swarmArenaDebrisLayout } from '../src/data/swarmArenaLadder.js';
+import { swarmArenaTierForRun, swarmArenaDebrisLayout, rockBodyIdsFor, themedRockBodyFor } from '../src/data/swarmArenaLadder.js';
 import {
   swarmOpeningTerrainStage as stageFor, planSwarmOpeningTerrain as plan, planSwarmLessonObjects, LESSON_OBJECTS_PER_ROUND,
 } from '../src/data/swarmOpeningTerrain.js';
@@ -19,14 +19,14 @@ test('ordinary Foundry refill stock covers the ladder tiers a wave can enter', (
       .map(({ placeId, refillLimit }) => [placeId, refillLimit]),
   );
   const late = stock(12);
-  // The Foundry mass table authors two substances (slag and metallic ore), each in the three
-  // movable/cover size classes; every place carries the greatest allowance an ordinary tier grants.
-  assert.equal(late.size, 6);
-  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 48);
+  // fh2-look-world-arena-rock-themes: the Foundry mass is slag with junk scrap as its second
+  // family; boulders and monoliths are slag. Every place carries the greatest allowance an
+  // ordinary tier grants.
+  assert.equal(late.size, 4);
+  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 32);
   assert.ok(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0) >= SWARM_DEBRIS_MAX,
     'the authored stock covers one full arena batch');
-  for (const recipe of ['slag_pebble', 'slag_boulder', 'slag_monolith',
-    'metallic_ore_pebble', 'metallic_ore_boulder', 'metallic_ore_monolith']) {
+  for (const recipe of ['slag_pebble', 'slag_boulder', 'slag_monolith', 'junk_pebble']) {
     assert.equal(late.get(`place_rock_${recipe}`), 8, recipe);
   }
   for (const wave of [1, 2, 3]) {
@@ -117,7 +117,7 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
   Object.assign(bindings, {
     swarmOpeningTerrainStage: stageFor, planSwarmOpeningTerrain: plan, planSwarmLessonObjects,
     liveSwarmRun: (st) => (st.run && st.run.ruleset === 'swarm' && st.run.phase === 'active' ? st.run : null),
-    swarmArenaTierForRun, swarmArenaDebrisLayout: () => layout,
+    swarmArenaTierForRun, swarmArenaDebrisLayout: () => layout, rockBodyIdsFor, themedRockBodyFor,
     mulberry32: () => () => 0.5, validateRunState: () => ({ ok: true }),
     validateRunStateForTick: () => ({ ok: true }), isSwarmRuleset: x => x === 'swarm',
     indexedShipLikeScan: () => [], indexedTypeScan: () => [],
