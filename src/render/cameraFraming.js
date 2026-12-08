@@ -774,7 +774,8 @@ export function stepCameraFraming(
     framingState.lineSpring,
     targetLineBiasX,
     targetLineBiasZ,
-    tkReturning ? tkCfgS.returnSettleS : cfg.springs.lineSettleS,
+    tkReturning ? tkCfgS.returnSettleS
+      : (motionReduced ? cfg.springs.lineSettleS * cfg.springs.reducedMotionLineSettleScale : cfg.springs.lineSettleS),
     step,
     cfg.springs.maxFocusSpeedWu,
   );

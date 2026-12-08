@@ -26,6 +26,7 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     leadSettleS: 0.40,        // velocity lead-ahead smoothing
     threatSettleS: 0.34,      // threat-centroid bias smoothing (single-stage, no double-lag)
     lineSettleS: 0.22,        // Line-frames-the-swing smoothing (keeps pace with hummingbird orbits)
+    reducedMotionLineSettleScale: 2.2, // reduced motion: a lock/Line pull glides over ~0.5 s, never a quick swing
     zoomOutSettleS: 0.80,     // fight-extent zoom-out over ~0.8 s
     zoomInSettleS: 1.05,      // gentle return when the fight clears
     maxFocusSpeedWu: 1800,    // sanity slew ceiling (WU/s)
