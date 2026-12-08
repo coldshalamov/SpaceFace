@@ -54,8 +54,9 @@ test('the panel shows the simulation\'s shouty receipt words in sentence case an
    actions:[{id:'tow',label:'HIRE TOW · 120CR'},{id:'status',label:'STATUS'},{id:'find',label:'Locate Nessa’s launch'}],expiresAt:31};
   f.bus.emit('contactHail:offer',reply);
   const nodes=f.prompt.el.nodes;
-  assert.equal(nodes.lines.children[0].textContent,'STORMSHIFT COLLECTOR · Yard registry');
-  assert.equal(nodes.lines.children[1].textContent,'HAIL ACCEPTED · Registry read only.');
+  // The header already carries the name and class, so the body does not repeat that line.
+  assert.equal(nodes.lines.children[0].textContent,'HAIL ACCEPTED · Registry read only.');
+  assert.equal(nodes.lines.children.length,1);
   const buttons=nodes.actions.children;
   assert.deepEqual(buttons.map(b=>b.textContent),['6 · Hire tow · 120CR','7 · Status','8 · Locate Nessa’s launch']);
   assert.equal(buttons[0].attrs['aria-label'],'Hire tow · 120CR. Key 6.');
@@ -110,7 +111,7 @@ test('resident work signals name all three states accessibly and the optional ch
    actions:[{id:'resident_berth',label:'APPROACH TO SETTLE'}],expiresAt:31});
   const panel=f.prompt.el.nodes.panel;
   assert.ok(panel.classList.contains('sf-contact-hail__panel--resident'));
-  assert.equal(f.prompt.el.nodes.lines.children[1].textContent,text);
+  assert.equal(f.prompt.el.nodes.lines.children[0].textContent,text);
   assert.equal(f.prompt.el.nodes.pilot.textContent,'Mira');
   assert.equal(f.prompt.el.nodes.classword.textContent,'Freight Seal Clerk');
   assert.equal(document.activeElement,undefined,'opening an optional radio does not steal keyboard focus');

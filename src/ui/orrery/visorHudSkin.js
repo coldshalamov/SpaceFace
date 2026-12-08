@@ -394,15 +394,17 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button[disabled] {
     opacity:.42; border-color:rgb(165 209 224 / .24) !important;
   }
-  /* The HAIL key is the row's action, not a mode pill: its own box is the comfortable 44 px
-     pointer target (Z-HAIL-CHIP-LOOK-1), and a ready channel reads amber — the "act now" lamp
-     the E·Dock key cap and the deck plates already use. The row keeps one key height everywhere
-     else; the taller key centers against it and nothing sits above or beside the row to crowd. */
+  /* The HAIL key keeps the row's 30 px key height; its pointer target is 44 px tall (the ::after reaches
+     7 px above and below the key, over empty row), so it reads like its neighbours and is still easy to
+     hit. The amber lamp is for a live offer only (Z-HAIL-CHIP-LOOK-1, lead design call). */
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button {
-    height:auto !important; min-height:44px !important; max-height:44px !important;
-    padding:0 14px !important; gap:8px;
+    position:relative; height:30px !important; min-height:30px !important; max-height:30px !important;
+    padding:0 12px !important; gap:8px;
   }
-  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail--ready .sf-contact-hail__button {
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button::after {
+    content:""; position:absolute; inset:-7px -2px;
+  }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail--offer .sf-contact-hail__button {
     border-color:rgb(242 185 80 / .78) !important;
     color:#ffd98c !important;
     text-shadow:0 0 10px rgb(242 185 80 / .3), var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important;
@@ -435,12 +437,12 @@ ${S} #hud .sf-commtape .sf-contact-hail__button {
   color:#d9ebf0; border:1px solid rgb(188 222 234 / .48) !important;
 }
 ${S} #hud .sf-commtape .sf-contact-hail__button[disabled] { opacity:.42; border-color:rgb(165 209 224 / .24) !important; }
-/* Same contract as the utility row's key: the HAIL chip is the comfortable 44 px target with the
-   amber ready lamp, here on the small-window comms tape; the COMMS key beside it keeps the strip. */
+/* Same contract as the utility row's key on the small-window comms tape: a 30 px key, a 44 px target. */
 ${S} #hud .sf-commtape .sf-contact-hail__button {
-  min-height:44px; padding:6px 14px;
+  position:relative; min-height:30px; padding:4px 12px;
 }
-${S} #hud .sf-commtape .sf-contact-hail--ready .sf-contact-hail__button {
+${S} #hud .sf-commtape .sf-contact-hail__button::after { content:""; position:absolute; inset:-7px -2px; }
+${S} #hud .sf-commtape .sf-contact-hail--offer .sf-contact-hail__button {
   border-color:rgb(242 185 80 / .78) !important; color:#ffd98c !important;
   text-shadow:0 0 10px rgb(242 185 80 / .3), var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }

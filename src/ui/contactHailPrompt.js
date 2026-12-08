@@ -172,6 +172,7 @@ export function createContactHailPrompt(ctx) {
     closeBtn.hidden = true;
     if (panelHandle) { panelHandle.clear(); panelHandle = null; }
     panel.hidden = true;
+    root.classList.remove('sf-contact-hail--offer');
     panel.classList.remove('sf-contact-hail__panel--detail', 'sf-contact-hail__panel--resident');
     panel.removeAttribute('tabindex');
     linesEl.replaceChildren();
@@ -277,6 +278,7 @@ export function createContactHailPrompt(ctx) {
       return button;
     }));
     panel.hidden = false;
+    root.classList.add('sf-contact-hail--offer');
     // WS6: keyboard/pad users land inside the panel and get their focus back when it closes.
     if (!panel.contains(document.activeElement)) openerEl = document.activeElement;
     focusFirstControl(panel);
@@ -291,6 +293,12 @@ export function createContactHailPrompt(ctx) {
     panel.setAttribute('aria-label', [...shown,...(towAdvice?[towAdvice]:[])].join(' '));
     nextRibbonUpdateAt = Number(state.simTime) || 0;
     updateDeckVisual(true);
+    // The header already names the contact ("CUTTER TERN" over "Civilian freight"); a body line that only
+    // repeats it ("CUTTER TERN · Civilian freight") says nothing new.
+    const headerText = `${pilotEl.textContent} · ${classEl.textContent}`.trim().toLowerCase();
+    for (const row of [...linesEl.children]) {
+      if (String(row.textContent || '').trim().toLowerCase() === headerText) row.remove();
+    }
     return true;
   }
 
