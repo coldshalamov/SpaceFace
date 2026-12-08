@@ -48,7 +48,13 @@ const I_ARM = N_CORE;
 const I_TRAIL = I_ARM + N_ARM;
 const I_TAIL = I_TRAIL + N_TRAIL;
 const I_BURST = I_TAIL + N_TAIL;
-export const RETICLE_PARTICLES = I_BURST + N_BURST;
+const N_LIT = I_BURST + N_BURST;
+// Every lit particle has a dark twin at the same place, 1.6x its size, drawn first in the same draw
+// (contrast comes from outline, not glow, so it reads on a light shaft and on tan decking alike).
+const DARK_AT = N_LIT;
+const UNDER_SCALE = 1.6;
+const UNDER_ALPHA = 0.78;
+export const RETICLE_PARTICLES = N_LIT * 2;
 
 const ARM_PX = [11, 16.5, 22];
 const CORE_PX = 7.5;
@@ -62,13 +68,16 @@ const POINT_VERT = /* glsl */`
 attribute float aAlpha;
 attribute float aSize;
 attribute vec3 aTint;
+attribute float aDark;
 uniform float uDpr;
+varying float vDark;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vHot;
 void main() {
   vAlpha = aAlpha;
   vTint = aTint;
+  vDark = aDark;
   vHot = aSize > 14.0 ? 1.0 : 0.0;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -81,14 +90,21 @@ precision highp float;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vHot;
+varying float vDark;
 void main() {
   vec2 q = gl_PointCoord - 0.5;
   float d = length(q) * 2.0;
   if (d > 1.0 || vAlpha <= 0.002) discard;
+  if (vDark > 0.5) {
+    // The under-stroke: a firm dark disc that darkens what is under it (premultiplied: ink colour, alpha = ink).
+    float ink = vAlpha * smoothstep(1.0, 0.62, d);
+    gl_FragColor = vec4(vTint * ink, ink);
+    return;
+  }
   float halo = exp(-d * d * 2.4);
   float core = exp(-d * d * 14.0);
   vec3 c = vTint * halo + vec3(1.0) * core * (0.55 + 0.45 * vHot);
-  gl_FragColor = vec4(c * vAlpha, 1.0);
+  gl_FragColor = vec4(c * vAlpha, 0.0);
 }
 `;
 
@@ -107,7 +123,14 @@ export function createTargetReticle({
   const tints = new Float32Array(RETICLE_PARTICLES * 3);
   const alphas = new Float32Array(RETICLE_PARTICLES);
   const sizes = new Float32Array(RETICLE_PARTICLES);
+  const darks = new Float32Array(RETICLE_PARTICLES);
+  darks.fill(1, DARK_AT);
+  // Dark twins first, lit particles on top: one indexed draw, no second call.
+  const order = new Uint16Array(RETICLE_PARTICLES);
+  for (let i = 0; i < N_LIT; i++) { order[i] = DARK_AT + i; order[DARK_AT + i] = i; }
   const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(new THREE.BufferAttribute(order, 1));
+  geometry.setAttribute('aDark', new THREE.BufferAttribute(darks, 1));
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aTint', new THREE.BufferAttribute(tints, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
@@ -121,7 +144,14 @@ export function createTargetReticle({
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    // Premultiplied "over": lit particles write alpha 0 (so they add light exactly as before), the dark
+    // under-strokes write alpha only (so they take light away). Nothing flips with the background.
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     toneMapped: false,
   });
   const points = new THREE.Points(geometry, material);
@@ -210,8 +240,12 @@ export function createTargetReticle({
     positions[k] = x; positions[k + 1] = RETICLE.y; positions[k + 2] = z;
     tints[k] = c.r; tints[k + 1] = c.g; tints[k + 2] = c.b;
     alphas[i] = a; sizes[i] = s * SIZE_SCALE;
+    const j = DARK_AT + i; const m = j * 3;
+    tints[m] = 8 / 255; tints[m + 1] = 10 / 255; tints[m + 2] = 16 / 255;
+    positions[m] = x; positions[m + 1] = RETICLE.y; positions[m + 2] = z;
+    alphas[j] = i >= I_BURST ? 0 : a * UNDER_ALPHA; sizes[j] = s * SIZE_SCALE * UNDER_SCALE;
   }
-  function hideRange(from, n) { for (let i = from; i < from + n; i++) alphas[i] = 0; }
+  function hideRange(from, n) { for (let i = from; i < from + n; i++) { alphas[i] = 0; alphas[DARK_AT + i] = 0; } }
 
   function resolveSubject(st, localize) {
     const s = resolve(st);
@@ -396,7 +430,7 @@ export function createTargetReticle({
     const moving = !reduced && mode !== 'locked' && sp > 0.4 * wpp;
     for (let t = 0; t < N_TRAIL; t++) {
       const i = I_TRAIL + t;
-      if (!moving) { alphas[i] = 0; continue; }
+      if (!moving) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
       const k = (t + 1) / (N_TRAIL + 1);
       const len = Math.min(sp * 5, 70 * wpp);
       put(i, cx - (vx / sp) * len * k, cz - (vz / sp) * len * k, 0.8 * (1 - k), 3.2 * (1 - k * 0.6), tint2);
@@ -407,7 +441,7 @@ export function createTargetReticle({
     const leashOn = mode === 'locked' && sub && lean > 0.35 * wpp;
     for (let t = 0; t < N_TAIL; t++) {
       const i = I_TAIL + t;
-      if (!leashOn) { alphas[i] = 0; continue; }
+      if (!leashOn) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
       const k = t / N_TAIL;
       // The spring sags slightly: motes bow sideways in proportion to the stretch, a little more at the middle.
       const bow = Math.sin(k * Math.PI) * Math.min(0.12, lean * 0.0015);
@@ -421,7 +455,7 @@ export function createTargetReticle({
     if (burstOn) burstT += step;
     for (let b = 0; b < N_BURST; b++) {
       const i = I_BURST + b;
-      if (!burstOn || burstT >= RETICLE.burstS) { alphas[i] = 0; continue; }
+      if (!burstOn || burstT >= RETICLE.burstS) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
       const u = burstT / RETICLE.burstS;
       const rim = sigilRadius(sub.radius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.92;
       const ang = b * 2.399963 + (b & 1 ? 0.5 : 0);

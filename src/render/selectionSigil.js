@@ -78,7 +78,9 @@ export const PALETTE = Object.freeze({
   // Blue leans cyan and gray leans cool so both stay in their colour family when the light-adding
   // blend lands on the orange Foundry floor (a plain blue went violet there, a plain gray peach).
   friendly: Object.freeze({ primary: 0x2eaaff, secondary: 0xb4e4ff }),
-  cargo: Object.freeze({ primary: 0x9db2cc, secondary: 0xd2e0f2 }),
+  // Lifted to about 0.9 luminance and edged in dark ink (SIGIL_FRAG's `ink`), so the gray reads as
+  // plainly as the red on a light shaft or the tan floor.
+  cargo: Object.freeze({ primary: 0xc6d6ea, secondary: 0xf0f6ff }),
 });
 
 // A hitch must not teleport the instrument through its own assembly.
@@ -137,7 +139,7 @@ export const SIGIL_POST_HEIGHT_RADII = 0.42;
 export const SIGIL_POST_HEIGHT_MIN = 7;
 export const SIGIL_POST_HEIGHT_MAX = 30;
 /** Object circles are the same marker at low intensity. */
-export const SIGIL_OBJECT_ALPHA = 0.3;
+export const SIGIL_OBJECT_ALPHA = 0.55;
 
 const _truth = createTargetTruth();
 const _drawn = { x: 0, z: 0 };
@@ -353,6 +355,11 @@ void main() {
 
   vec3 L = vec3(0.0);
   float ph = uPhase;
+  // The dark under-stroke: every main stroke is also painted as ink, 2 px wider on each side, so the
+  // figure keeps its edge on any floor. Contrast comes from outline, not glow; nothing flips with the
+  // background. Premultiplied into the same single draw (alpha = ink, rgb = ink colour).
+  float ink = 0.0;
+  float E = gpx * 2.6;
 
   if (uLayer < 0.5) {
     // pool + crisp rim
@@ -360,17 +367,21 @@ void main() {
     L += uPrimary * pool * (object ? 0.6 : 1.0);
     float breathe = hostile ? 0.78 + 0.5 * uBreath : 1.0;
     L += uPrimary * stroke(abs(r - 0.965), 0.011 + (hostile ? 0.004 * uBreath : 0.0)) * 1.15 * breathe;
+    ink = max(ink, stroke(abs(r - 0.965), 0.011 + 0.004 * uBreath + E));
     if (hostile) L += uPrimary * stroke(abs(r - 0.965), 0.05) * 0.16 * uBreath;
     if (object) {
       // faint heptagram, slow: the same marker, gray
       L += uPrimary * stroke(starOutline(rot(vP, -ph * 0.12), 7.0, 0.80), 0.006) * SIGIL_OBJECT_ALPHA_GLSL;
       // one graduated ring, slow
       L += uSecondary * stroke(abs(r - 0.86), 0.010) * 0.95;
+      ink = max(ink, stroke(abs(r - 0.86), 0.010 + E));
       float t = fract((ang + ph * 0.18) / TAU * 48.0);
       float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.14, 0.24, t));
       L += uPrimary * tick * smoothstep(0.88, 0.89, r) * (1.0 - smoothstep(0.945, 0.95, r)) * 0.9;
+      ink = max(ink, smoothstep(0.0, 0.08, t + E * 6.0) * (1.0 - smoothstep(0.14, 0.24, t - E * 6.0)) * smoothstep(0.875, 0.885, r) * (1.0 - smoothstep(0.95, 0.96, r)));
     } else {
       L += uPrimary * stroke(abs(r - 0.885), 0.006) * 0.75;
+      ink = max(ink, stroke(abs(r - 0.885), 0.006 + E));
       float t = fract((ang + ph * 0.35) / TAU * 72.0);
       float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.12, 0.2, t));
       float longTick = step(fract((ang + ph * 0.35) / TAU * 12.0), 0.04);
@@ -382,6 +393,7 @@ void main() {
         float d1 = polyOutline(q, 3.0, 0.80);
         float d2 = polyOutline(rot(q, PI / 3.0), 3.0, 0.80);
         L += uPrimary * stroke(min(d1, d2), 0.0075) * 1.1;
+        ink = max(ink, stroke(min(d1, d2), 0.0075 + E));
         // vertex nodes
         for (int i = 0; i < 6; i++) {
           vec2 v = rot(vec2(0.80, 0.0), float(i) * PI / 3.0 - ph * 0.5 + PI * 0.5);
@@ -393,6 +405,7 @@ void main() {
         float seg = fract((ang - ph * 0.6) / TAU * 4.0);
         float arc = step(seg, 0.22) * stroke(abs(r - 0.74), 0.014);
         L += uSecondary * arc * 1.2;
+        ink = max(ink, step(seg, 0.22) * stroke(abs(r - 0.74), 0.014 + E));
         L += uPrimary * stroke(abs(r - 0.5), 0.006) * 0.8;
       }
     }
@@ -418,6 +431,8 @@ void main() {
     float lowK = object ? SIGIL_OBJECT_ALPHA_GLSL : 1.0;
     // Lit paint, never a glow ball: the runes are held at or under 1.0 radiance.
     L += uSecondary * runes * lowK;
+    ink = max(ink, stroke(dRune, 0.0085 + E) * bridge * inBand);
+    ink = max(ink, (stroke(abs(r - 0.585), 0.005 + E) + stroke(abs(r - 0.74), 0.005 + E)) * bridge);
     L += uPrimary * rails * 0.8 * lowK;
     if (object) {
       // no inner figure
@@ -444,7 +459,8 @@ void main() {
     L = vec3(grey) * 0.5 * dash;
   }
 
-  gl_FragColor = vec4(L * shown * uGain, 1.0);
+  float inkA = clamp(ink, 0.0, 1.0) * 0.78 * shown;
+  gl_FragColor = vec4(L * shown * uGain + vec3(8.0, 10.0, 16.0) / 255.0 * inkA, inkA);
 }
 `;
 
@@ -552,7 +568,14 @@ export class SelectionSigil {
       depthWrite: false,
       depthTest: true,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      // Premultiplied "over": the lit paint adds light as it always did (rgb), and the dark under-stroke
+      // (alpha) takes light away beneath it. Alpha never lands in the target.
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
       // rtScene is linear HDR and a raw ShaderMaterial never receives three's tonemapping chunk,
       // so this program writes linear radiance deliberately: the rails sit near 1.0 and the hot
       // figures run past 2.0, which is what the selective bright-pass feeds on. Nothing is clamped
