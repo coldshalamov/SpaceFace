@@ -1073,7 +1073,11 @@ export const mainMenuScreen = {
    */
   async _playSwarm(ctx) {
     if (this._swarmDoorBusy) return;
-    if (ctx && ctx.state && ctx.state.mode !== 'menu') return;
+    // The shown mode (body[data-game-mode], written each frame by uiRoot) wins over the lagged state copy;
+    // an unknown mode never blocks the door.
+    const shownMode = (typeof document !== 'undefined' && document.body && document.body.dataset && document.body.dataset.gameMode)
+      || (ctx && ctx.state && ctx.state.mode) || '';
+    if (shownMode && shownMode !== 'menu') return;
     this._swarmDoorBusy = true;
     let launched = false;
     let offs = [];

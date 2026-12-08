@@ -743,7 +743,8 @@ function armSwarmControl(input, readFoundryProjection) {
     } else {
       const button = event.target?.closest?.('button, [role="button"]');
       const name = (button?.getAttribute('aria-label') || button?.textContent || '').trim().replace(/\s+/g, ' ');
-      if (name !== 'Launch round 1') return;
+      const isDoor = Boolean(event.target?.closest?.('[data-screen="mainMenu"] [data-action="swarm"]'));
+      if (name !== 'Launch round 1' && !isDoor) return;
     }
     evidence.clickAtMs = event.timeStamp;
   };
@@ -1014,7 +1015,7 @@ async function runSwarmAgainCycles() {
   if (network.session) void network.session.detach().catch(() => {});
 }
 
-async function checkSwarmColdLaunch(button, beforeLaunch, captureReveal) {
+async function checkSwarmColdLaunch(launch, beforeLaunch, captureReveal) {
   const witnessName = '__SF_SWARM_LAUNCH_WITNESS__';
   const foundryLandmarks = !swarmArena && !smallViewport ? foundryFirstScreenLandmarks() : null;
   const armed = foundryLandmarks
@@ -1023,8 +1024,8 @@ async function checkSwarmColdLaunch(button, beforeLaunch, captureReveal) {
   let controlError = armed === 'armed' ? null : armed;
   let domRevealObserved = false;
   try {
-    await button.click({ timeout: T(30000) });
-    trace('Swarm setup submitted');
+    await launch();
+    trace('Swarm launch submitted');
     await observeFlightOpening('SWARM', beforeLaunch, async () => {
       domRevealObserved = true;
       if (armed === 'armed') {
@@ -1144,6 +1145,9 @@ try {
 
   stage = 'title';
   page.on('console', msg => {
+    // The launcher serves the shared player store; this static server does not, so its 404 is by design.
+    if (msg.type() === 'error' && msg.location().url?.endsWith('/__spaceface_player_store')
+      && /404/.test(msg.text())) return;
     if (msg.type() === 'error') consoleErrors.push(`${msg.text()} @${msg.location().url}`);
   });
   page.on('pageerror', error => pageErrors.push(String(error.message || error)));
@@ -1235,10 +1239,17 @@ try {
   if (coldLaunch) {
     await dwellBefore(title.locator('[data-action="swarm"]').first(), titleDwellMs, 'actualTitleDwellMs', titleReadyAt);
   }
-  await pressTitleAction(page, 'swarm', { timeout: T(30000) });
-  if (swarmArena) await selectSwarmArena();
+  // The door press IS the launch on a fresh profile (one press to play). Only the arena route needs the
+  // setup screen, which the hidden lab verb opens; there the launch is the "Launch round 1" button.
   const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
-  if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
+  if (swarmArena) {
+    await pressTitleAction(page, 'swarmSetup', { timeout: T(30000) });
+    await selectSwarmArena();
+    if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
+  }
+  const launchSwarm = swarmArena
+    ? () => launchButton.click({ timeout: T(30000) })
+    : () => pressTitleAction(page, 'swarm', { timeout: T(30000) });
   const beforeSwarmLaunch = await observeBeforeLaunch();
   const captureSwarmReveal = async (foundryProjection) => {
     if (!swarmArena && !smallViewport) await recordFoundryFirstScreen(foundryProjection);
@@ -1281,8 +1292,8 @@ try {
       `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
   };
   if (!coldLaunch) {
-    await launchButton.click({ timeout: T(30000) });
-    trace('Swarm setup submitted');
+    await launchSwarm();
+    trace('Swarm launch submitted');
   }
   if (inputLatencyRate !== null) {
     stage = 'Swarm input latency';
@@ -1294,7 +1305,7 @@ try {
       `${sample.submitted}/${sample.requested} submitted, ${sample.timeouts} timeouts, ${sample.unattempted} unattempted; median ${sample.medianMs?.toFixed(1) ?? '?'} ms, p95 ${sample.p95Ms?.toFixed(1) ?? '?'} ms, cadence ${sample.drawIntervals.observedHz?.toFixed(1) ?? '?'} Hz`
       + (sample.interruption ? `, ${sample.interruption}` : ''));
   } else if (swarmLaunchOnly) {
-    if (coldLaunch) await checkSwarmColdLaunch(launchButton, beforeSwarmLaunch, captureSwarmReveal);
+    if (coldLaunch) await checkSwarmColdLaunch(launchSwarm, beforeSwarmLaunch, captureSwarmReveal);
     else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
   } else if (swarmAgainOnly) {
     await observeFlightOpening('SWARM', beforeSwarmLaunch);

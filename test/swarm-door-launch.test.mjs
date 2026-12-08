@@ -86,3 +86,23 @@ test('the worker settling a run against its boot-time copy cannot send the pilot
   assert.equal(loadCrucibleMeta().runsStarted, 0, 'the relay really did reset the counter');
   assert.equal(swarmDoorRoute(), 'card', 'the second press still gets the card');
 });
+
+test('the Swarm door guard reads the shown mode and never blocks on an unknown one', async (t) => {
+  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  const hadDocument = Object.prototype.hasOwnProperty.call(globalThis, 'document');
+  const priorDocument = globalThis.document;
+  t.after(() => { if (hadDocument) globalThis.document = priorDocument; else delete globalThis.document; });
+  const press = async (shownMode, stateMode) => {
+    memoryStorage();
+    globalThis.document = { body: { dataset: shownMode === undefined ? {} : { gameMode: shownMode } } };
+    const bus = recordingBus();
+    const host = Object.create(mainMenuScreen);
+    host._swarmDoorBusy = false;
+    await host._playSwarm({ bus, state: stateMode === undefined ? {} : { mode: stateMode } });
+    return bus.events.some((e) => e.name === 'game:new');
+  };
+  assert.equal(await press(undefined, undefined), true, 'an undefined mode does not block the door');
+  assert.equal(await press('menu', 'flight'), true, 'the shown title mode wins over a lagged state copy');
+  assert.equal(await press('flight', 'menu'), false, 'a non-menu shown mode blocks the door');
+  assert.equal(await press(undefined, 'flight'), false, 'a non-menu state mode blocks when nothing is shown yet');
+});
