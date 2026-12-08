@@ -216,7 +216,7 @@ export function createTargetReticle({
   function resolveSubject(st, localize) {
     const s = resolve(st);
     if (!s) return null;
-    subject.id = s.id; subject.radius = s.radius; subject.klass = s.klass;
+    subject.id = s.id; subject.radius = s.radius; subject.klass = s.klass; subject.reach = s.reach || null;
     localize(s.x, s.z, tl);
     subject.x = tl.x; subject.z = tl.z;
     return subject;
@@ -272,7 +272,7 @@ export function createTargetReticle({
         if (only.id !== lockId) { lockId = only.id; lockKlass = only.klass; lockRadius = only.radius; setLockColors(lockKlass); }
         mode = 'locked'; cx = only.x; cz = only.z; px = cx; pz = cz; hasPos = true; colorMix = 1;
         offX = offZ = 0; leanX = leanZ = 0;
-        sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass }, only.x, only.z, step, state.settings);
+        sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass, reach: only.reach }, only.x, only.z, step, state.settings);
         sigilOn = true;
       } else {
         const prevId = lockId;
@@ -353,7 +353,7 @@ export function createTargetReticle({
 
     // ---- the sigil ----
     if (mode === 'locked') {
-      sigil.setSubject({ id: sub.id, radius: sub.radius, klass: sub.klass }, sub.x, sub.z, step, state.settings);
+      sigil.setSubject({ id: sub.id, radius: sub.radius, klass: sub.klass, reach: sub.reach }, sub.x, sub.z, step, state.settings);
       sigilOn = true;
     } else if (sigilOn) {
       dropSigil(state, droppedId != null ? droppedId : lockId, step);

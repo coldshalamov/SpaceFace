@@ -41,6 +41,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
 import { presentedXZ } from './frameView.js';
+import { latchTargetWithinReach } from '../ui/line/model.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 
@@ -149,6 +150,12 @@ function resolveSubjectEntity(state) {
  * @returns {{id, x, z, radius, klass}|null} world-space subject, or null when unmarked.
  */
 export function resolveSelectionSigil(state) {
+  const r = resolveSelectionSigilSubject(state);
+  if (r) r.reach = r.klass === SIGIL_CLASS.CARGO ? selectionReach(state, r.id) : null;
+  return r;
+}
+
+function resolveSelectionSigilSubject(state) {
   const player = (state && state.player) || null;
   // Blue: the game's own pointing. The one owner today is the authored onboarding trainer that the
   // flyby focus lease holds (player.flybyFocus {active, targetId}; the body carries
@@ -180,6 +187,24 @@ export function resolveSelectionSigil(state) {
       ? (player.targetKind === 'hostile' ? SIGIL_CLASS.HOSTILE : SIGIL_CLASS.CARGO)
       : classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
   };
+}
+
+export const REACH_IN = 'in-reach';
+export const REACH_OUT = 'out-of-reach';
+
+/**
+ * Is the Shift-Tab object pick inside the Line's reach? Only an object pick (player.targetKind
+ * 'object') has an answer; a hostile (Tab) or any other mark returns null. Same reach read and
+ * same test the sim's acquisition admission and the Line caption use (latchTargetWithinReach),
+ * so the ring and the F refusal can never disagree, and it needs no F press or fresh receipt.
+ */
+export function selectionReach(state, targetId) {
+  const player = state && state.player;
+  if (!player || player.targetKind !== 'object' || targetId == null || player.targetId !== targetId) return null;
+  const entities = state.entities;
+  const target = entities && typeof entities.get === 'function' ? entities.get(targetId) : null;
+  if (!target || !target.pos || !player.pos) return null;
+  return latchTargetWithinReach(state, player, target) ? REACH_IN : REACH_OUT;
 }
 
 export function sigilRadius(entityRadius, scale = SIGIL_RADIUS_SCALE) {
@@ -222,6 +247,7 @@ uniform float uHull;
 uniform float uGain;
 uniform float uLayer;   // 0 deck, 1 upper
 uniform float uBreath;  // 0..1, the outer ring's slow pulse
+uniform float uOut;     // 1 = an object pick past the Line's reach: quiet, broken rim
 
 const float TAU = 6.28318530718;
 const float PI = 3.14159265359;
@@ -356,6 +382,14 @@ void main() {
     L += uPrimary * stroke(abs(r - rr), 0.014) * sin(PI * f) * 1.0 * uFlash;
   }
 
+  if (uOut > 0.5) {
+    // Out of the Line's reach: the same figure, desaturated and dim, its rim broken into dashes.
+    float grey = dot(L, vec3(0.2126, 0.7152, 0.0722));
+    float rim = smoothstep(0.93, 0.945, r);
+    float dash = mix(1.0, step(0.45, fract(ang / TAU * 24.0)), rim);
+    L = vec3(grey) * 0.5 * dash;
+  }
+
   gl_FragColor = vec4(L * shown * uGain, 1.0);
 }
 `;
@@ -451,6 +485,7 @@ export class SelectionSigil {
         uRetract: { value: 1 },
         uFlash: { value: 1 },
         uBreath: { value: 0.5 },
+        uOut: { value: 0 },
         uHull: { value: 1 / SIGIL_RADIUS_SCALE },
         // The selected body is the combat subject. Keep the instrument below the
         // radiance of a weapon contact so chips, shield hits and attached tools
@@ -698,6 +733,7 @@ export class SelectionSigil {
     this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
       ? Math.min(0.8, Math.max(1 / SIGIL_RADIUS_SCALE, base / radius)) : 1 / SIGIL_RADIUS_SCALE;
     this._u.uGain.value = 1.0;
+    this._u.uOut.value = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT ? 1 : 0;
     this._tint(klass, step);
 
     this._u.uPhase.value = this._clock * 0.62;
