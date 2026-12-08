@@ -410,9 +410,18 @@ export function tutorialTrackerCaptionText(state) {
   return '';
 }
 
-export function paintTutorialTrackerCaption(element, state) {
+// One instruction, one surface: two lines that differ only by case, trailing punctuation or
+// runs of space are the same instruction.
+export function isSameInstruction(a, b) {
+  const norm = (v) => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s.!?,;:]+$/, '');
+  const na = norm(a);
+  return na !== '' && na === norm(b);
+}
+
+export function paintTutorialTrackerCaption(element, state, objectiveText = '') {
   const text = tutorialTrackerCaptionText(state);
-  if (!text) {
+  // The objective is the persistent surface; a caption that only repeats it steps aside.
+  if (!text || isSameInstruction(text, objectiveText)) {
     if (element) setDisplay(element, false);
     return false;
   }
@@ -5230,7 +5239,10 @@ export function createHud(ctx, alerts) {
     setDisplay(mtTitle, !!actLine);
     // The muted-safe tutorial caption rides the tracker's secondary line. It is additive:
     // the objective's verb, distance and recall state above are untouched.
-    const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state);
+    const words = showObjective
+      ? flightObjectiveWords(state, { command, dest, recallText: objectiveRecall.text })
+      : { action: '', line: '', readings: [], objective: '' };
+    const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state, words.objective);
     if (!showCaption) setClass(mtTime, 'sf-mt-urgent', dest.urgent);
     if (!showObjective && !showCaption) {
       if (!mtDetails.hidden) setMissionDetails(false);
@@ -5238,10 +5250,7 @@ export function createHud(ctx, alerts) {
     } else {
       // A caption may be the only reason the tracker is up; never leave a stale objective
       // line sitting above it.
-      // flightObjectiveWords is the goal's one wording: the Chart and the tracked job's brief read it too.
-      const words = showObjective
-        ? flightObjectiveWords(state, { command, dest, recallText: objectiveRecall.text })
-        : { action: '', line: '', readings: [], objective: '' };
+      // words (flightObjectiveWords) is the goal's one wording, computed above before the caption.
       const objective = words.objective;
       setText(mtObj, objective);
       const action = words.line;

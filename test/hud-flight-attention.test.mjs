@@ -255,7 +255,7 @@ test('one destination line already carries distance and ETA', () => {
   assert.match(paint, /setTextSwap\(mtTitle,\s*actLine\)/);
   assert.match(paint, /setDisplay\(mtTitle,\s*!!actLine\)/);
   // mtTime's display is owned by paintTutorialTrackerCaption; no redundant pre-hide.
-  assert.match(paint, /paintTutorialTrackerCaption\(mtTime, temporaryCircuit \? null : state\)/);
+  assert.match(paint, /paintTutorialTrackerCaption\(mtTime, temporaryCircuit \? null : state, words\.objective\)/);
   assert.doesNotMatch(paint, /setDisplay\(mtTime,\s*false\)/);
   assert.doesNotMatch(paint, /mtMarkerLine\(/);
   assert.doesNotMatch(paint, /coreText\('currentObjective'\)/);
