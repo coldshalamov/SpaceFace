@@ -55,7 +55,7 @@ import { telekinesisOwned } from '../data/telekinesis.js';
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
-import { FLIGHT_POWER_COPY, POWER_SLOT } from './powerRail.js';
+import { FLIGHT_POWER_COPY, POWER_SLOT, liveTeachVerb } from './powerRail.js';
 import { teachLaneRect } from './threatHalo.js';
 
 /**
@@ -69,6 +69,7 @@ import { teachLaneRect } from './threatHalo.js';
 export { teachLaneRect };
 
 function clearTeachLaneRect() {
+  liveTeachVerb.mechanic = '';
   teachLaneRect.x = 0;
   teachLaneRect.y = 0;
   teachLaneRect.width = 0;
@@ -327,6 +328,33 @@ export function visibleTeachingCardId() {
   return rec ? rec.card.id : null;
 }
 
+/**
+ * The verb the card on the glass teaches ('' when none): its mechanic id. Every other surface that
+ * would name the same verb while this card is up stays quiet: ONE instruction on screen at a time.
+ */
+export function liveTeachingVerb() {
+  const rec = visibleRecord();
+  return rec ? clean(rec.card.mechanic) : '';
+}
+
+/** Words that name each verb in a line of copy. A power card is matched by the power's own name. */
+const VERB_WORDS = Object.freeze({
+  [SWARM_TEACH_MECHANIC.rope]: /\b(rope|tether|hook)\b/i,
+  [SWARM_TEACH_MECHANIC.line]: /\b(rope|tether|hook|line)\b/i,
+  [SWARM_TEACH_MECHANIC.lock]: /\b(lock|target)\b/i,
+  [SWARM_TEACH_MECHANIC.telekinesis]: /\b(telekinesis|time almost stops)\b/i,
+  [SWARM_TEACH_MECHANIC.throwHit]: /\b(throw|thrown|ammunition)\b/i,
+});
+
+/** True when a line of announce copy names the verb the live card is teaching right now. */
+export function repeatsLiveTeachingVerb(text) {
+  const verb = liveTeachingVerb();
+  if (!verb || typeof text !== 'string' || !text) return false;
+  if (verb.startsWith('power:')) return new RegExp(`\b${verb.slice(6)}\b`, 'i').test(text);
+  const words = VERB_WORDS[verb];
+  return !!words && words.test(text);
+}
+
 /** Test/introspection seam: the cards waiting behind the one on the glass, oldest first. */
 export function queuedTeachingCardIds() {
   return [...cards.values()].filter((rec) => rec.status !== 'visible').map((rec) => rec.card.id);
@@ -440,7 +468,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
    * card arriving (the exit drop measures again once the old card is gone).
    */
   function measureLane() {
-    if (!visibleRecord()) { clearTeachLaneRect(); return; }
+    const live = visibleRecord();
+    if (!live) { clearTeachLaneRect(); return; }
+    liveTeachVerb.mechanic = clean(live.card.mechanic);
     const host = doc.getElementById(SWARM_TEACHING_LANE_ID);
     if (!host || typeof host.getBoundingClientRect !== 'function') { clearTeachLaneRect(); return; }
     let box = null;

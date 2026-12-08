@@ -66,8 +66,14 @@ test('an out-of-range refusal that names its rock still paints TOO FAR · FLY CL
     getBoundingClientRect() { return { left: 0, top: 0, width: 140, height: 20 }; } });
   const dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
   state.entities = new Map([[7, { id: 7, pos: { x: 694, z: 0 }, radius: 20, alive: true }]]);
-  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7 });
   const w2s = () => ({ x: 400, y: 300, onScreen: true });
+  // One-teaching-ledger rule: the words speak only for a refusal the pilot just asked for (a Rope press
+  // carries its action receipt). The same refusal with no press behind it keeps the mark and says nothing.
+  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7 });
+  hud._renderDenialPill(dom, state, { pos: { x: 0, z: 0 } }, w2s, state.masslineDenial);
+  assert.equal(dom.previewEl.textContent, '', 'no Rope press, no scolding');
+  state.masslineDenial = null;
+  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7, lineActionReceipt: { sequence: 1, tick: 1, phase: 'latch' } });
   hud._renderDenialPill(dom, state, { pos: { x: 0, z: 0 } }, w2s, state.masslineDenial);
   assert.equal(dom.previewEl.textContent, 'TOO FAR · FLY CLOSER');
 });

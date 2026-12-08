@@ -145,6 +145,20 @@ export function powerStripEntries(state) {
   return POWER_STRIP.map((p) => ({ id: p.id, name: p.name, key: powerKeyLabel(state, p.id), icon: p.icon, line: p.line }));
 }
 
+/**
+ * The verb of the teaching card on the glass right now ('' when none). swarmTeaching.js writes it once
+ * each time a card mounts, changes or retires (same pattern as threatHalo's teachLaneRect, and for the
+ * same reason: this module is imported BY the lane, so the lane cannot import it back). While a card
+ * teaches a power, that power's socket drops its own hover hint: ONE instruction on screen, not two.
+ */
+export const liveTeachVerb = { mechanic: '' };
+
+function slotTeachMechanic(index) {
+  const power = FLIGHT_POWER_COPY[index] && FLIGHT_POWER_COPY[index].power;
+  if (!power) return '';
+  return power === 'line' ? 'rope' : `power:${power}`;
+}
+
 export const RAIL_SLOTS = Object.freeze([
   // FB-002 slot 0 — the travel-drive latch. It owns no digit (Num Lock/F8 is the verb, never a
   // hotbar seat) and no prompt may borrow it; hidden on the six-tile visor flight bar.
@@ -805,6 +819,9 @@ function socketVerb(slot, given) {
 }
 
 function slotMarkup(slot, label) {
+  // The card on the glass already teaches this power: no second hint on the socket (hover or screen reader).
+  const taught = liveTeachVerb.mechanic !== '' && liveTeachVerb.mechanic === slotTeachMechanic(slot.index);
+  const hint = taught ? '' : slot.description;
   const name = slot.answer != null ? slot.answer : slot.name;
   // A claimed socket is answering a prompt, so it shows the answer word and no verb mark: a glyph
   // under a borrowed key would advertise a power the press will not fire.
@@ -817,7 +834,7 @@ function slotMarkup(slot, label) {
     : `${label ? `key ${label}` : 'no key set'}, ${slot.state}`;
   return `<button type="button" class="sf-pslot" data-slot="${slot.index}" data-state="${slot.state}"`
     + ` data-live="${slot.live === true ? 'true' : 'false'}"`
-    + ` data-band="${slot.band}" tabindex="-1" aria-label="${escapeRailText(described + (slot.description ? '. ' + slot.description : ''))}" title="${escapeRailText(slot.description || described)}">`
+    + ` data-band="${slot.band}" tabindex="-1" aria-label="${escapeRailText(described + (hint ? '. ' + hint : ''))}" title="${escapeRailText(hint || described)}">`
     + `<span class="sf-pslot__key" aria-hidden="true">${capLabel(label) || '·'}</span>`
     + `<span class="sf-pslot__art" aria-hidden="true">${art}</span>`
     + sweepSvg()
@@ -880,7 +897,7 @@ export function createPowerRail(options = {}) {
     // CSS, so letting it into the signature would rebuild the DOM every frame and defeat the point.
     const signature = resolved.slots
       .map((s) => `${s.index}:${s.state}:${s.answer == null ? s.name : `=${s.answer}`}:${labels[s.index]}:${s.glyph}:${s.badge}:${s.description}:${s.why}:${s.live === true ? 'L' : ''}`)
-      .join('|');
+      .join('|') + `|teach:${liveTeachVerb.mechanic}`;
     if (signature === lastSignature) return;
     lastSignature = signature;
 

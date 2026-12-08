@@ -117,6 +117,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
   // adapters, the hold plates; and the station's trade strip.
   { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach', backdrop: 'world' },
+  // Round 1 as a player meets it: ONE verb card in the margin, no second surface naming the same verb.
+  { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'world' },
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'world' },
   { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'world' },
   { id: 'swarm-slam-1', screen: 'crucibleHud', overlay: 'swarm-slam-1', backdrop: 'world' },

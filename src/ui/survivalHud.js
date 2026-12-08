@@ -53,7 +53,7 @@ import {
   formatSwarmRoundName,
   isRoomKillCausePhrase,
 } from './swarmHudLayer.js';
-import { getSwarmTeaching, SWARM_TEACH_MECHANIC } from './swarmTeaching.js';
+import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
 
 const STYLE_ID = 'sf-crun-css';
@@ -498,6 +498,7 @@ export const survivalHud = {
     this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus || null;
+    this._voice = (ctx.helpers && ctx.helpers.voice) || null;
     this._dom = null;
     this._last = Object.create(null);
     this._earn = null;
@@ -610,6 +611,11 @@ export const survivalHud = {
       if (p.action === 'clear') this._foundryGuidance.delete(key);
       else if (typeof p.text === 'string' && p.text) this._foundryGuidance.set(key, p.text);
     }));
+    // ONE instruction on screen: while a teaching card is up, an announce line that names the same
+    // verb is retracted the moment it reaches the floor (a microtask later, so it holds whichever of
+    // the presenter and this HUD heard the surface first, and before any paint). The card owns the
+    // verb. Only the teaching and objective channels carry instructions; danger and story speak on.
+    this._unsubs.push(this.bus.on('voice:surface', (p) => this._onVoiceSurface(p)));
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
     this._unsubs.push(this.bus.on('swarm:chainBroken', () => this._onChainBroken()));
     this._unsubs.push(this.bus.on('swarm:overdrive', (p) => this._onOverdrive(p)));
@@ -1289,6 +1295,18 @@ export const survivalHud = {
     this._cast = model;
     this._castUntil = simNow + CAST_ANNOUNCE_S;
     this._castSig = '';
+  },
+
+  /** A floor line that repeats the verb the live teaching card owns is retracted at once (see init). */
+  _onVoiceSurface(p) {
+    if (!p || p.id == null || (p.channel !== 'objective' && p.channel !== 'tutorial')) return;
+    if (!isSwarmGlass(this.state) || !repeatsLiveTeachingVerb(p.text)) return;
+    const bus = this.bus;
+    const voice = this._voice;
+    queueMicrotask(() => {
+      if (voice && typeof voice.cancel === 'function') voice.cancel(p.id);
+      bus.emit('voice:clear', { id: p.id });
+    });
   },
 
   _onWavePlanned(payload) {

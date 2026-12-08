@@ -1,0 +1,256 @@
+// fh2-content-first-hour-one-teaching-ledger: Round 1 shows ONE instruction at a time and it leaves
+// when you do it. While the verb card is up, no other surface names the same verb: the announce line is
+// retracted, the power socket drops its hover hint, and TOO FAR speaks only for a Rope press just made.
+//
+// Run: node --test test/swarm-one-instruction.test.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+
+import {
+  mountSwarmTeaching,
+  resetSwarmTeachingSession,
+  buildSwarmRoundCard,
+  liveTeachingVerb,
+  repeatsLiveTeachingVerb,
+} from '../src/ui/swarmTeaching.js';
+import { createPowerRail, liveTeachVerb } from '../src/ui/powerRail.js';
+import { survivalHud } from '../src/ui/survivalHud.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { createRunState } from '../src/core/runState.js';
+
+function installDom() {
+  class El {
+    constructor(tag = 'div') {
+      this.tagName = String(tag).toUpperCase();
+      this.children = [];
+      this.parentNode = null;
+      this.id = '';
+      this._className = '';
+      this.textContent = '';
+      this.attributes = new Map();
+      this.listeners = new Map();
+      this.nodeType = 1;
+      this.dataset = {};
+      this.hidden = false;
+      this.style = { setProperty() {}, removeProperty() {} };
+      const names = () => this._className.split(/\s+/).filter(Boolean);
+      this.classList = {
+        add: (...vs) => { const s = new Set(names()); vs.forEach((v) => v && s.add(v)); this._className = [...s].join(' '); },
+        remove: (...vs) => { const d = new Set(vs); this._className = names().filter((n) => !d.has(n)).join(' '); },
+        toggle: (v, force) => {
+          const on = force === undefined ? !names().includes(v) : !!force;
+          if (on) this.classList.add(v); else this.classList.remove(v);
+          return on;
+        },
+        contains: (v) => names().includes(v),
+      };
+    }
+    get className() { return this._className; }
+    set className(v) { this._className = String(v); }
+    get isConnected() {
+      for (let n = this; n; n = n.parentNode) if (n === doc.documentElement) return true;
+      return false;
+    }
+    setAttribute(k, v) { this.attributes.set(k, String(v)); }
+    getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
+    hasAttribute(k) { return this.attributes.has(k); }
+    removeAttribute(k) { this.attributes.delete(k); }
+    appendChild(child) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    }
+    append(...nodes) { nodes.forEach((n) => this.appendChild(n)); }
+    removeChild(child) {
+      this.children = this.children.filter((c) => c !== child);
+      child.parentNode = null;
+      return child;
+    }
+    remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+    insertBefore(child, ref) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      const at = ref ? this.children.indexOf(ref) : -1;
+      if (at < 0) this.children.push(child); else this.children.splice(at, 0, child);
+      return child;
+    }
+    addEventListener(type, fn) { (this.listeners.get(type) || this.listeners.set(type, []).get(type)).push(fn); }
+    removeEventListener() {}
+    contains(node) { for (let n = node; n; n = n.parentNode) if (n === this) return true; return false; }
+    get firstElementChild() { return this.children[0] || null; }
+    querySelector() { return null; }
+    querySelectorAll() { return []; }
+    getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 100, height: 20 }; }
+  }
+  const documentElement = new El('html');
+  const body = new El('body');
+  const uiRoot = new El('div'); uiRoot.id = 'ui-root';
+  const hud = new El('div'); hud.id = 'hud';
+  documentElement.appendChild(body);
+  body.appendChild(uiRoot);
+  uiRoot.appendChild(hud);
+  const head = new El('head');
+  documentElement.appendChild(head);
+  const doc = {
+    documentElement,
+    body,
+    head,
+    createElement: (tag) => new El(tag),
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: (id) => {
+      const walk = (el) => {
+        if (el.id === id) return el;
+        for (const c of el.children) { const hit = walk(c); if (hit) return hit; }
+        return null;
+      };
+      return walk(documentElement);
+    },
+  };
+  const saved = {
+    document: globalThis.document,
+    raf: globalThis.requestAnimationFrame,
+    caf: globalThis.cancelAnimationFrame,
+  };
+  globalThis.document = doc;
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  return {
+    doc,
+    restore() {
+      if (saved.document === undefined) delete globalThis.document; else globalThis.document = saved.document;
+      if (saved.raf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = saved.raf;
+      if (saved.caf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = saved.caf;
+    },
+  };
+}
+
+// A synchronous bus with the same on/emit contract the real one has.
+function createBus() {
+  const handlers = new Map();
+  return {
+    on(name, fn) {
+      if (!handlers.has(name)) handlers.set(name, []);
+      handlers.get(name).push(fn);
+      return () => {
+        const list = handlers.get(name);
+        const at = list.indexOf(fn);
+        if (at >= 0) list.splice(at, 1);
+      };
+    },
+    emit(name, payload) { for (const fn of handlers.get(name) || []) fn(payload); },
+  };
+}
+
+function createSwarmState(wave = 1) {
+  const player = { id: 1, type: 'ship', team: 1, alive: true, pos: { x: 0, z: 0 }, radius: 12, data: {} };
+  const hostile = { id: 9, type: 'ship', team: 3, alive: true, pos: { x: 120, z: 0 }, radius: 10,
+    data: { lootTableId: 'wasp_swarmer', combat: { targetId: 1 }, ai: { forcePlayerTarget: true, huntPlayer: true } } };
+  const debris = { id: 10, type: 'asteroid', alive: true, pos: { x: 40, z: 0 }, radius: 8,
+    data: { swarmArenaDebris: true } };
+  const plainRock = { id: 12, type: 'asteroid', alive: true, pos: { x: 45, z: 0 }, radius: 8, data: {} };
+  const entities = new Map([[player.id, player], [hostile.id, hostile], [debris.id, debris], [plainRock.id, plainRock]]);
+  return {
+    mode: 'flight', playerId: player.id, tick: 0, simTime: 0,
+    run: Object.assign(createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 7 }), {
+      arenaId: FOUNDRY_ARENA_ID, wave, phase: 'active',
+    }),
+    player: { targetId: null, targetKind: null, selectCycle: null },
+    entities,
+    entityList: [...entities.values()],
+    settings: { controls: { bindings: null }, gameplay: { controlScheme: 'pilot' } },
+    ui: { screenStack: [] },
+  };
+}
+
+function withRoundOne(run) {
+  resetSwarmTeachingSession();
+  const env = installDom();
+  const bus = createBus();
+  const state = createSwarmState(1);
+  const lane = mountSwarmTeaching({ bus, state, ttlMs: 60_000 });
+  bus.emit('ui:loadingHidden', { mode: 'flight' });
+  try { return run({ lane, bus, state }); } finally {
+    lane.destroy();
+    resetSwarmTeachingSession();
+    env.restore();
+  }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('round 1 seats one verb card and an announce line repeating its verb is retracted', async () => {
+  await withRoundOne(async ({ lane, bus, state }) => {
+    const card = buildSwarmRoundCard(state, 1);
+    assert.ok(card, 'round 1 has a verb card');
+    lane.offer({ ...card, repeat: true });
+    assert.equal(lane.visibleId(), card.id);
+    assert.deepEqual(lane.liveIds(), [card.id], 'one card, nothing queued behind it');
+    const verb = liveTeachingVerb();
+    assert.equal(verb, card.mechanic, JSON.stringify(card));
+
+    const hud = Object.create(survivalHud);
+    hud.state = state;
+    hud.bus = bus;
+    hud._voice = null;
+    const cleared = [];
+    bus.on('voice:clear', (p) => cleared.push(p.id));
+    // One line per verb a round can teach; the ones naming the live verb are retracted, the rest speak on.
+    const lines = [
+      { channel: 'objective', id: 'rope', text: 'Rope a rock and let go to throw it.' },
+      { channel: 'objective', id: 'tk', text: 'Telekinesis: drag a box over a rock.' },
+      { channel: 'objective', id: 'lock', text: 'Lock a target with Tab.' },
+      { channel: 'objective', id: 'plain', text: 'Heavy bruiser inbound from the east gate.' },
+      { channel: 'alert', id: 'danger', text: 'Rope snapped. Throw now.' },
+    ];
+    const expected = lines.filter((l) => l.channel === 'objective' && repeatsLiveTeachingVerb(l.text)).map((l) => l.id);
+    for (const line of lines) hud._onVoiceSurface(line);
+    await tick();
+    assert.ok(!cleared.includes('plain'), 'an unrelated line is never dropped');
+    assert.ok(!cleared.includes('danger'), 'a danger line is never dropped');
+    assert.ok(expected.length >= 1, 'at least one line names the live verb: ' + verb);
+    assert.deepEqual(cleared.sort(), expected.sort(), 'every announce line naming the live verb is retracted, at most the card remains');
+  });
+});
+
+test('the live verb leaves with its card, and unrelated lines are never dropped', () => {
+  withRoundOne(({ lane, state }) => {
+    const card = buildSwarmRoundCard(state, 1);
+    lane.offer({ ...card, repeat: true });
+    assert.notEqual(liveTeachingVerb(), '');
+    assert.equal(liveTeachVerb.mechanic, card.mechanic, 'the power rail sees the live verb');
+    assert.equal(repeatsLiveTeachingVerb('Heavy bruiser inbound from the east gate.'), false);
+    lane.used(card.mechanic);
+    assert.equal(liveTeachingVerb(), '');
+    assert.equal(liveTeachVerb.mechanic, '', 'retired card releases the rail');
+    assert.equal(repeatsLiveTeachingVerb('Anything you can throw is ammunition.'), false);
+  });
+});
+
+test('the power rail drops a socket hint only while its own verb card is up', () => {
+  const env = installDom();
+  try {
+    const rail = createPowerRail({ document: env.doc });
+    liveTeachVerb.mechanic = 'rope';
+    rail.update({}, 0);
+    const html = JSON.stringify(rail.el.innerHTML ?? '');
+    assert.doesNotMatch(html, /Hook anything/, 'Rope hint is held while the Rope card teaches it');
+    assert.match(html, /Drags everything near the cursor together|Pull/, 'other sockets keep their hints');
+    liveTeachVerb.mechanic = '';
+    rail.update({}, 0);
+    assert.match(JSON.stringify(rail.el.innerHTML ?? ''), /Hook anything/, 'the hint returns when the card is gone');
+  } finally {
+    liveTeachVerb.mechanic = '';
+    env.restore();
+  }
+});
+
+test('TOO FAR is gated on a Rope press inside 600 ms at the draw site', () => {
+  const src = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
+  assert.match(src, /ROPE_REFUSAL_WORDS_MS = 600/);
+  assert.match(src, /asked \? denialPillPaintText\(read, false\) : bracketPaintText\(read\)/);
+  assert.match(src, /p\.lineActionReceipt\) this\._ropePressedAtMs/);
+});
