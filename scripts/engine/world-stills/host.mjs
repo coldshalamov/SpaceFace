@@ -10,19 +10,15 @@ import { entityIsJournaled } from '/src/world/presentationSources.js';
 import { snapshotSimState, canonicalStringify } from '/src/core/simSnapshot.js';
 import { swarmLaunchConfig, BotInputBridge } from '/src/testing/bots/harness.js';
 import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotBot.js';
-import { createTimeEffects, readTimeEffectsRequests } from '/src/core/timeEffects.js';
+import { createTimeEffects } from '/src/core/timeEffects.js';
 import * as THREE from 'three';
 import { render } from '/src/render/renderer.js';
 import { visualFactoryFallbackCount } from '/src/render/visualFactory.js';
 import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/src/render/partsLibrary.js';
-import { resetWorldFrame, getWorldFrame } from '/src/render/worldFrame.js';
-import { vfx } from '/src/render/vfx.js';
+import { resetWorldFrame } from '/src/render/worldFrame.js';
 import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeometry.js';
 import { IRON_MAW } from '/src/data/encounters/capital-boss/iron-maw.js';
 import { updateIronMawFirebox } from '/src/render/ironMawFirebox.js';
-import { applyStage } from './stages.mjs';
-import { SLOW_TIME_POST_UNIFORMS } from '/src/render/telekinesisVfx.js';
-import { TELEKINESIS_SCALE, TELEKINESIS_TIME_SOURCE } from '/src/data/telekinesis.js';
 
 const DT = 1 / 60;
 const PENDING_STATES = new Set(['loading', 'queued', 'compiling-pipelines', 'pending', 'requested', 'decoding', 'staging', 'awaiting-authored-admission', 'authored-prepared']);
@@ -40,15 +36,6 @@ let S = null; // the live replay
 /** --follow=boss (look-dev only): after the gameplay camera has posed for the player, slide it over so the live
  *  capital boss's mouth point is the frame centre. Same height and pitch; the gameplay camera is not touched. */
 function followShift() {
-  if (S && S.stageFocus) { // a verb stage names the body the still is about: centre the frame on it
-    const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
-    if (r && r.camera && pl) {
-      r.camera.position.x += S.stageFocus.x - pl.pos.x;
-      r.camera.position.z += S.stageFocus.z - pl.pos.z;
-      r.camera.updateMatrixWorld(true);
-    }
-    return;
-  }
   if (!window.__wsFlags || window.__wsFlags.follow !== 'boss') return;
   const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
   const fights = st.capitalBossEncounters && st.capitalBossEncounters.fights;
@@ -77,12 +64,6 @@ function poseMaw() {
   }
   // A posed still advances no game time, so the fades would never run: show the jaw fully open and the throat at full glow.
   if (render._ironMawFirebox) { render._ironMawFirebox.alpha = 1; render._ironMawFirebox.jaw = 1; }
-}
-/** One presentation step. Staged stills also run the VFX system, as the main loop does after prepareFrame; the unstaged stills stay exactly as recorded. */
-function prep() {
-  render.prepareFrame(1, DT);
-  if (!S || !S.vfxOn) return;
-  try { vfx.update(getWorldFrame().dt, S.rt.state); } catch (e) { if (!S.vfxErr) { S.vfxErr = String(e); console.log('[ws] vfx update failed ' + S.vfxErr.slice(0, 200)); } }
 }
 const drawFollowed = () => { poseMaw(); followShift(); render.drawPreparedFrame(); };
 
@@ -186,32 +167,8 @@ export const api = {
     return S.step;
   },
 
-  /** A still's verb stage (stages.mjs): runs after the digests, before attach. The bus events it names are held until fireStage(). */
-  stage(name) {
-    const { rt } = S;
-    const out = applyStage(name, {
-      state: rt.state,
-      spawn: (spec) => rt.getHelpers().spawnEntity(spec),
-      timeEffects: createTimeEffects(rt.state),
-      consts: { scale: TELEKINESIS_SCALE, timeSource: TELEKINESIS_TIME_SOURCE, weaponId: 'wpn_autocannon_m' },
-    });
-    S.stageEvents = out.events || [];
-    S.vfxOn = true;
-    S.stageFocus = out.focus || null;
-    const { events, focus, ...facts } = out;
-    return { ...facts, held: S.stageEvents.length };
-  },
-
-  /** Emit the staged bus events now, so the burst is in flight when capture() photographs it. */
-  fireStage() {
-    const held = S.stageEvents || [];
-    S.stageEvents = [];
-    for (const [event, payload] of held) S.rt.bus.emit(event, payload);
-    return held.length;
-  },
-
   /** Attach the real renderer to the run's state as it stands now. */
-  async attach() {
+  attach() {
     const { rt, replay } = S;
     const journal = createPresentationJournal(undefined, { isEntityJournaled: entityIsJournaled });
     S.journal = journal;
@@ -226,7 +183,6 @@ export const api = {
     const wsPlayer = wsDecal && rt.state.entities.get(rt.state.playerId);
     if (wsPlayer && wsPlayer.data) wsPlayer.data.appearance = { ...(wsPlayer.data.appearance || {}), decalId: wsDecal };
     render.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), presentationJournal: journal });
-    if (S.vfxOn) await vfx.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers() });
     for (const [event, payload] of replay) rt.bus.emit(event, payload);
     clock.frozen = false; clock.t = performance.now(); clock.on = true;
     return true;
@@ -301,12 +257,12 @@ export const api = {
       return { viewPending, text: [objects, viewPending, meshes, tris, authored, q.pending, q.inFlight, q.compiling, i.programs?.length, i.memory.geometries, i.memory.textures].join(','),
         owed: (q.pending | 0) + (q.inFlight | 0) + (q.compiling | 0), meshes, tris, authored, objects };
     };
-    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); prep(); if (window.__verbose && frames < 3) console.log('[frame] prepared'); drawFollowed(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
+    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); render.prepareFrame(1, DT); if (window.__verbose && frames < 3) console.log('[frame] prepared'); drawFollowed(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
     // The hall's scenery admits asynchronously (set.ready); photographing before it lands gives a half-built room.
     const owed = [render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function');
     for (let k = 0; k < 6 && !owed.length; k++) { // the set is made by the first frames: pump until it exists or the run has none
       if (!(r.scene && S.rt.state.run?.arenaId)) break;
-      clock.on = false; prep(); drawFollowed();
+      clock.on = false; render.prepareFrame(1, DT); drawFollowed();
       await new Promise((res) => setTimeout(res, 20));
       owed.push(...[render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function'));
     }
@@ -341,7 +297,7 @@ export const api = {
     // Re-seat it on the player and run 4 s of stepped frames so every run photographs the same settled framing.
     try { cam?.snapToPlayer?.(); } catch (_) { /* camera snaps on its own */ }
     resetWorldFrame();
-    for (let k = 0; k < 240; k++) { clock.t += 1000 / 60; prep(); if (k % 20 === 19) drawFollowed(); }
+    for (let k = 0; k < 240; k++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); if (k % 20 === 19) drawFollowed(); }
     for (let k = 0; k < fixedFrames; k++) frame();
     S.final = { text: last, meshes: s.meshes, tris: s.tris, authored: s.authored };
     return { settled, hall: owed.length ? hallDone : null, frames, ms: Math.round(clock.real() - t0), scene: S.final };
@@ -365,7 +321,7 @@ export const api = {
       const before = r.worldSubmittedFrames | 0;
       info.autoReset = false; info.reset();
       clock.t += 1000 / 60;
-      prep();
+      render.prepareFrame(1, DT);
       drawFollowed();
       submittedFrame = (r.worldSubmittedFrames | 0) > before;
     }
@@ -373,11 +329,11 @@ export const api = {
     let png = r.renderer.domElement.toDataURL('image/png');
     for (let k = 0; k < 3; k++) {
       render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
-      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; prep(); drawFollowed(); }
+      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); drawFollowed(); }
     }
     // One last frame with fresh counters so the draw list describes a single frame.
     render._shadowMapDirty = true;
-    info.reset(); clock.t += 1000 / 60; prep(); drawFollowed();
+    info.reset(); clock.t += 1000 / 60; render.prepareFrame(1, DT); drawFollowed();
     png = r.renderer.domElement.toDataURL('image/png');
     info.autoReset = wasAuto;
     const lights = [];
