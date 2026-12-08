@@ -23,6 +23,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { ACHIEVEMENT_UNLOCKED_EVENT, installAchievements } from '../src/systems/achievements.js';
 import { chronicler } from '../src/systems/chronicler.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 const SEED = 4242;
 
@@ -125,7 +126,8 @@ test('a main achievement unlock crosses the committed worker surface and records
       channelFactory: () => ({ onMessage(fn) { receive = fn; }, terminate() {},
         post(message) { if (message.kind === 'init') init = message;
           else if (message.kind === 'clockCommand') outgoing.push(message); } }) });
-    receive({ kind: 'ready', seq: init.seq });
+    const leanH = createLeanWorkerHarness({ init });
+    receive({ kind: 'ready', seq: init.seq, leanTransport: leanH.ready });
     await lane.readyPromise;
     const unlocks = [];
     mainBus.on(ACHIEVEMENT_UNLOCKED_EVENT, payload => unlocks.push(payload));
@@ -133,7 +135,8 @@ test('a main achievement unlock crosses the committed worker surface and records
       storage: { getItem: () => null, setItem() {} } });
     mainBus.emit('dock:docked', { stationId: 'station_helios' });
     for (let i = 0; i < outgoing.length; i++) {
-      receive({ kind: 'clockTick', commandSequence: outgoing[i].commandSequence });
+      leanH.publish({ commandSequence: outgoing[i].commandSequence, tick: 0, stateTick: 0, simTime: 0 }, { deliver: receive });
+      pumpLane(lane);
     }
     const unlockCommands = outgoing.flatMap(message => message.commands || [])
       .filter(command => command.t === 'bus' && command.p.emit === ACHIEVEMENT_UNLOCKED_EVENT);

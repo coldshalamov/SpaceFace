@@ -5,6 +5,7 @@ import {createGameState} from '../src/core/gameState.js';
 import {createBus} from '../src/core/eventBus.js';
 import {lastShiftPrompt} from '../src/ui/lastShiftPrompt.js';
 import {setPromptDeck} from '../src/ui/promptDeck.js';
+import {createLeanWorkerHarness,pumpLane} from '../scripts/test-kit/leanWorkerHarness.mjs';
 import {MAIN_TO_SIM_BUS_EVENTS as gate} from '../src/core/mainToSimEventSurface.js';
 const row={canArchive:true,canRecoverRecorder:true,clueIds:['recorder'],revision:1,text:'Read recorder evidence only.'};
 function fixture(){const bus=createBus(),prompt={...lastShiftPrompt},events=[];let spec;
@@ -36,21 +37,23 @@ test('production registry owns the prompt on main and the actual worker offer/ac
   const {LAST_SHIFT:C,LAST_SHIFT_POS}=await import('../src/data/lastShift.js');
   const {laneCommandSink,uninstallSimCommandSink,installSimCommandSink}=await import('../src/core/simLaneCommands.js');
   const {default:contract}=await import('../src/data/scenarios/47a.scenario.json',{with:{type:'json'}});
-  const oldDocument=globalThis.document,oldStorage=globalThis.localStorage,worker=createSimHost(),state=createGameState(806),bus=createBus(),entries=new Map();
-  let deliver,registry;let commandsDone=Promise.resolve();const saved=[];
+  const oldDocument=globalThis.document,oldStorage=globalThis.localStorage,stepHook={fn:null},worker=createSimHost({onStep:st=>stepHook.fn?.(st)}),state=createGameState(806),bus=createBus(),entries=new Map();
+  let deliver,registry,leanH=null,lane;let commandsDone=Promise.resolve();const saved=[];
   // Same-process bridge harness: hide the main-only DOM and command sink in worker calls.
   const asWorker=async fn=>{const sink=laneCommandSink(),doc=globalThis.document;uninstallSimCommandSink();delete globalThis.document;try{return await fn();}finally{globalThis.document=doc;if(sink)installSimCommandSink(sink);}};
-  const lane=createSimLaneRuntime({state,bus,registry:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
+  lane=createSimLaneRuntime({state,bus,registry:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
     channelFactory:()=>({onMessage(fn){deliver=fn;},terminate(){worker.shutdown();},post(message){
+      if(message.kind==='init'){leanH=createLeanWorkerHarness({init:message,host:worker.host});stepHook.fn=leanH.onStep;}
       if(message.kind==='init')asWorker(()=>worker.init({...structuredClone(message),scenarioContract:contract}))
-        .then(reply=>deliver(structuredClone({kind:'ready',seq:message.seq,...reply})))
+        .then(reply=>deliver(structuredClone({kind:'ready',seq:message.seq,...reply,leanTransport:leanH.ready})))
         .catch(e=>deliver({kind:'error',seq:message.seq,message:String(e)}));
       // A real worker receives the command on a later task in its own realm. Yielding
       // here prevents the fixture's temporary sink removal from covering main microtasks.
       if(message.kind==='clockCommand') commandsDone=commandsDone.then(()=>new Promise(resolve=>setImmediate(resolve))).then(async()=>{
         assert.equal(message.steps,0,'fixture must not step production/native world');
         const reply=await asWorker(()=>worker.tick({...structuredClone(message),kind:'tick',steps:0}));
-        deliver(structuredClone({kind:'clockTick',...reply,commandSequence:message.commandSequence}));
+        reply.commandSequence=Number.isSafeInteger(message.commandSequence)?message.commandSequence:0;
+        leanH.publish(reply,{deliver:m=>deliver(structuredClone(m))});pumpLane(lane);
       });
     }})});
   setPromptDeck({offerDecision(s){entries.set(s.id,s);return true;},resolveDecision(id){return entries.delete(id);}});
@@ -80,7 +83,7 @@ test('production registry owns the prompt on main and the actual worker offer/ac
     const flush=async()=>{
       lane.runner.prepareWithoutAdvance();await drain();
       const reply=await asWorker(()=>worker.tick({kind:'tick',steps:0,commands:[],generation:0}));
-      deliver(structuredClone({kind:'clockTick',...reply}));
+      reply.commandSequence=0;leanH.publish(reply,{deliver:m=>deliver(structuredClone(m))});pumpLane(lane);
       await Promise.resolve();await drain();
     };
     await asWorker(()=>owner.update(1/60,authority));await flush();
