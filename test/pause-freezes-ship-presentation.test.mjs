@@ -59,7 +59,7 @@ test('the per-entity motion block and flash decay ride the scaled presentation d
   assert.match(src, /if \(entity && !farSpeck && presFrameDt > 0\)/);
   // The motion block and ship tilt take the WorldFrame's delta: what the hulls advanced by.
   assert.match(src, /const presFrameDt = !headless \? worldFrame\.dt/);
-  assert.match(src, /updateShipPitchPresentation\(this\.state, worldFrame\.dt, worldFrame\.t\)/);
+  assert.match(src, /tryPresentedCall\(this, 'ship-pitch', tailShipPitch, undefined, worldFrame\.dt, worldFrame\.t\)/);
   // No wall-clock dt feeds the micro-motion block: the old fallback would force a
   // motion step during the restore latch that is supposed to publish a held picture.
   assert.doesNotMatch(src, /const frameDt = this\._lastFrameDt \|\| 0\.016667/);

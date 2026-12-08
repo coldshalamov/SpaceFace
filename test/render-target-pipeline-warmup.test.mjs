@@ -973,7 +973,7 @@ test('the first flight submit preserves the prepared opening graph instead of se
   // not by the wall-clock render callback. The follow still lives inside the same
   // !holdOpeningPicture gate.
   assert.match(source,
-    /if\s*\(!holdOpeningPicture\)\s*\{[\s\S]*?this\.syncEntityViews\(alpha\)[\s\S]*?this\.cam\.follow\(worldFrame\.dt,/,
+    /if\s*\(!holdOpeningPicture\)\s*\{[\s\S]*?this\.syncEntityViews\(alpha\)[\s\S]*?tryPresentedCall\(this, 'camera-follow', tailCameraFollow, undefined,\s*worldFrame\.dt,/,
     'ordinary pose, visibility, LOD, and camera selection resume only after the exact first picture is submitted, and camera follow advances on the presented world frame');
 });
 

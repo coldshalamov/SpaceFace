@@ -132,8 +132,8 @@ test('sinkByOwner maps owner roots to depths for the authored-instance path', ()
 test('renderer wiring: duck runs after cam.follow and reaches both instanced paths', () => {
   // The camera gate (R23) hands follow the world-frame dt and the presented player pose;
   // the occluder must still read the settled camera, so it runs directly after that call.
-  const followIdx = RENDERER_SRC.indexOf('this.cam.follow(worldFrame.dt, frameAlpha, presented');
-  const occluderIdx = RENDERER_SRC.indexOf('this._updateCameraOccluders(worldFrame.dt)');
+  const followIdx = RENDERER_SRC.indexOf('this.cam.follow(worldDt, frameAlpha, presented');
+  const occluderIdx = RENDERER_SRC.indexOf('this._updateCameraOccluders(worldDt)');
   const authoredIdx = RENDERER_SRC.indexOf('this._syncAuthoredInstanceSubmission(shadowRadius)');
   const asteroidIdx = RENDERER_SRC.lastIndexOf('this._syncAsteroidInstanceSubmission(shadowCamera)');
   assert.ok(followIdx > 0 && occluderIdx > followIdx, 'occluder update runs after the camera settles');
