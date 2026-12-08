@@ -14,7 +14,7 @@
 // - Cuts ledger bounded (memoryCap); markers are plant-owned and die with the run/destroy.
 // - Hive arenas only; non-hive floors never arm.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 
 export const PLANTS_BROOD_SHORTCUT_EVENT = 'plants:broodShortcut';
 
@@ -70,10 +70,7 @@ export const broodShortcutPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

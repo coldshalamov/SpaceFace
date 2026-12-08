@@ -365,6 +365,49 @@ export function liveSwarmRunUntilEnded(state) {
   return run;
 }
 
+// The one gate for a Swarm run content may still fire in: survival kind, Swarm ruleset, and a
+// phase that is not inactive, ended or victory (the win window belongs to the results, not to
+// story, coin or bark content). Same shape as the plants' old private _liveRun copies.
+export function liveSwarmRunInProgress(state) {
+  if (!state) return null;
+  const run = state.run;
+  if (!run || typeof run !== 'object' || run.kind !== 'survival') return null;
+  if (run.ruleset !== SWARM_RULESET_ID) return null;
+  const phase = run.phase;
+  if (phase === 'inactive' || phase === 'ended' || phase === 'victory') return null;
+  return run;
+}
+
+// The one live-survival-run gate, ruleset-agnostic: a non-inactive survival run whose
+// envelope passes the per-tick validator. Every Survival system (announce, arena, draft,
+// results, run, wave, aftermath, combatOutcome) reads this, so a change to the envelope
+// is made once. The verdict is memoized per (run object, tick) in the same shape as
+// RUN_STATE_TICK_CACHE: eight systems that ask the same question in one tick pay the
+// shallow schema pass once. kind/phase stay outside the memo so a phase flip inside a
+// tick is seen by the next reader; only the validator verdict is cached.
+const LIVE_SURVIVAL_TICK_CACHE = new WeakMap();
+
+export function isLiveSurvivalRun(state) {
+  if (!state) return false;
+  const run = state.run;
+  if (!run || typeof run !== 'object' || Array.isArray(run)) return false;
+  if (run.kind !== 'survival') return false;
+  if (run.phase === 'inactive') return false;
+  const tick = state.tick;
+  const finiteTick = Number.isFinite(tick);
+  if (finiteTick) {
+    const cached = LIVE_SURVIVAL_TICK_CACHE.get(run);
+    if (cached && cached.tick === (tick | 0)) return cached.live;
+  }
+  const live = validateRunStateForTick(run, tick).ok === true;
+  if (finiteTick) LIVE_SURVIVAL_TICK_CACHE.set(run, { tick: tick | 0, live });
+  return live;
+}
+
+export function liveSurvivalRun(state) {
+  return isLiveSurvivalRun(state) ? state.run : null;
+}
+
 function validateRunStateInner(run, opts = {}) {
   const issues = [];
   if (!run || typeof run !== 'object' || Array.isArray(run)) {
