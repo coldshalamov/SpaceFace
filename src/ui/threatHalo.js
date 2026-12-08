@@ -349,6 +349,16 @@ const EDGE_CLEAR_PX = 6;
 const EDGE_CENTER_PX = Math.ceil(13 * Math.SQRT2 + EDGE_CLEAR_PX);
 const EDGE_GAP_PX = 4;
 
+/**
+ * Pure: how far a slot's centre must stay from the band's ends so the marker box keeps EDGE_CLEAR_PX
+ * clear of the screen edge. The attacker chevron rotates to the bearing, so its reach is the half
+ * diagonal of its 26 px box (13 * sqrt2); a missile glyph turns only in 90-degree steps and its
+ * 64 px effect word never rotates, so it keeps its real half span.
+ */
+export function edgeMarkerAlongReachPx(missile, halfAlong) {
+  return (missile ? halfAlong : 13 * Math.SQRT2) + EDGE_CLEAR_PX;
+}
+
 const ARC_SPAN_PX = 26;
 const ARC_DEPTH_PX = 26;
 const MISSILE_SIZE_PX = 22;
@@ -1394,8 +1404,10 @@ export function createThreatHalo(root, busOrOpts) {
     const halfCross = horizontal ? height * 0.5 : width * 0.5;
 
     const axisLimit = horizontal ? viewportW : viewportH;
-    // Along the edge the rotated glyph reaches 1.42x its half span; keep EDGE_CLEAR_PX past it.
-    const alongReach = halfAlong * 1.42 + EDGE_CLEAR_PX;
+    // The rotating 26 px attacker chevron reaches 13 * sqrt2 at any bearing; a missile glyph/label
+    // only turns in 90-degree steps, so it keeps its real half span. EDGE_CLEAR_PX (6) stays clear
+    // past either reach.
+    const alongReach = edgeMarkerAlongReachPx(missile, halfAlong);
     const minAlong = Math.max(halfAlong + EDGE_GAP_PX, alongReach);
     const maxAlong = axisLimit - Math.max(halfAlong + EDGE_GAP_PX, alongReach);
     if (!(maxAlong > minAlong)) return false;

@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createThreatHalo } from '../src/ui/threatHalo.js';
+import { createThreatHalo, edgeMarkerAlongReachPx } from '../src/ui/threatHalo.js';
 
 function mockDocument() {
   const elements = [];
@@ -43,6 +43,11 @@ function mockDocument() {
 function visibleArcs(mock) {
   return mock.elements.filter(
     (el) => String(el.className).includes('sf-threat-halo__slot--arc') && el.style.display === 'block');
+}
+
+function visibleMissiles(mock) {
+  return mock.elements.filter(
+    (el) => String(el.className).includes('sf-threat-halo__slot--missile') && el.style.display === 'block');
 }
 
 /** The visor power-bar footprint the halo mirrors (1280×720, 1366×650, 1920×1080, 1024×640). */
@@ -78,16 +83,16 @@ function overlaps(a, b) {
     && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-function markerBox(slot) {
-  // Off-screen attacker chevron: 26x26px centred on the translate3d point.
+function markerBox(slot, size = 26) {
+  // The glyph box is centred on the translate3d point: 26x26 for an attacker chevron, 22x22 for
+  // a missile chevron (its live countermeasure word is painted outside this box).
   const m = /translate3d\((-?\d+(?:\.\d+)?)px,(-?\d+(?:\.\d+)?)px/.exec(slot.style.transform || '');
   assert.ok(m, 'the slot carries its edge transform');
-  const halfW = 13;
-  const halfH = 13;
-  return { x: Number(m[1]) - halfW, y: Number(m[2]) - halfH, width: 26, height: 26 };
+  const half = size / 2;
+  return { x: Number(m[1]) - half, y: Number(m[2]) - half, width: size, height: size };
 }
 
-function boot(width, height) {
+function boot(width, height, { missile = false } = {}) {
   const mock = mockDocument();
   const oldDoc = globalThis.document;
   const oldWin = globalThis.window;
@@ -100,7 +105,21 @@ function boot(width, height) {
     pos: { x: -400, z: 400 }, vel: { x: 0, z: 0 },
     data: { encounter: true, weapons: ['wpn_pulse'] },
   };
-  const state = { tick: 10, simTime: 10 / 60, playerId: player.id, entityList: [player, shooter] };
+  let entityList = [player, shooter];
+  if (missile) {
+    // A fitted ECM with a live effect: the missile slot carries 'JAMMING 4s', whose 64 px word
+    // never rotates, so the placement solver must keep the wide footprint clear of the edge.
+    player.data = {
+      fittings: ['mod_ecm_jammer_l'],
+      cm: { cooldownT: 9, effectT: 4, effect: { cfg: { kind: 'ecm' } } },
+    };
+    entityList = [player, {
+      id: 11, type: 'projectile', alive: true,
+      pos: { x: -4000, z: -4000 }, vel: { x: 0, z: 0 },
+      data: { kind: 'missile', targetId: player.id },
+    }];
+  }
+  const state = { tick: 10, simTime: 10 / 60, playerId: player.id, entityList };
   const restore = () => { globalThis.document = oldDoc; globalThis.window = oldWin; };
   return { mock, halo, player, shooter, state, restore };
 }
@@ -153,5 +172,46 @@ test('RC-08: a straight-down left-side hostile clears the left column and the vi
     assert.ok(Math.abs(cx - 25) < 0.2, 'still pinned to the left edge band');
   } finally {
     f.restore();
+  }
+});
+
+test('RC-08: the along-edge reach keeps the rotating chevron diagonal and a missile\'s real half span', () => {
+  // A wide missile is the 22 px glyph plus its 64 px live countermeasure word (half span 43).
+  // The word never rotates, so its true reach is 43 + 6 = 49 — not the 1.42x shared factor.
+  assert.equal(edgeMarkerAlongReachPx(true, 43), 49, 'wide missile reaches halfAlong + 6');
+  assert.ok(Math.abs(edgeMarkerAlongReachPx(false, 13) - (13 * Math.SQRT2 + 6)) < 1e-9,
+    'the rotating 26 px attacker chevron still reaches 13 * sqrt2 + 6');
+  const oldMissileReach = 43 * 1.42 + 6; // 61.06: the shared factor this fix removes
+  assert.ok(edgeMarkerAlongReachPx(true, 43) < oldMissileReach,
+    `missile reach ${edgeMarkerAlongReachPx(true, 43)} must stay smaller than the old ${oldMissileReach}`);
+});
+
+test('RC-08: a missile with a live countermeasure word hugs every corner with 6 px clear of every edge', () => {
+  const width = 1920;
+  const height = 1080;
+  const corners = [
+    ['top-left', -40, -40],
+    ['top-right', width + 40, -40],
+    ['bottom-left', -40, height + 40],
+    ['bottom-right', width + 40, height + 40],
+  ];
+  for (const [name, sx, sy] of corners) {
+    const f = boot(width, height, { missile: true });
+    try {
+      f.halo.update(f.player, f.state, LOWER_LEFT(sx, sy));
+      const slots = visibleMissiles(f.mock);
+      assert.equal(slots.length, 1, `${name}: the inbound seeker keeps its missile slot`);
+      const slot = slots[0];
+      assert.equal(slot.getAttribute('data-cm'), 'effect', `${name}: the live countermeasure reads on the slot`);
+      assert.equal(slot._sfCmLabel.textContent, 'JAMMING 4s', `${name}: the live word is the effect name`);
+      assert.equal(slot._sfCmLabel.style.display, 'block', `${name}: the live word is shown`);
+      const box = markerBox(slot, 22);
+      assert.ok(box.x >= 6, `${name}: glyph left ${box.x} keeps 6 px clear of the left edge`);
+      assert.ok(box.y >= 6, `${name}: glyph top ${box.y} keeps 6 px clear of the top edge`);
+      assert.ok(box.x + box.width <= width - 6, `${name}: glyph right ${box.x + box.width} keeps 6 px clear of the right edge`);
+      assert.ok(box.y + box.height <= height - 6, `${name}: glyph bottom ${box.y + box.height} keeps 6 px clear of the bottom edge`);
+    } finally {
+      f.restore();
+    }
   }
 });
