@@ -951,7 +951,9 @@ export const runSession = {
     if (!rng) return null;
     const pilot = run.pilot;
     const door = pilotDoorForRun(run);
-    const eligible = eligiblePilotCards(pilot, door);
+    // Plating and Shield only work under the Swarm ruleset: Gauntlet shares the Swarm door but never deals them.
+    const eligible = eligiblePilotCards(pilot, door)
+      .filter((card) => !card.swarmOnly || isSwarmRuleset(run.ruleset));
     if (eligible.length === 0) return [];
     const pickedIds = [];
     const drawFrom = (pool) => {

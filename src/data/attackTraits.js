@@ -97,7 +97,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Twin Mount',
     tier: 'foundation',
     family: 'volley',
-    maxRank: 3,
+    maxRank: 2, // = SWARM_RANK_SHOT_MAX: 3 bolts is the tick-cost ceiling, armory Twin included,
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],

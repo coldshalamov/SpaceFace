@@ -114,10 +114,10 @@ const ART_BY_ID = Object.freeze({
     + `<polygon points="188,52 198,58 186,60" fill="var(--pc)"/>`
   ),
   gunner_plus_shot: () => wrap(
-    // Four bolts abreast, side by side, on parallel lines
+    // Three bolts abreast, side by side, on parallel lines
     SHIP(32, 44, 1.1, '#f6f4ee')
-    + `<path d="M56 28 L200 28M56 38 L200 38M56 50 L200 50M56 60 L200 60" stroke="var(--pc)" stroke-width="3" stroke-linecap="square"/>`
-    + `<polyline points="196,22 210,28 196,34M196,32 210,38 196,44M196,44 210,50 196,56M196,54 210,60 196,66" fill="none" stroke="#f6f4ee" stroke-width="1.8"/>`
+    + `<path d="M56 32 L200 32M56 44 L200 44M56 56 L200 56" stroke="var(--pc)" stroke-width="3" stroke-linecap="square"/>`
+    + `<path d="M196 26 L210 32 L196 38 M196 38 L210 44 L196 50 M196 50 L210 56 L196 62" fill="none" stroke="#f6f4ee" stroke-width="1.8"/>`
   ),
   gunner_bounce: () => wrap(
     SHIP(30, 66, 1.0, '#f6f4ee')
