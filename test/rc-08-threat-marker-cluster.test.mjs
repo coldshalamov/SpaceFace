@@ -92,7 +92,7 @@ function markerBox(slot, size = 26) {
   return { x: Number(m[1]) - half, y: Number(m[2]) - half, width: size, height: size };
 }
 
-function boot(width, height, { missile = false } = {}) {
+function boot(width, height, { missile = false, cmEffect = true } = {}) {
   const mock = mockDocument();
   const oldDoc = globalThis.document;
   const oldWin = globalThis.window;
@@ -111,7 +111,9 @@ function boot(width, height, { missile = false } = {}) {
     // never rotates, so the placement solver must keep the wide footprint clear of the edge.
     player.data = {
       fittings: ['mod_ecm_jammer_l'],
-      cm: { cooldownT: 9, effectT: 4, effect: { cfg: { kind: 'ecm' } } },
+      cm: cmEffect
+        ? { cooldownT: 9, effectT: 4, effect: { cfg: { kind: 'ecm' } } }
+        : { cooldownT: 6.5, effectT: 0, effect: null },
     };
     entityList = [player, {
       id: 11, type: 'projectile', alive: true,
@@ -184,34 +186,82 @@ test('RC-08: the along-edge reach keeps the rotating chevron diagonal and a miss
   const oldMissileReach = 43 * 1.42 + 6; // 61.06: the shared factor this fix removes
   assert.ok(edgeMarkerAlongReachPx(true, 43) < oldMissileReach,
     `missile reach ${edgeMarkerAlongReachPx(true, 43)} must stay smaller than the old ${oldMissileReach}`);
+  // No live word (cooling or ready) means no 64 px label: reserve only the 22 px glyph's half span.
+  assert.equal(edgeMarkerAlongReachPx(true, 11), 17, 'a missile without a live word reserves only its glyph');
 });
+
+/** The live word's painted box, conservatively: 12 px caps with letter spacing are under 90 px wide. */
+function cmLabelBox(slot, cx, cy) {
+  const t = slot._sfCmLabel.style.transform || '';
+  const W = 90;
+  const H = 20;
+  const up = t.includes('calc(-100% - 15px)');
+  const lead = t.split(',')[0];
+  if (lead === 'translate(0') return { x: cx, y: up ? cy - 15 - H : cy + 15, width: W, height: H };
+  if (lead === 'translate(-100%') return { x: cx - W, y: up ? cy - 15 - H : cy + 15, width: W, height: H };
+  if (t.startsWith('translate(calc(-100% - 15px)')) {
+    return { x: cx - 15 - W, y: cy - H / 2, width: W, height: H };
+  }
+  return { x: cx + 15, y: cy - H / 2, width: W, height: H };
+}
 
 test('RC-08: a missile with a live countermeasure word hugs every corner with 6 px clear of every edge', () => {
   const width = 1920;
   const height = 1080;
+  // Bearings that reach all four edge bands: strong x reaches the side edges, strong y the top/bottom.
   const corners = [
-    ['top-left', -40, -40],
-    ['top-right', width + 40, -40],
-    ['bottom-left', -40, height + 40],
-    ['bottom-right', width + 40, height + 40],
+    ['top-left', 'left', -1200, -120],
+    ['top-right', 'top', width + 40, -1000],
+    ['bottom-left', 'bottom', -40, height + 1000],
+    ['bottom-right', 'right', width + 1200, height + 120],
   ];
-  for (const [name, sx, sy] of corners) {
+  const clear = (name, label, box) => {
+    assert.ok(box.x >= 6, `${name}: ${label} left ${box.x.toFixed(1)} keeps 6 px clear of the left edge`);
+    assert.ok(box.y >= 6, `${name}: ${label} top ${box.y.toFixed(1)} keeps 6 px clear of the top edge`);
+    assert.ok(box.x + box.width <= width - 6, `${name}: ${label} right ${(box.x + box.width).toFixed(1)} keeps 6 px clear of the right edge`);
+    assert.ok(box.y + box.height <= height - 6, `${name}: ${label} bottom ${(box.y + box.height).toFixed(1)} keeps 6 px clear of the bottom edge`);
+  };
+  for (const [name, edge, sx, sy] of corners) {
     const f = boot(width, height, { missile: true });
     try {
       f.halo.update(f.player, f.state, LOWER_LEFT(sx, sy));
       const slots = visibleMissiles(f.mock);
       assert.equal(slots.length, 1, `${name}: the inbound seeker keeps its missile slot`);
       const slot = slots[0];
+      assert.equal(slot.getAttribute('data-edge'), edge, `${name}: the marker sits on the ${edge} edge band`);
       assert.equal(slot.getAttribute('data-cm'), 'effect', `${name}: the live countermeasure reads on the slot`);
       assert.equal(slot._sfCmLabel.textContent, 'JAMMING 4s', `${name}: the live word is the effect name`);
       assert.equal(slot._sfCmLabel.style.display, 'block', `${name}: the live word is shown`);
       const box = markerBox(slot, 22);
-      assert.ok(box.x >= 6, `${name}: glyph left ${box.x} keeps 6 px clear of the left edge`);
-      assert.ok(box.y >= 6, `${name}: glyph top ${box.y} keeps 6 px clear of the top edge`);
-      assert.ok(box.x + box.width <= width - 6, `${name}: glyph right ${box.x + box.width} keeps 6 px clear of the right edge`);
-      assert.ok(box.y + box.height <= height - 6, `${name}: glyph bottom ${box.y + box.height} keeps 6 px clear of the bottom edge`);
+      clear(name, 'glyph', box);
+      clear(name, 'word', cmLabelBox(slot, box.x + box.width / 2, box.y + box.height / 2));
     } finally {
       f.restore();
     }
+  }
+});
+
+test('RC-08: a cooling missile with no word keeps only its glyph footprint and sits closer to the corner', () => {
+  const width = 1920;
+  const height = 1080;
+  const cooling = boot(width, height, { missile: true, cmEffect: false });
+  const live = boot(width, height, { missile: true });
+  try {
+    const sx = -40;
+    const sy = height + 1000;
+    cooling.halo.update(cooling.player, cooling.state, LOWER_LEFT(sx, sy));
+    live.halo.update(live.player, live.state, LOWER_LEFT(sx, sy));
+    const coolSlot = visibleMissiles(cooling.mock)[0];
+    const liveSlot = visibleMissiles(live.mock)[0];
+    assert.ok(coolSlot && liveSlot, 'both seekers keep their bottom-edge slot');
+    assert.equal(coolSlot.getAttribute('data-cm'), 'cooling', 'the recharge reads on the slot');
+    assert.equal(coolSlot._sfCmLabel.style.display, 'none', 'no word while only recharging');
+    const coolBox = markerBox(coolSlot, 22);
+    const liveBox = markerBox(liveSlot, 22);
+    assert.ok(coolBox.x + coolBox.width / 2 < liveBox.x + liveBox.width / 2 - 25,
+      `a cooling missile must sit closer to the corner than the wide word marker (${coolBox.x} vs ${liveBox.x})`);
+  } finally {
+    cooling.restore();
+    live.restore();
   }
 });

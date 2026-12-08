@@ -1912,7 +1912,14 @@ export function createThreatHalo(root, busOrOpts) {
     if (edge === EDGE_TOP || edge === EDGE_BOTTOM) {
       return towardCenter ? 'translate(calc(-100% - 15px), -50%)' : 'translate(15px, -50%)';
     }
-    return towardCenter ? 'translate(-50%, calc(-100% - 15px))' : 'translate(-50%, 15px)';
+    // A side-edge glyph's cross position is fixed 25 px in, so centre-aligning a wide word there
+    // would paint it past the screen edge. Anchor the word to the glyph's inner side instead: on
+    // the left edge it starts at the glyph, on the right edge it ends at the glyph. The vertical
+    // offset still picks the band toward frame centre.
+    if (edge === EDGE_LEFT) {
+      return towardCenter ? 'translate(0, calc(-100% - 15px))' : 'translate(0, 15px)';
+    }
+    return towardCenter ? 'translate(-100%, calc(-100% - 15px))' : 'translate(-100%, 15px)';
   }
 
   // The countermeasure read, applied to one visible missile slot: socket ring (full = the answer
@@ -2069,7 +2076,8 @@ export function createThreatHalo(root, busOrOpts) {
 
     for (let i = 0; i < MISSILE_LIMIT; i++) {
       const rec = missileSlots[i];
-      if (i >= missileCount || !resolvePlacement(missileX[i], missileY[i], true, !!cmState)) {
+      const wideWord = !!(cmState && cmState.mode === 'effect' && cmState.label);
+      if (i >= missileCount || !resolvePlacement(missileX[i], missileY[i], true, wideWord)) {
         if (rec.show && slotInGrace(rec)) {
           shown++;
           continue;
@@ -2194,7 +2202,8 @@ export function createThreatHalo(root, busOrOpts) {
 
     for (let i = 0; i < MISSILE_LIMIT; i++) {
       const slot = missileSlots[i];
-      if (i >= missileCount || !resolvePlacement(missileX[i], missileY[i], true, !!cmState)) {
+      const wideWord = !!(cmState && cmState.mode === 'effect' && cmState.label);
+      if (i >= missileCount || !resolvePlacement(missileX[i], missileY[i], true, wideWord)) {
         if (slotInGrace(slot)) {
           shown++;
           continue;
