@@ -338,7 +338,7 @@ test('the boss bar: a champion wave reports hp, and the last champion down says 
   assert.equal(down.length, 1);
   assert.equal(down[0].payload.name, "Dreadnought 'Iron Maw'");
   assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'BOSS DOWN'));
-  assert.ok(named(h, 'audio:cue').some((e) => e.payload.id === 'moment.stinger'));
+  assert.ok(named(h, 'audio:cue').some((e) => e.payload.id === 'swarm.bossDown'));
   assert.equal(h.state.timeScale, 1, 'R10: champion defeat never slows simulation');
   swarmJuice.destroy();
 });
@@ -473,7 +473,7 @@ test('seed 4242: a boss round is one heavier slam, not two', () => {
   const thud = cuesOf(h, SWARM_MOMENT_CUES.slamThud);
   assert.equal(thud.length, 1, 'roundSlam and bossIntro together make one impact');
   for (let i = 0; i < 12; i++) advance(h, DT);
-  const stinger = cuesOf(h, SWARM_MOMENT_CUES.slamStinger);
+  const stinger = cuesOf(h, SWARM_MOMENT_CUES.bossIntro);
   assert.equal(stinger.length, 1);
   assert.ok(thud[0].gain > plainThud.gain && thud[0].rate < plainThud.rate, 'the boss impact is louder and lower');
   assert.equal(stinger[0].duck, true, 'the boss stinger owns the ear');
@@ -596,8 +596,8 @@ test('end to end: the real audio system voices every moment with its own recipe,
   h.state.run.phase = 'wave_intro';
   h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
   for (let i = 0; i < 12; i++) advance(h, DT);
-  assert.deepEqual(heard(), ['sfx_swarm_slam_thud', 'sfx_moment_stinger'], 'boss round: impact then stinger');
-  assert.equal(plays[1].opts.rate, 0.8);
+  assert.deepEqual(heard(), ['sfx_swarm_slam_thud', 'sfx_champion_arrive'], 'boss round: impact then stinger');
+  assert.equal(plays[1].opts.rate, 1);
   assert.equal(ducks.length, 1, 'the boss stinger ducks the music once');
 
   plays.length = 0;
@@ -612,7 +612,7 @@ test('end to end: the real audio system voices every moment with its own recipe,
   const ticks = plays.filter((p) => p.recipeId === 'sfx_ui_confirm');
   assert.equal(ticks.length, rows, 'every tick sounds, 0.16 s apart — the stinger gate never thins them');
   assert.deepEqual(ticks.map((t) => t.opts.rate), ticks.map((_, i) => swarmClimbRate(i)));
-  assert.equal(plays.filter((p) => p.recipeId === 'sfx_promotion_chord').length, 1, 'then the resolve chord');
+  assert.equal(plays.filter((p) => p.recipeId === 'sfx_round_clear').length, 1, 'then the resolve chord');
 
   plays.length = 0;
   advance(h, 1);
@@ -631,11 +631,11 @@ test('end to end: the real audio system voices every moment with its own recipe,
 test('the shared stinger never stacks: a boss-down stinger holds off the resolve chord that follows it', () => {
   const h = boot();
   const { ear, plays } = listen(h);
-  h.bus.emit('audio:cue', { id: 'moment.stinger', gain: 0.9, duck: true }); // the boss-down stinger
+  h.bus.emit('audio:cue', { id: SWARM_MOMENT_CUES.bossDown, gain: 0.9, duck: true }); // the boss-down stinger
   advance(h, 0.2);
   h.bus.emit('audio:cue', { id: SWARM_MOMENT_CUES.clearResolve, gain: 0.55 });
   h.bus.emit('audio:cue', { id: SWARM_MOMENT_CUES.chainTier, gain: 0.5, rate: 1 });
-  assert.deepEqual(plays.map((p) => p.recipeId), ['sfx_moment_stinger'],
+  assert.deepEqual(plays.map((p) => p.recipeId), ['sfx_boss_down'],
     'inside the stinger window the lower stinger-class cues wait');
   advance(h, 0.6);
   h.bus.emit('audio:cue', { id: SWARM_MOMENT_CUES.clearResolve, gain: 0.55 });
@@ -643,8 +643,8 @@ test('the shared stinger never stacks: a boss-down stinger holds off the resolve
   // same cue on the stunt grid) — count the stinger-family chords, not every voice: the boss
   // stinger plus exactly one resolve, and the two held cues stayed dropped.
   assert.deepEqual(
-    plays.map((p) => p.recipeId).filter((r) => r === 'sfx_moment_stinger' || r === 'sfx_promotion_chord'),
-    ['sfx_moment_stinger', 'sfx_promotion_chord'],
+    plays.map((p) => p.recipeId).filter((r) => r === 'sfx_boss_down' || r === 'sfx_round_clear'),
+    ['sfx_boss_down', 'sfx_round_clear'],
     'once the swell has rung out the chord plays — and never twice');
   ear.destroy();
   swarmJuice.destroy();
@@ -685,5 +685,38 @@ test('end to end with the live chain: a milestone is one voice, the tier chord, 
   assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_alert').length, 0, 'and no alert beep');
   ear.destroy();
   swarmChain.destroy();
+  swarmJuice.destroy();
+});
+
+test('one stinger-class voice per Swarm moment: the hero recipe replaces the old stinger, never stacks on it', () => {
+  const STINGER_CLASS = new Set(['sfx_moment_stinger', 'sfx_promotion_chord', 'sfx_round_clear',
+    'sfx_champion_arrive', 'sfx_boss_down']);
+  const h = boot();
+  const { ear, plays } = listen(h);
+  const stingers = () => plays.filter((p) => STINGER_CLASS.has(p.recipeId)).map((p) => p.recipeId);
+
+  // Boss intro: the slam thud plus the champion horn only (no slam stinger on top).
+  h.state.run.phase = 'wave_intro';
+  h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
+  for (let i = 0; i < 12; i++) advance(h, DT);
+  assert.deepEqual(stingers(), ['sfx_champion_arrive'], 'boss intro');
+
+  // Round clear: tally ticks then ONE chord, the hero round-clear chord.
+  plays.length = 0;
+  advance(h, 1);
+  h.state.run.phase = 'active';
+  h.bus.emit('run:waveStarted', { wave: 5 });
+  kill(h, { cause: 'direct' });
+  h.bus.emit('run:waveCleared', { wave: 5 });
+  const rows = named(h, 'swarm:roundClear')[0].payload.tally.length;
+  for (let i = 0; i < Math.ceil((rows + 2) * SWARM_TALLY_STAGGER_S / DT); i++) advance(h, DT);
+  assert.deepEqual(stingers(), ['sfx_round_clear'], 'round clear');
+
+  // Boss down: the boss-down voice alone, not beside a moment stinger.
+  plays.length = 0;
+  advance(h, 1);
+  h.bus.emit('audio:cue', { id: SWARM_MOMENT_CUES.bossDown, gain: 0.9, duck: true });
+  assert.deepEqual(stingers(), ['sfx_boss_down'], 'boss down');
+  ear.destroy();
   swarmJuice.destroy();
 });

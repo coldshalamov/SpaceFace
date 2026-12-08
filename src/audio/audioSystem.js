@@ -2071,7 +2071,9 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'swarm.slamThud': 'sfx_swarm_slam_thud',
   'swarm.slamStinger': 'sfx_moment_stinger',
   'swarm.tallyTick': 'sfx_ui_confirm',
-  'swarm.clearResolve': 'sfx_promotion_chord',
+  'swarm.clearResolve': 'sfx_round_clear',
+  'swarm.bossIntro': 'sfx_champion_arrive',
+  'swarm.bossDown': 'sfx_boss_down',
   'swarm.chainTier': 'sfx_promotion_chord',
   'swarm.chainShatter': 'sfx_swarm_chain_shatter',
   'swarm.chainWarn': 'sfx_swarm_alert_tick',
@@ -2335,6 +2337,8 @@ export const MOMENT_CUE_GATES = Object.freeze({
   'swarm.slamStinger': Object.freeze({ family: 'stinger', rank: 1, cooldownS: 0.5 }),
   'swarm.clearResolve': Object.freeze({ family: 'stinger', rank: 2, cooldownS: 0.5 }),
   'swarm.chainTier': Object.freeze({ family: 'stinger', rank: 1, cooldownS: 0.25 }),
+  'swarm.bossIntro': Object.freeze({ family: 'stinger', rank: 3, cooldownS: 0.5 }),
+  'swarm.bossDown': Object.freeze({ family: 'stinger', rank: 3, cooldownS: 0.5 }),
   'swarm.slamThud': Object.freeze({ cooldownS: 0.5 }),
   'swarm.chainShatter': Object.freeze({ cooldownS: 0.4 }),
 });
@@ -9056,16 +9060,14 @@ export const audio = {
     }
     const isCritical = importance >= PRIORITY_DUCK_THRESHOLD || !!opts.duck || !!(signature && signature.warning);
     const ratedMoment = id === 'moment.stinger';
-    const clearCadence = id === 'swarm.clearResolve';
     // Slam and chain-tier climb land on the same grid as the resolve, transposed into
     // the sector key. The authored interval (heavy 0.8, climb ladder) stays the shape.
     const keyedClimb = id === 'swarm.slamStinger' || id === 'swarm.chainTier';
-    const onGrid = ratedMoment || clearCadence || keyedClimb;
+    const onGrid = ratedMoment || keyedClimb;
     const voice = this.play(rid, {
       gain: opts.gain == null ? 0.8 : opts.gain,
       position: opts.position || null,
       rate: ratedMoment ? this._noteFreq('A', 2) / 110
-        : clearCadence ? this._noteFreq('A', 4) / (AUDIO_RECIPE_BY_ID[rid].baseFreq || 440)
         : keyedClimb ? keyedIntervalRate(opts.rate || 1, this._noteFreq('A', 4), 440)
         : (opts.rate || 1),
       startTime: onGrid ? this._stuntGridTime(nowS) : undefined,
@@ -9073,10 +9075,6 @@ export const audio = {
       critical: isCritical,
       captionOwned: opts.captionOwned === true,
       noDistanceCull: rid === 'sfx.playerDamage',
-    });
-    if (clearCadence) this.play('sfx_stunt_link', {
-      gain: 0.3, rate: this._noteFreq('E', 5) / 880, lockRate: true,
-      startTime: this._stuntGridTime(nowS) + 60 / stuntScoreBpm(this.rt.musicState) / 4,
     });
     if (rid === 'sfx_travel_arrival') this._playJumpArrivalLayer(opts, isCritical);
     else if (rid === 'sfx_travel_settle' || rid === 'sfx_travel_interdiction') {

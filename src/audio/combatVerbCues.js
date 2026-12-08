@@ -325,12 +325,12 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'player:respawn': 'sfx_respawn_chime',
   // Hero moments (fh2-feel-verbs-hero-sound-recipes): the throw leaves with a rope whoosh, a
   // tumbling hull whooshes past (capped in playAuthoredVerbCue), a cleared round, a champion's
-  // arrival and a boss's fall each get a heavy voice.
+  // arrival and a boss's fall are voiced through the moment gates (see below).
   'massline:throw': 'sfx_rope_throw_whoosh',
   'combat:tumbled': 'sfx_tumble_whoosh',
-  'swarm:roundClear': 'sfx_round_clear',
-  'swarm:bossIntro': 'sfx_champion_arrive',
-  'swarm:bossDown': 'sfx_boss_down',
+  // The round-clear chord, the champion horn and the boss-down fall are the Swarm moments' ONE
+  // stinger-class voice each: they ride the swarm.clearResolve / swarm.bossIntro / swarm.bossDown
+  // audio:cue ids (AUDIO_CUE_TO_RECIPE + MOMENT_CUE_GATES), not a direct row here.
 
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a

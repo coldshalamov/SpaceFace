@@ -112,8 +112,7 @@ test('two distinct interior room presets, station ident signatures, and keyed wa
   assert.notDeepEqual(stationIdentNotes('station_helios'), stationIdentNotes('station_ceres'));
   const { h, played } = host();
   h._onCue({ id: 'swarm.clearResolve' });
-  assert.deepEqual(played.map(p => p.recipeId), ['sfx_promotion_chord', 'sfx_stunt_link']);
-  assert.ok(played[1].opts.startTime > played[0].opts.startTime);
+  assert.deepEqual(played.map(p => p.recipeId), ['sfx_round_clear'], 'one stinger-class voice per moment: the hero chord alone');
 });
 
 test('mono is a real downmix and night mode compresses the existing output; both restore shipped values', () => {

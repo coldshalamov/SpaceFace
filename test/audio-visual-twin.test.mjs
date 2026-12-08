@@ -11,6 +11,7 @@ import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { SAMPLE_MANIFEST } from '../src/audio/sampleLibrary.js';
 import { HERO_RECIPE_CAPTIONS } from '../src/audio/recipeCaptions.js';
 import { captionForGameplayRecipe } from '../src/ui/captions.js';
+import { AUDIO_CUE_TO_RECIPE, MOMENT_CUE_GATES } from '../src/audio/audioSystem.js';
 import { PLAYER_ACTION_CUES, COMBAT_VERB_CUES, VERB_CUE_OWNED_BY, combatVerbCueRow, throwImpactRecipe } from '../src/audio/combatVerbCues.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,6 +62,9 @@ function reachable(id) {
   for (const r of RECIPES) if (Array.isArray(r.layers) && r.layers.includes(id)) return `layer of ${r.id}`;
   // tether:whipImpact picks the throw impact by the thrown body's mass band.
   if ([10, 60, 200].some((m) => throwImpactRecipe(m, '') === id)) return 'tether:whipImpact by mass band';
+  for (const [cue, recipe] of Object.entries(AUDIO_CUE_TO_RECIPE)) {
+    if (recipe === id && MOMENT_CUE_GATES[cue]) return `moment cue ${cue}`;
+  }
   if (OWNER_PLAYS[id]) return OWNER_PLAYS[id];
   return null;
 }

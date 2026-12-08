@@ -77,7 +77,9 @@ export const SWARM_MOMENT_CUES = Object.freeze({
   slamThud: 'swarm.slamThud',         // the round slam's low impact
   slamStinger: 'swarm.slamStinger',   // the swell that follows it (the shared moment stinger)
   tallyTick: 'swarm.tallyTick',       // one per tally row
-  clearResolve: 'swarm.clearResolve', // the chord that closes the tally
+  clearResolve: 'swarm.clearResolve', // the chord that closes the tally (sfx_round_clear)
+  bossIntro: 'swarm.bossIntro',       // the champion horn: the boss round's one stinger
+  bossDown: 'swarm.bossDown',         // the boss's fall: wallop + horn, one stinger
   chainTier: 'swarm.chainTier',       // IGNITION .. SINGULARITY
   chainShatter: 'swarm.chainShatter', // a broken chain
 });
@@ -670,7 +672,7 @@ export const swarmJuice = {
     if (heavy) {
       this._emit('audio:cue', { id: SWARM_MOMENT_CUES.slamThud, gain: 0.85, rate: 0.72 });
       this._cueLater(SWARM_SLAM_STINGER_DELAY_S, {
-        id: SWARM_MOMENT_CUES.slamStinger, gain: 0.85, rate: 0.8, duck: true, importance: 0.9,
+        id: SWARM_MOMENT_CUES.bossIntro, gain: 0.85, rate: 1, duck: true, importance: 0.9,
       });
     } else {
       this._emit('audio:cue', { id: SWARM_MOMENT_CUES.slamThud, gain: 0.5, rate: 1 });
@@ -781,7 +783,7 @@ export const swarmJuice = {
       const name = this._bossName || 'CHAMPION';
       this._emit('swarm:bossDown', { name, wave });
       this._emit('swarm:announce', { kind: 'bossdown', text: 'BOSS DOWN', count: 1 });
-      this._emit('audio:cue', { id: 'moment.stinger', gain: 0.9, duck: true });
+      this._emit('audio:cue', { id: SWARM_MOMENT_CUES.bossDown, gain: 0.9, duck: true });
     }
   },
 
