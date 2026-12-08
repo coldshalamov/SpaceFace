@@ -173,3 +173,10 @@ test('the one subscriber list installs the feel verbs, and the table never doubl
   assert.equal(played.length, 1, 'audio.init\'s one subscriber list reaches the feel verb voice');
   assert.equal(played[0].recipe, REFUSAL_VOICE);
 });
+
+test('telekinesis:cast has a single subscriber: audioSystem no longer plays a second cast voice', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
+  assert.equal(/bus\.on\(\s*'telekinesis:cast'/.test(src), false, 'audioSystem must not subscribe telekinesis:cast');
+  assert.equal(src.includes('_onTelekinesisCast'), false, 'the old cast handler stays deleted');
+});

@@ -3594,7 +3594,7 @@ export const audio = {
       this._onMasslineInstrument('strain', p);
     });
     bus.on('tether:nearBreak', (p) => this._onMasslineInstrument('strain', p));
-    bus.on('telekinesis:cast', (p) => this._onTelekinesisCast(p));
+    // telekinesis:cast is voiced by feelVerbCues (one mass-pitched cast plus catch pings).
     // Rope one-shots with no instrument owner use the verb table.
     // Yield and seam reward stay off this route: presentation already plays them.
     bus.on('tether:latched', (p) => {
@@ -8976,14 +8976,6 @@ export const audio = {
   _applyFactionSting(sting) {
     if (!sting) return;
     this.play('sfx_squelch_story', { gain: 0.45, rate: Math.max(0.6, sting.hz / 220), critical: true });
-  },
-
-  // The gyre throw is the one massline verb with no receipt of its own: telekinesis.js emits
-  // telekinesis:cast when the boxes fling their catch, and enter/end already ride the bullet-time
-  // cues. A whiff (thrown 0 — nothing caught, no charge spent) stays silent on purpose.
-  _onTelekinesisCast(p) {
-    if (!p || !(Number(p.thrown) > 0)) return;
-    return this._onCue({ id: 'massline.throw' });
   },
 
   _onCue(cue) {
