@@ -34,7 +34,7 @@ test('stationary orchard visitor gets the original worker and a real finite firs
     assert.equal(state.world.records.byId[identity].kind, 'convoy');
     let first = null;
     for (let i = 0; i < 60 * 55; i++) {
-      host.host.stepper.step(SIM_DT, host.host.tickBoundary);
+      host.host.runtime.step(SIM_DT, host.host.tickBoundary);
       if (state.sites.anvilOrchard.sourceRemaining < 48) { first = state.simTime; break; }
     }
     assert.ok(first > 0, 'physically flown harvesting filled a socket');
