@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/helios-trade-hub/render-package.json",
     "outputDir": "assets/ships/release/render-packages/helios-trade-hub",
     "releaseAssetId": "place_station_trade_hub",
-    "releaseBytes": 2901132,
-    "releaseSha256": "b83d003e5168edcef8ff2fa69fc2050ca1673ae767da3f3caf2b3d1c87a02c1e",
+    "releaseBytes": 2909800,
+    "releaseSha256": "d456d074cb5e148121c99a1b4eecd043e71f228ed9d54ae594971433926c1e31",
     "runtimeAssetId": "SF_PLACE_STATION_TRADE_HUB",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -49,17 +49,17 @@
     "sourceUrl": "assets/ships/release/parts/places/place_station_trade_hub.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 47,
+    "contractNodeCount": 56,
     "id": "place_station_trade_hub",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 170,
+    "meshoptBufferViews": 206,
     "release": "assets/ships/release/parts/places/place_station_trade_hub.glb",
-    "releaseBytes": 2901132,
-    "releaseSha256": "b83d003e5168edcef8ff2fa69fc2050ca1673ae767da3f3caf2b3d1c87a02c1e",
+    "releaseBytes": 2909800,
+    "releaseSha256": "d456d074cb5e148121c99a1b4eecd043e71f228ed9d54ae594971433926c1e31",
     "source": "assets/ships/parts/places/place_station_trade_hub.glb",
-    "sourceBytes": 10629264,
-    "sourceSha256": "6f5b6b48c74294f203cfb1cd07855bb290df47d9ce53dac800ff6c1814f41def",
+    "sourceBytes": 10611360,
+    "sourceSha256": "a87749f558461e7a36eff3f68e33eab2fffc884bf229512a92c081c9217dd62b",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -117,13 +117,16 @@
           "sf.render.helios-trade-hub.node.lod0-hook-nav-starboard",
           "sf.render.helios-trade-hub.node.lod0-hull",
           "sf.render.helios-trade-hub.node.lod0-hull-apron",
+          "sf.render.helios-trade-hub.node.lod0-hull-cap",
           "sf.render.helios-trade-hub.node.lod0-hull-graphite",
           "sf.render.helios-trade-hub.node.lod0-hull-hall",
           "sf.render.helios-trade-hub.node.lod0-hull-primer",
           "sf.render.helios-trade-hub.node.lod0-lights-cyan",
           "sf.render.helios-trade-hub.node.lod0-lights-warm",
+          "sf.render.helios-trade-hub.node.lod0-livery-livery",
           "sf.render.helios-trade-hub.node.lod0-mechanical",
           "sf.render.helios-trade-hub.node.lod0-mechanicaldark",
+          "sf.render.helios-trade-hub.node.lod0-mechanicaldark-core",
           "sf.render.helios-trade-hub.node.lod0-warning"
         ]
       },
@@ -136,13 +139,16 @@
           "sf.render.helios-trade-hub.node.lod1-hook-nav-starboard",
           "sf.render.helios-trade-hub.node.lod1-hull",
           "sf.render.helios-trade-hub.node.lod1-hull-apron",
+          "sf.render.helios-trade-hub.node.lod1-hull-cap",
           "sf.render.helios-trade-hub.node.lod1-hull-graphite",
           "sf.render.helios-trade-hub.node.lod1-hull-hall",
           "sf.render.helios-trade-hub.node.lod1-hull-primer",
           "sf.render.helios-trade-hub.node.lod1-lights-cyan",
           "sf.render.helios-trade-hub.node.lod1-lights-warm",
+          "sf.render.helios-trade-hub.node.lod1-livery-livery",
           "sf.render.helios-trade-hub.node.lod1-mechanical",
           "sf.render.helios-trade-hub.node.lod1-mechanicaldark",
+          "sf.render.helios-trade-hub.node.lod1-mechanicaldark-core",
           "sf.render.helios-trade-hub.node.lod1-warning"
         ]
       },
@@ -154,13 +160,16 @@
           "sf.render.helios-trade-hub.node.lod2-hook-nav-starboard",
           "sf.render.helios-trade-hub.node.lod2-hull",
           "sf.render.helios-trade-hub.node.lod2-hull-apron",
+          "sf.render.helios-trade-hub.node.lod2-hull-cap",
           "sf.render.helios-trade-hub.node.lod2-hull-graphite",
           "sf.render.helios-trade-hub.node.lod2-hull-hall",
           "sf.render.helios-trade-hub.node.lod2-hull-primer",
           "sf.render.helios-trade-hub.node.lod2-lights-cyan",
           "sf.render.helios-trade-hub.node.lod2-lights-warm",
+          "sf.render.helios-trade-hub.node.lod2-livery-livery",
           "sf.render.helios-trade-hub.node.lod2-mechanical",
           "sf.render.helios-trade-hub.node.lod2-mechanicaldark",
+          "sf.render.helios-trade-hub.node.lod2-mechanicaldark-core",
           "sf.render.helios-trade-hub.node.lod2-warning"
         ]
       }
@@ -265,6 +274,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod0-hull-cap",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod0",
+        "node": "LOD0_Hull_cap",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod0",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.helios-trade-hub.node.lod0-hull-graphite",
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod0",
@@ -325,6 +346,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod0-livery-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod0",
+        "node": "LOD0_Livery_livery",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod0",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.helios-trade-hub.node.lod0-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod0",
@@ -341,6 +374,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod0",
         "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod0",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod0-mechanicaldark-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod0",
+        "node": "LOD0_MechanicalDark_core",
         "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
         "pipelineKey": "flight-static:opaque:lod0",
         "role": "immutable",
@@ -445,6 +490,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod1-hull-cap",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod1",
+        "node": "LOD1_Hull_cap",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod1",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.helios-trade-hub.node.lod1-hull-graphite",
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod1",
@@ -505,6 +562,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod1-livery-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod1",
+        "node": "LOD1_Livery_livery",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod1",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.helios-trade-hub.node.lod1-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod1",
@@ -521,6 +590,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod1",
         "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod1",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod1-mechanicaldark-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod1",
+        "node": "LOD1_MechanicalDark_core",
         "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
         "pipelineKey": "flight-static:opaque:lod1",
         "role": "immutable",
@@ -613,6 +694,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod2-hull-cap",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod2",
+        "node": "LOD2_Hull_cap",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod2",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.helios-trade-hub.node.lod2-hull-graphite",
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod2",
@@ -673,6 +766,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod2-livery-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod2",
+        "node": "LOD2_Livery_livery",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod2",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.helios-trade-hub.node.lod2-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod2",
@@ -689,6 +794,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "flight-static:opaque:lod2",
         "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
+        "pipelineKey": "flight-static:opaque:lod2",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-trade-hub.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-trade-hub.node.lod2-mechanicaldark-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lod2",
+        "node": "LOD2_MechanicalDark_core",
         "parentId": "sf.render.helios-trade-hub.node.sf-place-station-trade-hub-root",
         "pipelineKey": "flight-static:opaque:lod2",
         "role": "immutable",
@@ -758,8 +875,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 2901132,
-    "sha256": "b83d003e5168edcef8ff2fa69fc2050ca1673ae767da3f3caf2b3d1c87a02c1e",
+    "bytes": 2909800,
+    "sha256": "d456d074cb5e148121c99a1b4eecd043e71f228ed9d54ae594971433926c1e31",
     "uri": "assets/ships/release/parts/places/place_station_trade_hub.glb"
   }
 }

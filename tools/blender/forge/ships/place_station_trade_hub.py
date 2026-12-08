@@ -28,13 +28,15 @@ import forge as F  # noqa: E402
 
 SHIP_ID = 'place_station_trade_hub'
 COLORS = {
-    'paint': '#a69d8a',           # Helios ivory (brightest allowed)
+    'paint': '#a8a496',           # Helios ivory painted plate (main plate)
+    'paint.cap': '#b4b0a2',       # pale cap plate: tower, spire, lantern
+    'stripe.livery': '#3a78ff',   # owner (SCN) livery band, FACTION_PALETTES.faction_scn.primary
     'paint2': '#1a4f4b',          # Helios market teal (#23706a), authored dark: the key light lifts it
     'stripe': '#23706a',
     'hazard': '#a8861c',
-    'paint.graphite': '#23282e',  # charcoal
+    'paint.graphite': '#4a4e56',  # dark structure and greebles
     'paint.primer': '#4a4f4a',    # weathered freight grey
-    'paint.hall': '#8e8674',
+    'paint.hall': '#9a9688',
     'paint.apron': '#131518',     # harbour floor, darker than the charcoal so hulls and lights pop      # hall roofs: ivory a step down so the wide ring does not glare in plan
     'dark': '#15181c',
 }
@@ -225,7 +227,7 @@ def freighter(s, n, cargo=('paint2', 'paint', 'paint2'), lit=False):
         F.band(s, f'{n}Pod{y:+.0f}', (-3.4, y, 0), (1, 0, 0), 0.5, 'paint2')
         F.box(s, f'{n}Pylon{y:+.0f}', (-4.9, y * 0.72, -0.2), (2.6, 1.6, 0.5), material='paint.graphite', bevel=0.0)
         F.nozzle(s, f'{n}Drive{y:+.0f}', (-8.1, y, -0.2), 0.75, 0.7, material='gunmetal',
-                 glow='glow_drive' if lit else 'dark', segments=12)
+                 glow='glow_drive' if lit else 'dark.core', segments=12)
     s.detail = 1
     win = []
     for side in (1, -1):
@@ -252,7 +254,7 @@ def shuttle(s, n, stripe='paint2'):
     F.plate(s, f'{n}Wing', [(-3.8, 1.4), (-1.0, 1.4), (-2.2, 2.9), (-3.9, 2.9)], z0=-0.35, thickness=0.3,
             material='paint', chamfer=0.08, bevel=0.03, mirror=True)
     for y in (-0.7, 0.7):
-        F.nozzle(s, f'{n}Drive{y:+.1f}', (-4.7, y, 0.0), 0.45, 0.5, material='gunmetal', glow='dark', segments=10)
+        F.nozzle(s, f'{n}Drive{y:+.1f}', (-4.7, y, 0.0), 0.45, 0.5, material='gunmetal', glow='dark.core', segments=10)
     s.detail = 1
     win = [((-2.8 + i * 0.9, side * 1.56, 0.35), (0.45, 0.1, 0.3), 0.0) for i in range(5) for side in (1, -1)]
     cluster(s, f'{n}Win', win, 'glow_warm')
@@ -290,12 +292,12 @@ def build_drum(s):
                bevel=0.0)
     F.ring(s, 'CrownInlay', (CX, 0, ROOF_Z1), 10.4, 0.35, axis=(0, 0, 1), material='paint2', segments=52, sides=6)
     # harbour-master's dome: a glazed control drum under an ivory cap, mast and dish
-    F.cylinder(s, 'Tower', (CX, 0, ROOF_Z1), (CX, 0, 31.2), 6.2, 5.8, material='paint', segments=36, bevel=0.0)
+    F.cylinder(s, 'Tower', (CX, 0, ROOF_Z1), (CX, 0, 31.2), 6.2, 5.8, material='paint.cap', segments=36, bevel=0.0)
     F.band(s, 'Tower', (CX, 0, 30.0), (0, 0, 1), 1.3, 'glass', inset=0.04, depth=-0.08)
     F.cylinder(s, 'TowerRoof', (CX, 0, 31.2), (CX, 0, 31.8), 6.6, 6.2, material='paint.graphite', segments=36,
                bevel=0.0)
     # the lighthouse: the harbour's landmark, a tapered ivory spire with a lit lantern
-    F.cylinder(s, 'Spire', (CX, 0, 31.8), (CX, 0, 40.2), 3.3, 2.5, material='paint', segments=24, bevel=0.0)
+    F.cylinder(s, 'Spire', (CX, 0, 31.8), (CX, 0, 40.2), 3.3, 2.5, material='paint.cap', segments=24, bevel=0.0)
     for zb in (34.0, 37.4):
         F.band(s, 'Spire', (CX, 0, zb), (0, 0, 1), 0.8, 'paint2', inset=0.04, depth=0.12)
     F.cylinder(s, 'Gallery', (CX, 0, 40.2), (CX, 0, 40.8), 3.9, 3.9, material='paint.graphite', segments=24,
@@ -305,7 +307,7 @@ def build_drum(s):
     lmull = [((CX + 2.35 * math.cos(math.radians(45 * k)), 2.35 * math.sin(math.radians(45 * k)), 41.9),
               (0.28, 0.28, 2.2), 0.0) for k in range(8)]
     cluster(s, 'LanternMullion', lmull, 'paint.graphite')
-    F.cylinder(s, 'LanternCap', (CX, 0, 43.0), (CX, 0, 44.6), 2.9, 0.5, material='paint', segments=20, bevel=0.0)
+    F.cylinder(s, 'LanternCap', (CX, 0, 43.0), (CX, 0, 44.6), 2.9, 0.5, material='paint.cap', segments=20, bevel=0.0)
     F.cylinder(s, 'Mast', (CX, 0, 44.6), (CX, 0, 48.6), 0.3, 0.16, material='gunmetal', segments=8, bevel=0.0)
     F.ring(s, 'MastRing', (CX, 0, 46.4), 0.8, 0.1, axis=(0, 0, 1), material='gunmetal', segments=12, sides=4)
     F.cylinder(s, 'DishMast', (CX - 8.5, 5.5, ROOF_Z1), (CX - 8.5, 5.5, 31.0), 0.4, material='gunmetal', segments=10,
@@ -338,8 +340,7 @@ def build_drum_details(s):
     cluster(s, 'UpperWin', up, 'glow_warm')
     tower = radial_windows(6.1, 29.0, 24, (0.8, 0.5))
     cluster(s, 'TowerWin', tower, 'glow_warm')
-    # a cyan market halo round the crown and cyan tech on the tower
-    F.ring(s, 'Halo', (CX, 0, ROOF_Z1 + 0.1), 12.9, 0.16, axis=(0, 0, 1), material='glow_cyan', segments=52, sides=6)
+    # cyan tech on the tower (the giant cyan halo tube round the crown is gone)
     F.light(s, 'MastTip', (CX, 0, 48.7), 'glow_red', size=0.5)
     F.beacon(s, 'TowerBeacon', (CX + 4.6, 2.4, 31.8), 'glow_amber', size=0.7)
     for k in range(4):
@@ -523,7 +524,7 @@ def build_ring(s):
     a0, a1 = MOUTH, 360.0 - MOUTH
     ring_body(s, 'Ring', RING_R0, RING_R1, RING_Z0, RING_Z1, a0, a1, 88, top='paint.graphite', outer='paint',
               inner='paint', bottom='paint.graphite', cap='paint.graphite', bevel=0.0)
-    F.band(s, 'Ring', (CX, 0, 21.3), (0, 0, 1), 1.1, 'paint2', inset=0.06, depth=0.18)
+    F.band(s, 'Ring', (CX, 0, 21.45), (0, 0, 1), 2.9, 'stripe.livery', inset=0.06, depth=0.18)  # 6% of the 48.8 m station height
     # market hall roofs: ivory sectors with charcoal gaps between them (the ring's rhythm in plan)
     n = 22
     span = (a1 - a0) / n

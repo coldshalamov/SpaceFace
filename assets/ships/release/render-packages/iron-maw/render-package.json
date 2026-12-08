@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e1696eef4511fea1b540e46fcf2c713ab7d7fa9bbd40a046972da8f5053fa034",
+  "contentHash": "94d2240f3c7370e424f6182dd818568bb29a7cc1125a5ba325f5252b08a0435f",
   "dynamicGroups": [
     {
       "id": "sf.render.iron-maw.node.lod0-hook-drive-core.dynamic",
@@ -7105,7 +7105,7 @@
     },
     "sourceManifest": {
       "bytes": 510354,
-      "sha256": "9644e5286935d010fb1132668a5357352d4a5fdbd49f568dac89affe86541973",
+      "sha256": "aa8a1cc3a1107aa6012cb51b974242745f5a96310e6867d43ec3c07963346e6c",
       "uri": "pilots.json"
     }
   },
@@ -11769,7 +11769,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/iron_maw.glb"
   },
-  "runtimeHash": "53ff51c9c67914ec5e3089eb35bc465b52f9df3c3763ae8b5f777051dd74b789",
+  "runtimeHash": "9476f822935da3bbd7c4b01e5bbd05d9fa46af0c683ea36c207a46612617f53d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
