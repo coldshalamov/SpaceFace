@@ -21,28 +21,14 @@ export function createFlightOverheadPresentation(scene) {
   const light = createSceneLight(scene, 'engine:cooldown', 'point', { color: 0xfff1e0, range: 26, priority: 1 });
   light.name = 'nozzle-cooldown-light';
   light.visible = true;
-  // The Hitch's warm key light: one more logical entry on the same pool, so rocks, plates and the
-  // deck near the ship flare warm as it passes. Same class as the cooldown pool, below every event flash, so explosions always win a GPU slot.
-  const keyLight = createSceneLight(scene, 'player:key', 'point', { color: 0xffd9a0, range: 120, priority: 1 });
-  keyLight.name = 'player-key-light';
-  keyLight.visible = true;
-  keyLight.intensity = 0;
 
   return {
     light,
-    keyLight,
     sync(entity, mesh, _dt, state, a11y) {
       const flashReduce = !!(a11y && a11y.reducedFlash);
       const rec = entity && entity.id != null ? globalShipMicroMotion.peekRecord(entity.id) : null;
       const slip = rec && rec.slipstream;
       writeSlipstreamState(state, !!(slip && slip.active), slip ? slip.intensity : 0);
-
-      if (entity && mesh && mesh.position) {
-        keyLight.position.set(mesh.position.x, 2.5, mesh.position.z);
-        keyLight.intensity = flashReduce ? 0.6 : 1.2;
-      } else {
-        keyLight.intensity = 0;
-      }
 
       const heat = rec && Number.isFinite(rec.bellHeat) ? rec.bellHeat : 0;
       const sample = sampleBellThermal(heat, bellSample);
@@ -74,7 +60,6 @@ export function createFlightOverheadPresentation(scene) {
 
     dispose() {
       light.dispose();
-      keyLight.dispose();
     },
   };
 }
