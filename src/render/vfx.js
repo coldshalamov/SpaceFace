@@ -3654,16 +3654,19 @@ export const vfx = {
     // Smoke puffs move only when the authored smoke sheet is resident; the volume-smoke fallback
     // (flipbooks off) keeps its CPU depth-sorted path.
     const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
+    const fireSheet = flipbookSheetTexture(this._spriteBatches, 'fire');
     if (!this._fragmentAtlas) this._fragmentAtlas = createFragmentAtlas();
     this._leanEffects = createGpuParticlePool(scene, {
       shardCapacity: cap,
       streakCapacity: TRAIL_STREAK_CAP,
       puffCapacity: smokeSheet ? SPRITE_CAP : 0,
       smokeSheet,
+      fireSheet,
       chipCapacities: { 'chip-metal': 256, 'chip-stone': 256, 'chip-ice': 128, 'chip-cargo': 128 },
       moteCapacity: 512,
       flashCapacity: 192,
       shockfrontCapacity: 64,
+      combustionCapacity: fireSheet ? SPRITE_CAP : 0,
       fragmentAtlas: this._fragmentAtlas,
     });
     setSharedGpuParticlePool(this._leanEffects);
@@ -3796,6 +3799,22 @@ export const vfx = {
       local.x, y || 0, local.z, life, size0, size1,
       this._ctmp.r, this._ctmp.g, this._ctmp.b, op0,
       this._ctmp.r, this._ctmp.g, this._ctmp.b, op1, seed, priority,
+    );
+    if (slot < 0) return null;
+    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
+    return this._leanSpawnReceipt(slot, life, size0, size1, op0);
+  },
+
+  _spawnLeanCombustion(x, y, z, life, size0, size1, op0, color, vx, vz, roll, admissionPriority) {
+    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    const serial = this._admissionSerial++;
+    const seed = (serial * 0.618033988749895) % 1;
+    const spin = Number.isFinite(roll) ? roll : Math.random() * Math.PI * 2;
+    this._ctmp.set(color);
+    const slot = this._leanEffects.spawnCombustion(
+      local.x, y || 0, local.z, vx || 0, vz || 0, life, size0, size1, op0,
+      this._ctmp.r, this._ctmp.g, this._ctmp.b, spin, seed, priority,
     );
     if (slot < 0) return null;
     if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
@@ -3941,6 +3960,10 @@ export const vfx = {
     }
     if (kind === SPR_FLASH && this._leanEffects && this._leanEffects.hasFlashFamily && this._leanEffects.hasFlashFamily()) {
       return this._spawnLeanFlash(x, y, z, life, size0, size1, op0, op1, color, admissionPriority);
+    }
+    if (kind === SPR_COMBUSTION && this._leanEffects && this._leanEffects.hasCombustionFamily && this._leanEffects.hasCombustionFamily()) {
+      return this._spawnLeanCombustion(x, y, z, life, size0, size1, op0, color, vx, vz, roll,
+        admissionPriority);
     }
     const priority = normalizeVfxAdmissionPriority(
       admissionPriority,

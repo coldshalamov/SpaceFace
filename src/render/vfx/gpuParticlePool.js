@@ -73,7 +73,7 @@ export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
-export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote', 'flash', 'shockfront']);
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote', 'flash', 'shockfront', 'combustion']);
 
 const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
@@ -371,6 +371,51 @@ const PUFF_VERTEX = /* glsl */`
 `;
 
 
+
+
+// ---------------------------------------------------------------------------------------------
+// Combustion family: the asymmetric flame body every fire, breach, vent and engine burn spawns
+// (legacy SPR_COMBUSTION). Same authored fire flipbook the legacy path drew (flipbookSprites
+// 'fire' sheet, age-indexed frames), same aging: size develops on easeOutCubic(min(1, t*2.4)),
+// opacity op0 * max(0, 1 - t*(0.75 + t*0.25)), constant-velocity drift, the sheet drawn at
+// 1.35x as before. The legacy flipbook path never used the aspect channel, so neither does this.
+// ---------------------------------------------------------------------------------------------
+const COMBUSTION_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  flat varying vec2 vPhase;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0; vPhase = vec2(0.0);
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    float seed = aGp6.x;
+    vec3 pos = gpPosition(age);
+    float develop = 1.0 - pow(1.0 - min(1.0, t * 2.4), 3.0);
+    float scale = (aGp3.x + (aGp3.y - aGp3.x) * develop) * 1.35;
+    float fade = max(0.0, 1.0 - t * (0.75 + t * 0.25));
+    vUv = uv;
+    vTint = aGp4.rgb;
+    vOpacity = max(0.0, aGp4.w * fade);
+    vPhase = vec2(clamp(t, 0.0, 1.0), fract(seed));
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    float c = cos(aGp3.z), s2 = sin(aGp3.z);
+    vec2 p0 = position.xy * vec2(max(0.01, scale));
+    vec2 q = vec2(c * p0.x - s2 * p0.y, s2 * p0.x + c * p0.y);
+    vec3 toCam = normalize(cameraPosition - pos);
+    float backOff = smoothstep(10.0, 26.0, scale) * 3.8;
+    vec3 world = pos - toCam * backOff + right * q.x + up * q.y;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
 
 // ---------------------------------------------------------------------------------------------
 // Flash family (rc.fx-pool-families step 3): the additive-short core every muzzle and impact
@@ -688,7 +733,7 @@ const CHIP_FAMILY_FRAGMENTS = Object.freeze({
 
 export const GPU_CHIP_FAMILIES = Object.freeze(Object.keys(CHIP_FAMILY_FRAGMENTS));
 
-function familySpec(id, smokeSheet, fragmentAtlas = null) {
+function familySpec(id, smokeSheet, fragmentAtlas = null, fireSheet = null) {
   const chipFragment = CHIP_FAMILY_FRAGMENTS[id] || null;
   if (chipFragment) {
     const source = buildFragmentGeometry(chipFragment);
@@ -782,6 +827,30 @@ function familySpec(id, smokeSheet, fragmentAtlas = null) {
     legacy.dispose();
     return { geometry, material, renderOrder: 11 };
   }
+  if (id === 'combustion') {
+    const legacy = createFlipbookMaterial('fire', fireSheet);
+    const geometry = baseGeometryFrom(createFlipbookGeometry());
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_combustion',
+      uniforms: {
+        uSheet: { value: legacy.uniforms.uSheet.value },
+        uHdr: { value: legacy.uniforms.uHdr.value },
+        uCooling: { value: legacy.uniforms.uCooling.value },
+        uAdditive: { value: legacy.uniforms.uAdditive.value },
+      },
+      vertexShader: COMBUSTION_VERTEX,
+      fragmentShader: legacy.fragmentShader,
+      transparent: legacy.transparent,
+      depthWrite: legacy.depthWrite,
+      depthTest: legacy.depthTest,
+      blending: legacy.blending,
+      side: legacy.side,
+      toneMapped: legacy.toneMapped,
+    });
+    material.userData.spacefaceTransientTechnique = 'authored-flipbook';
+    legacy.dispose();
+    return { geometry, material, renderOrder: 11 };
+  }
   if (id === 'mote') {
     const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
     const material = new THREE.ShaderMaterial({
@@ -836,9 +905,9 @@ function familySpec(id, smokeSheet, fragmentAtlas = null) {
   throw new RangeError(`unknown GPU particle family ${id}`);
 }
 
-function createFamily(scene, id, capacity, smokeSheet, fragmentAtlas = null) {
+function createFamily(scene, id, capacity, smokeSheet, fragmentAtlas = null, fireSheet = null) {
   const cap = Math.max(1, Math.floor(capacity || 1));
-  const { geometry, material, renderOrder } = familySpec(id, smokeSheet, fragmentAtlas);
+  const { geometry, material, renderOrder } = familySpec(id, smokeSheet, fragmentAtlas, fireSheet);
   const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
   buffer.setUsage(THREE.DynamicDrawUsage);
   for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
@@ -965,7 +1034,9 @@ export function createGpuParticlePool(scene, {
   moteCapacity = 0,
   flashCapacity = 0,
   shockfrontCapacity = 0,
+  combustionCapacity = 0,
   smokeSheet = null,
+  fireSheet = null,
   chipCapacities = null,
   fragmentAtlas = null,
 } = {}) {
@@ -976,6 +1047,7 @@ export function createGpuParticlePool(scene, {
     mote: moteCapacity > 0 ? createFamily(scene, 'mote', moteCapacity, smokeSheet) : null,
     flash: flashCapacity > 0 ? createFamily(scene, 'flash', flashCapacity, smokeSheet) : null,
     shockfront: shockfrontCapacity > 0 ? createFamily(scene, 'shockfront', shockfrontCapacity, smokeSheet) : null,
+    combustion: combustionCapacity > 0 && fireSheet ? createFamily(scene, 'combustion', combustionCapacity, smokeSheet, null, fireSheet) : null,
   };
   // Chip debris families are opt-in per capacity until their callers migrate (F4-VFX moves
   // every one); a zero or missing capacity leaves the family out entirely.
@@ -1270,6 +1342,23 @@ export class GpuParticlePool {
   }
 
   hasShockfrontFamily() { return !!this.families.shockfront; }
+
+  /**
+   * One combustion flame body (legacy SPR_COMBUSTION): authored fire flipbook, combustion
+   * aging, constant drift. aGp3.z carries roll as in the puff family; op1/aspect are unused
+   * exactly as the legacy flipbook path ignored them.
+   */
+  spawnCombustion(x, y, z, vx, vz, life, size0, size1, op0, r, g, b, roll, seed, priority) {
+    const family = this.families.combustion;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
+      size0, size1, roll, 0, r, g, b, op0, r, g, b, 0, seed, 1);
+    return slot;
+  }
+
+  hasCombustionFamily() { return !!this.families.combustion; }
 
   /**
    * One solid fragment of debris on a chip family ('chip-metal' | 'chip-stone' | 'chip-ice' |
