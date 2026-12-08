@@ -18,7 +18,7 @@ test('HUD-POLISH-1: generated hud-flight stylesheet stays synced with HUD_CSS an
   assert.match(VISOR_HUD_SKIN_CSS, /@keyframes sf-visor-alert-bar\s*\{\s*from\s*\{\s*transform:scaleY\(0\);\s*\}\s*to\s*\{\s*transform:scaleY\(1\);\s*\}/);
   assert.match(VISOR_HUD_SKIN_CSS, /@keyframes sf-visor-swap-a/);
   assert.match(VISOR_HUD_SKIN_CSS, /html\.sf-reduce-motion[\s\S]*\[data-swap\]/);
-  assert.match(VISOR_HUD_SKIN_CSS, /@media \(prefers-reduced-motion:reduce\)[\s\S]*\[data-swap\]/);
+  assert.doesNotMatch(VISOR_HUD_SKIN_CSS, /prefers-reduced-motion/, 'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query');
 });
 
 test('HUD-POLISH-1: no backdrop-filter and no animated box-shadow/filter on HUD finish sheets', () => {
