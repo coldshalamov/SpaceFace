@@ -22,7 +22,7 @@
 //   ?zoom=<multiplier> widens that distance (1.7 is the camera's selection clamp)  ?floor=foundry the orange deck
 //   ?body=fighter|big|rock|trainer picks the stand-in body  ?mask=<bitmask>  renders one layer group only (1 bed, 2 emblem, 4 cage, 8 vernier, 16 rail, 32 brackets)
 import * as THREE from 'three';
-import { SelectionSigil, SIGIL_CLASS, sigilRadius } from '/src/render/selectionSigil.js';
+import { SelectionSigil, SIGIL_CLASS, sigilRadius, sigilLayerHeights } from '/src/render/selectionSigil.js';
 import { createTargetReticle } from '/src/render/targetReticle.js';
 
 const q = new URLSearchParams(location.search);
@@ -67,7 +67,7 @@ if (!q.has('noHull')) {
   );
   if (bodyKind === 'rock') hull.scale.y = 0.7;
   if (bodyKind === 'trainer') hull.rotation.x = Math.PI / 2;
-  hull.position.y = 0.5;
+  hull.position.y = 0; // the game's hull origin: the circle is placed relative to it
   scene.add(hull);
   scene.add(new THREE.AmbientLight(0x8fa8c4, 0.9));
   scene.add(new THREE.HemisphereLight(0x4a6a8c, 0x0a0d10, 1.3));
@@ -80,7 +80,7 @@ if (!q.has('noHull')) {
     new THREE.MeshStandardMaterial(q.get('floor') === 'foundry' ? { color: 0xa9531d, roughness: 0.85, metalness: 0.15, emissive: 0x3a1706 } : { color: 0x2b323c, roughness: 0.95, metalness: 0.1 }),
   );
   deck.rotation.x = -Math.PI / 2;
-  deck.position.y = -0.55;
+  deck.position.y = sigilLayerHeights(bodyRadius).deck - 0.3; // the floor the circle lies on
   scene.add(deck);
 }
 

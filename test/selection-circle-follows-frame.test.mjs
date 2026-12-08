@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { createTargetReticle } from '../src/render/targetReticle.js';
-import { resolveSelectionSigil } from '../src/render/selectionSigil.js';
+import { resolveSelectionSigil, sigilLayerHeights } from '../src/render/selectionSigil.js';
 
 globalThis.window = globalThis.window || { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 };
 globalThis.document = { body: { classList: { contains: () => false } } }; // no mouse pointer: circle only
@@ -81,5 +81,18 @@ test('a lock the player lets go of still folds away over a few frames', () => {
   assert.equal(reticle.sigil.inspect().visible, true, 'folds, not a pop');
   run(40);
   assert.equal(reticle.sigil.inspect().visible, false);
+  reticle.dispose();
+});
+
+test('the circle lies under the hull: rune ring 0.4 to 1.2 WU below the hull base, deck layer lower still', () => {
+  for (const body of [2, 6, 10, 44, 200]) {
+    const h = sigilLayerHeights(body);
+    const base = -0.24 * body;
+    assert.ok(h.rune <= base - 0.4 + 1e-9 && h.rune >= base - 1.2 - 1e-9, `rune ring hangs 0.4..1.2 below the base of a ${body} hull`);
+    assert.ok(h.deck < h.rune, 'the hexagram deck lies under the rune ring');
+  }
+  const { reticle, run } = rig();
+  run(3);
+  assert.ok(reticle.sigil.mesh.position.y < -0.24 * 10, 'the drawn deck layer is below a radius-10 hull base');
   reticle.dispose();
 });

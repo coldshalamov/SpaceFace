@@ -46,7 +46,6 @@ import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 
 export const SELECTION_SIGIL_RENDER_ORDER = 18;
-export const SELECTION_SIGIL_LIFT = 0.5;
 
 /**
  * Radius fit. The instrument is authored in normalized plane units and scaled to the body, so the
@@ -105,11 +104,31 @@ export function classifySelectionSubject(entity, hostile, focus = false) {
 
 /** Object circles are smaller than a hostile's: one graduated ring at about 0.8x. */
 export const SIGIL_OBJECT_SCALE = 0.8;
-/** How far the upper rune layer floats above the deck layer, in world units: a share of the circle's
- * radius, clamped, so the parallax reads from the chase camera at every size. */
-export const SIGIL_UPPER_LIFT_RADII = 0.17;
-export const SIGIL_UPPER_LIFT_MIN = 3;
-export const SIGIL_UPPER_LIFT_MAX = 15;
+/**
+ * Layer heights. The circle lies UNDER the hull, never through it: a presented hull's lowest point is
+ * about SIGIL_HULL_BASE_RADII of its radius below its origin, the floating rune ring hangs 0.4 to 1.2
+ * WU below that point (a bigger hull hangs it lower), and the deck layer (pool, hexagram, tick band,
+ * posts) lies a few WU lower still, so the chase camera gets parallax between the two without either
+ * layer cutting the body.
+ */
+export const SIGIL_HULL_BASE_RADII = 0.24;
+export const SIGIL_RUNE_GAP_MIN = 0.4;
+export const SIGIL_RUNE_GAP_MAX = 1.2;
+export const SIGIL_PARALLAX_MIN = 1.5;
+export const SIGIL_PARALLAX_MAX = 5;
+/** Runes are 12 stencil cells, one per 30 degrees, each held to its neighbours by a bridge. */
+export const SIGIL_RUNE_CELLS = 12;
+
+/** {deck, rune, parallax}: local y of the deck layer and the rune layer for a presented body radius. */
+export function sigilLayerHeights(bodyRadius) {
+  const raw = Number(bodyRadius);
+  const body = Number.isFinite(raw) && raw > 0 ? raw : 6;
+  const base = -SIGIL_HULL_BASE_RADII * body;
+  const gap = Math.min(SIGIL_RUNE_GAP_MAX, Math.max(SIGIL_RUNE_GAP_MIN, SIGIL_RUNE_GAP_MIN + body * 0.02));
+  const parallax = Math.min(SIGIL_PARALLAX_MAX, Math.max(SIGIL_PARALLAX_MIN, body * 0.1));
+  const rune = base - gap;
+  return { deck: rune - parallax, rune, parallax };
+}
 /** The hostile circle's outer ring breathes on this period (seconds). */
 export const SIGIL_BREATH_SECONDS = 1.2;
 /** Ember motes rising from the hostile ring (one Points draw, no per-frame allocation). */
@@ -292,6 +311,30 @@ float starOutline(vec2 p, float n, float R) {
   return d;
 }
 
+float sg(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+  return length(p - a - ab * t);
+}
+
+// Twelve stencil runes as SDF strokes, in a box about x +-1.9, y +-0.85 (units of the band's half height).
+float runeD(float i, vec2 q) {
+  float d = 1e9;
+  if (i < 0.5) { d = min(sg(q, vec2(-1.2, -0.8), vec2(-1.2, 0.8)), min(sg(q, vec2(-1.2, 0.8), vec2(0.6, 0.0)), sg(q, vec2(0.6, 0.0), vec2(-1.2, -0.8)))); d = min(d, sg(q, vec2(1.2, -0.8), vec2(1.2, 0.8))); }
+  else if (i < 1.5) { d = min(sg(q, vec2(-1.4, 0.0), vec2(1.4, 0.0)), min(sg(q, vec2(0.0, -0.8), vec2(0.0, 0.8)), sg(q, vec2(-1.4, -0.8), vec2(-0.7, -0.2)))); }
+  else if (i < 2.5) { d = min(sg(q, vec2(-1.5, 0.8), vec2(0.0, -0.8)), min(sg(q, vec2(0.0, -0.8), vec2(1.5, 0.8)), sg(q, vec2(-0.75, 0.0), vec2(0.75, 0.0)))); }
+  else if (i < 3.5) { d = min(sg(q, vec2(-1.3, -0.8), vec2(-1.3, 0.8)), min(sg(q, vec2(-1.3, 0.8), vec2(0.4, 0.8)), min(sg(q, vec2(0.4, 0.8), vec2(0.4, -0.1)), sg(q, vec2(0.4, -0.1), vec2(1.4, -0.8))))); }
+  else if (i < 4.5) { d = min(abs(length(q) - 0.55), min(sg(q, vec2(0.55, 0.0), vec2(1.6, 0.0)), sg(q, vec2(-0.55, 0.0), vec2(-1.6, 0.0)))); }
+  else if (i < 5.5) { d = min(sg(q, vec2(-1.5, -0.8), vec2(-0.5, 0.8)), min(sg(q, vec2(-0.5, 0.8), vec2(0.5, -0.8)), sg(q, vec2(0.5, -0.8), vec2(1.5, 0.8)))); }
+  else if (i < 6.5) { d = min(sg(q, vec2(-1.0, -0.8), vec2(-1.0, 0.8)), min(sg(q, vec2(1.0, -0.8), vec2(1.0, 0.8)), sg(q, vec2(-1.0, 0.0), vec2(1.0, 0.0)))); }
+  else if (i < 7.5) { d = min(sg(q, vec2(0.0, 0.85), vec2(-1.4, -0.8)), min(sg(q, vec2(0.0, 0.85), vec2(1.4, -0.8)), sg(q, vec2(-1.4, -0.8), vec2(1.4, -0.8)))); }
+  else if (i < 8.5) { d = min(sg(q, vec2(-1.5, 0.0), vec2(-0.4, 0.8)), min(sg(q, vec2(-0.4, 0.8), vec2(0.7, -0.8)), sg(q, vec2(0.7, -0.8), vec2(1.5, 0.0)))); }
+  else if (i < 9.5) { d = min(sg(q, vec2(-1.3, 0.8), vec2(1.3, -0.8)), sg(q, vec2(-1.3, -0.8), vec2(1.3, 0.8))); }
+  else if (i < 10.5) { d = min(sg(q, vec2(-0.3, -0.85), vec2(-0.3, 0.85)), min(sg(q, vec2(-0.3, 0.1), vec2(1.4, 0.85)), sg(q, vec2(-0.3, -0.3), vec2(-1.5, 0.3)))); }
+  else { d = min(sg(q, vec2(-1.5, -0.8), vec2(-1.5, 0.8)), min(sg(q, vec2(-1.5, 0.8), vec2(0.0, 0.8)), min(sg(q, vec2(0.0, 0.8), vec2(0.0, -0.8)), sg(q, vec2(0.0, -0.8), vec2(1.5, -0.8))))); }
+  return d;
+}
+
 void main() {
   gpx = gPixel(vP);
   float r = length(vP);
@@ -354,26 +397,28 @@ void main() {
       }
     }
   } else {
-    // rune ring, counter-rotating, with an inner triangle (an object wears it at low intensity, slower)
-    float cells = 20.0;
+    // Stencil rune ring, counter-rotating: 12 cells of 30 degrees, each rune a few SDF strokes cut
+    // like a spray stencil. A bridge (the gap a real stencil needs to stay in one piece) separates
+    // the cells, the edge is hard, and a thin grained overspray fringe sits just outside it.
+    float cells = 12.0;
     float a = (ang - ph * (object ? 0.3 : 0.8)) / TAU * cells;
-    float idx = floor(a);
+    float idx = mod(floor(a), cells);
     float u = fract(a);
-    float v = (r - 0.585) / 0.155;
-    float runes = 0.0;
-    if (v > 0.0 && v < 1.0) {
-      float hx = hash(idx + 1.0);
-      float bar0 = (1.0 - smoothstep(0.07, 0.10, abs(u - (0.2 + hx * 0.6))))
-        * step(0.08, v) * step(v, 0.42 + hash(idx + 2.0) * 0.5);
-      float bar1 = (1.0 - smoothstep(0.07, 0.10, abs(v - (0.22 + hash(idx + 3.0) * 0.56))))
-        * step(0.12, u) * step(u, 0.32 + hash(idx + 4.0) * 0.55);
-      float dotg = 1.0 - smoothstep(0.08, 0.11, length(vec2(u, v) - vec2(hash(idx + 5.0), hash(idx + 6.0))));
-      runes = max(max(bar0, bar1), dotg * step(0.5, hash(idx + 7.0)));
-      runes *= step(0.15, hash(idx + 8.0)); // a few empty cells so it reads as script, not a gear
-    }
+    float rMid = 0.6625;
+    float cellW = r * TAU / cells;
+    vec2 q = vec2((u - 0.5) * cellW, r - rMid) / 0.055;
+    float inBand = step(0.585, r) * step(r, 0.74);
+    float bridge = smoothstep(0.022 - gpx, 0.022 + gpx, min(u, 1.0 - u) * cellW);
+    float dRune = runeD(idx, q) * 0.055;
+    float hard = stroke(dRune, 0.0085);
+    float fringeBand = (1.0 - smoothstep(0.0085, 0.0085 + 0.0075, dRune)) * (1.0 - hard);
+    float grain = step(0.5, hash(dot(floor(vP * 260.0), vec2(1.0, 57.0)) + idx * 3.0));
+    float runes = (hard * 0.94 + fringeBand * grain * 0.06) * bridge * inBand;
+    float rails = (stroke(abs(r - 0.585), 0.005) + stroke(abs(r - 0.74), 0.005)) * bridge;
     float lowK = object ? SIGIL_OBJECT_ALPHA_GLSL : 1.0;
-    L += uSecondary * runes * 1.35 * lowK;
-    L += uPrimary * (stroke(abs(r - 0.585), 0.005) + stroke(abs(r - 0.74), 0.005)) * 0.8 * lowK;
+    // Lit paint, never a glow ball: the runes are held at or under 1.0 radiance.
+    L += uSecondary * runes * lowK;
+    L += uPrimary * rails * 0.8 * lowK;
     if (object) {
       // no inner figure
     } else if (hostile) {
@@ -525,7 +570,7 @@ export class SelectionSigil {
     upperMaterial.forceSinglePass = true;
     const upper = new THREE.Mesh(geometry, upperMaterial);
     upper.name = 'sf-selection-sigil-upper';
-    upper.position.y = SIGIL_UPPER_LIFT_MIN;
+    upper.position.y = SIGIL_PARALLAX_MIN;
     upper.frustumCulled = false;
     upper.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 1;
     mesh.add(upper);
@@ -628,6 +673,7 @@ export class SelectionSigil {
     this._motionReduce = false;
     this._age = 0;
     this._retract = 1;
+    this._parallax = SIGIL_PARALLAX_MIN;
     this._vernierHold = 0;
     this._vernierMove = 1;
     this._vernierIndex = 0;
@@ -736,7 +782,10 @@ export class SelectionSigil {
     this._x = x;
     this._z = z;
     this._radius = radius;
-    this.mesh.position.set(x, SELECTION_SIGIL_LIFT, z);
+    // The circle lies under the hull: deck layer on the ground under it, rune ring just below its base.
+    const heights = sigilLayerHeights(subject && subject.radius);
+    this._parallax = heights.parallax;
+    this.mesh.position.set(x, heights.deck, z);
     this.mesh.scale.set(radius, 1, radius);
     const base = Number(subject && subject.radius);
     this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
@@ -759,12 +808,8 @@ export class SelectionSigil {
     if (!posts) return;
     posts.visible = show;
     const height = Math.min(SIGIL_POST_HEIGHT_MAX, Math.max(SIGIL_POST_HEIGHT_MIN, radius * SIGIL_POST_HEIGHT_RADII));
-    // The upper layer floats a share of the radius above the deck: parallax from the chase camera.
-    if (this._upper) {
-      this._upper.position.y = show
-        ? Math.min(SIGIL_UPPER_LIFT_MAX, Math.max(SIGIL_UPPER_LIFT_MIN, radius * SIGIL_UPPER_LIFT_RADII))
-        : SIGIL_UPPER_LIFT_MIN * 0.5;
-    }
+    // The rune layer floats a few WU above the deck layer, still under the hull: parallax from the chase camera.
+    if (this._upper) this._upper.position.y = this._parallax;
     // The outer ring breathes (reduced motion holds it at half).
     this._u.uBreath.value = this._motionReduce ? 0.5 : 0.5 + 0.5 * Math.sin(this._clock * Math.PI * 2 / SIGIL_BREATH_SECONDS);
     const embers = this._embers;
