@@ -21,6 +21,7 @@ import {
   uiStageResident,
 } from '../src/render/uiStage.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { stationArrivalDestination } from '../src/presentation/stationBerthStage.js';
 import { stationScreen } from '../src/ui/station/stationScreen.js';
 
 function stubRenderer(log) {
@@ -229,7 +230,7 @@ test('a docked request the prewarm cannot satisfy releases it and builds as befo
   assert.equal(ops(log, 'load').filter((entry) => entry.url.endsWith('other_hull.glb')).length, 1);
 });
 
-test('a painted Helios berth skips approach work and a Ceres berth prepares after range clears', async (t) => {
+test('a Helios work-door arrival skips approach work while Helios and Ceres Concourse berths prepare after range clears', async (t) => {
   t.after(reset);
   const log = [];
   setUiStagePartLoaderForTest(stubPartLoader(log));
@@ -238,10 +239,35 @@ test('a painted Helios berth skips approach work and a Ceres berth prepares afte
 
   state.ui.dockInRangeStationId = 'station_helios';
   state.ui.dockedStationId = 'station_helios';
-  assert.equal(stationScreen.stage({ state }), null);
+  state.onboarding = { active: true };
+  state.missions = { active: [{ storyTag: 'campaign47a:sample' }] };
+  assert.equal(stationArrivalDestination(state, 'station_helios'), 'contracts');
+  assert.deepEqual(stationScreen.stage({ state }), { scene: 'berth' });
   assert.equal(tickUiStagePrewarm({ render, state }), false);
   assert.equal(uiStageReport().prewarm, null);
   assert.deepEqual(log, []);
+
+  state.ui.dockInRange = false;
+  state.ui.dockInRangeStationId = null;
+  assert.equal(tickUiStagePrewarm({ render, state }), false);
+
+  state.ui.dockInRange = true;
+  state.ui.dockInRangeStationId = 'station_helios';
+  state.ui.dockedStationId = 'station_helios';
+  state.missions = { active: [{ status: 'active' }] };
+  assert.equal(stationArrivalDestination(state, 'station_helios'), 'concourse');
+  assert.deepEqual(stationScreen.stage({ state }), { scene: 'berth' });
+  assert.equal(tickUiStagePrewarm({ render, state }), true);
+  await settle(() => uiStageReport().prewarm?.warmupPending === true, 'the Helios berth to finish preparing');
+  assert.equal(ops(log, 'load').length, 4);
+  assert.equal(ops(log, 'compile').length, 1);
+  assert.equal(ops(log, 'residency').length, 1);
+  assert.equal(ops(log, 'render').length, 0);
+
+  state.missions = { active: [{ storyTag: 'campaign47a:sample' }] };
+  assert.equal(tickUiStagePrewarm({ render, state }), false);
+  assert.equal(uiStageReport().prewarm, null);
+  log.length = 0;
 
   state.ui.dockInRange = false;
   state.ui.dockInRangeStationId = null;

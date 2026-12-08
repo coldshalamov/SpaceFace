@@ -591,7 +591,7 @@ export function tickUiStagePrewarm({ render, state } = {}) {
   const stationId = ui.dockInRangeStationId;
   const berth = stationBerthStage(stationId, stationArrivalDestination(state, stationId));
   if (!berth) {
-    if (prewarm) releaseUiStagePrewarm('painted-berth');
+    if (prewarm) releaseUiStagePrewarm('work-door-arrival');
     return false;
   }
   prewarmIdleFrames = 0;

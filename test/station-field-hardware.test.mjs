@@ -11,7 +11,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
 test('docked station stands on the Field Hardware berth stage, not a word list on black', () => {
-  assert.equal(stationScreen.stage.scene, 'berth');
+  assert.equal(stationScreen.stage({ state: { ui: { dockedStationId: 'station_helios' } } })?.scene, 'berth');
+  assert.equal(stationScreen.stage({ state: { ui: { dockedStationId: 'station_ceres' } } })?.scene, 'berth');
 });
 
 // The berth's hardware. The kit's names became Deckplate's on 2026-09-22 (the eyebrow, the
