@@ -18,6 +18,7 @@ import { createPowerRail, liveTeachVerb } from '../src/ui/powerRail.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { createRunState } from '../src/core/runState.js';
 
 function installDom() {
@@ -206,12 +207,24 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
       { channel: 'objective', id: 'plain', text: 'Heavy bruiser inbound from the east gate.' },
       { channel: 'alert', id: 'danger', text: 'Rope snapped. Throw now.' },
     ];
+    // The real round-1 lines the game speaks (twist and question), read from the course at test time.
+    const realRound1 = swarmCourseFor(1, FOUNDRY_ARENA_ID);
+    const realIds = [];
+    for (const key of ['twist', 'question']) {
+      if (realRound1 && realRound1[key]) {
+        lines.push({ channel: 'objective', id: 'real-' + key, text: realRound1[key] });
+        realIds.push('real-' + key);
+      }
+    }
     const expected = lines.filter((l) => l.channel === 'objective' && repeatsLiveTeachingVerb(l.text)).map((l) => l.id);
     for (const line of lines) hud._onVoiceSurface(line);
     await tick();
     assert.ok(!cleared.includes('plain'), 'an unrelated line is never dropped');
     assert.ok(!cleared.includes('danger'), 'a danger line is never dropped');
     assert.ok(expected.length >= 1, 'at least one line names the live verb: ' + verb);
+    if (/telekinesis/i.test(verb)) {
+      for (const id of realIds) assert.ok(cleared.includes(id), 'the real round-1 line ' + id + ' is retracted while its card is up');
+    }
     assert.deepEqual(cleared.sort(), expected.sort(), 'every announce line naming the live verb is retracted, at most the card remains');
   });
 });
@@ -291,4 +304,18 @@ test('TOO FAR: an asked denial keeps its words for the full pill; a passive one 
   assert.equal(dom.previewEl.style.display, 'none', 'a passive denial with no words shows no empty box');
   bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7, lineActionReceipt: receipt });
   assert.equal(state.masslineDenial.asked, true, 'a press on a live passive denial makes it asked');
+});
+
+test('the real round 1-4 lines name their verbs to the one-instruction rule', () => {
+  withRoundOne(({ lane, state }) => {
+    const card = buildSwarmRoundCard(state, 1);
+    lane.offer({ ...card, id: 'p-lock', mechanic: 'lock', repeat: true });
+    for (const t of ['Tab to lead', 'Tab a Lancer']) assert.equal(repeatsLiveTeachingVerb(t), true, t);
+    lane.used('lock');
+    lane.offer({ ...card, id: 'p-tk', mechanic: 'telekinesis', repeat: true });
+    for (const t of ['Ten Wasps, one gate. Box and throw.', 'Ten Wasps through one gate. Box them and throw them into each other.']) {
+      assert.equal(repeatsLiveTeachingVerb(t), true, t);
+    }
+    lane.used('telekinesis');
+  });
 });
