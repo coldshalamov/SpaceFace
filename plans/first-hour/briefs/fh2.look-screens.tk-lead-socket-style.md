@@ -15,3 +15,7 @@
 - **Budget:** 30 minutes. **Seat:** lane
 - **Depends on:** fh2-look-screens-tk-lead-socket-row
 - **Wave:** 1
+
+## Correction after gate 26a (lead, 12-08 15:45) — rebuild post-show
+3a3ad7c6de5 landed its rules on `.sf-pslot[data-rail-lead="1"]`, which only `createPowerRail` emits, and `createPowerRail` has no caller on the game route. The live power bar is the ORRERY cluster (`src/ui/orrery/flightCluster.js`, `.orr-cluster__key`), and it never reads the entry's `lead` flag, so the player sees none of it.
+Build it on the live tile: in flightCluster.js (~:949) add `is-lead` to the key's class when the hudAdapter entry has `lead:true` (hudAdapter.js ~:245 already sets it with `ready`). Put the size, the fill rising with recharge (driven by `ready`) and the lit rim on `.orr-cluster__key.is-lead`. Design call: on the 48 px round sockets on the arc, the lead is a 1.25x socket at the arc's head; the fill is a darker amber so the glyph and key label stay legible; the rim draws on a pseudo-element above the fill. Do not use `overflow:hidden` (it clips the name below the socket). Then delete the three inert `.sf-pslot[data-rail-lead]` hunks (hudStyles.js, styles/hud-flight.generated.css, mobileCssSource.js + styles/mobile.generated.css). On phones, size the Telekinesis tap target in the touch deck, not `.sf-prail` (it is hidden in mobile flight). Check with `node scripts/ui-bench.mjs --shot=flight` and open the PNG.
