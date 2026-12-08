@@ -22,8 +22,8 @@ export function createFlightOverheadPresentation(scene) {
   light.name = 'nozzle-cooldown-light';
   light.visible = true;
   // The Hitch's warm key light: one more logical entry on the same pool, so rocks, plates and the
-  // deck near the ship flare warm as it passes. Higher priority than the cooldown pool.
-  const keyLight = createSceneLight(scene, 'player:key', 'point', { color: 0xffd9a0, range: 120, priority: 2 });
+  // deck near the ship flare warm as it passes. Same class as the cooldown pool, below every event flash, so explosions always win a GPU slot.
+  const keyLight = createSceneLight(scene, 'player:key', 'point', { color: 0xffd9a0, range: 120, priority: 1 });
   keyLight.name = 'player-key-light';
   keyLight.visible = true;
   keyLight.intensity = 0;
@@ -39,7 +39,7 @@ export function createFlightOverheadPresentation(scene) {
 
       if (entity && mesh && mesh.position) {
         keyLight.position.set(mesh.position.x, 2.5, mesh.position.z);
-        keyLight.intensity = flashReduce ? 5 : 10;
+        keyLight.intensity = flashReduce ? 0.6 : 1.2;
       } else {
         keyLight.intensity = 0;
       }
