@@ -8110,13 +8110,18 @@ export function createVisualFactory({
       residentActors.noteLateBuild(kind);
       residentActors.captureResidentActor(kind, key, shape());
       root = residentActors.cloneResidentActor(kind, key);
+      // The cache closed under us (renderer teardown): build the plain way.
+      if (!root) return bind(shape(), entity);
     }
     return bind(root, entity);
   };
   const warmResidentActors = () => {
     if (!residentActors) return;
     for (const [kind, key, shape] of RESIDENT_ACTOR_WARM_LIST) {
-      if (!residentActors.hasResidentActor(kind, key)) residentActors.captureResidentActor(kind, key, shape());
+      // A builder that throws leaves the template out; the spawn falls back to the late-build path.
+      try {
+        if (!residentActors.hasResidentActor(kind, key)) residentActors.captureResidentActor(kind, key, shape());
+      } catch (_) { /* never escapes into renderer init or context-loss recovery */ }
     }
   };
   warmResidentActors();
