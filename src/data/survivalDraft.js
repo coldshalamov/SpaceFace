@@ -415,8 +415,10 @@ function offerDraftInner(input) {
     ? authoredPool.concat(swarmCatalogOffers(new Set(authoredPool.map((offer) => offer.defId))))
     : authoredPool;
 
+  const excluded = new Set(Array.isArray(src.excludeDefIds) ? src.excludeDefIds : []);
   const eligible = [];
   for (const offer of pool) {
+    if (excluded.has(offer.defId)) continue;
     const def = FITTING_BY_ID.get(offer.defId);
     if (!def) continue;
     // Authored cards can carry a debut wave (FB-021): a card is not on the shelf before its

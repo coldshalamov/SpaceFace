@@ -158,3 +158,18 @@ test('rank 3 clamps to 3 bolts, and a fitted Twin counts as a +1 Shot rank when 
   assert.ok(deal([], 1).has(shot.id), 'rank 2 is offered with no Twin');
   assert.ok(!deal(['mod_twin_mount'], 1).has(shot.id), 'Twin fitted + rank 1 = cap: no dead rank-2 card');
 });
+
+test('at the +1 Shot cap the Twin row is kept out of the deal, so the hand is still three cards', async () => {
+  const { offerDraft } = await import('../src/data/survivalDraft.js');
+  const base = { wave: 1, hullId: 'ship_hornet', fittings: ['wpn_concussion_cannon_m', null, null], pickCount: 0,
+    ruleset: 'swarm', pool: 'authored', count: 3 };
+  let twinSeen = 0;
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const open = offerDraft({ ...base, seed }).offers;
+    if (open.some((o) => o.defId === 'mod_twin_mount')) twinSeen += 1;
+    const capped = offerDraft({ ...base, seed, excludeDefIds: ['mod_twin_mount'] }).offers;
+    assert.equal(capped.length, open.length, 'a different card fills the slot');
+    assert.ok(!capped.some((o) => o.defId === 'mod_twin_mount'), 'no Twin at the cap');
+  }
+  assert.ok(twinSeen > 0, 'below the cap the Twin row is still offered (and buyable)');
+});

@@ -957,6 +957,8 @@ export const runSession = {
     const twinFitted = livePilotFittings(state).includes('mod_twin_mount') ? 1 : 0;
     const eligible = eligiblePilotCards(pilot, door)
       .filter((card) => !card.swarmOnly || isSwarmRuleset(run.ruleset))
+      // The ranked Bounce and Pierce replace Ricochet and Gold Thread under Swarm; other rulesets keep them.
+      .filter((card) => !card.swarmHidden || !isSwarmRuleset(run.ruleset))
       .filter((card) => card.id !== SWARM_RANK_SHOT_ID
         || pilotRankIn(pilot, card.id) + twinFitted < SWARM_RANK_SHOT_MAX);
     if (eligible.length === 0) return [];

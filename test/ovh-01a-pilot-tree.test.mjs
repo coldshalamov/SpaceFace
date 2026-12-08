@@ -298,7 +298,8 @@ test('draw rule: a capstone appears only once its branch holds 5 points', () => 
       if (id === 'gunner_gold_thread') goldThreadSeen = true;
     }
   }
-  assert.equal(goldThreadSeen, true, 'the capstone is on the table at 5 held');
+  // Owner 12-08: under Swarm the ranked Pierce card replaces Gold Thread, so the Guns capstone is never dealt there.
+  assert.equal(goldThreadSeen, false, 'Swarm no longer deals Gold Thread (ranked Pierce replaces it)');
 }));
 
 test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(() => {
