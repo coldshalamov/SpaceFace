@@ -10,7 +10,7 @@
 //   1. faces that point down (a top-down camera above the floor never sees them);
 //   2. whole kit-bash components smaller than MIN_PX on glass at PX_PER_WU (sub-pixel clutter);
 //   3. what meshoptimizer can still collapse with normals and UVs weighted.
-// Lamps, beacons, warning trim, hooks and moving parts are protected: the lit lines and sockets
+// Lamps, beacons, warning trim, livery (Band_/Patch_/Lamp_), hooks and moving parts are protected: the lit lines and sockets
 // are what make the silhouette read. The step is idempotent (stamped in asset extras).
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
@@ -18,12 +18,13 @@ import { mkdirSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { applyCargoPodLivery, removeLivery } from './cargo-pod-livery.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PX_PER_WU = 5; // 720p over the 144 WU gameplay framing
-const PROTECTED = /Beacon|Lights|Warning|HOOK|MOTION|COLLISION/i;
+const PROTECTED = /Beacon|Lights|Warning|HOOK|MOTION|COLLISION|Band_|Patch_|Lamp_/i;
 const STAMP = 'spacefaceFarLodDecimation';
-const VERSION = 2;
+const VERSION = 3;
 
 // Foundry placements (foundrySet.js / foundryLevelArchitecture.js) fit each prop to this many WU
 // on its longest axis; the per-prop budget is for the decimatable (non-protected) LOD2 triangles.
@@ -31,7 +32,7 @@ export const FAR_LOD_PLAN = Object.freeze({
   place_container_rack: { fitWu: 90, minPx: 4, maxPx: 9, targetTris: 800 },
   place_maintenance_gantry: { fitWu: 94, minPx: 4, maxPx: 9, targetTris: 500 },
   place_conveyor_truss: { fitWu: 83, minPx: 4, maxPx: 9, targetTris: 200 },
-  place_cargo_pod_standard: { fitWu: 13, minPx: 3, maxPx: 8, targetTris: 300 },
+  place_cargo_pod_standard: { fitWu: 13, minPx: 3, maxPx: 8, targetTris: 300, livery: 'standard' },
 });
 
 function bboxOf(doc) {
@@ -121,6 +122,7 @@ export async function decimateFile(file, plan, outPath) {
   const doc = await io.read(file);
   const stamp = doc.getRoot().getExtras()[STAMP];
   if (stamp && stamp.version === VERSION && !outPath) return { skipped: true };
+  removeLivery(doc); // the livery is re-authored below; bbox and decimation never see it
   const scale = plan.fitWu / bboxOf(doc);
   const targets = [];
   for (const node of doc.getRoot().listNodes()) {
@@ -163,6 +165,8 @@ export async function decimateFile(file, plan, outPath) {
     }
     lod1 = [was, now];
   }
+  // The cargo pod's hazard band, lot patch and cage lamp: authored after the cut so LOD2 keeps them whole.
+  if (plan.livery) applyCargoPodLivery(doc, plan.livery, ['LOD0_', 'LOD1_', 'LOD2_']);
   doc.getRoot().setExtras({ ...doc.getRoot().getExtras(), [STAMP]: { version: VERSION, minPx: px, lod2Tris: [before, total], lod1Tris: lod1 } });
   await io.write(outPath || file, doc);
   return { before, after: total, minPx: px, scale, lod1 };

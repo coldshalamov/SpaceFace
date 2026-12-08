@@ -53,157 +53,207 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e621e14e3cc963afbf174b0a80fdc765f1c6f46f77cd99605f1ebf7958884e25",
+  "contentHash": "8fef1898534dc85a809bc003ed9de646cee248fe46dda1358abe8523dc787c22",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
+          2.550108903393076,
+          1.7551724400002844,
+          1.6251142614291687
+        ],
+        "min": [
+          -2.550108903393076,
+          -1.6601636575165275,
+          -1.6251142614291687
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f2a420307f36a26871f84713f5993d26a4f144107fb976bf9916037facba8b7c",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.0",
+      "indexCount": 450,
+      "indexed": true,
+      "materialHash": "15e495085aeaef5fece15e3cf346a29a9283187095cee774fe622691cae91272",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 0,
+      "vertexCount": 285
+    },
+    {
+      "bounds": {
+        "max": [
           1.4498275433104153,
-          1.52990339920832,
+          1.529830484315387,
           1.5698293721770098
         ],
         "min": [
           -1.4498275433104153,
-          -1.5300965435712213,
+          -1.530169458464154,
           -1.5302334379828961
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7c06b1f3f6f7a19562cf18898794d5849d97bd5c9ed583eabf26b2721d299667",
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda.primitive.0",
+      "geometryHash": "22d59d370f022c3589b7c39cec36c03c5d5ac6cc729bb09131256e1383d594fc",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.1",
       "indexCount": 108,
       "indexed": true,
       "materialHash": "2f90ddc75fb763ed6a4f67244651baf6382c3448f916a29fb4f7995d7d52f764",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
-      "nodeId": "sf.render.cargo-pod-hazmat.mesh.banda",
-      "primitiveIndex": 0,
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 1,
       "vertexCount": 72
     },
     {
       "bounds": {
         "max": [
+          -2.070008201289447,
+          1.6000572355275886,
+          0.24990264128171794
+        ],
+        "min": [
+          -2.569906870490133,
+          1.4498915228291571,
+          -0.24990264128171794
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "38bf9f47784cce47a51b180da0e3cc791949d9a10b595704e1a34d3f48a121d2",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.2",
+      "indexCount": 60,
+      "indexed": true,
+      "materialHash": "6c8d90a97417aaecde3e374889dab0e78386ee2ac64425d134c97cf7a845bda6",
+      "materialPipelineKey": "opaque",
+      "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 2,
+      "vertexCount": 40
+    },
+    {
+      "bounds": {
+        "max": [
           2.999858948390368,
-          1.500019675288234,
+          1.500320306944302,
           1.50025632742556
         ],
         "min": [
           -2.999858948390368,
-          -1.5002128196511353,
+          -1.5002857345440683,
           -1.50025632742556
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dcc388a1fc5ea71136cb0f0e00cf45f5e75fbe769f109890bad1d7690d88c754",
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda.primitive.1",
+      "geometryHash": "0f172224fe1adb61b3e718068d84dc8c09a43213fe8a989057570b0a4ccc81d8",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.3",
       "indexCount": 36,
       "indexed": true,
       "materialHash": "f4508f8aa8c350ac818b1766fccd3923e772f1573461afa5b898f7dc2f8f929b",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
-      "nodeId": "sf.render.cargo-pod-hazmat.mesh.banda",
-      "primitiveIndex": 1,
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 3,
       "vertexCount": 24
     },
     {
       "bounds": {
         "max": [
           3.059999942779541,
-          1.6300138743406074,
+          1.6299409594476744,
           1.7001971177783843
         ],
         "min": [
           -3.059999942779541,
-          -1.5999497482344216,
+          -1.6000226631273549,
           -1.7001971177783843
         ]
       },
       "drawMode": 4,
-      "geometryHash": "49b91b296d03fce7b4da4395b6c1ebf602aa33f02130efa71a94a8546a3ee234",
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda.primitive.2",
+      "geometryHash": "f7591b74c384dcbad3b44d46dda264f0021861fdf76449ca6c75a5b198fa7b55",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.4",
       "indexCount": 360,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
-      "nodeId": "sf.render.cargo-pod-hazmat.mesh.banda",
-      "primitiveIndex": 2,
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 4,
       "vertexCount": 240
     },
     {
       "bounds": {
         "max": [
           3.02488656717344,
-          1.6001301504205214,
+          1.6000572355275886,
           1.600086642646097
         ],
         "min": [
           -3.02488656717344,
-          -1.5999497482344216,
+          -1.6000226631273549,
           -1.600086642646097
         ]
       },
       "drawMode": 4,
-      "geometryHash": "688c303850dd315e8ead294bee8918dc2afdfa0342d12d2ae62be540303531b7",
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda.primitive.3",
+      "geometryHash": "6b324f334462a0e9b66c15439fd6dabd601b3ddeaadb9f214714476dd4913452",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.5",
       "indexCount": 72,
       "indexed": true,
       "materialHash": "e5f6916c26bd84b63fdf8e5d0268a6176f5bba20d35f1a851a87581f16daab6e",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
-      "nodeId": "sf.render.cargo-pod-hazmat.mesh.banda",
-      "primitiveIndex": 3,
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 5,
       "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
           2.3498879531285013,
-          0.6000526521073986,
+          0.5999797372144655,
           1.575059023863025
         ],
         "min": [
           1.050132735879267,
-          -0.20008405585290018,
+          -0.20015697074583316,
           1.524910399659631
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8e54826ab6fd9050c2eca4281a58ebf85eea6ed1c111f0fa79260c157095af16",
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda.primitive.4",
+      "geometryHash": "232df320ecb2e8d326b83c97ec521c6b57a0bb250d0ea355d522d4f18ea83bcb",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.6",
       "indexCount": 36,
       "indexed": true,
       "materialHash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
-      "nodeId": "sf.render.cargo-pod-hazmat.mesh.banda",
-      "primitiveIndex": 4,
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 6,
       "vertexCount": 24
     },
     {
       "bounds": {
         "max": [
           1.1326865232085042,
-          1.949863106922776,
+          1.9501637385788444,
           0.3500131164140055
         ],
         "min": [
           -1.1326865232085042,
-          1.250117034006516,
+          1.2500441191135832,
           -0.3500131164140055
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b06ccc5e300b7d5f69b41d22db8b4d455ad7ec9356e484183115f58938eada8b",
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda.primitive.5",
+      "geometryHash": "83e65b8e46c8156a561e47bd2b419351aad5505cce18578ac4d58fa559c98d9c",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard.primitive.7",
       "indexCount": 600,
       "indexed": true,
       "materialHash": "e01a8b56bdff560be6b5fbdd97a3ff6baf5980691a2c43c171bc99287dd127fb",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.cargo-pod-hazmat.static-opaque-lane.1",
-      "nodeId": "sf.render.cargo-pod-hazmat.mesh.banda",
-      "primitiveIndex": 5,
+      "nodeId": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+      "primitiveIndex": 7,
       "vertexCount": 440
     }
   ],
@@ -211,6 +261,13 @@
   "kind": "place",
   "lods": [],
   "materials": [
+    {
+      "hash": "15e495085aeaef5fece15e3cf346a29a9283187095cee774fe622691cae91272",
+      "id": "material:15e495085aeaef5fece15e3c",
+      "name": "esk_livery",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
     {
       "hash": "2947da45c9dbb3d8ea3fbd408541c7f1a87324a262f53f0205691190bddb26bb",
       "id": "material:2947da45c9dbb3d8ea3fbd40",
@@ -235,6 +292,13 @@
       "hash": "2f90ddc75fb763ed6a4f67244651baf6382c3448f916a29fb4f7995d7d52f764",
       "id": "material:2f90ddc75fb763ed6a4f6724",
       "name": "esk_hazard_volatile",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "6c8d90a97417aaecde3e374889dab0e78386ee2ac64425d134c97cf7a845bda6",
+      "id": "material:6c8d90a97417aaecde3e3748",
+      "name": "esk_livery_lamp",
       "pipelineKey": "opaque:front",
       "textures": []
     },
@@ -321,7 +385,7 @@
   ],
   "nodes": [
     {
-      "id": "sf.render.cargo-pod-hazmat.mesh.banda",
+      "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
       "localTransform": [
         3.059999942779541,
         0,
@@ -336,17 +400,17 @@
         3.059999942779541,
         0,
         0,
-        0.17495667934417725,
+        0.14500004053115845,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
       "mergeBoundary": "static:opaque",
-      "nodeName": "banda",
+      "nodeName": "Band_Hazard",
       "nodePath": [
         0,
         1,
-        0
+        12
       ],
       "parentId": "sf.render.cargo-pod-hazmat.root",
       "role": "immutable",
@@ -365,7 +429,57 @@
         3.059999942779541,
         0,
         0,
-        0.17495667934417725,
+        0.14500004053115845,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-hazmat.mesh.banda",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "static:opaque",
+      "nodeName": "banda",
+      "nodePath": [
+        0,
+        1,
+        0
+      ],
+      "parentId": "sf.render.cargo-pod-hazmat.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
         0,
         1
       ]
@@ -397,6 +511,106 @@
         0,
         1,
         1
+      ],
+      "parentId": "sf.render.cargo-pod-hazmat.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-hazmat.mesh.lamp-cage",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "static:opaque",
+      "nodeName": "Lamp_Cage",
+      "nodePath": [
+        0,
+        1,
+        14
+      ],
+      "parentId": "sf.render.cargo-pod-hazmat.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-hazmat.mesh.patch-lot",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "static:opaque",
+      "nodeName": "Patch_Lot",
+      "nodePath": [
+        0,
+        1,
+        13
       ],
       "parentId": "sf.render.cargo-pod-hazmat.root",
       "role": "immutable",
@@ -971,21 +1185,21 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "f0a0ef644860c8b916f31c4932c23bfa705379fcd05b4267a664305c210d9e37"
+      "sha256": "39ae3f2dc9c8095d1db87991298ad1dec8e5da8ddd884a03ed770d307d8e12f6"
     },
     "sourceGlb": {
-      "bytes": 381240,
-      "sha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+      "bytes": 389400,
+      "sha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
       "uri": "place_cargo_pod_hazmat.glb"
     },
     "sourceManifest": {
-      "bytes": 9710,
-      "sha256": "5708ba8c4c4790bfe96ac90bc8194d498fb4ebd7922927450f7ef89f07fe59a2",
+      "bytes": 11174,
+      "sha256": "28d6efbb49d11623304b4f9547da46fd259056cf7c2919a6467dec7f3f8733ce",
       "uri": "assets/ships/render-packages/inputs/cargo-pod-hazmat.json"
     }
   },
   "render": {
-    "bytes": 27696,
+    "bytes": 33248,
     "resources": [
       {
         "bytes": 161643,
@@ -1000,29 +1214,29 @@
         "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
       }
     ],
-    "sha256": "51bee5ca923aad95559f1642fbd4160c8218f8c3a56c82c7c8e966df24b3dd72",
+    "sha256": "9a8bc045a4aff0a20125e1f92af2cc87e6f2e003032753e1b672e3242f7f38ff",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.17495667934417725,
+        0.14500004053115845,
         0
       ],
       "max": [
         3.059999942779541,
-        1.949863106922776,
+        1.9501637385788444,
         1.7001971177783843
       ],
       "min": [
         -3.059999942779541,
-        -1.5999497482344216,
+        -1.6601636575165275,
         -1.7001971177783843
       ],
       "size": [
         6.119999885559082,
-        3.5498128551571977,
+        3.610327396095372,
         3.4003942355567687
       ]
     },
@@ -1049,7 +1263,7 @@
           1
         ],
         "name": "SOCKET_Clamp_Dorsal",
-        "planIndex": 22,
+        "planIndex": 27,
         "tags": {
           "lod": "lod0",
           "socket": true,
@@ -1068,43 +1282,54 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 4,
+      "hull": 5,
       "mechanical": 1,
+      "signal": 1,
       "warning": 1
     },
     "materialProfiles": [
       {
+        "allowTextures": false,
+        "planIndex": 17,
+        "role": "hull"
+      },
+      {
         "allowTextures": true,
-        "planIndex": 5,
+        "planIndex": 18,
         "role": "warning"
       },
       {
+        "allowTextures": false,
+        "planIndex": 19,
+        "role": "signal"
+      },
+      {
         "allowTextures": true,
-        "planIndex": 6,
+        "planIndex": 20,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 7,
+        "planIndex": 21,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 8,
+        "planIndex": 22,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 9,
+        "planIndex": 23,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 10,
+        "planIndex": 24,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 23,
+    "nodeCount": 28,
     "primitives": [
       {
         "canopy": false,
@@ -1122,12 +1347,12 @@
           3.059999942779541,
           0,
           0,
-          0.17495667934417725,
+          0.14500004053115845,
           0,
           1
         ],
         "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1",
-        "planIndex": 5,
+        "planIndex": 17,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1149,12 +1374,12 @@
           3.059999942779541,
           0,
           0,
-          0.17495667934417725,
+          0.14500004053115845,
           0,
           1
         ],
         "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_1",
-        "planIndex": 6,
+        "planIndex": 18,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1176,12 +1401,12 @@
           3.059999942779541,
           0,
           0,
-          0.17495667934417725,
+          0.14500004053115845,
           0,
           1
         ],
         "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_2",
-        "planIndex": 7,
+        "planIndex": 19,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1203,12 +1428,12 @@
           3.059999942779541,
           0,
           0,
-          0.17495667934417725,
+          0.14500004053115845,
           0,
           1
         ],
         "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_3",
-        "planIndex": 8,
+        "planIndex": 20,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1230,12 +1455,12 @@
           3.059999942779541,
           0,
           0,
-          0.17495667934417725,
+          0.14500004053115845,
           0,
           1
         ],
         "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_4",
-        "planIndex": 9,
+        "planIndex": 21,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1257,12 +1482,66 @@
           3.059999942779541,
           0,
           0,
-          0.17495667934417725,
+          0.14500004053115845,
           0,
           1
         ],
         "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_5",
-        "planIndex": 10,
+        "planIndex": 22,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          3.059999942779541,
+          0,
+          0,
+          0,
+          0,
+          3.059999942779541,
+          0,
+          0,
+          0,
+          0,
+          3.059999942779541,
+          0,
+          0,
+          0.14500004053115845,
+          0,
+          1
+        ],
+        "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_6",
+        "planIndex": 23,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          3.059999942779541,
+          0,
+          0,
+          0,
+          0,
+          3.059999942779541,
+          0,
+          0,
+          0,
+          0,
+          3.059999942779541,
+          0,
+          0,
+          0.14500004053115845,
+          0,
+          1
+        ],
+        "name": "rendersfrendercargo-pod-hazmatstatic-opaque-lane1_7",
+        "planIndex": 24,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1273,26 +1552,29 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
   },
-  "runtimeHash": "f6c35cb5719a357cca9dc9a625803924f2ab2474c033cb287fe1a37bc62a2ccc",
+  "runtimeHash": "457c1877b2f70e990ce9941f120534dd47191e8d96baa45303187ce371192b18",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           3.059999942779541,
-          1.949863106922776,
+          1.9501637385788444,
           1.7001971177783843
         ],
         "min": [
           -3.059999942779541,
-          -1.5999497482344216,
+          -1.6601636575165275,
           -1.7001971177783843
         ]
       },
       "id": "sf.render.cargo-pod-hazmat.body",
       "nodeIds": [
+        "sf.render.cargo-pod-hazmat.mesh.band-hazard",
         "sf.render.cargo-pod-hazmat.mesh.banda",
         "sf.render.cargo-pod-hazmat.mesh.bandf",
+        "sf.render.cargo-pod-hazmat.mesh.lamp-cage",
+        "sf.render.cargo-pod-hazmat.mesh.patch-lot",
         "sf.render.cargo-pod-hazmat.mesh.placard",
         "sf.render.cargo-pod-hazmat.mesh.pod-body",
         "sf.render.cargo-pod-hazmat.mesh.pod-casts",

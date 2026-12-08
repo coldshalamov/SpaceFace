@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-hazmat/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cargo-pod-hazmat",
     "releaseAssetId": "place_cargo_pod_hazmat",
-    "releaseBytes": 381240,
-    "releaseSha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+    "releaseBytes": 389400,
+    "releaseSha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
     "rootNode": "cargo_pod_hazmat",
     "runtimeAssetId": "place_cargo_pod_hazmat",
     "sharedKtx2Hashes": [
@@ -45,13 +45,13 @@
     "id": "place_cargo_pod_hazmat",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 22,
+    "meshoptBufferViews": 34,
     "release": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb",
-    "releaseBytes": 381240,
-    "releaseSha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+    "releaseBytes": 389400,
+    "releaseSha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
     "source": "assets/incubator/everyday_space_kit/source/cargo_pod_hazmat.glb",
-    "sourceBytes": 1286840,
-    "sourceSha256": "f711a8bade8c4fdd927b153e3afd81164c5ba5ab92d57db78e21e98cdcc49e31",
+    "sourceBytes": 1304452,
+    "sourceSha256": "8e215a4359c4d0752cc6c9bfc25198b0e8c5d78a4515e080838fca3e7bf82754",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -85,8 +85,11 @@
       {
         "id": "sf.render.cargo-pod-hazmat.static-opaque-lane.1",
         "nodeIds": [
+          "sf.render.cargo-pod-hazmat.mesh.band-hazard",
           "sf.render.cargo-pod-hazmat.mesh.banda",
           "sf.render.cargo-pod-hazmat.mesh.bandf",
+          "sf.render.cargo-pod-hazmat.mesh.lamp-cage",
+          "sf.render.cargo-pod-hazmat.mesh.patch-lot",
           "sf.render.cargo-pod-hazmat.mesh.placard",
           "sf.render.cargo-pod-hazmat.mesh.pod-body",
           "sf.render.cargo-pod-hazmat.mesh.pod-casts",
@@ -102,6 +105,18 @@
     ],
     "schema": "spaceface.renderPackageSource.v1",
     "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.band-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Band_Hazard",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
       {
         "cullingGroup": "asset",
         "id": "sf.render.cargo-pod-hazmat.mesh.banda",
@@ -120,6 +135,30 @@
         "independentlyCulled": false,
         "mergeBoundary": "static:opaque",
         "node": "bandf",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.lamp-cage",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Lamp_Cage",
+        "parentId": "sf.render.cargo-pod-hazmat.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-hazmat.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-hazmat.mesh.patch-lot",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Patch_Lot",
         "parentId": "sf.render.cargo-pod-hazmat.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -261,8 +300,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 381240,
-    "sha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+    "bytes": 389400,
+    "sha256": "6042dea1e478678512fb19405c90e567e9ddfb2783bd571ad3f097ec61a5a839",
     "uri": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
   }
 }

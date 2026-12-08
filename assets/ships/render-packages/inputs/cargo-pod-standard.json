@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-standard/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cargo-pod-standard",
     "releaseAssetId": "place_cargo_pod_standard",
-    "releaseBytes": 433624,
-    "releaseSha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
+    "releaseBytes": 447748,
+    "releaseSha256": "7bfdb2c2d13abbaa31e4ab8009d62797ef1268aa1fc54938d633aca0606d28f8",
     "rootNode": "SF_PLACE_CARGO_POD_STANDARD_ROOT",
     "runtimeAssetId": "place_cargo_pod_standard",
     "sharedKtx2Hashes": [
@@ -55,17 +55,17 @@
     "sourceUrl": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 62,
+    "contractNodeCount": 71,
     "id": "place_cargo_pod_standard",
     "kind": "part:places",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 202,
+    "meshoptBufferViews": 223,
     "release": "assets/ships/release/parts/places/place_cargo_pod_standard.glb",
-    "releaseBytes": 433624,
-    "releaseSha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
+    "releaseBytes": 447748,
+    "releaseSha256": "7bfdb2c2d13abbaa31e4ab8009d62797ef1268aa1fc54938d633aca0606d28f8",
     "source": "assets/ships/parts/places/place_cargo_pod_standard.glb",
-    "sourceBytes": 1344740,
-    "sourceSha256": "f3739ad9d837da1dc5151d522272bd693f468748d7ebc607ac90a3735e6b60bf",
+    "sourceBytes": 1385344,
+    "sourceSha256": "7b07e922e4d2b00450876985a697bbaa7c6937e8abb14c82537a2594b89b56c5",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -157,6 +157,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod0-band-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Band_Hazard",
+        "node": "LOD0_Band_Hazard",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.cargo-pod-standard.mesh.lod0-beacon-amber",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_Beacon_Amber",
@@ -185,6 +197,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_Hull",
         "node": "LOD0_Hull",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lamp_Cage",
+        "node": "LOD0_Lamp_Cage",
         "parentId": "sf.render.cargo-pod-standard.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -373,6 +397,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod0-patch-lot",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Patch_Lot",
+        "node": "LOD0_Patch_Lot",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.cargo-pod-standard.mesh.lod0-warning",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_Warning",
@@ -389,6 +425,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_Armor",
         "node": "LOD1_Armor",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod1-band-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Band_Hazard",
+        "node": "LOD1_Band_Hazard",
         "parentId": "sf.render.cargo-pod-standard.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -425,6 +473,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_Hull",
         "node": "LOD1_Hull",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lamp_Cage",
+        "node": "LOD1_Lamp_Cage",
         "parentId": "sf.render.cargo-pod-standard.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -613,6 +673,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod1-patch-lot",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Patch_Lot",
+        "node": "LOD1_Patch_Lot",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.cargo-pod-standard.mesh.lod1-warning",
         "independentlyCulled": false,
         "mergeBoundary": "LOD1_Warning",
@@ -629,6 +701,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Armor",
         "node": "LOD2_Armor",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod2-band-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Band_Hazard",
+        "node": "LOD2_Band_Hazard",
         "parentId": "sf.render.cargo-pod-standard.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -665,6 +749,18 @@
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Hull",
         "node": "LOD2_Hull",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod2-lamp-cage",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lamp_Cage",
+        "node": "LOD2_Lamp_Cage",
         "parentId": "sf.render.cargo-pod-standard.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -853,6 +949,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard.mesh.lod2-patch-lot",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Patch_Lot",
+        "node": "LOD2_Patch_Lot",
+        "parentId": "sf.render.cargo-pod-standard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.cargo-pod-standard.mesh.lod2-warning",
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Warning",
@@ -974,8 +1082,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 433624,
-    "sha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
+    "bytes": 447748,
+    "sha256": "7bfdb2c2d13abbaa31e4ab8009d62797ef1268aa1fc54938d633aca0606d28f8",
     "uri": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   }
 }

@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-standard-breached/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cargo-pod-standard-breached",
     "releaseAssetId": "place_cargo_pod_standard_breached",
-    "releaseBytes": 386476,
-    "releaseSha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+    "releaseBytes": 394616,
+    "releaseSha256": "6b25239e2e2bb2f96c9db3d83a4584b362fda0bea278a2e037d1699a7fcf1fd9",
     "rootNode": "cargo_pod_standard_breached",
     "runtimeAssetId": "place_cargo_pod_standard_breached",
     "sharedKtx2Hashes": [
@@ -45,13 +45,13 @@
     "id": "place_cargo_pod_standard_breached",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 36,
+    "meshoptBufferViews": 48,
     "release": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
-    "releaseBytes": 386476,
-    "releaseSha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+    "releaseBytes": 394616,
+    "releaseSha256": "6b25239e2e2bb2f96c9db3d83a4584b362fda0bea278a2e037d1699a7fcf1fd9",
     "source": "assets/incubator/everyday_space_kit/source/cargo_pod_standard_breached.glb",
-    "sourceBytes": 1278544,
-    "sourceSha256": "df71b608691082ac7ccd99220bc7fae9ea90b5f55c2d1539500a9997fb7d175f",
+    "sourceBytes": 1295812,
+    "sourceSha256": "d02179c5950b54759b5323d3bede0fbbaf0d3ba9c6886d83f443936612449acf",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -78,9 +78,12 @@
       {
         "id": "sf.render.cargo-pod-standard-breached.static-opaque-lane.1",
         "nodeIds": [
+          "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
           "sf.render.cargo-pod-standard-breached.mesh.breach",
           "sf.render.cargo-pod-standard-breached.mesh.flap-a",
           "sf.render.cargo-pod-standard-breached.mesh.flap-b",
+          "sf.render.cargo-pod-standard-breached.mesh.lamp-cage",
+          "sf.render.cargo-pod-standard-breached.mesh.patch-lot",
           "sf.render.cargo-pod-standard-breached.mesh.pod-body",
           "sf.render.cargo-pod-standard-breached.mesh.pod-casts",
           "sf.render.cargo-pod-standard-breached.mesh.pod-enda",
@@ -98,6 +101,18 @@
     ],
     "schema": "spaceface.renderPackageSource.v1",
     "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.band-hazard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Band_Hazard",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
       {
         "cullingGroup": "asset",
         "id": "sf.render.cargo-pod-standard-breached.mesh.breach",
@@ -128,6 +143,30 @@
         "independentlyCulled": false,
         "mergeBoundary": "static:opaque",
         "node": "flap_b",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.lamp-cage",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Lamp_Cage",
+        "parentId": "sf.render.cargo-pod-standard-breached.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cargo-pod-standard-breached.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cargo-pod-standard-breached.mesh.patch-lot",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Patch_Lot",
         "parentId": "sf.render.cargo-pod-standard-breached.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -293,8 +332,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 386476,
-    "sha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+    "bytes": 394616,
+    "sha256": "6b25239e2e2bb2f96c9db3d83a4584b362fda0bea278a2e037d1699a7fcf1fd9",
     "uri": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
   }
 }

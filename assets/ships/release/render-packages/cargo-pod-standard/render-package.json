@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9eeab2d4f01f32bd7d8750ff7205b4b4a87b0cf34cf00842d063c9d49179a329",
+  "contentHash": "87a9f4854df09adf753dcce63ba9af959ce0adc87f510cd12356afcd045569fe",
   "dynamicGroups": [
     {
       "id": "sf.render.cargo-pod-standard.mesh.lod0-hook-nav-starboard.dynamic",
@@ -173,6 +173,31 @@
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod0-armor",
       "primitiveIndex": 0,
       "vertexCount": 5480
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.7201165531722977,
+          1.6119899897880687,
+          1.7649999856948853
+        ],
+        "min": [
+          -1.2798833872230575,
+          -1.5999900250740184,
+          -1.7649999856948853
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "03c4424fdef43caff491463b1bc949f2ee205b76760f5b2ac188622d091e5843",
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-band-hazard.primitive.0",
+      "indexCount": 216,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Band_Hazard",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod0-band-hazard",
+      "primitiveIndex": 0,
+      "vertexCount": 144
     },
     {
       "bounds": {
@@ -248,6 +273,56 @@
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod0-hull",
       "primitiveIndex": 0,
       "vertexCount": 1824
+    },
+    {
+      "bounds": {
+        "max": [
+          -2.2199957743589502,
+          1.6299925922008656,
+          0.25000212712563963
+        ],
+        "min": [
+          -2.7200000286102295,
+          1.480008772512262,
+          -0.25000212712563963
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "233185386ec2f03ce99c96683c7be7812a296147055db95fae9ce57bd037d3fe",
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage.primitive.0",
+      "indexCount": 60,
+      "indexed": true,
+      "materialHash": "b5720556261d72c8eef7ba9c327613fe1d6ff778b95a929ac93c851c1baf66fa",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Lamp_Cage",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage",
+      "primitiveIndex": 0,
+      "vertexCount": 40
+    },
+    {
+      "bounds": {
+        "max": [
+          -2.200000047683716,
+          1.7849912131826233,
+          0.25000212712563963
+        ],
+        "min": [
+          -2.700004301934995,
+          1.5300060240125206,
+          -0.25000212712563963
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d439925ac6ecfde32b1d4bcc097fe0165a6dcf14c90e3ca883d488914512a7f9",
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage.primitive.1",
+      "indexCount": 150,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Lamp_Cage",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage",
+      "primitiveIndex": 1,
+      "vertexCount": 100
     },
     {
       "bounds": {
@@ -627,6 +702,31 @@
     {
       "bounds": {
         "max": [
+          1.649999976158142,
+          1.5580284036733476,
+          1.0250022590858883
+        ],
+        "min": [
+          0.6499999761581421,
+          1.5499715171716841,
+          0.4749976813094669
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f023ae470652d3c7fccb0ce14c8e70bfb871819ff9ac9e567a79ddccf591e1e5",
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-patch-lot.primitive.0",
+      "indexCount": 78,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Patch_Lot",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod0-patch-lot",
+      "primitiveIndex": 0,
+      "vertexCount": 40
+    },
+    {
+      "bounds": {
+        "max": [
           1.875,
           2.3999171174125165,
           1.5499613414507933
@@ -673,6 +773,31 @@
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod1-armor",
       "primitiveIndex": 0,
       "vertexCount": 2224
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.7201165531722977,
+          1.6119899897880687,
+          1.7649999856948853
+        ],
+        "min": [
+          -1.2798833872230575,
+          -1.5999900250740184,
+          -1.7649999856948853
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "03c4424fdef43caff491463b1bc949f2ee205b76760f5b2ac188622d091e5843",
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-band-hazard.primitive.0",
+      "indexCount": 216,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Band_Hazard",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod1-band-hazard",
+      "primitiveIndex": 0,
+      "vertexCount": 144
     },
     {
       "bounds": {
@@ -748,6 +873,56 @@
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod1-hull",
       "primitiveIndex": 0,
       "vertexCount": 735
+    },
+    {
+      "bounds": {
+        "max": [
+          -2.2199957743589502,
+          1.6299925922008656,
+          0.25000212712563963
+        ],
+        "min": [
+          -2.7200000286102295,
+          1.480008772512262,
+          -0.25000212712563963
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "233185386ec2f03ce99c96683c7be7812a296147055db95fae9ce57bd037d3fe",
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage.primitive.0",
+      "indexCount": 60,
+      "indexed": true,
+      "materialHash": "b5720556261d72c8eef7ba9c327613fe1d6ff778b95a929ac93c851c1baf66fa",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Lamp_Cage",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage",
+      "primitiveIndex": 0,
+      "vertexCount": 40
+    },
+    {
+      "bounds": {
+        "max": [
+          -2.200000047683716,
+          1.7849912131826233,
+          0.25000212712563963
+        ],
+        "min": [
+          -2.700004301934995,
+          1.5300060240125206,
+          -0.25000212712563963
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d439925ac6ecfde32b1d4bcc097fe0165a6dcf14c90e3ca883d488914512a7f9",
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage.primitive.1",
+      "indexCount": 150,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Lamp_Cage",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage",
+      "primitiveIndex": 1,
+      "vertexCount": 100
     },
     {
       "bounds": {
@@ -1127,6 +1302,31 @@
     {
       "bounds": {
         "max": [
+          1.649999976158142,
+          1.5580284036733476,
+          1.0250022590858883
+        ],
+        "min": [
+          0.6499999761581421,
+          1.5499715171716841,
+          0.4749976813094669
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f023ae470652d3c7fccb0ce14c8e70bfb871819ff9ac9e567a79ddccf591e1e5",
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-patch-lot.primitive.0",
+      "indexCount": 78,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Patch_Lot",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod1-patch-lot",
+      "primitiveIndex": 0,
+      "vertexCount": 40
+    },
+    {
+      "bounds": {
+        "max": [
           0.4300000071525574,
           2.4001174757855854,
           0.748871752458667
@@ -1173,6 +1373,31 @@
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-armor",
       "primitiveIndex": 0,
       "vertexCount": 430
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.719952418899523,
+          1.6120416822714185,
+          1.7120000123977661
+        ],
+        "min": [
+          -1.2800476407051218,
+          -1.6000417175573682,
+          -1.7120000123977661
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a1db906911b281c01ae304d29a958526862c082ebbc53aaaa244418a435467fa",
+      "id": "sf.render.cargo-pod-standard.mesh.lod2-band-hazard.primitive.0",
+      "indexCount": 96,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Band_Hazard",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-band-hazard",
+      "primitiveIndex": 0,
+      "vertexCount": 64
     },
     {
       "bounds": {
@@ -1248,6 +1473,31 @@
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-hull",
       "primitiveIndex": 0,
       "vertexCount": 324
+    },
+    {
+      "bounds": {
+        "max": [
+          -2.279999926686287,
+          1.629998152726035,
+          0.17000000178813934
+        ],
+        "min": [
+          -2.6199999302625656,
+          1.530001813895364,
+          -0.17000000178813934
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "4bbae40fe609d6f773a005cd6e9186cec9a190b73aaee5ccfcad0f06e1340cf4",
+      "id": "sf.render.cargo-pod-standard.mesh.lod2-lamp-cage.primitive.0",
+      "indexCount": 30,
+      "indexed": true,
+      "materialHash": "b5720556261d72c8eef7ba9c327613fe1d6ff778b95a929ac93c851c1baf66fa",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Lamp_Cage",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-lamp-cage",
+      "primitiveIndex": 0,
+      "vertexCount": 20
     },
     {
       "bounds": {
@@ -1627,6 +1877,31 @@
     {
       "bounds": {
         "max": [
+          1.649999976158142,
+          1.5499999523162842,
+          1.0250022590858883
+        ],
+        "min": [
+          0.6499999761581421,
+          1.5499999523162842,
+          0.4749976813094669
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "75f94866ce36c53f10eaccf1a3e4fbe7ecdc3e3001e3303384a8b600c0a20b48",
+      "id": "sf.render.cargo-pod-standard.mesh.lod2-patch-lot.primitive.0",
+      "indexCount": 6,
+      "indexed": true,
+      "materialHash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Patch_Lot",
+      "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-patch-lot",
+      "primitiveIndex": 0,
+      "vertexCount": 4
+    },
+    {
+      "bounds": {
+        "max": [
           0.4300000071525574,
           2.400022049488287,
           0.7483996088601855
@@ -1724,6 +1999,20 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "a818524e408fe593aaedad3aec6a40d7153663ccad6c3ff7356b7de2fcda8f8f",
+      "id": "material:a818524e408fe593aaedad3a",
+      "name": "Material_Livery",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "b5720556261d72c8eef7ba9c327613fe1d6ff778b95a929ac93c851c1baf66fa",
+      "id": "material:b5720556261d72c8eef7ba9c",
+      "name": "Material_Livery_Lamp",
+      "pipelineKey": "opaque:front",
+      "textures": []
     },
     {
       "hash": "c892cf7a49e2d26728a139ef81548f67c9e77ff324438ddca62ef33332ca61ed",
@@ -1897,6 +2186,55 @@
       ]
     },
     {
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-band-hazard",
+      "localTransform": [
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        -0.9999999701976776,
+        0.0059999823570251465,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Band_Hazard",
+      "nodeName": "LOD0_Band_Hazard",
+      "nodePath": [
+        0,
+        29
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        -0.9999999701976776,
+        0.0059999823570251465,
+        0,
+        1
+      ]
+    },
+    {
       "id": "sf.render.cargo-pod-standard.mesh.lod0-beacon-amber",
       "localTransform": [
         0.0700000524520874,
@@ -2039,6 +2377,55 @@
         0,
         0,
         0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage",
+      "localTransform": [
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        -2.4600000381469727,
+        1.6324999928474426,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Lamp_Cage",
+      "nodeName": "LOD0_Lamp_Cage",
+      "nodePath": [
+        0,
+        31
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        -2.4600000381469727,
+        1.6324999928474426,
         0,
         1
       ]
@@ -2793,6 +3180,55 @@
       ]
     },
     {
+      "id": "sf.render.cargo-pod-standard.mesh.lod0-patch-lot",
+      "localTransform": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        1.149999976158142,
+        1.5539999604225159,
+        0.7499999701976776,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Patch_Lot",
+      "nodeName": "LOD0_Patch_Lot",
+      "nodePath": [
+        0,
+        30
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        1.149999976158142,
+        1.5539999604225159,
+        0.7499999701976776,
+        1
+      ]
+    },
+    {
       "id": "sf.render.cargo-pod-standard.mesh.lod0-warning",
       "localTransform": [
         2.5274999141693115,
@@ -2886,6 +3322,55 @@
         0,
         1.1920928955078125e-7,
         0.07990330457687378,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-band-hazard",
+      "localTransform": [
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        -0.9999999701976776,
+        0.0059999823570251465,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Band_Hazard",
+      "nodeName": "LOD1_Band_Hazard",
+      "nodePath": [
+        0,
+        32
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        0,
+        0,
+        0,
+        1.7649999856948853,
+        0,
+        -0.9999999701976776,
+        0.0059999823570251465,
         0,
         1
       ]
@@ -3033,6 +3518,55 @@
         0,
         0,
         0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage",
+      "localTransform": [
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        -2.4600000381469727,
+        1.6324999928474426,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Lamp_Cage",
+      "nodeName": "LOD1_Lamp_Cage",
+      "nodePath": [
+        0,
+        34
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        0,
+        0,
+        0,
+        0.25999999046325684,
+        0,
+        -2.4600000381469727,
+        1.6324999928474426,
         0,
         1
       ]
@@ -3787,6 +4321,55 @@
       ]
     },
     {
+      "id": "sf.render.cargo-pod-standard.mesh.lod1-patch-lot",
+      "localTransform": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        1.149999976158142,
+        1.5539999604225159,
+        0.7499999701976776,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Patch_Lot",
+      "nodeName": "LOD1_Patch_Lot",
+      "nodePath": [
+        0,
+        33
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        1.149999976158142,
+        1.5539999604225159,
+        0.7499999701976776,
+        1
+      ]
+    },
+    {
       "id": "sf.render.cargo-pod-standard.mesh.lod1-warning",
       "localTransform": [
         1.8046503961086273,
@@ -3880,6 +4463,55 @@
         0,
         0,
         0.08108103275299072,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-standard.mesh.lod2-band-hazard",
+      "localTransform": [
+        1.7120000123977661,
+        0,
+        0,
+        0,
+        0,
+        1.7120000123977661,
+        0,
+        0,
+        0,
+        0,
+        1.7120000123977661,
+        0,
+        -1.0000000298023224,
+        0.0059999823570251465,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Band_Hazard",
+      "nodeName": "LOD2_Band_Hazard",
+      "nodePath": [
+        0,
+        35
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        1.7120000123977661,
+        0,
+        0,
+        0,
+        0,
+        1.7120000123977661,
+        0,
+        0,
+        0,
+        0,
+        1.7120000123977661,
+        0,
+        -1.0000000298023224,
+        0.0059999823570251465,
         0,
         1
       ]
@@ -4027,6 +4659,55 @@
         0,
         0,
         0.0007808804512023926,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.cargo-pod-standard.mesh.lod2-lamp-cage",
+      "localTransform": [
+        0.17000000178813934,
+        0,
+        0,
+        0,
+        0,
+        0.17000000178813934,
+        0,
+        0,
+        0,
+        0,
+        0.17000000178813934,
+        0,
+        -2.4499999284744263,
+        1.5799999833106995,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Lamp_Cage",
+      "nodeName": "LOD2_Lamp_Cage",
+      "nodePath": [
+        0,
+        37
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        0.17000000178813934,
+        0,
+        0,
+        0,
+        0,
+        0.17000000178813934,
+        0,
+        0,
+        0,
+        0,
+        0.17000000178813934,
+        0,
+        -2.4499999284744263,
+        1.5799999833106995,
         0,
         1
       ]
@@ -4781,6 +5462,55 @@
       ]
     },
     {
+      "id": "sf.render.cargo-pod-standard.mesh.lod2-patch-lot",
+      "localTransform": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        1.149999976158142,
+        1.5499999523162842,
+        0.7499999701976776,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Patch_Lot",
+      "nodeName": "LOD2_Patch_Lot",
+      "nodePath": [
+        0,
+        36
+      ],
+      "parentId": "sf.render.cargo-pod-standard.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.cargo-pod-standard.body",
+      "worldTransform": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        1.149999976158142,
+        1.5499999523162842,
+        0.7499999701976776,
+        1
+      ]
+    },
+    {
       "id": "sf.render.cargo-pod-standard.mesh.lod2-warning",
       "localTransform": [
         1.804231733083725,
@@ -5272,21 +6002,21 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "f191abf6089e1f29be301bc15182e2cd4d9ea71952979cd675b6e25efb99a8c9"
+      "sha256": "5460d13ab8e88da3070367a73cc1b97ae76768ce6853eef5e4aba02403738368"
     },
     "sourceGlb": {
-      "bytes": 433624,
-      "sha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
+      "bytes": 447748,
+      "sha256": "7bfdb2c2d13abbaa31e4ab8009d62797ef1268aa1fc54938d633aca0606d28f8",
       "uri": "place_cargo_pod_standard.glb"
     },
     "sourceManifest": {
-      "bytes": 39467,
-      "sha256": "2fac048ae64efc02ee304e8836a75c416bd0a059218ce5ecad60b6b7c117b597",
+      "bytes": 43517,
+      "sha256": "c9fd6613b29fb6367dbd41bcefe2d0b8fbf1e07fe581b47c9138e5c9b39532fe",
       "uri": "assets/ships/render-packages/inputs/cargo-pod-standard.json"
     }
   },
   "render": {
-    "bytes": 409112,
+    "bytes": 424944,
     "resources": [
       {
         "bytes": 5378,
@@ -5325,30 +6055,30 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "c30393d0d020123fe15edaf1ffeba284280898192fd72682ab9bffb8bc01f926",
+    "sha256": "08e2a8fb094bf574ce1d1e346cac1760789d5b2d2891b2a0ad608b0a099de608",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0,
-        0.4100296327027796,
+        0.4000378791141086,
         0
       ],
       "max": [
         3.240000009536743,
         2.4001174757855854,
-        1.7001422212584234
+        1.7649999856948853
       ],
       "min": [
         -3.240000009536743,
-        -1.5800582103800263,
-        -1.7001422212584234
+        -1.6000417175573682,
+        -1.7649999856948853
       ],
       "size": [
         6.480000019073486,
-        3.9801756861656115,
-        3.400284442516847
+        4.000159193342954,
+        3.5299999713897705
       ]
     },
     "hidden": [
@@ -6068,9 +6798,9 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 19,
+      "hull": 27,
       "mechanical": 15,
-      "signal": 6,
+      "signal": 9,
       "warning": 21
     },
     "materialProfiles": [
@@ -6378,6 +7108,61 @@
         "allowTextures": true,
         "planIndex": 73,
         "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 76,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 77,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 79,
+        "role": "signal"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 80,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 81,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 82,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 84,
+        "role": "signal"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 85,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 86,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 87,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 88,
+        "role": "signal"
       }
     ],
     "motionBank": {
@@ -6386,7 +7171,7 @@
       "sha256": "150047c8a7519620bdeef02e9b2b9f59dffb7f69315389e7a71e202a226b4306",
       "uri": "assets/ships/motions/cargo-pod-standard.motion.json"
     },
-    "nodeCount": 76,
+    "nodeCount": 89,
     "primitives": [
       {
         "canopy": false,
@@ -8052,13 +8837,310 @@
           "lod": "lod2",
           "motionGroup": true
         }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.7649999856948853,
+          0,
+          0,
+          0,
+          0,
+          1.7649999856948853,
+          0,
+          0,
+          0,
+          0,
+          1.7649999856948853,
+          0,
+          -0.9999999701976776,
+          0.0059999823570251465,
+          0,
+          1
+        ],
+        "name": "LOD0_Band_Hazard",
+        "planIndex": 76,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          1.149999976158142,
+          1.5539999604225159,
+          0.7499999701976776,
+          1
+        ],
+        "name": "LOD0_Patch_Lot",
+        "planIndex": 77,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          -2.4600000381469727,
+          1.6324999928474426,
+          0,
+          1
+        ],
+        "name": "LOD0_Lamp_Cage_1",
+        "planIndex": 79,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          -2.4600000381469727,
+          1.6324999928474426,
+          0,
+          1
+        ],
+        "name": "LOD0_Lamp_Cage_2",
+        "planIndex": 80,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.7649999856948853,
+          0,
+          0,
+          0,
+          0,
+          1.7649999856948853,
+          0,
+          0,
+          0,
+          0,
+          1.7649999856948853,
+          0,
+          -0.9999999701976776,
+          0.0059999823570251465,
+          0,
+          1
+        ],
+        "name": "LOD1_Band_Hazard",
+        "planIndex": 81,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          1.149999976158142,
+          1.5539999604225159,
+          0.7499999701976776,
+          1
+        ],
+        "name": "LOD1_Patch_Lot",
+        "planIndex": 82,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          -2.4600000381469727,
+          1.6324999928474426,
+          0,
+          1
+        ],
+        "name": "LOD1_Lamp_Cage_1",
+        "planIndex": 84,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          0,
+          0,
+          0,
+          0.25999999046325684,
+          0,
+          -2.4600000381469727,
+          1.6324999928474426,
+          0,
+          1
+        ],
+        "name": "LOD1_Lamp_Cage_2",
+        "planIndex": 85,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.7120000123977661,
+          0,
+          0,
+          0,
+          0,
+          1.7120000123977661,
+          0,
+          0,
+          0,
+          0,
+          1.7120000123977661,
+          0,
+          -1.0000000298023224,
+          0.0059999823570251465,
+          0,
+          1
+        ],
+        "name": "LOD2_Band_Hazard",
+        "planIndex": 86,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          1.149999976158142,
+          1.5499999523162842,
+          0.7499999701976776,
+          1
+        ],
+        "name": "LOD2_Patch_Lot",
+        "planIndex": 87,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.17000000178813934,
+          0,
+          0,
+          0,
+          0,
+          0.17000000178813934,
+          0,
+          0,
+          0,
+          0,
+          0.17000000178813934,
+          0,
+          -2.4499999284744263,
+          1.5799999833106995,
+          0,
+          1
+        ],
+        "name": "LOD2_Lamp_Cage",
+        "planIndex": 88,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   },
-  "runtimeHash": "8a88ac0f8bb8592c2bcd34fb2746de5af687198ace55f836e9cb1c339ae08d94",
+  "runtimeHash": "f38f25cb373449d9e315d74db384c9d013add50a1f3769fde72945e7bed28bed",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -8066,21 +9148,23 @@
         "max": [
           3.240000009536743,
           2.4001174757855854,
-          1.7001422212584234
+          1.7649999856948853
         ],
         "min": [
           -3.240000009536743,
-          -1.5800582103800263,
-          -1.7001422212584234
+          -1.6000417175573682,
+          -1.7649999856948853
         ]
       },
       "id": "sf.render.cargo-pod-standard.body",
       "nodeIds": [
         "sf.render.cargo-pod-standard.mesh.collision-hull",
         "sf.render.cargo-pod-standard.mesh.lod0-armor",
+        "sf.render.cargo-pod-standard.mesh.lod0-band-hazard",
         "sf.render.cargo-pod-standard.mesh.lod0-beacon-amber",
         "sf.render.cargo-pod-standard.mesh.lod0-hook-nav-starboard",
         "sf.render.cargo-pod-standard.mesh.lod0-hull",
+        "sf.render.cargo-pod-standard.mesh.lod0-lamp-cage",
         "sf.render.cargo-pod-standard.mesh.lod0-mechanical",
         "sf.render.cargo-pod-standard.mesh.lod0-motion-cargo-door-port-armor",
         "sf.render.cargo-pod-standard.mesh.lod0-motion-cargo-door-port-warning",
@@ -8096,11 +9180,14 @@
         "sf.render.cargo-pod-standard.mesh.lod0-motion-cargo-lock-t3-warning",
         "sf.render.cargo-pod-standard.mesh.lod0-motion-cargo-retain-port-hull",
         "sf.render.cargo-pod-standard.mesh.lod0-motion-cargo-retain-star-hull",
+        "sf.render.cargo-pod-standard.mesh.lod0-patch-lot",
         "sf.render.cargo-pod-standard.mesh.lod0-warning",
         "sf.render.cargo-pod-standard.mesh.lod1-armor",
+        "sf.render.cargo-pod-standard.mesh.lod1-band-hazard",
         "sf.render.cargo-pod-standard.mesh.lod1-beacon-amber",
         "sf.render.cargo-pod-standard.mesh.lod1-hook-nav-starboard",
         "sf.render.cargo-pod-standard.mesh.lod1-hull",
+        "sf.render.cargo-pod-standard.mesh.lod1-lamp-cage",
         "sf.render.cargo-pod-standard.mesh.lod1-mechanical",
         "sf.render.cargo-pod-standard.mesh.lod1-motion-cargo-door-port-armor",
         "sf.render.cargo-pod-standard.mesh.lod1-motion-cargo-door-port-warning",
@@ -8116,11 +9203,14 @@
         "sf.render.cargo-pod-standard.mesh.lod1-motion-cargo-lock-t3-warning",
         "sf.render.cargo-pod-standard.mesh.lod1-motion-cargo-retain-port-hull",
         "sf.render.cargo-pod-standard.mesh.lod1-motion-cargo-retain-star-hull",
+        "sf.render.cargo-pod-standard.mesh.lod1-patch-lot",
         "sf.render.cargo-pod-standard.mesh.lod1-warning",
         "sf.render.cargo-pod-standard.mesh.lod2-armor",
+        "sf.render.cargo-pod-standard.mesh.lod2-band-hazard",
         "sf.render.cargo-pod-standard.mesh.lod2-beacon-amber",
         "sf.render.cargo-pod-standard.mesh.lod2-hook-nav-starboard",
         "sf.render.cargo-pod-standard.mesh.lod2-hull",
+        "sf.render.cargo-pod-standard.mesh.lod2-lamp-cage",
         "sf.render.cargo-pod-standard.mesh.lod2-mechanical",
         "sf.render.cargo-pod-standard.mesh.lod2-motion-cargo-door-port-armor",
         "sf.render.cargo-pod-standard.mesh.lod2-motion-cargo-door-port-warning",
@@ -8136,6 +9226,7 @@
         "sf.render.cargo-pod-standard.mesh.lod2-motion-cargo-lock-t3-warning",
         "sf.render.cargo-pod-standard.mesh.lod2-motion-cargo-retain-port-hull",
         "sf.render.cargo-pod-standard.mesh.lod2-motion-cargo-retain-star-hull",
+        "sf.render.cargo-pod-standard.mesh.lod2-patch-lot",
         "sf.render.cargo-pod-standard.mesh.lod2-warning",
         "sf.render.cargo-pod-standard.mesh.motion-cargo-door-port",
         "sf.render.cargo-pod-standard.mesh.motion-cargo-door-star",

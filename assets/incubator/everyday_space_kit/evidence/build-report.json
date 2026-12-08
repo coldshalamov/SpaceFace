@@ -73,8 +73,8 @@
           1.775
         ]
       },
-      "bytes": 1286840,
-      "sha256": "f711a8bade8c4fdd927b153e3afd81164c5ba5ab92d57db78e21e98cdcc49e31",
+      "bytes": 1304452,
+      "sha256": "8e215a4359c4d0752cc6c9bfc25198b0e8c5d78a4515e080838fca3e7bf82754",
       "family": "cargo",
       "role": "volatile-cargo pod: white shell, red banding, relief domes",
       "states": "as cargo_pod_standard; hazard read must survive LOD1",
@@ -105,8 +105,8 @@
           1.704
         ]
       },
-      "bytes": 1278544,
-      "sha256": "df71b608691082ac7ccd99220bc7fae9ea90b5f55c2d1539500a9997fb7d175f",
+      "bytes": 1295812,
+      "sha256": "d02179c5950b54759b5323d3bede0fbbaf0d3ba9c6886d83f443936612449acf",
       "family": "cargo",
       "role": "breached pod: torn flank, spilled crates, no lights",
       "states": "this IS the damaged state of cargo_pod_standard",
