@@ -856,6 +856,7 @@ function writeMasslineHudFields(fields, state, player) {
   const denial = state.masslineDenial;
   fields[index++] = denial ? denial.reason : null;
   fields[index++] = denial ? denial.targetId : null;
+  fields[index++] = denial ? denial.asked === true : false;
   fields[index++] = denial ? Math.max(0, Math.ceil((finite(denial.untilSimTime) - finite(state.simTime)) * 4)) : 0;
   // CV-THROW-1 verdict pill: the same quantized expiry keeps a stale grade from surviving
   // its floor because inputs "didn't change".
