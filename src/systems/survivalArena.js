@@ -2231,6 +2231,8 @@ export const survivalArena = {
     const anvilX = finiteOf(toy.anvil && toy.anvil.x, 0);
     const anvilZ = finiteOf(toy.anvil && toy.anvil.z, 0);
     const minSpeedSq = trap.minSpeedWuS * trap.minSpeedWuS;
+    const trapRun = liveSurvivalRun(state);
+    const swarmRoom = !!(trapRun && isSwarmRuleset(trapRun.ruleset));
     const index = state.entityIndex;
     const candidates = (index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
       || state.entities.values();
@@ -2253,6 +2255,10 @@ export const survivalArena = {
       const hostile = (entity.type === 'ship' || entity.type === 'drone')
         && (entity.team != null ? entity.team : 0) !== team;
       if (!hostile && !playerCaused) continue;
+      // R11: in Swarm only player-moved hulls die in a hazard, so the press never slams on a
+      // hostile it would not kill.
+      if (swarmRoom && !playerCaused
+        && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) continue;
       if (playerCaused) bedPlayerActorId = playerId;
       seen.add(entity.id);
       if (!inside.has(entity.id)) tripped = true;

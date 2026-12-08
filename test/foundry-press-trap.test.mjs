@@ -423,13 +423,14 @@ test('a Wasp the pilot shoves into the bed at 60 WU/s is crushed within 0.95 s a
   assert.equal(pilot.hull, pilot.hullMax);
 });
 
-test('a hostile that flies into the bed alone trips the trap and dies unpaid', (t) => {
+test('a hostile that flies into the bed alone does not trip the trap and survives, unpaid', (t) => {
+  // R11: only player-moved hulls die in Swarm hazards, so the press must not slam on a hostile it will not kill.
   const world = bootRoom(t);
   const { state, pilot, ram, awards, kills, clocks } = world;
   const loose = waspIn(state, 3, { x: ram.anvil.x - ram.trap.bedHalfX - 6, z: ram.anvil.z }, { x: 60, z: 0 });
   runRoom(world, [loose], 1.5);
-  assert.equal(clocks.length, 1);
-  assert.equal(loose.alive, false, 'the press flattens the hostile');
+  assert.equal(clocks.length, 0, 'the press does not fire on a hostile nobody moved');
+  assert.equal(loose.alive, true, 'the hostile is not flattened');
   assert.notEqual(kills.find(row => row.id === loose.id)?.killerId, pilot.id);
   assert.equal(awards.length, 0, 'nobody is paid for a hostile the room caught on its own');
 });
