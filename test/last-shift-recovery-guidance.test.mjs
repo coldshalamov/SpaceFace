@@ -214,10 +214,12 @@ test('recovery page request crosses the actual main lane and returns through the
   const { createBus } = await import('../src/core/eventBus.js');
   const { createSimLaneRuntime } = await import('../src/core/simLaneMain.js');
   const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
-  const worker = createSimHost(), mainState = createGameState(18), bus = createBus();
+  const { createLeanWorkerHarness, pumpLane } = await import('../scripts/test-kit/leanWorkerHarness.mjs');
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: st => stepHook.fn?.(st) }), mainState = createGameState(18), bus = createBus();
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-  let deliver, finish, received = null, ownerReads = 0;
-  const lane = createSimLaneRuntime({
+  let deliver, finish, leanH = null, lane, received = null, ownerReads = 0;
+  lane = createSimLaneRuntime({
     state: mainState, registry: {}, bus, helpers: { scenarioContract },
     flags: { lane: 'worker', warnings: [], sab: false },
     channelFactory: () => ({
@@ -225,9 +227,17 @@ test('recovery page request crosses the actual main lane and returns through the
       post(input) {
         if (input.kind === 'shutdown') return;
         const msg = structuredClone(input);
-        Promise.resolve(msg.kind === 'init' ? worker.init(msg) : worker.tick(msg)).then(reply => {
-          deliver({ kind: msg.kind === 'init' ? 'ready' : 'tickDone', seq: msg.seq, ...structuredClone(reply) });
-          if (msg.kind === 'tick') { const p = finish; finish = null; p?.resolve(); }
+        if (msg.kind === 'init') { leanH = createLeanWorkerHarness({ init: msg, host: worker.host }); stepHook.fn = leanH.onStep; }
+        const isInit = msg.kind === 'init';
+        Promise.resolve(isInit ? worker.init(msg) : worker.tick({ ...msg, kind: 'tick' })).then(reply => {
+          if (isInit) deliver({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: leanH.ready });
+          else {
+            // The lean worker answers a clock command with ring records plus one durable message.
+            reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+            leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+            pumpLane(lane);
+            if (msg.steps > 0) { const p = finish; finish = null; p?.resolve(); }
+          }
         }, error => { deliver({ kind: 'error', seq: msg.seq, message: String(error) }); finish?.reject(error); finish = null; });
       },
     }),
