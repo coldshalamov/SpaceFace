@@ -204,7 +204,7 @@ test('a short lot with no desk contact fails forward at the close', () => {
   const spot = owner.posted[0];
   assert.equal(spot.source, TENDER_SPOT_SOURCE);
   assert.equal(spot.destStationId, T.railStationId, 'the spot row carries the remainder to the rail market');
-  assert.equal(spot.brief.includes('80u still in your hold'), true,
+  assert.equal(spot.brief.includes('80 units still in your hold'), true,
     'the row names the remainder the post exists for');
   assert.equal(failReasonWord('tender_floor'), 'the desk refused the short lot',
     'the failure toast names the market, not a scolding');
@@ -247,7 +247,7 @@ test('grace end under the floor fails forward into the posted spot row', () => {
   assert.equal(failReasonWord('tender_unsold'), 'the desk never finished the count',
     'the words do not call a full hold short');
   assert.equal(owner.posted.length, 1);
-  assert.equal(owner.posted[0].brief.includes('120u still in your hold'), true,
+  assert.equal(owner.posted[0].brief.includes('120 units still in your hold'), true,
     'the spot row says what the market is for');
   assert.equal(owner.posted[0].brief.startsWith('The desk never finished the count'), true,
     'the spot row lead names the same miss its fail reason names');

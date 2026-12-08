@@ -67,7 +67,7 @@ export function flightCardRows(state) {
     .filter(Boolean);
   const boostKey = resolveActionLabel(state, 'boost');
   return [
-    { verb: 'The Line', keys: lineKeys(state), note: FLIGHT_CARD_LINE_LEAD, lead: true },
+    { verb: 'The Rope', keys: lineKeys(state), note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
     { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) },
     { verb: 'Fire', keys: 'Left mouse' },
@@ -86,7 +86,7 @@ export const FLIGHT_CARD_TOUCH_FOOTER = 'Pause is the corner key.';
 /** The phone's version of the card: the thumbs, not the keys. Fixed words (touch has no rebinding). */
 export function flightCardTouchRows() {
   return [
-    { verb: 'The Line', keys: 'Line key', note: FLIGHT_CARD_LINE_LEAD, lead: true },
+    { verb: 'The Rope', keys: 'Rope key', note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: 'Left stick' },
     { verb: 'Fire', keys: 'Right side of the screen' },
     { verb: 'Target', keys: 'Tap a body', note: 'your guns lead it' },

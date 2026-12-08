@@ -41,7 +41,7 @@ test('the loading card leads with the Line, then says the five things a stranger
   const rows = flightCardRows(STRANGER_STATE);
   const byVerb = Object.fromEntries(rows.map((row) => [row.verb, row]));
   // UI-VEIL-1: the Line is the game's verb, so it is the first and largest row, one sentence.
-  assert.equal(rows[0].verb, 'The Line', 'the Line leads the card');
+  assert.equal(rows[0].verb, 'The Rope', 'the Rope leads the card');
   assert.equal(rows[0].lead, true);
   assert.equal(flightCardRowText(rows[0]), 'F: rope it. Hold to reel, let go to throw.');
   assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Target', 'Powers', 'Boost', 'Pause'],
@@ -85,7 +85,7 @@ test('the loading card reads a rebind from the live input map instead of the sto
   const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
   assert.equal(rows.Fly.keys, helmMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
   assert.equal(rows.Fly.keys, 'I A S D');
-  assert.equal(rows['The Line'].keys, 'K');
+  assert.equal(rows['The Rope'].keys, 'K');
   assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(rows.Boost.keys, 'J');
 });
