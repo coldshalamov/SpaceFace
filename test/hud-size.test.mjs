@@ -13,8 +13,8 @@ test('the flight HUD is drawn at UI scale x HUD scale, held to what the window h
   }
   // the caps are the measured largest sizes that keep the instruments clear of the chart
   assert.equal(effectiveHudSize(1, 1.5, 1920, 1080), 1.5);
-  assert.equal(effectiveHudSize(1, 1.5, 1440, 900), 1.3);
-  assert.equal(effectiveHudSize(2, 1.5, 1440, 900), 1.3, 'both sliders at their top still stop at the cap');
+  assert.equal(effectiveHudSize(1, 1.5, 1440, 900), 1.2);
+  assert.equal(effectiveHudSize(2, 1.5, 1440, 900), 1.2, 'both sliders at their top still stop at the cap');
   assert.equal(effectiveHudSize(1, 1.5, 1920, 969), 1.28, 'a browser window wider than 16:9 is capped by its height');
   assert.equal(effectiveHudSize(1, 1.5, 2560, 720), 1.1);
   assert.equal(effectiveHudSize(1, 1.5, 960, 540), 1.12);
@@ -54,7 +54,7 @@ test('the root is marked sized only while UI scale x HUD scale is away from 1', 
 test('the live size comes from the saved settings, clamped as they are applied, and phones stay at 1', () => {
   assert.equal(flightHudSize({ uiScale: 1, video: { hudScale: 1.5 } }, 1920, 1080), 1.5);
   assert.equal(flightHudSize({ uiScale: 1.35, video: { hudScale: 1.25 } }, 1920, 1080), 1.5, 'held to the window cap');
-  assert.equal(flightHudSize({ uiScale: 1, video: { hudScale: 9 } }, 1280, 720), 1.3, 'HUD scale clamps to 1.5, then the 1280 cap');
+  assert.equal(flightHudSize({ uiScale: 1, video: { hudScale: 9 } }, 1280, 720), 1.2, 'HUD scale clamps to 1.5, then the 1599 cap (the widened power bar would reach the minimap above 1.2)');
   assert.equal(flightHudSize({ uiScale: 1.35, video: { hudScale: 1.25 } }, 390, 844, true), 1, 'phone flight keeps its own geometry');
   assert.equal(flightHudSize(null, 1920, 1080), 1);
 });

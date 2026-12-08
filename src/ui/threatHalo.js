@@ -509,7 +509,7 @@ export function layoutThreatHaloZones(width, height, hudSize, rects, clear) {
   const safeFrameW = Math.max(320, width - 2 * safeInsetX);
   const visorWidth = width <= 760
     ? Math.max(280, width - 36)
-    : (width <= 1200 ? Math.min(width * 0.54, safeFrameW * 0.56) : Math.min(width * 0.49, safeFrameW * 0.54, 792));
+    : (width <= 1599 ? Math.min(width * 0.54, safeFrameW * 0.56) : Math.min(width * 0.49, safeFrameW * 0.54, 792));
   const visorLeft = clamp(width * 0.01435, 12, 24) + safeInsetX;
   const visorBottom = clamp(height * 0.0436, 24, 43);
   const visorHeight = width <= 1200 ? 182 : 244;

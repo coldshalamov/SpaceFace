@@ -35,6 +35,7 @@ export const HUD_SIZE_STEPS = Object.freeze([
   Object.freeze({ floor: 0.75, cap: 1.5 }),
   Object.freeze({ maxWidth: 1879, cap: 1.4 }),
   Object.freeze({ maxWidth: 1739, cap: 1.3 }),
+  Object.freeze({ maxWidth: 1599, cap: 1.2 }),
   Object.freeze({ maxWidth: 1279, maxHeight: 719, floor: 0.9, cap: 1.2 }),
   Object.freeze({ maxWidth: 1099, maxHeight: 659, floor: 1, cap: 1.12 }),
   Object.freeze({ minAspect: 1.79, maxHeight: 1059, cap: 1.4 }),

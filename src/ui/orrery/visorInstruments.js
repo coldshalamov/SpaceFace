@@ -356,9 +356,11 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor.is-arriving .orr-visor__readouts { animation:orr-visor-enter 230ms cubic-bezier(.2,.7,.2,1) both; }
 .orr-cluster--visor.is-arriving.is-ship-under .orr-visor__readouts { animation:none; }
 @keyframes orr-visor-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
-/* Below 1600 px the lead power sheds its printed name like every tile does in the compact layout (the name stays in the tip and aria label), and the cluster takes the 52vw the narrow step uses, so no label runs into its neighbour. */
+/* Below 1600 px the cluster takes 52% of the 16:9 safe frame (exactly 52vw at 16:9, never under the minimap in wider windows) so no label runs into its neighbour. Below 1480 px the lead power also sheds its printed name (the name stays in the tip and aria label); the other tiles keep theirs. */
 @media (max-width:1599px) {
-  .orr-cluster.orr-cluster--visor { width:52vw; }
+  .orr-cluster.orr-cluster--visor { width:min(52vw, max(calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), calc(100vw - 2 * var(--sf-safe-inset-x, 0px) - 440px))); }
+}
+@media (max-width:1479px) {
   .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] { flex:1 1 0; min-width:56px; }
   .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] .orr-cluster__keyword { display:none; }
 }
