@@ -842,13 +842,18 @@ export function createFloatingText(ctx) {
     const wx = e ? e.pos.x : (p.pos && p.pos.x); const wz = e ? e.pos.z : (p.pos && p.pos.z);
     if (wx == null) return;
     const cls = playerHit ? 'sf-ft--player' : dmgColor(p);
-    // Shotgun pellets and rapid hits share one short burst total per hull/layer. The
-    // initial hit appears immediately; aggregation never delays damage acknowledgement.
+    // Shotgun pellets and rapid hits share one burst total per hull/layer. The initial hit
+    // appears immediately; aggregation never delays damage acknowledgement. A hit folds into
+    // the live number while it is still young (age <= 0.45 of its 0.72 s life), so steady fire
+    // reads as one climbing total instead of a stack of four labels. The fold restarts the
+    // label's age, which restarts its pop and keeps the one total alive while the fire lasts;
+    // a hit after a 0.45 s lull starts the next number.
     for (const n of nodes) {
-      if (!e || !n.alive || n.entity !== e || n.damageClass !== cls || n.age > 0.14 || !n.damage) continue;
+      if (!e || !n.alive || n.entity !== e || n.damageClass !== cls || n.age > 0.45 || !n.damage) continue;
       n.damage += amount;
       n.label.textContent = String(Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
+      n.age = 0;
       return;
     }
     const big = amount >= 25 || p.killing;
@@ -979,7 +984,8 @@ export function createFloatingText(ctx) {
   // stays the single owner of motion: the numeral lands at 1.3, overshoots just under its rest
   // size once, and settles — one snap, never a bare ease. Driven here (not via a CSS keyframe)
   // because the per-frame transform update already owns the element's transform — folding the
-  // scale in keeps a single source of truth and never fights the position transform.
+  // scale in keeps a single source of truth and never fights the position transform. A folded
+  // hit resets n.age, so the one climbing total punches again from the spring's landing.
   const SNAP_W = Math.sqrt(420);            // natural frequency ≈ 20.494
   const SNAP_ZETA = 38 / (2 * SNAP_W);      // ≈ 0.927 — the preset's one-overshoot damping
   const SNAP_WD = SNAP_W * Math.sqrt(1 - SNAP_ZETA * SNAP_ZETA);
