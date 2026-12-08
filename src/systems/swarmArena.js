@@ -2317,7 +2317,12 @@ export const swarmArena = {
     if (requireClear && !swarmPlacementIsClear(this.state, pos, Math.max(size, colliderRadius))) return null;
     const placeId = themedBody ? `place_${themedBody.id}`
       : substance ? debrisRockPlaceId(substance, sizeClass) : null;
-    const data = environmentSurfaceData(material, {
+    // What a rock does matches what it looks like: a themed body stamps its surface (reflectivity,
+    // conductivity, optics, tint, volatile and cryo reserves) from its OWN family, never from the
+    // rolled slot. The wreck-vs-asteroid decision below stays on the rolled material.
+    const bodyFamily = themedBody && ROCK_SUBSTANCES[themedBody.substance]
+      ? ROCK_SUBSTANCES[themedBody.substance].envMaterial : material;
+    const data = environmentSurfaceData(bodyFamily, {
       typeId,
       tier: 0,
       tierCap: 0,

@@ -194,3 +194,43 @@ test('the real wave-1 field mints only the room’s themed bodies', () => {
     }
   }
 });
+
+test('a rock wears the surface of its themed body, not the slot it was rolled from', () => {
+  const spawnRocks = (arenaId, material, count = 24) => {
+    const h = bootSwarm(arenaId);
+    const out = [];
+    for (let i = 0; i < count; i += 1) {
+      const roll = (i + 0.5) / count;
+      const id = swarmArena._spawnDebrisRock(40 * i, 0, 10, () => roll, h.state.simTime || 0, { material });
+      const rock = h.state.entities.get(id);
+      assert.ok(rock, `${arenaId}: rock ${i} spawns`);
+      out.push(rock);
+    }
+    return out;
+  };
+  // Foundry: a third of its loose rocks roll the metal slot, but every themed body is slag or junk.
+  const foundry = spawnRocks('helios_core', 'metal');
+  for (const rock of foundry) {
+    const d = rock.data;
+    assert.notEqual(d.material, 'metal', 'slag and junk are not metal');
+    assert.ok(!(d.reflectivity >= 0.5), `a Foundry ${d.substance} rock does not reflect (reflectivity ${d.reflectivity})`);
+    assert.notEqual(d.surfaceMaterial, 'mirror');
+    assert.notEqual(d.opticMaterial, 'metal');
+    assert.ok(!(d.conductivity >= 0.95) || d.material === 'debris', 'no metal conductivity on slag');
+  }
+  // The type decision stays on the rolled material: nothing here became a wreck.
+  assert.ok(foundry.every((rock) => rock.type === 'asteroid'));
+  // Lagrange: a crystal body keeps its diamond optics even when the slot rolled plain rock,
+  // and its reef-metal bodies still reflect like the dark metal they look like.
+  const lagrange = spawnRocks('lagrange_crucible', 'rock', 48);
+  const crystals = lagrange.filter((rock) => rock.data.substance === 'crystal');
+  const metals = lagrange.filter((rock) => rock.data.substance === 'reef_metal');
+  assert.ok(crystals.length > 0 && metals.length > 0, 'both Lagrange families appear');
+  for (const rock of crystals) {
+    assert.equal(rock.data.material, 'crystal');
+    assert.equal(rock.data.opticMaterial, 'diamond');
+  }
+  for (const rock of metals) {
+    assert.equal(rock.data.reflectivity, 1, 'reef metal reflects');
+  }
+});
