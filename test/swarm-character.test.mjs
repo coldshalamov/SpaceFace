@@ -32,13 +32,13 @@ import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
-test('every roster ship has a row, on the wave the roster clock debuts it', () => {
+test('every roster ship has a row; the course cast is the one debut clock', () => {
   assert.equal(SWARM_CHARACTER_SHEET.length, SWARM_ROSTER.length, 'one row per roster ship');
   const seen = new Set();
   for (const roster of SWARM_ROSTER) {
     const row = swarmCharacterFor(roster.enemyId);
     assert.ok(row, `no sheet row for ${roster.enemyId}`);
-    assert.equal(row.debutWave, roster.fromWave, `${roster.enemyId} debut wave matches the roster`);
+    assert.ok(!('debutWave' in row), `${roster.enemyId} carries its own debut wave: the course cast is the only debut clock`);
     assert.equal(row.name, roster.name, `${roster.enemyId} display name matches`);
     seen.add(row.enemyId);
   }

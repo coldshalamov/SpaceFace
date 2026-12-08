@@ -3916,7 +3916,7 @@
     "op": "edit",
     "id": "content.swarm-rounds-1-5",
     "fields": {
-     "intentAppend": "\n\nCONVERGENCE 12-06: delete the '(0-10 s)' and '(10-25 s)' wording from the job and its brief. No beat in rounds 1-5 is timed from round start. Teaching beats are situations: the rope prompt shows only while a latchable rock is within latch range and a hostile is within 600 WU of it, and never twice; the rock is authored static debris, not spawned on a timer. Swing, throw, chain: each round places its enabling object (heavier body, wall, second pack) at authored coordinates and the prompt fires on proximity. Do NOT add a fire-hold: the Swarm horde still arrives on round 1 (test/swarm-overhaul-calm-start.test.mjs:195); round 1 stays quiet by composition (few, slow, distinct, telegraphed kinds) and an idle Easy pilot is still untouched for 30 s. Do not add bodies to bring a beat sooner. Table C replay move noted. Judged by one play by the lead; no timing assertions."
+     "intentAppend": "\n\nCONVERGENCE 12-06: the timing wording is gone from the job and its brief. No beat in rounds 1-5 is timed from round start. Teaching beats are situations: the rope prompt shows only while a latchable rock is within latch range and a hostile is within 600 WU of it, and never twice; the rock is authored static debris, not spawned on a timer. Swing, throw, chain: each round places its enabling object (heavier body, wall, second pack) at authored coordinates and the prompt fires on proximity. Do NOT add a fire-hold: the Swarm horde still arrives on round 1 (test/swarm-overhaul-calm-start.test.mjs:195); round 1 stays quiet by composition (few, slow, distinct, telegraphed kinds) and an idle Easy pilot is still untouched for 30 s. Do not add bodies to bring a beat sooner. Table C replay move noted. Judged by one play by the lead; no timing assertions."
     },
     "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
    },
@@ -11397,7 +11397,7 @@
     "op": "edit",
     "id": "content.swarm-rounds-1-5",
     "fields": {
-     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The rope prompt fires on state (a latchable rock within latch range of a hostile), never on a timer. The round places that rock as authored static debris. The \"0-10 s, 10-25 s\" times in this job are hints for the author, not triggers."
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The rope prompt fires on state (a latchable rock within latch range of a hostile), never on a timer. The round places that rock as authored static debris. No beat in this job is timed from round start."
     },
     "reason": "lead design call, convergence wf_dcb13bab-4c3"
    },
