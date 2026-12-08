@@ -37,3 +37,23 @@ test('agy empty run is a failure, never code 0', () => {
   assert.equal(classifyAgyExit({ code: 0, tail: 'warning: run ended with no output and no recorded error' }).code, 1);
   assert.equal(classifyAgyExit({ code: 0, tail: 'fine' }).code, 0);
 });
+
+import { zcodeTimeoutSec, receiptIsDone, classifyQuotaOut } from '../scripts/fleet/zcode-policy.mjs';
+test('zcode turn timeout follows the run budget, never under a minute', () => {
+  assert.equal(zcodeTimeoutSec(600 * 60_000), 36000);
+  assert.equal(zcodeTimeoutSec(5_000), 60);
+});
+test('a receipt ends the run only when its Result line says done', () => {
+  assert.equal(receiptIsDone('# Receipt\nResult: PARTIAL\n'), false);
+  assert.equal(receiptIsDone('Result: DONE (in progress notes)'), false);
+  assert.equal(receiptIsDone('Result: DONE\n'), true);
+  assert.equal(receiptIsDone('**Result:** BLOCKED'), false); // bold marker is not the protocol form
+  assert.equal(receiptIsDone(''), false);
+});
+test('muse quota wall more than an hour away ends the run with a distinct exit', () => {
+  const now = Date.parse('2026-12-08T07:00:00Z');
+  const tail = 'API error 429 [request_id=x]: Subscription quota exhausted. Your usage window resets at 2026-12-14T00:00:00Z. (rate_limit_error)';
+  assert.deepEqual(classifyQuotaOut({ tail, now }), { quotaOut: true, until: '2026-12-14T00:00:00.000Z', untilMs: Date.parse('2026-12-14T00:00:00Z'), code: 5 });
+  assert.equal(classifyQuotaOut({ tail: tail.replace('2026-12-14', '2026-12-08').replace('T00:00', 'T07:30'), now }).quotaOut, false);
+  assert.equal(classifyQuotaOut({ tail: 'API error 429 rate limit, try again', now }).quotaOut, false);
+});

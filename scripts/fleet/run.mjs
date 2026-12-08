@@ -38,7 +38,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
-import { classifyAgyExit, decideAfterExit, zcodeModel, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
+import { classifyAgyExit, classifyQuotaOut, decideAfterExit, receiptIsDone, zcodeModel, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -331,12 +331,19 @@ function zcodeFindSession() {
 function zcodeBankedCards() { const r = zcodeJson('resets', '--json'); return (r?.fiveHour || []).filter((t) => t > Date.now()).length; }
 function zcodeUseCard() { return !!zcodeJson('resets', '--use', 'FIVE_HOUR'); }
 
+// RECEIPT.md ends a run only when its Result line says so; an early PARTIAL receipt keeps the retries going.
+function receiptFinished() {
+  try { return receiptIsDone(readFileSync(join(runDir, 'RECEIPT.md'), 'utf8')); } catch { return false; }
+}
+
 function launch(resume) {
   attempt += 1;
   let a = cmdArgs;
   if (backend === 'zcode') {
     if (!zStart) zStart = Date.now();
     if (resume && zSession) a = ['/d', '/s', '/c', ZCMD, '-r', zSession, '-p', ZCODE_RESUME_PROMPT, '-m', zcodeModel(), '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+    // The CLI's default 1800 s turn cap ended every long run: hand it the run's remaining budget.
+    a = [...a, '--timeout', String(zcodeTimeoutSec(deadline - Date.now()))];
   }
   if (resume && fusion) {
     env.FLEET_PROMPT = `${prompt}\n\nA previous attempt at this packet was interrupted. Before anything else, run \`git status --short\` and \`git diff\` on the files this packet names to see what it already changed, keep what is right, and finish the packet. Then write the receipt.`;
@@ -393,7 +400,7 @@ function launch(resume) {
     if (backend === 'zcode') {
       // The process has exited, so no turn is running: now (and only now) decide whether to continue.
       if (!zSession) zSession = zcodeFindSession();
-      const receiptDone = existsSync(join(runDir, 'RECEIPT.md'));
+      const receiptDone = receiptFinished();
       const cards = /usage limit reached|\[1308\]|out of usage/i.test(tail) ? zcodeBankedCards() : 0;
       const d = decideAfterExit({ running: false, exitCode: code, tail, now: Date.now(), receiptDone, cardsAvailable: cards, transientCount: zTransient });
       if (d.action === 'finish' || attempt >= 200 || Date.now() + d.waitMs + 60_000 >= deadline) { finish(code); return; }
@@ -417,8 +424,14 @@ function launch(resume) {
 `); finish(c.code, { outOfCredits: true }); return; }
       if (c.code !== code) { finish(c.code); return; }
     }
+    const q = classifyQuotaOut({ tail, now: Date.now() });
+    if (q.quotaOut) {
+      log.write(`\n[fleet] seat quota exhausted until ${q.until}; ending the run, not retrying\n`);
+      finish(q.code, { quotaOut: true, until: q.until });
+      return;
+    }
     const limited = /rate limit|retryable"?\s*:\s*true|429|overloaded|try again/i.test(tail);
-    const receiptDone = existsSync(join(runDir, 'RECEIPT.md'));
+    const receiptDone = receiptFinished();
     if (code !== 0 && limited && !receiptDone && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
       const waitS = Math.min(300, 45 * attempt);
       log.write(`
@@ -454,5 +467,5 @@ function finish(code, extra = {}) {
   console.log(`[fleet] done ${JSON.stringify(exit)}`);
   if (existsSync(receipt)) console.log(readFileSync(receipt, 'utf8').split('\n').slice(0, 6).join('\n'));
   // An orphaned grandchild can hold stdout/stderr open forever; the run is over, so exit (frees the slot).
-  setTimeout(() => process.exit(code === 0 ? 0 : 1), 2000);
+  setTimeout(() => process.exit(code === 0 ? 0 : (code === 3 || code === 5) ? code : 1), 2000);
 }

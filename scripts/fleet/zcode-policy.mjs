@@ -44,3 +44,29 @@ export function classifyAgyExit({ code, tail = '' }) {
   if (code === 0 && /run ended with no output and no recorded error/i.test(tail)) return { outOfCredits: false, resume: false, code: 1 };
   return { outOfCredits: false, resume: null, code };
 }
+
+// zcode's CLI ends a turn after 1800 s unless told otherwise. Give it the run's remaining budget (seconds; the CLI
+// does not count time spent waiting for usage), never less than a minute.
+export function zcodeTimeoutSec(remainingMs) {
+  return Math.max(60, Math.floor((Number(remainingMs) || 0) / 1000));
+}
+
+// A RECEIPT.md only ends a run when its head says the work is finished. Workers write an early
+// "Result: PARTIAL" receipt, so mere existence must never stop the retries.
+export function receiptIsDone(text) {
+  const head = String(text || '').slice(0, 400);
+  return /Result:\s*(DONE|BLOCKED|FAILED)/i.test(head) && !/in progress|PARTIAL/i.test(head);
+}
+
+// muse seats (ember, wonder): "429 Subscription quota exhausted. Your usage window resets at 2026-12-14T00:00:00Z."
+// A reset more than an hour away is a wall, not a rate limit: end the run at once with a distinct exit.
+export const QUOTA_OUT_EXIT = 5;
+export const QUOTA_OUT_MIN_MS = 3600_000;
+export function classifyQuotaOut({ tail = '', now = Date.now() } = {}) {
+  if (!/Subscription quota exhausted/i.test(tail)) return { quotaOut: false };
+  const all = [...String(tail).matchAll(/resets at (\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}))/gi)];
+  const m = all[all.length - 1];
+  const t = m ? Date.parse(m[1]) : NaN;
+  if (!Number.isFinite(t) || t - now <= QUOTA_OUT_MIN_MS) return { quotaOut: false };
+  return { quotaOut: true, until: new Date(t).toISOString(), untilMs: t, code: QUOTA_OUT_EXIT };
+}
