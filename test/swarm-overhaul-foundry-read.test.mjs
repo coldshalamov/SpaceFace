@@ -174,7 +174,13 @@ test('a foundry room solid is dark furniture, not a lit station', () => {
       if (mat.isMeshBasicMaterial) {
         sawMouth = true;
         assert.equal(kind, 'furnace');
-        assert.equal(mat.color.getHex(), 0x6a3014);
+        // LOOK-05D: the mouth is a small HDR ember core (x4) the bloom chain spreads into a halo,
+        // not a big dim patch. Read it the way visualFactory builds it.
+        const ember = new THREE.Color(0xff8a3c).multiplyScalar(4);
+        assert.equal(mat.color.getHex(), ember.getHex(),
+          'the furnace mouth glows hot orange');
+        assert.ok(ember.r > 1 && ember.g > 1 && ember.b < ember.r,
+          'the furnace mouth glows hot orange: red and green burn high, blue stays below red');
         assert.equal(mat.depthWrite, true);
       }
     }
