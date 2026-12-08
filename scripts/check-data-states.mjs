@@ -35,8 +35,8 @@ const notes = [];
 function fail(rule, detail) { failures.push(`${rule}: ${detail}`); }
 function read(rel) { return readFileSync(join(ROOT, rel), 'utf8'); }
 
-/** Brace-balanced body of the first at-rule matching `re`, or '' when absent. */
-function atRuleBody(css, re) {
+/** Brace-balanced body of the first rule (at-rule or selector) matching `re`, or '' when absent. */
+function ruleBody(css, re) {
   const at = css.search(re);
   if (at < 0) return '';
   let i = css.indexOf('{', at);
@@ -180,33 +180,43 @@ if (blockStart < 0) {
   if (/var\(--accent[,)]/.test(block)) {
     fail('D/colour', `${CSS} sf-state block uses --accent, which grammar §4 assigns NO role and bans on new surfaces`);
   }
-  // Match the AT-RULE, not the word. Substring-matching `forced-colors` here passed against a
+  // Match the RULE, not the word. Substring-matching `forced-colors` here passed against a
   // COMMENT that merely mentioned it while the @media rule was gone — the same "check inspected a
   // convenient stand-in" failure the build map documents four times (§11.12 J10). Comments are
   // stripped first so prose can never satisfy a rule.
   const rules = block.replace(/\/\*[\s\S]*?\*\//g, '');
-  if (!/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/.test(rules)) {
-    fail('D/a11y', `${CSS} sf-state block has no @media (prefers-reduced-motion: reduce) rule`);
+  // Owner rule (advisor call 3): the in-game Motion setting (html.sf-reduce-motion, written by
+  // applyMotionPreference in src/ui/accessibility.js) is the ONE switch for reduced motion. No
+  // stylesheet reads the Windows prefers-reduced-motion flag directly.
+  if (!/html\.sf-reduce-motion\b/.test(rules)) {
+    fail('D/a11y', `${CSS} sf-state block has no html.sf-reduce-motion rule — owner rule (advisor call 3)`);
   }
   if (!/@media\s*\(\s*forced-colors:\s*active\s*\)/.test(rules)) {
     fail('D/a11y', `${CSS} sf-state block has no @media (forced-colors: active) rule (gradients strip to blank)`);
   }
-  // If the block animates AT ALL, reduced-motion must stop it. Stated conditionally on purpose: the
-  // LOADING sweep was deleted rather than tuned (grammar §5 — motion needs a state variable behind
-  // it, and nothing supplies progress), so an unconditional "must contain animation:none" would
-  // demand the disabling of an animation that no longer exists. The rule that matters is the
-  // implication, not the presence of a magic string.
+  // If the block declares motion AT ALL, the Motion branch must stop it. Stated conditionally on
+  // purpose: the LOADING sweep was deleted rather than tuned (grammar §5 — motion needs a state
+  // variable behind it, and nothing supplies progress), so an unconditional "must contain
+  // animation:none" would demand the disabling of an animation that no longer exists. The rule
+  // that matters is the implication, not the presence of a magic string.
   //
-  // Read the brace-balanced at-rule body: a fixed-size window spills into the adjacent block, whose
-  // own `animation: none` then satisfies the rule for it. (Caught by negative test, not by reading.)
-  const outsideMedia = rules.replace(/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
-  if (/animation:/.test(outsideMedia)) {
-    if (!/animation:\s*none/.test(atRuleBody(rules, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/))) {
-      fail('D/a11y', `${CSS} sf-state block animates but its reduced-motion branch does not set animation:none`);
-    }
-    if (!/animation:\s*none/.test(atRuleBody(rules, /@media\s*\(\s*forced-colors:\s*active\s*\)/))) {
-      fail('D/a11y', `${CSS} sf-state block animates but its forced-colors branch does not set animation:none`);
-    }
+  // Read the brace-balanced rule body: a fixed-size window spills into the adjacent block, whose
+  // own `transition: none` then satisfies the rule for it. (Caught by negative test, not by
+  // reading.) The Motion branch is excluded from the motion scan so its own suppressions do not
+  // count as "the block animates"; the body read is scoped to the sf-state rule so an unrelated
+  // reduce rule elsewhere in the block cannot stand in for it.
+  const reduceBody = ruleBody(rules, /html\.sf-reduce-motion[^{]*\.sf-state/);
+  const motionRules = rules
+    .replace(/html\.sf-reduce-motion[^{]*\{[^{}]*\}/g, '')
+    .replace(/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+  if (/animation:/.test(motionRules) && !/animation:\s*none/.test(reduceBody)) {
+    fail('D/a11y', `${CSS} sf-state block animates but its html.sf-reduce-motion branch does not set animation:none — owner rule (advisor call 3)`);
+  }
+  if (/transition:/.test(motionRules) && !/transition:\s*none/.test(reduceBody)) {
+    fail('D/a11y', `${CSS} sf-state block transitions but its html.sf-reduce-motion branch does not set transition:none — owner rule (advisor call 3)`);
+  }
+  if (/animation:/.test(motionRules) && !/animation:\s*none/.test(ruleBody(rules, /@media\s*\(\s*forced-colors:\s*active\s*\)/))) {
+    fail('D/a11y', `${CSS} sf-state block animates but its forced-colors branch does not set animation:none`);
   }
   // 12px type floor, per the THE SHIP polish pass. BOTH spellings: the longhand `font-size:` AND
   // the `font:` shorthand. Scanning only the longhand shipped an 11px keycap inside the very block

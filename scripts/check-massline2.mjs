@@ -212,7 +212,10 @@ section('release-assist setting and slow-time indicator presentation are reachab
   const hudSrc = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
   assert.match(hudSrc, /transition:transform 60ms linear/,
     'throw/self marks must tween between slow-time sim updates');
-  assert.match(hudSrc, /prefers-reduced-motion: reduce/);
+  assert.match(hudSrc, /html\.sf-reduce-motion #sf-ml2 \.ml2-mark[^{]*\{[^}]*transition:\s*none/,
+    'the Motion setting must disable the mark transition — owner rule (advisor call 3)');
+  assert.match(hudSrc, /html\.sf-reduce-motion #sf-ml2 \.ml2-preview \{[^}]*animation:\s*none/,
+    'the Motion setting must stop the preview pulse — owner rule (advisor call 3)');
   assert.match(hudSrc, /ml2-reduced-motion/,
     'in-game motionReduce must disable the transition without a new rAF loop');
   assert.doesNotMatch(hudSrc, /requestAnimationFrame\s*\(/,

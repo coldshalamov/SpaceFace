@@ -1021,8 +1021,8 @@ function mountWith(state, { busEvents = [] } = {}) {
 // 15. MOTION AND CONTRAST
 // =============================================================================================
 {
-  assert.match(NAV_CSS_SOURCE, /@media \(prefers-reduced-motion: reduce\)[\s\S]{0,900}gm-ribbon \{ animation: none/,
-    'the ribbon reveal animation must be suppressed under reduced motion');
+  assert.match(NAV_CSS_SOURCE, /html\.sf-reduce-motion #sf-galaxymap \.gm-ribbon\s*\{\s*animation:\s*none/,
+    'the ribbon reveal animation must be suppressed under the Motion setting (html.sf-reduce-motion) — owner rule (advisor call 3)');
   assert.match(NAV_CSS_SOURCE, /@media \(forced-colors: active\)[\s\S]{0,900}gm-ribbon/,
     'the ribbon must have a forced-colors treatment');
   // Non-colour semantics, asserted structurally: each state is an ATTRIBUTE the CSS keys shape off.
