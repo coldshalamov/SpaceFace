@@ -39,6 +39,16 @@ function record(t,fx=100,fz=0,torque=0) {
   return recordCeresWorkfleetActuation(t.state,t.entity,
     {force:{x:fx*c-fz*s,z:fx*s+fz*c},torque:{y:torque}},limits(t.entity.data.ceresWorkfleetRole));
 }
+// Runs before any other test binds a rig: the binding count is module-wide.
+test('with no propulsion binding alive, the awake check answers false without walking the entities',()=>{
+  const t=fixture();t.driver.dispose();
+  const trap={entities:{values(){throw new Error('entity walk');}}};
+  assert.equal(ceresWorkfleetPropulsionAwake(trap),false);
+  t.driver.dispose();assert.equal(ceresWorkfleetPropulsionAwake(trap),false,'a double dispose cannot skew the count');
+  const live=fixture('cutterHead');record(live,800);
+  assert.equal(ceresWorkfleetPropulsionAwake(live.state),true,'a live binding still wakes the plume');
+  live.driver.dispose();assert.equal(ceresWorkfleetPropulsionAwake(trap),false);
+});
 for(const role of ['breaker','cutterHead'])test(`${role}: nozzle forces reconstruct every signed input with no opposing same-station burn`,()=>{
   const samples=createCeresWorkfleetNozzleSamples(role);
   assert.equal(samples.length,role==='breaker'?10:6);

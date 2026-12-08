@@ -14,7 +14,7 @@ function mesh(name, geo, mat, extra = {}) {
 }
 
 test('passes are lapped from the renderer counters, per preset', () => {
-  const census = createDrawCensus({ getPreset: () => 'high' });
+  const census = createDrawCensus({ armed: true, getPreset: () => 'high' });
   const r = fakeRenderer();
   for (let f = 0; f < 2; f++) {
     census.beginFrame(); census.lapStart(r);
@@ -29,7 +29,7 @@ test('passes are lapped from the renderer counters, per preset', () => {
 });
 
 test('autoReset counters read the pass total directly', () => {
-  const census = createDrawCensus({ getPreset: () => 'low' });
+  const census = createDrawCensus({ armed: true, getPreset: () => 'low' });
   const r = fakeRenderer(true);
   census.beginFrame(); census.lapStart(r);
   r.info.render.calls = 40; census.lap(r, 'scene');
@@ -62,18 +62,28 @@ test('classifyDrawable uses name, tag and parent', () => {
   assert.equal(classifyDrawable(mesh('zz', 'g', 'm')), 'other');
 });
 
-test('an unarmed census never takes the scene walk but still laps passes', () => {
+test('an unarmed census keeps no books: nothing is lapped, folded or read until it is armed', () => {
   const census = createDrawCensus({ sampleEvery: 1, getPreset: () => 'medium' });
   const r = fakeRenderer();
+  let reads = 0;
+  const info = r.info.render;
+  let calls = info.calls;
+  Object.defineProperty(info, 'calls', { get() { reads++; return calls; }, set(v) { calls = v; }, configurable: true });
   for (let f = 0; f < 120; f++) {
     assert.equal(census.beginFrame(), false);
     census.lapStart(r);
-    r.info.render.calls += 5; census.lap(r, 'scene');
+    calls += 5; census.lap(r, 'scene');
     census.endFrame();
   }
+  assert.deepEqual(census.snapshot(), {}, 'an unarmed census snapshot is empty');
+  assert.equal(reads, 0, 'the renderer counters are never read while unarmed');
+  census.arm();
+  assert.equal(census.beginFrame(), true);
+  census.lapStart(r);
+  calls += 5; census.lap(r, 'scene');
+  census.endFrame();
   const snap = census.snapshot().medium;
-  assert.equal(snap.frames, 120);
-  assert.equal(snap.sampledFrames, 0);
+  assert.equal(snap.frames, 1, 'armed, it records from that frame');
   assert.equal(snap.passes.scene.callsPerFrame, 5);
 });
 
@@ -377,7 +387,7 @@ function censusRendererHarness(autoReset) {
 for (const autoReset of [true, false]) {
   test(`one shared census covers both the bloom and render-graph routes (autoReset: ${autoReset})`, () => {
     let preset = 'medium';
-    const drawCensus = createDrawCensus({ sampleEvery: 1, getPreset: () => preset });
+    const drawCensus = createDrawCensus({ sampleEvery: 3, getPreset: () => preset });
     const renderer = censusRendererHarness(autoReset);
     const bloom = createBloom(renderer, 640, 360, {
       getPreset: () => preset,
@@ -390,8 +400,11 @@ for (const autoReset of [true, false]) {
       const camera = realCam();
 
       bloom.render(scene, camera);
+      assert.deepEqual(drawCensus.snapshot(), {}, 'an unarmed census keeps no books on either route');
+      drawCensus.arm();
+      bloom.render(scene, camera);
       const medium = drawCensus.snapshot().medium;
-      assert.equal(medium.sampledFrames, 0, 'unarmed bloom frame never walks the scene');
+      assert.equal(medium.sampledFrames, 0, 'armed frame 1 of 3 never walks the scene');
       for (const name of ['scene', 'bloom', 'composite']) {
         assert.ok(medium.passes[name] && medium.passes[name].callsPerFrame > 0, `medium laps ${name}`);
       }
@@ -405,7 +418,7 @@ for (const autoReset of [true, false]) {
       preset = 'high';
       assert.equal(typeof graph.render(scene, camera, {}), 'boolean');
       const high = drawCensus.snapshot().high;
-      assert.equal(high.sampledFrames, 0, 'unarmed graph frame never walks the scene');
+      assert.equal(high.sampledFrames, 0, 'armed frame 2 of 3 never walks the scene');
       assert.ok(high.passes.scene && high.passes.scene.callsPerFrame > 0, 'high laps scene');
       assert.ok(high.passes.normal && high.passes.normal.callsPerFrame > 0, 'high laps normal');
       assert.equal(high.passes.ao.callsPerFrame, 9, 'three ao quad draws of 3 calls each land in one lap group');
@@ -414,6 +427,7 @@ for (const autoReset of [true, false]) {
       assert.equal(high.frames, 1);
 
       drawCensus.arm();
+      drawCensus.beginFrame(); drawCensus.beginFrame();
       const walkScene = new Scene();
       const frontMesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
       frontMesh.userData.kind = 'ship';
