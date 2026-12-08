@@ -905,7 +905,8 @@ export const swarmJuiceHud = {
   _paintAnswer(dom, answer) {
     const node = dom.slamAnswer;
     if (!node) return;
-    const keys = answer ? swarmAnswerKeys(this.state, answer.verb).filter(Boolean) : [];
+    // Telekinesis keeps its word only: the left teaching card owns the RMB gesture and its key.
+    const keys = answer && answer.verb !== 'telekinesis' ? swarmAnswerKeys(this.state, answer.verb).filter(Boolean) : [];
     const sig = answer ? `${answer.verb}|${keys.join('|')}` : '';
     if (node._sig === sig) return;
     node._sig = sig;

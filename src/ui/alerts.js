@@ -474,8 +474,13 @@ export function createAlerts(ctx) {
     return 'info';
   }
 
-  function surfaceFloor(p) {
-    if (!root || !p || !p.text) return;
+  // A Swarm round's opening line leads with "ROUND 1 — Doors Open." The round banner already names the
+  // round, so the floor carries only what the announcer adds ("Contact from the east. ...").
+  const ROUND_TITLE_LEAD = /^ROUND \d+ — [^.]*\.\s*/;
+  function surfaceFloor(p0) {
+    if (!root || !p0 || !p0.text) return;
+    const p = typeof p0.id === 'string' && /^survival:w\d+:open$/.test(p0.id) && ROUND_TITLE_LEAD.test(p0.text)
+      ? { ...p0, text: p0.text.replace(ROUND_TITLE_LEAD, '') || p0.text } : p0;
     const nextFloorId = p.id != null ? String(p.id) : '_floor';
     const sev = floorSeverity(p);
     if (!floorEl) {
