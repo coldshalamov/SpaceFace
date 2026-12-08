@@ -76,9 +76,13 @@ Writers of batch packets: the packet still needs top-level `Changes:`, `Number:`
    wrote. Mark the job REVERTED with the refuter's reason. Never retry it a third time.
 4. **Checks, one at a time, by you.** For each job that survived, run its brief's checks through own-tree with that
    job's files as `--own`: focused `node --test` files (at most 8 per call), and
-   `node scripts/fleet/game-lock.mjs run -- npm run -s check:sim:quick` when it touches the simulation (two runs
-   instead of twenty, same printed sha256, about 2 minutes instead of 15-20 and a fraction of the memory; the lead
-   runs the full `check:sim` before each push). It must stay exact unless the brief says replays move. Never run two heavy checks at once.
+   `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<the job's files> -- npm run -s check:sim:quick`
+   when it touches the simulation. The lock goes OUTSIDE own-tree. Then own-tree takes its snapshot of other
+   agents' dirty files after the wait, not before it. With own-tree outside, a file another agent started editing
+   during the wait loads from the working tree and fails your check (12-08: a builder's half-done import broke
+   the lead's check this way). The quick check runs two passes instead of twenty and prints the same sha256, in
+   about 2 minutes instead of 15-20 and with a fraction of the memory; the lead runs the full `check:sim` before
+   each push. It must stay exact unless the brief says replays move. Never run two heavy checks at once.
 5. **One commit per job**, by exact path, with `[fh2:<job id>]` at the end of the message, so the lead's tools see it
    as landed. **Commit a job the moment its checks pass**, before you check the next job. Never hold finished jobs
    for one combined commit at the end. On 12-08, D-GATE10-FIX-B2 and D-FH2-B1 hit the 60-minute runner stop with
