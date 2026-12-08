@@ -16,7 +16,7 @@ export const EXCLUDED = {
   combatTraceDigest: 'debug trace digest in the sim-core flag table; not a player feature (catalog "not findings")',
 };
 // Any top-level all-caps constant whose name says it is a debug/probe/test toggle.
-const DEBUG_NAME = /(DEBUG|VERIFY|PROBE|TRACE|CHAOS|BENCH|TELEMETRY_LOG)/;
+const DEBUG_NAME = /(^|_)(DEBUG|VERIFY|PROBE|TRACE|CHAOS|BENCH|TELEMETRY_LOG)(_|$)/;
 
 /** Returns [{ name, file }] for the default-off switches found in `text` of `file`. */
 export function scanSource(file, text) {
@@ -44,7 +44,12 @@ const PREFILTER = '^(export )?const [A-Z][A-Z0-9_]* *= *false|(DEFAULT|DEFAULT_O
 
 export function scanTree() {
   const found = {};
-  const listed = execFileSync('git', ['grep', '-l', '--untracked', '-E', PREFILTER, '--', 'src'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+  let listed = '';
+  try {
+    listed = execFileSync('git', ['grep', '-l', '--untracked', '-E', PREFILTER, '--', 'src'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+  } catch (e) {
+    if (e.status !== 1) throw e; // git grep exits 1 when nothing matches
+  }
   const files = new Set(listed.split('\n').filter(Boolean));
   files.add('src/core/simCoreFlags.js');
   for (const rel of files) {
@@ -65,6 +70,7 @@ test('no new default-off feature switches', () => {
   const added = newSwitches(found, baseline);
   assert.deepEqual(added.map((a) =>
     `New default-off feature switch ${a.name} in ${a.file}. A feature lands ON and wired into the game, or it does not land (owner 12-08). If it must stay off, it is not done.`), []);
+  assert.ok(Object.keys(baseline).length <= 12, 'The off-switch baseline only shrinks (12 entries at most): switch a feature on or delete it, never add to the baseline.');
   const gone = Object.keys(baseline).filter((n) => !(n in found));
   console.log(`off-switch baseline: ${Object.keys(baseline).length} entries, ${Object.keys(found).length} still off, ${gone.length} now on or removed${gone.length ? ` (${gone.join(', ')})` : ''}. The baseline can shrink: delete those entries from test/fixtures/off-switch-baseline.json.`);
 });

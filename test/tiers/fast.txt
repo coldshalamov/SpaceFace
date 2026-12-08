@@ -84,3 +84,4 @@ test/wsd-swarm-arena-stages-and-bosses.test.mjs
 test/wse-progression-unification-and-work-branches.test.mjs
 test/wsf-customs-ladder-and-mining-mastery.test.mjs
 npm run -s check:arch
+test/no-new-off-switches.test.mjs
