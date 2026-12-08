@@ -45,6 +45,7 @@ import {
 import {
   SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch,
 } from './core/simLaneLaunchWait.js';
+import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
@@ -285,7 +286,7 @@ async function bootBody(handoff = null) {
     // Whole-sim worker lane: null on the main lane (zero behavior change);
     // otherwise a createSimulationRunner-compatible lane runner plus the
     // transport journal presentation consumes.
-    let simLaneRuntime = createSimLaneRuntime({
+    const simLaneRuntime = createSimLaneRuntime({
       state,
       registry,
       bus,
@@ -294,26 +295,34 @@ async function bootBody(handoff = null) {
     });
     // The title does not draw the simulation. Start the worker and let its large module
     // graph evaluate in parallel with presentation boot; New Game joins the same readiness
-    // promise before it sends the first directive. A construction-time failure
-    // still returns null above and keeps the explicit in-process escape lane.
-    const simLaneReadyPromise = simLaneRuntime ? Promise.race([
+    // promise before it sends the first directive. The page thread never runs the simulation:
+    // a worker that cannot be built, errors or closes is a visible failure with Retry. A worker
+    // that merely hangs gets the honest card (Retry and Quit from the first second) and, after
+    // the ceiling, a plain "taking too long" pane.
+    // (An explicit ?simLane=main diagnostic launch has no worker and is removed with its scripts, parts B-D.)
+    if (!simLaneRuntime && ctx.simLane === 'worker') throw new Error('sim worker could not be created in this browser');
+    const restartSimWorker = () => { try { window.location.reload(); } catch (_) { /* no window */ } };
+    if (simLaneRuntime) loadingPresenter.setWorkerWait({
+      onRetry: restartSimWorker,
+      onQuit: canQuit() ? () => requestQuit() : null,
+    });
+    let simWorkerCeilingTimer = null;
+    const simLaneReadyPromise = !simLaneRuntime ? Promise.resolve({ ok: true }) : Promise.race([
       simLaneRuntime.readyPromise,
-      new Promise((_, reject) => setTimeout(
-        () => reject(new Error('sim worker init timed out')), SIM_WORKER_INIT_WINDOW_MS)),
+      new Promise((_, reject) => {
+        simWorkerCeilingTimer = setTimeout(
+          () => reject(new Error('sim worker took too long to start')), SIM_WORKER_START_CEILING_MS);
+      }),
     ]).then(
-      () => { bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
+      () => { clearTimeout(simWorkerCeilingTimer); loadingPresenter.setWorkerWait(null); bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
       (error) => {
+        clearTimeout(simWorkerCeilingTimer);
+        loadingPresenter.setWorkerWait(null);
         bootMark('sim-worker-ready', 'failed');
         showBootError(error);
         return { ok: false, error };
       },
-    ) : Promise.resolve({ ok: true });
-    if (!simLaneRuntime && ctx.simLane === 'worker') {
-      ctx.simLane = 'main';
-      registry = await createFullRegistry();
-      ctx.registry = registry;
-      bootMark('sim-worker-ready', ctx.simLane);
-    }
+    );
     // The render publisher binds ctx.presentationJournal at renderer init —
     // under the lane it must read the transport journal, not the in-process
     // one (which the worker's journal replaces wholesale).
@@ -526,6 +535,7 @@ async function bootBody(handoff = null) {
     // One wait for the worker across presses: a second New Game while the first still waits is
     // ignored instead of starting a second transition when the worker comes up.
     let simLaneStartWaiting = false;
+    let simWorkerFailedAtLaunch = false;
     bus.on('game:new', (opts) => {
       retryPreparedOpeningRoom = null;
       bootMark('new-game-pressed');
@@ -565,15 +575,18 @@ async function bootBody(handoff = null) {
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
         waitForSimLaneLaunch({
           readyPromise: simLaneReadyPromise,
+          timeoutMs: SIM_WORKER_START_CEILING_MS,
           isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
           onReady: () => { simLaneStartWaiting = false; startNewGameTransition(preparedOpeningRoom); },
           onFail: (reason) => {
             simLaneStartWaiting = false;
+            simWorkerFailedAtLaunch = true;
             console.error('[SpaceFace] sim worker not ready at launch:', reason);
             // game:startFailed is what arms Retry (gameStartRecovery) and raises the pane.
             bus.emit('game:startFailed', {
               code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready', retryable: true,
-              error: 'The sim worker did not answer (' + reason + ').', text: SIM_WORKER_UNAVAILABLE_TEXT,
+              error: 'The sim worker did not answer (' + reason + ').',
+              text: reason === 'timeout' ? SIM_WORKER_SLOW_TEXT : SIM_WORKER_UNAVAILABLE_TEXT,
             });
           },
         });
@@ -583,6 +596,9 @@ async function bootBody(handoff = null) {
         && saveSystem.deferRunTransition(startWhenSimLaneReady)) return;
       startWhenSimLaneReady();
     });
+
+    // A Retry after a worker failure builds a new worker: the dead one cannot answer again.
+    bus.on('game:retryStart', () => { if (simWorkerFailedAtLaunch) restartSimWorker(); });
 
     bus.on('game:exitToMenu', () => {
       retryPreparedOpeningRoom = null;
@@ -1007,13 +1023,11 @@ async function bootBody(handoff = null) {
   }
 }
 
-// How long boot waits for the sim worker's readiness before failing to the Retry screen
-// (Retry reloads the page on the main-thread lane, so it never reuses the dead worker).
-// Measured 2026-12-07 in node on the show machine: the worker's module graph
-// (src/core/wholeSimBrowserWorker.js) evaluates in 5.8 s cold and 4.9-5.2 s warm.
-// Window = max(45 s, 5 x cold 5.8 s = 29 s) = 45 s, so a dead worker fails within a minute
-// while a cold, slow start still has ~8x headroom.
-const SIM_WORKER_INIT_WINDOW_MS = 45_000;
+// How long the game waits for a sim worker that is still alive but silent before it says so.
+// A worker that errors or closes fails at once; this ceiling only bounds a silent hang (R27: a
+// slow load is fine, an endless card is not).
+const SIM_WORKER_START_CEILING_MS = 180_000;
+const SIM_WORKER_SLOW_TEXT = 'The simulation is taking too long to start. Restart to try again.';
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
@@ -1866,23 +1880,11 @@ function bootRecoveryPresenter() {
   }
   return bootFailurePresenterInstance;
 }
-// Retry after a failed simulation worker: reload with the lane named in the URL, which
-// resolveSimLaneFlags reads before anything else boots.
-function reloadWithSimLane(lane) {
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.set('simLane', lane);
-    window.location.replace(url.toString());
-  } catch (_) {
-    window.location.reload();
-  }
-}
 function showBootError(err) {
   console.error('[boot]', err);
   try { recordRuntimeError('boot failure', err, { silent: true }); } catch (_) { /* the ring is best-effort */ }
   try {
     const spec = describeBootFailure(err);
-    if (spec.retrySimLane) spec.onActivate = () => reloadWithSimLane(spec.retrySimLane);
     if (bootRecoveryPresenter().show(spec)) return;
   } catch (paneError) {
     console.error('[boot] recovery pane failed; falling back to raw boot error', paneError);

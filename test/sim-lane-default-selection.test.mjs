@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { waitForSimLaneLaunch } from '../src/core/simLaneLaunchWait.js';
+import { describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -52,7 +55,7 @@ test('an isolated realm makes the shared reply ring the one reply transport, wit
   assert.equal(lane.getDiagnostics().sabEnvelopeActive, true,
     'a shared realm has exactly one reply path, the frame-drained ring');
 });
-test('the in-process lane requires explicit escape-hatch selection', () => {
+test('the in-process lane is reachable only by an explicit diagnostic selection, never as a fallback', () => {
   assert.equal(resolveSimLaneFlags('?simLane=worker').lane, 'worker');
   assert.equal(resolveSimLaneFlags('?simLane=main').lane, 'main');
   const invalid = resolveSimLaneFlags('?simLane=invalid');
@@ -198,4 +201,28 @@ test('an injected simulation channel still receives init immediately without a b
   assert.equal('legacyStopAndWait' in init, false, 'init never carries the deleted legacy stop-and-wait flag');
   receive({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [] });
   await lane.readyPromise;
+});
+
+test('a worker that boots but never answers ends in the "taking too long" pane, never a page-thread simulation', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const silentWorkerReady = new Promise(() => {}); // alive, silent: no 'ready' ever comes
+  const results = [];
+  waitForSimLaneLaunch({
+    readyPromise: silentWorkerReady, isClosed: () => false, timeoutMs: 180_000,
+    onReady: () => results.push('ready'), onFail: (why) => results.push(why),
+  });
+  t.mock.timers.tick(179_999);
+  assert.deepEqual(results, [], 'a slow worker still gets its full three minutes');
+  t.mock.timers.tick(1);
+  assert.deepEqual(results, ['timeout']);
+  const spec = describeBootFailure(new Error('sim worker took too long to start'));
+  assert.equal(spec.headline, 'The simulation is taking too long to start');
+  assert.equal(spec.verbLabel, 'Restart');
+});
+
+test('the in-process lane is never a silent fallback: main.js and the title assign no main lane', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const title = readFileSync(new URL('../src/ui/titleEntry.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /ctx\.simLane = 'main'/);
+  assert.doesNotMatch(title, /simLane: 'main'/);
 });

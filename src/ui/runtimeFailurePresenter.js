@@ -1,4 +1,5 @@
 import { dataState } from './uiPrimitives.js';
+import { canQuit, requestQuit } from './quitGame.js';
 import { buildDiagnosticsReport, copyTextToClipboard, primeDiagnosticsReport } from './diagnosticsReport.js';
 
 const BACKGROUND_IDS = ['hud', 'modal-backdrop', 'screens', 'toasts', 'alerts', 'gl-canvas'];
@@ -53,18 +54,28 @@ export function describeBootFailure(err) {
       message: firstLine,
     };
   }
-  // The simulation worker never became ready (its own error or the init window ran out). This is
-  // not a network or scenario problem, and a plain reload would meet the same worker: Retry
-  // starts the game with the simulation on the main thread instead (main.js reads retrySimLane).
-  if (/^sim worker\b/i.test(firstLine)) {
+  // The simulation worker never became ready. The page thread never runs the simulation, so the one
+  // recovery is a fresh start: Restart reloads and builds a new worker.
+  if (/^sim worker took too long/i.test(firstLine)) {
+    return {
+      code: 'BOOT_SIM_WORKER_TIMEOUT',
+      headline: 'The simulation is taking too long to start',
+      fills: 'The background simulation has not answered in three minutes.',
+      detail: 'Your saved games are unaffected. Restart to try again, or quit and relaunch SpaceFace.',
+      verbLabel: 'Restart',
+      message: firstLine,
+      offerQuit: true,
+    };
+  }
+  if (/^sim worker/i.test(firstLine)) {
     return {
       code: 'BOOT_SIM_WORKER_UNAVAILABLE',
       headline: 'The flight simulation could not start',
       fills: 'SpaceFace could not start its simulation in a background worker in this browser.',
-      detail: 'Your saved games are unaffected. Retry starts SpaceFace with the simulation on the main thread.',
+      detail: 'Your saved games are unaffected. Retry starts the simulation again; if it keeps failing, restart your browser.',
       verbLabel: 'Retry',
       message: firstLine,
-      retrySimLane: 'main',
+      offerQuit: true,
     };
   }
   const name = (err && err.name) || '';
@@ -121,6 +132,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
     const list = [];
     if (pane && pane.sfStateVerb) list.push(pane.sfStateVerb);
     if (pane && pane.sfCopyButton) list.push(pane.sfCopyButton);
+    if (pane && pane.sfQuitButton) list.push(pane.sfQuitButton);
     return list;
   }
 
@@ -295,6 +307,20 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       tick: spec.tick,
       simTime: spec.simTime,
     });
+    // A dead worker leaves nothing to retry into on some machines: the desktop shell also offers Quit.
+    if (spec.offerQuit === true && canQuit()) {
+      const quitBtn = document.createElement('button');
+      quitBtn.className = 'sf-state__verb sf-state__verb--quiet';
+      quitBtn.setAttribute('type', 'button');
+      quitBtn.setAttribute('data-sf-verb', 'quit');
+      const quitLabel = document.createElement('span');
+      quitLabel.textContent = 'Quit';
+      quitBtn.appendChild(quitLabel);
+      quitBtn.addEventListener('click', () => { try { requestQuit(); } catch (_) { /* shell owns it */ } });
+      const actions = pane.querySelector('.sf-state__actions');
+      (actions || pane.sfStateVerb?.parentNode)?.appendChild(quitBtn);
+      pane.sfQuitButton = quitBtn;
+    }
     pane.setAttribute('role', 'alertdialog');
     pane.setAttribute('aria-modal', 'true');
     const head = pane.querySelector('.sf-state__head');

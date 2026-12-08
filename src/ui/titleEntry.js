@@ -89,7 +89,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const bus = createBus();
   attachErrorBoundary({ getState: () => state });
   const timeEffects = createTimeEffects(state);
-  const ctx = { state, bus, three: null, registry: null, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'main',
+  const ctx = { state, bus, three: null, registry: null, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'worker',
     // The doors are live from the first frame; a press on a screen that is not registered yet waits for it
     // behind the loading veil. uiRoot clears this once the game's screens are registered.
     gameStreaming: true };
