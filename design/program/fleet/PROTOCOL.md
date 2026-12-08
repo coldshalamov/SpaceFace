@@ -52,8 +52,8 @@ A batch packet lists several jobs, each with its own brief and its own files. No
 Writers of batch packets: the packet still needs top-level `Changes:`, `Number:` and `Budget:` lines, or
 `scripts/fleet/run.mjs` refuses it at launch with an empty log (D-GATE9-FIX-B1 was lost that way on 12-08).
 
-1. **Build in parallel.** Start one builder subagent per job, at most 5 at once. Writers of batch packets keep a
-   batch to 5 jobs or fewer, with the riskiest job first. Give each one:
+1. **Build in parallel.** Start one builder subagent per job, at most 3 at once. Writers of batch packets keep a
+   batch to 3 jobs or fewer, with the riskiest job first (three 4-6 job batches timed out on 12-08). Give each one:
    - its brief, quoted in full;
    - its exact file list;
    - this whole protocol;
@@ -85,6 +85,8 @@ Writers of batch packets: the packet still needs top-level `Changes:`, `Number:`
      the receipt by minute 55. A job not done by then is REVERTED with the reason "out of time"; it is not left
      half-edited in the tree.
    - Never commit with a placeholder message such as "test-commit-msg". Every commit is the real one.
+   - Always end `git commit` with `-- <the job's paths>`, and never `git add` a path that is not the job's. A bare
+     `git commit` takes every other agent's staged files (D-FH2-B1 swept about 45 plan files that way on 12-08).
 6. The receipt adds a table with one row per job: id, LANDED `<sha>` or REVERTED `<reason>`, and what the refuter
    found. Result is DONE when every job is LANDED or REVERTED with a reason.
 
