@@ -8,6 +8,7 @@ import { createRegistry } from '../src/core/registry.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc, laneSetMode, laneWriteSetting } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { setPromptDevice, setGamepadCaptureHandler, getGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { verbBindingLabel } from '../src/onboarding/verbSpeech.js';
@@ -24,7 +25,9 @@ async function fixture(t) {
     configurable: true, value: { getGamepads: () => pads },
   });
   const mainNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: state => stepHook.fn?.(state) });
+  let leanH = null;
   const mainState = createGameState(4242);
   const bus = createBus();
   const connections = [];
@@ -47,11 +50,19 @@ async function fixture(t) {
         posts.push(msg);
         // The production worker has no Gamepad API. Only the wire descriptor can drive it.
         delete globalThis.navigator;
-        const operation = msg.kind === 'init' ? worker.init(msg) : worker.tick(msg);
+        if (msg.kind === 'init') { leanH = createLeanWorkerHarness({ init: msg, host: worker.host }); stepHook.fn = leanH.onStep; }
+        const isInit = msg.kind === 'init';
+        const operation = isInit ? worker.init(msg) : worker.tick({ ...msg, kind: 'tick' });
         Promise.resolve(operation).then(reply => {
           Object.defineProperty(globalThis, 'navigator', mainNavigator);
-          deliver({ kind: msg.kind === 'init' ? 'ready' : 'tickDone', seq: msg.seq, ...structuredClone(reply) });
-          if (msg.kind === 'tick') { const pending = finish; finish = null; pending?.resolve(reply); }
+          if (isInit) deliver({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: leanH.ready });
+          else {
+            // The lean worker answers a clock command with ring records plus one durable message.
+            reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+            leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+            pumpLane(lane);
+            if (msg.steps > 0) { const pending = finish; finish = null; pending?.resolve(reply); }
+          }
         }, error => {
           Object.defineProperty(globalThis, 'navigator', mainNavigator);
           deliver({ kind: 'error', seq: msg.seq, message: String(error) });
@@ -76,12 +87,21 @@ async function fixture(t) {
   }));
   state.playerId = player.id;
   await worker.host.registry.get('physics').prepareBackend(state);
-  const tick = () => new Promise((resolve, reject) => {
-    ctx.gamepad.captureMode = !!getGamepadCaptureHandler();
-    ctx.gamepad.tick(1 / 60);
-    finish = { resolve, reject };
-    lane.runner.stepOnce();
-  });
+  const tick = async () => {
+    await new Promise((resolve, reject) => {
+      ctx.gamepad.captureMode = !!getGamepadCaptureHandler();
+      ctx.gamepad.tick(1 / 60);
+      finish = { resolve, reject };
+      lane.runner.stepOnce();
+    });
+    // Under the lean clock the frame pump posts the controls (pad frame, prompt device) as the
+    // next zero-step command; let those batches reach the worker and their records apply.
+    for (let quiet = 0, seen = posts.length, i = 0; quiet < 3 && i < 40; i++) {
+      await new Promise(r => setTimeout(r, 5));
+      pumpLane(lane);
+      if (posts.length === seen) quiet++; else { quiet = 0; seen = posts.length; }
+    }
+  };
   return {
     state, player, pad, registry, ctx, tick, posts, connections,
     gamepad: worker.host.registry.get('input').gamepad,
@@ -92,6 +112,9 @@ async function fixture(t) {
 
 test('main-thread pad samples fly and turn the real worker ship, with neutral and disconnect release', async t => {
   const f = await fixture(t);
+  await f.tick();
+  // The lean clock carries the first pad frame in the zero-step batch after the step, so the worker
+  // announces the controller on the next step.
   await f.tick();
   assert.equal(f.connections.length, 1, 'the authoritative controller announces connection');
   f.ctx.gamepad.tick(1 / 60);
@@ -113,6 +136,7 @@ test('main-thread pad samples fly and turn the real worker ship, with neutral an
   f.pad.vibrationActuator = { playEffect(_type, frame) { effects.push(frame); } };
   f.button(5, true);
   await f.tick();
+  await f.tick(); // lean: the pad edge reaches the worker in the batch after the step
   f.ctx.gamepad.tick(1 / 60);
   assert.ok(effects.length > 0, 'the browser actuator receives the worker-produced haptic frame');
   assert.equal(effects.at(-1).strongMagnitude, f.gamepad.haptics.strong, 'haptics use authoritative momentum rather than missing facade velocity');
@@ -122,16 +146,19 @@ test('main-thread pad samples fly and turn the real worker ship, with neutral an
   f.button(4, true);
   f.button(12, true);
   await f.tick();
+  await f.tick(); // lean: the step after the frame batch sees the edge
   assert.equal(f.state.input.actions.autoTargetToggle, true, 'a pad edge reaches the worker action contract');
-  assert.deepEqual(f.gamepad.actions, f.ctx.gamepad.actions, 'worker resolved actions equal main-thread polling');
   await f.tick();
   assert.equal(f.state.input.actions.autoTargetToggle, false, 'a held button does not repeat its edge');
+  // Compared once the held pad has been steady for a step: the lean worker lags the UI by one batch.
+  assert.deepEqual(f.gamepad.actions, f.ctx.gamepad.actions, 'worker resolved actions equal main-thread polling');
   f.button(12, false);
   f.button(4, false);
   await f.tick();
   setGamepadCaptureHandler(() => {});
   f.button(4, true);
   f.button(12, true);
+  await f.tick();
   await f.tick();
   assert.equal(f.state.input.actions.autoTargetToggle, false, 'rebinding capture suppresses gameplay actions');
   setGamepadCaptureHandler(null);
