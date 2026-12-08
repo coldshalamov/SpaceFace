@@ -645,9 +645,14 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 @media (min-width:821px) {
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { width:min(560px, calc(100vw - 566px)); }
 }
-/* At 1400 px and under the cold boot's centred name reaches within 440 px of the card; the card keeps to the right of the name. */
-@media (min-width:960px) and (max-width:1400px) {
-  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) .boot-flt { width:min(438px, calc(50vw - 262px)); }
+/* Cold boot, 821-1400 px: the controls card keeps its full 438 px at the right, and the centred
+   name, line and progress bar move into the space left of it (the launch layout does the same
+   above). W is the lockup width; it never ends closer than 24 px to the card. */
+@media (min-width:821px) and (max-width:1400px) {
+  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) .boot-lockup {
+    transform:none; width:min(560px, calc(100vw - 534px));
+    left:max(24px, min(calc(50vw - min(280px, calc(50vw - 267px))), calc(100vw - 534px - min(560px, calc(100vw - 534px))))); }
+  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) :is(.boot-wordmark, .boot-progress-row) { max-width:calc(100vw - 534px); }
 }
 @media (max-width:820px) {
   :root:not([data-sf-mobile="1"]) .boot-flt { display:none; }
