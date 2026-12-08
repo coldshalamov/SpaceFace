@@ -12,7 +12,6 @@ test/new-game-seed-input.test.mjs
 test/title-continue-failure.test.mjs
 test/save-restore-atomicity.test.mjs
 test/save-import-bounds.test.mjs
-test/native-attestation-save-parity.test.mjs
 test/settings-slider-persistence.test.mjs
 test/station-services.test.mjs
 test/station-tabs-truthful.test.mjs
@@ -32,7 +31,6 @@ test/travel-lanes.test.mjs
 test/travel-latch.test.mjs
 test/travel-arrival-presentation.test.mjs
 test/trade-settlement-invariants.test.mjs
-test/target-lock-cursor-pick.test.mjs
 test/shield-restored-event.test.mjs
 test/ui-control-labels.test.mjs
 test/ui-gamepad-slider-select-nav.test.mjs

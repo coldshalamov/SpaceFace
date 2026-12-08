@@ -325,5 +325,5 @@ test('a reseat right-press during an open aim still moves the drag corner of the
   h.step(R(false, 140, 140));
   assert.equal(h.tk().boxes.length, 1);
   const b = h.tk().boxes[0];
-  assert.ok(Math.min(b.minX ?? b.x0 ?? 90, 90) >= 0 && JSON.stringify(b).includes('90'), 'the box starts at the reseated corner');
+  assert.deepEqual(b, { x0: 90, z0: 90, x1: 140, z1: 140 }, 'the box starts at the reseated corner');
 });

@@ -64,13 +64,30 @@ export function newSwitches(found, baseline) {
   return Object.keys(found).filter((n) => !(n in baseline)).map((n) => ({ name: n, file: found[n] }));
 }
 
+// The baseline as of 2026-12-08. Entries may be deleted from the fixture; none may be added.
+const FROZEN_BASELINE = [
+  'HAZARD_TOTEMS_DEFAULT_ON',
+  'CULTURE_FACES_SHIPPED',
+  'PHOTO_FILTERS_DEFAULT',
+  'BODIES_LEAN_DEFAULT',
+  'PASSES_LEAN_DEFAULT',
+  'EFFECTS_LEAN_DEFAULT',
+  'DECAY_POSITIVE',
+  'SWARM_PERKS_REACH_RUN',
+  'SWARM_WEAPON_LEVELS_ON_SALE',
+  'PRESENTATION_LEAN_DEFAULT',
+  'telemetryDemand',
+  'floorGravity',
+];
+
 test('no new default-off feature switches', () => {
   const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
   const found = scanTree();
   const added = newSwitches(found, baseline);
   assert.deepEqual(added.map((a) =>
     `New default-off feature switch ${a.name} in ${a.file}. A feature lands ON and wired into the game, or it does not land (owner 12-08). If it must stay off, it is not done.`), []);
-  assert.ok(Object.keys(baseline).length <= 12, 'The off-switch baseline only shrinks (12 entries at most): switch a feature on or delete it, never add to the baseline.');
+  const notFrozen = Object.keys(baseline).filter((n) => !FROZEN_BASELINE.includes(n));
+  assert.deepEqual(notFrozen.map((n) => `${n} is not in the frozen off-switch list. The baseline only shrinks: switch the feature on or delete it, never add to the baseline.`), []);
   const gone = Object.keys(baseline).filter((n) => !(n in found));
   console.log(`off-switch baseline: ${Object.keys(baseline).length} entries, ${Object.keys(found).length} still off, ${gone.length} now on or removed${gone.length ? ` (${gone.join(', ')})` : ''}. The baseline can shrink: delete those entries from test/fixtures/off-switch-baseline.json.`);
 });
