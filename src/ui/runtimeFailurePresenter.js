@@ -54,6 +54,27 @@ export function describeBootFailure(err) {
       message: firstLine,
     };
   }
+  // R27: the page thread no longer runs the simulation and the only lane needs a worker over
+  // SharedArrayBuffer plus WebGL2 to draw. A machine missing one of those cannot start at all;
+  // name it plainly and point at the builds that can run. Nothing has loaded, so saves are safe.
+  if (err && err.name === 'BootCapabilityError') {
+    const blocking = Array.isArray(err.blocking) ? err.blocking : [];
+    const reasons = [];
+    if (blocking.includes('webgl2')) reasons.push('This browser has no WebGL2 graphics, which the game needs.');
+    if (blocking.includes('cross-origin-isolation') || blocking.includes('shared-array-buffer')) {
+      reasons.push('This browser is not giving the game the shared memory it needs.');
+    }
+    return {
+      code: 'BOOT_CANNOT_START',
+      headline: 'This machine cannot start SpaceFace',
+      fills: reasons.join(' ') || 'This browser is missing something the game needs to start.',
+      detail: 'Your saved games are unaffected. Try the SpaceFace desktop app or an up-to-date Chrome, Edge or Firefox.',
+      verbLabel: 'Retry',
+      hideVerb: true,
+      message: firstLine,
+      offerQuit: true,
+    };
+  }
   // The simulation worker never became ready. The page thread never runs the simulation, so the one
   // recovery is a fresh start: Restart reloads and builds a new worker.
   if (/^sim worker took too long/i.test(firstLine)) {
@@ -127,10 +148,15 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
     else if (typeof event.stopPropagation === 'function') event.stopPropagation();
   }
 
+  // A hidden control (the capability pane hides Retry where Quit can act) is not in the ring.
+  function isHidden(node) {
+    return !!node && typeof node.hasAttribute === 'function' && node.hasAttribute('hidden');
+  }
+
   // The pane's tab ring: Retry, Copy details, and the report box once it is showing.
   function paneButtons() {
     const list = [];
-    if (pane && pane.sfStateVerb) list.push(pane.sfStateVerb);
+    if (pane && pane.sfStateVerb && !isHidden(pane.sfStateVerb)) list.push(pane.sfStateVerb);
     if (pane && pane.sfCopyButton) list.push(pane.sfCopyButton);
     if (pane && pane.sfQuitButton) list.push(pane.sfQuitButton);
     return list;
@@ -308,7 +334,8 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       simTime: spec.simTime,
     });
     // A dead worker leaves nothing to retry into on some machines: the desktop shell also offers Quit.
-    if (spec.offerQuit === true && canQuit()) {
+    const quitOffered = spec.offerQuit === true && canQuit();
+    if (quitOffered) {
       const quitBtn = document.createElement('button');
       quitBtn.className = 'sf-state__verb sf-state__verb--quiet';
       quitBtn.setAttribute('type', 'button');
@@ -320,6 +347,13 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       const actions = pane.querySelector('.sf-state__actions');
       (actions || pane.sfStateVerb?.parentNode)?.appendChild(quitBtn);
       pane.sfQuitButton = quitBtn;
+    }
+    // A capability dead end has nothing to retry into: where the shell can quit, Quit is the one
+    // exit and Retry is hidden (still mounted — the tab ring reads it). A browser tab cannot quit,
+    // so Retry stays visible there and the pane never has zero actions.
+    if (spec.hideVerb === true && quitOffered && pane.sfStateVerb) {
+      pane.sfStateVerb.setAttribute('hidden', '');
+      pane.sfStateVerb.setAttribute('tabindex', '-1');
     }
     pane.setAttribute('role', 'alertdialog');
     pane.setAttribute('aria-modal', 'true');
@@ -344,7 +378,8 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       view.addEventListener('keydown', onKeydown, true);
       listening = true;
     }
-    pane.sfStateVerb?.focus?.();
+    if (isHidden(pane.sfStateVerb)) pane.sfQuitButton?.focus?.();
+    else pane.sfStateVerb?.focus?.();
     return true;
   }
 

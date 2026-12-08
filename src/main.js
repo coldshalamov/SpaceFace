@@ -25,6 +25,7 @@ import { applyDevSectorJump } from './systems/devSectorJump.js';
 import { createDeterministicEventTrace } from './core/eventTrace.js';
 import { postTaskAtBackgroundPriorityBounded } from './core/backgroundPost.js';
 import { createTimeEffects } from './core/timeEffects.js';
+import { readBootCapability, probeBootEnvironment } from './core/bootCapability.js';
 
 import { createRunTransitionGuard } from './core/runTransitionGuard.js';
 import { installGameStartRecovery } from './core/gameStartRecovery.js';
@@ -124,6 +125,19 @@ async function bootBody(handoff = null) {
   installLoadingReadiness(pipelineReadiness);
   installGlobalErrorBoundary();
   try {
+    // R27: the simulation lane is a worker over SharedArrayBuffer, so a machine without
+    // cross-origin isolation, shared memory or WebGL2 cannot run the game at all. Say so before
+    // any system, worker or renderer exists; the catch below turns the throw into the one plain
+    // recovery panel. Node-side imports (tests, tools) have no window and skip the gate.
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const capability = readBootCapability(probeBootEnvironment(window));
+      if (capability.blocking.length) {
+        const err = new Error('boot capability: ' + capability.blocking.join(','));
+        err.name = 'BootCapabilityError';
+        err.blocking = capability.blocking;
+        throw err;
+      }
+    }
     const modelTruthCensusUrl = runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
     const runtimeDataReady = loadModelTruthCensus(modelTruthCensusUrl);
     // Kick the scenario-contract fetch+hash at boot top: it is consumed only at helpers
