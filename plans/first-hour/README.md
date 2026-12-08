@@ -147,6 +147,65 @@ input ring after the show; never the input path on show day. Deletes of authored
 - Saves (headless): old saves load; title Load and Continue agree with what exists.
 - Done means on: no new default-off feature switch (`test/no-new-off-switches.test.mjs`); the built-but-off list only shrinks.
 
+### Advisor call 1 (12-08 02:20): the core loop. Binding; plan-expand expands it, never overrules it.
+
+**One escalation system.**
+- **The spine:** the level-up hand of 3, dealt between rounds. Delete the `pilotPickAtOnce` path.
+- **The in-run rule:** runs start equal, and all power is earned in the run. This replaces the 11-20 "options, never stats" rule for the in-run draft (see 00_RULINGS.md, ruling of 12-08).
+- **Ranked primitives in the hand:**
+  - Guns: +1 Shot (parallel side-by-side bolts, not a fan), Bounce, Pierce, Flame, Knockback, Rapid Fire (was gun_cycler).
+  - Non-gun: Plating (was plated_hull), Shield, Strong Mind (walks the existing 5-row telekinesis table and replaces the dead Gravity Storm reference), Wide Mind, Long Reel.
+- **Rank caps:** 3 for the show; 5 once the pooled projectile core lands.
+- **Hand rule:** one slot ranks up something you hold, one is a partner, one is wild. The first hand always contains +1 Shot.
+- **Legendaries:** the 7 room legendaries move into the hand as rare cards, at most one per hand, from about level 6.
+- **The Bench sells gear only:** guns, hulls, heals and call-ins. Trait modules leave the shelf and become primitives. Forge and Taps stay on the Foundry floor.
+- **Delete:** weapon levels, the perk loadout (fold chain_reactor and overclock in as cards), hangar rank code, and the 15 shelf recipes (2 of them orphans).
+- **Kept:** the 5 two-branch pilot evolutions stay as capstones.
+- **After the show:** primitives apply to every body you launch. Flame, bounce, pierce and knockback work on rope-thrown and telekinesis-thrown hulls through collisionConsequences. This is the part only this game has.
+
+**Threat.**
+- No flat stat soup in rounds 1-10.
+- From round 6, one champion per round with a named affix: the swarmThreats affixes, on in the base course.
+- Hull tiers after round 10. Before building them, check whether room-kill damage is absolute or relative to mass. If absolute, it scales on the same curve, so a throw never falls behind the gun.
+- Mirrorjaw copies your primitive ranks, not only your gun.
+- Space bosses get their own hull and a law-tied trick the player can turn on them (after the show).
+
+**Camera and cursor (dossier 01).** One camera owner.
+- A lock uses the Line's two-point fit, one code path. The ceiling is a minimum on-screen hull size, not a fixed zoom; past it, the off-screen arrow points.
+- Only a lock frames; the free pointer does not pull the camera. Pointer travel stays as it is; spend the effort on contrast for the pointer and the gray ring.
+- The sigil gets stencil-cut runes, never the smiley.
+- The soft locked ball is deleted. A hard in-world lead glyph replaces the DOM pip and #aim-reticle.
+- The telekinesis zone is a colour cut-out (full colour inside, grey outside) with corner brackets, never a ring. This corrects P6's wording.
+- Bullet-time camera: widen 1.6x, grey, vignette, as now.
+- Rope targets the selection; no diamond or pill while locked.
+- Swarm's throw release: the thrown body becomes the frame's second point until impact. This waits for the single camera owner.
+
+**Feel (dossier 06).**
+- Hero beats: a whole-world stop of at most 60 ms through timeEffects, on all four section-6.3 beats, with a 0.8 s cooldown. R10's wording is amended.
+- Slow time: a grey world, with your ship, the Tab target and boxed bodies in full colour; box edges are spray strokes.
+- Tumble: add the smoke-and-spark trail, flickering running lights and a hot RCS burst on recovery, with no rim glow.
+- Kills: today's chunks stay. Add a sound-only beat on the wreck split, cap live chunks, and add Foundry scorch decals after the show.
+- Kill words are stencilled, shown only for multi-kills and hero beats.
+- Sound: fill the silent verbs in the synth pipeline now; telekinesis:cast is wired first.
+
+**Rooms (dossier 03).**
+- Three rooms. The four law-only rooms and SF_SWARM_DOOR_ALL_ROOMS are deleted; revisit a room journey only once the space rooms have sets.
+- A space room is one real landmark that is the hazard, plus drifting mass in reach of the start inside a physical rim.
+- Room variants cover the roughly 8 place-bound rounds.
+- Each space boss gets its own hull and a law-tied trick.
+- One law-matched totem per space room.
+- Gauntlet folds into Swarm.
+- Foundry crates and walls in worn steel with stencils and spray tags (already launched).
+- Enemy readability: try a tighter Swarm base zoom first (render only, two stills). Rescale hulls only if that fails.
+
+**Density target, for call 4.** At most 400 live player projectiles, 30 hulls, 40 chunks and 6,000 GPU particles, with the sim at 12 ms a tick or less at that load (verify with bench-sim-fight). This needs a pooled projectile core with no entity per bullet. Past the cap, new shots fold into existing ones as damage.
+
+**Before the 10:00 cut (hand-briefed, not plan-expand).**
+- The sim lane runs in order: the pin, the flight commit, the floor law, then the slice.
+- The slice: +1 Shot, Bounce, Pierce, Flame, Knockback, Plating and Strong Mind ranks (cap 3) in the level-up hand, with rank pips on the cards.
+- Kill rule: committed and green by 06:30 and judged at 08:00, or the show ships the pin without it.
+- Totems are flipped only after a towed-coil-under-floor-law replay runs twice identically.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
