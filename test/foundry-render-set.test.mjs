@@ -85,8 +85,10 @@ test('the Foundry admits stored room light without additive pools or practical-l
   }
   const machineryShader = { ...THREE.ShaderLib.basic, uniforms: {} };
   machines.material.onBeforeCompile(machineryShader);
-  assert.match(machineryShader.fragmentShader,
-    /#if !defined\(USE_COLOR\) && !defined\(USE_COLOR_ALPHA\)\s+diffuseColor\.rgb \*= foundryInstanceTint;/);
+  // Stock three defines USE_COLOR for instanced colour, so a tint lane gated on !USE_COLOR compiled out (gate 18);
+  // the instance-tint program now owns the colour chunk and applies the tint once, unconditionally.
+  assert.match(machineryShader.fragmentShader, /diffuseColor\.rgb \*= foundryInstanceTint;/);
+  assert.doesNotMatch(machineryShader.fragmentShader, /#include <color_fragment>/);
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);

@@ -91,9 +91,13 @@ const hallLightsChunk = [
   ['#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['#if ( NUM_HEMI_LIGHTS > 0 )', '#if 0'],
+  // Ship headlamps and the hero rake are spot lights: on the deck they bleached a cream disc that followed
+  // every hull and hid the yellow Wasps. The hall is lit by the furnace and work-lights (stored pools and
+  // the pooled points); hulls still take the lamps through their own materials.
+  ['#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['getAmbientLightIrradiance( ambientLightColor )', 'vec3( 0.0 )'],
 ].reduce((chunk, [from, to]) => chunk.replace(from, to), THREE.ShaderChunk.lights_fragment_begin);
-export const FOUNDRY_HALL_LIGHTS_STRIPPED = !/NUM_DIR_LIGHTS > 0 \) && defined|ambientLightColor/.test(hallLightsChunk);
+export const FOUNDRY_HALL_LIGHTS_STRIPPED = !/NUM_DIR_LIGHTS > 0 \) && defined|NUM_SPOT_LIGHTS > 0 \) && defined|ambientLightColor/.test(hallLightsChunk);
 const hallLightsOnly = '';
 const ownLightsBegin = hallLightsChunk;
 
@@ -249,10 +253,10 @@ ${occupancyGlsl}
         varying vec3 foundryFaceN; varying float foundryHeight;
         ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
 ${shader.fragmentShader}`
-        .replace('#include <color_fragment>', `#include <color_fragment>${instanceTint ? /* glsl */`
-            #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
-              diffuseColor.rgb *= foundryInstanceTint;
-            #endif` : ''}
+        // Three defines USE_COLOR for any InstancedMesh with instanceColor and its own color_fragment multiplies
+        // vColor, so a tint lane gated on !USE_COLOR compiled out. An instance-tint structure takes over that
+        // chunk: the instance colour (vColor carries only it here) multiplies the diffuse exactly once.
+        .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
           ${wornSteel ? 'diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(foundrySteel, fract(foundrySteelUv)).rgb);' : ''}
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)

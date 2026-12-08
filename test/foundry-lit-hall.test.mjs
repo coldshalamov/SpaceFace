@@ -67,7 +67,7 @@ test('nothing in the hall is unlit except lamps and signs', t => {
 });
 
 test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed ambient', t => {
-  assert.equal(FOUNDRY_HALL_LIGHTS_STRIPPED, true, 'the rig and ambient loops are stripped from the hall light chunk');
+  assert.equal(FOUNDRY_HALL_LIGHTS_STRIPPED, true, 'the rig, ambient and spot-light (headlamp, hero rake) loops are stripped from the hall light chunk: the deck is furnace-lit, never a cream disc under every hull');
   const lit = lighting(t);
   const source = new THREE.MeshBasicMaterial();
   const a = makeFoundryStoredLightMaterial(source, lit, { floor: true });
