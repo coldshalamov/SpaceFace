@@ -1085,11 +1085,8 @@ function* createFoundrySetSteps(scene, {
     storedLight.worldToHall.copy(storedWorldMatrix).invert();
   }
   const canLoadDeckTexture = loadDeckTexture !== null || (typeof document !== 'undefined' && typeof Image !== 'undefined');
-  // The level's walls and machines are dark steel. The shared triplanar finish
-  // (src/render/arenaSurface.js) is NOT applied here: measured in game (probe-diag2, a page hook
-  // that recompiled the batch without it mid-run), the patched batch drew near-white while the
-  // same batch unpatched drew the dark steel its instance colours ask for; an isolated three r186
-  // page draws the patch correctly, so the in-game interaction is still to be found.
+  // The level's walls and machines are dark steel: both draw through the instance-tint
+  // stored-light program, so each block's authored colour reaches the screen.
   const steel = own(cheapMat
     ? new THREE.MeshLambertMaterial({ color: 0xffffff })
     : new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.12, color: 0xffffff }));
@@ -1383,7 +1380,11 @@ function* createFoundrySetSteps(scene, {
     }
     instanceColor.array.fill(1, end * instanceColor.itemSize);
     instanceColor.needsUpdate = true;
-    machinery.material = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, instanceTint: true, lambert: cheapMat }));
+    const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, instanceTint: true, lambert: cheapMat }));
+    machinery.material = tintedStructure;
+    walls.material = tintedStructure;
+    leaves.material = tintedStructure;
+    ramMesh.material = tintedStructure;
     const { tiles, albedo } = storedSurface;
     tiles.material = deck;
     for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
