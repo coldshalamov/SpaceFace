@@ -15,6 +15,8 @@
 // Pure and clock-parameterized (sim seconds); no ambient time, no randomness. Reduced motion is
 // applied downstream by the camera (trauma scale / kick refusal) - this rule only decides magnitude.
 
+import { HITSTOP_REARM_S } from '../systems/heroBeat.js';
+
 export const SHAKE_ADMISSION_LAW = Object.freeze({
   eventFloor: 0.08,
   referenceEnergy: 0.45,
@@ -101,7 +103,9 @@ export const HERO_SAME_BEAT_S = 0.05;
 export const FOV_BEAT_GAP_S = 0.25;
 export const HITSTOP_MIN_S = 0.04;
 export const HITSTOP_MAX_S = 0.06;
-export const HITSTOP_REARM_S = 0.8;
+// The sim's one hero-beat rearm window, imported above so the render gate and the sim can never
+// drift apart (feel-verbs hero-beat-world-stop).
+export { HITSTOP_REARM_S };
 const GATE_LOG_CAP = 512;
 
 /** The share of the player's max hull one damage receipt took (shield + armor + hull), 0..1+. */

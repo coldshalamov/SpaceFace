@@ -51,6 +51,7 @@ export function readTimeEaseMs(state) {
 // only: nothing in the simulation reads either.
 const PACING_BY_STATE = new WeakMap();
 function pacingEntry(state, nowMs) {
+  expireHolds(state, nowMs);
   expireHitStop(state, nowMs);
   let entry = PACING_BY_STATE.get(state);
   if (!entry) {
@@ -104,6 +105,64 @@ export function requestHitStop(state, ticks, source = 'hit', nowMs = perfNow()) 
 
 export function releaseExpiredHitStop(state, nowMs = perfNow()) {
   expireHitStop(state, nowMs);
+}
+
+// Wall-time holds. A named beat may stop or slow the world for a bounded slice of WALL time: a
+// world stop must expire even while the scale it asks for has nearly stopped the simulation
+// clock, so the deadline is perfNow() and the presentation pacing readers release it. The sim
+// never calls this. Each source is its own time-effects request, so the existing minimum rule
+// composes a hold against telekinesis and against every other hold (the lowest scale wins).
+// Re-requesting a live source only stretches it to the longer deadline; it never shortens one and
+// never raises the scale another request is holding down.
+//
+// `holdMs` is the flat hold and `easeOutMs` becomes the request's release ease when the hold
+// expires, so a hero stop of 45 + 15 reads as 60 ms of near-zero time. The reader that notices
+// expiry is whichever presentation call ran first for this state
+// (`easedPacingScale` / `pacingScaleForFrame`), or getEffectiveScale.
+const HOLD_UNTIL_BY_STATE = new WeakMap();
+
+function holdEntry(state) {
+  let holds = HOLD_UNTIL_BY_STATE.get(state);
+  if (!holds) { holds = new Map(); HOLD_UNTIL_BY_STATE.set(state, holds); }
+  return holds;
+}
+
+function expireHolds(state, nowMs) {
+  const holds = HOLD_UNTIL_BY_STATE.get(state);
+  if (!holds || holds.size === 0) return;
+  const service = SERVICE_BY_STATE.get(state);
+  for (const [source, hold] of holds) {
+    if (nowMs < hold.untilMs) continue;
+    holds.delete(source);
+    service?.clear(source, { easeMs: hold.easeOutMs });
+  }
+  if (holds.size === 0) HOLD_UNTIL_BY_STATE.delete(state);
+}
+
+/**
+ * Request a wall-clock hold for one presentation source.
+ * @returns {boolean} true when a hold is live after the call.
+ */
+export function holdFor(state, source, options = {}, nowMs = perfNow()) {
+  assertState(state);
+  assertSource(source);
+  assertScale(options.scale);
+  assertEase(options.easeOutMs);
+  const holdMs = Number(options.holdMs);
+  if (!Number.isFinite(holdMs) || holdMs < 0 || holdMs > 5000) {
+    throw new RangeError('time-effects holdMs must be a finite number in [0, 5000]');
+  }
+  const easeOutMs = options.easeOutMs || 0;
+  expireHolds(state, nowMs);
+  if (holdMs <= 0) return false;
+  const holds = holdEntry(state);
+  const live = holds.get(source);
+  const scale = live ? Math.min(live.scale, options.scale) : options.scale;
+  const liveEase = live ? Math.max(live.easeOutMs, easeOutMs) : easeOutMs;
+  const untilMs = Math.max(live ? live.untilMs : -Infinity, nowMs + holdMs);
+  holds.set(source, { untilMs, scale, easeOutMs: liveEase });
+  createTimeEffects(state).set(source, { scale, releaseEaseMs: liveEase });
+  return true;
 }
 
 export function readTimeEffectScale(state, source) {
@@ -328,6 +387,7 @@ export function createTimeEffects(state) {
     },
 
     getEffectiveScale() {
+      expireHolds(state, perfNow());
       expireHitStop(state, perfNow());
       return applyMinimum();
     },

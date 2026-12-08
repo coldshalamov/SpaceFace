@@ -20,6 +20,7 @@ import { swarmSupply } from '../systems/swarmSupply.js';
 import { swarmDrops } from '../systems/swarmDrops.js';
 import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
+import { heroBeat } from '../systems/heroBeat.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
 import { swarmBossTricks } from '../systems/swarmBossTricks.js';
@@ -321,6 +322,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     // domGuarded — without table rows every Node production-fidelity boot throws
     // "missing system swarmJuice for init order" before the first tick.
     ['swarmJuice', swarmJuice],
+    ['heroBeat', heroBeat],
     ['swarmJuiceHud', swarmJuiceHud],
     // swarmElites is nodeSafe (sim-phase Threat/affix/perk runtime, SWARM-06) — without a row
     // every Node production-fidelity boot throws "missing system swarmElites for init order".

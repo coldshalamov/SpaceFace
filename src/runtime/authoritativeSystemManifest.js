@@ -42,7 +42,7 @@ export const PRODUCTION_INIT_ORDER = Object.freeze([
   // and the capital fight record, so it initialises after both owners exist.
   'swarmBossTricks',
   // memorialThief is a uniqueWrecks sub-object (no id, no clock). Do not add it here.
-  'uniqueWrecks', 'titles', 'wingMorale', 'tetherGameplay', 'surrenderRecovery', 'shipjack', 'custodyConsequences',
+  'uniqueWrecks', 'titles', 'wingMorale', 'tetherGameplay', 'heroBeat', 'surrenderRecovery', 'shipjack', 'custodyConsequences',
   'mercyService', 'wreckCourt', 'masslineTelemetry', 'masslineThreats', 'masslineImpacts', 'masslineSnares', 'masslineThrow',
   'masslineImpactDamage', 'lootShards', 'understoryGardens', 'fulfillmentRoutes', 'pitbornCull', 'vaelLiens', 'archiveRedaction', 'choirResonance', 'vergeCourt', 'frontierHomesteads', 'terrainAnchors', 'jettisonImpulse', 'volatileExposure', 'mining',
   'fieldDepletion', 'cargo', 'fragileCargo', 'moistureLoss', 'economy', 'automation', 'asteroidSites',
@@ -211,6 +211,9 @@ export const PRODUCTION_UPDATE_ORDER = Object.freeze([
   // swarmJuice: the arcade juice detector. It reads the same settled phase and the kill
   // receipts this tick committed, and ticks for the hit-stop lease and the boss bar.
   'swarmJuice',
+  // heroBeat: the one sim owner of the 0.8 s hero-beat gate (thrown heavy, plough, razor, boss).
+  // Event-driven; its update is empty, but it keeps the table clock so the gate is declared.
+  'heroBeat',
   // swarmElites: the Threat/affix/perk runtime (SWARM-06). It stamps a wave's spawn receipts
   // once per body and reads the same settled phase — after swarmJuice so the cohort stamps
   // precede the HUDs' readout this tick.
@@ -688,6 +691,8 @@ export const TABLE_CLOCK_IDS = Object.freeze([
   'survivalResults', 'killReplay', 'killcamRecorder',
   // swarmJuice: hit-stop lease decay and boss-bar polling want the 60 Hz step.
   'swarmJuice',
+  // heroBeat: the sim hero-beat gate (0.8 s on state.simTime) is declared on the table clock.
+  'heroBeat',
   // swarmElites: affix stamps and live perk effects read the wave the same tick it materializes.
   'swarmElites',
   // swarmCourseTwists: rider releases, theft touches and yardmaster reversals all read the
@@ -892,6 +897,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   aiEncounter: MODE_SCOPE_COMBAT_FLIGHT,
   aiPorts: MODE_SCOPE_COMBAT_FLIGHT,
   collisionConsequences: MODE_SCOPE_COMBAT_FLIGHT,
+  heroBeat: MODE_SCOPE_COMBAT_FLIGHT,
   stuntGrammar: MODE_SCOPE_COMBAT_FLIGHT,
   weapons: MODE_SCOPE_COMBAT_FLIGHT,
   countermeasures: MODE_SCOPE_COMBAT_FLIGHT,

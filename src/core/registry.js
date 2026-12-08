@@ -19,6 +19,7 @@ import { swarmSupply } from '../systems/swarmSupply.js';
 import { swarmDrops } from '../systems/swarmDrops.js';
 import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
+import { heroBeat } from '../systems/heroBeat.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
 import { swarmBossTricks } from '../systems/swarmBossTricks.js';
@@ -373,6 +374,7 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['swarmDrops', swarmDrops],
     ['swarmChain', swarmChain],
     ['swarmJuice', swarmJuice],
+    ['heroBeat', heroBeat],
     ['swarmElites', swarmElites],
     ['swarmCourseTwists', swarmCourseTwists],
     ['swarmBossTricks', swarmBossTricks],

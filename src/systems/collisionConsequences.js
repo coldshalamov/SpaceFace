@@ -55,7 +55,7 @@ import {
   restoreCollisionTearOffs,
   spawnCollisionTearOff,
 } from './hullFracture.js';
-import { OVERKILL_ORIGIN_KINDS } from '../data/hullFractureSeams.js';
+import { hullClassForMass, OVERKILL_ORIGIN_KINDS } from '../data/hullFractureSeams.js';
 
 export const COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS = 12;
 
@@ -826,8 +826,43 @@ export const collisionConsequences = {
       },
     });
     // THROW-01 plough: each kill costs the thrown body a share of its speed.
-    if (ploughing && target.alive === false) ploughKill(this.state, other);
+    // FEEL: the same contact can name a hero beat — a thrown body that kills a heavy is the
+    // heavier cause, any other carry kill is the plough cause. ploughKill publishes the plough
+    // receipt; heroBeat keeps one beat per 0.8 s, so a carry through a pack reads as rhythm.
+    if (target.alive === false && other && other !== target) {
+      const victimMass = positiveMass(target);
+      const victimHeavy = hullClassForMass(victimMass) === 'heavy';
+      if (ploughing) {
+        if (victimHeavy) this._emitHeroSource('combat:throwKillHeavy', receipt, victimMass);
+        ploughKill(this.state, other, {
+          bus: this.bus,
+          pos: receipt.pos,
+          normal: receipt.normal,
+          mass: victimMass,
+        });
+      } else if (victimHeavy && this._thrownByPlayer(other)) {
+        this._emitHeroSource('combat:throwKillHeavy', receipt, victimMass);
+      }
+    }
     return routed;
+  },
+
+  /** True while a body is inside the player's throw window (tetherGameplay stamps the release). */
+  _thrownByPlayer(body) {
+    const now = Number(this.state && this.state.simTime);
+    return Number(body && body.data && body.data.thrownByPlayerUntil) >= now;
+  },
+
+  /** FEEL: publish one internal hero-beat source with the contact facts heroBeat reads. */
+  _emitHeroSource(event, receipt, mass) {
+    if (!this.bus || typeof this.bus.emit !== 'function') return;
+    const pos = receipt && receipt.pos;
+    const normal = receipt && receipt.normal;
+    this.bus.emit(event, {
+      pos: { x: finite(pos && pos.x), z: finite(pos && pos.z) },
+      impactNormal: { x: finite(normal && normal.x), z: finite(normal && normal.z) },
+      mass: finite(mass),
+    });
   },
 
   /**

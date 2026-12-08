@@ -138,12 +138,28 @@ export function trackPloughReleases(state) {
 }
 
 /** A kill by a ploughing body costs it a share of the speed it is allowed to carry. */
-export function ploughKill(state, body) {
+export function ploughKill(state, body, hit = null) {
   const rec = state && state.massline2 && state.massline2.plough;
   if (!rec || !body || rec.speed[body.id] == null) return;
   rec.speed[body.id] *= (1 - PLOUGH_KILL_SPEED_COST);
   if (!rec.killedAt) rec.killedAt = {};
   rec.killedAt[body.id] = state.tick;
+  // FEEL: the plough kill is a hero beat source. The collision owner supplies the contact facts
+  // (and its bus); the kill law itself never reads them.
+  if (hit && hit.bus && typeof hit.bus.emit === 'function') {
+    const pos = hit.pos || body.pos;
+    hit.bus.emit('combat:ploughKill', {
+      pos: {
+        x: Number.isFinite(pos && pos.x) ? pos.x : 0,
+        z: Number.isFinite(pos && pos.z) ? pos.z : 0,
+      },
+      impactNormal: {
+        x: Number.isFinite(hit.normal && hit.normal.x) ? hit.normal.x : 0,
+        z: Number.isFinite(hit.normal && hit.normal.z) ? hit.normal.z : 0,
+      },
+      mass: Number.isFinite(hit.mass) ? hit.mass : 0,
+    });
+  }
 }
 
 /** True while a released body is still ploughing (fast enough, inside the flight window). */
