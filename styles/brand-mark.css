@@ -49,7 +49,7 @@
   --sf-mark-tilt: -8deg;
   --sf-mark-alpha: .8;
   left: 40px;
-  bottom: clamp(230px, 30vh, 330px);
+  bottom: clamp(270px, 37vh, 400px);
   z-index: 3;
 }
 /* Only on a launch veil (it has a place named under it); the cold boot has the wordmark and nothing to sit over. */
