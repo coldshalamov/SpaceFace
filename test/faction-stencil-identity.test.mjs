@@ -103,7 +103,7 @@ test('cached authored compositions distinguish a legacy player Kestrel from a ma
     'a control transfer invalidates a staged composition when player status changes');
 });
 
-test('procedural nose art keeps the personal motto out of NPCs, stations, and bare-deck players', () => {
+test('procedural nose art keeps the personal motto out of NPCs and stations, and on every player hull', () => {
   const previousDocument = globalThis.document;
   const previousThrow = globalThis.__SF_VISUAL_FACTORY_THROW__;
   globalThis.document = {
@@ -148,7 +148,7 @@ test('procedural nose art keeps the personal motto out of NPCs, stations, and ba
     assert.equal(hasPersonalMotto(playerRoot), true, 'player retains the personal motto');
     const bareRoot = factory.build(bare);
     assert.ok(bareRoot);
-    assert.equal(hasPersonalMotto(bareRoot), false, 'bare-deck player does not reuse personal art');
+    assert.equal(hasPersonalMotto(bareRoot), true, 'the personal mark is the hull own: a bare-deck Hitch keeps it, one rule with the stencil layer');
     const parkedRoot = factory.build(parked);
     assert.ok(parkedRoot);
     assert.equal(hasPersonalMotto(parkedRoot), true, 'parked starter keeps its own personal art');

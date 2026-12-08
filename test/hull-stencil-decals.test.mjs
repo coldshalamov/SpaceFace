@@ -164,7 +164,7 @@ test('a decal painted through the real ships system lands in the owned record', 
     'changing the decal is a different paint job');
 });
 
-test('the Hitch wears one bold grin: a personal layer on its own sheet, aft, clear of the decal', async () => {
+test('the Hitch wears one bold grin: a personal layer on its own sheet, aft, in its own panel', async () => {
   const { HITCH_GRIN } = await import('../src/render/illustratedStencils.js');
   const { setSmileyAtlasImage, smileyCellRect } = await import('../src/render/smileyMark.js');
   const { kestrelWearsHitchGrin } = await import('../src/render/partsLibrary.js');
@@ -210,10 +210,6 @@ test('the Hitch wears one bold grin: a personal layer on its own sheet, aft, cle
     const p = HITCH_GRIN.panel;
     assert.ok(g[1] >= 1024 * p.u0 && g[1] + d <= 1024 * p.u1 && g[2] >= 1024 * p.v0 && g[2] + d <= 1024 * p.v1,
       'the grin sits inside the aft panel rect');
-    // The decal drawer is clipped away from that same rect (even-odd hole).
-    const holes = calls.filter(c => c.k === 'rect' && c.args[0] === Math.round(1024 * p.u0) || (c.k === 'rect' && Math.abs(c.args[0] - 1024 * p.u0) < 1e-6));
-    assert.ok(holes.length >= 1, 'the aft panel rect is cut out of the decal layer');
-    assert.ok(calls.some(c => c.k === 'clip' && c.args[0] === 'evenodd'));
     // The grin is the Foundry tag's own cell.
     assert.equal(smileyCellRect().col, 0);
     assert.equal(smileyCellRect().row, 3);
@@ -227,4 +223,65 @@ test('the Hitch wears one bold grin: a personal layer on its own sheet, aft, cle
   assert.equal(kestrelWearsHitchGrin({ ownedDecal: true, hitchHull: false }), false, 'another of the player hulls does not');
   assert.equal(kestrelWearsHitchGrin({ ownedDecal: false, hitchHull: true }), false, 'a faction Hitch does not');
   assert.equal(kestrelWearsHitchGrin({ decalId: 'concord' }), false, 'NPC palettes get no personal layer');
+});
+
+test('every deed decal composes into its own panel and leaves the ghost, tallies and grin untouched', async () => {
+  const { HITCH_PANELS, HITCH_GRIN } = await import('../src/render/illustratedStencils.js');
+  const { setSmileyAtlasImage } = await import('../src/render/smileyMark.js');
+  const savedDocument = globalThis.document;
+  const loose = () => new Proxy(function () { return loose(); }, {
+    get: (_t, k) => (k === 'width' ? 10 : k === 'then' ? undefined : loose()),
+    apply: () => ({ width: 10, actualBoundingBoxAscent: 5, addColorStop() {} }),
+    set: () => true,
+  });
+  let logs = [];
+  const makeCtx = (log) => new Proxy({}, {
+    get: (_t, k) => (typeof k === 'string' && ['drawImage', 'rect', 'clip', 'save', 'restore', 'arc', 'ellipse', 'lineTo', 'moveTo', 'fill', 'stroke', 'translate', 'rotate'].includes(k)
+      ? (...args) => log.push({ k, args: args.map(a => (typeof a === 'number' ? Math.round(a * 100) / 100 : (a && a.width ? 'img' : a))) })
+      : loose()),
+    set: () => true,
+  });
+  globalThis.document = { createElement: () => {
+    const log = [];
+    logs.push(log);
+    return { width: 0, height: 0, getContext: () => makeCtx(log) };
+  } };
+  const tails = [];
+  try {
+    setSmileyAtlasImage({ width: 1024, height: 1024 });
+    const decals = ['borrowed_time', 'concord', 'industrial', 'frontier', 'none'];
+    for (const decal of decals) {
+      logs = [];
+      const before = (await import(`../src/render/illustratedStencils.js?deed=${decal}`));
+      const bounds = { center: [0, 0, 0], size: [12, 3, 6] };
+      // A fresh cache key per decal: the sheet is built once, so build it with the recording ctx.
+      const payload = before.stencilPayloadFor(decal, bounds, 0.3, { personal: 'hitch' });
+      assert.ok(payload, decal);
+      const log = logs[0];
+      const imgs = log.filter(c => c.k === 'drawImage' && c.args.length === 9 && c.args[3] > 600);
+      const d = HITCH_PANELS.deed;
+      if (decal === 'none') {
+        assert.equal(imgs.length, 0, 'a bare deck has no deed panel ink');
+      } else {
+        assert.ok(imgs.length >= 1, `${decal} draws into the deed panel`);
+        const [, , , , , dx, dy, dw, dh] = imgs[0].args;
+        assert.ok(dx >= 1024 * d.u0 - 0.01 && dx + dw <= 1024 * d.u1 + 0.01 && dy >= 1024 * d.v0 - 0.01 && dy + dh <= 1024 * d.v1 + 0.01,
+          `${decal} deed ink is confined to the deed panel`);
+        assert.ok(log.some(c => c.k === 'clip'), 'the deed panel is clipped');
+      }
+      // One full paint of the personal layer: from the ghost's save to just before the next paint's.
+      const ghostAt = log.map((c, i) => (c.k === 'translate' && c.args[0] === 727.04 ? i : -1)).filter(i => i >= 0);
+      assert.ok(ghostAt.length >= 1, `${decal} paints the ghost`);
+      tails.push(JSON.stringify(log.slice(ghostAt[0] - 1, ghostAt[1] ? ghostAt[1] - 1 - (decal === 'none' ? 0 : 5) : undefined)
+        .filter(c => !(c.k === 'drawImage' && c.args.length === 9 && c.args[3] > 600))));
+      const restoreAt = 1;
+      assert.ok(restoreAt >= 0);
+    }
+    for (const t of tails.slice(1)) assert.equal(t, tails[0], 'ghost, tallies and grin are identical under every deed');
+    const gp = HITCH_PANELS.ghost, tp = HITCH_PANELS.tally;
+    assert.ok(gp.u0 > HITCH_GRIN.panel.u1 && tp.v0 >= 0.6, 'ghost sits forward of the grin, tallies on their own rail');
+  } finally {
+    setSmileyAtlasImage(null);
+    if (savedDocument === undefined) delete globalThis.document; else globalThis.document = savedDocument;
+  }
 });

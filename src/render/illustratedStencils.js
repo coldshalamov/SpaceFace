@@ -282,9 +282,10 @@ function weighScale(ctx, u, v, r, color, alpha = 0.9) {
 // The styles. Each draws its whole sheet into one canvas in hull-space coordinates.
 // -------------------------------------------------------------------------------------------------
 
-/** The Hitch's own mark: a punk spray tag, a ghost mascot, and thirteen tally strokes. */
+/** The B.T. deed tag: DIE LAUGHING and the spray tag. The ghost and tallies belong to the Hitch's
+ * personal layer (drawHitchGhost, drawHitchTallies); this is only the tag an ace kill paints. */
 function drawBorrowedTime(ctx, rng) {
-  const orange = '#e06428', bone = '#e8e2d2', teal = '#53aaa3';
+  const orange = '#e06428', bone = '#e8e2d2';
   // Hero lettering: DIE LAUGHING in bone stencil across the aft deck
   stencilText(ctx, 'DIE LAUGHING', 0.13, 0.44, SHEET * 0.038, {
     color: bone, alpha: 0.90, spacing: 0.14, weight: '700',
@@ -295,14 +296,17 @@ function drawBorrowedTime(ctx, rng) {
   });
   drip(ctx, tag.x, px(0.60) + SHEET * 0.008, SHEET * 0.048, SHEET * 0.008, orange, 0.8, -1, 0.08);
   drip(ctx, tag.x + tag.w * 0.45, px(0.60) + SHEET * 0.008, SHEET * 0.032, SHEET * 0.007, orange, 0.66, -1, 0.12);
-  // The ghost: rounded crown, waving skirt, two hollow eyes — the mascot rides toward the nose.
-  const gx = px(0.585), gy = px(0.47), gw = px(0.075), gh = px(0.10);
+  chip(ctx, px(0.13), px(0.42), px(0.24), px(0.22), 26, rng);
+}
+
+/** The Hitch's nose-art ghost: bone white with a dark outline, centred in its own panel. */
+function drawHitchGhost(ctx) {
+  const bone = '#f2eee2', outline = '#15181d';
+  const gx = px(0.71), gy = px(0.465), gw = px(0.075), gh = px(0.095);
   paintOver(ctx);
   ctx.save();
   ctx.translate(gx, gy);
   ctx.rotate(0.06);
-  ctx.fillStyle = bone;
-  ctx.globalAlpha = 0.94;
   ctx.beginPath();
   ctx.arc(0, -gh * 0.18, gw * 0.5, Math.PI, 0);
   const skirt = 4;
@@ -311,23 +315,30 @@ function drawBorrowedTime(ctx, rng) {
     ctx.lineTo(gw * 0.5 - t * gw, gh * (0.42 + 0.16 * Math.sin(t * Math.PI * skirt * 0.5)));
   }
   ctx.closePath();
+  ctx.fillStyle = bone;
+  ctx.globalAlpha = 0.97;
   ctx.fill();
-  cutThrough(ctx);
+  ctx.strokeStyle = outline;
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = SHEET * 0.0045;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  // Two hollow eyes, inked dark so they read at chase distance.
+  ctx.fillStyle = outline;
+  ctx.globalAlpha = 0.95;
   for (const ex of [-gw * 0.2, gw * 0.2]) {
     ctx.beginPath();
     ctx.ellipse(ex, -gh * 0.2, gw * 0.09, gh * 0.14, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  paintOver(ctx);
-  ctx.strokeStyle = teal;
-  ctx.globalAlpha = 0.75;
-  ctx.lineWidth = SHEET * 0.0035;
-  ctx.stroke();
   ctx.restore();
   ctx.globalAlpha = 1;
-  // Thirteen tally strokes — the boat has a history. (PLAYER_NOSE_ART tally: 13.)
-  killTally(ctx, 0.335, 0.445, 13, bone, rng);
-  chip(ctx, px(0.13), px(0.42), px(0.24), px(0.22), 26, rng);
+}
+
+/** Thirteen tally strokes along the aft starboard rail — the boat has a history. */
+function drawHitchTallies(ctx) {
+  const bone = '#e8e2d2';
+  killTally(ctx, 0.20, 0.625, 13, bone, mulberry32(0x7a11e5), 0.94);
 }
 
 /** Concord patrol registry: crisp white serials, an inspection roundel, no-step chevrons. */
@@ -646,12 +657,41 @@ export function stencilFallbackTexture() {
 }
 
 /** The Hitch's personal mark: the X-eyed grin on the aft dorsal deck, a fixed fraction of the
- * sheet span so it scales with the hull and the zoom. The decal drawer is clipped away from the
- * aft panel rect so the grin always sits on clean paint. */
+ * sheet span so it scales with the hull and the zoom. Every mark of the hull's own history has its
+ * own panel on the sheet (+u nose); a deed tag never paints outside the deed panel. */
 export const HITCH_GRIN = Object.freeze({
   u: 0.30, v: 0.46, diameter: 0.15,
   panel: Object.freeze({ u0: 0.14, u1: 0.46, v0: 0.34, v1: 0.66 }),
 });
+export const HITCH_PANELS = Object.freeze({
+  grin: HITCH_GRIN.panel,
+  ghost: Object.freeze({ u0: 0.62, u1: 0.80, v0: 0.42, v1: 0.58 }),
+  tally: Object.freeze({ u0: 0.18, u1: 0.42, v0: 0.60, v1: 0.68 }),
+  deed: Object.freeze({ u0: 0.50, u1: 0.88, v0: 0.52, v1: 0.70 }),
+});
+// Where a deed drawer keeps its ink on the full sheet; scaled into HITCH_PANELS.deed (same aspect).
+const DEED_SOURCE = Object.freeze({ u0: 0.10, u1: 0.72, v0: 0.36, v1: 0.66 });
+
+/** Renders one deed decal offscreen (the drawers work in full-sheet coordinates) and scales its ink
+ * region into the deed panel, clipped to it so no deed ever reaches another panel. */
+export function composeDeedPanel(ctx, id) {
+  const spec = STYLE_DRAWERS[id];
+  if (!spec || typeof document === 'undefined') return;
+  const scratch = document.createElement('canvas');
+  scratch.width = SHEET; scratch.height = SHEET;
+  spec.draw(scratch.getContext('2d'), mulberry32(spec.seed));
+  const s = DEED_SOURCE, d = HITCH_PANELS.deed;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(px(d.u0), px(d.v0), px(d.u1 - d.u0), px(d.v1 - d.v0));
+  ctx.clip();
+  // The personal sheet's shader strength is 1 (wear never fades the Hitch's marks), so the
+  // drawer's own strength is baked into the ink here.
+  ctx.globalAlpha = spec.strength;
+  ctx.drawImage(scratch, px(s.u0), px(s.v0), px(s.u1 - s.u0), px(s.v1 - s.v0),
+    px(d.u0), px(d.v0), px(d.u1 - d.u0), px(d.v1 - d.v0));
+  ctx.restore();
+}
 
 function paintSheet(sheet) {
   const { ctx, spec, personal } = sheet;
@@ -659,24 +699,12 @@ function paintSheet(sheet) {
   paintOver(ctx);
   if (spec && !personal) {
     spec.draw(ctx, mulberry32(spec.seed));
-  } else if (spec) {
-    // Drawers set their own alpha, so draw to a scratch sheet and composite it clipped away from
-    // the aft panel. The personal sheet's shader strength is 1 (wear never fades the grin), so
-    // the drawer's own strength is baked into the ink here.
-    const scratch = document.createElement('canvas');
-    scratch.width = SHEET; scratch.height = SHEET;
-    spec.draw(scratch.getContext('2d'), mulberry32(spec.seed));
-    const p = HITCH_GRIN.panel;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, SHEET, SHEET);
-    ctx.rect(px(p.u0), px(p.v0), px(p.u1 - p.u0), px(p.v1 - p.v0));
-    ctx.clip('evenodd');
-    ctx.globalAlpha = spec.strength;
-    ctx.drawImage(scratch, 0, 0);
-    ctx.restore();
+    return;
   }
-  if (personal) drawSmileyCell(ctx, px(HITCH_GRIN.u), px(HITCH_GRIN.v), px(HITCH_GRIN.diameter));
+  if (spec) composeDeedPanel(ctx, sheet.baseId);
+  drawHitchGhost(ctx);
+  drawHitchTallies(ctx);
+  drawSmileyCell(ctx, px(HITCH_GRIN.u), px(HITCH_GRIN.v), px(HITCH_GRIN.diameter));
 }
 
 /** The shared sheet for one decal style (plus the optional personal layer), or null for
@@ -705,7 +733,7 @@ export function stencilSheetFor(decalId, { personal = null } = {}) {
     texture.minFilter = LinearMipmapLinearFilter;
     texture.anisotropy = 8;
     texture.generateMipmaps = true;
-    sheet = { texture, strength: personal ? 1 : spec.strength, id, ctx, spec, personal };
+    sheet = { texture, strength: personal ? 1 : spec.strength, id, baseId: base, ctx, spec, personal };
     paintSheet(sheet);
     sheets.set(id, sheet);
     if (personal) {

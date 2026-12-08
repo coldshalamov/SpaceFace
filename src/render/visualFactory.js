@@ -127,6 +127,7 @@ import {
   staleAuthoredRunVerdict,
   waitForOpeningGraphPublicationRelease,
   wholeShipVisualForEntity,
+  kestrelWearsPersonalMark,
 } from './partsLibrary.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveCollisionProxyManifest, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
@@ -1576,7 +1577,7 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
   // --- NOSE-ART: a decal panel on each flank. A Kestrel with the personal decal keeps its
   //     "BORROWED TIME" look (shark mouth + ghost mascot + 13 kill marks) even when parked.
   if (profile.noseArt) {
-    const noseCfg = pal.decalId === 'borrowed_time' ? PLAYER_NOSE_ART[defId] : null;
+    const noseCfg = kestrelWearsPersonalMark(pal) ? PLAYER_NOSE_ART[defId] : null;
     // Passing undefined would revive makeNoseArtTexture's legacy Borrowed Time defaults.
     const motto = noseCfg?.motto || '';
     const mascot = noseCfg?.mascot || null;
