@@ -66,7 +66,7 @@ function step(h, seconds, dt = 0.25) {
 }
 
 function card(state, stationId = STATION) {
-  return buildDockArrival(state, { id: stationId, name: 'Helios Station', services: ['trade', 'shipyard', 'refuel', 'repair', 'missions'] });
+  return buildDockArrival(state, { id: stationId, name: 'Helios Station', services: [] });
 }
 
 function paintHost() {

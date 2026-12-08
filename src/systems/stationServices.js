@@ -24,7 +24,6 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTORS } from '../data/sectors.js';
 import { stationYardRateMult } from '../economy/stationConditions.js';
 import { removeCargo, sellableCargoQty } from './cargo.js';
-import { stationOffersService } from './economy.js';
 
 const DAY_SECONDS = 600;                 // sector-day contract (mirrors encounterDirector)
 const REFUEL_U_PER_S = 4;                // pump rate for a mid tank at a neutral yard
@@ -49,8 +48,7 @@ const FUEL_UNITS_PER_CELL = 24;
 const DECANT_MAX_CELLS_PER_PASS = 8;
 
 // Station catalog lookup — same source economy.stationInfo reads (SECTORS graph + live content
-// registry), kept as a small pure lookup for yard sizing; the offer gate itself is
-// economy.stationOffersService (imported above).
+// registry), duplicated as a small pure function so this file never reaches into economy.
 const STATION_INFO = new Map();
 for (const sec of SECTORS) {
   for (const st of sec.stations || []) {
@@ -521,12 +519,12 @@ export const stationServices = {
       s.player = null;
     }
     if (!s.player) s.player = freshPlayer(stationId, yardNow(state));
-    // A berth that does not offer the matching service can't take the job (refuel needs 'refuel',
-    // repair needs 'repair'). One rule for the yard queue and every screen: economy's
-    // stationOffersService. A missing row or an empty list offers nothing; the Long Berth offers
-    // what its restored stage grants.
+    const profile = stationServiceProfile(state, stationId);
+    // A station without the matching service can't take the job (refuel needs 'refuel', repair
+    // needs 'repair' in its services list — same contract the UI quote layer enforces).
     const need = type === 'refuel' ? 'refuel' : 'repair';
-    if (!stationOffersService(state, need, stationId)) return false;
+    if (profile && Array.isArray(profile.services) && profile.services.length
+      && !profile.services.includes(need)) return false;
 
     const job = {
       id: `job:${stationId}:${++s.seq}`,

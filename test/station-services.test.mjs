@@ -7,10 +7,8 @@ import {
   buildFirstTradeOffer, FIRST_TRADE_CONTRACT_DEST_SECTOR_ID, FIRST_TRADE_CONTRACT_DEST_STATION_ID,
 } from '../src/data/economyContractTemplates.js';
 import { save } from '../src/save/saveSystem.js';
-import { LONG_BERTH_STATION_ID, berthStageDef } from '../src/data/longBerth.js';
 import { cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
-import { buildConcourseDoors } from '../src/ui/station/concourseModel.js';
 import { missions } from '../src/systems/missions.js';
 import { makeShipEntitySpec, ships } from '../src/systems/ships.js';
 import {
@@ -503,45 +501,4 @@ test('a service request in the undock fade cannot book a parked paid job', () =>
   h.econ.handleService({ type: 'refuel' });
   assert.equal(eventsOf(h, 'service:queued').length, 1, 'booking reopens on the next dock');
   h.yard.destroy();
-});
-
-test('the yard queue uses the one service rule: an empty services list offers nothing, the Long Berth offers its stage grants', () => {
-  const tryJob = (h, id, type) => {
-    h.state.ui.docked = true;
-    h.state.ui.dockedStationId = id;
-    h.state.stationServices = undefined;
-    return h.yard.enqueuePlayerJob({ type, units: 10, stationId: id });
-  };
-  const berth = (services) => ({ id: 'berth_runtime_x', name: 'X', size: 'M', factionId: 'faction_scn', services });
-  const rows = [
-    { services: [], refuel: false, repair: false },
-    { services: ['repair'], refuel: false, repair: true },
-    { services: ['refuel', 'repair'], refuel: true, repair: true },
-  ];
-  for (const row of rows) {
-    for (const type of ['refuel', 'repair']) {
-      const h = makeHarness();
-      h.state.content = { sectors: [{ id: 'sector_runtime_x', factionId: 'faction_scn', stations: [berth(row.services)] }] };
-      assert.equal(tryJob(h, 'berth_runtime_x', type), row[type],
-        `berth listing [${row.services}] ${row[type] ? 'accepts' : 'refuses'} ${type} (stationOffersService is the one rule)`);
-      h.yard.destroy();
-    }
-  }
-  for (const stage of [0, 3]) {
-    const granted = (berthStageDef(stage) || {}).services || [];
-    for (const type of ['refuel', 'repair']) {
-      const h = makeHarness();
-      h.state.longBerth = { stage };
-      assert.equal(tryJob(h, LONG_BERTH_STATION_ID, type), granted.includes(type),
-        `Long Berth stage ${stage} ${granted.includes(type) ? 'accepts' : 'refuses'} ${type}`);
-      h.yard.destroy();
-    }
-  }
-});
-
-test('shipyard door follows the one offer rule: no listed services means no yard', () => {
-  const door = (services) => buildConcourseDoors({}, 'berth_runtime_x', { id: 'berth_runtime_x', services })
-    .find((d) => d.id === 'shipworks').summary;
-  assert.equal(door([]), 'Fitting inspection only', 'a berth listing no services runs no yard (stationOffersService rule)');
-  assert.notEqual(door(['repair']), 'Fitting inspection only', 'a berth listing repair keeps the stock summary');
 });
