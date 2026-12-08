@@ -235,7 +235,8 @@ test('Plow: two prongs arc to each captured rock and launch reuses one light', (
   const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 10, rot: 0 };
   const rock = { id: 5, type: 'asteroid', alive: true, pos: { x: 60, z: 10 }, radius: 8 };
   const s = state({ entities: new Map([[1, me], [5, rock]]), entityList: [me, rock] });
-  s.fields.active = [{ id: 'cone', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }];
+  // Player-owned cone: environmental cones stopped driving the player plow in d04b88104.
+  s.fields.active = [{ id: 'cone', kind: 'cone', ownerId: 1, center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }];
   s.fields.plow = { held: [{ id: 5, f: 60, l: 10 }] };
   fx.update(0.016, s);
   assert.equal(fx.shells.held.size, 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
