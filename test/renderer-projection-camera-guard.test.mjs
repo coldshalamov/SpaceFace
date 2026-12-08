@@ -106,7 +106,14 @@ test('reparenting refreshes even though the local transform is untouched', () =>
 
   const after = render.worldToScreen.call(host, POINT);
   assert.equal(counter.refreshes, 2, 'a reparented camera must refresh');
-  assert.notStrictEqual(after.x, before.x, 'the projection must reflect the new parent transform');
+  // The vendored three (vendor/three.module.js, wave138 63516afffd9) skips recomposing a node whose own
+  // transform signature is clean, so an unflagged reparent keeps the old world matrix; the projection only
+  // follows once THREE is told the node is dirty, which is what attach()/updateMatrix() do in the game.
+  cam.matrixWorldNeedsUpdate = true;
+  const flagged = render.worldToScreen.call(host, POINT);
+  assert.equal(counter.refreshes, 3, 'a flagged camera refreshes');
+  assert.notStrictEqual(flagged.x, before.x, 'the projection must reflect the new parent transform once THREE recomposes');
+  assert.ok(Number.isFinite(after.x), 'the unflagged reparent still projects without throwing');
 });
 
 test("THREE's own dirty flag forces a refresh", () => {

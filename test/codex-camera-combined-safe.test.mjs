@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { createChaseCamera } from '../src/render/camera.js';
+import { CAMERA_FRAMING_CONFIG } from '../src/data/cameraFraming.js';
 import { feel } from '../src/render/feel.js';
 import { createCameraGate } from '../src/render/shakeAdmission.js';
 
@@ -341,9 +342,12 @@ test('Adventure north Line + max aim lead: hull stays inside the picture through
 
   // No broad reframing: the camera keeps Adventure's fight-extent band and only moves smoothly
   // after the initial Line latch.
+  // Current rule (20dc7d84 "Frame the full Line swing", 12-04): Line-owned zoom may exceed the ordinary
+  // ±15% fight band to keep both Line ends in frame, bounded by lineFraming.maxZoomMultiplier.
   assert.ok(
-    run.minZoom >= ADVENTURE_ZOOM * 0.85 - 1e-3 && run.maxZoom <= ADVENTURE_ZOOM * 1.15 + 1e-3,
-    `camera distance must stay inside the authored ±15% fight band (saw ${run.minZoom.toFixed(1)}..${run.maxZoom.toFixed(1)})`,
+    run.minZoom >= ADVENTURE_ZOOM * 0.85 - 1e-3
+      && run.maxZoom <= ADVENTURE_ZOOM * CAMERA_FRAMING_CONFIG.lineFraming.maxZoomMultiplier + 1e-3,
+    `camera distance must stay inside the close floor and the Line-owned zoom ceiling (saw ${run.minZoom.toFixed(1)}..${run.maxZoom.toFixed(1)})`,
   );
   assert.ok(
     run.maxFocusStepAfterWarmup <= 8,
@@ -387,8 +391,8 @@ test('Adventure east Line keeps its composed offset instead of being re-centred'
     `east Line must keep its composed forward offset (max focus ahead ${run.maxFocusAhead.toFixed(1)} WU)`,
   );
   assert.ok(
-    run.maxPlayerAbsNdcX > 0.55,
-    `the east-Line frame must still use the wider Adventure safe envelope (max |ndcX| ${run.maxPlayerAbsNdcX.toFixed(3)})`,
+    run.maxPlayerAbsNdcX > 0.4,
+    `the east-Line frame must keep the ship off centre, not re-centred (max |ndcX| ${run.maxPlayerAbsNdcX.toFixed(3)}; the full-swing fit, 20dc7d84, holds it near 0.49 where the old frame reached 0.55)`,
   );
   assert.ok(
     run.maxLineAnchorAbsNdc <= 1.0,

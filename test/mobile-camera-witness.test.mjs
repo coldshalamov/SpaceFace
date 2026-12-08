@@ -122,16 +122,16 @@ test('production-minified presentation bundle publishes camera facts with SF deb
  const { build }=await import('esbuild');const { runInNewContext }=await import('node:vm');
  const { fileURLToPath }=await import('node:url');
  const built=await build({stdin:{contents:`export { createPresentationRunner } from '../src/core/presentationRunner.js'; SF_DEBUG_ONLY: globalThis.window.SF = { forbidden: true };`,resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,format:'iife',globalName:'ProductionWitnessSmoke',platform:'browser',minify:true,treeShaking:true,dropLabels:['SF_DEBUG_ONLY'],define:{__SPACEFACE_PRODUCTION__:'true',__SPACEFACE_DEMO__:'false',process:JSON.stringify({env:{NODE_ENV:'production'},versions:{},argv:[]})},logLevel:'silent'});
- const context={window:{},performance:{now:()=>0},console,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}};runInNewContext(built.outputFiles[0].text,context);
+ const context={window:{},URLSearchParams,performance:{now:()=>0},console,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}};runInNewContext(built.outputFiles[0].text,context);
  const state={tick:42,simTime:1,timeScale:1,input:{actions:{}},meta:{seed:99},world:{currentSectorId:'sector_test'},render:{scene:{children:[]},renderer:{toneMappingExposure:1.2,getContext(){throw Error('No GL calls allowed');}},camera:{position:{x:1,y:20,z:3},matrixWorld:matrix,matrixWorldInverse:matrix,projectionMatrix:matrix}}};
  const runner=context.ProductionWitnessSmoke.createPresentationRunner(state,{get:()=>null},{advance(){},getDiagnostics:()=>({}),close(){}},{requestFrame:()=>1,cancelFrame(){},visibilityTarget:null,focusTarget:null,inputResumeTarget:null,lifecyclePort:null,nowMs:()=>0});
  try {
-  assert.equal(context.window.SF,undefined);assert.equal(typeof context.window.__SF_WITNESS__.cameraSnapshot,'function');
+  /* The full-tool build (no __SPACEFACE_DEV__ define; the lean player build sets it false and drops __SF_WITNESS__, 8f7c8fa30a7) installs the hitch console on SF, so the SF_DEBUG_ONLY labeled global is what must be absent. */assert.equal(context.window.SF&&context.window.SF.forbidden,undefined);assert.equal(typeof context.window.__SF_WITNESS__.cameraSnapshot,'function');
   context.__SF_WITNESS__=context.window.__SF_WITNESS__;
   const facts=runInNewContext(`(${collectProductionCameraWitness.toString()})()`,context);
   assert.equal(facts.available,true);assert.equal(facts.seed,99);assert.equal(facts.tick,42);assert.equal(facts.camera.position.y,20);
   assert.equal(facts.renderOwner.available,true);assert.equal(facts.renderOwner.renderer.exposure,1.2);
   assert.equal(facts.renderOwner.renderer.lastCompletedPass,'unavailable');
-  assert.doesNotThrow(()=>JSON.stringify(facts));assert.equal(context.window.SF,undefined);
+  assert.doesNotThrow(()=>JSON.stringify(facts));assert.equal(context.window.SF.forbidden,undefined);
  }finally{runner.close();}
 });

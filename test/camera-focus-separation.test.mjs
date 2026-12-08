@@ -1458,14 +1458,21 @@ test('Flyby Focus only acquires valid high-speed hostile near-miss and owns time
   assert.equal(state.player.targetId, rock.id,
     'Focus preserves the explicit persistent gun/UI selection');
   assert.equal(state.timeScale, 1, 'HARMONY-FIX 4: Focus never slows time');
-  const latch = tetherGameplay._acquireTarget.call(
+  const acquire = () => tetherGameplay._acquireTarget.call(
     { _targetScratch: [], helpers: {} },
     player,
     { maxLength: 390 },
     state,
   );
-  assert.equal(latch?.entity?.id, hostile.id,
-    'Massline reads the transient Focus target directly despite nearer persistent selection');
+  // Current rule (9fbda44e + ac6d536d, owner 2026-12-07): an in-reach Shift-Tab object is a command, so the
+  // Line ropes exactly it even with a Focus hostile farther out; Focus never overrides the selection.
+  assert.equal(acquire()?.entity?.id, rock.id,
+    'an explicit in-reach object selection decides the rope, ahead of the transient Focus target');
+  // With no persistent selection, Massline reads the transient Focus target directly.
+  state.player.targetId = null;
+  assert.equal(acquire()?.entity?.id, hostile.id,
+    'with no selection Massline reads the transient Focus target');
+  state.player.targetId = rock.id;
 
   // Mining tether active blocks further acquisition after release, and never arms focus on rock.
   system.update(DT, state); // still active
