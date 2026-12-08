@@ -6,7 +6,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
-import { getLoadSession } from '../core/loadSession.js';
+import { bootLedger, getLoadSession } from '../core/loadSession.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -399,6 +399,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let sceneLine = '';
   let sceneNodes = null;
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
+  // BOOT-STAGE-LEDGER: while a stage is still running, the card names the wait itself rather than
+  // the last coarse phase; when it ends the card falls back to the phase word it already shows.
+  const offLedger = bootLedger.onChange(() => {
+    if (visible() && label) label.textContent = bootLedger.label() || plainStageLabel(activeStage);
+  });
   // HITCH-HUNT-3: the moment the shell lifts is a player-visible frame. Work the shell still does
   // after it lifted is a frame the player feels, so the true lift instant, the click-to-veil
   // delay and the lift's own phases are recorded on state.render (where veilPreroll already lives)
@@ -941,7 +946,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (wasHidden) stampVeilShown(source);
     overlay.setAttribute('aria-busy', 'true'); overlay.dataset.loadingStage = String(stage.id || 'loading');
-    if (label) label.textContent = plainStageLabel(stage);
+    if (label) label.textContent = bootLedger.label() || plainStageLabel(stage);
     // Stage detail is authored plain language ('3 still staging'); show it — the gate pulse's
     // heartbeat re-emits the same stage with new words while a long gate runs.
     if (detail) detail.textContent = typeof stage.detail === 'string' ? stage.detail : '';
@@ -1588,6 +1593,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
+    offLedger();
     unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null; detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();

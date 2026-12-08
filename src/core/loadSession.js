@@ -15,6 +15,182 @@ export const OPENING_ADMISSION_HANDLES = Object.freeze([
   'authoredGpuAdmission', 'openingGpuResidency', 'liveScenePresent',
 ]);
 
+// ---- Boot stage ledger: every launch names and times the waits a player sits through ----
+//
+// The load card shows the plain label of the earliest wait still running, and the session log
+// carries every span with its kind and milliseconds. Storage is a typed array in flight; strings
+// are built only at read time, so a step costs no allocation after its name has a slot.
+export const BOOT_STEP_KINDS = Object.freeze(['fetch', 'decode', 'compile', 'compute', 'upload', 'draw']);
+
+export const BOOT_STEP_TABLE = Object.freeze({
+  pipelinePrecompile: { kind: 'compile', label: 'Compiling shaders' },
+  exactPipelineWarmup: { kind: 'compile', label: 'Compiling shaders' },
+  openingSubmission: { kind: 'compute', label: 'Setting the stage' },
+  liveSceneCook: { kind: 'compile', label: 'Warming the lights' },
+  authoredGpuAdmission: { kind: 'decode', label: 'Loading ships' },
+  openingGpuResidency: { kind: 'upload', label: 'Loading ships' },
+  liveScenePresent: { kind: 'draw', label: 'Almost there' },
+  plan: { kind: 'compute', label: 'Getting the ship ready' },
+  sim: { kind: 'compute', label: 'Getting the ship ready' },
+  save: { kind: 'fetch', label: 'Opening your save' },
+  bodies: { kind: 'decode', label: 'Loading ships' },
+  programs: { kind: 'compile', label: 'Compiling shaders' },
+});
+
+const BOOT_LEDGER_CAPACITY = 32;
+const BOOT_LEDGER_OPEN = -1;
+
+/** Write one User Timing mark. Direct global call: bootTimeline's helper is inert in player builds. */
+export function bootStepMark(name) {
+  try { globalThis.performance?.mark?.(`sf:boot:${name}`); } catch (_) { /* no User Timing */ }
+}
+
+/**
+ * One page-wide stage ledger. `begin`/`end` write a Float64Array slot (start, end, kind) and a
+ * User Timing mark; the name string is created only the first time a name appears. Capacity is
+ * fixed, so a 33rd distinct stage is dropped rather than growing the page forever.
+ */
+export function createBootLedger(clock) {
+  const values = new Float64Array(BOOT_LEDGER_CAPACITY * 3);
+  const names = [];
+  const slotByName = new Map();
+  const listeners = [];
+  let count = 0;
+  const now = typeof clock === 'function' ? clock : () => globalThis.performance?.now?.() ?? Date.now();
+
+  function notify() {
+    for (let i = 0; i < listeners.length; i++) {
+      try { listeners[i](); } catch (_) { /* a listener's own problem */ }
+    }
+  }
+
+  function begin(name, atMs) {
+    const key = String(name);
+    let slot = slotByName.get(key);
+    if (slot === undefined) {
+      if (count >= BOOT_LEDGER_CAPACITY) return false;
+      slot = count++;
+      slotByName.set(key, slot);
+      names[slot] = key;
+      const entry = BOOT_STEP_TABLE[key];
+      values[slot * 3 + 2] = entry ? BOOT_STEP_KINDS.indexOf(entry.kind) : -1;
+    } else if (values[slot * 3 + 1] === BOOT_LEDGER_OPEN) {
+      return true; // already running: one span per name, never a duplicate
+    }
+    values[slot * 3] = Number.isFinite(atMs) ? atMs : now();
+    values[slot * 3 + 1] = BOOT_LEDGER_OPEN;
+    bootStepMark(`step-${key}-start`);
+    notify();
+    return true;
+  }
+
+  function end(name, atMs, ok) {
+    const slot = slotByName.get(String(name));
+    if (slot === undefined) return false;
+    if (values[slot * 3 + 1] !== BOOT_LEDGER_OPEN) return false;
+    const endMs = Number.isFinite(atMs) ? atMs : now();
+    values[slot * 3 + 1] = endMs < 0 ? 0 : endMs;
+    // `ok` is part of the call contract for stage owners; the span table reports completed times.
+    void ok;
+    bootStepMark(`step-${name}-end`);
+    notify();
+    return true;
+  }
+
+  function spans() {
+    const out = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const startMs = values[i * 3];
+      const endMs = values[i * 3 + 1];
+      const kindIndex = values[i * 3 + 2];
+      const closed = endMs !== BOOT_LEDGER_OPEN;
+      out[i] = {
+        name: names[i],
+        kind: BOOT_STEP_KINDS[kindIndex] || 'compute',
+        startMs,
+        endMs: closed ? endMs : null,
+        ms: closed ? Math.max(0, endMs - startMs) : null,
+      };
+    }
+    return out;
+  }
+
+  function open() {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      if (values[i * 3 + 1] === BOOT_LEDGER_OPEN) out.push(names[i]);
+    }
+    return out;
+  }
+
+  function label() {
+    for (let i = 0; i < count; i++) {
+      if (values[i * 3 + 1] !== BOOT_LEDGER_OPEN) continue;
+      const entry = BOOT_STEP_TABLE[names[i]];
+      return entry ? entry.label : names[i];
+    }
+    return null;
+  }
+
+  function onChange(fn) {
+    if (typeof fn !== 'function') return () => {};
+    listeners.push(fn);
+    return () => {
+      const index = listeners.indexOf(fn);
+      if (index >= 0) listeners.splice(index, 1);
+    };
+  }
+
+  return { begin, end, spans, open, label, onChange };
+}
+
+export const bootLedger = createBootLedger(() => globalThis.performance?.now?.() ?? Date.now());
+
+// Names the stage-owning jobs write when they finish their own work. This job defines them and
+// writes the loading-step spans; each later stage job calls its own mark through writeBootMark.
+export const BOOT_MARK_NAMES = Object.freeze([
+  'sf:boot:worker-evaluated',
+  'sf:boot:sim-rehearsal',
+  'sf:boot:sim-init',
+  'sf:boot:new-game-boot',
+  'sf:boot:content-fetched',
+  'sf:boot:content-decoded',
+  'sf:boot:programs-compiled',
+  'sf:boot:programs-after-load',
+]);
+
+const BOOT_MARK_SET = new Set(BOOT_MARK_NAMES);
+
+export function writeBootMark(name, detail) {
+  if (!BOOT_MARK_SET.has(name)) return false;
+  try {
+    const perf = globalThis.performance;
+    if (!perf || typeof perf.mark !== 'function') return false;
+    perf.mark(name, detail == null ? undefined : { detail });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+const watchedOpeningHandles = new WeakMap();
+
+/** Watch the seven opening-admission promises once each; safe to call every frame. */
+export function watchOpeningHandles(session, ledger = bootLedger) {
+  const promises = session && session.promises;
+  if (!promises) return;
+  for (const key of OPENING_ADMISSION_HANDLES) {
+    const handle = promises[key];
+    if (!handle || typeof handle.then !== 'function' || watchedOpeningHandles.has(handle)) continue;
+    watchedOpeningHandles.set(handle, true);
+    ledger.begin(key);
+    Promise.resolve(handle).then(
+      () => { ledger.end(key); },
+      () => { ledger.end(key); },
+    );
+  }
+}
+
 const SESSION_KINDS = Object.freeze(['boot', 'launch', 'restore', 'sector']);
 
 function createPicture() {
@@ -245,6 +421,71 @@ export class LoadSession {
     this.paint.scheduled = false;
     this.paint.scheduledAtMs = null;
   }
+}
+
+// ---- The loading step: one ordered list per door, one `load()` that runs it ----
+//
+// A door (Swarm run, Adventure opening, Continue) is a named list of steps. `load()` awaits each
+// step's hook in order; a step with no hook yet is a resolved stub, so a render job fills its slot
+// without touching the list. `bodies` is the resident-set slot: it resolves once every body the
+// opening shows (ships, rocks, wrecks, pickups, vfx) is built, so frame one draws finished scenes.
+// The veil waits on the whole list: there is no timer that fails it open. A hook that returns false
+// or throws raises a retryable LoadStepError, which the start transition shows as the Retry pane.
+export const LOAD_STEP_LISTS = Object.freeze({
+  swarm: Object.freeze(['plan', 'bodies', 'programs']),
+  'adventure-opening': Object.freeze(['sim', 'bodies', 'programs']),
+  continue: Object.freeze(['save', 'bodies', 'programs']),
+});
+
+export class LoadStepError extends Error {
+  constructor(stage, message, cause = null) {
+    super(message);
+    this.name = 'LoadStepError';
+    this.code = 'LOAD_STEP_FAILED';
+    this.stage = stage;
+    this.retryable = true;
+    if (cause) this.cause = cause;
+  }
+}
+
+/**
+ * Run the step list `listName` for `session`. `hooks` maps step name to `async (session) => ok`.
+ * Resolves `{ ok: true, ran }`, or `{ aborted: true, ran }` when the session was dropped; throws
+ * LoadStepError when a step fails.
+ */
+export async function load(session, listName, hooks = {}, options = {}) {
+  const list = LOAD_STEP_LISTS[listName];
+  if (!list) throw new LoadStepError('load', `Unknown load list "${listName}".`);
+  const ledger = options && options.ledger ? options.ledger : bootLedger;
+  const ran = [];
+  for (const step of list) {
+    if (!session || session.aborted) return { aborted: true, ran };
+    const hook = hooks && hooks[step];
+    ledger.begin(step);
+    if (typeof hook === 'function') {
+      let ok;
+      try { ok = await hook(session); } catch (error) {
+        ledger.end(step, undefined, false);
+        if (session.aborted) return { aborted: true, ran };
+        throw new LoadStepError(step, (error && error.message) || `Load step "${step}" failed.`, error);
+      }
+      if (session.aborted) {
+        ledger.end(step, undefined, false);
+        return { aborted: true, ran };
+      }
+      if (ok === false) {
+        ledger.end(step, undefined, false);
+        throw new LoadStepError(step, `Load step "${step}" did not finish.`);
+      }
+      ledger.end(step, undefined, true);
+    } else {
+      // A step with no hook still owns its slot in the table: a zero-length span keeps the door's
+      // whole ordered list visible to the tuning pass.
+      ledger.end(step, undefined, true);
+    }
+    ran.push(step);
+  }
+  return { ok: true, ran };
 }
 
 export function createLoadSession(options = {}) {

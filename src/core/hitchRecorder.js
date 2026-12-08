@@ -4,6 +4,7 @@
 
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
 import { classifyRingFrame, HITCH_RING_CLASSES } from './hitchClassifier.js';
+import { bootLedger } from './loadSession.js';
 
 // The worst-frame ring is the player-build part: always on, a typed-array ring, written with the
 // session summary when the page hides or unloads. Everything else (frame-truth traces, the
@@ -319,6 +320,8 @@ export function ensureHitchRecorder(state, options = {}) {
       framesOver25ms: ringOverFrames,
       worstMs: Math.round(ringWorstMs * 10) / 10,
       classCounts: classes,
+      // The page's launch-stage table: names and kinds become strings only here, at write time.
+      boot: { spans: bootLedger.spans() },
       worst: order.map((i) => ({
         ms: Math.round(ringMs[i] * 10) / 10,
         callbackMs: Math.round(ringCallbackMs[i] * 10) / 10,
@@ -354,7 +357,9 @@ export function ensureHitchRecorder(state, options = {}) {
 
   // Synchronous on purpose: beforeunload/hidden writers do not get to await IndexedDB.
   function writeRingReport(reason) {
-    if (destroyed || ringFrames === 0) return null;
+    // A page hidden mid-boot has no frames in the ring yet but does have stage spans; its session
+    // log must still carry the stage table, so only an empty ledger returns early.
+    if (destroyed || (ringFrames === 0 && bootLedger.spans().length === 0)) return null;
     const report = buildRingReport(reason);
     const text = JSON.stringify(report);
     if (shell && typeof shell.saveHitchReport === 'function') {

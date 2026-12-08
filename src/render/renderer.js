@@ -647,6 +647,7 @@ import {
   ensureLoadSession,
   getLoadSession,
   replaceLoadSession,
+  watchOpeningHandles,
 } from '../core/loadSession.js';
 import {
   adventureJumpDeferredStockReady,
@@ -34134,6 +34135,7 @@ export const render = {
     const watch = getLoadSession(this).opening.admissionWatch
       || (getLoadSession(this).opening.admissionWatch = { seen: new WeakSet(), pending: 0 });
     const handles = getLoadSession(this).promises;
+    watchOpeningHandles(getLoadSession(this));
     for (const key of OPENING_ADMISSION_HANDLES) {
       const handle = handles[key];
       if (!handle || typeof handle.then !== 'function' || watch.seen.has(handle)) continue;
