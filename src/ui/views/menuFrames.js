@@ -20,6 +20,7 @@
 
 import { el } from '../kit/dom.js';
 import { localizeText } from '../../localization/sourceText.js';
+import { createBrandMark } from '../brandMark.js';
 
 /**
  * The title's authored backdrop plate: the approved "Field at dusk" shot
@@ -68,7 +69,9 @@ export function createTitleFrame(root) {
   stage.setAttribute('aria-label', 'Main menu');
   body.appendChild(stage);
 
-  for (const node of [backdrop, veil, head, body]) root.appendChild(node);
+  // The punk smiley, sprayed on the hull panel behind the words (top right, clear of the wordmark and the doors).
+  const tag = createBrandMark(root.ownerDocument || document, 'title');
+  for (const node of [backdrop, veil, tag, head, body]) root.appendChild(node);
   return { backdrop, title: head, stage, status };
 }
 

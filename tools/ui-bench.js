@@ -1045,6 +1045,7 @@ function ensureBenchLoadingDom() {
         <span class="boot-meta__registry">SPACEFACE</span>
         <span class="boot-meta__clock" data-loading-clock>00:00</span>
       </header>
+      <span class="sf-mark sf-mark--veil sf-mark--spray" aria-hidden="true"></span>
       <div class="boot-lockup">
         <span class="boot-wordmark">SPACEFACE</span>
         <span class="boot-label" data-loading-label>Getting ready</span>

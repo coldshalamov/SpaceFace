@@ -180,6 +180,7 @@ import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { capPins, platePins, panePins, channelPins, rowPins }
   from '../kit/computedMaterial.js';
 import { counted, pluralWord } from '../numberFormat.js';
+import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 
@@ -4732,6 +4733,8 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = kind;
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
+    // The X-eyed face is the "you died" mark; a win or an early exit does not wear it.
+    if (kind === 'defeat') plate.appendChild(createBrandMark(doc, 'death'));
     const title = el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat);
     title.id = 'sf-crucible-results-title';
     plate.appendChild(title);

@@ -1,0 +1,56 @@
+/* The punk smiley spray tag (assets/ui/brand/punk-mark.webp). One class, three places: the title
+   screen, the death screen and the loading veil. It is a tag sprayed on metal, not clip-art: slightly
+   tilted, partly see-through, never in the way (pointer-events none, behind the words), and the veil's
+   copy sprays in once (opacity + scale), never loops. */
+.sf-mark {
+  --sf-mark-size: 220px;
+  --sf-mark-tilt: -8deg;
+  --sf-mark-alpha: .5;
+  position: absolute;
+  width: var(--sf-mark-size);
+  height: var(--sf-mark-size);
+  background: url("../assets/ui/brand/punk-mark.webp") center / contain no-repeat;
+  opacity: var(--sf-mark-alpha);
+  transform: rotate(var(--sf-mark-tilt));
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+.sf-mark--spray { animation: sf-mark-spray .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes sf-mark-spray {
+  from { opacity: 0; transform: rotate(var(--sf-mark-tilt)) scale(1.22); filter: blur(5px); }
+  to   { opacity: var(--sf-mark-alpha); transform: rotate(var(--sf-mark-tilt)) scale(1); filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) { .sf-mark--spray { animation: none; } }
+
+/* Title: tagged on the hull panel, top right, well clear of the wordmark and the doors. */
+.sf-mark--title {
+  --sf-mark-size: min(40vh, 30vw);
+  --sf-mark-tilt: 9deg;
+  --sf-mark-alpha: .38;
+  top: 3vh;
+  right: 6vw;
+  mix-blend-mode: screen;
+}
+
+/* Run over: the "you died" emblem, standing in the flow above the result. */
+.sf-mark--death {
+  --sf-mark-size: clamp(96px, 15vh, 150px);
+  --sf-mark-tilt: -6deg;
+  --sf-mark-alpha: .92;
+  position: relative;
+  display: block;
+  margin: 0 0 6px -8px;
+}
+
+/* Loading veil: small, bottom left above the scene name. */
+.sf-mark--veil {
+  --sf-mark-size: clamp(72px, 11vh, 110px);
+  --sf-mark-tilt: -8deg;
+  --sf-mark-alpha: .8;
+  left: 40px;
+  bottom: clamp(230px, 30vh, 330px);
+  z-index: 3;
+}
+/* Only on a launch veil (it has a place named under it); the cold boot has the wordmark and nothing to sit over. */
+#boot-overlay:not([data-loading-scene]) .sf-mark--veil { display: none; }
