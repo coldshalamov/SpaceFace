@@ -129,7 +129,7 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     assert.equal(toggle.disabled, false);
     assert.equal(thinPurse.hidden, true);
     assert.match(summary.textContent, /0 Scrap to start/);
-    assert.deepEqual(purseTiles(), ['0 Scrap', '0 Scrap', '0 Scrap', '0 Scrap']);
+    assert.deepEqual(purseTiles(), ['', '', '', ''], 'a zero-Scrap opening headlines no reward on the tiles (shown only when above 0)');
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
     toggle.click();
     assert.match(toggle.textContent, /then the wave/);

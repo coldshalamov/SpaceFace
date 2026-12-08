@@ -98,7 +98,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   const challengesWrap = make('details', 'orr-prep-disclosure');
   challengesWrap.appendChild(make('summary', '', 'Challenges — weekly, ghosts'));
   const extras = make('details', 'orr-prep-disclosure');
-  extras.appendChild(make('summary', '', 'Seed, perks, hangar & records'));
+  extras.appendChild(make('summary', '', 'Seed, hangar & records'));
   const extraRows = make('ul', 'sf-crd-settings orr-prep-settings');
   extras.appendChild(extraRows);
   const rows = [...settings.children];
@@ -241,7 +241,9 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     const purse = startsAtZero ? 0 : stake.purse;
     const currency = startsAtZero ? 'Scrap' : 'cr';
     for (const { node, credits } of stakeNumbers) {
-      node.textContent = startsAtZero ? '0 Scrap' : `${credits.toLocaleString('en-US')} cr`;
+      // A zero-Scrap opening has no purse to headline: the tile shows the line only when there is one.
+      node.hidden = startsAtZero;
+      node.textContent = startsAtZero ? '' : `${credits.toLocaleString('en-US')} cr`;
     }
     const loadout = preparationLoadout(state.starterId, state.weeklyMutatorId);
     if (!loadout) return;
