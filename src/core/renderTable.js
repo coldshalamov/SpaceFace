@@ -9,10 +9,20 @@
 // This module never touches the DOM or Three.js and imports nothing; both realms load it.
 //
 // Layout (one SharedArrayBuffer, or a plain ArrayBuffer when not cross-origin isolated / in-page):
-//   Int32 header [magic, version, capacity, slotCount=8, seq, newestSlot, epoch, rowsOverflowed]
+//   Int32 header [magic, version, capacity, slotCount=8, seq, newestSlot, epoch, rowsOverflowed,
+//                 beamDrops, tetherDrops, projectileDrops, reserved]
 //   then slotCount slots, each Float64:
-//     slot header [tick, simTime, wallStampMs, rowCount, publish, epoch, membership, reserved]
-//     rowCount rows of RENDER_ROW_STRIDE (24) f64 - see RENDER_ROW.
+//     slot header (16) [tick, simTime, wallStampMs, rowCount, publish, epoch, membership, reserved,
+//                       beamCount, tetherCount, projectileCount, groupOverflowBits, 4 reserved]
+//     `capacity` body rows of RENDER_ROW_STRIDE (24) f64 - see RENDER_ROW (the vitals group: hull,
+//       shield, throttle, boost and reverse ride each body's row),
+//     then the combat groups, written in the same seqlock window as the poses so a rope, a beam and
+//       a bolt are always drawn from the same tick as the ships they connect:
+//       beams       BEAM_CAPACITY x RENDER_BEAM_STRIDE        (combatBeamFrames fillCombatBeamRows)
+//       tether      TETHER_CAPACITY x RENDER_TETHER_STRIDE    (combatLineFrames fillCommittedLine)
+//       projectiles PROJECTILE_CAPACITY x RENDER_PROJECTILE_STRIDE (projectileDrawFrames writer)
+//     A group that would overflow publishes count 0 with its overflow bit set and a counted drop in
+//     the header; it is never published short or torn.
 //   `publish`, `epoch` and `membership` extend the brief's four slot fields: publish is the slot's
 //   identity (the reader caches copies by it and proves them untorn against seq), epoch keeps a
 //   bracket from spanning a run reset, and membership lets readers share one id->row index between
@@ -31,11 +41,21 @@
 // Non-isolated worker realms cannot share this buffer; the transport step (leanTransport.js) owns the
 // newest-slot copy for that case. In-page sims share the plain ArrayBuffer directly.
 
-export const RENDER_TABLE_MAGIC = 0x52544231; // 'RTB1'
-export const RENDER_TABLE_VERSION = 1;
+export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
+export const RENDER_TABLE_VERSION = 2;
 export const RENDER_TABLE_SLOTS = 8;
 export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
 export const RENDER_ROW_STRIDE = 24;
+// Combat groups. Strides equal COMBAT_DRAW_BEAM / COMBAT_DRAW_ATTACHMENT / COMBAT_DRAW_ROW STRIDE in
+// runtime/combatDrawPacket.js (a test pins that); this module imports nothing so both realms load it.
+export const RENDER_BEAM_STRIDE = 12;
+export const RENDER_TETHER_STRIDE = 28;
+export const RENDER_PROJECTILE_STRIDE = 25;
+export const RENDER_BEAM_CAPACITY = 64;
+export const RENDER_TETHER_CAPACITY = 2;
+export const RENDER_PROJECTILE_CAPACITY = 1024;
+/** Group overflow bits (slot header cell 11). */
+export const RENDER_GROUP_OVERFLOW = Object.freeze({ BEAMS: 1, TETHER: 2, PROJECTILES: 4 });
 /** Lean transport is off until the track's cutover step flips SF_RENDER_PATH. */
 export const TRANSPORT_LEAN_DEFAULT = true;
 
@@ -74,8 +94,11 @@ const H_SEQ = 4;
 const H_NEWEST = 5;
 const H_EPOCH = 6;
 const H_OVERFLOWED = 7;
-const HEADER_INTS = 8;
-const HEADER_BYTES = HEADER_INTS * 4; // 32: Float64 slots stay 8-byte aligned.
+const H_BEAM_DROPS = 8;
+const H_TETHER_DROPS = 9;
+const H_PROJECTILE_DROPS = 10;
+const HEADER_INTS = 12;
+const HEADER_BYTES = HEADER_INTS * 4; // 48: Float64 slots stay 8-byte aligned.
 // Float64 slot header cells.
 const S_TICK = 0;
 const S_SIM_TIME = 1;
@@ -84,7 +107,15 @@ const S_ROW_COUNT = 3;
 const S_PUBLISH = 4;
 const S_EPOCH = 5;
 const S_MEMBERSHIP = 6;
-const SLOT_HEADER_F64 = 8;
+const S_BEAM_COUNT = 8;
+const S_TETHER_COUNT = 9;
+const S_PROJECTILE_COUNT = 10;
+const S_GROUP_OVERFLOW = 11;
+const SLOT_HEADER_F64 = 16;
+const BEAMS_F64 = RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE;
+const TETHER_F64 = RENDER_TETHER_CAPACITY * RENDER_TETHER_STRIDE;
+const PROJECTILES_F64 = RENDER_PROJECTILE_CAPACITY * RENDER_PROJECTILE_STRIDE;
+const GROUPS_F64 = BEAMS_F64 + TETHER_F64 + PROJECTILES_F64;
 
 const PUBLISH_MASK = 0x7fffffff;
 const COPY_MISSING = 0;
@@ -94,7 +125,7 @@ const READ_ATTEMPTS = 4;
 const INT32_MAX = 0x7fffffff;
 
 function slotStrideF64(capacity) {
-  return SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
+  return SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE + GROUPS_F64;
 }
 
 export function renderTableByteLength(capacity = RENDER_TABLE_DEFAULT_CAPACITY, slotCount = RENDER_TABLE_SLOTS) {
@@ -183,6 +214,9 @@ function defaultIsDying(state, e) {
  *   include(e) -> boolean        rows only for bodies this returns true for (default: every id > 0)
  *   generationOf(e) -> int       life token (default e.occupantGeneration; 0 = unstamped)
  *   isCloaked(state, e), isDying(state, e)   flag predicates (defaults mirror cloak.js / lifecycle.js)
+ *   groups { beams, tether, projectiles }   the combat group fillers, each the same function the
+ *     committed combat frame calls (fillCombatBeamRows, fillCommittedLine, a projectile draw
+ *     writer); they write straight into this slot's group memory inside the seqlock window.
  * The defaults suit fixtures. The live wiring (A2) must pass the journal's identity: generationOf =
  * the pose table's journal generation (simPoseTable rows[o + 1]) and include = the journal's pose
  * roster minus omitPose, or rowOf(slot, id, journalGeneration) misses and retired bodies get rows.
@@ -199,6 +233,21 @@ export function createRenderTableWriter(descriptor, options = {}) {
   const generationOf = typeof options.generationOf === 'function' ? options.generationOf : null;
   const isCloaked = typeof options.isCloaked === 'function' ? options.isCloaked : defaultIsCloaked;
   const isDying = typeof options.isDying === 'function' ? options.isDying : defaultIsDying;
+  const groupFill = options.groups && typeof options.groups === 'object' ? options.groups : null;
+  const groupViews = [];
+  for (let s = 0; s < slotCount; s++) {
+    const at = s * stride + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
+    groupViews.push({
+      beams: { beams: slots.subarray(at, at + BEAMS_F64), beamCapacity: RENDER_BEAM_CAPACITY },
+      tether: {
+        attachments: slots.subarray(at + BEAMS_F64, at + BEAMS_F64 + TETHER_F64),
+        attachmentCapacity: RENDER_TETHER_CAPACITY, rows: EMPTY_ROWS,
+      },
+      projectiles: {
+        rows: slots.subarray(at + BEAMS_F64 + TETHER_F64, at + GROUPS_F64), capacity: RENDER_PROJECTILE_CAPACITY,
+      },
+    });
+  }
   // Membership of the last published roster (ids + generations), private to the writer.
   let prevIds = new Float64Array(0);
   let prevGens = new Float64Array(0);
@@ -209,7 +258,55 @@ export function createRenderTableWriter(descriptor, options = {}) {
   const stats = {
     writes: 0, rows: 0, overflowTicks: 0, overflowRows: 0, writeErrors: 0,
     epoch: header[H_EPOCH], membership: 0,
+    beams: 0, tether: 0, projectiles: 0, groupDrops: 0, groupErrors: 0,
   };
+
+  function dropGroup(cell, bit) {
+    stats.groupDrops++;
+    const total = Atomics.load(header, cell) + 1;
+    Atomics.store(header, cell, total > INT32_MAX || total < 0 ? INT32_MAX : total);
+    return bit;
+  }
+
+  /** Fill the combat groups of one slot; returns the overflow bits. Counts land in the slot header. */
+  function writeGroups(state, slot, base) {
+    let bits = 0;
+    let beams = 0;
+    let tether = 0;
+    let projectiles = 0;
+    if (groupFill) {
+      const views = groupViews[slot];
+      if (groupFill.beams) {
+        try {
+          const n = groupFill.beams(state, views.beams);
+          if (n > RENDER_BEAM_CAPACITY) bits |= dropGroup(H_BEAM_DROPS, RENDER_GROUP_OVERFLOW.BEAMS);
+          else beams = n > 0 ? n : 0;
+        } catch { stats.groupErrors++; bits |= dropGroup(H_BEAM_DROPS, RENDER_GROUP_OVERFLOW.BEAMS); }
+      }
+      if (groupFill.tether) {
+        try {
+          const n = groupFill.tether(state, views.tether, 0);
+          if (n > RENDER_TETHER_CAPACITY) bits |= dropGroup(H_TETHER_DROPS, RENDER_GROUP_OVERFLOW.TETHER);
+          else tether = n > 0 ? n : 0;
+        } catch { stats.groupErrors++; bits |= dropGroup(H_TETHER_DROPS, RENDER_GROUP_OVERFLOW.TETHER); }
+      }
+      if (groupFill.projectiles) {
+        try {
+          const n = groupFill.projectiles(state, views.projectiles).rowCount;
+          if (n > RENDER_PROJECTILE_CAPACITY) bits |= dropGroup(H_PROJECTILE_DROPS, RENDER_GROUP_OVERFLOW.PROJECTILES);
+          else projectiles = n > 0 ? n : 0;
+        } catch { stats.groupErrors++; bits |= dropGroup(H_PROJECTILE_DROPS, RENDER_GROUP_OVERFLOW.PROJECTILES); }
+      }
+    }
+    slots[base + S_BEAM_COUNT] = beams;
+    slots[base + S_TETHER_COUNT] = tether;
+    slots[base + S_PROJECTILE_COUNT] = projectiles;
+    slots[base + S_GROUP_OVERFLOW] = bits;
+    stats.beams = beams;
+    stats.tether = tether;
+    stats.projectiles = projectiles;
+    return bits;
+  }
 
   function bumpEpoch() {
     const next = (Atomics.load(header, H_EPOCH) + 1) & INT32_MAX || 1;
@@ -307,6 +404,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       if (count !== prevCount) changed = true;
       if (changed) membership = (membership + 1) & INT32_MAX;
       prevCount = count;
+      writeGroups(state, slot, base);
       slots[base + S_TICK] = tickN;
       slots[base + S_SIM_TIME] = finiteOr(simTime, finiteOr(state.simTime));
       slots[base + S_WALL_MS] = finiteOr(wallMs); // the caller's stamp: this module reads no clock
@@ -346,6 +444,8 @@ export function createRenderTableWriter(descriptor, options = {}) {
   };
 }
 
+const EMPTY_ROWS = new Float64Array(0);
+
 function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
 /** True when any writer has started or published a tick on this table. */
@@ -376,6 +476,12 @@ function reverseActuator(state, e, frame) {
 
 // ---- reader -----------------------------------------------------------------------------------
 
+function copyGroup(dest, slots, from, length) {
+  if (dest.length < length) dest = new Float64Array(Math.max(length, dest.length * 2));
+  if (length > 0) dest.set(slots.subarray(from, from + length));
+  return dest;
+}
+
 function createSlotCopy() {
   return {
     valid: false,
@@ -388,6 +494,13 @@ function createSlotCopy() {
     wallStampMs: 0,
     rowCount: 0,
     rows: new Float64Array(64 * RENDER_ROW_STRIDE),
+    beamCount: 0,
+    tetherCount: 0,
+    projectileCount: 0,
+    groupOverflow: 0,
+    beams: new Float64Array(0),
+    tether: new Float64Array(0),
+    projectiles: new Float64Array(0),
     index: null,
     indexOwn: false, // index was built from this copy's own rows (authoritative for it)
   };
@@ -472,6 +585,15 @@ export function createRenderTableReader(descriptor, options = {}) {
     entry.epoch = slots[base + S_EPOCH];
     entry.membership = slots[base + S_MEMBERSHIP];
     entry.rowCount = rowCount;
+    const groupBase = base + SLOT_HEADER_F64 + table.capacity * RENDER_ROW_STRIDE;
+    entry.groupOverflow = slots[base + S_GROUP_OVERFLOW] | 0;
+    entry.beamCount = Math.max(0, Math.min(slots[base + S_BEAM_COUNT] | 0, RENDER_BEAM_CAPACITY));
+    entry.tetherCount = Math.max(0, Math.min(slots[base + S_TETHER_COUNT] | 0, RENDER_TETHER_CAPACITY));
+    entry.projectileCount = Math.max(0, Math.min(slots[base + S_PROJECTILE_COUNT] | 0, RENDER_PROJECTILE_CAPACITY));
+    entry.beams = copyGroup(entry.beams, slots, groupBase, entry.beamCount * RENDER_BEAM_STRIDE);
+    entry.tether = copyGroup(entry.tether, slots, groupBase + BEAMS_F64, entry.tetherCount * RENDER_TETHER_STRIDE);
+    entry.projectiles = copyGroup(entry.projectiles, slots, groupBase + BEAMS_F64 + TETHER_F64,
+      entry.projectileCount * RENDER_PROJECTILE_STRIDE);
     entry.slot = s;
     entry.publish = publish;
     entry.index = null;
@@ -682,10 +804,47 @@ export function createRenderTableReader(descriptor, options = {}) {
     return row;
   }
 
+  /** A copy's group as { count, data, stride, overflowed } (data is the copy's own storage). */
+  function groupOf(slot, out, count, data, stride, bit) {
+    out.count = slot && slot.valid ? count : 0;
+    out.data = data;
+    out.stride = stride;
+    out.overflowed = !!(slot && slot.valid && (slot.groupOverflow & bit));
+    return out;
+  }
+
   return {
     latest,
     bracket,
     rowOf,
+    /** Beams published with this tick (rows of RENDER_BEAM_STRIDE; COMBAT_DRAW_BEAM columns). */
+    readBeams: (slot, out = {}) => groupOf(slot, out, slot ? slot.beamCount : 0,
+      slot ? slot.beams : null, RENDER_BEAM_STRIDE, RENDER_GROUP_OVERFLOW.BEAMS),
+    /** Tether polyline rows published with this tick (COMBAT_DRAW_ATTACHMENT columns). */
+    readTether: (slot, out = {}) => groupOf(slot, out, slot ? slot.tetherCount : 0,
+      slot ? slot.tether : null, RENDER_TETHER_STRIDE, RENDER_GROUP_OVERFLOW.TETHER),
+    /** Projectile rows published with this tick (COMBAT_DRAW_ROW columns). */
+    readProjectiles: (slot, out = {}) => groupOf(slot, out, slot ? slot.projectileCount : 0,
+      slot ? slot.projectiles : null, RENDER_PROJECTILE_STRIDE, RENDER_GROUP_OVERFLOW.PROJECTILES),
+    /** Vitals of body `id` from the same tick as its pose: out { hull, shield, throttle, boost, reverse }, or null. */
+    readVitals(slot, id, generation, out = {}) {
+      const row = rowOf(slot, id, generation);
+      if (row < 0) return null;
+      const o = row * RENDER_ROW_STRIDE;
+      const rows = slot.rows;
+      out.hull = rows[o + RENDER_ROW.HULL];
+      out.shield = rows[o + RENDER_ROW.SHIELD];
+      out.throttle = rows[o + RENDER_ROW.THROTTLE];
+      out.boost = rows[o + RENDER_ROW.BOOST];
+      out.reverse = rows[o + RENDER_ROW.REVERSE];
+      return out;
+    },
+    /** Counted whole-group drops since the table was minted. */
+    groupDrops: () => ({
+      beams: Atomics.load(header, H_BEAM_DROPS),
+      tether: Atomics.load(header, H_TETHER_DROPS),
+      projectiles: Atomics.load(header, H_PROJECTILE_DROPS),
+    }),
     /** Newest completed publish (cheap liveness probe; no copy). */
     peekPublish: () => (((Atomics.load(header, H_SEQ) >>> 0) >>> 1) & PUBLISH_MASK),
     rowsOverflowed: () => Atomics.load(header, H_OVERFLOWED),

@@ -59,13 +59,13 @@ import { createRepresentativeCombatActorWriter } from '../runtime/representative
 import { createAdventurePlacePictureCollector } from '../runtime/adventurePlacePicture.js';
 import { createAdventureFieldPictureCollector } from '../runtime/adventureFieldPicture.js';
 import { createAdventureFarPictureCollector } from '../runtime/adventureFarPicture.js';
-import { createCombatLineAcquisitionWriter } from '../runtime/combatLineFrames.js';
+import { createCombatLineAcquisitionWriter, fillCommittedLine } from '../runtime/combatLineFrames.js';
 import {
   stampCapturedImpactCue,
   createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
 } from '../runtime/requiredCombatOutcomes.js';
-import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
+import { ACTIVE_COMBAT_BEAM_CAPACITY, fillCombatBeamRows } from '../runtime/combatBeamFrames.js';
 import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
 import {
   encodeReplyForSab,
@@ -267,6 +267,9 @@ function configureLeanTransport(msg, result = null) {
     try {
       renderTableWriter = createRenderTableWriter(msg.renderTable, {
         include: renderTableInclude, generationOf: renderTableGenerationOf,
+        // Beams, the tether line and projectiles are written from the same state, in the same
+        // seqlock window, as the poses they connect (the committed frame's own fillers).
+        groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
       });
     } catch (error) {
       lean.tableError = error?.message || String(error);
