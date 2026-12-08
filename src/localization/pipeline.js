@@ -446,6 +446,9 @@ const GLOSSARY = Object.freeze((() => {
 
 
 const PHRASE_LIST = Object.keys(PHRASES).sort((a, b) => b.length - a.length);
+// Lowercased once at load, not once per phrase per message.
+const PHRASE_NEEDLES = PHRASE_LIST.filter((phrase) => phrase.length >= 4)
+  .map((phrase) => ({ phrase, needle: phrase.toLowerCase() }));
 
 function lookupMap(map, english, locale) {
   const row = map[english];
@@ -478,12 +481,11 @@ function isWordChar(ch) {
 
 function machineTranslatePart(locale, part) {
   let text = part;
-  for (const phrase of PHRASE_LIST) {
-    if (phrase.length < 4) continue;
-    const needle = phrase.toLowerCase();
+  let lower = text.toLowerCase();
+  for (const { phrase, needle } of PHRASE_NEEDLES) {
     let from = 0;
     while (from <= text.length - needle.length) {
-      const index = text.toLowerCase().indexOf(needle, from);
+      const index = lower.indexOf(needle, from);
       if (index < 0) break;
       const before = index > 0 ? text[index - 1] : '';
       const after = text[index + phrase.length] || '';
@@ -496,11 +498,15 @@ function machineTranslatePart(locale, part) {
       if (repl == null) break;
       const shaped = restoreShape(found, repl);
       text = text.slice(0, index) + shaped + text.slice(index + phrase.length);
+      lower = text.toLowerCase();
       from = index + shaped.length;
     }
   }
   return text.replace(/[A-Za-zÀ-ÿ']+/g, (word) => translateWord(locale, word));
 }
+
+// Exposed only so the equivalence test can rebuild the pre-optimisation reference.
+export const MACHINE_TRANSLATE_PARTS = { PHRASES, PHRASE_LIST, lookupMap, restoreShape, translateWord, isWordChar };
 
 export function machineTranslate(locale, message) {
   const source = String(message == null ? '' : message);
