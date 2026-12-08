@@ -6575,15 +6575,10 @@ function buildVectorMine(e) {
   return g;
 }
 
-function buildImpulseCharge(e) {
-  const R = Math.max(0.4, Number(e && e.radius) || 1.2);
-  const g = new THREE.Group();
-  const shell = getMaterial('charge:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x31393e, roughness: 0.54, metalness: 0.64,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const ceramic = getMaterial('charge:ceramic-band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xd1c6ab, roughness: 0.77, metalness: 0.04,
-  }), SHARED_MATERIAL_ROLE.HULL));
+// Closed-list props (charge, bomb, mass seed, snare anchor) are resident actors: the shape is built
+// once at unit size from shared geometry and materials, a live spawn clones its nodes, and bind*()
+// gives the clone its own scale and runtime state. No per-body material is ever made.
+function chargeStatusMaterials() {
   const safe = getMaterial('charge:status-strip:safe', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     name: 'ImpulseChargeStatusSafe',
     color: 0x293331, emissive: 0x00100b, emissiveIntensity: 0.06,
@@ -6594,6 +6589,18 @@ function buildImpulseCharge(e) {
     color: 0xffa23a, emissive: 0xff4a08, emissiveIntensity: 1.1,
     roughness: 0.31, metalness: 0.18,
   }), SHARED_MATERIAL_ROLE.HULL));
+  return { safe, armed };
+}
+
+function buildImpulseChargeShape() {
+  const g = new THREE.Group();
+  const shell = getMaterial('charge:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x31393e, roughness: 0.54, metalness: 0.64,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const ceramic = getMaterial('charge:ceramic-band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0xd1c6ab, roughness: 0.77, metalness: 0.04,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const { safe } = chargeStatusMaterials();
 
   const body = new THREE.Mesh(
     getGeometry('charge:body', () => new THREE.CylinderGeometry(0.34, 0.4, 1.15, 12).rotateZ(Math.PI / 2)),
@@ -6623,10 +6630,18 @@ function buildImpulseCharge(e) {
     pad.position.set(x, -0.39, 0);
     g.add(pad);
   }
-  g.scale.setScalar(R);
   g.userData.kind = 'charge';
   g.userData.interactionKind = 'impulse-charge';
   g.userData.visualLanguage = 'sticky-impulse-charge';
+  return g;
+}
+
+function bindImpulseCharge(g, e) {
+  const R = Math.max(0.4, Number(e && e.radius) || 1.2);
+  const { safe, armed } = chargeStatusMaterials();
+  const body = g.getObjectByName('ImpulseChargePressureBody');
+  const statusStrip = g.getObjectByName('ImpulseChargeArmingStrip');
+  g.scale.setScalar(R);
   const chargePhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
   let visualArmed = null;
   g.userData.updateRuntimeState = (entity, now) => {
@@ -6657,8 +6672,23 @@ function buildImpulseCharge(e) {
 // extending outward as the frame lock spins up, fully deployed while the anchor is live, half
 // retracted inside the expiry warning, and folded shut as the seed collapses. Color is redundant
 // with silhouette; the expiry countdown lives in the HUD (non-color, non-motion primary).
-function buildMassSeed(e) {
-  const R = Math.max(0.8, Number(e && e.radius) || 1.6);
+function massSeedBeaconMaterials() {
+  const dim = getMaterial('mseed:beacon:dim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    name: 'MassSeedBeaconDim',
+    color: 0x2a3438, emissive: 0x062026, emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.3,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const active = getMaterial('mseed:beacon:active', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    name: 'MassSeedBeaconActive',
+    color: 0x9fe8ff, emissive: 0x2fc4ef, emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.2,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const warning = getMaterial('mseed:beacon:warning', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    name: 'MassSeedBeaconWarning',
+    color: 0xffc35c, emissive: 0xef8a1e, emissiveIntensity: 1.35, roughness: 0.32, metalness: 0.18,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  return { dim, active, warning };
+}
+
+function buildMassSeedShape() {
   const g = new THREE.Group();
   const frame = getMaterial('mseed:frame', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x2b3138, roughness: 0.48, metalness: 0.72,
@@ -6669,18 +6699,7 @@ function buildMassSeed(e) {
   const ringMat = getMaterial('mseed:gyro', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x3d4a57, emissive: 0x1a2c40, emissiveIntensity: 0.5, roughness: 0.36, metalness: 0.7,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const beaconDim = getMaterial('mseed:beacon:dim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    name: 'MassSeedBeaconDim',
-    color: 0x2a3438, emissive: 0x062026, emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.3,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const beaconActive = getMaterial('mseed:beacon:active', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    name: 'MassSeedBeaconActive',
-    color: 0x9fe8ff, emissive: 0x2fc4ef, emissiveIntensity: 1.2, roughness: 0.3, metalness: 0.2,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const beaconWarning = getMaterial('mseed:beacon:warning', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    name: 'MassSeedBeaconWarning',
-    color: 0xffc35c, emissive: 0xef8a1e, emissiveIntensity: 1.35, roughness: 0.32, metalness: 0.18,
-  }), SHARED_MATERIAL_ROLE.HULL));
+  const beaconDim = massSeedBeaconMaterials().dim;
   const chevronMat = getMaterial('mseed:chevron', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     name: 'MassSeedChevron',
     color: 0x6fb7d8, emissive: 0x1f7ea8, emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.25,
@@ -6699,21 +6718,17 @@ function buildMassSeed(e) {
 
   const strutGeometry = getGeometry('mseed:strut', () => new THREE.BoxGeometry(0.46, 0.06, 0.12));
   const pylonGeometry = getGeometry('mseed:pylon', () => new THREE.ConeGeometry(0.09, 0.3, 4));
-  const struts = [];
-  const pylons = [];
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4;
     const strut = new THREE.Mesh(strutGeometry, frame);
     strut.name = `MassSeedFrameStrut_${i + 1}`;
     strut.userData.anchorAngle = angle;
     g.add(strut);
-    struts.push(strut);
     if (i < 3) {
       const pylon = new THREE.Mesh(pylonGeometry, frame);
       pylon.name = `MassSeedAnchorPylon_${i + 1}`;
       pylon.userData.anchorAngle = (i * Math.PI * 2) / 3;
       g.add(pylon);
-      pylons.push(pylon);
     }
   }
 
@@ -6723,19 +6738,31 @@ function buildMassSeed(e) {
   g.add(beacon);
 
   const chevronGeometry = getGeometry('mseed:chevron', () => new THREE.ConeGeometry(0.1, 0.26, 3).rotateZ(Math.PI / 2));
-  const chevrons = [];
   for (const z of [-0.16, 0.16]) {
     const chevron = new THREE.Mesh(chevronGeometry, chevronMat);
     chevron.name = 'MassSeedTravelChevron';
     chevron.position.set(-0.5, 0, z);
     g.add(chevron);
-    chevrons.push(chevron);
   }
 
-  g.scale.setScalar(R);
   g.userData.kind = 'massSeed';
   g.userData.interactionKind = 'anchor-seed';
   g.userData.visualLanguage = 'frame-lock-containment-anchor';
+  return g;
+}
+
+function bindMassSeed(g, e) {
+  const R = Math.max(0.8, Number(e && e.radius) || 1.6);
+  const { dim: beaconDim, active: beaconActive, warning: beaconWarning } = massSeedBeaconMaterials();
+  const struts = [], pylons = [], chevrons = [];
+  const ring = g.getObjectByName('MassSeedFrameLockGyro');
+  const beacon = g.getObjectByName('MassSeedStatusBeacon');
+  for (const child of g.children) {
+    if (child.name.startsWith('MassSeedFrameStrut_')) struts.push(child);
+    else if (child.name.startsWith('MassSeedAnchorPylon_')) pylons.push(child);
+    else if (child.name === 'MassSeedTravelChevron') chevrons.push(child);
+  }
+  g.scale.setScalar(R);
 
   // Phase-driven pose. Wall-clock eases are render-only (the sim contract allows cosmetic render
   // time); all STATE comes from entity.data.massSeedState. No per-frame allocation.
@@ -6814,9 +6841,29 @@ const BOMB_ACCENTS = Object.freeze({
 //   thermite    vented canister + hot warning band        — the starter
 //   scrambler   irregular polyhedron + wild vanes         — the havoc pod
 //   anchor      dense box slug + collar rings + pylons    — the ballast
-function buildBomb(e) {
-  const payloadId = String(e && e.data && e.data.bombId || 'bomb_frag');
-  const R = Math.max(0.6, Number(e && e.data && e.data.visualRadius) || 1.4);
+function bombPayloadId(e) { return String(e && e.data && e.data.bombId || 'bomb_frag'); }
+
+function bombPipMaterials(payloadId) {
+  const dim = getMaterial('bomb:pip:dim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    name: 'BombPipDim',
+    color: 0x2a3336, emissive: 0x0a1418, emissiveIntensity: 0.18, roughness: 0.5, metalness: 0.2,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const accentColor = BOMB_ACCENTS[payloadId] || 0xff8a3a;
+  const armed = getMaterial(`bomb:pip:armed:${payloadId}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    name: `BombPipArmed_${payloadId}`,
+    color: accentColor, emissive: accentColor, emissiveIntensity: 1.6, roughness: 0.26, metalness: 0.2,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  return { dim, armed };
+}
+
+// Node each payload's arming pip lives on (the bomb's own authored names).
+const BOMB_PIP_NODE = Object.freeze({
+  bomb_concussion: 'ConcussionPip', bomb_singularity: 'NeutronSlugPip', bomb_goo: 'TarburstPip',
+  bomb_emp: 'StaticBombTip', bomb_thermite: 'ThermitePip', bomb_scrambler: 'HavocPip',
+  bomb_anchor: 'BallastPip', bomb_frag: 'FragPip',
+});
+
+function buildBombShape(payloadId) {
   const g = new THREE.Group();
 
   const shell = getMaterial('bomb:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
@@ -6825,23 +6872,14 @@ function buildBomb(e) {
   const alloy = getMaterial('bomb:alloy', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x6d7478, roughness: 0.42, metalness: 0.8,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const dim = getMaterial('bomb:pip:dim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    name: 'BombPipDim',
-    color: 0x2a3336, emissive: 0x0a1418, emissiveIntensity: 0.18, roughness: 0.5, metalness: 0.2,
-  }), SHARED_MATERIAL_ROLE.HULL));
+  const { dim } = bombPipMaterials(payloadId);
   const accentColor = BOMB_ACCENTS[payloadId] || 0xff8a3a;
-  const accentKey = `bomb:pip:armed:${payloadId}`;
-  const armed = getMaterial(accentKey, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    name: `BombPipArmed_${payloadId}`,
-    color: accentColor, emissive: accentColor, emissiveIntensity: 1.6, roughness: 0.26, metalness: 0.2,
-  }), SHARED_MATERIAL_ROLE.HULL));
   const accentMat = getMaterial(`bomb:accent:${payloadId}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     name: `BombAccent_${payloadId}`,
     color: accentColor, emissive: accentColor, emissiveIntensity: 0.55, roughness: 0.34, metalness: 0.3,
   }), SHARED_MATERIAL_ROLE.HULL));
 
   let pip = null;
-  let animate = null;
 
   switch (payloadId) {
     case 'bomb_concussion': {
@@ -6919,12 +6957,6 @@ function buildBomb(e) {
       pip.name = 'NeutronSlugPip';
       pip.position.y = 0.62;
       g.add(pip);
-      animate = (now) => {
-        const t = Number.isFinite(now) ? now * 0.001 : 0;
-        gyroA.rotation.z = t * 3.1;
-        gyroB.rotation.x = Math.PI / 2 + t * 2.2;
-        core.rotation.y = t * 1.4;
-      };
       break;
     }
     case 'bomb_goo': {
@@ -6958,10 +6990,6 @@ function buildBomb(e) {
       pip.name = 'TarburstPip';
       pip.position.y = 0.4;
       g.add(pip);
-      animate = (now) => {
-        const t = Number.isFinite(now) ? now * 0.001 : 0;
-        bladder.scale.set(1.15 + Math.sin(t * 5) * 0.05, 0.8 - Math.sin(t * 5) * 0.04, 1.15 + Math.sin(t * 5) * 0.05);
-      };
       break;
     }
     case 'bomb_emp': {
@@ -7115,11 +7143,36 @@ function buildBomb(e) {
     }
   }
 
-  g.scale.setScalar(R);
   g.userData.kind = 'bomb';
   g.userData.interactionKind = 'drift-bomb';
   g.userData.payloadId = payloadId;
   g.userData.visualLanguage = `drift-bomb-${payloadId}`;
+  return g;
+}
+
+function bindBomb(g, e) {
+  const payloadId = g.userData.payloadId;
+  const R = Math.max(0.6, Number(e && e.data && e.data.visualRadius) || 1.4);
+  const { dim, armed } = bombPipMaterials(payloadId);
+  const pip = g.getObjectByName(BOMB_PIP_NODE[payloadId] || BOMB_PIP_NODE.bomb_frag);
+  let animate = null;
+  if (payloadId === 'bomb_singularity') {
+    const gyroA = g.getObjectByName('NeutronSlugGyroA'), gyroB = g.getObjectByName('NeutronSlugGyroB');
+    const core = g.getObjectByName('NeutronSlugCore');
+    animate = (now) => {
+      const t = Number.isFinite(now) ? now * 0.001 : 0;
+      gyroA.rotation.z = t * 3.1;
+      gyroB.rotation.x = Math.PI / 2 + t * 2.2;
+      core.rotation.y = t * 1.4;
+    };
+  } else if (payloadId === 'bomb_goo') {
+    const bladder = g.getObjectByName('TarburstBladder');
+    animate = (now) => {
+      const t = Number.isFinite(now) ? now * 0.001 : 0;
+      bladder.scale.set(1.15 + Math.sin(t * 5) * 0.05, 0.8 - Math.sin(t * 5) * 0.04, 1.15 + Math.sin(t * 5) * 0.05);
+    };
+  }
+  g.scale.setScalar(R);
   let visualArmed = null;
   g.userData.updateRuntimeState = (entity, now) => {
     if (animate) animate(now);
@@ -7137,9 +7190,12 @@ function buildBomb(e) {
 // PQ-030 Transverse Snare endpoint. The two compact forged brackets use both hue and silhouette
 // (square A / diamond B) so the line remains parseable under color-vision deficiency and reduced
 // effects. The cable itself is rendered by the existing Massline ribbon owner.
-function buildMasslineSnareAnchor(e) {
-  const R = Math.max(0.8, Number(e && e.radius) || 2.4);
-  const endpoint = String(e && e.data && e.data.endpoint || 'A');
+function snareEndpoint(e) { return String(e && e.data && e.data.endpoint || 'A'); }
+function snareRadius(e) { return Math.max(0.8, Number(e && e.radius) || 2.4); }
+
+// Built at unit size; the clone's root scale carries the entity radius (every child is linear in R).
+function buildMasslineSnareAnchorShape(endpoint) {
+  const R = 1;
   const accent = endpoint === 'B' ? 0xffb45f : 0x7de0ff;
   const g = new THREE.Group();
   const frame = getMaterial('snare-anchor:frame', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
@@ -7173,6 +7229,11 @@ function buildMasslineSnareAnchor(e) {
   if (endpoint === 'B') g.rotation.y = Math.PI / 4;
   g.userData.kind = 'masslineSnareAnchor';
   g.userData.endpoint = endpoint;
+  return g;
+}
+
+function bindMasslineSnareAnchor(g, e) {
+  g.scale.setScalar(snareRadius(e));
   return g;
 }
 
@@ -8018,6 +8079,14 @@ export function buildMawWorksiteVisual(entity) {
   return root;
 }
 
+// What the load makes resident: the closed list of cloned props, one template per distinct shape.
+const RESIDENT_ACTOR_WARM_LIST = Object.freeze([
+  ['charge', 'charge', buildImpulseChargeShape],
+  ['massSeed', 'massSeed', buildMassSeedShape],
+  ...['A', 'B'].map(endpoint => ['masslineSnareAnchor', endpoint, () => buildMasslineSnareAnchorShape(endpoint)]),
+  ...Object.keys(BOMB_ACCENTS).map(id => ['bomb', id, () => buildBombShape(id)]),
+]);
+
 export function createVisualFactory({
   renderer = null, readyPackagedBodies = null, planetDetailAdmission = null, rockSurfaceLibrary = null,
   ownChromeMaterials = false,
@@ -8031,6 +8100,26 @@ export function createVisualFactory({
   });
   const readyBodies = readyPackagedBodies || (renderer
     ? createReadyPackagedBodyCache({ residency: getAssetResidency(renderer) }) : null);
+  // Closed-list resident actors. A hit clones the template made at load; a miss counts a late build and
+  // goes through the same shape + bind code, leaving the template behind for the next spawn.
+  const residentActors = readyBodies && typeof readyBodies.cloneResidentActor === 'function' ? readyBodies : null;
+  const residentActor = (kind, key, entity, shape, bind) => {
+    if (!residentActors) return bind(shape(), entity);
+    let root = residentActors.cloneResidentActor(kind, key);
+    if (!root) {
+      residentActors.noteLateBuild(kind);
+      residentActors.captureResidentActor(kind, key, shape());
+      root = residentActors.cloneResidentActor(kind, key);
+    }
+    return bind(root, entity);
+  };
+  const warmResidentActors = () => {
+    if (!residentActors) return;
+    for (const [kind, key, shape] of RESIDENT_ACTOR_WARM_LIST) {
+      if (!residentActors.hasResidentActor(kind, key)) residentActors.captureResidentActor(kind, key, shape());
+    }
+  };
+  warmResidentActors();
   const ownedRockSurface = rockSurfaceLibrary ? { library: rockSurfaceLibrary, materials: new Map() } : null;
   const ownedChrome = ownChromeMaterials ? new Map() : null;
   const chromeMaterials = ownedChrome && {
@@ -8070,8 +8159,9 @@ export function createVisualFactory({
     clearReadyPackagedBodies(reason) {
       surveyorSurfaceRendererLifecycle(renderer, reason);
       readyBodies?.clear(reason);
+      if (reason !== 'renderer-destroyed') warmResidentActors();
     },
-    readyPackagedBodyDiagnostics() { return readyBodies?.diagnostics() || { templates: 0, geometryBytes: 0 }; },
+    readyPackagedBodyDiagnostics() { return readyBodies?.diagnostics() || { templates: 0, geometryBytes: 0, residentActors: 0, actorClones: 0, actorLateBuilds: 0 }; },
     build(e) {
       if (isRigWorkshopBody(e)) return stampBuiltVisual(buildRigWorkshopBody(e));
       if (isLanternWardBody(e)) return stampBuiltVisual(buildLanternWardVisual(e));
@@ -8122,10 +8212,16 @@ export function createVisualFactory({
           case 'payload': return stampBuiltVisual(e.data?.foldAberrant ? buildFoldPayloadVisual(e) : buildPayload(e));
           case 'mine': return stampBuiltVisual(buildMine(e));
           case 'vectormine': return stampBuiltVisual(buildVectorMine(e));
-          case 'charge': return stampBuiltVisual(buildImpulseCharge(e));
-          case 'bomb': return stampBuiltVisual(buildBomb(e));
-          case 'massSeed': return stampBuiltVisual(buildMassSeed(e));
-          case 'masslineSnareAnchor': return stampBuiltVisual(buildMasslineSnareAnchor(e));
+          case 'charge': return stampBuiltVisual(residentActor('charge', 'charge', e, buildImpulseChargeShape, bindImpulseCharge));
+          case 'bomb': {
+            const payloadId = bombPayloadId(e);
+            return stampBuiltVisual(residentActor('bomb', payloadId, e, () => buildBombShape(payloadId), bindBomb));
+          }
+          case 'massSeed': return stampBuiltVisual(residentActor('massSeed', 'massSeed', e, buildMassSeedShape, bindMassSeed));
+          case 'masslineSnareAnchor': {
+            const endpoint = snareEndpoint(e);
+            return stampBuiltVisual(residentActor('masslineSnareAnchor', endpoint, e, () => buildMasslineSnareAnchorShape(endpoint), bindMasslineSnareAnchor));
+          }
           case 'wreck': {
             const file = wreckPackagedFile(e);
             return stampBuiltVisual(readyPackagedWreck(readyBodies, file, e)

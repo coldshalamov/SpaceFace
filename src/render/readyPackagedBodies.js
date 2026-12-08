@@ -26,6 +26,10 @@ function ownedMaterialClone(material) {
 // No graph retains the warm exemplar, its native entity, controllers or render-package instance.
 export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS } = {}) {
   const entries = new Map(); let bytes = 0; let generation = 0; let closed = false;
+  // Resident actors: closed-list bodies that stay a model by design (charge, bomb, mass seed, snare
+  // anchor). The template is built once at load through the factory's own builder; a live spawn clones
+  // its node graph. Geometry and materials are the shared cache's, so a clone allocates nodes only.
+  const actors = new Map(); const actorStats = { captured: 0, cloned: 0, lateBuild: 0 };
   const retire = (key, reason = 'ready-body-evicted') => {
     const entry = entries.get(key); if (!entry) return false;
     entries.delete(key); bytes -= entry.bytes;
@@ -154,9 +158,30 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       for (const material of materials.values()) material.dispose(); release(); throw error;
     }
   };
-  return { capture, acquire, get generation() { return generation; }, clear(reason = 'ready-body-cache-cleared') {
-    generation++;
-    if (reason === 'renderer-destroyed') closed = true;
-    for (const key of [...entries.keys()]) retire(key, reason);
-  }, diagnostics: () => ({ templates: entries.size, geometryBytes: bytes }) };
+  const actorKey = (kind, key) => `${kind}|${key}`;
+  // Keeps the template as given: it must hold only shared geometry and materials and plain userData,
+  // with every per-body runtime hook attached by the spawner's bind step on the clone.
+  const captureResidentActor = (kind, key, template) => {
+    if (closed || !template || !template.isObject3D) return false;
+    const id = actorKey(kind, key);
+    if (actors.has(id)) return true;
+    actors.set(id, template); actorStats.captured++;
+    return true;
+  };
+  const cloneResidentActor = (kind, key) => {
+    const template = actors.get(actorKey(kind, key));
+    if (closed || !template) return null;
+    actorStats.cloned++;
+    return template.clone(true);
+  };
+  const noteLateBuild = () => { actorStats.lateBuild++; };
+  return { capture, acquire, captureResidentActor, cloneResidentActor, noteLateBuild,
+    hasResidentActor: (kind, key) => actors.has(actorKey(kind, key)),
+    get generation() { return generation; }, clear(reason = 'ready-body-cache-cleared') {
+      generation++;
+      if (reason === 'renderer-destroyed') closed = true;
+      actors.clear();
+      for (const key of [...entries.keys()]) retire(key, reason);
+    }, diagnostics: () => ({ templates: entries.size, geometryBytes: bytes,
+      residentActors: actors.size, actorClones: actorStats.cloned, actorLateBuilds: actorStats.lateBuild }) };
 }

@@ -175,3 +175,57 @@ test('stale place publication retains the previous drawable and disposes only it
   assert.equal(f.marker.parent, f.fallback); assert.equal(f.fallback.parent, f.boundary);
   assert.equal(f.authored.root.parent, null); assert.equal(disposed, 1);
 });
+
+// ---- resident actors: the closed-list props are made once at load and cloned, never built in flight ----
+const actorEntity = (id, type, extra = {}) => ({ id, type, alive: true, radius: 1.5, pos: { x: 0, z: 0 }, data: {}, ...extra });
+const sharedParts = (root) => { const geos = new Set(), mats = new Set(); root.traverse(o => { if (o.isMesh) { geos.add(o.geometry); mats.add(o.material); } }); return { geos, mats }; };
+
+test('the closed-list props are resident at load and a spawn clones them without any late build', () => {
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  const loaded = cache.diagnostics();
+  assert.equal(loaded.residentActors, 1 + 1 + 2 + 8, 'charge, mass seed, two snare ends and eight bomb payloads');
+  const a = factory.build(actorEntity(1, 'charge')), b = factory.build(actorEntity(2, 'charge', { radius: 2 }));
+  const seedA = factory.build(actorEntity(3, 'massSeed')), snare = factory.build(actorEntity(4, 'masslineSnareAnchor', { data: { endpoint: 'B' } }));
+  const bomb = factory.build(actorEntity(5, 'bomb', { data: { bombId: 'bomb_singularity', visualRadius: 1.2 } }));
+  assert.notEqual(a, b);
+  assert.equal(a.scale.x, 1.5); assert.equal(b.scale.x, 2); assert.equal(snare.scale.x, 1.5);
+  assert.equal(seedA.userData.kind, 'massSeed'); assert.equal(bomb.userData.payloadId, 'bomb_singularity');
+  const pa = sharedParts(a), pb = sharedParts(b);
+  for (const g of pa.geos) assert.ok(pb.geos.has(g), 'clones share geometry');
+  for (const m of pa.mats) assert.ok(pb.mats.has(m), 'clones share materials: no per-body material clone');
+  const after = cache.diagnostics();
+  assert.equal(after.actorLateBuilds, 0); assert.equal(after.actorClones, 5);
+});
+
+test('resident prop clones keep their own runtime state and animation', () => {
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  const one = factory.build(actorEntity(1, 'charge')), two = factory.build(actorEntity(2, 'charge'));
+  one.userData.updateRuntimeState({ data: { armed: true } }, 1);
+  two.userData.updateRuntimeState({ data: { armed: false } }, 1);
+  assert.equal(one.userData.visualArmed, true); assert.equal(two.userData.visualArmed, false);
+  assert.notEqual(one.getObjectByName('ImpulseChargeArmingStrip').material, two.getObjectByName('ImpulseChargeArmingStrip').material);
+  const seed = factory.build(actorEntity(3, 'massSeed')), cold = factory.build(actorEntity(4, 'massSeed'));
+  seed.userData.updateRuntimeState({ data: { massSeedState: { phase: 'active' } } }, 10);
+  seed.userData.updateRuntimeState({ data: { massSeedState: { phase: 'active' } } }, 11);
+  assert.equal(seed.userData.visualPhase, 'active'); assert.equal(cold.userData.visualPhase, 'travel');
+  assert.ok(seed.getObjectByName('MassSeedFrameStrut_1').scale.x > cold.getObjectByName('MassSeedFrameStrut_1').scale.x);
+  const bomb = factory.build(actorEntity(5, 'bomb', { data: { bombId: 'bomb_goo' } }));
+  bomb.userData.updateRuntimeState({ data: { armed: true } }, 500);
+  assert.equal(bomb.userData.visualArmed, true);
+  const slug = factory.build(actorEntity(6, 'bomb', { data: { bombId: 'bomb_singularity' } }));
+  slug.userData.updateRuntimeState({ data: {} }, 1000);
+  assert.ok(Math.abs(slug.getObjectByName('NeutronSlugCore').rotation.y - 1.4) < 1e-9);
+});
+
+test('a prop shape the load did not make is counted as a late build, then resident', () => {
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  factory.build(actorEntity(1, 'bomb', { data: { bombId: 'bomb_unlisted_probe' } }));
+  assert.equal(cache.diagnostics().actorLateBuilds, 1);
+  factory.build(actorEntity(2, 'bomb', { data: { bombId: 'bomb_unlisted_probe' } }));
+  assert.equal(cache.diagnostics().actorLateBuilds, 1);
+  factory.clearReadyPackagedBodies('game-new');
+  assert.equal(cache.diagnostics().residentActors, 12, 'a cache clear re-makes the load set');
+});
