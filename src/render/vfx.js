@@ -335,6 +335,9 @@ import {
   spritePuffGrowth,
 } from './vfx/gpuParticlePool.js';
 import { FRAGMENT_FAMILY, createFragmentAtlas, resolveFragmentFamily } from './vfx/fragmentFamilies.js';
+import { impactOutwardNormal, impactTangentFraction } from './combat/impactEventRecord.js';
+
+const _leanImpactNormal = { x: 0, y: 0, z: 0 };
 import {
   VFX_WAKE_PHASE_AFTER,
   buildVfxWakeTable,
@@ -3668,6 +3671,56 @@ export const vfx = {
   // quarks twins: counts, lifetimes, speeds, sizes, cone/sphere shapes and heat ramps; the 3-stop
   // colour ramps ride their endpoints (hot birth to cold retirement) on the pool's two-endpoint
   // track. All per-particle variation is hash(seed, j) inside the pool burst.
+  // The impacts lane's solid-matter layer on the pool (F4-VFX migration of quarks
+  // emitFromImpact): the same admission, severity/tangent budget, family routing and
+  // outward-normal-or-symmetric-pair grammar; the matter itself is hash-seeded chip bursts.
+  _leanImpactDebris() {
+    if (!this._leanEffects) return null;
+    if (!this._leanImpactDebrisAdapter) {
+      const self = this;
+      this._leanImpactDebrisAdapter = {
+        emitFromImpact: (rec) => self._emitLeanImpactDebris(rec),
+      };
+    }
+    return this._leanImpactDebrisAdapter;
+  },
+
+  _emitLeanImpactDebris(rec) {
+    const pool = this._leanEffects;
+    if (!pool || !rec) return 0;
+    const family = resolveFragmentFamily(rec.materialId);
+    if (!family) return 0; // shield, energy, unknown: this lane stays silent
+    const severity = Math.min(1, Math.max(0, Number(rec.severity) || 0));
+    if (!(severity > 0)) return 0;
+    const x = Number(rec.x) || 0;
+    const y = Number(rec.y) || 0;
+    const z = Number(rec.z) || 0;
+    const tangent = Math.min(1, Math.max(0, impactTangentFraction(rec)));
+    const budget = Math.max(1, Math.round((1 + severity * 7) * (1 - tangent * 0.45)));
+    // Authored family parameters, verbatim from the quarks systems they replace.
+    const params = family === FRAGMENT_FAMILY.METAL
+      ? { id: 'chip-metal', speedMin: 10, speedMax: 32, lifeMin: 0.55, lifeMax: 1.1, size0: 1.6, hot: [1.35, 1.0, 0.72], cold: [0.52, 0.55, 0.6] }
+      : family === FRAGMENT_FAMILY.ICE
+        ? { id: 'chip-ice', speedMin: 10, speedMax: 26, lifeMin: 1.0, lifeMax: 2.1, size0: 1.1, hot: [1.05, 1.1, 1.18], cold: [0.5, 0.58, 0.68] }
+        : family === FRAGMENT_FAMILY.CARGO
+          ? { id: 'chip-cargo', speedMin: 8, speedMax: 26, lifeMin: 0.65, lifeMax: 1.4, size0: 1.3, hot: [1.12, 1.02, 0.9], cold: [0.5, 0.49, 0.47] }
+          : { id: 'chip-stone', speedMin: 9, speedMax: 24, lifeMin: 1.1, lifeMax: 2.3, size0: 1.2, hot: [1.15, 1.1, 1.02], cold: [0.45, 0.43, 0.4] };
+    const seed = (Number(rec.serial) || 0) * 0.613 + x * 0.071 + z * 0.113;
+    const burst = (bx, by, bz, count) => pool.spawnChipBurst(params.id, x, y, z, bx, by, bz, {
+      count, coneAngle: 0.85, speedMin: params.speedMin, speedMax: params.speedMax,
+      lifeMin: params.lifeMin, lifeMax: params.lifeMax, size0: params.size0, size1: 0.3,
+      sizeSpread: 0.9, hot: params.hot, cold: params.cold, seed,
+    });
+    _leanImpactNormal.x = 0; _leanImpactNormal.y = 0; _leanImpactNormal.z = 0;
+    const outward = impactOutwardNormal(rec, _leanImpactNormal);
+    if (outward) return burst(outward.x, outward.y, outward.z, budget);
+    const ax = Number(rec.nx) || 0;
+    const ay = Number(rec.ny) || 0;
+    const az = Number(rec.nz) || 0;
+    const half = Math.max(1, Math.round(budget * 0.5));
+    return burst(ax, ay, az, half) + burst(-ax, -ay, -az, budget - half);
+  },
+
   _spallLeanDebris(kind, x, y, z, dx, dy, dz, count, materialHint) {
     const pool = this._leanEffects;
     if (!pool || !(count > 0)) return 0;
@@ -4668,7 +4721,7 @@ export const vfx = {
     // guarded, so a layer that never arrives costs nothing.
     this._arcadeStructural.attachSupportingLayers({
       gas: () => this._suppressBreakupGas ? null : this._gas || null,
-      debris: () => (this._weaponPresenter && this._weaponPresenter.quarks) || null,
+      debris: () => this._leanImpactDebris(),
     });
     this._tetherWebFx = new TetherWebFx(this._scene, this._combatBeamLocalizer);
     // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the

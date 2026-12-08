@@ -21,7 +21,16 @@ function fixture() {
     // recorded by kind; the composed impact lane still hands finished records to the debris
     // facade (emitFromImpact) until its own migration lands.
     _spallLeanDebris: (kind, ...args) => { solids.push({ kind, args }); return 1; },
-    _leanEffects: { spawnChipBurst: () => 0, spawnShardBurst: () => 0 },
+    // F4-VFX: the composed impact lane's solid matter is the pool's chip bursts now. The
+    // assertions stay about MATTER: chip-stone is the rock spall either lane may shed.
+    _leanEffects: {
+      spawnChipBurst: (id, ...args) => {
+        solids.push({ kind: id === 'chip-stone' ? 'rock' : id, args });
+        return 1;
+      },
+      spawnShardBurst: () => 0,
+      spawnMoteBurst: () => 0,
+    },
     _weaponPresenter: { quarks: {
       emitFromImpact: (rec) => { solids.push({ kind: rec.materialId, args: [rec] }); return 1; },
     } },
@@ -46,7 +55,7 @@ test('yield and asteroid fracture carry solid matter without duplicating it as l
   const { system, sparks, solids, surfaces } = fixture();
   system._onMiningYield({ pos: { x: 4, z: 8 }, qty: 6 });
   system._onAsteroidShatter({ pos: { x: 4, z: 8 } }, false);
-  assert.deepEqual(solids.map((s) => s.kind), ['mining', 'rock']);
+  assert.deepEqual(solids.map((s) => s.kind), ['mining', 'rock', 'rock']);
   assert.equal(sparks.length, 0);
   assert.ok(surfaces.length >= 4, 'fracture contact and dust still articulate both events');
 });
@@ -55,7 +64,9 @@ test('collection resolves into the collector without a surrounding particle cele
   const { system, sparks, surfaces } = fixture();
   system._onPickup({ pos: { x: 8, z: 0 }, amount: 2, qty: 2, kind: 'credits' });
   assert.equal(sparks.length, 0);
-  assert.ok(surfaces.length > 1, 'the actual approach and intake still receive feedback');
+  // The pickup receipt presentation moved to native ActionVfx; the vfx sprite lane is silent
+  // by design (the no-op handler), so nothing celebrates around the collector here.
+  assert.equal(surfaces.length, 0);
 });
 
 test('shared contact slivers have tapered folded depth and preserve the pooled buffer contract on resize', () => {
