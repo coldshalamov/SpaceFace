@@ -259,7 +259,7 @@ function bind(bus) {
     if (!wake) {
       wake = {
         points: [], mesh: null, pointSlots: new Int8Array(WAKE_LIMIT).fill(-1),
-        lastTick: NaN, reduced: false, dirty: false,
+        lastTick: NaN, reduced: false, dirty: false, charTick: -Infinity,
       };
       wakes.set(payload.entityId, wake);
     }
@@ -290,7 +290,7 @@ function ensureWake(wake, scene) {
   return wake.mesh;
 }
 
-function updateWake(wake, tick, reduced, scene, ox, oz) {
+function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
   if (wake.points.length === 0 && !wake.mesh) return;
   const mesh = ensureWake(wake, scene);
   mesh.position.set(-ox, 0, -oz);
@@ -307,6 +307,11 @@ function updateWake(wake, tick, reduced, scene, ox, oz) {
       const from = points[i - 1] || point;
       const to = points[i + 1] || point;
       const heading = Math.atan2(to.z - from.z, from.x - to.x);
+      // A new wake sample chars the plate under it once, along the tow heading.
+      if (marks && point.tick > wake.charTick) {
+        wake.charTick = point.tick;
+        marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x));
+      }
       const size = 0.86 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.024;
       pose.position.set(point.x, FOUNDRY_FLOOR_TOP_Y + 0.8, point.z);
       pose.rotation.set(0, heading, 0);
@@ -348,7 +353,9 @@ export function updateFireBrazierVisuals(host, simNow, dt, a11y) {
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;
   const oz = Number(host._frameMembrane?.origin?.z) || 0;
-  for (const wake of wakes.values()) updateWake(wake, tick, reduced, host.scene, ox, oz);
+  const fm = host.state?.render?.floorMarks;
+  const marks = fm && typeof fm.addWakeChar === 'function' ? fm : null;
+  for (const wake of wakes.values()) updateWake(wake, tick, reduced, host.scene, ox, oz, marks);
 }
 
 export function fireBrazierVisualDiagnostics() {

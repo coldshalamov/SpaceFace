@@ -554,6 +554,10 @@ function rootSimPos(root, origin) {
     z: _w.z + (origin && Number.isFinite(origin.z) ? origin.z : 0) };
 }
 
+// Ground strikes land on the deck plane, or on a resting body's foot just above it, never in mid air.
+const GROUND_STRIKE_DECK_Y = FOUNDRY_FLOOR_TOP_Y + 0.6;
+const GROUND_STRIKE_BODY_Y = FOUNDRY_FLOOR_TOP_Y + 2.4;
+
 /**
  * Where a cosmetic ground strike lands: a loose body inside the ring when one is near, else a
  * point on the deck, else the ring's edge with some height (a wall read). Deterministic by
@@ -578,7 +582,7 @@ function groundStrikeTarget(c, state, reach, step) {
       if (d2 < 900 || d2 > r2) continue;
       if (d2 < pickD) { pickD = d2; pick = e; }
     }
-    if (pick && hash01(c.entityId, step, 4) < 0.8) return { x: pick.pos.x, z: pick.pos.z, y: 3.5 };
+    if (pick && hash01(c.entityId, step, 4) < 0.8) return { x: pick.pos.x, z: pick.pos.z, y: GROUND_STRIKE_BODY_Y, deck: true };
   }
   const a = hash01(c.entityId, step, 5) * Math.PI * 2;
   const wall = hash01(c.entityId, step, 7) < 0.22;
@@ -586,7 +590,7 @@ function groundStrikeTarget(c, state, reach, step) {
   const minF = Number(storm.groundStrikeMinWu) || 0.3;
   const maxF = Number(storm.groundStrikeMaxWu) || 0.92;
   const r = wall ? reach * 0.97 : reach * (minF + (maxF - minF) * hash01(c.entityId, step, 6));
-  return { x: coil.pos.x + Math.cos(a) * r, z: coil.pos.z + Math.sin(a) * r, y: wall ? 16 : 2.5 };
+  return { x: coil.pos.x + Math.cos(a) * r, z: coil.pos.z + Math.sin(a) * r, y: wall ? 16 : GROUND_STRIKE_DECK_Y, deck: !wall };
 }
 
 /** Draw the revolving storm on a towed coil: helical ribbons up the drum, ground strikes. */
@@ -631,7 +635,12 @@ function tickStorm(c, root, now, reduced, f, state, origin) {
   const reach = (m && m.reachWu) || c.kind.charged.reachWu;
   const from = rootSimPos(root, origin);
   const to = groundStrikeTarget(c, state, reach, c.groundStep);
-  if (from && to) spawnGroundStrike(f, c.entityId, c.groundStep, from, to, now);
+  if (from && to) {
+    spawnGroundStrike(f, c.entityId, c.groundStep, from, to, now);
+    // The strike that touches the plate or a body leaves its scorch there for the round.
+    const marks = state && state.render && state.render.floorMarks;
+    if (to.deck && marks && typeof marks.addStrikeScorch === 'function') marks.addStrikeScorch(to.x, to.z);
+  }
 }
 
 function tickCoil(root, now, reduced, f, state, origin) {

@@ -29,6 +29,10 @@ import { openingProgramSubjectKey, stampOpeningSubmissionPackage } from './openi
 
 export const FLOOR_MARK_CAPACITY = 512;
 export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
+// Totem scorch and char (an Arc Coil strike, a brazier wake): at most this many live hall-wide, and
+// the oldest past the cap fades out slowly instead of vanishing.
+export const FLOOR_MARK_TOTEM_CAP = 120;
+export const FLOOR_MARK_TOTEM_FADE_S = 40;
 export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
 export const FLOOR_MARK_SLAG_COOL_S = 4.0;
 export const FLOOR_MARK_PRESS_GLOW_S = 2.0;
@@ -450,6 +454,7 @@ export class FloorMarkRing {
     this.heat0 = new Float32Array(cap);
     this.age = new Float32Array(cap);
     this.retireElapsed = new Float32Array(cap);
+    this.retireSpan = new Float32Array(cap).fill(FLOOR_MARK_RETIRE_FADE_S);
     this.birthOrder = new Uint32Array(cap);
 
     this._pendCap = PENDING_CAPACITY;
@@ -587,7 +592,7 @@ export class FloorMarkRing {
         this.retireElapsed[i] += stepDt;
         this._touch(i);
         changed = true;
-        if (this.retireElapsed[i] >= FLOOR_MARK_RETIRE_FADE_S) {
+        if (this.retireElapsed[i] >= this.retireSpan[i]) {
           if (this._pendCount > 0) {
             const pi = this._pendHead;
             this._pendHead = (this._pendHead + 1) % this._pendCap;
@@ -639,7 +644,7 @@ export class FloorMarkRing {
     const k = this.kind[i];
     const age = this.age[i];
     const h0 = this.heat0[i];
-    let alpha = this.retiring[i] === 1 ? clamp01(1.0 - this.retireElapsed[i] / FLOOR_MARK_RETIRE_FADE_S) : 1.0;
+    let alpha = this.retiring[i] === 1 ? clamp01(1.0 - this.retireElapsed[i] / this.retireSpan[i]) : 1.0;
 
     let heat = 0;
     let steelMix = 0;
@@ -704,9 +709,19 @@ export class FloorMarkRing {
   _findFinishedRetiringSlot() {
     const cap = this.capacity;
     for (let i = 0; i < cap; i++) {
-      if (this.active[i] === 1 && this.retiring[i] === 1 && this.retireElapsed[i] >= FLOOR_MARK_RETIRE_FADE_S) return i;
+      if (this.active[i] === 1 && this.retiring[i] === 1 && this.retireElapsed[i] >= this.retireSpan[i]) return i;
     }
     return -1;
+  }
+
+  /** Start fading one live mark out over `spanS` seconds. False when it is not a live, steady mark. */
+  retireSlot(i, spanS = FLOOR_MARK_RETIRE_FADE_S) {
+    if (!(i >= 0) || i >= this.capacity || this.active[i] !== 1 || this.retiring[i] === 1) return false;
+    this.retiring[i] = 1;
+    this.retireElapsed[i] = 0;
+    this.retireSpan[i] = spanS > 0 ? spanS : FLOOR_MARK_RETIRE_FADE_S;
+    this._touch(i);
+    return true;
   }
 
   _beginRetireOldest() {
@@ -722,6 +737,7 @@ export class FloorMarkRing {
     if (bestIdx >= 0) {
       this.retiring[bestIdx] = 1;
       this.retireElapsed[bestIdx] = 0;
+      this.retireSpan[bestIdx] = FLOOR_MARK_RETIRE_FADE_S;
       this._touch(bestIdx);
     }
     return bestIdx;
@@ -734,6 +750,7 @@ export class FloorMarkRing {
     this.shape[slot] = hashU32(this.serial * 2654435761 + k * 97 + slot * 13) % FLOOR_MARK_SHAPES_PER_KIND;
     this.retiring[slot] = 0;
     this.retireElapsed[slot] = 0;
+    this.retireSpan[slot] = FLOOR_MARK_RETIRE_FADE_S;
     this.worldX[slot] = x;
     this.worldZ[slot] = z;
     this.sizeX[slot] = w;
@@ -2370,6 +2387,44 @@ export function createFloorMarksSystem(scene, options = {}) {
     return dt === 'crush' || kid.includes('press') || kid.includes('crusher') || kid.includes('ram');
   }
 
+  // Totem marks (an Arc Coil strike, a brazier's wake): the live ones are a ring of
+  // (slot, birth serial) pairs. Past the cap the oldest fades out slowly. A pair whose slot was
+  // reused for something else (the serial no longer matches) is skipped.
+  const totemSlot = new Int32Array(FLOOR_MARK_TOTEM_CAP).fill(-1);
+  const totemSerial = new Uint32Array(FLOOR_MARK_TOTEM_CAP);
+  let totemHead = 0;
+  let totemCount = 0;
+
+  function addTotemMark(x, z, size, angle, sizeAcross) {
+    if (!active) return -1;
+    if (totemCount >= FLOOR_MARK_TOTEM_CAP) {
+      const old = totemSlot[totemHead];
+      if (old >= 0 && ring.birthOrder[old] === totemSerial[totemHead]) ring.retireSlot(old, FLOOR_MARK_TOTEM_FADE_S);
+      totemHead = (totemHead + 1) % FLOOR_MARK_TOTEM_CAP;
+      totemCount -= 1;
+    }
+    const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);
+    if (slot < 0) return -1;
+    const at = (totemHead + totemCount) % FLOOR_MARK_TOTEM_CAP;
+    totemSlot[at] = slot;
+    totemSerial[at] = ring.birthOrder[slot];
+    totemCount += 1;
+    return slot;
+  }
+
+  /** An Arc Coil strike grounded at (x, z): a small round scorch, soot, never a glow. */
+  function addStrikeScorch(x, z) {
+    const visible = 5 + 4 * hash01(Math.imul(Math.round(x * 8), 73856093) ^ Math.imul(Math.round(z * 8), 19349663));
+    const size = visible / FLOOR_MARK_SCORCH_FILL;
+    return addTotemMark(x, z, size, deterministicAngle(x, z), size);
+  }
+
+  /** One brazier wake sample: a char streak laid along the tow heading. */
+  function addWakeChar(x, z, heading) {
+    const length = 9 / FLOOR_MARK_SCORCH_FILL;
+    return addTotemMark(x, z, length, heading, length * 0.62);
+  }
+
   function addScorch(x, z, blastRadius) {
     const size = clamp(finite(blastRadius, 24), 8, 90) * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL;
     return ring.add(FLOOR_MARK_KIND.scorch, x, z, size, deterministicAngle(x, z), 0);
@@ -2611,6 +2666,8 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function onRunBoundary() {
     ring.clear();
+    totemHead = 0;
+    totemCount = 0;
     scrapeEntityIds.fill(null);
     scrapeThrownUntil.fill(0);
     glowTargetId = null;
@@ -3129,6 +3186,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     bucketList,
     baker,
     stats,
+    addStrikeScorch,
+    addWakeChar,
     add(kind, x, z, size, angle = 0, heat = 0, sizeZ = size) {
       return ring.add(kind, x, z, size, angle, heat, sizeZ);
     },
