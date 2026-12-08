@@ -493,7 +493,7 @@ export function createContactHailPrompt(ctx) {
   return { el: root, tick, request, choose, hide: hidePanel, destroy,
     // tick() works while an offer lives, the panel still shows (ribbon refresh), or the chip is
     // watching for a contact the player can hail without choosing one first.
-    get isActive() { return !destroyed && (active != null || !panel.hidden || watchNearestHail()); } };
+    get isActive() { return !destroyed && (active != null || !panel.hidden || availability.enabled || watchNearestHail()); } };
 }
 
 

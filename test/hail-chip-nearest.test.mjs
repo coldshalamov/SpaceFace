@@ -227,7 +227,7 @@ test('a selected answering ship keeps working exactly as today', () => {
   try {
     f.bus.emit('contactHail:availability', contactHailAvailability(f.state));
     assert.equal(hailFallbackAvailability(f.state), null, 'no fallback is needed for a chosen contact');
-    assert.equal(f.prompt.isActive, false, 'a live selected contact leaves the idle watch asleep');
+    assert.equal(f.prompt.isActive, true, 'a published availability keeps the tick running, so the ticket flag refreshes with the panel closed');
     f.prompt.tick();
     assert.equal(f.chip.disabled, false);
     assert.match(f.chip.getAttribute('aria-label'), /HAIL SEAM CUTTER/);
@@ -250,4 +250,17 @@ test('the HAIL chip is never adopted into the utility row when that row is not p
   assert.equal(visorUtilityRowShown(doc(false), { innerWidth: 1024, innerHeight: 768 }), false, 'narrow window: row is display:none');
   assert.equal(visorUtilityRowShown(doc(false), { innerWidth: 1600, innerHeight: 560 }), false, 'short window: row is display:none');
   assert.equal(visorUtilityRowShown(doc(true), { innerWidth: 1920, innerHeight: 1080 }), false, 'mobile flight uses the tape');
+});
+
+test('the ticket flag follows a published first-iron availability with the cutter selected and the panel closed', () => {
+  const f = mount({ selection: 'cutter' });
+  try {
+    f.bus.emit('contactHail:availability', { ...contactHailAvailability(f.state), firstIron: true });
+    assert.equal(f.prompt.isActive, true, 'the prompt keeps ticking while the scanner has published availability');
+    f.prompt.tick();
+    assert.equal(f.prompt.el.getAttribute('data-ticket'), '1', 'the chip carries the ticket flag so the fight hide rule leaves it painted');
+    f.bus.emit('contactHail:availability', { ...contactHailAvailability(f.state), firstIron: false });
+    f.prompt.tick();
+    assert.equal(f.prompt.el.getAttribute('data-ticket'), null, 'and drops it when the ticket no longer names this contact');
+  } finally { f.restore(); }
 });
