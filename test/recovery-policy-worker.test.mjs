@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneCommandSink, installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -12,32 +13,45 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 
 test('progressed Adventure fixture: recovery with no cargo claim ends the trip policy across save/restore', async () => {
   const oldDocument = globalThis.document;
-  const host = createSimHost(), main = createGameState(4242), bus = createBus();
-  let lane, deliver, pending = Promise.resolve(), serial = 0;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: (state) => stepHook.fn?.(state) }), main = createGameState(4242), bus = createBus();
+  let lane, lean, serial = 0;
+  const posts = [];
   const asWorker = async (fn) => {
     const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); }
   };
-  const drain = async () => { for (;;) { const p = pending; await p; if (p === pending) return; } };
+  let receive;
+  // The lean worker answers each clock command with ring records plus one durable message.
+  const runCommands = async () => {
+    for (let guard = 0; guard < 50; guard++) {
+      const message = posts.shift();
+      if (!message) return;
+      if (message.kind !== 'clockCommand') continue;
+      const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
+      reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+      lean.publish(reply, { deliver: (m) => receive(structuredClone(m)) });
+      pumpLane(lane);
+    }
+  };
+  const drain = async () => { pumpLane(lane); await runCommands(); pumpLane(lane); await runCommands(); };
   const tick = async () => {
     await drain();
     const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++serial, steps: 0, commands: [] }));
-    deliver(structuredClone({ kind: 'clockTick', ...reply }));
+    reply.commandSequence = 0;
+    lean.publish(reply, { deliver: (m) => receive(structuredClone(m)) });
     await drain();
   };
   try {
     const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
     lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {}, flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
-      channelFactory: () => ({ onMessage(fn) { deliver = fn; }, terminate() {}, post(message) {
-        if (message.kind === 'init') asWorker(() => host.init({ ...structuredClone(message), profile: 'production', seed: 4242, scenarioContract }))
-          .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply })))
-          .catch((e) => deliver({ kind: 'error', seq: message.seq, message: String(e) }));
-        if (message.kind === 'clockCommand') pending = pending.then(async () => {
-          const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
-          deliver(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
-        });
-      } }),
+      channelFactory: () => ({ onMessage(fn) { receive = fn; }, terminate() {}, post(message) { posts.push(message); } }),
     });
+    const init = posts.shift();
+    lean = createLeanWorkerHarness({ init, host: host.host });
+    stepHook.fn = lean.onStep;
+    const ready = await asWorker(() => host.init({ ...structuredClone(init), profile: 'production', seed: 4242, scenarioContract }));
+    receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready, leanTransport: lean.ready }));
     await lane.readyPromise;
     const { state, runtime, registry } = host.host;
     state.mode = 'flight';

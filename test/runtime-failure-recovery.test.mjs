@@ -5,7 +5,8 @@ import { LOOP_FIXED_DT, startLoop, createSimulationRunner } from '../src/core/lo
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
-import { bindSabEnvelopeChannel, SAB_ENV_KIND, sabEnvelopePostReply } from '../scripts/lib/simSabEnvelope.mjs';
+import { LEAN_DURABLE_KIND } from '../src/core/leanTurnPublish.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createRuntimeFailurePresenter, describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
@@ -127,7 +128,8 @@ test('a real worker-lane error revokes authority before reporting failure on the
   });
   assert.ok(lane);
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
   await lane.readyPromise;
 
   const raf = createRaf();
@@ -151,7 +153,7 @@ test('a real worker-lane error revokes authority before reporting failure on the
   // simulation recovery path.
   lane.runner.stepOnce();
   const flight = posts.at(-1);
-  assert.equal(flight.kind, 'tick');
+  assert.equal(flight.kind, 'clockCommand', 'the lean lane steps by clock command');
   const rejection = assert.rejects(laneRpc('saveLoad', {}), /real worker failure/);
   void laneRpc('saveCancelPreparedQuit', {});
   receive({
@@ -178,7 +180,7 @@ test('a real worker-lane error revokes authority before reporting failure on the
     simulationFailures[0].message);
 });
 
-test('a shared-ring fault preserves already received storage and rejects later writes and jobs', async (t) => {
+test('a worker fault preserves already received storage and rejects later writes and jobs', async (t) => {
   const previousStorage = globalThis.localStorage;
   const values = new Map();
   globalThis.localStorage = {
@@ -208,27 +210,28 @@ test('a shared-ring fault preserves already received storage and rejects later w
     }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
   await lane.readyPromise;
-  const envelope = bindSabEnvelopeChannel(posts[0].sabArena);
-  assert.ok(envelope);
   const events = [];
   bus.on('probe:revoked', () => events.push('old world ran'));
   const storageWrite = value => [{ op: 'set', key: 'sf.save.auto', value }];
   const reply = (sequence, value) => ({
-    kind: 'clockTick', clockSequence: sequence, lifecycleGeneration: 0,
-    stateTick: sequence, simTime: sequence / 60, journalStart: 0, journalEnd: 0,
+    kind: 'clockTick', clockSequence: sequence, lifecycleGeneration: 0, commandSequence: 0,
+    tick: sequence, stateTick: sequence, simTime: sequence / 60, journalStart: 0, journalEnd: 0,
     pack: { count: 0, start: 0, end: 0 }, storageOps: storageWrite(value),
     events: [{ t: 'probe:revoked', p: {}, m: 'flight' }],
   });
 
-  lane.runner.noteAnimationFrame();
-  sabEnvelopePostReply(envelope, reply(1, 'committed'), SAB_ENV_KIND.TICK_DONE);
-  sabEnvelopePostReply(envelope, { kind: 'error', message: 'ordered worker fault' }, SAB_ENV_KIND.ERROR);
-  sabEnvelopePostReply(envelope, reply(2, 'untrusted ring write'), SAB_ENV_KIND.TICK_DONE);
-  lane.runner.prepareWithoutAdvance();
-  await Promise.resolve(); // Termination requested inside a ring drain completes immediately after the drain.
-  receive({ kind: 'clockTick', storageOps: storageWrite('untrusted window write') });
+  // The worker's first turn reaches main as a durable message (with its ring records), then the
+  // worker faults before the frame drain has applied it; later turns from the dead worker land after.
+  lane.runner.noteAnimationFrame(); // a presented frame owns the drain, so the turn waits for it
+  lean.publish(reply(1, 'committed'), { deliver: m => receive(structuredClone(m)) });
+  receive({ kind: 'error', message: 'ordered worker fault' });
+  lean.publish(reply(2, 'untrusted ring write'), { deliver: m => receive(structuredClone(m)) });
+  assert.throws(() => lane.runner.prepareWithoutAdvance(), /ordered worker fault/, 'the closed runner reports the worker cause');
+  await Promise.resolve();
+  receive({ kind: LEAN_DURABLE_KIND, sequence: 99, storageOps: storageWrite('untrusted window write') });
 
   assert.equal(values.get('sf.save.auto'), 'committed');
   assert.deepEqual(events, []);
@@ -265,7 +268,8 @@ test('a deliberate worker shutdown still accepts its final durable write after a
     }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq });
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
   await lane.readyPromise;
   lane.close();
   const shutdown = posts.at(-1);

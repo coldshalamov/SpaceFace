@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { emptyAchievementBag, saveAchievementBag, ACHIEVEMENTS_STORAGE_KEY } from '../src/systems/achievements.js';
 import {
   applySharedPlayerStoreCapability, fetchSharedPlayerStore, pushSharedPlayerStore,
@@ -149,9 +150,13 @@ test('real worker boot capability reaches main before synchronous achievement li
     channelFactory: () => ({ post: message => posts.push(message), onMessage: handler => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
+  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [], leanTransport: lean.ready });
   await lane.readyPromise;
-  receive({ kind: 'clockTick', stateTick: 0, simTime: 0, domainUpdates: [], events });
+  // The worker's first turn carries its boot events through the lean ring, as the game does.
+  lean.publish({ kind: 'clockTick', commandSequence: 0, lifecycleGeneration: 0, tick: 0, stateTick: 0, simTime: 0,
+    domainUpdates: [], events }, { deliver: message => receive(structuredClone(message)) });
+  pumpLane(lane);
   assert.equal(seen, true);
   assert.ok(storage.getItem(ACHIEVEMENTS_STORAGE_KEY), 'local achievement data remains durable');
   assert.equal(requests, 0, 'main listener honors worker absence without an extra GET or PUT');
