@@ -86,9 +86,9 @@ export const SWARM_RANK_STEPS = Object.freeze({
     `+${SWARM_RANK_SHIELD_PER_RANK} more shield, the last cell.`,
   ]),
   [SWARM_RANK_MIND_ID]: Object.freeze([
-    'Telekinesis throws harder and recharges sooner.',
-    'Telekinesis throws harder still.',
-    'Telekinesis at its strongest.',
+    'Throws launch 340 instead of 260. Recharge 7 s, down from 8.',
+    'Throws launch 430 instead of 340. Recharge 6 s, down from 7.',
+    'Throws launch 540 instead of 430. Recharge 5 s, down from 6.',
   ]),
 });
 

@@ -116,8 +116,8 @@ const ART_BY_ID = Object.freeze({
   gunner_plus_shot: () => wrap(
     // Three bolts abreast, side by side, on parallel lines
     SHIP(32, 44, 1.1, '#f6f4ee')
-    + `<path d="M56 32 L200 32M56 44 L200 44M56 56 L200 56" stroke="var(--pc)" stroke-width="3" stroke-linecap="square"/>`
-    + `<path d="M196 26 L210 32 L196 38 M196 38 L210 44 L196 50 M196 50 L210 56 L196 62" fill="none" stroke="#f6f4ee" stroke-width="1.8"/>`
+    + `<path d="M56 26 L196 26M56 44 L196 44M56 62 L196 62" stroke="var(--pc)" stroke-width="3" stroke-linecap="square"/>`
+    + `<path d="M190 20 L206 26 L190 32 M190 38 L206 44 L190 50 M190 56 L206 62 L190 68" fill="none" stroke="#f6f4ee" stroke-width="1.8"/>`
   ),
   gunner_bounce: () => wrap(
     SHIP(30, 66, 1.0, '#f6f4ee')
@@ -152,6 +152,21 @@ const ART_BY_ID = Object.freeze({
     + `<polyline points="132,20 100,20 78,44 100,68 132,68" fill="none" stroke="var(--pc)" stroke-width="3.4" stroke-linejoin="miter"/>`
     + `<polyline points="146,28 122,28 108,44 122,60 146,60" fill="none" stroke="#f6f4ee" stroke-width="2.2"/>`
     + `<path d="M170 44 L214 44M170 34 L206 34M170 54 L206 54" stroke="var(--pc)" stroke-width="2" stroke-opacity=".6"/>`
+  ),
+  conjurer_strong_mind: () => wrap(
+    // An open hand lifting a rock, the throw lined out behind it
+    `<path d="M40 66 L52 50 L60 56 L68 40 L76 48 L84 36 L92 46 L100 44 L106 62 L92 72 L56 72Z" fill="var(--pc)" fill-opacity=".28" stroke="var(--pc)" stroke-width="2.4" stroke-linejoin="miter"/>`
+    + `<polygon points="126,30 146,24 160,36 154,54 134,56 122,44" fill="#f6f4ee" fill-opacity=".14" stroke="#f6f4ee" stroke-width="2"/>`
+    + `<path d="M104 30 L118 24M100 40 L114 38" stroke="var(--pc)" stroke-width="2" stroke-linecap="square"/>`
+    + `<path d="M170 40 L222 40M176 48 L214 48" stroke="var(--pc)" stroke-width="2.6" stroke-dasharray="8 5"/>`
+    + `<polyline points="208,30 224,40 208,50" fill="none" stroke="var(--pc)" stroke-width="2.6"/>`
+  ),
+  juggernaut_shield: () => wrap(
+    // A hex shell round the ship, one cell struck
+    `<polygon points="120,10 160,28 160,60 120,78 80,60 80,28" fill="var(--pc)" fill-opacity=".14" stroke="var(--pc)" stroke-width="3.2" stroke-linejoin="miter"/>`
+    + `<polygon points="120,22 148,35 148,53 120,66 92,53 92,35" fill="none" stroke="#f6f4ee" stroke-width="1.8" stroke-opacity=".8"/>`
+    + SHIP(116, 44, 1.1, '#f6f4ee')
+    + `<path d="M196 30 L166 40M200 52 L166 48" stroke="var(--pc)" stroke-width="2.2" stroke-linecap="square"/>`
   ),
   gunner_ricochet: () => wrap(
     SHIP(32, 62, 1.0, '#f6f4ee')

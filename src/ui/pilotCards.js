@@ -124,6 +124,8 @@ export function pilotCardFace(state, id) {
     kind: evolution ? 'evolution' : 'node',
     tier: evolution ? null : card.tier,
     frame: evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
+    // The god-mode moments: +1 Shot always, and any pick that buys a card's last rank.
+    final: !!rank && (card.id === 'gunner_plus_shot' || rank.held + 1 === rank.max),
     tag: evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
     bend: !evolution && pilotBendGroupFor(card.id) ? true : null,
     power: pilotCardPower(state, card),
@@ -265,6 +267,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.dataset.index = String(index);
     card.dataset.nodeId = face.id;
     card.dataset.frame = face.frame;
+    if (face.final) card.dataset.final = '1';
     card.dataset.branch = face.kind === 'evolution' ? 'evolution' : face.branches[0].id;
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
@@ -283,6 +286,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       branchLine.append(`${b.name}`, make(doc, 'b', '', String(b.points)));
     }
     where.appendChild(branchLine);
+    let pipsNode = null;
     if (face.kind !== 'evolution') {
       const pips = make(doc, 'span', 'pc__pips');
       // A ranked card counts its own ladder (●●○); every other card counts its branch's points.
@@ -295,9 +299,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         else if (i === held) pip.dataset.next = '1';
         pips.appendChild(pip);
       }
-      where.appendChild(pips);
+      pipsNode = pips;
     }
-    top.append(icon, where, make(doc, 'span', 'pc__tag', face.tag));
+    top.append(icon, where);
+    if (pipsNode) top.appendChild(pipsNode);
+    top.appendChild(make(doc, 'span', 'pc__tag', face.tag));
 
     const art = make(doc, 'span', 'pc__art');
     art.setAttribute('aria-hidden', 'true');

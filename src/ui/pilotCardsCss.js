@@ -60,10 +60,10 @@ html body .pc__card:focus-visible {
 .pc__card[data-dimmed="1"] { opacity:.34; transform:scale(.98); pointer-events:none; }
 
 /* Capstone & Evolution: stronger branch crown, richer header wash and distinct frame hierarchy. */
-.pc__card[data-frame="capstone"] {
+.pc__card[data-frame="capstone"], .pc__card[data-final="1"] {
   border-color:color-mix(in srgb, var(--pc) 54%, rgb(242 240 234 / .16));
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 15%, #1f232c) 0%, #151820 46%, #101218 100%); }
-.pc__card[data-frame="capstone"]::before { height:4px; }
+.pc__card[data-frame="capstone"]::before, .pc__card[data-final="1"]::before { height:4px; }
 .pc__card[data-frame="evolution"] {
   --pc-bar:linear-gradient(90deg, var(--pc), var(--pc2, var(--pc)));
   border-color:color-mix(in srgb, var(--pc) 52%, rgb(242 240 234 / .18));
@@ -82,15 +82,19 @@ html body .pc__card:focus-visible {
 .pc__branch { font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
   font-weight:700; font-size:13px; line-height:1.15; letter-spacing:0; text-transform:none; color:var(--pc); white-space:nowrap; }
 .pc__branch b { font-variant-numeric:tabular-nums; font-weight:700; color:var(--pc-ink); margin-left:.38em; }
-.pc__pips { display:flex; gap:3px; }
-.pc__pip { width:14px; height:5px; border-radius:1.5px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
-.pc__pip[data-held="1"] { background:var(--dp-fin-lit), var(--pc); box-shadow:none; }
-.pc__pip[data-next="1"] { background:color-mix(in srgb, var(--pc) 26%, transparent); box-shadow:inset 0 0 0 1px var(--pc); }
+.pc__pips { display:flex; gap:3px; margin-left:auto; align-self:center; }
+.pc__pips + .pc__tag { margin-left:8px; }
+.pc__pip { width:11px; height:7px; box-sizing:border-box; border-radius:2px; background:var(--dp-fin-well-bg); border:1px solid rgb(242 240 234 / .34); }
+.pc__pips[data-rank] .pc__pip { width:18px; }
+.pc__pip[data-held="1"] { background:var(--dp-fin-lit), var(--pc); border-color:var(--pc); }
+.pc__pip[data-next="1"] { background:color-mix(in srgb, var(--pc) 30%, transparent); border:2px solid var(--pc);
+  box-shadow:0 0 0 1px rgb(0 0 0 / .5); }
 
 .pc__tag { margin-left:auto; align-self:center; font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700;
   font-size:12px; line-height:1; letter-spacing:0; text-transform:none; color:var(--pc-dim);
   padding:4px 8px; border-radius:4px; background:var(--dp-fin-sheen), rgb(255 255 255 / .08); border:1px solid rgb(255 255 255 / .12);
   box-shadow:var(--dp-fin-bevel); white-space:nowrap; }
+.pc__card[data-final="1"] .pc__tag:not(.pc__tag--bend),
 .pc__card[data-frame="capstone"] .pc__tag:not(.pc__tag--bend),
 .pc__card[data-frame="evolution"] .pc__tag:not(.pc__tag--bend) {
   color:#101216; background:var(--dp-fin-lit), var(--pc-bar); border-color:transparent;
@@ -102,7 +106,7 @@ html body .pc__card:focus-visible {
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 8%, #0c0e13) 0%, #090b0f 100%);
   border:1px solid color-mix(in srgb, var(--pc) 28%, rgb(255 255 255 / .08));
   box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); }
-.pc__card[data-frame="capstone"] .pc__art {
+.pc__card[data-final="1"] .pc__art, .pc__card[data-frame="capstone"] .pc__art {
   border-color:color-mix(in srgb, var(--pc) 46%, rgb(255 255 255 / .1));
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 13%, #0c0e13) 0%, #090b0f 100%); }
 .pc__card[data-frame="evolution"] .pc__art {
@@ -114,7 +118,7 @@ html body .pc__card:focus-visible {
 .pc__body { display:flex; flex-direction:column; align-items:flex-start; gap:7px; padding:14px 16px 15px; box-sizing:border-box; }
 .pc__name { font-family:var(--dp-face-display, "Archivo", sans-serif);
   font-weight:800; font-size:clamp(21px, 3vh, 27px); line-height:1.08; letter-spacing:-.015em; text-transform:none; color:var(--pc-ink); }
-.pc__text { font-size:14.5px; line-height:1.45; letter-spacing:0; text-transform:none; font-weight:450; color:var(--pc-dim); }
+.pc__text { font-size:16px; line-height:1.45; letter-spacing:0; text-transform:none; font-weight:500; color:var(--pc-ink); }
 /* Power-bend note sits inside the body below the description so it never breaks the header row or clips into siblings. */
 /* The power this card bends: its icon, its name and the key it is on. */
 .pc__power { display:inline-flex; align-items:center; gap:8px; margin:2px 0 0; padding:3px 4px 3px 8px; border-radius:5px;
@@ -123,7 +127,7 @@ html body .pc__card:focus-visible {
 .pc__power-icon { display:inline-grid; place-items:center; color:var(--pc); }
 .pc__power-icon svg { width:16px; height:16px; }
 .pc__power-key { min-width:24px; height:22px; padding:0 7px; box-sizing:border-box; display:inline-grid; place-items:center;
-  font-family:var(--dp-face-mono, "Spline Sans Mono", monospace); font-size:11.5px; font-weight:600; color:var(--pc-ink);
+  font-family:var(--dp-face-mono, "Spline Sans Mono", monospace); font-size:12px; font-weight:600; color:var(--pc-ink);
   background:#181b23; border:1px solid rgb(242 240 234 / .22); border-radius:4px; }
 .pc__tag--bend { margin:4px 0 0; align-self:flex-start;
   padding:4px 9px; border-radius:4px;
