@@ -2328,7 +2328,7 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
 // that window would smear into one muddy chord: the boss-down stinger, a round-slam stinger, a
 // chain-tier chord and the clear resolve share the 'stinger' family. A cue is dropped while a
 // same-or-higher-ranked family member is still ringing; a higher-ranked cue always plays (the
-// boss-down stinger and anything carrying `duck` rank 3 and win). `recordOnly` rows join the
+// boss cues rank 4 and win over the generic rank-3 swell). `recordOnly` rows join the
 // family without ever being dropped, so the shared stinger other systems fire keeps its rule.
 // `cooldownS` is a per-id floor. The tally tick has no row on purpose: it repeats every 0.16 s
 // by design and must never be thinned.
@@ -2337,8 +2337,8 @@ export const MOMENT_CUE_GATES = Object.freeze({
   'swarm.slamStinger': Object.freeze({ family: 'stinger', rank: 1, cooldownS: 0.5 }),
   'swarm.clearResolve': Object.freeze({ family: 'stinger', rank: 2, cooldownS: 0.5 }),
   'swarm.chainTier': Object.freeze({ family: 'stinger', rank: 1, cooldownS: 0.25 }),
-  'swarm.bossIntro': Object.freeze({ family: 'stinger', rank: 3, cooldownS: 0.5 }),
-  'swarm.bossDown': Object.freeze({ family: 'stinger', rank: 3, cooldownS: 0.5 }),
+  'swarm.bossIntro': Object.freeze({ family: 'stinger', rank: 4, cooldownS: 0.5 }),
+  'swarm.bossDown': Object.freeze({ family: 'stinger', rank: 4, cooldownS: 0.5 }),
   'swarm.slamThud': Object.freeze({ cooldownS: 0.5 }),
   'swarm.chainShatter': Object.freeze({ cooldownS: 0.4 }),
 });
