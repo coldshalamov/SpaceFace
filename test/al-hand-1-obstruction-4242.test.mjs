@@ -398,6 +398,21 @@ test('AL-HF-08 §3: a tetherable foreground rock stands as the pick while the Wa
     'after the sidestep and a precise Wasp aim, Wasp acquisition succeeds');
 });
 
+// A Shift-Tab pick in a rock pile is usually behind another rock. The pick is a named request: the rock
+// in front never refuses it or stands in for it (cloud playtest 12-07: rock 309 at 280 wu read "blocked"
+// before, during and after F, and nothing was roped).
+test('a Shift-Tab rock behind a loose rock is roped, not refused as blocked', () => {
+  const back = liveRock(30, { x: 110, z: 0 }, { mass: 40 });
+  const h = buildHarness({ contacts: [back] });
+  const front = dormantRock(h);
+  assert.equal(obstructedAt(h, back), true, 'the front rock sits on the line to the picked rock');
+  h.state.player.targetId = back.id; h.state.player.targetKind = 'object';
+  step(h, { cursor: true, aim: back.pos });
+  step(h, { cursor: true, aim: back.pos, latch: true });
+  assert.equal(h.events.latched.at(-1)?.targetId, back.id,
+    `F ropes the picked rock behind rock ${front.id}; denied ${JSON.stringify(h.events.denied.at(-1))}`);
+});
+
 // ── §4 dormant/live parity, and querying mutates nothing ─────────────────────────────────────
 
 test('AL-HF-08 §4: dormant records and live asteroids answer identically and querying mutates neither', () => {

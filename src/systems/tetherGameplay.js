@@ -1319,7 +1319,7 @@ export const tetherGameplay = {
     // preview and press — the latch must name the dead pick as lost, not weld onto its heir.
     const denial = (selected.occupantGeneration != null && occupantGenerationOf(target) !== selected.occupantGeneration)
       ? 'target-lost'
-      : validateAcquisitionTarget(this, player, target, def, state, null, admissionSource, admissionSource ? 'named' : 'ranked');
+      : validateAcquisitionTarget(this, player, target, def, state, null, admissionSource, acquisitionModeFor(state, target, admissionSource));
     if (denial) {
       this._lastLatchDenial = { reason: denial, targetId: selected.targetId };
       if (state.masslineAcquisition?.id === receipt.id) invalidateAcquisitionReceipt(state, denial);
@@ -1408,7 +1408,7 @@ export const tetherGameplay = {
       return null;
     }
     const target = snapshot.byId.get(selected.id);
-    const denial = validateAcquisitionTarget(this, player, target, def, state);
+    const denial = validateAcquisitionTarget(this, player, target, def, state, null, null, acquisitionModeFor(state, target, null));
     if (denial) {
       this._lastLatchDenial = { reason: denial, targetId: selected && selected.id };
       return null;
@@ -3286,11 +3286,15 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   denialById.clear();
   byId.clear();
   physicallyEligibleIds.clear();
+  // A Shift-Tab object is a named request, like a bridle pair or the rover drill: a loose rock sitting in
+  // front of it never refuses or swaps it (in a rock pile the pick is usually behind another rock). Range,
+  // a station hull and the body's own class still refuse it.
   for (let i = 0; i < candidates.length; i++) {
     const entity = candidates[i];
     if (!isAttachable(entity, player.id) || byId.has(entity.id)) continue;
     byId.set(entity.id, entity);
-    const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource, admissionSource ? 'named' : 'ranked');
+    const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource,
+      acquisitionModeFor(state, entity, admissionSource));
     denialById.set(entity.id, denial);
     if (denial) deniedCandidates.push(entity);
     else {
@@ -3678,6 +3682,15 @@ function denseAimInstantMargin(ranked) {
     for (let i = 0; i < ranked.length; i++) if (ranked[i] && ranked[i].score > 0) inAim++;
   }
   return inAim >= INPUT_WINDOWS.denseCount ? INPUT_WINDOWS.instantMarginDense : INPUT_WINDOWS.instantMargin;
+}
+
+// A named request (a bridle pair, the rover drill, the pilot's Shift-Tab object) is never refused or swapped
+// by a loose rock sitting on the line; the ranked pick lets a centred rock stand in for the aim.
+function acquisitionModeFor(state, target, admissionSource) {
+  if (admissionSource) return 'named';
+  if (!target || !state || !state.player || state.player.targetKind !== 'object') return 'ranked';
+  const selected = lockedBody(state);
+  return selected && selected.id === target.id ? 'named' : 'ranked';
 }
 
 function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null, mode = 'ranked') {
