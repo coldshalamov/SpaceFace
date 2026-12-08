@@ -8,13 +8,9 @@ import {
   BOOT_MARK_NAMES,
   BOOT_STEP_KINDS,
   BOOT_STEP_TABLE,
-  LoadStepError,
-  LOAD_STEP_LISTS,
   OPENING_ADMISSION_HANDLES,
   bootLedger,
   createBootLedger,
-  createLoadSession,
-  load,
   watchOpeningHandles,
   writeBootMark,
 } from '../src/core/loadSession.js';
@@ -23,58 +19,19 @@ function closeSingletonSpans() {
   for (const name of bootLedger.open()) bootLedger.end(name);
 }
 
-test('a three-step load writes three spans in order with their kinds and exact times', async () => {
-  let now = 0;
-  const ledger = createBootLedger(() => now);
-  const hooks = {
-    plan: async () => { now = 10; },
-    bodies: async () => { now = 25; },
-    programs: async () => { now = 70; },
-  };
-  const result = await load(createLoadSession(), 'swarm', hooks, { ledger });
-  assert.deepEqual(result, { ok: true, ran: ['plan', 'bodies', 'programs'] });
+test('the ledger records exact start and end times, in begin order, with the stage kind', () => {
+  const ledger = createBootLedger(() => 0);
+  ledger.begin('plan', 0);
+  ledger.end('plan', 10);
+  ledger.begin('bodies', 10);
+  ledger.end('bodies', 25);
+  ledger.begin('programs', 25);
+  ledger.end('programs', 70);
   assert.deepEqual(ledger.spans(), [
     { name: 'plan', kind: 'compute', startMs: 0, endMs: 10, ms: 10 },
     { name: 'bodies', kind: 'decode', startMs: 10, endMs: 25, ms: 15 },
     { name: 'programs', kind: 'compile', startMs: 25, endMs: 70, ms: 45 },
   ]);
-});
-
-test('a step with no hook still gets its zero-length span so the door lists every step', async () => {
-  let now = 3;
-  const ledger = createBootLedger(() => now);
-  const result = await load(createLoadSession(), 'continue', {}, { ledger });
-  assert.deepEqual(result, { ok: true, ran: ['save', 'bodies', 'programs'] });
-  assert.deepEqual(ledger.spans().map((span) => [span.name, span.kind]), [
-    ['save', 'fetch'], ['bodies', 'decode'], ['programs', 'compile'],
-  ]);
-  for (const span of ledger.spans()) assert.equal(span.ms, 0);
-});
-
-test('a hook that returns false closes its span before load throws LoadStepError', async () => {
-  const ledger = createBootLedger(() => 0);
-  await assert.rejects(
-    load(createLoadSession(), 'swarm', { bodies: async () => false }, { ledger }),
-    (error) => {
-      assert.ok(error instanceof LoadStepError);
-      assert.equal(error.stage, 'bodies');
-      return true;
-    },
-  );
-  const body = ledger.spans().find((span) => span.name === 'bodies');
-  assert.ok(body);
-  assert.notEqual(body.endMs, null, 'the failing step is closed, not left open');
-});
-
-test('an abort during a hook closes the running span', async () => {
-  const session = createLoadSession();
-  const ledger = createBootLedger(() => 0);
-  const result = await load(session, 'swarm', {
-    plan: async () => { session.abort('test'); throw new Error('stopped'); },
-  }, { ledger });
-  assert.deepEqual(result, { aborted: true, ran: [] });
-  assert.equal(ledger.label(), null);
-  assert.notEqual(ledger.spans()[0].endMs, null);
 });
 
 test('watchOpeningHandles opens a span while the handle runs and never duplicates it', async () => {
@@ -108,17 +65,16 @@ test('watchOpeningHandles closes the span when the handle rejects', async () => 
   assert.notEqual(ledger.spans()[0].endMs, null);
 });
 
-test('every admission handle and every load step names a kind and a plain label', () => {
-  const steps = new Set(OPENING_ADMISSION_HANDLES);
-  for (const list of Object.values(LOAD_STEP_LISTS)) for (const step of list) steps.add(step);
-  for (const step of steps) {
+test('every admission handle and door word names a kind and a plain label', () => {
+  // The door's ordered step lists were removed at HEAD (they were an unwired second gate); their
+  // vocabulary stays in the table so a stage that owns one of these words still gets a plain label.
+  for (const step of [...OPENING_ADMISSION_HANDLES, 'plan', 'sim', 'save', 'bodies', 'programs']) {
     const row = BOOT_STEP_TABLE[step];
     assert.ok(row, `${step} has a BOOT_STEP_TABLE row`);
     assert.ok(BOOT_STEP_KINDS.includes(row.kind), `${step} kind is one of ${BOOT_STEP_KINDS.join(', ')}`);
     assert.equal(typeof row.label, 'string');
     assert.ok(row.label.trim().length > 0, `${step} has a non-empty label`);
   }
-  assert.equal(Object.keys(BOOT_STEP_TABLE).length, steps.size, 'no stray rows');
 });
 
 test('begin and end write the stage marks, and writeBootMark accepts only its eight names', () => {
