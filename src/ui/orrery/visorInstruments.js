@@ -57,10 +57,12 @@ export const VISOR_INSTRUMENTS_CSS = `
   font-variation-settings:normal; font-variant-numeric:tabular-nums lining-nums; letter-spacing:-.03em;
   transform:skewX(-8deg); transform-origin:50% 62%;
   color:#f7f8f3; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 2px 6px rgb(6 16 26 / .7);
+  /* the dial is zoomed down by --visor-dial-scale; size the figure in on-screen pixels so it never reads under the token */
+  font-size:calc(var(--dp-fs-read) / var(--visor-dial-scale, 1));
 }
-/* four and five digits step down so the figure keeps to the same three-digit seat */
-.orr-visor__readouts .orr-speeddial .orr-numeral.is-l4 { font-size:22px; }
-.orr-visor__readouts .orr-speeddial .orr-numeral.is-l5 { font-size:20px; }
+/* four and five digits step down (never up) so the figure keeps to the same three-digit seat */
+.orr-visor__readouts .orr-speeddial .orr-numeral.is-l4 { font-size:max(calc(14px / var(--visor-dial-scale, 1)), calc(var(--dp-fs-read) * .92 / var(--visor-dial-scale, 1))); }
+.orr-visor__readouts .orr-speeddial .orr-numeral.is-l5 { font-size:max(calc(14px / var(--visor-dial-scale, 1)), calc(var(--dp-fs-read) * .85 / var(--visor-dial-scale, 1))); }
 .orr-visor__readouts .orr-speeddial__read .orr-label {
   font-family:var(--visor-font); font-weight:500; font-style:normal; line-height:1.1; letter-spacing:.06em;
   color:#dfe9ea;
