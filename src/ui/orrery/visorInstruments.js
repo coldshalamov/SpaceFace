@@ -12,6 +12,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   --visor-type:clamp(14px, .97vw, 16px);
   --visor-value-type:clamp(14px, 1.2vw, 20px);
   --visor-readout-height:141px;
+  container:visor / inline-size;
   width:min(47vw, calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), 760px); height:auto; transform:none; isolation:isolate;
   color:var(--visor-copy, #f2f3ee); font-family:var(--visor-font);
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
@@ -358,11 +359,22 @@ export const VISOR_INSTRUMENTS_CSS = `
 @keyframes orr-visor-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 /* Below 1600 px the cluster takes 52% of the 16:9 safe frame (exactly 52vw at 16:9, never under the minimap in wider windows) so no label runs into its neighbour. Below 1480 px the lead power also sheds its printed name (the name stays in the tip and aria label); the other tiles keep theirs. */
 @media (max-width:1599px) {
-  .orr-cluster.orr-cluster--visor { width:min(52vw, max(calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), calc(100vw - 2 * var(--sf-safe-inset-x, 0px) - 440px))); }
+  .orr-cluster.orr-cluster--visor { width:min(52vw, max(calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), calc(100vw - 2 * var(--sf-safe-inset-x, 0px) - 470px))); }
 }
 @media (max-width:1479px) {
   .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] { flex:1 1 0; min-width:56px; }
   .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] .orr-cluster__keyword { display:none; }
+}
+/* Whatever the window, when the BAR itself is narrow (short or odd-shaped windows) the lead power sheds its printed name, and a bar narrower still tightens every tile. */
+@container visor (max-width:719px) {
+  .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] { flex:1 1 0; min-width:56px; }
+  .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] .orr-cluster__keyword { display:none; }
+}
+@container visor (max-width:659px) {
+  .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { gap:3px; }
+  .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keytag b { min-width:15px; padding-inline:3px; }
+  .orr-cluster.orr-cluster--visor .orr-cluster__key { min-width:44px; }
+  .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="line"] { min-width:74px; }
 }
 @media (max-width:1520px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.66; --visor-readout-height:132px; }

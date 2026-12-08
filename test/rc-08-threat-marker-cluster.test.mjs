@@ -57,7 +57,7 @@ function clusterRect(width, height) {
   const safeFrameW = Math.max(320, width - 2 * safeInsetX);
   const visorWidth = width <= 760
     ? Math.max(280, width - 36)
-    : (width <= 1200 ? Math.min(width * 0.54, safeFrameW * 0.56) : Math.min(width * 0.49, safeFrameW * 0.54, 792));
+    : (width <= 1599 ? Math.min(width * 0.54, Math.max(safeFrameW * 0.56, safeFrameW - 470)) : Math.min(width * 0.49, safeFrameW * 0.54, 792));
   const visorLeft = Math.max(12, Math.min(24, width * 0.01435)) + safeInsetX;
   const visorBottom = Math.max(24, Math.min(43, height * 0.0436));
   const visorHeight = width <= 1200 ? 182 : 244;

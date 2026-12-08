@@ -43,6 +43,7 @@ export const HUD_SIZE_STEPS = Object.freeze([
   Object.freeze({ minAspect: 1.79, maxHeight: 899, cap: 1.15 }),
   Object.freeze({ minAspect: 1.79, maxHeight: 799, cap: 1.1 }),
   Object.freeze({ minAspect: 1.79, maxHeight: 599, cap: 1.08 }),
+  Object.freeze({ minAspect: 1.79, maxWidth: 1599, cap: 1 }),
   Object.freeze({ maxHeight: HUD_COMPACT_MAX_HEIGHT, compact: 1 }),
   Object.freeze({ maxHeight: HUD_COMPACT_TIGHT_MAX_HEIGHT, compact: 2 }),
 ]);
