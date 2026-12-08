@@ -16,11 +16,13 @@ import {
 } from '../src/ui/swarmTeaching.js';
 import { createPowerRail, liveTeachVerb } from '../src/ui/powerRail.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { createRunState } from '../src/core/runState.js';
+import { createBus as createRealBus } from '../src/core/eventBus.js';
 
 function installDom() {
   class El {
@@ -197,12 +199,10 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     const hud = Object.create(survivalHud);
     hud.state = state;
     hud.bus = bus;
-    // Real init order: survivalHud inits first with helpers that carry no voice; voiceArbiter sets
-    // helpers.voice afterwards. The cancel must still reach it.
-    const helpers = {};
-    hud._helpers = helpers;
+    // Real split: voiceArbiter lives in the sim worker and this HUD on the main thread, so they
+    // never share a helpers object. The retraction crosses the lane as a voice:cancel bus intent.
     const cancelled = [];
-    helpers.voice = { cancel: (id) => cancelled.push(id) };
+    bus.on('voice:cancel', (p) => cancelled.push(p.id));
     const cleared = [];
     bus.on('voice:clear', (p) => cleared.push(p.id));
     // One line per verb a round can teach; the ones naming the live verb are retracted, the rest speak on.
@@ -234,6 +234,31 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     assert.deepEqual(cancelled.slice().sort(), expected.slice().sort(), 'the arbiter is told to cancel every retracted line');
     assert.deepEqual(cleared.sort(), expected.sort(), 'every announce line naming the live verb is retracted, at most the card remains');
   });
+});
+
+test('a retracted Swarm instruction leaves the worker voice queue so later lines are not stuck behind it', () => {
+  const bus = createRealBus();
+  // Minimal worker-side state: the arbiter only needs the sim clock for this path.
+  const state = { simTime: 0 };
+  const helpers = {};
+  const sys = Object.create(voiceArbiter);
+  sys.init({ bus, state, helpers });
+  try {
+    assert.ok(helpers.voice && typeof helpers.voice.say === 'function', 'the arbiter owns the worker voice helper');
+    helpers.voice.say({ id: 'retract', channel: 'objective', text: 'Rope a rock.', ttl: 5 });
+    const floor = sys.queue.step(0);
+    assert.equal(floor && floor.id, 'retract', 'the retracted instruction takes the floor');
+    helpers.voice.say({ id: 'later', channel: 'objective', text: 'Telekinesis: drag a box.', ttl: 5 });
+    assert.deepEqual(sys.queue.pending.map((e) => e.id), ['later'], 'a later line waits behind the floor');
+
+    bus.emit('voice:cancel', { id: 'retract' });
+
+    assert.equal(sys.queue.active, null, 'the retracted line no longer holds the floor');
+    assert.ok(sys.queue.pending.every((e) => e.id !== 'retract'), 'the retracted id is gone from the queue');
+    assert.deepEqual(sys.queue.pending.map((e) => e.id), ['later'], 'the later line survives the retraction');
+  } finally {
+    sys.destroy();
+  }
 });
 
 test('the live verb leaves with its card, and unrelated lines are never dropped', () => {

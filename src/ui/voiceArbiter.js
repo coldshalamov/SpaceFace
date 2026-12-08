@@ -375,6 +375,11 @@ export const voiceArbiter = {
 
   init(ctx) {
     this.bus = ctx.bus;
+    // A re-init must not stack a second retraction listener on the same bus.
+    if (this._voiceCancelUnsub) {
+      this._voiceCancelUnsub();
+      this._voiceCancelUnsub = null;
+    }
     this.state = ctx.state;
     this.queue = new VoiceQueue();
     this._passThrough = false;                        // guards against re-arbitrating our own toasts
@@ -425,6 +430,12 @@ export const voiceArbiter = {
       };
     }
     this.bus.on('voice:say', say);
+    // Main-thread retractions (survivalHud on the default worker lane) cross the lane as an intent;
+    // drop the line here so it releases the floor instead of blocking later lines until its ttl.
+    this._voiceCancelUnsub = this.bus.on('voice:cancel', (p) => {
+      const removed = this.queue.cancel(p && p.id);
+      if (removed) this._flushPresentation(null);
+    });
     this.bus.on('voice:dismiss', () => {
       if (!this.queue) return;
       if (isCriticalSquelchLine(this.queue.active)) return;
@@ -471,6 +482,10 @@ export const voiceArbiter = {
   /** Registry teardown: release the listeners this owner installed. */
   destroy() {
     this._maeraReleaseListeners();
+    if (this._voiceCancelUnsub) {
+      this._voiceCancelUnsub();
+      this._voiceCancelUnsub = null;
+    }
     if (this._onVoiceDismissKey && typeof document !== 'undefined' && document.removeEventListener) {
       document.removeEventListener('keydown', this._onVoiceDismissKey);
     }

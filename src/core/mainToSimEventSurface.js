@@ -237,6 +237,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'ui:wingOrder',
   'uniqueWreck:choose',
   'vestaOreCache:choose',
+  'voice:cancel',
   'voice:surface',
   'world:abortJumpCharge',
   'world:playerRelocated',
