@@ -206,6 +206,55 @@ input ring after the show; never the input path on show day. Deletes of authored
 - Kill rule: committed and green by 06:30 and judged at 08:00, or the show ships the pin without it.
 - Totems are flipped only after a towed-coil-under-floor-law replay runs twice identically.
 
+### Advisor call 2 (12-08 02:45): look and world. Binding.
+
+**One upgrade catalogue, two ways to earn it.**
+- Adventure uses the same primitives, cards and rank pips as Swarm. Swarm drafts them per run; Adventure buys and fits them, persistently and slowly. The compiler already counts fitted copies plus run records, so this is one system.
+- Ship customization is fitted primitive ranks at Shipworks.
+- Every item has an Adventure-only path. Swarm progress only stocks it earlier.
+- An Adventure episode is a composed fight using Swarm's encounter grammar at a world place, and the player chooses to enter it (R16).
+- Hour one shows at most four factions.
+
+**Look (dossier 02).**
+- **DIE LAUGHING:** fine lettering stays for close views, plus one bold Hitch mark that reads at play zoom. No decal ever hides it.
+- **Wear:** one directed-wear trim sheet for the player, raiders, wrecks and Foundry props. Helios civil hulls stay clean. Never noise.
+- **Zoom:** a tighter Swarm base zoom, as call 1 ruled.
+- **Enemy identity:** by job, not kind. Hostile trims stay in a warm family; cool colours are reserved for the player and friendlies. Each job gets its own tell (nine kinds share engine_flare today). Contact shadows in the Foundry only.
+- **Foundry:** fix what exists and never rebuild props. The walls draw dark steel; the authored cargo pod carries its stencil and hazard band at LOD2.
+- **Stations:** materials split by owner. Civil and institutional stations get clean painted plate with livery; yards and outlaws get the worn Foundry look.
+- **Death:** small hulls die in one rupture; medium and larger get the long throwable death. This keeps the 40-chunk cap.
+- **Rocks:** themed per arena after the show. The ghost-limb facet bug is fixed now.
+
+**Adventure (dossier 04).**
+- **The spine:** five beats (rope, raider, dock, the hull's ticket as the work lesson, free flight), built as ONE onboarding owner. The missing-three lines are deleted and the drills folded. After the show, because it moves the 47-A golden.
+- **The 47-A sample:** a towed rock whose mass reads wrong on the rope gauge. A black-hulled ship ropes it and you tug for it; the two outcomes converge at the next beat. Before writing new AI, check whether the rope-contest raider's AI can latch a towed body.
+- **The Hitch's first ticket:** laser-cut the iron, then rope one of the pinned heavy boulders in the claim.
+- **The hour-one purchase:** a Line head at 5k or less by minute 20 with no Swarm gate, plus rank 1 of one primitive beside it. Each hull's identity job pays best for that hull; mining is never the lowest.
+- **Docking at Helios:** switch on the existing berth window first (read e02ee47db13 and take one still before flipping), then polish that one bay system.
+- **Friendly contacts:** three colours only. A hailable contact gets a glyph inside the blue sigil, and the lock frame holds ship and contact during a hail.
+- **Helios's look:** painted plate, livery, berth floodlights, lane beacons, stencilled berth numbers. Tags stay in the service bays.
+
+**Voice (dossier 08).**
+- **F is Rope everywhere,** noun and verb (R17 amended). Display strings only, never ids.
+- **The house voice:** registers by place, with graffiti as the accent.
+  - The neutral announcer is deleted.
+  - Kiln gets one round-1 line, plus the wager card and the Run Over line; the stat stays under her line.
+  - The world speaks as a deadpan ledger, and the HUD stays plain.
+- **The Pit:** Swarm is the colony's blood sport on Kiln's floor. Helios's dock stops being "the Pit", "Reach" becomes place names only, and the player Wasp gets a new display name while its id stays.
+- **The punk mark** is the crews' X-eyed tag, two or three per place, never on HUD chrome.
+- **The Hitch keeps a fixed personal mark;** deed decals go on a second panel and never erase it. Keep both mascots: the B.T. ghost is the Hitch's nose art, and the smiley is the crews' tag.
+- **Kiln** hosts all three arenas as her circuit, with a portrait and room lines, text first (R8).
+- **Who you are** is shown by the world (berth graffiti through the live comms surface, The Skim), plus one stencilled canon line on the New Game veil.
+
+**Before the 10:00 cut.**
+- Safe:
+  - words only: Rope; the Kiln lines; the Pit dock string; the "u" unit; the veil line; Telekinesis on the veil's controls card;
+  - the never-hidden mark (render);
+  - the Foundry stencils and the wall fix;
+  - Helios materials under the corrected brief.
+- Not before the cut: onboarding, 47-A, economy numbers, the deed-decal overwrite in ships.js, the berth flip, and anything that changes save shape.
+- For call 4: Helios's tick cost. Episodes need the 12 ms target inside a trafficked sector.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,

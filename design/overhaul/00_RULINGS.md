@@ -445,3 +445,12 @@ What follows (advisor call 1, plans/first-hour/README.md):
 - Gauntlet as a separate course (folded into Swarm);
 - the soft locked-pointer ball, the DOM lead pip and #aim-reticle (replaced by an in-world lead glyph);
 - the Line's diamond and pill while a selection is locked.
+
+**Also sanctioned (advisor call 2, 12-08):**
+- R17 is amended: F is "Rope" everywhere, as noun and verb. Display strings change; ids do not.
+- The neutral Swarm announcer is deleted, and Kiln speaks instead.
+- Helios's dock is no longer called "the Pit".
+- "Reach" is used for place names only.
+- The player Wasp hull gets a new display name (its id stays).
+- Deed decals no longer overwrite the Hitch's personal mark; they go on a second panel.
+- The missing-three power lines are deleted, and the drills fold into the one onboarding owner. This happens after the show.
