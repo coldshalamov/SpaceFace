@@ -41,6 +41,13 @@ export const STILLS = [
   { id: 'boss-iron-maw-t800', replay: 'boss-iron_maw', tick: 800, covers: 'Swarm boss, Iron Maw round' },
   { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside a station' },
   { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
+  // Verb stills (scripts/engine/world-stills/stages.mjs): the same replays with the moment a verb leaves behind staged
+  // over them, so a look job can name a frame. Recorded once with record --only=<id>.
+  { id: 'verb-slowtime-foundry', replay: 'swarm-r12-tape', tick: 300, stage: 'slowtime', covers: 'Slow time: aiming, one box over three bodies, Tab target set, grey-out at full depth' },
+  { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
+  { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
+  { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 300, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
+  { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
 ];
 
 const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
@@ -81,8 +88,10 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       const t2 = Date.now();
       if (process.env.WS_NORENDER) { console.log('digest-only', digest, JSON.stringify(await page.evaluate(() => window.__WS__.popDigest()))); continue; }
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
+      if (still.stage) { const staged = await page.evaluate((s) => window.__WS__.stage(s), still.stage); log('  [' + still.id + '] stage ' + still.stage + ' ' + JSON.stringify(staged)); }
       await page.evaluate(() => window.__WS__.attach());
       const settle = await page.evaluate(() => window.__WS__.settle());
+      if (still.stage) await page.evaluate(() => window.__WS__.fireStage());
       const cap = await page.evaluate(() => window.__WS__.capture());
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });

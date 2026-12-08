@@ -1,0 +1,128 @@
+// Verb stages for world stills (fh2-feel-verbs-verb-stills). A still entry may name a `stage`; the host applies it
+// AFTER the replay has been stepped and its digests taken, and BEFORE the renderer attaches. A stage stages the
+// moment the verb leaves behind: it writes presentation-facing state (the player's aim record, a victim's tumble
+// intent, the pacing request) and spawns display-only bolts. It never writes a position, velocity, hull or rng of
+// an existing body, and never touches state.tick/simTime. What the renderer would only learn from the bus (the
+// tumble, the hero beat, the crystal burst) comes back as `events`; the host emits them just before the frame is
+// taken, so the burst is in flight when it is photographed.
+//
+// Pure: no DOM, no three, no imports. The host injects { spawn, timeEffects, consts }.
+
+const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
+
+/** Live bodies of the given types nearest the player, nearest first. */
+export function nearestBodies(state, types, count, { enemy = null } = {}) {
+  const pl = state.entities.get(state.playerId);
+  if (!pl) return [];
+  const out = [];
+  for (const e of state.entityList) {
+    if (!e || e === pl || e.alive === false || !e.pos || !types.includes(e.type)) continue;
+    if (enemy === true && !(e.team > 0 && e.team !== pl.team)) continue;
+    out.push(e);
+  }
+  out.sort((a, b) => dist2(a, pl) - dist2(b, pl));
+  return out.slice(0, count);
+}
+
+function slowtime(ctx) {
+  const { state, timeEffects, consts } = ctx;
+  const pl = state.entities.get(state.playerId);
+  const tk = state.player && state.player.telekinesis;
+  if (!pl || !tk) return { events: [] };
+  const bodies = nearestBodies(state, ['ship', 'drone', 'asteroid', 'chunk', 'debris', 'cargo'], 3);
+  let box = null;
+  if (bodies.length) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const b of bodies) {
+      const r = (Number(b.radius) || 8) + 14;
+      x0 = Math.min(x0, b.pos.x - r); x1 = Math.max(x1, b.pos.x + r);
+      z0 = Math.min(z0, b.pos.z - r); z1 = Math.max(z1, b.pos.z + r);
+    }
+    box = { x0, z0, x1, z1 };
+  }
+  tk.phase = 'aim';
+  tk.aimUntil = Number.MAX_SAFE_INTEGER;
+  tk.boxes = box ? [box] : [];
+  if (bodies.length) state.player.targetId = bodies[0].id; // the Tab target
+  // The eased slow amount, forced to 1: a snapping request at the telekinesis scale on its own source.
+  if (timeEffects) timeEffects.set(consts.timeSource, { scale: consts.scale, easeMs: 0, releaseEaseMs: 0 });
+  return { events: [], note: `${bodies.length} bodies boxed` };
+}
+
+function tumble(ctx) {
+  const { state } = ctx;
+  const [victim] = nearestBodies(state, ['ship', 'drone'], 1, { enemy: true });
+  if (!victim) return { events: [] };
+  const now = Number(state.simTime) || 0;
+  const dirX = 0.8, dirZ = 0.6;
+  victim.presentation = victim.presentation || {};
+  victim.presentation.tumble = { mode: 'tumbling' };
+  return { events: [['combat:tumbled', {
+    victimId: victim.id, attackerId: state.playerId, cause: 'throw', startedAt: now, until: now + 1.6, durationS: 1.6,
+    spin: 9, flipSpin: 9, leverArm: 0.6, inDurationS: 0.133, dirX, dirZ, hitSide: 1,
+  }]], victimId: victim.id };
+}
+
+function herobeat(ctx) {
+  const { state } = ctx;
+  const [victim] = nearestBodies(state, ['ship', 'drone'], 1, { enemy: true });
+  if (!victim) return { events: [] };
+  const pos = { x: victim.pos.x, z: victim.pos.z };
+  const normal = { x: -0.8, z: -0.6 };
+  const mass = Number(victim.mass) || 400;
+  return { events: [
+    ['combat:collisionConsequence', Object.freeze({
+      schemaVersion: 1, tick: state.tick, targetId: victim.id, otherId: state.playerId, surface: 'hull', pos, normal,
+      exchangedMomentum: 9000, hard: true, targetMass: mass, otherMass: mass, targetType: victim.type, otherType: 'ship',
+      targetKilled: true, damageApplied: true, hullDamage: Number(victim.hull) || 100, provenance: { actorId: state.playerId, tag: 'throw', tick: state.tick },
+    })],
+    ['hero:beat', { cause: 'throw_kill_heavy', pos, impactNormal: normal, massClass: 'heavy' }],
+  ], victimId: victim.id };
+}
+
+function shatter(ctx) {
+  const { state } = ctx;
+  const [rock] = nearestBodies(state, ['asteroid', 'chunk'], 1);
+  const [any] = rock ? [rock] : nearestBodies(state, ['ship', 'drone'], 1);
+  if (!any) return { events: [] };
+  return { events: [['asteroid:destroyed', {
+    id: any.id, pos: { x: any.pos.x, z: any.pos.z }, material: 'crystal', typeId: 'crystal', radius: any.radius,
+  }]], victimId: any.id };
+}
+
+/** 400 player bolts and 60 enemy bolts through the entity feed the projectile draw reads. Display-only: short life,
+ *  no collision, spawned after every digest was taken. */
+function bolts(ctx) {
+  const { state, spawn, consts } = ctx;
+  const pl = state.entities.get(state.playerId);
+  if (!pl || typeof spawn !== 'function') return { events: [] };
+  const weaponId = consts.weaponId;
+  let n = 0;
+  const make = (team, i, count, arcCenter, speed, spread, ring) => {
+    const a = arcCenter + (((i * 0.6180339) % 1) - 0.5) * spread;
+    const d = ring.near + ((i * 0.7548776) % 1) * (ring.far - ring.near);
+    const x = pl.pos.x + Math.cos(a) * d, z = pl.pos.z + Math.sin(a) * d;
+    const e = spawn({
+      type: 'projectile', team, pos: { x, z }, vel: { x: Math.cos(a) * speed, z: Math.sin(a) * speed }, rot: a,
+      radius: 0.65, mass: 0.1, ttl: 5, collides: false,
+      data: { weaponId, damageType: 'energy', kind: 'bullet', ownerId: team === (pl.team | 0) ? pl.id : null, spawnPos: { x, z } },
+    });
+    if (e) n++;
+  };
+  const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+  for (let i = 0; i < 400; i++) make(pl.team | 0, i, 400, heading, 380, 2.4, { near: 40, far: 520 });
+  for (let i = 0; i < 60; i++) make(1, i, 60, heading + Math.PI, 240, 3.0, { near: 120, far: 520 });
+  return { events: [], spawned: n };
+}
+
+export const STAGES = Object.freeze({ slowtime, tumble, herobeat, shatter, bolts });
+
+/** Apply the named stage to a live run; returns { events, ... }. An unknown name throws, so a typo cannot ship a plain still. */
+export function applyStage(name, ctx) {
+  const fn = STAGES[name];
+  if (!fn) throw new Error(`unknown still stage "${name}"`);
+  // A replay stops at its checkpoint still holding the run-start loading pause (scale 0); with the world held the staged burst
+  // would never advance a frame. A verb is photographed with the world running, as the player sees it.
+  if (ctx.timeEffects && typeof ctx.timeEffects.clear === 'function') ctx.timeEffects.clear('runtime:loading', { easeMs: 0 });
+  return fn(ctx);
+}
