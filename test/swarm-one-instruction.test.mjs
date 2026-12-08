@@ -256,9 +256,39 @@ test('the power rail drops a socket hint only while its own verb card is up', ()
   }
 });
 
-test('TOO FAR is gated on a Rope press inside 600 ms at the draw site', () => {
-  const src = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
-  assert.match(src, /ROPE_REFUSAL_WORDS_MS = 600/);
-  assert.match(src, /asked \? denialPillPaintText\(read, false\) : bracketPaintText\(read\)/);
-  assert.match(src, /p\.lineActionReceipt\) this\._ropePressedAtMs/);
+test('TOO FAR: an asked denial keeps its words for the full pill; a passive one shows no box', async () => {
+  const { createBus } = await import('../src/core/eventBus.js');
+  const { masslineHud } = await import('../src/ui/masslineHud.js');
+  const bus = createBus();
+  const state = { simTime: 10, masslineDenial: null, player: { tether: { active: false } } };
+  const hud = Object.assign({}, masslineHud);
+  hud.init({ state, bus, helpers: {} });
+  const el = () => ({ style: {}, attrs: {}, textContent: '',
+    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; },
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 140, height: 20 }; } });
+  const dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
+  state.entities = new Map([[7, { id: 7, pos: { x: 694, z: 0 }, radius: 20, alive: true }]]);
+  const w2s = () => ({ x: 400, y: 300, onScreen: true });
+  const draw = () => hud._renderDenialPill(dom, state, { pos: { x: 0, z: 0 } }, w2s, state.masslineDenial);
+  const receipt = { sequence: 1, tick: 1, phase: 'latch' };
+  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7, lineActionReceipt: receipt });
+  assert.equal(state.masslineDenial.asked, true);
+  // Real time passes well beyond the old 600 ms window; the words belong to the denial, not the clock.
+  const realNow = performance.now.bind(performance);
+  performance.now = () => realNow() + 5000;
+  try {
+    draw();
+    assert.equal(dom.previewEl.textContent, 'TOO FAR · FLY CLOSER', 'an asked denial speaks for the full pill');
+    assert.equal(dom.previewEl.style.display, 'block');
+  } finally { performance.now = realNow; }
+  // A repeat of the same held denial without a press must not unset it; a Rope press upgrades a passive one.
+  state.masslineDenial = null;
+  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7 });
+  assert.equal(state.masslineDenial.asked, false);
+  draw();
+  assert.equal(dom.previewEl.textContent, '');
+  assert.equal(dom.previewEl.style.display, 'none', 'a passive denial with no words shows no empty box');
+  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7, lineActionReceipt: receipt });
+  assert.equal(state.masslineDenial.asked, true, 'a press on a live passive denial makes it asked');
 });

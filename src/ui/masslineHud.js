@@ -101,9 +101,6 @@ import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
 // to outlive the next attempt.
 const MASSLINE_DENIAL_PILL_S = 1.2;
 const LINE_PRESS_ACK_MS = 150;
-/** How long after a Rope press the TOO FAR words may speak. A refusal nobody just asked for stays silent. */
-const ROPE_REFUSAL_WORDS_MS = 600;
-function wallClockMs() { return globalThis.performance?.now() ?? Date.now(); }
 
 // FB-007 — the drawn stroke fades over 2 s after it completes (the packet's fade law).
 
@@ -1013,17 +1010,21 @@ export const masslineHud = {
         this._clearLinePress();
         const reason = p && p.reason;
         const targetId = p && p.targetId;
-        // Only a Rope press carries its action receipt. The TOO FAR words speak for ROPE_REFUSAL_WORDS_MS
-        // after that press and never for a refusal the pilot did not just ask for.
-        if (p && p.lineActionReceipt) this._ropePressedAtMs = wallClockMs();
+        // Only a Rope press carries its action receipt. Whether the pilot asked is decided once per denial and
+        // stored on it, so the TOO FAR words last the whole pill and never speak for a refusal nobody asked for.
+        const asked = !!(p && p.lineActionReceipt);
         const now = finite(this.state.simTime);
         const current = this.state.masslineDenial;
         if (current && Number.isFinite(current.untilSimTime) && current.untilSimTime > now
-          && current.reason === reason && current.targetId === targetId) return;
+          && current.reason === reason && current.targetId === targetId) {
+          if (asked) current.asked = true;
+          return;
+        }
         this.state.masslineDenial = {
           reason,
           targetId,
           untilSimTime: now + MASSLINE_DENIAL_PILL_S,
+          asked,
         };
       });
       ctx.bus.on('tether:latched', () => {
@@ -1628,7 +1629,7 @@ export const masslineHud = {
     const read = resolveMasslineBracketRead('invalid', denial.reason);
     const text = bracketReadText(read);
     // Out of reach always speaks (TOO FAR · FLY CLOSER) beside the mark's shape, on screen or pinned to the edge.
-    const asked = wallClockMs() - (this._ropePressedAtMs ?? -Infinity) <= ROPE_REFUSAL_WORDS_MS;
+    const asked = denial.asked === true;
     const paint = asked ? denialPillPaintText(read, false) : bracketPaintText(read);
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
@@ -1650,7 +1651,7 @@ export const masslineHud = {
     }
     setStyle(dom.previewSourceMark, 'display', 'none');
     setStyle(dom.previewSvg, 'display', 'none');
-    setStyle(dom.previewEl, 'display', placed.hidden ? 'none' : 'block');
+    setStyle(dom.previewEl, 'display', placed.hidden || !paint ? 'none' : 'block');
     setClass(dom.previewEl, 'ml2-preview-snare', false);
     resetPreviewStyles(dom);
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
