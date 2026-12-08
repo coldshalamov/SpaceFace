@@ -454,8 +454,8 @@ const realWrites = (writes) => writes.filter((line) => !line.startsWith('attr:da
 
 // ---- the record itself (pure) -----------------------------------------------------------------
 
-test('the lean presentation path is off by default and the switch forces either way', () => {
-  assert.equal(PRESENTATION_LEAN_DEFAULT, false, 'track D stays legacy until its cutover step flips the default');
+test('the lean presentation path is on by default (Track D is switched on) and the switch forces either way', () => {
+  assert.equal(PRESENTATION_LEAN_DEFAULT, true, 'Track D is ON by default; reverting is this one constant');
   assert.equal(withRenderPath('lean', () => isHudPresentationLean()), true);
   assert.equal(withRenderPath('legacy', () => isHudPresentationLean()), false);
 });
@@ -606,7 +606,7 @@ test('lean: a sub-quantum move is not a change; a full quantum is', () => {
   }
 });
 
-test('lean: a shield crossing zero still triggers the electronic disruption', () => {
+test('lean: a shield polled at zero does not glitch the HUD; only the combat:damage brokeShield event does (same rule as hud-g-lag.test.mjs)', () => {
   const fx = mountLeanFixture();
   try {
     fx.player.shield = 50;
@@ -618,7 +618,10 @@ test('lean: a shield crossing zero still triggers the electronic disruption', ()
     fx.player.shield = 0;
     fx.steps(1);
     fx.flushRaf();
-    assert.equal(fx.hud.getDisrupted(), true, 'shield collapse must glitch the HUD on the lean path');
+    assert.equal(fx.hud.getDisrupted(), false, 'a polled shield drop must not trigger the glitch (one shield break, one disruption)');
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, brokeShield: true });
+    fx.flushRaf();
+    assert.equal(fx.hud.getDisrupted(), true, 'the sim brokeShield event glitches the HUD on the lean path');
   } finally {
     fx.restore();
   }

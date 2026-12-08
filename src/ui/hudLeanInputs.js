@@ -27,7 +27,7 @@
 import { leanEnabled } from '../runtime/renderPath.js';
 
 /** Track D's own default. The cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
-export const PRESENTATION_LEAN_DEFAULT = false;
+export const PRESENTATION_LEAN_DEFAULT = true;
 
 /** True when the HUD runs the lean presentation path. Resolve once per HUD, at mount. */
 export function isHudPresentationLean() {
