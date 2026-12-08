@@ -882,7 +882,9 @@ function weeklyDoorCard() {
     label: 'Weekly',
     name,
     blurb: `${name}. ${blurb}`,
-    sub: `${name}. ${blurb} Locked for this UTC week. Nothing you earn here follows you home. Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_WEEKLY_BOUNTY} cr bonus.`,
+    sub: `${name}. ${blurb} Locked for this UTC week. Your Adventure save stays separate.`,
+    // Only the Swarm ruleset pays it (challengePayoutFor), so only the Swarm card may promise it.
+    bonus: `Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_WEEKLY_BOUNTY} cr bonus.`,
   };
 }
 
@@ -1331,7 +1333,9 @@ export const crucibleScreen = {
           }
           : (CRUCIBLE_MODE_CARDS.find((m) => m.ruleset === ruleset) || CRUCIBLE_MODE_CARDS[0]));
       sub.textContent = entry.blurb;
-      modeSentence.textContent = weekly ? week.sub : entry.sub;
+      modeSentence.textContent = weekly
+        ? (ruleset === SWARM_RULESET ? `${week.sub} ${week.bonus}` : week.sub)
+        : entry.sub;
       if (enterButton) enterButton.textContent = weekly ? `Play ${week.name}` : entry.verb;
       seedInput.readOnly = false;
       seedInput.removeAttribute('aria-readonly');
