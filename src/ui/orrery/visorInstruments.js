@@ -151,6 +151,8 @@ export const VISOR_INSTRUMENTS_CSS = `
 /* Equal rhythm: the five powers share one pitch. The Line is its own group and takes the room its
    two-key cap needs; a rule stands only between groups (powers | Line | More). */
 .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="line"] { flex:1.4 1 0; min-width:96px; }
+/* The lead power wears its whole name ("Telekinesis"), so its tile is a little wider than the one-word powers. */
+.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="telekinesis"] { flex:1.5 1 0; min-width:108px; }
 .orr-cluster--visor .orr-cluster__key[data-power="line"]::before {
   content:""; position:absolute; inset:5px auto 12px 0; width:1px; background:linear-gradient(transparent, rgb(216 236 240 / .46) 24%, rgb(216 236 240 / .46) 80%, transparent);
 }

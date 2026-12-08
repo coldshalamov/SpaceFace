@@ -16,7 +16,8 @@
 //   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
 import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
-import { BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, readRailModel, RAIL_SLOTS, SUPPORT_SLOTS, railSlotTip, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
+import { telekinesisOwned } from '../../data/telekinesis.js';
+import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, SUPPORT_SLOTS, railSlotTip, telekinesisFill, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { GAMEPAD_VERB_ALIASES, gamepadGlyphForName, resolveGamepadBindings } from '../../systems/gamepad.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
@@ -55,10 +56,10 @@ const SWARM_PERK_ICON = Object.freeze({
   chain_reactor: 'fire',
 });
 // The six flight powers: one name per power everywhere on the flight HUD.
-const GROUP_NAME = Object.freeze({ PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope', GYRE: 'Gyre', CLOAK: 'Cloak' });
-const GROUP_ICON = Object.freeze({ Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Rope: 'line', Gyre: 'well', Cloak: 'seed' });
+const GROUP_NAME = Object.freeze({ TELEKINESIS: 'Telekinesis', PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope', GYRE: 'Gyre', CLOAK: 'Cloak' });
+const GROUP_ICON = Object.freeze({ Telekinesis: 'target', Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Rope: 'line', Gyre: 'well', Cloak: 'seed' });
 // One tint per power: the Cluster colours each key's mark so a glance tells them apart.
-const GROUP_POWER = Object.freeze({ PULL: 'pull', SHOVE: 'shove', PIN: 'pin', BAY: 'bomb', RIG: 'plow', ROPE: 'line', GYRE: 'gyre', CLOAK: 'cloak' });
+const GROUP_POWER = Object.freeze({ TELEKINESIS: 'telekinesis', PULL: 'pull', SHOVE: 'shove', PIN: 'pin', BAY: 'bomb', RIG: 'plow', ROPE: 'line', GYRE: 'gyre', CLOAK: 'cloak' });
 // The rail's 24-px glyph names → the 48-px kit icon file names the Cluster masks.
 const SLOT_ICON = Object.freeze({ munitions: 'munitions', blast: 'fire', tether: 'line', seed: 'seed', well: 'well', repel: 'repel', cone: 'cone', skim: 'skim', weapon: 'munitions' });
 const SLOT_ARSENAL = Object.freeze({ 0: 'power_travel_burn', 1: 'field_well_standard', 2: 'field_repulsor_standard',
@@ -120,7 +121,7 @@ export function buildOrdnanceGroups(bindings) {
   const keys = resolveSlotKeys(bindings);
   const groups = [];
   const byName = new Map();
-  for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) {
+  for (const slot of ALL_SLOTS) {
     const name = GROUP_NAME[slot.band] || String(slot.band);
     const power = GROUP_POWER[slot.band] || '';
     let g = byName.get(name);
@@ -164,7 +165,7 @@ const RAIL_STATE = Object.freeze({ ready: 'ready', armed: 'armed', cooling: 'coo
 
 function readClusterBindings(state) {
   const bindings = {};
-  for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) if (slot.action) bindings[slot.action] = resolveActionCodes(state, slot.action);
+  for (const slot of ALL_SLOTS) if (slot.action) bindings[slot.action] = resolveActionCodes(state, slot.action);
   return bindings;
 }
 
@@ -224,6 +225,37 @@ function activeLineControlHint(state, claimedDigits) {
   return `Hold ${hold} to reel in${parts.length ? ` · ${parts.join(' · ')}` : ''}`;
 }
 
+const TK_SLOT = ALL_SLOTS.find((slot) => slot.index === TK_SLOT_INDEX);
+
+/**
+ * The lead entry: Telekinesis, first on the bar. Its readiness is the tile's own fill, read from the
+ * one field the sim writes (`player.telekinesis.readyAt`): `ready` 0..1, and while it is under 1 the
+ * socket is `cooldown` with `cooldown` = the same fraction so the tile's ring and wipe rise with it.
+ * It stays off the rank (index 9), so the Swarm six-icon filter and every rank index are untouched.
+ */
+function readTelekinesisEntry(state, fallbackKey) {
+  const { fill, remainingS } = telekinesisFill(state);
+  const cooling = fill < 1;
+  const device = state && state.input && state.input.promptDevice;
+  // The pad chord (LB + X) and the phone's touch key come from the same device register the other
+  // tiles print; the keyboard reads the fixed right mouse seat.
+  const key = padSlotGlyph(state, TK_SLOT.action) || (device === 'touch' ? 'TAP' : (powerKeyLabel(state, 'telekinesis') || fallbackKey || TK_SLOT.fallback));
+  const phase = state && state.player && state.player.telekinesis ? state.player.telekinesis.phase : null;
+  const entry = {
+    state: cooling ? 'cooldown' : 'ready', key, arsenalId: '', iconOnly: false, lead: true, ready: fill, label: TK_SLOT.name,
+  };
+  if (cooling) {
+    entry.cooldown = fill;
+    entry.cooldownSec = Math.max(1, Math.ceil(remainingS));
+  }
+  if (phase === 'aim') { entry.active = true; entry.running = true; entry.held = true; }
+  if (!telekinesisOwned(state)) entry.hidden = true;
+  const why = cooling ? `Recharging — ${entry.cooldownSec}s` : '';
+  entry.tip = railSlotTip({ name: TK_SLOT.name, keys: key, description: TK_SLOT.description, why });
+  entry.briefTip = [`${TK_SLOT.name} · ${key}`, cooling ? why : TK_SLOT.description].filter(Boolean).join('\n');
+  return entry;
+}
+
 export function readOrdnanceModel(state, tracker, bindings, options = {}) {
   const nowS = Number(state && state.simTime) || 0;
   const rail = readRailModel(state, nowS);
@@ -245,6 +277,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     denial: currentDenial(options.denial, Number(state && state.tick)),
   });
   const out = {};
+  out[String(TK_SLOT_INDEX)] = readTelekinesisEntry(state, labels[TK_SLOT_INDEX]);
   for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) {
     // S5: the Swarm bar is six icons — the five powers and the Line; travel/gyre/cloak stay off it.
     if (!swarmRailSlotAllowed(state, slot.index)) continue;
@@ -640,6 +673,10 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       if (verdict === 'shown') teaching.spend(mechanic);
       return;
     }
+    showPowerCaption(shown);
+  };
+
+  const showPowerCaption = (shown) => {
     const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     activeCaption = shown;
     captionUntilWall = nowWall + POWER_CAPTION_DURATION_MS;
@@ -655,6 +692,8 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
 
   const onActivateSocket = ({ id, power, slot }) => {
     const slotIdx = Number(id) || (slot && Number(slot.id)) || 0;
+    // Telekinesis lives on the mouse, so a tap on its tile has no key to send: it teaches the cast instead.
+    if (slotIdx === TK_SLOT_INDEX) { showPowerCaption({ power: 'telekinesis', name: TK_SLOT.name, text: TK_SLOT.description }); return; }
     if (slotIdx >= 1 && slotIdx <= 6) triggerPowerCaption(state, slotIdx);
     const action = slot?.action || power || (slotIdx === 1 ? 'pull' : slotIdx === 2 ? 'shove' : slotIdx === 3 ? 'pin' : slotIdx === 4 ? 'bomb' : slotIdx === 5 ? 'rig' : slotIdx === 6 ? 'tether' : '');
     if (action && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {

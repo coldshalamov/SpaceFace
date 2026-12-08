@@ -71,6 +71,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
 
   { id: 'flight', screen: 'flight', backdrop: 'world' },
   { id: 'power-rail', screen: 'flight', backdrop: 'world' },
+  // The lead entry on the power bar: Telekinesis first, its fill the recharge. ready / half / cooling.
+  { id: 'power-rail-tk', screen: 'flight', backdrop: 'world', tk: 'half' },
+  { id: 'power-rail-tk-ready', screen: 'flight', backdrop: 'world', tk: 'ready' },
+  { id: 'power-rail-tk-cooling', screen: 'flight', backdrop: 'world', tk: 'cooling' },
   // Packet 02 target truth: a hostile SELECTED while another hangs on the Massline and owns the guns
   // — the lead pip and the LINE TARGET tag ride the line's hull, not the selection.
   { id: 'flight-line-target', screen: 'flight', backdrop: 'world' },

@@ -150,7 +150,7 @@ test('a support verb the ship does not carry takes no seat, and unbound keys sho
 test('the readout model names every verb, its effective label, and the owners\' states', () => {
   const state = fixture();
   const model = readOrdnanceModel(state, null, undefined);
-  assert.deepEqual(Object.keys(model).sort(), ['0', '1', '2', '3', '4', '5', '6', '7', '8']);
+  assert.deepEqual(Object.keys(model).sort(), ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
   assert.equal(model['1'].label, 'Pull');
   assert.equal(model['4'].label, 'Detonate', 'an armed charge answers as the next press: Detonate');
   assert.equal(model['4'].count, 3);

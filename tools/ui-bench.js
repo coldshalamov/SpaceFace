@@ -1499,7 +1499,7 @@ async function goto(rawId) {
       // flight. A flight shot must carry the same mark or it photographs an empty frame.
       document.body.dataset.gameMode = 'flight';
       if (id === 'crucibleHud') await mountCrucibleHud();
-      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', leadPip: rawId === 'flight-lead-pip', contactMarks: rawId === 'flight-contacts' });
+      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', leadPip: rawId === 'flight-lead-pip', contactMarks: rawId === 'flight-contacts', tk: shot.tk });
       if (id === 'mobileFlight') await mountMobileDeck(shot);
       current = id;
       currentScreen = null;
@@ -1972,6 +1972,12 @@ async function mountFlightHud(opts = {}) {
     };
     state.entities.set(bc.id, e);
     state.entityList.push(e);
+  }
+  if (opts.tk) {
+    // The lead power's recharge, as the sim leaves it: readyAt on the sim clock (ready = never fired).
+    const left = { ready: 0, half: 0.5, cooling: 0.92 }[opts.tk] ?? 0;
+    state.run = { ...(state.run || {}), ruleset: 'swarm' };
+    state.player.telekinesis = left > 0 ? { phase: 'idle', readyAt: (Number(state.simTime) || 0) + left * 8 } : { phase: 'idle' };
   }
   state.player.targetId = 11;
   {

@@ -881,7 +881,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       }
     }
     // A support verb the ship does not carry takes no seat on the crescent.
-    // On the six-tile visor bar, slots 0 (travel), 7 (gyre), and 8 (cloak) never take a seat;
+    // On the visor bar, slots 0 (travel), 7 (gyre), and 8 (cloak) never take a seat (the lead Telekinesis, 9, does);
     // any absent/unowned power in 1..6 is also hidden so no empty socket ever appears.
     let nextHiddenSig = '';
     const nextHidden = new Set();
@@ -889,7 +889,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       if (g.slots.length && g.slots.every((sl) => {
         const id = Number(sid(sl));
         const slot = slotStates[sid(sl)] || {};
-        const visorExcluded = visor && (id === 0 || id >= 7);
+        const visorExcluded = visor && (id === 0 || id === 7 || id === 8);
         return slot.hidden === true || visorExcluded;
       })) { nextHidden.add(gi); nextHiddenSig += `${gi},`; }
     });

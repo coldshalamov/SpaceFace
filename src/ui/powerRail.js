@@ -52,6 +52,7 @@ import { cruiseChargeProgress, isCharging, isCruising } from '../systems/cruise.
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { bombUsesCharge, playerImpulseCharges } from '../systems/powerVerbs.js';
+import { telekinesisLevelFor, telekinesisRechargeFor } from '../data/telekinesis.js';
 import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
 
 // The rail's composition sheet rides the model's import path: every surface that renders the rail
@@ -76,6 +77,7 @@ export const BAND_PIN = 'PIN';
 export const BAND_BAY = 'BAY';
 export const BAND_RIG = 'RIG';
 export const BAND_LINE = 'ROPE';
+export const BAND_TK = 'TELEKINESIS';
 // Retired band ids (the eight-verb rank). Kept exported so an old import resolves; no slot uses them.
 export const BAND_ORDNANCE = 'ORDNANCE';
 export const BAND_FIELDWORK = 'FIELDS';
@@ -180,6 +182,28 @@ export const RAIL_SLOTS = Object.freeze([
     description: FLIGHT_POWER_COPY[6].caption },
 ]);
 
+// The lead entry: the main power sits FIRST on the bar. It is not a rank seat (the rank stays
+// 0..6, nothing renumbered): index 9 in the model, rendered ahead of Travel by every order list.
+// Its key is the right mouse button, so it has no binding code to resolve and prints `fallback`.
+export const TK_SLOT_INDEX = 9;
+export const LEAD_SLOTS = Object.freeze([
+  { index: TK_SLOT_INDEX, band: BAND_TK, action: 'telekinesis', name: 'Telekinesis', glyph: 'target', lead: true, fallback: 'RMB',
+    description: POWER_STRIP[0].line },
+]);
+
+/**
+ * Telekinesis readiness as a 0..1 fill, read from the one field the sim writes (`player.telekinesis.readyAt`):
+ * 1 when ready (or never fired), rising as the recharge runs. `remainingS` is the seconds left.
+ */
+export function telekinesisFill(state) {
+  const readyAt = state && state.player && state.player.telekinesis ? Number(state.player.telekinesis.readyAt) : NaN;
+  const now = Number(state && state.simTime) || 0;
+  if (!Number.isFinite(readyAt) || readyAt <= now) return { fill: 1, remainingS: 0 };
+  const total = Math.max(0.001, Number(telekinesisRechargeFor(state, telekinesisLevelFor(state))) || 1);
+  const remainingS = readyAt - now;
+  return { fill: 1 - Math.max(0, Math.min(1, remainingS / total)), remainingS };
+}
+
 // Support verbs beside the rank. They are not number-row powers and no prompt may claim them, so they
 // live outside RAIL_SLOTS (the rank's digit/claim contract) — but they are verbs the pilot must be able
 // to FIND and read: the Gyre (hold to gather, release to throw) and a fitted cloak. The ORRERY Cluster
@@ -191,6 +215,9 @@ export const SUPPORT_SLOTS = Object.freeze([
     description: staticVerbSentence('cloak') },
 ]);
 
+/** Every seat in bar order: the lead first, then the rank, then the support verbs. */
+export const ALL_SLOTS = Object.freeze([...LEAD_SLOTS, ...RAIL_SLOTS, ...SUPPORT_SLOTS]);
+
 /** The rail index of each power, the Line and the bomb bay (one place, so no reader hardcodes a digit). */
 export const POWER_SLOT = Object.freeze({ pull: 1, shove: 2, pin: 3, bomb: 4, rig: 5, line: 6 });
 /** The support verbs' indexes (beside the rank, never on the number row). */
@@ -199,11 +226,11 @@ export const BOMB_SLOT_INDEX = POWER_SLOT.bomb;
 
 /** Static description for a slot index, or '' — the enumerated bank above, read verbatim. */
 export function slotDescription(index) {
-  const slot = RAIL_SLOTS.find((s) => s.index === index) || SUPPORT_SLOTS.find((s) => s.index === index);
+  const slot = ALL_SLOTS.find((s) => s.index === index);
   return (slot && slot.description) || '';
 }
 
-const BANDS = [BAND_DRIVE, BAND_PULL, BAND_SHOVE, BAND_PIN, BAND_BAY, BAND_RIG, BAND_LINE];
+const BANDS = [BAND_TK, BAND_DRIVE, BAND_PULL, BAND_SHOVE, BAND_PIN, BAND_BAY, BAND_RIG, BAND_LINE];
 
 // Sweep ring geometry. r=13 in a 32-box leaves room for the 1.6 stroke without clipping.
 //
@@ -280,12 +307,12 @@ const LOCK_KEY_CODES = new Set(['NumLock', 'CapsLock', 'ScrollLock']);
 export function resolveSlotLabels(bindings) {
   const table = bindings || {};
   const out = {};
-  for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) {
+  for (const slot of ALL_SLOTS) {
     if (!slot.action) { out[slot.index] = ''; continue; }
     const codes = slotCodes(table, slot.action);
     const ownDigit = codes.find((c) => c === `Digit${slot.index}`);
     const usable = codes.find((c) => !LOCK_KEY_CODES.has(c));
-    const keyLabel = codeToLabel(ownDigit || usable || codes[0]);
+    const keyLabel = codeToLabel(ownDigit || usable || codes[0]) || slot.fallback || '';
     out[slot.index] = keyLabel;
   }
   return out;
@@ -299,7 +326,7 @@ export function resolveSlotKeys(bindings) {
   const table = bindings || {};
   const out = {};
   const labels = resolveSlotLabels(table);
-  for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) {
+  for (const slot of ALL_SLOTS) {
     if (!slot.action) { out[slot.index] = ''; continue; }
     const rest = slotCodes(table, slot.action)
       .map(codeToLabel)
@@ -832,13 +859,19 @@ function slotMarkup(slot, label) {
   const described = spoken
     ? `${spoken}${label ? `, key ${label}` : ''}, ${slot.state}`
     : `${label ? `key ${label}` : 'no key set'}, ${slot.state}`;
-  return `<button type="button" class="sf-pslot" data-slot="${slot.index}" data-state="${slot.state}"`
+  // The lead entry's readiness is the tile's own fill (R17: state lives on the power's tile).
+  const fill = slot.lead
+    ? `<span class="sf-pslot__fill" aria-hidden="true" style="position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;overflow:hidden;background:rgb(255 255 255 / .16)">`
+      + `<i style="display:block;height:100%;width:${Math.round(slot.ready * 100)}%;background:var(--dp-hand, #f2b950)"></i></span>`
+    : '';
+  return `<button type="button" class="sf-pslot" data-slot="${slot.index}" data-state="${slot.state}"${slot.lead ? ' data-rail-lead="1"' : ''}`
     + ` data-live="${slot.live === true ? 'true' : 'false'}"`
     + ` data-band="${slot.band}" tabindex="-1" aria-label="${escapeRailText(described + (hint ? '. ' + hint : ''))}" title="${escapeRailText(hint || described)}">`
     + `<span class="sf-pslot__key" aria-hidden="true">${capLabel(label) || '·'}</span>`
     + `<span class="sf-pslot__art" aria-hidden="true">${art}</span>`
     + sweepSvg()
     + (name ? `<span class="sf-pslot__name">${name}</span>` : '')
+    + fill
     + `</button>`;
 }
 
@@ -891,12 +924,30 @@ export function createPowerRail(options = {}) {
     });
   }
 
+  // The lead entry sits outside the rank, so a prompt's claim (which hands answers out by rank
+  // position) can never borrow it or shift the rank's answers by one.
+  function leadSlots(model) {
+    return LEAD_SLOTS.map((slot) => {
+      const given = (model || {})[slot.index] || {};
+      const hidden = given.hidden === true;
+      const ready = Number.isFinite(given.ready) ? Math.max(0, Math.min(1, given.ready)) : 1;
+      return {
+        index: slot.index, band: slot.band, power: slot.name, name: slot.name, glyph: slot.glyph, badge: '',
+        description: slot.description, why: given.why || '', live: given.live === true,
+        state: hidden || !labels[slot.index] ? 'empty' : (given.state || 'ready'), hidden, ready,
+        cooldownMs: Number(given.cooldownMs) || 0, answer: null, claimedBy: null, lead: true,
+      };
+    });
+  }
+
   function render(model, now) {
     const resolved = applyClaims(baseSlots(model), claims, now);
+    const lead = leadSlots(model);
+    resolved.slots = [...lead, ...resolved.slots];
     // Signature covers everything that changes pixels EXCEPT cooldown remaining — that animates in
     // CSS, so letting it into the signature would rebuild the DOM every frame and defeat the point.
     const signature = resolved.slots
-      .map((s) => `${s.index}:${s.state}:${s.answer == null ? s.name : `=${s.answer}`}:${labels[s.index]}:${s.glyph}:${s.badge}:${s.description}:${s.why}:${s.live === true ? 'L' : ''}`)
+      .map((s) => `${s.index}:${s.lead ? `${s.hidden ? 'H' : ''}${Math.round(s.ready * 20)}:` : ''}${s.state}:${s.answer == null ? s.name : `=${s.answer}`}:${labels[s.index]}:${s.glyph}:${s.badge}:${s.description}:${s.why}:${s.live === true ? 'L' : ''}`)
       .join('|') + `|teach:${liveTeachVerb.mechanic}`;
     if (signature === lastSignature) return;
     lastSignature = signature;
@@ -908,6 +959,7 @@ export function createPowerRail(options = {}) {
     else delete el.dataset.claimed;
     el.innerHTML = BANDS.map((band) => {
       const inBand = resolved.slots.filter((s) => s.band === band);
+      if (inBand.length && inBand.every((s) => s.hidden)) return '';
       return `<div class="sf-prail__band" data-band="${band}">`
         + `<span class="sf-prail__label">${band === BAND_BAY ? escapeRailText(inBand[0]?.badge || 'BAY') : band}</span>`
         + `<div class="sf-prail__slots">${inBand.map((s) => slotMarkup(s, labels[s.index])).join('')}</div>`
