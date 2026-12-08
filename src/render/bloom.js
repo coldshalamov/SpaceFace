@@ -960,21 +960,26 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
           // Same guard the single-unit path carries: after a restore an old-context WebGLProgram is
           // not a valid query target even though its JS wrapper still exists.
           if (programHandleInvalid(gl, program, batch.generation)) {
+            const released = programReleasedOnly(gl, program, batch.generation);
             settleAll({
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
-              released: programReleasedOnly(gl, program, batch.generation),
+              released,
             });
-            return { contextLost: true, programs: 0, reason: 'invalid-program-handle' };
+            // A program released on a live context is retried by its own compile (settleAll above),
+            // so the drain reports it settled-for-retry, not lost: the strict opening check then judges
+            // each compile's retried result instead of stopping the start here.
+            return { contextLost: !released, released, programs: 0, reason: 'invalid-program-handle' };
           }
           const readiness = programReadiness(program);
           if (readiness === 'invalid') {
+            const released = contextAliveSameGeneration(gl, batch.generation);
             settleAll({
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
-              released: contextAliveSameGeneration(gl, batch.generation),
+              released,
             });
-            return { contextLost: true, programs: 0, reason: 'invalid-program-readiness' };
+            return { contextLost: !released, released, programs: 0, reason: 'invalid-program-readiness' };
           }
           if (readiness === 'ready') batch.programs.delete(program);
         }
