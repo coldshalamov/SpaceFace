@@ -533,6 +533,8 @@ export function createMachinerySightlineCutaway(mesh, rows) {
   const cameraLocal = new THREE.Vector3();
   const focusLocal = new THREE.Vector3();
   let hiddenCount = 0;
+  // Per-row cut flags, readable by anything painted on a row (the wall tag hides with its wall).
+  mesh.userData.sightlineHidden = hidden;
   matrices.setUsage(THREE.DynamicDrawUsage);
 
   return (camera, focusWorld) => {
@@ -571,6 +573,17 @@ export function createMachinerySightlineCutaway(mesh, rows) {
     mesh.userData.sightlineCutawayCount = hiddenCount;
     return changed;
   };
+}
+
+// The machinery row (a thin wall) a wall tag is sprayed on: the tag's x lies along it and its z is just off the face.
+export function wallTagRowIndex(rows, tag) {
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (Math.abs(tag.x - row[0]) > row[3] * 0.5) continue;
+    const face = row[2] - row[5] * 0.5;
+    if (tag.z <= face && tag.z > face - 6 && tag.y >= row[1] - row[4] * 0.5 && tag.y <= row[1] + row[4] * 0.5) return i;
+  }
+  return -1;
 }
 
 function buildMachinery(root, steel, simpleBox, fixtures) {
@@ -1154,13 +1167,22 @@ function* createFoundrySetSteps(scene, {
     color: 0xffffff, vertexColors: true, transparent: true, opacity: 0, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, name: 'foundry-stencils',
   }));
-  const stencilMesh = new THREE.Mesh(own(buildFoundryStencilGeometry(STENCIL_ROWS)), stencil);
+  const stencilMesh = new THREE.Mesh(own(buildFoundryStencilGeometry(STENCIL_ROWS.filter(row => !row.wall))), stencil);
   stencilMesh.name = 'Foundry stencils';
   stencilMesh.receiveShadow = true;
   stencilMesh.frustumCulled = false;
   stencilMesh.renderOrder = -1;
   freezeStaticMatrix(stencilMesh);
   root.add(stencilMesh);
+  // The big wall tag is its own mesh (same material): it hides with the wall row it is sprayed on whenever the
+  // sightline cutaway shrinks that wall, so it never hangs in mid-air over the pilot.
+  const wallTag = new THREE.Mesh(own(buildFoundryStencilGeometry(STENCIL_ROWS.filter(row => row.wall))), stencil);
+  wallTag.name = 'Foundry wall tag';
+  wallTag.frustumCulled = false;
+  wallTag.renderOrder = -1;
+  freezeStaticMatrix(wallTag);
+  root.add(wallTag);
+  const wallTagRow = wallTagRowIndex(machineryRows, STENCIL_ROWS.find(row => row.wall) ?? { x: 0, y: 0, z: 0 });
   const applyStencilTexture = texture => {
     if (texture?.isTexture !== true) return;
     if (!active()) return texture.dispose();
@@ -1460,6 +1482,7 @@ function* createFoundrySetSteps(scene, {
       const paintChanged = publishFloorPaintVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
+      if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
       return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged;
     },

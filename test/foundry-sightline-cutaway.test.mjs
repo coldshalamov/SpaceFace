@@ -61,3 +61,36 @@ test('Foundry machinery cutaway hides and restores the blocking instance in hall
   assert.equal(mesh.userData.sightlineCutawayCount, 0);
   assert.deepEqual(Array.from(mesh.instanceMatrix.array), Array.from(authored));
 });
+
+test('Foundry wall tag rides its wall row: found in the real rows, flagged cut exactly when the wall is cut', async () => {
+  const { wallTagRowIndex } = await import('../src/render/arenaSets/foundrySet.js');
+  const { FOUNDRY_LEVEL_PLAN, buildFoundryLevelRows } = await import('../src/render/arenaSets/foundryLevelArchitecture.js');
+  const { foundryStencilRows } = await import('../src/render/arenaSets/foundryStencils.js');
+  const levelRows = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
+  const rows = [...levelRows.blocks, ...levelRows.openings];
+  const tag = foundryStencilRows(FOUNDRY_LEVEL_PLAN).find(r => r.wall);
+  const index = wallTagRowIndex(rows, tag);
+  assert.ok(index >= 0, 'the wall tag finds the wall row it is sprayed on');
+  const wall = rows[index];
+  assert.ok(Math.abs(wall[2] - 175) < 1e-6 && wall[3] >= 100, 'it is the gatehouse north wall');
+
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), rows.length);
+  const pose = new THREE.Object3D();
+  rows.forEach((row, i) => {
+    pose.position.set(row[0], row[1], row[2]);
+    pose.scale.set(row[3], row[4], row[5]);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
+  });
+  mesh.updateMatrixWorld(true);
+  const publish = createMachinerySightlineCutaway(mesh, rows);
+  const cam = new THREE.PerspectiveCamera();
+  cam.position.set(wall[0], 140, wall[2] - 120);
+  cam.updateMatrixWorld(true);
+  publish(cam, new THREE.Vector3(wall[0], 0, wall[2] + 30));
+  assert.equal(mesh.userData.sightlineHidden[index], 1, 'wall cut with the pilot behind it: the tag hides');
+  cam.position.set(wall[0] + 900, 140, wall[2] - 120);
+  cam.updateMatrixWorld(true);
+  publish(cam, new THREE.Vector3(wall[0] + 900, 0, wall[2] - 40));
+  assert.equal(mesh.userData.sightlineHidden[index], 0, 'wall back: the tag shows');
+});
