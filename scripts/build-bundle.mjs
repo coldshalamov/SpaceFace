@@ -25,6 +25,7 @@ import {
   validateReleaseBuildReceipt,
   writeReleaseBuildReceipt,
 } from './lib/releasePackaging.mjs';
+import { BOOT_DIET_TITLE_BANNED_PREFIXES } from './lib/bootDietPrefixes.mjs';
 import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAliases.mjs';
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
 import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
@@ -354,7 +355,7 @@ function bootDietClosureChunkNames(metafile, entryKey, includeEntryDynamicHop = 
 
 // The title chunk may import none of these (engine.boot-chunk-split): the page is interactive before the
 // game graph exists, and the graph streams in behind it.
-const BOOT_DIET_TITLE_BANNED_PREFIXES = ['src/sim/', 'src/systems/', 'src/ai/', 'src/combat/', 'src/render/', 'vendor/', 'node_modules/'];
+// (the banned list lives in ./lib/bootDietPrefixes.mjs)
 
 /**
  * Banned inputs inside the title closure: the entry chunk and the titleEntry chunk with everything they import
