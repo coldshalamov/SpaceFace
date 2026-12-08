@@ -43,7 +43,6 @@ import {
   lineVerdictRetired,
   resolveMasslineBracketRead,
   bracketReadText,
-  bracketPaintText,
   denialPillPaintText,
   massSeedPreviewRead,
   massPreviewRead,
@@ -1444,7 +1443,9 @@ export const masslineHud = {
         : massPreviewWord(target, playerMass, state))
       : '';
     const text = seedText || massText || bracketReadText(read);
-    const paint = seedText || massText || bracketPaintText(read);
+    // A refusal is spoken only after a press (the denial pill below). Merely aiming at something the Rope
+    // cannot take shows the denied mark shape and no words, so nothing scolds a player who pressed nothing.
+    const paint = seedText || massText || '';
     // HUD-2 Item 7: unify world-prompt styling across BOTH Adventure and Swarm under the visor skin.
     const visorLatch = ready && !offscreen && !seedText && massText
       && typeof document !== 'undefined' && document.body?.dataset?.hudSkin === 'orrery'
