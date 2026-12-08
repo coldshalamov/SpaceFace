@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 // The displayed Line mark is published on the frame owner, not by an input helper: presentationRunner
 // installs `state.render.getSubmittedLineMark`, and flightKeyDownDescriptor reads exactly that when a
@@ -97,7 +98,7 @@ function installDom() {
   };
 }
 
-function responseFor(worker, receive, finish, msg) {
+function responseFor(worker, receive, finish, msg, lean) {
   const savedWindow = globalThis.window;
   const savedDocument = globalThis.document;
   delete globalThis.window;
@@ -106,44 +107,47 @@ function responseFor(worker, receive, finish, msg) {
     globalThis.window = savedWindow;
     globalThis.document = savedDocument;
   };
-  const deliver = (kind, reply) => {
+  const fail = (error) => {
     restoreDom();
-    receive({ kind, seq: msg.seq, ...reply });
-    if (msg.kind === 'tick') {
+    receive({ kind: 'error', seq: msg.seq, message: String(error), stack: error?.stack });
+    const pending = finish.current;
+    finish.current = null;
+    pending?.reject(error);
+  };
+  if (msg.kind === 'shutdown') { restoreDom(); return; }
+  if (msg.kind === 'init') lean.harness = createLeanWorkerHarness({ init: msg, host: worker.host });
+  if (msg.kind === 'init') lean.stepHook.fn = lean.harness.onStep;
+  let operation;
+  try {
+    // The Node host has no browser combat-draw packet writer, so the Line preview rides the
+    // domain mirror here (the host only omits that root when a packet transport is requested).
+    operation = msg.kind === 'init' ? worker.init({ ...msg, combatDrawTransport: false }) : worker.tick({ ...msg, kind: 'tick' });
+  } catch (error) {
+    fail(error);
+    return;
+  }
+  Promise.resolve(operation).then((reply) => {
+    restoreDom();
+    if (msg.kind === 'init') {
+      receive({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: lean.harness.ready });
+      return;
+    }
+    // The lean worker answers a clock command with ring records plus one durable message.
+    if (lean.lane?.getDiagnostics?.().closed) return; // a reply that outlives lane.close() has nowhere to land
+    reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+    lean.harness.publish(reply, { deliver: (m) => receive(structuredClone(m)) });
+    pumpLane(lean.lane);
+    if (msg.steps > 0) {
       const pending = finish.current;
       finish.current = null;
       pending?.resolve(reply);
     }
-  };
-  let operation;
-  try {
-    operation = msg.kind === 'init'
-      ? worker.init(msg)
-      : msg.kind === 'tick'
-        ? worker.tick(msg)
-        : msg.kind === 'shutdown'
-          ? worker.shutdown()
-          : null;
-  } catch (error) {
-    restoreDom();
-    receive({ kind: 'error', seq: msg.seq, message: String(error), stack: error?.stack });
-    return;
-  }
-  if (operation && typeof operation.then === 'function') {
-    operation.then((reply) => deliver(msg.kind === 'init' ? 'ready' : 'tickDone', reply), (error) => {
-      restoreDom();
-      receive({ kind: 'error', seq: msg.seq, message: String(error), stack: error?.stack });
-      const pending = finish.current;
-      finish.current = null;
-      pending?.reject(error);
-    });
-  } else {
-    restoreDom();
-  }
+  }, fail);
 }
 
 async function makeFixture(t) {
-  const worker = createSimHost();
+  const lean = { harness: null, lane: null, stepHook: { fn: null } };
+  const worker = createSimHost({ onStep: (state) => lean.stepHook.fn?.(state) });
   const dom = installDom();
   const mainState = createGameState(276);
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
@@ -165,11 +169,12 @@ async function makeFixture(t) {
       onMessage(handler) { receive = handler; },
       post(msg) {
         posts.push(msg);
-        responseFor(worker, receive, finish, msg);
+        responseFor(worker, receive, finish, msg, lean);
       },
       terminate() { worker.shutdown(); },
     }),
   });
+  lean.lane = lane;
   t.after(() => {
     try { lane.close(); } catch (_) {}
     try { worker.shutdown(); } catch (_) {}

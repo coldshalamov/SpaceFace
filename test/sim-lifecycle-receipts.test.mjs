@@ -6,6 +6,7 @@ import { projectBridgeEvent, flattenEventPayload, resolveEventEntityRef } from '
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
 import { destructionReceiptMatchesPresentationOwner, render, serviceRenderMeshResidency } from '../src/render/renderer.js';
@@ -106,16 +107,20 @@ test('main replay applies a new occupant first but delivers the old receipt with
     flags: { lane: 'worker', warnings: [], sab: false },
     channelFactory: () => ({ post: msg => posts.push(msg), onMessage: fn => { receive = fn; }, terminate() {} }) });
   try {
-    receive({ kind: 'ready', seq: posts[0].seq, spawnInfos: [{ entityId: 391, occupantGeneration: 42, type: 'ship', x: 0, z: 0 }] });
+    const leanH = createLeanWorkerHarness({ init: posts[0], host: null });
+    receive({ kind: 'ready', seq: posts[0].seq, leanTransport: leanH.ready,
+      spawnInfos: [{ entityId: 391, occupantGeneration: 42, type: 'ship', x: 0, z: 0 }] });
     await lane.readyPromise;
     let receipt, spawnReceipt;
     bus.on('entity:destroyed', p => { receipt = p; });
     bus.on('entity:spawned', p => { spawnReceipt = p; });
     lane.runner.stepOnce();
-    receive({ kind: 'tickDone', seq: posts.at(-1).seq, stateTick: 1, simTime: 1 / 60,
+    leanH.publish({ kind: 'tickDone', seq: posts.at(-1).seq, tick: 1, stateTick: 1, simTime: 1 / 60, commandSequence: 0,
       spawnInfos: [{ entityId: 391, occupantGeneration: 43, type: 'asteroid', x: 5, z: 5 }],
       events: [{ t: 'entity:spawned', p: { id: 391, entityId: 391, type: 'ship', occupantGeneration: 42 } },
-        { t: 'entity:destroyed', p: { id: 391, occupantGeneration: 42, pos: { x: 0, z: 0 }, entity: { entityRef: 391, occupantGeneration: 42 } } }] });
+        { t: 'entity:destroyed', p: { id: 391, occupantGeneration: 42, pos: { x: 0, z: 0 }, entity: { entityRef: 391, occupantGeneration: 42 } } }] },
+      { deliver: m => receive(structuredClone(m)) });
+    pumpLane(lane);
     assert.equal(state.entities.get(391).occupantGeneration, 43);
     assert.equal(receipt.id, 391); assert.equal(receipt.occupantGeneration, 42);
     assert.deepEqual(receipt.entity, { entityRef: 391, occupantGeneration: 42 });

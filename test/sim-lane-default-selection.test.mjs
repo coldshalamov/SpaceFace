@@ -5,6 +5,7 @@ import { describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { bindSabEnvelopeChannel } from '../scripts/lib/simSabEnvelope.mjs';
 
 test('ordinary game startup uses the worker simulation authority', () => {
@@ -52,8 +53,8 @@ test('an isolated realm makes the shared reply ring the one reply transport, wit
   assert.ok(posts[0].sabArena.sab instanceof SharedArrayBuffer);
   assert.ok(bindSabEnvelopeChannel(posts[0].sabArena),
     'production arena carries the reply ring: replies are pulled by the frame, never task-delivered');
-  assert.equal(lane.getDiagnostics().sabEnvelopeActive, true,
-    'a shared realm has exactly one reply path, the frame-drained ring');
+  // sabEnvelopeActive was the old reply-ring diagnostic; the lean transport is the one reply path now.
+  assert.equal(lane.getDiagnostics().sabEnvelopeActive, undefined, 'the old reply-ring flag is gone');
 });
 test('the in-process lane is reachable only by an explicit diagnostic selection, never as a fallback', () => {
   assert.equal(resolveSimLaneFlags('?simLane=worker').lane, 'worker');
@@ -144,7 +145,8 @@ test('default browser channel delivers init once, only after worker boot, with i
   assert.equal(init.kind, 'init');
   assert.equal(worker.options.type, 'module');
 
-  worker.emit({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [] });
+  worker.emit({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+    leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
   await ready;
   assert.equal(worker.delivered.filter((message) => message.kind === 'init').length, 1);
   const readyReplies = worker.replies.filter((message) => message.kind === 'ready');
@@ -199,7 +201,8 @@ test('an injected simulation channel still receives init immediately without a b
   const init = posts[0];
   assert.equal(init.kind, 'init', 'injected/native adapters keep their immediate init contract');
   assert.equal('legacyStopAndWait' in init, false, 'init never carries the deleted legacy stop-and-wait flag');
-  receive({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [] });
+  receive({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [],
+    leanTransport: createLeanWorkerHarness({ init, host: null }).ready });
   await lane.readyPromise;
 });
 
