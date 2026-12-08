@@ -2,6 +2,9 @@
 
 Seat: deepseek. Batch packet: follow the Batch packets section of design/program/fleet/PROTOCOL.md. Do not push. No game boots.
 
+Changes: every job below, each built by its own subagent, refuted by a fresh one, and committed on its own with its [fh2:<job id>] tag.
+Number: every job LANDED or REVERTED with the refuter's reason; `npm run -s check:sim` stays exact.
+
 Budget: 60 minutes.
 
 The jobs below share no file. Build, refute, fix and check each as the protocol says. A job whose refuter still objects after one fix round is reverted and reported, never retried.

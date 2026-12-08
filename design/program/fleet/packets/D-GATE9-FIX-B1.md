@@ -3,6 +3,9 @@
 Seat: deepseek. Batch packet: follow the Batch packets section of design/program/fleet/PROTOCOL.md. Do not push. No game boots.
 Checklist row: pre-push gate 9 (Opus refuters). Full verdicts are in .devshots/director/gates/gate9.md. Read the section for each job's commit before building it, because the refuter gives the exact lines.
 
+Changes: every job below, each built by its own subagent, refuted by a fresh one, and committed on its own with its [fh2:<job id>] tag.
+Number: every job LANDED or REVERTED with the refuter's reason; `npm run -s check:sim` stays exact.
+
 Budget: 60 minutes.
 
 These go into the show build, so every job keeps `npm run -s check:sim` exact (replays: exact). If a job would move check:sim, revert it and say so.

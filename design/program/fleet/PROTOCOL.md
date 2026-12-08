@@ -49,6 +49,8 @@ Other agents are editing this same folder right now.
 
 A batch packet lists several jobs, each with its own brief and its own files. No two jobs share a file. You are the
 **lead of the batch**: you build nothing yourself, you never skip the review, and you run every heavy check.
+Writers of batch packets: the packet still needs top-level `Changes:`, `Number:` and `Budget:` lines, or
+`scripts/fleet/run.mjs` refuses it at launch with an empty log (D-GATE9-FIX-B1 was lost that way on 12-08).
 
 1. **Build in parallel.** Start one builder subagent per job, at most 6 at once. Give each one:
    - its brief, quoted in full;
