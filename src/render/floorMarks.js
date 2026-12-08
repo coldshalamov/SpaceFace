@@ -33,6 +33,8 @@ export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
 // the oldest past the cap fades out slowly instead of vanishing.
 export const FLOOR_MARK_TOTEM_CAP = 120;
 export const FLOOR_MARK_TOTEM_FADE_S = 1;
+/** Longest a brazier char streak stretches over the gap towed since the last char, in WU. */
+export const FLOOR_MARK_WAKE_CHAR_MAX_WU = 56;
 // The cap counts live and fading marks together. Live marks stop at the cap minus this reserve, so a mark
 // pushed out has room to fade; a burst that outruns the reserve cuts the oldest fading mark short.
 export const FLOOR_MARK_TOTEM_FADE_RESERVE = 8;
@@ -593,17 +595,9 @@ export class FloorMarkRing {
       }
       if (this.retiring[i] === 1) {
         const span = this.retireSpan[i];
-        const before = this.retireElapsed[i];
         this.retireElapsed[i] += stepDt;
-        // A long fade rewrites its instance only when its alpha moves a 1/32 step (a floor costs its newest
-        // marks per frame, not every fading one); the 2 s fade is short and keeps its per-frame update.
-        const stepped = span <= FLOOR_MARK_RETIRE_FADE_S
-          || this.retireElapsed[i] >= span
-          || Math.floor((before / span) * 32) !== Math.floor((this.retireElapsed[i] / span) * 32);
-        if (stepped) {
-          this._touch(i);
-          changed = true;
-        }
+        this._touch(i);
+        changed = true;
         if (this.retireElapsed[i] >= this.retireSpan[i]) {
           if (this._pendCount > 0) {
             const pi = this._pendHead;
@@ -2454,8 +2448,20 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
       popTotemHead();
     }
-    // A full ring would queue this mark and push an older one of any kind out: a totem mark waits instead.
-    if (ring.activeCount >= ring.capacity) return -1;
+    // A full floor never queues a totem mark: it ends the oldest fading totem mark early, else takes the oldest
+    // mark on the floor, so the brazier trail and coil scorches keep landing after the floor has filled.
+    if (ring.activeCount >= ring.capacity) {
+      let freed = false;
+      if (totemFading > 0 && totemEntryLive(totemHead)) {
+        freed = ring.cutShortSlot(totemSlot[totemHead]);
+        popTotemHead();
+      }
+      if (!freed) {
+        const oldest = ring._beginRetireOldest();
+        freed = oldest >= 0 && ring.cutShortSlot(oldest);
+      }
+      if (!freed) return -1;
+    }
     const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);
     if (slot < 0) return -1;
     const at = (totemHead + totemCount) % FLOOR_MARK_TOTEM_CAP;
@@ -2473,9 +2479,12 @@ export function createFloorMarksSystem(scene, options = {}) {
   }
 
   /** One brazier wake sample: a char streak laid along the tow heading. */
-  function addWakeChar(x, z, heading) {
-    const length = 9 / FLOOR_MARK_SCORCH_FILL;
-    return addTotemMark(x, z, length, heading, length * 0.62);
+  function addWakeChar(x, z, heading, reach) {
+    // `reach` is the distance towed since the last char: the streak stretches over it so a fast tow reads as one burn.
+    const base = 9 / FLOOR_MARK_SCORCH_FILL;
+    const gap = Number.isFinite(reach) && reach > 0 ? Math.min(reach + 4, FLOOR_MARK_WAKE_CHAR_MAX_WU) / FLOOR_MARK_SCORCH_FILL : 0;
+    const length = Math.max(base, gap);
+    return addTotemMark(x, z, length, heading, base * 0.62);
   }
 
   function addScorch(x, z, blastRadius) {

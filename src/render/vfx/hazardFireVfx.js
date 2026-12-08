@@ -261,7 +261,7 @@ function bind(bus) {
     if (!wake) {
       wake = {
         points: [], mesh: null, pointSlots: new Int8Array(WAKE_LIMIT).fill(-1),
-        lastTick: NaN, reduced: false, dirty: false, charTick: -Infinity,
+        lastTick: NaN, reduced: false, dirty: false, charTick: -Infinity, charAt: null,
       };
       wakes.set(payload.entityId, wake);
     }
@@ -312,7 +312,10 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
       // A new wake sample chars the plate under it once, along the tow heading.
       if (marks && point.tick >= wake.charTick + WAKE_CHAR_TICKS) {
         wake.charTick = point.tick;
-        marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x));
+        // Stretch the char over the ground towed since the last one, so the trail reads as one burn.
+        const reach = wake.charAt ? Math.hypot(point.x - wake.charAt.x, point.z - wake.charAt.z) : 0;
+        wake.charAt = { x: point.x, z: point.z };
+        marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x), reach);
       }
       const size = 0.86 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.024;
       pose.position.set(point.x, FOUNDRY_FLOOR_TOP_Y + 0.8, point.z);

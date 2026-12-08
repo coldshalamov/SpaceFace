@@ -72,10 +72,57 @@ test('a brazier laying 10 chars a second for 60 s, the old rate, still holds the
   fm.dispose();
 });
 
-test('a full ring leaves a totem mark out instead of queueing it past the cap', () => {
+function countChars(fm) {
+  let n = 0;
+  for (let i = 0; i < fm.ring.capacity; i++) if (fm.ring.active[i] === 1 && fm.ring.kind[i] === FLOOR_MARK_KIND.scorch && fm.ring.sizeZ[i] < fm.ring.sizeX[i] * 0.7) n++;
+  return n;
+}
+
+test('a full floor still lays the totem mark (returns a slot) without queueing', () => {
   const fm = makeSystem();
   for (let i = 0; i < fm.ring.capacity; i++) fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20);
-  assert.equal(fm.addWakeChar(1, 1, 0), -1);
+  assert.ok(fm.addWakeChar(1, 1, 0) >= 0);
+  assert.ok(fm.addStrikeScorch(500, 500) >= 0);
   assert.equal(fm.ring._pendCount, 0);
+  assert.ok(fm.ring.activeCount <= fm.ring.capacity);
+  fm.dispose();
+});
+
+test('a brazier towed for 30 s on an already full floor still leaves its char trail', () => {
+  const fm = makeSystem();
+  for (let i = 0; i < fm.ring.capacity; i++) fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20);
+  for (let tick = 0; tick < 30 * 60; tick++) {
+    if (tick % 18 === 0) fm.addWakeChar(tick * 1.3, 200, 0.2);
+    fm.ring.step(1 / 60);
+  }
+  const chars = countChars(fm);
+  console.log('chars on a full floor after 30 s:', chars);
+  assert.ok(chars >= 100, `only ${chars} chars on the floor`);
+  assert.equal(fm.ring._pendCount, 0);
+  fm.dispose();
+});
+
+test('a floor that fills during a hard tow keeps the char trail steady for 180 s', () => {
+  const fm = makeSystem();
+  let slotX = 0;
+  let worstLate = Infinity;
+  for (let tick = 0; tick < 180 * 60; tick++) {
+    if (tick % 18 === 0) fm.addWakeChar(tick * 2, 200, 0.2);
+    // The rope's glow trail and other marks fill the floor, about 6 a second.
+    if (tick % 10 === 0) fm.add(FLOOR_MARK_KIND.scorch, -5000 + (slotX++) * 30, -900, 20);
+    fm.ring.step(1 / 60);
+    if (tick >= 60 * 60 && tick % 600 === 0) worstLate = Math.min(worstLate, countChars(fm));
+  }
+  console.log('fewest chars after the floor filled:', worstLate);
+  assert.ok(worstLate >= 100, `chars fell to ${worstLate}`);
+  fm.dispose();
+});
+
+test('a fast tow stretches each char over the ground since the last one', () => {
+  const fm = makeSystem();
+  const slow = fm.addWakeChar(0, 0, 0, 0);
+  const fast = fm.addWakeChar(100, 0, 0, 40);
+  assert.ok(fm.ring.sizeX[fast] > fm.ring.sizeX[slow] * 2, 'the fast tow char is longer');
+  assert.ok(fm.ring.sizeX[fast] * 0.8 >= 40, 'its length covers the gap towed');
   fm.dispose();
 });
