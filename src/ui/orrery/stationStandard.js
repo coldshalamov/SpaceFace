@@ -1772,8 +1772,8 @@ ${PA} .sx-dock__back-key {
   border:1px solid rgb(158 220 233 / .26); border-radius:2px; font-size:12px; line-height:16px; color:rgb(158 220 233 / .80);
 }
 
-  html.sf-reduce-motion $ {PA} html.sf-reduce-motion :is(.sx-dock__back, .sx-tile, button.sx-dh__vital) { transition:none !important; }
-  html.sf-reduce-motion $ {PA} html.sf-reduce-motion .sx-dock__back:active, html.sf-reduce-motion $ {PA} html.sf-reduce-motion .sx-tile:active { transform:none !important; }
+  html.sf-reduce-motion ${PA} :is(.sx-dock__back, .sx-tile, button.sx-dh__vital) { transition:none !important; }
+  html.sf-reduce-motion ${PA} .sx-dock__back:active, html.sf-reduce-motion ${PA} .sx-tile:active { transform:none !important; }
 
 /* Phone foot: the four places are one row of tabs (glyph over word, a thumb's width each) and Back
    and Undock share the row under them. It was Back beside a four-high stack of places, a caption
@@ -2010,7 +2010,7 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt > .sx-receipt__delta:empty { displ
 ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 160ms ease-out both; }
 @keyframes sf-receipt-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 
-  html.sf-reduce-motion $ {PA} html.sf-reduce-motion .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:none !important; }
+  html.sf-reduce-motion ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:none !important; }
 
 @media (max-width:600px) {
   ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt { left:0 !important; right:0 !important; max-width:none !important; bottom:calc(100% + 8px) !important; }

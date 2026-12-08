@@ -693,7 +693,7 @@ ${T} .sx-fab-notes { margin-top:4px !important; }
 ${T} .sx-fab-status { margin-top:8px !important; }
 /* System reduced motion can disable the entrance animation without setting the in-game class. */
 
-  html.sf-reduce-motion $ {T} html.sf-reduce-motion .orr-ind-chain .orr-chain__rise { animation:none !important; opacity:1 !important; }
+  html.sf-reduce-motion ${T} .orr-ind-chain .orr-chain__rise { animation:none !important; opacity:1 !important; }
 
 ${T} .sx-fab-foot { margin-top:12px !important; align-self:end; }
 /* the ladder: the reason only on the chosen row; the tier alone on the rest */

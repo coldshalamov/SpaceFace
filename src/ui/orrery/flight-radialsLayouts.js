@@ -111,7 +111,7 @@ ${W}:has(.sf-wradial__wedge:is(:hover, :focus-visible)) .sf-wradial__hub:hover .
 
 /* ── reduced motion: every added state arrives instantly ────────────────────────────────────── */
 
-  html.sf-reduce-motion $ {W} html.sf-reduce-motion .sf-wradial__hub, html.sf-reduce-motion $ {W} html.sf-reduce-motion .sf-wradial__face { transition:none; }
+  html.sf-reduce-motion ${W} .sf-wradial__hub, html.sf-reduce-motion ${W} .sf-wradial__face { transition:none; }
 
 html.sf-reduce-motion ${W} .sf-wradial__hub,
 html.sf-reduce-motion ${W} .sf-wradial__face { transition:none; }

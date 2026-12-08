@@ -323,8 +323,8 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play__alt { padding-bottom:14px; }
 }
 
-  html.sf-reduce-motion $ {PF} html.sf-reduce-motion .sf-play__img.is-on { animation:none; }
-  html.sf-reduce-motion $ {PF} html.sf-reduce-motion :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
+  html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
+  html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
 
 html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
 html.sf-reduce-motion ${PF} :is(.sf-play-pick__step, .sf-play__go, .sf-play__quiet):is(:hover, :active) { transform:none; }

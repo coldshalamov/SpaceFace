@@ -80,7 +80,7 @@ ${sel}.k-word--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot
 ${sel}.k-word--danger { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
 ${sel}.k-word--danger:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
 ${sel}:is([aria-disabled='true'], :disabled) { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; --dpk-bracket:none; color:var(--dp-ink-mute); box-shadow:none; opacity:1; cursor:default; }
- html.sf-reduce-motion $ {sel} html.sf-reduce-motion  { transition:none; } 
+ html.sf-reduce-motion ${sel} { transition:none; } 
 @media (forced-colors:active) {
   ${sel} { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
   ${sel}:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }

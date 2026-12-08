@@ -771,9 +771,9 @@ ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-p
   display:none !important;
 }
 
-  html.sf-reduce-motion $ {S} html.sf-reduce-motion #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer), html.sf-reduce-motion $ {S} html.sf-reduce-motion #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
-  html.sf-reduce-motion $ {S} html.sf-reduce-motion #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
-  html.sf-reduce-motion $ {S} html.sf-reduce-motion :is(#alerts,#sf-stage-banner) .sf-alert, html.sf-reduce-motion $ {S} html.sf-reduce-motion :is(#alerts,#sf-stage-banner) .sf-alert::before, html.sf-reduce-motion $ {S} html.sf-reduce-motion #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
+  html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer), html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
+  html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+  html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert, html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before, html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 
 html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer),
 html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }

@@ -123,7 +123,7 @@ ${S} > .orr-set-more.is-on { display:inline-block; animation:orr-more-bob 2.4s e
 ${S} > .orr-set-more:hover { color:#ffffff !important; border-color:rgb(255 255 255 / .26) !important; background:var(--dp-fin-key-face), #24252a !important; }
 ${S} > .orr-set-more:active { box-shadow:var(--dp-fin-key-down) !important; }
 @keyframes orr-more-bob { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(3px); } }
- html.sf-reduce-motion $ {S} html.sf-reduce-motion > .orr-set-more.is-on { animation:none; } 
+ html.sf-reduce-motion ${S} > .orr-set-more.is-on { animation:none; } 
 html.sf-reduce-motion ${S} > .orr-set-more.is-on { animation:none !important; }
 /* one scroll cue, not two: the shared rim cue (scrollExtent's "MORE" foot) stands down here, where the
    pane's own clickable More chip already says the rows continue */
@@ -368,7 +368,7 @@ ${S} #sf-settings-pane .orr-set-rise { animation:orr-rise 460ms var(--dp-ease-ou
 html.sf-reduce-motion ${S} #sf-settings-pane .orr-set-rise { animation:none !important; }
 html.sf-reduce-motion ${S} :is(.k-word, .sf-bind-btn, .sf-back, .orr-set-more) { transition:none !important; transform:none !important; }
 
-  html.sf-reduce-motion $ {S} html.sf-reduce-motion :is(.k-word, .sf-bind-btn, .sf-back, .orr-set-more) { transition:none !important; transform:none !important; }
+  html.sf-reduce-motion ${S} :is(.k-word, .sf-bind-btn, .sf-back, .orr-set-more) { transition:none !important; transform:none !important; }
 
 /* the screens stand above their spotlight */
 ${S} > :is(.k-title, .k-hang, .orr-set-preview, .k-foot) { position:relative; z-index:1; }
