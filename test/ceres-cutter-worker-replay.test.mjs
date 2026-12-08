@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -24,13 +25,17 @@ function sectionSpec() {
         ({ kind: 'obb', id: b.id, x: b.center.x / radius, z: b.center.z / radius, hx: b.size.x / 2 / radius, hz: b.size.z / 2 / radius, angle: 0 })) } } };
 }
 async function fixture() {
-  const worker = createSimHost(), main = createGameState(4242), bus = createBus(), helpers = {};
-  let receive, initRequest, seq = 0;
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: s => stepHook.fn?.(s) }), main = createGameState(4242), bus = createBus(), helpers = {};
+  let receive, initRequest, seq = 0, leanH, ear = null;
   const lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers,
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { if (msg.kind === 'init') initRequest = msg; }, terminate() {} }) });
+  try {
+  leanH = createLeanWorkerHarness({ init: initRequest, host: worker.host });
+  stepHook.fn = leanH.onStep;
   const init = await worker.init({ ...initRequest, scenarioContract });
-  receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init })); await lane.readyPromise;
+  receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: leanH.ready })); await lane.readyPromise;
   const state = worker.host.state;
   state.mode = 'flight'; state.world.currentSectorId = C.sectorId; main.world.currentSectorId = C.sectorId;
   // The fixture positions real owner hardware at the cut socket; no sim or renderer code changes.
@@ -51,7 +56,8 @@ async function fixture() {
   const request = { siteId: C.siteId, operationId: 'cut_long_plate_seam', jobId: job.id,
     workerId: breaker.id, headId: head.id, sectionId: section.id, amount: 0.3 };
   const sites = worker.host.registry.get('asteroidSites');
-  const ear = Object.create(audio), plays = [], replay = [], ownerReceipts = [];
+  ear = Object.create(audio);
+  const plays = [], replay = [], ownerReceipts = [];
   worker.host.bus.on('worldSite:operationReceipt', p => {
     if (p.receipt?.requestStreamId === 'ceres-second-measure-cutter') ownerReceipts.push(structuredClone(p));
   });
@@ -64,7 +70,8 @@ async function fixture() {
   async function deliver() {
     const reply = await worker.tick({ tick: ++seq, steps: 0, commands: [], generation: 0 });
     audioClock.currentTime = state.tick / 60;
-    receive(structuredClone({ kind: 'clockTick', ...reply })); return reply;
+    reply.commandSequence = 0;
+    leanH.publish(reply, { deliver: receive }); pumpLane(lane); return reply;
   }
   function cut(tick) {
     state.tick = tick; state.simTime = tick / 60;
@@ -75,6 +82,7 @@ async function fixture() {
   }
   return { worker, main, state, head, ear, plays, replay, ownerReceipts, deliver, cut,
     close() { ear.destroy(); lane.close(); worker.shutdown(); } };
+  } catch (error) { ear?.destroy?.(); lane.close(); worker.shutdown(); throw error; }
 }
 
 test('batched owner receipts retain their tick cadence through production replay', async () => {

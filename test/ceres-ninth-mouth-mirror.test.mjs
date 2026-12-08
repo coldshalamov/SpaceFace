@@ -66,25 +66,31 @@ test('production worker channel transports lamp light changes and rebuilds witho
   const {createSimLaneRuntime} = await import('../src/core/simLaneMain.js');
   const {createSimHost} = await import('../scripts/lib/simWorkerHost.mjs');
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-  const worker = createSimHost(); let deliver, pending;
+  const stepHook = {fn: null};
+  const worker = createSimHost({onStep: s => stepHook.fn?.(s)}); let deliver, lean, seq = 0, chain = Promise.resolve();
+  const {createLeanWorkerHarness, pumpLane} = await import('../scripts/test-kit/leanWorkerHarness.mjs');
   const channelFactory = () => ({
     post(message) {
-      if (message.kind === 'shutdown') return worker.shutdown();
-      const op = message.kind === 'init' ? worker.init({...message, scenarioContract}) : worker.tick(message);
-      Promise.resolve(op).then(reply => {
-        const envelope = structuredClone({kind: message.kind === 'init' ? 'ready' : 'tickDone', seq: message.seq, ...reply});
-        deliver(envelope);
-        if (message.kind === 'tick' && message.steps > 0 && pending) {const p = pending; pending = null; p.resolve(envelope);}
-      }, error => {
-        deliver({kind:'error', seq:message.seq, message:String(error)});
-        if (pending) {const p = pending; pending = null; p.reject(error);}
-      });
-    }, onMessage(callback) {deliver = callback;}, terminate() {worker.shutdown();},
+      if (message.kind === 'shutdown') return;
+      if (message.kind === 'init') {
+        lean = createLeanWorkerHarness({init: message, host: worker.host});
+        stepHook.fn = lean.onStep;
+        chain = chain.then(() => worker.init({...message, scenarioContract}))
+          .then(reply => deliver(structuredClone({kind: 'ready', seq: message.seq, ...reply, leanTransport: lean.ready})));
+      } else if (message.kind === 'clockCommand') {
+        const mine = ++seq;
+        chain = chain.then(async () => {
+          const reply = await worker.tick({...message, kind: 'tick', tick: mine, steps: 1});
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          lean.publish(reply, {deliver});
+        });
+      }
+    }, onMessage(callback) {deliver = callback;}, terminate() {},
   });
   const state = createGameState(4242);
   const lane = createSimLaneRuntime({state, registry:{}, bus:createBus(), flags:{lane:'worker', warnings:[], sab:false}, channelFactory});
   t.after(() => {lane.close(); worker.shutdown();}); await lane.readyPromise;
-  const tick = () => new Promise((resolve,reject) => {pending = {resolve,reject}; lane.runner.stepOnce();});
+  const tick = async () => {lane.runner.stepOnce(); await chain; pumpLane(lane);};
   const spec = lamp(); delete spec.id; delete spec.occupantGeneration;
   Object.assign(spec, {physicsBody:false, radius:3, pos:{x:40,z:0}, vel:{x:0,z:0}});
   const native = worker.host.runtime.spawn(spec); await tick();
