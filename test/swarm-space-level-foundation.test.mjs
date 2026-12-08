@@ -42,6 +42,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { createRunState } from '../src/core/runState.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { ARENA_ROCK_BODY_IDS } from '../src/data/swarmArenaLadder.js';
 import { SWARM_DEBRIS_TAG, swarmArena } from '../src/systems/swarmArena.js';
 import { clearanceFootprint } from '../src/systems/swarmSafety.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -302,14 +303,18 @@ test('the live space census uses native pocket coverage and keeps the room cap',
   const spawned = tagged().at(-1);
   assert.equal(tagged().length, 4);
   assert.deepEqual(touches, [1]);
-  assert.equal(spawned.data.material, 'rock');
+  // fh2-look-world-arena-rock-themes: a refill mints the room's own family, not one fixed
+  // substance; the pocket still receives it.
+  const spawnedBodyId = String(spawned.data.placeId || '').replace(/^place_/, '');
+  assert.ok(ARENA_ROCK_BODY_IDS.lagrange_crucible.includes(spawnedBodyId),
+    `the refill mints one of the room's themed bodies (got ${spawnedBodyId})`);
   assert.equal(spaceDebrisPocketAt(level, spawned.pos.x, spawned.pos.z, clearanceFootprint(spawned)), south);
   refill();
   assert.equal(tagged().length, 4);
   assert.deepEqual(touches, [1]);
 });
 
-test('Cryo fills each of its authored pockets with ice and no extra room bodies', (t) => {
+test('Cryo fills each of its authored pockets with its ice family and no extra room bodies', (t) => {
   const { ctx, state, run, bus } = bootSpaceArena('cryo_drift', SWARM_ARCADE_SEEDS.cryo_drift);
   t.after(() => { swarmArena.destroy(); survivalArena.destroy(); });
   swarmArena.init(ctx);
@@ -318,8 +323,12 @@ test('Cryo fills each of its authored pockets with ice and no extra room bodies'
   const bodies = state.entityList.filter(entity => entity.alive && entity.data?.[SWARM_DEBRIS_TAG]);
   const counts = new Map();
   for (const body of bodies) {
-    assert.equal(body.data.material, 'cryo');
-    assert.equal(body.data.substance, 'ice');
+    // fh2-look-world-arena-rock-themes: Cryo's family is ice with silicate as the second
+    // pebble family; every body is the room's own, never a Foundry or generic family.
+    const bodyId = String(body.data.placeId || '').replace(/^place_/, '');
+    assert.ok(ARENA_ROCK_BODY_IDS.cryo_drift.includes(bodyId),
+      `Cryo's pocket body is the room's family (got ${bodyId})`);
+    assert.ok(body.data.material === 'cryo' || body.data.material === 'rock');
     const pocket = spaceDebrisPocketAt(level, body.pos.x, body.pos.z, clearanceFootprint(body));
     assert.ok(pocket);
     counts.set(pocket.id, (counts.get(pocket.id) ?? 0) + 1);
