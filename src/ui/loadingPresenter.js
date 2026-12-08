@@ -754,10 +754,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   // Highest work count shown this launch; a count below it is dropped, never shown backwards.
   const countFloor = { max: 0 };
-  // Counted work carried across stages: each stage rebuilds its accumulator from zero, so the
-  // finished stages' totals ride in `workBase` and the count shown is one overall figure per launch.
-  const workBase = { completed: 0, total: 0 };
-  let lastStageWork = null;
+  // Counted work, once per pass per launch: each stage rebuilds its accumulator from zero, so the
+  // overall count is summed from this table (receipt key -> latest tally). A pass that keeps
+  // reporting across a stage change is the same entry, never counted twice.
+  const launchJobs = new Map();
   function clearWork() {
     if (workTimer !== null) clearTimeout(workTimer);
     workTimer = null; pendingWork = null; pendingWorkReceipt = null;
@@ -803,7 +803,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const work = accumulator.accept(receipt);
     if (!work) return;
     pendingWork = work;
-    lastStageWork = work;
+    if (receipt.kind !== 'cook-step' && receipt.key != null && Number.isFinite(receipt.total) && receipt.total > 0
+        && Number.isFinite(receipt.completed) && (launchJobs.size < 128 || launchJobs.has(receipt.key))) {
+      launchJobs.set(receipt.key, { completed: Math.min(receipt.total, receipt.completed), total: receipt.total });
+    }
     pendingWorkReceipt = receipt;
     if (workTimer !== null) return;
     const ownerSession = session;
@@ -815,9 +818,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const latest = pendingWorkReceipt; pendingWorkReceipt = null;
       ring?.report({ ...activeStage, progress: current.progress });
       if (detail && (current.total > 0 || current.milestones > 0)) {
-        const overall = workBase.total > 0
-          ? { ...current, completed: workBase.completed + current.completed, total: workBase.total + current.total }
-          : current;
+        let launchDone = 0, launchAll = 0;
+        for (const job of launchJobs.values()) { launchDone += job.completed; launchAll += job.total; }
+        const overall = launchAll > 0 ? { ...current, completed: launchDone, total: launchAll } : current;
         const words = plainWorkDetail(latest, overall, countFloor);
         if (words) {
           if (detail.textContent !== words) detail.textContent = words;
@@ -921,13 +924,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // cannot rewind it. The first presenter inherits the entry worker's existing boot progress.
     const fresh = wasHidden || stage.reset === true;
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
-    if (changed) {
-      // A new stage starts a new accumulator; the one it replaces folds its last tally into the base.
-      if (!fresh && lastStageWork) { workBase.completed += lastStageWork.completed; workBase.total += lastStageWork.total; }
-      lastStageWork = null;
-      session++; clearWork(); accumulator = createBootWorkAccumulator(stage);
-    }
-    if (fresh) { resetStall(); countFloor.max = 0; workBase.completed = 0; workBase.total = 0; }
+    if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
+    if (fresh) { resetStall(); countFloor.max = 0; launchJobs.clear(); }
     activeStage = stage;
     // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
     // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.

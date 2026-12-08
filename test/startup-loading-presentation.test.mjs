@@ -98,6 +98,41 @@ test('counted renderer work paints a plain n-of-m detail under the stage label',
   presenter.destroy();
 });
 
+test('a pass still running across a stage change is counted once (gate24-count-once)', async () => {
+  const bus = createBus();
+  const overlay = fakeElement();
+  const label = fakeElement();
+  const detail = fakeElement();
+  const document = {
+    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
+    querySelector(selector) {
+      return new Map([
+        ['[data-loading-label]', label],
+        ['[data-loading-detail]', detail],
+      ]).get(selector) || null;
+    },
+  };
+  overlay.classList.add('hidden');
+  overlay.style.display = 'none';
+  const rendererOwner = {};
+  const state = { render: rendererOwner, mode: 'loading' };
+  const presenter = createLoadingPresenter({ document, bus, state });
+  bus.emit('game:loadingProgress', {
+    id: 'render-pipelines', progress: 0.78, label: 'Preparing the visuals',
+  });
+  assert.equal(detail.textContent, '', 'a stage without detail still opens on a clean line');
+  const programs = beginBootWork(rendererOwner, 'programs', 40);
+  programs.update(10);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(detail.textContent, 'Lights warmed — 10 of 40');
+  // The stage changes while the same pass is still running: it is one pass, counted once.
+  bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: 0.92, label: 'Warming the lights' });
+  programs.update(30);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(detail.textContent, 'Lights warmed — 30 of 40', 'one pass across a stage change is 30 of 40, not 40 of 80');
+  presenter.destroy();
+});
+
 test('a load with no reason reads the plain launch line, never the restore line', () => {
   const bus = createBus();
   const overlay = fakeElement();
