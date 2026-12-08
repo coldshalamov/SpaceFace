@@ -24,12 +24,33 @@ deep blue-black, impact shows on the thing that was hit, never as a shaking scre
 Sixty frames a second on the owner's laptop, no hitch you can feel, nothing popping in. The punk
 spray-tag mark (the X-eyed smiley) is the attitude: loud, a bit dangerous, hand-made.
 
-**Where it is tonight (look before you plan).** The title is close: the door cards' concept art (a
-furnace hall of glowing ships, a lit station before a planet) is the promise. Then Swarm round 1 opens on a
-small blurry ship on a flat beige floor, the same instruction printed three times, a 2-D HUD over a
-third of the screen. The game we describe above is visible only in moments. That gap is the job:
-every brief exists to close it, in the order a player meets it. Good enough is not the bar; "a
-stranger watching over the owner's shoulder says *what is that, I want to play it*" is the bar.
+**Where it is tonight: what is great, what is weak (look before you plan).** Each place is judged against
+its own identity, never against the title cards. "Does not match the concept art" is never a defect (owner,
+12-08: "not ripped out and totally changed to a new prototype because it looks more like the concept art").
+- *Great, keep and polish:* the Foundry is an enclosed factory hall (worn metal floor plates with grime,
+  stacked plate crates, warm light shafts through the gate, lit trims) and the one place with downward
+  gravity; the open-space arenas are open space, so the three places differ by design. The neon
+  industrial look is the house style, and the punk spray-tag drifts it *slightly* (stencils, spray on metal),
+  never reskins it. Adventure's nebula and ringed planet, the player ship model, the HUD's clean typographic
+  voice, the title screen, and the three verbs (rope, telekinesis, target).
+- *Weak, fix:* the frame is soft (a 720p canvas stretched by the browser); enemies are too small to read on
+  the floor; round 1 repeats its instruction; a refusal label floats unasked; telekinesis bullet time has no
+  look of its own; the HUD sits heavy on the bottom third (lighten it, no redesign); Adventure stations are
+  flat-lit (richer materials in the Foundry's language, not new shapes).
+- *Built but off:* the Foundry's floor gravity was built on 11-30 and never switched on; 31 such rows sit in
+  `catalog/built-but-off.md`. Agents also scrubbed good ideas (the DIE LAUGHING stencil on the ship); the
+  regression list is `catalog/regressions.md`.
+The bar: a stranger watching over the owner's shoulder says *what is that, I want to play it*.
+
+**Keep list (binding in every brief and every review).** The Foundry stays an enclosed factory hall with
+downward gravity; each open-space arena keeps its own law; the worn-metal neon industrial look stays, punk
+only as a slight drift; Adventure's backdrop, the ship model, the HUD's typographic voice, the title screen
+and the three verbs stay. Polish adds to these; replacing one needs the owner.
+
+**Done means on (owner, 12-08).** "Make sure it works right, and close the feature dev on that issue so we
+can move forwards. That's what development progress looks like." A feature lands switched ON and wired into
+the ordinary route, checked working, its switch deleted, or it does not land. The built-but-off list only
+shrinks.
 
 **How we build.** One system per idea, finished and switched on, the old one deleted in the same
 change. Build what a studio shipping in 2026 would build, sized for this engine. If you are excited by
