@@ -681,7 +681,7 @@ export class SpaceRenderGraph {
       fullFramePasses: 2 + (this.options.ao ? 1 : 0),
       bloomPasses: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
       renderTargetCount: 1 + (this.options.ao ? 3 : 0) + this.bloomTargets.length + 1
-        + (this.gradeTarget ? 1 : 0) + (atmosphere?.targets || 0),
+        + (this.gradeTarget ? 1 : 0) + (this.casTarget ? 1 : 0) + (atmosphere?.targets || 0),
       atmosphere,
       presentationComposite: true,
       presentationParity: 'canonical-base-ao-off-bloom-neutral',
@@ -734,6 +734,7 @@ export class SpaceRenderGraph {
       // Composite warms against this private destination, but never samples it during admission.
       this.distortionTarget,
       ...(this._photoFiltersActive() ? [this._ensureGradeTarget()] : []),
+      ...(this._casActive() ? [this._ensureCasTarget()] : []),
     ].filter(Boolean);
     const previousTarget = typeof renderer.getRenderTarget === 'function'
       ? renderer.getRenderTarget()
@@ -818,8 +819,11 @@ export class SpaceRenderGraph {
       }
       renderer.setRenderTarget(null);
       if (typeof renderer.compile === 'function') {
+        // casMaterial is on the opening plan's list whether or not CAS is active at this size, so its
+        // program must exist before the first-draw gate probes it (an unlinked material refuses the frame).
         const materials = this._photoFiltersActive()
-          ? [this.compositeMaterial, this.gradeMaterial] : [this.compositeMaterial];
+          ? [this.compositeMaterial, this.gradeMaterial, this.casMaterial]
+          : [this.compositeMaterial, this.casMaterial];
         for (const material of materials) {
           onPreparationStep?.('compile-display-program', material.name);
           this.quad.mesh.material = material;

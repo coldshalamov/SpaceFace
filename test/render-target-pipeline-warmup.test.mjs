@@ -548,7 +548,8 @@ test('render graph prepares only active private passes and delegates its normal 
   assert.ok(renders.some((entry) => entry.target === graph.bloomTargets[0]));
   assert.deepEqual(result, { skipped: false, targets: initializedTargets.length });
   assert.strictEqual(activeTarget, priorTarget);
-  assert.equal(screenFirstUses, 1);
+  // Two display programs link: the composite and the CAS reconstruct (the opening plan lists both).
+  assert.equal(screenFirstUses, 2);
   graph.dispose();
 });
 
