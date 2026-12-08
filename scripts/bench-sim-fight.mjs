@@ -840,10 +840,14 @@ async function runArm(label, flags) {
           // one per measured step: the extra allocation would perturb the GC being measured.
           const smallest = hitch.candidates.length >= 10 ? hitch.candidates[hitch.candidates.length - 1] : null;
           if (!smallest || dt > smallest.ms) {
-            const top = profiler.lastTick().systems
+            // Read the profiler once: its retained tick and its buckets are the same step, so the
+            // printed tick names the step whose buckets are listed (the reply carries no sim tick
+            // of its own). Falls back to the host's tick when nothing was profiled this arm.
+            const last = profiler.lastTick();
+            const top = last.systems
               .slice().sort((a, b) => b.ms - a.ms).slice(0, 3)
               .map((row) => ({ id: row.id, ms: row.ms }));
-            hitch.candidates.push({ tick: state.tick, at: i - WARM, ms: dt, top });
+            hitch.candidates.push({ tick: last.simTick ?? state.tick, at: i - WARM, ms: dt, top });
             hitch.candidates.sort((a, b) => b.ms - a.ms);
             if (hitch.candidates.length > 10) hitch.candidates.length = 10;
           }
@@ -1306,7 +1310,7 @@ if (COMPARE) {
     for (const r of res.adventureRows) console.log(`  ${r.id}`.padEnd(24) + `mean ${r.msPerTick}  p50 ${r.p50}  p95 ${r.p95}  max ${r.max}  calls ${r.calls}`);
   }
   if (res.gcHitch && !EMIT_RESULT) {
-    console.log('worst steps (tick, total ms, top 3 profile buckets):');
+    console.log('worst steps (tick: sim tick of the measured step when profiling, host tick otherwise; total ms, top 3 profile buckets):');
     for (const s of res.worstSteps) {
       const top = s.top.length ? s.top.map((t) => `${t.id} ${t.ms}`).join(', ') : '(no --profile buckets)';
       console.log(`  tick ${String(s.tick).padStart(6)}  ${String(s.ms).padStart(8)} ms  ${top}`);

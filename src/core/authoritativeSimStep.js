@@ -150,7 +150,7 @@ export function createAuthoritativeStepper({
         try { core.lifetimeSweep(dt, state); }
         finally { if (measure) recordTiming(perf, profile, now, 'core.lifetimeSweep', t); }
       }
-      if (profile) profiler.endTick();
+      if (profile) profiler.endTick(state.tick);
       // RPCs and materialization between worker steps start with a fresh resolve cache.
       if (worker) advanceCollisionProxyResolveEpoch();
       return 'gameplay';

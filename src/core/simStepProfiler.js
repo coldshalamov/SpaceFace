@@ -133,6 +133,9 @@ export function createSimStepProfiler(options = {}) {
   const allocRing = createRing();
   let lastTickMs = 0;
   let lastAllocBytes = 0;
+  // The simulation tick the most recent measured step ran, handed in by endTick(tick). Kept
+  // apart from `ticksMeasured`: the count is the profiler's own history, this is the game's clock.
+  let lastSimTick = null;
 
   const counters = {
     enabled: 0,
@@ -219,6 +222,7 @@ export function createSimStepProfiler(options = {}) {
       tickCalls = 0;
       lastTickMs = 0;
       lastAllocBytes = 0;
+      lastSimTick = null;
       counters.tickBegin = 0;
       counters.samplesTaken = 0;
       gc.events = 0;
@@ -275,9 +279,15 @@ export function createSimStepProfiler(options = {}) {
       order.push(rec);
     },
 
-    endTick() {
+    /**
+     * Close the measured tick. `tick` is the simulation tick the step ran, so the last-tick report
+     * names the same step as its buckets; a measured tick handed no tick reports null rather than
+     * a stale earlier tick. Skipped (sampled-out) ticks return before touching either value.
+     */
+    endTick(tick) {
       if (!measuringThisTick) return;
       measuringThisTick = false;
+      lastSimTick = Number.isSafeInteger(tick) ? tick : null;
       const elapsedMs = (nowNs() - tickStartNs) / 1e6;
       lastTickMs = elapsedMs;
       pushRing(stepRing, elapsedMs);
@@ -384,10 +394,14 @@ export function createSimStepProfiler(options = {}) {
       };
     },
 
-    /** Last measured tick only — for a live overlay reading one tick. */
+    /**
+     * Last measured tick only — for a live overlay reading one tick. `tick` is how many ticks this
+     * profiler has measured (its existing contract); `simTick` is the simulation tick that measured
+     * step ran (`null` before the first measured tick or when endTick was handed no tick).
+     */
     lastTick() {
       const rows = order.map((rec) => ({ id: rec.id, ms: round(rec.lastMs, 4) }));
-      return { tick: ticksMeasured, ms: round(lastTickMs), systems: rows, allocBytes: lastAllocBytes };
+      return { tick: ticksMeasured, simTick: lastSimTick, ms: round(lastTickMs), systems: rows, allocBytes: lastAllocBytes };
     },
   };
 }
