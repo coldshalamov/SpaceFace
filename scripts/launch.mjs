@@ -35,7 +35,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync,
-  rmSync, statSync, writeFileSync,
+  renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer as createNetServer } from 'node:net';
@@ -175,14 +175,59 @@ export function sourceInputs({ root = ROOT } = {}) {
   return out.sort();
 }
 
-export function sourceHash({ root = ROOT } = {}) {
+// A launch used to read and hash every source file (3,961 files, 98 MB) only to ask whether the
+// player version is current. The cache remembers each file's content hash next to its size and
+// mtime, so a warm launch re-reads only files that changed; the stamp is still sha256 over the
+// sorted path/per-file-hash pairs, exactly what a cold hash over the same tree gives.
+const SOURCE_HASH_CACHE_PATH = path.join(ROOT, '.devshots', 'launch-hash-cache.json');
+
+function readSourceHashCache(cachePath) {
+  try {
+    const parsed = JSON.parse(readFileSync(cachePath, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSourceHashCache(cachePath, entries) {
+  const tempPath = `${cachePath}.${process.pid}.tmp`;
+  try {
+    mkdirSync(path.dirname(cachePath), { recursive: true });
+    writeFileSync(tempPath, `${JSON.stringify(entries)}\n`, 'utf8');
+    renameSync(tempPath, cachePath);
+  } catch {
+    try { rmSync(tempPath, { force: true }); } catch { /* a cache that cannot be written costs one re-read */ }
+  }
+}
+
+function cachedSourceHash(cached, stats) {
+  if (!cached || typeof cached !== 'object') return null;
+  if (cached.size !== stats.size || cached.mtimeMs !== stats.mtimeMs) return null;
+  return typeof cached.sha256 === 'string' && /^[a-f0-9]{64}$/.test(cached.sha256) ? cached.sha256 : null;
+}
+
+export function sourceHash({ root = ROOT, cachePath = SOURCE_HASH_CACHE_PATH } = {}) {
   const hash = createHash('sha256');
-  for (const file of sourceInputs({ root })) {
+  const previous = readSourceHashCache(cachePath);
+  const entries = {};
+  const files = sourceInputs({ root });
+  let rehashed = false;
+  for (const file of files) {
+    const absolute = path.join(root, ...file.split('/'));
+    const stats = statSync(absolute);
+    let sha256 = cachedSourceHash(previous[file], stats);
+    if (!sha256) {
+      sha256 = createHash('sha256').update(readFileSync(absolute)).digest('hex');
+      rehashed = true;
+    }
+    entries[file] = { size: stats.size, mtimeMs: stats.mtimeMs, sha256 };
     hash.update(file);
     hash.update('\0');
-    hash.update(readFileSync(path.join(root, ...file.split('/'))));
+    hash.update(sha256);
     hash.update('\0');
   }
+  if (rehashed || Object.keys(previous).length !== files.length) writeSourceHashCache(cachePath, entries);
   return hash.digest('hex');
 }
 
