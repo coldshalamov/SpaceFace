@@ -73,6 +73,8 @@ test('a busy berth with every card producer still shows the gap notice within se
 test('stationServiceGaps is the one shared rule for berth and chart', () => {
   assert.deepEqual(stationServiceGaps({ services: ['trade', 'refuel', 'repair'] }), []);
   assert.deepEqual(stationServiceGaps({ services: ['trade'] }), ['refuel', 'repair']);
-  assert.deepEqual(stationServiceGaps({}), []);
+  // New rule: a station record that lists no services offers none (matches stationOffersService).
+  assert.deepEqual(stationServiceGaps({}), ['refuel', 'repair']);
+  assert.deepEqual(stationServiceGaps({ services: [] }), ['refuel', 'repair']);
   assert.deepEqual(stationServiceGaps(null), []);
 });

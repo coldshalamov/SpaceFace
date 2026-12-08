@@ -24,6 +24,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTORS } from '../data/sectors.js';
 import { stationYardRateMult } from '../economy/stationConditions.js';
 import { removeCargo, sellableCargoQty } from './cargo.js';
+import { stationOffersService } from './economy.js';
 
 const DAY_SECONDS = 600;                 // sector-day contract (mirrors encounterDirector)
 const REFUEL_U_PER_S = 4;                // pump rate for a mid tank at a neutral yard
@@ -519,12 +520,12 @@ export const stationServices = {
       s.player = null;
     }
     if (!s.player) s.player = freshPlayer(stationId, yardNow(state));
-    const profile = stationServiceProfile(state, stationId);
-    // A station without the matching service can't take the job (refuel needs 'refuel', repair
-    // needs 'repair' in its services list — same contract the UI quote layer enforces).
+    // A berth that does not offer the matching service can't take the job (refuel needs 'refuel',
+    // repair needs 'repair'). One rule for the yard queue and every screen: economy's
+    // stationOffersService. A missing row or an empty list offers nothing; the Long Berth offers
+    // what its restored stage grants.
     const need = type === 'refuel' ? 'refuel' : 'repair';
-    if (profile && Array.isArray(profile.services) && profile.services.length
-      && !profile.services.includes(need)) return false;
+    if (!stationOffersService(state, need, stationId)) return false;
 
     const job = {
       id: `job:${stationId}:${++s.seq}`,

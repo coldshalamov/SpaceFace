@@ -535,9 +535,9 @@ function yardBerthLine(state, stationId) {
 const ESSENTIAL_SERVICES = ['refuel', 'repair'];
 
 export function stationServiceGaps(station) {
-  return Array.isArray(station && station.services) && station.services.length > 0
-    ? ESSENTIAL_SERVICES.filter((req) => !station.services.includes(req))
-    : [];
+  if (!station) return [];
+  const offered = Array.isArray(station.services) ? station.services : [];
+  return ESSENTIAL_SERVICES.filter((req) => !offered.includes(req));
 }
 
 // GOLD-HOME: docking the claimed berth reads like home — the hull in the bay, the crew aboard,

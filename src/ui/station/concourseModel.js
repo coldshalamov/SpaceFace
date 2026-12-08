@@ -11,6 +11,7 @@ import { stationInfoFor } from '../../systems/missions.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
 import { playerFacingContractTitle } from '../sim/missionRecap.js';
 import { SERVICE_PRICES, AMMO_BATCH, stationOffersService } from '../../systems/economy.js';
+import { LONG_BERTH_STATION_ID, berthStageDef } from '../../data/longBerth.js';
 import { activeOwnedShip } from '../../data/starterJobs.js';
 import { wantedTierFor, WANTED_TIER } from '../../systems/heat.js';
 import { tierFor } from '../factionStanding.js';
@@ -110,7 +111,10 @@ export function resolveStationIdentity(state, stationId, override = null) {
       factionShort: fac ? (fac.short || fac.name) : '',
       sectorId: info.sectorId || state?.world?.currentSectorId || null,
       sectorName: '',
-      services: Array.isArray(info.services) ? info.services.slice() : [],
+      // The Long Berth sells what its restored stage grants (same rule as stationOffersService).
+      services: id === LONG_BERTH_STATION_ID
+        ? ((berthStageDef(Number(state?.longBerth?.stage) || 0)?.services) || []).slice()
+        : (Array.isArray(info.services) ? info.services.slice() : []),
       chartNote: info.chartNote || FALLBACK_NOTES[type] || 'Your own dock — quiet deck, no customs desk.',
     };
   }
@@ -614,7 +618,7 @@ export function jobsDoorSummary(state, stationId, attention) {
 
 function shipyardDoorSummary(state, stationIdentity) {
   const services = Array.isArray(stationIdentity?.services) ? stationIdentity.services : [];
-  const hasYard = services.includes('shipyard') || services.includes('repair') || !services.length;
+  const hasYard = services.includes('shipyard') || services.includes('repair');
   if (!hasYard) return 'Fitting inspection only';
   const ownedIds = new Set((state?.player?.ownedShips || []).map((s) => s?.defId).filter(Boolean));
   const stockedHulls = SHIPS.filter((s) => s && !s.starterOnly && !s.enemyOnly && !ownedIds.has(s.id)).length;

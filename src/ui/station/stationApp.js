@@ -22,6 +22,7 @@ import { el } from '../kit/index.js';
 import { isPhoneLayout } from '../phoneLayout.js';
 import { disabledServiceWhy, disabledVitalActHtml, factionPresenceServiceRows, runFactionPresenceDockAction } from './serviceQuotes.js';
 import { decantQuote } from '../../systems/stationServices.js';
+import { stationOffersService } from '../../systems/economy.js';
 import { localizeText } from '../../localization/sourceText.js';
 import { stationIcon } from './stationArt.js';
 import { createStationEffects, stationMotionAllowed } from './stationEffects.js';
@@ -1249,7 +1250,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         return { text: contents + fmtCr(r.cost) + ' cr', tone: 'warn', title };
       };
       const q = (t) => { try { return sq(t, s, playerEntity(s)); } catch (_) { return null; } };
-      const washAvailable = resolveStation(ctx).services.includes('repair');
+      const washAvailable = stationOffersService(state(), 'repair', stationId());
       const rightsQuote = q('redeem_rights');
       return {
         repair: toCost(q('repair'), 'repair'),
@@ -1361,7 +1362,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       }
     }
     if (type && bus) {
-      if (type === 'hull_wash' && !resolveStation(ctx).services.includes('repair')) return false;
+      if (type === 'hull_wash' && !stationOffersService(state(), 'repair', stationId())) return false;
       let quote = null;
       if (typeof opts.serviceQuote === 'function') {
         try { quote = opts.serviceQuote(type, state(), playerEntity(state())); } catch (_) { quote = null; }
