@@ -46,7 +46,7 @@ function fixture({ ao, shadows, fail = false, capture = 'saved draw list' } = {}
   };
   const graph = Object.assign(Object.create(SpaceRenderGraph.prototype), {
     renderer, options: { ao, vignette: 0.125 }, sceneTarget: {}, normalTarget: {}, normalMaterial: {},
-    compositeMaterial: { uniforms: { uVignette: { value: 0.125 } } },
+    compositeMaterial: { uniforms: { uVignette: { value: 0.125 }, uPresentationScale: { value: { set() {} } } } },
     _renderAo() { events.push(['ao', active]); },
     _bloomActive: () => true,
     _renderBloom() { events.push(['bloom', active]); },

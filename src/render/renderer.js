@@ -26673,7 +26673,7 @@ export const render = {
       const video = (this.state && this.state.settings && this.state.settings.video) || {};
       if (video.renderGraph === true) {
         graphOptions.ao = video.ao !== false;
-        graphOptions.renderScale = 1;
+        graphOptions.renderScale = this.state?.render?.worldContentScale ?? 1;
       }
       this._renderGraph.setOptions(graphOptions);
     }
@@ -26772,7 +26772,7 @@ export const render = {
       // so a slider/window change cannot churn an unused target set (the enable path calls onResize).
       if (vd.renderGraph === true) {
         graphOpts.ao = vd.ao !== false;
-        graphOpts.renderScale = 1;
+        graphOpts.renderScale = this.state?.render?.worldContentScale ?? 1;
       }
       this._renderGraph.setOptions(graphOpts);
     }

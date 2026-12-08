@@ -21,6 +21,7 @@ import {
   resolveEffectiveSectorPost,
   SPACE_POST_PRESENTATION_GLSL,
 } from '../bloom.js';
+import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, createCasUniforms } from '../cas.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
@@ -217,6 +218,7 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uVignette;
   uniform float uGrain;
   uniform float uGrainFrame;
+  uniform vec2 uPresentationScale; // presentation pixels per composite pixel (CAS input can be smaller)
 
   ${SPACE_POST_PRESENTATION_GLSL}
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
@@ -236,7 +238,7 @@ const COMPOSITE_FRAG = /* glsl */`
     vec3 aoScene = composeNocturneAtmosphere(scene * mix(1.0, ao, uAoStrength), uv, uv);
     vec3 spill = bloom * uBloomStrength * uBloomNorm;
     gl_FragColor = vec4(composeSpacePostPresentation(
-      aoScene, spill, vUv, gl_FragCoord.xy, uExposure, uAces,
+      aoScene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
       uGrade, uToe, uVignette, uGrain, uGrainFrame
     ), 1.0);
   }
@@ -319,7 +321,15 @@ export class SpaceRenderGraph {
       uExposure:this.options.exposure, uAces:this.options.acesToneMapping === false ? 0 : 1,
       uGrade:this.options.grade, uToe:this.options.toe,
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
+      uPresentationScale:new THREE.Vector2(1, 1),
     });
+    // Below display size the composite lands in this byte target and FidelityFX CAS reconstructs it
+    // to the canvas: one upscale path for every preset (bloom.js uses the same pass).
+    this.casMaterial = new THREE.ShaderMaterial({
+      uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
+      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
+    });
+    this.casTarget = null;
     // The shared presentation block reads the Look; attach the same objects the native route uses.
     Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS, SLOW_TIME_POST_UNIFORMS);
     Object.assign(this.compositeMaterial.uniforms, createAtmosphereCompositeUniforms());
@@ -399,8 +409,8 @@ export class SpaceRenderGraph {
       this.bloomTargets = [];
     } else if (bloomActive && this.sceneTarget
         && this.bloomTargets && this.bloomTargets.length === 0) {
-      const rw = Math.max(1, Math.floor(this.width * this.options.renderScale));
-      const rh = Math.max(1, Math.floor(this.height * this.options.renderScale));
+      const rw = this._scaledWidth();
+      const rh = this._scaledHeight();
       let bw = Math.max(1, rw >> 1), bh = Math.max(1, rh >> 1);
       for (let i = 0; i < 4; i++) {
         this.bloomTargets.push(hdrTarget(bw, bh, false, 0));
@@ -463,10 +473,16 @@ export class SpaceRenderGraph {
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
       try {
         this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finite(frame.combatVignette, 0));
-        if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : (frame.outputTarget || null)) === false) {
+        const finalTarget = frame.outputTarget || null;
+        const cas = this._casActive();
+        const presented = cas ? this._ensureCasTarget() : finalTarget;
+        this.compositeMaterial.uniforms.uPresentationScale.value.set(
+          cas ? this.width / this.sceneTarget.width : 1, cas ? this.height / this.sceneTarget.height : 1);
+        if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : presented) === false) {
           return false;
         }
-        return !filtersOn || this._renderPhotoGrade(frame.outputTarget || null) !== false;
+        if (filtersOn && this._renderPhotoGrade(presented) === false) return false;
+        return !cas || this._renderCas(finalTarget) !== false;
       } finally {
         if (timedComposite) gpu.end();
       }
@@ -613,12 +629,12 @@ export class SpaceRenderGraph {
   /** The full-res intermediate the grade reads. Allocated only while the stage is on. */
   _ensureGradeTarget() {
     if (!this.gradeTarget
-      || this.gradeTarget.width !== Math.max(1, Math.floor(this.width * this.options.renderScale))
-      || this.gradeTarget.height !== Math.max(1, Math.floor(this.height * this.options.renderScale))) {
+      || this.gradeTarget.width !== this._scaledWidth()
+      || this.gradeTarget.height !== this._scaledHeight()) {
       if (this.gradeTarget) this.gradeTarget.dispose();
       this.gradeTarget = hdrTarget(
-        Math.max(1, Math.floor(this.width * this.options.renderScale)),
-        Math.max(1, Math.floor(this.height * this.options.renderScale)),
+        this._scaledWidth(),
+        this._scaledHeight(),
         false,
         0,
       );
@@ -688,7 +704,7 @@ export class SpaceRenderGraph {
   }
 
   openingProgramMaterials() {
-    const materials = [this.compositeMaterial];
+    const materials = [this.compositeMaterial, this.casMaterial];
     if (this.options.ao) materials.push(this.normalMaterial, this.aoMaterial, this.blurMaterial);
     if (this._bloomActive()) materials.push(this.bloomDownsampleMaterial, this.bloomUpsampleMaterial);
     if (this._photoFiltersActive()) materials.push(this.gradeMaterial);
@@ -834,6 +850,7 @@ export class SpaceRenderGraph {
       this.aoBlurTarget,
       this.distortionTarget,
       this.gradeTarget,
+      this.casTarget,
       ...(this.bloomTargets || []),
       ...(this.atmosphere ? this.atmosphere.contextLossResources() : []),
     ].filter(Boolean);
@@ -848,6 +865,7 @@ export class SpaceRenderGraph {
     this.bloomDownsampleMaterial.dispose();
     this.bloomUpsampleMaterial.dispose();
     this.compositeMaterial.dispose();
+    this.casMaterial.dispose();
     if (this.gradeTarget) this.gradeTarget.dispose();
     this.gradeTarget = null;
     this.gradeMaterial.dispose();
@@ -965,8 +983,8 @@ export class SpaceRenderGraph {
 
   _allocate() {
     this._disposeTargets();
-    const rw = Math.max(1, Math.floor(this.width * this.options.renderScale));
-    const rh = Math.max(1, Math.floor(this.height * this.options.renderScale));
+    const rw = this._scaledWidth();
+    const rh = this._scaledHeight();
     this.sceneTarget = hdrTarget(rw, rh, true, this.capabilities.webgl2 ? 4 : 0);
     this.normalTarget = null;
     this.aoTarget = null;
@@ -1039,12 +1057,54 @@ export class SpaceRenderGraph {
     this._distortionProducerLiveCount = liveCount;
   }
 
+  _scaledWidth() {
+    // Never below half the buffer: CAS reconstructs at most 4x the input area.
+    return Math.max(1, Math.ceil(this.width / 2), Math.floor(this.width * this.options.renderScale));
+  }
+
+  _scaledHeight() {
+    return Math.max(1, Math.ceil(this.height / 2), Math.floor(this.height * this.options.renderScale));
+  }
+
+  _casActive() {
+    return this.sceneTarget != null
+      && (this.sceneTarget.width < this.width || this.sceneTarget.height < this.height);
+  }
+
+  _ensureCasTarget() {
+    const w = this.sceneTarget.width;
+    const h = this.sceneTarget.height;
+    if (!this.casTarget || this.casTarget.width !== w || this.casTarget.height !== h) {
+      if (this.casTarget) this.casTarget.dispose();
+      recordPostRenderTargetAllocation('renderGraph:cas');
+      this.casTarget = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.UnsignedByteType, format: THREE.RGBAFormat,
+        magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter,
+        depthBuffer: false, stencilBuffer: false,
+      });
+      this.casTarget.texture.name = 'SpaceRenderGraph:Cas';
+    }
+    return this.casTarget;
+  }
+
+  _renderCas(outputTarget) {
+    const u = this.casMaterial.uniforms;
+    u.tSrc.value = this.casTarget.texture;
+    applyCasSetup(u, CAS_SHARPNESS, this.casTarget.width, this.casTarget.height, this.width, this.height);
+    const ok = this.quad.render(this.renderer, this.casMaterial, outputTarget);
+    u.tSrc.value = null;
+    if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'cas');
+    return ok;
+  }
+
   _disposeTargets() {
     for (const target of [this.sceneTarget,this.normalTarget,this.aoTarget,this.aoBlurTarget,this.distortionTarget,...(this.bloomTargets||[])]) {
       if (target) target.dispose();
     }
     this.sceneTarget = this.normalTarget = this.aoTarget = this.aoBlurTarget = this.distortionTarget = null;
     this.bloomTargets = [];
+    if (this.casTarget) this.casTarget.dispose();
+    this.casTarget = null;
   }
 }
 
