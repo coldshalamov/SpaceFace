@@ -52,6 +52,9 @@ climb toward in the real world. Both Swarm escalation switches (perks reaching t
 OFF; the core-loop plan decides them first. The power-ups are stacking primitives (owner): pierce, bounce, double and
 triple shot, flame, knockback and kin, each stacking by level, each composing with every other one and with rope, telekinesis
 and tumble. "The fun comes from combining powerups." The combinations emerge from the primitives, never one-off authored combos.
+Each level-up offers a random draft of 3 (owner): gun primitives with successive levels ("+1 Shot" adds a side-by-side
+bullet, like a bow loaded with 3 arrows, and stacks), plus non-gun powers (more health, a shield, upgrades to rope and
+telekinesis). Ship customization is the further avenue beyond the draft, natural in Adventure. "Whatever you think is most fun."
 
 **An experience, not a loop (owner, 12-08).** "The global understanding of the value of cool and unique styling and just
 making this game an 'experience' or a 'moment'." Diverse but thematic moments run through the whole game and are tied to skill
