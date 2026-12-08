@@ -20776,8 +20776,10 @@ export function paletteFor(entity) {
     ? paintDecalForPersonality(FACTION_PERSONALITY_BY_ID.get(entity.factionId)) : null;
   const decal = resolveShipDecal(entity, resolved.decalId, factionDecal);
   // `ownedDecal`: the decal is the hull's own appearance record (history wear writes it), not a faction fallback.
-  if (decal && !resolved.decalId) return { ...resolved, decalId: decal, ownedDecal: false };
-  return { ...resolved, ownedDecal: !!resolved.decalId };
+  // A Kestrel with no appearance record still owns its starter decal (resolveShipDecal's own rule, no faction fallback).
+  const ownsDecal = !!resolved.decalId || !!resolveShipDecal(entity, undefined, null);
+  if (decal && !resolved.decalId) return { ...resolved, decalId: decal, ownedDecal: ownsDecal };
+  return { ...resolved, ownedDecal: ownsDecal };
 }
 
 function snapshotMounts(mounts) {

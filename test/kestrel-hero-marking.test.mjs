@@ -66,3 +66,18 @@ test('no paint choice and no deed ever hides DIE LAUGHING on the player Hitch (l
   assert.equal(kestrelWearsPersonalMark({ decalId: 'frontier', ownedDecal: true }), true);
   assert.equal(suppressKestrelPersonalMark(record, 'LOD0_Hull', { ownedDecal: false }), false, 'only the stencil part is ever hidden');
 });
+
+test('the real palette builders keep DIE LAUGHING on a player Hitch with no appearance record, and give a faction Hitch none', async () => {
+  const { paletteFor, suppressKestrelPersonalMark } = await import('../src/render/partsLibrary.js');
+  const { resolvePalette } = await import('../src/render/visualFactory.js');
+  const record = { assetId: 'SF_K0_KESTREL_BORROWED_TIME_V4', url: 'assets/ships/parts/wholeships/kestrel.glb' };
+  const shown = (palette) => !suppressKestrelPersonalMark(record, 'LOD0_Armor_ivory', palette);
+  const player = (extra = {}) => ({ id: 1, team: 0, isPlayer: true, defId: 'ship_kestrel', data: { defId: 'ship_kestrel' }, ...extra });
+  const bare = player({ appearance: { decalId: 'none' }, data: { defId: 'ship_kestrel', appearance: { decalId: 'none' } } });
+  for (const build of [paletteFor, resolvePalette]) {
+    assert.equal(shown(build(player())), true, `${build.name}: legacy player Hitch with no appearance keeps the lettering`);
+    assert.equal(shown(build(bare)), true, `${build.name}: decal none still keeps the lettering`);
+    const faction = { id: 2, team: 2, isPlayer: false, factionId: 'faction_free', defId: 'ship_kestrel', data: { defId: 'ship_kestrel' } };
+    assert.equal(shown(build(faction)), false, `${build.name}: a faction Hitch has no lettering`);
+  }
+});
