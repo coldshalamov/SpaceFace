@@ -82,7 +82,7 @@ test('PQ-158.06 bus bindings fire on the same tick for the missing cues', () => 
   bus.emit('site:machineStatus', PAYLOAD.blockedProduction);
   const ids = host.plays.map((p) => p.recipeId);
   assert.ok(ids.includes('sfx_tether_strain_creak'));
-  assert.ok(ids.includes('sfx.tetherSnap'));
+  assert.ok(ids.includes('sfx_rope_release_snap'));
   assert.ok(ids.includes('sfx_mining_drill_contact'));
   assert.ok(ids.includes('sfx_mining_drill_abort'));
   assert.ok(ids.includes('sfx_ui_error'));
@@ -140,7 +140,7 @@ test('PQ-158.06 default-route receipts request a voice on the same tick', () => 
   const ids = plays.map((row) => row.recipeId);
   assert.ok(ids.includes('sfx.tetherLatch'), `attach in ${ids.join(',')}`);
   assert.ok(ids.includes('sfx_tether_strain_creak'), 'loaded line');
-  assert.ok(ids.includes('sfx.tetherSnap'), 'messy release');
+  assert.ok(ids.includes('sfx_rope_release_snap'), 'messy release');
   assert.ok(ids.includes('sfx_mining_drill_contact'), 'valid drill');
   assert.ok(ids.includes('sfx_mining_drill_abort'), 'invalid drill');
   assert.ok(
