@@ -42,6 +42,15 @@ its own identity, never against the title cards. "Does not match the concept art
   regression list is `catalog/regressions.md`.
 The bar: a stranger watching over the owner's shoulder says *what is that, I want to play it*.
 
+**The hit (owner, 12-08).** Swarm is an arcade dogfight brawler in a factory and in open space: distinctive enemies, huge
+structures to use and dodge, tether and telekinesis that turn enemies into weapons, and anything pushed hard enough tumbles end
+over end into a bowling ball. Its spine is a power curve that stacks and combines, like the games where "you upgrade your shots
+bounce once, twice, three times and then the screen is filled with shots". A smart player takes a huge swarm, gets farther, and
+"your powers get more and more insane until you're like GOD", while crazy enemies with crazy powers of their own push back.
+Adventure spreads that rush into episodes and missions, and the god-tier build a player reached in Swarm becomes the thing to
+climb toward in the real world. Both Swarm escalation switches (perks reaching the run, weapon levels on sale) are built and
+OFF; the core-loop plan decides them first.
+
 **An experience, not a loop (owner, 12-08).** "The global understanding of the value of cool and unique styling and just
 making this game an 'experience' or a 'moment'." Diverse but thematic moments run through the whole game and are tied to skill
 gain. Unlocks are explicit (powers and gear) and implicit: the player's growing mastery of the powers, the gear and the physics
