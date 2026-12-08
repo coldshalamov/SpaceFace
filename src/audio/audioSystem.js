@@ -749,6 +749,7 @@ export function isPlayerInAudioCalmZone(state, player) {
 // `combat.targetId === player.id || combat.lockTarget === player.id`), so the picture and the mix
 // key off one truth: a hull that is still hunting you is not calm, however far out it sits.
 export const AUDIO_COMMITTED_THREAT_RANGE_WU = 2400;
+export const AUDIO_WAVE_FIGHT_THREAT = 0.6;
 
 export function audioCommittedHostileCount(state, player, range = AUDIO_COMMITTED_THREAT_RANGE_WU, scratch = [], maxCount = Infinity) {
   if (!state || !player || !player.pos) return 0;
@@ -796,6 +797,9 @@ export function resolveAudioThreatContext(state, player, rt) {
   // silencing the mix while the camera still framed a combat pair. The mix relaxes only when the
   // last commitment dies; incoming-fire warnings are separate lanes and stay untouched.
   if (committedHostiles > 0) threat = Math.max(threat, 0.45);
+  // A wave is a fight whatever the shield says (FIGHT_THREAT 0.6 in scoreDirector): two committed
+  // hunters, or three hostiles in beam range while engaged, bring the fight track in before damage.
+  if (engaged && (committedHostiles >= 2 || nearbyHostiles >= 3)) threat = Math.max(threat, AUDIO_WAVE_FIGHT_THREAT);
   return {
     threat, nearbyHostiles, shieldPct, calmZone, engaged, committedHostiles,
     activeEncounter, doctrineThreat, recentDamage,
