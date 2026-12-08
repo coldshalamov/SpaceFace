@@ -31,6 +31,7 @@ export const CAPITAL_WARNING_LEAD_TICKS=36;
 export const MAW_SEAM_FIRE_TICKS=24;
 export const MAW_DEATH_SEAM_TICKS=48;
 export const MAW_FIREBOX_FLARE_RADIUS=26;
+const outlineCache=new WeakMap();
 export function drawCapitalWarning(ctx,warning,clock,project,{reducedMotion=false}={}) {
  const shownAt=Math.max(warning.startedAt,warning.fireAt-CAPITAL_WARNING_LEAD_TICKS);
  if(clock<shownAt||clock>=warning.endAt)return;
@@ -38,7 +39,7 @@ export function drawCapitalWarning(ctx,warning,clock,project,{reducedMotion=fals
  const phase=Math.min(1,(clock-shownAt)/Math.max(1,warning.fireAt-shownAt));
  const colour=active?'#ff755e':'#edba72';
  for(const shape of warning.shapes){
-  const outlines=capitalShapeOutlines(shape);ctx.save();path(ctx,outlines,project);
+  let outlines=outlineCache.get(shape);if(!outlines){outlines=capitalShapeOutlines(shape);outlineCache.set(shape,outlines);}ctx.save();path(ctx,outlines,project);
   ctx.fillStyle=colour;ctx.globalAlpha=active?.22:.06+.1*phase;ctx.fill('evenodd');
   ctx.globalAlpha=active?.95:.5+.4*phase;ctx.strokeStyle=colour;ctx.lineWidth=active?2.5:1.5;
   ctx.stroke();
@@ -140,7 +141,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    // hull for a hull boss, attached plates only when the score says the fight ends on parts.
    // Plates ride along as `pips`. A record that cannot account for every authored plate is a
    // broken fight, not a stripped one, so it reports no pips rather than a silent 0%.
-   const record=buildCapitalBossRecord(state,r);
+   const record=buildCapitalBossRecord(state,r,readout._record||(readout._record={id:null,name:'',hull:0,hullMax:0,plates:[],winMeter:'hull'}));
    readout.winMeter=record?record.winMeter:'hull';
    const meter=capitalBossMeterFraction(record);
    readout.meterFraction=meter==null?readout.hullFraction:clamp01(meter);

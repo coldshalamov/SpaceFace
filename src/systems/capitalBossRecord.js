@@ -69,7 +69,7 @@ export function fightWaveOf(fightId) {
  *
  * Pure read: owns no state, writes nothing.
  */
-export function buildCapitalBossRecord(state, fight) {
+export function buildCapitalBossRecord(state, fight, out = null) {
   if (!state || !fight || fight.bossId == null) return null;
   const entities = state.entities;
   const boss = entities && typeof entities.get === 'function' ? entities.get(fight.bossId) : null;
@@ -78,30 +78,47 @@ export function buildCapitalBossRecord(state, fight) {
   try { spec = requireCapitalBossEncounter(fight.encounterId); } catch { spec = null; }
   const hullMax = Number.isFinite(boss.hullMax) && boss.hullMax > 0 ? boss.hullMax : 0;
   const hull = Math.max(0, Number.isFinite(boss.hull) ? boss.hull : 0);
-  const plates = [];
+  const plates = out ? out.plates : [];
+  let plateN = 0;
   // The Last Argument's authored parts are data-only: it has no plates to draw.
   const plateSpecs = spec && Array.isArray(spec.plates) && fight.encounterId !== LAST_ARGUMENT.scoreId ? spec.plates : null;
   const plateRecs = Array.isArray(fight.plates) ? fight.plates : null;
   if (plateSpecs && plateRecs) {
     let matched = 0;
-    for (const pspec of plateSpecs) {
+    let authored = 0;
+    for (let i = 0; i < plateSpecs.length; i++) {
+      const pspec = plateSpecs[i];
       if (!pspec) continue;
-      const rec = plateRecs.find((q) => q && q.id === pspec.id);
+      authored += 1;
+      let rec = null;
+      for (let j = 0; j < plateRecs.length; j++) {
+        const q = plateRecs[j];
+        if (q && q.id === pspec.id) { rec = q; break; }
+      }
       if (!rec) continue;
       matched += 1;
-      plates.push({ id: pspec.id, label: pspec.label || pspec.id, attached: rec.attached === true });
+      const label = pspec.label || pspec.id;
+      const attached = rec.attached === true;
+      if (out) {
+        const pip = plates[plateN];
+        if (pip) { pip.id = pspec.id; pip.label = label; pip.attached = attached; }
+        else plates[plateN] = { id: pspec.id, label, attached };
+      } else {
+        plates.push({ id: pspec.id, label, attached });
+      }
+      plateN += 1;
     }
-    if (matched !== plateSpecs.filter(Boolean).length) plates.length = 0;
+    if (matched !== authored) plateN = 0;
   }
+  plates.length = plateN;
   const score = spec && spec.score;
-  return {
-    id: boss.id,
-    name: (boss.data && boss.data.boss && boss.data.boss.name) || (score && score.name) || '',
-    hull,
-    hullMax,
-    plates,
-    winMeter: score && score.winMeter === 'parts' && plates.length > 0 ? 'parts' : 'hull',
-  };
+  const name = (boss.data && boss.data.boss && boss.data.boss.name) || (score && score.name) || '';
+  const winMeter = score && score.winMeter === 'parts' && plates.length > 0 ? 'parts' : 'hull';
+  if (out) {
+    out.id = boss.id; out.name = name; out.hull = hull; out.hullMax = hullMax; out.winMeter = winMeter;
+    return out;
+  }
+  return { id: boss.id, name, hull, hullMax, plates, winMeter };
 }
 
 /** The boss's own meter, 0..1: hull for a hull boss, attached plates for a parts boss. */

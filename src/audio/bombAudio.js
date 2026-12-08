@@ -357,6 +357,9 @@ export function collectBombFieldLoopSpecs(state, out = []) {
   return out;
 }
 
+const BOMB_STATUS_IDS = Object.keys(BOMB_STATUS_AUDIO);
+const _rankedScratch = [];
+
 export function collectBombStatusLoopSpecs(state, out = []) {
   out.length = 0;
   const table = state && state.combat && state.combat.entities;
@@ -367,14 +370,19 @@ export function collectBombStatusLoopSpecs(state, out = []) {
   const ppos = player && player.pos;
   const px = ppos && Number.isFinite(ppos.x) ? ppos.x : 0;
   const pz = ppos && Number.isFinite(ppos.z) ? ppos.z : 0;
-  const ranked = [];
-  for (const key of Object.keys(table)) {
+  const ranked = _rankedScratch;
+  ranked.length = 0;
+  for (const key in table) {
     const runtime = table[key];
     const statuses = runtime && runtime.statuses;
     if (!statuses) continue;
+    let any = false;
+    for (const k in statuses) { any = true; break; }
+    if (!any) continue;
     const entity = entities.get(key) || entities.get(Number(key));
     if (!entity || entity.alive === false || !entity.pos) continue;
-    for (const statusId of Object.keys(BOMB_STATUS_AUDIO)) {
+    for (let si = 0; si < BOMB_STATUS_IDS.length; si++) {
+      const statusId = BOMB_STATUS_IDS[si];
       const active = statuses[statusId];
       if (!active || !Number.isFinite(active.expiresTick) || !(active.expiresTick > tick)) continue;
       const spec = BOMB_STATUS_AUDIO[statusId];
@@ -398,9 +406,11 @@ export function collectBombStatusLoopSpecs(state, out = []) {
       });
     }
   }
+  if (ranked.length === 0) return out;
   ranked.sort((a, b) => a.dist2 - b.dist2 || String(a.key).localeCompare(String(b.key)));
   const cap = Math.min(BOMB_STATUS_LOOP_CAP, ranked.length);
   for (let i = 0; i < cap; i++) out.push(ranked[i]);
+  ranked.length = 0;
   return out;
 }
 
