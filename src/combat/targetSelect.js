@@ -169,7 +169,7 @@ const memoByState = new WeakMap();
 
 function memoFor(state) {
   let m = memoByState.get(state);
-  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0, lockedByEdge: false }; memoByState.set(state, m); }
+  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0, lockedByEdge: false, since: 0, heldByLine: false }; memoByState.set(state, m); }
   return m;
 }
 
@@ -194,6 +194,24 @@ function writeSelection(state, memo, id, kind, cycle) {
   memo.gen = e ? finite(occupantGenerationOf(e)) : 0;
   memo.kind = id == null ? null : kind;
   memo.lockedByEdge = false;
+  memo.since = state.tick | 0;
+  memo.heldByLine = false;
+}
+
+// A selected object is spent once the pilot's own power has sent it away: the Line let go of it (a
+// throw, a cut, a snap) or a telekinesis cast threw it. The Line refuses an out-of-reach selection
+// rather than roping some other body, so a spent rock left selected would refuse every F after the
+// throw that sent it off. Reads the tether and the cast record from the previous step.
+function objectSelectionSpent(state, memo, id) {
+  const line = state.player.tether;
+  if (line && line.active === true && line.targetId === id) {
+    memo.heldByLine = true;
+    return false;
+  }
+  if (memo.heldByLine) return true;
+  const tk = state.player.telekinesis;
+  const cast = tk && tk.lastCast;
+  return !!(cast && Array.isArray(cast.ids) && finite(cast.tick, -1) >= memo.since && cast.ids.includes(id));
 }
 
 /** True while the current selection was made by a player press (Tab, pad lock, touch lock), not by an auto handoff, auto-fire or an adopted write. */
@@ -273,11 +291,18 @@ export function tickSelection(state) {
       memo.gen = finite(occupantGenerationOf(e));
       memo.kind = kind;
       memo.lockedByEdge = false;
+      memo.since = state.tick | 0;
+      memo.heldByLine = false;
     }
     if (memo.kind === 'hostile' && memo.id === id && !(e.pos && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= SCANNER_CONTACT_RANGE)) {
       // A hostile that left sensor range is a lost track: the lock moves on to the next hostile.
       writeSelection(state, memo, null, null, null);
       advanceHostile(state, memo, player);
+      return;
+    }
+    if (memo.kind === 'object' && memo.id === id && objectSelectionSpent(state, memo, id)) {
+      // Spent, not cleared by the pilot: assist and stick-aim stay as they were.
+      writeSelection(state, memo, null, null, null);
       return;
     }
     state.player.targetKind = memo.kind;

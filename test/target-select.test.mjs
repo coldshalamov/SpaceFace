@@ -116,3 +116,45 @@ test('selectNext is pure and deterministic', () => {
   assert.equal(s.player.targetId, null, 'does not write state');
   assert.deepEqual(a.cycle.ids, [10, 11, 12]);
 });
+
+// The Line refuses an out-of-reach selection instead of roping another body (12-07), so a rock the
+// pilot's own power has already sent away must not stay selected: the next F takes what they aim at.
+test('a selected rock the Line held is spent when the Line lets it go; assist stays on', () => {
+  const s = world([ship(10, 300, 0), rock(20, 60, 0)]);
+  step(s, [{ kind: 'shiftTab', x: 60, z: 0 }]);
+  assert.equal(s.player.targetId, 20);
+  s.player.tether = { active: true, targetId: 20 };
+  for (let i = 0; i < 5; i++) step(s);
+  assert.equal(s.player.targetId, 20, 'held on the Line it stays selected');
+  s.player.tether = { active: false, targetId: null };
+  step(s);
+  assert.equal(s.player.targetId, null, 'thrown, cut or snapped: the selection is spent');
+  assert.equal(s.player.targetKind, null);
+  assert.notEqual(s.input.targetAssistDisabled, true, 'a spent pick is not the pilot clearing the lock');
+  step(s, [{ kind: 'shiftTab', x: 60, z: 0 }]);
+  for (let i = 0; i < 5; i++) step(s);
+  assert.equal(s.player.targetId, 20, 'picking the same rock again holds again');
+});
+
+test('a selected rock a telekinesis cast throws is spent; an older cast or another rock is not', () => {
+  const s = world([rock(20, 60, 0), rock(21, 90, 0)]);
+  s.player.telekinesis = { lastCast: { tick: s.tick, ids: [20] } };
+  step(s, [{ kind: 'shiftTab', x: 60, z: 0 }]);
+  for (let i = 0; i < 3; i++) step(s);
+  assert.equal(s.player.targetId, 20, 'a cast from before the pick does not spend it');
+  s.player.telekinesis = { lastCast: { tick: s.tick, ids: [21] } };
+  step(s);
+  assert.equal(s.player.targetId, 20, 'a cast that threw another rock does not spend it');
+  s.player.telekinesis = { lastCast: { tick: s.tick, ids: [21, 20] } };
+  step(s);
+  assert.equal(s.player.targetId, null, 'the cast threw the selected rock');
+});
+
+test('a far rock the pilot picked and never roped stays selected (the Line still refuses it)', () => {
+  const s = world([rock(20, 900, 0)]);
+  step(s, [{ kind: 'shiftTab', x: 900, z: 0 }]);
+  s.player.tether = { active: false, targetId: null };
+  for (let i = 0; i < 120; i++) step(s);
+  assert.equal(s.player.targetId, 20);
+  assert.equal(s.player.targetKind, 'object');
+});
