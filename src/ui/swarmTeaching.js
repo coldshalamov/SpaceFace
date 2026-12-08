@@ -350,7 +350,7 @@ const VERB_WORDS = Object.freeze({
 export function repeatsLiveTeachingVerb(text) {
   const verb = liveTeachingVerb();
   if (!verb || typeof text !== 'string' || !text) return false;
-  if (verb.startsWith('power:')) return new RegExp(`\b${verb.slice(6)}\b`, 'i').test(text);
+  if (verb.startsWith('power:')) return new RegExp(`\\b${verb.slice(6)}\\b`, 'i').test(text);
   const words = VERB_WORDS[verb];
   return !!words && words.test(text);
 }
