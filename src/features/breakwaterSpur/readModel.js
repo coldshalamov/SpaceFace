@@ -72,6 +72,62 @@ export function getBreakwaterSpurStatus(state) {
   return status;
 }
 
+// A short string over exactly the fields getBreakwaterSpurStatus reads (and the ones
+// nextActionFor / cartridgesSeated read behind it). The runtime rebuilds the status object
+// only when this changes. No JSON, no spreads.
+export function breakwaterViewStamp(row) {
+  if (!row) return 'none';
+  let k = row.phase + '|' + row.stage + '|' + row.charter + '|';
+  const sv = row.surveyed;
+  if (sv) k += (sv.socket_drive ? 1 : 0) + '' + (sv.socket_drum ? 1 : 0) + (sv.console ? 1 : 0);
+  const cm = row.commission;
+  if (cm) for (const key in cm) k += '|' + key + '=' + cm[key];
+  k += '|';
+  const sk = row.sockets;
+  if (sk) for (const id in sk) k += id + ':' + (sk[id] && sk[id].status) + ',';
+  k += '|';
+  const cs = row.cartridges;
+  if (cs) {
+    for (const role in cs) {
+      const c = cs[role];
+      k += c ? role + ':' + c.status + ',' + (c.damaged ? 1 : 0) + ',' + c.hull + ',' + c.hullMax + ';' : role + ':-;';
+    }
+  }
+  k += '|';
+  const co = row.coop;
+  if (co) {
+    const st = co.stock;
+    if (st) for (const key in st) k += key + '=' + st[key] + ',';
+    const jobs = co.jobs;
+    if (jobs) for (const key in jobs) k += key + ':' + (jobs[key] && jobs[key].status) + ',';
+  }
+  k += '|';
+  const bo = row.bonded;
+  if (bo) k += (bo.job && bo.job.status) + ',' + (bo.bond && bo.bond.status);
+  k += '|';
+  const ll = row.looseLoad;
+  if (ll) k += ll.kind + ',' + ll.status;
+  k += '|';
+  const fr = row.freight;
+  const h = fr && fr.hauler;
+  if (h) k += h.phase + ',' + h.purpose;
+  k += '|' + (row.raider ? 1 : 0) + '|';
+  const rc = row.receipts;
+  if (rc) {
+    k += rc.length;
+    const last = rc.length ? rc[rc.length - 1] : null;
+    if (last) k += ',' + last.at + ',' + last.kind + ',' + last.text;
+  }
+  k += '|';
+  const it = fr && fr.itinerary;
+  if (it) {
+    k += it.length;
+    const last = it.length ? it[it.length - 1] : null;
+    if (last) k += ',' + last.at + ',' + last.text;
+  }
+  return k;
+}
+
 function cartridgeStatus(row, role) {
   const c = row.cartridges[role];
   if (!c) return null;

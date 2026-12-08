@@ -19,7 +19,7 @@ import {
 import { createBreakwaterSpurPhysical } from './physical.js';
 import { createBreakwaterSpurServices } from './services.js';
 import { createBreakwaterSpurFreight } from './freight.js';
-import { buildBreakwaterSpurOffer, breakwaterSiteGlobal, getBreakwaterSpurStatus } from './readModel.js';
+import { buildBreakwaterSpurOffer, breakwaterSiteGlobal, getBreakwaterSpurStatus, breakwaterViewStamp } from './readModel.js';
 import { installBreakwaterSpurSaveAdapter, normalizeBreakwaterSpurRow } from './persistence.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -146,6 +146,10 @@ export function createBreakwaterSpurSystem() {
     _sync(row) {
       recomputeStage(row);
       recomputePhase(row);
+      // Rebuild the ~18-object status only when something it shows changed.
+      const stamp = breakwaterViewStamp(this.state.world.breakwaterSpur);
+      if (stamp === this._viewStamp && this.state.breakwaterSpurView) return;
+      this._viewStamp = stamp;
       this.state.breakwaterSpurView=getBreakwaterSpurStatus(this.state);
     },
 
@@ -513,6 +517,7 @@ export function createBreakwaterSpurSystem() {
           this.physical.ensureCartridge(row, role);
         }
       }
+      this._viewStamp = null;
       this._sync(row);
       this._restorePending = null;
     },
@@ -520,7 +525,7 @@ export function createBreakwaterSpurSystem() {
     newGame() {
       this._epoch++; this._restoring=true; this.physical.retireOwned(); this._restoring=false;
       this.state.world.breakwaterSpur = createBreakwaterRow();
-      this.state.breakwaterSpurView=null;
+      this.state.breakwaterSpurView=null; this._viewStamp = null;
       this.physical.teardown();
       this._offerRevision = null;
       this._restorePending = null;
@@ -529,7 +534,7 @@ export function createBreakwaterSpurSystem() {
     destroy() {
       for (const off of this._subs || []) { try { off && off(); } catch { /* idempotent */ } }
       this._subs = [];
-      this._epoch++; this._destroyed=true; this.state.breakwaterSpurView=null; this._closeOffer();
+      this._epoch++; this._destroyed=true; this.state.breakwaterSpurView=null; this._viewStamp = null; this._closeOffer();
       this._releaseSaveAdapter?.(); this._releaseSaveAdapter=null;
       this.physical.destroy();
     },

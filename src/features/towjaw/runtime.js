@@ -472,8 +472,9 @@ export function createTowjawRuntime(ctx = {}) {
       const result = controller.step(dt, observation);
       moveMounts(Math.min(dt, TOWJAW.maxStepS), observation);
       for (const command of result.commands.slice(0, TOWJAW.maxCommands)) execute(command, Math.min(dt, TOWJAW.maxStepS));
-      presentation?.onEvents(result.events.slice(0, TOWJAW.maxEvents), getView());
-      return { ...result, state: getView() };
+      const view = getView();
+      presentation?.onEvents(result.events.slice(0, TOWJAW.maxEvents), view);
+      return { ...result, state: view };
     } finally { stepping = false; if (stopped) presentation?.destroy?.(); }
   }
 
@@ -625,7 +626,7 @@ export function createTowjawSystem() {
       const result = ACTIVE.get(state)?.step(dt);
       // Publish the bounded view so the worker-lane mirror can project the fight's
       // warning geometry on the main thread (same convention as the circuit view).
-      state.towjawView = ACTIVE.get(state)?.getView() || null;
+      state.towjawView = result?.state || null;
       return result;
     },
     serialize() { return ctx ? ACTIVE.get(ctx.state)?.snapshot() || pending || null : null; },
