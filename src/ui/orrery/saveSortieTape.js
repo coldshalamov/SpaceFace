@@ -22,7 +22,7 @@ const CSS = `
 .orr-tape { position:relative; display:block; outline:none; touch-action:none; user-select:none; cursor:ew-resize; }
 .orr-tape[aria-disabled="true"] { cursor:default; }
 .orr-tape__stops { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
-.orr-tape__stop { all:unset; position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; pointer-events:auto; cursor:pointer; border-radius:50%; }
+.orr-tape__stop { all:unset; position:absolute; width:24px; height:24px; margin:-12px 0 0 -12px; pointer-events:auto; cursor:pointer; border-radius:50%; }
 .orr-tape__stop:focus-visible { outline:none; box-shadow:0 0 0 1.5px rgb(255 217 140 / .75); }
 .orr-tape__svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; display:block; }
 .orr-tape__legend { font-family:var(--dp-face-label, "Archivo"); font-size:max(12px, calc(10.5px * var(--tape-k, 1))); font-weight:650; letter-spacing:0; fill:rgb(${BONE} / .72); }
