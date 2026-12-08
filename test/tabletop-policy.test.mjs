@@ -8,9 +8,6 @@ import {
   shouldInstanceChunkCastShadow,
 } from '../src/render/instanceChunkSubmitPolicy.js';
 import {
-  opaqueBatchLane,
-} from '../src/render/opaqueMaterialBatch.js';
-import {
   allowRealtimeShadowCast,
   shadowCastAxisDistance,
 } from '../src/render/shadowCasterPolicy.js';
@@ -510,8 +507,6 @@ test('shadow radius follows the table plus a short skirt', () => {
     nearestDistanceSq: leftoverSq,
     castRadiusSq: atDefault * atDefault,
   }), false);
-  assert.equal(opaqueBatchLane(leftoverSq, atDefault * atDefault), 'nocast');
-  assert.equal(opaqueBatchLane(nearSq, atDefault * atDefault), 'cast');
 });
 
 test('max-zoom casters cannot sit outside the key-light box', () => {
@@ -537,7 +532,6 @@ test('max-zoom casters cannot sit outside the key-light box', () => {
     nearestDistanceSq: outsideBox,
     castRadiusSq: capped * capped,
   }), false);
-  assert.equal(opaqueBatchLane(outsideBox, capped * capped), 'nocast');
 });
 
 test('a hull inside the square light box still casts on the diagonal', () => {
@@ -563,7 +557,6 @@ test('a hull inside the square light box still casts on the diagonal', () => {
     nearestAxisDistance: 250,
     castRadius: extent,
   }), true);
-  assert.equal(opaqueBatchLane(hypot * hypot, extent * extent, 250, extent), 'cast');
 });
 
 test('cosmetic VFX follow the live table, not a 1500 WU horizon', () => {

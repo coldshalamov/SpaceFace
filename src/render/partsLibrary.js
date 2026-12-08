@@ -267,10 +267,6 @@ export function collectFlightRootTemplateContextLossRoots() {
 }
 import { applyInstanceChunkSubmitPolicy } from './instanceChunkSubmitPolicy.js';
 import {
-  createOpaqueMaterialBatchState,
-  syncOpaqueMaterialBatches,
-} from './opaqueMaterialBatch.js';
-import {
   rememberStaticBatchGeometry,
   ensureStaticBatchGeometryBounds,
   staticBatchGeometryCacheKey,
@@ -314,6 +310,7 @@ import {
   describeWebGlDisposeListenerProvenance,
   mergeWebGlDisposeListenerProvenance,
 } from './contextResourceLifecycle.js';
+import { wallNowMs as authoredAdmissionRetryNow } from '../core/wallNow.js';
 
 const PART_ROOT = 'assets/ships/parts/';
 const PART_RELEASE_ROOT = 'assets/ships/release/parts/';
@@ -1028,9 +1025,6 @@ export function getAuthoredInstancePoolDiagnostics(scene) {
     avgPoolOccupancy: 0,
     tinyPools: 0,
     shadowCastingInstanceChunks: 0,
-    opaqueBatches: 0,
-    opaqueBatchInstances: 0,
-    opaqueBatchHiddenChunks: 0,
     matrixUploads: 0,
     matrixReuses: 0,
     frameBounded: false,
@@ -3114,12 +3108,6 @@ function hasMountedAuthoredShip(boundary) {
  */
 export const AUTHORED_ADMISSION_RETRY_MAX = 4;
 export const AUTHORED_ADMISSION_RETRY_BASE_DELAY_MS = 2500;
-
-function authoredAdmissionRetryNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
-}
 
 export function authoredAdmissionRetriableStatus(status) {
   return status === 'unavailable' || status === 'fallback-after-error';
@@ -18730,10 +18718,8 @@ function syncSceneStateFromFrame(state, context, stats) {
   state.nextFrameOwners.clear();
   // The topology counters describe the start of sync. Consolidation can change the
   // final mesh flags, and an owner update can change the registered topology.
-  const countWithPolicy = !state.poolTopologyDirty
-    && !context.consolidateOpaqueBatches && state.opaqueBatch.consolidatedChunks.size === 0;
+  const countWithPolicy = !state.poolTopologyDirty;
   applyInstanceChunkPolicies(state, context, countWithPolicy ? stats : null);
-  consolidateOpaqueInstanceChunks(state, context);
   if (!countWithPolicy || state.poolTopologyDirty) finalizePoolStats(state, stats);
 }
 
@@ -18742,7 +18728,6 @@ function syncSceneStateFallback(state, context, stats) {
     for (const chunk of pool.chunks) syncInstanceChunk(chunk, context, stats);
   }
   state.activeFrameOwners.clear();
-  consolidateOpaqueInstanceChunks(state, context);
 }
 
 function syncInstanceChunk(chunk, context, stats) {
@@ -18857,24 +18842,6 @@ function applyInstanceChunkPolicies(state, context, stats) {
     stats.visibleInstancePools = visiblePools;
     stats.offscreenInstancePools = state.poolTopology.occupiedPools - visiblePools;
     stats.shadowCastingInstanceChunks = shadowChunks;
-  }
-}
-
-function consolidateOpaqueInstanceChunks(state, context) {
-  if (!state.opaqueBatch) state.opaqueBatch = createOpaqueMaterialBatchState();
-  const batchStats = syncOpaqueMaterialBatches(state.opaqueBatch, state.pools, {
-    enabled: !!(context && context.consolidateOpaqueBatches),
-    scene: state.scene,
-    playerX: context && context.playerX,
-    playerZ: context && context.playerZ,
-    castRadiusSq: context && context.castRadiusSq,
-    castRadius: context && context.castRadius,
-    refreshBounds: !!(context && context.cameraDirty),
-  });
-  if (state.stats) {
-    state.stats.opaqueBatches = batchStats.batches;
-    state.stats.opaqueBatchInstances = batchStats.instances;
-    state.stats.opaqueBatchHiddenChunks = batchStats.hiddenChunks;
   }
 }
 
@@ -19068,7 +19035,6 @@ function sceneState(scene) {
       cullContext: createInstanceCullContext(),
       cameraState: { initialized: false, present: false, values: new Float64Array(32), projKey: null, farCullWu: null },
       syncFrame: 0,
-      opaqueBatch: createOpaqueMaterialBatchState(),
       scene,
     };
     sceneStates.set(scene, state);
@@ -19168,9 +19134,6 @@ function resetPoolStats(state) {
   stats.avgPoolOccupancy = 0;
   stats.tinyPools = 0;
   stats.shadowCastingInstanceChunks = 0;
-  stats.opaqueBatches = 0;
-  stats.opaqueBatchInstances = 0;
-  stats.opaqueBatchHiddenChunks = 0;
   stats.dirtyChunks = 0;
   stats.matrixUploads = 0;
   stats.matrixReuses = 0;
@@ -19278,7 +19241,6 @@ function buildInstanceCullContext(state, opts) {
   context.castRadius = Number.isFinite(Number(opts && opts.castRadius))
     ? Number(opts.castRadius)
     : null;
-  context.consolidateOpaqueBatches = opts && opts.consolidateOpaqueBatches === true;
   // Owner roots the camera-sightline duck moved this frame (renderer cameraOccluders.js). Their
   // proxies must re-submit even when pose/camera are otherwise clean â€” a ducked root changes
   // every descendant matrixWorld but touches no dirty flag the frame records carry.
@@ -19336,7 +19298,6 @@ function createInstanceCullContext() {
     playerZ: 0,
     castRadiusSq: null,
     castRadius: null,
-    consolidateOpaqueBatches: false,
     occluderSinks: null,
     farCullWu: INSTANCE_FAR_CULL_RADIUS,
   };
@@ -19767,14 +19728,14 @@ export function runAuthoredInstancePoolCensusProbe() {
     const a = allocate(2);
     const b = allocate(7);
     const c = allocate(100, true);
-    const sync = (entries, { dirty = true, batches = false, fallback = false, playerX = 0 } = {}) => {
+    const sync = (entries, { dirty = true, fallback = false, playerX = 0 } = {}) => {
       const authored = entries.map(({ owner }) => ({ mesh: owner, visible: true, renderDirty: dirty }));
       const entityFrame = fallback ? null : { frameId: ++frameId, authored };
       poolSweeps = 0;
       primaryMaterialReads = 0;
       emptyMaterialReads = 0;
       const stats = syncAuthoredInstancePools(scene, {
-        entityFrame, playerX, castRadiusSq: 400, castRadius: 20, consolidateOpaqueBatches: batches,
+        entityFrame, playerX, castRadiusSq: 400, castRadius: 20,
       });
       return {
         stats: { ...stats }, poolSweeps, primaryMaterialReads, emptyMaterialReads,
@@ -19807,8 +19768,6 @@ export function runAuthoredInstancePoolCensusProbe() {
 
     c.owner.position.x = 8;
     const returned = sync([b, d, c]);
-    const consolidated = sync([b, d, c], { batches: true });
-    const restored = sync([b, d, c]);
 
     const updateWorldMatrix = d.owner.updateWorldMatrix;
     d.owner.updateWorldMatrix = function (updateParents, updateChildren) {
@@ -19819,17 +19778,12 @@ export function runAuthoredInstancePoolCensusProbe() {
     const fallback = sync([], { fallback: true });
     return {
       first, parked, stable, reference, standaloneCensusSweeps, unretained, unretainedMoving,
-      moved, approached, released, reused, returned, consolidated, restored, retiredDuringSync, fallback,
+      moved, approached, released, reused, returned, retiredDuringSync, fallback,
     };
   } finally {
     if (previous === undefined) delete globalThis.__sfRfx;
     else globalThis.__sfRfx = previous;
     scene.remove(...owners);
-    for (const { mesh } of state.opaqueBatch.batches.values()) {
-      scene.remove(mesh);
-      mesh.dispose();
-      mesh.material.dispose();
-    }
     geometry.dispose();
     material.dispose();
     bypassGeometry.dispose();

@@ -14,11 +14,6 @@ import { assertPackageGeometryRefillReady, isPackageGeometryDetached,
   rehydrateDetachedGeometries, retainPackageGeometryCpu } from './packageCpuDetach.js';
 import { motionGroupIdFor } from '../contracts/motionBank.js';
 import {
-  OPAQUE_BATCH_MAX_INDICES,
-  OPAQUE_BATCH_MAX_INSTANCES,
-  OPAQUE_BATCH_MAX_VERTS,
-} from './opaqueMaterialBatch.js';
-import {
   isRigidOpaqueBatchMotionSafe,
   planRigidOpaqueBatchGroups,
   rigidOpaqueMaterialProgramKey,
@@ -77,6 +72,9 @@ const COMPONENTS = Object.freeze(['r', 'g', 'b', 'x', 'y', 'z', 'w']);
 const SOURCE_PACKAGE_KEYS = Object.freeze([
   'flightRenderPackage', 'renderPackage', 'spacefaceRenderPackage', 'openingSubmissionPackage',
 ]);
+const OPAQUE_BATCH_MAX_INSTANCES = 512;
+const OPAQUE_BATCH_MAX_VERTS = 200000;
+const OPAQUE_BATCH_MAX_INDICES = 400000;
 const RIGID_OPAQUE_BATCH_PRODUCER = 'rigid-opaque-batch';
 
 function captureUniformComponents(object) {

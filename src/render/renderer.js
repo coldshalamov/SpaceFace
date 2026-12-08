@@ -552,7 +552,6 @@ import {
   planarRangeWU,
   survivalDefersArenaDressingJob,
 } from './authoredUpgradePolicy.js';
-import { supportsOpaqueMaterialBatch } from './opaqueMaterialBatch.js';
 import { createRetainedRigidOpaqueBatchController, mintRigidOpaqueBatchSpecimen, planRigidOpaqueBatchSpecimenGroups, isRigidOpaqueBatchProgramWarmed, noteRigidOpaqueBatchProgramWarmed, clearRigidOpaqueBatchWarmedKeys, retainRigidOpaqueBatchSpecimenMaterial, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import {
   scheduleRealtimeShadowRefresh,
@@ -9627,18 +9626,14 @@ export const render = {
     if (typeof renderer.setTransparentSort === 'function') {
       renderer.setTransparentSort(createTransparentStateSort(renderer));
     }
+    // Rigid opaque batches (Kestrel/Ashline cohort) need multi-draw.
     this._opaqueBatchSupported = false;
     try {
       const gl = renderer.getContext && renderer.getContext();
-      this._opaqueBatchSupported = supportsOpaqueMaterialBatch(gl);
+      this._opaqueBatchSupported = !!(gl && typeof gl.getExtension === 'function' && gl.getExtension('WEBGL_multi_draw'));
     } catch (_) {
       this._opaqueBatchSupported = false;
     }
-    // Authored plates fold through retained-slot BatchedMesh (stable instance ids, dirty
-    // matrix/color only). The previous per-frame repack moved Intel bloomScene p95
-    // 11.0 ms → 114.5 ms. Keep capability detection, but do not auto-enable until a
-    // crowded fly names draw-count as the pole with this rewrite — not the old upload path.
-    this._opaqueBatchEnabled = false;
     // ACES on the renderer covers the DIRECT-to-canvas draws; bloom.js's composite covers the bloom
     // path. Both are needed and they do not overlap, which is the fix for a real divergence:
     //
@@ -31999,7 +31994,6 @@ export const render = {
     options.playerZ = 0;
     options.castRadiusSq = shadowRadius * shadowRadius;
     options.castRadius = shadowRadius;
-    options.consolidateOpaqueBatches = this._opaqueBatchEnabled === true;
     const camState = this.state && this.state.camera || {};
     const camObj = this.cam && this.cam.obj;
     const authoredSyncOptions = options;

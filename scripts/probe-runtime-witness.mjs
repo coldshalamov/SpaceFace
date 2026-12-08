@@ -52,7 +52,6 @@ const CONTINUE_PROFILE = process.argv.includes('--continue-profile');
 const SECTOR_ENTRY_ROUTE = process.argv.includes('--sector-entry');
 const GL_DRAW_ERROR_OBSERVER = process.argv.includes('--gl-draw-error-observer');
 const SHADOWS_OFF_DIAGNOSTIC = process.argv.includes('--shadows-off-diagnostic');
-const OPAQUE_BATCH_OFF_DIAGNOSTIC = process.argv.includes('--opaque-batch-off-diagnostic');
 const OPENING_FIRST_TOUCH_OWNER_DIAGNOSTIC = process.argv.includes('--opening-first-touch-owner');
 const OPENING_EXACT_OWNER_TOUCH_DIAGNOSTIC = process.argv.includes('--opening-exact-owner-touch');
 const NO_SUBMIT_DIAGNOSTIC = process.argv.includes('--no-submit-diagnostic');
@@ -238,7 +237,6 @@ let openingRenderWork = null;
 let openingAdmission = null;
 let openingFirstTouchOwner = null;
 let openingExactOwnerTouch = null;
-let opaqueBatchDiagnostic = null;
 let noSubmitDiagnostic = null;
 let sectorTransitionTrace = null;
 let hostLoadStart = null;
@@ -3706,26 +3704,6 @@ try {
   }, SAMPLE_LINE_RESPONSE));
   await page.evaluate(() => window.SF?.state?.perfRuntime?.reset?.());
 
-  if (OPAQUE_BATCH_OFF_DIAGNOSTIC) {
-    opaqueBatchDiagnostic = await page.evaluate(() => {
-      const renderSystem = window.SF?.registry?.get?.('render');
-      if (!renderSystem || typeof renderSystem._opaqueBatchEnabled !== 'boolean') {
-        return { applied: false, previous: null };
-      }
-      const previous = renderSystem._opaqueBatchEnabled;
-      renderSystem._opaqueBatchEnabled = false;
-      return {
-        applied: renderSystem._opaqueBatchEnabled === false,
-        previous,
-      };
-    });
-    if (opaqueBatchDiagnostic?.applied !== true) {
-      throw new Error('Runtime witness could not apply the isolated opaque-batch-off diagnostic');
-    }
-    routeInfo.label += ' [diagnostic: opaque batch off]';
-    routeInfo.opaqueBatchOffDiagnostic = true;
-    log('diagnostic only: live opaque material batching disabled inside isolated profile');
-  }
 
   await page.waitForTimeout(250);
 
@@ -4456,18 +4434,6 @@ try {
       cleanupError = new Error('Opening exact-owner touch diagnostic failed closed: owner split, conservation, or restoration invalid');
     }
   }
-  if (page && opaqueBatchDiagnostic?.applied === true) {
-    const restored = await page.evaluate((previous) => {
-      const renderSystem = window.SF?.registry?.get?.('render');
-      if (!renderSystem || typeof renderSystem._opaqueBatchEnabled !== 'boolean') return false;
-      renderSystem._opaqueBatchEnabled = previous;
-      return renderSystem._opaqueBatchEnabled === previous;
-    }, opaqueBatchDiagnostic.previous).catch(() => false);
-    opaqueBatchDiagnostic.restored = restored === true;
-    if (!opaqueBatchDiagnostic.restored && !cleanupError) {
-      cleanupError = new Error('Runtime witness failed to restore the opaque batch diagnostic');
-    }
-  }
   if (page && NO_SUBMIT_DIAGNOSTIC && noSubmitDiagnostic?.applied === true) {
     const restored = await restoreNoSubmitDiagnostic(page).catch(() => null);
     noSubmitDiagnostic = restored || { applied: true, restored: false };
@@ -4604,7 +4570,6 @@ const bloomPhases = Object.fromEntries(BLOOM_PHASE_LABELS.map((label) => [
 ]));
 const route = {
   ...routeInfo,
-  opaqueBatchDiagnostic,
   noSubmitDiagnostic,
   shadowDiagnostic,
   seed: PRODUCTION_CRUCIBLE_ROUTE && SAMPLE_LINE_RESPONSE ? productionRouteManifest?.seed ?? null : FIXED_SEED,

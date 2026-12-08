@@ -128,11 +128,3 @@ test('combat table entity query still hits packed ships', () => {
   assert.equal(hits.length, 1);
   assert.equal(hits[0].id, 3);
 });
-
-test('retained-slot GPU batch stays off on the live renderer', () => {
-  const renderer = readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/render/renderer.js'),
-    'utf8',
-  );
-  assert.match(renderer, /this\._opaqueBatchEnabled = false/);
-});

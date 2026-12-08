@@ -233,15 +233,6 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.equal(result.returned.bypass.visible, true, 'a returning stand-in owner shows its pooled chunk');
   assert.equal(result.returned.bypass.castShadow, true);
   assert.deepEqual(result.returned.bypass.matrices, at(8));
-  assert.deepEqual(census(result.consolidated), [2, 2, 3, 3, 2, 3, 2, 0, 0]);
-  assert.equal(result.consolidated.stats.opaqueBatchHiddenChunks, 2);
-  assert.equal(result.consolidated.stats.opaqueBatchInstances, 3);
-  assert.equal(result.consolidated.primary.visible, false);
-  assert.equal(result.consolidated.bypass.castShadow, false);
-  assert.deepEqual(census(result.restored), [2, 2, 3, 3, 2, 3, 2, 0, 2]);
-  assert.equal(result.restored.primary.visible, true);
-  assert.equal(result.restored.bypass.visible, true);
-  assert.deepEqual(result.restored.primary.matrices, result.reused.primary.matrices);
   assert.deepEqual(census(result.retiredDuringSync), [2, 2, 3, 3, 2, 2, 1, 0, 1]);
   assert.deepEqual(census(result.fallback), [1, 1, 2, 2, 1, 2, 1, 0, 1]);
   assert.equal(result.fallback.stats.frameBounded, false);

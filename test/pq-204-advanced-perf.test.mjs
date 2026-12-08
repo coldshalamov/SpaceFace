@@ -408,7 +408,7 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   const packedOrmShader = fs.readFileSync(path.join(ROOT, 'src/render/packedOrmShader.js'), 'utf8');
   assert.match(packedOrmShader, /canonicalizeSurfaceProgramFamilyKey/);
   const renderer = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
-  assert.match(renderer, /this\._opaqueBatchEnabled = false/);
+  assert.doesNotMatch(renderer, /_opaqueBatchEnabled|opaqueMaterialBatch/);
   assert.match(renderer, /drainAfterPresentCompile/);
   assert.match(renderer, /installProgramBinaryCache/);
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
