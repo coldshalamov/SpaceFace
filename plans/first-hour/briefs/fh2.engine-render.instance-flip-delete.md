@@ -10,10 +10,18 @@
 1. Remove the flag and every `leanBodiesEnabled()` branch in `renderer.js`.
 2. Delete the batchers and their tests.
 3. Add `test/no-per-entity-crowd-meshes.test.mjs`: the layer's families have no per-entity mesh in a scene walk.
-- **Files:** src/render/instanceLayer/leanBodies.js, src/render/instanceLayer/bodyArchetypes.js, src/render/renderer.js, test/no-per-entity-crowd-meshes.test.mjs (new). **Lane:** render
+4. **Lead addendum, 12-08 18:45, from gate 26h on fc744ff1a9e and a9ad6004193.** Turning lean on makes the sector bodies step run for real during the jump charge and behind the loading card. With the real cooked data it would make Adventure helios_prime resident at 2 levels and 172 keys, and Swarm lagrange_crucible at 15 levels, which is the arena plus all 14 boss packs. In the same commit:
+   - a. The Swarm stack makes resident only the run's own boss pack or packs. Keep the arena, and drop every boss pack the run cannot meet.
+   - b. Map the Adventure tables' traffic-hull, traffic-role, dock-preview and sector-place families to their ship and place specs in `_levelBodySpecs`. Today they map to nothing. Add sector-field rock variants only when the sector's field uses them.
+   - c. On leaving a sector, release its appended meshes and held exemplars, not only the bank's summary.
+   - d. Read `render.archetypeLoad` (`buildMs`, `maxStepMs`) in a headless bench of one Swarm launch and one jump.
+     - No single step may exceed one frame's budget. The append already yields between bodies.
+     - The whole step must finish inside the jump charge.
+     - Write both numbers in the commit message.
+- **Files:** src/render/instanceLayer/leanBodies.js, src/render/instanceLayer/bodyArchetypes.js, src/render/renderer.js, src/render/sectorArchetypeBank.js, test/no-per-entity-crowd-meshes.test.mjs (new), test/sector-bodies-step.test.mjs. **Lane:** render
 - **Deletes:** BODIES_LEAN_DEFAULT and the legacy per-entity crowd path; the batchers above.
 - **Done means on:** There is no off.
 - **Check:** `node --test test/instance-layer.test.mjs test/no-per-entity-crowd-meshes.test.mjs test/no-new-off-switches.test.mjs`; `node scripts/engine/instance-layer-bench.mjs`.
-- **Budget:** 60 minutes. **Seat:** lane
+- **Budget:** 90 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-instance-debris-wrecks, fh2-engine-render-instance-picking
 - **Wave:** 4
