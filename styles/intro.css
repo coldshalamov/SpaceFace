@@ -557,7 +557,7 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
 .boot-dest__art.is-ready { opacity:1; animation:boot-dest-drift 48s ease-in-out infinite alternate; will-change:transform; }
 /* A cold Swarm start runs ~100 s: the picture keeps a slow push and pan the whole time (transform
    only, so it costs the main thread nothing) and so never reads as a frozen build. */
-@keyframes boot-dest-drift { from { transform:scale(1.07) translate3d(1.2%, .6%, 0); } to { transform:scale(1.01) translate3d(-1.2%, -.6%, 0); } }
+@keyframes boot-dest-drift { from { transform:scale(1.07) translate3d(1.2%, .6%, 0); } to { transform:scale(1.035) translate3d(-1.2%, -.6%, 0); } }
 html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none; will-change:auto; }
 .boot-dest__shade { position:absolute; inset:0;
   background:
