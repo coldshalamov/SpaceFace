@@ -387,7 +387,7 @@ test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', ()
       assert.ok(line.split(/\s+/).length <= 8, `${kind} r${wave} is eight words or fewer: ${line}`);
     }
   }
-  assert.equal(kilnMomentLine('start', { wave: 1 }), null, 'round one opens without a Kiln line');
+  assert.ok(kilnMomentLine('start', { wave: 1 }), 'round one opens with one Kiln line (advisor call 2)');
   assert.equal(kilnMomentLine('clear', { wave: 1 }), null, 'round one clears without a Kiln line');
   assert.ok(kilnMomentLine('clear', { wave: 2 }), 'later rounds keep their clear line');
   assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round speaks on the boss card');
