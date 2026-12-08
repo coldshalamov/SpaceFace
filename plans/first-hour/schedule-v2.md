@@ -5,7 +5,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 
 ## Next waves (fh2 build jobs)
 
-468 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
+487 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
 
 ### Wave 0 (13 jobs)
 
@@ -136,7 +136,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-converge-momentum-shots-delete | One aim rule for shots: lead aim, no inherited ship speed | sim | deepseek | 25 min | none |
 | fh2-converge-standing-reds-fixed | No test is red on purpose | sim | lane | 45 min | none |
 
-### Wave 2 (126 jobs)
+### Wave 2 (127 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -266,8 +266,9 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-converge-sim-flags-field-arms-delete | The field, classify and economy speed-up switches stop being switches | sim | lane | 60 min | fh2-converge-sim-flags-physics-arms-delete-b |
 | fh2-converge-tumble-pin-credit | A flung hull that hits a wall, crate or rock credits the thrower and counts in the multi-kill | sim | lane | 50 min | fh2-converge-tumbler-gun-in-the-hand, fh2-converge-kill-words-sim-marker, fh2-feel-verbs-impact-chain-table |
 | fh2-converge-tumbler-gun-in-the-hand | The Tumbler gun reaches a Swarm player | sim | lane | 40 min | fh2-feel-swarm-curve-02 |
+| fh2-gap-assets-lane-split | The asset long poles are split into ordered one-sitting jobs the assets lane can finish | assets | lane | 60 min | none |
 
-### Wave 3 (121 jobs)
+### Wave 3 (123 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -392,8 +393,10 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-converge-station-signs-and-small-ui-exports-delete | Hidden bay signs and dead UI exports leave | screens | deepseek | 30 min | fh2-converge-dead-ui-modules-delete |
 | fh2-converge-title-attract-tape-delete | The dead title attract tape and its 292 KB data file are deleted | sim | deepseek | 35 min | none |
 | fh2-converge-transport-switch-arms-delete | The worker has one reply path | sim | lane | 70 min | fh2-engine-render-main-lane-delete, fh2-engine-render-facade-copy-delete, fh2-engine-boot-save-input-06a-worker-urls-to-core |
+| fh2-gap-pool-caps-table | Every pool has a lifetime and a cap, and a test fails if one grows without bound | sim | lane | 80 min | fh2-engine-sim-33 |
+| fh2-gap-comms-line | Every Adventure voice line arrives the same way: name plate, text, skip, and a key to hear it again | screens | lane | 75 min | fh2-content-first-hour-episode-frame |
 
-### Wave 4 (72 jobs)
+### Wave 4 (76 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -469,8 +472,12 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-converge-render-probe-arms-delete | Probe arms, the camera shake husk and the ACES arm leave | render | lane | 60 min | fh2-engine-render-render-dead-delete |
 | fh2-converge-replay-rerecord-closeout | The shared replays are re-recorded once, after the wave | sim | lane | 30 min | fh2-converge-tumbler-gun-in-the-hand, fh2-converge-kill-words-sim-marker, fh2-converge-hit-bridge-damage-packets-b, fh2-converge-tumble-pin-credit, fh2-converge-sim-flags-field-arms-delete |
 | fh2-converge-save-survives-the-deletes | An old save loads after every delete in this wave | sim | lane | 40 min | fh2-converge-sim-flags-field-arms-delete, fh2-converge-legacy-profile-delete, fh2-converge-photo-mode-way-in, fh2-converge-rerolls-track-retired, fh2-engine-boot-save-input-32-save-chain-fixture-ladder |
+| fh2-gap-music-director | The score follows the fight: title, Foundry, round, boss and Run Over each have a bed, and hero beats duck it | sim | lane | 80 min | fh2-converge-audio-legacy-beds-delete, fh2-content-first-hour-first-minute-sounds, fh2-feel-verbs-hero-sound-recipes |
+| fh2-gap-context-loss-recovery | If the picture or the sim dies the game says so and recovers instead of hanging | screens | lane | 80 min | fh2-engine-boot-save-input-03-boot-capability-cannot-start, fh2-engine-boot-save-input-41-save-second-tab-lock |
+| fh2-gap-rounds-1-5-table | Rounds 1 to 5 each bring one new enemy, one machine to use and one skill moment | sim | lane | 60 min | fh2-feel-swarm-curve-19, fh2-feel-swarm-curve-35 |
+| fh2-gap-hitch-readout | One hitch readout in the dev overlay reads straight from the frame ledger | screens | zcode | 25 min | fh2-engine-render-frame-budget-one-ledger, fh2-engine-render-wave-proof-readout |
 
-### Wave 5 (16 jobs)
+### Wave 5 (25 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -490,8 +497,17 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-boot-save-input-20-input-ring-kbm-sampler | Keyboard, mouse and aim reach the simulation through one shared ring, read fresh at the start of every tick | sim | lane | 90 min | fh2-engine-boot-save-input-07-sim-init-at-title, fh2-engine-render-transport-misc-delete, fh2-feel-frame-19-pointer-ray-core |
 | fh2-engine-boot-save-input-37-save-unload-home | Closing the window or quitting mid-Adventure never costs more than a moment of progress | sim | lane | 90 min | fh2-engine-boot-save-input-31-save-index-patch-on-write, fh2-engine-boot-save-input-36-save-restore-async-budget |
 | fh2-engine-boot-save-input-34-save-no-double-copy | Quick save and Continue stop copying the whole world twice | sim | deepseek | 60 min | fh2-engine-boot-save-input-31-save-index-patch-on-write, fh2-engine-sim-25, fh2-engine-boot-save-input-32-save-chain-fixture-ladder, fh2-engine-boot-save-input-33-save-crash-fuzz-gate |
+| fh2-gap-accessibility-pack | Settings you can read and play with: remap keys, colour-blind-safe marks, shake and flash reduction, UI scale, captions for key sounds | screens | lane | 90 min | fh2-look-screens-sizes-pause-settings-save, fh2-engine-boot-save-input-42-save-newer-build-and-settings-shape |
+| fh2-gap-new-pilot-ramp | Your first run is gentler: shields and damage forgive in rounds 1-2 and fade by round 4 | sim | zcode | 25 min | fh2-content-first-hour-swarm-returning-pilot |
+| fh2-gap-profile-stats-strip | The title shows your best round, best combo and best build | screens | lane | 70 min | fh2-content-first-hour-profile-keys-one-owner, fh2-look-screens-run-over-best-moment, fh2-content-first-hour-adventure-returning-pilot-skip, fh2-content-first-hour-god-build-bridge |
+| fh2-gap-mission-fail-retry | Lose the ship or drop the tow mid-mission and you wake at the last dock with the job still open | sim | lane | 75 min | fh2-content-first-hour-death-makes-a-job, fh2-gap-comms-line |
+| fh2-gap-build-round-trip | A build earned in Swarm shows up in the Adventure hangar and a hangar purchase changes the next Swarm run | sim | lane | 60 min | fh2-content-first-hour-god-build-bridge, fh2-feel-swarm-curve-28 |
+| fh2-gap-pad-menu-navigation | Menus work from the pad: focus ring, back button, and hold to confirm anything destructive | screens | lane | 70 min | fh2-look-screens-glyphs-follow-device |
+| fh2-gap-save-backup-continue | Saves keep the last good copy, and Continue says what is in the save | screens | lane | 80 min | fh2-engine-boot-save-input-42-save-newer-build-and-settings-shape |
+| fh2-gap-between-round-plate | Between rounds: a 10-second window with a timer, a skip and one useful tip | screens | lane | 60 min | fh2-feel-swarm-curve-05, fh2-feel-swarm-curve-30, fh2-gap-rounds-1-5-table |
+| fh2-gap-voice-budget-table | God-tier sound stays clear: voices are capped by kind and priority, and audio resumes after the tab loses focus | sim | lane | 60 min | fh2-gap-music-director |
 
-### Wave 6 (8 jobs)
+### Wave 6 (9 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -503,14 +519,17 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-boot-save-input-14-worker-closure-no-ui-render | The simulation worker loads no screens, pictures or sounds, so it starts sooner and the code is not compiled twice | sim | lane | 90 min | fh2-engine-boot-save-input-13-worker-imports-into-src, fh2-engine-render-archetype-id-column |
 | fh2-engine-boot-save-input-35-save-encode-once | A save is written to bytes once, not stringified and parsed four times | sim | lane | 75 min | fh2-engine-render-save-worker-one-source, fh2-engine-boot-save-input-34-save-no-double-copy, fh2-engine-boot-save-input-32-save-chain-fixture-ladder, fh2-engine-sim-25, fh2-engine-boot-save-input-36-save-restore-async-budget, fh2-engine-boot-save-input-37-save-unload-home |
 | fh2-engine-boot-save-input-13b-worker-import-repoint-delete-reexports | Every script and test imports the simulation modules from their real home, and the stand-in files are deleted | sim | deepseek | 60 min | fh2-engine-boot-save-input-13-worker-imports-into-src |
+| fh2-gap-round-backdrops | Each Foundry round opens onto a different vista past the wall | render | lane | 80 min | fh2-look-world-between-rounds-lit-surfaces, fh2-gap-between-round-plate |
 
-### Wave 7 (3 jobs)
+### Wave 7 (5 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
 | fh2-engine-boot-save-input-22-input-edge-latch-tape | A tap during slow motion is never lost, and replays record the exact intent of every tick | sim | lane | 75 min | fh2-engine-boot-save-input-20-input-ring-kbm-sampler, fh2-engine-boot-save-input-21-input-ring-pad-touch |
 | fh2-engine-boot-save-input-25-input-device-robustness | Unplugging a pad, alt-tabbing or dragging off the window never leaves a stuck key or a lost release | sim | lane | 75 min | fh2-engine-boot-save-input-21-input-ring-pad-touch |
 | fh2-engine-boot-save-input-16-chunk-collapse-wave-bundles | Roughly a thousand script files become about a hundred and fifty, so the browser can compile and cache them well | assets | lane | 90 min | fh2-engine-boot-save-input-14-worker-closure-no-ui-render |
+| fh2-gap-boss-hud-god-budget | Bosses get a health and phase bar, and god-mode carnage stays readable at 500 bolts | screens | lane | 90 min | fh2-feel-verbs-boss-kill-moment, fh2-feel-swarm-curve-34 |
+| fh2-gap-touch-verbs-and-phone-preset | Phones get touch controls for rope, throw and telekinesis, and a one-time phone graphics preset | screens | lane | 90 min | fh2-feel-frame-25-touch-tap-select, fh2-engine-boot-save-input-40-first-run-graphics-preset, fh2-engine-boot-save-input-21-input-ring-pad-touch |
 
 ### Wave 8 (2 jobs)
 
