@@ -106,6 +106,8 @@ test('a secured hull joins the wing, survives Continue, and returns to its recei
     assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(current)), 'tracked-wing'), true);
     state.mode = 'flight';
     await tick([], 1);
+    // wingmen runs at 10 Hz (stride [6, 0], 0ea957c4b63 2026-11-22): the wing appears within one 6-tick stride (100 ms), never later.
+    for (let i = 0; i < 6 && !state.entities.get(state.automation.fleet.find(r => r.id === row.id)?._liveId)?.alive; i++) await tick([], 1);
     const restoredRow = state.automation.fleet.find(r => r.id === row.id);
     wing = state.entities.get(restoredRow?._liveId);
     assert.ok(wing?.alive, `Continue restores the assigned body: ${JSON.stringify({ row: restoredRow, ui: state.ui?.docked, player: state.playerId, vessel: state.player.shipjack?.vesselsById[id]?.location })}`);
@@ -177,6 +179,7 @@ test('a secured hull joins the wing, survives Continue, and returns to its recei
     const nextRow = state.automation.fleet[0]; nextRow.parkedBody = { hull: 0, armorHp: 0, armorMax: 20 };
     state.ui.docked = false; state.ui.dockedStationId = null; state.timeScale = 1;
     await send('dock:undocked', { committed: true, stationId: 'station_helios' }); await tick([], 1);
+    for (let i = 0; i < 6 && !state.entities.get(nextRow._liveId)?.alive; i++) await tick([], 1); // one 10 Hz wingmen stride
     const repairedWing = state.entities.get(nextRow._liveId); assert.ok(repairedWing?.alive);
     for (const [key, value] of Object.entries(repaired)) assert.equal(repairedWing[key], value, `${key} comes from the repaired Registry body`);
   } finally { screen?.dispose(); globalThis.document = oldDocument; host.shutdown(); }
