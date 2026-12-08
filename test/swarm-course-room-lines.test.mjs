@@ -1,0 +1,75 @@
+// fh2-content-first-hour-room-line-variants: Kiln speaks each room's own lines. The two
+// space rooms replace the Foundry-only round briefs with lines about their own landmarks;
+// every other round and every other room reads exactly as before.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  SWARM_COURSE,
+  SWARM_COURSE_ROOM_LINES,
+  swarmCourseFor,
+} from '../src/data/swarmCourse.js';
+
+// The rounds whose authored brief names the Foundry's machinery or its freight lane.
+const PLACE_BOUND_ROUNDS = Object.freeze([10, 12, 13, 16, 19, 20, 27, 30]);
+const SPACE_ROOMS = Object.freeze(['lagrange_crucible', 'cryo_drift']);
+const FOUNDRY_ONLY = /\b(crusher|press|furnace|freight|lane)\b/i;
+
+test('every place-bound round has a Lagrange and a Cryo line', () => {
+  assert.deepEqual(Object.keys(SWARM_COURSE_ROOM_LINES).sort(), [...SPACE_ROOMS].sort());
+  for (const room of SPACE_ROOMS) {
+    assert.deepEqual(
+      Object.keys(SWARM_COURSE_ROOM_LINES[room]).map(Number).sort((a, b) => a - b),
+      [...PLACE_BOUND_ROUNDS],
+      `${room} covers exactly the place-bound rounds`,
+    );
+  }
+});
+
+test('space-room lines are non-empty, room-true, and never name Foundry machinery', () => {
+  for (const room of SPACE_ROOMS) {
+    for (const round of PLACE_BOUND_ROUNDS) {
+      const line = SWARM_COURSE_ROOM_LINES[room][round]?.twist;
+      assert.equal(typeof line, 'string', `${room} round ${round} has a twist`);
+      assert.ok(line.trim().length > 0, `${room} round ${round} is not empty`);
+      assert.equal(FOUNDRY_ONLY.test(line), false,
+        `${room} round ${round} names Foundry machinery: "${line}"`);
+      assert.notEqual(line, SWARM_COURSE[round - 1].twist,
+        `${room} round ${round} is not a reskin of the shared line`);
+    }
+  }
+});
+
+test('the room line changes only the twist; the round keeps its name, mechanic and cast', () => {
+  for (const room of SPACE_ROOMS) {
+    for (const round of PLACE_BOUND_ROUNDS) {
+      const base = SWARM_COURSE[round - 1];
+      const row = swarmCourseFor(round, room);
+      assert.equal(row.twist, SWARM_COURSE_ROOM_LINES[room][round].twist);
+      for (const field of ['round', 'name', 'twistId', 'question', 'answerVerb', 'room', 'cast']) {
+        assert.deepEqual(row[field], base[field], `${room} round ${round} keeps ${field}`);
+      }
+    }
+  }
+});
+
+test('the Foundry and every other room keep the shared lines', () => {
+  for (const round of PLACE_BOUND_ROUNDS) {
+    const base = SWARM_COURSE[round - 1];
+    assert.equal(swarmCourseFor(round, 'helios_core') === base
+      || swarmCourseFor(round, 'helios_core').twist === base.twist, true,
+    `Foundry round ${round} keeps its line`);
+    assert.equal(swarmCourseFor(round).twist, base.twist, `no arena id round ${round}`);
+    assert.equal(swarmCourseFor(round, 'storm_lattice').twist, base.twist,
+      `an unrelated room round ${round} keeps the shared line`);
+  }
+});
+
+test('round five still names the local champion and takes no room line', () => {
+  const foundry = swarmCourseFor(5, 'helios_core');
+  const lagrange = swarmCourseFor(5, 'lagrange_crucible');
+  const cryo = swarmCourseFor(5, 'cryo_drift');
+  assert.equal(lagrange.twist, SWARM_COURSE[4].twist);
+  assert.equal(cryo.twist, SWARM_COURSE[4].twist);
+  assert.notEqual(lagrange.name, foundry.name, 'the local champion still renames round five');
+});
