@@ -474,3 +474,22 @@ the designs before but we can use that more and make a distinctive style."
 - Neon light moves as particles along the mechanism (racing along teeth and edges, lighting ticks as they pass).
 - No flame spikes, torches, embers, runes, hexagrams or painted-occult looks anywhere.
 - The 12-07 selection rules still hold: red on enemies, smaller gray on objects, blue for focus, swept on by Tab / Shift-Tab.
+
+### Owner ruling 12-08 (later): the pointer and the marker are one living particle mechanism, never a solid model
+
+The owner, after seeing the solid clockwork gear ring under an enemy: "You want it to be made of shifting particles and neon
+light, not solid at all like that ... the idea is the pointer itself is a sort of neon shifting particle icon of some sort
+and it sweeps across the screen to the selection and turns from maybe blue in its natural color to red making the marker
+under enemies and grey under objects but if it's going to be animated and shifting, you can't make it a rigid 3d model, it
+has to be somewhat modeled maybe but mostly particles." And: "I like the idea of a literally psychedelic shifting clockwork
+light marker." And: "it has to be largely procedurally generated and responsive to movement of the pointer."
+
+- The pointer and the selection marker are the same object. Its body is particles and neon light, procedurally generated
+  every frame; at most a faint modeled guide underneath. No rigid mesh rings, no solid metal bodies.
+- The particles keep the clockwork language as a pattern of light: they gather into toothed rings, chronometer ticks and
+  escapement steps, then flow, shift and re-form. Psychedelic: hue drifts, shimmering, trails; never static.
+- It reacts to the pointer: moving the pointer streams and smears the particles along the motion, speed spins the rings
+  faster, stopping lets them settle back into the mechanism.
+- Natural state is a blue pointer. On Tab or Shift-Tab it sweeps across the screen to the selection and re-forms under it:
+  red under enemies, smaller and grey under objects. Releasing sends it back to the pointer.
+- The 12-08 house-style ruling above still holds: neon clockwork, never fantasy, never steam.
