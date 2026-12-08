@@ -1,6 +1,6 @@
 // No Weapons Brawl — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_no_weapons_brawl",
@@ -202,7 +202,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "ambush",
@@ -221,23 +221,7 @@ export default defineEncounter(trigger, {
   "title": "No Weapons Brawl",
   "primaryLine": "CALLER: No guns in the ring — rocks are legal. Place your count before the throw.",
   "factionId": "faction_pitborn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Back the underhull",
-      "playerLine": "I will put my count on the smaller brawler."
-    },
-    {
-      "id": "b",
-      "label": "Back the yard",
-      "playerLine": "I will back the watch and call the ring closed."
-    },
-    {
-      "id": "c",
-      "label": "Watch the throw",
-      "playerLine": "I am staying outside the ring until the crate lands."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The underhull took the count. The crate never touched a hull.",

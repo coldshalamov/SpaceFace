@@ -1,6 +1,6 @@
 // GEL ON THE ANOMALY DEEP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_anomaly_deep_puzzle_helix_follow_on",
@@ -291,7 +291,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -305,23 +305,7 @@ export default defineEncounter(trigger, {
   "title": "GEL ON THE ANOMALY DEEP",
   "primaryLine": "HX-12 — VARIANCE FILE OPEN. GEL IS IN THE LANE. NO ACTION REQUIRED.",
   "factionId": "faction_helix",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Work the gel under line load",
-      "playerLine": "Line on the gel — I hold real load for the two-count before I cut it loose."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, HX-12 — send the relief to Anomaly Deep; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, HX-12 — my hull is leaving Anomaly Deep."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The gel rode real line load at Anomaly Deep before you cut it free. — GEL ON THE ANOMALY DEEP.",

@@ -1,6 +1,6 @@
 // CAN ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_outlaw_zone_puzzle_mule_trader_follow_on",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "CAN ON THE OUTLAW ZONE",
   "primaryLine": "MOSS: The can count fails at outlaw zone. Find which mark does not belong.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Check the first mark",
-      "playerLine": "I will check the can mark against the older count."
-    },
-    {
-      "id": "b",
-      "label": "Compare both books",
-      "playerLine": "Put both ledgers side by side and read the gap aloud."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unsolved",
-      "playerLine": "I will not guess. Leave the can count open."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "First mark checked. The mismatch begins one line below it.",

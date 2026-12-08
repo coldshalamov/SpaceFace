@@ -1,6 +1,6 @@
 // MANIFEST ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_planetary_mass_trade_fulfillment_admirers",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "MANIFEST ON THE PLANETARY MASS",
   "primaryLine": "DISPATCH: The manifest is the whole lot. planetary mass has room to bargain.",
   "factionId": "faction_fulfillment",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lot",
-      "playerLine": "I will take the manifest if the seal still reads clean."
-    },
-    {
-      "id": "b",
-      "label": "Change the terms",
-      "playerLine": "Cut the price or split the manifest across both holds."
-    },
-    {
-      "id": "c",
-      "label": "Pass the trade",
-      "playerLine": "No deal from me. Keep the manifest off my manifest."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lot transferred. The seal stayed legible through the handoff.",

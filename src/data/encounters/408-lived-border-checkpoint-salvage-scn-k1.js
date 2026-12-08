@@ -1,6 +1,6 @@
 // TAG ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_border_checkpoint_salvage_scn_k1",
@@ -297,7 +297,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -311,23 +311,7 @@ export default defineEncounter(trigger, {
   "title": "TAG ON THE BORDER CHECKPOINT",
   "primaryLine": "CLERK: The tag came loose at Border Checkpoint. We have not called it scrap.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Tow the tag to the receiver",
-      "playerLine": "I will put my line on the tag and settle it at the receiver hull myself."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, CLERK — send the relief to Border Checkpoint; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, CLERK — my hull is leaving Border Checkpoint."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The tag came in on your line and rests inside thirty of the receiver at Border Checkpoint. — TAG ON THE BORDER CHECKPOINT.",

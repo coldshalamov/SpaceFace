@@ -1,7 +1,7 @@
 // CRADLE ON THE REFINERY APPROACH — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Ceres Refinery card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 import { stationLine } from '../communityPersonality.js';
 
 const spec = {
@@ -236,7 +236,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -250,23 +250,7 @@ export default defineEncounter(trigger, {
   "title": "CRADLE ON THE REFINERY APPROACH",
   "primaryLine": "FOREMAN: Wreck on the approach carries a cradle stamp. Registry grades before torches.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read the plate",
-      "playerLine": "I’ll read the cradle plate before anyone quotes a grade."
-    },
-    {
-      "id": "b",
-      "label": "Hold the wreck",
-      "playerLine": "I’ll hold it steady while the registry grades the cut."
-    },
-    {
-      "id": "c",
-      "label": "Leave it drifting",
-      "playerLine": "I’m leaving it. File the cradle as pre-owned, barely sank."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Plate read. The registry lists a shift, not a final owner.",

@@ -1,6 +1,6 @@
 // Fresh Wreck Vultures — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_fresh_wreck_vultures",
@@ -202,7 +202,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -224,23 +224,7 @@ export default defineEncounter(trigger, {
   "title": "Fresh Wreck Vultures",
   "primaryLine": "SLIP: Fresh wreck. Reach cutters are already measuring the gaps.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Protect the claim",
-      "playerLine": "I will hold the wreck clear until its owner answers."
-    },
-    {
-      "id": "b",
-      "label": "Back the cutters",
-      "playerLine": "I will leave the wreck to the Reach salvage crews."
-    },
-    {
-      "id": "c",
-      "label": "Keep clear",
-      "playerLine": "I will not enter a field where the claim is still warm."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The owner kept the first claim on the beacon.",

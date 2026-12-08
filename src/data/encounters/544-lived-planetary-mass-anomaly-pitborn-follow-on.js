@@ -1,6 +1,6 @@
 // GASKET ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_planetary_mass_anomaly_pitborn_follow_on",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "anomaly",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "GASKET ON THE PLANETARY MASS",
   "primaryLine": "PIT: The gasket signal repeats from planetary mass. Do not answer its second voice.",
   "factionId": "faction_pitborn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Record the return",
-      "playerLine": "I will record one return and keep the transmitter closed."
-    },
-    {
-      "id": "b",
-      "label": "Compare the traces",
-      "playerLine": "Put the first gasket trace beside the newest return."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unread",
-      "playerLine": "I will not answer. Leave the gasket signal alone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Return recorded. The second voice arrived on the old timestamp.",

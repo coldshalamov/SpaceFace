@@ -3,7 +3,7 @@
 // External-only — requested by the campaign interlude stepper, never rolled by planners.
 // Canon text: docs/worldbuilding/story/THE-STORYLINE.md — INTERLUDE: THE HAND.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "interlude_the_hand",
@@ -136,7 +136,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -150,13 +150,7 @@ export default defineEncounter(trigger, {
   "title": "INTERLUDE — THE HAND",
   "primaryLine": "A maintenance skiff works the pit-side bulkheads, third shift. The manifest calls the hull Ivo.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Watch the work",
-      "playerLine": "Watching."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "a",
   "receipts": {
     "seen": "BULKHEAD 4. PAINT. The wall comes back."

@@ -1,6 +1,6 @@
 // Compost Run — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_compost_run",
@@ -194,7 +194,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -213,23 +213,7 @@ export default defineEncounter(trigger, {
   "title": "Compost Run",
   "primaryLine": "STEWARD: Compost sled runs before the licence clock lapses. The board hull is watching.",
   "factionId": "faction_understory",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Escort the sled",
-      "playerLine": "I will keep the compost sled moving until the stamp clears."
-    },
-    {
-      "id": "b",
-      "label": "Slow the board",
-      "playerLine": "I will give the board hull a form to read while the sled runs."
-    },
-    {
-      "id": "c",
-      "label": "Stay off the row",
-      "playerLine": "I am not standing between a sled and its licence clock."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The sled reached the garden row inside the licence window.",

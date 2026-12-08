@@ -62,6 +62,14 @@ const ARCH = {
   field_anchor_controller: 'field_anchor_controller',
 };
 
+// The default encounter record repeats spec.choices verbatim; share the one array instead of
+// writing the same choice copy twice (same strings, same order, no player-visible change).
+function bodyText(body, spec) {
+  if (JSON.stringify(body.choices) !== JSON.stringify(spec.choices)) return JSON.stringify(body, null, 2);
+  const mark = '__SPEC_CHOICES__';
+  return JSON.stringify({ ...body, choices: mark }, null, 2).replace(`"choices": "${mark}"`, 'choices: spec.choices');
+}
+
 function scene(order, file, id, grammar, verb, cast, title, voice, factionId, hail, choices, receipts, color, prop) {
   const [situation, place, twist, actor] = grammar.split('|');
   return {
@@ -1337,12 +1345,12 @@ function rowText(row) {
   const specLine = recipe ? `export const spec = ` : `const spec = `;
   return `// ${row.title} — lived vignette. External-only: the day planner must not roll this.\n`
     + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-    + `import { compileVignette } from '../../systems/vignetteInterpreter.js';\n\n`
+    + `import { lazyVignette } from '../../systems/vignetteInterpreter.js';\n\n`
     + `${specLine}${JSON.stringify(spec, null, 2)};\n\n`
     + `export const encounterOrder = ${row.order};\n`
     + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
-    + `export const runtime = compileVignette(spec);\n`
-    + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n`;
+    + `export const runtime = lazyVignette(spec);\n`
+    + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
 }
 
 function emit(row) {
@@ -1587,14 +1595,17 @@ function emitAmbient(row) {
         next: 'say_a' },
     );
   }
+  // The two scenes that wrap the compiled runtime (pilgrim lamp walk, archive record tail) compile
+  // eagerly; every other scene compiles on first fire.
+  const eagerRuntime = row.id === 'pilgrim_lamp_walk' || row.id === 'archive_record_tail';
   const text = `// ${title} — lived vignette. External-only: ambient world scene.\n`
     + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-    + `import { compileVignette${row.id === 'archive_record_tail' ? ', applyMotion' : ''} } from '../../systems/vignetteInterpreter.js';\n\n`
+    + `import { ${eagerRuntime ? 'compileVignette' : 'lazyVignette'}${row.id === 'archive_record_tail' ? ', applyMotion' : ''} } from '../../systems/vignetteInterpreter.js';\n\n`
     + `export const spec = ${JSON.stringify(spec, null, 2)};\n\n`
     + `export const encounterOrder = ${row.order};\n`
     + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
-    + (row.id === 'archive_record_tail' ? archiveRecordRuntimeText() : `export const runtime = compileVignette(spec);\n`)
-    + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n`;
+    + (row.id === 'archive_record_tail' ? archiveRecordRuntimeText() : `export const runtime = ${eagerRuntime ? 'compileVignette' : 'lazyVignette'}(spec);\n`)
+    + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
   // Struck Bell alone uses real practice bodies and observed release/contact settlement.
   if (row.id === 'struck_bell') {
     const offsets = [[-20, 150], [130, 160], [-140, -160]];

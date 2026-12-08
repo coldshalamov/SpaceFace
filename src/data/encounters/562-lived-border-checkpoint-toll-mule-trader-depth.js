@@ -1,7 +1,7 @@
 // MANIFEST ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Customs Gate card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 import { stationLine } from '../communityPersonality.js';
 
 const spec = {
@@ -243,7 +243,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -257,23 +257,7 @@ export default defineEncounter(trigger, {
   "title": "MANIFEST ON THE BORDER CHECKPOINT",
   "primaryLine": "MOSS: The manifest is due at border checkpoint. Pay, dispute, or keep moving.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "MOSS, I’ll pay the toll and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the fee schedule before I cross. All of it."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the toll. Keep my hull off the ledger."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The manifest crossed border checkpoint under your name.",

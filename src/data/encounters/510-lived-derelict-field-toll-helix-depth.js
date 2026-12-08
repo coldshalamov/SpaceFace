@@ -1,6 +1,6 @@
 // KETTLE ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_derelict_field_toll_helix_depth",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "KETTLE ON THE DERELICT FIELD",
   "primaryLine": "HX-12 — VARIANCE FILE OPEN. KETTLE IS IN THE LANE. NO ACTION REQUIRED.",
   "factionId": "faction_helix",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "HX-12, I will pay for the kettle and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the kettle count before I enter derelict field."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the kettle; clear my hull from derelict field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The kettle crossed derelict field under your name.",

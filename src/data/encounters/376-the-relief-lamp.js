@@ -1,6 +1,6 @@
 // RELIEF LAMP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "relief_lamp",
@@ -206,7 +206,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -220,23 +220,7 @@ export default defineEncounter(trigger, {
   "title": "RELIEF LAMP",
   "primaryLine": "FOREMAN: Lamp's yours. Cone stays red till you say. I ain't staying for pretty.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lamp",
-      "playerLine": "Lamp's mine."
-    },
-    {
-      "id": "b",
-      "label": "Make them wait",
-      "playerLine": "Hold the cone."
-    },
-    {
-      "id": "c",
-      "label": "Fly the cone",
-      "playerLine": "I'm through."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Relief owns the face. The red cone finally dies.",

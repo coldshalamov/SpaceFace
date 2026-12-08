@@ -1,6 +1,6 @@
 // SKIFF SATURDAY — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "skiff_saturday",
@@ -214,7 +214,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -228,23 +228,7 @@ export default defineEncounter(trigger, {
   "title": "SKIFF SATURDAY",
   "primaryLine": "HOLLIS: No adults in the loop. Hold the outside.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Marshal the can",
-      "playerLine": "I'll marshal the can."
-    },
-    {
-      "id": "b",
-      "label": "Time a lap",
-      "playerLine": "Timing one lap."
-    },
-    {
-      "id": "c",
-      "label": "Order it stopped",
-      "playerLine": "Stop the loop."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "A can changes hands. Nobody files a kill.",

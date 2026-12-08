@@ -1,6 +1,6 @@
 // CONE ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_outlaw_zone_yard_choir_zealot_admirers",
@@ -297,7 +297,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -311,23 +311,7 @@ export default defineEncounter(trigger, {
   "title": "CONE ON THE OUTLAW ZONE",
   "primaryLine": "CANTOR: The cone needs a hand at Outlaw Zone. The shift is already short.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Park the cone beside the receiver",
-      "playerLine": "I set the cone inside twenty of your receiver hull and hold it dead slow for the count."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, CANTOR — send the relief to Outlaw Zone; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, CANTOR — my hull is leaving Outlaw Zone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The cone sits parked inside twenty of the receiver at Outlaw Zone, delivered dead slow. — CONE ON THE OUTLAW ZONE.",

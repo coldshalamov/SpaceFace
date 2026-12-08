@@ -1,6 +1,6 @@
 // GASKET ON THE MINING BELT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_mining_belt_claim_verge_layers_follow_on",
@@ -297,7 +297,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "claim",
@@ -311,23 +311,7 @@ export default defineEncounter(trigger, {
   "title": "GASKET ON THE MINING BELT",
   "primaryLine": "VERGE: The gasket sits inside our claim at Mining Belt. Keep your cutter out.",
   "factionId": "faction_verge_layers",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Park the gasket beside the receiver",
-      "playerLine": "I set the gasket inside twenty of your receiver hull and hold it dead slow for the count."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, VERGE — send the relief to Mining Belt; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, VERGE — my hull is leaving Mining Belt."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The gasket sits parked inside twenty of the receiver at Mining Belt, delivered dead slow. — GASKET ON THE MINING BELT.",

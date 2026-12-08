@@ -1,6 +1,6 @@
 // CASKET ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_civilian_core_toll_choir_none",
@@ -248,7 +248,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -262,23 +262,7 @@ export default defineEncounter(trigger, {
   "title": "CASKET ON THE CIVILIAN CORE",
   "primaryLine": "CANTOR: The casket is due at civilian core. Pay, dispute, or keep moving.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "CANTOR, I will pay for the casket and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the casket count before I enter civilian core."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the casket; clear my hull from civilian core."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The casket crossed civilian core under your name.",

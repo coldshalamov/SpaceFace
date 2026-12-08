@@ -1,6 +1,6 @@
 // CAN ON THE NEBULA FOG — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_nebula_fog_hunt_archive_follow_on",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "CAN ON THE NEBULA FOG",
   "primaryLine": "ARCHIVIST: We found the can trail crossing nebula fog. Stay outside it.",
   "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Track the mark",
-      "playerLine": "I will follow the can trail, slow and outside your line."
-    },
-    {
-      "id": "b",
-      "label": "Share the bearing",
-      "playerLine": "Send me the last bearing before the mark went cold."
-    },
-    {
-      "id": "c",
-      "label": "Leave the search",
-      "playerLine": "I am not joining this hunt. Keep nebula fog clear."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The mark held. Your bearing put the trail back together.",

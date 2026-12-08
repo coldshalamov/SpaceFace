@@ -3,7 +3,7 @@
 // External-only — requested by the campaign interlude stepper, never rolled by planners.
 // Canon text: docs/worldbuilding/story/THE-STORYLINE.md — INTERLUDE: THE DRAWER.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "interlude_the_drawer",
@@ -114,7 +114,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -128,13 +128,7 @@ export default defineEncounter(trigger, {
   "title": "INTERLUDE — THE DRAWER",
   "primaryLine": "A records crate rides the annex drift. Yellowed tape, a code for a label, no lock — locking it would have admitted it held something.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Open the drawer",
-      "playerLine": "Opening."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "a",
   "receipts": {
     "seen": "The drawer held everything. It weighed 0.01 tonnes."

@@ -1,6 +1,6 @@
 // WRONG BERTH — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "wrong_berth",
@@ -198,7 +198,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -212,23 +212,7 @@ export default defineEncounter(trigger, {
   "title": "WRONG BERTH",
   "primaryLine": "CLERK: You are not the hull on this hail. Ref 44-C. State the hull you are.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Correct the name",
-      "playerLine": "Correcting the name."
-    },
-    {
-      "id": "b",
-      "label": "Accept their hull",
-      "playerLine": "I'll wear their hull."
-    },
-    {
-      "id": "c",
-      "label": "Ignore the hail",
-      "playerLine": "Not my hull."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Their missing ship stays missing. You stay you.",

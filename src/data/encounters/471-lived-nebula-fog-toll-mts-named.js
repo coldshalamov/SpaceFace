@@ -1,6 +1,6 @@
 // BELL ON THE NEBULA FOG — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_nebula_fog_toll_mts_named",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "BELL ON THE NEBULA FOG",
   "primaryLine": "DESK: The bell is due at nebula fog. Pay, dispute, or keep moving.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "DESK, I will pay for the bell and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the bell count before I enter nebula fog."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the bell; clear my hull from nebula fog."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The bell crossed nebula fog under your name.",

@@ -1,6 +1,6 @@
 // FILE CLOSED, CREW NOT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "file_closed_crew",
@@ -206,7 +206,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "archive",
@@ -220,23 +220,7 @@ export default defineEncounter(trigger, {
   "title": "FILE CLOSED, CREW NOT",
   "primaryLine": "HX-19 — VARIANCE FILE CLOSED. CREW COUNT DOES NOT MATCH. DO NOT RESOLVE.",
   "factionId": "faction_helix",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Join the slow file",
-      "playerLine": "Joining the file."
-    },
-    {
-      "id": "b",
-      "label": "Name the missing",
-      "playerLine": "Naming the missing."
-    },
-    {
-      "id": "c",
-      "label": "Let it close wrong",
-      "playerLine": "Close it wrong."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You joined. Paper stays shut. A bunk does not.",

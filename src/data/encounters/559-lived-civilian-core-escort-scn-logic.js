@@ -1,7 +1,7 @@
 // CAN ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Helios Station card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 import { sectorLine } from '../communityPersonality.js';
 
 const spec = {
@@ -236,7 +236,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -250,23 +250,7 @@ export default defineEncounter(trigger, {
   "title": "CAN ON THE CIVILIAN CORE",
   "primaryLine": "CLERK: Concord Core escort. Keep the can behind your drive. Bay 7 is expecting it.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lead",
-      "playerLine": "I’ll take the lead. The can rides my wake, manifest first."
-    },
-    {
-      "id": "b",
-      "label": "Cover the flank",
-      "playerLine": "I’ll hold the outside. Nothing unfiled crosses with us."
-    },
-    {
-      "id": "c",
-      "label": "Leave the escort",
-      "playerLine": "Not my run. File the can as self-propelled."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lead taken. The escorted hull kept its lamps behind yours.",

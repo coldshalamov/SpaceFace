@@ -1,6 +1,6 @@
 // Wake Draft — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_wake_draft",
@@ -194,7 +194,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wake",
@@ -213,23 +213,7 @@ export default defineEncounter(trigger, {
   "title": "Wake Draft",
   "primaryLine": "SURVEYOR: The wake still reads as a wake. Ride the line slow — the readings like slow.",
   "factionId": "faction_vael",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Ride the draft",
-      "playerLine": "I will ride the wake line at the warden's pace."
-    },
-    {
-      "id": "b",
-      "label": "Hold the lab's bearing",
-      "playerLine": "I will keep a fix on the field lab while the survey passes."
-    },
-    {
-      "id": "c",
-      "label": "Leave the trail",
-      "playerLine": "I am not riding a wake that is still departing."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The survey logged one clean pass; the wake kept its reading.",

@@ -1,6 +1,6 @@
 // BOOT ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_outlaw_zone_wake_free_k1",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wake",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "BOOT ON THE OUTLAW ZONE",
   "primaryLine": "NELL: Your wake crossed the boot marker at outlaw zone. Log it or clear it.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Log the crossing",
-      "playerLine": "I crossed the boot marker. Put my hull on the record."
-    },
-    {
-      "id": "b",
-      "label": "Reset the marker",
-      "playerLine": "I can reset the buoy before another wake hits it."
-    },
-    {
-      "id": "c",
-      "label": "Leave the mark",
-      "playerLine": "I will not file it. Leave the boot marker where it drifted."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Crossing logged. The wake line is now attached to your hull.",

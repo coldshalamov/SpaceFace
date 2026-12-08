@@ -1,6 +1,6 @@
 // KETTLE ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_trade_lane_distress_choir_depth",
@@ -295,7 +295,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -309,23 +309,7 @@ export default defineEncounter(trigger, {
   "title": "KETTLE ON THE TRADE LANE",
   "primaryLine": "CANTOR: A distress call names the kettle near Trade Lane. Answer or stand clear.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Drag the kettle clear of the lane",
-      "playerLine": "Line on the kettle — I pull it a hundred-twenty out of the Trade Lane lane and cut it quiet."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 30 cr, then close in slow",
-      "playerLine": "Take 30 cr, CANTOR — send the relief to Trade Lane; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, CANTOR — my hull is leaving Trade Lane."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The kettle drifted a hundred-twenty clear of its berth at Trade Lane and settled on its own. — KETTLE ON THE TRADE LANE.",

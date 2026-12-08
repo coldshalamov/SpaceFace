@@ -1,6 +1,6 @@
 // CAN ON THE REFINERY APPROACH — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_refinery_approach_trade_none_follow_on",
@@ -307,7 +307,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -321,23 +321,7 @@ export default defineEncounter(trigger, {
   "title": "CAN ON THE REFINERY APPROACH",
   "primaryLine": "BUOY: The can is the whole lot. Refinery Approach has room to bargain.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Relay the can past both hulls",
-      "playerLine": "I carry the can past your hull, then the far one — in that order — and let go dead slow."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 18 cr, then close in slow",
-      "playerLine": "Take 18 cr, BUOY — send the relief to Refinery Approach; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, BUOY — my hull is leaving Refinery Approach."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The can passed both hulls in order and rests loose at Refinery Approach. — CAN ON THE REFINERY APPROACH.",

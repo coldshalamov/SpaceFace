@@ -1,6 +1,6 @@
 // FILTER ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_border_checkpoint_yard_pitborn_logic",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "FILTER ON THE BORDER CHECKPOINT",
   "primaryLine": "PIT: The filter needs a hand at border checkpoint. The shift is already short.",
   "factionId": "faction_pitborn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the tool",
-      "playerLine": "I will take the filter tool and finish the loose bracket."
-    },
-    {
-      "id": "b",
-      "label": "Call relief",
-      "playerLine": "Send the next shift before the yard light goes dark."
-    },
-    {
-      "id": "c",
-      "label": "Leave the shift",
-      "playerLine": "I cannot stay. Leave the filter for the next crew."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Bracket seated. The work light held through the last turn.",

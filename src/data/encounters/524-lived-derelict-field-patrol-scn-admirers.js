@@ -1,6 +1,6 @@
 // ADDENDUM ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_derelict_field_patrol_scn_admirers",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "ADDENDUM ON THE DERELICT FIELD",
   "primaryLine": "CLERK: Hold at derelict field. The addendum is not on your manifest.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the scan",
-      "playerLine": "I am holding. Read the addendum against my manifest."
-    },
-    {
-      "id": "b",
-      "label": "File a question",
-      "playerLine": "Log the stop, CLERK; I want the rule in writing."
-    },
-    {
-      "id": "c",
-      "label": "Leave the lane",
-      "playerLine": "I decline the scan. My hull is leaving derelict field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Scan complete. The addendum remains in the same place.",

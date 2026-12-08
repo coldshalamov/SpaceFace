@@ -1,7 +1,7 @@
 // FILTER ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Ceres Refinery card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_derelict_field_distress_dmc_logic",
@@ -235,7 +235,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -249,23 +249,7 @@ export default defineEncounter(trigger, {
   "title": "FILTER ON THE DERELICT FIELD",
   "primaryLine": "FOREMAN: Distress call off the field names a filter. Answer, or the Board files it.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the call",
-      "playerLine": "I have the filter call. Send its last graded bearing."
-    },
-    {
-      "id": "b",
-      "label": "Hold a lamp",
-      "playerLine": "I’ll hold a lamp off the caller’s approach. Lamps are free."
-    },
-    {
-      "id": "c",
-      "label": "Leave the call",
-      "playerLine": "I can’t answer. File my hull clear of the field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Call answered. The bearing stopped moving while you listened.",

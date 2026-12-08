@@ -1,6 +1,6 @@
 // Manifest Stop And Search — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_manifest_stop_and_search",
@@ -194,7 +194,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -214,23 +214,7 @@ export default defineEncounter(trigger, {
   "title": "Manifest Stop And Search",
   "primaryLine": "CLERK: Opened pod sits at the weigh; read the seal back.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Back the search",
-      "playerLine": "I will help customs match the pod to its manifest."
-    },
-    {
-      "id": "b",
-      "label": "Back the hauler",
-      "playerLine": "I will keep the cutter from turning a mismatch into seizure."
-    },
-    {
-      "id": "c",
-      "label": "Stay outside",
-      "playerLine": "I am not joining a count that has already started."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Customs marked the pod opened. The hauler kept its berth.",

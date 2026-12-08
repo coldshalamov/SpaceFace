@@ -1,6 +1,6 @@
 // TIN HYMN — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "tin_hymn",
@@ -198,7 +198,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -212,23 +212,7 @@ export default defineEncounter(trigger, {
   "title": "TIN HYMN",
   "primaryLine": "PIP: No flag. I play the pin till somebody pays in filters or leaves.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Drop filters",
-      "playerLine": "Filters for the pin."
-    },
-    {
-      "id": "b",
-      "label": "Listen one verse",
-      "playerLine": "One verse."
-    },
-    {
-      "id": "c",
-      "label": "Dark the channel",
-      "playerLine": "Dark it."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The pin keeps a song. Your filter count dropped.",

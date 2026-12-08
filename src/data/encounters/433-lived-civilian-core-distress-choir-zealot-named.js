@@ -1,6 +1,6 @@
 // VISOR ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_civilian_core_distress_choir_zealot_named",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "VISOR ON THE CIVILIAN CORE",
   "primaryLine": "CANTOR: A distress call names the visor near civilian core. Answer or stand clear.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the call",
-      "playerLine": "I have the visor call. Send its last clean bearing."
-    },
-    {
-      "id": "b",
-      "label": "Hold a lamp",
-      "playerLine": "I can hold a lamp outside the caller’s approach."
-    },
-    {
-      "id": "c",
-      "label": "Leave the call",
-      "playerLine": "I cannot answer. Keep my hull clear of civilian core."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Call answered. The bearing stopped moving while you listened.",

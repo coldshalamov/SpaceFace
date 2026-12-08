@@ -1,6 +1,6 @@
 // TAG ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_derelict_field_escort_understory_k1",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "TAG ON THE DERELICT FIELD",
   "primaryLine": "SABLE: Keep the tag behind your drive through derelict field. No passing.",
   "factionId": "faction_understory",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lead",
-      "playerLine": "I will take the lead and keep the tag in my wake."
-    },
-    {
-      "id": "b",
-      "label": "Cover the flank",
-      "playerLine": "I can cover the outside while your slow hull crosses."
-    },
-    {
-      "id": "c",
-      "label": "Leave the escort",
-      "playerLine": "I cannot escort this run. Keep the tag on course."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lead taken. The escorted hull kept its lamps behind yours.",

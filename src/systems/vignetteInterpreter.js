@@ -811,3 +811,24 @@ export function compileVignette(spec) {
     },
   });
 }
+
+// The encounter catalogue ships ~220 vignette specs but a session meets a handful. The spec is
+// cheap data; compiling it (phase map plus validation) is paid on first fire/tick/choose and
+// memoised by spec id. Pure data work: no rng, no entity ids, no sim state, so replays match.
+const LAZY_COMPILED = new Map();
+export function compiledVignette(spec) {
+  let runtime = LAZY_COMPILED.get(spec.id);
+  if (!runtime) {
+    runtime = compileVignette(spec);
+    LAZY_COMPILED.set(spec.id, runtime);
+  }
+  return runtime;
+}
+
+export function lazyVignette(spec) {
+  return Object.freeze({
+    fire(d, live, state) { return compiledVignette(spec).fire(d, live, state); },
+    tick(d, live, state, now) { return compiledVignette(spec).tick(d, live, state, now); },
+    choose(d, live, state, choiceId) { return compiledVignette(spec).choose(d, live, state, choiceId); },
+  });
+}

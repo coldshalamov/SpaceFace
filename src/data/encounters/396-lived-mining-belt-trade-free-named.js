@@ -1,6 +1,6 @@
 // HYMN ON THE MINING BELT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_mining_belt_trade_free_named",
@@ -244,7 +244,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -258,23 +258,7 @@ export default defineEncounter(trigger, {
   "title": "HYMN ON THE MINING BELT",
   "primaryLine": "NELL: The hymn is the whole lot. mining belt has room to bargain.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lot",
-      "playerLine": "I will take the hymn if the seal still reads clean."
-    },
-    {
-      "id": "b",
-      "label": "Change the terms",
-      "playerLine": "Cut the price or split the hymn across both holds."
-    },
-    {
-      "id": "c",
-      "label": "Pass the trade",
-      "playerLine": "No deal from me. Keep the hymn off my manifest."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lot transferred. The seal stayed legible through the handoff.",

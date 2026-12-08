@@ -1,6 +1,6 @@
 // SATCHEL ON THE AMBUSH LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_ambush_lane_toll_verge_layers_depth",
@@ -233,7 +233,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -247,23 +247,7 @@ export default defineEncounter(trigger, {
   "title": "SATCHEL ON THE AMBUSH LANE",
   "primaryLine": "VERGE: The satchel is due at ambush lane. Pay, dispute, or keep moving.",
   "factionId": "faction_verge_layers",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "VERGE, I will pay for the satchel and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the satchel count before I enter ambush lane."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the satchel; clear my hull from ambush lane."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The satchel crossed ambush lane under your name.",

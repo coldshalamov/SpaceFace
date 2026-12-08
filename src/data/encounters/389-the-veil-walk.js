@@ -1,6 +1,6 @@
 // VEIL WALK — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "veil_walk",
@@ -214,7 +214,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -228,23 +228,7 @@ export default defineEncounter(trigger, {
   "title": "VEIL WALK",
   "primaryLine": "CANTOR: The fog takes order. Half burn. Pass outside the voices.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Escort the last voice",
-      "playerLine": "I have the last voice."
-    },
-    {
-      "id": "b",
-      "label": "Parallel outside",
-      "playerLine": "Paralleling."
-    },
-    {
-      "id": "c",
-      "label": "Jump the hymn",
-      "playerLine": "Jumping the hymn."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The verse exits the fog together.",

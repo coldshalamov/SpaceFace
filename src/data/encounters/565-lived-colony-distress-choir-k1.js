@@ -1,6 +1,6 @@
 // SPAR ON THE COLONY — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_colony_distress_choir_k1",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SPAR ON THE COLONY",
   "primaryLine": "CANTOR: A distress call names the spar near colony. Answer or stand clear.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the call",
-      "playerLine": "I have the spar call. Send its last clean bearing."
-    },
-    {
-      "id": "b",
-      "label": "Hold a lamp",
-      "playerLine": "I can hold a lamp outside the caller’s approach."
-    },
-    {
-      "id": "c",
-      "label": "Leave the call",
-      "playerLine": "I cannot answer. Keep my hull clear of colony."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Call answered. The bearing stopped moving while you listened.",

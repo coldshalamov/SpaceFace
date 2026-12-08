@@ -1,6 +1,6 @@
 // SATCHEL ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_trade_lane_yard_free_none",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SATCHEL ON THE TRADE LANE",
   "primaryLine": "NELL: The satchel needs a hand at trade lane. The shift is already short.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the tool",
-      "playerLine": "I will take the satchel tool and finish the loose bracket."
-    },
-    {
-      "id": "b",
-      "label": "Call relief",
-      "playerLine": "Send the next shift before the yard light goes dark."
-    },
-    {
-      "id": "c",
-      "label": "Leave the shift",
-      "playerLine": "I cannot stay. Leave the satchel for the next crew."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Bracket seated. The work light held through the last turn.",

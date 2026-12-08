@@ -1,6 +1,6 @@
 // GEL ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_civilian_core_salvage_archive_logic",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "GEL ON THE CIVILIAN CORE",
   "primaryLine": "ARCHIVIST: The gel came loose at civilian core. We have not called it scrap.",
   "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Secure the piece",
-      "playerLine": "I will secure the gel before it hits the lane."
-    },
-    {
-      "id": "b",
-      "label": "Mark the owner",
-      "playerLine": "Put the last owner on record before anyone cuts metal."
-    },
-    {
-      "id": "c",
-      "label": "Leave the wreck",
-      "playerLine": "I will not claim it. Leave the gel at civilian core."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Piece secured. The cut starts after the ownership mark.",

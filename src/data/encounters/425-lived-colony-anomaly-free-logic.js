@@ -1,6 +1,6 @@
 // SLED ON THE COLONY — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_colony_anomaly_free_logic",
@@ -277,7 +277,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "anomaly",
@@ -291,23 +291,7 @@ export default defineEncounter(trigger, {
   "title": "SLED ON THE COLONY",
   "primaryLine": "NELL: The sled signal repeats from Colony. Do not answer its second voice.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Circle to the far side of the hull",
-      "playerLine": "I cross a hundred-twenty of your flank to the far side, inside the band at Colony."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 30 cr, then close in slow",
-      "playerLine": "Take 30 cr, NELL — send the relief to Colony; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, NELL — my hull is leaving Colony."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You crossed to the hull's far side inside the band at Colony. — SLED ON THE COLONY.",

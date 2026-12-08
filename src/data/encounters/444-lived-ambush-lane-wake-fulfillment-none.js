@@ -1,6 +1,6 @@
 // SLOT ON THE AMBUSH LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_ambush_lane_wake_fulfillment_none",
@@ -226,7 +226,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wake",
@@ -240,23 +240,7 @@ export default defineEncounter(trigger, {
   "title": "SLOT ON THE AMBUSH LANE",
   "primaryLine": "DISPATCH: Your wake crossed the slot marker at ambush lane. Log it or clear it.",
   "factionId": "faction_fulfillment",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Log the crossing",
-      "playerLine": "I crossed the slot marker. Put my hull on the record."
-    },
-    {
-      "id": "b",
-      "label": "Reset the marker",
-      "playerLine": "I can reset the buoy before another wake hits it."
-    },
-    {
-      "id": "c",
-      "label": "Leave the mark",
-      "playerLine": "I will not file it. Leave the slot marker where it drifted."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Crossing logged. The wake line is now attached to your hull.",

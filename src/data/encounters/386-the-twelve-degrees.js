@@ -1,6 +1,6 @@
 // TWELVE DEGREES — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "twelve_degrees",
@@ -209,7 +209,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -223,26 +223,7 @@ export default defineEncounter(trigger, {
   "title": "TWELVE DEGREES",
   "primaryLine": "NELL: They took the cans and the grade. Tea is hot. Air is not.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Share heat",
-      "playerLine": "Sharing heat.",
-      "requires": {
-        "module": "mod_heat_lure_s"
-      }
-    },
-    {
-      "id": "b",
-      "label": "Trade a can",
-      "playerLine": "One can."
-    },
-    {
-      "id": "c",
-      "label": "Drink and leave",
-      "playerLine": "Drinking. Leaving."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Someone sleeps warmer. The ring does not.",

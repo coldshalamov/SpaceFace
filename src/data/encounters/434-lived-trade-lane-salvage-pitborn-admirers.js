@@ -1,6 +1,6 @@
 // ADDENDUM ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_trade_lane_salvage_pitborn_admirers",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "ADDENDUM ON THE TRADE LANE",
   "primaryLine": "PIT: The addendum came loose at trade lane. We have not called it scrap.",
   "factionId": "faction_pitborn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Secure the piece",
-      "playerLine": "I will secure the addendum before it hits the lane."
-    },
-    {
-      "id": "b",
-      "label": "Mark the owner",
-      "playerLine": "Put the last owner on record before anyone cuts metal."
-    },
-    {
-      "id": "c",
-      "label": "Leave the wreck",
-      "playerLine": "I will not claim it. Leave the addendum at trade lane."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Piece secured. The cut starts after the ownership mark.",

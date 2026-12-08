@@ -1,6 +1,6 @@
 // ADDENDUM ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_planetary_mass_puzzle_understory_named",
@@ -282,7 +282,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -296,23 +296,7 @@ export default defineEncounter(trigger, {
   "title": "ADDENDUM ON THE PLANETARY MASS",
   "primaryLine": "SABLE: The addendum count fails at Planetary Mass. Find which mark does not belong.",
   "factionId": "faction_understory",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Make the round trip between hulls",
-      "playerLine": "Ours, theirs, ours again — three separate ring entries logged at Planetary Mass."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, SABLE — send the relief to Planetary Mass; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, SABLE — my hull is leaving Planetary Mass."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The round trip is logged — three separate ring entries at Planetary Mass. — ADDENDUM ON THE PLANETARY MASS.",

@@ -1,6 +1,6 @@
 // PUCK ON THE PATROL CORRIDOR — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_patrol_corridor_distress_dmc_literalized",
@@ -295,7 +295,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -309,23 +309,7 @@ export default defineEncounter(trigger, {
   "title": "PUCK ON THE PATROL CORRIDOR",
   "primaryLine": "FOREMAN: A distress call names the puck near Patrol Corridor. Answer or stand clear.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Drag the puck clear of the lane",
-      "playerLine": "Line on the puck — I pull it a hundred-twenty out of the Patrol Corridor lane and cut it quiet."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 30 cr, then close in slow",
-      "playerLine": "Take 30 cr, FOREMAN — send the relief to Patrol Corridor; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, FOREMAN — my hull is leaving Patrol Corridor."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The puck drifted a hundred-twenty clear of its berth at Patrol Corridor and settled on its own. — PUCK ON THE PATROL CORRIDOR.",

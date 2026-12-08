@@ -1,6 +1,6 @@
 // HARVEST ORBIT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "harvest_orbit",
@@ -214,7 +214,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -228,23 +228,7 @@ export default defineEncounter(trigger, {
   "title": "HARVEST ORBIT",
   "primaryLine": "CANTOR: One turn for the crop. Join the circle. Do not cut it.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Join the circle",
-      "playerLine": "Joining."
-    },
-    {
-      "id": "b",
-      "label": "Orbit outside",
-      "playerLine": "Outside the circle."
-    },
-    {
-      "id": "c",
-      "label": "Cut through",
-      "playerLine": "Cutting through."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The crop got its turn. You were in the circle.",

@@ -1,6 +1,6 @@
 // BOOT WHISTLE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "boot_whistle",
@@ -198,7 +198,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -212,23 +212,7 @@ export default defineEncounter(trigger, {
   "title": "BOOT WHISTLE",
   "primaryLine": "SLIP: Weigh-slip says distress. Boot says joke. Pick the real number.",
   "factionId": "faction_reach",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Kill the flash",
-      "playerLine": "Killing the flash."
-    },
-    {
-      "id": "b",
-      "label": "Log it false",
-      "playerLine": "Logging false."
-    },
-    {
-      "id": "c",
-      "label": "Search anyway",
-      "playerLine": "Searching anyway."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The boot stays. The number goes quiet.",

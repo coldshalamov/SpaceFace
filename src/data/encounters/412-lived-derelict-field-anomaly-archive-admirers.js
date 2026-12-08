@@ -1,6 +1,6 @@
 // MANIFEST ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_derelict_field_anomaly_archive_admirers",
@@ -277,7 +277,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "anomaly",
@@ -291,23 +291,7 @@ export default defineEncounter(trigger, {
   "title": "MANIFEST ON THE DERELICT FIELD",
   "primaryLine": "ARCHIVIST: The manifest signal repeats from Derelict Field. Do not answer its second voice.",
   "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Circle to the far side of the hull",
-      "playerLine": "I cross a hundred-twenty of your flank to the far side, inside the band at Derelict Field."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 30 cr, then close in slow",
-      "playerLine": "Take 30 cr, ARCHIVIST — send the relief to Derelict Field; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, ARCHIVIST — my hull is leaving Derelict Field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You crossed to the hull's far side inside the band at Derelict Field. — MANIFEST ON THE DERELICT FIELD.",

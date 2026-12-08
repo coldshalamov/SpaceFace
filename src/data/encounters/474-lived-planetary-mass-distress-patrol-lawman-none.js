@@ -1,6 +1,6 @@
 // SLOT ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_planetary_mass_distress_patrol_lawman_none",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SLOT ON THE PLANETARY MASS",
   "primaryLine": "WARD: A distress call names the slot near planetary mass. Answer or stand clear.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the call",
-      "playerLine": "I have the slot call. Send its last clean bearing."
-    },
-    {
-      "id": "b",
-      "label": "Hold a lamp",
-      "playerLine": "I can hold a lamp outside the caller’s approach."
-    },
-    {
-      "id": "c",
-      "label": "Leave the call",
-      "playerLine": "I cannot answer. Keep my hull clear of planetary mass."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Call answered. The bearing stopped moving while you listened.",

@@ -1,6 +1,6 @@
 // STAMP ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_border_checkpoint_trade_patrol_lawman_literalized",
@@ -291,7 +291,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -305,23 +305,7 @@ export default defineEncounter(trigger, {
   "title": "STAMP ON THE BORDER CHECKPOINT",
   "primaryLine": "WARD: The stamp is the whole lot. Border Checkpoint has room to bargain.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Work the stamp under line load",
-      "playerLine": "Line on the stamp — I hold real load for the two-count before I cut it loose."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 18 cr, then close in slow",
-      "playerLine": "Take 18 cr, WARD — send the relief to Border Checkpoint; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, WARD — my hull is leaving Border Checkpoint."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The stamp rode real line load at Border Checkpoint before you cut it free. — STAMP ON THE BORDER CHECKPOINT.",

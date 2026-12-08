@@ -1,6 +1,6 @@
 // ASH CASKET — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "ash_casket",
@@ -224,7 +224,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -238,23 +238,7 @@ export default defineEncounter(trigger, {
   "title": "ASH CASKET",
   "primaryLine": "CANTOR: No drive. Match burn. Do not pass inside the ash.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the outside station",
-      "playerLine": "I'll take the outside station."
-    },
-    {
-      "id": "b",
-      "label": "Match and stay",
-      "playerLine": "Matching burn."
-    },
-    {
-      "id": "c",
-      "label": "Pass wide",
-      "playerLine": "Passing wide."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Ash arrives whole. You were the outside station.",

@@ -1,6 +1,6 @@
 // SATCHEL ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_planetary_mass_salvage_dmc_depth",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SATCHEL ON THE PLANETARY MASS",
   "primaryLine": "FOREMAN: The satchel came loose at planetary mass. We have not called it scrap.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Secure the piece",
-      "playerLine": "I will secure the satchel before it hits the lane."
-    },
-    {
-      "id": "b",
-      "label": "Mark the owner",
-      "playerLine": "Put the last owner on record before anyone cuts metal."
-    },
-    {
-      "id": "c",
-      "label": "Leave the wreck",
-      "playerLine": "I will not claim it. Leave the satchel at planetary mass."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Piece secured. The cut starts after the ownership mark.",

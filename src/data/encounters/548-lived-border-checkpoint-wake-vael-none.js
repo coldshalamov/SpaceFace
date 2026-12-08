@@ -1,6 +1,6 @@
 // SATCHEL ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_border_checkpoint_wake_vael_none",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wake",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SATCHEL ON THE BORDER CHECKPOINT",
   "primaryLine": "VAEL: Your wake crossed the satchel marker at border checkpoint. Log it or clear it.",
   "factionId": "faction_vael",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Log the crossing",
-      "playerLine": "I crossed the satchel marker. Put my hull on the record."
-    },
-    {
-      "id": "b",
-      "label": "Reset the marker",
-      "playerLine": "I can reset the buoy before another wake hits it."
-    },
-    {
-      "id": "c",
-      "label": "Leave the mark",
-      "playerLine": "I will not file it. Leave the satchel marker where it drifted."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Crossing logged. The wake line is now attached to your hull.",

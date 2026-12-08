@@ -1,6 +1,6 @@
 // PIN ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_trade_lane_trade_mts_named",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "PIN ON THE TRADE LANE",
   "primaryLine": "DESK: The pin is the whole lot. trade lane has room to bargain.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lot",
-      "playerLine": "I will take the pin if the seal still reads clean."
-    },
-    {
-      "id": "b",
-      "label": "Change the terms",
-      "playerLine": "Cut the price or split the pin across both holds."
-    },
-    {
-      "id": "c",
-      "label": "Pass the trade",
-      "playerLine": "No deal from me. Keep the pin off my manifest."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lot transferred. The seal stayed legible through the handoff.",

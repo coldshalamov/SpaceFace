@@ -1,6 +1,6 @@
 // SPAR ON THE NEBULA FOG — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_nebula_fog_archive_fulfillment_literalized",
@@ -282,7 +282,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "archive",
@@ -296,23 +296,7 @@ export default defineEncounter(trigger, {
   "title": "SPAR ON THE NEBULA FOG",
   "primaryLine": "DISPATCH: The spar carries a name at Nebula Fog. Read it without adding one.",
   "factionId": "faction_fulfillment",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Make the round trip between hulls",
-      "playerLine": "Ours, theirs, ours again — three separate ring entries logged at Nebula Fog."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 18 cr, then close in slow",
-      "playerLine": "Take 18 cr, DISPATCH — send the relief to Nebula Fog; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, DISPATCH — my hull is leaving Nebula Fog."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The round trip is logged — three separate ring entries at Nebula Fog. — SPAR ON THE NEBULA FOG.",

@@ -1,6 +1,6 @@
 // NAME PLATE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "name_plate",
@@ -198,7 +198,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "anomaly",
@@ -212,23 +212,7 @@ export default defineEncounter(trigger, {
   "title": "NAME PLATE",
   "primaryLine": "ARCHIVIST: The plate reads. The rock does not. Read, or leave the letters.",
   "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read JUNO",
-      "playerLine": "Reading JUNO."
-    },
-    {
-      "id": "b",
-      "label": "Copy the shift",
-      "playerLine": "Copying shift four."
-    },
-    {
-      "id": "c",
-      "label": "Leave the letters",
-      "playerLine": "Leaving the letters."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "One name back in a mouth. JUNO, shift four.",

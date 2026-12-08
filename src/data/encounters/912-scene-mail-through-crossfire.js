@@ -1,6 +1,6 @@
 // Mail Through Crossfire — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_mail_through_crossfire",
@@ -184,7 +184,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -203,23 +203,7 @@ export default defineEncounter(trigger, {
   "title": "Mail Through Crossfire",
   "primaryLine": "MOSS: The Reach mail still runs; keep the packet on the marked bearing.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Escort the mail",
-      "playerLine": "I will hold a clear lane for the couriers."
-    },
-    {
-      "id": "b",
-      "label": "Back the Reach",
-      "playerLine": "I will let the Reach keep the next bearing."
-    },
-    {
-      "id": "c",
-      "label": "Stay out",
-      "playerLine": "I will leave the packet to its own route."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Both couriers carried the packet past the held dock.",

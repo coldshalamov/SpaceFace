@@ -1,6 +1,6 @@
 // RIBBON ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_civilian_core_claim_free_literalized",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "claim",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "RIBBON ON THE CIVILIAN CORE",
   "primaryLine": "NELL: The ribbon sits inside our claim at civilian core. Keep your cutter out.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Mark the boundary",
-      "playerLine": "I will mark the ribbon face and leave your cutters room."
-    },
-    {
-      "id": "b",
-      "label": "Check the survey",
-      "playerLine": "Show me the survey pin before you call this ground yours."
-    },
-    {
-      "id": "c",
-      "label": "Leave the claim",
-      "playerLine": "I will not work it. Keep the ribbon inside your line."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Boundary marked. Both cutter tracks stayed on their own side.",

@@ -1,6 +1,6 @@
 // SCOOP ON THE PATROL CORRIDOR — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_patrol_corridor_wreck_choir_zealot_follow_on",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SCOOP ON THE PATROL CORRIDOR",
   "primaryLine": "CANTOR: The scoop is stamped on a wreck at patrol corridor. Do not cut yet.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read the plate",
-      "playerLine": "I will read the scoop plate before anyone starts the tow."
-    },
-    {
-      "id": "b",
-      "label": "Hold the wreck",
-      "playerLine": "I can hold the wreck clear while you check the registry."
-    },
-    {
-      "id": "c",
-      "label": "Leave it drifting",
-      "playerLine": "I am leaving it here. Keep the scoop out of my route."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Plate read. The registry lists a shift, not a final owner.",

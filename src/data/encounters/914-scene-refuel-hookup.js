@@ -1,6 +1,6 @@
 // Refuel Hookup — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_refuel_hookup",
@@ -184,7 +184,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -205,23 +205,7 @@ export default defineEncounter(trigger, {
   "title": "Refuel Hookup",
   "primaryLine": "DESK: Two hulls are coupled; the lamp-holder still has no shift.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lamp",
-      "playerLine": "I will hold the work lamp while they finish refueling."
-    },
-    {
-      "id": "b",
-      "label": "Back the hauler",
-      "playerLine": "I will lend the free crew a clear line out."
-    },
-    {
-      "id": "c",
-      "label": "Leave them coupled",
-      "playerLine": "I will leave the fuel line to its own hands."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The lamp stayed steady until the coupler went dry.",

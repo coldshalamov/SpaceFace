@@ -1,6 +1,6 @@
 // PUCK ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_outlaw_zone_toll_understory_literalized",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "PUCK ON THE OUTLAW ZONE",
   "primaryLine": "SABLE: The puck is due at outlaw zone. Pay, dispute, or keep moving.",
   "factionId": "faction_understory",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "SABLE, I will pay for the puck and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the puck count before I enter outlaw zone."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the puck; clear my hull from outlaw zone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The puck crossed outlaw zone under your name.",

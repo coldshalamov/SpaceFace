@@ -1,6 +1,6 @@
 // Fog Edge Wait — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_fog_edge_wait",
@@ -184,7 +184,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -204,23 +204,7 @@ export default defineEncounter(trigger, {
   "title": "Fog Edge Wait",
   "primaryLine": "DESK: Cutter holds the fog edge. One unlisted freight hull should arrive.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Back the cutter",
-      "playerLine": "I will help customs hold the fog edge for inspection."
-    },
-    {
-      "id": "b",
-      "label": "Warn the runner",
-      "playerLine": "I will give the freight hull time to turn away."
-    },
-    {
-      "id": "c",
-      "label": "Stay quiet",
-      "playerLine": "I will keep this channel empty and my bearing clear."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The cutter kept the edge and logged the empty approach.",

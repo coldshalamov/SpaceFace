@@ -1,6 +1,6 @@
 // LOOSE CAT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "loose_cat",
@@ -206,7 +206,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -220,23 +220,7 @@ export default defineEncounter(trigger, {
   "title": "LOOSE CAT",
   "primaryLine": "NELL: Answers to none of us. We are temporary. She is not.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Sweep the spar",
-      "playerLine": "Sweeping the spar."
-    },
-    {
-      "id": "b",
-      "label": "Post a bounty of fish",
-      "playerLine": "Fish on the board."
-    },
-    {
-      "id": "c",
-      "label": "Call it drifted",
-      "playerLine": "She drifted."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Visor-flash in a spar. The cat was never temporary.",

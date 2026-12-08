@@ -1,6 +1,6 @@
 // PUCK ON THE COLONY — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_colony_archive_none_literalized",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "archive",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "PUCK ON THE COLONY",
   "primaryLine": "BUOY: The puck carries a name at colony. Read it without adding one.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read the name",
-      "playerLine": "I will read the puck plate exactly as it is cut."
-    },
-    {
-      "id": "b",
-      "label": "Copy the record",
-      "playerLine": "Copy the shift mark too; names are not the whole record."
-    },
-    {
-      "id": "c",
-      "label": "Leave the plate",
-      "playerLine": "I will not alter it. Leave the puck in the archive."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Name read once. The plate gives no second line.",

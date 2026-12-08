@@ -1,6 +1,6 @@
 // Paperless Dash — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_paperless_dash",
@@ -184,7 +184,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -206,23 +206,7 @@ export default defineEncounter(trigger, {
   "title": "Paperless Dash",
   "primaryLine": "CLERK: Freight has no papers. The fog is not a stamp.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Back the cutter",
-      "playerLine": "I will help customs take the unlisted freight."
-    },
-    {
-      "id": "b",
-      "label": "Clear a path",
-      "playerLine": "I will give the paperless hull one clean line into fog."
-    },
-    {
-      "id": "c",
-      "label": "Stay unlisted",
-      "playerLine": "I am not adding my name to somebody else’s manifest."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The cutter got a bearing. The cargo stayed covered.",

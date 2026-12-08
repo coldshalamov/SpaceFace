@@ -1,6 +1,6 @@
 // PUCK ON THE ANOMALY DEEP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_anomaly_deep_anomaly_archive_literalized",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "anomaly",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "PUCK ON THE ANOMALY DEEP",
   "primaryLine": "ARCHIVIST: The puck signal repeats from anomaly deep. Do not answer its second voice.",
   "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Record the return",
-      "playerLine": "I will record one return and keep the transmitter closed."
-    },
-    {
-      "id": "b",
-      "label": "Compare the traces",
-      "playerLine": "Put the first puck trace beside the newest return."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unread",
-      "playerLine": "I will not answer. Leave the puck signal alone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Return recorded. The second voice arrived on the old timestamp.",

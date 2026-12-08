@@ -1,6 +1,6 @@
 // Scorched Convoy — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_scorched_convoy",
@@ -202,7 +202,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -221,23 +221,7 @@ export default defineEncounter(trigger, {
   "title": "Scorched Convoy",
   "primaryLine": "DISPATCH: Hot lot crossing the thin lane; the cinder crews count every lamp.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Ride the rear lamp",
-      "playerLine": "I will ride the rear lamp until the lot clears the thin lane."
-    },
-    {
-      "id": "b",
-      "label": "Back the raiders",
-      "playerLine": "I will let the lane take its percentage and hold the escort's attention."
-    },
-    {
-      "id": "c",
-      "label": "Let the lane eat",
-      "playerLine": "I am not buying a share of a hot convoy."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The lot reached the yard still glowing. Dispatch logged your lamp.",

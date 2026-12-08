@@ -1,6 +1,6 @@
 // Press Gang Tow — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_press_gang_tow",
@@ -184,7 +184,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -204,23 +204,7 @@ export default defineEncounter(trigger, {
   "title": "Press Gang Tow",
   "primaryLine": "SLIP: The Concealed Harbour can see this tow. Call it a transfer.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Cut the tow",
-      "playerLine": "I will help the hauler break free of that line."
-    },
-    {
-      "id": "b",
-      "label": "Look away",
-      "playerLine": "I will leave the Reach crew to finish its business."
-    },
-    {
-      "id": "c",
-      "label": "Keep your distance",
-      "playerLine": "I will keep clear of both hulls and their paperwork."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The tow line went slack. The hauler kept its people.",

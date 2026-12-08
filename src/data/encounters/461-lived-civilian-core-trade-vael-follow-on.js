@@ -1,6 +1,6 @@
 // SCOOP ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_civilian_core_trade_vael_follow_on",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SCOOP ON THE CIVILIAN CORE",
   "primaryLine": "VAEL: The scoop is the whole lot. civilian core has room to bargain.",
   "factionId": "faction_vael",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lot",
-      "playerLine": "I will take the scoop if the seal still reads clean."
-    },
-    {
-      "id": "b",
-      "label": "Change the terms",
-      "playerLine": "Cut the price or split the scoop across both holds."
-    },
-    {
-      "id": "c",
-      "label": "Pass the trade",
-      "playerLine": "No deal from me. Keep the scoop off my manifest."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lot transferred. The seal stayed legible through the handoff.",

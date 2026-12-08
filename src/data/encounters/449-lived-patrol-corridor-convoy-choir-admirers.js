@@ -1,6 +1,6 @@
 // ASH ON THE PATROL CORRIDOR — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_patrol_corridor_convoy_choir_admirers",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "ASH ON THE PATROL CORRIDOR",
   "primaryLine": "CANTOR: The ash rides with this convoy through patrol corridor. Hold formation.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take rear watch",
-      "playerLine": "I will take the rear and count every convoy lamp."
-    },
-    {
-      "id": "b",
-      "label": "Open a lane",
-      "playerLine": "I can clear the patrol corridor crossing for the last hull."
-    },
-    {
-      "id": "c",
-      "label": "Let them pass",
-      "playerLine": "I am not joining. Keep the ash inside your formation."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Rear watch held. Every lamp came through in the same order.",

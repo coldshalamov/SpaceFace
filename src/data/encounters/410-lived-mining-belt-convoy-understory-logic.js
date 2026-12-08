@@ -1,6 +1,6 @@
 // WINCH ON THE MINING BELT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_mining_belt_convoy_understory_logic",
@@ -290,7 +290,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -304,23 +304,7 @@ export default defineEncounter(trigger, {
   "title": "WINCH ON THE MINING BELT",
   "primaryLine": "SABLE: The winch rides with this convoy through Mining Belt. Hold formation.",
   "factionId": "faction_understory",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Thread the escort gap, then hold formation",
-      "playerLine": "I cross between the escort pair and hold formation off your lead through Mining Belt."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, SABLE — send the relief to Mining Belt; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, SABLE — my hull is leaving Mining Belt."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You threaded the gap between the escorts and held formation off the lead at Mining Belt. — WINCH ON THE MINING BELT.",

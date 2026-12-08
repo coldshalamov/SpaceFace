@@ -1,6 +1,6 @@
 // Dead Drop Lift — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_dead_drop_lift",
@@ -194,7 +194,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -213,23 +213,7 @@ export default defineEncounter(trigger, {
   "title": "Dead Drop Lift",
   "primaryLine": "NINEOLA: The drop is sealed. One lift, one look away, and the march forgets it happened.",
   "factionId": "faction_quiet",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Cover the lift",
-      "playerLine": "I will hold a line between the runner and the sweep."
-    },
-    {
-      "id": "b",
-      "label": "Nudge the cutter",
-      "playerLine": "I will give the cutter the runner's bearing."
-    },
-    {
-      "id": "c",
-      "label": "Fly past it",
-      "playerLine": "I saw nothing; the drop keeps its own silence."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The lift went clean. The march forgot on schedule.",

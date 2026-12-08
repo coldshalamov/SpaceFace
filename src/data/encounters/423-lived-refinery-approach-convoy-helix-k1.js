@@ -1,6 +1,6 @@
 // BOOT ON THE REFINERY APPROACH — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_refinery_approach_convoy_helix_k1",
@@ -278,7 +278,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -292,23 +292,7 @@ export default defineEncounter(trigger, {
   "title": "BOOT ON THE REFINERY APPROACH",
   "primaryLine": "HX-12 — VARIANCE FILE OPEN. BOOT IS IN THE LANE. NO ACTION REQUIRED.",
   "factionId": "faction_helix",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Match the lead through Refinery Approach",
-      "playerLine": "I hold station off your bow while your lead makes its hundred through Refinery Approach."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, HX-12 — send the relief to Refinery Approach; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, HX-12 — my hull is leaving Refinery Approach."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You held station off the lead for the whole hundred it made at Refinery Approach. — BOOT ON THE REFINERY APPROACH.",

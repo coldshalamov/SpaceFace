@@ -1,6 +1,6 @@
 // SPAR ON THE ANOMALY DEEP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_anomaly_deep_toll_patrol_lawman_literalized",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "SPAR ON THE ANOMALY DEEP",
   "primaryLine": "WARD: The spar is due at anomaly deep. Pay, dispute, or keep moving.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count",
-      "playerLine": "WARD, I will pay for the spar and take the marked lane."
-    },
-    {
-      "id": "b",
-      "label": "Ask for proof",
-      "playerLine": "Show me the spar count before I enter anomaly deep."
-    },
-    {
-      "id": "c",
-      "label": "Leave the toll",
-      "playerLine": "I decline the spar; clear my hull from anomaly deep."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Count cleared. The spar crossed anomaly deep under your name.",

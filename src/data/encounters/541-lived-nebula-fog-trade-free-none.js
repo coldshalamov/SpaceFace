@@ -1,6 +1,6 @@
 // CASKET ON THE NEBULA FOG — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_nebula_fog_trade_free_none",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "CASKET ON THE NEBULA FOG",
   "primaryLine": "NELL: The casket is the whole lot. nebula fog has room to bargain.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lot",
-      "playerLine": "I will take the casket if the seal still reads clean."
-    },
-    {
-      "id": "b",
-      "label": "Change the terms",
-      "playerLine": "Cut the price or split the casket across both holds."
-    },
-    {
-      "id": "c",
-      "label": "Pass the trade",
-      "playerLine": "No deal from me. Keep the casket off my manifest."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lot transferred. The seal stayed legible through the handoff.",

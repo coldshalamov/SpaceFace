@@ -1,6 +1,6 @@
 // CRADLE ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_civilian_core_patrol_pitborn_depth",
@@ -277,7 +277,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -291,23 +291,7 @@ export default defineEncounter(trigger, {
   "title": "CRADLE ON THE CIVILIAN CORE",
   "primaryLine": "PIT: Hold at Civilian Core. The cradle is not on your manifest.",
   "factionId": "faction_pitborn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Submit to the close scan",
-      "playerLine": "I bring my hull inside sixty and hold dead slow for your scan at Civilian Core."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 18 cr, then close in slow",
-      "playerLine": "Take 18 cr, PIT — send the relief to Civilian Core; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, PIT — my hull is leaving Civilian Core."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The close scan is logged — your hull held dead slow inside sixty at Civilian Core. — CRADLE ON THE CIVILIAN CORE.",

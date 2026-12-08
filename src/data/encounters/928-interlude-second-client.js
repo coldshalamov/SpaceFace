@@ -3,7 +3,7 @@
 // External-only — requested by the campaign interlude stepper, never rolled by planners.
 // Canon text: docs/worldbuilding/story/THE-STORYLINE.md — INTERLUDE: THE SECOND CLIENT.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "interlude_second_client",
@@ -114,7 +114,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -128,13 +128,7 @@ export default defineEncounter(trigger, {
   "title": "INTERLUDE — THE SECOND CLIENT",
   "primaryLine": "A broker's tally buoy rides the drift off-Grid, still holding a dead booth's ledger.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read the tally",
-      "playerLine": "Reading."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "a",
   "receipts": {
     "seen": "Two payers is twice the business. The second field stayed redacted."

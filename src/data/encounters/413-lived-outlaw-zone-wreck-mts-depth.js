@@ -1,6 +1,6 @@
 // SHADE ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_outlaw_zone_wreck_mts_depth",
@@ -303,7 +303,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -317,23 +317,7 @@ export default defineEncounter(trigger, {
   "title": "SHADE ON THE OUTLAW ZONE",
   "primaryLine": "DESK: The shade is stamped on a wreck at Outlaw Zone. Do not cut yet.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Haul the shade clear of both hulls",
-      "playerLine": "I drag the shade a hundred-eighty off both scavenger hulls and leave it settled."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, DESK — send the relief to Outlaw Zone; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, DESK — my hull is leaving Outlaw Zone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The shade rests a hundred-eighty clear of both scavenger hulls at Outlaw Zone. — SHADE ON THE OUTLAW ZONE.",

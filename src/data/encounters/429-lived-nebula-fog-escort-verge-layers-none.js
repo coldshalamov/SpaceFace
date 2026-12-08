@@ -1,6 +1,6 @@
 // RIBBON ON THE NEBULA FOG — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_nebula_fog_escort_verge_layers_none",
@@ -286,7 +286,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -300,23 +300,7 @@ export default defineEncounter(trigger, {
   "title": "RIBBON ON THE NEBULA FOG",
   "primaryLine": "VERGE: Keep the ribbon behind your drive through Nebula Fog. No passing.",
   "factionId": "faction_verge_layers",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Thread the escort gap, then hold formation",
-      "playerLine": "I cross between the escort pair and hold formation off your lead through Nebula Fog."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, VERGE — send the relief to Nebula Fog; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, VERGE — my hull is leaving Nebula Fog."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You threaded the gap between the escorts and held formation off the lead at Nebula Fog. — RIBBON ON THE NEBULA FOG.",

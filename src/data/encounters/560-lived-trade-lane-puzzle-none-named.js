@@ -1,7 +1,7 @@
 // WINCH ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Helios Station card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_trade_lane_puzzle_none_named",
@@ -235,7 +235,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -249,23 +249,7 @@ export default defineEncounter(trigger, {
   "title": "WINCH ON THE TRADE LANE",
   "primaryLine": "BUOY: The winch count fails on the freight spine. Find the mark that never shipped.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Check the first mark",
-      "playerLine": "I’ll check the winch mark against the older manifest."
-    },
-    {
-      "id": "b",
-      "label": "Compare both books",
-      "playerLine": "Both ledgers, side by side. I’ll read the gap aloud."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unsolved",
-      "playerLine": "I won’t guess. The hub can keep its blank."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "First mark checked. The mismatch begins one line below it.",

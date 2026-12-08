@@ -1,6 +1,6 @@
 // CASKET ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_outlaw_zone_patrol_reach_none",
@@ -241,7 +241,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -255,23 +255,7 @@ export default defineEncounter(trigger, {
   "title": "CASKET ON THE OUTLAW ZONE",
   "primaryLine": "SLIP: Hold at outlaw zone. The casket is not on your manifest.",
   "factionId": "faction_reach",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the scan",
-      "playerLine": "I am holding. Read the casket against my manifest."
-    },
-    {
-      "id": "b",
-      "label": "File a question",
-      "playerLine": "Log the stop, SLIP; I want the rule in writing."
-    },
-    {
-      "id": "c",
-      "label": "Leave the lane",
-      "playerLine": "I decline the scan. My hull is leaving outlaw zone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Scan complete. The casket remains in the same place.",

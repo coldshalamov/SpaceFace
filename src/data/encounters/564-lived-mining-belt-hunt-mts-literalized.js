@@ -1,7 +1,7 @@
 // SLOT ON THE MINING BELT — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Belt Outpost card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 import { stationLine } from '../communityPersonality.js';
 
 const spec = {
@@ -246,7 +246,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -260,23 +260,7 @@ export default defineEncounter(trigger, {
   "title": "SLOT ON THE MINING BELT",
   "primaryLine": "DESK: The slot’s trail crosses the belt. Stay outside it; the Board is counting.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Track the mark",
-      "playerLine": "I’ll follow the slot trail, slow, outside your line."
-    },
-    {
-      "id": "b",
-      "label": "Share the bearing",
-      "playerLine": "Send the last bearing before the manifest went cold."
-    },
-    {
-      "id": "c",
-      "label": "Leave the search",
-      "playerLine": "Not my hunt. Keep my berth minutes clean."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The mark held. Your bearing put the trail back together.",

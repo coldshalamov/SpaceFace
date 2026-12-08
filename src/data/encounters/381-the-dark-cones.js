@@ -1,6 +1,6 @@
 // DARK CONES — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "dark_cones",
@@ -214,7 +214,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "claim",
@@ -228,23 +228,7 @@ export default defineEncounter(trigger, {
   "title": "DARK CONES",
   "primaryLine": "FOREMAN: Cones dark on purpose. Ore stays. You cut it, you cut us.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Hold outside",
-      "playerLine": "Holding outside."
-    },
-    {
-      "id": "b",
-      "label": "Carry water",
-      "playerLine": "I brought water."
-    },
-    {
-      "id": "c",
-      "label": "Cross a dark face",
-      "playerLine": "Crossing."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Faces stay uncut. You were not the incident.",

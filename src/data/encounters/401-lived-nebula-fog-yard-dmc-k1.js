@@ -1,6 +1,6 @@
 // SCOOP ON THE NEBULA FOG — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_nebula_fog_yard_dmc_k1",
@@ -297,7 +297,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -311,23 +311,7 @@ export default defineEncounter(trigger, {
   "title": "SCOOP ON THE NEBULA FOG",
   "primaryLine": "FOREMAN: The scoop needs a hand at Nebula Fog. The shift is already short.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Tow the scoop to the receiver",
-      "playerLine": "I will put my line on the scoop and settle it at the receiver hull myself."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, FOREMAN — send the relief to Nebula Fog; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, FOREMAN — my hull is leaving Nebula Fog."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The scoop came in on your line and rests inside thirty of the receiver at Nebula Fog. — SCOOP ON THE NEBULA FOG.",

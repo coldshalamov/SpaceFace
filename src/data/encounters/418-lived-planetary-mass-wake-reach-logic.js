@@ -1,6 +1,6 @@
 // PIN ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_planetary_mass_wake_reach_logic",
@@ -297,7 +297,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wake",
@@ -311,23 +311,7 @@ export default defineEncounter(trigger, {
   "title": "PIN ON THE PLANETARY MASS",
   "primaryLine": "SLIP: Your wake crossed the pin marker at Planetary Mass. Log it or clear it.",
   "factionId": "faction_reach",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Park the pin beside the receiver",
-      "playerLine": "I set the pin inside twenty of your receiver hull and hold it dead slow for the count."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 12 cr, then close in slow",
-      "playerLine": "Take 12 cr, SLIP — send the relief to Planetary Mass; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, SLIP — my hull is leaving Planetary Mass."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The pin sits parked inside twenty of the receiver at Planetary Mass, delivered dead slow. — PIN ON THE PLANETARY MASS.",

@@ -1,6 +1,6 @@
 // HYMN ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_derelict_field_wreck_vael_named",
@@ -297,7 +297,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -311,23 +311,7 @@ export default defineEncounter(trigger, {
   "title": "HYMN ON THE DERELICT FIELD",
   "primaryLine": "VAEL: The hymn is stamped on a wreck at Derelict Field. Do not cut yet.",
   "factionId": "faction_vael",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Deliver the hymn to the second hull",
-      "playerLine": "The hymn berths at the second hull — I tow it there and park it inside thirty."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, VAEL — send the relief to Derelict Field; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, VAEL — my hull is leaving Derelict Field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The hymn is parked inside thirty of the second hull at Derelict Field — the first kept its hands off. — HYMN ON THE DERELICT FIELD.",

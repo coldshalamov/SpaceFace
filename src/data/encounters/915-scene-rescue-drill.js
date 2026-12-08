@@ -1,6 +1,6 @@
 // Rescue Drill — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_rescue_drill",
@@ -194,7 +194,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "distress",
@@ -213,23 +213,7 @@ export default defineEncounter(trigger, {
   "title": "Rescue Drill",
   "primaryLine": "WARD: Drill capsule under tow. The beacon is not a call for help.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Run the drill",
-      "playerLine": "I will help the patrol keep the capsule on its line."
-    },
-    {
-      "id": "b",
-      "label": "Free the tow",
-      "playerLine": "I will give the capsule a clear path out of the drill."
-    },
-    {
-      "id": "c",
-      "label": "Keep clear",
-      "playerLine": "I will leave the exercise to the crews in uniform."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The capsule stayed on course. The drill ledger is still blank.",

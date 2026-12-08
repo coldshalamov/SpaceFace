@@ -1,6 +1,6 @@
 // BERTH VOWS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "berth_vows",
@@ -214,7 +214,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -228,23 +228,7 @@ export default defineEncounter(trigger, {
   "title": "BERTH VOWS",
   "primaryLine": "CANTOR: Two hulls. One berth. The Choir observes. Hold, or the lane does.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Witness the berth",
-      "playerLine": "I witness the berth."
-    },
-    {
-      "id": "b",
-      "label": "Keep the lane clear",
-      "playerLine": "I'll keep the outside."
-    },
-    {
-      "id": "c",
-      "label": "Decline the circle",
-      "playerLine": "Not my vow."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Vow logged. The berth has two names for one shift.",

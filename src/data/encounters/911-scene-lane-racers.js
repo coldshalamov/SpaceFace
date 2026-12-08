@@ -1,6 +1,6 @@
 // Lane Racers — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_lane_racers",
@@ -192,7 +192,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -212,23 +212,7 @@ export default defineEncounter(trigger, {
   "title": "Lane Racers",
   "primaryLine": "DESK: Two haulers have made the weigh a starting line.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Clear the lane",
-      "playerLine": "I will ask the racers to leave room for freight."
-    },
-    {
-      "id": "b",
-      "label": "Pick a hull",
-      "playerLine": "I will back the lead hauler through the next marker."
-    },
-    {
-      "id": "c",
-      "label": "Stay off course",
-      "playerLine": "I will keep my hull out of their race."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The haulers opened one lane for the waiting freight.",

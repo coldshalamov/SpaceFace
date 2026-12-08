@@ -1,6 +1,6 @@
 // STAMP ON THE DERELICT FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_derelict_field_puzzle_reach_literalized",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "STAMP ON THE DERELICT FIELD",
   "primaryLine": "SLIP: The stamp count fails at derelict field. Find which mark does not belong.",
   "factionId": "faction_reach",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Check the first mark",
-      "playerLine": "I will check the stamp mark against the older count."
-    },
-    {
-      "id": "b",
-      "label": "Compare both books",
-      "playerLine": "Put both ledgers side by side and read the gap aloud."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unsolved",
-      "playerLine": "I will not guess. Leave the stamp count open."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "First mark checked. The mismatch begins one line below it.",

@@ -1,6 +1,6 @@
 // KETTLE HOLD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "cold_kettle",
@@ -206,7 +206,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -220,23 +220,7 @@ export default defineEncounter(trigger, {
   "title": "KETTLE HOLD",
   "primaryLine": "BRACK: Kettle's on. Pass now, pass dry.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the mug",
-      "playerLine": "I'll take the mug."
-    },
-    {
-      "id": "b",
-      "label": "Wave the slot through",
-      "playerLine": "The slot can move."
-    },
-    {
-      "id": "c",
-      "label": "Hold clear",
-      "playerLine": "I'll hold outside."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Neighbor for a minute. The kettle outranks the slot.",

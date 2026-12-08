@@ -1,6 +1,6 @@
 // KETTLE ON THE BORDER CHECKPOINT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_border_checkpoint_claim_fulfillment_depth",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "claim",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "KETTLE ON THE BORDER CHECKPOINT",
   "primaryLine": "DISPATCH: The kettle sits inside our claim at border checkpoint. Keep your cutter out.",
   "factionId": "faction_fulfillment",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Mark the boundary",
-      "playerLine": "I will mark the kettle face and leave your cutters room."
-    },
-    {
-      "id": "b",
-      "label": "Check the survey",
-      "playerLine": "Show me the survey pin before you call this ground yours."
-    },
-    {
-      "id": "c",
-      "label": "Leave the claim",
-      "playerLine": "I will not work it. Keep the kettle inside your line."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Boundary marked. Both cutter tracks stayed on their own side.",

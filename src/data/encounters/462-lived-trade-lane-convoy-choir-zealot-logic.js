@@ -1,6 +1,6 @@
 // FILTER ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_trade_lane_convoy_choir_zealot_logic",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "convoy",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "FILTER ON THE TRADE LANE",
   "primaryLine": "CANTOR: The filter rides with this convoy through trade lane. Hold formation.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take rear watch",
-      "playerLine": "I will take the rear and count every convoy lamp."
-    },
-    {
-      "id": "b",
-      "label": "Open a lane",
-      "playerLine": "I can clear the trade lane crossing for the last hull."
-    },
-    {
-      "id": "c",
-      "label": "Let them pass",
-      "playerLine": "I am not joining. Keep the filter inside your formation."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Rear watch held. Every lamp came through in the same order.",

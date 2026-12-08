@@ -1,6 +1,6 @@
 // DENT ON THE AMBUSH LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_ambush_lane_escort_patrol_lawman_k1",
@@ -271,7 +271,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -285,23 +285,7 @@ export default defineEncounter(trigger, {
   "title": "DENT ON THE AMBUSH LANE",
   "primaryLine": "WARD: Keep the dent behind your drive through Ambush Lane. No passing.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the wake station behind the lead",
-      "playerLine": "I fall in behind your wake at matched speed and hold it for the six-count through Ambush Lane."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, WARD — send the relief to Ambush Lane; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, WARD — my hull is leaving Ambush Lane."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You rode the wake station behind the lead while it made its hundred at Ambush Lane. — DENT ON THE AMBUSH LANE.",

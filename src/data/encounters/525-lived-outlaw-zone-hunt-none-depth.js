@@ -1,6 +1,6 @@
 // CRADLE ON THE OUTLAW ZONE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_outlaw_zone_hunt_none_depth",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "CRADLE ON THE OUTLAW ZONE",
   "primaryLine": "BUOY: We found the cradle trail crossing outlaw zone. Stay outside it.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Track the mark",
-      "playerLine": "I will follow the cradle trail, slow and outside your line."
-    },
-    {
-      "id": "b",
-      "label": "Share the bearing",
-      "playerLine": "Send me the last bearing before the mark went cold."
-    },
-    {
-      "id": "c",
-      "label": "Leave the search",
-      "playerLine": "I am not joining this hunt. Keep outlaw zone clear."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The mark held. Your bearing put the trail back together.",

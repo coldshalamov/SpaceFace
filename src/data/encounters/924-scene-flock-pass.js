@@ -1,6 +1,6 @@
 // Flock Pass — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_flock_pass",
@@ -194,7 +194,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -213,23 +213,7 @@ export default defineEncounter(trigger, {
   "title": "Flock Pass",
   "primaryLine": "ARCHIVIST: The flock is passing. Whatever herded it still counts the strays.",
   "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Log the strays",
-      "playerLine": "I will help the archive count the strays back into the flock."
-    },
-    {
-      "id": "b",
-      "label": "Hold the corridor",
-      "playerLine": "I will hold the warden's corridor clear while the flock passes."
-    },
-    {
-      "id": "c",
-      "label": "Keep the dim",
-      "playerLine": "I am not scanning a flock that counts itself."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The archive has a count. The strays rejoined on the next pass.",

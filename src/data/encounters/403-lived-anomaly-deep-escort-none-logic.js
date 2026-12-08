@@ -1,6 +1,6 @@
 // VISOR ON THE ANOMALY DEEP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_anomaly_deep_escort_none_logic",
@@ -278,7 +278,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -292,23 +292,7 @@ export default defineEncounter(trigger, {
   "title": "VISOR ON THE ANOMALY DEEP",
   "primaryLine": "BUOY: Keep the visor behind your drive through Anomaly Deep. No passing.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Match the lead through Anomaly Deep",
-      "playerLine": "I hold station off your bow while your lead makes its hundred through Anomaly Deep."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, BUOY — send the relief to Anomaly Deep; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, BUOY — my hull is leaving Anomaly Deep."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You held station off the lead for the whole hundred it made at Anomaly Deep. — VISOR ON THE ANOMALY DEEP.",

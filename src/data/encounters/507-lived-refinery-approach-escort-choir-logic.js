@@ -1,6 +1,6 @@
 // GEL ON THE REFINERY APPROACH — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_refinery_approach_escort_choir_logic",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "escort",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "GEL ON THE REFINERY APPROACH",
   "primaryLine": "CANTOR: Keep the gel behind your drive through refinery approach. No passing.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the lead",
-      "playerLine": "I will take the lead and keep the gel in my wake."
-    },
-    {
-      "id": "b",
-      "label": "Cover the flank",
-      "playerLine": "I can cover the outside while your slow hull crosses."
-    },
-    {
-      "id": "c",
-      "label": "Leave the escort",
-      "playerLine": "I cannot escort this run. Keep the gel on course."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Lead taken. The escorted hull kept its lamps behind yours.",

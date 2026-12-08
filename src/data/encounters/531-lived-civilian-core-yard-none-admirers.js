@@ -1,6 +1,6 @@
 // BELL ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_civilian_core_yard_none_admirers",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "BELL ON THE CIVILIAN CORE",
   "primaryLine": "BUOY: The bell needs a hand at civilian core. The shift is already short.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the tool",
-      "playerLine": "I will take the bell tool and finish the loose bracket."
-    },
-    {
-      "id": "b",
-      "label": "Call relief",
-      "playerLine": "Send the next shift before the yard light goes dark."
-    },
-    {
-      "id": "c",
-      "label": "Leave the shift",
-      "playerLine": "I cannot stay. Leave the bell for the next crew."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Bracket seated. The work light held through the last turn.",

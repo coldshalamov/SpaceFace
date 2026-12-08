@@ -1,6 +1,6 @@
 // VISOR ON THE PATROL CORRIDOR — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_patrol_corridor_claim_pitborn_named",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "claim",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "VISOR ON THE PATROL CORRIDOR",
   "primaryLine": "PIT: The visor sits inside our claim at patrol corridor. Keep your cutter out.",
   "factionId": "faction_pitborn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Mark the boundary",
-      "playerLine": "I will mark the visor face and leave your cutters room."
-    },
-    {
-      "id": "b",
-      "label": "Check the survey",
-      "playerLine": "Show me the survey pin before you call this ground yours."
-    },
-    {
-      "id": "c",
-      "label": "Leave the claim",
-      "playerLine": "I will not work it. Keep the visor inside your line."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Boundary marked. Both cutter tracks stayed on their own side.",

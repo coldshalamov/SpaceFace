@@ -1,6 +1,6 @@
 // SLOT ON THE RADIATION FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_radiation_field_yard_choir_none",
@@ -307,7 +307,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -321,23 +321,7 @@ export default defineEncounter(trigger, {
   "title": "SLOT ON THE RADIATION FIELD",
   "primaryLine": "CANTOR: The slot needs a hand at Radiation Field. The shift is already short.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Relay the slot past both hulls",
-      "playerLine": "I carry the slot past your hull, then the far one — in that order — and let go dead slow."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, CANTOR — send the relief to Radiation Field; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, CANTOR — my hull is leaving Radiation Field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The slot passed both hulls in order and rests loose at Radiation Field. — SLOT ON THE RADIATION FIELD.",

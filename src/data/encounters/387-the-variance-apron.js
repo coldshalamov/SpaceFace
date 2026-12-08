@@ -1,6 +1,6 @@
 // VARIANCE ON THE APRON — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "variance_apron",
@@ -198,7 +198,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -212,23 +212,7 @@ export default defineEncounter(trigger, {
   "title": "VARIANCE ON THE APRON",
   "primaryLine": "HX-04 — VARIANCE FILE OPEN. CREW IS DRINKING. BERTH IS NOT. NO ACTION REQUIRED.",
   "factionId": "faction_helix",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Initial the file",
-      "playerLine": "Initialed."
-    },
-    {
-      "id": "b",
-      "label": "Wait out the mug",
-      "playerLine": "I'll wait the mug."
-    },
-    {
-      "id": "c",
-      "label": "Depart unsigned",
-      "playerLine": "Departing unsigned."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The fine and the tea share a hand. You initialed.",

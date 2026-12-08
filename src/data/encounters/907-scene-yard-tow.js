@@ -1,6 +1,6 @@
 // Yard Tow — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_yard_tow",
@@ -184,7 +184,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "yard",
@@ -206,23 +206,7 @@ export default defineEncounter(trigger, {
   "title": "Yard Tow",
   "primaryLine": "FOREMAN: Long Berth has a dead hull. One tow line is enough.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Clear the tow",
-      "playerLine": "I will get the dead hull into the yard intact."
-    },
-    {
-      "id": "b",
-      "label": "Claim salvage first",
-      "playerLine": "I will mark the salvage before that tow reaches the yard."
-    },
-    {
-      "id": "c",
-      "label": "Leave the tag",
-      "playerLine": "I will leave the claim crews to settle the hull."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The tug reached the yard with its claim tag visible.",

@@ -1,6 +1,6 @@
 // DENT ON THE MINING BELT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_mining_belt_toll_choir_follow_on",
@@ -295,7 +295,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "toll",
@@ -309,23 +309,7 @@ export default defineEncounter(trigger, {
   "title": "DENT ON THE MINING BELT",
   "primaryLine": "CANTOR: The dent is due at Mining Belt. Pay, dispute, or keep moving.",
   "factionId": "faction_choir",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Pay the count — 36 cr",
-      "playerLine": "Take thirty-six, CANTOR — my hull passes the marker on the far side at Mining Belt."
-    },
-    {
-      "id": "b",
-      "label": "Tow the dent clear of the lane",
-      "playerLine": "No coin — I tow your dent a hundred-twenty clear of the Mining Belt lane and cut it quiet."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "No coin and no tow, CANTOR — my hull departs Mining Belt."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Thirty-six paid, and your hull passed the marker on the far side at Mining Belt. — DENT ON THE MINING BELT.",

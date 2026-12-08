@@ -1,6 +1,6 @@
 // GEL ON THE PATROL CORRIDOR — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_patrol_corridor_anomaly_mts_logic",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "anomaly",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "GEL ON THE PATROL CORRIDOR",
   "primaryLine": "DESK: The gel signal repeats from patrol corridor. Do not answer its second voice.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Record the return",
-      "playerLine": "I will record one return and keep the transmitter closed."
-    },
-    {
-      "id": "b",
-      "label": "Compare the traces",
-      "playerLine": "Put the first gel trace beside the newest return."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unread",
-      "playerLine": "I will not answer. Leave the gel signal alone."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Return recorded. The second voice arrived on the old timestamp.",

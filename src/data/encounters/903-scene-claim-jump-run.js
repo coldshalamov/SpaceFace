@@ -1,6 +1,6 @@
 // Claim Jump Run — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_claim_jump_run",
@@ -192,7 +192,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "claim",
@@ -214,23 +214,7 @@ export default defineEncounter(trigger, {
   "title": "Claim Jump Run",
   "primaryLine": "FOREMAN: That ore left the Quarry Cathedral without a receipt.",
   "factionId": "faction_dmc",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Hold the claim",
-      "playerLine": "I will help the watch recover the stolen ore."
-    },
-    {
-      "id": "b",
-      "label": "Cover the jumper",
-      "playerLine": "I will keep the claim crew looking at the wrong seam."
-    },
-    {
-      "id": "c",
-      "label": "Leave the seam",
-      "playerLine": "I am leaving the belt to the crews already there."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The watch logged the load. The seam remains open.",

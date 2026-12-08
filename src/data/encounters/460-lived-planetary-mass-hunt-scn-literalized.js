@@ -1,6 +1,6 @@
 // PLAQUE ON THE PLANETARY MASS — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_planetary_mass_hunt_scn_literalized",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "PLAQUE ON THE PLANETARY MASS",
   "primaryLine": "CLERK: We found the plaque trail crossing planetary mass. Stay outside it.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Track the mark",
-      "playerLine": "I will follow the plaque trail, slow and outside your line."
-    },
-    {
-      "id": "b",
-      "label": "Share the bearing",
-      "playerLine": "Send me the last bearing before the mark went cold."
-    },
-    {
-      "id": "c",
-      "label": "Leave the search",
-      "playerLine": "I am not joining this hunt. Keep planetary mass clear."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The mark held. Your bearing put the trail back together.",

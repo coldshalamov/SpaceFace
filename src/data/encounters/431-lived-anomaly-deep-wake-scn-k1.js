@@ -1,6 +1,6 @@
 // SCOOP ON THE ANOMALY DEEP — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_anomaly_deep_wake_scn_k1",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wake",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "SCOOP ON THE ANOMALY DEEP",
   "primaryLine": "CLERK: Your wake crossed the scoop marker at anomaly deep. Log it or clear it.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Log the crossing",
-      "playerLine": "I crossed the scoop marker. Put my hull on the record."
-    },
-    {
-      "id": "b",
-      "label": "Reset the marker",
-      "playerLine": "I can reset the buoy before another wake hits it."
-    },
-    {
-      "id": "c",
-      "label": "Leave the mark",
-      "playerLine": "I will not file it. Leave the scoop marker where it drifted."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Crossing logged. The wake line is now attached to your hull.",

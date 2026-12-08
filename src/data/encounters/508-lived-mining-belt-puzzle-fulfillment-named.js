@@ -1,6 +1,6 @@
 // PIN ON THE MINING BELT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_mining_belt_puzzle_fulfillment_named",
@@ -244,7 +244,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "puzzle",
@@ -258,23 +258,7 @@ export default defineEncounter(trigger, {
   "title": "PIN ON THE MINING BELT",
   "primaryLine": "DISPATCH: The pin count fails at mining belt. Find which mark does not belong.",
   "factionId": "faction_fulfillment",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Check the first mark",
-      "playerLine": "I will check the pin mark against the older count."
-    },
-    {
-      "id": "b",
-      "label": "Compare both books",
-      "playerLine": "Put both ledgers side by side and read the gap aloud."
-    },
-    {
-      "id": "c",
-      "label": "Leave it unsolved",
-      "playerLine": "I will not guess. Leave the pin count open."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "First mark checked. The mismatch begins one line below it.",

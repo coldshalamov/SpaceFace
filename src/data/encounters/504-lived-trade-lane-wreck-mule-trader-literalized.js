@@ -1,7 +1,7 @@
 // SLOT ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 // DUST P1d voice pass: Tethys Trade Hub card (src/data/communityPersonality.js). Text only.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 import { stationLine } from '../communityPersonality.js';
 
 const spec = {
@@ -236,7 +236,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "wreck",
@@ -250,23 +250,7 @@ export default defineEncounter(trigger, {
   "title": "SLOT ON THE TRADE LANE",
   "primaryLine": "MOSS: That wreck’s slot stamp is exchange property. The board is live; no cutting.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read the plate",
-      "playerLine": "I’ll read the slot plate before anyone quotes the wreck."
-    },
-    {
-      "id": "b",
-      "label": "Hold the wreck",
-      "playerLine": "I’ll hold it clear while the desk checks its standing."
-    },
-    {
-      "id": "c",
-      "label": "Leave it drifting",
-      "playerLine": "Not my lien. Let the slot keep its account."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Plate read. The registry lists a shift, not a final owner.",

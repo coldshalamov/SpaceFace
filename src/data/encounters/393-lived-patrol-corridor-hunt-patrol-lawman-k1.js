@@ -1,6 +1,6 @@
 // BOOT ON THE PATROL CORRIDOR — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_patrol_corridor_hunt_patrol_lawman_k1",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "BOOT ON THE PATROL CORRIDOR",
   "primaryLine": "WARD: We found the boot trail crossing patrol corridor. Stay outside it.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Track the mark",
-      "playerLine": "I will follow the boot trail, slow and outside your line."
-    },
-    {
-      "id": "b",
-      "label": "Share the bearing",
-      "playerLine": "Send me the last bearing before the mark went cold."
-    },
-    {
-      "id": "c",
-      "label": "Leave the search",
-      "playerLine": "I am not joining this hunt. Keep patrol corridor clear."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "The mark held. Your bearing put the trail back together.",

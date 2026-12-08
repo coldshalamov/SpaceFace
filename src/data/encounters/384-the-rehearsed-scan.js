@@ -1,6 +1,6 @@
 // REHEARSED SCAN — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "rehearsed_scan",
@@ -206,7 +206,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -220,23 +220,7 @@ export default defineEncounter(trigger, {
   "title": "REHEARSED SCAN",
   "primaryLine": "CLERK: Stand by. This verification is a drill. Ref 44-C still applies.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Play the hull",
-      "playerLine": "Playing along."
-    },
-    {
-      "id": "b",
-      "label": "Ask who grades drills",
-      "playerLine": "Who grades this?"
-    },
-    {
-      "id": "c",
-      "label": "Refuse the scene",
-      "playerLine": "Not your stage."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Drill signed. Your hold never opened.",

@@ -1,6 +1,6 @@
 // ASH ON THE CIVILIAN CORE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_civilian_core_hunt_mts_admirers",
@@ -278,7 +278,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -292,23 +292,7 @@ export default defineEncounter(trigger, {
   "title": "ASH ON THE CIVILIAN CORE",
   "primaryLine": "DESK: We found the ash trail crossing Civilian Core. Stay outside it.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read both hulls in order",
-      "playerLine": "I enter each ring in turn — your hull first, then the far one at Civilian Core."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, DESK — send the relief to Civilian Core; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, DESK — my hull is leaving Civilian Core."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Both hulls read in order — the Civilian Core record has its comparison. — ASH ON THE CIVILIAN CORE.",

@@ -1,6 +1,6 @@
 // FILTER ON THE AMBUSH LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_ambush_lane_archive_scn_follow_on",
@@ -278,7 +278,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "archive",
@@ -292,23 +292,7 @@ export default defineEncounter(trigger, {
   "title": "FILTER ON THE AMBUSH LANE",
   "primaryLine": "CLERK: The filter carries a name at Ambush Lane. Read it without adding one.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read both hulls in order",
-      "playerLine": "I enter each ring in turn — your hull first, then the far one at Ambush Lane."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 18 cr, then close in slow",
-      "playerLine": "Take 18 cr, CLERK — send the relief to Ambush Lane; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, CLERK — my hull is leaving Ambush Lane."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Both hulls read in order — the Ambush Lane record has its comparison. — FILTER ON THE AMBUSH LANE.",

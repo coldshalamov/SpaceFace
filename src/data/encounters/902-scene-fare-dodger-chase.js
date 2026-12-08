@@ -1,6 +1,6 @@
 // Fare Dodger Chase — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_fare_dodger_chase",
@@ -191,7 +191,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -210,23 +210,7 @@ export default defineEncounter(trigger, {
   "title": "Fare Dodger Chase",
   "primaryLine": "WARD: The Answering Buoy clocks one skiff skipping the harbour fee.",
   "factionId": "faction_scn",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Read the fee",
-      "playerLine": "I will back the patrol and settle the harbour fee."
-    },
-    {
-      "id": "b",
-      "label": "Wave it through",
-      "playerLine": "Let the skiff pass; the harbour can wait one run."
-    },
-    {
-      "id": "c",
-      "label": "Stay clear",
-      "playerLine": "I am staying clear; finish the crossing without me."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Fee recorded. The skiff keeps its engine and its route.",

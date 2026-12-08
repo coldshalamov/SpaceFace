@@ -1,6 +1,6 @@
 // Fissure Haul Out — lived vignette. External-only: ambient world scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "scene_fissure_haul_out",
@@ -176,7 +176,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "salvage",
@@ -195,23 +195,7 @@ export default defineEncounter(trigger, {
   "title": "Fissure Haul Out",
   "primaryLine": "MOSS: Fissure haul is moving. Keep the second hull clear of the seam.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Guard the line",
-      "playerLine": "I will keep the haul clear until both hulls are out."
-    },
-    {
-      "id": "b",
-      "label": "Mark the salvage",
-      "playerLine": "I will mark the load before it clears the fissure."
-    },
-    {
-      "id": "c",
-      "label": "Stay above",
-      "playerLine": "I will keep outside the seam and let them work."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Both hulls cleared the fissure with the line still attached.",

@@ -1,6 +1,6 @@
 // LAMP ON THE TRADE LANE — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 export const spec = {
   "id": "lived_trade_lane_hunt_verge_layers_none",
@@ -279,7 +279,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "hunt",
@@ -293,23 +293,7 @@ export default defineEncounter(trigger, {
   "title": "LAMP ON THE TRADE LANE",
   "primaryLine": "VERGE: We found the lamp trail crossing Trade Lane. Stay outside it.",
   "factionId": "faction_verge_layers",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Take the wake station behind the lead",
-      "playerLine": "I fall in behind your wake at matched speed and hold it for the six-count through Trade Lane."
-    },
-    {
-      "id": "b",
-      "label": "Sponsor relief — 24 cr, then close in slow",
-      "playerLine": "Take 24 cr, VERGE — send the relief to Trade Lane; I close your hull dead slow for the hand-off."
-    },
-    {
-      "id": "c",
-      "label": "Decline and depart",
-      "playerLine": "Not my work, VERGE — my hull is leaving Trade Lane."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "You rode the wake station behind the lead while it made its hundred at Trade Lane. — LAMP ON THE TRADE LANE.",

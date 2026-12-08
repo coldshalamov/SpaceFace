@@ -1,6 +1,6 @@
 // INVOICE FIGHT — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "invoice_fight",
@@ -206,7 +206,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "trade",
@@ -220,23 +220,7 @@ export default defineEncounter(trigger, {
   "title": "INVOICE FIGHT",
   "primaryLine": "DESK: Your account is standing. His is not. He is in your shadow. Nothing personal.",
   "factionId": "faction_mts",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Certify the shadow",
-      "playerLine": "The shadow is his."
-    },
-    {
-      "id": "b",
-      "label": "Split the delay",
-      "playerLine": "Split the minute."
-    },
-    {
-      "id": "c",
-      "label": "Leave them on the clock",
-      "playerLine": "Not my invoice."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "One account eats the minute. The shadow was certified.",

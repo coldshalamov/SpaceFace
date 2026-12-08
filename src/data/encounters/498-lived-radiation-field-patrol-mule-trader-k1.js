@@ -1,6 +1,6 @@
 // TAG ON THE RADIATION FIELD — lived vignette. External-only: the day planner must not roll this.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { compileVignette } from '../../systems/vignetteInterpreter.js';
+import { lazyVignette } from '../../systems/vignetteInterpreter.js';
 
 const spec = {
   "id": "lived_radiation_field_patrol_mule_trader_k1",
@@ -234,7 +234,7 @@ export const trigger = deepFreeze({
     "externalOnly": true
   }
 });
-export const runtime = compileVignette(spec);
+export const runtime = lazyVignette(spec);
 export default defineEncounter(trigger, {
   "shape": {
     "situation": "patrol",
@@ -248,23 +248,7 @@ export default defineEncounter(trigger, {
   "title": "TAG ON THE RADIATION FIELD",
   "primaryLine": "MOSS: Hold at radiation field. The tag is not on your manifest.",
   "factionId": "faction_free",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Answer the scan",
-      "playerLine": "I am holding. Read the tag against my manifest."
-    },
-    {
-      "id": "b",
-      "label": "File a question",
-      "playerLine": "Log the stop, MOSS; I want the rule in writing."
-    },
-    {
-      "id": "c",
-      "label": "Leave the lane",
-      "playerLine": "I decline the scan. My hull is leaving radiation field."
-    }
-  ],
+  choices: spec.choices,
   "timeoutChoice": "c",
   "receipts": {
     "a": "Scan complete. The tag remains in the same place.",
