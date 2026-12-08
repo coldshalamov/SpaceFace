@@ -76,7 +76,7 @@ export const PRODUCTION_INIT_ORDER = Object.freeze([
   // J6: massSeedHud is in UPDATE_ORDER (DOM-guarded HUD) — must also init so helpers bind.
   // miningHud: the mining beam's vent/rich-core/seam instrument — event-mirrored, DOM-guarded,
   // ticks only to place the world-anchored dial (same posture as the sibling HUDs).
-  'massSeedHud', 'fieldHud', 'gyreHud', 'pylonHud', 'planetHud', 'miningHud', 'survivalHud', 'swarmJuiceHud', 'crucibleFocus', 'sectorPostcard', 'sectorArrivalPlate', 'dockDenyBanner', 'stationBroadcast',
+  'massSeedHud', 'fieldHud', 'pylonHud', 'planetHud', 'miningHud', 'survivalHud', 'swarmJuiceHud', 'crucibleFocus', 'sectorPostcard', 'sectorArrivalPlate', 'dockDenyBanner', 'stationBroadcast',
   'hazardHints', 'noFireAdvisory', 'bulkHaulTag', 'causeLedger', 'customsPrompt',
   // impoundPayPrompt, moralTrapPrompt and wreckChoicePrompt are event-only like customsPrompt —
   // init order matters (bus subscriptions); all are deliberately absent from
@@ -221,7 +221,7 @@ export const PRODUCTION_UPDATE_ORDER = Object.freeze([
   // swarmDrops: the eight Pit drops; ticks effect timers, Loose Cannon and drop TTLs.
   'swarmDrops',
   'heat', 'traffic', 'drill', 'claims', 'chronicler', 'longBerth', 'crew',
-  'bandRadio', 'plants', 'onboarding', 'masslineHud', 'massSeedHud', 'fieldHud', 'gyreHud', 'pylonHud', 'planetHud', 'miningHud',
+  'bandRadio', 'plants', 'onboarding', 'masslineHud', 'massSeedHud', 'fieldHud', 'pylonHud', 'planetHud', 'miningHud',
   // survivalHud: the Crucible run readout. After survivalRun/survivalWave so it reads the phase
   // and census this tick advanced to; DOM-guarded so Node no-ops.
   'survivalHud',
@@ -326,7 +326,6 @@ export const SYSTEM_CAPABILITIES = Object.freeze({
   killcamRecorder: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
   massSeedHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   fieldHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  gyreHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   pylonHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   planetHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   miningHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
@@ -856,7 +855,6 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   masslineHud: MODE_SCOPE_ALWAYS,
   massSeedHud: MODE_SCOPE_ALWAYS,
   fieldHud: MODE_SCOPE_ALWAYS,
-  gyreHud: MODE_SCOPE_ALWAYS,
   pylonHud: MODE_SCOPE_ALWAYS,
   planetHud: MODE_SCOPE_ALWAYS,
   miningHud: MODE_SCOPE_ALWAYS,

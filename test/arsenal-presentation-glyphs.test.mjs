@@ -15,7 +15,7 @@ import { MODULES } from '../src/data/modules.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 import { SWARM_CALLIN_CATALOG } from '../src/data/swarmDraft.js';
-import { RAIL_SLOTS, SUPPORT_SLOTS } from '../src/ui/powerRail.js';
+import { RAIL_SLOTS } from '../src/ui/powerRail.js';
 import { ARSENAL_VERB_ORDER, resolveArsenalPresentation } from '../src/data/arsenalPresentation.js';
 
 const ALL_IDS = [...Object.keys(ARSENAL_IDENTITIES), ...ARSENAL_TOOL_IDS];
@@ -167,7 +167,7 @@ test('the rail speaks only in authored marks, and the primary-weapon entry shows
   assert.equal(out.weapons.length, 1);
   assert.equal(out.weapons[0].glyph, 'wpn_railgun_m', 'the primary weapon is the fitted gun, not a generic weapon button');
   assert.equal(out.weapons[0].glyphSource, 'authored');
-  for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) assert.ok(slot.name && slot.band, `slot ${slot.index} is named`);
+  for (const slot of [...RAIL_SLOTS]) assert.ok(slot.name && slot.band, `slot ${slot.index} is named`);
 });
 
 // Pixel truth at the size a socket is drawn, with colour thrown away: two jobs from different families

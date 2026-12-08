@@ -115,7 +115,6 @@ import { environmentalMachinery } from '../systems/environmentalMachinery.js'; /
 import { planetRuntime } from '../systems/planetRuntime.js';     // PQ-013/SF-14 planetary site (sling/skim/harvest/reentry)
 import { massSeedHud } from '../ui/massSeedHud.js';              // PQ-011: seed status pill + lock-point marker (DOM-guarded)
 import { fieldHud } from '../ui/fieldHud.js';                    // PQ-012: field state/cooldown/denial chip (DOM-guarded)
-import { gyreHud } from '../ui/gyreHud.js';                      // Gyre Snare lash state pill (DOM-guarded)
 import { pylonHud } from '../ui/pylonHud.js';                    // Linked shield pylons: next-operation label + wall state pill (DOM-guarded)
 import { planetHud } from '../ui/planetHud.js';                  // PQ-013: band pill + heat readout (DOM-guarded)
 import { miningHud } from '../ui/miningHud.js';                  // INF: mining beam's vent/rich-core/seam rhythms at the contact (DOM-guarded)
@@ -610,7 +609,6 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['masslineHud', masslineHud],
     ['massSeedHud', massSeedHud],
     ['fieldHud', fieldHud],
-    ['gyreHud', gyreHud],
     ['pylonHud', pylonHud],
     ['planetHud', planetHud],
     ['miningHud', miningHud],

@@ -108,7 +108,6 @@ test('worker field and Gyre readouts reach the main power rail and clear on owne
     assert.equal(view[5].state, 'armed');
     assert.ok(Object.values(transport.facade.fields.deployed).some((row) => row.kind === 'well' && row.emitterId != null));
     assert.equal(transport.facade.gyreSnare.phase, 'beaming');
-    assert.equal(view[7].state, 'armed');
 
     // A real Gyre owner entry point adopts, tracks and publishes a launched body;
     // the HUD status uses the current published count even after the beam closes.
@@ -126,7 +125,6 @@ test('worker field and Gyre readouts reach the main power rail and clear on owne
     gyreSnare.update(1 / 60, state);
     transport.land(state.tick);
     assert.equal(transport.facade.gyreSnare.liveBalls, 1);
-    assert.equal(readRailModel(transport.facade, state.simTime)[7].state, 'ready');
 
     // The owners publish their own reset/retirement state. No main-side clearing
     // is simulated here: the next normal diff must carry the reset projections.

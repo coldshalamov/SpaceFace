@@ -9,7 +9,7 @@ import {
 import { speedPhase } from '../src/ui/orrery/flightCluster.js';
 import { presentedEntityAnchorPos } from '../src/ui/hud.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
-import { LEAD_SLOTS, RAIL_SLOTS, SUPPORT_SLOTS } from '../src/ui/powerRail.js';
+import { LEAD_SLOTS, RAIL_SLOTS } from '../src/ui/powerRail.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { resolveImpulseChargeCapacity } from '../src/systems/impulseCharges.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
@@ -35,8 +35,8 @@ function fakeState(extra = {}) {
 test('every rail slot lands in exactly one group, keyed by its rail index', () => {
   const groups = buildOrdnanceGroups(null);
   const ids = groups.flatMap((g) => g.slots.map((s) => s.id));
-  assert.deepEqual(ids.sort(), [...LEAD_SLOTS, ...RAIL_SLOTS, ...SUPPORT_SLOTS].map((s) => String(s.index)).sort(),
-    'the lead Telekinesis, the rank, then the Gyre and the cloak (support verbs beside the rank)');
+  assert.deepEqual(ids.sort(), [...LEAD_SLOTS, ...RAIL_SLOTS].map((s) => String(s.index)).sort(),
+    'the lead Telekinesis, the rank, then the rank');
   for (const g of groups) {
     assert.ok(g.name && g.icon, 'each group carries a name and an icon');
     for (const s of g.slots) assert.ok(s.name && s.icon && s.key, `slot ${s.id} carries a name, icon and key`);
@@ -123,7 +123,7 @@ test('every ordnance key explains itself: one plain name, one-line caption, live
   const shove = groups.find((g) => g.name === 'Shove');
   assert.equal(shove.tip, 'Shove — Blasts everything ahead of you away (2)');
   assert.equal(groups.find((g) => g.name === 'Pull').slots[0].key, '1', 'the shelf reads as the number-row hotbar the player reaches for');
-  assert.deepEqual(groups.map((g) => g.name), ['Telekinesis', 'DRIVE', 'Pull', 'Shove', 'Pin', 'Bomb', 'Plow', 'Rope', 'Gyre', 'Cloak']);
+  assert.deepEqual(groups.map((g) => g.name), ['Telekinesis', 'DRIVE', 'Pull', 'Shove', 'Pin', 'Bomb', 'Plow', 'Rope']);
   const drive = groups.find((g) => g.name === 'DRIVE');
   assert.ok(drive && drive.slots.length === 1, 'the travel-drive lamp is its own group');
 });

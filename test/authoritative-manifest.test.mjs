@@ -231,8 +231,7 @@ test('browser production system set is unchanged vs production manifest constant
   // 174 with solstice (SL-9 system owner, after ravel and before physics).
   // 175 with rubric (HM-11 system owner, after solstice and before physics).
   // 177 with the Gyre Snare pair — gyreSnare (the held-verb lash itself, between
-  // fields and physics) and gyreHud (DOM-guarded lane pill beside fieldHud), one
-  // system in both orders each.
+  // fields and physics), one system in both orders.
   // 200 with secondRinse and ruud, each registered once in both orders.
   assert.equal(registry.systems.length, PRODUCTION_INIT_ORDER.length);
   const names = registry.systems.map((s) => s.name);

@@ -43,7 +43,6 @@ export const SLICES = Object.freeze([
   // R17: the skim scoop is a deliberate, labelled choice inside a planet's skim band (it used to
   // hide behind key 5). Shown only where it harvests.
   { action: 'scoop',            label: 'Scoop',        icon: 'cargo',    phase: 'tap', needsBand: true },
-  { action: 'cloak',            label: 'Cloak',        icon: 'pod',      phase: 'tap' },
   { action: 'countermeasure',   label: 'Counter',      icon: 'shield',   phase: 'tap' },
   { action: 'cycleBomb',        label: 'Bomb type',    icon: 'munitions', phase: 'tap' },
   { action: 'autoFire',         label: 'Auto-Aim',     icon: 'target',   phase: 'tap' },

@@ -48,7 +48,6 @@ export function crucibleFittingDescription(defId, state) {
   if (mods.phaseBlink) return `Blink — hold ${binding(state, 'boost')} to aim, release to jump`;
   if (mods.heroManeuver === 'pinball_rush') return `Pinball Rush — hold ${binding(state, 'boost')} to charge and aim · release to dash`;
   if (mods.swingDrive) return `Swing — ${binding(state, 'boost')} while a Massline is taut`;
-  if (mods.cloakBaseRadius) return `Cloak — ${binding(state, 'cloak')} toggle`;
   if (mods.droneBay) return 'Drone bay — deploy and manage drones in Automation';
   if (mods.countermeasure) return `Countermeasure — ${binding(state, 'countermeasure')}`;
   if (mods.ramDamageDealtMult) return 'Ram — fly into a hull';

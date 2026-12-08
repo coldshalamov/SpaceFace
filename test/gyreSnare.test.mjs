@@ -27,7 +27,6 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { readRecentImpulseProvenance, clearImpulseProvenance, resolveCollisionConsequence } from '../src/combat/impulseKernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { GYRE_SNARE } from '../src/data/gyreSnare.js';
-import { gyreHud } from '../src/ui/gyreHud.js';
 
 const DT = SIM_DT;
 const T = GYRE_SNARE;
@@ -130,9 +129,6 @@ test('oversized cores stay whole and report TOO HEAVY instead of IN NET', () => 
   assert.equal(wide.physicsBody.radius, T.maxClumpRadius + 2);
   assert.equal(t.state.gyreSnare.basinCount, 0);
   assert.equal(t.state.gyreSnare.tooHeavyCount, 2);
-  const hud = Object.create(gyreHud);
-  hud.init({ state: t.state });
-  assert.match(hud._resolve(t.state.gyreSnare, t.state.simTime).text, /TOO BIG ×2/);
 });
 
 test('quest and recoverable cargo wrecks remain tug-only at snag and absorb boundaries', () => {
@@ -209,18 +205,6 @@ test('net feedback distinguishes legal meals, towed cargo and bodies that cannot
   assert.equal(t.state.gyreSnare.basinCount, 1);
   assert.equal(t.state.gyreSnare.towCount, 1);
   assert.equal(t.state.gyreSnare.tooHeavyCount, 1);
-  const hud = Object.create(gyreHud);
-  hud.init({ state: t.state });
-  const text = hud._resolve(t.state.gyreSnare, t.state.simTime).text;
-  assert.match(text, /×1 IN NET/);
-  assert.match(text, /TOWING ×1/);
-  assert.match(text, /TOO BIG ×1/);
-  assert.equal((text.match(/TOO BIG/g) || []).length, 1,
-    'a mixed net prints the refusal once — handlingTxt already carries it');
-  const holdingText = hud._resolve({ phase: 'holding', clumpMass: 2300, maxClumpMass: 2400,
-    basinCount: 0, tooHeavyCount: 1, towCount: 1 }, t.state.simTime).text;
-  assert.doesNotMatch(holdingText, /\+1/);
-  assert.match(holdingText, /TOWING ×1.*TOO BIG ×1/);
 });
 
 // ── golden inertness ─────────────────────────────────────────────────────────────
@@ -1579,10 +1563,6 @@ test('a projectile in the basin gets pulled toward the maw but can never core', 
   // speak it (pure DEFLECTING when it's the only job; · DEFLECT ×N alongside).
   assert.ok(t.state.gyreSnare.deflectCount >= 1, 'the bend reads on its own ledger');
   assert.equal(t.state.gyreSnare.deflectLane, 'basin');
-  const hud2 = Object.create(gyreHud);
-  hud2.init({ state: t.state });
-  const defRow = hud2._resolve(t.state.gyreSnare, t.state.simTime).text;
-  assert.match(defRow, /DEFLECTING ×1|DEFLECT ×1/, 'a bent volley is never bare SEARCHING: ' + defRow);
   assert.equal(shot.alive, true, 'a shot can never be absorbed');
   assert.ok(shot.vel.x > -35 || Math.abs(speed(shot) - sx0) > 3,
     'the basin visibly tugs the shot (vx -40 -> ' + shot.vel.x.toFixed(1) + ')');

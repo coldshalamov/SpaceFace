@@ -41,9 +41,9 @@
 // underneath. A claim with a past `expiresAt` is dropped on the next render rather than trusted, so
 // a prompt that dies without releasing cannot wedge the rail permanently.
 
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
 import { FIELD_DEFS } from '../data/fields.js';
-import { GYRE_SNARE } from '../data/gyreSnare.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { fhGlyph } from './views/fhGlyphs.js';
 import { arsenalIcon } from './orrery/arsenalGlyphs.js';
@@ -61,7 +61,7 @@ import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
 // does no work. What the sheet owns (rest-light law, hover/focus/press states): see the header of
 // src/ui/orrery/power-railLayouts.js.
 injectPowerRailLayouts();
-import { armedOrdnanceCounts, readCloakState, resolveBombAction } from '../data/arsenalPresentation.js';
+import { armedOrdnanceCounts, resolveBombAction } from '../data/arsenalPresentation.js';
 import { LINE_BANK, lineWords, pinWords, pullWords, shoveWords, staticVerbSentence } from '../data/arsenalWords.js';
 import { collectorRailSlot } from '../data/collectorKnot.js';
 import { collectorFitted } from '../core/fields/fieldReadModel.js';
@@ -204,24 +204,11 @@ export function telekinesisFill(state) {
   return { fill: 1 - Math.max(0, Math.min(1, remainingS / total)), remainingS };
 }
 
-// Support verbs beside the rank. They are not number-row powers and no prompt may claim them, so they
-// live outside RAIL_SLOTS (the rank's digit/claim contract) — but they are verbs the pilot must be able
-// to FIND and read: the Gyre (hold to gather, release to throw) and a fitted cloak. The ORRERY Cluster
-// unfolds them after the Line; the words come from the arsenal presentation, never from here.
-export const SUPPORT_SLOTS = Object.freeze([
-  { index: 7, band: 'GYRE', action: 'gyreSnare', name: 'Gather', glyph: 'gyre',
-    description: staticVerbSentence('gyre') },
-  { index: 8, band: 'CLOAK', action: 'cloak', name: 'Cloak', glyph: 'cloak',
-    description: staticVerbSentence('cloak') },
-]);
-
-/** Every seat in bar order: the lead first, then the rank, then the support verbs. */
-export const ALL_SLOTS = Object.freeze([...LEAD_SLOTS, ...RAIL_SLOTS, ...SUPPORT_SLOTS]);
+/** Every seat in bar order: the lead first, then the rank. */
+export const ALL_SLOTS = Object.freeze([...LEAD_SLOTS, ...RAIL_SLOTS]);
 
 /** The rail index of each power, the Line and the bomb bay (one place, so no reader hardcodes a digit). */
 export const POWER_SLOT = Object.freeze({ pull: 1, shove: 2, pin: 3, bomb: 4, rig: 5, line: 6 });
-/** The support verbs' indexes (beside the rank, never on the number row). */
-export const SUPPORT_SLOT = Object.freeze({ gyre: 7, cloak: 8 });
 export const BOMB_SLOT_INDEX = POWER_SLOT.bomb;
 
 /** Static description for a slot index, or '' — the enumerated bank above, read verbatim. */
@@ -661,10 +648,6 @@ export function readRailModel(state, nowS) {
       running: lineRunning,
       live: lineLiveWhy != null || undefined,
       why: lineRunning ? 'Line is live' : (lineLiveWhy || 'Ready') },
-    // 7 GYRE — context-wheel / legacy support slot; hidden on the six-tile visor bar.
-    7: gyreSlotState(s, hull),
-    // 8 CLOAK — context-wheel / legacy support slot; hidden on the six-tile visor bar.
-    8: cloakSlotState(s),
   };
 }
 
@@ -678,9 +661,7 @@ export function readBombBayModel(state, nowS) {
   const cell = loaded ? loaded.find((c) => c.id === rt.selectedId) || loaded[0] : null;
   const def = cells ? (cell ? bombDef(cell.id) : null) : bombDef(rt.selectedId);
   let deployed = 0, armedCount = 0, fields = 0, worldCount = 0;
-  const index = state.entityIndex;
-  const source = index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)
-    ? index.bombs : state.entityList || [];
+  const source = entityIndexLane(state, 'bombs') || state.entityList || [];
   for (const e of source) {
     if (!e?.alive || e.type !== 'bomb') continue;
     worldCount++;
@@ -763,28 +744,6 @@ function rigSlotState(state) {
     };
   }
   return { state: 'ready', running: false, plowRocks: 0, name: 'Plow', glyph: 'cone', why: 'Ready' };
-}
-
-// GYRE reads the Gyre system's published phase (state.gyreSnare is its runtime mirror, never saved).
-function gyreSlotState(state, hull) {
-  const g = state.gyreSnare || {};
-  const cap = Number(hull && hull.cap);
-  const need = GYRE_SNARE.capActivateMin;
-  if (g.phase === 'holding') return { state: 'armed', why: 'Holding a ball — release to throw it' };
-  if (g.phase === 'beaming') return { state: 'armed', why: 'Gathering — release to stop, hold to keep building' };
-  if (g.phase === 'launching' || Number(g.liveBalls) > 0) return { state: 'ready', why: 'Ball thrown — it flies for a few seconds' };
-  if (Number.isFinite(cap) && cap < need) return { state: 'unaffordable', why: `Needs ${need} charge to start` };
-  return { state: 'ready', why: 'Ready — hold to gather, release to throw' };
-}
-
-// CLOAK reads the cloak system's own runtime through the shared state reader. `locked` renders as a dim,
-// unavailable socket; the Cluster hides it entirely when no cloak is fitted.
-function cloakSlotState(state) {
-  const c = readCloakState(state);
-  if (c.state === 'unavailable') return { state: 'locked', why: c.reason, absent: !c.module };
-  if (c.state === 'active' || c.state === 'revealed') return { state: 'armed', why: c.reason };
-  if (c.state === 'depleted') return { state: 'unaffordable', why: c.reason };
-  return { state: 'ready', why: 'Ready — press to go dark' };
 }
 
 function sweepSvg() {

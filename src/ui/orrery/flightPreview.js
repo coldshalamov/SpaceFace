@@ -3,7 +3,7 @@
 // The bench mounts it as `--shot=orrery-flight`; the live HUD adopts the same instruments in Phase 1.
 import { injectOrrery } from './tokens.js';
 import { createFlightCluster } from './flightCluster.js';
-import { RAIL_SLOTS, SUPPORT_SLOTS } from '../powerRail.js';
+import { RAIL_SLOTS } from '../powerRail.js';
 import { buildOrdnanceGroups, readOrdnanceModel } from './hudAdapter.js';
 import { PILOT_BINDINGS } from '../../data/inputBindingLabels.js';
 import { mountWhyReveal } from '../whyReveal.js';
@@ -91,7 +91,7 @@ const box = (cls) => {
 // The preview's ordnance shelf IS the live HUD's rank: the same adapter (hudAdapter.buildOrdnanceGroups)
 // builds it from the shipped Pilot keys, so the bench cannot drift from the game — the drive lamp, the
 // five powers on 1–5 (owner 2026-10-22) and the Line, each explained by the one tip bank (powerRail.js).
-const PREVIEW_BINDINGS = Object.freeze(Object.fromEntries([...RAIL_SLOTS, ...SUPPORT_SLOTS].map((s) => [s.action, PILOT_BINDINGS[s.action] || []])));
+const PREVIEW_BINDINGS = Object.freeze(Object.fromEntries([...RAIL_SLOTS].map((s) => [s.action, PILOT_BINDINGS[s.action] || []])));
 
 // The preview's ordnance is the live adapter's own read of a fixture GameState (the 47-A opening, a
 // charge aboard, two armed, the Gyre holding a ball, a cloak fitted), so the bench cannot show words the

@@ -263,8 +263,6 @@ const CSS = `
 .orr-cluster__key[data-power="bomb"] { --orr-power-col: var(--dp-bomb, #ff7a6b); }
 .orr-cluster__key[data-power="rig"], .orr-cluster__key[data-power="plow"] { --orr-power-col: var(--dp-rig, #5beba0); }
 .orr-cluster__key[data-power="line"] { --orr-power-col: var(--dp-line, #8be9fd); }
-.orr-cluster__key[data-power="gyre"] { --orr-power-col: var(--dp-gyre, #e0a3ff); }
-.orr-cluster__key[data-power="cloak"] { --orr-power-col: var(--dp-cloak, #a8c0ff); }
 
 .orr-cluster__key:is(.is-active,.is-held,.is-firing) .orr-cluster__icon {
   color:var(--orr-power-col, var(--dp-hand, #f2b950));
@@ -881,7 +879,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       }
     }
     // A support verb the ship does not carry takes no seat on the crescent.
-    // On the visor bar, slots 0 (travel), 7 (gyre), and 8 (cloak) never take a seat (the lead Telekinesis, 9, does);
+    // On the visor bar, slot 0 (travel) never take a seat (the lead Telekinesis, 9, does);
     // any absent/unowned power in 1..6 is also hidden so no empty socket ever appears.
     let nextHiddenSig = '';
     const nextHidden = new Set();

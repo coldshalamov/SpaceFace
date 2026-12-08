@@ -108,7 +108,6 @@ import { environmentalMachinery } from '../systems/environmentalMachinery.js';
 import { planetRuntime } from '../systems/planetRuntime.js';
 import { massSeedHud } from '../ui/massSeedHud.js';
 import { fieldHud } from '../ui/fieldHud.js';
-import { gyreHud } from '../ui/gyreHud.js';
 import { pylonHud } from '../ui/pylonHud.js';
 import { planetHud } from '../ui/planetHud.js';
 import { miningHud } from '../ui/miningHud.js';
@@ -545,7 +544,6 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['masslineHud', masslineHud],
     ['massSeedHud', massSeedHud],
     ['fieldHud', fieldHud],
-    ['gyreHud', gyreHud],
     ['pylonHud', pylonHud],
     ['planetHud', planetHud],
     ['miningHud', miningHud],

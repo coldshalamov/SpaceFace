@@ -29,7 +29,6 @@ import { borrowedSunPrompt } from '../ui/borrowedSunPrompt.js';
 import { masslineHud } from '../ui/masslineHud.js';
 import { massSeedHud } from '../ui/massSeedHud.js';
 import { fieldHud } from '../ui/fieldHud.js';
-import { gyreHud } from '../ui/gyreHud.js';
 import { pylonHud } from '../ui/pylonHud.js';
 import { planetHud } from '../ui/planetHud.js';
 import { miningHud } from '../ui/miningHud.js';
@@ -61,7 +60,7 @@ export function createPresentationRegistry(ctx) {
     ['salvageOutfitsPrompt', Object.create(salvageOutfitsPrompt)],
     ...[lastShiftPrompt, redKitePrompt, ilexArkPrompt, mothlightPrompt, palletJackPrompt,
       towlineTablePrompt, borrowedVoicePrompt, borrowedSunPrompt, masslineHud, massSeedHud,
-      fieldHud, gyreHud, pylonHud, planetHud, miningHud, survivalHud, swarmJuiceHud,
+      fieldHud, pylonHud, planetHud, miningHud, survivalHud, swarmJuiceHud,
       crucibleFocus, sectorArrivalPlate, render, vfx, feel, audio, ui].map(system => [system.name, system]),
   ];
   const lookup = new Map(entries);

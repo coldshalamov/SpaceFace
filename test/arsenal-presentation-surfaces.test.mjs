@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { controlSections } from '../src/ui/screens/help.js';
-import { RAIL_SLOTS, SUPPORT_SLOTS, slotDescription, FLIGHT_POWER_COPY } from '../src/ui/powerRail.js';
+import { RAIL_SLOTS, slotDescription, FLIGHT_POWER_COPY } from '../src/ui/powerRail.js';
 import { POWER_PAGES } from '../src/systems/mobile/catalog.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
@@ -20,7 +20,7 @@ import { ARSENAL_IDENTITIES } from '../src/data/arsenalIdentity.js';
 const flightRows = (state) => controlSections(state).find((section) => section[0] === 'Flight')[1];
 
 test('the rail bank, the Help sheet and the phone deck say the same thing about a power', () => {
-  const byAction = Object.fromEntries([...RAIL_SLOTS, ...SUPPORT_SLOTS].map((s) => [s.action, s]));
+  const byAction = Object.fromEntries([...RAIL_SLOTS].map((s) => [s.action, s]));
   // The six flight sockets bank the canonical one-line caption (FLIGHT_POWER_COPY); the support
   // verbs bank the arsenal's full sentence. One bank per slot, enumerated — no surface composes prose.
   for (const idx of [1, 2, 3, 4, 5, 6]) {
@@ -28,20 +28,19 @@ test('the rail bank, the Help sheet and the phone deck say the same thing about 
     assert.equal(slot.description, FLIGHT_POWER_COPY[idx].caption, `${slot.action}: the socket's bank is the canonical caption`);
     assert.equal(slotDescription(idx), FLIGHT_POWER_COPY[idx].caption);
   }
-  for (const [verb, action] of [['cloak', 'cloak'], ['gyre', 'gyreSnare'], ['travel', 'travelBurn']]) {
+  for (const [verb, action] of [['travel', 'travelBurn']]) {
     assert.equal(byAction[action].description, staticVerbSentence(verb), `${verb}: the support bank is the arsenal's sentence`);
     assert.equal(slotDescription(byAction[action].index), staticVerbSentence(verb));
   }
   // Gather ships with no key; the sheet lists it once it has one (FH1-HELP-SETTINGS-WORDS-1 review).
   const rows = new Map(flightRows({ settings: { controls: { bindings: { gyreSnare: ['KeyV'] } }, gameplay: {} } }).map((row) => [row[1], row[0]]));
-  for (const [verb, action] of [['pull', 'pull'], ['shove', 'shove'], ['pin', 'pin'], ['bomb', 'bomb'], ['rig', 'rig'], ['gyre', 'gyreSnare']]) {
+  for (const [verb, action] of [['pull', 'pull'], ['shove', 'shove'], ['pin', 'pin'], ['bomb', 'bomb'], ['rig', 'rig']]) {
     assert.ok(rows.get(action).endsWith(staticVerbSentence(verb)), `${verb}: Help repeats the arsenal's sentence, not its own`);
   }
   const phone = new Map(POWER_PAGES.flatMap((page) => page.powers).map((p) => [p.id, p.description]));
   for (const verb of ['pull', 'shove', 'pin', 'bomb', 'rig']) {
     assert.equal(phone.get(verb), staticVerbSentence(verb), `${verb}: the phone deck is the same sentence`);
   }
-  assert.doesNotMatch(phone.get('gyreSnare'), /snare a body in the cone/i, 'the stale Gyre sentence is gone');
   // no surface keeps jargon
   const everything = [...rows.values(), ...phone.values(), ...Object.values(byAction).map((s) => s.description)].join('\n');
   assert.doesNotMatch(everything, /root sibling|lineage|generation (zero|0)|compatibility emitter|\bproc\b/i);
@@ -87,15 +86,17 @@ test('a refusal the matter tools publish becomes one specific toast, once, in th
   const noted = [];
   const off = mountArsenalDenials(bus, { onDenial: (r) => noted.push(r) });
   const net = (over = {}) => ({ tool: 'gyre', code: 'protected', count: 1, short: 'CARGO', text: 'Cargo or quest wreck — towed, never swallowed', tick: 100, ...over });
+  handlers['matter:refused'](net({ tool: 'collector' }));
+  assert.deepEqual(emitted.map(([name, p]) => [name, p.text, p.kind]), [['toast', 'Pull — Cargo or quest wreck — towed, never swallowed', 'info']]);
   handlers['matter:refused'](net());
-  assert.deepEqual(emitted.map(([name, p]) => [name, p.text, p.kind]), [['toast', 'Gyre — Cargo or quest wreck — towed, never swallowed', 'info']]);
-  handlers['matter:refused'](net({ tick: 130 }));
+  assert.equal(emitted.length, 1, 'the Gyre has no seat: its refusals stay silent');
+  handlers['matter:refused'](net({ tool: 'collector', tick: 130 }));
   assert.equal(emitted.length, 1, 'the same refusal is not repeated while the pilot reads it');
-  handlers['matter:refused'](net({ code: 'too-heavy', text: 'Too big to take whole', tick: 131 }));
-  assert.equal(emitted.at(-1)[1].text, 'Gyre — Too big to take whole');
+  handlers['matter:refused'](net({ tool: 'collector', code: 'too-heavy', text: 'Too big to take whole', tick: 131 }));
+  assert.equal(emitted.at(-1)[1].text, 'Pull — Too big to take whole');
   handlers['matter:refused'](net({ tool: 'collector', code: 'anchored', text: 'Anchored — it will not move', tick: 132 }));
   assert.equal(emitted.at(-1)[1].text, 'Pull — Anchored — it will not move');
-  handlers['matter:refused'](net({ tick: 400 }));
+  handlers['matter:refused'](net({ tool: 'collector', tick: 400 }));
   assert.equal(emitted.length, 4, 'after the throttle window it speaks again');
   assert.equal(noted.length, 5, 'every refusal is noted for the tip, spoken or not');
   // the owner already speaks a dry charge and a commit-time refusal: no second voice
@@ -111,24 +112,20 @@ test('a refusal the matter tools publish becomes one specific toast, once, in th
   assert.equal(currentDenial({ tick: 100 }, 500), null, 'a stale refusal stops explaining the net');
 });
 
-test('the Gather and Pull tips quote the live refusal while it still explains the net', () => {
+test('the Pull tip quotes the live refusal while it still explains the net', () => {
   const state = previewOrdnanceState();
   state.tick = 6000;
-  const denial = { tool: 'gyre', code: 'too-heavy', text: 'Too big to take whole', tick: 5950 };
-  const withDenial = readOrdnanceModel(state, null, undefined, { denial });
-  assert.match(withDenial['7'].tip, /Ready|Holding a ball/, 'the live state is still there');
-  assert.ok(withDenial['7'].tip.endsWith('Too big to take whole'), withDenial['7'].tip);
+  const denial = { tool: 'collector', code: 'too-heavy', text: 'Too big to take whole', tick: 5950 };
   // the Pull collector's refusals ride the Pull socket while it is ready; a socket in another
   // state (recharging, cooling) speaks its live reason first
   const pullDenial = readOrdnanceModel(state, null, undefined, { denial: { tool: 'collector', code: 'anchored', text: 'Anchored — it will not move', tick: 5990 } });
   assert.doesNotMatch(pullDenial['1'].tip, /Anchored/, 'the cooling Pull reports the recharge, not the refusal');
-  assert.doesNotMatch(pullDenial['7'].tip, /Anchored/);
   state.fields.cooldowns.well = 0;
   const readyPull = readOrdnanceModel(state, null, undefined, { denial: { tool: 'collector', code: 'anchored', text: 'Anchored — it will not move', tick: 5990 } });
   assert.ok(readyPull['1'].tip.endsWith('Anchored — it will not move'), readyPull['1'].tip);
   const stale = readOrdnanceModel(state, null, undefined, { denial: { ...denial, tick: 1000 } });
-  assert.doesNotMatch(stale['7'].tip, /Too big to take whole/);
-  assert.doesNotMatch(readOrdnanceModel(state, null, undefined)['7'].tip, /Too big to take whole/);
+  assert.doesNotMatch(stale['1'].tip, /Too big to take whole/);
+  assert.equal(stale['7'], undefined, 'no Gyre seat on the bar');
 });
 
 test('no player-facing arsenal text carries an engine term (root sibling, lineage proc, generation zero, compatibility emitter)', () => {
