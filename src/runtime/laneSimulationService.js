@@ -3403,13 +3403,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // its retained records now so later poses append beyond the transfer cursor.
     journal.markTransferredThrough(journalEnd);
     host.committedJournalSequence = journalEnd;
-    const spawnInfos = [];
-    for (const entityId of pack.spawnEntityIds) {
-      const info = entityInfoBlock(state, entityId, host);
-      if (info) spawnInfos.push(info);
-    }
-    const packNs = nowNs() - packStart;
-    host.totalPackNs += packNs;
     // Named reply rows (profile gate only): the reply tail split into what it is made of.
     const replyProfiler = host.systemProfileRequested ? getSimStepProfiler() : null;
     let replyMark = replyProfiler ? nowNs() : 0;
@@ -3419,12 +3412,19 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       replyProfiler.recordOutsideTick(id, Number(at - replyMark));
       replyMark = at;
     };
+    const spawnInfos = [];
+    for (const entityId of pack.spawnEntityIds) {
+      const info = entityInfoBlock(state, entityId, host);
+      if (info) spawnInfos.push(info);
+    }
+    replyRow('lane.reply.spawnInfo');
+    const packNs = nowNs() - packStart;
+    host.totalPackNs += packNs;
 
     // E2 per-system profile summary: bounded, one per simulated second, only while the
     // host asked for profiling. This is the worker realm's own export.
     let systemProfile;
     if (host.systemProfileRequested) {
-    replyRow('lane.reply.spawnInfo');
       const profiler = getSimStepProfiler();
       host.systemProfileReplyCountdown = (host.systemProfileReplyCountdown | 0) - stepsExecuted;
       if (host.systemProfileReplyCountdown <= 0) {
@@ -3437,16 +3437,16 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       }
     }
 
+    replyMark = replyProfiler ? nowNs() : 0;
     const events = drainEvents();
+    replyRow('lane.reply.events');
     // The domain cadence is independent of periodic vitals and explicit detail requests.
     const replyDetail = msg.replyDetail !== false;
     // Adventure can admit late world-owned dressing outside entity:spawned.
     // Keep its existing census cadence until that owner exposes its live rows.
     const vitalsMode = msg.vitalsMode === 'scheduled' && state.run?.ruleset !== SWARM_RULESET
       ? (replyDetail ? 'full' : 'none') : msg.vitalsMode ?? (replyDetail ? 'full' : 'none');
-    replyMark = replyProfiler ? nowNs() : 0;
     let entityVitals = production ? [] : null;
-    replyRow('lane.reply.events');
     if (production && vitalsMode === 'scheduled') {
       entityVitals = host.scheduledVitals.collect();
     } else if (production && vitalsMode === 'full') {
@@ -3455,22 +3455,22 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     }
     // Native readiness and role clears travel on each reply, including light replies.
     if (production) host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration);
+    replyRow('lane.reply.vitals');
     const aux = diffAuxTables(state);
     host.auxUpsertsTotal += aux.upserts.length;
     host.auxRemovalsTotal += aux.removals.length;
+    replyRow('lane.reply.aux');
     const domains = replyDetail
       ? diffDomains(state, host.domainDiffSeq++)
       : { updates: [], probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0 };
+    replyRow('lane.reply.domains');
     const warmStubs = host.warmStubs.length ? host.warmStubs.splice(0) : null;
-    replyRow('lane.reply.vitals');
     const weaponVfxProjectiles = host.liveStep ? undefined : collectWeaponVfxProjectiles(state);
     const boundaryMs = Number(nowNs() - workStart) / 1e6;
     return {
-    replyRow('lane.reply.aux');
       tick: msg.tick,
       lifecycleGeneration: host.lifecycleGeneration,
       arrivalNs,
-    replyRow('lane.reply.domains');
       completedTick,
       auxUpserts: aux.upserts,
       auxRemovals: aux.removals,
