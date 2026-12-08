@@ -25,6 +25,15 @@ let _saveStoreTrackedObject = null;
 // re-arm here so a mid-dwell write can refresh an armed generation instead of letting
 // it go stale until the click.
 let _onSaveStoreBump = null;
+// Screens that must follow the store the moment a save lands (the title's Load door) subscribe
+// here; unlike the single save-system callback above there can be many, and they come and go.
+const _saveStoreWriteListeners = new Set();
+
+export function onSaveStoreWrite(listener) {
+  installSaveStoreWriteTracking();
+  _saveStoreWriteListeners.add(listener);
+  return () => { _saveStoreWriteListeners.delete(listener); };
+}
 
 export function bumpSaveStoreGeneration(key, value) {
   if (_saveStoreApplySilenced > 0) return;
@@ -35,6 +44,9 @@ export function bumpSaveStoreGeneration(key, value) {
     if (!k.startsWith(LS_PREFIX) && !k.startsWith(RECOVERY_PREFIX) && !k.startsWith(SETTINGS_PREFIX)) return;
   }
   saveStoreGeneration++;
+  for (const listener of _saveStoreWriteListeners) {
+    try { listener(key); } catch (err) { /* a listener never breaks a store write */ }
+  }
   if (_onSaveStoreBump) {
     try { _onSaveStoreBump(key, value); } catch (err) { /* subscriber is best-effort */ }
   }

@@ -35,6 +35,7 @@ import {
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
 import { bootMark } from '../../core/bootTimeline.js';
+import { onSaveStoreWrite } from '../../save/saveStoreGeneration.js';
 import { requestUiFrame, cancelUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 export {
@@ -437,6 +438,28 @@ export function toggleFullscreen(host = globalThis) {
  *  first step into a run for a stranger: choose a ship and its opening equipment. */
 export function titlePrimaryAction(hasSave) {
   return hasSave ? 'continue' : 'swarm';
+}
+
+/** The Load door follows ANY save that exists, however young: Continue wants real progress, but a
+ *  player who saved a moment after starting must still be able to load it. */
+export function titleLoadAvailable(scannedLatest) {
+  return !!scannedLatest;
+}
+
+/** Re-read the title's save door the moment a save lands in the store. A save written during the
+ *  walk back to the title (the pause menu's Save, then Main Menu) can finish after the title has
+ *  already read the index, and the run that wrote it may be gone, so no completion event is left to
+ *  announce it: the store write itself is the signal. Bursts of writes settle into one re-read. */
+export function bindTitleSaveWrites(rerender, { delayMs = 60, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let timer = null;
+  const off = onSaveStoreWrite(() => {
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => { timer = null; rerender(); }, delayMs);
+  });
+  return () => {
+    if (timer !== null) { clearTimer(timer); timer = null; }
+    off();
+  };
 }
 
 /**
@@ -908,6 +931,7 @@ export const mainMenuScreen = {
         const off = ctx.bus.on(evt, () => { if (refs) this._render(ctx); });
         if (typeof off === 'function') this._offBus.push(off);
       }
+      this._offBus.push(bindTitleSaveWrites(() => { if (refs) this._render(ctx); }));
       const offFailure = ctx.bus.on('save:error', (payload = {}) => {
         if (refs) handleTitleContinueLoadFailure(ctx, refs, payload);
       });
@@ -1080,7 +1104,7 @@ export const mainMenuScreen = {
       // local save the verb renders immediately below instead of dead-blocking up to the
       // shared store's 10s timeout behind 'Checking saves'.
       setDisabled(refs.bContinue, true, 'Checking saves');
-      setDisabled(refs.bLoad, true, 'Checking saves');
+      if (!titleLoadAvailable(scannedLatest)) setDisabled(refs.bLoad, true, 'Checking saves');
       refs.saveSummary.classList.remove('has-save');
       refs.saveSummary.textContent = 'Checking saves…';
       this._syncCurrent();
@@ -1104,7 +1128,8 @@ export const mainMenuScreen = {
     } else {
       refs.saveSummary.textContent = coreText('noSave');
       setDisabled(refs.bContinue, true, 'No save found yet');
-      setDisabled(refs.bLoad, true, 'No save found yet');
+      if (titleLoadAvailable(scannedLatest)) setDisabled(refs.bLoad, false, '');
+      else setDisabled(refs.bLoad, true, 'No save found yet');
       // A dial does not show a dead verb: with no save there is nothing to continue, so the word
       // leaves the dial (the Continue probes all run with a save present).
       bContinueRow(refs, false);
