@@ -10215,6 +10215,13 @@ _draw() {
     const snapId = this._line && this._line.snap ? this._line.snap.id : null;
     const shipAt = model.player && model.player.drawPos
       ? { x: sx(model.player.drawPos.x), y: sy(model.player.drawPos.z) } : null;
+    // The chart's own phone geometry ('narrow' in resolveGalaxyMapLayout): the live field is a
+    // band a few tokens wide, and the fixed price/job plates and trade tag would print over each
+    // other and slide under the DOM chrome. There they stop being fixed furniture and join the
+    // ONE label solver as candidates, which seats or drops them in priority order (tracked/YOU >
+    // place name > jobs > price > trade tag) — the tag first to go, the tracked plate kept while
+    // anything at all can be seated. Desktop keeps the fixed plates exactly as they were.
+    const narrowChart = resolveGalaxyMapLayout(w, h).mode === 'narrow';
     const crestRects = [];
     const deferredBadges = [];
     const opTag = mapOperatorLabel(state);
@@ -10427,7 +10434,28 @@ _draw() {
           const rect = { x: x - sw / 2 - 4, y: py - 9, width: sw + 8, height: 18 };
           // Other sectors' fixed price lines enter crestRects before solving; the player's own
           // sector label solves first so its own badge never pushes "YOU" beside another sector.
-          if (!n.current) crestRects.push(rect);
+          // On the phone geometry the price line is not fixed at all: it joins the solver below
+          // every job badge and place name, and is dropped when nothing clear is left to seat it.
+          if (!n.current && !narrowChart) crestRects.push(rect);
+          const seatId = narrowChart && nodeInField ? `badge:price:${n.id}` : null;
+          if (seatId) {
+            const cand = makeMapLabelCandidate(g, {
+              id: seatId,
+              kind: 'poi',
+              named: true,
+              priority: n.current ? 920 : 260,
+              isCurrent: !!n.current,
+              maxLeader: n.current ? 44 : undefined,
+              text,
+              lines: [text],
+              x,
+              y,
+              anchorRadius: drawnR + 4,
+            });
+            cand.width = rect.width;
+            cand.height = rect.height;
+            labelCandidates.push(cand);
+          }
           deferredBadges.push({
             isCurrent: !!n.current,
             kind: 'price',
@@ -10435,16 +10463,18 @@ _draw() {
             y,
             drawnR,
             rect,
-            draw(dy = 0) {
+            seatId,
+            draw(dx = 0, dy = 0, leader = null) {
               g.save();
+              if (leader) drawLabelLeader(g, leader);
               g.globalAlpha *= tint.alpha;
               g.font = chartFont(650, 12, { stretch: 'normal' });
               g.textAlign = 'center'; g.textBaseline = 'middle';
               g.lineJoin = 'round';
               g.strokeStyle = 'rgba(5, 7, 10, 0.86)'; g.lineWidth = 4;
-              g.strokeText(text, x, py + dy);
+              g.strokeText(text, x + dx, py + dy);
               g.fillStyle = tint.key === 'fresh' ? CHART_INK.phos(1) : CHART_INK.bone(0.72);
-              g.fillText(text, x, py + dy);
+              g.fillText(text, x + dx, py + dy);
               g.restore();
             },
           });
@@ -10481,7 +10511,29 @@ _draw() {
           const bx = x - tw / 2 - 6;
           const by = y + drawnR + 20;
           const rect = { x: bx - 2, y: by - 2, width: tw + 16, height: 22 };
-          if (!n.current) crestRects.push(rect);
+          if (!n.current && !narrowChart) crestRects.push(rect);
+          const seatId = narrowChart && nodeInField ? `badge:jobs:${n.id}` : null;
+          if (seatId) {
+            const cand = makeMapLabelCandidate(g, {
+              id: seatId,
+              kind: 'poi',
+              named: true,
+              // The tracked plate is the pilot's own goal: it seats above every name and never
+              // yields; the rest of the job badges give way to any place name.
+              priority: tracked ? 940 : (n.current ? 930 : 300),
+              force: tracked,
+              isCurrent: !!n.current,
+              maxLeader: tracked || n.current ? 44 : undefined,
+              text,
+              lines: [text],
+              x,
+              y,
+              anchorRadius: drawnR + 4,
+            });
+            cand.width = rect.width;
+            cand.height = rect.height;
+            labelCandidates.push(cand);
+          }
           deferredBadges.push({
             isCurrent: !!n.current,
             kind: 'jobs',
@@ -10489,17 +10541,19 @@ _draw() {
             y,
             drawnR,
             rect,
-            draw(dy = 0) {
+            seatId,
+            draw(dx = 0, dy = 0, leader = null) {
               g.save();
+              if (leader) drawLabelLeader(g, leader);
               g.font = chartFont(650, 12, { stretch: 'normal' });
               g.textAlign = 'center'; g.textBaseline = 'top';
               g.fillStyle = tracked ? 'rgba(52, 36, 10, 0.92)' : 'rgba(8, 12, 16, 0.86)';
-              g.fillRect(bx, by + dy, tw + 12, 18);
+              g.fillRect(bx + dx, by + dy, tw + 12, 18);
               g.strokeStyle = tracked ? '#f2b950' : CHART_INK.bone(0.35);
               g.lineWidth = 1;
-              g.strokeRect(bx + 0.5, by + dy + 0.5, tw + 11, 17);
+              g.strokeRect(bx + dx + 0.5, by + dy + 0.5, tw + 11, 17);
               g.fillStyle = tracked ? '#ffd890' : CHART_INK.bone(0.9);
-              g.fillText(text, x, by + dy + 3);
+              g.fillText(text, x + dx, by + dy + 3);
               g.restore();
             },
           });
@@ -10662,7 +10716,9 @@ _draw() {
     const badgeOverlaps = (a, b, pad = 4) => a.x < b.x + b.width + pad && a.x + a.width + pad > b.x
       && a.y < b.y + b.height + pad && a.y + a.height + pad > b.y;
     const currentBadges = deferredBadges.filter((b) => b.isCurrent);
-    if (currentBadges.length) {
+    // The phone geometry already seats these plates with the solver (above), so only the desktop
+    // fixed plates need the stack shift out of their own label's way.
+    if (!narrowChart && currentBadges.length) {
       let topY = Infinity;
       let bottomY = -Infinity;
       for (const b of currentBadges) {
@@ -10699,24 +10755,60 @@ _draw() {
       g.font = chartFont(700, 12, { stretch: 'normal' });
       g.textAlign = 'center'; g.textBaseline = 'middle';
       const tw = g.measureText(tradeMarginLabel.text).width;
-      // Off the arrow on whichever side leaves the fixed plates (jobs badges, prices) readable: it
-      // sat on Vesta Forge's "1 job" badge and cut it to "1 jo".
-      if (Number.isFinite(tradeMarginLabel.mx)) {
-        const hits = (px, py) => crestRects.some((b) => px - tw / 2 - 7 < b.x + b.width && px + tw / 2 + 7 > b.x
-          && py - 11 < b.y + b.height && py + 11 > b.y);
-        for (const k of [22, -22, 40, -40, 58, -58]) {
-          const px = tradeMarginLabel.mx + tradeMarginLabel.nx * k;
-          const py = tradeMarginLabel.my + tradeMarginLabel.ny * k;
-          if (!hits(px, py)) { tradeMarginLabel.x = px; tradeMarginLabel.y = py; break; }
+      if (narrowChart) {
+        // Phone geometry: the tag joins the ONE solver as its lowest-priority candidate — the
+        // first reading to go when the field cannot seat it — instead of nudging over the plates
+        // it used to cross. Painted at its solved seat once the other labels are placed.
+        const rect = { x: tradeMarginLabel.x - tw / 2 - 7, y: tradeMarginLabel.y - 11, width: tw + 14, height: 22 };
+        const cand = makeMapLabelCandidate(g, {
+          id: 'badge:trade-margin',
+          kind: 'poi',
+          named: true,
+          priority: 220,
+          text: tradeMarginLabel.text,
+          lines: [tradeMarginLabel.text],
+          x: tradeMarginLabel.x,
+          y: tradeMarginLabel.y,
+          anchorRadius: 8,
+        });
+        cand.width = rect.width;
+        cand.height = rect.height;
+        tradeMarginLabel.rect = rect;
+        tradeMarginLabel.seatId = cand.id;
+        tradeMarginLabel.paintAt = (ddx, ddy, leader) => {
+          g.save();
+          if (leader) drawLabelLeader(g, leader);
+          g.font = chartFont(700, 12, { stretch: 'normal' });
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillStyle = 'rgba(6, 14, 10, 0.92)';
+          g.fillRect(tradeMarginLabel.x + ddx - tw / 2 - 7, tradeMarginLabel.y + ddy - 11, tw + 14, 22);
+          g.strokeStyle = 'rgba(127, 220, 138, 0.7)';
+          g.strokeRect(tradeMarginLabel.x + ddx - tw / 2 - 6.5, tradeMarginLabel.y + ddy - 10.5, tw + 13, 21);
+          g.fillStyle = '#9ff0a8';
+          g.fillText(tradeMarginLabel.text, tradeMarginLabel.x + ddx, tradeMarginLabel.y + ddy);
+          g.restore();
+        };
+        otherCandidates.push(cand);
+      } else {
+        // Off the arrow on whichever side leaves the fixed plates (jobs badges, prices) readable: it
+        // sat on Vesta Forge's "1 job" badge and cut it to "1 jo".
+        if (Number.isFinite(tradeMarginLabel.mx)) {
+          const hits = (px, py) => crestRects.some((b) => px - tw / 2 - 7 < b.x + b.width && px + tw / 2 + 7 > b.x
+            && py - 11 < b.y + b.height && py + 11 > b.y);
+          for (const k of [22, -22, 40, -40, 58, -58]) {
+            const px = tradeMarginLabel.mx + tradeMarginLabel.nx * k;
+            const py = tradeMarginLabel.my + tradeMarginLabel.ny * k;
+            if (!hits(px, py)) { tradeMarginLabel.x = px; tradeMarginLabel.y = py; break; }
+          }
         }
+        galaxyReserved.push({ x: tradeMarginLabel.x - tw / 2 - 7, y: tradeMarginLabel.y - 11, width: tw + 14, height: 22 });
+        g.fillStyle = 'rgba(6, 14, 10, 0.92)';
+        g.fillRect(tradeMarginLabel.x - tw / 2 - 7, tradeMarginLabel.y - 11, tw + 14, 22);
+        g.strokeStyle = 'rgba(127, 220, 138, 0.7)';
+        g.strokeRect(tradeMarginLabel.x - tw / 2 - 6.5, tradeMarginLabel.y - 10.5, tw + 13, 21);
+        g.fillStyle = '#9ff0a8';
+        g.fillText(tradeMarginLabel.text, tradeMarginLabel.x, tradeMarginLabel.y);
       }
-      galaxyReserved.push({ x: tradeMarginLabel.x - tw / 2 - 7, y: tradeMarginLabel.y - 11, width: tw + 14, height: 22 });
-      g.fillStyle = 'rgba(6, 14, 10, 0.92)';
-      g.fillRect(tradeMarginLabel.x - tw / 2 - 7, tradeMarginLabel.y - 11, tw + 14, 22);
-      g.strokeStyle = 'rgba(127, 220, 138, 0.7)';
-      g.strokeRect(tradeMarginLabel.x - tw / 2 - 6.5, tradeMarginLabel.y - 10.5, tw + 13, 21);
-      g.fillStyle = '#9ff0a8';
-      g.fillText(tradeMarginLabel.text, tradeMarginLabel.x, tradeMarginLabel.y);
       g.restore();
     }
     const otherLayout = otherCandidates.length
@@ -10726,6 +10818,14 @@ _draw() {
       : [];
     const galaxyLabelLayout = [...currentLayout, ...otherLayout];
     this._lastLabelLayout = galaxyLabelLayout;
+    // Phone geometry: where the solver seated each plate and the trade tag this frame. A plate
+    // with no seat here was dropped by the priority order and does not draw at all.
+    const badgeSeats = new Map();
+    if (narrowChart) {
+      for (const pl of galaxyLabelLayout) {
+        if (pl && pl.visible && typeof pl.id === 'string' && pl.id.startsWith('badge:')) badgeSeats.set(pl.id, pl);
+      }
+    }
     // The ground goes down once the labels are solved (its holder names keep off them), behind
     // everything drawn so far: the field-edge fade above would otherwise erase it inside the clip and
     // leave a crisp step. The labels, drawn next, land on top of it.
@@ -10739,9 +10839,18 @@ _draw() {
       g.restore();
     }
     for (const badge of deferredBadges) {
-      if (inGalaxyField(badge.x, badge.y)) badge.draw(badge.dy || 0);
+      if (!inGalaxyField(badge.x, badge.y)) continue;
+      if (!narrowChart) { badge.draw(0, badge.dy || 0); continue; }
+      const seat = badge.seatId ? badgeSeats.get(badge.seatId) : null;
+      if (seat) badge.draw(seat.x - badge.rect.x, seat.y - badge.rect.y, seat.leader || null);
     }
-    this._paintLabels(g, galaxyLabelLayout);
+    if (narrowChart && tradeMarginLabel && tradeMarginLabel.paintAt && tradeMarginLabel.seatId) {
+      const seat = badgeSeats.get(tradeMarginLabel.seatId);
+      if (seat) tradeMarginLabel.paintAt(seat.x - tradeMarginLabel.rect.x, seat.y - tradeMarginLabel.rect.y, seat.leader || null);
+    }
+    // The plates and the trade tag paint with their own strokes at their solved seats, so the
+    // layout pass must not print them again as plain words of light.
+    this._paintLabels(g, galaxyLabelLayout, (pl) => typeof (pl && pl.id) === 'string' && pl.id.startsWith('badge:'));
 
     // The current goal is the final galaxy paint and strongest hit target.
     if (goalNode) {
