@@ -24,6 +24,10 @@ import { occupantGenerationOf } from '../core/entity.js';
 export const SELECT_CYCLE_WINDOW_S = 2;
 /** Stick-aim modes (G, an idle pad stick) ask for a body to follow this often (sim seconds). */
 export const SELECT_STICK_REFRESH_S = 0.12;
+/** A kill hands the lock to a hostile no farther than this from the ship (WU). */
+export const HANDOFF_PLAYER_RANGE_WU = 900;
+/** ... and no farther than this from the pointer (WU). Outside it the circle retracts. */
+export const HANDOFF_POINTER_RANGE_WU = 450;
 
 const OBJECT_TYPES = new Set(['asteroid', 'wreck', 'pickup', 'payload']);
 
@@ -162,6 +166,29 @@ export function selectNext(state, kind, pointer, cycle) {
   return { id: ids[best], kind: k, cycle: { kind: k, ids, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
 }
 
+/**
+ * The kill hand-off (feel-frame 31): when the locked hostile dies, the lock blooms on the next
+ * hostile near where the pilot is aiming — same instant, no re-press. Pure: reads the state and
+ * returns the pick `{ id, kind, cycle }` or null. The pick must be within HANDOFF_PLAYER_RANGE_WU
+ * of the ship and HANDOFF_POINTER_RANGE_WU of the pointer; objects never hand off (the caller only
+ * asks for this on a hostile lock). `pointerWorld` is the one sim aim point (aimPoint.js), or the
+ * stick aim for a pad; when absent the pointer is the ship.
+ */
+export function handoffAfterKill(state, deadId, pointerWorld) {
+  const player = playerOf(state);
+  if (!player || !player.pos) return null;
+  const pick = selectNext(state, 'hostile', pointerWorld, null);
+  if (pick.id == null || pick.id === deadId) return null;
+  const e = state.entities && state.entities.get ? state.entities.get(pick.id) : null;
+  if (!e || !e.pos) return null;
+  if (bodyDistance(player, e) > HANDOFF_PLAYER_RANGE_WU) return null;
+  const hasPointer = !!(pointerWorld && Number.isFinite(pointerWorld.x) && Number.isFinite(pointerWorld.z));
+  const px = hasPointer ? pointerWorld.x : player.pos.x;
+  const pz = hasPointer ? pointerWorld.z : player.pos.z;
+  if (Math.hypot(e.pos.x - px, e.pos.z - pz) > HANDOFF_POINTER_RANGE_WU) return null;
+  return pick;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Sim side
 
@@ -277,11 +304,15 @@ export function tickSelection(state) {
   if (id != null) {
     const e = state.entities.get(id);
     if (!e || e.alive === false) {
-      // The selected body died or was removed. A hostile hands the lock to the next nearest hostile;
-      // an object never does.
-      const wasHostile = (memo.id === id ? memo.kind : state.player.targetKind) === 'hostile';
+      // The selected body died or was removed. A hostile hands the lock to the next hostile near
+      // the pointer (handoffAfterKill, same rule as the recycler); an object never does.
+      const deadId = id;
+      const wasHostile = (memo.id === id ? memo.kind : state.player.targetKind) !== 'object';
       writeSelection(state, memo, null, null, null);
-      if (wasHostile) advanceHostile(state, memo, player);
+      if (wasHostile) {
+        const pick = handoffAfterKill(state, deadId, inp && inp.aimWorld);
+        if (pick) writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
+      }
       return;
     }
     if (memo.id !== id) {
@@ -311,11 +342,15 @@ export function tickSelection(state) {
 
   // No selection now. If one was held and its body is gone, it was a kill or a removal.
   if (memo.id != null) {
+    const deadId = memo.id;
     const gone = bodyGone(state, memo);
-    const wasHostile = memo.kind === 'hostile';
+    const wasHostile = memo.kind !== 'object';
     memo.id = null; memo.gen = 0; memo.kind = null;
     if (state.player.targetKind != null) state.player.targetKind = null;
-    if (gone && wasHostile) { advanceHostile(state, memo, player); return; }
+    if (gone && wasHostile) {
+      const pick = handoffAfterKill(state, deadId, inp && inp.aimWorld);
+      if (pick) { writeSelection(state, memo, pick.id, pick.kind, pick.cycle); return; }
+    }
   } else if (state.player.targetKind != null) {
     state.player.targetKind = null;
   }

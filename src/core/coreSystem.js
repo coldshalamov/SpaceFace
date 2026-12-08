@@ -12,6 +12,9 @@ import { beginDirtyTick, markDirty, collectDirtyIds, ensureDirtyJournal, DIRTY }
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { measuredSkinAllowedFor } from '../data/collisionProxyManifests.js';
+import { handoffAfterKill } from '../combat/targetSelect.js';
+import { resolveAimPoint } from '../combat/aimPoint.js';
+import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
   syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
@@ -113,11 +116,30 @@ export const SPAWN_CHIP_UNITS = 1;
 // dropped, so one bad thunk can neither lose its decoration to a passing fault nor stall the lane.
 const SPAWN_JOB_MAX_ATTEMPTS = 3;
 
+// A locked hostile died or its id was recycled: the kill hand-off (feel-frame 31) blooms the lock
+// on the next hostile near the sim aim point the same instant. Objects (and an unknown kind) clear
+// without a hand-off. One rule, shared with tickSelection through combat/targetSelect.handoffAfterKill.
+function clearPlayerLockOnRecycle(state, deadId) {
+  const player = state && state.player;
+  if (!player || player.targetId !== deadId) return;
+  const wasObject = player.targetKind === 'object';
+  player.targetId = null;
+  player.targetKind = null;
+  player.selectCycle = null;
+  if (wasObject) return;
+  const pick = handoffAfterKill(state, deadId, resolveAimPoint(state));
+  if (!pick) return;
+  player.targetId = pick.id;
+  player.targetKind = pick.kind;
+  player.selectCycle = pick.cycle || null;
+  bindSelection(state);
+}
+
 export function clearRecycledEntityPointers(state, id) {
   if (!state || id == null) return;
   const player = state.player;
   if (player) {
-    if (player.targetId === id) player.targetId = null;
+    if (player.targetId === id) clearPlayerLockOnRecycle(state, id);
     if (player.miningTargetId === id) player.miningTargetId = null;
     if (player.flybyFocus && player.flybyFocus.targetId === id) player.flybyFocus.targetId = null;
   }
@@ -151,7 +173,7 @@ function clearRecycledEntityPointersBatch(state, recycledIds) {
   }
   const player = state.player;
   if (player) {
-    if (recycledIds.has(player.targetId)) player.targetId = null;
+    if (player.targetId != null && recycledIds.has(player.targetId)) clearPlayerLockOnRecycle(state, player.targetId);
     if (recycledIds.has(player.miningTargetId)) player.miningTargetId = null;
     if (player.flybyFocus && recycledIds.has(player.flybyFocus.targetId)) player.flybyFocus.targetId = null;
   }
