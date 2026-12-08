@@ -472,3 +472,97 @@ test('a batch refuses a foreign GL and its standalone fallback cancels the wrong
     batch.close();
   }
 });
+
+// A sibling material's dispose() destroys a pending wrapper (three clears `.program`) while the GL
+// context stays live. That is a release, not a loss: the exported compile retries up to 3 attempts.
+function releasedRenderer({ gl = liveGl, canvas = fakeCanvas(), makePrograms }) {
+  const calls = { compile: 0 };
+  const props = {};
+  const renderer = {
+    domElement: canvas, properties: { get: () => props }, getContext: () => gl,
+    extensions: { get: () => ({}) }, info: { programs: [] },
+    compileAsync() { throw new Error('unexpected fallback'); },
+    compile() {
+      props.currentProgram = makePrograms(calls.compile++);
+      return new Set([{ isMaterial: true }]);
+    },
+  };
+  return { renderer, calls, canvas };
+}
+
+test('retry rule: a wrapper released mid-poll on a live context is recompiled, not reported as context loss', async () => {
+  const { renderer, calls } = releasedRenderer({
+    makePrograms(attempt) {
+      const p = fakeProgram('kestrel', attempt === 0 ? 1e9 : 0);
+      if (attempt === 0) p.program = undefined;
+      return p;
+    },
+  });
+  const result = await compilePipelinesContextSafe(renderer, {}, {}, {});
+  assert.equal(result.contextLost, false, 'a released-only wrapper retries instead of settling contextLost');
+  assert.equal(calls.compile, 2);
+});
+
+test('retry rule: a pooled cohort with one released wrapper settles both units clean after the retry', async () => {
+  const a = releasedRenderer({
+    makePrograms(attempt) {
+      const p = fakeProgram('a', attempt === 0 ? 1e9 : 0);
+      if (attempt === 0) p.program = undefined;
+      return p;
+    },
+  });
+  const b = releasedRenderer({ makePrograms: (attempt) => fakeProgram('b', attempt === 0 ? 1 : 0) });
+  const batch = beginScenePipelineReadinessBatch(null);
+  let results;
+  try {
+    const pending = [
+      compilePipelinesContextSafe(a.renderer, {}, {}, {}),
+      compilePipelinesContextSafe(b.renderer, {}, {}, {}),
+    ];
+    await batch.drain();
+    batch.close();
+    results = await Promise.all(pending);
+  } finally {
+    batch.close();
+  }
+  assert.deepEqual(results.map((r) => r.contextLost), [false, false],
+    'both pooled units retry after a released wrapper settles the cohort');
+  assert.equal(a.calls.compile, 2);
+  assert.equal(b.calls.compile, 2);
+});
+
+test('retry rule: real context loss is never retried and carries no released flag', async () => {
+  const lostGl = { isContextLost: () => true, isProgram: () => true };
+  const lost = releasedRenderer({
+    gl: lostGl,
+    makePrograms() { const p = fakeProgram('x', 1e9); p.program = undefined; return p; },
+  });
+  const r1 = await compilePipelinesContextSafe(lost.renderer, {}, {}, {});
+  assert.equal(r1.contextLost, true);
+  assert.notEqual(r1.released, true);
+  assert.equal(lost.calls.compile, 1);
+
+  const bumped = releasedRenderer({
+    makePrograms(attempt) { const p = fakeProgram('y', 1e9); p.program = undefined; return p; },
+  });
+  const origCompile = bumped.renderer.compile;
+  bumped.renderer.compile = function compile() {
+    const out = origCompile.call(this);
+    bumped.canvas.fire('webglcontextlost'); // generation bump
+    return out;
+  };
+  const r2 = await compilePipelinesContextSafe(bumped.renderer, {}, {}, {});
+  assert.equal(r2.contextLost, true);
+  assert.notEqual(r2.released, true);
+  assert.equal(bumped.calls.compile, 1);
+});
+
+test('retry rule: a wrapper destroyed on every attempt fails loudly after exactly 3 compiles', async () => {
+  const { renderer, calls } = releasedRenderer({
+    makePrograms() { const p = fakeProgram('doomed', 1e9); p.program = undefined; return p; },
+  });
+  const result = await compilePipelinesContextSafe(renderer, {}, {}, {});
+  assert.equal(calls.compile, 3);
+  assert.equal(result.contextLost, true, 'persistent destruction still fails loudly');
+  assert.equal(result.released, true);
+});

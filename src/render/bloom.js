@@ -804,6 +804,19 @@ export function programWrapperDead(gl, program) {
  * without a native call; a handle WebGL itself rejects surfaces as isReady() === null
  * (programReadiness below).
  */
+/**
+ * True when a pending program was only released (three's WebGLProgram.destroy() clears the handle
+ * once a material.dispose() drops usedTimes to 0) while the GL context is live and unchanged.
+ * Nothing was lost, so the caller may recompile; a retired wrapper, a lost or restored context or
+ * a wrapper from another GL is never "released only".
+ */
+function programReleasedOnly(gl, program, generation) {
+  if (!program || program.program || retiredProgramWrappers.has(program)) return false;
+  if (!gl || typeof gl !== 'object') return false;
+  if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
+  return programHandleContext(gl).generation === generation;
+}
+
 function programHandleInvalid(gl, program, generation) {
   if (!program || !program.program || retiredProgramWrappers.has(program)) return true;
   if (!gl || typeof gl !== 'object') return false;
@@ -941,6 +954,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
             settleAll({
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
+              released: programReleasedOnly(gl, program, batch.generation),
             });
             return { contextLost: true, programs: 0, reason: 'invalid-program-handle' };
           }
@@ -1043,7 +1057,25 @@ function compileWithProgramCapture(renderer, subject, camera, lightingScene, pro
   }
 }
 
-export function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {}) {
+const RELEASED_PROGRAM_RETRY_ATTEMPTS = 3;
+
+/**
+ * A program released mid-poll (a sibling material's dispose destroyed its wrapper) is not a lost
+ * context: recompile up to three attempts in total. Persistent destruction, real context loss,
+ * retired wrappers and rejected handles return as before, so strict admission still fails loudly.
+ */
+export async function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {}) {
+  let result;
+  for (let attempt = 1; attempt <= RELEASED_PROGRAM_RETRY_ATTEMPTS; attempt++) {
+    result = await compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
+    if (!(result && result.contextLost === true && result.released === true)) return result;
+    const gl = typeof renderer?.getContext === 'function' ? renderer.getContext() : null;
+    if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return result;
+  }
+  return result;
+}
+
+function compilePipelinesOnce(renderer, subject, camera, lightingScene, options = {}) {
   // Callers forward a nullable compileOptions slot: an explicit null slips past the `= {}`
   // default and would throw on the skipSharedBatch read below, rejecting every admission.
   if (options == null) options = {};
@@ -1155,6 +1187,7 @@ export function compilePipelinesContextSafe(renderer, subject, camera, lightingS
             finish({
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
+              released: programReleasedOnly(gl, program, generation),
             });
             return;
           }
