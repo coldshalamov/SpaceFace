@@ -64,15 +64,17 @@ test('the legacy CPU particle integrator in vfx.js is still the only one of its 
 test('particle engine count may only shrink toward the one survivor', () => {
   // The engines, counted by their defining module existing AND still being wired:
   //   gpuParticlePool.js  — the survivor, always counted
-  //   sparkField.js       — merge target (its record layout folds into the pool)
+  //   sparkField.js       — MERGED into the pool spark family; the pin now forbids its return
   //   quarksSystem.js     — deletion target
   //   forceParticleFlow.js — deletion target
   //   vfx.js legacy integrator — deletion target, counted while _integrateParticles exists
-  // Tightened in the deletion commit: only the pool and the sparkField merge target remain.
-  const PINNED_COUNT = 2;
+  // End state reached: sparkField merged into the pool. Exactly one particle engine exists.
+  const PINNED_COUNT = 1;
   let count = 0;
   const present = [];
   if (fs.existsSync('src/render/vfx/gpuParticlePool.js')) { count++; present.push('gpuParticlePool'); }
+  // sparkPoolAdapter.js is NOT an engine — a lane interface onto the pool, no integrator.
+  // What the ratchet forbids is the old write-once field module resurrecting beside the pool.
   if (fs.existsSync('src/render/vfx/kit/sparkField.js')) { count++; present.push('sparkField'); }
   if (fs.existsSync('src/render/vfx/quarksSystem.js')) { count++; present.push('quarksSystem'); }
   if (fs.existsSync('src/render/vfx/forceParticleFlow.js')) { count++; present.push('forceParticleFlow'); }

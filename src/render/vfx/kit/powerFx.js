@@ -10,7 +10,7 @@
 // per cast, <= 1 distortion lens per cast; two draws total for the whole kit.
 import * as THREE from 'three';
 import { weaponImpactGrammarFor } from '../../../data/vfxProfiles.js';
-import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkPoolAdapter.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
 import {

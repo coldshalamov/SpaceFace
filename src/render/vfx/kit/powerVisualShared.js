@@ -12,7 +12,7 @@ import { FOUNDRY_ARENA_ID } from '../../../data/swarmArenaLayout.js';
 // Hard law (owner 2026-11-28): ZERO rings ("Sonic rings" forbidden). Every shockwave is an open,
 // broken directional crest or sculpted 3D bow wall; every glow has a visible physical source and
 // throws real light onto nearby hulls and asteroid faces.
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkPoolAdapter.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
 

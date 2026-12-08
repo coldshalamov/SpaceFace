@@ -1262,7 +1262,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/vfx/masslineReleaseMatter.js",
   "../render/masslineLatchRim.js",
   "../render/powerPreview.js",
-  "../render/vfx/kit/sparkField.js",
+  "../render/vfx/kit/sparkPoolAdapter.js",
   "../render/vfx/kit/shockShell.js",
   "../render/vfx/kit/forceSheets.js",
   "../render/vfx/kit/powerVisualShared.js",

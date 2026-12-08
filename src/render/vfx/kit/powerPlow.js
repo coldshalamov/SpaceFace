@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkPoolAdapter.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { unit, emitSustainedSheet, emitSustainedStraightCable, powerLight } from './powerVisualShared.js';

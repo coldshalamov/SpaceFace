@@ -73,7 +73,7 @@ export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
-export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote', 'flash', 'shockfront', 'combustion']);
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote', 'flash', 'shockfront', 'combustion', 'spark']);
 
 const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
@@ -733,6 +733,141 @@ const CHIP_FAMILY_FRAGMENTS = Object.freeze({
 
 export const GPU_CHIP_FAMILIES = Object.freeze(Object.keys(CHIP_FAMILY_FRAGMENTS));
 
+
+const SPARK_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  uniform float uFlash;
+  varying vec2 vUv;
+  varying vec4 vColor;
+  varying float vShape;
+  varying float vLife;
+  varying float vSeed;
+  varying vec3 vWorldPos;
+
+  // sparkField positionAt verbatim: exponential drag, then the polar field term about
+  // (aGp2.x, aGp2.y): radius falls by a(t^2)/2 (never through the centre), angle advances
+  // faster as the particle falls inward, like matter in a drain.
+  vec3 sparkPositionAt(float t) {
+    float k = aGp3.z;
+    vec3 p = aGp0.xyz + aGp1.xyz * (k > 1e-4 ? (1.0 - exp(-k * t)) / k : t);
+    if (abs(aGp2.z) > 1e-4 || abs(aGp2.w) > 1e-4) {
+      vec2 rel = p.xz - aGp2.xy;
+      float r = length(rel);
+      float r0 = max(r, 1e-3);
+      float fall = 0.5 * aGp2.z * t * t;
+      float r1 = max(0.0, r0 - fall);
+      float ang = atan(rel.y, rel.x) + aGp2.w * t * (1.0 + 2.0 * clamp(fall / r0, 0.0, 1.0));
+      p.xz = aGp2.xy + vec2(cos(ang), sin(ang)) * r1;
+    }
+    p.xz += uGpShift;
+    return p;
+  }
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = max(aGp1.w, 1e-3);
+    float t = age / life;
+    vLife = t;
+    vShape = aGp4.w;
+    vSeed = fract(aGp0.w * 13.37 + aGp0.x * 0.071 + aGp0.z * 0.113);
+    // Future-scheduled births (negative age) collapse with the retired ones, exactly as the
+    // sparkField's age < 0 guard did; gpStepped carries the pool's held-frame rule.
+    if (!gpStepped(age) || t >= 1.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      vColor = vec4(0.0);
+      vUv = vec2(0.0);
+      vWorldPos = vec3(0.0);
+      return;
+    }
+    vec3 pp = sparkPositionAt(age);
+    vec3 q = sparkPositionAt(max(0.0, age - 0.034));
+    vec2 d = pp.xz - q.xz;
+    float speed = length(d) / 0.034;
+    vec2 axis = speed > 1e-3 ? d / max(length(d), 1e-5) : vec2(1.0, 0.0);
+    vec2 side = vec2(-axis.y, axis.x);
+    float size = mix(aGp3.x, aGp3.y, t);
+    float len = size + aGp3.w * speed;
+    vec2 corner = position.xy;
+    vec3 world = pp + vec3(axis * corner.x * len * 0.5 + side * corner.y * size * 0.5, 0.0).xzy;
+    world.y = pp.y;
+    vUv = corner;
+    vWorldPos = world;
+    float cool = mix((1.0 - t) * (1.0 - t), 1.0 - t * t, aGp5.w);
+    float fadeIn = smoothstep(0.0, 0.06, t);
+    vColor = vec4(mix(aGp4.rgb, aGp5.rgb, t) * cool * fadeIn, aGp5.w);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+  }
+`;
+
+// The sparkField fragment verbatim: five shape profiles, premultiplied additive/matter mix,
+// player-silhouette protection, bloom caps. uFlash dims light particles for reduced flash.
+const SPARK_FRAGMENT = /* glsl */`
+  uniform float uFlash;
+  uniform vec4 uPlayer;
+  varying vec2 vUv;
+  varying vec4 vColor;
+  varying float vShape;
+  varying float vLife;
+  varying float vSeed;
+  varying vec3 vWorldPos;
+  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+  void main(){
+    vec2 uv=vUv;
+    float m=0.0;
+    float core=0.0;
+    bool isGlow=false;
+    bool isPuff=false;
+    if(vShape<0.5){
+      float along=uv.x*0.5+0.5;
+      float tail=pow(along,1.6)*(1.0-smoothstep(0.86,1.0,along));
+      float across=exp(-uv.y*uv.y*5.0);
+      m=tail*across;
+      core=pow(across,6.0)*smoothstep(0.55,0.9,along);
+    }else if(vShape<1.5){
+      isGlow=true;
+      float r=length(uv);
+      m=exp(-r*r*9.5)*(1.0-smoothstep(0.65,1.0,r));
+      core=exp(-r*r*44.0);
+    }else if(vShape<2.5){
+      float r=length(uv);
+      m=1.0-smoothstep(0.55,1.0,r);
+      core=0.0;
+    }else if(vShape<3.5){
+      isPuff=true;
+      float r=length(uv);
+      float n=noise(uv*2.6+vSeed*17.0+vLife*0.9)*0.6+noise(uv*5.3-vSeed*9.0)*0.4;
+      float ageFade=pow(max(0.0,1.0-vLife),1.35);
+      m=smoothstep(0.95,0.22,r+(n-0.5)*0.50)*ageFade;
+    }else{
+      float d=abs(uv.x)*0.8+abs(uv.y);
+      m=1.0-smoothstep(0.82,1.0,d);
+      core=smoothstep(0.6,0.95,d)*m;
+    }
+    if(m<0.004)discard;
+    float matter=vColor.a;
+    vec3 col=vColor.rgb*(m+core*1.15*(1.0-matter));
+    float light=mix(uFlash,1.0,matter);
+    col*=light;
+    float alpha=isPuff?min(m*matter*0.44,0.34):m*matter;
+    if(isPuff)col=min(col,vec3(2.3));
+    else if(isGlow)col=min(col,vec3(3.8));
+    if(uPlayer.w>0.0&&(isPuff||isGlow)){
+      float dPlayer=length(vWorldPos.xz-uPlayer.xz);
+      float keepClear=mix(0.18,1.0,smoothstep(uPlayer.w*0.85,uPlayer.w*2.4,dPlayer));
+      col*=keepClear;
+      alpha*=keepClear;
+    }
+    gl_FragColor=vec4(col,alpha);
+  }
+`;
+
+// Shape ids and blend modes of the spark family — the sparkField.js constants, now the pool's.
+export const SPARK_SHAPE = Object.freeze({ STREAK: 0, GLOW: 1, GRAIN: 2, PUFF: 3, CHIP: 4 });
+export const SPARK_ADD = 0;
+export const SPARK_MATTER = 1;
+
 function familySpec(id, smokeSheet, fragmentAtlas = null, fireSheet = null) {
   const chipFragment = CHIP_FAMILY_FRAGMENTS[id] || null;
   if (chipFragment) {
@@ -902,6 +1037,34 @@ function familySpec(id, smokeSheet, fragmentAtlas = null, fireSheet = null) {
     });
     return { geometry, material, renderOrder: 10 };
   }
+  if (id === 'spark') {
+    // The sparkField quad: corners in [-1,1] read straight off position.xy by the vertex shader.
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_spark',
+      uniforms: {
+        uFlash: { value: 1 },
+        uPlayer: { value: new THREE.Vector4(0, 0, 0, 0) },
+      },
+      vertexShader: SPARK_VERTEX,
+      fragmentShader: SPARK_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 18 };
+  }
   throw new RangeError(`unknown GPU particle family ${id}`);
 }
 
@@ -1035,6 +1198,7 @@ export function createGpuParticlePool(scene, {
   flashCapacity = 0,
   shockfrontCapacity = 0,
   combustionCapacity = 0,
+  sparkCapacity = 0,
   smokeSheet = null,
   fireSheet = null,
   chipCapacities = null,
@@ -1048,6 +1212,7 @@ export function createGpuParticlePool(scene, {
     flash: flashCapacity > 0 ? createFamily(scene, 'flash', flashCapacity, smokeSheet) : null,
     shockfront: shockfrontCapacity > 0 ? createFamily(scene, 'shockfront', shockfrontCapacity, smokeSheet) : null,
     combustion: combustionCapacity > 0 && fireSheet ? createFamily(scene, 'combustion', combustionCapacity, smokeSheet, null, fireSheet) : null,
+    spark: sparkCapacity > 0 ? createFamily(scene, 'spark', sparkCapacity, smokeSheet) : null,
   };
   // Chip debris families are opt-in per capacity until their callers migrate (F4-VFX moves
   // every one); a zero or missing capacity leaves the family out entirely.
@@ -1366,6 +1531,34 @@ export class GpuParticlePool {
    * the heat multiply at birth and death (the lit result is multiplied, never added — solids do
    * not glow). Drag defaults to 0 (fragments fly ballistic until they contract away).
    */
+  /**
+   * One spark-field record (the kit lanes' write-once particle, F4-VFX). birthDelay schedules the
+   * birth into the future exactly as sparkField's absolute birth did — powerFx staggers its
+   * emissions — while the slot is occupied from now: it retires at birth + life either way.
+   * Field terms (cx, cz, accel, swirl) ride the acceleration vec4; shape and blend ride the two
+   * opacity slots. Drag/stretch keep their aGp3 lanes.
+   */
+  spawnSpark(x, y, z, vx, vy, vz, birthDelay, life, size0, size1, drag, stretch,
+    r0, g0, b0, shape, r1, g1, b1, blend, cx, cz, accel, swirl, priority) {
+    const family = this.families.spark;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    // The centre is stored in the same write-time space as the origin (shift-relative), so the
+    // polar drain math stays consistent across a rebase; uGpShift then moves both together.
+    this._write(family, slot, x, y, z, vx, vy, vz, cx - this.shiftX, cz - this.shiftZ, accel, swirl, life,
+      size0, size1, drag, stretch, r0, g0, b0, shape, r1, g1, b1, blend, 0, 0);
+    if (birthDelay > 0) {
+      const o = slot * STRIDE;
+      family.data[o + 3] += birthDelay;
+      family.death[slot] += birthDelay;
+    }
+    return slot;
+  }
+
+  hasSparkFamily() {
+    return !!this.families.spark;
+  }
+
   spawnChip(id, x, y, z, vx, vy, vz, life, size0, size1, r0, g0, b0, r1, g1, b1,
     drag = 0, seed = 0, priority) {
     const family = this.families[id];

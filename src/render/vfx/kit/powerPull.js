@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkPoolAdapter.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { POWER_LENS_MAX_PIXELS } from '../../weapons/distortionField.js';
 import { TAU, BODY_TYPES, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';

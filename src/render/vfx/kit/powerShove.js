@@ -1,4 +1,4 @@
-import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkPoolAdapter.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { TAU, BODY_TYPES, unit, emitSheet, powerLight, hasPowerDeck, powerDeckY } from './powerVisualShared.js';
 

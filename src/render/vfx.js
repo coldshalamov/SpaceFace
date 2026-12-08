@@ -3270,6 +3270,7 @@ export const vfx = {
       flashCapacity: 192,
       shockfrontCapacity: 64,
       combustionCapacity: fireSheet ? SPRITE_CAP : 0,
+      sparkCapacity: 4096,
       fragmentAtlas: this._fragmentAtlas,
     });
     setSharedGpuParticlePool(this._leanEffects);
