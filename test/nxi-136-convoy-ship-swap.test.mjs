@@ -168,13 +168,17 @@ test('a worker relay dispatch sells its own cargo once and preserves the active 
   assert.equal(quote.reason, 'mission_cargo_locked', 'the same commodity in the personal hold cannot sell');
   const unit = economyOwner.priceOf(convoy.destStationId, RELAY_GOOD, 'sell', { operationCustody: true });
   assert.ok(unit > 0);
+  // The whole lot is priced as one sell-side quote that integrates the price curve over the stock
+  // interval (claims._settleConvoySale), not qty x the one-unit spot price.
+  const lot = economyOwner.quote(convoy.destStationId, RELAY_GOOD, 'sell', convoy.qty, { operationCustody: true });
+  assert.equal(lot.ok, true);
   const berth = () => berthUnload({ bus }, body, convoy);
   berth();
   berth();
   const sales = body.spec.receipts.filter(row => row.kind === 'convoy_sold');
   assert.equal(sales.length, 1);
   assert.equal(sales[0].data.qty, convoy.qty);
-  assert.equal(state.player.credits - credits, Math.round(convoy.qty * unit * (1 - sales[0].data.saleFee)));
+  assert.equal(state.player.credits - credits, Math.round(lot.total * (1 - sales[0].data.saleFee)));
   assert.equal(entry.stock - stock, convoy.qty);
   assert.equal(state.player.cargo.items[RELAY_GOOD], 8);
   assert.equal(reservedCargoQuantity(state, RELAY_GOOD), 8);
