@@ -1,4 +1,5 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
+import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, weaponDrawRecipe } from '../render/weapons/recipes.js';
 import { coastAlpha } from '../render/snapshotFence.js';
 
@@ -96,7 +97,7 @@ function createTrack() {
  * Never interpolates across lives. A bolt that has left the newest packet is still drawn until
  * the presented clock reaches the tick it ended on; a bolt the clock has not reached yet waits.
  */
-export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActorRecipe, getValidatedProjectileEnd } = {}) {
+export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE } = {}) {
   const entities = [];
   const spare = [];
   const tracks = new Map();
@@ -203,24 +204,15 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     samples[o + 7] = snap ? 1 : 0;
   }
 
-  function apply(frame) {
+  function apply(frame, projectileEnd = frame.rowCount) {
     if (frame.scope !== scope) return;
     if (frame.epoch < receivedEpoch || (frame.epoch === receivedEpoch && receivedSequence >= frame.sequence)) return;
     const { rows } = frame;
-    const validatedEnd = getValidatedProjectileEnd?.(frame);
-    if (validatedEnd === undefined) {
-      for (let index = 0; index < frame.rowCount; index++) {
-        const at = index * ROW.STRIDE;
-        const visualKey = rows[at + ROW.VISUAL_KEY];
-        if (!weaponDrawRecipe(visualKey) && !isActorRecipe?.(visualKey)) return;
-      }
-    }
     if (receivedEpoch !== frame.epoch) clear();
     const tick = frame.coverageTick;
     const time = Number.isFinite(frame.simTime) ? frame.simTime : tick * TICK_S;
     pushClock(tick, time);
     applied++;
-    const projectileEnd = validatedEnd ?? frame.rowCount;
     for (let index = 0; index < projectileEnd; index++) {
       const at = index * ROW.STRIDE;
       const recipe = weaponDrawRecipe(rows[at + ROW.VISUAL_KEY]);
@@ -253,7 +245,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const { entity } = track;
       entity.id = id;
       entity.occupantGeneration = generation;
-      entity.worldEpoch = frame.epoch;
+      entity.worldEpoch = frame.worldEpoch ?? frame.epoch;
       entity.radius = rows[at + ROW.RADIUS];
       entity.team = rows[at + ROW.TEAM];
       entity.ownerId = track.ownerId;
@@ -270,6 +262,24 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     if (!presented) othersTimeS = leadTimeS = time;
     project();
     return true;
+  }
+
+  // The render table's projectile group, laid out as the draw rows (same columns), is the one
+  // feed: a slot is a sample of the fight at one tick, written in the seqlock window of the poses.
+  const tableFrame = { scope, epoch: 0, sequence: 0, rows: null, rowCount: 0, coverageTick: 0, simTime: 0, worldEpoch: 0 };
+
+  /** Take one render-table slot's projectile group as a commit. A group the writer dropped is held, not emptied. */
+  function applyTable(slot, worldEpoch = slot?.epoch) {
+    if (!slot || slot.valid !== true || (slot.groupOverflow & RENDER_GROUP_OVERFLOW.PROJECTILES)) return false;
+    if (slot.epoch < receivedEpoch || (slot.epoch === receivedEpoch && receivedSequence >= slot.publish)) return false;
+    tableFrame.epoch = slot.epoch;
+    tableFrame.worldEpoch = worldEpoch;
+    tableFrame.sequence = slot.publish;
+    tableFrame.rows = slot.projectiles;
+    tableFrame.rowCount = slot.projectileCount;
+    tableFrame.coverageTick = slot.tick;
+    tableFrame.simTime = slot.simTime;
+    return apply(tableFrame) === true;
   }
 
   /** A committed contact names the exact tick its bolt stopped; packets alone may skip that tick. */
@@ -397,7 +407,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   }
 
   return {
-    entities, apply, presentAt, presentSample, noteImpact, tickAt, clear,
+    entities, apply, applyTable, presentAt, presentSample, noteImpact, tickAt, clear,
     get newestTimeS() { return clockCount ? clockTimes[clockAt(clockCount - 1)] : NaN; },
     get oldestTimeS() { return clockCount ? clockTimes[clockAt(0)] : NaN; },
   };

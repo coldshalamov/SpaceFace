@@ -7,6 +7,7 @@ import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
 import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 for (const hz of [60, 90, 144]) {
   test(`constant-velocity bolt playout is even at ${hz} Hz despite jittered 60 Hz commits`, () => {
@@ -31,7 +32,9 @@ for (const hz of [60, 90, 144]) {
         resolvedInputSequence: tick, outcomeSequence: tick, playerId: 2,
       }, columns => fill(source, columns)));
       assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-      assert.equal(view.applyAccepted(reader.read(), 2), true);
+      const accepted = reader.read();
+      assert.equal(view.applyAccepted(accepted, 2), true);
+      feedCombatTable(view, accepted);
     };
     for (let tick = 10; tick <= 20; tick++) commit(tick);
 

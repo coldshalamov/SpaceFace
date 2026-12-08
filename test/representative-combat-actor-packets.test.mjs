@@ -70,6 +70,7 @@ import {
   createRepresentativeCombatActorView, createRepresentativeCombatActorWriter,
   makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity, REPRESENTATIVE_COMBAT_SCOPE,
 } from '../src/runtime/representativeCombatActors.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 const actor = (spec, id, generation = 1) => ({
   team: 0, ...spec, id, occupantGeneration: generation, alive: true,
@@ -493,6 +494,7 @@ test('committed actors and projectiles share a paced, monotonic sample through j
         monotonicMs, projectileX: x, projectileVx: 60,
       });
       assert.equal(view.applyAccepted(sample, 1), true);
+      feedCombatTable(view, sample);
       state.tick++;
     }
 

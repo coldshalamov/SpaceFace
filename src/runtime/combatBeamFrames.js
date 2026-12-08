@@ -1,5 +1,6 @@
 import { SHIPPED_WEAPONS } from '../data/weapons.js';
 import { COMBAT_DRAW_BEAM as BEAM } from './combatDrawPacket.js';
+import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 
 // Twin-ray thermal batteries publish per-ray post-combat receipts with independent contact
 // classes and local seats; keep them out of the single-mount combat beam frame table.
@@ -104,8 +105,22 @@ export function createCombatBeamDrawView() {
     return true;
   }
 
+  const tableFrame = { epoch: 0, sequence: 0, coverageTick: 0, beamCount: 0, beams: null };
+
+  /** Take one render-table slot's beam group (the poses' own tick). A dropped group is held, not emptied. */
+  function applyTable(slot) {
+    if (!slot || slot.valid !== true || (slot.groupOverflow & RENDER_GROUP_OVERFLOW.BEAMS)) return false;
+    if (slot.epoch < epoch || (slot.epoch === epoch && slot.publish <= sequence)) return false;
+    tableFrame.epoch = slot.epoch;
+    tableFrame.sequence = slot.publish;
+    tableFrame.coverageTick = slot.tick;
+    tableFrame.beamCount = slot.beamCount;
+    tableFrame.beams = slot.beams;
+    return validate(tableFrame) && apply(tableFrame);
+  }
+
   return {
-    beams: active, validate, apply, clear,
+    beams: active, applyTable, clear,
     get epoch() { return epoch; },
     get sequence() { return sequence; },
     get tick() { return tick; },

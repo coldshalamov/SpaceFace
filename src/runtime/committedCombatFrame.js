@@ -4,7 +4,7 @@ import { createCombatLineAcquisitionView, createCommittedLineView, fillCommitted
 import { createProjectileDrawView } from './projectileDrawFrames.js';
 import { isAdventurePlayerRecipeKey, readAdventurePlayerRecipe } from './adventurePlayerPictureRecipe.js';
 import {
-  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorView, representativeCombatActorRecipe,
+  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorView,
 } from './representativeCombatActors.js';
 
 const CONTENT_VERSION = 1;
@@ -69,13 +69,9 @@ export function writeCommittedCombatFrame(writer, state, coverage, {
 /** Retain the covered picture and its observation across all presentation adapters. */
 export function createCommittedCombatFrameView() {
   const readerProofs = new WeakMap();
-  let validatedProjectileFrame = null;
-  let validatedProjectileEnd;
-  const projectiles = createProjectileDrawView({
-    scope: REPRESENTATIVE_COMBAT_SCOPE,
-    isActorRecipe: key => isAdventurePlayerRecipeKey(key) || representativeCombatActorRecipe(key),
-    getValidatedProjectileEnd: frame => frame === validatedProjectileFrame ? validatedProjectileEnd : undefined,
-  });
+  // Bolts, beams and the tether line are fed from the render table (feedCombatTable below), not
+  // from this packet: the views are owned here only so one lifecycle clears them together.
+  const projectiles = createProjectileDrawView({ scope: REPRESENTATIVE_COMBAT_SCOPE });
   const actors = createRepresentativeCombatActorView();
   const beams = createCombatBeamDrawView();
   const line = createCommittedLineView();
@@ -136,7 +132,7 @@ export function createCommittedCombatFrameView() {
       validateSample(frame) {
         if (frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration()
             || (lifecycleGeneration && frame.lifecycleGeneration !== lifecycleGeneration())
-            || !beams.validate(frame) || !validatePlayerRecipe(frame) || !actors.validateRows(frame, ranges)) return false;
+            || !validatePlayerRecipe(frame) || !actors.validateRows(frame, ranges)) return false;
         validated = frame;
         return true;
       },
@@ -157,7 +153,6 @@ export function createCommittedCombatFrameView() {
       proof.epoch = frame.epoch;
       proof.sequence = frame.sequence;
       proof.actorStart = ranges.actorStart;
-      proof.projectileEnd = ranges.projectileEnd;
       return frame;
     };
     return reader;
@@ -176,20 +171,7 @@ export function createCommittedCombatFrameView() {
     } else if (acceptedPlayerRecipe && acceptedPlayerRecipe.epoch !== frame.epoch) {
       acceptedPlayerRecipe = null;
     }
-    // The reader already checked all visual keys and handback markers, and the
-    // actor view admitted this sample's lifetime and commit.
-    if (verified) {
-      validatedProjectileFrame = frame;
-      validatedProjectileEnd = proof.projectileEnd;
-    }
-    try {
-      projectiles.apply(frame);
-    } finally {
-      validatedProjectileFrame = null;
-    }
     projectileProjectionPending = false;
-    beams.apply(frame);
-    line.apply(frame);
     shownAcquisition = acquisition.apply(frame, admissionGeneration);
     if (shown && (frame.epoch !== observation.epoch || frame.lifecycleGeneration !== observation.lifecycleGeneration)) {
       resetSampleClock();

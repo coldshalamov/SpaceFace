@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
 import { createCombatBeamDrawView, fillCombatBeamRows } from '../src/runtime/combatBeamFrames.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
+import { tableSlotFromFrame } from './helpers/combatTableFeed.mjs';
 
 test('the committed beam moves and cools without compatibility updates, preserving its exact life and clipped endpoint', () => {
   const nativeBeam = { ownerId: 4, sourceLife: 11, beamBurst: 6, weaponId: 'wpn_beam_laser_m', beamKey: '4:0',
@@ -21,8 +22,7 @@ test('the committed beam moves and cools without compatibility updates, preservi
     assert(writer.write(coverage, columns => ({ rowCount: 0, beamCount: fillCombatBeamRows(state, columns) })));
     writer.returnCredit(reader.acceptTransfer(writer.takeTransfer()));
     const frame = reader.read();
-    assert(view.validate(frame));
-    assert(view.apply(frame));
+    assert(view.applyTable(tableSlotFromFrame(frame)));
     pool.applyCombatFrame({ active: true, epoch: view.epoch, sequence: view.sequence,
       tick: view.tick, beams: view.beams }, tick / 60, () => ({ sizeMul: 1 }));
   };

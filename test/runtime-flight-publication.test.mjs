@@ -16,6 +16,7 @@ import {
   PROJECTILE_DRAW_SCOPE,
 } from '../src/runtime/projectileDrawFrames.js';
 import { resolveWeaponRecipe } from '../src/render/weapons/recipes.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 test('publication failure retries one coherent step without reapplying its gameplay', () => {
   let tick = 0;
@@ -245,11 +246,8 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
 
   const first = publish();
   assert.equal(display.applyAccepted(first, 2), true);
+  feedCombatTable(display, first);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
-  const injected = { ...first, sequence: first.sequence + 1, coverageTick: 51, simTime: 51 / 60, rows: first.rows.slice() };
-  injected.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
-  assert.equal(display.projectiles.apply(injected), undefined, 'direct input still checks its visual keys');
-  assert.equal(display.projectiles.newestTimeS, 50 / 60);
   state.tick++;
   assert.equal(publish({ handback: true, apparentTick: 200 }), first);
   state.tick++;
@@ -267,7 +265,9 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
   assert.equal(display.observation.outcomeSequence, 50);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
 
-  assert.equal(display.applyAccepted(reader.read(), 2), true);
+  const next = reader.read();
+  assert.equal(display.applyAccepted(next, 2), true);
+  feedCombatTable(display, next);
   assert.equal(display.observation.coverageTick, 56);
   assert.equal(display.projectiles.entities[0].pos.x, 8);
 });
@@ -298,6 +298,8 @@ test('parked window defers a dense projectile sample and restores exact position
     const frame = reader.read();
     assert.equal(baseline.applyAccepted(frame, 2), true);
     assert.equal(parked.applyAccepted(frame, 2), true);
+    feedCombatTable(baseline, frame);
+    feedCombatTable(parked, frame);
     return frame.timeOrigin + frame.monotonicMs;
   }
   accept(50);

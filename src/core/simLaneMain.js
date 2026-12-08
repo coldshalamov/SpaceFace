@@ -103,6 +103,7 @@ import {
   MAX_CATCHUP_STEPS,
   frameSimStepCap,
 } from './simulationRunner.js';
+import { wallNowMs as nowMs } from './wallNow.js';
 
 const SIM_LANE = Object.freeze({ MAIN: 'main', WORKER: 'worker' });
 
@@ -410,11 +411,6 @@ export function resolveSimLaneFlags(search) {
     warnings,
     ...(extendedFlightTiming ? { extendedFlightTiming: true } : {}),
   };
-}
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-    ? performance.now() : Date.now();
 }
 
 export function sampleLaneCameraFrame(state, aspect) {
@@ -1156,6 +1152,29 @@ export function createSimLaneRuntime({
     if (requiredOutcomes.accept(message)) acknowledgeRequiredOutcomes(true);
   }
 
+  // Bolts, beams and the tether line come from the render table: the newest slot is the poses'
+  // own tick, written in the same window, so the rope, the beam and the bolt are drawn from the
+  // same moment as the ships they join. The floor keeps a world that was closed (New Game,
+  // Continue) from feeding its last slots into the next one.
+  const combatTableReader = renderTableForWorker ? createRenderTableReader(renderTableForWorker) : null;
+  const combatTableOut = {};
+  let combatTableFloor = { epoch: 0, publish: -1 };
+  function combatTableFloorNow() {
+    const slot = combatTableReader?.latest(combatTableOut).slot;
+    return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
+  }
+  function feedCombatTable() {
+    if (!combatTableReader || !combatFrameView) return;
+    const slot = combatTableReader.latest(combatTableOut).slot;
+    if (!slot?.valid || slot.epoch < combatTableFloor.epoch
+        || (slot.epoch === combatTableFloor.epoch && slot.publish <= combatTableFloor.publish)) return;
+    // Endpoints and bolts are matched to drawn bodies by the combat actors' world epoch.
+    const worldEpoch = combatActorView.epoch;
+    combatFrameView.projectiles.applyTable(slot, worldEpoch);
+    combatFrameView.beams.applyTable(slot);
+    combatFrameView.line.applyTable(slot, worldEpoch);
+  }
+
   function syncCombatDrawAdmission() {
     if (!combatDrawEnabled || currentDrawAdmission()) return;
     poseFacadePending = true;
@@ -1168,6 +1187,7 @@ export function createSimLaneRuntime({
     combatFrameReceiver.retire(combatDrawRetiredEpoch);
     combatDrawObservation = null;
     combatFrameView.clear();
+    combatTableFloor = combatTableFloorNow();
     dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
     newerLegacyPoseIds.clear();
@@ -1527,6 +1547,7 @@ export function createSimLaneRuntime({
       && (combatDraw.lifecycleGeneration === lifecycleGeneration
         || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
+    if (poseFeed.active) feedCombatTable();
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
       if (retainedLegacyActorPoses.size) retireLegacyActorPoses();

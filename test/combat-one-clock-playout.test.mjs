@@ -25,6 +25,7 @@ import {
   combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
 } from '../src/runtime/requiredCombatOutcomes.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 const DT = 1 / 60;
 const PLAYER = 1;
@@ -185,7 +186,9 @@ function measure(hz, {
       fresh = true;
     }
     if (fresh) {
-      assert.equal(view.applyAccepted(reader.read(), 2), true);
+      const accepted = reader.read();
+      assert.equal(view.applyAccepted(accepted, 2), true);
+      feedCombatTable(view, accepted);
       if (records.length) consumer.accept({ epoch: 1, records });
     }
     // Sim lane pose projection, before the renderer runs.

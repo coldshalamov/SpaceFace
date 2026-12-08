@@ -11,6 +11,7 @@ import {
   createCommittedCombatFrameReceiver, createCommittedCombatFrameView, createCommittedCombatPictureHost,
   writeCommittedCombatFrame,
 } from '../src/runtime/committedCombatFrame.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 function packet(lifecycleGeneration = 0) {
   return {
@@ -62,6 +63,7 @@ test('committed readers retain the first actor and projectile across both transp
 
     const first = publish(1_000_000_000);
     assert.equal(view.applyAccepted(first, coverage.admissionGeneration), true);
+    feedCombatTable(view, first);
     assert.deepEqual(view.actors.entities.map(actor => actor.id), [7]);
     assert.deepEqual(view.projectiles.entities.map(bolt => bolt.id), [24]);
 
@@ -69,7 +71,9 @@ test('committed readers retain the first actor and projectile across both transp
     const reversed = first.rows.slice();
     reversed.copyWithin(0, ROW.STRIDE, 2 * ROW.STRIDE);
     reversed.set(first.rows.subarray(0, ROW.STRIDE), ROW.STRIDE);
-    assert.equal(directView.applyAccepted({ ...first, rows: reversed }, coverage.admissionGeneration), true);
+    const reorderedFrame = { ...first, rows: reversed };
+    assert.equal(directView.applyAccepted(reorderedFrame, coverage.admissionGeneration), true);
+    feedCombatTable(directView, reorderedFrame);
     assert.deepEqual(directView.actors.entities.map(actor => actor.id), [7]);
     assert.deepEqual(directView.projectiles.entities.map(bolt => bolt.id), [24]);
 

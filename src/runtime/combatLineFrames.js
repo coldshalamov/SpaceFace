@@ -1,4 +1,5 @@
 import { entityLocalPointToWorld } from '../combat/geometry.js';
+import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
 } from './combatDrawPacket.js';
@@ -98,9 +99,22 @@ export function createCommittedLineView() {
   const target = { alive: true, packetLineEndpoint: true, pos: {}, data: {} };
   const bolus = { role: 'uvula' };
   const line = { active: true, source, target, sourceAnchor: {}, targetAnchor: {} };
+  const tableFrame = { epoch: 0, attachments: null, attachmentCount: 0 };
   return {
     managed: false,
     tether: null,
+    /**
+     * Take one render-table slot's tether row (the poses' own tick). A dropped group is held.
+     * `worldEpoch` is the combat actors' world epoch: the endpoints are matched to drawn bodies by it.
+     */
+    applyTable(slot, worldEpoch) {
+      if (!slot || slot.valid !== true || (slot.groupOverflow & RENDER_GROUP_OVERFLOW.TETHER)) return false;
+      tableFrame.epoch = worldEpoch;
+      tableFrame.attachments = slot.tether;
+      tableFrame.attachmentCount = slot.tetherCount;
+      this.apply(tableFrame);
+      return true;
+    },
     apply(frame) {
       const { attachments, attachmentCount } = frame;
       this.managed = attachmentCount === 0 || attachments[A.KIND] === COMMITTED_LINE;

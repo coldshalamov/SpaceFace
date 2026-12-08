@@ -8,6 +8,7 @@ import {
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
 import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
 function harness() {
   const bolt = (id, ownerId) => ({
@@ -35,7 +36,9 @@ function harness() {
       resolvedInputSequence: tick, outcomeSequence: tick, playerId: 2,
     }, columns => fill(state, columns)));
     assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-    assert.equal(view.applyAccepted(reader.read(), 2), true);
+    const accepted = reader.read();
+    assert.equal(view.applyAccepted(accepted, 2), true);
+    feedCombatTable(view, accepted);
   }
   const x = (id) => view.projectiles.entities.find(entity => entity.id === id)?.pos.x;
   return { view, commit, x, TICK_OFFSET };
