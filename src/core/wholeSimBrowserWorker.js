@@ -950,6 +950,8 @@ function publishRestorePicture(state, identity, journal, captureWorkerRestore) {
   continueAdmissionDisposition = null;
   // Compatibility actors also need their restored pose while the clock is held.
   writePoseTable(state, journal);
+  // The held picture also needs the rope and in-flight bolts, which ride the render table.
+  writeRenderTable(state, journal);
   postPoseTableTransfer();
   const receipt = { kind: 'continuePictureStaged', ...identity, epoch: combatDrawEpoch, packetSequence };
   const ilexArkMotionFrame = host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();

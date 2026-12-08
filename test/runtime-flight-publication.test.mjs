@@ -248,6 +248,10 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
   assert.equal(display.applyAccepted(first, 2), true);
   feedCombatTable(display, first);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
+  const injected = { ...first, sequence: first.sequence + 1, coverageTick: 51, simTime: 51 / 60, rows: first.rows.slice() };
+  injected.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
+  assert.equal(display.projectiles.apply(injected), undefined, 'direct input still checks its visual keys');
+  assert.equal(display.projectiles.newestTimeS, 50 / 60);
   state.tick++;
   assert.equal(publish({ handback: true, apparentTick: 200 }), first);
   state.tick++;

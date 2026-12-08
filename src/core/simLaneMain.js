@@ -1158,13 +1158,15 @@ export function createSimLaneRuntime({
   // Continue) from feeding its last slots into the next one.
   const combatTableReader = renderTableForWorker ? createRenderTableReader(renderTableForWorker) : null;
   const combatTableOut = {};
+  // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
+  let combatTableFed = false;
   let combatTableFloor = { epoch: 0, publish: -1 };
   function combatTableFloorNow() {
     const slot = combatTableReader?.latest(combatTableOut).slot;
     return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
   }
   function feedCombatTable() {
-    if (!combatTableReader || !combatFrameView) return;
+    if (!combatTableFed || !combatTableReader || !combatFrameView) return;
     const slot = combatTableReader.latest(combatTableOut).slot;
     if (!slot?.valid || slot.epoch < combatTableFloor.epoch
         || (slot.epoch === combatTableFloor.epoch && slot.publish <= combatTableFloor.publish)) return;
@@ -1761,7 +1763,8 @@ export function createSimLaneRuntime({
         if (combatDrawEnabled) {
           combatDrawAdmissionGeneration = drawAdmissionGeneration();
           combatFrameView = createCommittedCombatFrameView();
-          combatFrameView.setTableFed(combatTableReader !== null);
+          combatTableFed = combatTableReader !== null && msg.leanTransport?.renderTable === true;
+          combatFrameView.setTableFed(combatTableFed);
           combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
           combatDrawView = combatFrameView.projectiles;
           combatActorView = combatFrameView.actors;
