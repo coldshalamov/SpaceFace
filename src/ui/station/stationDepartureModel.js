@@ -218,13 +218,15 @@ function departureHullChip(state) {
   const ship = playerEntity(state);
   if (!ship || !(ship.hullMax > 0)) return { kind: 'warn', label: 'Hull', text: 'Unknown' };
   const frac = clamp01((ship.hull || 0) / ship.hullMax, 0);
-  const kind = frac < 0.35 ? 'bad' : (frac < 0.7 ? 'warn' : 'ok');
+  // The hull figure is read once, in the station's vitals. This chip only speaks when the hull is
+  // unsafe to launch with, so a healthy ship shows no second Hull line.
+  if (frac >= 0.7) return null;
   return {
-    kind,
+    kind: frac < 0.35 ? 'bad' : 'warn',
     label: 'Hull',
     text: fmtPercent(frac) + ' · ' + fmtDepartUnits(ship.hull || 0) + ' of ' + fmtDepartUnits(ship.hullMax),
     targetTab: 'concourse',
-    actionLabel: kind === 'ok' ? 'Open the Concourse to review ship readiness' : 'Open the Concourse to repair hull',
+    actionLabel: 'Open the Concourse to repair hull',
   };
 }
 
