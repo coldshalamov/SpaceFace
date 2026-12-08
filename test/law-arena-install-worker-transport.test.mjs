@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Scene } from 'three';
 import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -27,7 +28,10 @@ async function asWorker(fn) {
 }
 
 async function openGauntlet(arenaId) {
-  const host = createSimHost();
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: (state) => stepHook.fn?.(state) });
+  let leanH;
+  let closed = false;
   const state = createGameState(SEED);
   const bus = createBus();
   const scene = new Scene();
@@ -49,17 +53,22 @@ async function openGauntlet(arenaId) {
           onMessage(fn) { receive = fn; },
           terminate() {},
           post(message) {
+            if (closed) return;
             if (message.kind === 'init') pending = pending.then(async () => {
+              leanH = createLeanWorkerHarness({ init: message, host: host.host });
+              stepHook.fn = leanH.onStep;
               const reply = await asWorker(() => host.init({
                 ...structuredClone(message), profile: 'production', seed: SEED, bridgeAll: true, scenarioContract,
               }));
-              receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply }));
+              receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready }));
             });
             if (message.kind === 'clockCommand') pending = pending.then(async () => {
+              if (closed) return;
               const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
               const install = reply.events.find((event) => event.t === INSTALL);
               if (install) wire = install.p;
-              receive(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+              reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+              leanH.publish(reply, { deliver: receive });
             });
           },
         };
@@ -76,6 +85,7 @@ async function openGauntlet(arenaId) {
     laneSetMode(state, bus, 'loading');
     await laneRpc('newGameBoot', { opts });
     await pending;
+    await pumpLane(lane);
 
     assert.equal(raw?.arenaId, arenaId, 'the authoritative opening produced the install');
     assert.equal(raw.wave, 1);
@@ -88,7 +98,9 @@ async function openGauntlet(arenaId) {
     return room.parts.map((part) => part.root.name);
   } finally {
     dressing.handleReleased();
+    closed = true;
     lane?.close();
+    await pending.catch(() => {});
     host.shutdown();
   }
 }
