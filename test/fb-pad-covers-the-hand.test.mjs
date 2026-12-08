@@ -59,6 +59,10 @@ const WHEEL_ROUTE_ALIASES = { mine: 'aimedMine' };
 test('every keyboard flight verb with a code has a pad route', () => {
   const state = createGameState(7);
   state.mode = 'flight';
+  // The wheel is the pad route for overflow verbs. Its Cloak slice exists only for a pilot who
+  // can cloak, so this fixture carries the shroud the sim's cloak runtime would report as
+  // `available` through the massline2 mirror.
+  state.massline2 = { cloak: { available: true } };
   const wheelActions = new Set(contextWheelSlices(state).map((s) => s.action));
   const missing = [];
   for (const verb in INPUT_DEFAULTS.BINDINGS) {

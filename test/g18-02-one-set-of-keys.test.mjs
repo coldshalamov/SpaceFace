@@ -41,7 +41,13 @@ const WHEEL_ACTIONS = [
 ];
 
 function flightState() {
-  return createGameState(7);
+  const state = createGameState(7);
+  // The one-set-of-keys pilot flies with a shroud fitted: the sim's cloak runtime publishes
+  // `available` into the hot `massline2` domain mirror, and the wheel reads exactly that field
+  // to decide whether the Cloak slice exists. Without it the slice is correctly absent (see
+  // "the Cloak slice shows only for a pilot who can cloak" below).
+  state.massline2 = { cloak: { available: true } };
+  return state;
 }
 
 function swarmState() {
@@ -142,6 +148,23 @@ test('G18-02: every wheel slice is a context-legal action — nothing is unreach
   const combatActions = contextWheelSlices(combat).map((s) => s.action);
   assert.ok(combatActions.includes('deployShieldPylon'), 'pylon surfaces in combat');
   assert.ok(combatActions.includes('jettisonLot'), 'jettison surfaces in combat');
+});
+
+test('G18-02: the Cloak slice shows only for a pilot who can cloak', () => {
+  // First hour: no shroud module and no ghost_cloak skill, so the sim's cloak runtime never
+  // publishes `available` — the ring must not seat a slice whose verb does nothing.
+  const bare = createGameState(7);
+  assert.ok(!contextWheelSlices(bare).some((s) => s.action === 'cloak'),
+    'a pilot without a cloak is not offered the Cloak slice');
+  // The freed seat is not wasted: the cap now surfaces the pylon in free flight.
+  const withoutCloak = contextWheelSlices(bare).map((s) => s.action);
+  assert.equal(withoutCloak.length, 8, 'the ring stays full');
+  assert.ok(withoutCloak.includes('deployShieldPylon'),
+    'the seat the dead slice held goes to the next legal verb');
+  // A fitted shroud: the sim publishes `available` in the massline2 mirror and the slice returns.
+  bare.massline2 = { cloak: { available: true } };
+  assert.ok(contextWheelSlices(bare).some((s) => s.action === 'cloak'),
+    'a fitted cloak brings the slice back');
 });
 
 test('G18-02: the flight help card teaches the wheel', () => {

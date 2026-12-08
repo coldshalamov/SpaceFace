@@ -43,7 +43,7 @@ export const SLICES = Object.freeze([
   // R17: the skim scoop is a deliberate, labelled choice inside a planet's skim band (it used to
   // hide behind key 5). Shown only where it harvests.
   { action: 'scoop',            label: 'Scoop',        icon: 'cargo',    phase: 'tap', needsBand: true },
-  { action: 'cloak',            label: 'Cloak',        icon: 'pod',      phase: 'tap' },
+  { action: 'cloak',            label: 'Cloak',        icon: 'pod',      phase: 'tap', needsCloak: true },
   { action: 'countermeasure',   label: 'Counter',      icon: 'shield',   phase: 'tap' },
   { action: 'cycleBomb',        label: 'Bomb type',    icon: 'munitions', phase: 'tap' },
   { action: 'autoFire',         label: 'Auto-Aim',     icon: 'target',   phase: 'tap' },
@@ -70,10 +70,21 @@ function sectorPath(a0, a1) {
     + `L${pt(R_IN, a1)}A${R_IN} ${R_IN} 0 ${large} 0 ${pt(R_IN, a0)}Z`;
 }
 
+/** A cloak is fitted when the sim's cloak runtime reports one. `available` is set from the
+ *  fitted shroud (or the Stealth branch's ghost_cloak) every flight tick and reaches the main
+ *  thread inside the hot `massline2` domain mirror — the same field the massline power bar
+ *  shows its CLOAK pill from. Without it the slice has no verb behind it, so the ring must not
+ *  seat it (a first-hour pilot flies with neither a module nor the skill). */
+function cloakFitted(state) {
+  const runtime = state && state.massline2 && state.massline2.cloak;
+  return !!(runtime && runtime.available === true);
+}
+
 /** Is this slice usable in the place the player is standing? Mirrors the tick's gates. */
 function sliceAllowed(state, slice, callinPending = 0) {
   if (slice.mineSlice) return !isSwarmControls(state);
   if (!contextActionAllowed(state, slice.action)) return false;
+  if (slice.needsCloak && !cloakFitted(state)) return false;
   if (slice.needsSite && !selectedWorldSiteTarget(state)) return false;
   if (slice.needsCallin && callinPending <= 0) return false;
   if (slice.needsBand) {
