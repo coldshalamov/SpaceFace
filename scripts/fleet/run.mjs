@@ -452,7 +452,9 @@ function launch(resume) {
       finish(q.code, { quotaOut: true, until: q.until });
       return;
     }
-    const limited = /rate limit|retryable"?\s*:\s*true|429|overloaded|try again/i.test(tail);
+    // ECONNRESET / "socket connection was closed": the shared OpenCode service restarted under load (12-08 12:35 and
+    // 13:06 cut off nine deepseek runs at once). The session is on disk; resume it instead of ending the run.
+    const limited = /rate limit|retryable"?\s*:\s*true|429|overloaded|try again|ECONNRESET|socket connection was closed|ECONNREFUSED/i.test(tail);
     const receiptDone = receiptFinished();
     if (code !== 0 && limited && !receiptDone && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
       const waitS = Math.min(300, 45 * attempt);
