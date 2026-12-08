@@ -102,6 +102,18 @@ ${C} .orr-chart-lever__beadbloom { fill:rgb(242 185 80 / .3); }
 
 /* ============================ THE LENS SPINE ========================================= */
 ${C} .gm-left-rail { background:${SPINE} !important; background-attachment:local !important; padding-right:8px !important; }
+/* the rail's resting foot: the base 20px fade sliced the last visible row mid-glyph (Route
+   alternatives' "Two Roads · tolled gates" tore through its title at 1280x720 and through its
+   "…quiet lanes" line at 1536x864), so the cut read as a broken row instead of more below. The
+   compact dock's own pattern: a deeper fade with a matching scroll pad fades the foot out whole
+   and lets the true last row clear the fade at the end of the scroll. Forced colors keeps its
+   maskless rail (the deckplate's own forced-colors block). */
+${C}[data-layout="wide"] .gm-left-rail {
+  padding-bottom:34px !important;
+  -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 36px), transparent) !important;
+  mask-image:linear-gradient(180deg, #000 calc(100% - 36px), transparent) !important;
+}
+@media (forced-colors:active) { ${C}[data-layout="wide"] .gm-left-rail { -webkit-mask-image:none !important; mask-image:none !important; } }
 ${C} .gm-rail-sec { position:relative; background:none !important; border:0 !important; padding:2px 0 !important; }
 ${C} .gm-rail-sum { position:relative; padding:3px 0 3px 34px !important; min-height:26px; align-items:center !important; white-space:nowrap !important;
   ${LABEL} font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 650 !important; font-size:12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .8) !important; }

@@ -404,6 +404,14 @@ ${S} > .k-foot .sf-back:active { transform:translateY(1px); box-shadow:var(--dp-
   ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word { font-size: 12px !important; letter-spacing:.12em !important; }
   ${S} #sf-settings-pane .k-row > div.k-words--row { grid-template-columns:var(--orr-scale-w, 174px) 56px !important; column-gap:10px !important; }
   ${S} #sf-settings-pane .k-row > div.k-words--row > span { font-size:19px !important; }
+  /* the show laptop (1536x864 CSS px at 125%) and the projector (1280x720) sit here, where the
+     stage is 516–560px and the control column ~310px: the longest closed values ("Snap window on
+     manual release (default)") ended in "…" mid-word. A select row wraps like a choice row: the box
+     drops whole under the label, at the label's own edge, and every word reads. Short values keep
+     the one-line row, so only the rows that cannot fit change. */
+  ${S} #sf-settings-pane .k-row:has(> select.k-select) { display:flex !important; flex-wrap:wrap !important; align-items:center !important; row-gap:8px !important; }
+  ${S} #sf-settings-pane .k-row:has(> select.k-select) > :is(label, span.k-t-body) { flex:0 0 var(--orr-label-w, 190px) !important; max-width:100%; }
+  ${S} #sf-settings-pane .k-row:has(> select.k-select) > select.k-select { flex:0 1 auto !important; }
   ${S} .sf-tabbar .sf-tab { min-height:40px !important; }
 }
 /* 901–1100 (960×540, 1024×768): the ≤1500 rule kept stage at 516–560px, so the preview
