@@ -349,8 +349,9 @@ async function runCcdGateScenario() {
     const volley1a = makeProjectile(910, { x: 40, z: 0 }, { x: 260, z: 0 });
     const volley1b = makeProjectile(911, { x: 40, z: 5 }, { x: 260, z: 0 });
     owner.syncFromEntities([ship, volley1a, volley1b]);
-    assert.equal(owner.diagnostics().ccdBodies, 2, 'projectiles should always keep CCD');
-    assert.equal(owner.diagnostics().bodies, 3, 'volley should register one body per live entity');
+    // Bullets left Rapier (c807c30c8c8): projectileFlight sweeps them itself, so the owner holds no body or CCD flag for them.
+    assert.equal(owner.diagnostics().ccdBodies, 0, 'projectiles fly outside Rapier and hold no CCD body');
+    assert.equal(owner.diagnostics().bodies, 1, 'projectiles must not register Rapier bodies; only the ship does');
     for (let i = 0; i < 10; i++) owner.step(1 / 60);
     volley1a.alive = false;
     volley1b.alive = false;
@@ -359,11 +360,11 @@ async function runCcdGateScenario() {
     const volley2a = makeProjectile(912, { x: 40, z: 0 }, { x: 260, z: 0 });
     const volley2b = makeProjectile(913, { x: 40, z: 5 }, { x: 260, z: 0 });
     owner.syncFromEntities([ship, volley2a, volley2b]);
-    assert.equal(owner.diagnostics().bodies, 3, 'second volley should re-register from the ghost body pool');
-    assert.equal(owner.diagnostics().ccdBodies, 2, 'pooled projectile bodies should keep CCD');
+    assert.equal(owner.diagnostics().bodies, 1, 'second volley must still add no Rapier bodies');
+    assert.equal(owner.diagnostics().ccdBodies, 0, 'second volley holds no CCD bodies');
     for (let i = 0; i < 10; i++) owner.step(1 / 60);
     const snapshot = owner.quantizedSnapshot();
-    assert.equal(snapshot.length, 3, 'snapshot should cover ship plus live volley');
+    assert.equal(snapshot.length, 1, 'snapshot covers the ship only; projectiles are not Rapier bodies');
     for (const entry of snapshot) assertFiniteSnapshot(entry);
     return { snapshot, hash: hashSnapshot(snapshot) };
   } finally {
