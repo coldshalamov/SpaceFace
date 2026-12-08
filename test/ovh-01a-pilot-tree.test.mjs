@@ -272,32 +272,30 @@ test('draw rule: the deepest branch and an untouched branch are both always on t
 }));
 
 test('draw rule: a capstone appears only once its branch holds 5 points', () => withAllCardsLive(() => {
-  const capstones = {};
   const at = (points, nodes) => ({ points, nodes, banked: 0, offer: null });
-  const gunnerFour = ['gunner_steady_hands', 'gunner_quick_vent', 'gunner_hollow_point', 'gunner_spin_up'];
+  const bruiserFour = ['bruiser_heavy_slugs', 'bruiser_stagger', 'bruiser_cue_sight', 'bruiser_billiards'];
   for (let seed = 1; seed <= 40; seed++) {
     const harness = boot(seed);
     beginSwarm(harness, seed);
-    harness.state.run.pilot = at({ gunner: 4 }, gunnerFour);
+    harness.state.run.pilot = at({ bruiser: 4 }, bruiserFour);
     for (const id of drawPilotOffer(harness.state)) {
-      assert.notEqual(id, 'gunner_gold_thread', `seed ${seed}: capstone stays shut at 4 held`);
+      assert.notEqual(id, 'bruiser_newtons_cradle', `seed ${seed}: capstone stays shut at 4 held`);
     }
   }
+  let cradleSeen = 0;
   let goldThreadSeen = false;
   for (let seed = 1; seed <= 40; seed++) {
     const harness = boot(seed);
     beginSwarm(harness, seed);
-    const nodes = [...gunnerFour, 'gunner_drum'];
-    harness.state.run.pilot = at({ gunner: 5 }, nodes);
+    harness.state.run.pilot = at({ bruiser: 5 }, [...bruiserFour, 'bruiser_pass_it_on']);
     for (const id of drawPilotOffer(harness.state)) {
       const card = getPilotCard(id);
-      if (card.tier === 'capstone') {
-        capstones[card.branch] = (capstones[card.branch] || 0) + 1;
-        assert.ok(harness.state.run.pilot.points[card.branch] >= 5, 'capstones only from branches holding 5');
-      }
+      if (card.tier === 'capstone') assert.ok(harness.state.run.pilot.points[card.branch] >= 5, 'capstones only from branches holding 5');
+      if (id === 'bruiser_newtons_cradle') cradleSeen++;
       if (id === 'gunner_gold_thread') goldThreadSeen = true;
     }
   }
+  assert.ok(cradleSeen > 0, 'a capstone is dealt at least once once its branch holds 5');
   // Owner 12-08: under Swarm the ranked Pierce card replaces Gold Thread, so the Guns capstone is never dealt there.
   assert.equal(goldThreadSeen, false, 'Swarm no longer deals Gold Thread (ranked Pierce replaces it)');
 }));

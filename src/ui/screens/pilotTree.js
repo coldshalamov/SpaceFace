@@ -78,7 +78,7 @@ export function readPilotTree(state) {
   const branches = DIAL_ORDER.map((id) => getPilotBranch(id)).filter((b) => b && (door === 'adventure' || !b.adventureOnly));
   const nodes = [];
   for (const branch of branches) {
-    const own = PILOT_NODES.filter((n) => n.branch === branch.id && live.has(n.id));
+    const own = PILOT_NODES.filter((n) => n.branch === branch.id && live.has(n.id) && !(door === 'swarm' && n.swarmHidden));
     const byTier = { 1: [], 2: [], 3: [], capstone: [] };
     for (const n of own) (byTier[n.tier] || (byTier[n.tier] = [])).push(n);
     const order = [1, 2, 3, 'capstone'];
