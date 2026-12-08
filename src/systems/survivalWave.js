@@ -1265,6 +1265,18 @@ export const survivalWave = {
           continue;
         }
       }
+      // The spawn ledger pays a wave out over a few ticks: only as many whole hulls as this
+      // tick still has units for are minted now, and the tail stays owed in `_pending` (which the
+      // census counts as alive, so the pack is never planned or spawned twice) for the next tick.
+      const ledger = this.helpers && this.helpers.spawnLedger;
+      const ledgerWanted = count;
+      if (ledger) count = Math.min(count, ledger.hullsFit());
+      const ledgerOwed = ledgerWanted - count;
+      if (count <= 0) {
+        // The ledger is spent for this tick: the whole row waits one tick, untouched.
+        this._pending[write++] = { ...item, entry: { ...entry, atTick: this._cursor + 1 } };
+        continue;
+      }
       const swarmCapitalScore = this._swarm
         && entry.champion === true
         && typeof this._swarm.bossScoreId === 'string'
@@ -1331,6 +1343,7 @@ export const survivalWave = {
       });
       this._requestedTotal += receipt.requested;
       this._admittedTotal += receipt.admitted;
+      if (ledger && receipt.admitted > 0) ledger.chargeHulls(receipt.admitted);
       for (const id of receipt.spawnedIds) {
         // Record the spawned OBJECT, not just the id: entity ids recycle through freeIds inside
         // a step, so the kill/destroy seams resolve membership by identity, never by id alone.
@@ -1391,10 +1404,15 @@ export const survivalWave = {
       // coming, not what the room could seat this tick.
       const stillOwed = this._swarm?.circuit?.kind === 'commander' && !this._swarm.circuit.commanderMarked
         || this._swarm?.circuit?.kind === 'nodes' && (this._swarm.circuit.nodesMarked || 0) < (this._swarm.circuit.nodeCount || 0);
-      const clampShaved = count < entry.count;
+      const clampShaved = count + ledgerOwed < entry.count;
+      // The ledger's tail is owed next tick and rides ahead of any later retry of the same row.
+      const retryOwed = entry.count - receipt.admitted - ledgerOwed;
+      if (ledgerOwed > 0) {
+        this._pending[write++] = { ...item, entry: { ...entry, count: ledgerOwed, atTick: this._cursor + 1 } };
+      }
       if ((this._swarm?.killTarget || stillOwed) && (receipt.deferred > 0 || clampShaved || entry.champion === true || entry.debut === true || entry.wall === true || entry.staged === true || stillOwed)
-        && receipt.admitted < entry.count) {
-        this._pending[write++] = { ...item, entry: { ...entry, count: entry.count - receipt.admitted,
+        && retryOwed > 0) {
+        this._pending[write++] = { ...item, entry: { ...entry, count: retryOwed,
           atTick: this._cursor + SWARM_SPAWN_RETRY_TICKS } };
       }
       // A refused swarm batch must never shrink the planned figure — the stream will bring

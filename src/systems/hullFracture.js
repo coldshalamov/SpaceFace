@@ -571,6 +571,9 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   }
   const seamEntity = helpers.spawnEntity(seamSpec);
   const remEntity = helpers.spawnEntity(remSpec);
+  // A split is atomic (two pieces or none) so it always lands; it pays its two chips into the
+  // tick's spawn ledger so the decoration and wave admissions behind it yield to it.
+  if (helpers.spawnLedger) helpers.spawnLedger.charge(2 * helpers.spawnLedger.chipUnits);
 
   const pieces = [seamEntity, remEntity].filter(Boolean);
   recordLivePieces(state, budget, pieces.length);
@@ -721,6 +724,13 @@ export function spawnCollisionTearOff(ctx, note) {
     : (state.world && state.world.currentSectorId) || null;
 
   const spawned = [];
+  // The spawn ledger decides how many chips mint on this tick; the rest are fully built now
+  // (the rng draws happen here, so the stream is the same) and minted by the deferred lane on
+  // the next ticks. Owe, never drop: a pack dying in one tick spreads its chips over a few.
+  const ledger = helpers.spawnLedger;
+  const nowCount = ledger && typeof helpers.deferEntitySpawnJob === 'function'
+    ? Math.min(count, ledger.chipsFit()) : count;
+  const chipSpecs = [];
   let firstSide = 1;
   for (let i = 0; i < count; i++) {
     const randomSide = rng() < 0.5 ? -1 : 1;
@@ -741,13 +751,23 @@ export function spawnCollisionTearOff(ctx, note) {
       : Math.min(TEAROFF_RADIUS_MAX,
         Math.max(TEAROFF_RADIUS_MIN, victimRadius * Math.cbrt(mass / victimMass)));
     const flingScale = ruptureSlab ? 0.42 + rng() * 0.28 : 0.75 + rng() * 0.5;
-    const entity = helpers.spawnEntity(tearOffSpec({
+    const chipSpec = tearOffSpec({
       note: spawnNote, dir, speed: fling * flingScale, mass, radius, sectorId,
-    }));
-    if (entity) spawned.push(entity);
+    });
+    if (i < nowCount) {
+      const entity = helpers.spawnEntity(chipSpec);
+      if (entity) spawned.push(entity);
+    } else {
+      chipSpecs.push(chipSpec);
+    }
   }
   if (!spawned.length) return null;
-  recordLivePieces(state, budget, spawned.length);
+  if (ledger) ledger.charge(spawned.length * ledger.chipUnits);
+  // Deferred chips still count against the live-piece cap the moment they are owed.
+  for (const chipSpec of chipSpecs) {
+    helpers.deferEntitySpawnJob(() => { helpers.spawnEntity(chipSpec); }, ledger.chipUnits);
+  }
+  recordLivePieces(state, budget, spawned.length + chipSpecs.length);
   consumeBreakup(victim);
 
   if (ctx.bus && typeof ctx.bus.emit === 'function') {

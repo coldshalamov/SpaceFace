@@ -10,7 +10,6 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 
 const DT = 1 / 60;
 
@@ -31,7 +30,7 @@ test('enqueued jobs drain through lifetimeSweep, bounded per step, FIFO, never d
   const h = harness();
   const spawned = [];
   const order = [];
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     h.helpers.deferEntitySpawnJob(() => {
       order.push(i);
       spawned.push(h.helpers.spawnEntity({
@@ -40,30 +39,28 @@ test('enqueued jobs drain through lifetimeSweep, bounded per step, FIFO, never d
       }));
     });
   }
-  assert.equal(h.helpers.pendingEntitySpawnJobs(), 12);
+  assert.equal(h.helpers.pendingEntitySpawnJobs(), 40);
   h.state.tick += 1;
   core.lifetimeSweep(DT, h.state);
-  assert.equal(spawned.length, 8, 'the step drains at most the per-step job bound');
-  assert.equal(h.helpers.pendingEntitySpawnJobs(), 4, 'the remainder stays owed');
-  h.state.tick += 1;
-  core.lifetimeSweep(DT, h.state);
-  assert.equal(spawned.length, 12, 'a later step settles the whole debt — nothing dropped');
-  assert.deepEqual(order, [...Array(12).keys()], 'jobs run in enqueue order');
+  assert.equal(spawned.length, 16, 'the step drains at most the ledger unit allowance (chips cost one)');
+  assert.equal(h.helpers.pendingEntitySpawnJobs(), 24, 'the remainder stays owed');
+  for (let t = 0; t < 2; t += 1) { h.state.tick += 1; core.lifetimeSweep(DT, h.state); }
+  assert.equal(spawned.length, 40, 'later steps settle the whole debt — nothing dropped');
+  assert.deepEqual(order, [...Array(40).keys()], 'jobs run in enqueue order');
   assert.ok(spawned.every((e) => e && e.alive !== false && e.type === 'wreck'));
   core.destroy();
 });
 
-test('the mint lane gates decoration but always lets at least one owed job run', () => {
+test('the spawn ledger gates decoration but always lets at least one owed job run', () => {
   const h = harness();
-  h.helpers.spawnBudget = makeBudgetApi(h.state);
-  // A hostile wave's grant charges the lane — corpse decoration sees the committed mints.
-  h.helpers.spawnBudget.consumeMint(16);
+  // A hostile wave's hulls charge the ledger — corpse decoration sees the committed units.
+  h.helpers.spawnLedger.charge(16);
   let ran = 0;
   for (let i = 0; i < 4; i += 1) {
     h.helpers.deferEntitySpawnJob(() => { ran += 1; });
   }
   core.lifetimeSweep(DT, h.state);
-  assert.equal(ran, 1, 'an exhausted mint lane still drains one job — owed work cannot starve');
+  assert.equal(ran, 1, 'an exhausted ledger still drains one job — owed work cannot starve');
   assert.equal(h.helpers.pendingEntitySpawnJobs(), 3);
   h.state.tick += 1;
   core.lifetimeSweep(DT, h.state);

@@ -92,13 +92,23 @@ function beaconHasDespawnAt(index) {
 
 const DAY_SECONDS = 600; // 10 sim-minutes per in-game "day" (faction decay/conflict cadence)
 
-// Deferred corpse-decoration spawn lane (burst fix): entity:killed listener chains — wreck
-// and shard mints, sector materialization top-offs, manifest pods, impact tear-off chips —
-// used to call spawnEntity recursively inside the kill emit, so a wave wipeout minted every
-// decoration inside the routeDamage stack that billed it. Kill listeners now enqueue a job
-// with helpers.deferEntitySpawnJob; lifetimeSweep drains at most this many per step through
-// the spawnBudget mint lane. Owe, never drop: jobs that do not fit stay queued FIFO.
-const SPAWN_DRAIN_JOBS_PER_STEP = 8;
+// The spawn ledger: ONE per-tick budget of spawn UNITS that every burst pays through, so a
+// wave arriving, a pack dying and a wreck splitting are paid out over a few ticks instead of
+// landing on one. A hull costs SPAWN_HULL_UNITS, a chip, shard or decoration SPAWN_CHIP_UNITS;
+// SPAWN_UNITS_PER_TICK is the whole tick's allowance (12 hulls = 3 ticks, 60 chips = 4).
+// The count is units and the tick is state.tick, never wall time, so it is deterministic.
+// Owe, never drop: the wave director keeps a shaved tail in its pending list (which it already
+// counts as alive, so the pack is never spawned twice) and the deferred lane below keeps its
+// jobs queued FIFO. Every tick still admits at least one hull and one job so a full ledger can
+// delay work but never starve it.
+//
+// Kill listeners (wreck and shard mints, sector top-offs, manifest pods, tear-off chips) used
+// to call spawnEntity recursively inside the kill emit, so a wave wipeout minted every
+// decoration inside the routeDamage stack that billed it. They now enqueue a job with
+// helpers.deferEntitySpawnJob; lifetimeSweep drains it against what the ledger has left.
+export const SPAWN_UNITS_PER_TICK = 16;
+export const SPAWN_HULL_UNITS = 4;
+export const SPAWN_CHIP_UNITS = 1;
 // A job that throws is tried again on later steps up to this many tries in all before it is
 // dropped, so one bad thunk can neither lose its decoration to a passing fault nor stall the lane.
 const SPAWN_JOB_MAX_ATTEMPTS = 3;
@@ -596,7 +606,7 @@ export const core = {
       markPlayerVisualRevision(entity);
       return entity ? publishPresentation('recordVisual', entity) : 0;
     };
-    // Deferred corpse-decoration spawn jobs (see SPAWN_DRAIN_JOBS_PER_STEP). A job is a plain
+    // Deferred corpse-decoration spawn jobs (paid from the spawn ledger). A job is a plain
     // thunk that calls helpers.spawnEntity itself; the queue is owned by the step (cleared on
     // state teardown below), FIFO, and never capacity-dropped. stageEntitySpawn was evaluated
     // for this and is not the right tool: its contract is atomic publication inside one
@@ -612,10 +622,30 @@ export const core = {
       deferredSpawnJobs.length = 0;
       this._deferredSpawnJobsHead = 0;
     };
-    const deferEntitySpawnJob = (job) => {
+    const deferEntitySpawnJob = (job, units) => {
       if (typeof job !== 'function') return false;
+      job._spawnUnits = Number.isFinite(units) && units > 0 ? Math.ceil(units) : SPAWN_CHIP_UNITS;
       deferredSpawnJobs.push(job);
       return true;
+    };
+    // The one spawn ledger (see SPAWN_UNITS_PER_TICK). Tick-keyed and transient: it is re-zeroed
+    // on the first call of each sim tick and is never saved.
+    const spawnLedger = { tick: -1, spent: 0, hulls: 0 };
+    const touchLedger = () => {
+      const tick = state.tick | 0;
+      if (spawnLedger.tick !== tick) { spawnLedger.tick = tick; spawnLedger.spent = 0; spawnLedger.hulls = 0; }
+    };
+    this._spawnLedger = {
+      unitsLeft: () => { touchLedger(); return Math.max(0, SPAWN_UNITS_PER_TICK - spawnLedger.spent); },
+      charge: (units) => { touchLedger(); spawnLedger.spent += Math.max(0, units | 0); },
+      chargeHulls: (n) => { touchLedger(); spawnLedger.hulls += Math.max(0, n | 0); spawnLedger.spent += Math.max(0, n | 0) * SPAWN_HULL_UNITS; },
+      // Whole hulls this tick can still take. The first hull of a tick is always allowed, so a
+      // ledger spent by decoration delays a wave by nothing and a spent one never starves it.
+      hullsFit: () => {
+        touchLedger();
+        const fit = Math.floor(Math.max(0, SPAWN_UNITS_PER_TICK - spawnLedger.spent) / SPAWN_HULL_UNITS);
+        return fit > 0 ? fit : (spawnLedger.hulls === 0 ? 1 : 0);
+      },
     };
     // Destruction receipts stay plain per-corpse literals: the burst fix for this channel is
     // the coalesced entity:destroyedBatch fanout above the queue, not record pooling. A leased
@@ -631,6 +661,17 @@ export const core = {
       mulberry32, hash32, wrapAngle,
       canStartNemesisEncounter,
       deferEntitySpawnJob,
+      spawnLedger: Object.freeze({
+        unitsPerTick: SPAWN_UNITS_PER_TICK,
+        hullUnits: SPAWN_HULL_UNITS,
+        chipUnits: SPAWN_CHIP_UNITS,
+        unitsLeft: () => this._spawnLedger.unitsLeft(),
+        charge: (units) => this._spawnLedger.charge(units),
+        chargeHulls: (n) => this._spawnLedger.chargeHulls(n),
+        hullsFit: () => this._spawnLedger.hullsFit(),
+        // Chips this tick can still take; one is always allowed for the same reason.
+        chipsFit: () => Math.max(1, Math.floor(this._spawnLedger.unitsLeft() / SPAWN_CHIP_UNITS)),
+      }),
       pendingEntitySpawnJobs: () => deferredSpawnJobs.length - (this._deferredSpawnJobsHead | 0),
       // The lifetimeSweep drain, exposed so harnesses that drive a partial step (tests,
       // headless owners) can materialize owed decoration exactly where the sweep would.
@@ -824,16 +865,16 @@ export const core = {
     return corpses.length;
   },
 
-  // Drain enqueued corpse-decoration spawn jobs. The mint lane is advisory for decoration:
-  // an exhausted lane still runs one job per step so owed work can never starve behind a
-  // hostile wave's own mints. A job that throws is owed, not dropped: it goes back to the
+  // Drain enqueued corpse-decoration spawn jobs against the spawn ledger: each job pays its
+  // units (a chip is one), and a ledger a hostile wave already spent still runs one job per
+  // step so owed work can never starve behind the wave's own mints. A job that throws is owed, not dropped: it goes back to the
   // front and the next step tries it again, up to SPAWN_JOB_MAX_ATTEMPTS tries in all. Only a
   // job that keeps failing is dropped — its caller's durable record (wreck marker, manifest
   // stamp) is what rematerializes the body on the next sector entry.
   _drainDeferredSpawnJobs() {
     const jobs = this._deferredSpawnJobs;
     if (!jobs || jobs.length === 0) return 0;
-    const budget = this.helpers && this.helpers.spawnBudget;
+    const ledger = this._spawnLedger;
     let ran = 0;
     // Head-index drain (the shift() this replaced was O(queue) per job). The head
     // is read and written back around every job so a re-entrant drain (a job that
@@ -841,15 +882,16 @@ export const core = {
     // instead of stepping on nulled entries. Consumed slots are nulled so a long
     // backlog does not pin thunks; a job that enqueues a successor mid-step lands
     // behind the head and stays FIFO; the array retires whole once caught up.
-    while (ran < SPAWN_DRAIN_JOBS_PER_STEP) {
+    while (true) {
       const head = this._deferredSpawnJobsHead | 0;
       if (head >= jobs.length) break;
-      if (ran > 0 && budget && typeof budget.mintAllowance === 'function'
-        && budget.mintAllowance() <= 0) break;
+      // The ledger gates the lane; an exhausted ledger still runs one job per step so owed
+      // work can never starve behind a hostile wave's own mints.
+      if (ran > 0 && (!ledger || ledger.unitsLeft() <= 0)) break;
       const job = jobs[head];
       jobs[head] = null;
       this._deferredSpawnJobsHead = head + 1;
-      if (budget && typeof budget.consumeMint === 'function') budget.consumeMint(1);
+      if (ledger) ledger.charge(job._spawnUnits || SPAWN_CHIP_UNITS);
       try { job(); }
       catch (err) {
         const tries = (job._spawnJobTries | 0) + 1;
