@@ -537,6 +537,7 @@ const DYNAMIC_FORWARD = [
   // Sim subscribers: onboarding.js + ships.js (literal bus.on).
   { type: 'ui:buyModule', emitters: ['src/ui/station/screens/shipworks.js'], note: 'emitFitIntent helper emit (shipworks fit intents)' },
   { type: 'ui:fitModule', emitters: ['src/ui/station/screens/shipworks.js'], note: 'emitFitIntent helper emit (shipworks fit intents)' },
+  { type: 'voice:cancel', emitters: ['src/ui/survivalHud.js'], note: 'Swarm HUD retraction; voiceArbiter is lane-sim-owned (nodeSafe, phase sim) though the census reads it as main' },
 ];
 
 // Stage-8's hand-maintained forward set carried these on purpose: replayed

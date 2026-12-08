@@ -18,3 +18,11 @@ test('optional main-side racing receipt is classified without crossing back into
   assert.equal(MAIN_TO_SIM_BUS_EVENTS.has('game:new'), true, 'gameplay intents still cross the worker boundary');
   assert.equal(KNOWN_UNFORWARDED_BUS_EVENTS.has('game:started'), false, 'duplicate boot receipt remains an error');
 });
+
+test('voice:cancel stays in the generated forward set (generator keeps the hand fix)', async () => {
+  const { computeForwardSet } = await import('../scripts/lib/eventSurfaceCensus.mjs');
+  const { all, knownUnforwarded } = computeForwardSet();
+  assert.equal(all.has('voice:cancel'), true, 'generator must forward voice:cancel to the lane-sim voice arbiter');
+  assert.equal(knownUnforwarded.has('voice:cancel'), false);
+  assert.equal(MAIN_TO_SIM_BUS_EVENTS.has('voice:cancel'), true);
+});
