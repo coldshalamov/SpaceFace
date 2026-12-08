@@ -146,6 +146,9 @@ export const telekinesis = {
     if (!edge) return;
     if (edge.kind === 'right') {
       if (edge.pressed) {
+        // A reseat only moves the drag corner of a cast that is open now; one that lands after the cast
+        // ended in this same step (a throw, then RMB up) must not open aim again.
+        if (edge.reseat && tk.phase !== 'aim') return;
         if (tk.phase === 'idle') {
           if (!telekinesisOwned(state)) return;
           if (state.simTime < tk.readyAt) {

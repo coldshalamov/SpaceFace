@@ -308,3 +308,22 @@ test('Cold Grip: the held bodies survive a save and reload while boxed, and the 
   for (let i = 0; i < 40; i++) tick();
   assert.ok(!held(), 'two seconds after the throw it is released, not left at the long boxed budget');
 });
+
+test('a reseat right-press that lands after the cast ended in the same step does not reopen aim or slow time', () => {
+  const h = boot();
+  h.step(R(true, 0, 0)); h.step(L(true, 0, 0));
+  // Throw (left release) then the buffered reseat edge, as the sim reads them in one step.
+  h.step(L(false, 50, 50), { ...R(true, 0, 0), reseat: true });
+  assert.equal(h.tk().phase, 'idle', 'the stale reseat did not open aim again');
+  assert.equal(h.state.timeScale, 1, 'slow time did not come back');
+});
+
+test('a reseat right-press during an open aim still moves the drag corner of the box', () => {
+  const h = boot();
+  h.step(R(true, 0, 0));
+  h.step({ ...R(true, 90, 90), reseat: true });
+  h.step(R(false, 140, 140));
+  assert.equal(h.tk().boxes.length, 1);
+  const b = h.tk().boxes[0];
+  assert.ok(Math.min(b.minX ?? b.x0 ?? 90, 90) >= 0 && JSON.stringify(b).includes('90'), 'the box starts at the reseated corner');
+});

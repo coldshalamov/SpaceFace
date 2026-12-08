@@ -1073,7 +1073,7 @@ function reseatTelekinesisPress(host, d) {
   if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return;
   const pending = host._tkPending || (host._tkPending = []);
   if (pending.length >= TELEKINESIS_EDGE_CAP) return;
-  pending.push({ kind: 'right', pressed: true, x: at.x, z: at.z });
+  pending.push({ kind: 'right', pressed: true, reseat: true, x: at.x, z: at.z });
 }
 
 export function domMouseUpEvent(host, d = {}) {
