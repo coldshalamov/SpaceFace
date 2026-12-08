@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ActionVfx, ACTION_VFX_EVENTS } from '../src/render/actionVfx.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
 
 const EVENT = 'salvageWatch:repairWork';
@@ -22,14 +23,15 @@ function fixture() {
 
 test('repair work crosses production projection and actual main-lane replay into action admission', async () => {
   const f = fixture(), bus = createBus(), posts = [];
-  let receive, admitted = 0;
+  let receive, leanH, admitted = 0;
   assert.ok(ACTION_VFX_EVENTS.includes(EVENT));
   bus.on(EVENT, p => { if (f.out.emit(EVENT, p, f.state)) admitted++; });
   const lane = createSimLaneRuntime({ state: f.state, bus, registry: {},
     flags: { lane: 'worker', warnings: [], sab: false },
     channelFactory: () => ({ post: p => posts.push(p), onMessage: fn => { receive = fn; }, terminate() {} }) });
   try {
-    receive({ kind: 'ready', seq: posts[0].seq, spawnInfos: [f.source, f.target].map(e => ({
+    leanH = createLeanWorkerHarness({ init: posts[0], host: null });
+    receive({ kind: 'ready', seq: posts[0].seq, leanTransport: leanH.ready, spawnInfos: [f.source, f.target].map(e => ({
       entityId: e.id, occupantGeneration: e.occupantGeneration, type: e.type, alive: true,
       x: e.pos.x, z: e.pos.z, radius: e.radius })) });
     await lane.readyPromise;
@@ -41,8 +43,9 @@ test('repair work crosses production projection and actual main-lane replay into
     assert.equal(projected.lane, 'sim');
     assert.deepEqual(structuredClone(projected.flat), f.pulse);
     lane.runner.stepOnce();
-    receive({ kind: 'tickDone', seq: posts.at(-1).seq, stateTick: 1, simTime: 1,
-      events: [{ t: EVENT, p: projected.flat, lane: projected.lane }] });
+    leanH.publish({ tick: 1, stateTick: 1, simTime: 1, commandSequence: 0,
+      events: [{ t: EVENT, p: projected.flat, lane: projected.lane }] }, { deliver: receive });
+    pumpLane(lane);
     assert.equal(admitted, 1);
     const slot = f.out.slots.find(s => s.alive);
     assert.equal(slot.source, f.source); assert.equal(slot.target, f.target);

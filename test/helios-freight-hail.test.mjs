@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -89,8 +90,9 @@ test('same loaded Helios worker retains assistance, disabled-family priority and
 // Configured CPU fixture, not ordinary flight: real production owners and the actual
 // main bus -> worker command drain -> Scanner -> serialized reply -> main event replay.
 test('optional Helios Hail follows the same accepted freight leg through production worker replies', async t => {
-  const host = createSimHost(), main = createGameState(4242), bus = createBus();
-  let lane, receive, pending = Promise.resolve(), tick = 0;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: state => stepHook.fn?.(state) }), main = createGameState(4242), bus = createBus();
+  let leanH, lane, receive, pending = Promise.resolve(), tick = 0;
   const heard = [];
   for (const type of ['contactHail:offer', 'contactHail:response', 'contactHail:clear']) {
     bus.on(type, payload => heard.push({ type, payload }));
@@ -101,21 +103,27 @@ test('optional Helios Hail follows the same accepted freight leg through product
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); }
   };
   const drain = async () => {
-    for (;;) { const current = pending; await current; if (current === pending) break; }
-    await Promise.resolve();
+    for (let quiet = 0; quiet < 3;) {
+      pumpLane(lane);
+      const current = pending; await current; await new Promise(r => setTimeout(r, 0));
+      if (current === pending) quiet++; else quiet = 0;
+    }
+    pumpLane(lane);
   };
   try {
     lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {},
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { receive = fn; }, terminate() {}, post(message) {
+        if (message.kind === 'init') { leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep; }
         if (message.kind === 'init') pending = pending.then(async () => {
           const reply = await asWorker(() => host.init({ ...structuredClone(message),
             profile: 'production', seed: 4242, bridgeAll: true, scenarioContract }));
-          receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply }));
+          receive(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready }));
         });
         if (message.kind === 'clockCommand') pending = pending.then(async () => {
           const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
-          receive(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane);
         });
       } }),
     });
@@ -144,21 +152,24 @@ test('optional Helios Hail follows the same accepted freight leg through product
     traffic._setTrafficManifest(barge, rec, loaded);
     const sync = async () => {
       const reply = await asWorker(() => host.tick({ tick: ++tick, steps: 0, commands: [] }));
-      receive(structuredClone({ kind: 'clockTick', ...reply }));
+      reply.commandSequence = 0; leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane);
     };
     const hail = async (choice = 'route') => {
       const start = heard.length;
       laneInputWrite(main, 'player.targetId', barge.id);
       bus.emit('contactHail:request', { targetId: barge.id, source: 'radio-regression' });
       await drain();
+      // The lean worker publishes the reply on the turn after the request reaches it.
+      for (let i = 0; i < 6 && !heard.slice(start).some(row => row.type === 'contactHail:offer'); i++) { await sync(); await drain(); }
       const offer = heard.slice(start).find(row => row.type === 'contactHail:offer')?.payload;
       assert.ok(offer, 'Scanner offer crossed the production worker reply');
       if (!choice) return offer;
       bus.emit('contactHail:choice', { targetId: barge.id, requestId: offer.requestId, choice });
       await drain();
+      for (let i = 0; i < 6 && !heard.slice(start).some(row => row.type === 'contactHail:response'); i++) { await sync(); await drain(); }
       return { offer, response: heard.slice(start).find(row => row.type === 'contactHail:response')?.payload };
     };
-    await sync();
+    for (let i = 0; i < 3; i++) { await sync(); await drain(); }
 
     await t.test('loaded reply keeps identity, Route and the fitted private scanner gate', async () => {
       const { offer, response } = await hail();

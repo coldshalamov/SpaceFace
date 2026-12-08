@@ -10,11 +10,13 @@ import { laneCommandSink, installSimCommandSink, uninstallSimCommandSink } from 
 import { automationScreen } from '../src/ui/screens/automationPanel.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 test('panel keeps one owned hull in one fleet assignment through save, index shift and release', async () => {
   const oldDocument = globalThis.document;
-  const host = createSimHost(), main = createGameState(4242), bus = createBus();
-  let lane, deliver, commandsDone = Promise.resolve(), serial = 0, screen;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: (state) => stepHook.fn?.(state) }), main = createGameState(4242), bus = createBus();
+  let lane, deliver, leanH, commandsDone = Promise.resolve(), serial = 0, screen;
   const asWorker = async (fn) => {
     const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); }
@@ -23,19 +25,21 @@ test('panel keeps one owned hull in one fleet assignment through save, index shi
   const tick = async (steps = 0) => {
     await drain();
     const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++serial, steps, commands: [] }));
-    deliver(structuredClone({ kind: 'clockTick', ...reply })); await drain();
+    reply.commandSequence = 0; leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) }); pumpLane(lane); await drain();
   };
   try {
     const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
     lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {},
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { deliver = fn; }, terminate() {}, post(message) {
+        if (message.kind === 'init') { leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep; }
         if (message.kind === 'init') asWorker(() => host.init({ ...structuredClone(message), profile: 'production', seed: 4242, scenarioContract: contract }))
-          .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply })))
+          .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })))
           .catch((error) => deliver({ kind: 'error', seq: message.seq, message: String(error) }));
         if (message.kind === 'clockCommand') commandsDone = commandsDone.then(async () => {
           const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
-          deliver(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) }); pumpLane(lane);
         });
       } }),
     });
