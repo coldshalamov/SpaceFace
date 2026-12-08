@@ -150,7 +150,11 @@ test('INF-062: the line follows the denial reason', () => {
       other.denied('owner_attachment_limit');
       const shown = other.hints();
       assert.equal(shown.length, 1);
-      assert.match(shown[0].payload.text, /range/i, 'unknown blocks fall back to the range line');
+      assert.equal(
+        shown[0].payload.text,
+        'Let go of what you are towing, then rope the rock.',
+        'a held rock gets its own hint, not the range line',
+      );
     } finally { other.restore(); }
   });
 });

@@ -305,8 +305,9 @@ const RAID_HAULER_OFFSET_WU = 190;   // the civilian the raider is working over 
 const LATCH_DENIAL_HINT_AFTER = 3;
 
 // The denial event already carries the cause. The hint used to collapse every cause
-// except cooldown and a missing target into the range line. Unknown causes still use
-// that line — INF-062 pins owner_attachment_limit there. Prefixes match the HUD strip.
+// except cooldown and a missing target into the range line; a second catch past the
+// line's per-owner limit now names its own fix. Unknown causes still use the range
+// line. Prefixes match the HUD strip.
 function latchDenialHintLine(reason) {
   const raw = typeof reason === 'string' ? reason.replace(/^(snare|bridle)_/, '') : '';
   if (raw === 'cooldown') return 'Rope resetting. Wait a breath, then rope again.';
@@ -314,6 +315,7 @@ function latchDenialHintLine(reason) {
   if (raw === 'protected') return 'That body is protected. Rope something else.';
   if (raw === 'scripted-body') return 'That body is locked in place. Rope something else.';
   if (raw === 'blocked') return 'The line of sight is blocked.';
+  if (raw === 'owner_attachment_limit') return 'Let go of what you are towing, then rope the rock.';
   if (raw === 'out-of-range' || raw === 'out_of_range') return 'Roping needs a target in range.';
   return 'Roping needs a target in range.';
 }
