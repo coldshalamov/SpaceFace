@@ -1,5 +1,6 @@
 # fh2-feel-swarm-curve-19: One level per round: the XP table that makes the hand a rhythm
 
+- **Rebased on b5d7be239e3:** Ranked cards are dealt by default (b5d7be239e3), so most levels now spend a pick on a rank: total ranks <= level - 1 (the wild slot also deals single-use cards). At the landed caps (+1 Shot 2, seven other ranked cards at 3) 23 ranks exist, so the rank-up slot will not starve before god mode at level 13; at cap 5 (job 26) there is more headroom. test/ovh-01a-pilot-tree.test.mjs already carries the slice's edits: re-read it before changing its pins. Job 06's remaining cards do not gate this job.
 - **Player gets:** Round 1 ends with two quick picks, then a hand at nearly every break, so a run climbs toward god mode on a steady, readable beat.
 - **Feel / skill / environment:** Feel: a pick lands every round break; the build visibly grows. Skill: a better player earns XP faster and banks more levels, so the hand is skill-gated by pace. Environment: room kills pay 2.5 XP each, so using the room levels you faster than guns.
 - **Design call:**

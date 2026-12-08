@@ -1,5 +1,6 @@
 # fh2-feel-swarm-curve-13: Hundreds of bolts, capped and folded into damage at spawn
 
+- **Rebased on b5d7be239e3:** Evidence added by b5d7be239e3: +1 Shot rank 3 with Bounce 3 and Pierce 3 tripled kills and moved physics from 11.8 to 21.8 ms on a loaded machine, so the cost is the death-burst work, not the live bolt count. Capping bolts alone will not buy rank 3 of +1 Shot back: the fix that does is the engine death-burst pooling or allocation job (advisor call 4, hitches first). Add one acceptance run: bench-sim-fight --profile with Shot 2, Bounce 3, Pierce 3 at 400 projectiles and 30 hulls. +1 Shot stays at SWARM_RANK_SHOT_MAX = 2 until job 26b.
 - **Player gets:** The screen can fill with your shots and the game keeps its frame rate.
 - **Feel / skill / environment:** Feel: more shots, never lag. Skill: n/a. Environment: n/a.
 - **Design call:**

@@ -1,5 +1,6 @@
 # fh2-feel-swarm-curve-38: The hand is identical run to run, and the Swarm goldens are re-recorded once
 
+- **Rebased on b5d7be239e3:** b5d7be239e3 already re-recorded four Swarm goldens once for the ranked draft (design/program/engine/replays: swarm-chain, swarm-r1, swarm-restart, swarm-tether-throw); check git log -1 -- design/program/engine/replays against that commit, not against an older recording. This job still copies the goldens that jobs 01b to 19 move after it, and adds the 30-round determinism test.
 - **Player gets:** Nothing visible; the same seed always deals the same hands, so a recorded run replays exactly.
 - **Feel / skill / environment:** Feel: a build you chose behaves the same every time. Skill: reproducible runs make skill measurable. Environment: n/a.
 - **Design call:**

@@ -1,5 +1,6 @@
 # fh2-feel-swarm-curve-12: The seven room legendaries become rare cards
 
+- **Rebased on b5d7be239e3:** The hand is dealt by _drawPilotCards in src/systems/runSession.js (b5d7be239e3: rank-up slot, partner rule, weighted wild slot); the legendary replaces the wild slot there. There is no table to extend. SWARM_WEAPON_LEVELS_ON_SALE (survivalDraft.js) goes in job 09c, so the Bench legendary rows are the only survivalDraft edit here.
 - **Player gets:** A glowing rare card sometimes appears in the hand: Domino, Graviton Heart, Volatile Hulls, Bumper Walls, Second Sun, Chain Feeder or Echo.
 - **Feel / skill / environment:** Feel: a run-bending moment. Skill: a build that already stacks the right primitives gets the most from it. Environment: most of the seven are room rules (walls, gravity, chains), so the room becomes the weapon.
 - **Design call:**

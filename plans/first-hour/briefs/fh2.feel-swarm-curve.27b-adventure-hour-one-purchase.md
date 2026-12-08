@@ -1,5 +1,6 @@
 # fh2-feel-swarm-curve-27b: Hour one of Adventure sells you your first primitive
 
+- **Rebased on b5d7be239e3:** Corrected: +1 Shot in Adventure is the Twin Mount trait (Adventure copy now goes to rank 3, so the 1,200 cr offer is rank 1 of Twin Mount); Bounce is Bank Shot; Plating and Long Reel do not exist as Adventure fittings yet (the ranked cards are Swarm-only), so stock only the ones job 27 makes fittable.
 - **Player gets:** By about minute 20 of Adventure you can buy a Line head for 5,000 credits or less, and rank 1 of one primitive beside it at the Shipworks.
 - **Feel / skill / environment:** Feel: your first real upgrade as a hired hand. Skill: the purchase unlocks a play (a bounce shot off a claim wall, a Line that reaches the boulder). Environment: the Hitch first ticket (laser-cut the iron, rope a pinned boulder) is where the Line head pays.
 - **Design call:**

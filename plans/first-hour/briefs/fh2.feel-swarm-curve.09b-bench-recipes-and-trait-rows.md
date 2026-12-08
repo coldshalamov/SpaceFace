@@ -1,5 +1,6 @@
 # fh2-feel-swarm-curve-09b: The 15 shelf recipes and the trait rows leave the Bench
 
+- **Rebased on b5d7be239e3:** Twin Mount is now the +1 Shot card and the Bench shelf still sells a 'twin' row (src/data/swarmDraft.js, mod_twin_mount) that would stack on top of it: the twin shelf row must leave with the other trait rows. Also from job 02's leftovers (its headline landed): delete mod_triad_mount (the fan spread; src/data/attackTraits.js, modules.js, tech.js, adventureTraitMap.js, survivalEvolutions.js and the two UI glyph readers, find with git grep) and its shelf row; a saved Adventure fitting of Triad Mount converts to Twin Mount rank 2 in src/save/migrations.js. The plated_hull and gun_cycler passives are deleted by job 06, not here. Ranked cards are NOT on the shelf and are not touched.
 - **Player gets:** The Bench shows guns, hulls, heals and call-ins only; traits are cards.
 - **Feel / skill / environment:** Feel: a shop you can read. Skill: spend on what the hand will not give. Environment: n/a.
 - **Design call:**
