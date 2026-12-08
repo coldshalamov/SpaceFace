@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { E1_ENCOUNTER_RUNTIMES } from '../src/systems/e1EncounterRuntime.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { interactionDisplayName } from '../src/data/entityInteractionProfiles.js';
 import { story } from '../src/systems/story.js';
 
@@ -133,6 +133,7 @@ test('native player reuses heard original buoy then approaches with thrust and b
       h.bus.on(name, payload => effects.push({ name, payload }));
     h.bus.on('physics:impact', () => impacts++);
     const credits = h.state.player.credits;
+    requestPhysicsTelemetry(buoy);
     h.step(1);
     h.assertBodies([h.player, buoy]);
     const nativeHandle = readPhysicsTelemetry(buoy).bodyHandle;

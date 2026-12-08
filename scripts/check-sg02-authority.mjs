@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { Masks } from '../src/core/entity.js';
 import { createGameState } from '../src/core/gameState.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { snapshotSimState } from '../src/core/simSnapshot.js';
 import { flightV3 as flight } from '../src/systems/flightV3.js';
@@ -19,6 +19,7 @@ state.playerId = 1;
 state.input = { ...state.input, moveZ: 1, moveX: 0.15, turnIntent: 0.6, boost: false, controlsBlocked: false };
 
 const ship = makeShip(1);
+requestPhysicsTelemetry(ship);
 state.entities.set(ship.id, ship);
 state.entityList.push(ship);
 

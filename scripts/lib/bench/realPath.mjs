@@ -29,7 +29,6 @@ import {
   restoreFeatureMaps,
   snapshotFeatureMaps,
 } from '../../../src/data/featureFlags.js';
-import { readPhysicsTelemetry } from '../../../src/core/physicsAuthority.js';
 import { createAuthoritativeRuntime } from '../../../src/runtime/createAuthoritativeRuntime.js';
 import { actions } from '../../../src/systems/actions.js';
 import { aiPorts } from '../../../src/systems/aiPorts.js';
@@ -288,8 +287,9 @@ export async function bootRealPath({ seed, systems, hulls = [], prepareState = n
       const missing = [];
       for (const entity of list) {
         if (!entity) { missing.push('(null entity)'); continue; }
-        const telemetry = readPhysicsTelemetry(entity);
-        if (telemetry == null) {
+        // Body presence comes from the SG-02 owner's records: telemetry is published on demand only.
+        const rec = runtime.getSystem('physics')?._sg02?.records?.get(entity.id);
+        if (!rec || rec.entity !== entity) {
           const p = entity.pos || {};
           const dx = host.player && host.player.pos ? (p.x || 0) - host.player.pos.x : NaN;
           const dz = host.player && host.player.pos ? (p.z || 0) - host.player.pos.z : NaN;

@@ -8,6 +8,7 @@ import {
   queuePhysicsImpulse,
   queuePhysicsTorqueImpulse,
   readPhysicsTelemetry,
+  requestPhysicsTelemetry,
   writePhysicsControl,
 } from '../src/core/physicsAuthority.js';
 import {
@@ -47,6 +48,7 @@ console.log('SG-02 dynamic body owner checks OK');
 
 async function runScenario() {
   const ship = makeShip();
+  requestPhysicsTelemetry(ship);
   const owner = await createSg02DynamicBodyOwner({ fixedDt: 1 / 60, quantum: 1e-5 });
 
   try {
