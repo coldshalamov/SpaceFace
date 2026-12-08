@@ -34,10 +34,13 @@ test('level, boxes and recharge read the owned nodes', () => {
   const state = (nodes) => ({ run: { pilot: { nodes, points: {}, level: 1 } } });
   assert.equal(telekinesisLevelFor(state([])), 1);
   assert.equal(telekinesisLevelFor(state(['conjurer_strong_mind'])), 2);
-  assert.equal(telekinesisLevelFor(state(['conjurer_strong_mind', 'conjurer_gravity_storm'])), 4);
+  // 2026-12-08: Strong Mind is a ranked card (Swarm deals it to rank 3); each rank walks the
+  // 5-row table one row. The dead Gravity Storm reference is gone.
+  assert.equal(telekinesisLevelFor(state(['conjurer_strong_mind', 'conjurer_strong_mind'])), 3);
+  assert.equal(telekinesisLevelFor(state(['conjurer_strong_mind', 'conjurer_strong_mind', 'conjurer_strong_mind'])), 4);
   assert.equal(telekinesisMaxBoxes(state([])), TELEKINESIS_BASE_BOXES);
   assert.equal(telekinesisMaxBoxes(state(['conjurer_wide_mind'])), TELEKINESIS_MAX_BOXES);
   assert.equal(TELEKINESIS_MAX_BOXES - TELEKINESIS_BASE_BOXES, 2, 'Wide Mind is two more boxes');
   assert.equal(telekinesisRechargeFor(state([]), 1), telekinesisRechargeS(1));
-  assert.equal(telekinesisRechargeFor(state(['conjurer_gravity_storm']), 1), telekinesisRechargeS(1) * 0.5);
+  assert.equal(telekinesisRechargeFor(state(['conjurer_strong_mind']), 2), telekinesisRechargeS(2));
 });

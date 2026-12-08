@@ -3,6 +3,7 @@ import { compileAttackSpec, attackModifiersFromRun, normalizeModifierStacks } fr
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
+import { swarmRankAttackStacks } from '../data/swarmRanks.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
@@ -74,9 +75,14 @@ export function collectAttackModifiers(state, entity, weapon) {
   const fitted = attackModifiersFromFit(entity, weapon);
   if (!isSurvivalRunLive(state && state.run)) return fitted;
   const fromRun = attackModifiersFromRun(state.run);
+  // Swarm's ranked level-up cards (+1 Shot, Bounce, Pierce, Flame): the run's picks are the
+  // player's own stacks, fed into this same compiler. A hostile never reads them.
+  const ranked = entity && state && entity.id === state.playerId ? swarmRankAttackStacks(state.run) : null;
+  if (fromRun.length === 0 && (!ranked || ranked.length === 0)) return fitted;
   const merged = [];
   for (let i = 0; i < fitted.length; i++) merged.push(fitted[i]);
   for (let i = 0; i < fromRun.length; i++) merged.push(fromRun[i]);
+  if (ranked) for (let i = 0; i < ranked.length; i++) merged.push(ranked[i]);
   return normalizeModifierStacks(merged).stacks;
 }
 

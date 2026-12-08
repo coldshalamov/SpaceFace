@@ -36,6 +36,7 @@
 // Single-writer law holds: it never writes state.run (the blast and the chip request travel as
 // intents), never writes Adventure credits, never touches the profile.
 import { swarmPassiveHullBonus } from '../data/swarmDraft.js';
+import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, SWARM_RANK_SHIELD_PER_RANK, swarmRunRank } from '../data/swarmRanks.js';
 import { LAW_ARENA_IDS } from './survivalArena.js';
 import {
   SWARM_COVER_BREAK_TICKS,
@@ -213,6 +214,7 @@ export const swarmElites = {
    */
   update(dt) {
     this._maintainPassiveStack(this.state);
+    this._maintainShieldRanks(this.state);
     // A01-05 — the Forge/Tap ledger's stateful copies (hull, mass, boost, spool,
     // forged names, Hot Core burn) share this same per-tick slot.
     maintainSwarmPlayerMods(this.state, this.helpers, dt);
@@ -898,6 +900,31 @@ export const swarmElites = {
    * catalog's — `swarmPassiveHullBonus` reads count × perCopyHull from the plated_hull row, so
    * no second copy of the number lives here.
    */
+  /**
+   * The Shield rank card: +12 max shield per rank, welded to the live frame. A refit that
+   * rebuilds shieldMax from the hull drops the bonus, so the weld is re-based on whatever
+   * the frame reads now and re-applied.
+   */
+  _maintainShieldRanks(state) {
+    const run = liveSwarmRun(state);
+    if (!run) return;
+    const player = state.playerId != null && state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    if (!player || player.alive === false || !Number.isFinite(player.shieldMax) || !player.data) return;
+    const bonus = Math.min(SWARM_RANK_MAX, swarmRunRank(run, SWARM_RANK_SHIELD_ID)) * SWARM_RANK_SHIELD_PER_RANK;
+    const mark = player.data.swarmRankShield;
+    if (!mark && bonus === 0) return;
+    if (!mark || player.shieldMax !== mark.base + mark.applied) {
+      player.data.swarmRankShield = { base: player.shieldMax, applied: 0 };
+    }
+    const rec = player.data.swarmRankShield;
+    if (rec.applied === bonus) return;
+    const delta = bonus - rec.applied;
+    player.shieldMax = rec.base + bonus;
+    player.shield = Math.max(0, Math.min(player.shieldMax, (Number.isFinite(player.shield) ? player.shield : 0) + Math.max(0, delta)));
+    rec.applied = bonus;
+  },
+
   _maintainPassiveStack(state) {
     const run = liveSwarmRun(state);
     if (!run) return;

@@ -26,6 +26,7 @@
 
 import { SWARM_RULESET } from './swarmMode.js';
 import { BOMB_DEFS } from './bombs.js';
+import { SWARM_RANK_MAX, SWARM_RANK_PLATING_HULL, SWARM_RANK_PLATING_ID, swarmRunRank } from './swarmRanks.js';
 
 export const SWARM_DRAFT_SCHEMA_VERSION = 1;
 
@@ -455,7 +456,10 @@ export function swarmPassiveCount(run, passiveId) {
 export function swarmPassiveHullBonus(run) {
   const entry = PASSIVE_BY_ID.get('plated_hull');
   const stacks = Math.min(SWARM_PASSIVE_STACK_MAX, swarmPassiveCount(run, 'plated_hull'));
-  return entry ? stacks * entry.perCopyHull : 0;
+  // The level-up hand's Plating rank welds the same plate (the same number) per rank taken.
+  const ranks = run && run.ruleset === SWARM_RULESET
+    ? Math.min(SWARM_RANK_MAX, swarmRunRank(run, SWARM_RANK_PLATING_ID)) : 0;
+  return (entry ? stacks * entry.perCopyHull : 0) + ranks * SWARM_RANK_PLATING_HULL;
 }
 
 /**

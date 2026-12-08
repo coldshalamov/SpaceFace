@@ -93,9 +93,11 @@ function beginSwarm(harness, seed = 7, ruleset = 'swarm') {
 }
 
 function swarmNodeIds() {
+  // A ranked primitive (Swarm's level-up hand, rank cap 3) is "all taken" only at its cap, so the
+  // list repeats its id once per rank.
   return PILOT_NODES
     .filter((node) => !['trader', 'prospector', 'builder'].includes(node.branch))
-    .map((node) => node.id);
+    .flatMap((node) => Array.from({ length: node.maxRank > 1 ? node.maxRank : 1 }, () => node.id));
 }
 
 /** CX-144: put hardware on the ship the run is actually flying (the live fittings read). */
@@ -113,7 +115,9 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   const counts = {};
   for (const node of PILOT_NODES) counts[node.branch] = (counts[node.branch] || 0) + 1;
   assert.deepEqual(counts, {
-    gunner: 7, bruiser: 7, rigger: 7, conjurer: 15, juggernaut: 9, ghost: 6,
+    // 2026-12-08: the ranked primitives joined: Guns +1 Shot, Bounce, Pierce, Flame; Knockback;
+    // Ramming Plating and Shield (Strong Mind is the existing Powers node, now ranked).
+    gunner: 11, bruiser: 8, rigger: 7, conjurer: 15, juggernaut: 11, ghost: 6,
     trader: 8, prospector: 8, builder: 8,
   });
   assert.equal(new Set(PILOT_NODES.map((node) => node.id)).size, PILOT_NODES.length, 'ids are unique');
@@ -893,3 +897,33 @@ test('XP curve holds the 04 §3 checkpoints against the LIVE award sites', (t) =
   assert.equal(runLevelForXp(runXpForLevel(9)), 9);
   assert.equal(runLevelForXp(runXpForLevel(9) - 1), 8);
 });
+
+// Owner ruling 12-08: the hand's rank-up slot and the opening +1 Shot.
+test('ranked hand: the first hand always holds +1 Shot; later hands rank up something held', () => withAllCardsLive(() => {
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = { points: {}, nodes: [], banked: 1, offer: null };
+    const first = drawPilotOffer(harness.state);
+    assert.equal(first.length, 3, `seed ${seed}: three cards`);
+    assert.ok(first.includes('gunner_plus_shot'), `seed ${seed}: the first hand carries +1 Shot`);
+    harness.state.run.pilot = {
+      points: { bruiser: 1 }, nodes: ['bruiser_knockback'], banked: 1, offer: null,
+    };
+    const second = drawPilotOffer(harness.state);
+    assert.ok(second.includes('bruiser_knockback'), `seed ${seed}: a held ranked card is dealt again to rank up`);
+    assert.equal(new Set(second).size, second.length, `seed ${seed}: no duplicates in a hand`);
+  }
+}));
+
+test('ranked hand: choosing a ranked card twice stacks two records and a branch point each', () => withAllCardsLive(() => {
+  const harness = boot(3);
+  beginSwarm(harness, 3);
+  harness.state.run.pilot = { points: {}, nodes: [], banked: 2, offer: null };
+  for (let pick = 1; pick <= 2; pick += 1) {
+    harness.state.run.pilot.offer = { cards: ['gunner_plus_shot'], rerolls: 0 };
+    assert.equal(choosePilotCard(harness.state, 0), true);
+    assert.equal(harness.state.run.pilot.nodes.filter((id) => id === 'gunner_plus_shot').length, pick);
+  }
+  assert.equal(harness.state.run.pilot.points.gunner, 2);
+}));

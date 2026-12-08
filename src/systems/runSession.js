@@ -42,16 +42,13 @@ import { builderSkillsCovering } from '../data/pilotWork.js';
 import { migrateHangar, purseBonusFor } from '../data/swarmHangar.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../data/swarmStakes.js';
-import { normalizePerkLoadout } from '../data/swarmPerks.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
-import { crucibleEarnedPerkIds, dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
+import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
+import { isSwarmRankCardId, pilotRankIn, SWARM_RANK_SHOT_ID } from '../data/swarmRanks.js';
 
-// Telekinesis upgrade cards that lead the Swarm's early level-up hands (data/pilotTree.js Powers).
-const TELEKINESIS_CARD_IDS = new Set(['conjurer_strong_mind', 'conjurer_wide_mind', 'conjurer_cold_grip']);
-const EARLY_TELEKINESIS_LEVELS = 4;
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 const PURCHASE_RECEIPT_LIMIT = 64;
 // OVH-01a (04 §3): re-rolling the pilot offer costs Scrap from the run purse. The price is
@@ -109,9 +106,6 @@ function toNonNegativeInt(value) {
   const n = Math.trunc(value);
   return n > 0 ? n : 0;
 }
-
-/** Perks no longer reach a Swarm run: progress unlocks options, never stats. */
-const SWARM_PERKS_REACH_RUN = false;
 
 function runOnlyAward(reason) {
   return reason === 'hangar_war_chest' || reason === 'swarm:sellBack' || reason === 'crucible:pact'
@@ -351,14 +345,8 @@ export const runSession = {
         const threats = normalizeThreatIds(request && request.threats)
           .filter(id => !zeroScrapOpening || id !== 'thin_purse');
         if (threats.length) next.telemetry.threats = threats;
-        const earned = crucibleEarnedPerkIds(profile);
-        const pick = request && Array.isArray(request.perks) ? request.perks
-          : (profile && profile.perks && profile.perks.loadout);
-        const perks = normalizePerkLoadout(pick, earned);
-        // Perks gave stats (triple bounty, free re-rolls, cooked-off bodies...): nothing carries
-        // power into a run (director 2026-11-20 - stars unlock options, never stats). The earned
-        // pick stays on the profile; it no longer reaches the run.
-        if (perks.length && SWARM_PERKS_REACH_RUN) next.telemetry.perks = perks;
+        // No perks reach a run: every run starts equal and power is earned in the run (the hand's
+        // ranked cards). The earned perk pick stays on the profile as an unlock, never as a stat.
       }
     }
     const committed = this._commitRun(next, 'run:started', {
@@ -975,10 +963,17 @@ export const runSession = {
       return card && card.kind !== 'evolution' ? card.branch : null;
     };
 
-    // Telekinesis is the Swarm's own power: in the first few levels one card of the hand is a
-    // telekinesis upgrade whenever one is open, so the first hour shows what the right mouse can grow into.
-    if (isSwarmRuleset(run.ruleset) && Number(pilot?.level) <= EARLY_TELEKINESIS_LEVELS) {
-      drawFrom(eligible.filter((card) => TELEKINESIS_CARD_IDS.has(card.id)));
+    // Swarm's rank-up slot (owner ruling 12-08): one card of every hand takes something the pilot
+    // already holds one rank further (+1 Shot, Bounce, Pierce, Flame, Knockback, Plating, Strong
+    // Mind stack to rank 3). The very first hand always carries +1 Shot, so a run opens on the
+    // card the rest of the build stacks around. Strong Mind is a ranked card now, so telekinesis
+    // no longer holds a slot of its own: Wide Mind and Cold Grip ride the wild slot.
+    if (isSwarmRuleset(run.ruleset)) {
+      const heldRanked = eligible.filter((card) => isSwarmRankCardId(card.id) && pilotRankIn(pilot, card.id) > 0);
+      const firstHand = !Array.isArray(pilot?.nodes) || pilot.nodes.length === 0;
+      const shot = eligible.find((card) => card.id === SWARM_RANK_SHOT_ID);
+      if (firstHand && shot) pickedIds.push(shot.id);
+      else drawFrom(heldRanked);
     }
 
     // Rule 1 — the deepest branch (Swarm only once more than two points are invested). When no
@@ -987,7 +982,7 @@ export const runSession = {
     const deepest = deepestPilotBranch(pilot, door);
     const swarm = isSwarmRuleset(run.ruleset);
     const deepestHeld = deepest && Number.isInteger(pilot?.points?.[deepest]) ? pilot.points[deepest] : 0;
-    if (deepest && (!swarm || deepestHeld > 2)) {
+    if (deepest && pickedIds.length === 0 && (!swarm || deepestHeld > 2)) {
       drawFrom(eligible.filter((card) => card.branch === deepest));
     }
 

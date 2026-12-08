@@ -5,7 +5,6 @@
   "PASSES_LEAN_DEFAULT": "src/render/leanDrawProof.js",
   "EFFECTS_LEAN_DEFAULT": "src/render/vfx/gpuParticlePool.js",
   "DECAY_POSITIVE": "src/systems/factions.js",
-  "SWARM_PERKS_REACH_RUN": "src/systems/runSession.js",
   "SWARM_WEAPON_LEVELS_ON_SALE": "src/systems/survivalDraft.js",
   "PRESENTATION_LEAN_DEFAULT": "src/ui/hudLeanInputs.js",
   "telemetryDemand": "src/core/simCoreFlags.js"

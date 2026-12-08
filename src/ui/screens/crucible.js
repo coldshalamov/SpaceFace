@@ -1303,7 +1303,6 @@ export const crucibleScreen = {
         if (dailyButton) syncChoice(dailyButton, true);
         syncStake();
         syncThreat();
-        syncPerk();
         syncLadder();
         syncGhost();
         return;
@@ -1342,7 +1341,6 @@ export const crucibleScreen = {
       if (blockButton) syncChoice(blockButton, !daily && ruleset === BLOCK_RULESET);
       syncStake();
       syncThreat();
-      syncPerk();
       // The arena card's event line is a swarm sentence — it re-renders with the mode.
       syncArena();
       syncGhost();
@@ -1443,95 +1441,8 @@ export const crucibleScreen = {
     threatBody.appendChild(threatSentence);
     threatLi.hidden = true;
 
-    // THE PERK ROW (SWARM-06 §4.3): the two-slot loadout the pilot brings in. Earns are
-    // derived off the same profile the run reads — stars and finished challenges — so the
-    // door's toggle and the begin's stamp can never disagree. Locked perks keep their earn
-    // line as the goal; a toggle writes the profile through its own seam, then repaints.
-    const perkBody = settingRow('Perks', 'sf-crd-row--perks');
-    const perkLi = perkBody.parentNode;
-    const perks = el('ul', 'k-words k-words--row sf-crd-perks fh-cluster');
-    perks.setAttribute('aria-label', 'Swarm perks');
-    pin(perks, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
-    const perkSentence = el('p', 'k-sentence sf-crd-perk-sub', '');
-    const perkChallenge = el('p', 'k-t-fine k-38 sf-crd-perk-challenge', '');
-    function syncPerk() {
-      const on = ruleset === SWARM_RULESET;
-      if (perkLi && perkLi.style) { perkLi.hidden = !on; perkLi.style.display = on ? '' : 'none'; }
-      if (!on) return;
-      try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
-      depthView = crucibleSwarmDepthView(doorProfile);
-      const earnedSet = new Set(depthView.perks.earned);
-      const loadout = new Set(depthView.perks.loadout);
-      perks.innerHTML = '';
-      for (const perk of SWARM_PERKS) {
-        const earned = earnedSet.has(perk.id);
-        const button = word(perk.name, 'k-word--fine sf-crd-perk');
-        paintKey(button, 'small');
-        const gate = Number.isInteger(perk.stars) ? `${perk.stars} stars`
-          : Number.isInteger(perk.challenges) ? `${counted(perk.challenges, 'challenge', 'challenges')}`
-            : 'locked';
-        button.title = earned ? perk.blurb : `${perk.blurb} Earned at ${gate}.`;
-        button.setAttribute('aria-label', `${perk.name}. ${perk.blurb}${earned ? '' : ` Earned at ${gate}.`}`);
-        if (!earned) {
-          button.dataset.locked = '1';
-          const badge = el('span', 'sf-crd-lock');
-          const mark = dpIcon('lock', 14, { className: 'sf-crd-lock-glyph' });
-          if (mark && typeof badge.insertAdjacentHTML === 'function') badge.insertAdjacentHTML('beforeend', mark);
-          badge.setAttribute('aria-hidden', 'true');
-          button.appendChild(badge);
-        }
-        syncChoice(button, loadout.has(perk.id));
-        button.addEventListener('click', () => {
-          if (!earnedSet.has(perk.id)) {
-            perkSentence.dataset.kind = 'earn';
-            perkSentence.textContent = `${perk.name} is still locked — ${gate}.`;
-            cue('deny');
-            return;
-          }
-          const next = new Set(loadout);
-          if (next.has(perk.id)) next.delete(perk.id);
-          else {
-            if (next.size >= SWARM_PERK_SLOTS) {
-              perkSentence.dataset.kind = 'earn';
-              perkSentence.textContent = `The loadout holds ${SWARM_PERK_SLOTS} — drop one first.`;
-              cue('deny');
-              return;
-            }
-            next.add(perk.id);
-          }
-          const res = setCruciblePerkLoadout([...next]);
-          if (res && res.ok) {
-            delete perkSentence.dataset.kind;
-            cue('confirm');
-          } else {
-            perkSentence.dataset.kind = 'earn';
-            perkSentence.textContent = 'The pick did not land.';
-            cue('deny');
-          }
-          syncPerk();
-        });
-        addWord(perks, button);
-      }
-      const count = loadout.size;
-      perkSentence.textContent = count === 0
-        ? 'No perks slotted — the run flies clean.'
-        : `${count} of ${SWARM_PERK_SLOTS} slotted — ${[...loadout].map((id) => (SWARM_PERKS.find((row) => row.id === id) || {}).name || id).join(' + ')}.`;
-      // §8: the challenge purses, honestly stated — claimed reads claimed, never "almost".
-      const ch = depthView.challenges;
-      const dailyLine = ch.daily.claimed
-        ? `Today's bounty is claimed.`
-        : `Today's bounty — clear ${ch.daily.waves} rounds for +${ch.daily.bounty} cr — is on the table.`;
-      const weeklyLine = ch.weekly.mutatorId
-        ? (ch.weekly.claimed
-          ? `This week's bounty is claimed.`
-          : `This week's ${ch.weekly.mutatorId} bounty — clear ${ch.weekly.waves} rounds for +${ch.weekly.bounty} cr — is on the table.`)
-        : '';
-      perkChallenge.textContent = weeklyLine ? `${dailyLine} ${weeklyLine}` : dailyLine;
-    }
-    perkBody.appendChild(perks);
-    perkBody.appendChild(perkSentence);
-    perkBody.appendChild(perkChallenge);
-    perkLi.hidden = true;
+    // No perk row: perks never reach a run (every run starts equal; power is earned in the run),
+    // so the door sells no loadout.
 
     // Hull — the starter names as words, the live one bright, its blurb beneath.
     const hullBody = settingRow('Starter build', 'sf-crd-row--hull');
@@ -2105,7 +2016,7 @@ export const crucibleScreen = {
       const hangar = (doorProfile && doorProfile.hangar) || emptyHangar();
       const bounty = Math.max(0, Math.round(Number(hangar.bounty) || 0));
       const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
-      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys extra rerolls and permanent bay hulls; every run starts on an even footing.`
+      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
         + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
       els.hangarTracks.innerHTML = '';
       // W3: only live tracks sell buttons. Retired stat tracks with legacy ranks read as
@@ -5458,8 +5369,8 @@ export function runOverBuildLine(pilot, hullName = null, gunName = null) {
   const evolution = nodes.map((id) => PILOT_EVOLUTIONS.find((row) => row.id === id)).find(Boolean);
   const head = [evolution && evolution.name, hullName].filter(Boolean).join(' · ') || 'Your ship';
   // Telekinesis is owned from round 1 in Swarm, so only a level the build raised is worth a clause:
-  // Strong Mind is +1 and Gravity Storm +2 (the rulebook's levels, src/data/telekinesis.js).
-  const tkLevel = 1 + (nodes.includes('conjurer_strong_mind') ? 1 : 0) + (nodes.includes('conjurer_gravity_storm') ? 2 : 0);
+  // Each Strong Mind rank is one row up the rulebook's table (src/data/telekinesis.js).
+  const tkLevel = 1 + nodes.filter((id) => id === 'conjurer_strong_mind').length;
   if (tkLevel > 1) branches.push(`Telekinesis ${tkLevel}`);
   // A pilot who took no branches reads only what they flew: no clause, no slogan for it.
   return branches.length ? `${head} — ${branches.join(' · ')}` : head;

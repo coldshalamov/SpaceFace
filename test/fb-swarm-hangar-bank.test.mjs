@@ -320,12 +320,11 @@ test('buyTrack spends hangar bounty', () => {
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, 'retired');
   assert.equal(refused.hangar.bounty, 250);
+  // 2026-12-08: rerolls is retired too (runSession zeroes hangar ranks); no track sells.
   const bought = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'rerolls');
-  assert.equal(bought.ok, true);
-  assert.equal(bought.price, 100);
-  assert.equal(bought.rank, 1);
-  assert.equal(bought.hangar.bounty, 150);
-  assert.equal(bought.hangar.ranks.rerolls, 1);
+  assert.equal(bought.ok, false);
+  assert.equal(bought.reason, 'retired');
+  assert.equal(bought.hangar.bounty, 250);
 });
 
 test('buyHull refuses any id matching /saucer/i', () => {

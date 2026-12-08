@@ -14,6 +14,14 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'gunner_execution',
   'gunner_ricochet',
   'gunner_gold_thread',
+  // Ranked primitives (src/data/swarmRanks.js): Swarm's level-up hand
+  'gunner_plus_shot',
+  'gunner_bounce',
+  'gunner_pierce',
+  'gunner_flame',
+  'bruiser_knockback',
+  'juggernaut_plating',
+  'juggernaut_shield',
   // Knockback
   'bruiser_heavy_slugs',
   'bruiser_stagger',

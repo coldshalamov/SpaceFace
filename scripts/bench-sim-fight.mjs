@@ -621,6 +621,20 @@ async function runArm(label, flags) {
       await send(TAPE ? 1 : 4);
     }
 
+    // --ranks=shot:3,bounce:3,pierce:3 stands the ranked level-up cards in the run's pilot record
+    // (ids as src/data/swarmRanks.js names them), so the tick cost of a max-rank build is measurable.
+    if (typeof argv.ranks === 'string' && state.run && state.run.pilot) {
+      const ids = { shot: 'gunner_plus_shot', bounce: 'gunner_bounce', pierce: 'gunner_pierce', flame: 'gunner_flame',
+        knock: 'bruiser_knockback', plating: 'juggernaut_plating', shield: 'juggernaut_shield', mind: 'conjurer_strong_mind' };
+      const nodes = state.run.pilot.nodes.slice();
+      for (const part of argv.ranks.split(',')) {
+        const [name, n] = part.split(':');
+        for (let i = 0; i < Math.min(3, Number(n) || 0); i++) nodes.push(ids[name]);
+      }
+      state.run.pilot = { ...state.run.pilot, nodes };
+      out.ranks = argv.ranks;
+    }
+
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
     const aim = () => {

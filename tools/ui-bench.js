@@ -436,8 +436,10 @@ function seedPilotCardsShot(shot) {
   seedCrucibleRun(state, { ruleset: 'swarm', phase: 'draft', wave: 3, credits: variant === 'short' ? 40 : 640, score: 1180 });
   const run = state.run;
   const hands = {
-    full: [['conjurer_quick_cast', 'bruiser_newtons_cradle', 'evolution_orbital_saw'],
-      ['gunner_hollow_point', 'rigger_sweet_spot', 'juggernaut_ballast']],
+    // The ranked primitives (2026-12-08): +1 Shot is held once (this pick is rank 2 of 3), Bounce is
+    // new (rank 1), Strong Mind is held twice (its last rank).
+    full: [['gunner_plus_shot', 'gunner_bounce', 'conjurer_strong_mind'],
+      ['bruiser_knockback', 'juggernaut_plating', 'evolution_orbital_saw']],
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
     two: [['gunner_gold_thread', 'rigger_whip_snap'], ['ghost_cloak']],
     capstone: [['rigger_hurricane', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
@@ -445,7 +447,7 @@ function seedPilotCardsShot(shot) {
   const sequence = (hands[variant] || hands.full).map((cards) => cards.slice());
   run.level = 4;
   run.pilot = {
-    nodes: ['gunner_steady_hands', 'bruiser_heavy_slugs'],
+    nodes: ['gunner_steady_hands', 'bruiser_heavy_slugs', 'gunner_plus_shot', 'conjurer_strong_mind', 'conjurer_strong_mind'],
     points: variant === 'two'
       ? { gunner: 5, rigger: 3, bruiser: 1 }
       : { gunner: 5, bruiser: 5, rigger: 5, conjurer: 1 },

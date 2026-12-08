@@ -1,0 +1,148 @@
+// Swarm's ranked primitives: the level-up hand's stacking cards (owner ruling 12-08,
+// design/overhaul/00_RULINGS.md "Swarm power is earned in the run").
+//
+// A ranked card is an ordinary Pilot Tree card that may be taken again, up to SWARM_RANK_MAX times.
+// The run's rank for a card is the count of its id in run.pilot.nodes - ONE record per pick, no
+// second ledger. Pure data and pure reads: no bus, no DOM, no RNG, no imports.
+//
+// Where each rank lands (one reader each, nothing duplicated):
+//   +1 Shot   -> mod_twin_mount   through the shared attack compiler (adventureAttackReaders)
+//   Bounce    -> mod_bank_shot       through the shared attack compiler
+//   Pierce    -> mod_piercing_core   through the shared attack compiler
+//   Flame     -> mod_incendiary_payload through the shared attack compiler
+//   Knockback -> swarmWeaponImpulseScale (playerModifiers)
+//   Shield    -> swarmElites upkeep (shieldMax)
+//   Plating   -> swarmPassiveHullBonus   (swarmDraft, welded by swarmElites)
+//   Strong Mind -> telekinesisLevelFor   (telekinesis), one table row per rank
+
+export const SWARM_RANK_MAX = 3;
+/** Hull each Plating rank adds: the same number the Plated Hull passive uses. */
+export const SWARM_RANK_PLATING_HULL = 14;
+/** Impulse each Knockback rank adds to a gun's hit, as a fraction of the base. */
+export const SWARM_RANK_KNOCK_PER_RANK = 0.35;
+
+/**
+ * +1 Shot stops at rank 2 (three bolts abreast): bench-sim-fight at rank 3 cost +32% sim time
+ * (physics doubled from three times the kills), at rank 2 within noise of the base. The pooled
+ * projectile core lifts it to rank 5 (plans/first-hour advisor call 1).
+ */
+export const SWARM_RANK_SHOT_MAX = 2;
+export const SWARM_RANK_SHOT_ID = 'gunner_plus_shot';
+export const SWARM_RANK_BOUNCE_ID = 'gunner_bounce';
+export const SWARM_RANK_PIERCE_ID = 'gunner_pierce';
+export const SWARM_RANK_FLAME_ID = 'gunner_flame';
+/** Shield each Shield rank adds. */
+export const SWARM_RANK_SHIELD_PER_RANK = 12;
+export const SWARM_RANK_SHIELD_ID = 'juggernaut_shield';
+export const SWARM_RANK_KNOCK_ID = 'bruiser_knockback';
+export const SWARM_RANK_PLATING_ID = 'juggernaut_plating';
+export const SWARM_RANK_MIND_ID = 'conjurer_strong_mind';
+
+/** Card id -> the attack trait whose rank it feeds (one run pick = one trait rank). */
+export const SWARM_RANK_TRAITS = Object.freeze({
+  [SWARM_RANK_SHOT_ID]: 'mod_twin_mount',
+  [SWARM_RANK_BOUNCE_ID]: 'mod_bank_shot',
+  [SWARM_RANK_PIERCE_ID]: 'mod_piercing_core',
+  [SWARM_RANK_FLAME_ID]: 'mod_incendiary_payload',
+});
+
+/**
+ * What each rank says on the card: the line for the NEXT rank the player would take.
+ * Index 0 is rank 1. Kept short on purpose; it is the whole body of the card.
+ */
+export const SWARM_RANK_STEPS = Object.freeze({
+  [SWARM_RANK_SHOT_ID]: Object.freeze([
+    'Fire two bolts at once, side by side.',
+    'Fire three bolts at once, side by side.',
+  ]),
+  [SWARM_RANK_BOUNCE_ID]: Object.freeze([
+    'Your shots bounce once off rock and walls.',
+    'Your shots bounce twice.',
+    'Your shots bounce three times.',
+  ]),
+  [SWARM_RANK_PIERCE_ID]: Object.freeze([
+    'Your shots pass through one ship.',
+    'Your shots pass through two ships.',
+    'Your shots pass through three ships.',
+  ]),
+  [SWARM_RANK_FLAME_ID]: Object.freeze([
+    'Your shots set ships alight.',
+    'Burning ships burn twice as hard.',
+    'Burning ships burn three times as hard.',
+  ]),
+  [SWARM_RANK_KNOCK_ID]: Object.freeze([
+    'Your shots knock a third harder.',
+    'Your shots knock two thirds harder.',
+    'Your shots knock twice as hard.',
+  ]),
+  [SWARM_RANK_PLATING_ID]: Object.freeze([
+    `+${SWARM_RANK_PLATING_HULL} hull.`,
+    `+${SWARM_RANK_PLATING_HULL} more hull.`,
+    `+${SWARM_RANK_PLATING_HULL} more hull, the last plate.`,
+  ]),
+  [SWARM_RANK_SHIELD_ID]: Object.freeze([
+    `+${SWARM_RANK_SHIELD_PER_RANK} shield.`,
+    `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
+    `+${SWARM_RANK_SHIELD_PER_RANK} more shield, the last cell.`,
+  ]),
+  [SWARM_RANK_MIND_ID]: Object.freeze([
+    'Telekinesis throws harder and recharges sooner.',
+    'Telekinesis throws harder still.',
+    'Telekinesis at its strongest.',
+  ]),
+});
+
+const RANKED_IDS = new Set(Object.keys(SWARM_RANK_STEPS));
+
+/** Is this card id one of the ranked primitives? */
+export function isSwarmRankCardId(id) {
+  return RANKED_IDS.has(id);
+}
+
+/** The ids of every ranked primitive, in hand order. */
+export function swarmRankCardIds() {
+  return [...RANKED_IDS];
+}
+
+/** Rank of one card in a pilot record: how many times its id sits in nodes. */
+export function pilotRankIn(pilot, id) {
+  const nodes = pilot && Array.isArray(pilot.nodes) ? pilot.nodes : null;
+  if (!nodes) return 0;
+  let n = 0;
+  for (let i = 0; i < nodes.length; i += 1) if (nodes[i] === id) n += 1;
+  return n;
+}
+
+/** Rank of one card in a run's pilot record (0 when the run has none). */
+export function swarmRunRank(run, id) {
+  return pilotRankIn(run && run.pilot, id);
+}
+
+/** The line for rank `rank` (1-based) of a card, or ''. */
+export function swarmRankStep(id, rank) {
+  const rows = SWARM_RANK_STEPS[id];
+  if (!rows) return '';
+  return rows[Math.max(0, Math.min(rows.length, rank) - 1)] || '';
+}
+
+// Attack stacks per run: derived once per nodes array (it is replaced on every pick).
+const STACK_CACHE = new WeakMap();
+const NO_STACKS = Object.freeze([]);
+
+/**
+ * The attack-trait stacks the run's ranked picks feed, as `[traitId, rank]` pairs in the shape
+ * `normalizeModifierStacks` takes. Player-only: callers gate on the entity.
+ */
+export function swarmRankAttackStacks(run) {
+  const nodes = run && run.pilot && Array.isArray(run.pilot.nodes) ? run.pilot.nodes : null;
+  if (!nodes || nodes.length === 0) return NO_STACKS;
+  const hit = STACK_CACHE.get(nodes);
+  if (hit) return hit;
+  const out = [];
+  for (const [cardId, traitId] of Object.entries(SWARM_RANK_TRAITS)) {
+    const rank = Math.min(SWARM_RANK_MAX, pilotRankIn(run.pilot, cardId));
+    if (rank > 0) out.push([traitId, rank]);
+  }
+  STACK_CACHE.set(nodes, out);
+  return out;
+}

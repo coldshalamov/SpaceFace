@@ -16,7 +16,8 @@
 //                            end and, for the "Pick at once" setting, raises the same cards over
 //                            the fight with the presented clock at 15 %.
 
-import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints } from '../data/pilotTree.js';
+import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord } from '../data/pilotTree.js';
+import { isSwarmRankCardId, pilotRankIn, swarmRankStep } from '../data/swarmRanks.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
@@ -79,7 +80,6 @@ const BEND_POWER_ID = Object.freeze({ pull: 'pull', shove: 'shove', pin: 'pin', 
 const POWER_OF_CARD = Object.freeze({
   conjurer_telekinesis: 'telekinesis', conjurer_strong_mind: 'telekinesis', conjurer_wide_mind: 'telekinesis',
   conjurer_cold_grip: 'telekinesis', conjurer_shatter: 'telekinesis', conjurer_kindling: 'telekinesis',
-  conjurer_gravity_storm: 'telekinesis',
   conjurer_avalanche: 'plow',
 });
 
@@ -110,14 +110,21 @@ export function pilotCardFace(state, id) {
     : [branchRead(state, card.branch)];
   const look = evolution ? EVOLUTION_LOOK : (BRANCH_LOOK[card.branch] || BRANCH_LOOK.gunner);
   const second = evolution ? (BRANCH_LOOK[card.requires[1]] || look) : null;
+  // A ranked primitive prints the NEXT rank's one line and how far along the ladder it stands:
+  // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag.
+  const ranked = !evolution && isSwarmRankCardId(card.id) && card.maxRank > 1;
+  const rank = ranked
+    ? { held: Math.min(card.maxRank - 1, pilotRankIn(activePilotRecord(state), card.id)), max: card.maxRank }
+    : null;
   return {
     id: card.id,
     name: card.name,
-    text: card.text,
+    text: rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text,
+    rank,
     kind: evolution ? 'evolution' : 'node',
     tier: evolution ? null : card.tier,
     frame: evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
-    tag: evolution ? 'Evolution' : (TIER_TAG[card.tier] || ''),
+    tag: evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
     bend: !evolution && pilotBendGroupFor(card.id) ? true : null,
     power: pilotCardPower(state, card),
     color: evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
@@ -262,7 +269,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
     card.style.setProperty('--pc-i', String(index));
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}. ${face.branchLine}. ${face.text}${face.power ? ` Bends ${face.power.name}, on ${face.power.key}.` : ''}`);
+    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.power ? ` Bends ${face.power.name}, on ${face.power.key}.` : ''}`);
 
     const top = make(doc, 'span', 'pc__top');
     const icon = make(doc, 'span', 'pc__icon');
@@ -278,8 +285,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     where.appendChild(branchLine);
     if (face.kind !== 'evolution') {
       const pips = make(doc, 'span', 'pc__pips');
-      const held = face.branches[0].points;
-      for (let i = 0; i < PIP_COUNT; i += 1) {
+      // A ranked card counts its own ladder (●●○); every other card counts its branch's points.
+      const held = face.rank ? face.rank.held : face.branches[0].points;
+      if (face.rank) pips.dataset.rank = `${face.rank.held + 1}/${face.rank.max}`;
+      const pipCount = face.rank ? face.rank.max : PIP_COUNT;
+      for (let i = 0; i < pipCount; i += 1) {
         const pip = make(doc, 'span', 'pc__pip');
         if (i < held) pip.dataset.held = '1';
         else if (i === held) pip.dataset.next = '1';

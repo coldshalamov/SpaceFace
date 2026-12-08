@@ -32,8 +32,8 @@ function climb(door, order) {
 
 for (const door of ['swarm', 'adventure']) {
   test(`${door}: greedy climbs (first card, last card) reach every live node and evolution`, () => {
-    const inDoor = (node) => door === 'adventure'
-      || (!node.adventureOnly && !PILOT_BRANCHES.find((b) => b.id === node.branch).adventureOnly);
+    const inDoor = (node) => door === 'adventure' ? !node.swarmOnly
+      : (!node.adventureOnly && !PILOT_BRANCHES.find((b) => b.id === node.branch).adventureOnly);
     const want = [
       ...PILOT_NODES.filter((n) => PILOT_LIVE_NODE_IDS.has(n.id) && inDoor(n)).map((n) => n.id),
       ...PILOT_EVOLUTIONS.filter((e) => PILOT_LIVE_NODE_IDS.has(e.id)).map((e) => e.id),
@@ -45,7 +45,13 @@ for (const door of ['swarm', 'adventure']) {
     const wantNonBend = want.filter((id) => !bendIds.has(id));
     for (const order of [(cards) => cards[0], (cards) => cards[cards.length - 1]]) {
       const pilot = climb(door, order);
-      const got = [...pilot.nodes].sort();
+      // Ranked primitives are taken up to their cap (3 in Swarm, once in Adventure): the reach
+      // contract is the set of ids, and every ranked card must have reached its cap.
+      const got = [...new Set(pilot.nodes)].sort();
+      for (const node of PILOT_NODES.filter((n) => n.maxRank > 1 && inDoor(n) && PILOT_LIVE_NODE_IDS.has(n.id))) {
+        assert.equal(pilot.nodes.filter((id) => id === node.id).length, door === 'swarm' ? node.maxRank : 1,
+          `${door}: ${node.id} climbs to its rank cap`);
+      }
       assert.deepEqual(got.filter((id) => !bendIds.has(id)), wantNonBend,
         `${door}: every non-bend live node is reachable`);
       for (const group of PILOT_BEND_GROUPS) {

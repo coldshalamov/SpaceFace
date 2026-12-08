@@ -113,6 +113,46 @@ const ART_BY_ID = Object.freeze({
     + `<polygon points="184,30 194,35 186,40" fill="#f6f4ee" fill-opacity=".8"/>`
     + `<polygon points="188,52 198,58 186,60" fill="var(--pc)"/>`
   ),
+  gunner_plus_shot: () => wrap(
+    // Four bolts abreast, side by side, on parallel lines
+    SHIP(32, 44, 1.1, '#f6f4ee')
+    + `<path d="M56 28 L200 28M56 38 L200 38M56 50 L200 50M56 60 L200 60" stroke="var(--pc)" stroke-width="3" stroke-linecap="square"/>`
+    + `<polyline points="196,22 210,28 196,34M196,32 210,38 196,44M196,44 210,50 196,56M196,54 210,60 196,66" fill="none" stroke="#f6f4ee" stroke-width="1.8"/>`
+  ),
+  gunner_bounce: () => wrap(
+    SHIP(30, 66, 1.0, '#f6f4ee')
+    + `<path d="M20 20 L220 20" stroke="#f6f4ee" stroke-width="2.4" stroke-opacity=".6"/>`
+    + `<polyline points="46,62 88,20 130,62 172,20 214,62" fill="none" stroke="var(--pc)" stroke-width="2.8"/>`
+    + `<polygon points="84,24 92,24 88,16" fill="#f6f4ee"/><polygon points="168,24 176,24 172,16" fill="#f6f4ee"/>`
+  ),
+  gunner_pierce: () => wrap(
+    SHIP(30, 44, 1.0, '#f6f4ee')
+    + `<path d="M46 44 L226 44" stroke="var(--pc)" stroke-width="3.4"/>`
+    + `<path d="M46 44 L226 44" stroke="#fff7dc" stroke-width="1.1"/>`
+    + ENEMY(100, 44, 1.1, 'var(--pc)', 'rgb(246 244 238 / .12)')
+    + ENEMY(150, 44, 1.1, 'var(--pc)', 'rgb(246 244 238 / .12)')
+    + ENEMY(200, 44, 1.1, 'var(--pc)', 'rgb(246 244 238 / .12)')
+  ),
+  gunner_flame: () => wrap(
+    SHIP(30, 56, 1.0, '#f6f4ee')
+    + `<path d="M46 56 L120 50" stroke="var(--pc)" stroke-width="3"/>`
+    + ENEMY(150, 46, 1.3, '#f6f4ee', 'rgb(246 244 238 / .1)')
+    + `<path d="M140 36 C134 24 148 20 146 8 C160 16 166 28 158 38 C164 34 166 28 164 24 C176 34 172 46 160 50Z" fill="var(--pc)" fill-opacity=".85"/>`
+    + `<path d="M150 38 C148 30 154 28 154 22 C160 28 162 34 156 40Z" fill="#fff7dc"/>`
+  ),
+  bruiser_knockback: () => wrap(
+    SHIP(30, 44, 1.0, '#f6f4ee')
+    + `<path d="M46 44 L96 44" stroke="var(--pc)" stroke-width="3.2"/>`
+    + ENEMY(116, 44, 1.2, '#f6f4ee', 'rgb(246 244 238 / .12)')
+    + `<path d="M132 44 L222 44" stroke="var(--pc)" stroke-width="2.6" stroke-dasharray="8 5"/>`
+    + `<polyline points="206,32 222,44 206,56" fill="none" stroke="var(--pc)" stroke-width="2.6"/>`
+  ),
+  juggernaut_plating: () => wrap(
+    `<polygon points="120,44 70,22 82,44 70,66" fill="var(--pc)" fill-opacity=".35"/>`
+    + `<polyline points="132,20 100,20 78,44 100,68 132,68" fill="none" stroke="var(--pc)" stroke-width="3.4" stroke-linejoin="miter"/>`
+    + `<polyline points="146,28 122,28 108,44 122,60 146,60" fill="none" stroke="#f6f4ee" stroke-width="2.2"/>`
+    + `<path d="M170 44 L214 44M170 34 L206 34M170 54 L206 54" stroke="var(--pc)" stroke-width="2" stroke-opacity=".6"/>`
+  ),
   gunner_ricochet: () => wrap(
     SHIP(32, 62, 1.0, '#f6f4ee')
     + `<polygon points="108,12 146,16 138,34 102,28" fill="rgb(246 244 238 / .14)" stroke="#f6f4ee" stroke-width="1.6"/>`
