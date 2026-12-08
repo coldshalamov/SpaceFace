@@ -48,6 +48,9 @@ gain. Unlocks are explicit (powers and gear) and implicit: the player's growing 
 opens new strategies, because the environment is a tool and a weapon ("sort of how Mortal Kombat would"). Every brief answers three
 questions. What is this place's or moment's own feel within the theme? How does it mark skill gain? What does the environment let a
 skilled player do here that a new one cannot?
+The gold standard: interactions so obvious from physics and known game mechanics that cause and effect is clear and
+solutions are intuitive, so an experienced player creates their own unscripted events ("better when its obvious and seems like it
+comes from the player, not the developer"). Scripted or activatable set pieces are seasoning, used sparingly.
 
 **Keep list (binding in every brief and every review).** The Foundry stays an enclosed factory hall with
 downward gravity; each open-space arena keeps its own law; the worn-metal neon industrial look stays, punk
