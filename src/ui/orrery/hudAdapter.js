@@ -17,7 +17,7 @@
 //                       declared manifest, only the measurement the loaded rope earned
 import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
-import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, SUPPORT_SLOTS, railSlotTip, telekinesisFill, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
+import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, powerKeyLabel, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { GAMEPAD_VERB_ALIASES, gamepadGlyphForName, resolveGamepadBindings } from '../../systems/gamepad.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
@@ -56,15 +56,15 @@ const SWARM_PERK_ICON = Object.freeze({
   chain_reactor: 'fire',
 });
 // The six flight powers: one name per power everywhere on the flight HUD.
-const GROUP_NAME = Object.freeze({ TELEKINESIS: 'Telekinesis', PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope', GYRE: 'Gyre', CLOAK: 'Cloak' });
-const GROUP_ICON = Object.freeze({ Telekinesis: 'target', Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Rope: 'line', Gyre: 'well', Cloak: 'seed' });
+const GROUP_NAME = Object.freeze({ TELEKINESIS: 'Telekinesis', PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope' });
+const GROUP_ICON = Object.freeze({ Telekinesis: 'target', Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Rope: 'line' });
 // One tint per power: the Cluster colours each key's mark so a glance tells them apart.
-const GROUP_POWER = Object.freeze({ TELEKINESIS: 'telekinesis', PULL: 'pull', SHOVE: 'shove', PIN: 'pin', BAY: 'bomb', RIG: 'plow', ROPE: 'line', GYRE: 'gyre', CLOAK: 'cloak' });
+const GROUP_POWER = Object.freeze({ TELEKINESIS: 'telekinesis', PULL: 'pull', SHOVE: 'shove', PIN: 'pin', BAY: 'bomb', RIG: 'plow', ROPE: 'line' });
 // The rail's 24-px glyph names → the 48-px kit icon file names the Cluster masks.
 const SLOT_ICON = Object.freeze({ munitions: 'munitions', blast: 'fire', tether: 'line', seed: 'seed', well: 'well', repel: 'repel', cone: 'cone', skim: 'skim', weapon: 'munitions' });
 const SLOT_ARSENAL = Object.freeze({ 0: 'power_travel_burn', 1: 'field_well_standard', 2: 'field_repulsor_standard',
-  3: 'field_seed_standard', 4: 'power_charge', 5: 'field_cone_standard', 6: 'power_massline', 7: 'power_gyre' });
-const PRESENTED_ID = Object.freeze({ 0: 'travel', 1: 'pull', 2: 'shove', 3: 'pin', 4: 'bomb', 5: 'rig', 6: 'line', 7: 'gyre', 8: 'cloak' });
+  3: 'field_seed_standard', 4: 'power_charge', 5: 'field_cone_standard', 6: 'power_massline' });
+const PRESENTED_ID = Object.freeze({ 0: 'travel', 1: 'pull', 2: 'shove', 3: 'pin', 4: 'bomb', 5: 'rig', 6: 'line' });
 const VERB_TO_SLOT = Object.freeze({
   travel: 0, travelBurn: 0,
   pull: 1, deployWell: 1,
@@ -73,8 +73,6 @@ const VERB_TO_SLOT = Object.freeze({
   bomb: 4, chargeThrow: 4, dropBomb: 4, swarmBombThrow: 4, chargeDetonate: 4,
   rig: 5, plow: 5, toggleClearingCone: 5, toggleSkimCollector: 5,
   line: 6, tether: 6,
-  gyre: 7, gyreSnare: 7,
-  cloak: 8,
 });
 
 export const POWER_CAPTION_LIMIT = 3;
@@ -278,8 +276,8 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
   });
   const out = {};
   out[String(TK_SLOT_INDEX)] = readTelekinesisEntry(state, labels[TK_SLOT_INDEX]);
-  for (const slot of [...RAIL_SLOTS, ...SUPPORT_SLOTS]) {
-    // S5: the Swarm bar is six icons — the five powers and the Line; travel/gyre/cloak stay off it.
+  for (const slot of [...RAIL_SLOTS]) {
+    // S5: the Swarm bar is six icons — the five powers and the Line; travel stays off it.
     if (!swarmRailSlotAllowed(state, slot.index)) continue;
     const r = rail[slot.index] || {};
     const pe = presented.entries[PRESENTED_ID[slot.index]];
@@ -288,7 +286,7 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     const isBomb = slot.index === BOMB_SLOT_INDEX;
     const arsenalId = copy
       ? (SLOT_ARSENAL[slot.index] || '')
-      : (pe && slot.index === 8 ? pe.glyph : (SLOT_ARSENAL[slot.index] || ''));
+      : (SLOT_ARSENAL[slot.index] || '');
     const kbLabel = labels[slot.index] || '';
     // CONTROLLER-1: the pad's last-used state swaps the printed key for its glyph, on every tile.
     const padLabel = padSlotGlyph(state, slot.action);
@@ -309,24 +307,20 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     const unlockedMap = state?.player?.unlockedPowers;
     const powerLockedOut = !!(copy && unlockedMap && unlockedMap[copy.power] === false);
     if (r.absent === true || r.unowned === true || powerLockedOut) entry.hidden = true;
-    if (slot.index === 8) entry.passive = true;
 
     const canHold = slot.index < 1 || slot.index > 5 || powerUsesReleasePreview(state, slot.action);
     const isHeld = canHold && ((held && VERB_TO_SLOT[held] === slot.index)
       || (slot.index === 1 && acts?.pull?.held === true)
       || (slot.index === 3 && acts?.pin?.held === true)
       || (slot.index === 4 && acts?.bomb?.held === true)
-      || (slot.index === 6 && (acts?.massline?.held === true || acts?.massline?.source != null))
-      || (slot.index === 7 && acts?.gyreSnare === true));
+      || (slot.index === 6 && (acts?.massline?.held === true || acts?.massline?.source != null)));
 
     const isFiring = slot.index !== 5 && ((firingUntil && firingUntil.has(slot.index) && nowWall < firingUntil.get(slot.index))
       || (slot.index === 1 && (acts?.pull?.pressed === true || acts?.deployWell === true))
       || (slot.index === 2 && (acts?.shove?.pressed === true || acts?.deployRepulsor === true))
       || (slot.index === 3 && (acts?.pin?.pressed === true || acts?.deployMassSeed === true))
       || (slot.index === 4 && (acts?.bomb?.pressed === true || acts?.chargeThrow === true || acts?.dropBomb === true || acts?.swarmBombThrow === true || acts?.chargeDetonate === true))
-      || (slot.index === 6 && (acts?.tetherFire === true || acts?.massline?.latch === true))
-      || (slot.index === 7 && acts?.gyreSnare === true)
-      || (slot.index === 8 && acts?.cloakToggle === true));
+      || (slot.index === 6 && (acts?.tetherFire === true || acts?.massline?.latch === true)));
 
     if (isHeld) entry.held = true;
     if (isFiring) entry.firing = true;
@@ -750,6 +744,8 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
   const weaponHeatScratch = {};
   const weaponHeatSlotsScratch = [];
   let ordnance = null;
+  const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
+  let lastOrdnanceWall = -Infinity;
   let lastClaimedDigits = null;
   let ceiling = null;
   // Refusals the matter tools publish reach the pilot as a toast and as the Gyre/Pull tip's last line.
@@ -858,8 +854,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         if (acts.bomb?.pressed || acts.chargeThrow || acts.dropBomb || acts.swarmBombThrow || acts.chargeDetonate) { firingUntil.set(4, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(4); }
         if (acts.rig?.pressed || acts.toggleClearingCone || acts.toggleSkimCollector) { firingUntil.set(5, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(5); }
         if (acts.tetherFire || acts.massline?.latch) { firingUntil.set(6, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(6); }
-        if (acts.gyreSnare) { firingUntil.set(7, nowWall + FLASH_DURATION_MS); firingEdge = true; }
-        if (acts.cloakToggle) { firingUntil.set(8, nowWall + FLASH_DURATION_MS); firingEdge = true; }
       }
       for (const slotIdx of nowPressed) {
         if (!prevPressedSlots.has(slotIdx)) triggerPowerCaption(liveState, slotIdx);
@@ -885,9 +879,11 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       lastActiveSig = activeSig;
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
 
-      if (slow || !ordnance || activeChanged || firingEdge || firingExpired || firingUntil.size > 0 || held != null
+      const liveDue = (firingUntil.size > 0 || held != null) && nowWall - lastOrdnanceWall >= ORDNANCE_LIVE_MS;
+      if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue
         || claimedDigits !== lastClaimedDigits) {
         ordnance = readOrdnanceModel(liveState, tracker, undefined, { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
+        lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
       if (slow || ceiling == null) ceiling = readSpeedCeiling(liveState, p);
@@ -917,6 +913,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
       ordnance = readOrdnanceModel(liveState, tracker, undefined,
         { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
+      lastOrdnanceWall = nowWall;
       lastClaimedDigits = claimedDigits;
       ceiling = readSpeedCeiling(liveState, p);
     },
