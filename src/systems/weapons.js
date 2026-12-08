@@ -2341,6 +2341,7 @@ export const weapons = {
       if (seekTargets) {
         spawnOpts.seekTargetId = seekTargets[root.index % seekTargets.length];
       }
+      spawnOpts.lateralWu = root.lateralWu || 0;
       this._spawnProjectile(e, w, def, dir + root.offsetRad, tgt, isMissile, state, spawnOpts);
       if (echoOwned) {
         w._echoShots = (w._echoShots || 0) + 1;
@@ -2361,6 +2362,12 @@ export const weapons = {
     // launch speed: missiles start slow and accelerate to projSpeed; bullets launch at projSpeed
     const launchSpeed = isMissile && projSpeedMin != null ? projSpeedMin : projSpeed;
     const muzzle = this._muzzle(e, w, dir);
+    // Side-by-side bolts (+1 Shot): slide the muzzle across the line of fire, never along it.
+    const lateralWu = opts && Number.isFinite(opts.lateralWu) ? opts.lateralWu : 0;
+    if (lateralWu !== 0) {
+      muzzle.x -= Math.sin(dir) * lateralWu;
+      muzzle.z += Math.cos(dir) * lateralWu;
+    }
     // Bullets compensate lateral shooter velocity so the aimed line remains the collision line.
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
     // BP-02 momentum inheritance (flag `combat.momentumInherit`, OFF everywhere this wave): when on,
