@@ -128,14 +128,16 @@ test('every intervention line and sender is recognized by the real localization 
   }
 });
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
 
 test('production worker encounter, voice and comms cross the main-lane bridge', async () => {
-  const host = createSimHost(), main = createGameState(4242), bus = createBus();
-  let receive, initRequest;
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: state => stepHook.fn?.(state) }), main = createGameState(4242), bus = createBus();
+  let receive, initRequest, leanH;
   const asWorker = async fn => {
     const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); }
@@ -148,8 +150,9 @@ test('production worker encounter, voice and comms cross the main-lane bridge', 
   bus.on('barkDirector:voice', p => voice.push(p));
   try {
     const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+    leanH = createLeanWorkerHarness({ init: initRequest, host: host.host }); stepHook.fn = leanH.onStep;
     const init = await asWorker(() => host.init({ ...initRequest, profile: 'production', seed: 4242, scenarioContract: contract, bridgeAll: true }));
-    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init }));
+    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: leanH.ready }));
     await lane.readyPromise;
     const { state, runtime, registry } = host.host;
     state.mode = 'flight';
@@ -169,7 +172,9 @@ test('production worker encounter, voice and comms cross the main-lane bridge', 
       director._tickHostilePursuitResolution(state.encounterDirector, state, 1 + PURSUIT_RESOLVE_S);
     });
     const reply = await asWorker(() => host.tick({ tick: 1, steps: 0, commands: [], generation: 0 }));
-    receive(structuredClone({ kind: 'clockTick', ...reply }));
+    reply.commandSequence = 0;
+    leanH.publish(reply, { deliver: m => receive(structuredClone(m)) });
+    pumpLane(lane);
     const delivered = log.find(x => x.from === 'MERIDIAN TRADE');
     assert.ok(delivered, 'comms reaches main from production host');
     assert.ok(voice.some(x => x.reason === 'encounter:patrolIntervened' && x.text === delivered.text), 'same voice reaches main');

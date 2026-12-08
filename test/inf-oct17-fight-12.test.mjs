@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { ensureCombatant } from '../src/combat/runtime.js';
 import { damageSubsystem, applyPendingSubsystemTransitions, recomputeCombatantModifiers } from '../src/combat/subsystems.js';
@@ -52,6 +53,9 @@ function makeDirector(t) {
     tick: state.tick,
   });
   host.update(1 / 60, state);
+  // The first update lets the spawned specialist radio its own reinforce line; the radio's
+  // per-speaker memory would then refuse the counterplay line for reasons unrelated to FIGHT-12.
+  state.simTime += 21; state.tick += 1260;
   return { host, bus, voice, state, said, counter, specialist, escort };
 }
 
@@ -105,8 +109,9 @@ test('FIGHT-12 seed 4242: the next engagement speaks again', (t) => {
   // speaks again once the gap has passed.
   counter();
   assert.equal(said.length, 1, 'the fresh engagement still obeys the ambient gap');
-  state.simTime += 13;
-  state.tick += 780;
+  // The radio's own line memory (BARK_LINE_REPEAT_S) also holds the same speaker's same line.
+  state.simTime += 601;
+  state.tick += 36060;
   counter();
   assert.equal(said.length, 2, 'a new engagement speaks again');
 });
@@ -136,7 +141,9 @@ for (const outcome of ['disabled', 'surrendered', 'fled', 'killed']) {
 // Exercise production event capture, structured-clone transport and main-side replay.
 // Zero-step replies keep AI from replacing the controlled pressing-hostile samples.
 async function makeWorkerFight(t) {
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: state => stepHook.fn?.(state) });
+  let leanH = null;
   const scenarioContract = JSON.parse(readFileSync(
     new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
   ));
@@ -152,12 +159,16 @@ async function makeWorkerFight(t) {
     channelFactory: () => ({
       post(message) {
         if (message.kind === 'shutdown') return worker.shutdown();
-        const operation = message.kind === 'init'
-          ? worker.init({ ...message, scenarioContract }) : worker.tick({ ...message, steps: 0 });
+        const isInit = message.kind === 'init';
+        if (isInit) { leanH = createLeanWorkerHarness({ init: message, host: worker.host }); stepHook.fn = leanH.onStep; }
+        const operation = isInit
+          ? worker.init({ ...message, scenarioContract }) : worker.tick({ ...message, kind: 'tick', steps: 0 });
         Promise.resolve(operation).then(reply => {
-          const envelope = { kind: message.kind === 'init' ? 'ready' : 'tickDone', seq: message.seq, ...reply };
-          deliver(structuredClone(envelope));
-          if (message.kind === 'tick') resolveTick(reply);
+          if (isInit) { deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })); return; }
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+          pumpLane(lane);
+          resolveTick?.(reply);
         }, error => {
           deliver({ kind: 'error', seq: message.seq, message: error.message });
           rejectTick?.(error);
@@ -257,7 +268,8 @@ test('FIGHT-12 worker seed 4242: deduplicated deaths re-arm only after the curre
   f.counter(next);
   await f.flush();
   assert.equal(f.said.length, 1, 'the next fight still obeys the ambient gap');
-  f.update(13);
+  f.update(601); // past the radio's ten-minute line memory for the same speaker's same line
+  f.update(21); // the specialist's own reinforce radio call has cleared the one bark voice
   f.counter(next);
   await f.flush();
   assert.equal(f.said.length, 2, 'a new specialist speaks again after a quiet boundary with no outcome event');
