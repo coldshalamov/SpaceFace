@@ -7,6 +7,7 @@ import {
   resolveObjectiveEdgePlacement,
 } from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
 // Pin for the off-screen objective arrow (D135 seam). The edge cue must agree with the radar's
 // fixed north-up convention: world +Z is screen UP and world +X is screen LEFT, the chase camera
@@ -422,8 +423,13 @@ for (const [viewport, originX, originY, phone] of [
     };
     assert.equal(tell.hidden, false);
     assert.match(tell.textContent, /INCOMING.*Sidestep or send it back/);
-    assert.deepEqual(center(), [originX + 40, originY - 26],
-      'the chip keeps its normal seat while there is no crate');
+    // dbe362bec1c0 replaced the old "38 px above the projected body" seat with an edge-pinned
+    // chip on desktop (the ship body never carries a callout); e81947f841a3 then reserved the
+    // phone chip's wrapped 76 px height, so its on-screen seat lifts clear of the right dock.
+    assert.equal(tell.classList.contains('is-edge'), !phone,
+      'a desktop tell is pinned to the viewport edge; a phone tell rides the body seat');
+    assert.deepEqual(center(), phone ? [189, 370] : [772, 96],
+      'the chip takes its current normal seat while there is no crate');
 
     fx.state.entities.set(crate.id, crate);
     fx.step(1 / 30);
@@ -551,8 +557,12 @@ test('an entering visible presentation caption reserves its measured box while t
   const fx = mountArrowFixture();
   const prevSetTimeout = globalThis.setTimeout;
   const prevClearTimeout = globalThis.clearTimeout;
+  const prevRaf = globalThis.requestAnimationFrame;
   globalThis.setTimeout = () => 1; // Keep the real caption TTL/fade timers from outliving this DOM fixture.
   globalThis.clearTimeout = () => {};
+  // 07b12285d7a moved the fade-in's show class onto the next presented UI frame; the fixture
+  // owns the host's rAF and pumps that real clock below, instead of pinning the old synchronous add.
+  globalThis.requestAnimationFrame = () => 1;
   const caption = fx.doc.querySelector('.sf-caption');
   caption.style.opacity = '0'; // Models the computed opacity at the first frame of the production fade-in.
   caption.getBoundingClientRect = () => ({
@@ -560,6 +570,7 @@ test('an entering visible presentation caption reserves its measured box while t
   });
   try {
     fx.bus.emit('presentation:caption', { text: 'Impact registered', assertive: false });
+    pumpUiFrame();
     fx.place();
     assert.equal(caption.hidden, false);
     assert.equal(caption.classList.contains('show'), true);
@@ -570,6 +581,7 @@ test('an entering visible presentation caption reserves its measured box while t
     fx.restore();
     globalThis.setTimeout = prevSetTimeout;
     globalThis.clearTimeout = prevClearTimeout;
+    globalThis.requestAnimationFrame = prevRaf;
   }
 });
 

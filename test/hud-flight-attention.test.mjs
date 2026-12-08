@@ -323,10 +323,12 @@ test('campaign story objective stays off the mission tracker during a live Cruci
   assert.match(campaign.line, /Mission Log/);
 });
 
-test('receipt taxonomy rejects Target and danger, admits pay and errors', () => {
+test('receipt taxonomy rejects Target and danger, admits pay and errors (c5691d82eda moved the cargo voice)', () => {
   assert.equal(admitReceipt({ text: 'Target: Raider', kind: 'info' }).admit, false);
   assert.equal(admitReceipt({ text: 'Shield down — protect the hull', kind: 'danger' }).admit, false);
-  assert.equal(admitReceipt({ text: 'CARGO FULL', kind: 'warn' }).admit, false);
+  // c5691d82eda replaced the all-caps CARGO FULL mirror with the plain cargo voice line the
+  // alert floor now speaks ('Hold full. Dock to sell.'); that is the line toasts.js must drop.
+  assert.equal(admitReceipt({ text: 'Hold full. Dock to sell.', kind: 'warn' }).admit, false);
   assert.equal(admitReceipt({ text: 'W thrusts. A D steer.', kind: 'info' }).admit, false);
   assert.equal(admitReceipt({ text: 'Sold 12 Iron Ore · +840 cr', kind: 'good' }).admit, true);
   assert.equal(admitReceipt({ text: 'Insufficient credits', kind: 'error' }).admit, true);
