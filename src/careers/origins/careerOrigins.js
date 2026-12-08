@@ -411,18 +411,17 @@ export function getCareerOfferViewReadOnly(state, careerId = null) {
 export function getCareerProgress(state, careerId = null) {
   const origins = ensureCareerOriginsState(state);
   const routes = origins[META_KEY].routes;
-  const PROGRESS_VIEWS = {
-    hauler: () => JSON.parse(JSON.stringify(ensureHaulerOriginState(state))),
-    hunter: () => ({ ...hunterOriginPresentation(state), contractRoute: JSON.parse(JSON.stringify(routes.hunter)) }),
-    prospector: () => ({
+  const views = {
+    hauler: JSON.parse(JSON.stringify(ensureHaulerOriginState(state))),
+    hunter: { ...hunterOriginPresentation(state), contractRoute: JSON.parse(JSON.stringify(routes.hunter)) },
+    prospector: {
       ...prospectorProgressSnapshot(
         ensureProspectorOriginState(state, simTimeOf(state)), simTimeOf(state),
       ),
       contractRoute: JSON.parse(JSON.stringify(routes.prospector)),
-    }),
+    },
   };
-  if (careerId) return Object.hasOwn(PROGRESS_VIEWS, careerId) ? PROGRESS_VIEWS[careerId]() : null;
-  return { hauler: PROGRESS_VIEWS.hauler(), hunter: PROGRESS_VIEWS.hunter(), prospector: PROGRESS_VIEWS.prospector() };
+  return careerId ? (views[careerId] || null) : views;
 }
 
 export function offerCareerOriginsAtDock(state, payload = {}, bus = null) {
