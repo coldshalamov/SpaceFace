@@ -512,7 +512,7 @@ test('hitch compile waits for leftover sim and sleeping islands skip extra WASM'
   // snapshot turned the skip into the pre-step else branch (the post-step skip still
   // continues); the per-record command stamp (dcb805e491f) sits between the continuation read
   // and the branch. Pin the semantics, not their adjacency.
-  assert.match(owner, /const continuation = consumeProjectileContinuation\(rec\.entity\);[\s\S]{0,160}?if \(!command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false\)\) \{\s*closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);\s*\} else \{/);
+  assert.match(owner, /const continuation = consumeProjectileContinuation\(rec\.entity\);[\s\S]{0,160}?if \(!command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false(?:, true)?\)\) \{\s*closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);\s*\} else \{/);
   assert.match(owner, /rec\._sleepAllowed !== allow/);
   // The post-step verdict is cached once per record per step: a sleeping island skips the
   // WASM kinematics readback and the give pass (a no-op on a body that did not move), and the
