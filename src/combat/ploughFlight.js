@@ -107,7 +107,7 @@ export function trackPloughReleases(state) {
   // A ploughing body carries through its contacts: whatever speed a collision took is handed back,
   // up to the speed it was thrown at less what its kills cost it (see ploughKill). Heading is the
   // post-contact heading; nothing here aims the body.
-  for (const id of Object.keys(rec.released)) {
+  for (const id in rec.released) {
     const body = entityById(state, id);
     if (!isPloughing(state, body)) continue;
     if (rec.spent[id]) continue;
