@@ -38,6 +38,7 @@ export class LeanFlowAdapter {
   }
 
   get live() {
+    if (this.disposed) return 0;
     return this.pool && this.pool.hasMoteFamily && this.pool.hasMoteFamily()
       ? this.pool.liveCount('mote') : 0;
   }
