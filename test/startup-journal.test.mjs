@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installStartupJournal, STARTUP_JOURNAL_KEY } from '../src/core/startupJournal.js';
 import { buildDiagnosticsReport } from '../src/ui/diagnosticsReport.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function fixture(storage = new Map()) {
   const listeners = new Map();

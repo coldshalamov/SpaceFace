@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

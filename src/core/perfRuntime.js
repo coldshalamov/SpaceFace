@@ -6,7 +6,7 @@ import {
   hitchHistogramReport,
   hitchThresholdForBudget,
   isHitchFrame,
-} from '../render/hitchClassifier.js';
+} from './hitchClassifier.js';
 
 const RING_N = 180;
 const BACKGROUND_JOB_RING_N = 128;

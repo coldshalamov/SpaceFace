@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -13,7 +13,7 @@ import * as partsLibrary from '../src/render/partsLibrary.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { fileRecord, glbMetrics } from '../scripts/lib/graphics-asset-receipts.mjs';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const CAPSULE_ASSET_ID = 'pod_cargo_container';
 const CAPSULE_PART_FILE = 'pods/pod_cargo_container.glb';

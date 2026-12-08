@@ -1,10 +1,10 @@
 // The arrival veil: the loader never arms it, and a sector counts as ready only after the
 // arrival's fenced touch draw for the same enter epoch.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSectorArchetypeBank } from '../src/render/sectorArchetypeBank.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const CERES = 'sector_ceres_belt';
 

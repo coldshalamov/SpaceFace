@@ -11,7 +11,7 @@ import {
   serviceRenderMeshResidency,
   stableMeshKeyForEntity,
 } from '../src/render/renderer.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 test('dock, screen stack, and sector-shell cook freeze 3D submit', () => {
   assert.equal(shouldFreezeFlightSubmit({ ui: { docked: true, screenStack: [] } }), true);

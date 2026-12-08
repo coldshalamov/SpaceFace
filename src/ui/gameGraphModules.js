@@ -398,7 +398,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/swarmCatalog.js",
   "../data/survivalDraft.js",
   "../core/perfCounters.js",
-  "../render/hitchClassifier.js",
+  "../core/hitchClassifier.js",
   "../core/perfRuntime.js",
   "../core/warnDedup.js",
   "../data/kilnbackBody.js",

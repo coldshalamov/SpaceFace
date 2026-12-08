@@ -26,7 +26,7 @@ import { createBroodEngine, BROOD_PHASE_WINDUP, BROOD_PHASE_DASH } from '../src/
 import { swarmBroodPopulation } from '../src/data/swarmBrood.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const DT = 1 / 60;
 const PLAN = [{ id: 'charger', count: 2 }, { id: 'spitter', count: 1 }];

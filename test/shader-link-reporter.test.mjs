@@ -1,6 +1,6 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installShaderLinkReporter, prepareExactShaderProgram, rebindShaderLinkReporter } from '../src/render/shaderLinkReporter.js';

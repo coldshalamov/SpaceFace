@@ -10,7 +10,7 @@ import {
   createAssetResidencyRegistry,
   protectSharedGpuResource,
 } from '../src/render/assetResidency.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function gpuResource(label, byteSize = 1024) {
   let disposals = 0;

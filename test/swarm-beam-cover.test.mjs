@@ -8,7 +8,7 @@ import { physics } from '../src/core/physics.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { clearPhysicsBodyNativeFailure, markPhysicsBodyNativeFailure, physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const DT = 1 / 60;
 function fixture(t, { cover = true, extraRocks = 0, flight = false } = {}) {

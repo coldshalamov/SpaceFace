@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fightBeat, readTarget, foldTargetRejections } from '../scripts/player-truth/driver.mjs';
 import { publishRadarHostileCourse } from '../src/ui/radar.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 function canvas() {
   return { tagName: 'CANVAS',

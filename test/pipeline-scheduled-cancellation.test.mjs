@@ -126,7 +126,7 @@ test('live mesh post-present bridge observes its adopted promise while preservin
     import assert from 'node:assert/strict';
     import os from 'node:os';
     import * as THREE from 'three';
-    import { stageLoadSession } from ${JSON.stringify(new URL('../src/render/loadSession.js', import.meta.url).href)};
+    import { stageLoadSession } from ${JSON.stringify(new URL('../src/core/loadSession.js', import.meta.url).href)};
     import { createPipelineAdmissionTracker } from ${JSON.stringify(new URL('../src/render/pipelineReadiness.js', import.meta.url).href)};
     import { compilePipelineSubject, render } from ${JSON.stringify(new URL('../src/render/renderer.js', import.meta.url).href)};
     os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);

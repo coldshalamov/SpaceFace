@@ -16,7 +16,7 @@ import {
 } from '../src/render/tabletopPolicy.js';
 import { insertFarActor } from '../src/world/farActorTable.js';
 import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 function entity(id, {
   type = 'asteroid',

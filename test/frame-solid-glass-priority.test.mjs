@@ -36,7 +36,7 @@ import * as partsLibrary from '../src/render/partsLibrary.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { collectJournalPresentationEntities } from '../src/world/presentationSources.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 const R0 = PRESENTATION_TIER.R0_GLASS;
 const R1 = PRESENTATION_TIER.R1_RUNWAY;

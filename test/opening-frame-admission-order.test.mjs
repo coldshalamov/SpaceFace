@@ -15,7 +15,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import * as partsLibrary from '../src/render/partsLibrary.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function beltArrivalRuntimeState({ mode = 'loading', composedCamera = true } = {}) {
   const player = { id: 'player', team: 0, alive: true, pos: { x: 0, z: 0 } };

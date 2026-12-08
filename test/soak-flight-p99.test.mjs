@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { installSoakFrameRecorder } from '../scripts/lib/soakFrameRecorder.mjs';
 import { summarizeSoakStatus, sustainedFlightP99Verdict } from '../scripts/soak.mjs';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function recorder() {
   const origin = 2700;

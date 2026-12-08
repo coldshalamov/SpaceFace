@@ -10,7 +10,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createSpecial500DeathBell } from '../src/systems/special500DeathBell.js';
 import { feel as feelDefinition } from '../src/render/feel.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 // CPU interfaces for the existing DOM/canvas feedback and the renderer's submission seam.
 // No renderer, browser, AudioContext or GPU is constructed. Feel, the render phase,

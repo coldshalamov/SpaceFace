@@ -26,7 +26,7 @@ import {
   applyQualityPreset,
   videoMatchesQualityTier,
 } from '../core/videoSettingsDefaults.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { laneWriteSetting } from '../core/simLaneCommands.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 

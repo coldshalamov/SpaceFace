@@ -20,7 +20,7 @@ import {
 } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const H = 1 / 60;
 

@@ -1,6 +1,6 @@
 // 1 Hz flight recorder for agents. Source inspection cannot see a frozen canvas or a hitch.
 // window.__SF_WITNESS__ is the live surface; probes write a plain-language report from it.
-import { FRAME_DT_CLAMP_MS, hitchThresholdForBudget } from '../render/hitchClassifier.js';
+import { FRAME_DT_CLAMP_MS, hitchThresholdForBudget } from './hitchClassifier.js';
 import { normalizeWorldResolution, worldPixelRatio } from './videoSettingsDefaults.js';
 
 export const RUNTIME_WITNESS_SCHEMA = 'spaceface.runtimeWitness.v1';

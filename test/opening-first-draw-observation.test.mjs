@@ -16,7 +16,7 @@ import {
 import { render } from '../src/render/renderer.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import { createResidencyManager, RESIDENCY_INLINE_UPLOAD_BYTES } from '../src/render/residencyManager.js';
-import { ensureLoadSession, getLoadSession } from '../src/render/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 

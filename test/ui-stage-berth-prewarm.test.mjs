@@ -1,7 +1,7 @@
 // The berth loads, compiles and uploads during the approach (D67). Its draw belongs to the
 // docked picture. The first station frame can adopt the prepared stage without repeating
 // admission, while flight submits nothing for the hidden berth.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';

@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { startupParseOnlySource } from '../src/ui/bootStartupFailure.js';
 import { captureStartupFailureDiagnostics as capture, observeStartupFailureEvents as observe } from '../scripts/lib/startup-failure-diagnostics.mjs';
-import { stageLoadSession } from '../src/render/loadSession.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function busFixture() {
   const listeners = new Map();

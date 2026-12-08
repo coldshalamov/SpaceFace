@@ -1,6 +1,6 @@
 export { isPackagedLiveWholeShipFile } from '../data/wholeShipVisualIdentity.js';
 import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,

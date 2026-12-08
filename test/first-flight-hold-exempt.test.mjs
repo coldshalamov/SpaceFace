@@ -6,8 +6,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTaskBudget.js';
 import { render, serviceRenderMeshResidency } from '../src/render/renderer.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 test('first-flight hold enqueues the rescue set and on-glass rows instead of starving them', () => {
   // Live-confirmed: the rescue rock spawned at flight start sat meshless until the hold

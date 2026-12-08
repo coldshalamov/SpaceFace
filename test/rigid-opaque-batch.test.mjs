@@ -43,7 +43,7 @@ import {
   measurePlayerTruthBodyOcclusion,
   playerTruthOpaqueBounds,
 } from '../src/testing/playerTruth/reader.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function makeRoot() {
   const root = new THREE.Group();

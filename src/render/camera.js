@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { representativePlayer } from './representativeCombatActors.js';
 import { damp } from '../core/math.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';

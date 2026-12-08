@@ -1,7 +1,7 @@
 // R27 / I18: a hard admission gate has no timer. It opens when its work finishes; a fatal gate
 // that fails ends the launch loudly (GATE_FAILED on the one startup-failure screen); a best-effort
 // title hand-over item that fails releases quietly. Nothing is ever lifted because a clock ran out.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';

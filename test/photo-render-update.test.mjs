@@ -6,7 +6,7 @@ import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems } from '../src/core
 import { createChaseCamera } from '../src/render/camera.js';
 import { enterPhotoForTest, exitPhotoForTest } from './helpers/photoPresentation.mjs';
 import { POST_PROCESS_ROUTE, render as renderer } from '../src/render/renderer.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function pausedPhoto() {
   const player = {

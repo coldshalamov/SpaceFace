@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 

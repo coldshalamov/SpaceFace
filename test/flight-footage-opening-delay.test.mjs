@@ -5,12 +5,12 @@
 // each) while the player was still paying for the opening. The recorder now starts 5 s after
 // the first playable frame (metadata keeps recording during the delay). With no codec at all
 // there is no encode, no main-thread canvas and no capture, and the status says unavailable.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 class FakeWorker {
   static instances = [];

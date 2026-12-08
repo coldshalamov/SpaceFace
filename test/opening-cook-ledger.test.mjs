@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -17,7 +17,7 @@ import {
   recordOpeningCookStep,
   waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const require = createRequire(import.meta.url);
 const { parse: parseJs } = require(require.resolve('@babel/parser', {

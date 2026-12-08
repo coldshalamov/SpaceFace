@@ -7,12 +7,12 @@
 // loading veil), kept through pause, loading and new runs, and a new run only starts a new
 // capture session. It still records nothing outside flight and nothing inside the opening delay,
 // and it never does a bitmap readback: the frame goes to the codec as a VideoFrame.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 class FakeWorker {
   static instances = [];

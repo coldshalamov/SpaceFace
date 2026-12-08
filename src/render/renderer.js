@@ -652,7 +652,7 @@ import {
   ensureLoadSession,
   getLoadSession,
   replaceLoadSession,
-} from './loadSession.js';
+} from '../core/loadSession.js';
 import {
   adventureJumpDeferredStockReady,
   adventureOpeningControlWindowHoldsStreaming,

@@ -1,5 +1,5 @@
 import { createFootageVideoCodec } from './footageVideoCodec.js';
-import { getLoadSession } from '../../render/loadSession.js';
+import { getLoadSession } from '../../core/loadSession.js';
 
 // Actual presented pixels, independent of simulation and its native renderer objects.
 // The ring lives only in this UI module; no Blob, stream, video or bitmap enters GameState.

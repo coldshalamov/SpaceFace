@@ -1,4 +1,4 @@
-import { getLoadSession, stageLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession, stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';

@@ -2,7 +2,7 @@
 // timeout diagnostic must retain the row's evidence contract — the in-flight prepare phase,
 // asset/root identity, renderer generation, elapsed wall time, and graphics-context state — so
 // a recurrence can be told apart from a native main-thread stall without a live reproduction.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';

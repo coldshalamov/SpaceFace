@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ import {
   inspectAuthoredBoundaryRegistrations,
   waitForOpeningGraphPublicationRelease,
 } from '../src/render/partsLibrary.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function deferred() {
   let resolve;

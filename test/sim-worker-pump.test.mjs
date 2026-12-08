@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createPresentationRunner } from '../src/core/presentationRunner.js';
 import { LOOP_FIXED_DT, MAX_CATCHUP_STEPS } from '../src/core/simulationRunner.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 test('presentation rAF consumes a worker snapshot without advancing the worker clock', () => {
   const queued = [];

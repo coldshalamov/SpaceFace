@@ -10,8 +10,8 @@ import { waitForOpeningCompositionSettled, buildAuthoredStationArchetype, enqueu
   isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { prepareStartupGpuResidency as prepareRealStartupGpuResidency } from '../src/render/startupGpuResidency.js';
-import { getLoadSession } from '../src/render/loadSession.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 

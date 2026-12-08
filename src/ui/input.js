@@ -11,7 +11,7 @@
 // The UI never mutates sim state; docking sets ui.docked + emits dock:docked + pushes 'station'.
 
 import { isTextEntryTarget } from '../input/textEntry.js';
-import { getLoadSession } from '../render/loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { isConfirmOpen, confirmGamepadAccept, confirmGamepadCancel, confirmGamepadNav } from './confirm.js';
 import { getPromptDeck } from './promptDeck.js';
 import {

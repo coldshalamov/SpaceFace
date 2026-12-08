@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installStartupJournal, STARTUP_JOURNAL_KEY } from '../src/core/startupJournal.js';
 import { buildDiagnosticsReport } from '../src/ui/diagnosticsReport.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const restoreProgress = {
   id: 'restoring-save', progress: 0.12, label: 'Restoring flight state',

@@ -6,7 +6,7 @@ import {
   isEntityAuthoredUpgradeRelevant,
   isEntityRenderRelevant,
 } from '../src/render/renderer.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',

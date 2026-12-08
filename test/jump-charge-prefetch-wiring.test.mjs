@@ -1,10 +1,10 @@
 // The jump machine's triggers drive the sector loader's lease table: the real wiring function the
 // renderer installs, a stub bus, and the real bank with a fake residency and fake file loader.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from '../src/render/sectorArchetypeBank.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const CERES = 'sector_ceres_belt';
 const TETHYS = 'sector_tethys_junction';
