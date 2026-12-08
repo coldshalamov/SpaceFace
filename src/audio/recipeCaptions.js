@@ -12,6 +12,24 @@ const RECEIPT_CAPTIONED = new Set([
   'sfx.shieldHit', 'sfx.armorHit', 'sfx.hullHit', 'sfx.shieldBreak', 'sfx_explosion_small', 'sfx.killConfirmed',
 ]);
 
+// fh2-feel-verbs-hero-sound-recipes: the hero voices read for a sound-off player. Each row's `event`
+// is the presentation event that draws its visual twin (data/audioRecipes.js `twin`).
+export const HERO_RECIPE_CAPTIONS = Object.freeze({
+  sfx_hero_wallop: Object.freeze({ text: 'A cannon round wallops the hull.', urgency: 'high', event: 'hero.wallop' }),
+  sfx_throw_impact_light: Object.freeze({ text: 'A thrown body clips its target.', urgency: 'normal', event: 'throw.impact.light' }),
+  sfx_throw_impact_medium: Object.freeze({ text: 'A thrown body hits hard.', urgency: 'high', event: 'throw.impact.medium' }),
+  sfx_throw_impact_heavy: Object.freeze({ text: 'A heavy throw lands like a hammer.', urgency: 'high', event: 'throw.impact.heavy' }),
+  sfx_rope_release_snap: Object.freeze({ text: 'The line snaps free.', urgency: 'high', event: 'rope.snap' }),
+  sfx_rope_throw_whoosh: Object.freeze({ text: 'The throw whips out.', urgency: 'normal', event: 'rope.throw' }),
+  sfx_tumble_whoosh: Object.freeze({ text: 'A hull tumbles past.', urgency: 'normal', event: 'combat.tumble' }),
+  sfx_wreck_split: Object.freeze({ text: 'The wreck splits apart.', urgency: 'normal', event: 'wreck.split' }),
+  sfx_champion_arrive: Object.freeze({ text: 'A champion arrives.', urgency: 'high', event: 'swarm.champion' }),
+  sfx_boss_down: Object.freeze({ text: 'The boss goes down.', urgency: 'high', event: 'swarm.bossdown' }),
+  sfx_round_clear: Object.freeze({ text: 'Round clear.', urgency: 'normal', event: 'swarm.roundclear' }),
+  sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player.death' }),
+  sfx_mastery_stamp: Object.freeze({ text: 'A mark is stamped.', urgency: 'normal', event: 'mastery.stamp' }),
+});
+
 export function localizedCaptionText(text, clock) {
   // English stays on the cheap literal path; other languages use the same reviewed
   // phrase/catalog pipeline as the rest of the interface, including its preview rules.
@@ -24,8 +42,13 @@ export function emitAdmittedRecipeCaption(owner, recipeId, recipe, opts, busName
     || busName === 'comms' || isUiBlipRecipe(recipeId) || RECEIPT_CAPTIONED.has(recipeId)) return null;
   const player = owner.state?.entities?.get?.(owner.state.playerId);
   const listener = player?.pos ? { ...player.pos, rot: player.rot } : null;
-  const caption = captionForGameplayRecipe(recipeId, recipe, { position: opts?.position, listener });
+  let caption = captionForGameplayRecipe(recipeId, recipe, { position: opts?.position, listener });
   if (!caption) return null;
+  const hero = HERO_RECIPE_CAPTIONS[recipeId];
+  if (hero) {
+    caption = Object.freeze({ ...caption, baseText: hero.text, authored: true, urgency: hero.urgency, event: hero.event,
+      text: formatCaptionText(hero.text, caption.clock) });
+  }
   const now = owner.rt?.ctx?.currentTime ?? owner.state?.simTime ?? 0;
   const recent = owner.rt._recipeCaptionTimes ||= new Map();
   const key = `${recipeId}:${caption.clock || ''}`;

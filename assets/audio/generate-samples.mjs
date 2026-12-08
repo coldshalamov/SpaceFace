@@ -130,7 +130,12 @@ function renderSample(spec) {
       const decay = nz.decay || dur * 0.5;
       const amp = nz.amp == null ? 0.4 : nz.amp;
       const a0 = Math.round((nz.at || 0) * SR);
-      const len = Math.min(n - a0, Math.round((decay * 4 + attack) * SR));
+      // `swell` (seconds) shapes the layer as a rising-then-closing window instead of an
+      // exponential decay: a whoosh that builds and shuts, not a hit. `skew` > 1 pushes the peak late.
+      const swell = nz.swell || 0;
+      const skew = nz.skew || 1;
+      const len = swell ? Math.min(n - a0, Math.round(swell * SR))
+        : Math.min(n - a0, Math.round((decay * 4 + attack) * SR));
       const bq = new Biquad(type, f0, q, SR);
       const k = -6.907755 / (decay * SR);
       // per-sample logarithmic frequency sweep
@@ -151,7 +156,9 @@ function renderSample(spec) {
         // pink-ish: mix two lows with white
         lp += 0.04 * (white - lp);
         const shaped = nz.color === 'pink' ? (0.6 * lp + 0.4 * white) : white;
-        const env = Math.min(1, t / attack) * Math.exp(k * i);
+        const u = swell ? Math.min(1, t / swell) : 0;
+        const env = swell ? Math.pow(u, skew) * (1 - u) / (Math.pow(skew / (skew + 1), skew) / (skew + 1))
+          : Math.min(1, t / attack) * Math.exp(k * i);
         out[a0 + i] += amp * env * bq.process(shaped);
       }
     }
@@ -544,6 +551,75 @@ const SAMPLES = [
   { id: 'massline_bridle', family: 'massline', tier: 1, dur: 0.55,
     tone: [{ f0: 196, decay: 0.45, amp: 0.55 }, { f0: 294, decay: 0.5, amp: 0.5 }],
     modals: [{ base: 196, count: 4, stretch: 1.5, decay: 0.28, amp: 0.4 }] },
+
+  // ---- hero sound recipes (fh2-feel-verbs-hero-sound-recipes) ----
+  // The loudest moments and the rope get their own voices: hammer on sheet steel, never a bleep.
+  // Each is the designed BODY of a hybrid cue (sfx_* recipe in src/data/audioRecipes.js); the
+  // impact steps by mass class so the player hears how big a throw was. All under 60 KB.
+  { id: 'sfx_hero_wallop', family: 'impact', tier: 0, dur: 0.1, drive: 3.0,
+    tone: [{ f0: 70, f1: 42, decay: 0.05, amp: 0.95, sweepDur: 0.04, attack: 0.001 }],
+    noise: [{ f0: 2000, f1: 800, decay: 0.022, amp: 0.85, q: 1.2, attack: 0.0004 }],
+    modals: [{ base: 230, count: 4, stretch: 2.2, decay: 0.04, amp: 0.4 }] },
+  { id: 'sfx_throw_impact_light', family: 'impact', tier: 0, dur: 0.36, drive: 2.4,
+    tone: [{ f0: 140, f1: 84, decay: 0.12, amp: 0.85, sweepDur: 0.06, attack: 0.001 }],
+    noise: [{ f0: 2600, f1: 800, decay: 0.035, amp: 0.6, q: 1.4, attack: 0.0005 }],
+    modals: [{ base: 1100, count: 3, ratios: [1, 1.52, 2.31], decay: 0.16, amp: 0.4, attack: 0.001 }] },
+  { id: 'sfx_throw_impact_medium', family: 'impact', tier: 0, dur: 0.56, drive: 2.8,
+    tone: [{ f0: 90, f1: 54, decay: 0.22, amp: 0.9, sweepDur: 0.09, attack: 0.001 }],
+    noise: [{ f0: 1900, f1: 500, decay: 0.06, amp: 0.65, q: 1.2, attack: 0.0005 }],
+    modals: [{ base: 1100, count: 3, ratios: [1, 1.52, 2.31], decay: 0.3, amp: 0.4, attack: 0.001 }],
+    echo: { delay: 0.04, gain: 0.24, mix: 0.24 } },
+  { id: 'sfx_throw_impact_heavy', family: 'impact', tier: 0, dur: 0.88, drive: 3.2,
+    tone: [{ f0: 55, f1: 30, decay: 0.45, amp: 1.0, sweepDur: 0.16, attack: 0.002 }],
+    noise: [{ f0: 1200, f1: 280, decay: 0.12, amp: 0.7, q: 1.0, attack: 0.0005 }],
+    modals: [{ base: 1100, count: 3, ratios: [1, 1.52, 2.31], decay: 0.5, amp: 0.38, attack: 0.001 },
+      { base: 370, count: 4, stretch: 2.1, decay: 0.55, amp: 0.3, at: 0.01 }],
+    echo: { delay: 0.07, gain: 0.3, mix: 0.3 } },
+  { id: 'sfx_rope_release_snap', family: 'massline', tier: 0, dur: 0.16, drive: 2.2, peak: 0.9,
+    noise: [{ f0: 3000, decay: 0.02, amp: 0.9, q: 1.0, type: 'hp', attack: 0.0004 }],
+    modals: [{ base: 220, count: 3, ratios: [1, 2.01, 3.03], decay: 0.1, amp: 0.55, attack: 0.001 }],
+    tone: [{ f0: 232, f1: 212, decay: 0.09, amp: 0.45, sweepDur: 0.08, attack: 0.001 }] },
+  { id: 'sfx_rope_throw_whoosh', family: 'massline', tier: 0, dur: 0.22,
+    noise: [{ f0: 300, f1: 1200, swell: 0.22, skew: 2, amp: 0.9, q: 0.9, sweepDur: 0.2, color: 'pink' }] },
+  { id: 'sfx_tumble_whoosh', family: 'massline', tier: 1, dur: 0.35, peak: 0.8,
+    noise: [{ f0: 400, f1: 900, swell: 0.35, skew: 1.3, amp: 0.9, q: 0.8, sweepDur: 0.3, color: 'pink' }] },
+  { id: 'sfx_wreck_split', family: 'explosion', tier: 1, dur: 0.25, drive: 2.6,
+    noise: [{ f0: 2400, f1: 500, decay: 0.05, amp: 0.9, q: 1.0, attack: 0.0005 },
+      { f0: 240, type: 'lp', decay: 0.17, amp: 0.7, q: 0.8, attack: 0.004, color: 'pink' }],
+    tone: [{ f0: 72, f1: 40, decay: 0.16, amp: 0.8, sweepDur: 0.12, attack: 0.002 }] },
+  // champion: a descending three-note horn stab (G4, E4, C4) over a dark octave.
+  { id: 'sfx_champion_arrive', family: 'combat', tier: 1, dur: 0.6, drive: 2.2,
+    tone: [{ f0: 392, decay: 0.12, amp: 0.5, square: true, attack: 0.012 },
+      { f0: 329.6, decay: 0.12, amp: 0.5, square: true, attack: 0.012, at: 0.14 },
+      { f0: 261.6, decay: 0.2, amp: 0.55, square: true, attack: 0.012, at: 0.28 },
+      { f0: 130.8, decay: 0.2, amp: 0.4, attack: 0.02, at: 0.28 }],
+    noise: [{ f0: 700, decay: 0.05, amp: 0.2, q: 1.5, attack: 0.002 }],
+    echo: { delay: 0.08, gain: 0.3, mix: 0.25 } },
+  // boss down: the wallop under a descending four-note horn (A3, F#3, D3, A2).
+  { id: 'sfx_boss_down', family: 'combat', tier: 1, dur: 0.9, drive: 2.6,
+    tone: [{ f0: 70, f1: 38, decay: 0.12, amp: 1.0, sweepDur: 0.06, attack: 0.001 },
+      { f0: 220, decay: 0.15, amp: 0.45, square: true, attack: 0.012, at: 0.1 },
+      { f0: 185, decay: 0.15, amp: 0.45, square: true, attack: 0.012, at: 0.28 },
+      { f0: 146.8, decay: 0.17, amp: 0.5, square: true, attack: 0.012, at: 0.46 },
+      { f0: 110, decay: 0.3, amp: 0.55, square: true, attack: 0.012, at: 0.64 },
+      { f0: 55, decay: 0.32, amp: 0.45, attack: 0.02, at: 0.64 }],
+    noise: [{ f0: 2000, f1: 800, decay: 0.03, amp: 0.9, q: 1.2, attack: 0.0004 }],
+    echo: { delay: 0.1, gain: 0.32, mix: 0.3 } },
+  { id: 'sfx_round_clear', family: 'combat', tier: 1, dur: 0.5, drive: 1.4,
+    tone: [{ f0: 261.6, decay: 0.5, amp: 0.45, attack: 0.008 },
+      { f0: 329.6, decay: 0.5, amp: 0.4, attack: 0.008, at: 0.05 },
+      { f0: 392, decay: 0.5, amp: 0.4, attack: 0.008, at: 0.1 },
+      { f0: 523.3, decay: 0.5, amp: 0.35, attack: 0.008, at: 0.15 }],
+    echo: { delay: 0.06, gain: 0.25, mix: 0.2 } },
+  // death: a low slide down, then the tape stops (a second, faster-falling, wobbling voice).
+  { id: 'sfx_death_sting', family: 'combat', tier: 1, dur: 0.9, drive: 2.0, peak: 0.62,
+    tone: [{ f0: 220, f1: 34, decay: 2.5, amp: 0.8, sweepDur: 0.75, square: true, attack: 0.01 },
+      { f0: 440, f1: 55, decay: 0.6, amp: 0.3, sweepDur: 0.5, trem: 0.5, tremHz: 11, attack: 0.01, at: 0.04 }],
+    noise: [{ f0: 500, f1: 120, decay: 0.4, amp: 0.2, q: 0.8, attack: 0.01, sweepDur: 0.6, color: 'pink' }] },
+  { id: 'sfx_mastery_stamp', family: 'combat', tier: 1, dur: 0.12, peak: 0.85, drive: 2.0,
+    tone: [{ f0: 125, f1: 72, decay: 0.05, amp: 0.9, sweepDur: 0.03, attack: 0.001 }],
+    noise: [{ f0: 900, decay: 0.02, amp: 0.6, q: 1.5, attack: 0.0004 }],
+    modals: [{ base: 310, count: 3, stretch: 2.0, decay: 0.04, amp: 0.3 }] },
 
   // ---- kills / subsystems / countermeasures ----
   { id: 'kill_confirm_chime', family: 'combat', tier: 1, dur: 0.5,
