@@ -548,8 +548,15 @@ export function playAuthoredVerbCue(host, id, payload) {
     // (the positional cull and pan apply). NPC-on-NPC tumbles stay silent; tumbleStates' own
     // positional 'massline.tumble' cue already speaks for the world.
     const playerId = host.state && host.state.playerId;
-    if (playerId == null || !payload
-        || (payload.attackerId !== playerId && payload.victimId !== playerId)) return null;
+    // The rope, a throw chain and a tether share never put the player's id in attackerId: the
+    // swung mass or the thrown body is the striker there, so the hull they knock loose still
+    // whooshes when the contact is the player's own act (whip receipt or impulse provenance).
+    const mine = playerId != null && payload
+      && (payload.attackerId === playerId
+        || payload.victimId === playerId
+        || payload.source === 'rope_whip'
+        || (payload.provenance && payload.provenance.actorId === playerId));
+    if (!mine) return null;
     const vpos = host.state.entities && typeof host.state.entities.get === 'function'
       ? host.state.entities.get(payload.victimId)?.pos : null;
     if (vpos && Number.isFinite(vpos.x) && Number.isFinite(vpos.z)) tumblePos = { x: vpos.x, z: vpos.z };
