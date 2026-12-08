@@ -111,10 +111,10 @@ const CSS = `
 .orr-speeddial__tint { stroke:rgb(var(--orr-speed-rgb)); }
 .orr-speeddial__tint-fill { fill:rgb(var(--orr-speed-rgb)); }
 .orr-speeddial__read { position:absolute; left:50%; top:calc(50% - 7px); transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:9px; }
-.orr-speeddial .orr-numeral { font-size:68px; font-weight:260; line-height:.8; color:rgb(var(--orr-speed-rgb)); transform-origin:50% 62%;
+.orr-speeddial .orr-numeral { font-size:var(--dp-fs-read); font-weight:260; line-height:.9; color:rgb(var(--orr-speed-rgb)); transform-origin:50% 62%;
   text-shadow:0 0 22px rgb(var(--orr-speed-rgb) / .34), 0 0 2px rgb(3 4 7 / .55); }
-.orr-speeddial .orr-numeral.is-l4 { font-size:54px; }
-.orr-speeddial .orr-numeral.is-l5 { font-size:44px; }
+.orr-speeddial .orr-numeral.is-l4 { font-size:22px; }
+.orr-speeddial .orr-numeral.is-l5 { font-size:20px; }
 .orr-speeddial.is-rest .orr-numeral { color:var(--dp-ink-dim, #b7b4a6); text-shadow:0 0 2px rgb(3 4 7 / .55); }
 /* labels hold a 12 px floor on screen whatever the Cluster's scale (the same rule the keys and legend keep) */
 .orr-speeddial { --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }

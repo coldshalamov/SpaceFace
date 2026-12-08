@@ -59,8 +59,8 @@ export const VISOR_INSTRUMENTS_CSS = `
   color:#f7f8f3; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 2px 6px rgb(6 16 26 / .7);
 }
 /* four and five digits step down so the figure keeps to the same three-digit seat */
-.orr-visor__readouts .orr-speeddial .orr-numeral.is-l4 { font-size:51px; }
-.orr-visor__readouts .orr-speeddial .orr-numeral.is-l5 { font-size:41px; }
+.orr-visor__readouts .orr-speeddial .orr-numeral.is-l4 { font-size:22px; }
+.orr-visor__readouts .orr-speeddial .orr-numeral.is-l5 { font-size:20px; }
 .orr-visor__readouts .orr-speeddial__read .orr-label {
   font-family:var(--visor-font); font-weight:500; font-style:normal; line-height:1.1; letter-spacing:.06em;
   color:#dfe9ea;
