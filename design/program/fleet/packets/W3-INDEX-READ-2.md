@@ -54,3 +54,12 @@ Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall
 
 ## Do not touch
 src/core/entityIndexRead.js, src/core/coreSystem.js, src/core/simLaneMain.js, src/systems/input.js, src/render/telekinesisVfx.js, src/render/bloom.js, src/systems/flight.js, src/core/registry.js, and anything outside each job's files.
+
+
+## Resume (lead, 12-08 13:25)
+
+A previous run of this packet was cut off before it committed, when the shared OpenCode service restarted (12:35 and 13:06). Its edits are still uncommitted in the working tree.
+
+1. Run `git diff -- <each file this packet names>` first. Hunks that do what this packet asks are that earlier run's work: review them, finish what is missing, run the checks, and commit them by exact path. Hunks that do not match this packet's intent belong to other agents: leave them.
+2. If a job in this packet is already landed (`git log --oneline -5 -- <its files>` shows it), skip it.
+3. If an earlier hunk is wrong and you cannot finish it in this run, remove only that hunk, so nothing half-done stays in the tree.
