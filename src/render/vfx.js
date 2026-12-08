@@ -1850,6 +1850,7 @@ export const vfx = {
     // inf-storm-crossing: live zone families on the player hull (zoneType -> intensity) and
     // the sustained-static tick latch, both presentation-local scratch.
     this._stormPresence = {};
+    this._stormTypes = [];
     this._stormStaticLastStep = null;
     this._seamMarkersWereRelevant = false;
     // Quiet settled flight: irrelevant seam path used to re-walk asteroids +
@@ -2286,6 +2287,7 @@ export const vfx = {
     this._apronFlood = null;
     this._salvageLamp = null;
     this._stormPresence = {};
+    this._stormTypes = [];
     this._stormStaticLastStep = null;
     this._stormZones = null;
     this._telekinesisVfx = null;
@@ -8927,7 +8929,7 @@ export const vfx = {
     if (!zoneType) return;
     if (!entering) {
       const hadPresence = this._stormPresence && this._stormPresence[zoneType] != null;
-      if (this._stormPresence) delete this._stormPresence[zoneType];
+      if (this._stormPresence) { delete this._stormPresence[zoneType]; this._rebuildStormTypes(); }
       // inf-storm-departure: leaving the zone sheds — one last discharge flicker of the
       // zone's own hue drifting OFF the hull, thinner and slower than the entry charge.
       // The sustained static stops with the presence flag; the shed is the goodbye.
@@ -8962,6 +8964,7 @@ export const vfx = {
     const intensity = Math.max(0, Math.min(1, Number(p.intensity) || 0));
     this._stormPresence = this._stormPresence || {};
     this._stormPresence[zoneType] = intensity;
+    this._rebuildStormTypes();
     if (!this._scene) return;
     const player = (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId));
     if (!player || player.alive === false || !player.pos) return;
@@ -8990,6 +8993,14 @@ export const vfx = {
     }
   },
 
+  // The live zone families as an array, rebuilt only when a boundary is crossed, so the per-frame
+  // storm read walks a retained list instead of allocating Object.keys every presented frame.
+  _rebuildStormTypes() {
+    const types = this._stormTypes || (this._stormTypes = []);
+    types.length = 0;
+    for (const k in this._stormPresence) types.push(k);
+  },
+
   _updateStormRead() {
     const state = this.state;
     const presence = this._stormPresence;
@@ -9001,7 +9012,7 @@ export const vfx = {
       this._stormStaticLastStep = null;
       return false;
     }
-    const types = Object.keys(presence);
+    const types = this._stormTypes;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
     if (!player || player.alive === false || !player.pos || (player.flags && player.flags.docked)) {
       return false;

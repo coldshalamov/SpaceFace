@@ -2605,7 +2605,9 @@ function presentedTailKey(label) {
   if (key === undefined) { key = `_presentedTailFault_${label}`; PRESENTED_TAIL_KEYS.set(label, key); }
   return key;
 }
-function tryPresentedCall(owner, label, run, fallback = undefined) {
+// Per-frame callers pass a module-level (or method) function plus up to four arguments instead of
+// a fresh closure: `run` is invoked with `this === owner`, so the frame path allocates nothing.
+function tryPresentedCall(owner, label, run, fallback = undefined, a = undefined, b = undefined, c = undefined, d = undefined) {
   const epoch = serviceFaultEpoch(owner.state);
   const key = presentedTailKey(label);
   const latched = owner[key] || (owner[key] = { epoch: -1, warned: false, faults: 0, retryAt: 0 });
@@ -2613,7 +2615,7 @@ function tryPresentedCall(owner, label, run, fallback = undefined) {
   // A healthy tail (retryAt 0) reads no clock; only a tail that is backing off asks the wall.
   if (latched.retryAt !== 0 && Date.now() < latched.retryAt) return fallback;
   try {
-    const result = run();
+    const result = run.call(owner, a, b, c, d);
     // A healed tail drops the escalation — the next fault restarts at the
     // short cadence instead of inheriting an ancient deferral.
     if (latched.faults > 0) latched.faults = 0;
@@ -2636,6 +2638,63 @@ function tryPresentedCall(owner, label, run, fallback = undefined) {
     return fallback;
   }
 }
+
+// prepareFrame tail bodies, hoisted so the per-frame call sites hand tryPresentedCall a stable
+// function and arguments rather than allocating a closure per call. `this` is the renderer.
+function tailFrameMembraneSync() {
+  const rebase = this._frameMembrane.sync(this.state);
+  if (rebase.changed) this._applyFrameOriginRebase(rebase.dx, rebase.dz);
+}
+function tailActivityFrame() { publishActivityFrame(this, getActivityFrame(this.state)); }
+function tailResidencyService(frameDt) { serviceRenderMeshResidency(this, frameDt); }
+function tailShipPitch(dt, t) { updateShipPitchPresentation(this.state, dt, t); }
+function tailCameraFollow(worldDt, frameAlpha, presented, cameraFrameDt) {
+  // World-attached camera motion takes the world frame; the steered framing (and Photo's
+  // free camera, while the world is paused) takes the wall present step (camera.js).
+  this.cam.follow(worldDt, frameAlpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
+  this._updateCameraOccluders(worldDt);
+}
+function tailContactShadowPool() {
+  // CX-182: arena floors use laid outline shadows owned by floorMarks, never round blob discs.
+  if (this._contactShadowPool) this._contactShadowPool.floorY = this._floorMarks ? null : (this._foundrySet ? arenaFloorShadowY(this.state) : null);
+  syncContactShadowPool(this._contactShadowPool, this._entityFrame);
+}
+function tailShieldShellClock() { tickShieldShellClock(this._shipAuxPool, this.state); }
+function tailShipAuxPools() { syncShipAuxPools(this._shipAuxPool, this._entityFrame); }
+function tailPoseAge() { return recordPresentedPoseAge(this.state, this._meshes, getActivePoseFeed(), this._presentationWorld); }
+function tailPoseTable(publication) { return this._applySharedPoseFeed(publication); }
+function tailShadowCastRadius() { return liveShadowCastRadius(this.state); }
+function tailFoundryRunReconcile() { return this._reconcileFoundrySetWithRun(); }
+function tailAuthoredInstances(shadowRadius) { this._syncAuthoredInstanceSubmission(shadowRadius); }
+function tailSectorPostTransition(frameDt) { this._updateSectorPostTransition(frameDt); }
+function tailSectorPaletteTransition(frameDt) { this._updateSectorPaletteTransition(frameDt); }
+function tailMarrowCone() { return syncMarrowCone(this); }
+function tailNocturne() {
+  return this._nocturne?.prepare(getWorldFrame().dt, this.cam.obj,
+    this._frameMembrane, this._meshes, !(this._marrowSpot && this._marrowSpot.intensity > 0),
+    !!this._foundrySet);
+}
+function tailHeroRig() {
+  return this._heroRig
+    && this._heroRig.update(this.state, getWorldFrame().dt, this._frameMembrane, this._meshes);
+}
+function tailBolusView() { return syncBolusView(this); }
+function tailFloorMarks(worldDt) { return this._syncFloorMarks(worldDt); }
+function tailBackdrop(frameDt, worldDt) {
+  if (this.spaceBg && this.spaceBg.update) this.spaceBg.update(frameDt, this._bgTime, this.cam.obj.position); // wall dt paces plate uploads; _bgTime is the drawn-world clock
+  parallaxLayers.update(worldDt);
+  farPlaneLife.update(worldDt);
+}
+function tailShadowMapEnabled() { return this._syncShadowMapEnabled(); }
+function tailKeyLightFrustum(shadowRadius) { return this._syncKeyLightShadowFrustum(shadowRadius); }
+function tailShadowFollow(commit) { return this._updateShadowFollow(commit); }
+function tailShadowRefreshSchedule(active) { return scheduleRealtimeShadowRefresh(this.renderer, this._keyLight, active); }
+function tailActiveShadowCamera() {
+  return prepareActiveShadowCamera(this.renderer, this._keyLight, Math.max(1, this._shadowReceiverCount));
+}
+function tailLocalShadowCamera() { return this._prepareNocturneShadowCamera(); }
+function tailAsteroidInstances(shadowCamera) { this._syncAsteroidInstanceSubmission(shadowCamera); }
+function tailCollisionDebug() { return this.collisionDebug.update(); }
 
 function drainDespawnDisposeQueue(owner, budgetMs = DESPAWN_DISPOSE_BUDGET_MS) {
   return drainDisposeQueueLane(owner, '_despawnDisposeQueue', '_despawnDisposeHead',
@@ -21702,7 +21761,7 @@ export const render = {
       // flight without either (real-GPU readiness, Continue) still bakes before the first frame.
       if (mode === 'flight') {
         this._drainFoundryEnvPending?.();
-        tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
+        tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
       }
       if (mode === 'menu' || mode === 'loading') vf.clearReadyPackagedBodies(`mode-${mode}`);
       // Continue starts its cohort during save:loaded; the worker may acknowledge
@@ -32809,7 +32868,7 @@ export const render = {
       () => liveShadowCastRadius(state),
       Number.isFinite(this._frameShadowCastRadius) ? this._frameShadowCastRadius : SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = openingShadowRadius;
-    tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
+    tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
     this._advanceFoundrySet(0);
     tryPresentedCall(this, 'floor-marks', () => this._syncFloorMarks(0));
     tryPresentedCall(this, 'authored-instances', () => {
@@ -32845,8 +32904,7 @@ export const render = {
         : null;
     }
     if (!this._shadowSettingOn) {
-      this._activeShadowCamera = tryPresentedCall(this, 'local-shadow-camera',
-        () => this._prepareNocturneShadowCamera(), null);
+      this._activeShadowCamera = tryPresentedCall(this, 'local-shadow-camera', tailLocalShadowCamera, null);
     }
     yield;
     tryPresentedCall(this, 'asteroid-instances', () => {
@@ -33464,7 +33522,7 @@ export const render = {
     this._notePicturePresent(presentationFrame);
     this._presentationFrame = presentationFrame;
     // Presented-pose age (poseAgeRecorder.js): measured from the meshes drawn last frame.
-    tryPresentedCall(this, 'pose-age', () => recordPresentedPoseAge(this.state, this._meshes, getActivePoseFeed(), this._presentationWorld));
+    tryPresentedCall(this, 'pose-age', tailPoseAge);
     // E6 residency: reset the per-frame inline upload wallet. A drawable's first upload is
     // either small enough to pay here or held for the off-screen residency lane.
     if (this._residencyManager) {
@@ -33528,7 +33586,7 @@ export const render = {
         ? this._presentationPublisher.getLastAppliedSequence()
         : null;
     }
-    const poseFeed = tryPresentedCall(this, 'pose-table', () => this._applySharedPoseFeed(publication))
+    const poseFeed = tryPresentedCall(this, 'pose-table', tailPoseTable, undefined, publication)
       || this._poseFeedResult || { active: false, advancedForPack: false };
     syncRepresentativeCombatActors(this.state, this);
     // A worker restore can replace the structural player object after its opening mesh was
@@ -33857,10 +33915,7 @@ export const render = {
     // M2: observe frameOriginSeq before any global→local projection this frame.
     // On change, reproject cached local meshes/camera/VFX by delta (entities stay galactic-global).
     if (this._frameMembrane) {
-      tryPresentedCall(this, 'frame-membrane', () => {
-        const rebase = this._frameMembrane.sync(this.state);
-        if (rebase.changed) this._applyFrameOriginRebase(rebase.dx, rebase.dz);
-      });
+      tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
     }
     // Measurement only (owner rule 2026-11-29: nothing reacts to frame time at runtime). Probes and
     // the hitch recorder read these; no resolution, cap or quality decision is taken from them.
@@ -33926,16 +33981,12 @@ export const render = {
       // authoritatively): rerun at most every 4 ticks unless membership changed.
       this._activityFrameIndexVersion = entityIndexVersion(this.state);
       this._activityFrameListLen = this.state.entityList ? this.state.entityList.length : -1;
-      tryPresentedCall(this, 'activity-frame', () => {
-        publishActivityFrame(this, getActivityFrame(this.state));
-      });
+      tryPresentedCall(this, 'activity-frame', tailActivityFrame);
       this._activityFrameTick = activityTick;
       if (this.state && this.state.render) this.state.render.activityFrame = this._activityFrame;
     }
     if (!budgetedTasks) {
-      tryPresentedCall(this, 'residency-service', () => {
-        serviceRenderMeshResidency(this, frameDt);
-      });
+      tryPresentedCall(this, 'residency-service', tailResidencyService, undefined, frameDt);
     }
     const holdLoadingGpu = this.state && this.state.mode === 'loading';
     const holdOpeningPicture = getLoadSession(this).picture.prepared === true
@@ -33967,9 +34018,7 @@ export const render = {
       const worldFrame = this._beginWorldFrame(frameDt, false);
       // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
       setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
-      tryPresentedCall(this, 'ship-pitch', () => {
-        updateShipPitchPresentation(this.state, worldFrame.dt, worldFrame.t);
-      });
+      tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
       this.syncEntityViews(alpha);
       // ONE ALPHA: the hulls above were posed on the fence's alpha; the camera and the frame record
       // take that same value (the loop alpha only when there is no fence this frame).
@@ -33989,12 +34038,8 @@ export const render = {
           && Number.isFinite(pm.position.x) && Number.isFinite(pm.position.z)
           ? pm.position
           : null;
-        tryPresentedCall(this, 'camera-follow', () => {
-          // World-attached camera motion takes the world frame; the steered framing (and Photo's
-          // free camera, while the world is paused) takes the wall present step (camera.js).
-          this.cam.follow(worldFrame.dt, frameAlpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
-          this._updateCameraOccluders(worldFrame.dt);
-        });
+        tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
+          worldFrame.dt, frameAlpha, presented, cameraFrameDt);
         sealFrameRecord(this.state, this.cam.obj);
       }
     } else if (this.state && this.state.render) {
@@ -34006,70 +34051,48 @@ export const render = {
       this.state.render.interpolationAlpha = 1;
     }
     if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'contact-shadow-pool', () => {
-        // CX-182: arena floors use laid outline shadows owned by floorMarks, never round blob discs.
-        if (this._contactShadowPool) this._contactShadowPool.floorY = this._floorMarks ? null : (this._foundrySet ? arenaFloorShadowY(this.state) : null);
-        syncContactShadowPool(this._contactShadowPool, this._entityFrame);
-      });
-      tryPresentedCall(this, 'shield-shell-clock', () => {
-        tickShieldShellClock(this._shipAuxPool, this.state);
-      });
-      tryPresentedCall(this, 'ship-aux-pools', () => {
-        syncShipAuxPools(this._shipAuxPool, this._entityFrame);
-      });
+      tryPresentedCall(this, 'contact-shadow-pool', tailContactShadowPool);
+      tryPresentedCall(this, 'shield-shell-clock', tailShieldShellClock);
+      tryPresentedCall(this, 'ship-aux-pools', tailShipAuxPools);
     }
     const shadowRadius = Number.isFinite(this._frameShadowCastRadius)
       ? this._frameShadowCastRadius
-      : tryPresentedCall(this, 'shadow-cast-radius',
-        () => liveShadowCastRadius(this.state), SHADOW_ORTHO_EXTENT);
+      : tryPresentedCall(this, 'shadow-cast-radius', tailShadowCastRadius, SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = shadowRadius;
     const worldDt = getWorldFrame().dt;
-    tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
+    tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
     // Apply room material changes before either draw path sees this frame's source leaves.
     this._advanceFoundrySet(worldDt);
     if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'authored-instances', () => {
-        this._syncAuthoredInstanceSubmission(shadowRadius);
-      });
+      tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
     }
     // Background-clock for distant animation (planet cloud drift, hero-star twinkle). Integrates real
     // frame dt scaled by state.timeScale so the cosmos respects hit-stop/pause — a death freeze
     // momentarily stills the clouds too, keeping the backdrop in the same time model as the action.
-    tryPresentedCall(this, 'sector-post-transition', () => {
-      this._updateSectorPostTransition(frameDt);
-    });
-    tryPresentedCall(this, 'sector-palette-transition', () => {
-      this._updateSectorPaletteTransition(frameDt);
-    });
-    tryPresentedCall(this, 'marrow-cone', () => syncMarrowCone(this));
+    tryPresentedCall(this, 'sector-post-transition', tailSectorPostTransition, undefined, frameDt);
+    tryPresentedCall(this, 'sector-palette-transition', tailSectorPaletteTransition, undefined, frameDt);
+    tryPresentedCall(this, 'marrow-cone', tailMarrowCone);
     // The Bolus nose cone owns the player's bow light inside that sector; elsewhere it is ours.
     // Arena lighting and the hero rim rake are world-space: they advance on the world frame.
-    tryPresentedCall(this, 'nocturne', () => this._nocturne?.prepare(getWorldFrame().dt, this.cam.obj,
-      this._frameMembrane, this._meshes, !(this._marrowSpot && this._marrowSpot.intensity > 0),
-      !!this._foundrySet));
+    tryPresentedCall(this, 'nocturne', tailNocturne);
     // DUST P3b — hero rim rake follows the presented player hull (no-op until flight).
-    tryPresentedCall(this, 'hero-rig', () => this._heroRig
-      && this._heroRig.update(this.state, getWorldFrame().dt, this._frameMembrane, this._meshes));
-    tryPresentedCall(this, 'bolus-view', () => syncBolusView(this));
+    tryPresentedCall(this, 'hero-rig', tailHeroRig);
+    tryPresentedCall(this, 'bolus-view', tailBolusView);
     // ONE WORLD CLOCK: the backdrop, parallax, far-plane life and post shader time advance by the
     // frame's world delta (worldFrame.js), so they hold and move with the ships.
     this._bgTime = (this._bgTime || 0) + worldDt;
     noteWorldLayer('backdrop', worldDt);
     if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'floor-marks', () => this._syncFloorMarks(worldDt));
+      tryPresentedCall(this, 'floor-marks', tailFloorMarks, undefined, worldDt);
     }
     if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'backdrop', () => {
-        if (this.spaceBg && this.spaceBg.update) this.spaceBg.update(frameDt, this._bgTime, this.cam.obj.position); // wall dt paces plate uploads; _bgTime is the drawn-world clock
-        parallaxLayers.update(worldDt);
-        farPlaneLife.update(worldDt);
-      });
+      tryPresentedCall(this, 'backdrop', tailBackdrop, undefined, frameDt, worldDt);
     }
-    tryPresentedCall(this, 'shadow-map-enabled', () => this._syncShadowMapEnabled());
-    if (tryPresentedCall(this, 'keylight-frustum', () => this._syncKeyLightShadowFrustum(shadowRadius), false)) {
+    tryPresentedCall(this, 'shadow-map-enabled', tailShadowMapEnabled);
+    if (tryPresentedCall(this, 'keylight-frustum', tailKeyLightFrustum, false, shadowRadius)) {
       this._shadowMapDirty = true;
     }
-    const shadowFollowChanged = tryPresentedCall(this, 'shadow-follow', () => this._updateShadowFollow(false), false);
+    const shadowFollowChanged = tryPresentedCall(this, 'shadow-follow', tailShadowFollow, false, false);
     if (this._keyLight && this._keyLight.shadow && this.renderer && this.renderer.shadowMap) {
       const refreshWasPending = this._shadowRefreshScheduled === true;
       // Same pinned-keys contract as the opening path: the tally, not the map flags, gates work.
@@ -34090,11 +34113,11 @@ export const render = {
         skippedLast: this._shadowPresentSkipped === true || refreshWasPending,
         dirty,
       }));
-      this._shadowRefreshScheduled = tryPresentedCall(this, 'shadow-refresh-schedule', () => scheduleRealtimeShadowRefresh(
-        this.renderer, this._keyLight, shadowMapActive && refreshShadow), false);
+      this._shadowRefreshScheduled = tryPresentedCall(this, 'shadow-refresh-schedule', tailShadowRefreshSchedule, false,
+        shadowMapActive && refreshShadow);
       this._shadowPresentSkipped = dirty && !refreshShadow;
       if (this._shadowRefreshScheduled) {
-        tryPresentedCall(this, 'shadow-follow', () => this._updateShadowFollow(true), false);
+        tryPresentedCall(this, 'shadow-follow', tailShadowFollow, false, true);
       }
       if (!shadowMapActive) this._activeShadowCamera = null;
     }
@@ -34102,24 +34125,19 @@ export const render = {
     // so the tight 1400-unit ortho box always covers the local action. DirectionalLight position is
     // an offset from its target; we move both together. No-op unless the shadow map will render.
     if (this._shadowRefreshScheduled) {
-      this._activeShadowCamera = tryPresentedCall(this, 'active-shadow-camera', () => prepareActiveShadowCamera(
-        this.renderer, this._keyLight, Math.max(1, this._shadowReceiverCount),
-      ), this._activeShadowCamera);
+      this._activeShadowCamera = tryPresentedCall(this, 'active-shadow-camera', tailActiveShadowCamera, this._activeShadowCamera);
     }
     if (!this._shadowSettingOn && this._nocturne?.shadowLight && this._nocturne?.shadowsEnabled === true) {
-      this._activeShadowCamera = tryPresentedCall(this, 'local-shadow-camera',
-        () => this._prepareNocturneShadowCamera(), null);
+      this._activeShadowCamera = tryPresentedCall(this, 'local-shadow-camera', tailLocalShadowCamera, null);
     }
     const shadowCamera = this._activeShadowCamera || null;
     if (!holdOpeningPicture && !holdLoadingGpu) {
-      tryPresentedCall(this, 'asteroid-instances', () => {
-        this._syncAsteroidInstanceSubmission(shadowCamera);
-      });
+      tryPresentedCall(this, 'asteroid-instances', tailAsteroidInstances, undefined, shadowCamera);
     }
     // Collision/socket/landing debug overlay (spec §12.5). Repositions pooled markers over the live
     // meshes once per frame; a cheap no-op when off (the group is hidden + nothing iterates).
       if (this.collisionDebug && this.collisionDebug.on) {
-        tryPresentedCall(this, 'collision-debug', () => this.collisionDebug.update());
+        tryPresentedCall(this, 'collision-debug', tailCollisionDebug);
       }
     if (useCpu) perf.recordRenderWork('prepareFrame', performance.now() - t0);
     return true;
