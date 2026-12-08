@@ -224,6 +224,7 @@ const _throatScratch = [];
 // fraction of max hull per second instead; a towed totem is shoved back out at this acceleration.
 const THROAT_DWELL_S = 0.25;
 const THROAT_PILOT_HULL_PER_S = 0.2;
+const THROAT_DRAIN_PULSE_S = 0.25;
 const THROAT_TOTEM_PUSH = 300;
 const _arenaProjectileScratch = [];
 const _heldBodyScratch = new Set();
@@ -2389,7 +2390,7 @@ export const survivalArena = {
     const dist = Math.hypot(dx, dz);
     const data = entity.data || (entity.data = {});
     const inside = dist <= toy.radius;
-    if (!inside) { if (data.throatDwellS) data.throatDwellS = 0; return; }
+    if (!inside) { if (data.throatDwellS) data.throatDwellS = 0; if (data.throatDrainS) data.throatDrainS = 0; return; }
     const mass = Number.isFinite(entity.mass) ? entity.mass : 1;
     if (typeof data[HAZARD_TOTEM_TAG] === 'string') {
       const out = dist > 1e-6 ? { x: dx / dist, z: dz / dist } : { x: 1, z: 0 };
@@ -2402,11 +2403,16 @@ export const survivalArena = {
       const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
       const hullMax = finiteOf(entity.hullMax, 0);
       if (!kernel || typeof kernel.routeDamage !== 'function' || !(hullMax > 0)) return;
+      // One pulse every THROAT_DRAIN_PULSE_S (same hull per second): one hit voice and one flash per
+      // pulse instead of one per tick, and flat armour is paid once per pulse.
+      const owed = finiteOf(data.throatDrainS, 0) + dt;
+      if (owed < THROAT_DRAIN_PULSE_S - 1e-9) { data.throatDrainS = owed; return; }
+      data.throatDrainS = owed - THROAT_DRAIN_PULSE_S;
       kernel.routeDamage({
         attackerId: (state.run && state.run.arenaId) || 'survival_arena',
         targetId: entity.id,
         packet: scalarHitToDamagePacket({
-          damage: hullMax * THROAT_PILOT_HULL_PER_S * dt,
+          damage: hullMax * THROAT_PILOT_HULL_PER_S * THROAT_DRAIN_PULSE_S,
           damageType: 'kinetic',
           pos: { x: entity.pos.x, z: entity.pos.z },
           approach: { x: dx !== 0 || dz !== 0 ? -dx : 1, z: -dz },
