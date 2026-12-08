@@ -35,7 +35,7 @@ export function shouldPresentShieldBubble(shield, flash, hasContact = false, col
 /**
  * Re-online read ("shield feedback on contact" — the contact nobody could see).
  *
- * A shell that BREAKS gets the tear and a hit gets the bite, but the moment a broken shield came
+ * A shell that breaks draws nothing and a hit gets the bite, but the moment a broken shield came
  * BACK was deliberately silent: you learned your shield was up again by taking the next hit on
  * the hull. The DOWN -> UP transition is not passive bookkeeping — it is the shell powering back
  * on — so it now runs ONE soft re-knit sweep through the existing shell lattice: `uFlash` set
@@ -101,7 +101,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     if (reknit > 0 && uniforms.uFlash.value < reknit) {
       uniforms.uFlash.value = reknit;
     }
-    // Mid-regeneration charging stays silent: the bubble belongs to impact/collapse/re-online
+    // Mid-regeneration charging stays silent: the bubble belongs to impact/re-online
     // response, not passive shield bookkeeping, so a healthy regenerating ship shows no ghost sphere.
     uniforms.uFlash.value *= Math.pow(0.05, dt);
     flash = uniforms.uFlash.value;

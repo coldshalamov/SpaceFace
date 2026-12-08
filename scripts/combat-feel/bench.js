@@ -424,7 +424,6 @@ export async function bootCombatFeelBench({ canvas, statusElement, errorElement 
     targetShieldBubble.material.uniforms.uBase.value = 0;
     targetShieldBubble.userData._prevShield = targetEntity.shield;
     targetShieldBubble.userData._prevFlashT = 0;
-    targetShieldBubble.userData._collapseTimer = 0;
     targetShieldBubble.userData._sfShieldQuietLatched = false;
     clearShieldContacts();
   }

@@ -627,7 +627,7 @@ function tickStorm(c, root, now, reduced, dim, f, state, origin) {
   if (!f || now < c.groundNextAt) return;
   c.groundStep += 1;
   const perS = Math.max(0.6, Number(storm.groundStrikesPerS) || 4.2);
-  c.groundNextAt = now + (1 / perS) * (0.55 + 0.9 * hash01(c.entityId, c.groundStep, 2)) * (reduced ? 2.2 : 1);
+  c.groundNextAt = now + (1 / perS) * (0.55 + 0.9 * hash01(c.entityId, c.groundStep, 2)) * (dim ? 2.2 : 1);
   const reach = (m && m.reachWu) || c.kind.charged.reachWu;
   const from = rootSimPos(root, origin);
   const to = groundStrikeTarget(c, state, reach, c.groundStep);
