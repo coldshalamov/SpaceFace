@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
+import { HAZARD_TOTEM_OWNER } from '../src/systems/hazardTotems.js';
 import { ARENA_ROOM_OWNER } from '../src/systems/survivalArena.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { threatCensus } from '../src/ui/survivalHud.js';
@@ -85,7 +86,8 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
     }));
     assert.equal(state.world.currentSectorId, 'sector_helios_prime');
     assert.deepEqual(Object.keys(state.world.sectors), ['sector_helios_prime']);
-    assert.deepEqual(state.world.discovery, {});
+    assert.deepEqual(state.world.discovery, { poiXpBySector: {}, poiCapNotified: {} },
+      '2c2c85491b7 Ship Workstream 4: the persistent scan cap keeps two empty stores on discovery');
     assert.deepEqual(objectives, { missions: [], tracked: null, waypoint: null, aftermath: null });
     const foreign = live.filter(({ id, data }) => !(id === state.playerId
       || data?.runCohort === 'survival'
@@ -95,7 +97,15 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
       || data?.swarmArenaOptic === true
       || data?.swarmGateFlare === true
       || data?.terrainAnchorEncounterIds?.includes('survival-arena-w3')
-      || data?.runtimeOwner === 'plants'));
+      || data?.runtimeOwner === 'plants'
+      // bdf2f6d54b2 D7: the Foundry's Fire Brazier is a hazard owner body.
+      || data?.hazardTotemOwner === HAZARD_TOTEM_OWNER
+      // fd583cc9e58 Ship iconic Adventure, secret, and Swarm world plants: PL-66 volatile barrels.
+      || data?.volatileBarrel === true
+      // fd583cc9e58 Ship iconic Adventure, secret, and Swarm world plants: PL-67 the hanging gong.
+      || data?.isTheGong === true
+      // 0d943da1242 Ship Wave 1 INFERENCE plants: PL-64 the heckler drone.
+      || data?.pl64Heckler === true));
     assert.deepEqual(foreign.map(({ id, type, data }) => ({ id, type, dataKeys: Object.keys(data ?? {}),
       name: data?.name ?? data?.scanLabel ?? data?.poiId ?? data?.placeId })), []);
     assert.equal(events.filter(({ t: type }) => type === 'swarm:arenaEntered').length, 1);

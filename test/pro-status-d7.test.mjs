@@ -63,8 +63,8 @@ function fixture(t, { enabled = true, attached = true } = {}) {
     hostile, step, toTick, latch, scheduled, wakes };
 }
 
-test('D7: the fire body uses 1.5 times the actual starter mass, radius 24, and the flag stays off', () => {
-  assert.equal(HAZARD_TOTEMS_DEFAULT_ON, false);
+test('D7: the fire body uses 1.5 times the actual starter mass, radius 24, and the flag is on (owner 12-08: lands ON)', () => {
+  assert.equal(HAZARD_TOTEMS_DEFAULT_ON, true);
   assert.equal(FIRE_BRAZIER.id, 'fire');
   assert.equal(FIRE_BRAZIER.mass, SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5);
   assert.equal(FIRE_BRAZIER.mass, 27);
