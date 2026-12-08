@@ -338,6 +338,12 @@ input ring after the show; never the input path on show day. Deletes of authored
 
 **7. The missing UI-core/orrery report** blocks planning for that area only, not engine-sim.
 
+**Job zero result (12-08 04:30, design/program/waste/24-hitch-gc.md, 3f1741d0996).** One production swarm6 run with GC marks, on the busy machine.
+- **Long steps:** 2123 of 3600 steps ran over 33 ms. Only 96 of them (4.5%) contain a GC pause of 5 ms or more.
+- **Verdict: BURSTS.** The long-step mass is real work bursts in physics, fields, tacticalAI and actions. Spawn and death bursts get the pooling / time-slicing job (ruling 1, second branch). It goes first, ahead of +1 Shot rank 3 (job 26b).
+- **The worst spikes still sit on GC pauses.** Churn is 1624 KiB a tick, so an allocation owner job for that churn stays (ruling 1's list), second.
+- **Tail = the production worker's reply residual,** from projectSimulationTurn in laneSimulationService.js: entity-vitals collection, aux and domain diff construction (the diff publish), event drain and spawn/ack assembly. It is not bench bookkeeping, so per ruling 3 it gets its own job.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
