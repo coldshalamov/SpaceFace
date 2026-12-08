@@ -54,17 +54,15 @@ test('the shipped LOD0 body carries the lettering on the aft port armour course'
   assert.ok(max[1] - min[1] < 0.1, 'the marking is a thin lacquer film, not a raised plaque');
 });
 
-test('DIE LAUGHING stays on the player\'s Hitch under every Shipworks decal, and never on another pilot\'s', async () => {
+test('no paint choice and no deed ever hides DIE LAUGHING on the player Hitch (look ruling: "No decal ever hides it")', async () => {
   const { kestrelWearsPersonalMark, suppressKestrelPersonalMark } = await import('../src/render/partsLibrary.js');
   const record = { assetId: 'SF_K0_KESTREL_BORROWED_TIME_V4', url: 'assets/ships/parts/wholeships/kestrel.glb' };
   const shown = (palette) => !suppressKestrelPersonalMark(record, 'LOD0_Armor_ivory', palette);
-  assert.equal(shown({ decalId: 'borrowed_time' }), true, 'the starter decal wears it');
-  const { SHIP_DECALS } = await import('../src/core/shipAppearance.js');
-  for (const decalId of SHIP_DECALS.filter((id) => id !== 'none')) {
-    assert.equal(shown({ decalId, ownedDecal: true }), true, `${decalId} decal keeps the stencil`);
-    if (decalId !== 'borrowed_time') assert.equal(shown({ decalId, ownedDecal: false }), false, `a faction-painted ${decalId} Hitch has no stencil`);
+  for (const decalId of ['none', 'borrowed_time', 'concord', 'frontier', 'industrial', 'probate']) {
+    assert.equal(shown({ decalId, ownedDecal: true }), true, `an owned hull under the ${decalId} decal keeps the lettering`);
   }
-  assert.equal(shown({ decalId: 'none', ownedDecal: true }), false, 'a deliberately bare hull is bare');
+  assert.equal(shown({ decalId: 'concord', ownedDecal: false }), false, 'a faction-owned Hitch has no lettering');
+  assert.equal(shown({ decalId: 'borrowed_time', ownedDecal: false }), false, 'a faction-owned Hitch has no lettering');
   assert.equal(kestrelWearsPersonalMark({ decalId: 'frontier', ownedDecal: true }), true);
-  assert.equal(suppressKestrelPersonalMark(record, 'LOD0_Hull', { decalId: 'none' }), false, 'only the stencil part is ever hidden');
+  assert.equal(suppressKestrelPersonalMark(record, 'LOD0_Hull', { ownedDecal: false }), false, 'only the stencil part is ever hidden');
 });

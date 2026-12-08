@@ -16988,13 +16988,11 @@ function instantiatePart(record, parent, placement, palette, scene, owner, bindi
 
 // This is the standalone lacquer lettering in the shipped Kestrel LOD0, not hull armor.
 // It is a personal mark, so leave shared source geometry untouched and omit only this instance.
-// DIE LAUGHING is the player's Hitch's own mark. It rides under the starter decal and under every
-// decal the player can paint on it (history wear and every Shipworks decal): paint changes the
-// paint and decals around the stencil, never the stencil. A decal a faction paints on its own Hitch
-// (no appearance record, `ownedDecal` false) never brings it.
+// DIE LAUGHING is the player's Hitch's own mark. No paint choice and no deed ever hides it (look
+// ruling: "No decal ever hides it"): decals change the paint around the stencil, never the stencil.
+// Only a Hitch a faction flies (no appearance record, `ownedDecal` false) goes without it.
 export function kestrelWearsPersonalMark(palette) {
-  const decalId = palette?.decalId;
-  return decalId === 'borrowed_time' || (palette?.ownedDecal === true && !!decalId && decalId !== 'none');
+  return palette?.ownedDecal === true;
 }
 
 export function suppressKestrelPersonalMark(record, name, palette) {
