@@ -411,7 +411,7 @@ test('Lagrange launch-to-cove chevrons share the west trail batch and clear the 
   }
 });
 
-test('the shared stage mounts the shelf, vortex, gate approaches and four stationary lights', async () => {
+test('the shared stage mounts the shelf, vortex, gate approaches and four stationary lights and the warm accretion pool', async () => {
   const scene = new Group();
   const loaded = [];
   const lights = [];
@@ -476,8 +476,12 @@ test('the shared stage mounts the shelf, vortex, gate approaches and four statio
     assert.equal(stage.diagnostics().gates, 4);
     assert.ok(loaded.some((file) => file.endsWith('place_gate_jump_ring.glb')));
     assert.ok(loaded.some((file) => file.endsWith('place_interdiction_buoy.glb')));
-    assert.equal(lights.length, 4);
-    assert.deepEqual(lights.map((light) => light.options.color), [0x6ad4ff, 0x9bc8ff, 0xff7b38, 0xffb84d]);
+    assert.equal(lights.length, 5);
+    assert.deepEqual(lights.map((light) => light.options.color), [0x6ad4ff, 0x9bc8ff, 0xff7b38, 0xffb84d, 0xffb066]);
+    const accretion = stage.root.getObjectByName('space-arena-singularity-accretion');
+    assert.ok(accretion && accretion.material.blending === 2, 'the core carries an additive accretion glow');
+    assert.equal(stage.root.getObjectByName('space-arena-singularity-inflow').count, 200, 'inflow dust stays within 200 streaks');
+    assert.equal(stage.swallow({ x: -1250, z: 40, scale: 40 }), true, 'a swallowed hull plays its ghost');
     for (const light of lights) assert.equal(light.options.stationary, true);
     let ready = false;
     void stage.ready.then(() => { ready = true; });

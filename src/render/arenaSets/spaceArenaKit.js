@@ -173,6 +173,278 @@ function singularityShardMaterial() {
   return new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 }
 
+// --- The hungry core: accretion glow, inward dust, and the swallow ghost -------------------------
+// One horizontal additive disc (a flat plane, never a ring) carries the white-hot throat, the
+// amber accretion inflow and the cyan skirt, with spiral arms falling inward. Dust streaks fall
+// along the same falloff the sim's well uses so the pull you read is the pull you feel.
+
+const ACCRETION_VERT = /* glsl */`
+varying vec2 vP;
+void main() {
+  vP = position.xz * 2.0;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const ACCRETION_FRAG = /* glsl */`
+uniform float uClock;
+uniform float uThroat;
+uniform float uFlicker;
+varying vec2 vP;
+void main() {
+  float r = length(vP);
+  if (r >= 1.0) discard;
+  float ang = atan(vP.y, vP.x);
+  // Arms wind inward: the phase falls with radius and runs with the clock.
+  float arms = 0.5 + 0.5 * sin(ang * 3.0 + log(max(r, 0.02)) * 7.0 + uClock * 1.15);
+  float fine = 0.5 + 0.5 * sin(ang * 9.0 - log(max(r, 0.02)) * 15.0 + uClock * 2.3);
+  float swirl = mix(1.0, 0.22 + 0.78 * mix(arms, fine, 0.35), uFlicker);
+  float skirt = pow(1.0 - r, 2.6);
+  float inflow = smoothstep(uThroat * 3.0, uThroat * 1.1, r);
+  float lip = smoothstep(uThroat * 0.82, uThroat * 1.18, r) * (1.0 - smoothstep(uThroat * 1.2, uThroat * 2.4, r));
+  vec3 cyan = vec3(0.22, 0.62, 1.0);
+  vec3 amber = vec3(1.0, 0.50, 0.12);
+  vec3 white = vec3(1.0, 0.94, 0.82);
+  vec3 col = cyan * skirt * 0.75 * swirl;
+  col += amber * inflow * swirl * 0.8;
+  col += white * lip * 0.55;
+  float a = clamp(skirt * 0.5 + inflow * 0.55 + lip * 0.8, 0.0, 1.0);
+  // Inside the throat the dark body shows through: the glow stops at the lip.
+  a *= smoothstep(uThroat * 0.74, uThroat * 0.98, r);
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}
+`;
+
+function accretionGlowMaterial(throatFrac) {
+  return new THREE.ShaderMaterial({
+    name: 'SF_Lagrange_Accretion',
+    vertexShader: ACCRETION_VERT,
+    fragmentShader: ACCRETION_FRAG,
+    uniforms: {
+      uClock: { value: 0 },
+      uThroat: { value: throatFrac },
+      uFlicker: { value: 1 },
+    },
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+function inflowDustMaterial() {
+  return new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+}
+
+function swallowGhostMaterial() {
+  return new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0x9fdcff).multiplyScalar(1.6),
+    transparent: true,
+    opacity: 1,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+}
+
+export const LAGRANGE_DUST_MAX = 200;
+const DUST_BRIGHT_WU = 750;
+const SWALLOW_S = 0.4;
+const SWALLOW_POOL = 6;
+const SWALLOW_FLASH_CAP = 1.6;
+
+/** Inflow speed at distance `r`: the same (1 - r/R)^falloff shape the sim's well pulls with. */
+export function wellInflowSpeed(r, reach, falloff, peak) {
+  const t = Math.max(0, 1 - r / reach);
+  return peak * Math.pow(t, falloff);
+}
+
+function seededUnit(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function mountHungryCore(ctx, group, opts, radius) {
+  const reach = Number.isFinite(opts.pullRadius) ? opts.pullRadius : 1050;
+  const falloff = Number.isFinite(opts.pullFalloff) ? opts.pullFalloff : 1.15;
+  const throatWu = Number.isFinite(opts.throatRadius) ? opts.throatRadius : 95;
+
+  // Accretion disc, a flat additive plane under the shards.
+  const glowSize = radius * 2.9;
+  const glowMat = ctx.own(accretionGlowMaterial(throatWu / (glowSize / 2)));
+  const glowGeo = ctx.own(new THREE.PlaneGeometry(1, 1));
+  glowGeo.rotateX(-Math.PI / 2);
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  glow.scale.set(glowSize, 1, glowSize);
+  glow.name = 'space-arena-singularity-accretion';
+  glow.position.y = 1.5;
+  glow.renderOrder = 2;
+  glow.frustumCulled = false;
+  group.add(glow);
+
+  // Inward dust: 200 thin streaks on one instanced draw.
+  const dustGeo = ctx.own(new THREE.BoxGeometry(1, 1, 1));
+  const dustMat = ctx.own(inflowDustMaterial());
+  const dust = new THREE.InstancedMesh(dustGeo, dustMat, LAGRANGE_DUST_MAX);
+  dust.name = 'space-arena-singularity-inflow';
+  dust.frustumCulled = false;
+  dust.renderOrder = 3;
+  const rand = seededUnit(0x1a62a9);
+  const motes = [];
+  for (let i = 0; i < LAGRANGE_DUST_MAX; i++) {
+    motes.push({
+      r: throatWu * 1.2 + rand() * (reach - throatWu * 1.2),
+      a: rand() * TAU,
+      y: (rand() - 0.5) * radius * 0.22,
+      len: 14 + rand() * 22,
+      swirl: 0.35 + rand() * 0.5,
+    });
+    dust.setColorAt(i, new THREE.Color(0, 0, 0));
+  }
+  group.add(dust);
+  const pose = new THREE.Object3D();
+  const colour = new THREE.Color();
+  const PEAK = 300;
+  const stepDust = (dt, motionReduce) => {
+    const pace = motionReduce ? 0.25 : 1;
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      const v = wellInflowSpeed(m.r, reach, falloff, PEAK) + 18;
+      m.r -= v * dt * pace;
+      m.a += (m.swirl * 140 / Math.max(m.r, throatWu)) * dt * pace;
+      if (m.r < throatWu * 1.05) {
+        m.r = reach * (0.82 + rand() * 0.18);
+        m.a = rand() * TAU;
+      }
+      const speed = wellInflowSpeed(m.r, reach, falloff, PEAK) + 18;
+      const x = Math.cos(m.a) * m.r;
+      const z = Math.sin(m.a) * m.r;
+      // Streak long axis points down the fall: toward the core, bent by the swirl.
+      pose.position.set(x, m.y, z);
+      pose.rotation.set(0, -(m.a + Math.PI) - 0.35 * m.swirl, 0);
+      pose.scale.set(m.len * (0.6 + speed / 160), 1.8, 1.8);
+      pose.updateMatrix();
+      dust.setMatrixAt(i, pose.matrix);
+      const near = m.r < DUST_BRIGHT_WU ? 1 - m.r / DUST_BRIGHT_WU : 0;
+      const edge = Math.min(1, (reach - m.r) / 140);
+      // Cold cyan far out, warming to amber as it falls; brighter inside 750 WU.
+      const k = (0.10 + near * near * 1.1) * edge;
+      colour.setRGB(k * (0.30 + near * 0.95), k * (0.62 + near * 0.2), k * (1.0 - near * 0.6));
+      dust.setColorAt(i, colour);
+    }
+    dust.instanceMatrix.needsUpdate = true;
+    if (dust.instanceColor) dust.instanceColor.needsUpdate = true;
+  };
+  stepDust(0, false);
+
+  // Swallow ghosts: a small pool of stand-in hulls stretched down the throat, ending in one flash.
+  const ghostGeo = ctx.own(new THREE.BoxGeometry(1, 0.5, 0.7));
+  const flashGeo = ctx.own(new THREE.PlaneGeometry(1, 1));
+  flashGeo.rotateX(-Math.PI / 2);
+  const ghostMat = ctx.own(swallowGhostMaterial());
+  const flashMat = ctx.own(swallowGhostMaterial());
+  const ghosts = [];
+  for (let i = 0; i < SWALLOW_POOL; i++) {
+    const mesh = new THREE.Mesh(ghostGeo, ghostMat);
+    mesh.name = 'space-arena-singularity-swallow-ghost';
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    const flash = new THREE.Mesh(flashGeo, flashMat);
+    flash.name = 'space-arena-singularity-swallow-flash';
+    flash.visible = false;
+    flash.frustumCulled = false;
+    flash.renderOrder = 5;
+    group.add(mesh);
+    group.add(flash);
+    ghosts.push({ mesh, flash, t: -1, x: 0, z: 0, scale: 30, yaw: 0, ux: 1, uz: 0 });
+  }
+  let nextGhost = 0;
+  /** `x`,`z` are core-relative (group-local); `scale` is the hull's half-length in WU. */
+  const swallow = (info = {}) => {
+    const x = Number(info.x);
+    const z = Number(info.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const g = ghosts[nextGhost];
+    nextGhost = (nextGhost + 1) % ghosts.length;
+    const d = Math.hypot(x, z) || 1;
+    g.t = 0;
+    g.x = x;
+    g.z = z;
+    g.ux = -x / d;
+    g.uz = -z / d;
+    g.yaw = Math.atan2(-g.uz, g.ux);
+    g.scale = Math.max(8, Math.min(140, Number.isFinite(info.scale) ? info.scale : 30));
+    g.mesh.visible = true;
+    return true;
+  };
+  const stepGhosts = (dt, motionReduce, flashReduce) => {
+    for (const g of ghosts) {
+      if (g.t < 0) continue;
+      g.t += dt;
+      const u = Math.min(1, g.t / SWALLOW_S);
+      if (g.t >= SWALLOW_S + 0.12) {
+        g.t = -1;
+        g.mesh.visible = false;
+        g.flash.visible = false;
+        continue;
+      }
+      if (u < 1) {
+        // Ease-in toward the throat; stretch along the fall, pinch across it.
+        const pull = u * u * (g.x * g.x + g.z * g.z) ** 0.5;
+        const stretch = motionReduce ? 1 : 1 + u * u * 5;
+        const pinch = motionReduce ? 1 : Math.max(0.12, 1 - u * 0.85);
+        g.mesh.position.set(g.x + g.ux * pull * 0.9, 4, g.z + g.uz * pull * 0.9);
+        g.mesh.rotation.set(0, g.yaw, 0);
+        g.mesh.scale.set(g.scale * stretch, g.scale * 0.5 * pinch, g.scale * 0.7 * pinch);
+        ghostMat.opacity = 1;
+        g.flash.visible = false;
+      } else {
+        g.mesh.visible = false;
+        if (!flashReduce) {
+          // One flash at the throat, capped so bloom cannot blow out the frame.
+          const f = 1 - (g.t - SWALLOW_S) / 0.12;
+          const size = throatWu * (1.4 + (1 - f) * 0.8);
+          g.flash.visible = true;
+          g.flash.position.set(0, 3, 0);
+          g.flash.scale.set(size, 1, size);
+          flashMat.color.setRGB(1, 0.95, 0.85).multiplyScalar(SWALLOW_FLASH_CAP * Math.max(0, f));
+        }
+      }
+    }
+  };
+  const anyGhost = () => ghosts.some(g => g.t >= 0);
+
+  let acc = 0;
+  const frame = (dt, { motionReduce = false, flashReduce = false } = {}) => {
+    glowMat.uniforms.uClock.value += dt * (motionReduce ? 0.25 : 1);
+    glowMat.uniforms.uFlicker.value = flashReduce ? 0 : motionReduce ? 0.4 : 1;
+    // Dust is cheap but needs no more than 30 Hz of matrix writes.
+    acc += dt;
+    if (acc >= 1 / 30) { stepDust(acc, motionReduce); acc = 0; }
+    if (anyGhost()) stepGhosts(dt, motionReduce, flashReduce);
+  };
+  return { glow, dust, motes, frame, swallow, ghostCount: () => ghosts.filter(g => g.t >= 0).length };
+}
+
 /**
  * Mount the dark lensing core and its multi-tier 3D shard vortex. `ctx.frameHandlers` receives a
  * deterministic rotator; motionReduce drops the orbit speed to a quarter.
@@ -223,14 +495,16 @@ export function mountSingularityVortex(ctx, opts = {}) {
     group.add(ring);
     tiers.push({ ring, rate: (tier % 2 === 0 ? 1 : -1) * (0.16 + tier * 0.07) });
   }
+  const hungry = mountHungryCore(ctx, group, opts, radius);
   ctx.root.add(group);
   if (typeof ctx.addFrame === 'function') {
-    ctx.addFrame((dt, { motionReduce = false } = {}) => {
-      const scale = motionReduce ? 0.25 : 1;
+    ctx.addFrame((dt, frameOpts = {}) => {
+      const scale = frameOpts.motionReduce ? 0.25 : 1;
       for (const tier of tiers) tier.ring.rotation.y += tier.rate * scale * dt;
+      hungry.frame(dt, frameOpts);
     });
   }
-  return { group, core, tiers };
+  return { group, core, tiers, hungry, swallow: hungry.swallow };
 }
 
 const THERMAL_PLUME_VERTEX = /* glsl */`
@@ -461,6 +735,10 @@ export function createSpaceArenaPrecompileGroup() {
   add('SF_Precompile_SpaceArenaPlanet', sphere, planetSurfaceMaterial(atm));
   add('SF_Precompile_SpaceArenaShards', singularityShardGeometry(0x6ad4ff), singularityShardMaterial(), { instanced: true });
   add('SF_Precompile_SpaceArenaPlume', thermalPlumeGeometry(1, 0.2), thermalPlumeMaterial(0xff7b38, 1, 0.2));
+  add('SF_Precompile_SpaceArenaAccretion', new THREE.PlaneGeometry(1, 1), accretionGlowMaterial(0.1));
+  add('SF_Precompile_SpaceArenaInflowDust', new THREE.BoxGeometry(1, 1, 1), inflowDustMaterial(), { instanced: true });
+  group.children[group.children.length - 1].setColorAt(0, new THREE.Color(1, 1, 1));
+  add('SF_Precompile_SpaceArenaSwallowGhost', new THREE.BoxGeometry(1, 0.5, 0.7), swallowGhostMaterial());
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaFrame', sharedSimpleBoxGeometry(), greyMaterial(0x3b4658, 0.62, 0.35), { instanced: true });
   return group;

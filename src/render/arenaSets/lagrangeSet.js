@@ -36,7 +36,15 @@ export function createLagrangeSet(scene, opts = {}) {
     ...level,
     seed: 1,
     planet: { ...level.planet, planetType: 'scorched' },
-    vortex: { ...level.vortex, shardTiers: 3, accentHex: 0x6ad4ff },
+    // The visible pull reads the sim's own well: same reach, falloff and throat as the core field.
+    vortex: {
+      ...level.vortex,
+      shardTiers: 3,
+      accentHex: 0x6ad4ff,
+      pullRadius: level.ambient?.core?.radius,
+      pullFalloff: level.ambient?.core?.falloff,
+      throatRadius: level.ambient?.core?.innerThroat?.radius,
+    },
     plume: null,
   }, { ...opts, approachChevrons: [...westApproachChevrons, ...coveChevrons] });
 }
@@ -49,5 +57,5 @@ export function createLagrangePrecompileNodes() {
 
 /** Literal geometry classes the stage can mint (the audit's ring ban reads this without a GPU). */
 export function stageGeometryKinds() {
-  return ['IcosahedronGeometry', 'CylinderGeometry', 'TetrahedronGeometry', 'BoxGeometry'];
+  return ['IcosahedronGeometry', 'CylinderGeometry', 'TetrahedronGeometry', 'BoxGeometry', 'PlaneGeometry'];
 }

@@ -99,10 +99,17 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     }
   }
 
+  // The accretion glow is a real source: a warm stationary pool at the core lights the hulls and
+  // plate edges near it (the level's cyan 'core' light stays as the cold skirt).
+  const accretionLight = level?.vortex ? {
+    id: 'accretion', color: 0xffb066, x: level.vortex.x, z: level.vortex.z, y: 70,
+    intensity: 30000, range: 780, priority: 1,
+  } : null;
   // Practical local pools ride Nocturne's fixed GPU slots, never raw THREE.PointLights.
   if (nocturne && typeof nocturne.createLight === 'function') {
-    for (let i = 0; i < lightDefs.length; i++) {
-      const def = lightDefs[i];
+    const defs = accretionLight ? [...lightDefs, accretionLight] : lightDefs;
+    for (let i = 0; i < defs.length; i++) {
+      const def = defs[i];
       try {
         const light = nocturne.createLight(`arena-stage:${arenaId}:${i}`, 'point', {
           color: def.color,
@@ -127,6 +134,16 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     omitDeck: true,
     spaceLevel: true,
     ready: Promise.all(readyTasks).then(() => undefined),
+    /**
+     * A hull went down the throat. `x`,`z` are the hull's sim-world position, `scale` its half-length
+     * in WU. Plays the 0.4 s stretch-and-flare on a ghost; the real entity is already gone.
+     */
+    swallow(info) {
+      if (!vortex || !info) return false;
+      const cx = level.vortex.x;
+      const cz = level.vortex.z;
+      return vortex.swallow({ x: info.x - center.x - cx, z: info.z - center.z - cz, scale: info.scale });
+    },
     frame(dt, frameOpts = {}) {
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
         ? frameOpts
