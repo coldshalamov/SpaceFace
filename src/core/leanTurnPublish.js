@@ -224,8 +224,12 @@ export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
     msg.inputPublishCount = reply.inputPublishCount;
   }
   if (reply?.timeEffectsSnapshot !== undefined) {
-    let key;
-    try { key = `${msg.lifecycleGeneration}|${JSON.stringify(reply.timeEffectsSnapshot)}`; } catch { key = null; }
+    const snap = reply.timeEffectsSnapshot;
+    let key = null;
+    if (snap === null) key = `${msg.lifecycleGeneration}|null`;
+    else if (snap && Number.isSafeInteger(snap.generation) && Number.isSafeInteger(snap.revision)) {
+      key = `${msg.lifecycleGeneration}|${snap.generation}|${snap.revision}`;
+    }
     if (key === null || key !== memory.timeEffectsKey) {
       msg.timeEffectsSnapshot = reply.timeEffectsSnapshot;
       memory.timeEffectsKey = key;

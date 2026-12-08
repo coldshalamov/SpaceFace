@@ -362,7 +362,7 @@ test('the durable message carries lists in order, posts the watermark and time e
   const { buildLeanDurable } = await import(`${WORKER.href}?durable-${Date.now()}`);
   t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
   const memory = {};
-  const base = { lifecycleGeneration: 1, tick: 4, stateTick: 40, simTime: 0.6, commandSequence: 3, timeEffectsSnapshot: { generation: 1, requests: {} } };
+  const base = { lifecycleGeneration: 1, tick: 4, stateTick: 40, simTime: 0.6, commandSequence: 3, timeEffectsSnapshot: { generation: 1, revision: 1, requests: {} } };
   const first = buildLeanDurable({ ...base, storageOps: [{ op: 'set', key: 'a' }, { op: 'remove', key: 'b' }], rpcAcks: [{ id: 'r' }] }, { memory });
   assert.equal(first.kind, LEAN_DURABLE_KIND);
   assert.deepStrictEqual(first.storageOps, [{ op: 'set', key: 'a' }, { op: 'remove', key: 'b' }]);
@@ -374,12 +374,28 @@ test('the durable message carries lists in order, posts the watermark and time e
   const watermark = buildLeanDurable({ ...base, commandSequence: 4 }, { memory });
   assert.equal(watermark.commandSequence, 4);
   assert.equal(watermark.timeEffectsSnapshot, undefined, 'unchanged time effects are not repeated');
-  const effects = buildLeanDurable({ ...base, commandSequence: 4, timeEffectsSnapshot: { generation: 1, requests: { a: 1 } } }, { memory });
-  assert.deepStrictEqual(effects.timeEffectsSnapshot, { generation: 1, requests: { a: 1 } });
+  const effects = buildLeanDurable({ ...base, commandSequence: 4, timeEffectsSnapshot: { generation: 1, revision: 2, requests: { a: 1 } } }, { memory });
+  assert.deepStrictEqual(effects.timeEffectsSnapshot, { generation: 1, revision: 2, requests: { a: 1 } });
   const detail = buildLeanDurable({ ...base, commandSequence: 4, workMs: 2, stepsExecuted: 1, clockDiagnostics: { steps: 9 },
-    timeEffectsSnapshot: { generation: 1, requests: { a: 1 } } }, { memory, detail: true });
+    timeEffectsSnapshot: { generation: 1, revision: 2, requests: { a: 1 } } }, { memory, detail: true });
   assert.deepStrictEqual(detail.clockDiagnostics, { steps: 9 });
   assert.equal(detail.work.workMs, 2);
+  // revision is the content key: same generation and revision with different requests is not resent.
+  const mem2 = {};
+  const snap = (revision, requests) => ({ ...base, commandSequence: 3, timeEffectsSnapshot: revision === undefined ? { generation: 1, requests } : { generation: 1, revision, requests } });
+  const realStringify = JSON.stringify;
+  let sawSnapshot = 0;
+  JSON.stringify = function (v, ...rest) { if (v && v.generation === 1 && 'requests' in v) sawSnapshot++; return realStringify.call(this, v, ...rest); };
+  try {
+    assert.ok(buildLeanDurable(snap(5, {}), { memory: mem2 }).timeEffectsSnapshot);
+    assert.equal(buildLeanDurable(snap(5, { z: 1 }), { memory: mem2 }), null, 'same revision, different requests: not resent');
+    assert.ok(buildLeanDurable(snap(6, { z: 1 }), { memory: mem2 }).timeEffectsSnapshot, 'bumped revision is resent');
+    assert.ok(buildLeanDurable(snap(undefined, {}), { memory: mem2 }).timeEffectsSnapshot, 'no revision: sent');
+    assert.ok(buildLeanDurable(snap(undefined, {}), { memory: mem2 }).timeEffectsSnapshot, 'no revision: sent every turn');
+    assert.ok(buildLeanDurable({ ...snap(1, {}), timeEffectsSnapshot: null }, { memory: mem2 }) !== null, 'null sent once');
+    assert.equal(buildLeanDurable({ ...snap(1, {}), timeEffectsSnapshot: null }, { memory: mem2 }), null, 'null not repeated');
+  } finally { JSON.stringify = realStringify; }
+  assert.equal(sawSnapshot, 0, 'the snapshot is never serialised to detect change');
 });
 
 // ---- the real worker ---------------------------------------------------------------------------
