@@ -187,17 +187,18 @@ test('the armory screen shows dealt cards and keeps the shelf behind Browse all'
     assert.equal(screen._cards.hidden, true, 'the shelf waits behind Browse all');
     assert.equal(screen._filters.hidden, true, 'filters ride the shelf');
 
-    // One click on a dealt card is the pick: the purchase intent leaves immediately.
+    // A click on a dealt card INSPECTS it (since 9b3b0f1930c, 2026-11-20): the purchase is the
+    // inspector's explicit Install button, so a stray click never spends. No purchase leaves here.
     dealtCards()[0].click();
-    assert.deepEqual(emitted.at(-1), ['run:draftPickRequested', { offerId: 'd1' }]);
+    assert.equal(emitted.some(([name]) => name === 'run:draftPickRequested'), false, 'a card click only inspects');
 
-    // Browse all opens the shelf; the dealt cards stay on the screen.
+    // Browse all swaps the featured hand for the whole catalog (every row, dealt ones included).
     screen._browseBtn.click();
     repaint();
     assert.equal(screen._cards.hidden, false, 'Browse all opens the shelf');
-    assert.equal(dealtCards().length, 3, 'cards stay up');
+    assert.equal(dealtCards().length, 0, 'the featured hand gives way to the catalog');
     const shelfRows = findAll(screen._cards, (n) => n.classList && n.classList.contains('sf-cru-card'));
-    assert.equal(shelfRows.length, 2, 'shelf rows, minus dealt');
+    assert.equal(shelfRows.length, 5, 'the catalog lists every row');
 
     // S15 — a synthesis row wears the room's only gold: the card that consumed the build's own
     // parts must read as the super-card it is, dealt or shelved.
