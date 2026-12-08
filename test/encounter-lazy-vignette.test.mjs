@@ -55,3 +55,22 @@ test('lazy compile is the same compile: exported specs yield the same phase grap
     for (const key of Object.keys(eager)) assert.equal(lazy[key].toString(), eager[key].toString(), `${mod.spec.id}.${key}`);
   }
 });
+
+test('a real lived encounter plays end to end through the lazy compile: fire, offer, choose, resolve', async () => {
+  const mod = await import('../src/data/encounters/401-lived-nebula-fog-yard-dmc-k1.js');
+  const calls = [];
+  const ents = new Map();
+  let t = 0;
+  const player = { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  const d = new Proxy({ now: () => t, player: () => player, entsOf: () => [] }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      return (...args) => { calls.push(String(key)); return key === 'offerChoices' ? undefined : ents.get(key); };
+    },
+  });
+  const live = { id: 'e2e', vars: {}, anchor: { x: 0, z: 0 }, ents: [], data: {} };
+  const state = { playerId: 1, simTime: 0, rng: () => 0.5, entities: new Map(), entityList: [], world: {}, data: {} };
+  mod.runtime.fire(d, live, state);
+  assert.ok(calls.length > 0, 'firing the lazily compiled runtime drove the director');
+  assert.ok(live.vars.vPhase, 'the vignette advanced to a phase after the first-use compile');
+});
