@@ -13,6 +13,7 @@
  *   4. NPC-on-NPC damage paints nothing — the pip confirms MY trigger only.
  *   5. Rapid same-layer hits dedupe on the shared 40 ms layer gap.
  *   6. `flashReduce` holds the mark longer at the calmer treatment.
+ *   7. Sustained fire on one hull folds into one climbing number, not a stack.
  *
  * RUN: `node --test test/fb-hit-confirmation-pip.test.mjs`
  */
@@ -341,4 +342,42 @@ test('FB-019: flashReduce holds the mark longer at the calm treatment', () => {
   calm.bus.emit('combat:damage', hit('npc_1', { shieldDamage: 6 }));
   const pip = liveNodes(calm).find((el) => el.className.includes('sf-ft--pip'));
   assert.ok(pip.className.includes('sf-ft--pip-calm'), 'reduced flash takes the calm class');
+});
+
+test('sustained fire on one hull folds into one climbing number, not a stack of four', () => {
+  const world = makeWorld({ helpers: {
+    worldToScreen: () => ({ x: 220, y: 160, onScreen: true }),
+  } });
+  const fire = (amount) => world.bus.emit('combat:damage', hit('npc_1', { applied: amount }));
+  const words = () => liveNodes(world)
+    .filter((el) => el.textContent !== '' && !el.className.includes('sf-ft--pip'));
+
+  fire(10);
+  world.ft.update(0.3); // well past the old 0.14 s burst window
+  fire(10);
+  assert.deepEqual(words().map((el) => el.textContent), ['20'],
+    '0.3 s into its life the live number still takes the hit');
+
+  // The fold restarts the pop (and the number's life) so the total stays one label.
+  world.ft.update(0);
+  const scale = Number(words()[0].style.transform.match(/scale\(([^)]+)\)$/)[1]);
+  assert.equal(scale, 1.3, 'the climbed total punches in again');
+
+  world.ft.update(0.14);
+  fire(10);
+  assert.deepEqual(words().map((el) => el.textContent), ['30'],
+    'a hit 0.44 s in still folds into the same total');
+
+  world.ft.update(0.5); // a lull longer than the fold window
+  fire(10);
+  assert.deepEqual(words().map((el) => el.textContent), ['30', '10'],
+    'after a 0.45 s lull the next number starts while the old one finishes its life');
+
+  world.ft.update(0.3); // the old label expires; the fresh one is the only total again
+  for (let i = 0; i < 4; i++) {
+    fire(10);
+    world.ft.update(0.1);
+  }
+  assert.deepEqual(words().map((el) => el.textContent), ['50'],
+    'steady fire keeps one climbing number');
 });

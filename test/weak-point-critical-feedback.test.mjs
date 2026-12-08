@@ -172,14 +172,15 @@ test('critical text uses the pool and existing reduced-motion lifetime without n
   // closed-form in popScale: 1 + 0.3·e^(-ζωt)(cos ωd t + (ζω/ωd) sin ωd t), with ζω = 19
   // exactly. At age 0.04 (two 20 ms update steps) the numeral is still settling from its
   // 1.3 landing — derive the pinned value from the spring's own constants, not a stale
-  // ease-out figure: expectedScale ≈ 1.2386879350583948.
+  // ease-out figure. update() writes the scale quantized to 1/200
+  // (Math.round(sc * 200) / 200), so quantize the expected value the same way (1.24 here).
   const springW = Math.sqrt(420);
   const springZeta = 38 / (2 * springW);
   const springWd = springW * Math.sqrt(1 - springZeta * springZeta);
   const springAge = 0.04;
-  const expectedScale = 1 + 0.3 * Math.exp(-19 * springAge)
-    * (Math.cos(springWd * springAge) + (19 / springWd) * Math.sin(springWd * springAge));
-  assert.ok(Math.abs(scale - expectedScale) < 1e-12);
+  const expectedScale = Math.round((1 + 0.3 * Math.exp(-19 * springAge)
+    * (Math.cos(springWd * springAge) + (19 / springWd) * Math.sin(springWd * springAge))) * 200) / 200;
+  assert.equal(scale, expectedScale);
   assert.equal(critical.style.transform, legacy.style.transform);
   dom.text.update(1);
   assert.equal(dom.text._activeCount(), 0);
