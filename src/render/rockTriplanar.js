@@ -26,9 +26,9 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   // rim: tight cool edge highlight (pow 3.4) that separates silhouettes from black space without hazy chalk halos.
   // flat: the substance's own stone/ice colour for the maps-off branch (a late or failed map decode must look like
   // the substance, not like a white placeholder). Picked from the authored rock palettes beside these families.
-  silicate: Object.freeze({ files: { baseColor: `${ROOT}silicate_basecolor.jpg`, normal: `${ROOT}silicate_normal.png` }, tile: 30, normal: 1.50, tint: [1.85, 1.80, 1.72], sat: 0.16, contrast: 1.48, rough: 0.92, ao: 1.30, ember: 0, metal: 0, frost: 0, floor: 0.055, rim: [0.075, 0.098, 0.165], flat: 0x6b665e }),
+  silicate: Object.freeze({ files: { baseColor: `${ROOT}silicate_basecolor.jpg`, normal: `${ROOT}silicate_normal.png` }, tile: 30, normal: 1.50, tint: [1.85, 1.80, 1.72], sat: 0.16, contrast: 1.48, rough: 0.92, ao: 1.30, ember: 0, metal: 0, frost: 0, floor: 0.10, rim: [0.35, 0.2, 0.08], flat: 0x6b665e }),
   slag: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.48, tint: [0.46, 0.45, 0.48], sat: 0.14, contrast: 1.60, rough: 0.70, ao: 1.30, ember: 3.8, metal: 0, frost: 0, floor: 0.050, rim: [0.062, 0.078, 0.135], flat: 0x4a4038 }),
-  metal: Object.freeze({ files: { baseColor: `${ROOT}metal_basecolor.jpg`, normal: `${ROOT}metal_normal.png` }, tile: 26, normal: 1.55, tint: [1.36, 1.50, 1.70], sat: 0.20, contrast: 1.65, rough: 0.84, ao: 1.30, ember: 0, metal: 0.65, frost: 0, floor: 0.060, rim: [0.072, 0.104, 0.185], flat: 0x5b5650 }),
+  metal: Object.freeze({ files: { baseColor: `${ROOT}metal_basecolor.jpg`, normal: `${ROOT}metal_normal.png` }, tile: 26, normal: 1.55, tint: [1.36, 1.50, 1.70], sat: 0.20, contrast: 1.65, rough: 0.84, ao: 1.30, ember: 0, metal: 0.65, frost: 0, floor: 0.10, rim: [0.35, 0.2, 0.08], flat: 0x5b5650 }),
   crystal: Object.freeze({ files: { baseColor: `${ROOT}crystal_basecolor.jpg`, normal: `${ROOT}crystal_normal.png` }, tile: 26, normal: 1.35, tint: [0.88, 0.84, 0.98], sat: 0.30, contrast: 1.62, rough: 0.84, ao: 1.25, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.060, 0.052, 0.120], flat: 0x4a4458 }),
   exotic: Object.freeze({ files: null, alias: 'crystal', tile: 24, normal: 1.42, tint: [0.72, 0.68, 0.78], sat: 0.20, contrast: 1.68, rough: 0.84, ao: 1.30, ember: 0, metal: 0.20, frost: 0, floor: 0.042, rim: [0.075, 0.045, 0.125], flat: 0x4e3a4a }),
   ice: Object.freeze({ files: { baseColor: `${ROOT}ice_basecolor.jpg`, normal: `${ROOT}ice_normal.png` }, tile: 30, normal: 1.25, tint: [1.48, 1.64, 1.84], sat: 0.62, contrast: 1.32, rough: 0.44, ao: 0.95, ember: 0, metal: 0, frost: 0.35, floor: 0.055, rim: [0.048, 0.076, 0.118], flat: 0x9fc3d3 }),
@@ -81,9 +81,6 @@ let enabled = true;
 
 function refreshSlotOn(slot) {
   slot.on.value = enabled && slot.ready ? 1 : 0;
-  // A family that never decoded keeps a thin substance limb so its silhouette still reads as a
-  // rock on black space. The look-bench "off" switch stays the authored flat floor (no limb).
-  slot.limb.value = slot.ready ? 0 : 1;
   return slot.on.value;
 }
 
@@ -92,7 +89,7 @@ function slotFor(base) {
   if (!slot) {
     slot = {
       albedo: { value: PLACEHOLDER_ALBEDO }, normal: { value: PLACEHOLDER_NORMAL },
-      on: { value: 0 }, limb: { value: 1 }, ready: false,
+      on: { value: 0 }, ready: false,
     };
     slots.set(base, slot);
   }
@@ -238,7 +235,6 @@ uniform float sfTpAo;
 uniform float sfTpEmber;
 uniform float sfTpFrost;
 uniform float sfTpFloor;
-uniform float sfTpLimb;
 uniform vec3 sfTpRim;
 uniform vec3 sfTpTint;
 uniform vec3 sfTpEmberColor;
@@ -309,8 +305,10 @@ if (sfTpOn > 0.5) {
   sfTpNz = vec3(sfTpNz.xy + sfTpObjN.xy, abs(sfTpNz.z) * sfTpObjN.z);
   sfTpNormalOut = normalize(sfTpNx.zyx * sfTpWeights.x + sfTpNy.xzy * sfTpWeights.y + sfTpNz.xyz * sfTpWeights.z);
 } else {
-  diffuseColor.rgb *= sfTpFlatColor;
+  // Maps not decoded yet: a solid lit stone in the family's own colour, opaque, same lights as the real surface.
+  diffuseColor.rgb *= max(sfTpFlatColor, vec3(sfTpFloor));
 }
+diffuseColor.a = 1.0;
 `;
 const FRAGMENT_ROUGH = `
 if (sfTpOn > 0.5) {
@@ -327,20 +325,14 @@ if (sfTpOn > 0.5) {
 }
 `;
 const FRAGMENT_EMISSIVE = `
-if (sfTpOn > 0.5) {
+{
   // Tight grazing edge (pow 3.4) keeps silhouettes legible against black space while keeping the body
-  // solid and crisp over lit industrial floors like the Foundry deck (no hazy translucent halo).
+  // solid and crisp over lit industrial floors. Same edge whether or not the maps have arrived.
   float sfTpGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
   totalEmissiveRadiance += sfTpRim * pow(sfTpGrazing, 3.4) * (0.45 + 0.55 * sfTpCavity);
-  if (sfTpEmber > 0.0) {
-    totalEmissiveRadiance += sfTpEmberColor * (sfTpEmber * sfTpEmberMask);
-  }
 }
-if (sfTpLimb > 0.5) {
-  // The family's maps never decoded (boot pressure, a dropped decode). The body wears its stone
-  // colour; this one thin cool edge keeps it a readable solid instead of a flat silhouette blob.
-  float sfTpLimbGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
-  totalEmissiveRadiance += sfTpRim * pow(sfTpLimbGrazing, 3.4);
+if (sfTpOn > 0.5 && sfTpEmber > 0.0) {
+  totalEmissiveRadiance += sfTpEmberColor * (sfTpEmber * sfTpEmberMask);
 }
 `;
 const FRAGMENT_NORMAL = `
@@ -400,7 +392,7 @@ export function installTriplanarRock(material, family, options = {}) {
     ? material.color.clone()
     : new THREE.Color(options.flatColor);
   const uniforms = {
-    sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: slot.on, sfTpLimb: slot.limb,
+    sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: slot.on,
     sfTpFlatColor: { value: flatColor },
     sfTpTile: { value: 1 / spec.tile }, sfTpNormalScale: { value: spec.normal },
     sfTpMetal: { value: spec.metal }, sfTpTint: { value: tint },
@@ -411,6 +403,9 @@ export function installTriplanarRock(material, family, options = {}) {
   };
   // The decoded set owns the color multiplier. Keep the original pigment for the maps-off branch.
   material.color.setRGB(1, 1, 1);
+  // A rock is never a ghost: opaque and depth-writing from the first frame.
+  material.transparent = false;
+  material.depthWrite = true;
   function triplanarRockShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
     Object.assign(shader.uniforms, uniforms);

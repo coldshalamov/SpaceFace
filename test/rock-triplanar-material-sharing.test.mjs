@@ -50,3 +50,22 @@ test('the same substance still collapses to one shared material', () => {
   const sharedB = sharedMaterialForProbe(b, { tint: 'none' }, palette);
   assert.equal(sharedA, sharedB, 'Stone and Stone_deep of one family one draw is the point of the pool');
 });
+
+test('a never-ready rock is an opaque solid with no limb path, and the lit edge is in the spec', async () => {
+  const mod = await import('../src/render/rockTriplanar.js');
+  const m = new THREE.MeshStandardMaterial({ color: 0x11201a, transparent: true, depthWrite: false });
+  assert.equal(mod.installTriplanarRock(m, 'silicate'), true);
+  assert.equal(m.transparent, false, 'a rock is never see-through');
+  assert.equal(m.depthWrite, true);
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <emissivemap_fragment>\n#include <normal_fragment_maps>' };
+  m.onBeforeCompile(shader, {});
+  assert.equal('sfTpLimb' in shader.uniforms, false, 'limb uniform deleted');
+  assert.equal(/Limb/i.test(shader.fragmentShader), false, 'limb branch deleted');
+  assert.equal(shader.uniforms.sfTpOn.value, 0, 'maps not ready');
+  assert.match(shader.fragmentShader, /diffuseColor\.a = 1\.0/);
+  for (const fam of ['silicate', 'metal']) {
+    const spec = mod.ROCK_TRIPLANAR_FAMILIES[fam];
+    assert.equal(spec.floor, 0.10);
+    assert.deepEqual(spec.rim, [0.35, 0.2, 0.08]);
+  }
+});
