@@ -40,6 +40,15 @@ let S = null; // the live replay
 /** --follow=boss (look-dev only): after the gameplay camera has posed for the player, slide it over so the live
  *  capital boss's mouth point is the frame centre. Same height and pitch; the gameplay camera is not touched. */
 function followShift() {
+  if (S && S.stageFocus) { // a verb stage names the body the still is about: centre the frame on it
+    const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
+    if (r && r.camera && pl) {
+      r.camera.position.x += S.stageFocus.x - pl.pos.x;
+      r.camera.position.z += S.stageFocus.z - pl.pos.z;
+      r.camera.updateMatrixWorld(true);
+    }
+    return;
+  }
   if (!window.__wsFlags || window.__wsFlags.follow !== 'boss') return;
   const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
   const fights = st.capitalBossEncounters && st.capitalBossEncounters.fights;
@@ -188,7 +197,8 @@ export const api = {
     });
     S.stageEvents = out.events || [];
     S.vfxOn = true;
-    const { events, ...facts } = out;
+    S.stageFocus = out.focus || null;
+    const { events, focus, ...facts } = out;
     return { ...facts, held: S.stageEvents.length };
   },
 
@@ -383,4 +393,3 @@ export const api = {
     };
   },
 };
-

@@ -43,10 +43,10 @@ export const STILLS = [
   { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
   // Verb stills (scripts/engine/world-stills/stages.mjs): the same replays with the moment a verb leaves behind staged
   // over them, so a look job can name a frame. Recorded once with record --only=<id>.
-  { id: 'verb-slowtime-foundry', replay: 'swarm-r12-tape', tick: 300, stage: 'slowtime', covers: 'Slow time: aiming, one box over three bodies, Tab target set, grey-out at full depth' },
+  { id: 'verb-slowtime-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'slowtime', covers: 'Slow time: aiming, one box over three bodies, Tab target set, grey-out at full depth' },
   { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
   { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
-  { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 300, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
+  { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
   { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
 ];
 

@@ -46,7 +46,7 @@ function slowtime(ctx) {
   if (bodies.length) state.player.targetId = bodies[0].id; // the Tab target
   // The eased slow amount, forced to 1: a snapping request at the telekinesis scale on its own source.
   if (timeEffects) timeEffects.set(consts.timeSource, { scale: consts.scale, easeMs: 0, releaseEaseMs: 0 });
-  return { events: [], note: `${bodies.length} bodies boxed` };
+  return { events: [], note: `${bodies.length} bodies boxed`, focus: box ? { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 } : null };
 }
 
 function tumble(ctx) {
@@ -60,7 +60,7 @@ function tumble(ctx) {
   return { events: [['combat:tumbled', {
     victimId: victim.id, attackerId: state.playerId, cause: 'throw', startedAt: now, until: now + 1.6, durationS: 1.6,
     spin: 9, flipSpin: 9, leverArm: 0.6, inDurationS: 0.133, dirX, dirZ, hitSide: 1,
-  }]], victimId: victim.id };
+  }]], victimId: victim.id, focus: { x: victim.pos.x, z: victim.pos.z } };
 }
 
 function herobeat(ctx) {
@@ -77,7 +77,7 @@ function herobeat(ctx) {
       targetKilled: true, damageApplied: true, hullDamage: Number(victim.hull) || 100, provenance: { actorId: state.playerId, tag: 'throw', tick: state.tick },
     })],
     ['hero:beat', { cause: 'throw_kill_heavy', pos, impactNormal: normal, massClass: 'heavy' }],
-  ], victimId: victim.id };
+  ], victimId: victim.id, focus: { x: victim.pos.x, z: victim.pos.z } };
 }
 
 function shatter(ctx) {
@@ -87,7 +87,7 @@ function shatter(ctx) {
   if (!any) return { events: [] };
   return { events: [['asteroid:destroyed', {
     id: any.id, pos: { x: any.pos.x, z: any.pos.z }, material: 'crystal', typeId: 'crystal', radius: any.radius,
-  }]], victimId: any.id };
+  }]], victimId: any.id, focus: { x: any.pos.x, z: any.pos.z } };
 }
 
 /** 400 player bolts and 60 enemy bolts through the entity feed the projectile draw reads. Display-only: short life,
