@@ -93,13 +93,13 @@ function markerBox(slot, size = 26) {
   return { x: Number(m[1]) - half, y: Number(m[2]) - half, width: size, height: size };
 }
 
-function boot(width, height, { missile = false, cmEffect = true } = {}) {
+function boot(width, height, { missile = false, cmEffect = true, lean = false } = {}) {
   const mock = mockDocument();
   const oldDoc = globalThis.document;
   const oldWin = globalThis.window;
   globalThis.document = mock.document;
   globalThis.window = { innerWidth: width, innerHeight: height };
-  const halo = createThreatHalo(mock.document.createElement('div'));
+  const halo = createThreatHalo(mock.document.createElement('div'), lean ? { lean: true } : undefined);
   const player = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
   const shooter = {
     id: 7, type: 'ship', team: 1, alive: true,
@@ -266,6 +266,30 @@ test('RC-08: the live marker canvas anchors a side-edge word inside the glyph, n
     assert.ok(word, `${edge}: the live word is painted`);
     assert.equal(word.align, align, `${edge}: the word is anchored to the glyph's inner side`);
     assert.equal(word.x, x, `${edge}: the word starts or ends at the glyph, not centred past the edge`);
+  }
+});
+
+test('RC-08: the live lean records take the same tighter cooling reach as the DOM path', () => {
+  const width = 1920;
+  const height = 1080;
+  const cooling = boot(width, height, { missile: true, cmEffect: false, lean: true });
+  const live = boot(width, height, { missile: true, lean: true });
+  try {
+    const sx = -40;
+    const sy = height + 1000;
+    cooling.halo.update(cooling.player, cooling.state, LOWER_LEFT(sx, sy));
+    live.halo.update(live.player, live.state, LOWER_LEFT(sx, sy));
+    const cool = cooling.halo.leanRecords.missiles.find((r) => r.show);
+    const word = live.halo.leanRecords.missiles.find((r) => r.show);
+    assert.ok(cool && word, 'both lean missile records publish');
+    assert.equal(cool.cm, 'cooling', 'the lean record carries the recharge state');
+    assert.equal(cool.cmLabel, '', 'no word while only recharging');
+    assert.equal(word.cm, 'effect', 'the live word record carries its effect');
+    assert.equal(word.cmLabel, 'JAMMING 4s', 'the live word is in the record the canvas paints');
+    assert.ok(cool.x < word.x - 25, `the ordinary lean route parks the cooling marker closer (${cool.x} vs ${word.x})`);
+  } finally {
+    cooling.restore();
+    live.restore();
   }
 });
 
