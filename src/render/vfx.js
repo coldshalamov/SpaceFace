@@ -184,6 +184,7 @@ const MINE_STRIKE_SCATTER_FAN = Object.freeze([-0.45, 0.1, 0.6]);
 import {
   isWreckResolveMoment,
   wreckResolvePlan,
+  MARKER_RGB,
   WRECK_PING_WINDOW_S,
   WRECK_RESOLVE_PRIORITY,
 } from './vfx/wreckResolveRead.js';
@@ -11516,9 +11517,16 @@ export const vfx = {
     const pos = p.pos;
     const reduced = this._isReduced();
     const plan = wreckResolvePlan(WRECK_PING_WINDOW_S, reduced);
-    this._spawnSprite(SPR_RING, pos.x, 0.4, pos.z, plan.landing.ring.life, plan.landing.ring.size0,
-      plan.landing.ring.size1, plan.landing.ring.op0, 0.0, plan.landing.ring.color,
-      0, 0, 1, null, WRECK_RESOLVE_PRIORITY);
+    // The scanner ping is a deck-centred expanding wave — the one ring in the game that was
+    // never attached to a ship, so it moves onto the pool's floor-lying shockfront whole.
+    if (this._leanEffects) {
+      const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
+      this._leanEffects.spawnShockfront(local.x, 0.4, local.z, plan.landing.ring.life,
+        plan.landing.ring.size0, plan.landing.ring.size1,
+        MARKER_RGB[0] * 1.2, MARKER_RGB[1] * 1.2, MARKER_RGB[2] * 1.2, plan.landing.ring.op0,
+        MARKER_RGB[0] * 0.3, MARKER_RGB[1] * 0.3, MARKER_RGB[2] * 0.3, 0,
+        (pos.x * 0.613 + pos.z * 0.377) % 1);
+    }
     this._spawnSprite(SPR_FLASH, pos.x, 0.5, pos.z, plan.landing.core.life, plan.landing.core.size0,
       plan.landing.core.size1, plan.landing.core.op0, 0.0, plan.landing.core.color,
       0, 0, 1, null, WRECK_RESOLVE_PRIORITY);

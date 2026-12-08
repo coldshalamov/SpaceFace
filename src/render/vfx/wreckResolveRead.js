@@ -31,7 +31,7 @@ export const WRECK_PING_WINDOW_S = 45;
 export const WRECK_MARKER_MIN_S = 8;
 export const WRECK_MARKER_MAX_S = 60;
 
-const MARKER_RGB = Object.freeze([0.84, 0.9, 1.0]);  // #d7e6ff — the belt's "scanner-lit" blue
+export const MARKER_RGB = Object.freeze([0.84, 0.9, 1.0]);  // #d7e6ff — the belt's "scanner-lit" blue
 const CORE_RGB = Object.freeze([0.92, 0.96, 1.0]);   // white-hot landing core
 
 function clamp(v, lo, hi) {
