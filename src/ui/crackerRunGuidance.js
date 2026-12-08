@@ -22,7 +22,9 @@ export function isCrackerRunWorkLoad(state, entity) {
   if (state?.world?.currentSectorId !== VX_FREE_DRIVE_SECTOR_ID
       || !Number.isFinite(state.meta?.seed) || !entity || entity.alive === false
       || entity.type !== 'wreck' || !finitePos(entity.pos)
-      || state.entities?.get(entity.id) !== entity
+      || (state.entities?.get(entity.id) !== entity
+          // The HUD reads the drawn-pose overlay, whose prototype is the live entity.
+          && state.entities?.get(entity.id) !== Object.getPrototypeOf(entity))
       || !Number.isSafeInteger(entity.occupantGeneration) || entity.occupantGeneration <= 0
       || data?.worldOneOff !== true || data.oneOffId !== loadDefinition.id
       || data.identityKey !== loadIdentityKey || data.placeId !== loadDefinition.placeId
