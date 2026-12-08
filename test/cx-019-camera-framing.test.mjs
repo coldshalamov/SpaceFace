@@ -881,3 +881,17 @@ test('telekinesis aim widens the frame toward the pointer in about 250 ms and re
   assert.ok(full - at90 >= (full - before) * 0.6, `most of the return lands inside about 90 ms (${at90.toFixed(1)})`);
   assert.ok(Math.abs(back[back.length - 1] - before) < before * 0.03, 'fully back');
 });
+
+test('camera follow tracks the drawn position the frame record answers, not the sim pose', () => {
+  const { state, player, cam } = makeRig();
+  // The sim pose sits at the origin; the hull is drawn 30 wu away (a fence/table pose).
+  player.pos.x = 0; player.pos.z = 0; player.prevPos.x = 0; player.prevPos.z = 0;
+  const asked = [];
+  state.render.frameRecord = {
+    frame: 1,
+    presented: (id, out) => { asked.push(id); out.x = 30; out.z = 0; out.rot = 0; return out; },
+  };
+  for (let i = 0; i < 120; i++) cam.follow(DT, 1);
+  assert.ok(asked.includes(1), 'the camera asked presented(playerId)');
+  assert.ok(Math.abs(state.camera.focus.x - 30) < 8, `focus ${state.camera.focus.x} follows the drawn hull`);
+});

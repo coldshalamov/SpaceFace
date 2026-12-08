@@ -1,17 +1,22 @@
 import { TABLE_HEARING_FAR_WU, tableDoctrineTellCueWu, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell } from '../../runtime/requiredCombatOutcomes.js';
-import { representativeActorForId } from '../representativeCombatActors.js';
+import { drawnBody } from '../frameView.js';
+
+const _enemyDrawn = { pos: { x: 0, z: 0 } };
+const _targetDrawn = { pos: { x: 0, z: 0 } };
+const _playerDrawn = { pos: { x: 0, z: 0 } };
 
 function cuePoint(x, z) {
   return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
 }
 
-function cueActor(owner, id, generation, legacyEntity) {
-  const represented = representativeActorForId(owner.state, id);
-  if (generation != null && represented?.occupantGeneration === generation) return represented;
-  const entity = owner._ent(id);
-  if (!entity || entity.alive === false) return null;
-  return (generation == null ? entity === legacyEntity : entity.occupantGeneration === generation) ? entity : null;
+// The cue's body at the pose it is drawn at this frame (frame record presented()), or null when
+// the id no longer names the life the cue was written for. The scratch is overwritten per call.
+function cueActor(owner, id, generation, legacyEntity, scratch) {
+  const body = drawnBody(owner.state, id, scratch, generation);
+  if (!body || body.alive === false) return null;
+  if (generation != null) return body.occupantGeneration === generation ? body : null;
+  return owner._ent(id) === legacyEntity ? body : null;
 }
 
 // Doctrine tell presentation methods run on the owning VFX instance. Pool allocation, event
@@ -129,12 +134,12 @@ export function createDoctrineTellMethods({
       // Frame-dt life is only used when tick is unavailable (headless / no sim clock).
       const life = Math.max(DOCTRINE_TELL_MIN_LIFE, durationTicks / 60);
       const reduced = this._isReduced();
-      const sourceEntity = representativeActorForId(this.state, entityId) || this._ent(entityId);
-      const targetEntity = representativeActorForId(this.state, targetId) || this._ent(targetId);
+      const sourceEntity = this._ent(entityId);
+      const targetEntity = this._ent(targetId);
       const sourceGeneration = p.sourceGeneration ?? sourceEntity?.occupantGeneration ?? null;
       const targetGeneration = p.targetGeneration ?? targetEntity?.occupantGeneration ?? null;
-      const enemy = cueActor(this, entityId, sourceGeneration, sourceEntity);
-      const target = cueActor(this, targetId, targetGeneration, targetEntity);
+      const enemy = cueActor(this, entityId, sourceGeneration, sourceEntity, _enemyDrawn);
+      const target = cueActor(this, targetId, targetGeneration, targetEntity, _targetDrawn);
       const sourcePoint = cuePoint(p.sourceX, p.sourceZ) ?? cuePoint(enemy?.pos?.x, enemy?.pos?.z);
       const targetPoint = cuePoint(p.targetX, p.targetZ) ?? cuePoint(target?.pos?.x, target?.pos?.z);
       if (!sourcePoint && !enemy?.pos) return;
@@ -242,9 +247,9 @@ export function createDoctrineTellMethods({
     },
 
     _doctrineTellEndpoints(slot) {
-      const enemy = cueActor(this, slot.entityId, slot.sourceGeneration, slot.sourceEntity);
-      const target = cueActor(this, slot.targetId, slot.targetGeneration, slot.targetEntity);
-      const player = representativeActorForId(this.state, this.state?.playerId) || (this.helpers && this.helpers.player
+      const enemy = cueActor(this, slot.entityId, slot.sourceGeneration, slot.sourceEntity, _enemyDrawn);
+      const target = cueActor(this, slot.targetId, slot.targetGeneration, slot.targetEntity, _targetDrawn);
+      const player = drawnBody(this.state, this.state?.playerId, _playerDrawn) || (this.helpers && this.helpers.player
         ? this.helpers.player()
         : this._ent(this.state?.playerId));
       const enemyPos = enemy?.pos || slot.sourcePoint;

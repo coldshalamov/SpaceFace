@@ -5,7 +5,7 @@
 // camera rotation. R10: camera shake is gone — no trauma, kick or kill-beat channel exists.
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
-import { representativePlayer } from './representativeCombatActors.js';
+import { frameViewOf } from './frameView.js';
 import { damp } from '../core/math.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
@@ -116,6 +116,21 @@ export {
 const _frameOriginScratch = { x: 0, z: 0 };
 const _playerLocalScratch = { x: 0, z: 0 };
 const _playerLocalProxy = { pos: _playerLocalScratch };
+// The drawn pose of the followed hull, read through the frame record's one reader (presented()).
+const _drawnGlobalScratch = { x: 0, z: 0, rot: 0 };
+const _drawnLocalScratch = { x: 0, z: 0 };
+
+/**
+ * Frame-local drawn position of the followed hull when the renderer did not hand one in:
+ * the frame record's presented(id) answers where the hull was drawn this frame.
+ */
+function readDrawnLocal(state, p, frameOrigin) {
+  const rec = frameViewOf(state);
+  if (!rec || !p) return null;
+  const drawn = rec.presented(p.id, _drawnGlobalScratch);
+  if (!drawn || !Number.isFinite(drawn.x) || !Number.isFinite(drawn.z)) return null;
+  return globalToFrame(drawn, frameOrigin, _drawnLocalScratch);
+}
 
 /**
  * Resolve the frame-local anchor the chase camera tracks. The presented mesh pose (frame-local,
@@ -386,8 +401,6 @@ function finiteOr(value, fallback) {
 }
 
 function readPlayerEntity(state) {
-  const actor = representativePlayer(state);
-  if (actor) return actor;
   const entities = state && state.entities;
   if (!entities || typeof entities.get !== 'function') return null;
   return entities.get(state.playerId) || null;
@@ -971,9 +984,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         stampDisplayedPose('overhead', 0);
         return;
       }
-      const packetPlayer = representativePlayer(state);
-      const p = packetPlayer || readPlayerEntity(state);
-      const playerPoseAlpha = packetPlayer ? 1 : alpha;
+      const p = readPlayerEntity(state);
+      const playerPoseAlpha = alpha;
       let fx = finiteOr(c.focus.x, 0), fz = finiteOr(c.focus.z, 0);
       let bankForLean = 0;
       let playerSpeed = 0;
@@ -992,7 +1004,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // prevPos→pos fallback interpolates with render alpha so camera follow and safe-rect clamping
         // match the interpolated player mesh instead of stepping discretely on fixed 60 Hz sim ticks.
         const frameOrigin = readFrameOrigin(state, _frameOriginScratch);
-        resolvePlayerAnchorLocal(p, playerPoseAlpha, frameOrigin, presentedLocal, _playerLocalScratch);
+        const anchorLocal = presentedLocal && Number.isFinite(presentedLocal.x) && Number.isFinite(presentedLocal.z)
+          ? presentedLocal : readDrawnLocal(state, p, frameOrigin);
+        resolvePlayerAnchorLocal(p, playerPoseAlpha, frameOrigin, anchorLocal, _playerLocalScratch);
         _playerLocalProxy.pos = _playerLocalScratch;
         fx = _playerLocalScratch.x;
         fz = _playerLocalScratch.z;
@@ -1036,7 +1050,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             p,
             playerPoseAlpha,
             readFrameOrigin(state, _frameOriginScratch),
-            presentedLocal,
+            anchorLocal,
             _playerLocalScratch,
           );
           fx = _playerLocalScratch.x;

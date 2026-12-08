@@ -1,4 +1,5 @@
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
@@ -127,7 +128,11 @@ import { createBroodPresentation } from './broodPresentation.js';
 import {
   beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
 } from './presentedAnchor.js';
-import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from './representativeCombatActors.js';
+import { structuralActorIsSuperseded, representativeActorForId } from './representativeCombatActors.js';
+import { drawnBody } from './frameView.js';
+const _hitDrawnBody = { pos: { x: 0, z: 0 } };
+const _settleDrawnBody = { pos: { x: 0, z: 0 } };
+const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius } from '../runtime/combatLineFrames.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
@@ -9837,8 +9842,7 @@ export const vfx = {
     const view = resolveTetherCableView(playerTether, remoteTether, committed);
     const { remote, committed: committedLine } = view;
     const tether = view.tether;
-    const player = representativePlayer(this.state)
-      || (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId))
+    const player = (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId))
       || (committedLine && !remote ? tether?.source : null);
     const source = committedLine ? committedLineEntity(this.state, tether.source)
       : remote ? this._ent(tether.sourceId) : player;
@@ -11448,10 +11452,7 @@ export const vfx = {
         phase: 'in',
       });
     }
-    const tgt = representativeActorForId(this.state, p.victimId)
-      || (this.state && this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(p.victimId)
-        : null);
+    const tgt = drawnBody(this.state, p.victimId, _hitDrawnBody);
     if (!tgt || !tgt.alive || !tgt.pos) return;
     const r = Math.max(4, Number(tgt.radius) || 10);
     const reduced = this._isReduced();
@@ -11552,7 +11553,7 @@ export const vfx = {
     const evMap = this.state && this.state.render && this.state.render.tumbleEvents;
     if (evMap) evMap.delete(p.victimId);
     if (!this._scene || !this.state || p.victimId === this.state.playerId) return;
-    const poseEnt = representativeActorForId(this.state, p.victimId) || this._ent(p.victimId);
+    const poseEnt = drawnBody(this.state, p.victimId, _settleDrawnBody);
     if (!poseEnt || !poseEnt.alive || !poseEnt.pos) return;
     // Clear settle confirmation beat: brief stern drive relight + twin cold-gas trim vents so
     // the player reads the exact moment a tumbled ship locks back onto its helm.
@@ -13813,11 +13814,8 @@ export const vfx = {
     let ribbons = 0;
     // Ribbon owners are exactly ships+drones — the index's shipLike bucket when it is ready,
     // the full entity walk when it is not (same member set either way, just cheaper input).
-    const index = this.state && this.state.entityIndex;
-    const ribbonCandidates = index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.shipLike)
-      ? index.shipLike
-      : (this.state.entities && typeof this.state.entities.values === 'function'
+    const ribbonCandidates = entityIndexLane(this.state, 'shipLike')
+      || (this.state.entities && typeof this.state.entities.values === 'function'
         ? this.state.entities.values()
         : []);
     if (this._ribbonTrails) {
@@ -15457,7 +15455,7 @@ export const vfx = {
       }
 
       if (!emitAngular && !emitThrown) continue;
-      const poseEnt = representativeActorForId(this.state, e.id) || e;
+      const poseEnt = drawnBody(this.state, e.id, _trailDrawnBody) || e;
       const pos = poseEnt.pos || e.pos;
       const vel = poseEnt.vel || e.vel;
       const r = Math.max(3, poseEnt.radius || e.radius || 6);

@@ -36,7 +36,11 @@ import {
 } from './powerVisuals.js';
 import { isVfxBudgetActive } from '../vfxBudget.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
-import { representativeActorForId } from '../../representativeCombatActors.js';
+import { drawnBody } from '../../frameView.js';
+
+// The tell source at its drawn pose; one scratch per reader, read within the same call.
+const _tellDrawn = { pos: { x: 0, z: 0 } };
+const _tellUpdateDrawn = { pos: { x: 0, z: 0 } };
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
@@ -516,7 +520,7 @@ export class PowerFx {
     const now = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const exact = isRequiredDoctrineDangerTell(p, state?.playerId);
     if (exact && doctrineTellPresentationTick(state, p) > p.tick + p.durationTicks) return;
-    const e = exact ? resolveDoctrineDangerTellSource(state, p, representativeActorForId(state, p.entityId))
+    const e = exact ? resolveDoctrineDangerTellSource(state, p, drawnBody(state, p.entityId, _tellDrawn))
       : state?.entities?.get?.(p.entityId);
     if (!e || !e.pos) return;
     const d = e.data || {};
@@ -580,7 +584,7 @@ export class PowerFx {
       const exact = tl.exact;
       const cueTick = exact ? doctrineTellPresentationTick(state, exact) : null;
       if (exact ? cueTick > exact.tick + exact.durationTicks : t > tl.until) { tells.delete(id); continue; }
-      const e = exact ? resolveDoctrineDangerTellSource(state, exact, representativeActorForId(state, tl.id))
+      const e = exact ? resolveDoctrineDangerTellSource(state, exact, drawnBody(state, tl.id, _tellUpdateDrawn))
         : ents?.get?.(id);
       if (!e || !e.pos || e.alive === false) { tells.delete(id); continue; }
       const a = this._toLocal(e.pos.x, e.pos.z); const ax = a.x; const az = a.z;

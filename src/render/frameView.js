@@ -1,3 +1,5 @@
+import { representativeActorForId } from './representativeCombatActors.js';
+
 // FrameView: the one small read API over the frame record (presentedFrameRecord.js) for render
 // consumers that need "where is this body drawn this frame" and nothing else. The circle, and later
 // the camera, read through here so they all agree with the hull the player sees.
@@ -33,3 +35,43 @@ export function presentedXZ(state, subject, out) {
   out.z = subject.pos.z;
   return out;
 }
+
+/**
+ * A live body as drawn this frame: the entity's own fields (id, alive, radius, vel, data,
+ * occupantGeneration) with `pos` and `rot` replaced by the frame record's presented(id) pose, so an
+ * effect spawned from it sits on the hull the player sees. `out` is caller-owned scratch with a
+ * `pos` object; it is overwritten on every call and must not be retained. Returns null when the
+ * body is not a live entity. Before the first frame (no record) the entity's own pose is used.
+ */
+export function drawnBody(state, id, out, generation = null) {
+  const live = id != null && state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(id) : null;
+  // A life that only the packet owner still holds (the structural mirror was replaced by a new life
+  // of the same id) answers from that packet body, which is already the pose drawn for it.
+  const actor = id != null && state ? representativeActorForId(state, id) : null;
+  const packetLife = actor && actor.pos && (generation == null || actor.occupantGeneration === generation)
+    && (!live || live.occupantGeneration !== actor.occupantGeneration) ? actor : null;
+  const entity = packetLife || live;
+  if (!entity || !entity.pos) return null;
+  if (!out.pos) out.pos = { x: 0, z: 0 };
+  out.id = entity.id;
+  out.alive = entity.alive;
+  out.radius = entity.radius;
+  out.vel = entity.vel;
+  out.data = entity.data;
+  out.occupantGeneration = entity.occupantGeneration;
+  out.pos.x = entity.pos.x;
+  out.pos.z = entity.pos.z;
+  out.rot = entity.rot;
+  const rec = packetLife ? null : frameViewOf(state);
+  if (rec) {
+    const pose = rec.presented(id, _drawnPose);
+    if (pose && Number.isFinite(pose.x) && Number.isFinite(pose.z)) {
+      out.pos.x = pose.x;
+      out.pos.z = pose.z;
+      if (Number.isFinite(pose.rot)) out.rot = pose.rot;
+    }
+  }
+  return out;
+}
+const _drawnPose = { x: 0, z: 0, rot: 0 };
