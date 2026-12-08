@@ -107,7 +107,7 @@ function probeSeat() {
   } else if (/^devin\d$/.test(backend)) {
     cmd = 'C:\\Program Files\\Git\\bin\\bash.exe'; args = ['-lc', `devin-acct acct${backend.slice(-1)} -p "${ask}" --model swe-2-1-max --permission-mode auto`];
   } else if (backend === 'zcode') {
-    cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p', ask, '-m', process.env.FLEET_ZCODE_MODEL || 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan'];
+    cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p', ask, '-m', 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan'];
   } else return Promise.resolve(true);
   return new Promise((res) => {
     let out = '';

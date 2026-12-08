@@ -38,6 +38,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
+import { classifyAgyExit, decideAfterExit, zcodeModel, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -61,7 +62,8 @@ if (args[0] === '--list') {
   process.exit(0);
 }
 const [packetId, backend] = args;
-const timeoutMin = Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]);
+// zcode lines get hours: a 5-hour usage window must not eat the packet's budget (owner 2026-12-08).
+const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), backend === 'zcode' ? 600 : 0);
 if (!packetId || !backend) {
   console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
@@ -231,11 +233,10 @@ if (devin) {
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p',
     `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`,
     // Owner 2026-11-28: the seat is GLM 5.3 Flash on the individual coding plan (override with FLEET_ZCODE_MODEL).
-    '-m', process.env.FLEET_ZCODE_MODEL || 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO,
-    // Owner 2026-12-01: ZCode has no weekly cap, a 5-hour window and random banked reset cards that expire in ~2 h.
-    // The CLI waits out the 5-hour reset (+1 min) and redeems banked cards every 30 min while out of usage, then
-    // resumes the same turn with "keep going" — so a packet's run never dies on a limit. Give zcode lines long timeouts.
-    '--keep-going', '--cash-resets=30m'];
+    '-m', zcodeModel(), '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+  // Owner 2026-12-08: the CLI's own --keep-going resumed into a still-running turn ("A prompt is already running")
+  // and killed runs. The wrapper owns continuation instead (zcode-policy.mjs): only after the process exits, on a
+  // limit apply a banked reset card if one exists, else wait for the stated reset +1 min, then `-r <session>`.
 } else if (backend === 'codex' || backend === 'codexro') {
   // The senior agent (owner, 2026-11-24): GPT 6.2 Sol, high effort, via the npm codex 0.167 shim
   // (the codex.exe on PATH is an old desktop bundle). Prompt on stdin. Use for hard backend /
@@ -318,9 +319,25 @@ async function resumeWorker() {
   setTimeout(resumeWorker, Math.min(45_000, left));
 }
 
+const ZCMD = join(HOME, 'bin', 'zcode.cmd');
+const zcodeJson = (...a) => { try { return JSON.parse(execFileSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', ZCMD, ...a], { encoding: 'utf8', timeout: 60_000, windowsHide: true })); } catch { return null; } };
+let zSession = null; let zStart = 0; let zTransient = 0;
+function zcodeFindSession() {
+  const list = zcodeJson('sessions', '--json');
+  const mine = (Array.isArray(list) ? list : []).filter((x) => x.createdAt >= zStart - 5000 && /PROMPT\.txt|Read the file/.test(x.title || '') && String(x.workspace?.workspacePath || '').toLowerCase() === REPO.toLowerCase().replace(/\//g, '\\'));
+  mine.sort((x, y) => y.createdAt - x.createdAt);
+  return mine[0]?.sessionId || null;
+}
+function zcodeBankedCards() { const r = zcodeJson('resets', '--json'); return (r?.fiveHour || []).filter((t) => t > Date.now()).length; }
+function zcodeUseCard() { return !!zcodeJson('resets', '--use', 'FIVE_HOUR'); }
+
 function launch(resume) {
   attempt += 1;
   let a = cmdArgs;
+  if (backend === 'zcode') {
+    if (!zStart) zStart = Date.now();
+    if (resume && zSession) a = ['/d', '/s', '/c', ZCMD, '-r', zSession, '-p', ZCODE_RESUME_PROMPT, '-m', zcodeModel(), '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+  }
   if (resume && fusion) {
     env.FLEET_PROMPT = `${prompt}\n\nA previous attempt at this packet was interrupted. Before anything else, run \`git status --short\` and \`git diff\` on the files this packet names to see what it already changed, keep what is right, and finish the packet. Then write the receipt.`;
   } else if (resume && devin) {
@@ -373,6 +390,33 @@ function launch(resume) {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
+    if (backend === 'zcode') {
+      // The process has exited, so no turn is running: now (and only now) decide whether to continue.
+      if (!zSession) zSession = zcodeFindSession();
+      const receiptDone = existsSync(join(runDir, 'RECEIPT.md'));
+      const cards = /usage limit reached|\[1308\]|out of usage/i.test(tail) ? zcodeBankedCards() : 0;
+      const d = decideAfterExit({ running: false, exitCode: code, tail, now: Date.now(), receiptDone, cardsAvailable: cards, transientCount: zTransient });
+      if (d.action === 'finish' || attempt >= 200 || Date.now() + d.waitMs + 60_000 >= deadline) { finish(code); return; }
+      zTransient = d.action === 'retry-later' ? zTransient + 1 : 0;
+      log.write(`
+[fleet] zcode ${d.action}: ${d.why}; waiting ${Math.round(d.waitMs / 1000)}s
+`);
+      tail = '';
+      const go = () => {
+        if (d.action === 'use-card-then-resume') log.write(`[fleet] banked reset applied: ${zcodeUseCard()}
+`);
+        launch(!!zSession);
+      };
+      setTimeout(go, d.waitMs);
+      return;
+    }
+    if (backend === 'neon1' || backend === 'neon2') {
+      const c = classifyAgyExit({ code, tail });
+      if (c.outOfCredits) { log.write(`
+[fleet] agy seat is out of credits; not resuming
+`); finish(c.code, { outOfCredits: true }); return; }
+      if (c.code !== code) { finish(c.code); return; }
+    }
     const limited = /rate limit|retryable"?\s*:\s*true|429|overloaded|try again/i.test(tail);
     const receiptDone = existsSync(join(runDir, 'RECEIPT.md'));
     if (code !== 0 && limited && !receiptDone && attempt < MAX_ATTEMPTS && Date.now() + 120_000 < deadline) {
@@ -389,7 +433,7 @@ function launch(resume) {
 console.log(`[fleet] ${packetId} on ${backend} -> ${runDir}`);
 launch(false);
 
-function finish(code) {
+function finish(code, extra = {}) {
 
   const after = gitStatus();
   const headAfter = gitHead();
@@ -404,7 +448,7 @@ function finish(code) {
   writeFileSync(join(runDir, 'CHANGED.txt'),
     `commits since start (anyone's):\n${commits}\nnew working-tree changes (anyone's):\n${newDirt}\n`);
   const receipt = join(runDir, 'RECEIPT.md');
-  const exit = { packetId, backend, code, attempts: attempt, minutes: +((Date.now() - t0) / 60000).toFixed(1), receipt: existsSync(receipt) };
+  const exit = { packetId, backend, code, attempts: attempt, minutes: +((Date.now() - t0) / 60000).toFixed(1), receipt: existsSync(receipt), ...extra };
   writeFileSync(join(runDir, 'EXIT.json'), JSON.stringify(exit, null, 2));
   log.end();
   console.log(`[fleet] done ${JSON.stringify(exit)}`);
