@@ -51,6 +51,7 @@ test('free: one neutral particle crosshair at the pointer, platform cursor hande
   assert.equal(state.render.worldPointerLive, true, 'the UI layer is told it may hide the platform cursor');
   assert.equal(d.positions.length, RETICLE_PARTICLES * 3, 'one fixed buffer, a few hundred particles at most');
   assert.ok(RETICLE_PARTICLES <= 300);
+  assert.equal(reticle.group.getObjectByName('sf-free-pointer').visible, true, 'the free pointer draws while the platform cursor is handed over');
   assert.ok(!reticle.sigil.mesh.visible, 'no circle without a lock');
   reticle.dispose();
 });

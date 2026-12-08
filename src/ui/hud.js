@@ -4154,8 +4154,9 @@ export function createHud(ctx, alerts) {
     // It sits under the hull, else over it, and never on an instrument: with neither side clear
     // it drops its words and the lead pip alone rides the hull.
     let tagShown = false;
-    if (truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET && helpers.worldToScreen) {
-      const effId = truth.effectiveGunTargetId;
+    const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
+    if ((lineDivergent || (gunLineBlocked && leadEnt && leadEnt.id === tid)) && helpers.worldToScreen) {
+      const effId = lineDivergent ? truth.effectiveGunTargetId : tid;
       const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
       const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
       if (effAnchor) {

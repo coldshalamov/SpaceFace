@@ -380,6 +380,7 @@ export function createTargetReticle({
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
     // stays live while the world is held or in slow time. No private clock.
     const step = Math.min(Math.max(Number(opts && opts.wallDt) || 0, 0), 0.1);
+    material.uniforms.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
     if (hitKind) hitT += step;   // ages on wall time whether or not the world pointer is drawn
@@ -415,7 +416,16 @@ export function createTargetReticle({
         for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
       } else {
         const prevId = lockId;
-        if (points.visible) points.visible = false;
+        const aw = state.input && state.input.aimWorld;
+        const flashing = hitKind && hitT < HIT_TICK_S[hitKind] && aw && Number.isFinite(aw.x) && Number.isFinite(aw.z);
+        if (flashing) {
+          // No lock, but a landed hit still confirms at the gunsight (pad, stick, autofire).
+          localize(aw.x, aw.z, pl); cx = pl.x; cz = pl.z; mode = 'free';
+          alphas.fill(0);
+          placeGlyph(null, reduced);
+          points.visible = true;
+          for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
+        } else if (points.visible) points.visible = false;
         if (lockId != null) { lockId = null; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
         if (sigilOn) dropSigil(state, prevId, step);
       }
@@ -501,7 +511,6 @@ export function createTargetReticle({
 
     // ---- particles ----
     draw(step, reduced, wpp, sub);
-    material.uniforms.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
     const show = cursor.ok || mode !== 'free';
     points.visible = show;

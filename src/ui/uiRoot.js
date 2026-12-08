@@ -1090,7 +1090,7 @@ export const ui = {
     // (The pilot-helmet avatar was removed — it read as a first-person-visor motif that doesn't fit
     // this third-person chase-cam game, and it sat on every screen as an unexplained symbol.)
     // The native target cursor owns ordinary mouse flight. This independent DOM marker
-    // carries hit feedback and the centered combat-stick sight, outside HUD effects.
+    // carries the centered combat-stick and pad sight, outside HUD effects.
     const reticle = document.createElement('div');
     reticle.id = 'aim-reticle';
     reticle.dataset.mode = 'manual';

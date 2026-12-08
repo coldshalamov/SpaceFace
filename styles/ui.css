@@ -381,41 +381,6 @@ button:disabled, .btn:disabled {
 #aim-reticle[data-mode="pad"] > svg > circle { display: block; }
 #aim-reticle[data-assist] .sf-reticle-shape { stroke: var(--dp-lamp-hot, #ffd27a); }
 
-/* Hit-confirm crosshair feedback */
-#aim-reticle .sf-reticle-hit-ticks {
-  opacity: 0;
-  stroke: transparent;
-  transform-origin: 50px 50px;
-  transition: opacity 0.08s ease-out, transform 0.08s ease-out;
-}
-
-#aim-reticle[data-hit="shield"] .sf-reticle-hit-ticks {
-  opacity: 1;
-  stroke: #38bdf8;
-  filter: drop-shadow(0 0 3px #0284c7);
-  transform: scale(1.05);
-}
-
-#aim-reticle[data-hit="hull"] .sf-reticle-hit-ticks {
-  opacity: 1;
-  stroke: #f43f5e;
-  filter: drop-shadow(0 0 4px #e11d48);
-  transform: scale(1.18);
-}
-
-#aim-reticle[data-hit="kill"] .sf-reticle-hit-ticks {
-  opacity: 1;
-  stroke: #fbbf24;
-  filter: drop-shadow(0 0 7px #f59e0b);
-  transform: scale(1.36);
-}
-
-/* Top-level circle only — a descendant :last-of-type would also catch the r=40 ring inside
-   .sf-reticle-shape--open and flash a large faint disc on kill. */
-#aim-reticle[data-hit="kill"] > svg > circle:last-of-type {
-  fill: #fbbf24;
-}
-
 /* Receipts / telemetry feedback (clean HUD type, restrained lines, no heavy cards) */
 .toast {
   font-family: var(--mono);

@@ -119,3 +119,40 @@ test('without the mouse pointer a lock still draws the lead glyph and flashes la
     reticle.dispose();
   } finally { globalThis.document = saved; }
 });
+
+// Pad play with no lock (assist off, or the last kill of a round): a landed hit still confirms at the gunsight.
+test('with no lock and no mouse a landed hit still flashes at the aim point', () => {
+  const saved = globalThis.document;
+  globalThis.document = { body: { classList: { contains: () => false } } };
+  try {
+    const { fake, reticle } = lockedRig({ targetId: 9, dx: 0, dz: 0, valid: false });
+    fake.state.player.targetId = null;
+    fake.state.input = { aimWorld: { x: 30, z: 5 } };
+    drive(reticle, fake.state, 3);
+    assert.equal(reticle._debug.points.visible, false, 'quiet until a hit lands');
+    reticle.noteKilled({ killerId: 1, id: 9 });
+    drive(reticle, fake.state, 2);
+    assert.ok(reticle._debug.tick.alpha > 0, 'kill tick at the gunsight');
+    assert.equal(reticle._debug.points.visible, true);
+    drive(reticle, fake.state, 30);
+    assert.equal(reticle._debug.points.visible, false, 'gone after the flash');
+    reticle.dispose();
+  } finally { globalThis.document = saved; }
+});
+
+// The leash tail ends on the glyph (target + sim lead + lean), not on the bare lean.
+test('the leash tail ends on the lead glyph when the lead is nonzero', () => {
+  const { fake, reticle } = lockedRig({ targetId: 9, dx: 12, dz: -7, valid: true });
+  fake.state.render.pointerLeash = { x: 40, y: 0 };
+  drive(reticle, fake.state, 40);
+  const d = reticle._debug;
+  const g = d.glyph;
+  const i = 19 + 13;
+  const k = 13 / 14;
+  const sx = g.x - (d.leanX || 0);
+  assert.ok(Number.isFinite(d.positions[i * 3]));
+  // tail end is k of the way from the target centre (40,10) to the glyph.
+  const ex = 40 + (g.x - 40) * k; const ez = 10 + (g.z - 10) * k;
+  assert.ok(Math.hypot(d.positions[i * 3] - ex, d.positions[i * 3 + 2] - ez) < 1.5, `tail end ${d.positions[i * 3]},${d.positions[i * 3 + 2]} vs ${ex},${ez}`);
+  reticle.dispose();
+});
