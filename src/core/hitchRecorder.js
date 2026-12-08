@@ -3,6 +3,16 @@
 // occasionally notice a shader-program count change. Report assembly/JSON/storage is rare.
 
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
+import { classifyRingFrame, HITCH_RING_CLASSES } from './hitchClassifier.js';
+
+// The worst-frame ring is the player-build part: always on, a typed-array ring, written with the
+// session summary when the page hides or unloads. Everything else (frame-truth traces, the
+// 750 ms auto report, the Ctrl+Shift+H hotkey, PerformanceObserver notes) is dev tooling.
+const DEV_TOOLING = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__);
+export const HITCH_RING_SIZE = 256;
+export const HITCH_RING_MIN_MS = 25;
+export const HITCH_RING_SCHEMA = 'spaceface.hitchRing.v1';
+export const HITCH_RING_SESSION_LIMIT = 3;
 
 // The recorder saves reports silently. A toast is a developer aid, opt-in only (localStorage sf.hitchToast = '1'):
 // a player must never be told on screen that the game just stuttered.
@@ -187,30 +197,14 @@ async function listBrowserReports(win) {
   return localStorageListReports(win).map((row) => ({ ...row, backend: 'localstorage' }));
 }
 
-export function createInertHitchRecorder() {
-  return {
-    __spacefaceHitchRecorderV1: true,
-    triggerMs: 0,
-    autoSaveRateLimitMs: 0,
-    observeFrame() {},
-    noteRingIngestCost() {},
-    async capture() { return { ok: false, error: 'dev-only' }; },
-    async hitchReports() { return []; },
-    stats() { return null; },
-    destroy() {},
-  };
-}
-
 export function ensureHitchRecorder(state, options = {}) {
   if (state && state.hitchRecorder && state.hitchRecorder.__spacefaceHitchRecorderV1) {
     return state.hitchRecorder;
   }
-  // Dev-only tooling: inert in player bundles ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false) — no cost ring, no
-  // bus subscriptions, no observers, no window hook, no report writes.
-  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return createInertHitchRecorder();
   if (!state || typeof state !== 'object') throw new TypeError('ensureHitchRecorder requires state');
   const frameTruth = options.frameTruth || state.frameTruth;
   if (!frameTruth) throw new TypeError('ensureHitchRecorder requires state.frameTruth');
+  const dev = options.devTooling === undefined ? DEV_TOOLING : options.devTooling === true;
   const bus = options.bus || state.bus || null;
   const win = options.windowTarget || (typeof window !== 'undefined' ? window : null);
   const shell = options.shell || (win && win.spacefaceShell) || null;
@@ -241,7 +235,135 @@ export function ensureHitchRecorder(state, options = {}) {
   let shipCountEstimate = 0;
   let shipCountLastScanAtMs = -Infinity;
   let destroyed = false;
+
+  // Worst-frame ring: the HITCH_RING_SIZE slowest frames of the session (not the latest), plus
+  // the session frame-rate summary. Typed arrays only; strings appear at write time.
+  const ringMs = new Float32Array(HITCH_RING_SIZE);
+  const ringCallbackMs = new Float32Array(HITCH_RING_SIZE);
+  const ringStallMs = new Float32Array(HITCH_RING_SIZE);
+  const ringWallMs = new Float64Array(HITCH_RING_SIZE);
+  const ringTick = new Uint32Array(HITCH_RING_SIZE);
+  const ringSteps = new Uint8Array(HITCH_RING_SIZE);
+  const ringClass = new Uint8Array(HITCH_RING_SIZE);
+  let ringCount = 0;
+  let ringMinSlot = 0;
+  let ringMinMs = 0;
+  const ringClassCounts = new Uint32Array(HITCH_RING_CLASSES.length);
+  const ringCtx = { programDelta: 0, uploadEvents: 0, heapDropMB: 0 };
+  let ringFrames = 0;
+  let ringTotalMs = 0;
+  let ringOverFrames = 0;
+  let ringWorstMs = 0;
+  let ringLastHeapMB = -1;
+  let ringUploadEvents = 0;
+  const ringStartedAtMs = clock();
+  const ringStartedIso = new Date().toISOString();
+  const ringSessionId = `ring-${ringStartedIso.replace(/[:.]/g, '-')}`;
   const listeners = [];
+
+  function findRingMin() {
+    let slot = 0;
+    for (let i = 1; i < ringCount; i++) if (ringMs[i] < ringMs[slot]) slot = i;
+    ringMinSlot = slot;
+    ringMinMs = ringMs[slot];
+  }
+
+  function noteRingFrame(sample, frameMs, wallNow) {
+    ringFrames++;
+    if (frameMs < 250) ringTotalMs += frameMs;
+    else ringTotalMs += 250;
+    if (frameMs < HITCH_RING_MIN_MS) {
+      ringCtx.programDelta = 0; ringCtx.uploadEvents = 0; ringCtx.heapDropMB = 0;
+      return;
+    }
+    ringOverFrames++;
+    if (frameMs > ringWorstMs) ringWorstMs = frameMs;
+    const cls = classifyRingFrame(sample, ringCtx);
+    ringClassCounts[cls]++;
+    ringCtx.programDelta = 0; ringCtx.uploadEvents = 0; ringCtx.heapDropMB = 0;
+    let slot;
+    if (ringCount < HITCH_RING_SIZE) slot = ringCount++;
+    else if (frameMs > ringMinMs) slot = ringMinSlot;
+    else return;
+    ringMs[slot] = frameMs;
+    ringCallbackMs[slot] = Number(sample.callbackMs) || 0;
+    ringStallMs[slot] = Number(sample.stallMs) || 0;
+    ringWallMs[slot] = wallNow - ringStartedAtMs;
+    ringTick[slot] = Number.isFinite(sample.tick) && sample.tick > 0 ? sample.tick : 0;
+    ringSteps[slot] = Math.min(255, Math.max(0, Number(sample.steps) || 0));
+    ringClass[slot] = cls;
+    if (ringCount === HITCH_RING_SIZE) findRingMin();
+  }
+
+  function buildRingReport(reason) {
+    const order = [];
+    for (let i = 0; i < ringCount; i++) order.push(i);
+    order.sort((a, b) => ringMs[b] - ringMs[a]);
+    const classes = {};
+    for (let i = 0; i < HITCH_RING_CLASSES.length; i++) classes[HITCH_RING_CLASSES[i]] = ringClassCounts[i];
+    return {
+      schema: HITCH_RING_SCHEMA,
+      sessionId: ringSessionId,
+      startedAtIso: ringStartedIso,
+      writtenAtIso: new Date().toISOString(),
+      reason,
+      sessionSeconds: Math.round((clock() - ringStartedAtMs) / 100) / 10,
+      frames: ringFrames,
+      meanFps: ringTotalMs > 0 ? Math.round((ringFrames * 1000 / ringTotalMs) * 10) / 10 : 0,
+      framesOver25ms: ringOverFrames,
+      worstMs: Math.round(ringWorstMs * 10) / 10,
+      classCounts: classes,
+      worst: order.map((i) => ({
+        ms: Math.round(ringMs[i] * 10) / 10,
+        callbackMs: Math.round(ringCallbackMs[i] * 10) / 10,
+        stallMs: Math.round(ringStallMs[i] * 10) / 10,
+        atMs: Math.round(ringWallMs[i]),
+        tick: ringTick[i],
+        steps: ringSteps[i],
+        class: HITCH_RING_CLASSES[ringClass[i]],
+      })),
+    };
+  }
+
+  // Synchronous on purpose: beforeunload/hidden writers do not get to await IndexedDB.
+  function writeRingReport(reason) {
+    if (destroyed || ringFrames === 0) return null;
+    const report = buildRingReport(reason);
+    const text = JSON.stringify(report);
+    if (shell && typeof shell.saveHitchReport === 'function') {
+      try { Promise.resolve(shell.saveHitchReport({ filename: `hitch-${ringSessionId}.json`, json: text })).catch(() => {}); } catch (_) { /* best effort */ }
+    }
+    if (win && win.localStorage) {
+      try {
+        const indexKey = 'sf.hitchRing.index';
+        let index = [];
+        try { index = JSON.parse(win.localStorage.getItem(indexKey) || '[]'); } catch (_) { index = []; }
+        if (!Array.isArray(index)) index = [];
+        index = index.filter((id) => id !== ringSessionId);
+        index.push(ringSessionId);
+        while (index.length > HITCH_RING_SESSION_LIMIT) {
+          try { win.localStorage.removeItem(`sf.hitchRing.${index.shift()}`); } catch (_) { /* gated */ }
+        }
+        win.localStorage.setItem(`sf.hitchRing.${ringSessionId}`, text);
+        win.localStorage.setItem(indexKey, JSON.stringify(index));
+      } catch (_) { /* storage full or gated: the shell copy stands */ }
+    }
+    return report;
+  }
+
+  function installRingWriters() {
+    if (!win || typeof win.addEventListener !== 'function') return;
+    const hidden = () => { if (win.document?.visibilityState === 'hidden') writeRingReport('visibilitychange'); };
+    const unload = () => { writeRingReport('beforeunload'); };
+    try {
+      win.document?.addEventListener('visibilitychange', hidden);
+      win.addEventListener('beforeunload', unload);
+      win.addEventListener('pagehide', unload);
+      listeners.push(() => win.document?.removeEventListener('visibilitychange', hidden));
+      listeners.push(() => win.removeEventListener('beforeunload', unload));
+      listeners.push(() => win.removeEventListener('pagehide', unload));
+    } catch (_) { /* page lifecycle is best effort */ }
+  }
   const observers = [];
 
   function pushCost(ms) {
@@ -340,7 +462,7 @@ export function ensureHitchRecorder(state, options = {}) {
   }
 
   function installObservers() {
-    if (!win || typeof win.addEventListener !== 'function') return;
+    if (!dev || !win || typeof win.addEventListener !== 'function') return;
     const keydown = (event) => {
       if (!event.ctrlKey || !event.shiftKey || event.altKey) return;
       const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
@@ -393,6 +515,8 @@ export function ensureHitchRecorder(state, options = {}) {
 
   function noteTelemetry(kind, detail) {
     if (!kind) return;
+    if (kind === 'packageUploadCommit' || kind === 'gpuTextureUpload') ringUploadEvents++;
+    if (!dev) return;
     const clean = sanitizeDetail(kind, detail);
     if (clean && Number.isFinite(clean.telemetryPerformanceMs)) {
       // Boot-time producers can emit before the loop mints frame truth. Both clocks share
@@ -462,21 +586,32 @@ export function ensureHitchRecorder(state, options = {}) {
       sample.shipCount = shipCountEstimate;
       const programs = Number.isFinite(sample.programCount) ? sample.programCount : 0;
       if (lastProgramCount >= 0 && programs > lastProgramCount) {
-        frameTruth.noteEvent('shaderProgramLink', { count: programs - lastProgramCount, total: programs });
+        ringCtx.programDelta = programs - lastProgramCount;
+        if (dev) frameTruth.noteEvent('shaderProgramLink', { count: programs - lastProgramCount, total: programs });
       }
       if (programs > 0 || lastProgramCount < 0) lastProgramCount = programs;
+      if (Number.isFinite(sample.heapMB)) {
+        if (ringLastHeapMB >= 0) ringCtx.heapDropMB = Math.max(0, ringLastHeapMB - sample.heapMB);
+        ringLastHeapMB = sample.heapMB;
+      }
+      ringCtx.uploadEvents = ringUploadEvents;
+      ringUploadEvents = 0;
 
       const hitchMs = Math.max(
         Number.isFinite(sample.rawFrameDtMs) ? sample.rawFrameDtMs : 0,
         Number.isFinite(sample.callbackMs) ? sample.callbackMs : 0,
       );
-      if (hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {
+      noteRingFrame(sample, hitchMs, started);
+      if (dev && hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {
         lastAutoSaveAtMs = started;
         // Let this callback finish ingesting the hitch frame before the rare export copies the ring.
         setTimeout(() => { void recorder.capture('auto-frame-over-750ms', { frameMs: hitchMs, wallMs: sample.wallMs }); }, 0);
       }
       sample.recorderCostMs = lastCostMs;
     },
+
+    writeRing(reason = 'manual') { return writeRingReport(reason); },
+    ringReport(reason = 'read') { return buildRingReport(reason); },
 
     async capture(reason = 'manual', trigger = null) {
       if (captureInFlight) return captureInFlight;
@@ -551,6 +686,7 @@ export function ensureHitchRecorder(state, options = {}) {
         cost: costReport(),
         captureCount,
         lastSaveResult,
+        ring: { frames: ringFrames, held: ringCount, over25ms: ringOverFrames, worstMs: ringWorstMs },
         autoSaveArmed: Number.isFinite(lastAutoSaveAtMs),
         hostMemoryMB,
       };
@@ -570,15 +706,17 @@ export function ensureHitchRecorder(state, options = {}) {
 
   subscribeBus();
   installObservers();
+  installRingWriters();
   setHitchTelemetrySink(noteTelemetry);
 
   if (win) {
     win.__SF_HITCH_RECORDER__ = recorder;
-    win.SF = Object.assign(win.SF || {}, {
+    win.SF = Object.assign(win.SF || {}, dev ? {
       hitchReportNow: (reason = 'manual-console') => recorder.capture(reason),
       hitchReports: () => recorder.hitchReports(),
       hitchRecorderStats: () => recorder.stats(),
-    });
+      hitchRing: () => buildRingReport('console'),
+    } : { hitchRing: () => buildRingReport('console') });
   }
   state.hitchRecorder = recorder;
   return recorder;

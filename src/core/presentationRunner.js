@@ -1869,8 +1869,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         getTitleDwellRunner().noteFrameCost(measureNow() - callbackStart);
         // E10 frame truth: one preallocated ring row per presented frame. Every probe
         // read here already exists; a missing one records as 0 and never aborts the loop.
-        // Player bundles skip the whole ingest ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false): no rings, no heap poll.
-        if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (renderedSnapshot || diagnostics.stepsThisFrame > 0)) {
+        // Player bundles run this too: the frame-truth ring is inert there, but the hitch recorder's worst-frame ring is always on.
+        if (renderedSnapshot || diagnostics.stepsThisFrame > 0) {
           const hitchCostStart = measureNow();
           const laneSample = simulationRunner.getFrameTruthSample?.(frameTruthLaneScratch) || null;
           const fence = getLatestSnapshotFence();

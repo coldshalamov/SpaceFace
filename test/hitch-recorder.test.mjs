@@ -160,3 +160,69 @@ test('hitch report reader prints the worst frame, prior events, counts and repor
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, and it writes on hide and unload', async () => {
+  const { ensureHitchRecorder, HITCH_RING_SIZE } = await import('../src/core/hitchRecorder.js');
+  const frameTruth = { noteEvent() {}, exportJSON() { return {}; } };
+  const storage = new Map();
+  const handlers = {};
+  const doc = { visibilityState: 'visible', addEventListener(t, h) { handlers[`doc:${t}`] = h; }, removeEventListener() {} };
+  const win = {
+    document: doc,
+    localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+    addEventListener(t, h) { handlers[t] = h; },
+    removeEventListener() {},
+  };
+  let now = 1000;
+  // Player build: no dev tooling, same recorder.
+  const recorder = ensureHitchRecorder({ frameTruth, entities: new Map() }, { frameTruth, windowTarget: win, nowMs: () => now, devTooling: false });
+  const expectCounts = { other: 0, compile: 0, upload: 0, gc: 0, catchUp: 0, workerStall: 0 };
+  const worst = [];
+  let programs = 10;
+  recorder.observeFrame({ rawFrameDtMs: 16.7, callbackMs: 8, programCount: programs }, now); // baseline program count
+  for (let i = 0; i < 10_000; i++) {
+    now += 16;
+    const sample = { rawFrameDtMs: 16.7, callbackMs: 8, tick: i, steps: 1, programCount: programs };
+    if (i % 10 === 0) {
+      const ms = 26 + (i % 997) / 10 + i / 1e5; // all above 25, mostly distinct
+      sample.rawFrameDtMs = ms;
+      const kind = (i / 10) % 5;
+      if (kind === 0) { programs++; sample.programCount = programs; expectCounts.compile++; }
+      else if (kind === 1) { sample.stallMs = ms; expectCounts.workerStall++; }
+      else if (kind === 2) { sample.steps = 5; expectCounts.catchUp++; }
+      else if (kind === 3) { sample.gcMs = ms; expectCounts.gc++; }
+      else { sample.uploadMs = ms; expectCounts.upload++; }
+      worst.push(ms);
+    }
+    recorder.observeFrame(sample, now);
+  }
+  worst.sort((a, b) => b - a);
+  const report = recorder.ringReport();
+  assert.equal(report.worst.length, HITCH_RING_SIZE);
+  assert.equal(report.frames, 10_001);
+  assert.equal(report.framesOver25ms, 1000);
+  assert.deepEqual(report.classCounts, { ...expectCounts });
+  for (let i = 0; i < HITCH_RING_SIZE; i++) {
+    assert.ok(Math.abs(report.worst[i].ms - worst[i]) < 0.06, `slot ${i}: ${report.worst[i].ms} vs ${worst[i]}`);
+  }
+  assert.ok(report.worstMs >= report.worst[0].ms - 0.06);
+
+  doc.visibilityState = 'hidden';
+  handlers['doc:visibilitychange']();
+  const index = JSON.parse(storage.get('sf.hitchRing.index'));
+  assert.equal(index.length, 1);
+  const saved = JSON.parse(storage.get(`sf.hitchRing.${index[0]}`));
+  assert.equal(saved.schema, 'spaceface.hitchRing.v1');
+  assert.equal(saved.reason, 'visibilitychange');
+  assert.equal(saved.worst.length, HITCH_RING_SIZE);
+  handlers.beforeunload();
+  assert.equal(JSON.parse(storage.get('sf.hitchRing.index')).length, 1, 'one session, one row');
+  assert.equal(JSON.parse(storage.get(`sf.hitchRing.${index[0]}`)).reason, 'beforeunload');
+  assert.equal(handlers.keydown, undefined, 'no hidden key in the player build');
+  recorder.destroy();
+});
+
+test('the recorder is no longer dev-gated: a bare state gets the real ring', async () => {
+  const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/core/hitchRecorder.js', import.meta.url), 'utf8'));
+  assert.ok(!/createInertHitchRecorder/.test(src));
+});

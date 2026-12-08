@@ -448,3 +448,31 @@ export function hitchHistogramReport(histogram) {
       : 0,
   };
 }
+
+// Session worst-frame ring classes (player build). Small integers so the ring stays a typed array.
+export const HITCH_RING_CLASSES = Object.freeze(['other', 'compile', 'upload', 'gc', 'catchUp', 'workerStall']);
+export const HITCH_RING_CLASS = Object.freeze({ other: 0, compile: 1, upload: 2, gc: 3, catchUp: 4, workerStall: 5 });
+export const HITCH_RING_GC_DROP_MB = 4;
+
+/**
+ * One class index for a hitch frame. Allocation-free: callers pass already-collected numbers.
+ * ctx: { programDelta, uploadEvents, heapDropMB }. Measured phases win (the full classifier,
+ * when the sample carries phase fields); then the cheap tells the player build always has.
+ */
+export function classifyRingFrame(sample, ctx) {
+  const frameMs = Math.max(Number(sample.rawFrameDtMs) || 0, Number(sample.callbackMs) || 0);
+  const compileMs = Number(sample.compileMs) || 0;
+  const uploadMs = Number(sample.uploadMs) || 0;
+  const gcMs = Number(sample.gcMs) || 0;
+  const floor = frameMs * 0.25;
+  if (compileMs > floor && compileMs >= uploadMs && compileMs >= gcMs) return HITCH_RING_CLASS.compile;
+  if (uploadMs > floor && uploadMs >= gcMs) return HITCH_RING_CLASS.upload;
+  if (gcMs > floor) return HITCH_RING_CLASS.gc;
+  if (ctx && ctx.programDelta > 0) return HITCH_RING_CLASS.compile;
+  if (ctx && ctx.uploadEvents > 0) return HITCH_RING_CLASS.upload;
+  if (ctx && ctx.heapDropMB >= HITCH_RING_GC_DROP_MB) return HITCH_RING_CLASS.gc;
+  const stallMs = Number(sample.stallMs) || 0;
+  if (stallMs >= Math.max(8, frameMs * 0.4)) return HITCH_RING_CLASS.workerStall;
+  if ((Number(sample.steps) || 0) >= 3) return HITCH_RING_CLASS.catchUp;
+  return HITCH_RING_CLASS.other;
+}
