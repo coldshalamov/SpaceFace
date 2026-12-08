@@ -860,8 +860,7 @@ export function createMarketNews(ctx) {
       // (>3 lines) scrolls horizontally once when motion is enabled; reduced-motion always wraps in full.
       const reducedMotion = !!(state.settings?.video?.motionReduce
         || state.settings?.accessibility?.reducedMotion
-        || document.documentElement?.classList?.contains?.('sf-reduce-motion')
-        || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+        || document.documentElement?.classList?.contains?.('sf-reduce-motion'));
       if (!reducedMotion) {
         const lh = parseFloat(getComputedStyle(span).lineHeight) || 16;
         if (span.scrollHeight > lh * 3.4) {

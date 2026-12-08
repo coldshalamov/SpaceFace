@@ -432,19 +432,17 @@
    fill-forwards reveals on their end state. These rules make the resting state
    explicit so nothing depends on animation timing, and stills the drift/blink. */
 
-@media (prefers-reduced-motion: reduce) {
-  #boot-overlay, .boot-progress > span, #cinematic-splash { transition: none; }
-  .cine-contract::before,
-  .cine-signal__k::before { animation: none; }
-  .cine-bg { animation: none; opacity: .94; transform: none; }
-  .cine-tag, .cine-eyebrow, .cine-title, .cine-rule,
-  .cine-contract, .cine-begin, .cine-signal { animation: none; opacity: 1; transform: none; }
-}
+
+  html.sf-reduce-motion #boot-overlay, html.sf-reduce-motion .boot-progress > span, html.sf-reduce-motion #cinematic-splash { transition: none; }
+  html.sf-reduce-motion .cine-contract::before, html.sf-reduce-motion .cine-signal__k::before { animation: none; }
+  html.sf-reduce-motion .cine-bg { animation: none; opacity: .94; transform: none; }
+  html.sf-reduce-motion .cine-tag, html.sf-reduce-motion .cine-eyebrow, html.sf-reduce-motion .cine-title, html.sf-reduce-motion .cine-rule, html.sf-reduce-motion .cine-contract, html.sf-reduce-motion .cine-begin, html.sf-reduce-motion .cine-signal { animation: none; opacity: 1; transform: none; }
+
 html.sf-reduce-motion .cine-contract::before,
 html.sf-reduce-motion .cine-signal__k::before { animation: none !important; }
 html.sf-reduce-motion .cine-bg { animation: none !important; opacity: .94; transform: none; }
 html.sf-reduce-motion .cine-video { display: none; }
-@media (prefers-reduced-motion: reduce) { .cine-video { display: none; } }
+ html.sf-reduce-motion .cine-video { display: none; } 
 html.sf-reduce-motion .cine-tag,
 html.sf-reduce-motion .cine-eyebrow,
 html.sf-reduce-motion .cine-title,
@@ -540,7 +538,7 @@ body.sf-boot-open :is(#hud, #screens) * { animation-play-state:paused !important
 }
 @keyframes boot-ring-turn { to { transform:rotate(360deg); } }
 html.sf-reduce-motion .boot-ring__emblem { animation:none; }
-@media (prefers-reduced-motion: reduce) { .boot-ring__emblem { animation:none; } }
+ html.sf-reduce-motion .boot-ring__emblem { animation:none; } 
 @media (forced-colors: active) {
   #boot-overlay .boot-wordmark { background:none; -webkit-mask:none; mask:none; width:auto; aspect-ratio:auto; font-size:32px; line-height:1; color:CanvasText; }
   .boot-ring__emblem { display:none; }
@@ -601,15 +599,15 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
    light runs along it; the stage word stays. Transform only. Under reduced motion there is no
    light and the numeral stays. The cold boot's ring layout hides the bar and centres the numeral,
    so it is left out: its numeral is its only readout. */
-@media (prefers-reduced-motion: no-preference) {
-  html:not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress-pct { visibility:hidden; }
-  html:not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span { position:relative; overflow:hidden;
+
+  html:not(.sf-reduce-motion):not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress-pct { visibility:hidden; }
+  html:not(.sf-reduce-motion):not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span { position:relative; overflow:hidden;
     background-image:linear-gradient(rgb(10 12 16 / .55), rgb(10 12 16 / .55)); }
-  html:not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span::after {
+  html:not(.sf-reduce-motion):not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span::after {
     content:""; position:absolute; top:0; left:0; width:40%; height:2px; pointer-events:none;
     background:linear-gradient(90deg, rgb(255 248 230 / 0), rgb(255 248 230 / .95), rgb(255 248 230 / 0));
     transform:translateX(-100%); animation:boot-progress-sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite; will-change:transform; }
-}
+
 @keyframes boot-progress-sweep { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
 /* The one teaching card: every loading screen (cold boot and launch), lower right. Its words and
    live keys are WEB-FIRST-RUN-1's card; the shell only seats it away from the name and progress. */

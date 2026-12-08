@@ -243,7 +243,7 @@ const CSS = `
   .sf-find .sf-find__pane, .sf-drawerlayer > .sf-drawer--entity { background: Canvas; color: CanvasText; border-color: CanvasText; }
   .sf-find .sf-find__dismiss:focus-visible { outline: 2px solid Highlight !important; }
 }
-@media (prefers-reduced-motion: reduce) { .sf-entity-link--row::after { transition: none; } }
+ html.sf-reduce-motion .sf-entity-link--row::after { transition: none; } 
 html.sf-reduce-motion .sf-entity-link--row::after { transition: none; }
 `;
 

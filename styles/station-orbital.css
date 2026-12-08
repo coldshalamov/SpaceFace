@@ -355,10 +355,10 @@
 :is(#screens .sx-observatory, .sx-observatory)[data-so-motion=off] *, :is(#screens .sx-observatory, .sx-observatory)[data-so-active=false] * { animation: none !important; transition-duration: 0s !important; }
 :is(#screens .sx-observatory, .sx-observatory)[data-so-motion=off] .sx-tile__seat { transform: none; }
 :is(#screens .sx-observatory, .sx-observatory)[data-so-motion=off] [data-so-light]::after { display: none; }
-@media (prefers-reduced-motion:reduce) {
-  :is(#screens .sx-observatory, .sx-observatory) * { animation: none !important; transition-duration: 0s !important; }
-  :is(#screens .sx-observatory, .sx-observatory) .sx-tile__seat { transform: none; }:is(#screens .sx-observatory, .sx-observatory) [data-so-light]::after { display: none; }
-}
+
+  html.sf-reduce-motion :is(#screens .sx-observatory, .sx-observatory) * { animation: none !important; transition-duration: 0s !important; }
+  html.sf-reduce-motion :is(#screens .sx-observatory, .sx-observatory) .sx-tile__seat { transform: none; }html.sf-reduce-motion :is(#screens .sx-observatory, .sx-observatory) [data-so-light]::after { display: none; }
+
 @media (forced-colors:active) {
   :is(#screens .sx-observatory, .sx-observatory) :is(.sx-app,.sx-screen__body,.sx-pop,.so-command-palette,.sxb-tape,.sx-comms__history) { background: Canvas; color: CanvasText; border-color: CanvasText; box-shadow: none; }
   :is(#screens .sx-observatory, .sx-observatory) :is(button,input,select,textarea) { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
@@ -597,7 +597,6 @@
   width: 22px; height: 2px; background: var(--dp-lamp-now);
   box-shadow: 0 0 var(--dp-lamp-halo) var(--dp-lamp-now);
 }
-@media (prefers-reduced-motion: no-preference) {
-  :is(#screens .sx-observatory, .sx-observatory) .sx-tile[data-dp-next],
-  :is(#screens .sx-observatory, .sx-observatory) .sxb-next { transition: --dp-lamp-current 220ms var(--dp-ease-lamp); }
-}
+
+  html:not(.sf-reduce-motion) :is(#screens .sx-observatory, .sx-observatory) .sx-tile[data-dp-next], html:not(.sf-reduce-motion) :is(#screens .sx-observatory, .sx-observatory) .sxb-next { transition: --dp-lamp-current 220ms var(--dp-ease-lamp); }
+

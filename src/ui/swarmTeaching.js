@@ -366,9 +366,9 @@ const CARD_CSS = `
 @media (orientation: landscape) and (max-height: 520px) {
   #sf-teach-lane { top: 112px; bottom: auto; left: calc(var(--sf-hud-edge, 20px) + var(--sf-safe-inset-x, 0px)); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .sf-teach--out { transition: none; transform: none; }
-}
+
+  html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
+
 html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
 @media (forced-colors: active) {
   .sf-teach { background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: Highlight; box-shadow: none; text-shadow: none; }

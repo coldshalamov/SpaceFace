@@ -98,10 +98,10 @@ export const DECKPLATE_LIGHT_CSS = `
 .dp-attend :is(a, button, [role="option"], [role="tab"], [tabindex]):focus-visible,
 .dp-lit__item:focus-visible { outline:2px solid transparent !important; outline-offset:0 !important; }
 
-@media (prefers-reduced-motion:reduce) {
+
   /* The lamp lands instead of travelling. The state is identical; only the journey is gone. */
-  .dp-attend { transition-duration:1ms; }
-}
+  html.sf-reduce-motion .dp-attend { transition-duration:1ms; }
+
 @media (forced-colors:active) {
   .dp-attend::before { display:none; }
   .dp-attend [data-dp-focus]::before,
@@ -269,7 +269,7 @@ export const DECKPLATE_LIGHT_CSS = `
 .dp-mark--tile { --dp-mark-size:calc(88px * var(--dp-s)); }
 .dp-mark--badge { --dp-mark-size:calc(28px * var(--dp-s)); }
 .dp-mark, .dp-mark svg { transition:filter var(--dp-d-settle) var(--dp-ease-lamp), color var(--dp-d-cut) var(--dp-ease-lamp); }
-@media (prefers-reduced-motion:reduce) { .dp-mark, .dp-mark svg { transition-duration:1ms; } }
+ html.sf-reduce-motion .dp-mark, html.sf-reduce-motion .dp-mark svg { transition-duration:1ms; } 
 @media (forced-colors:active) {
   .dp-mark svg { filter:none; }
   .dp-mark { color:CanvasText; }

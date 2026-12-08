@@ -505,7 +505,7 @@ function injectCss() {
     .sf-wradial { transform:translate(-50%,-50%) scale(.8); }
   }
 
-  @media (prefers-reduced-motion:reduce) { .sf-wradial, .sf-wradial__hub, .sf-wradial__wedge { transition:none; } }
+   html.sf-reduce-motion .sf-wradial, html.sf-reduce-motion .sf-wradial__hub, html.sf-reduce-motion .sf-wradial__wedge { transition:none; } 
   html.sf-reduce-motion .sf-wradial, html.sf-reduce-motion .sf-wradial__hub, html.sf-reduce-motion .sf-wradial__wedge { transition:none; }
   html.sf-high-contrast .sf-wradial__wedge:is(:hover, :focus-visible) .sf-wradial__seg .sf-wradial__segarc { stroke:#fff; }
   @media (forced-colors:active) {

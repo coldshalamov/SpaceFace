@@ -387,8 +387,7 @@
             var video = document.getElementById('boot-intro-video');
             var root = document.documentElement;
             var reduced = root.classList.contains('sf-reduce-motion')
-              || root.classList.contains('sf-reduce-flash')
-              || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+              || root.classList.contains('sf-reduce-flash');
             if (window.__SF_REFUSAL__ || !video || reduced) return;
             var source = video.querySelector('source');
             var href = source && source.getAttribute('src');

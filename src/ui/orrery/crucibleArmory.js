@@ -59,9 +59,7 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
   header.appendChild(wallet);
   const stage = root.querySelector('.sf-cru-stage');
   const body = make('div', 'orr-armory-body');
-  const motionQuery = doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const motionReduced = () => !!doc.documentElement?.classList.contains('sf-reduce-motion')
-    || !!motionQuery?.matches;
+  const motionReduced = () => !!doc.documentElement?.classList.contains('sf-reduce-motion');
   const preview = createArmoryPreviewMedia({ motionReduced });
   let lastArt = null, lastFit = null, lastOffer = null, disposed = false;
   return {

@@ -1690,7 +1690,6 @@ export function createTerminalArtwork({
     if (!doc) return false;
     try {
       if (doc.documentElement && doc.documentElement.classList && doc.documentElement.classList.contains('sf-reduce-motion')) return true;
-      if (globalThis.matchMedia && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
     } catch {}
     return false;
   }
@@ -1966,8 +1965,6 @@ function bootVideoReducedMotion(document) {
   try {
     if (document && document.documentElement && document.documentElement.classList
         && document.documentElement.classList.contains('sf-reduce-motion')) return true;
-    if (typeof globalThis.matchMedia === 'function'
-        && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
   } catch (_) {}
   return false;
 }

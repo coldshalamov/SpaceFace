@@ -604,11 +604,11 @@ export const CSS = `
 #sf-galaxymap[data-layout="narrow"] .gm-deck { display: none; }
 
 /* ---- Motion and contrast --------------------------------------------------------------------- */
-@media (prefers-reduced-motion: reduce) {
-  #sf-galaxymap *, #sf-galaxymap *::before, #sf-galaxymap *::after { transition: none !important; animation: none !important; }
-  #sf-galaxymap .gm-ribbon { animation: none; }
-  #sf-galaxymap .gm-rail-marker { transition: none; }
-}
+
+  html.sf-reduce-motion #sf-galaxymap *, html.sf-reduce-motion #sf-galaxymap *::before, html.sf-reduce-motion #sf-galaxymap *::after { transition: none !important; animation: none !important; }
+  html.sf-reduce-motion #sf-galaxymap .gm-ribbon { animation: none; }
+  html.sf-reduce-motion #sf-galaxymap .gm-rail-marker { transition: none; }
+
 @media (forced-colors: active) {
   #sf-galaxymap .gm-ribbon, #sf-galaxymap .gm-ribbon-leg, #sf-galaxymap .gm-deck-row, #sf-galaxymap .gm-rail-item,
   #sf-galaxymap .gm-search-item, #sf-galaxymap .gm-ins-section, #sf-galaxymap .gm-rail-sec, #sf-galaxymap .gm-tl-row,

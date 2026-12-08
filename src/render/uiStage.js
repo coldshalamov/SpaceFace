@@ -775,9 +775,8 @@ function canvasIsVisible(renderer, stage) {
 function motionAllowed(state) {
   const video = state && state.settings && state.settings.video;
   if (video && video.motionReduce) return false;
-  if (typeof matchMedia === 'function') {
-    try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (_) {}
-  }
+  // The game's Motion setting decides (accessibility.js puts it on the root); the OS flag never does.
+  if (typeof document !== 'undefined' && document.documentElement?.classList?.contains('sf-reduce-motion')) return false;
   return true;
 }
 

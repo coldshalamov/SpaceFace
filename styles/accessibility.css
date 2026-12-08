@@ -132,20 +132,12 @@ html.sf-high-contrast.sf-gamepad-focus :is(button, a, input, select, textarea, [
 
 /* ============================================================================================
    REDUCED MOTION — the in-game class (sf-reduce-motion) is the source of truth, resolved from the
-   motion preference (Full / Reduce / System) by accessibility.js. The OS media query below applies
-   ONLY under an explicit System preference (html.sf-motion-system): honoring it alone stripped every
+   motion preference (Full / Reduce / System) by accessibility.js. No stylesheet reads the OS
+   media query: honoring it alone stripped every
    effect from players who never asked (their desktop tweak is not a game choice). This handles CSS
    transitions/animations; the 3D camera shake / FOV punch is suppressed in JS (feel.js reads
    motionReduce; vfx via getMotionReduced).
    ============================================================================================ */
-@media (prefers-reduced-motion: reduce) {
-  html.sf-motion-system *, html.sf-motion-system *::before, html.sf-motion-system *::after {
-    animation-duration: .001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .001ms !important;
-    scroll-behavior: auto !important;
-  }
-}
 html.sf-reduce-motion *,
 html.sf-reduce-motion *::before,
 html.sf-reduce-motion *::after {

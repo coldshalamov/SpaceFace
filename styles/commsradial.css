@@ -418,22 +418,14 @@ body.sf-radial-owns-frame .sf-tells { visibility: hidden; }
   #sf-commsfan .sf-commsfan__ribbon { background:Canvas; forced-color-adjust:auto; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #sf-commsfan,
-  .sf-commsfan__hub,
-  .sf-commsfan__wedge,
-  .sf-commsfan__glyph,
-  .sf-drawer--haildeck {
+
+  html.sf-reduce-motion #sf-commsfan, html.sf-reduce-motion .sf-commsfan__hub, html.sf-reduce-motion .sf-commsfan__wedge, html.sf-reduce-motion .sf-commsfan__glyph, html.sf-reduce-motion .sf-drawer--haildeck {
     transition: none;
   }
-  #sf-commsfan.is-open .sf-commsfan__rail path,
-  #sf-commsfan.is-open .sf-commsfan__wedge,
-  #sf-commsfan.is-open .sf-commsfan__hub,
-  #sf-commsfan.is-open .sf-commsfan__ribbon path,
-  .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
+  html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__rail path, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__wedge, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__hub, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__ribbon path, html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
     animation: none;
   }
-}
+
 /* The in-game motion switch (html.sf-reduce-motion) cuts the same motion as the OS setting. */
 html.sf-reduce-motion #sf-commsfan,
 html.sf-reduce-motion .sf-commsfan__hub,

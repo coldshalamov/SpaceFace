@@ -25,13 +25,6 @@ const clockNow = () => (typeof performance !== 'undefined' && typeof performance
   ? performance.now()
   : Date.now());
 
-let reducedMotionQuery = null;
-try {
-  reducedMotionQuery = typeof globalThis.matchMedia === 'function'
-    ? globalThis.matchMedia('(prefers-reduced-motion: reduce)')
-    : null;
-} catch { /* media queries unavailable on this host */ }
-
 function titleCinematicVisible(doc) {
   const cinematic = doc.getElementById('cinematic-splash');
   return !!cinematic && !cinematic.hidden && cinematic.style?.display !== 'none';
@@ -43,7 +36,6 @@ export function bootShellPacingActive() {
   if (!doc || typeof doc.getElementById !== 'function') return false;
   if (doc.hidden === true) return false; // occluded window: nothing visible to protect
   if (doc.documentElement?.classList?.contains?.('sf-reduce-motion')) return false;
-  if (reducedMotionQuery?.matches) return false;
   const overlay = doc.getElementById('boot-overlay');
   const overlayVisible = !!overlay && !overlay.classList.contains('hidden') && overlay.style?.display !== 'none';
   if (!overlayVisible) return titleCinematicVisible(doc);

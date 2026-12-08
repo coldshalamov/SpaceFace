@@ -1557,17 +1557,10 @@ html.sf-reduce-motion .sf-swhud__boss-burn,
 html.sf-reduce-motion .sf-swhud__boss-fill {
   transition: none !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sf-swhud__xp-flash,
-  .sf-swhud__picks,
-  .sf-swhud__chain-mult,
-  .sf-swhud__room-mult,
-  .sf-swhud [data-swap] { animation: none !important; }
-  .sf-swhud__xp-fill,
-  .sf-swhud__xp-tip-rail,
-  .sf-swhud__boss-burn,
-  .sf-swhud__boss-fill { transition: none !important; }
-}
+
+  html.sf-reduce-motion .sf-swhud__xp-flash, html.sf-reduce-motion .sf-swhud__picks, html.sf-reduce-motion .sf-swhud__chain-mult, html.sf-reduce-motion .sf-swhud__room-mult, html.sf-reduce-motion .sf-swhud [data-swap] { animation: none !important; }
+  html.sf-reduce-motion .sf-swhud__xp-fill, html.sf-reduce-motion .sf-swhud__xp-tip-rail, html.sf-reduce-motion .sf-swhud__boss-burn, html.sf-reduce-motion .sf-swhud__boss-fill { transition: none !important; }
+
 
 @media (forced-colors: active) {
   .sf-swhud__xp-rail, .sf-swhud__boss-bar, .sf-swhud__chain-track { background: Canvas; border: 1px solid CanvasText; }

@@ -1187,15 +1187,13 @@ html:not([data-locale="en-US"]) .aw-alert {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ast-summary-modal, .aw-hold-fill, .aw-gauge-fill, .aw-build-key,
-  .ast-screen .aw-leave, .ast-screen .sf-btn, .ast-summary-box .sf-btn { transition: none; }
-  .aw-leave:hover, .aw-build-key:hover,
-  .ast-screen .sf-btn:hover, .ast-summary-box .sf-btn:hover { transform: none; }
-  .aw-palette.settle, .aw-guide:not([hidden]), .aw-empty { animation: none; }
-  .aw-arc-ghost, .aw-arc-value { transition: none; }
-  .aw-stake-key::after { animation: none; }
-}
+
+  html.sf-reduce-motion .ast-summary-modal, html.sf-reduce-motion .aw-hold-fill, html.sf-reduce-motion .aw-gauge-fill, html.sf-reduce-motion .aw-build-key, html.sf-reduce-motion .ast-screen .aw-leave, html.sf-reduce-motion .ast-screen .sf-btn, html.sf-reduce-motion .ast-summary-box .sf-btn { transition: none; }
+  html.sf-reduce-motion .aw-leave:hover, html.sf-reduce-motion .aw-build-key:hover, html.sf-reduce-motion .ast-screen .sf-btn:hover, html.sf-reduce-motion .ast-summary-box .sf-btn:hover { transform: none; }
+  html.sf-reduce-motion .aw-palette.settle, html.sf-reduce-motion .aw-guide:not([hidden]), html.sf-reduce-motion .aw-empty { animation: none; }
+  html.sf-reduce-motion .aw-arc-ghost, html.sf-reduce-motion .aw-arc-value { transition: none; }
+  html.sf-reduce-motion .aw-stake-key::after { animation: none; }
+
 html.sf-reduce-motion .ast-summary-modal,
 html.sf-reduce-motion .aw-hold-fill,
 html.sf-reduce-motion .aw-build-key,
@@ -1729,10 +1727,10 @@ html.sf-reduce-motion .ast-summary-box .sf-btn:hover { transform: none; }
 }
 .aw-site-reason[hidden] { display: none !important; }
 
-@media (prefers-reduced-motion: reduce) {
-  .aw-drawer, .aw-drawer-tab, .aw-drawer-key, .aw-verb-chip, .aw-verb-btn, .aw-verb-step { transition: none; }
-  .aw-drawer-key:hover, .aw-verb-chip:hover, .aw-verb-btn:hover, .aw-verb-step:hover { transform: none; }
-}
+
+  html.sf-reduce-motion .aw-drawer, html.sf-reduce-motion .aw-drawer-tab, html.sf-reduce-motion .aw-drawer-key, html.sf-reduce-motion .aw-verb-chip, html.sf-reduce-motion .aw-verb-btn, html.sf-reduce-motion .aw-verb-step { transition: none; }
+  html.sf-reduce-motion .aw-drawer-key:hover, html.sf-reduce-motion .aw-verb-chip:hover, html.sf-reduce-motion .aw-verb-btn:hover, html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
+
 html.sf-reduce-motion .aw-drawer,
 html.sf-reduce-motion .aw-drawer-tab,
 html.sf-reduce-motion .aw-drawer-key,

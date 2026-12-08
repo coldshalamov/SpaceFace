@@ -22,7 +22,7 @@ const CSS = `
   stroke-width: 1;
   transition: fill 240ms var(--ease, ease-out);
 }
-@media (prefers-reduced-motion: reduce) { .sf-fx-hex__cell { transition: none; } }
+ html.sf-reduce-motion .sf-fx-hex__cell { transition: none; } 
 html.sf-reduce-motion .sf-fx-hex__cell { transition: none; }
 `;
 

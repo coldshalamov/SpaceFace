@@ -530,10 +530,9 @@ html:root[data-sf-mobile="1"] .screen.sf-sandbox.dp-frame--screen {
 }
 
 /* ── Reduced motion and forced colours ────────────────────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  .sf-sandbox *, .sf-sandbox-dial .orr-lit, .sf-sandbox-dial .orr-lit-bloom, .sf-sandbox-dial__beadg,
-  .sf-sandbox-railfoot__bead, .sf-sandbox-tile[aria-pressed="true"]::after { transition: none !important; animation: none !important; }
-}
+
+  html.sf-reduce-motion .sf-sandbox *, html.sf-reduce-motion .sf-sandbox-dial .orr-lit, html.sf-reduce-motion .sf-sandbox-dial .orr-lit-bloom, html.sf-reduce-motion .sf-sandbox-dial__beadg, html.sf-reduce-motion .sf-sandbox-railfoot__bead, html.sf-reduce-motion .sf-sandbox-tile[aria-pressed="true"]::after { transition: none !important; animation: none !important; }
+
 html.sf-reduce-motion .sf-sandbox, html.sf-reduce-motion .sf-sandbox *,
 html.sf-reduce-motion .sf-sandbox-tile[aria-pressed="true"]::after,
 html.sf-reduce-motion .sf-sandbox-dial .orr-lit, html.sf-reduce-motion .sf-sandbox-dial .orr-lit-bloom,

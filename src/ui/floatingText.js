@@ -1005,19 +1005,12 @@ export function createFloatingText(ctx) {
   // the switches itself — the same pattern galaxyMap.js and uiRoot.js use. All three are honoured:
   // settings.video.motionReduce (the runtime contract accessibility.js resolves and keeps in sync
   // with the html.sf-reduce-motion class), the class itself for paths that set it directly (the
-  // kit lab's ?motion=reduce), and the OS prefers-reduced-motion query so a reduce audience gets a
-  // stilled entrance even before an in-game choice exists.
-  let _motionMql = null, _motionMqlTried = false;
+  // kit lab's ?motion=reduce). The OS flag is never read here: the Motion setting decides.
   function motionReduced() {
     if (state.settings?.video?.motionReduce) return true;
     const el = typeof document !== 'undefined' ? document.documentElement : null;
     if (el && typeof el.matches === 'function' && el.matches('html.sf-reduce-motion')) return true;
-    if (!_motionMqlTried) {
-      _motionMqlTried = true;
-      try { _motionMql = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null; }
-      catch (_) { _motionMql = null; }
-    }
-    return !!(_motionMql && _motionMql.matches);
+    return false;
   }
 
   function update(dt) {

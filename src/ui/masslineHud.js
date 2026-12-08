@@ -516,11 +516,11 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2:is(.ml2-reduced-motion,.ml2-reduced-flash) .ml2-preview-mark.ml2-press-ack i {
   outline:1px solid var(--dp-ink-mute, #b0aea6); scale:none;
 }
-@media (prefers-reduced-motion: reduce) {
-  #sf-ml2 .ml2-preview-mark.ml2-press-ack i {
+
+  html.sf-reduce-motion #sf-ml2 .ml2-preview-mark.ml2-press-ack i {
     outline:1px solid var(--dp-ink-mute, #b0aea6); scale:none;
   }
-}
+
 #sf-ml2 .ml2-preview-mark.ml2-mark-protected i { border-radius:0; transform:none; border-style:double; }
 #sf-ml2 .ml2-preview-mark.ml2-mark-unavailable { color:var(--dp-ink-dim, #a9a696); }
 #sf-ml2 .ml2-preview-mark.ml2-mark-unavailable i { border-style:dashed; box-shadow:none; }
@@ -639,10 +639,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2.ml2-reduced-motion .ml2-mark,
 #sf-ml2.ml2-reduced-motion .ml2-preview-mark { transition:none; }
 #sf-ml2.ml2-reduced-motion .ml2-preview { animation:none; opacity:1; }
-@media (prefers-reduced-motion: reduce) {
-  #sf-ml2 .ml2-mark, #sf-ml2 .ml2-preview-mark { transition:none; }
-  #sf-ml2 .ml2-preview { animation:none; opacity:1; }
-}
+
+  html.sf-reduce-motion #sf-ml2 .ml2-mark, html.sf-reduce-motion #sf-ml2 .ml2-preview-mark { transition:none; }
+  html.sf-reduce-motion #sf-ml2 .ml2-preview { animation:none; opacity:1; }
+
 @media (forced-colors: active) {
   #sf-ml2 .ml2-preview { color:CanvasText; background:Canvas; border-color:CanvasText; forced-color-adjust:auto; }
   #sf-ml2 .ml2-preview-line { stroke:CanvasText; }

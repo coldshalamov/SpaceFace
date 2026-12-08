@@ -32,12 +32,12 @@ const CSS = `
 .sf-fx-morph__v.in-down { animation: sf-fx-mv-in-down 180ms var(--ease, ease-out); }
 .sf-fx-morph__v.in-flat { animation: sf-fx-mv-in-flat 180ms var(--ease, ease-out); }
 .sf-fx-morph__v.out     { animation: sf-fx-mv-out     180ms var(--ease, ease-out) forwards; opacity:0; }
-@media (prefers-reduced-motion: reduce) {
-  .sf-fx-morph__v.in-up   { animation: sf-fx-flash-up   250ms var(--ease, ease-out); }
-  .sf-fx-morph__v.in-down { animation: sf-fx-flash-down 250ms var(--ease, ease-out); }
-  .sf-fx-morph__v.in-flat { animation: none; }
-  .sf-fx-morph__v.out     { animation: none; }
-}
+
+  html.sf-reduce-motion .sf-fx-morph__v.in-up { animation: sf-fx-flash-up   250ms var(--ease, ease-out); }
+  html.sf-reduce-motion .sf-fx-morph__v.in-down { animation: sf-fx-flash-down 250ms var(--ease, ease-out); }
+  html.sf-reduce-motion .sf-fx-morph__v.in-flat { animation: none; }
+  html.sf-reduce-motion .sf-fx-morph__v.out { animation: none; }
+
 html.sf-reduce-motion .sf-fx-morph__v.in-up   { animation: sf-fx-flash-up   250ms var(--ease, ease-out); }
 html.sf-reduce-motion .sf-fx-morph__v.in-down { animation: sf-fx-flash-down 250ms var(--ease, ease-out); }
 html.sf-reduce-motion .sf-fx-morph__v.in-flat { animation: none; }

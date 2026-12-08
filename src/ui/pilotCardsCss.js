@@ -190,10 +190,10 @@ html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen
 html.sf-reduce-motion .pc__arrow, .sf-reduce-motion .pc__arrow { transform:none; transition:none; }
 html.sf-reduce-motion .pc__key2, .sf-reduce-motion .pc__key2 { transition:none; }
 html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2:is(:hover, :active) { transform:none; }
-@media (prefers-reduced-motion: reduce) { .pc__card { animation:none; transition:none; }
-  .pc__head { animation:none; }
-  .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
-  .pc__arrow { transform:none; transition:none; } }
+ html.sf-reduce-motion .pc__card { animation:none; transition:none; }
+  html.sf-reduce-motion .pc__head { animation:none; }
+  html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
+  html.sf-reduce-motion .pc__arrow { transform:none; transition:none; } 
 @media (max-width: 760px) and (orientation: portrait) {
   .pc { justify-content:flex-start; overflow:hidden; gap:10px; padding:14px 14px 0; }
   .pc__head, .pc__bar, .pc__status { flex:0 0 auto; }

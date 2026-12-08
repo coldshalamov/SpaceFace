@@ -1271,10 +1271,10 @@ html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card,
 html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown,
 html.sf-reduce-motion .sf-sj__pop { animation:none; }
 html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
-@media (prefers-reduced-motion: reduce) {
-  .sf-sj__call, .sf-sj__slam, .sf-sj__tallyrow, .sf-sj__card, .sf-sj__shatter, .sf-sj__bossdown, .sf-sj__pop { animation:none; }
-  .sf-sj__bossburn, .sf-sj__bossfill { transition:none; }
-}
+
+  html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam, html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card, html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown, html.sf-reduce-motion .sf-sj__pop { animation:none; }
+  html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
+
 @media (forced-colors: active) {
   .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdown, .sf-sj__kilnline, .sf-sj__kilnname { color:CanvasText; text-shadow:none; }
   .sf-sj__bossfill, .sf-sj__herodeplete { background:Highlight; forced-color-adjust:none; }

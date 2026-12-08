@@ -71,7 +71,7 @@ ${W} .sf-cwheel__hub-sub { font-size:12px; letter-spacing:.08em; color:rgb(232 2
   ${W} .sf-cwheel__hub-title { font-size:18px; }
   ${W} .sf-cwheel__hub-sub { font-size:16.7px; }
 }
-@media (prefers-reduced-motion: reduce) { ${W} .sf-cwheel__wedge { transition:none; } }
+ html.sf-reduce-motion $ {W} html.sf-reduce-motion .sf-cwheel__wedge { transition:none; } 
 html.sf-reduce-motion ${W} .sf-cwheel__wedge { transition:none; }
 `;
 

@@ -293,10 +293,10 @@ export const HUD_META_CSS = `
     font-family:var(--k-text, var(--mono)); font-size:var(--dp-fs-data, 12px); letter-spacing:.06em;
     color:var(--k-bone-62, var(--text-secondary)); opacity:0; transition:opacity .4s ease; }
   .sf-manifest-ghost--show { opacity:.6; }
-  @media (prefers-reduced-motion: reduce) {
-    .sf-stableload--p3 .sf-stableload__v { animation:none; }
-    .sf-stableload, .sf-tagflicker, .sf-manifest-ghost { transition:none; }
-  }
+  
+    html.sf-reduce-motion .sf-stableload--p3 .sf-stableload__v { animation:none; }
+    html.sf-reduce-motion .sf-stableload, html.sf-reduce-motion .sf-tagflicker, html.sf-reduce-motion .sf-manifest-ghost { transition:none; }
+  
   @media (max-width: 760px) {
     .sf-stableload { left:8px; bottom:248px; }
     .sf-hudphase { top:48px; }

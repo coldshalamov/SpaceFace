@@ -118,9 +118,9 @@ export const VELOCITY_RAIL_CSS = `
   #hud.sf-hud--speed .sf-leftstack { bottom:260px; }
 }
 html.sf-reduce-motion .sf-speed__fill, html.sf-reduce-motion .sf-speed__cursor { transition:none; }
-@media (prefers-reduced-motion:reduce) {
-  .sf-speed .sf-speed__fill, .sf-speed .sf-speed__cursor { transition:none; }
-}
+
+  html.sf-reduce-motion .sf-speed .sf-speed__fill, html.sf-reduce-motion .sf-speed .sf-speed__cursor { transition:none; }
+
 html.sf-high-contrast .sf-kit-gauge.sf-speed, html.sf-high-contrast #hud .sf-kit-gauge.sf-speed {
   background:#000; border:1px solid #eef7ff; box-shadow:none;
   --sv-muted:#eef7ff; --sv-track:#8fa7b8;

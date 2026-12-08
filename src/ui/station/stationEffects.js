@@ -14,7 +14,6 @@ export function stationMotionAllowed(state = {}, mediaReduce = false) {
 }
 
 export function createStationEffects({ root, app, body, dock, credits, getState }) {
-  const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const stop = new AbortController();
   const animations = new Set();
   const perElement = new WeakMap();
@@ -28,7 +27,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   dock.append(indicator);
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(updateIndicator) : { observe() {}, disconnect() {} };
   const on = (node, event, fn, options = {}) => node.addEventListener(event, fn, { ...options, signal: stop.signal });
-  const allowed = () => visible && !disposed && !document.hidden && stationMotionAllowed(getState(), !!media?.matches);
+  const allowed = () => visible && !disposed && !document.hidden && stationMotionAllowed(getState(), false);
 
   function syncPolicy() {
     const enabled = allowed();
@@ -169,7 +168,6 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     e.preventDefault(); e.stopPropagation(); probeAt(e.target, moves[e.key], true);
   });
   on(document, 'visibilitychange', syncPolicy);
-  media?.addEventListener?.('change', syncPolicy);
   on(dock, 'scroll', updateIndicator, { passive: true });
   observer.observe(body, { childList: true, subtree: true });
   resize.observe(dock); if (rail) resize.observe(rail);
@@ -204,6 +202,6 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     receipt() { animate(app.querySelector('.so-transfer path'), [{ strokeDasharray: '1', strokeDashoffset: 1 }, { strokeDasharray: '1', strokeDashoffset: 0 }], { duration: 550 }); },
     show() { visible = true; syncPolicy(); observer.observe(body, { childList: true, subtree: true }); resize.observe(dock); if (rail) resize.observe(rail); enhance(); updateIndicator(); },
     hide() { visible = false; syncPolicy(); observer.disconnect(); resize.disconnect(); cancelWork(); },
-    dispose() { disposed = true; visible = false; observer.disconnect(); resize.disconnect(); cancelWork(); stop.abort(); media?.removeEventListener?.('change', syncPolicy); indicator.remove(); },
+    dispose() { disposed = true; visible = false; observer.disconnect(); resize.disconnect(); cancelWork(); stop.abort(); indicator.remove(); },
   };
 }

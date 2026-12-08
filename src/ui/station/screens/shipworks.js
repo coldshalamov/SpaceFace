@@ -3849,7 +3849,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       + (activeRect.top + activeRect.height / 2)
       - (railRect.top + railRect.height / 2);
     const top = Math.max(0, Math.min(max, desired));
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const reducedMotion = document.documentElement?.classList?.contains('sf-reduce-motion');
     railListEl.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
     requestUiFrame(updateRailControls);
   }

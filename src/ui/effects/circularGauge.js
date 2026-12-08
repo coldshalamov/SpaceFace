@@ -26,7 +26,7 @@ const CSS = `
   transition: stroke-dashoffset 240ms var(--ease, ease-out), stroke 200ms var(--ease, ease-out);
 }
 .sf-fx-gauge--done .sf-fx-gauge__arc { stroke: var(--good); }
-@media (prefers-reduced-motion: reduce) { .sf-fx-gauge__arc { transition: none; } }
+ html.sf-reduce-motion .sf-fx-gauge__arc { transition: none; } 
 html.sf-reduce-motion .sf-fx-gauge__arc { transition: none; }
 `;
 

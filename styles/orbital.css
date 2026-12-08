@@ -511,10 +511,10 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
   #screens #sf-techtree .tt-scroll { min-height: 340px; }
 }
 /* Both the OS preference and the game's settings remove non-essential motion. */
-@media (prefers-reduced-motion: reduce) {
-  :root { --of-fast: 0ms; }
-  #screens *, #hud *, #boot-overlay * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: 0ms !important; scroll-behavior: auto !important; }
-}
+
+  html.sf-reduce-motion { --of-fast: 0ms; }
+  html.sf-reduce-motion #screens *, html.sf-reduce-motion #hud *, html.sf-reduce-motion #boot-overlay * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: 0ms !important; scroll-behavior: auto !important; }
+
 html.sf-reduce-motion { --of-fast: 0ms; }
 html.sf-reduce-motion #screens *, html.sf-reduce-motion #hud * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: 0ms !important; scroll-behavior: auto !important; }
 html.sf-reduce-flash #screens *, html.sf-reduce-flash #hud * { animation: none !important; }

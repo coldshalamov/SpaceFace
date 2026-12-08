@@ -133,11 +133,10 @@ export const DECKPLATE_COMPONENTS_CSS = `
 [data-hold] .dp-holdring { display:inline-block; }
 
 /* ══ Reduced motion: the machine holds still; every state survives as lamp + word ════════════ */
-@media (prefers-reduced-motion:reduce) {
-  .dp-bracket--idle, .dp-bracket--snap,
-  .dp-annunc, .dp-annunc .dp-annunc__lens, .dp-annunc--danger .dp-annunc__lens { animation:none !important; }
-  .dp-annunc--danger .dp-annunc__lens { background:var(--dp-danger); box-shadow:0 0 7px var(--dp-danger-bloom); }
-}
+
+  html.sf-reduce-motion .dp-bracket--idle, html.sf-reduce-motion .dp-bracket--snap, html.sf-reduce-motion .dp-annunc, html.sf-reduce-motion .dp-annunc .dp-annunc__lens, html.sf-reduce-motion .dp-annunc--danger .dp-annunc__lens { animation:none !important; }
+  html.sf-reduce-motion .dp-annunc--danger .dp-annunc__lens { background:var(--dp-danger); box-shadow:0 0 7px var(--dp-danger-bloom); }
+
 html.sf-reduce-motion .dp-bracket--idle, html.sf-reduce-motion .dp-bracket--snap,
 html.sf-reduce-motion .dp-annunc, html.sf-reduce-motion .dp-annunc .dp-annunc__lens,
 html.sf-reduce-flash .dp-annunc .dp-annunc__lens, html.sf-reduce-flash .dp-annunc--danger .dp-annunc__lens {

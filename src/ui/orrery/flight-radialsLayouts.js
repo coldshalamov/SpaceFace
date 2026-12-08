@@ -110,9 +110,9 @@ ${W} .sf-wradial__glyph { color:rgb(232 230 216 / .9); opacity:.85; }
 ${W}:has(.sf-wradial__wedge:is(:hover, :focus-visible)) .sf-wradial__hub:hover .sf-wradial__hub-scope { color:rgb(232 230 216 / .8); }
 
 /* ── reduced motion: every added state arrives instantly ────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  ${W} .sf-wradial__hub, ${W} .sf-wradial__face { transition:none; }
-}
+
+  html.sf-reduce-motion $ {W} html.sf-reduce-motion .sf-wradial__hub, html.sf-reduce-motion $ {W} html.sf-reduce-motion .sf-wradial__face { transition:none; }
+
 html.sf-reduce-motion ${W} .sf-wradial__hub,
 html.sf-reduce-motion ${W} .sf-wradial__face { transition:none; }
 `;
