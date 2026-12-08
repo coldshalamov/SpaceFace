@@ -456,6 +456,12 @@ const V1_BEAT_KEYS = Object.freeze([
 // that control's LIVE bound key once, resolved when the line is spoken or bound to the
 // objective, never at table-authoring time (a rebind is honored on the next beat; touch
 // resolves to no label and leaves the line exactly as authored).
+function contract47aSampleAboard(state) {
+  const list = state && state.missions && state.missions.active;
+  return Array.isArray(list) && list.some((m) => m && m.storyTag === CONTRACT_47A_B0_TAG
+    && m.params && m.params.sampleRecovered === true);
+}
+
 const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   // Beat lines, keyed by beat.key; followups, keyed by the firedFollowups id (beat.key + ':' + fu.on).
   // A string value appends that action's key; a function composes the whole line (SEED-ST-05).
@@ -464,6 +470,10 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
     const key = verbBindingLabel(state, 'dock');
     return key ? `${line} Press ${key} to fly to Helios Station.` : line;
   },
+  // B4: the return to Helios is the 47-A delivery. The story's "Sample secured. Dock at Helios." cannot take
+  // the floor while the rail teaches (voiceArbiter tutorialProtect), so the rail line names the errand.
+  dock: (state, line) => (contract47aSampleAboard(state)
+    ? 'Bring the 47-A sample to Helios. Dock when close.' : line),
   thrust: 'forward',            // Thrust until speed passes forty.
   tether: (state, line) => latchTaughtLine(state, line),
   'tether:target:acquired': (state, line) => latchTaughtLine(state, line),
@@ -2467,9 +2477,7 @@ export const onboarding = {
   },
 
   _contract47aSampleRecovered() {
-    const list = this.state && this.state.missions && this.state.missions.active;
-    return !!(Array.isArray(list) && list.some((m) => m && m.storyTag === CONTRACT_47A_B0_TAG
-      && m.params && m.params.sampleRecovered === true));
+    return contract47aSampleAboard(this.state);
   },
 
   // Route a gameplay event to the current beat's followups + DONE resolution.
