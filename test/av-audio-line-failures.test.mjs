@@ -103,14 +103,14 @@ test('F-AV-04: only a deliberate releaseRated sings the release whoosh', () => {
     'a failed line must not play the successful-release whoosh');
   // And a break graded messy must not take the minimal snap cue either — the break owns it.
   bus.emit('tether:releaseRated', { targetId: 'rock', classification: 'messy', deliberate: false });
-  assert.equal(plays.includes('sfx.tetherSnap'), false,
+  assert.equal(plays.includes('sfx_rope_release_snap'), false,
     'a non-deliberate rating never borrows the release snap');
 
   // The deliberate let-go keeps both voices: graded classes get the whoosh, a messy one the snap.
   bus.emit('tether:releaseRated', { targetId: 'rock', classification: 'clean', deliberate: true });
   assert.ok(plays.includes('sfx_massline_release'), 'a deliberate clean release whooshes');
   bus.emit('tether:releaseRated', { targetId: 'rock', classification: 'messy', deliberate: true });
-  assert.ok(plays.includes('sfx.tetherSnap'), 'a deliberate messy release keeps the owned snap');
+  assert.ok(plays.includes('sfx_rope_release_snap'), 'a deliberate messy release plays the rope release snap');
 });
 
 // A real tetherGameplay + audioSystem on one bus, initialized in production order

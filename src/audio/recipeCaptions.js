@@ -15,19 +15,17 @@ const RECEIPT_CAPTIONED = new Set([
 // fh2-feel-verbs-hero-sound-recipes: the hero voices read for a sound-off player. Each row's `event`
 // is the presentation event that draws its visual twin (data/audioRecipes.js `twin`).
 export const HERO_RECIPE_CAPTIONS = Object.freeze({
-  sfx_hero_wallop: Object.freeze({ text: 'A cannon round wallops the hull.', urgency: 'high', event: 'hero.wallop' }),
-  sfx_throw_impact_light: Object.freeze({ text: 'A thrown body clips its target.', urgency: 'normal', event: 'throw.impact.light' }),
-  sfx_throw_impact_medium: Object.freeze({ text: 'A thrown body hits hard.', urgency: 'high', event: 'throw.impact.medium' }),
-  sfx_throw_impact_heavy: Object.freeze({ text: 'A heavy throw lands like a hammer.', urgency: 'high', event: 'throw.impact.heavy' }),
-  sfx_rope_release_snap: Object.freeze({ text: 'The line snaps free.', urgency: 'high', event: 'rope.snap' }),
-  sfx_rope_throw_whoosh: Object.freeze({ text: 'The throw whips out.', urgency: 'normal', event: 'rope.throw' }),
-  sfx_tumble_whoosh: Object.freeze({ text: 'A hull tumbles past.', urgency: 'normal', event: 'combat.tumble' }),
-  sfx_wreck_split: Object.freeze({ text: 'The wreck splits apart.', urgency: 'normal', event: 'wreck.split' }),
-  sfx_champion_arrive: Object.freeze({ text: 'A champion arrives.', urgency: 'high', event: 'swarm.champion' }),
-  sfx_boss_down: Object.freeze({ text: 'The boss goes down.', urgency: 'high', event: 'swarm.bossdown' }),
-  sfx_round_clear: Object.freeze({ text: 'Round clear.', urgency: 'normal', event: 'swarm.roundclear' }),
-  sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player.death' }),
-  sfx_mastery_stamp: Object.freeze({ text: 'A mark is stamped.', urgency: 'normal', event: 'mastery.stamp' }),
+  sfx_hero_wallop: Object.freeze({ text: 'A cannon round wallops the hull.', urgency: 'high', event: 'hullBurst:hit' }),
+  sfx_throw_impact_light: Object.freeze({ text: 'A thrown body clips its target.', urgency: 'normal', event: 'physics:impact' }),
+  sfx_throw_impact_medium: Object.freeze({ text: 'A thrown body hits hard.', urgency: 'high', event: 'physics:impact' }),
+  sfx_throw_impact_heavy: Object.freeze({ text: 'A heavy throw lands like a hammer.', urgency: 'high', event: 'physics:impact' }),
+  sfx_rope_release_snap: Object.freeze({ text: 'The line snaps free.', urgency: 'high', event: 'tether:releaseRated' }),
+  sfx_rope_throw_whoosh: Object.freeze({ text: 'The throw whips out.', urgency: 'normal', event: 'massline:throw' }),
+  sfx_tumble_whoosh: Object.freeze({ text: 'A hull tumbles past.', urgency: 'normal', event: 'combat:tumbled' }),
+  sfx_champion_arrive: Object.freeze({ text: 'A champion arrives.', urgency: 'high', event: 'swarm:bossIntro' }),
+  sfx_boss_down: Object.freeze({ text: 'The boss goes down.', urgency: 'high', event: 'swarm:bossDown' }),
+  sfx_round_clear: Object.freeze({ text: 'Round clear.', urgency: 'normal', event: 'swarm:roundClear' }),
+  sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player:death' }),
 });
 
 export function localizedCaptionText(text, clock) {

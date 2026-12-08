@@ -583,10 +583,6 @@ const SAMPLES = [
     noise: [{ f0: 300, f1: 1200, swell: 0.22, skew: 2, amp: 0.9, q: 0.9, sweepDur: 0.2, color: 'pink' }] },
   { id: 'sfx_tumble_whoosh', family: 'massline', tier: 1, dur: 0.35, peak: 0.8,
     noise: [{ f0: 400, f1: 900, swell: 0.35, skew: 1.3, amp: 0.9, q: 0.8, sweepDur: 0.3, color: 'pink' }] },
-  { id: 'sfx_wreck_split', family: 'explosion', tier: 1, dur: 0.25, drive: 2.6,
-    noise: [{ f0: 2400, f1: 500, decay: 0.05, amp: 0.9, q: 1.0, attack: 0.0005 },
-      { f0: 240, type: 'lp', decay: 0.17, amp: 0.7, q: 0.8, attack: 0.004, color: 'pink' }],
-    tone: [{ f0: 72, f1: 40, decay: 0.16, amp: 0.8, sweepDur: 0.12, attack: 0.002 }] },
   // champion: a descending three-note horn stab (G4, E4, C4) over a dark octave.
   { id: 'sfx_champion_arrive', family: 'combat', tier: 1, dur: 0.6, drive: 2.2,
     tone: [{ f0: 392, decay: 0.12, amp: 0.5, square: true, attack: 0.012 },
@@ -616,10 +612,6 @@ const SAMPLES = [
     tone: [{ f0: 220, f1: 34, decay: 2.5, amp: 0.8, sweepDur: 0.75, square: true, attack: 0.01 },
       { f0: 440, f1: 55, decay: 0.6, amp: 0.3, sweepDur: 0.5, trem: 0.5, tremHz: 11, attack: 0.01, at: 0.04 }],
     noise: [{ f0: 500, f1: 120, decay: 0.4, amp: 0.2, q: 0.8, attack: 0.01, sweepDur: 0.6, color: 'pink' }] },
-  { id: 'sfx_mastery_stamp', family: 'combat', tier: 1, dur: 0.12, peak: 0.85, drive: 2.0,
-    tone: [{ f0: 125, f1: 72, decay: 0.05, amp: 0.9, sweepDur: 0.03, attack: 0.001 }],
-    noise: [{ f0: 900, decay: 0.02, amp: 0.6, q: 1.5, attack: 0.0004 }],
-    modals: [{ base: 310, count: 3, stretch: 2.0, decay: 0.04, amp: 0.3 }] },
 
   // ---- kills / subsystems / countermeasures ----
   { id: 'kill_confirm_chime', family: 'combat', tier: 1, dur: 0.5,

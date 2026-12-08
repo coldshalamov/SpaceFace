@@ -11,13 +11,14 @@ import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { SAMPLE_MANIFEST } from '../src/audio/sampleLibrary.js';
 import { HERO_RECIPE_CAPTIONS } from '../src/audio/recipeCaptions.js';
 import { captionForGameplayRecipe } from '../src/ui/captions.js';
+import { PLAYER_ACTION_CUES, COMBAT_VERB_CUES, VERB_CUE_OWNED_BY, combatVerbCueRow, throwImpactRecipe } from '../src/audio/combatVerbCues.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const HERO_IDS = [
   'sfx_hero_wallop', 'sfx_throw_impact_light', 'sfx_throw_impact_medium', 'sfx_throw_impact_heavy',
-  'sfx_rope_release_snap', 'sfx_rope_throw_whoosh', 'sfx_tumble_whoosh', 'sfx_wreck_split',
-  'sfx_champion_arrive', 'sfx_boss_down', 'sfx_round_clear', 'sfx_death_sting', 'sfx_mastery_stamp',
+  'sfx_rope_release_snap', 'sfx_rope_throw_whoosh', 'sfx_tumble_whoosh',
+  'sfx_champion_arrive', 'sfx_boss_down', 'sfx_round_clear', 'sfx_death_sting',
 ];
 const byId = new Map(RECIPES.map((r) => [r.id, r]));
 
@@ -43,6 +44,35 @@ function subscribed(event) {
   }
   return false;
 }
+
+// A hero voice that no dispatcher reaches is a file nobody hears. Reachable = a cue-table row names
+// it, a named owner plays it (VERB_CUE_OWNED_BY rows that name a recipe), a layered recipe lists it,
+// or it is one of the audioSystem / minimalActionAudio owners' plays named below.
+const OWNER_PLAYS = {
+  sfx_death_sting: 'audioSystem._onPlayerDeath',
+  sfx_rope_release_snap: 'minimalActionAudio release (messy deliberate release)',
+};
+function reachable(id) {
+  const rows = new Set([...Object.keys(COMBAT_VERB_CUES), ...Object.keys(PLAYER_ACTION_CUES)]);
+  for (const evt of rows) {
+    const row = combatVerbCueRow(evt);
+    if (row && row.recipe === id) return `cue row ${evt}`;
+  }
+  for (const r of RECIPES) if (Array.isArray(r.layers) && r.layers.includes(id)) return `layer of ${r.id}`;
+  // tether:whipImpact picks the throw impact by the thrown body's mass band.
+  if ([10, 60, 200].some((m) => throwImpactRecipe(m, '') === id)) return 'tether:whipImpact by mass band';
+  if (OWNER_PLAYS[id]) return OWNER_PLAYS[id];
+  return null;
+}
+
+test('every hero voice is reachable from a dispatcher', () => {
+  for (const id of HERO_IDS) assert.ok(reachable(id), `${id} is bound to a sample but nothing plays it`);
+  assert.ok(VERB_CUE_OWNED_BY['tether:releaseRated'], 'the release owner is named');
+});
+
+test('every caption event names the recipe twin', () => {
+  for (const id of HERO_IDS) assert.equal(HERO_RECIPE_CAPTIONS[id].event, byId.get(id).twin, id);
+});
 
 for (const id of HERO_IDS) {
   test(`${id}: names a twin with a subscriber, has a caption, and plays a bound sample`, () => {

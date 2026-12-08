@@ -16,3 +16,4 @@
 - **Seat:** lane
 - **Depends on:** none
 - **Wave:** 1
+- **Returns later (gate18):** `sfx_wreck_split` and `sfx_mastery_stamp` were removed from the tree (recipe, sample binding, caption, wav, generator spec) because no event fires them; retrieve from commit 40eae4a0c77. Job `wreck-split-chunks` brings wreck split back with its `wreck:split` event; the mastery stamp comes back with the first job that emits a mastery-stamp event. `sfx_hero_wallop` stays only as the boss-down layer; job `hero-beat-world-stop` gives it its own `hero:beat` event.

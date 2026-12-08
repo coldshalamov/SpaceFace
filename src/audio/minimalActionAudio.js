@@ -64,7 +64,7 @@ export const MINIMAL_ACTION_AUDIO = Object.freeze([
   Object.freeze({
     id: 'release',
     sourceEvent: 'tether:releaseRated',
-    recipeId: 'sfx.tetherSnap',
+    recipeId: 'sfx_rope_release_snap',
     importance: 0.92,
     cooldownTicks: 8,
     bind: true,

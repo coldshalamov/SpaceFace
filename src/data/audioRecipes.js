@@ -4501,19 +4501,6 @@ export const RECIPES = [
     gainMult: 0.5,
     pitchRange: [0.9, 1.12],
   },
-  {
-    id: 'sfx_wreck_split',
-    twin: 'hull:fractured',
-    category: 'explosion',
-    type: 'noise_burst',
-    noiseColor: 'pink',
-    gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.0, release: 0.2 },
-    filterType: 'bandpass', filterFreq: 900, filterQ: 0.9,
-    distortionAmount: 0.4, distortionCurve: 'tanh',
-    subBass: { startFreq: 72, endFreq: 40, dur: 0.18, gain: 0.8 },
-    transientClick: { gain: 0.7 },
-    pitchRange: [0.92, 1.08],
-  },
   // Champion: a descending three-note horn stab (G4, E4, C4).
   {
     id: 'sfx_champion_arrive',
@@ -4620,17 +4607,6 @@ export const RECIPES = [
     filterType: 'lowpass', filterFreq: 700, filterQ: 1.2,
     distortionAmount: 0.3, distortionCurve: 'tanh',
   },
-  {
-    id: 'sfx_mastery_stamp',
-    twin: 'swarm:killPopup',
-    category: 'cue',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 125, freqSweep: [125, 72], sweepTimeS: 0.03,
-    gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.0, release: 0.07 },
-    transientClick: { gain: 0.6 },
-    gainMult: 0.55,
-  },
 ];
 
 // PQ-158.00 — the sample-library hybrid bindings.
@@ -4694,12 +4670,10 @@ export const SAMPLE_BINDINGS = {
   sfx_rope_release_snap: { id: 'sfx_rope_release_snap', share: 0.7 },
   sfx_rope_throw_whoosh: { id: 'sfx_rope_throw_whoosh', share: 0.75 },
   sfx_tumble_whoosh: { id: 'sfx_tumble_whoosh', share: 0.75, gain: 0.55 },
-  sfx_wreck_split: { id: 'sfx_wreck_split', share: 0.7 },
   sfx_champion_arrive: { id: 'sfx_champion_arrive', share: 0.7 },
   sfx_boss_down: { id: 'sfx_boss_down', share: 0.7 },
   sfx_round_clear: { id: 'sfx_round_clear', share: 0.7 },
   sfx_death_sting: { id: 'sfx_death_sting', share: 0.7 },
-  sfx_mastery_stamp: { id: 'sfx_mastery_stamp', share: 0.7, gain: 0.6 },
 
   // explosions
   sfx_explosion_small: { id: 'exp_small', share: 0.65 },

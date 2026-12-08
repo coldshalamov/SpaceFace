@@ -1640,16 +1640,6 @@
     "delta": -0.7
   },
   {
-    "id": "sfx_wreck_split",
-    "file": "assets/audio/explosion/sfx_wreck_split.wav",
-    "family": "combat",
-    "seconds": 0.25,
-    "lufs": -16.4,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": -1.4
-  },
-  {
     "id": "sfx_champion_arrive",
     "file": "assets/audio/combat/sfx_champion_arrive.wav",
     "family": "combat",
@@ -1688,15 +1678,5 @@
     "truePeakDb": -4.1,
     "target": -15,
     "delta": 1.7
-  },
-  {
-    "id": "sfx_mastery_stamp",
-    "file": "assets/audio/combat/sfx_mastery_stamp.wav",
-    "family": "combat",
-    "seconds": 0.12,
-    "lufs": -18.5,
-    "truePeakDb": -1.4,
-    "target": -15,
-    "delta": -3.5
   }
 ]
