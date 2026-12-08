@@ -5610,7 +5610,14 @@ export const onboarding = {
       const teachingLatch = ob.beatDoneAt.tether == null
         && tracked?.storyTag === CONTRACT_47A_B0_TAG && tracked.params?.sampleRecovered !== true
         && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
-      const yielding = away || (!!tracked && !teachingLatch);
+      // A job taken mid-rail waits in deferredMissionId and its arrow is cleared on accept
+      // (_onMissionAccepted), so yielding to it would leave the slot empty. Yield to a deferred job
+      // only once a Track click has put its own arrow up; the 47-A path is unchanged.
+      const jobArrowStands = !!tracked && existing?.kind === 'mission' && !existing.onboarding
+        && existing.missionId === tracked.id;
+      const deferredWithoutArrow = !!tracked && ob.deferredMissionId != null
+        && ob.deferredMissionId === tracked.id && !jobArrowStands;
+      const yielding = away || (!!tracked && !teachingLatch && !deferredWithoutArrow);
       const context = away ? 'away' : yielding ? 'tracked' : 'lesson';
       if (yielding && existing?.onboarding && existing.markerId === 'onboarding:tether') {
         st.nav.waypoint = null;

@@ -109,6 +109,38 @@ test('accepting a non-rail contract mid-rail keeps the rail; finishing the rail 
   assert.equal(ob.deferredMissionId, null);
 });
 
+test('a job taken before the rope lesson leaves the lesson its arrow: the objective slot never goes empty', () => {
+  // Ember trace 12-07: dock at Helios before roping, accept Hitch, and the accept auto-track
+  // made the tether beat yield to a job arrow the deferral had already cleared: no arrow anywhere.
+  const h = makeHarness(TETHER_BEAT);
+  const rock = {
+    id: 9001, type: 'asteroid', alive: true, occupantGeneration: 7,
+    pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, data: { onboarding: true, rescueRole: 'rock' },
+  };
+  h.state.entities.set(rock.id, rock);
+  h.onboarding._derelictId = rock.id;
+  h.onboarding._derelictBody = rock;
+  h.onboarding._derelictGeneration = 7;
+  const board = h.missions.ensureBoard(HELIOS);
+  const offer = board.slots.find((row) => row
+    && row.source !== FIRST_TRADE_CONTRACT_SOURCE
+    && row.source !== ONBOARDING_CHOICE_SOURCE);
+  assert.ok(offer);
+  assert.equal(h.missions.acceptMission(offer.id), true);
+  const accepted = h.state.missions.active.find((m) => m && m.status === 'active');
+  assert.equal(h.state.onboarding.deferredMissionId, accepted.id);
+  assert.equal(h.state.nav.waypoint?.markerId, 'onboarding:tether',
+    'the rope lesson keeps its arrow after a job is taken early');
+  h.onboarding._setObjectiveWaypoint(false);
+  assert.equal(h.state.nav.waypoint?.markerId, 'onboarding:tether', 'and keeps it on the next update');
+  // An explicit Track click still outranks the rail.
+  h.missions.trackMission(accepted.id);
+  h.onboarding._setObjectiveWaypoint(false);
+  const wp = h.state.nav.waypoint;
+  assert.ok(wp && wp.kind === 'mission' && wp.missionId === accepted.id && !wp.onboarding,
+    'a Track click on the job puts its arrow up and the lesson yields to it');
+});
+
 test('accepting a racing circuit before the first beat releases approach and handoff navigation', () => {
   const h = makeHarness(-1);
   h.state.settings.gameplay.tutorialHints = true;
