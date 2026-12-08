@@ -21,7 +21,7 @@ import * as THREE from 'three';
 
 export const FREE_POINTER = Object.freeze({
   halfPx: 76,          // half the quad, CSS px: room for the streak
-  streakSamples: 6,
+  streakSamples: 8,
   sampleEveryS: 0.02,
   streakMaxPx: 66,
   beatS: 0.9,          // one escapement step per beat
@@ -105,16 +105,24 @@ void main() {
   float hot = 1.0 - smoothstep(0.0, 1.0, dLit + 1.0);
   float bloom = exp(-max(dLit, 0.0) * 0.22) * 0.2 + exp(-len * len * 0.012) * 0.1 * uPulse;
 
-  // Streak of neon points behind the pointer, nearest first, fading and shrinking.
+  // Smear: the instrument's light dragged along the path the pointer really took. Tapered capsules
+  // between the recent positions (nearest first), thinner and dimmer toward the tail.
   float sLit = 0.0; float sInk = 0.0;
+  vec2 pa = vec2(0.0);
   for (int i = 0; i < ${N}; i++) {
-    vec2 o = uTrail[i];
-    float k = float(i) / ${N}.0;
-    float vis = smoothstep(2.5, 9.0, length(o)) * uStreak * (1.0 - k);
-    float dm = length(vP - o) - (2.3 * (1.0 - k * 0.7) + 0.5);
+    vec2 pb = uTrail[i];
+    float k0 = float(i) / ${N}.0;
+    float k1 = float(i + 1) / ${N}.0;
+    vec2 ba = pb - pa;
+    float l2 = dot(ba, ba);
+    float h = l2 > 1e-4 ? clamp(dot(vP - pa, ba) / l2, 0.0, 1.0) : 0.0;
+    float k = mix(k0, k1, h);
+    float dm = length(vP - (pa + ba * h)) - (2.6 * pow(1.0 - k, 1.3) + 0.25);
+    float vis = smoothstep(1.0, 7.0, length(pb)) * uStreak * pow(1.0 - k, 2.0);
     sLit = max(sLit, (1.0 - smoothstep(-aa, aa, dm)) * vis * 0.95);
-    sInk = max(sInk, (1.0 - smoothstep(1.2 - aa, 1.2 + aa, dm)) * vis * 0.7);
-    bloom += exp(-max(dm, 0.0) * 0.3) * 0.08 * vis;
+    sInk = max(sInk, (1.0 - smoothstep(1.2 - aa, 1.2 + aa, dm)) * vis * 0.75);
+    bloom += exp(-max(dm, 0.0) * 0.3) * 0.07 * vis;
+    pa = pb;
   }
 
   vec3 col = uBlue * (1.0 + 0.0 * hot) + vec3(0.55, 0.75, 0.9) * hot * 0.55;
