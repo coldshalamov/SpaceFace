@@ -60,6 +60,8 @@ const _submitCullCache = {
 };
 
 /** Typical live maxSpeed (engine.topSpeed * SPEED_SCALE) used when state has no ship. */
+/** Swarm view area relative to Adventure (owner ruling: tighter than the old 1.6). */
+export const SWARM_FRAME_AREA = 1.2;
 export const TABLE_REFERENCE_SPEED_WU = 160;
 
 /** How far ahead a submitted root may sit so a fast crosser cannot pop. */
@@ -1574,9 +1576,9 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   // follow(): the authored base FOV drives composition geometry; the feel-layer
   // cam.fov punch is transient spectacle and never reframes the envelope.
   const baseFov = Math.max(10, Math.min(140, finiteOr(video.fov, 50)));
-  // S6: a live Swarm run frames ~1.6× today's area — the horde has to fill the screen. The
-  // factor is the area's square root on the linear zoom and stays under the 28 px hull floor.
-  const swarmFrame = isSwarmControls(state) ? Math.sqrt(1.6) : 1;
+  // A live Swarm run frames SWARM_FRAME_AREA times the Adventure area (linear sqrt): tight enough
+  // that every hull reads as a ship, wide enough for the horde; the 28 px hull floor is untouched.
+  const swarmFrame = isSwarmControls(state) ? Math.sqrt(SWARM_FRAME_AREA) : 1;
   const baseZoom = resolveChaseBaseZoom(camera.zoom, video.chaseClose) * swarmFrame;
   const motionReduced = chaseLaneMotionReduced(state);
 
