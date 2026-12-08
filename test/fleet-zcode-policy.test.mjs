@@ -63,6 +63,10 @@ test('unknown non-zero exits finish; only real transients retry, and only 20 tim
   assert.equal(decideAfterExit({ exitCode: 1, tail: "'zcode.cmd' is not recognized" }).action, 'finish');
   assert.equal(decideAfterExit({ exitCode: 1, tail: 'ECONNRESET', transientCount: 3 }).action, 'retry-later');
   assert.equal(decideAfterExit({ exitCode: 1, tail: 'ECONNRESET', transientCount: 20 }).action, 'finish');
+  // seen on the live seat 12-08: both are transient and must retry, not end the run
+  assert.equal(decideAfterExit({ exitCode: 1, tail: 'zcode: session/create timed out after 60000ms' }).action, 'retry-later');
+  assert.equal(decideAfterExit({ exitCode: 1, tail: 'Could not obtain a Coding Plan request token (project_token_network_error)' }).action, 'retry-later');
+  assert.equal(decideAfterExit({ exitCode: 1, tail: 'turn timed out after 25 min' }).action, 'finish');
 });
 test('a reset card counts only when the banked count dropped; waits poll every 30 min', () => {
   assert.equal(cardApplied(2, 1), true);

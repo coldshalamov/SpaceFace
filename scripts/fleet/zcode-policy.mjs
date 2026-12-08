@@ -4,7 +4,7 @@
 export const ZCODE_MODEL = 'glm-5.3-flash';
 export const ZCODE_RESUME_PROMPT = 'keep going';
 const LIMIT = /usage limit reached|\[1308\]|out of usage|quota (exhausted|resets)/i;
-const TRANSIENT = /engine did not start the turn|prompt is already running|ECONNRESET|ETIMEDOUT|socket hang up|503|502|overloaded|temporar/i;
+const TRANSIENT = /engine did not start the turn|prompt is already running|session\/create timed out|network_error|ECONNRESET|ETIMEDOUT|socket hang up|503|502|overloaded|temporar/i;
 
 // zcode states its reset in China time (UTC+8): "Your limit will reset at 2026-12-01 19:09:21".
 export function statedResetMs(text) {
