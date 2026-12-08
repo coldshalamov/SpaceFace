@@ -2624,7 +2624,8 @@ export function createShipMicroMotionTracker() {
     const boundHulk = isPhysicsBoundWholeHulk(entity);
     // Root yaw is supplied by the physics pose. A late binding may arrive after
     // legacy presentation started, so retire its accumulated nonplanar tilt.
-    if (boundHulk && mesh.rotation) {
+    // A wreck on the Foundry floor (freeAttitude) keeps the solver's tilt, so it is not flattened here.
+    if (boundHulk && mesh.rotation && mesh.userData?.freeAttitude !== true) {
       const rotation = mesh.rotation;
       const changed = rotation.x !== 0 || rotation.z !== 0 || rec.wreckBoundPlanar === false;
       rotation.x = 0; rotation.z = 0;

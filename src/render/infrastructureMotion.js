@@ -677,7 +677,7 @@ export function createInfrastructureMotionTracker() {
     // elongated capsule collider aligned with the spine, so the visual may only oscillate around
     // the sim-authored heading — an accumulating tumble would swing the drawn hulk through space
     // the collider doesn't occupy.
-    if (!reducedMotion && !boundHulk) {
+    if (!reducedMotion && !boundHulk && mesh.userData?.freeAttitude !== true) {
       rec.driftRotX += rec.driftRate * 0.7 * animDt;
       rec.driftRotY += rec.driftRate * animDt;
       rec.driftRotZ += rec.driftRate * 0.5 * animDt;

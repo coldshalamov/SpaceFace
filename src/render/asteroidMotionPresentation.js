@@ -588,7 +588,9 @@ export function createAsteroidMotionTracker() {
     if (Number.isFinite(entity.radius) && entity.radius > 0) rec.radius = entity.radius;
 
     // 1. Advance 3-axis tumble, size-scaled: big rocks carry their spin slowly.
-    if (!reducedMotion) {
+    // A rock under the Foundry floor law (freeAttitude) takes its attitude from the solver: the decorative
+    // zero-g tumble would keep spinning it half-buried in the deck. Wobble and shove springs still play.
+    if (!reducedMotion && mesh.userData?.freeAttitude !== true) {
       const sizeFactor = resolveAsteroidSizeFactor(rec.radius);
       rec.rotX += rec.spinX * sizeFactor * animDt;
       rec.rotY += rec.spinY * sizeFactor * animDt;
