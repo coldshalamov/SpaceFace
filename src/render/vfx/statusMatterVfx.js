@@ -5,7 +5,6 @@ import { SHIPS } from '../../data/ships.js';
 import { modelTruthRow } from '../../data/modelTruth.js';
 import { mountDrawScale } from '../../data/modelTruthMounts.js';
 import { MOMENTUM_SINK_STATUS_ID } from '../../data/combatDefs.js';
-import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import {
   STATUS_ATTACHED_BURN_ID, STATUS_ATTACHED_GOO_ID, STATUS_ATTACHED_GRAVITY_ID,
   STATUS_ATTACHED_PINNED_ID, STATUS_ATTACHED_UNMOORED_ID,
@@ -526,7 +525,9 @@ export class StatusMatterVfx {
     const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const dt=Math.max(0,now-this.time);this.time=now;
     if(!this.live&&!this.particles.live)return 0;
-    const prof=resolveVfxAccessibilityProfile(state.settings),reduced=prof.motionReduced,flash=prof.flashReduced;
+    const video=state.settings?.video,a11y=state.settings?.accessibility;
+    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce);
+    const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
     this.options.reducedMotion=reduced;this.options.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.options);
     this.batch.begin(now,reduced,flash);this.live=0;this.stats.powered=0;this.detailLive=0;

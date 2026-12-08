@@ -7,7 +7,6 @@ import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
 import { FlowEnvironment } from './flowEnvironment.js';
 import { BURST_STYLE, hullBurstFieldRecord, shapeOfFieldKind } from './hullBurstField.js';
 import { worldNowFor } from '../worldFrame.js';
-import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 export { FIELD_RELEASE_SECONDS } from './effectLifecycle.js';
 
 export const FIELD_PRESENTATION_CAPACITY=7; // six simulation fields PLUS the published Seed
@@ -191,7 +190,9 @@ export class FieldForcePresentation {
     const elapsed=Math.max(0,clock-this.time);
     if(clock<this.time){for(const s of this.slots){s.id=null;s.release=-1;}this.particles.clear();}
     this.time=clock;this.frame++;
-    const prof=resolveVfxAccessibilityProfile(state.settings),motion=prof.motionReduced,flash=prof.flashReduced;
+    const video=state.settings?.video,a11y=state.settings?.accessibility;
+    const motion=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce);
+    const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
     this.particleOptions.reducedMotion=motion;this.particleOptions.reducedFlash=flash;
     // Decorative transport stops in reduced motion; the stable force silhouette remains intact.
     if(motion)this.particles.clear();

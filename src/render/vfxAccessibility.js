@@ -1,7 +1,5 @@
 const FULL = Object.freeze({
   id: 'full',
-  motionReduced: false,
-  flashReduced: false,
   flashOpacityScale: 1,
   flashSizeScale: 1,
   flashMinLife: 0,
@@ -10,8 +8,6 @@ const FULL = Object.freeze({
 
 const REDUCED_MOTION = Object.freeze({
   id: 'reduced-motion',
-  motionReduced: true,
-  flashReduced: false,
   flashOpacityScale: 0.58,
   flashSizeScale: 0.84,
   // FB-077 — reduced motion holds the cue longer (the grammar's 1.8× hold on the ~0.09 s flash
@@ -22,8 +18,6 @@ const REDUCED_MOTION = Object.freeze({
 
 const REDUCED_FLASH = Object.freeze({
   id: 'reduced-flash',
-  motionReduced: false,
-  flashReduced: true,
   flashOpacityScale: 0.3,
   flashSizeScale: 0.68,
   flashMinLife: 0.1,
@@ -33,16 +27,12 @@ const REDUCED_FLASH = Object.freeze({
 const REDUCED_BOTH = Object.freeze({
   ...REDUCED_FLASH,
   id: 'reduced-motion-and-flash',
-  motionReduced: true,
   // Reduced motion is the stricter read for light: the 0.1 floor, not the flash profile's 0.24
   // and never zero — a kill still carries its authored light, just held, not strobe-cut.
   eventLightPeakScale: 0.1,
 });
 
-/**
- * The one place settings become reduced-motion and reduced-flash. Motion reduction stills motion;
- * flash reduction dims flashes and keeps motion.
- * Resolve shared immutable policy so hot VFX paths do not allocate per effect. */
+/** Resolve shared immutable policy so hot VFX paths do not allocate per effect. */
 export function resolveVfxAccessibilityProfile(settings) {
   const video = settings && settings.video || {};
   const accessibility = settings && settings.accessibility || {};

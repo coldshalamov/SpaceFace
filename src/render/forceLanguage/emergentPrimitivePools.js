@@ -5,7 +5,6 @@ import { EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
 import { sampleDischargeLifecycle, sampleFieldLifecycle } from './effectLifecycle.js';
 import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
 import { worldNowFor } from '../worldFrame.js';
-import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 
 const TAU = Math.PI * 2;
 const CAPS = [64, 24, 16, 16];
@@ -496,9 +495,10 @@ export function createEmergentPrimitivePools() {
       const hadCurrent=arcs.count>0&&!rewound,hadPressure=rings.count>0&&!rewound;
       if(rewound){for(const family of slots)for(const slot of family)slot.key=null;particles.clear();}
       clock=now;uniforms.uTime.value=clock;
-      const prof=resolveVfxAccessibilityProfile(state?.settings),reducedMotion=prof.motionReduced;
+      const video=state?.settings?.video,a11y=state?.settings?.accessibility;
+      const reducedMotion=!!(video?.motionReduce||a11y?.motionReduce||a11y?.reducedMotion||a11y?.reduceMotion);
       uniforms.uMotion.value=reducedMotion?0:1;
-      uniforms.uFlash.value=prof.flashReduced?0.24:1;
+      uniforms.uFlash.value=video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash?0.24:1;
       particleFlags.reducedMotion=reducedMotion;particleFlags.reducedFlash=uniforms.uFlash.value<1;
       map(0,0,toLocal);
       if(originSet&&(local.x!==originX||local.z!==originZ))particles.reproject(local.x-originX,local.z-originZ);

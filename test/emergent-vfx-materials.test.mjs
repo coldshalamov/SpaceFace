@@ -125,7 +125,7 @@ test('repeated thermal receipts coalesce with stable shape identity and use the 
 
 test('accessibility retains opaque material silhouettes, freezes transport, and attenuates radiance',()=>{
   const pools=createEmergentPrimitivePools(),state=fixture();
-  state.settings.video.motionReduce=true;state.settings.accessibility={flashReduce:true};pools.update(state);
+  state.settings.accessibility={reducedMotion:true,reducedFlash:true};pools.update(state);
   const u=uniforms(pools.arcs);assert.equal(u.uMotion.value,0);assert.equal(u.uFlash.value,0.24);
   assert.equal(response(pools.gels)[1],1);assert.equal(response(pools.prisms)[1],1);
   assert.equal(pools.gels.count,1);assert.equal(pools.prisms.count,1);

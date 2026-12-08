@@ -132,16 +132,14 @@ function shared() {
   return resources;
 }
 
-function updateFlames(body, time, motionReduced, flashReduced) {
-  const now = motionReduced ? 0 : time;
-  if (now === body.flameTime && motionReduced === body.reduced && flashReduced === body.flashReduced) return;
+function updateFlames(body, time, reduced) {
+  const now = reduced ? 0 : time;
+  if (now === body.flameTime && reduced === body.reduced) return;
   body.flameTime = now;
-  body.reduced = motionReduced;
-  body.flashReduced = flashReduced;
-  const amp = motionReduced ? 0 : flashReduced ? 0.35 : 1;
+  body.reduced = reduced;
   for (let i = 0; i < body.flames.length; i++) {
     const flame = body.flames[i];
-    const flicker = motionReduced ? 0 : amp * Math.sin(now * TAU * flame.hz + flame.phase);
+    const flicker = reduced ? 0 : Math.sin(now * TAU * flame.hz + flame.phase);
     const width = flame.radius * (1 - 0.07 * flicker);
     pose.position.set(flame.x, body.top, flame.z);
     pose.rotation.set(0, flame.yaw + flicker * 0.24, 0);
@@ -196,8 +194,8 @@ export function buildFireBrazierVisual(entity) {
       hz: FIRE_BRAZIER.look.flickerMinHz + i * (FIRE_BRAZIER.look.flickerMaxHz - FIRE_BRAZIER.look.flickerMinHz) / 2,
     });
   }
-  const body = { radius, top, fan, flames, flameTime: NaN, reduced: false, flashReduced: false };
-  updateFlames(body, 0, false, false);
+  const body = { radius, top, fan, flames, flameTime: NaN, reduced: false };
+  updateFlames(body, 0, false);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'fire';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
@@ -343,15 +341,14 @@ export function updateFireBrazierVisuals(host, simNow, dt, a11y) {
   bind(host.bus);
   const now = Number.isFinite(simNow) ? simNow : 0;
   const tick = Number.isInteger(host.state?.tick) ? host.state.tick : Math.floor(now * 60);
-  const motionReduced = a11y?.reducedMotion === true, flashReduced = a11y?.reducedFlash === true;
-  const dim = motionReduced || flashReduced;
+  const reduced = Boolean(a11y?.reducedMotion || a11y?.motionReduce || a11y?.reducedFlash || a11y?.flashReduce);
   for (const root of roots.values()) {
-    if (root.parent && root.visible) updateFlames(root.userData.hazardFire, now, motionReduced, flashReduced);
+    if (root.parent && root.visible) updateFlames(root.userData.hazardFire, now, reduced);
   }
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;
   const oz = Number(host._frameMembrane?.origin?.z) || 0;
-  for (const wake of wakes.values()) updateWake(wake, tick, dim, host.scene, ox, oz);
+  for (const wake of wakes.values()) updateWake(wake, tick, reduced, host.scene, ox, oz);
 }
 
 export function fireBrazierVisualDiagnostics() {
