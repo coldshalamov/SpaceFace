@@ -223,6 +223,14 @@ test('the live verb leaves with its card, and unrelated lines are never dropped'
     assert.notEqual(liveTeachingVerb(), '');
     assert.equal(liveTeachVerb.mechanic, card.mechanic, 'the power rail sees the live verb');
     assert.equal(repeatsLiveTeachingVerb('Heavy bruiser inbound from the east gate.'), false);
+    const pc = { ...card, id: 'test-power-card', mechanic: 'power:telekinesis', repeat: true };
+    lane.used(card.mechanic);
+    lane.offer(pc);
+    assert.equal(liveTeachingVerb(), 'power:telekinesis');
+    assert.equal(repeatsLiveTeachingVerb('Telekinesis: hold RMB and aim.'), true, 'a power card pulls the announce line naming its power');
+    assert.equal(repeatsLiveTeachingVerb('Heavy bruiser inbound.'), false);
+    lane.used(pc.mechanic);
+    lane.offer({ ...card, repeat: true });
     lane.used(card.mechanic);
     assert.equal(liveTeachingVerb(), '');
     assert.equal(liveTeachVerb.mechanic, '', 'retired card releases the rail');
