@@ -1401,7 +1401,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   min-height: 0;
   width: min(600px, calc(52vw - 24px));
   max-height: 100%;
-  justify-content: center;
+  justify-content: safe center;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again:focus-visible {
   outline-color: #ffffff !important;
