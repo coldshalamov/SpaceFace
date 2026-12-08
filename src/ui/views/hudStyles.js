@@ -1754,6 +1754,21 @@ export const HUD_CSS = `
   }
   .sf-pslot__sweep circle { stroke:var(--k-signal, var(--hud-amber)); stroke-width:2.6; }
 
+  /* The lead socket (Telekinesis, the main power): 1.4x the width of a normal tile in the same frame.
+     Its readiness fill rises bottom to top in the power colour at .85; the markup carries the level
+     as a width, so the fill box is turned a quarter-turn to make that width run upward. Full (ready
+     or armed) is a 1 px lit rim: no pulse, no new motion. */
+  .sf-pslot[data-rail-lead="1"] {
+    flex-basis:calc(var(--sf-socket) * 1.4); width:calc(var(--sf-socket) * 1.4); isolation:isolate; overflow:hidden;
+  }
+  .sf-pslot[data-rail-lead="1"] .sf-pslot__fill {
+    z-index:-1; left:0 !important; right:auto !important; top:100% !important; bottom:auto !important;
+    width:var(--sf-socket) !important; height:calc(var(--sf-socket) * 1.4) !important;
+    transform-origin:0 0; transform:rotate(-90deg); border-radius:0 !important; background:none !important;
+  }
+  .sf-pslot[data-rail-lead="1"] .sf-pslot__fill > i { opacity:.85; }
+  .sf-pslot[data-rail-lead="1"][data-state="ready"],
+  .sf-pslot[data-rail-lead="1"][data-state="armed"] { box-shadow:inset 0 0 0 1px var(--dp-hand, #f2b950); }
   .sf-pslot[data-state="armed"] {
     background-image:none;
     color:var(--k-text-live);
@@ -2756,10 +2771,6 @@ export const HUD_CSS = `
   #aim-reticle .sf-reticle-shape { stroke:var(--dp-lamp); }
   #aim-reticle > svg > circle { fill:var(--dp-lamp-hot); }
   #aim-reticle > svg { filter:drop-shadow(0 0 3px var(--dp-lamp-bloom-soft)); }
-  #aim-reticle[data-hit="shield"] .sf-reticle-hit-ticks { stroke:var(--dp-ink); filter:drop-shadow(0 0 3px rgb(232 226 212 / .4)); }
-  #aim-reticle[data-hit="hull"] .sf-reticle-hit-ticks { stroke:var(--dp-danger); filter:drop-shadow(0 0 4px var(--dp-danger-bloom)); }
-  #aim-reticle[data-hit="kill"] .sf-reticle-hit-ticks { stroke:var(--dp-lamp-hot); filter:drop-shadow(0 0 7px var(--dp-lamp-bloom)); }
-  #aim-reticle[data-hit="kill"] > svg > circle:last-of-type { fill:var(--dp-lamp-hot); }
 
   /* --- world marks near the reticle ride the lamp ramp. The lock instrument is stage-voiced
          (bone rest → paper tracking → Hand locked, red only for an actual missile threat), so

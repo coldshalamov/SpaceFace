@@ -495,6 +495,7 @@ export const SCREEN_CSS = `
  :root[data-sf-mobile="1"] .screen kbd { display:none!important; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #gl-canvas { touch-action:none; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] :is(.sf-prail,.sf-leftstack,.orr-hud-cluster,.sf-overview,.sf-target) { display:none!important; }
+ :root[data-sf-mobile="1"] .sf-pslot[data-rail-lead="1"] { min-width:56px; min-height:56px; margin-inline:12px; }
  /* the deck has its own DOCK key, so the keyboard-worded prompt goes; alerts and the travel tape clear the status strip */
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-alert--dock { display:none!important; }
  /* One mobile placement contract is defined below, after the desktop adaptation rules (PR #496). Master's
