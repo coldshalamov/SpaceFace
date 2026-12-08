@@ -29,3 +29,16 @@ test('Foundry stencils: every quad is flat and faces up', () => {
   const ys = new Set(); for (let i = 0; i < p.count; i++) ys.add(p.getY(i));
   assert.equal(ys.size, 1);
 });
+
+test('Foundry stencils: every BAY label is whole, reads toward -x, and spells its bay number', () => {
+  const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
+  const bays = rows.filter(r => r.cell === STENCIL_CELL.bay);
+  assert.ok(bays.length > 20);
+  for (const bay of bays) {
+    const digits = rows.filter(r => r.cell < 10 && r.z === bay.z && r.x < bay.x && r.x > bay.x - 110).sort((a, b) => b.x - a.x);
+    assert.equal(digits.length, 2, `BAY at ${bay.x},${bay.z} carries two digits`);
+    const n = digits[0].cell * 10 + digits[1].cell;
+    assert.ok(n >= 1 && n <= 42);
+  }
+  assert.equal(rows.filter(r => r.cell < 10).length, bays.length * 2, 'no lone digits');
+});

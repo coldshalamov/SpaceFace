@@ -1154,7 +1154,7 @@ function* createFoundrySetSteps(scene, {
   stencilMesh.name = 'Foundry stencils';
   stencilMesh.receiveShadow = true;
   stencilMesh.frustumCulled = false;
-  stencilMesh.renderOrder = 2;
+  stencilMesh.renderOrder = -1;
   freezeStaticMatrix(stencilMesh);
   root.add(stencilMesh);
   const applyStencilTexture = texture => {
@@ -1398,6 +1398,7 @@ function* createFoundrySetSteps(scene, {
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
+    if (stencil.map) renderer.initTexture?.(stencil.map);
   });
 
   function updateCargo() {

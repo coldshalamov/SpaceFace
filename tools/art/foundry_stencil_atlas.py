@@ -1,6 +1,6 @@
 """Foundry stencil atlas: assets/background/foundry-stencils-v1.png
 
-A 4 x 4 sheet of 512 px cells, white paint on alpha (the set tints each decal). Deterministic:
+A 4 x 4 sheet of 256 px cells (1024 x 1024; drawn at 512 and downsampled), white paint on alpha (the set tints each decal). Deterministic:
 seeded numpy noise, no wall time. Cells (index = row * 4 + column):
   0-9 stencil digits, 10 BAY, 11 lane arrow, 12 X-eyed spray smiley (the game's logo mark, from
   assets/brand/punk-smiley-spray-white.png), 13 hazard triangle, 14 KEEP CLEAR, 15 the smiley again, mirrored.
@@ -121,7 +121,7 @@ def build():
         sheet.paste(img, ((i % 4) * CELL, (i // 4) * CELL))
     rgba = Image.new('RGBA', sheet.size, (255, 255, 255, 0))
     rgba.putalpha(sheet)
-    return rgba
+    return rgba.resize((CELL * 2, CELL * 2), Image.LANCZOS)  # drawn at 512 px cells, shipped at 256 px cells
 
 
 if __name__ == '__main__':

@@ -85,11 +85,13 @@ export function foundryStencilRows(plan) {
       const z = bay.z + cz * (hz - 64);
       const n = i + 1;
       const tens = Math.floor(n / 10);
-      const probe = [[x - 34, z], [x, z], [x + 34, z], [x + 78, z]];
-      if (!probe.every(([px, pz]) => clear(px, pz, 24))) continue;
-      add(STENCIL_CELL.bay, x - 72, z, 96, 0, 1, BONE);
-      add(tens, x - 4, z, 56, 0, 1, BONE);
-      add(n % 10, x + 30, z, 56, 0, 1, BONE);
+      // The whole label reads toward -x (screen-right in the gameplay camera): BAY, then the two digits.
+      const probe = [[x + 120, z], [x + 72, z], [x + 24, z], [x - 4, z], [x - 30, z]];
+      if (!probe.every(([px, pz]) => clear(px, pz, 28))) continue;
+      rows.push({ cell: STENCIL_CELL.bay, x: x + 72, z, size: 96, ux: 0, uz: 1, hex: BONE },
+        { cell: tens, x: x + 4, z, size: 56, ux: 0, uz: 1, hex: BONE },
+        { cell: n % 10, x: x - 30, z, size: 56, ux: 0, uz: 1, hex: BONE });
+      solids.push([x + 45, z, 80, 30]);
       return;
     }
   });
