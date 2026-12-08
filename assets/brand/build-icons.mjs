@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SpaceFace app icon — "WARMASK". One geometry, every master.
+// SpaceFace app icon: the punk smiley spray mark on a dark plate (the old WARMASK helm geometry below only feeds the mono/reverse masters).
 //
 //   node assets/brand/build-icons.mjs            # write SVG masters + exports/ (PNG, ICO, ICNS)
 //   node assets/brand/build-icons.mjs --preview  # also write a contact sheet to --out=<dir>
@@ -150,13 +150,31 @@ function tile(inner, scale = 0.8, bar = true) {
   <g transform="translate(${t.toFixed(1)} ${(t + 6).toFixed(1)}) scale(${scale})">${inner}</g>`;
 }
 
+// ---- the punk smiley (owner's logo, 2026-12-07) ----------------------------------------------------
+// The icon is the white spray mark (assets/brand/punk-smiley-spray-white.png, 1254 px, transparent)
+// on a near-black rounded plate. White spray on a bare transparent frame disappears on a light taskbar,
+// so every size carries the plate; <= 32 px fills it harder so the X eyes and the ring hold.
+const MARK_PNG = path.join(HERE, 'punk-smiley-spray-white.png');
+const markUri = async (px) => 'data:image/png;base64,' + (await sharp(MARK_PNG).resize(px, px).png().toBuffer()).toString('base64');
+const MARK_BIG = await markUri(768);
+const MARK_SMALL = await markUri(192);
+
+function punk(title, { plate, scale, uri }) {
+  const o = 256 * (1 - scale);
+  const bg = plate
+    ? '<rect x="4" y="4" width="504" height="504" rx="104" fill="url(#g-plate)"/><rect x="4" y="4" width="504" height="504" rx="104" fill="none" stroke="#2A2C33" stroke-width="6"/>'
+    : '';
+  return wrap(title, `${bg}<image href="${uri}" x="${o.toFixed(1)}" y="${o.toFixed(1)}" width="${(512 * scale).toFixed(1)}" height="${(512 * scale).toFixed(1)}"/>`,
+    '<linearGradient id="g-plate" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1A1B21"/><stop offset="1" stop-color="#08080B"/></linearGradient>');
+}
+
 export const MASTERS = {
-  'spaceface-emblem.svg': wrap('SpaceFace emblem', emblemFull(), defsFull),
-  'spaceface-emblem-small.svg': wrap('SpaceFace emblem (small optical master)', emblemSmall(), defsFull),
+  'spaceface-emblem.svg': punk('SpaceFace emblem', { plate: false, scale: 1, uri: MARK_BIG }),
+  'spaceface-emblem-small.svg': punk('SpaceFace emblem (small)', { plate: false, scale: 1, uri: MARK_SMALL }),
   'spaceface-emblem-mono.svg': wrap('SpaceFace emblem (one colour)', emblemMono('#000000')),
   'spaceface-emblem-reverse.svg': wrap('SpaceFace emblem (reverse)', emblemMono('#EFE9DD')),
-  'spaceface-launcher.svg': wrap('SpaceFace launcher icon', tile(emblemFull(), 0.92), defsFull),
-  'spaceface-favicon.svg': wrap('SpaceFace favicon', tile(emblemSmall(), 0.94, false), defsFull),
+  'spaceface-launcher.svg': punk('SpaceFace launcher icon', { plate: true, scale: 0.9, uri: MARK_BIG }),
+  'spaceface-favicon.svg': punk('SpaceFace favicon', { plate: true, scale: 1.0, uri: MARK_SMALL }),
 };
 
 // ---- rasterize + containers -------------------------------------------------------------------------
