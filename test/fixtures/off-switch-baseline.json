@@ -1,0 +1,9 @@
+{
+  "CULTURE_FACES_SHIPPED": "src/data/localPortraits.js",
+  "PHOTO_FILTERS_DEFAULT": "src/render/camera.js",
+  "BODIES_LEAN_DEFAULT": "src/render/instanceLayer/leanBodies.js",
+  "EFFECTS_LEAN_DEFAULT": "src/render/vfx/gpuParticlePool.js",
+  "DECAY_POSITIVE": "src/systems/factions.js",
+  "SWARM_WEAPON_LEVELS_ON_SALE": "src/systems/survivalDraft.js",
+  "telemetryDemand": "src/core/simCoreFlags.js"
+}

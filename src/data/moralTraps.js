@@ -146,7 +146,7 @@ export const MORAL_TRAPS = Object.freeze({
           consequence: Object.freeze({ channel: 'credits', amount: 1.2, repChannel: 'faction_mts', repDelta: 6 }),
         }),
         Object.freeze({
-          id: 'return', label: 'Divert to the Pit dock', blurb: 'Hand the canisters to the station they were stolen from. No pay. The Pit breathes one cycle longer.',
+          id: 'return', label: 'Divert to Helios dock', blurb: 'Hand the canisters to the station they were stolen from. No pay. The Pit breathes one cycle longer.',
           settle: 'end',
           consequence: Object.freeze({ channel: 'rep', repChannel: 'faction_dmc', repDelta: 14 }),
         }),

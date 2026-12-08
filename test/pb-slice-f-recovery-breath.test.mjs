@@ -167,8 +167,10 @@ test('SF-296: repeated defeats keep one wreck whose pool is the newest loss — 
   const first = playerWreckMarker(state);
   assert.equal(first.salvagePool[ORE], 3);
 
-  // Come back from recovery, load a different hold, die again.
-  state.player.cargo.items[ORE] = 0;
+  // Come back from recovery, load a different hold, die again. The hold is a slot bag
+  // (7592bb895f6): cargo.slots is the hard store and cargo.items is only a derived mirror, so the
+  // clear goes through the cargo owner — removeCargo — never a direct write to items.
+  assert.equal(removeCargo(state, ORE, 20), 20, 'fixture: the recovered hold is emptied through the owner');
   assert.equal(addCargo(state, SCRAP, 8), 8);
   const second = defeatPlayer(sim, player, 777);
   assert.ok(second, 'second defeat produces its own receipt');
@@ -357,7 +359,10 @@ test('SF-297: the last committed hull dying exhales once — settle cue plus an 
   assert.deepEqual(played, [{ recipeId: 'sfx_travel_settle', opts: { gain: 0.5 } }],
     'exactly one soft authored settle marks the earned clear');
   assert.equal(rt._committedArmed, false, 'the ledger is spent');
-  assert.equal(rt.musicState, 'travel', 'the clean-flight state lands this tick, not after the 1.5 s hold');
+  // The score's music-state name for clean flight is 'calm' (THEME_TO_MUSIC_STATE.travel in
+  // src/audio/themeMatrix.js); c4f6627ba92 made _recomputeMusic prefer theme.musicState over the
+  // theme word, so the landing is the calm state, not the theme name 'travel'.
+  assert.equal(rt.musicState, 'calm', 'the calm music state lands this tick, not after the 1.5 s hold');
   assert.equal(rt._pendingState, null, 'nothing left pending');
 });
 

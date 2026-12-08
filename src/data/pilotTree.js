@@ -21,6 +21,10 @@
 
 import { counted } from '../core/numberFormat.js';
 import { pilotLiveNodeIds } from './pilotLive.js';
+import {
+  SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID, pilotRankIn,
+} from './swarmRanks.js';
 
 function snake(name) {
   return name.replace(/['’]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -70,7 +74,18 @@ export const PILOT_EVOLUTION_BRANCH_POINTS = 4;
 // price a re-roll without pulling the simulation bundle into the presentation layer.
 export const PILOT_REROLL_SCRAP = 150;
 
+// Ranked primitives (owner ruling 12-08): Swarm's level-up hand may deal these again until rank
+// SWARM_RANK_MAX (+1 Shot stops at SWARM_RANK_SHOT_MAX). `text` is rank 1's line; the card face prints the NEXT rank's line from
+// SWARM_RANK_STEPS. They live in Swarm only, and grant a branch point per pick like any card.
+function rankedExtra(id, maxRank = SWARM_RANK_MAX) {
+  return { id, maxRank, swarmOnly: true };
+}
+
 const GUNNER = branchNodes('gunner', [
+  [1, '+1 Shot', SWARM_RANK_STEPS[SWARM_RANK_SHOT_ID][0], rankedExtra(SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX)],
+  [1, 'Bounce', SWARM_RANK_STEPS[SWARM_RANK_BOUNCE_ID][0], rankedExtra(SWARM_RANK_BOUNCE_ID)],
+  [1, 'Pierce', SWARM_RANK_STEPS[SWARM_RANK_PIERCE_ID][0], rankedExtra(SWARM_RANK_PIERCE_ID)],
+  [1, 'Flame', SWARM_RANK_STEPS[SWARM_RANK_FLAME_ID][0], rankedExtra(SWARM_RANK_FLAME_ID)],
   [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.'],
   [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.'],
   [2, 'Drum', 'Your heat bar is twice as long. Keep firing.'],
@@ -81,6 +96,7 @@ const GUNNER = branchNodes('gunner', [
 ]);
 
 const BRUISER = branchNodes('bruiser', [
+  [1, 'Knockback', SWARM_RANK_STEPS[SWARM_RANK_KNOCK_ID][0], rankedExtra(SWARM_RANK_KNOCK_ID)],
   [1, 'Heavy Slugs', 'Heavy guns knock what they hit about a third further.'],
   [1, 'Stagger', 'A hard knock stops them firing for a second.'],
   [1, 'Cue Sight', 'Your Impact gun\'s aim line previews the second bounce and hits rocks harder.'],
@@ -104,7 +120,7 @@ const CONJURER = branchNodes('conjurer', [
   // Telekinesis (right mouse). Swarm owns it from round one, so the root is Adventure only; the nodes
   // that build on it count as unlocked in Swarm (see needMet).
   [1, 'Telekinesis', 'Right mouse: time almost stops. Box what you want, drag an arrow, and throw it all.', { adventureOnly: true, minLevel: 3 }],
-  [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis' }],
+  [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MAX }],
   [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis' }],
   [1, 'Cold Grip', 'Boxed bodies stop dead and lose control for two seconds, ready for the throw.', { needs: 'conjurer_telekinesis' }],
   [1, 'Quick Cast', 'Every power comes back a quarter sooner.'],
@@ -121,6 +137,8 @@ const CONJURER = branchNodes('conjurer', [
 ]);
 
 const JUGGERNAUT = branchNodes('juggernaut', [
+  [1, 'Plating', SWARM_RANK_STEPS[SWARM_RANK_PLATING_ID][0], rankedExtra(SWARM_RANK_PLATING_ID)],
+  [1, 'Shield', SWARM_RANK_STEPS[SWARM_RANK_SHIELD_ID][0], rankedExtra(SWARM_RANK_SHIELD_ID)],
   [1, 'Ram Plate', 'Slow, nose-on bumps never hurt you.'],
   [1, 'Ballast', 'Your ship is a third heavier: you win every shoving match.'],
   [1, 'Thick Skin', 'Four quiet seconds and your armour grows back.'],
@@ -241,6 +259,14 @@ export function pilotBendGroupFor(nodeId) {
   });
 }
 
+/**
+ * How many times a card may be taken in this door: 1 for every ordinary card, the card's own
+ * rank cap for a ranked primitive in Swarm (Adventure's tree stays take-once).
+ */
+export function pilotCardMaxRank(card, door) {
+  return card && card.maxRank > 1 && door !== 'adventure' ? card.maxRank : 1;
+}
+
 /** One card record by id — a branch node or an evolution — or null. Pure. */
 export function getPilotCard(id) {
   return NODE_BY_ID.get(id) || EVOLUTION_BY_ID.get(id) || null;
@@ -263,6 +289,7 @@ function branchAvailableInDoor(branchId, door) {
 }
 
 function nodeAvailableInDoor(node, door) {
+  if (node.swarmOnly) return door !== 'adventure';
   if (door === 'adventure') return true;
   if (node.adventureOnly) return false;
   return branchAvailableInDoor(node.branch, door);
@@ -361,7 +388,7 @@ export function isPilotCardEligible(card, pilot, door) {
   // OVH-01a2: a node joins the tree only when its effect is built and tested (pilotLive.js).
   if (!pilotLiveNodeIds().has(card.id)) return false;
   const taken = new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []);
-  if (taken.has(card.id)) return false;
+  if (taken.has(card.id) && pilotRankIn(pilot, card.id) >= pilotCardMaxRank(card, door)) return false;
   if (lockedPilotNodeIds(pilot).has(card.id)) return false;
   if (card.kind === 'evolution') {
     if (pilotTotalPoints(pilot) < PILOT_EVOLUTION_TOTAL_POINTS_FLOOR) return false;
@@ -386,7 +413,8 @@ function heldIn(pilot, branchId) {
  */
 export function pilotNodeStanding(card, pilot, door) {
   if (!card) return { state: 'locked', needs: '' };
-  const taken = Array.isArray(pilot?.nodes) && pilot.nodes.includes(card.id);
+  const taken = Array.isArray(pilot?.nodes) && pilot.nodes.includes(card.id)
+    && pilotRankIn(pilot, card.id) >= pilotCardMaxRank(card, door);
   if (taken) return { state: 'taken', needs: '' };
   if (card.kind === 'evolution') {
     const names = card.requires.map((b) => (BRANCH_BY_ID.get(b) || { name: b }).name);
@@ -438,7 +466,12 @@ export function pilotPicksRemaining(pilot, door) {
   const groupsOpen = new Set();
   let count = 0;
   for (const node of PILOT_NODES) {
-    if (!live.has(node.id) || taken.has(node.id) || locked.has(node.id) || !nodeAvailableInDoor(node, door)) continue;
+    if (!live.has(node.id) || locked.has(node.id) || !nodeAvailableInDoor(node, door)) continue;
+    if (taken.has(node.id)) {
+      // A ranked primitive still holds picks until its cap.
+      count += Math.max(0, pilotCardMaxRank(node, door) - pilotRankIn(pilot, node.id));
+      continue;
+    }
     const group = bendGroupOf.get(node.id);
     if (group != null) {
       if ([...PILOT_BEND_GROUPS[group].bends].some((id) => taken.has(id)) || groupsOpen.has(group)) continue;

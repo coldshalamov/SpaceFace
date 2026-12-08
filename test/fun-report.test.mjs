@@ -24,7 +24,6 @@ const PRODUCTION_PROOF = {
   sg02Ready: true,
   backend: 'rapier-dynamic',
   physicsBackend: 'rapier-dynamic',
-  flightBackend: 'v3',
   profileId: 'production',
 };
 

@@ -86,7 +86,7 @@ function clearInput(state, player) {
 }
 
 async function bootEasySwarm() {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
   const runtime = createAuthoritativeRuntime({
     profileId: 'production',
@@ -97,13 +97,11 @@ async function bootEasySwarm() {
       aiSlot: table.get('aiSlot'),
       flightSlot: table.get('flightSlot'),
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
     },
   });
   const { state, bus } = runtime;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
 
   // The node run has no DOM; keep synthetic controls authoritative.

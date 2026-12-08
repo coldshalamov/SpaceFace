@@ -1,5 +1,5 @@
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
@@ -8985,11 +8985,15 @@ export const vfx = {
   _updateStormRead() {
     const state = this.state;
     const presence = this._stormPresence;
-    const types = presence ? Object.keys(presence) : [];
-    if (!types.length) {
+    let hasPresence = false;
+    if (presence) {
+      for (const k in presence) { hasPresence = true; break; }
+    }
+    if (!hasPresence) {
       this._stormStaticLastStep = null;
       return false;
     }
+    const types = Object.keys(presence);
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
     if (!player || player.alive === false || !player.pos || (player.flags && player.flags.docked)) {
       return false;

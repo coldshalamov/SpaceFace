@@ -748,7 +748,7 @@ export const missions = {
       if (!stationId) return;
       this._lastDockedStation = stationId;
       // G05: first dock closes the corridor idle objective; priority falls through to shipped order.
-      const firstDock = markCorridorFirstDock(this.state, stationId, this.state.simTime || 0);
+      const firstDock = markCorridorFirstDock(this.state, this.state.simTime || 0);
       if (firstDock) {
         const wp = this.state.nav && this.state.nav.waypoint;
         if (wp && wp.kind === 'corridor') {

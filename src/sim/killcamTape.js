@@ -534,9 +534,6 @@ export function killcamStageRequestFor(state) {
   if (session.skipped) return null;
   const video = state && state.settings && state.settings.video;
   if (video && video.motionReduce) return null;
-  if (typeof matchMedia === 'function') {
-    try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null; } catch { /* host without media queries shows the still */ }
-  }
   const tape = takeKillcamTape();
   if (!isKillcamTape(tape)) return null;
   const survival = state?.run?.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive';

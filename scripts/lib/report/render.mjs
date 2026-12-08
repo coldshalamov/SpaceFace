@@ -86,8 +86,7 @@ export function hasRealPathProvenance(run) {
   if (!proof) return false;
   return proof.sg02Ready === true
     && proof.backend === 'rapier-dynamic'
-    && proof.physicsBackend === 'rapier-dynamic'
-    && proof.flightBackend === 'v3';
+    && proof.physicsBackend === 'rapier-dynamic';
 }
 
 export function isRealPathRun(run, allowlist = null) {

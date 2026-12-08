@@ -1,6 +1,7 @@
 // Region-shaped populations of genuinely distant stars, not clouds/rocks drawn as glow cards.
 // One static, interleaved point buffer; one draw; no textures, lights, raymarch or frame uploads.
 import * as THREE from 'three';
+import { readWorldRasterSize } from './worldRaster.js';
 
 // One entry per deep-field structure recipe (src/render/deepFieldStructureRecipes.js). Every
 // authored recipe has a formation so no region's sky is silently dark: `core_trade_constellation`
@@ -350,7 +351,7 @@ function createFormationRecord(background) {
     uniforms.uDensity.value = STELLAR_CAPACITY_PER_FORMATION / perFamily;
     uniforms.uRootOffset.value.set(renderCamera.position.x - background.group.position.x,
       renderCamera.position.z - background.group.position.z);
-    renderer.getDrawingBufferSize(sizeScratch);
+    readWorldRasterSize(renderer, sizeScratch);
     uniforms.uPixelScale.value = sizeScratch.y * renderCamera.projectionMatrix.elements[5] * 0.5;
   };
   return record;
@@ -489,7 +490,7 @@ function currentPlacement(background) {
   const camera = background.camera;
   if (!camera?.isPerspectiveCamera || !background.renderer) return null;
   camera.updateMatrixWorld(true);
-  background.renderer.getDrawingBufferSize(sizeScratch);
+  readWorldRasterSize(background.renderer, sizeScratch);
   return { camera, bufferHeight: sizeScratch.y, signature: placementSignature(background, camera, sizeScratch.y) };
 }
 
@@ -597,7 +598,7 @@ export function rebuildDeepFieldStars(background) {
     return null;
   }
   camera.updateMatrixWorld(true);
-  background.renderer.getDrawingBufferSize(sizeScratch);
+  readWorldRasterSize(background.renderer, sizeScratch);
   const bufferHeight = sizeScratch.y;
   const signature = placementSignature(background, camera, bufferHeight);
   const reusable = !!previous && previous.points.parent === background.group;

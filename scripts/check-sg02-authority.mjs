@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { snapshotSimState } from '../src/core/simSnapshot.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 
 const DT = 1 / 60;
 

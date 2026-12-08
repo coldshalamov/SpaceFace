@@ -317,7 +317,7 @@ test('Esc and Later send the breath away and leave the pick banked', () => {
 
 test('reduced motion has no rise animation', () => {
   assert.match(PILOT_CARDS_CSS, /html\.sf-reduce-motion \.pc__card[^{]*\{\s*animation:none/);
-  assert.match(PILOT_CARDS_CSS, /prefers-reduced-motion: reduce\)\s*\{\s*\.pc__card \{ animation:none/);
+  assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/, 'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query');
   // Without the setting the card animates; with it, the shipped class turns the animation off.
   assert.match(PILOT_CARDS_CSS, /\.pc__card \{[^}]*animation:pc-rise/s);
   const doc = fakeDoc();

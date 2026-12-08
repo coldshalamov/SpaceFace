@@ -394,6 +394,21 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button[disabled] {
     opacity:.42; border-color:rgb(165 209 224 / .24) !important;
   }
+  /* The HAIL key keeps the row's 30 px key height; its pointer target is 44 px tall (the ::after reaches
+     7 px above and below the key, over empty row), so it reads like its neighbours and is still easy to
+     hit. The amber lamp is for a live offer only (Z-HAIL-CHIP-LOOK-1, lead design call). */
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button {
+    position:relative; height:30px !important; min-height:30px !important; max-height:30px !important;
+    padding:0 12px !important; gap:8px;
+  }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail__button::after {
+    content:""; position:absolute; inset:-7px -2px;
+  }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail--offer .sf-contact-hail__button {
+    border-color:rgb(242 185 80 / .78) !important;
+    color:#ffd98c !important;
+    text-shadow:0 0 10px rgb(242 185 80 / .3), var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important;
+  }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button[data-off="true"] {
     color:#b5ccd4 !important;
   }
@@ -422,6 +437,15 @@ ${S} #hud .sf-commtape .sf-contact-hail__button {
   color:#d9ebf0; border:1px solid rgb(188 222 234 / .48) !important;
 }
 ${S} #hud .sf-commtape .sf-contact-hail__button[disabled] { opacity:.42; border-color:rgb(165 209 224 / .24) !important; }
+/* Same contract as the utility row's key on the small-window comms tape: a 30 px key, a 44 px target. */
+${S} #hud .sf-commtape .sf-contact-hail__button {
+  position:relative; min-height:30px; padding:4px 12px;
+}
+${S} #hud .sf-commtape .sf-contact-hail__button::after { content:""; position:absolute; inset:-7px -2px; }
+${S} #hud .sf-commtape .sf-contact-hail--offer .sf-contact-hail__button {
+  border-color:rgb(242 185 80 / .78) !important; color:#ffd98c !important;
+  text-shadow:0 0 10px rgb(242 185 80 / .3), var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+}
 /* Swarm round card: visor glass finish matched to the Adventure objective plate. */
 ${S} #hud > .sf-leftcontext > .sf-crun {
   padding:10px 13px 11px !important;
@@ -748,14 +772,11 @@ ${S} #hud[data-hud="orrery"] > .sf-vtape { display:none !important; }
 ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-pill.field-cone-projecting {
   display:none !important;
 }
-@media (prefers-reduced-motion:reduce) {
-  ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer),
-  ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
-  ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
-  ${S} :is(#alerts,#sf-stage-banner) .sf-alert,
-  ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
-  ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
-}
+
+  html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer), html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
+  html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+  html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert, html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before, html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
+
 html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer),
 html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
 html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }

@@ -16,7 +16,7 @@ Writable on an actor, and applied by `buildEntitySpawnSpec`:
 
 An override the spawner does not apply is an export error. It is not removed.
 
-Also writable on the scenario, because the schema and the runner consume them: `world` (`fixtureProfile`, `sectorId`, `mode`, `physicsBackend`, `flightBackend`, `aiBackend`, `credits`), `frames.input` (`moveX`, `moveZ`, `turnIntent`, `boost`, `fire`, `aimAngle`, `reelDelta`, `masslineHeld`, `lineLength`, `orbitDirection`, `gyreSnare`), keyboard `inputEvents`, attachments with `defId: tether_standard`, metrics and assertions the oracle already implements (`metric`, `holds`, `never`, `eventByTick`, `settles`, `temporal`, `equivalence`, `quantitative`).
+Also writable on the scenario, because the schema and the runner consume them: `world` (`fixtureProfile`, `sectorId`, `mode`, `physicsBackend`, `aiBackend`, `credits`), `frames.input` (`moveX`, `moveZ`, `turnIntent`, `boost`, `fire`, `aimAngle`, `reelDelta`, `masslineHeld`, `lineLength`, `orbitDirection`, `gyreSnare`), keyboard `inputEvents`, attachments with `defId: tether_standard`, metrics and assertions the oracle already implements (`metric`, `holds`, `never`, `eventByTick`, `settles`, `temporal`, `equivalence`, `quantitative`).
 
 `relations` are rejected by the lab when non-empty. A route marked `gameplay: true` fails export. A route marked `gameplay: false` is editor-only and is named in the export manifest.
 

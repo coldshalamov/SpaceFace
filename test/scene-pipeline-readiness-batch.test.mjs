@@ -350,7 +350,10 @@ test('a handle WebGL rejects (COMPLETION_STATUS answers null) settles the cohort
   } finally {
     batch.close();
   }
-  assert.equal(result.contextLost, true);
+  // The drain reports a program released on a live context as settled-for-retry; each unit still hears
+  // its own invalidation and retries its compile.
+  assert.equal(result.contextLost, false);
+  assert.equal(result.released, true);
   assert.deepEqual(settled.map((r) => r.contextLost), [true, true]);
   assert.match(settled[0].reason, /invalidated/);
   assert.equal(Date.now() - started < 500, true, 'seen on the first poll, not after a native recheck delay');
@@ -388,7 +391,8 @@ test('a program released while it links settles the cohort instead of polling a 
   } finally {
     batch.close();
   }
-  assert.equal(result.contextLost, true);
+  assert.equal(result.contextLost, false);
+  assert.equal(result.released, true);
   assert.equal(settled[0].reason, 'WebGL program invalidated during shader compilation');
   assert.equal(released.polls(), 0, 'a cleared native handle is never queried for readiness');
 });
@@ -604,4 +608,49 @@ test('retry rule: a program WebGL answers null for on a live context (deleted un
   const result = await compilePipelinesContextSafe(renderer, {}, {}, {});
   assert.equal(result.contextLost, false, 'a deleted program on a live context retries instead of failing the start');
   assert.equal(calls.compile, 2);
+});
+
+test('a drain that finds a program released on a live context is settled for retry; only a real loss reports contextLost', async () => {
+  // Live, same-generation context: the program reads 'invalid' (WebGL answers null) or its handle was cleared.
+  for (const make of [
+    () => ({ name: 'deleted', program: { name: 'deleted' }, isReady: () => null }),
+    () => { const p = fakeProgram('cleared', 1e9); p.program = undefined; return p; },
+  ]) {
+    const settled = [];
+    const batch = beginScenePipelineReadinessBatch(null);
+    let result;
+    try {
+      batch.join(liveGl, [make()], (r) => settled.push(r));
+      result = await batch.drain();
+    } finally { batch.close(); }
+    assert.equal(result.contextLost, false);
+    assert.equal(result.released, true);
+    assert.equal(settled[0].contextLost, true, 'the unit itself is told, so its compile can retry');
+  }
+  // A real loss (the context reports lost) still stops the drain as lost.
+  const lostGl = { isContextLost: () => true, isProgram: () => true };
+  const batch = beginScenePipelineReadinessBatch(null);
+  let lost;
+  try {
+    batch.join(lostGl, [{ name: 'x', program: { name: 'x' }, isReady: () => null }], () => {});
+    lost = await batch.drain();
+  } finally { batch.close(); }
+  assert.equal(lost.contextLost, true);
+});
+
+test('a strict opening drain does not call a release a loss, and the compile judges its own retry', async () => {
+  const a = releasedRenderer({
+    makePrograms(attempt) { const p = fakeProgram('a', attempt === 0 ? 1e9 : 0); if (attempt === 0) p.program = undefined; return p; },
+  });
+  const batch = beginScenePipelineReadinessBatch(null);
+  let drained, result;
+  try {
+    const pending = compilePipelinesContextSafe(a.renderer, {}, {}, {});
+    drained = await batch.drain();
+    batch.close();
+    result = await pending;
+  } finally { batch.close(); }
+  assert.equal(drained.contextLost, false);
+  assert.equal(result.contextLost, false);
+  assert.equal(a.calls.compile, 2);
 });

@@ -504,8 +504,7 @@ test('the first Adventure lesson hides passive denials on passing bodies while k
 
     state.onboarding.firstThrowSeen = true;
     draw();
-    assert.equal(preview.style.display, 'block', 'the same preview can speak once the first throw lands');
-    assert.equal(preview.textContent, "CAN'T ROPE THIS · PICK ANOTHER");
+    assert.equal(preview.style.display, 'none', 'aiming at a body the Rope cannot take never scolds; only a press does');
 
     state.onboarding.firstThrowSeen = false;
     bus.emit('tether:latchDenied', { targetId: freighter.id, reason: selected.reason });

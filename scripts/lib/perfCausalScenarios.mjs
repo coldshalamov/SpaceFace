@@ -614,7 +614,6 @@ async function runScenarioInner(scenario, log) {
     const sim = createSimulation({ seed: scenario.seed, systems });
     const { state, bus } = sim;
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3';
     state.mode = 'flight';
     state.world.currentSectorId = 'sector_helios_prime';
 

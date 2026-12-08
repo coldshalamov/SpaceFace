@@ -12,9 +12,7 @@ export function installIntroSignalRemix(document = globalThis.document, env = gl
   if (installed.has(document)) return installed.get(document);
   const entries = new Map();
   let disposed = false;
-  let motionQuery = null;
-  try { motionQuery = env.matchMedia?.('(prefers-reduced-motion: reduce)'); } catch {}
-  const motion = () => !!motionQuery?.matches || document.documentElement?.classList.contains('sf-reduce-motion');
+  const motion = () => !!document.documentElement?.classList.contains('sf-reduce-motion');
   const flash = () => !!document.documentElement?.classList.contains('sf-reduce-flash');
   function visible(entry) {
     const root = entry.root;
@@ -150,7 +148,6 @@ export function installIntroSignalRemix(document = globalThis.document, env = gl
   preferences.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   structure.observe(document.body, { childList: true, subtree: true });
   document.addEventListener('visibilitychange', refresh);
-  motionQuery?.addEventListener?.('change', refresh);
   const pagehide = () => { for (const entry of entries.values()) { cancelInit(entry); entry.ctl?.pause(); } };
   env.addEventListener?.('pagehide', pagehide); env.addEventListener?.('pageshow', refresh);
   const ctl = {
@@ -161,7 +158,6 @@ export function installIntroSignalRemix(document = globalThis.document, env = gl
       if (disposed) return;
       disposed = true; structure.disconnect(); preferences.disconnect();
       document.removeEventListener('visibilitychange', refresh);
-      motionQuery?.removeEventListener?.('change', refresh);
       env.removeEventListener?.('pagehide', pagehide); env.removeEventListener?.('pageshow', refresh);
       for (const entry of entries.values()) remove(entry);
       installed.delete(document);

@@ -877,15 +877,6 @@ export function createComms(ctx) {
       confirmHint || 'Irreversible.',
     );
   });
-  listen('endgame:ineligible', ({ unmet }) => {
-    // Eligibility already voiced by story; stash for station/codex surfaces.
-    if (!state.ui) state.ui = {};
-    state.ui.endgameUnmet = Array.isArray(unmet) ? unmet.slice() : [];
-  });
-  listen('endgame:eligibility', ({ rows }) => {
-    if (!state.ui) state.ui = {};
-    state.ui.endgameEligibility = Array.isArray(rows) ? rows.slice() : [];
-  });
   listen('scenario:safeOpeningDemand', () => {
     presentStoryChoice('Scavenger claim: sealed spindle',
       'Release the spindle, or keep it and escape within 12 seconds.',

@@ -197,7 +197,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'line' },
       { cast: [{ enemyId: 'lancer_sniper', count: 1 }], entrance: { gate: 'diagonal_b', atTick: 264 }, formation: 'line' },
     ],
-  }, 'Put a rock between you and the Lancer, then close on the Line'),
+  }, 'Put a rock between you and the Lancer, then close on the Rope'),
   recipeRound(8, [W('mine_layer_jackal', 6), W('detonator_dart', 3), W('wasp_swarmer', 3)], {
     // Deny + Burst: Darts through a minefield — a gift to anyone who Shoves.
     groups: [

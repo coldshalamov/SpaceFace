@@ -628,9 +628,9 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${PHONE_RO} .sf-cabinet-entry .k-word { min-height:44px; }
   ${PHONE_RO} .sf-runover__again { height:46px; }
 }
-@media (prefers-reduced-motion:reduce) {
-  ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
-}
+
+  html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
+
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 `;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { updateSessionSectorCookForGameNew } from '../src/render/renderer.js';
-import { ensureLoadSession, getLoadSession } from '../src/render/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
 
 function owner() {
   const o = {

@@ -493,7 +493,7 @@ export const ENDGAME_CHOICES = [
     promptText: 'JUMP WITHOUT DESTINATION?',
     graffitiBulkhead: GRAFFITI.THEY_ALWAYS_KNEW,
     summary: 'No contract. A graffiti line. Fly to Ashfall Reach with full load, no active contracts, initiate jump-drive charge toward the wormhole with no destination registered.',
-    hiddenCost: 'The jump completes. You emerge at the Pit\u2019s docking bay. The date is the same as the day you left. The board shows one entry: CONTRACT 47-A — OPEN / PAYMENT: PENDING. The wormhole is not an exit; it is the system telling you that you are already in the only place you were ever going to be. The campaign resets. The HUD prints: CARGO: STABLE.',
+    hiddenCost: 'The jump completes. You emerge at Helios\u2019s docking bay. The date is the same as the day you left. The board shows one entry: CONTRACT 47-A — OPEN / PAYMENT: PENDING. The wormhole is not an exit; it is the system telling you that you are already in the only place you were ever going to be. The campaign resets. The HUD prints: CARGO: STABLE.',
     requires: (s) => inSector(s, 'sector_ashfall_reach') && noActiveMissions(s) && fullLoad(s),
     kind: 'wormhole', // fires on jump-charge-without-destination prompt
   },

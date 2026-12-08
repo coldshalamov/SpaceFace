@@ -410,7 +410,6 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
   const updateBody = src.slice(src.indexOf('function update('));
   assert.doesNotMatch(updateBody, /getBoundingClientRect|offsetWidth|offsetHeight|clientWidth|querySelector/,
     'update() performs zero layout reads and zero querySelector calls');
-  assert.match(SWARM_HUD_LAYER_CSS, /prefers-reduced-motion:\s*reduce/);
   assert.match(SWARM_HUD_LAYER_CSS, /html\.sf-reduce-motion \.sf-swhud__xp-flash/);
   assert.equal(formatSwarmRoundKicker({ wave: 6 }), 'ROUND 6');
   assert.equal(formatSwarmRoundKicker({ wave: 31, telemetry: { deepContinued: true } }), 'ROUND 31 · DEEP');

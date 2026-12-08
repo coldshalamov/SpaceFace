@@ -8,16 +8,15 @@ import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 
-const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+const table = getNodeSystemFactoryTable({ tacticalAI: true });
 if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
 const runtime = createAuthoritativeRuntime({
   profileId: 'production', nodeSafeOnly: true, seed: 47, systemLookup: table,
-  slots: { aiSlot: table.get('aiSlot'), flightSlot: table.get('flightSlot'), aiBackend: 'sg06-tactical', flightBackend: 'v3' },
+  slots: { aiSlot: table.get('aiSlot'), flightSlot: table.get('flightSlot'), aiBackend: 'sg06-tactical' },
 });
 const state = runtime.state;
 state.mode = 'flight';
 state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-state.settings.gameplay.flightBackend = 'v3';
 state.settings.gameplay.aiBackend = 'sg06-tactical';
 state.settings.gameplay.masslineReleaseAssist = 'arm';
 if (!state.input.actions) state.input.actions = { brake: false, autopursuit: false };

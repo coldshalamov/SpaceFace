@@ -11,7 +11,8 @@
 // functions, so what lights up is exactly what gets thrown.
 
 import { couplingScale } from '../core/fields/fieldKernel.js';
-import { pilotHas } from './pilotTree.js';
+import { pilotHas, activePilotRecord } from './pilotTree.js';
+import { SWARM_RANK_MAX, pilotRankIn } from './swarmRanks.js';
 import { SWARM_RULESET } from './swarmRuleset.js';
 
 /** The Powers-branch pilot node that grants telekinesis in Adventure (Swarm owns it from round 1). */
@@ -44,7 +45,6 @@ export const WIDE_MIND_NODE_ID = 'conjurer_wide_mind';
 export const COLD_GRIP_NODE_ID = 'conjurer_cold_grip';
 /** Cold Grip: seconds a boxed body is held (stopped, no control) before the throw. */
 export const TELEKINESIS_COLD_GRIP_S = 2;
-export const GRAVITY_STORM_NODE_ID = 'conjurer_gravity_storm';
 /** A drag shorter than this on either axis is a tap, not a box. */
 export const TELEKINESIS_MIN_EDGE_WU = 12;
 /** The budget never concentrates below this total area: the bullet ceiling. */
@@ -84,12 +84,13 @@ export function telekinesisRechargeS(level) {
   return TELEKINESIS_RECHARGE_S[index];
 }
 
-/** Telekinesis level: 1, +1 Strong Mind, +2 Gravity Storm, never past the table. */
+/**
+ * Telekinesis level: 1, plus one table row per Strong Mind rank (Swarm's hand deals it up to
+ * rank 3, so level 4; Adventure takes it once), never past the table.
+ */
 export function telekinesisLevelFor(state) {
-  let level = 1;
-  if (pilotHas(state, STRONG_MIND_NODE_ID)) level += 1;
-  if (pilotHas(state, GRAVITY_STORM_NODE_ID)) level += 2;
-  return Math.min(TELEKINESIS_LEVELS.length, level);
+  const ranks = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), STRONG_MIND_NODE_ID));
+  return Math.min(TELEKINESIS_LEVELS.length, 1 + ranks);
 }
 
 /** Does this pilot hold boxed bodies still (Cold Grip)? */
@@ -102,10 +103,9 @@ export function telekinesisMaxBoxes(state) {
   return pilotHas(state, WIDE_MIND_NODE_ID) ? TELEKINESIS_MAX_BOXES : TELEKINESIS_BASE_BOXES;
 }
 
-/** Recharge seconds for this pilot: the level's row, halved by Gravity Storm. */
+/** Recharge seconds for this pilot: the level's row. */
 export function telekinesisRechargeFor(state, level) {
-  const base = telekinesisRechargeS(level);
-  return pilotHas(state, GRAVITY_STORM_NODE_ID) ? base * 0.5 : base;
+  return telekinesisRechargeS(level);
 }
 
 /** Does this pilot have telekinesis? Swarm: always. Adventure: once the Powers node is taken. */

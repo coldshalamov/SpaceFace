@@ -15,7 +15,7 @@ import {
   holdFirstFlightStreaming,
   isEntityMeshExpected,
 } from '../src/render/renderer.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 

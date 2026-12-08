@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -15,7 +15,7 @@ import {
   adventureOpeningDeferredStockReady,
   waitForAdventureDeferredStockOpen,
 } from '../src/render/deferredAdventureStock.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function entityForRecipe(recipe) {
   return {

@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { QUOTA_OUT_EXIT, receiptIsDone } from './zcode-policy.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const backend = process.argv[2];
@@ -32,6 +33,7 @@ const LOG = join(QDIR, `${backend}.log`);
 const ACTIVE = join(REPO, '.devshots', 'fleet', 'active');
 const RUNS = join(REPO, '.devshots', 'fleet', 'runs');
 const PACKETS = join(REPO, 'design', 'program', 'fleet', 'packets');
+const OUT = join(QDIR, `${backend}.out-until`);
 const LIMIT_RE = /usage limit|quota|RESOURCE_EXHAUSTED|exhausted|rate.?limit|too many (concurrent|requests|sessions)|concurren|429|upgrade to pro|limit (reached|exceeded)|try again (later|in)/i;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -107,7 +109,7 @@ function probeSeat() {
   } else if (/^devin\d$/.test(backend)) {
     cmd = 'C:\\Program Files\\Git\\bin\\bash.exe'; args = ['-lc', `devin-acct acct${backend.slice(-1)} -p "${ask}" --model swe-2-1-max --permission-mode auto`];
   } else if (backend === 'zcode') {
-    cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p', ask, '-m', process.env.FLEET_ZCODE_MODEL || 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan'];
+    cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p', ask, '-m', 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan'];
   } else return Promise.resolve(true);
   return new Promise((res) => {
     let out = '';
@@ -141,6 +143,11 @@ log(`seat-queue up for ${backend}`);
 const retries = new Map();
 for (;;) {
   if (existsSync(STOP)) { log('stop file found; exiting'); break; }
+  // A seat whose quota is out until T (run.mjs exit 5) takes nothing new before T.
+  try {
+    const until = Date.parse(readFileSync(OUT, 'utf8').trim());
+    if (Number.isFinite(until) && until > Date.now()) { await sleep(Math.min(until - Date.now(), 10 * 60_000)); continue; }
+  } catch { /* not marked out */ }
   if (seatBusy()) { await sleep(30_000); continue; }
   const item = nextPending(readQueue());
   if (!item) { await sleep(60_000); continue; }
@@ -155,10 +162,22 @@ for (;;) {
     continue;
   }
   const dir = latestRun(item.id);
+  if (code === QUOTA_OUT_EXIT) {
+    let until = '';
+    try { until = JSON.parse(readFileSync(join(dir, 'EXIT.json'), 'utf8')).until || ''; } catch { /* no exit file */ }
+    if (until && Number.isFinite(Date.parse(until))) {
+      writeFileSync(OUT, until);
+      log(`${item.id}: seat quota out until ${until}; leaving the packet queued and idling the seat until then`);
+      setLine(item.index, (l) => l.replace(/^running:\s*/, ''));
+      continue;
+    }
+  }
   const receipt = dir && existsSync(join(dir, 'RECEIPT.md'));
   let tail = '';
   try { const t = readFileSync(join(dir, 'run.log'), 'utf8'); tail = t.slice(-6000); } catch { /* none */ }
-  if (!receipt && LIMIT_RE.test(tail)) {
+  let receiptText = '';
+  try { receiptText = readFileSync(join(dir, 'RECEIPT.md'), 'utf8'); } catch { /* none */ }
+  if (!receiptIsDone(receiptText) && LIMIT_RE.test(tail)) {
     const n = (retries.get(item.id) || 0) + 1;
     retries.set(item.id, n);
     if (n > 8) { log(`${item.id}: limit retries exhausted`); markLine(item.index, 'failed'); continue; }

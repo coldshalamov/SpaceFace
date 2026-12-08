@@ -603,8 +603,9 @@ export function stepReactiveMatter(world, input = {}) {
     else out.chain.push(item);
   }
   world.deferred = [];
-  considerVolatile(world, sortedBodies(world), contacts, out);
-  considerBrittle(world, sortedBodies(world), contacts, out);
+  const lateBodies = sortedBodies(world);
+  considerVolatile(world, lateBodies, contacts, out);
+  considerBrittle(world, lateBodies, contacts, out);
   drainQueue(world, out);
   world.dissipatedImpulse += out.dissipatedImpulse;
 

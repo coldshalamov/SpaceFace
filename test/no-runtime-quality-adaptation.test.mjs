@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import * as quality from '../src/core/videoSettingsDefaults.js';
 import { render } from '../src/render/renderer.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 

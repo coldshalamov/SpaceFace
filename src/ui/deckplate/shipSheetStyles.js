@@ -53,9 +53,9 @@ export const SHIP_SHEET_CSS = `
 .sfs--compact { max-width: 300px; }
 .sfs--compact .sfs__word { font-size: 16px; }
 .sfs--compact .sfs__stat { padding: 3px 0 4px; }
-@media (prefers-reduced-motion: no-preference) {
-  .sfs__pip { transition: background-color 120ms linear; }
-}
+
+  html:not(.sf-reduce-motion) .sfs__pip { transition: background-color 120ms linear; }
+
 `;
 
 /** Inject the block's stylesheet once per document. Safe to call on every render. */

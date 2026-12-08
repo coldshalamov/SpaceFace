@@ -100,7 +100,6 @@ export async function reloadThroughSave(registry, state, metrics, reloadAt, opti
   // exercises the frozen legacy controller as a CI fixture, so keep this restored marker aligned
   // with the controller the harness already registered. This avoids a legacy-flight/V3-attachment
   // hybrid after load.
-  state.settings.gameplay.flightBackend = options.flightBackend === 'v3' ? 'v3' : 'legacy';
   const persistentAfter = state.entityList.filter((e) => e.alive && e.flags && e.flags.persistent).length;
   assert.equal(state.tick, reloadAt, '47-A reload should preserve sim tick');
   assert.equal(persistentAfter, persistentBefore, '47-A reload should preserve persistent live actors');

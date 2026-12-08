@@ -54,7 +54,7 @@ function wrapAngle(a) {
 }
 
 async function bootSwarmRuntime({ seed = DEFAULT_SEED, arenaId = DEFAULT_ARENA, hullId = DEFAULT_HULL, startWave = 1 } = {}) {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
   const runtime = createAuthoritativeRuntime({
     profileId: 'production',
@@ -65,14 +65,12 @@ async function bootSwarmRuntime({ seed = DEFAULT_SEED, arenaId = DEFAULT_ARENA, 
       aiSlot: table.get('aiSlot'),
       flightSlot: table.get('flightSlot'),
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
     },
   });
   const state = runtime.state;
   const bus = runtime.bus;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
 
   // Keep synthetic controls authoritative in Node (input system reads DOM/keyboard otherwise).

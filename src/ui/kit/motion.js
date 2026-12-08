@@ -8,8 +8,7 @@ const active = new WeakMap();
 export const SETTLE_MS = 140;
 
 export function reducedMotion() {
-  return globalThis.document?.documentElement?.classList.contains('sf-reduce-motion') === true
-    || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  return globalThis.document?.documentElement?.classList.contains('sf-reduce-motion') === true;
 }
 
 function stateName(state) {

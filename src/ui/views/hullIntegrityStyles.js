@@ -120,9 +120,9 @@ export const HULL_INTEGRITY_CSS = `
 html.sf-reduce-motion .sf-integrity .sf-integrity__repair,
 html.sf-reduce-motion .sf-integrity .sf-integrity__impact,
 html.sf-reduce-flash .sf-integrity .sf-integrity__impact { visibility:hidden; }
-@media (prefers-reduced-motion:reduce) {
-  .sf-integrity .sf-integrity__repair, .sf-integrity .sf-integrity__impact { visibility:hidden; }
-}
+
+  html.sf-reduce-motion .sf-integrity .sf-integrity__repair, html.sf-reduce-motion .sf-integrity .sf-integrity__impact { visibility:hidden; }
+
 html.sf-high-contrast .sf-schematic.sf-integrity,
 html.sf-high-contrast #hud .sf-schematic.sf-integrity {
   background:#000; border:1px solid var(--si-paper); --si-muted:#eff8ff; --si-edge:#b3c7d8;

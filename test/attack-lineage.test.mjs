@@ -110,7 +110,10 @@ test('multishot: extra roots cost heat and proc, first root is free', () => {
   const spec = compile('wpn_pulse_laser_s', [['mod_twin_mount', 1]]);
   const planned = describeVolley(spec);
   assert.equal(planned.rootCount, 2);
-  assert.equal(planned.roots[0].offsetDeg, -planned.roots[1].offsetDeg);
+  // 2026-12-08: Twin Mount is the ranked +1 Shot: bolts sit side by side on the aim line, not a fan.
+  assert.equal(planned.roots[0].offsetDeg, 0);
+  assert.equal(planned.roots[0].lateralWu, -planned.roots[1].lateralWu);
+  assert.ok(planned.roots[1].lateralWu > 0);
 
   const runtime = lineageFor(spec);
   runtime.budget.remaining = 0;

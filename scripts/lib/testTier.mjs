@@ -67,7 +67,7 @@ function isBarePath(value) {
  */
 export function classifyEntry(line, { root = process.cwd(), scripts = packageScripts(root) } = {}) {
   if (line.startsWith('npm run ')) {
-    const name = line.slice('npm run '.length).trim().split(/\s+/)[0];
+    const name = line.slice('npm run '.length).trim().split(/\s+/).find((w) => !w.startsWith('-'));
     if (!name || !scripts[name]) throw new Error(`unknown npm script in tier: ${name}`);
     return { line, kind: 'npm', command: line, script: name };
   }

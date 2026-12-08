@@ -20,8 +20,7 @@
 const ATTACHED = new WeakMap();
 
 function reduced(doc) {
-  return doc?.documentElement?.classList?.contains('sf-reduce-motion') === true
-    || doc?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
+  return doc?.documentElement?.classList?.contains('sf-reduce-motion') === true;
 }
 
 /**

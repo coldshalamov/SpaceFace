@@ -475,7 +475,6 @@ async function exerciseGalaxy(page, { route, screenshotName, expectedRootUrl, lo
 
   const boot = await page.evaluate(readBootSnapshotInPage);
   assert.equal(boot.mode, 'flight', 'Launch must enter flight');
-  assert.equal(boot.defaults.flightBackend, 'v3', 'default flight backend must be v3 (flightV3)');
   assert.equal(boot.defaults.aiBackend, 'sg06-tactical', 'default AI backend must be sg06-tactical');
   assert.equal(boot.defaults.physicsBackend, 'rapier-dynamic', 'default physics backend must be rapier-dynamic');
   assert.equal(boot.authored.ready, true, 'authored ship assets must be ready on the normal route');
@@ -1081,7 +1080,6 @@ function compareReceipts(browser, electron) {
     }
   };
 
-  check('defaults.flightBackend', browser.boot.defaults.flightBackend, electron.boot.defaults.flightBackend);
   check('defaults.aiBackend', browser.boot.defaults.aiBackend, electron.boot.defaults.aiBackend);
   check('defaults.physicsBackend', browser.boot.defaults.physicsBackend, electron.boot.defaults.physicsBackend);
   check('authored.ready', browser.boot.authored.ready, electron.boot.authored.ready);
@@ -1156,7 +1154,6 @@ function readBootSnapshotInPage() {
     frameOrigin: { ...(state.world?.frameOrigin || { x: 0, z: 0 }) },
     frameOriginSeq: state.world?.frameOriginSeq | 0,
     defaults: {
-      flightBackend: gameplay.flightBackend || null,
       aiBackend: gameplay.aiBackend || null,
       physicsBackend: gameplay.physicsBackend || null,
     },

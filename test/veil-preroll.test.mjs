@@ -1,9 +1,9 @@
 // HITCH-HUNT-2: the veil lifts onto smooth frames (pre-roll behind the veil), never hangs.
 // Soak (first Swarm launch, before): the first five frames after the lift were 217 / 250 / 150 /
 // 117 / 167 ms — first-use costs of the first presented flight frames, paid in front of the player.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { createVeilPreroll, PREROLL_SMOOTH_FRAMES, PREROLL_FRAME_MS, PREROLL_CAP_MS } from '../src/ui/veilPreroll.js';
 

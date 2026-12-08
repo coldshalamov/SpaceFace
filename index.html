@@ -81,6 +81,7 @@
   <link rel="stylesheet" href="./styles/menu.css" />
   <link rel="stylesheet" href="./styles/intro.css" />
   <link rel="stylesheet" href="./styles/boot-instrument.css" />
+  <link rel="stylesheet" href="./styles/brand-mark.css" />
   <link rel="stylesheet" href="./styles/boot-visualizer.css" />
   <link rel="stylesheet" href="./styles/asteroid-ops.css" />
   <link rel="stylesheet" href="./styles/field-build.css" />
@@ -200,7 +201,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/localization/runtime.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/localization/sourceText.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/localization/storeCopy.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/render/loadSession.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/core/loadSession.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/save/saveSlotIdentity.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/accessibility.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/bootMediaPlayback.js" />
@@ -386,8 +387,7 @@
             var video = document.getElementById('boot-intro-video');
             var root = document.documentElement;
             var reduced = root.classList.contains('sf-reduce-motion')
-              || root.classList.contains('sf-reduce-flash')
-              || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+              || root.classList.contains('sf-reduce-flash');
             if (window.__SF_REFUSAL__ || !video || reduced) return;
             var source = video.querySelector('source');
             var href = source && source.getAttribute('src');
@@ -427,6 +427,7 @@
         <span class="boot-meta__registry">SPACEFACE · FLIGHT SYSTEMS</span>
         <span class="boot-meta__clock" data-loading-clock>00:00</span>
       </header>
+      <span class="sf-mark sf-mark--veil sf-mark--spray" aria-hidden="true"></span>
       <div class="boot-lockup">
         <span class="boot-wordmark">SPACEFACE</span>
         <span class="boot-label" data-loading-label>Getting ready</span>
@@ -447,6 +448,7 @@
           <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">W A S D</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Steer and aim</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Mouse · ← → turn</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Left mouse</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Telekinesis</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Right mouse</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Powers</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Boost</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Shift</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Pause</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Esc</span></li>

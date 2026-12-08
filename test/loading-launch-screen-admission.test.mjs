@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems, canvasIsProtectedDuringFreeze } from '../src/core/presentationFreeze.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 test('loading cooks real opening actors while its public launcher stays modal', () => {
   const state = { mode: 'loading', ui: { screenStack: ['physicsVenues'] }, render: {} };

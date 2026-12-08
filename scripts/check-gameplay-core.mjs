@@ -24,7 +24,7 @@ import { crafting } from '../src/systems/crafting.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { tickProgram } from '../src/systems/alphabet.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { resolveHudNavStation } from '../src/ui/hud.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -4465,7 +4465,6 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   assert.equal(Object.prototype.hasOwnProperty.call(state.settings.controls.bindings, 'constructor'), false, 'control bindings should not preserve constructor entries');
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic', 'saved legacy physics backend should canonicalize to SG-02 dynamic');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical', 'missing saved AI backend should canonicalize to SG-06 tactical');
-  assert.equal(state.settings.gameplay.flightBackend, 'v3', 'missing saved flight backend should canonicalize to Flight V3');
 
   save._restoreSettings({
     gameplay: { physicsBackend: 'rapier' },
@@ -4473,7 +4472,6 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   });
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic', 'saved Rapier observer backend should canonicalize to SG-02 dynamic');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical', 'missing saved AI backend should stay canonical');
-  assert.equal(state.settings.gameplay.flightBackend, 'v3', 'missing saved flight backend should stay canonical');
   assert.equal(state.settings.controls.flightMode, 'newtonian', 'valid saved flight mode should restore');
   // A save carrying `bindings: null` must land on DEFAULT binding semantics — which is a statement
   // about what the keys RESOLVE to, not about the literal being null. The Space-primary Massline
@@ -4493,12 +4491,11 @@ function checkSettingsRestoreSanitizesFlightOptions() {
   }
 
   save._restoreSettings({
-    gameplay: { physicsBackend: 'rapier-dynamic', aiBackend: 'sg06-tactical', flightBackend: 'v3' },
+    gameplay: { physicsBackend: 'rapier-dynamic', aiBackend: 'sg06-tactical' },
     controls: { flightMode: 'assisted', bindings: null },
   });
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic', 'valid saved SG-02 dynamic backend should restore');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical', 'valid saved SG-06 tactical AI backend should restore');
-  assert.equal(state.settings.gameplay.flightBackend, 'v3', 'valid saved Flight V3 backend should restore');
 }
 
 function checkProfessionalFlightApiExists() {

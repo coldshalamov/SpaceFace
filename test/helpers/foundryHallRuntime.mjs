@@ -20,16 +20,15 @@ function freshActions() {
 }
 
 export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', startWave = 1, start = { x: 0, z: 0 } } = {}) {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
   const runtime = createAuthoritativeRuntime({
     profileId: 'production', nodeSafeOnly: true, seed, systemLookup: table,
-    slots: { aiSlot: table.get('aiSlot'), flightSlot: table.get('flightSlot'), aiBackend: 'sg06-tactical', flightBackend: 'v3' },
+    slots: { aiSlot: table.get('aiSlot'), flightSlot: table.get('flightSlot'), aiBackend: 'sg06-tactical' },
   });
   const { state, bus } = runtime;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   const inputSys = runtime.getSystem('input');
   if (inputSys && typeof inputSys.update === 'function') inputSys.update = () => {};

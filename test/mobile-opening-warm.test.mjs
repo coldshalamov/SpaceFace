@@ -3,7 +3,7 @@ import test from 'node:test';
 import { isMobileRenderContext } from '../src/render/renderCapabilityProfile.js';
 import { prepareMobileOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { render as rendererOwner } from '../src/render/renderer.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 test('a mobile shader incompatibility preserves the driver log instead of becoming a timeout', async () => {
   const fixture = mobileAdmissionFixture({ renderer: { info: { programs: [{

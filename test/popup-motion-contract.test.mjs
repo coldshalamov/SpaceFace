@@ -26,7 +26,7 @@ const MEDIA = 'prefers-reduced-motion';
 const CLASS_SWITCH = 'html.sf-reduce-motion';
 
 function assertDualGuards(name, src) {
-  assert.ok(src.includes(MEDIA), `${name} must honour the OS reduced-motion media query`);
+  assert.ok(!src.includes(MEDIA), `${name} must not read the OS reduced-motion media query (${'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query'})`);
   assert.ok(src.includes(CLASS_SWITCH), `${name} must honour the in-game html.sf-reduce-motion switch`);
 }
 
@@ -84,8 +84,8 @@ test('toast cards show hover and keyboard focus affordances', () => {
 });
 
 test('wingman radial keeps one copy of its a11y tail', () => {
-  const mediaCount = (wingmanSrc.match(/@media \(prefers-reduced-motion:reduce\)/g) || []).length;
-  assert.equal(mediaCount, 1, `reduced-motion media block must appear once (found ${mediaCount})`);
+  const mediaCount = (wingmanSrc.match(/@media ?\(prefers-reduced-motion/g) || []).length;
+  assert.equal(mediaCount, 0, `no OS reduced-motion media block (found ${mediaCount})`);
   const forcedCount = (wingmanSrc.match(/@media \(forced-colors:active\)/g) || []).length;
   assert.equal(forcedCount, 1, `forced-colors block must appear once (found ${forcedCount})`);
 });

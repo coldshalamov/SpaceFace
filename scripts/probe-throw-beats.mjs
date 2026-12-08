@@ -31,7 +31,7 @@ const PROOF_PLAYER_HULL_ID = 'ship_hornet';
 const PROOF_SHOVE_WEAPON_ID = 'wpn_concussion_cannon_m';
 
 async function boot(seed) {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
   const runtime = createAuthoritativeRuntime({
     profileId: 'production',
@@ -42,13 +42,11 @@ async function boot(seed) {
       aiSlot: table.get('aiSlot'),
       flightSlot: table.get('flightSlot'),
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
     },
   });
   const state = runtime.state;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   if (!state.input.actions) state.input.actions = { brake: false, autopursuit: false };
   state.settings.gameplay.masslineReleaseAssist = process.env.PROOF_ASSIST || 'arm';

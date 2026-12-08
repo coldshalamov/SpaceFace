@@ -10,7 +10,7 @@ test('physics writer audit separates authority, compatibility, and review candid
       source: 'entity.pos.x += entity.vel.x * dt;\nentity.rot = nextYaw;',
     },
     {
-      path: 'src/systems/flight.js',
+      path: 'src/core/flightDynamics.js',
       source: 'entity.vel.x += thrust;\nqueuePhysicsImpulse(entity, impulse);',
     },
     {
@@ -27,9 +27,9 @@ test('physics writer audit separates authority, compatibility, and review candid
     review: 1,
   });
   assert.deepEqual(report.candidates.map(({ path, line, category }) => ({ path, line, category })), [
+    { path: 'src/core/flightDynamics.js', line: 1, category: 'compatibility' },
     { path: 'src/core/physics.js', line: 1, category: 'authority' },
     { path: 'src/core/physics.js', line: 2, category: 'authority' },
-    { path: 'src/systems/flight.js', line: 1, category: 'compatibility' },
     { path: 'src/systems/teleport.js', line: 2, category: 'review' },
   ]);
 });

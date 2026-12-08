@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -6,7 +6,7 @@ import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createPresentationRuntimeCloser } from '../src/core/presentationRunner.js';
 import { createSnapshotFence } from '../src/render/snapshotFence.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function createRaf() {
   let nextId = 1;

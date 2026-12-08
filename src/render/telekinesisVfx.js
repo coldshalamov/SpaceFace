@@ -197,24 +197,37 @@ export function createTelekinesisVfx({
   const cursor = { x: 0, z: 0, ok: false };
   const ndc = { x: 0, y: 0 };
   const hit = { x: 0, z: 0 };
-  const right = { held: false, x: 0, z: 0 };
+  const right = { held: false, x: 0, z: 0, sx: 0, sy: 0, hasScreen: false };
   const left = { held: false, x: 0, z: 0 };
   let stateRef = null;
 
+  // The same cursor-to-ndc rule the sim lane uses (core/simLaneMain.js raycastCursor): a screen point
+  // to the ground point under it, with the camera as it is drawn right now. Returns false on a miss.
+  function groundUnder(sx, sy, out) {
+    if (!(raycast && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0)) return false;
+    const mouse = stateRef && stateRef.settings && stateRef.settings.controls && stateRef.settings.controls.mouse;
+    const sens = mouse && Number.isFinite(mouse.sensitivity) && mouse.sensitivity > 0 ? mouse.sensitivity : 1;
+    const centered = !!(stateRef && stateRef.input && stateRef.input.autoFire);
+    ndc.x = centered ? 0 : (sx / window.innerWidth * 2 - 1) * sens;
+    ndc.y = centered ? 0 : (1 - sy / window.innerHeight * 2) * sens * (mouse && mouse.invertY ? -1 : 1);
+    const h = raycast(ndc, hit);
+    if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return false;
+    out.x = h.x; out.z = h.z;
+    return true;
+  }
+
   function updateCursor() {
     cursor.ok = false;
-    if (raycast && screen.has && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
-      // The same cursor-to-ndc rule the sim lane uses (core/simLaneMain.js raycastCursor).
-      const mouse = stateRef && stateRef.settings && stateRef.settings.controls && stateRef.settings.controls.mouse;
-      const sens = mouse && Number.isFinite(mouse.sensitivity) && mouse.sensitivity > 0 ? mouse.sensitivity : 1;
-      const centered = !!(stateRef && stateRef.input && stateRef.input.autoFire);
-      ndc.x = centered ? 0 : (screen.x / window.innerWidth * 2 - 1) * sens;
-      ndc.y = centered ? 0 : (1 - screen.y / window.innerHeight * 2) * sens * (mouse && mouse.invertY ? -1 : 1);
-      const h = raycast(ndc, hit);
-      if (h && Number.isFinite(h.x) && Number.isFinite(h.z)) { cursor.x = h.x; cursor.z = h.z; cursor.ok = true; return; }
-    }
+    if (screen.has && groundUnder(screen.x, screen.y, cursor)) { cursor.ok = true; return; }
     const aw = stateRef && stateRef.input && stateRef.input.aimWorld;
     if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) { cursor.x = aw.x; cursor.z = aw.z; cursor.ok = true; }
+  }
+
+  // A drag corner is a SCREEN point: the camera moves under a held drag (the entry zoom kiss, the chase
+  // follow), so the press corner is re-projected with the camera as drawn now. A frozen world point
+  // would skew the drawn box against the rectangle the player drew.
+  function reseatRightCorner() {
+    if (right.held && right.hasScreen) groundUnder(right.sx, right.sy, right);
   }
 
   // The just-released drag stays drawn as a full panel until the sim's box arrives in the mirror.
@@ -233,7 +246,7 @@ export function createTelekinesisVfx({
     if (e.button !== 2 && e.button !== 0) return;
     updateCursor();
     if (!cursor.ok) return;
-    if (e.button === 2) { right.held = true; right.x = cursor.x; right.z = cursor.z; return; }
+    if (e.button === 2) { right.held = true; right.x = cursor.x; right.z = cursor.z; right.sx = screen.x; right.sy = screen.y; right.hasScreen = screen.has; return; }
     // The throw vector only exists while aiming: a held fire button must not arm a stale one.
     const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
     if (tk && tk.phase === 'aim') { left.held = true; left.x = cursor.x; left.z = cursor.z; }
@@ -241,8 +254,9 @@ export function createTelekinesisVfx({
   function onUp(e) {
     onMove(e);
     if (e.button === 2 && right.held) {
-      right.held = false;
       updateCursor();
+      reseatRightCorner();
+      right.held = false;
       const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
       if (cursor.ok && tk && tk.phase === 'aim') {
         const box = telekinesisBox(right, cursor);
@@ -483,6 +497,7 @@ export function createTelekinesisVfx({
         breath = reduced ? 0 : (breath + wallDt / BREATH_PERIOD_S) % 1;
         const breathMul = reduced ? 1 : 1 + 0.14 * Math.sin(breath * Math.PI * 2);
         updateCursor();
+        reseatRightCorner();
         // boxes: the sim's, then the one being dragged (or just released and not yet in the mirror)
         boxes.length = 0;
         const simBoxes = tk.boxes || null;

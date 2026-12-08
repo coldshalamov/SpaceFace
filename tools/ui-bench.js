@@ -88,8 +88,7 @@ const SCREENS = Object.freeze({
   base: () => import('../src/ui/screens/base.js').then((m) => m.baseScreen),
   crucible: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleScreen),
   // TITLE-01: the Swarm entrance as the title's SWARM door lands on it (the one-button PLAY state).
-  swarmPlay: () => Promise.all([import('../src/ui/screens/crucible.js'), import('../src/ui/crucibleLaunch.js')])
-    .then(([m, launch]) => { launch.requestSwarmPlayEntry(); return m.crucibleScreen; }),
+  swarmPlay: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleScreen),
   crucibleDraft: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleDraftScreen),
   crucibleRefit: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleRefitScreen),
   pilotCards: () => import('../src/ui/pilotCards.js').then((m) => m.pilotCardsScreen),
@@ -437,8 +436,10 @@ function seedPilotCardsShot(shot) {
   seedCrucibleRun(state, { ruleset: 'swarm', phase: 'draft', wave: 3, credits: variant === 'short' ? 40 : 640, score: 1180 });
   const run = state.run;
   const hands = {
-    full: [['conjurer_quick_cast', 'bruiser_newtons_cradle', 'evolution_orbital_saw'],
-      ['gunner_hollow_point', 'rigger_sweet_spot', 'juggernaut_ballast']],
+    // The ranked primitives (2026-12-08): +1 Shot is held once (this pick is rank 2 of 3), Bounce is
+    // new (rank 1), Strong Mind is held twice (its last rank).
+    full: [['gunner_plus_shot', 'gunner_bounce', 'conjurer_strong_mind'],
+      ['bruiser_knockback', 'juggernaut_plating', 'evolution_orbital_saw']],
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
     two: [['gunner_gold_thread', 'rigger_whip_snap'], ['ghost_cloak']],
     capstone: [['rigger_hurricane', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
@@ -446,7 +447,7 @@ function seedPilotCardsShot(shot) {
   const sequence = (hands[variant] || hands.full).map((cards) => cards.slice());
   run.level = 4;
   run.pilot = {
-    nodes: ['gunner_steady_hands', 'bruiser_heavy_slugs'],
+    nodes: ['gunner_steady_hands', 'bruiser_heavy_slugs', 'gunner_plus_shot', 'conjurer_strong_mind', 'conjurer_strong_mind'],
     points: variant === 'two'
       ? { gunner: 5, rigger: 3, bruiser: 1 }
       : { gunner: 5, bruiser: 5, rigger: 5, conjurer: 1 },
@@ -1045,6 +1046,7 @@ function ensureBenchLoadingDom() {
         <span class="boot-meta__registry">SPACEFACE</span>
         <span class="boot-meta__clock" data-loading-clock>00:00</span>
       </header>
+      <span class="sf-mark sf-mark--veil sf-mark--spray" aria-hidden="true"></span>
       <div class="boot-lockup">
         <span class="boot-wordmark">SPACEFACE</span>
         <span class="boot-label" data-loading-label>Getting ready</span>
@@ -1112,7 +1114,7 @@ async function mountLoadingShot(shot = {}) {
     const { beginBootWork } = await import('../src/core/bootWork.js');
     bus.emit('game:loadingProgress', {
       id: 'render-pipelines', progress: 0.86, ceiling: 0.90,
-      label: 'Lighting the scene', detail: '',
+      label: 'Warming the lights', detail: '',
     });
     await sleep(120);
     const work = beginBootWork(state.render, 'textures', 11);

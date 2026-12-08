@@ -117,13 +117,13 @@ test('every ordnance key explains itself: one plain name, one-line caption, live
   assert.equal(ord['4'].tip, 'Bomb — Sticks a charge. Press again to detonate (4 · Y)');
   assert.equal(ord['4'].briefTip, 'Bomb · 4\nSticks a charge. Press again to detonate');
   assert.equal(ord['6'].key, 'Space');
-  assert.equal(ord['6'].tip, 'Line — Hook anything: swing on heavy things, throw light ones (Space)');
+  assert.equal(ord['6'].tip, 'Rope — Hook anything: swing on heavy things, throw light ones (Space)');
   assert.equal(ord['2'].tip, 'Shove — Blasts everything ahead of you away (2 · R)');
   const groups = buildOrdnanceGroups(bindings);
   const shove = groups.find((g) => g.name === 'Shove');
   assert.equal(shove.tip, 'Shove — Blasts everything ahead of you away (2)');
   assert.equal(groups.find((g) => g.name === 'Pull').slots[0].key, '1', 'the shelf reads as the number-row hotbar the player reaches for');
-  assert.deepEqual(groups.map((g) => g.name), ['DRIVE', 'Pull', 'Shove', 'Pin', 'Bomb', 'Plow', 'Line', 'Gyre', 'Cloak']);
+  assert.deepEqual(groups.map((g) => g.name), ['DRIVE', 'Pull', 'Shove', 'Pin', 'Bomb', 'Plow', 'Rope', 'Gyre', 'Cloak']);
   const drive = groups.find((g) => g.name === 'DRIVE');
   assert.ok(drive && drive.slots.length === 1, 'the travel-drive lamp is its own group');
 });
@@ -300,4 +300,14 @@ test('a settled Cluster frame writes nothing: springs at rest ignore a repeat ta
   } finally {
     globalThis.requestAnimationFrame = saved;
   }
+});
+
+test('every flight power group carries its tint: GROUP_NAME keys and GROUP_POWER keys cannot drift (the Rope lost its tint once)', () => {
+  const groups = buildOrdnanceGroups({ pull: ['Digit1'], shove: ['Digit2'], bomb: ['Digit4'], tether: ['KeyF'] });
+  for (const name of ['Pull', 'Shove', 'Pin', 'Bomb', 'Plow', 'Rope']) {
+    const g = groups.find((x) => x.name === name);
+    assert.ok(g, `${name} group exists`);
+    assert.notEqual(g.power, '', `${name} keeps its data-power tint`);
+  }
+  assert.equal(groups.find((x) => x.name === 'Rope').power, 'line');
 });

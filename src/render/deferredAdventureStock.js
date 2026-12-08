@@ -1,4 +1,4 @@
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 
 export function adventureDeferredStockShellClear(state, entry = null) {
   const render = state?.render;

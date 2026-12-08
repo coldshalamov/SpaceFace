@@ -108,7 +108,6 @@ async function runStrangerOpening({ seed = SEED, capS = CAP_S } = {}) {
   // ── boot to flight (the A6 opening-slice route: same spawn, same newGame order) ──────────
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic'; // the blamed async backend
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   // The stranger follows the rail, so tutorial hints stay ON (CLI harness stranger path).
   state.settings.gameplay.tutorialHints = true;

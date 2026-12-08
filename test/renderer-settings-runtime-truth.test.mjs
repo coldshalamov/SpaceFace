@@ -309,11 +309,13 @@ test('render graph keeps a native presentation buffer and applies configured sca
 
 test('static: applyRendererSize uses one resolution-owned scale and is used at boot + resize', () => {
   const body = extractFunctionBody(rendererSource, 'applyRendererSize');
-  // The pixel-ratio policy is the resolution setting: worldPixelRatio (worldResolution.js) maps
-  // width/height/devicePixelRatio/resolution to one ratio, and applyRendererSize multiplies only
-  // the clamped renderScaleOverride onto it. pixelRatioCap/renderScale no longer drive the buffer.
-  assert.match(body, /worldPixelRatio\(\s*width\s*,\s*height\s*,\s*window\.devicePixelRatio\s*,\s*state\.settings\?\.video\?\.resolution\s*\)/,
-    'applyRendererSize derives the ratio from the resolution policy');
+  // The drawing buffer is the display: displayPixelRatio (worldResolution.js) maps devicePixelRatio and
+  // pixelRatioCap to one ratio, and applyRendererSize multiplies only the clamped renderScaleOverride
+  // onto it. The Render resolution never sizes the buffer; worldContentScale sizes the scene raster
+  // inside it, and bloom's CAS pass reconstructs that raster to the buffer.
+  assert.match(body, /displayPixelRatio\(\s*window\.devicePixelRatio\s*,\s*state\.settings\?\.video\?\.pixelRatioCap\s*\)/,
+    'applyRendererSize derives the ratio from the display policy');
+  assert.match(body, /worldContentScale\(/, 'applyRendererSize publishes the world raster scale');
   assert.match(body, /renderScaleOverride/,
     'the only multiplier on the policy ratio is the clamped renderScaleOverride');
   assert.match(body, /setDrawingBufferSize\(\s*width\s*,\s*height\s*,\s*pixelRatio\s*\)/,

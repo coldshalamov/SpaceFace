@@ -12,7 +12,7 @@ import { SWARM_BROOD_FAMILIES } from '../src/data/swarmBrood.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { createSwarmFortifyEffects } from '../src/systems/swarmFortifyEffects.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function runState(sim, wave = 1) {
   sim.state.mode = 'flight';

@@ -490,11 +490,11 @@ export const DECKPLATE_LAYOUT_CSS = `
 
 /* ══ Reduced motion: every travel becomes a state, never a movement. The lamp still tells you
    where you are. ══ */
-@media (prefers-reduced-motion:reduce) {
-  .dp-menu__item, .dp-table__row, .dp-field__slot { transition-duration:1ms; }
-  .dp-menu__item:is(:hover, :focus-visible) { transform:none; }
-  .dp-menu__item:active { transform:translateY(1px); }
-}
+
+  html.sf-reduce-motion .dp-menu__item, html.sf-reduce-motion .dp-table__row, html.sf-reduce-motion .dp-field__slot { transition-duration:1ms; }
+  html.sf-reduce-motion .dp-menu__item:is(:hover, :focus-visible) { transform:none; }
+  html.sf-reduce-motion .dp-menu__item:active { transform:translateY(1px); }
+
 html.sf-motion-reduce .dp-menu__item:is(:hover, :focus-visible) { transform:none; }
 
 /* ══ Forced colours: the system stops drawing material and lets the OS draw, but the STRUCTURE

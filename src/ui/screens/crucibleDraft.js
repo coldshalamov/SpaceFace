@@ -1910,7 +1910,7 @@ export const crucibleDraftScreen = {
       : openingLoan ? 'Borrow one gun for round 1 at no cost. The loan ends when you return to buy equipment.'
       : firstSwarmIntermission(context.state?.run, offers) ?? (offers.length
       ? (wave === 0
-        ? `Before round 1, inspect any item for free. Install spends credits. Launch keeps your current equipment. Powers use their own keys: ${powerKeyLabel(context.state, 'telekinesis')} Telekinesis, ${powerKeyLabel(context.state, 'line')} the Line, ${powerKeyLabel(context.state, 'pull')}-${powerKeyLabel(context.state, 'plow')} the rest.`
+        ? `Before round 1, inspect any item for free. Install spends credits. Launch keeps your current equipment. Powers use their own keys: ${powerKeyLabel(context.state, 'telekinesis')} Telekinesis, ${powerKeyLabel(context.state, 'line')} Rope, ${powerKeyLabel(context.state, 'pull')}-${powerKeyLabel(context.state, 'plow')} the rest.`
         : shop && runStart > 1 && wave === runStart - 1
           ? `Checkpoint start — the purse is stocked for Round ${runStart}.`
           : shop ? `Round ${wave} cleared. Buy a new toy, or save for something bigger.`

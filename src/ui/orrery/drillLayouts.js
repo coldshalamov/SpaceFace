@@ -151,10 +151,10 @@ const DRILL_LAYOUTS_CSS = `
 .aw-plan-done:active { background: #ffcf5c; }
 .aw-plan-done:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
-@media (prefers-reduced-motion: reduce) {
-  #aw-industry-planner[open] { animation: none; }
-  #aw-plan-key, .aw-plan-dismiss, .aw-plan-summary, .aw-plan-done { transition: none; }
-}
+
+  html.sf-reduce-motion #aw-industry-planner[open] { animation: none; }
+  html.sf-reduce-motion #aw-plan-key, html.sf-reduce-motion .aw-plan-dismiss, html.sf-reduce-motion .aw-plan-summary, html.sf-reduce-motion .aw-plan-done { transition: none; }
+
 html.sf-reduce-motion #aw-industry-planner[open] { animation: none; }
 html.sf-reduce-motion #aw-plan-key,
 html.sf-reduce-motion .aw-plan-dismiss,

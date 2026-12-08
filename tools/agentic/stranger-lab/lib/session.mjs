@@ -51,7 +51,6 @@ export async function runSession(options = {}) {
     state.settings.gameplay = {
       ...(state.settings.gameplay || {}),
       physicsBackend: 'rapier-dynamic',
-      flightBackend: 'v3',
       aiBackend: journey.extras?.includes('tacticalAI') ? 'tactical' : 'legacy',
     };
     if (state.world) state.world.currentSectorId = state.world.currentSectorId || HOME_SECTOR;

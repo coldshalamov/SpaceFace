@@ -15,7 +15,7 @@ import {
   createHitchHistogram,
   FRAME_DT_CLAMP_MS,
   hitchHistogramReport,
-} from '../src/render/hitchClassifier.js';
+} from '../src/core/hitchClassifier.js';
 
 const INTERVAL_DISAGREEMENT_RING_CAPACITY = 256;
 

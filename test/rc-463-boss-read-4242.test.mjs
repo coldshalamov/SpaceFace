@@ -211,7 +211,7 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
   // The wave owner keys its fight `swarm:w${wave}`; the HUD still looks the live fight up by the run's wave.
   const fightId = `swarm:w${state.run.wave}`;
   const hullInstruction = 'Ram it while it is open.';
-  const latchInstruction = 'Latch something. Throw it in.';
+  const latchInstruction = 'Rope something. Throw it in.';
   const throwInstruction = 'Throw anything in.';
   const boss = { id: 2, alive: true, pos: { x: 0, z: 0 }, radius: 60, rot: 0,
     hull: 6000, hullMax: 6000, data: { lootTableId: 'dreadnought_boss' } };

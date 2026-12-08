@@ -1044,9 +1044,17 @@ export const gameOverScreen = {
         this._recoveryEl.hidden = true;
       }
       // The receipt line repeats the figures above it: it leaves the view and stays their description.
+      // Any entity link inside the clipped receipt would be an invisible duplicate Tab stop (els.dock
+      // above is the visible link), so drop it from tab order while hidden.
       if (this._recoveryEl.classList) {
-        if (recoverable) this._recoveryEl.classList.add('is-receipt');
-        else this._recoveryEl.classList.remove('is-receipt');
+        if (recoverable) {
+          this._recoveryEl.classList.add('is-receipt');
+          if (typeof this._recoveryEl.querySelectorAll === 'function') {
+            for (const node of this._recoveryEl.querySelectorAll('[tabindex]')) node.setAttribute('tabindex', '-1');
+          }
+        } else {
+          this._recoveryEl.classList.remove('is-receipt');
+        }
       }
     }
     if (this._channelEl) {

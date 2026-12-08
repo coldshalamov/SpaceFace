@@ -1561,7 +1561,8 @@ function validLocalPoint(value) {
 
 function uses47aLegacyMassline(def, owner, target, state = null) {
   if (!def || def.id !== 'attachment_massline') return false;
-  if (state && state.settings && state.settings.gameplay && state.settings.gameplay.flightBackend === 'v3') return false;
+  // Only the frozen 47-A lane keeps the legacy massline; every other profile runs the live one.
+  if (state && state.settings && state.settings.gameplay && state.settings.gameplay.runtimeProfile !== 'legacy47a') return false;
   const targetData = target && target.data;
   return !!targetData && targetData.scenarioActorId === 'evidence_spindle_47a';
 }

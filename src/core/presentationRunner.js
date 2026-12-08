@@ -1867,11 +1867,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         }
         // Presentation-side: the title dwell runner's report() keeps the frame-callback cost it sees.
         getTitleDwellRunner().noteFrameCost(measureNow() - callbackStart);
-        // Main-thread time of a callback that presented: the Auto cadence governor's input
-        // (cap-skipped callbacks are short and would hide the real frame cost).
-        if (completedPresentation && state && state.render) {
-          state.render.lastPresentedCallbackMs = measureNow() - callbackStart;
-        }
         // E10 frame truth: one preallocated ring row per presented frame. Every probe
         // read here already exists; a missing one records as 0 and never aborts the loop.
         // Player bundles skip the whole ingest ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false): no rings, no heap poll.

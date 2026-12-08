@@ -238,7 +238,7 @@
     margin-top:1px; font-size:var(--dp-fs-data); color:var(--hud-muted); letter-spacing:.08em; }
   .sf-target__more-caret { display:inline-block; transition:transform .12s ease; }
   .sf-target--detail .sf-target__more-caret { transform:rotate(90deg); }
-  @media (prefers-reduced-motion:reduce) { .sf-target__more-caret { transition:none; } }
+   html.sf-reduce-motion .sf-target__more-caret { transition:none; } 
   html.sf-reduce-motion .sf-target__more-caret { transition:none; }
 
   /* ===== objective tracker — chromeless lines, relocated into the bottom-left column (§3) ===== */
@@ -373,7 +373,7 @@
   /* Pills arrive with a short 8px slide and fade on --dp-ease-out (no idle bounce).
      Reduced motion cuts the entrance outright — a steady lit pill instead. */
   @keyframes sf-alert-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
-  @media (prefers-reduced-motion:reduce) { .sf-alert { animation:none; } }
+   html.sf-reduce-motion .sf-alert { animation:none; } 
   html.sf-reduce-motion .sf-alert { animation:none; }
 
   /* ===== combat HUD overlay (lock-on instrument, weapon heat bars, target sigil) ===== */
@@ -433,9 +433,9 @@
   .sf-lockring[data-stage="locked"] .sf-lockring__bracket { stroke-width:2.5; }
   @keyframes sf-lockring-sweep { to { stroke-dashoffset:-8.9; } }
   html.sf-reduce-motion .sf-lockring[data-stage="acquiring"] .sf-lockring__scale { animation:none; }
-  @media (prefers-reduced-motion: reduce) {
-    .sf-lockring[data-stage="acquiring"] .sf-lockring__scale { animation:none; }
-  }
+  
+    html.sf-reduce-motion .sf-lockring[data-stage="acquiring"] .sf-lockring__scale { animation:none; }
+  
 
   /* styles/hud.css (@imported by ui.css) carries an earlier iteration of this instrument — border
      divs, strobing bracket pulses, drop-shadow glows — and is not this sheet's to edit, so the
@@ -773,11 +773,9 @@
   /* Reduced motion holds every edge telegraph steady at the same legible .9 the telegraph slot
      reads: the inbound-missile and closing-boost tells keep their slot, glyph and channel colour,
      only the 0.5 s hard-step strobe stops (the tell is never silenced, just not re-flashed). */
-  @media (prefers-reduced-motion: reduce) {
-    .sf-threat-halo__slot--telegraph,
-    .sf-threat-halo__slot--missile,
-    .sf-threat-halo__slot--arc[data-closing="boost"] { animation: none; opacity:.9; }
-  }
+  
+    html.sf-reduce-motion .sf-threat-halo__slot--telegraph, html.sf-reduce-motion .sf-threat-halo__slot--missile, html.sf-reduce-motion .sf-threat-halo__slot--arc[data-closing="boost"] { animation: none; opacity:.9; }
+  
   html.sf-reduce-motion .sf-threat-halo__slot--telegraph,
   html.sf-reduce-motion .sf-threat-halo__slot--missile,
   html.sf-reduce-motion .sf-threat-halo__slot--arc[data-closing="boost"] { animation:none; opacity:.9; }
@@ -786,9 +784,9 @@
   html.sf-reduce-flash .sf-threat-halo__slot--telegraph { animation:none; }
   /* S11: the one-shot hunt pulse is motion, not information: hold it steady under both
      reduced-motion switches instead of animating a repeated flash. */
-  @media (prefers-reduced-motion: reduce) {
-    .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
-  }
+  
+    html.sf-reduce-motion .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
+  
   html.sf-reduce-motion .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
   html.sf-reduce-flash .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
 
@@ -803,7 +801,7 @@
   .sf-discovery-plate--in { transform:translateX(-14px); opacity:1; }
   .sf-discovery-plate--out { transform:translateX(104%); opacity:0; }
   /* A 450ms slide is the family's longest entrance: reduced motion cuts it to a clean cut. */
-  @media (prefers-reduced-motion:reduce) { .sf-discovery-plate { transition:none; } }
+   html.sf-reduce-motion .sf-discovery-plate { transition:none; } 
   html.sf-reduce-motion .sf-discovery-plate { transition:none; }
   .sf-discovery-plate__frame {
     padding:9px 16px 10px 14px;
@@ -1559,13 +1557,11 @@
     .sf-cluster { margin:0; padding:0; }
     .sf-mission-tracker { max-width:none; }
   }
-  @media (prefers-reduced-motion:reduce) {
-    .sf-schematic.sf-sch-critical .sf-sch-ship--fill,
-    .sf-schematic.sf-sch-hit .sf-sch-ship-wrap,
-    .sf-gravity-mark__ring { animation:none; }
-    .sf-lockring.sf-lockring--latch { animation:none; }
-    .sf-sch-ship-fill-crop, .sf-sch-fill-line, .sf-sch-shield { transition:none; }
-  }
+  
+    html.sf-reduce-motion .sf-schematic.sf-sch-critical .sf-sch-ship--fill, html.sf-reduce-motion .sf-schematic.sf-sch-hit .sf-sch-ship-wrap, html.sf-reduce-motion .sf-gravity-mark__ring { animation:none; }
+    html.sf-reduce-motion .sf-lockring.sf-lockring--latch { animation:none; }
+    html.sf-reduce-motion .sf-sch-ship-fill-crop, html.sf-reduce-motion .sf-sch-fill-line, html.sf-reduce-motion .sf-sch-shield { transition:none; }
+  
 
   /* ===== dock transition overlay ===== */
   .sf-dock-fade { position:fixed; inset:0; z-index:2500; pointer-events:none;
@@ -1962,7 +1958,7 @@
   #hud #sf-ml2 { --ml2-c:var(--k-text-live); --ml2-p:var(--k-text-live); }
   /* OPENING-1b: the held throw cue lights (and pulses unless motion is reduced) while the release window is open. */
   #hud #sf-ml2 .ml2-preview[data-throw-cue="1"][data-window="1"] { color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-  @media (prefers-reduced-motion: no-preference) { #hud #sf-ml2 .ml2-preview[data-throw-cue="1"][data-window="1"] { animation: sf-throw-cue .5s ease-in-out infinite alternate; } @keyframes sf-throw-cue { from { opacity: .65; } to { opacity: 1; } } }
+   html:not(.sf-reduce-motion) #hud #sf-ml2 .ml2-preview[data-throw-cue="1"][data-window="1"] { animation: sf-throw-cue .5s ease-in-out infinite alternate; } @keyframes sf-throw-cue { from { opacity: .65; } to { opacity: 1; } } 
   #hud #sf-ml2 .ml2-preview, #hud #sf-ml2 .ml2-mark-label, #hud #sf-ml2 .ml2-pill {
     background:none; border:0; box-shadow:none; text-shadow:none; clip-path:none; padding:0;
     font:400 var(--dp-fs-data)/1.3 var(--k-text); letter-spacing:0; color:var(--k-text-live); animation:none; }
@@ -1980,11 +1976,11 @@
   /* 2.3 arrival: the two centred anchors keep their -50% centring through the kit's settle. */
   .sf-command-deck.k-in, .sf-prail.k-in { transform:translate(calc(-50% + var(--k-in-x, 0px)), var(--k-in-y, 0px)); }
   .sf-command-deck.k-in.k-in--go, .sf-prail.k-in.k-in--go { transform:translateX(-50%); }
-  @media (prefers-reduced-motion:reduce) {
+  
     /* The rail's only transition is the socket's text/mark colour as a power arms. The 2 px
        underline this used to guard went with the word-list skin; the sprite swap is instant. */
-    .sf-pslot { transition:none; }
-  }
+    html.sf-reduce-motion .sf-pslot { transition:none; }
+  
 
   /* ===== Field Hardware instruments =====
      TRUTH FOR AUDITORS: despite the header's old wording, NO produced bezel/face/gauge/radar
@@ -2658,7 +2654,7 @@
   }
   #hud .sf-integrity[data-hull="stable"] .sf-integrity__figures { transform:scale(.7); fill:var(--dp-ink-dim); }
   #hud .sf-integrity[data-hull="stable"] .sf-integrity__percent { right:auto; left:59%; }
-  @media (prefers-reduced-motion:reduce) { #hud .sf-integrity .sf-integrity__figures { transition:none; } }
+   html.sf-reduce-motion #hud .sf-integrity .sf-integrity__figures { transition:none; } 
   html.sf-reduce-motion #hud .sf-integrity .sf-integrity__figures { transition:none; }
 
   /* --- right dock: roster, target card, sector law --- */
@@ -2884,7 +2880,7 @@
      never rests on hue alone. */
   #hud .sf-fc-row[data-state="near"] .sf-threat-lamp { animation:sf-threat-beat 1.1s steps(1, end) infinite; }
   @keyframes sf-threat-beat { 0%, 60% { opacity:1; } 61%, 100% { opacity:.45; } }
-  @media (prefers-reduced-motion:reduce) { #hud .sf-fc-row[data-state="near"] .sf-threat-lamp { animation:none; } }
+   html.sf-reduce-motion #hud .sf-fc-row[data-state="near"] .sf-threat-lamp { animation:none; } 
   html.sf-reduce-motion #hud .sf-fc-row[data-state="near"] .sf-threat-lamp { animation:none; }
 
   /* the expanded roster: rows on glass; hover and selection are an edge light, never a wash */
@@ -2918,7 +2914,7 @@
     fill:none; stroke:var(--dp-danger); stroke-width:3.5; stroke-linecap:round;
     filter:drop-shadow(0 0 4px rgb(255 80 56 / .6));
   }
-  @media (prefers-reduced-motion:reduce) { #hud .sf-threat-ring { transition:none; } }
+   html.sf-reduce-motion #hud .sf-threat-ring { transition:none; } 
   @media (forced-colors:active) { #hud .sf-threat-ring__arc { stroke:CanvasText; filter:none; } }
 
   /* the comms strip: ONE glass panel, top-left; it disappears when every section is hidden */
@@ -3310,7 +3306,7 @@
     animation:sf-toast-decay var(--sf-toast-ttl, 4s) linear forwards; }
   @keyframes sf-toast-decay { to { transform:scaleX(0); } }
   html.sf-reduce-motion .sf-toast__decay { display:none; }
-  @media (prefers-reduced-motion: reduce) { .sf-toast__decay { display:none; } }
+   html.sf-reduce-motion .sf-toast__decay { display:none; } 
 
   /* ══ ORRERY §6 Flight — the vitals rows are compact Arc Gauges ════════════════════════════
      Each row keeps its contract DOM: .sf-bar stays the meter (role, aria-valuenow) and
@@ -3352,17 +3348,21 @@
   #hud > .sf-leftcontext, #hud .sf-rightdock, #hud .orr-hud-cluster { z-index:14; }
   #hud .sf-vtape { display:none !important; }
   #hud .sf-stableload, #hud .sf-hudphase { display:none !important; }
+  /* A ticket that points at the seam cutter says "tap HAIL": while the chip carries data-ticket the
+     row that seats it (and the chip) stay painted; everything else in them keeps the hide rule. */
   :is(#hud[data-hud-attention="fight"], #hud[data-hud-attention="teach"]) :is(
-    .sf-visor-utility-row,
-    .sf-commtape, .sf-commtape__slots, .sf-commtape__news, #news-ticker,
-    #sf-comm-backlog-btn, #sf-contact-hail, #sf-band-hud,
+    .sf-visor-utility-row, .sf-commtape, .sf-commtape__slots
+  ):not(:has(#sf-contact-hail[data-ticket="1"])) { display:none !important; }
+  :is(#hud[data-hud-attention="fight"], #hud[data-hud-attention="teach"]) :is(
+    .sf-commtape__news, #news-ticker,
+    #sf-comm-backlog-btn, #sf-contact-hail:not([data-ticket="1"]), #sf-band-hud, #sf-comm-trace-host,
     .race-tape[data-compact="true"], #sf-cargo-bar,
     .sf-stableload, .sf-hudphase, .sf-hudlegacy, .sf-manifest-ghost
   ) { display:none !important; }
   :is(body[data-hud-attention="fight"], body[data-hud-attention="teach"]) :is(
-    .fb-pill-btn:not(.active),
+    .fb-pill-btn,
     #sf-floorpads .sf-fp--ambient,
-    #sf-contact-hail
+    #sf-contact-hail:not([data-ticket="1"])
   ) { display:none !important; }
   /* The tracker line's key as a key cap ('Latch the loose rock [F]'), in the same face and
      weight as the power bar's key caps rather than the kit's etched one. */

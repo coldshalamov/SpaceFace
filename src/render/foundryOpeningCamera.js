@@ -1,5 +1,5 @@
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 
 // The first look at the hall uses the same lens as flight. At 1280 x 720 this
 // position fits the live opening rocks, gate, throat, and near hearth rim.

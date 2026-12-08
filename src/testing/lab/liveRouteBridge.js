@@ -145,9 +145,6 @@ export function installLiveRouteBridge(sf) {
       if (canonical.world?.physicsBackend) {
         state.settings.gameplay.physicsBackend = canonical.world.physicsBackend;
       }
-      if (canonical.world?.flightBackend) {
-        state.settings.gameplay.flightBackend = canonical.world.flightBackend;
-      }
       if (canonical.world?.sectorId && state.world) {
         state.world.currentSectorId = canonical.world.sectorId;
       }

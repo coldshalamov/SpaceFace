@@ -43,7 +43,6 @@ import {
   lineVerdictRetired,
   resolveMasslineBracketRead,
   bracketReadText,
-  bracketPaintText,
   denialPillPaintText,
   massSeedPreviewRead,
   massPreviewRead,
@@ -516,11 +515,11 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2:is(.ml2-reduced-motion,.ml2-reduced-flash) .ml2-preview-mark.ml2-press-ack i {
   outline:1px solid var(--dp-ink-mute, #b0aea6); scale:none;
 }
-@media (prefers-reduced-motion: reduce) {
-  #sf-ml2 .ml2-preview-mark.ml2-press-ack i {
+
+  html.sf-reduce-motion #sf-ml2 .ml2-preview-mark.ml2-press-ack i {
     outline:1px solid var(--dp-ink-mute, #b0aea6); scale:none;
   }
-}
+
 #sf-ml2 .ml2-preview-mark.ml2-mark-protected i { border-radius:0; transform:none; border-style:double; }
 #sf-ml2 .ml2-preview-mark.ml2-mark-unavailable { color:var(--dp-ink-dim, #a9a696); }
 #sf-ml2 .ml2-preview-mark.ml2-mark-unavailable i { border-style:dashed; box-shadow:none; }
@@ -639,10 +638,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2.ml2-reduced-motion .ml2-mark,
 #sf-ml2.ml2-reduced-motion .ml2-preview-mark { transition:none; }
 #sf-ml2.ml2-reduced-motion .ml2-preview { animation:none; opacity:1; }
-@media (prefers-reduced-motion: reduce) {
-  #sf-ml2 .ml2-mark, #sf-ml2 .ml2-preview-mark { transition:none; }
-  #sf-ml2 .ml2-preview { animation:none; opacity:1; }
-}
+
+  html.sf-reduce-motion #sf-ml2 .ml2-mark, html.sf-reduce-motion #sf-ml2 .ml2-preview-mark { transition:none; }
+  html.sf-reduce-motion #sf-ml2 .ml2-preview { animation:none; opacity:1; }
+
 @media (forced-colors: active) {
   #sf-ml2 .ml2-preview { color:CanvasText; background:Canvas; border-color:CanvasText; forced-color-adjust:auto; }
   #sf-ml2 .ml2-preview-line { stroke:CanvasText; }
@@ -1444,7 +1443,9 @@ export const masslineHud = {
         : massPreviewWord(target, playerMass, state))
       : '';
     const text = seedText || massText || bracketReadText(read);
-    const paint = seedText || massText || bracketPaintText(read);
+    // A refusal is spoken only after a press (the denial pill below). Merely aiming at something the Rope
+    // cannot take shows the denied mark shape and no words, so nothing scolds a player who pressed nothing.
+    const paint = seedText || massText || '';
     // HUD-2 Item 7: unify world-prompt styling across BOTH Adventure and Swarm under the visor skin.
     const visorLatch = ready && !offscreen && !seedText && massText
       && typeof document !== 'undefined' && document.body?.dataset?.hudSkin === 'orrery'
@@ -1620,7 +1621,8 @@ export const masslineHud = {
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const read = resolveMasslineBracketRead('invalid', denial.reason);
     const text = bracketReadText(read);
-    const paint = denialPillPaintText(read, !!denied);
+    // Out of reach always speaks (TOO FAR · FLY CLOSER) beside the mark's shape, on screen or pinned to the edge.
+    const paint = denialPillPaintText(read, false);
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
       offscreen ? null : denied);
@@ -2233,7 +2235,7 @@ export const masslineHud = {
       const read = strainBarRead(shown, share, warned);
       setStyle(dom.strainFill, 'transform', `scaleX(${read.fill})`);
       setClass(dom.strainPill, 'ml2-warn', read.warn);
-      const label = share ? share.text : (coupling ? coupling.short : 'LINE');
+      const label = share ? share.text : (coupling ? coupling.short : 'ROPE');
       if (dom.strainText && dom.strainText.textContent !== label) dom.strainText.textContent = label;
       setAttr(dom.strainPill, 'aria-label', share
         ? `Load split ${share.text}`
@@ -2246,7 +2248,7 @@ export const masslineHud = {
             : `Massline line load ${Math.round(clamp01(shown) * 100)} percent`);
     } else if (prev && prev.warned) {
       setClass(dom.strainPill, 'ml2-warn', false);
-      if (dom.strainText && dom.strainText.textContent !== 'LINE') dom.strainText.textContent = 'LINE';
+      if (dom.strainText && dom.strainText.textContent !== 'ROPE') dom.strainText.textContent = 'ROPE';
     }
     // FB-006 — the RIDE chip. The fill is the share of the anchor's speed the ride has lent the
     // player; the words stay in the pill grammar (FOCUS/CLOAK/LINE) with the numbers in the
@@ -2483,7 +2485,7 @@ export const masslineHud = {
       return { pill, bar, text };
     };
     const ck = makePill('CLOAK', 'ml2-cloak');
-    const strain = makePill('LINE', 'ml2-strain');
+    const strain = makePill('ROPE', 'ml2-strain');
     // FB-006 — the RIDE chip: the same pill grammar, naming the hitchhike state while it lives.
     const ride = makePill('RIDE', 'ml2-ride');
     root.appendChild(meters);

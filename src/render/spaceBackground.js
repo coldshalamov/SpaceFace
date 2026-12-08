@@ -60,6 +60,7 @@ import {
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { bootShellPacingActive, startupPictureRetired } from '../core/bootShellPacing.js';
 import { PaintedPlanets } from './paintedPlanets.js';
+import { readWorldRasterSize } from './worldRaster.js';
 import { applyBackdropSuppression, backdropSuppressed } from './backdropSuppression.js';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
 
@@ -1805,7 +1806,7 @@ export class SpaceBackground {
   _computePerspScale() {
     let bufH = 973;
     if (this.renderer) {
-      this.renderer.getDrawingBufferSize(this._dbs);
+      readWorldRasterSize(this.renderer, this._dbs);
       if (this._dbs.y > 0) bufH = this._dbs.y;
     }
     const proj = this.camera.projectionMatrix.elements[5]; // 1/tan(fov/2)

@@ -648,7 +648,6 @@ async function runProductionLeviathanCathedralCourseScenario() {
     return {
       runtime: {
         evidenceClass: runtime.manifest.evidenceClass,
-        flightBackend: runtime.manifest.selectedSlots.flightBackend,
       },
       physics: {
         backend: state.physicsRuntime?.diagnostics?.backend || null,
@@ -968,7 +967,6 @@ async function runProductionRecoveredCeresCorridorScenario() {
       runtime: {
         evidenceClass: runtime.manifest.evidenceClass,
         aiBackend: runtime.manifest.selectedSlots.aiBackend,
-        flightBackend: runtime.manifest.selectedSlots.flightBackend,
       },
       physics,
       continuationFixture: RECOVERED_SEED_47_TOOLKIT_ENDPOINT.source,
@@ -1032,7 +1030,6 @@ assert.equal(
   const result = await runProductionLeviathanCathedralCourseScenario();
   assert.deepEqual(result.runtime, {
     evidenceClass: 'production-manifest',
-    flightBackend: 'v3',
   });
   assert.deepEqual(result.physics, { backend: 'rapier-dynamic', sg02Ready: true });
   assert.equal(result.hullId, 'ship_leviathan');
@@ -1058,7 +1055,6 @@ assert.equal(
   assert.deepEqual(result.runtime, {
     evidenceClass: 'production-manifest',
     aiBackend: 'sg06-tactical',
-    flightBackend: 'v3',
   });
   assert.equal(result.continuationFixture,
     RECOVERED_SEED_47_TOOLKIT_ENDPOINT.source,

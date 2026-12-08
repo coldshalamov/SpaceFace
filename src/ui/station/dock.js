@@ -127,8 +127,6 @@ export function createCommandDock(cfg) {
   });
 
   // The distance field is event-bound. Only icon artwork uses it; hitboxes remain fixed.
-  const motionQuery = typeof matchMedia === 'function'
-    ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   const tiles = [...el.querySelectorAll('.sx-tile')];
   let fieldFrame = 0;
   let fieldTimer = 0;
@@ -144,7 +142,7 @@ export function createCommandDock(cfg) {
 
   function applyPointerField(clientX) {
     fieldFrame = 0;
-    if (!allowMotion() || (motionQuery && motionQuery.matches)) { resetField(); return; }
+    if (!allowMotion()) { resetField(); return; }
     const bounds = tiles.map(tile => tile.getBoundingClientRect());
     // The field reaches about one and a half stations either side, however far apart the rail
     // spaces them, so a neighbour always answers and the far end of the rail never does.
@@ -183,7 +181,7 @@ export function createCommandDock(cfg) {
 
   function applyKeyboardField(target) {
     resetField();
-    if (!target || !allowMotion() || (motionQuery && motionQuery.matches)) return;
+    if (!target || !allowMotion()) return;
     const index = tiles.indexOf(target);
     if (index < 0) return;
     tiles.forEach((tile, i) => {

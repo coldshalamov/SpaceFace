@@ -160,7 +160,6 @@ test('view owns no timer, layout read, network fetch or GPU/filter pass', () => 
   const source = readFileSync(new URL('../src/ui/views/velocityRail.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /requestAnimationFrame\s*\(|set(?:Timeout|Interval)\s*\(|new MutationObserver|getBoundingClientRect\s*\(|fetch\s*\(/);
   assert.doesNotMatch(VELOCITY_RAIL_CSS, /backdrop-filter\s*:|filter\s*:|will-change\s*:|animation\s*:/);
-  assert.match(VELOCITY_RAIL_CSS, /prefers-reduced-motion/);
   assert.match(VELOCITY_RAIL_CSS, /html\.sf-reduce-motion/);
   assert.match(VELOCITY_RAIL_CSS, /forced-colors/);
 });

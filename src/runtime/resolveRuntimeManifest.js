@@ -99,7 +99,6 @@ export function resolveRuntimeManifest(options = {}) {
       aiSlot: selectedSlots.aiSlot,
       flightSlot: selectedSlots.flightSlot,
       aiBackend: selectedSlots.aiBackend,
-      flightBackend: selectedSlots.flightBackend,
     },
     manifest: getManifestIdentityPayload(),
   });
@@ -154,13 +153,12 @@ export function resolveRuntimeManifest(options = {}) {
 
 /**
  * Resolve selected AI/flight slot identities for hashing and inspection.
- * Prefer explicit `aiBackend` / `flightBackend` labels (createRegistry passes these) because
- * flight and flightV3 share the system name `'flight'`.
+ * Prefer the explicit `aiBackend` label (createRegistry passes it).
  *
- * G7: when an explicit system list includes flightV3 / tacticalAI / legacy flight / ai,
- * bind the corresponding slot from the system object so V3 vs legacy hash differently.
+ * G7: when an explicit system list includes flightV3 / tacticalAI / ai,
+ * bind the corresponding slot from the system object.
  *
- * @param {{ aiSlot?: object, flightSlot?: object, aiBackend?: string, flightBackend?: string }|null|undefined} slots
+ * @param {{ aiSlot?: object, flightSlot?: object, aiBackend?: string }|null|undefined} slots
  * @param {object[]|null|undefined} explicitSystems
  */
 function resolveSelectedSlots(slots, explicitSystems = null, systemLookup = null) {
@@ -169,7 +167,6 @@ function resolveSelectedSlots(slots, explicitSystems = null, systemLookup = null
   let aiSlot = s.aiSlot || lookup?.get('aiSlot') || lookup?.get('ai') || null;
   let flightSlot = s.flightSlot || lookup?.get('flightSlot') || lookup?.get('flight') || null;
   let aiBackend = typeof s.aiBackend === 'string' && s.aiBackend ? s.aiBackend : null;
-  let flightBackend = typeof s.flightBackend === 'string' && s.flightBackend ? s.flightBackend : null;
 
   if (Array.isArray(explicitSystems)) {
     for (const sys of explicitSystems) {
@@ -183,7 +180,6 @@ function resolveSelectedSlots(slots, explicitSystems = null, systemLookup = null
         if (!aiBackend) aiBackend = 'legacy';
       } else if (name === 'flight' || name === 'flightV3') {
         flightSlot = sys;
-        if (!flightBackend) flightBackend = detectFlightBackend(sys, name);
       }
     }
   }
@@ -196,30 +192,12 @@ function resolveSelectedSlots(slots, explicitSystems = null, systemLookup = null
     else if (aiName === 'ai') aiBackend = 'legacy';
     else aiBackend = aiName;
   }
-  if (!flightBackend && flightName) {
-    flightBackend = detectFlightBackend(flightSlot, flightName);
-  }
 
   return Object.freeze({
     aiSlot: aiName || 'aiSlot',
     flightSlot: flightName || 'flightSlot',
     aiBackend: aiBackend || 'unbound',
-    flightBackend: flightBackend || 'unbound',
   });
-}
-
-/**
- * Distinguish flightV3 from legacy flight when both use system.name === 'flight'.
- * Uses implementation-specific methods (no circular imports of the system modules).
- */
-function detectFlightBackend(sys, name) {
-  if (name === 'flightV3') return 'v3';
-  // flightV3 owns _stepCraft; legacy flight owns applyPlayerIntent.
-  if (typeof sys._stepCraft === 'function') return 'v3';
-  if (typeof sys.applyPlayerIntent === 'function') return 'legacy';
-  // Cloned hosts may only expose update — prefer diag version when present.
-  if (sys._diag && sys._diag.version === 3) return 'v3';
-  return 'unbound-flight';
 }
 
 function normalizeLookup(systemLookup) {
@@ -277,7 +255,6 @@ function normalizeSlots(slots) {
     aiSlot: slots.aiSlot ?? null,
     flightSlot: slots.flightSlot ?? null,
     aiBackend: slots.aiBackend ?? null,
-    flightBackend: slots.flightBackend ?? null,
   };
 }
 

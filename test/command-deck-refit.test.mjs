@@ -77,7 +77,7 @@ test('module is importable without a browser and refuses to invent a DOM', () =>
 test('every named screen family has a scoped presentation rule', async () => {
   const css = await readFile(new URL('styles/command-deck-refit.css', root), 'utf8');
   for (const kind of SURFACE_NAMES) assert.ok(css.includes(`[data-sf-surface='${kind}']`), kind);
-  assert.ok(css.includes('prefers-reduced-motion: reduce'));
+  assert.ok(css.includes('html.sf-reduce-motion'), 'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query');
   assert.ok(css.includes('forced-colors: active'));
   assert.ok(css.includes('min-aspect-ratio: 21/9'));
   assert.ok(css.includes('max-width: 1280px'));

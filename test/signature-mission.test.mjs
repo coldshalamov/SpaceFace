@@ -468,7 +468,7 @@ test('a short lot with no desk contact fails forward into a posted spot row', ()
   assert.ok(spot, 'the spot row posts');
   assert.equal(spot.id, `tender_spot_${m.id}`);
   assert.equal(spot.destStationId, RAIL, "the remainder's market is the Tethys rail");
-  assert.match(spot.brief, /100u still in your hold/, 'the row says what the market is for');
+  assert.match(spot.brief, /100 units still in your hold/, 'the row says what the market is for');
   assert.equal(h.state.missions.active.some((cand) => cand && cand.source === TENDER_SPOT_SOURCE),
     false, 'the spot row is posted work, never auto-accepted');
 

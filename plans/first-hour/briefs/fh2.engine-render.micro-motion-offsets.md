@@ -1,0 +1,19 @@
+# fh2-engine-render-micro-motion-offsets: Bank, tumble, recoil and engine heat are written as offsets any body can wear
+
+- **Player gets:** Tumbling enemies end over end, recoil on gun fire and banking in turns still happen when the ship is an instance.
+- **Feel / skill / environment:** Feel: ships move like machines. Skill: a hard hit visibly knocks a hull; the owner's bowling-ball tumble reads. Environment: none.
+- **Design call:**
+- Absorbs `render-frame.ship-micro-motion-channels` and `mine-engine-audits.pres-motion-channels-pose-offsets`. `shipMicroMotion.js` (`updateCraftMicroMotion`, `updateDeathSpiral`), `asteroidMotionPresentation.js`, `pickupMotionPresentation.js`, `ordnanceMotionPresentation.js`, `projectileMotionPresentation.js` stop writing Object3Ds. They fill a plain pose-offset record: hull offset, bank, pitch, yaw, mount yaw per mount, bell heat per nozzle, scale. The feed composes it into the member matrix and part locals; the player rig adapter applies the same record to its Object3D.
+- Sim stays the sole writer of bank and pitch (`render-frame.ship-bank-pitch-single-writer`).
+- **Build:**
+1. Define `PoseOffsetRecord` in a new `src/render/instanceLayer/poseOffsets.js`.
+2. Convert the five motion modules to fill it.
+3. Player rig adapter applies the record.
+4. Tests: the record composes to the same matrix as the old Object3D chain to 1e-6.
+- **Files:** src/render/instanceLayer/poseOffsets.js (new), src/render/shipMicroMotion.js, src/render/asteroidMotionPresentation.js, src/render/pickupMotionPresentation.js, src/render/ordnanceMotionPresentation.js, src/render/projectileMotionPresentation.js, test/ship-micro-motion.test.mjs. **Lane:** render
+- **Deletes:** Direct Object3D writes in the five modules.
+- **Done means on:** Used by the player rig immediately; crowd ships in the next job.
+- **Check:** `node --test test/ship-micro-motion.test.mjs`.
+- **Budget:** 90 minutes. **Seat:** lane
+- **Depends on:** fh2-engine-render-instance-table-feed
+- **Wave:** 2

@@ -270,7 +270,7 @@ export function heroManeuverReadiness(state) {
 function refreshReadModel(state, force = false) {
   const tick = Math.max(0, Math.trunc(finite(state?.tick)));
   if (!state || (!force && tick % 6 !== 0)) return;
-  const active = state.flightRuntime?.heroManeuverStatus;
+  const active = state.heroManeuverRuntime?.heroManeuverStatus;
   const fittings = playerFittings(state).fittings;
   const veilReadiness = veilStepReadiness(state);
   const selectedMode = fittings.includes(P.moduleId) ? 'pinball'
@@ -368,7 +368,7 @@ function publishIntent(state, run, dt, target) {
   const rot = finite(player.rot);
   const noseX = Math.cos(rot), noseZ = Math.sin(rot);
   const rightX = -noseZ, rightZ = noseX;
-  const runtime = state.flightRuntime || (state.flightRuntime = {});
+  const runtime = state.heroManeuverRuntime || (state.heroManeuverRuntime = {});
   runtime.heroManeuverIntent = {
     version: 1,
     tick: state.tick,
@@ -437,7 +437,7 @@ export const heroManeuvers = {
     refreshReadModel(this.state, true);
   },
   update(dt, state) {
-    const flightRuntime = state.flightRuntime || (state.flightRuntime = {});
+    const flightRuntime = state.heroManeuverRuntime || (state.heroManeuverRuntime = {});
     flightRuntime.heroManeuverIntent = null;
     flightRuntime.heroManeuverBoost = null;
     refreshReadModel(state);
@@ -589,7 +589,7 @@ export const heroManeuvers = {
     if (!run) return false;
     if (run.reservation) releasePhaseBlinkReservation(run.reservation);
     this._run = null;
-    const runtime = this.state && this.state.flightRuntime;
+    const runtime = this.state && this.state.heroManeuverRuntime;
     if (runtime) {
       runtime.heroManeuverIntent = null;
       const status = runtime.heroManeuverStatus || (runtime.heroManeuverStatus = {});
@@ -615,7 +615,7 @@ export const heroManeuvers = {
     return true;
   },
   _updatePinball(dt, state) {
-    const runtime = state.flightRuntime || (state.flightRuntime = {});
+    const runtime = state.heroManeuverRuntime || (state.heroManeuverRuntime = {});
     const actions = actionsFor(state);
     const boostAction = actions?.boost;
     const held = state.input?.boost === true || boostAction?.held === true;
@@ -689,7 +689,7 @@ export const heroManeuvers = {
         return true;
       }
       if (run.phase === 'pending') {
-        const receipt = runtime.heroManeuverDashReceipt;
+        const receipt = state.flightRuntime?.heroManeuverDashReceipt;
         if (receipt?.requestId === run.requestId && receipt.tick === run.releaseTick) {
           if (!receipt.accepted) {
             this._finishPinball('pinball_refused', receipt.reason || 'dash_unavailable');
@@ -768,7 +768,7 @@ export const heroManeuvers = {
   },
   _finishPinball(outcome, reason) {
     const run = this._pinball;
-    const runtime = this.state?.flightRuntime;
+    const runtime = this.state?.heroManeuverRuntime;
     if (!run) {
       if (runtime) runtime.heroManeuverBoost = null;
       this._pinballRefusedHold = false;

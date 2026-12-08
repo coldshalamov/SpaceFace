@@ -77,7 +77,7 @@ export const BRACKET_DENIAL_REASON = Object.freeze({
   'MACHINE, NOT CARGO': 'MACHINERY · ROPE LOOSE CARGO',
   'SCRIPTED MOTION': 'FIXED IN PLACE · PICK ANOTHER',
   'CANNOT LATCH': "CAN'T ROPE THIS · PICK ANOTHER",
-  'UNAVAILABLE': 'LATCH NOT READY',
+  'UNAVAILABLE': 'ROPE NOT READY · TRY AGAIN',
   'SPOOL OUT': 'SPOOL IS OUT',
 });
 
@@ -89,7 +89,7 @@ export function resolveMasslineBracketRead(status, reason) {
   if (copy === 'OUT OF RANGE' || copy === 'PAIR OUT OF RANGE') {
     return { state: 'OUT OF RANGE', text: 'OUT OF RANGE', reason: '' };
   }
-  const words = BRACKET_DENIAL_REASON[copy] || 'LATCH NOT READY';
+  const words = BRACKET_DENIAL_REASON[copy] || 'ROPE NOT READY · TRY AGAIN';
   return { state: 'DENIED', text: 'DENIED', reason: words };
 }
 

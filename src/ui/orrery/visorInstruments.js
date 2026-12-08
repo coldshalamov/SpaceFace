@@ -444,9 +444,9 @@ export const VISOR_INSTRUMENTS_CSS = `
 @media (prefers-contrast: more) and (max-width:760px) {
   .orr-cluster--visor::before { inset:-10px -10px -8px -10px; border-radius:14px; }
 }
-@media (prefers-reduced-motion:reduce) {
-  .orr-cluster--visor::before, .orr-cluster--visor *, .orr-cluster--visor *::before, .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
-}
+
+  html.sf-reduce-motion .orr-cluster--visor::before, html.sf-reduce-motion .orr-cluster--visor *, html.sf-reduce-motion .orr-cluster--visor *::before, html.sf-reduce-motion .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
+
 html.sf-reduce-motion .orr-cluster--visor::before,
 html.sf-reduce-motion .orr-cluster--visor *, html.sf-reduce-motion .orr-cluster--visor *::before,
 html.sf-reduce-motion .orr-cluster--visor *::after { transition:none !important; animation:none !important; }

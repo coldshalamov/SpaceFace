@@ -15,7 +15,7 @@ import {
   holdAuthoredUpgradeQueueForFirstFlight,
 } from '../src/render/partsLibrary.js';
 import { applyFirstPlayablePaintRelease } from '../src/render/renderer.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function heldScene() {
   const scene = new THREE.Scene();

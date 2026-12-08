@@ -1030,10 +1030,9 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   transition: color 160ms var(--dp-ease-lamp, ease),
               font-variation-settings 160ms var(--dp-ease-lamp, ease);
 }
-@media (prefers-reduced-motion: reduce) {
-  #screens .sx-berth .sx-tile.k-word,
-  #screens .sx-berth .sx-tile.fh-key { transition-duration: 1ms; }
-}
+
+  html.sf-reduce-motion #screens .sx-berth .sx-tile.k-word, html.sf-reduce-motion #screens .sx-berth .sx-tile.fh-key { transition-duration: 1ms; }
+
 /* The lamp bar. ONE element carries hover, current and focus, so a tile can never show two. */
 #screens .sx-berth .sx-tile.k-word::after,
 #screens .sx-berth .sx-tile.fh-key::after {
@@ -1205,8 +1204,8 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
     visibility: hidden;
   }
 }
-@media (min-width: 641px) and (max-height: 900px) and (prefers-reduced-motion: reduce), (min-width: 641px) and (max-width: 1700px) and (prefers-reduced-motion: reduce), (max-width: 640px) and (max-height: 600px) and (prefers-reduced-motion: reduce) {
-  html:root:not([data-sf-mobile="1"]) #screens .sx-berth .sx-tile__gloss { transition: none; }
+@media (min-width: 641px) and (max-height: 900px), (min-width: 641px) and (max-width: 1700px), (max-width: 640px) and (max-height: 600px) {
+  html.sf-reduce-motion:not([data-sf-mobile="1"]) #screens .sx-berth .sx-tile__gloss { transition: none; }
 }
 /* Wider than 1700 and taller than 900, the help line stays under its name, but as at most two
    lines: unclamped, each 120px column ran four or five lines deep at 1920x1080 and pushed the
@@ -1764,7 +1763,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sx-mkt__console .sx-trade.fh-plate { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "qty total words" "note note note" "breakdown breakdown breakdown"; }
   #screens .sx-berth .sx-mkt-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { #screens .sx-berth .sx-mkt-instrument__cursor { transition: none; } }
+ html.sf-reduce-motion #screens .sx-berth .sx-mkt-instrument__cursor { transition: none; } 
 @media (forced-colors: active) {
   #screens .sx-berth .sx-mkt-chart .sx-mkt-line { stroke: CanvasText; }
   #screens .sx-berth .sx-mkt-instrument__dot, #screens .sx-berth .sx-mkt-instrument__cursor::after { background: Highlight; }
@@ -1882,9 +1881,9 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
 .sx-sw__stage.has-poster:not(.is-live) > .sx-sw__canvas { opacity: 0; pointer-events: none; }
 /* A render cannot be orbited, and scars are pinned to the live hull's geometry: both wait for it. */
 .sx-sw__stage.has-poster:not(.is-live) :is(.sx-sw__camera, .sx-sw__dragcue, .sx-sw__scarfield) { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) {
-  .sx-sw__stage > .sx-sw__poster, .sx-sw__stage.has-poster > .sx-sw__canvas { transition: none; }
-}
+
+  html.sf-reduce-motion .sx-sw__stage > .sx-sw__poster, html.sf-reduce-motion .sx-sw__stage.has-poster > .sx-sw__canvas { transition: none; }
+
 
 /* The callouts (src/ui/ship/calloutLayout.js): a bead on the socket, a leader, the label in a
    column beside the hull. A label opens the slot's hardware, so it is a printed field with the
@@ -2144,9 +2143,9 @@ html body #screens #sf-ship .sx-sw-preset--save:not(:disabled)::after {
   animation: sf-ship-lamp-sheen 6s linear infinite;
 }
 @keyframes sf-ship-lamp-sheen { 0% { background-position: 110% 0; } 55%, 100% { background-position: -110% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  html body #screens #sf-ship .sx-sw-preset--save::after { animation: none; }
-}
+
+  html.sf-reduce-motion body #screens #sf-ship .sx-sw-preset--save::after { animation: none; }
+
 html.sf-reduce-motion body #screens #sf-ship .sx-sw-preset--save::after { animation: none; }
 html body #screens #sf-ship .sx-sw-preset--save .sx-sw-preset__label,
 html body #screens #sf-ship .sx-sw-preset--save .sx-sw-preset__sub { color: #1c1406; position: relative; z-index: 1; }
@@ -2183,9 +2182,9 @@ html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save:no
   background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / .38) 50%, transparent 58%) 0 0 / 250% 100% no-repeat !important;
   animation: sf-ship-lamp-sheen 6s linear infinite !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save::after { animation: none !important; }
-}
+
+  html.sf-reduce-motion body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save::after { animation: none !important; }
+
 html.sf-reduce-motion body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save::after { animation: none !important; }
 html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save .sx-sw-preset__label,
 html body #screens > .sx-berth.orr-station .k-panel.sx-sw .sx-sw-preset--save .sx-sw-preset__sub { color: #1c1406 !important; position: relative; z-index: 1; }

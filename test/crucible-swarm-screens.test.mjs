@@ -337,15 +337,12 @@ test('SWARM-05: a Hangar track buy banks the rank and persists the bounty', () =
   profile.hangar.bounty = 500;
   saveCrucibleMeta(profile, storage);
 
+  // 2026-12-08: no track sells any more (rerolls retired: a hangar rank never reached a run).
   const buy = buyCrucibleHangarTrack('rerolls', storage);
-  assert.equal(buy.ok, true);
-  assert.equal(buy.rank, 1);
-  assert.equal(buy.price, trackPrice('rerolls', 0));
-  assert.equal(buy.hangar.bounty, 500 - trackPrice('rerolls', 0));
-  const again = buyCrucibleHangarTrack('rerolls', storage);
-  assert.equal(again.ok, true);
-  assert.equal(again.rank, 2);
-  assert.equal(hangarRank(again.hangar, 'rerolls'), 2);
+  assert.equal(buy.ok, false);
+  assert.equal(buy.reason, 'retired');
+  assert.equal(buy.hangar.bounty, 500, 'no bounty leaves the bank');
+  assert.equal(hangarRank(buy.hangar, 'rerolls'), 0);
 });
 
 test('SWARM-05: a retired stat track refuses with the owner\'s reason; a short buy too', () => {
@@ -362,10 +359,10 @@ test('SWARM-05: a retired stat track refuses with the owner\'s reason; a short b
   assert.equal(hangarRank(retired.hangar, 'plating'), 0);
   assert.equal(retired.hangar.bounty, 10, 'no bounty leaves the bank for a retired track');
 
-  // A live track the bounty cannot stand refuses as short.
+  // Rerolls is retired as well: it refuses the same way.
   const short = buyCrucibleHangarTrack('rerolls', storage);
   assert.equal(short.ok, false);
-  assert.equal(short.reason, 'short');
+  assert.equal(short.reason, 'retired');
   assert.equal(hangarRank(short.hangar, 'rerolls'), 0);
 });
 

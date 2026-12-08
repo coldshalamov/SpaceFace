@@ -18,7 +18,7 @@ import { SHIPS } from './ships.js';
  * For captures without editing code: `state.settings.gameplay.hazardTotems = true` (written through
  * the lane's settings command, so it reaches the sim worker) or `SF_HAZARD_TOTEMS=1` in a Node harness.
  */
-export const HAZARD_TOTEMS_DEFAULT_ON = false;
+export const HAZARD_TOTEMS_DEFAULT_ON = true;
 
 /** The run-time switch. A settings override wins, then the Node environment, then the default. */
 export function hazardTotemsEnabled(state) {

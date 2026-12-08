@@ -6,7 +6,7 @@ import { economy } from '../src/systems/economy.js';
 import { cargo, addCargo } from '../src/systems/cargo.js';
 import { stationServices } from '../src/systems/stationServices.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const STATION = 'station_helios';
 const IRON = 'cmdty_ore_iron';

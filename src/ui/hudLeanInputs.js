@@ -6,8 +6,8 @@
 // its DOM writes, so a settled frame wrote nothing, but it still paid the work that decides there
 // is nothing to write: projections, string formatting, model reads, rail scans.
 //
-// Under the lean presentation path (SF_RENDER_PATH=lean, or PRESENTATION_LEAN_DEFAULT once the
-// track's cutover flips it) the HUD fills ONE reused Float64Array each frame with the inputs its
+// Under the lean presentation path (the default; SF_RENDER_PATH=legacy forces the old path) the HUD
+// fills ONE reused Float64Array each frame with the inputs its
 // families read, quantised to what a pixel can show. Every family owns a contiguous slice of that
 // array and remembers the slice it last painted from. A family runs only when:
 //   - its slice differs from the slice it last painted from (a dirty bit), or
@@ -26,8 +26,8 @@
 
 import { leanEnabled } from '../runtime/renderPath.js';
 
-/** Track D's own default. The cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
-export const PRESENTATION_LEAN_DEFAULT = false;
+/** Lean is the default. SF_RENDER_PATH=legacy forces the old presentation path. */
+export const PRESENTATION_LEAN_DEFAULT = true;
 
 /** True when the HUD runs the lean presentation path. Resolve once per HUD, at mount. */
 export function isHudPresentationLean() {

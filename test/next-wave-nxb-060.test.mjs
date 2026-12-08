@@ -12,7 +12,7 @@ import {
   settleRequiredPackageAdmission,
   waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
-import { getLoadSession, stageLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession, stageLoadSession } from '../src/core/loadSession.js';
 
 function loadingState(render, world) {
   return {

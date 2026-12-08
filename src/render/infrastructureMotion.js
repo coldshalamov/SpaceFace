@@ -677,7 +677,7 @@ export function createInfrastructureMotionTracker() {
     // elongated capsule collider aligned with the spine, so the visual may only oscillate around
     // the sim-authored heading — an accumulating tumble would swing the drawn hulk through space
     // the collider doesn't occupy.
-    if (!reducedMotion && !boundHulk) {
+    if (!reducedMotion && !boundHulk && mesh.userData?.freeAttitude !== true) {
       rec.driftRotX += rec.driftRate * 0.7 * animDt;
       rec.driftRotY += rec.driftRate * animDt;
       rec.driftRotZ += rec.driftRate * 0.5 * animDt;
@@ -701,7 +701,7 @@ export function createInfrastructureMotionTracker() {
     }
     if (rec.arcIntensity > 0) {
       rec.arcIntensity = Math.max(0, rec.arcIntensity - animDt * 6.0);
-      if (!reducedMotion && !boundHulk) {
+      if (!reducedMotion && !boundHulk && mesh.userData?.freeAttitude !== true) {
         const body = (mesh.children && mesh.children[0]) || mesh;
         const jolt = rec.arcIntensity * rec.arcIntensity * 0.028;
         rec.joltTime = rec.joltTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.joltTime + animDt);

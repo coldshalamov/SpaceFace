@@ -20,7 +20,7 @@ import {
 } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const H = 1 / 60;
 
@@ -121,8 +121,8 @@ function close(actual, expected, tol, label) {
     `${label}: ${actual} vs legacy ${expected}`);
 }
 
-test('effects lean path is off by default and SF_RENDER_PATH forces it', () => {
-  assert.equal(EFFECTS_LEAN_DEFAULT, false);
+test('effects lean path is on by default and SF_RENDER_PATH can force either way', () => {
+  assert.equal(EFFECTS_LEAN_DEFAULT, true);
   const saved = globalThis.__sfRfx;
   try {
     globalThis.__sfRfx = undefined;

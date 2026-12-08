@@ -87,11 +87,16 @@ ${GO} > .sf-go-tape .orr-tape__empty { fill:rgb(${BONE} / .8); }
 @media (min-width:641px) {
   ${GO} .sf-go-grid { flex-wrap:nowrap !important; align-items:stretch !important; gap:clamp(6px, .6vw, 10px) !important; max-width:min(100%, 640px); }
   ${GO} .sf-go-grid .k-hero { flex:1 1 0; box-sizing:border-box; justify-content:space-between; gap:6px;
-    padding:clamp(8px, 1.1vh, 12px) clamp(10px, .9vw, 14px) !important; border:1px solid rgb(255 255 255 / .12); border-radius:8px;
-    background:var(--dp-fin-sheen), rgb(16 17 20 / .88); box-shadow:var(--dp-fin-plate); }
+    padding:12px 14px !important; border:1px solid rgb(255 255 255 / .12); border-radius:8px;
+    background:var(--dp-fin-sheen), var(--dp-metal-1, #12151a); box-shadow:var(--dp-fin-plate); }
   ${GO} .sf-go-grid .k-hero__w { letter-spacing:.08em !important; line-height:1.25; }
   ${GO} .sf-go-grid .k-hero__n { overflow-wrap:break-word; }
 }
+/* Entity links on the receipt (Helios Station) keep a reachable 24px vertical target and clear ring. */
+${GO} .sf-go-grid .sf-entity-link, ${GO} .sf-go-recovery .sf-entity-link {
+  display:inline-flex; align-items:center; min-height:24px; }
+${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entity-link:focus-visible {
+  outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; border-radius:4px; }
 /* desktop cards size to their label, so Cargo consequence keeps one line while the row still fits;
    a row too long for the column shrinks and wraps as before */
 @media (min-width:1101px) {

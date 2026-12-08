@@ -133,6 +133,8 @@ import {
   crucibleSwarmDepthView,
   SWARM_CHALLENGE_DAILY_WAVES,
   SWARM_CHALLENGE_DAILY_BOUNTY,
+  SWARM_CHALLENGE_WEEKLY_WAVES,
+  SWARM_CHALLENGE_WEEKLY_BOUNTY,
   setCruciblePerkLoadout,
   overconfidenceStreak,
   runWhatKilledYouOffer,
@@ -180,6 +182,7 @@ import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { capPins, platePins, panePins, channelPins, rowPins }
   from '../kit/computedMaterial.js';
 import { counted, pluralWord } from '../numberFormat.js';
+import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 
@@ -879,7 +882,9 @@ function weeklyDoorCard() {
     label: 'Weekly',
     name,
     blurb: `${name}. ${blurb}`,
-    sub: `${name}. ${blurb} Locked for this UTC week. Nothing you earn here follows you home.`,
+    sub: `${name}. ${blurb} Locked for this UTC week. Your Adventure save stays separate.`,
+    // Only the Swarm ruleset pays it (challengePayoutFor), so only the Swarm card may promise it.
+    bonus: `Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_WEEKLY_BOUNTY} cr bonus.`,
   };
 }
 
@@ -1302,7 +1307,6 @@ export const crucibleScreen = {
         if (dailyButton) syncChoice(dailyButton, true);
         syncStake();
         syncThreat();
-        syncPerk();
         syncLadder();
         syncGhost();
         return;
@@ -1329,7 +1333,9 @@ export const crucibleScreen = {
           }
           : (CRUCIBLE_MODE_CARDS.find((m) => m.ruleset === ruleset) || CRUCIBLE_MODE_CARDS[0]));
       sub.textContent = entry.blurb;
-      modeSentence.textContent = weekly ? week.sub : entry.sub;
+      modeSentence.textContent = weekly
+        ? (ruleset === SWARM_RULESET ? `${week.sub} ${week.bonus}` : week.sub)
+        : entry.sub;
       if (enterButton) enterButton.textContent = weekly ? `Play ${week.name}` : entry.verb;
       seedInput.readOnly = false;
       seedInput.removeAttribute('aria-readonly');
@@ -1341,7 +1347,6 @@ export const crucibleScreen = {
       if (blockButton) syncChoice(blockButton, !daily && ruleset === BLOCK_RULESET);
       syncStake();
       syncThreat();
-      syncPerk();
       // The arena card's event line is a swarm sentence — it re-renders with the mode.
       syncArena();
       syncGhost();
@@ -1442,95 +1447,8 @@ export const crucibleScreen = {
     threatBody.appendChild(threatSentence);
     threatLi.hidden = true;
 
-    // THE PERK ROW (SWARM-06 §4.3): the two-slot loadout the pilot brings in. Earns are
-    // derived off the same profile the run reads — stars and finished challenges — so the
-    // door's toggle and the begin's stamp can never disagree. Locked perks keep their earn
-    // line as the goal; a toggle writes the profile through its own seam, then repaints.
-    const perkBody = settingRow('Perks', 'sf-crd-row--perks');
-    const perkLi = perkBody.parentNode;
-    const perks = el('ul', 'k-words k-words--row sf-crd-perks fh-cluster');
-    perks.setAttribute('aria-label', 'Swarm perks');
-    pin(perks, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
-    const perkSentence = el('p', 'k-sentence sf-crd-perk-sub', '');
-    const perkChallenge = el('p', 'k-t-fine k-38 sf-crd-perk-challenge', '');
-    function syncPerk() {
-      const on = ruleset === SWARM_RULESET;
-      if (perkLi && perkLi.style) { perkLi.hidden = !on; perkLi.style.display = on ? '' : 'none'; }
-      if (!on) return;
-      try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
-      depthView = crucibleSwarmDepthView(doorProfile);
-      const earnedSet = new Set(depthView.perks.earned);
-      const loadout = new Set(depthView.perks.loadout);
-      perks.innerHTML = '';
-      for (const perk of SWARM_PERKS) {
-        const earned = earnedSet.has(perk.id);
-        const button = word(perk.name, 'k-word--fine sf-crd-perk');
-        paintKey(button, 'small');
-        const gate = Number.isInteger(perk.stars) ? `${perk.stars} stars`
-          : Number.isInteger(perk.challenges) ? `${counted(perk.challenges, 'challenge', 'challenges')}`
-            : 'locked';
-        button.title = earned ? perk.blurb : `${perk.blurb} Earned at ${gate}.`;
-        button.setAttribute('aria-label', `${perk.name}. ${perk.blurb}${earned ? '' : ` Earned at ${gate}.`}`);
-        if (!earned) {
-          button.dataset.locked = '1';
-          const badge = el('span', 'sf-crd-lock');
-          const mark = dpIcon('lock', 14, { className: 'sf-crd-lock-glyph' });
-          if (mark && typeof badge.insertAdjacentHTML === 'function') badge.insertAdjacentHTML('beforeend', mark);
-          badge.setAttribute('aria-hidden', 'true');
-          button.appendChild(badge);
-        }
-        syncChoice(button, loadout.has(perk.id));
-        button.addEventListener('click', () => {
-          if (!earnedSet.has(perk.id)) {
-            perkSentence.dataset.kind = 'earn';
-            perkSentence.textContent = `${perk.name} is still locked — ${gate}.`;
-            cue('deny');
-            return;
-          }
-          const next = new Set(loadout);
-          if (next.has(perk.id)) next.delete(perk.id);
-          else {
-            if (next.size >= SWARM_PERK_SLOTS) {
-              perkSentence.dataset.kind = 'earn';
-              perkSentence.textContent = `The loadout holds ${SWARM_PERK_SLOTS} — drop one first.`;
-              cue('deny');
-              return;
-            }
-            next.add(perk.id);
-          }
-          const res = setCruciblePerkLoadout([...next]);
-          if (res && res.ok) {
-            delete perkSentence.dataset.kind;
-            cue('confirm');
-          } else {
-            perkSentence.dataset.kind = 'earn';
-            perkSentence.textContent = 'The pick did not land.';
-            cue('deny');
-          }
-          syncPerk();
-        });
-        addWord(perks, button);
-      }
-      const count = loadout.size;
-      perkSentence.textContent = count === 0
-        ? 'No perks slotted — the run flies clean.'
-        : `${count} of ${SWARM_PERK_SLOTS} slotted — ${[...loadout].map((id) => (SWARM_PERKS.find((row) => row.id === id) || {}).name || id).join(' + ')}.`;
-      // §8: the challenge purses, honestly stated — claimed reads claimed, never "almost".
-      const ch = depthView.challenges;
-      const dailyLine = ch.daily.claimed
-        ? `Today's bounty is claimed.`
-        : `Today's bounty — clear ${ch.daily.waves} rounds for +${ch.daily.bounty} cr — is on the table.`;
-      const weeklyLine = ch.weekly.mutatorId
-        ? (ch.weekly.claimed
-          ? `This week's bounty is claimed.`
-          : `This week's ${ch.weekly.mutatorId} bounty — clear ${ch.weekly.waves} rounds for +${ch.weekly.bounty} cr — is on the table.`)
-        : '';
-      perkChallenge.textContent = weeklyLine ? `${dailyLine} ${weeklyLine}` : dailyLine;
-    }
-    perkBody.appendChild(perks);
-    perkBody.appendChild(perkSentence);
-    perkBody.appendChild(perkChallenge);
-    perkLi.hidden = true;
+    // No perk row: perks never reach a run (every run starts equal; power is earned in the run),
+    // so the door sells no loadout.
 
     // Hull — the starter names as words, the live one bright, its blurb beneath.
     const hullBody = settingRow('Starter build', 'sf-crd-row--hull');
@@ -2104,7 +2022,7 @@ export const crucibleScreen = {
       const hangar = (doorProfile && doorProfile.hangar) || emptyHangar();
       const bounty = Math.max(0, Math.round(Number(hangar.bounty) || 0));
       const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
-      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys extra rerolls and permanent bay hulls; every run starts on an even footing.`
+      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
         + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
       els.hangarTracks.innerHTML = '';
       // W3: only live tracks sell buttons. Retired stat tracks with legacy ranks read as
@@ -4139,13 +4057,17 @@ function runOverPlateIsTop(ctx, screenDef) {
   return true;
 }
 
-// Rule (owner, 2026-12): the killer screen is read, not skipped. Keys held through the death (a throw-key
-// mash) are ignored for the first 0.7 s the plate is up, and Again answers Enter and R only: Space is
-// the throw key and never restarts.
-const RUN_OVER_LOCKOUT_MS = 700;
+// Rule (owner, 2026-12): the killer screen is read, not skipped. SurvivalResults already holds 1.2 s
+// for the explosion; a short 280 ms guard matches the spray-in entrance so a key held through death
+// cannot skip the plate while avoiding any dead wait once the beat lands. Space never restarts.
+const RUN_OVER_LOCKOUT_MS = 280;
+// Only a defeat is preceded by the 1.2 s explosion hold; the win, retired and cashed-out plates open
+// cold, so a mash through the final kill needs the longer guard there.
+const RUN_OVER_LOCKOUT_COLD_MS = 700;
+const runOverLockoutMs = (screenDef) => (screenDef && screenDef._runOverKind && screenDef._runOverKind !== 'defeat' ? RUN_OVER_LOCKOUT_COLD_MS : RUN_OVER_LOCKOUT_MS);
 const runOverClock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 function runOverLocked(screenDef) {
-  return screenDef && screenDef._runOverOpenedAt != null && runOverClock() - screenDef._runOverOpenedAt < RUN_OVER_LOCKOUT_MS;
+  return screenDef && screenDef._runOverOpenedAt != null && runOverClock() - screenDef._runOverOpenedAt < runOverLockoutMs(screenDef);
 }
 
 function mountRunOverKeys(screenDef, doc, isTop, confirm) {
@@ -4671,6 +4593,7 @@ export const crucibleResultsScreen = {
    * arrives before the launch setup is remembered and acted on at the next refresh.
    */
   _mountRunOverReading(rootEl, ctx) {
+    this._runOverKind = 'defeat';
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
@@ -4710,7 +4633,7 @@ export const crucibleResultsScreen = {
     bindRunOverConfirm(this, rootEl, ctx, again);
     injectRunOverLayouts(doc);
     this._dial = null;
-    this._regions = { title, story: plate, ledger: plate, foot, again };
+    this._regions = { title, story: note, ledger: null, impact: null, foot, again };
     rootEl.dataset.kReady = '1';
     if (typeof again.focus === 'function') {
       try { again.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
@@ -4728,36 +4651,26 @@ export const crucibleResultsScreen = {
    * 'win' (round 30) drops it too and offers exactly Keep going (Enter) and Take the win.
    */
   _mountRunOver(rootEl, ctx, result, kind = 'defeat') {
+    this._runOverKind = kind;
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = kind;
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
+    const headWrap = el('header', `sf-runover__head${kind === 'defeat' ? ' sf-runover__head--defeat' : ''}`);
+    // The X-eyed face is the "you died" mark; a win or an early exit does not wear it.
+    if (kind === 'defeat') headWrap.appendChild(createBrandMark(doc, 'death', { spray: true }));
+    const headCopy = el('div', 'sf-runover__head-copy');
     const title = el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat);
     title.id = 'sf-crucible-results-title';
-    plate.appendChild(title);
+    headCopy.appendChild(title);
     // The short line rides the quote's type (crucibleResultsLayouts); it has no speaker now.
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
-    plate.appendChild(lead);
-    if (result.recordRules?.mode === 'practice') plate.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
-    else if (kind === 'retired') plate.appendChild(el('p', 'sf-runover__note', 'Ended early, so this run is unranked.'));
-
-    const rows = el('div', 'sf-runover__rows');
-    const row = (label, main, detail = '') => {
-      const r = el('div', 'sf-runover__row');
-      r.appendChild(el('p', 'sf-runover__label', label));
-      const body = el('div', 'sf-runover__body');
-      body.appendChild(el('p', 'sf-runover__main', main));
-      if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
-      r.appendChild(body);
-      rows.appendChild(r);
-      return r;
-    };
-    if (kind === 'defeat') {
-      const killer = runOverKiller(result);
-      row('Killed by', killer.name, killer.detail);
-    }
-    if (kind === 'defeat') plate.appendChild(rows);
+    headCopy.appendChild(lead);
+    if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
+    else if (kind === 'retired') headCopy.appendChild(el('p', 'sf-runover__note', 'Ended early, so this run is unranked.'));
+    headWrap.appendChild(headCopy);
+    plate.appendChild(headWrap);
 
     const figs = el('div', 'sf-runover__figures');
     let profile = null;
@@ -4785,6 +4698,23 @@ export const crucibleResultsScreen = {
       figs.appendChild(fig);
     }
     plate.appendChild(figs);
+
+    const rows = el('div', 'sf-runover__rows');
+    const row = (label, main, detail = '') => {
+      const r = el('div', 'sf-runover__row');
+      r.appendChild(el('p', 'sf-runover__label', label));
+      const body = el('div', 'sf-runover__body');
+      body.appendChild(el('p', 'sf-runover__main', main));
+      if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
+      r.appendChild(body);
+      rows.appendChild(r);
+      return r;
+    };
+    if (kind === 'defeat') {
+      const killer = runOverKiller(result);
+      row('Killed by', killer.name, killer.detail);
+      plate.appendChild(rows);
+    }
 
     const pilot = ctx?.state?.run?.pilot || null;
     const player = ctx?.state?.player;
@@ -4816,7 +4746,10 @@ export const crucibleResultsScreen = {
       keep.type = 'button';
       keep.dataset.action = 'keep-going';
       keep.appendChild(el('span', 'sf-runover__again-word', 'Keep going'));
-      keep.appendChild(el('span', 'sf-runover__key', 'Enter'));
+      const keepKey = el('span', 'sf-runover__key', '');
+      keepKey.dataset.keycap = 'Enter';
+      if (typeof keepKey.setAttribute === 'function') keepKey.setAttribute('aria-hidden', 'true');
+      keep.appendChild(keepKey);
       keep.setAttribute('aria-label', 'Keep going: round 31 and on, the win already counted');
       keep.addEventListener('click', () => {
         cue('confirm');
@@ -4854,11 +4787,12 @@ export const crucibleResultsScreen = {
       }
       plate.appendChild(foot);
       rootEl.appendChild(plate);
-      rootEl.appendChild(buildRunOverSummaryCard(result, hullId, hullName));
+      const winSummary = buildRunOverSummaryCard(result, hullId, hullName);
+      rootEl.appendChild(winSummary);
       bindRunOverConfirm(this, rootEl, ctx, keep);
       this._dial = null;
       injectRunOverLayouts(doc);
-      this._regions = { title, story: plate, ledger: plate, foot, again: keep };
+      this._regions = { title: headWrap, story: figs, ledger: buildRow, impact: winSummary, foot, again: keep };
       rootEl.dataset.kReady = '1';
       try { keep.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
       return;
@@ -4923,15 +4857,20 @@ export const crucibleResultsScreen = {
     // The still of the blow: ring-free ship diagram with ONE directional threat arc, flat vitals,
     // and the plain last-hits strip (no concentric circles or dashed radial gauges around the ship).
     this._dial = null;
+    let sideCard = null;
     if (kind !== 'defeat') {
-      rootEl.appendChild(buildRunOverSummaryCard(result, hullId, hullName));
+      sideCard = buildRunOverSummaryCard(result, hullId, hullName);
+      rootEl.appendChild(sideCard);
     } else if (ORRERY && result.defeat) {
       const spec = deathDialSpec(result, ctx);
       const impact = buildRunOverImpactCard(doc, spec);
-      if (impact) rootEl.appendChild(impact);
+      if (impact) {
+        sideCard = impact;
+        rootEl.appendChild(impact);
+      }
     }
     injectRunOverLayouts(doc);
-    this._regions = { title, story: plate, ledger: plate, foot, again };
+    this._regions = { title: headWrap, story: figs, ledger: kind === 'defeat' ? rows : buildRow, impact: sideCard, foot, again };
     rootEl.dataset.kReady = '1';
     try { again.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
   },
@@ -4960,13 +4899,14 @@ export const crucibleResultsScreen = {
     const r = this._regions;
     if (!r || !canAnimate()) return;
     cue('open');
-    // Under reduced motion nothing settles (the kit's settle is a cut); otherwise the title stamps
-    // and the rows settle from the left.
+    // Under reduced motion nothing settles (the kit's settle is a cut); otherwise one tight arcade
+    // beat: the header/emblem stamps first, then the readout/figures/card, then the action bar.
     try {
       stamp([r.title], { state: 'crucibleResults:open' });
-      settle(r.ledger, { from: 'left', delay: 60, state: 'crucibleResults:open' });
-      settle(r.story, { from: 'left', delay: 120, state: 'crucibleResults:open' });
-      settle(r.foot, { from: 'bottom', delay: 180, state: 'crucibleResults:open' });
+      if (r.ledger) settle(r.ledger, { from: 'left', delay: 30, state: 'crucibleResults:open' });
+      if (r.story && r.story !== r.ledger) settle(r.story, { from: 'left', delay: 50, state: 'crucibleResults:open' });
+      if (r.impact) settle(r.impact, { from: 'right', delay: 50, state: 'crucibleResults:open' });
+      if (r.foot) settle(r.foot, { from: 'bottom', delay: 70, state: 'crucibleResults:open' });
     } catch { /* motion is cosmetic */ }
     if (r.again && typeof r.again.focus === 'function') {
       try { r.again.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
@@ -4977,6 +4917,12 @@ export const crucibleResultsScreen = {
     this._plateOpen = false;
     removeRunOverKeys(this, this._root?.ownerDocument || (typeof document !== 'undefined' ? document : null));
     if (canAnimate()) cue('close');
+  },
+
+  settled() {
+    const elapsed = this._runOverOpenedAt != null ? runOverClock() - this._runOverOpenedAt : runOverLockoutMs(this);
+    const wait = Math.max(0, Math.ceil(runOverLockoutMs(this) - elapsed) + 20);
+    return wait > 0 ? new Promise((resolve) => setTimeout(resolve, wait)) : Promise.resolve();
   },
 
   /**
@@ -5455,8 +5401,8 @@ export function runOverBuildLine(pilot, hullName = null, gunName = null) {
   const evolution = nodes.map((id) => PILOT_EVOLUTIONS.find((row) => row.id === id)).find(Boolean);
   const head = [evolution && evolution.name, hullName].filter(Boolean).join(' · ') || 'Your ship';
   // Telekinesis is owned from round 1 in Swarm, so only a level the build raised is worth a clause:
-  // Strong Mind is +1 and Gravity Storm +2 (the rulebook's levels, src/data/telekinesis.js).
-  const tkLevel = 1 + (nodes.includes('conjurer_strong_mind') ? 1 : 0) + (nodes.includes('conjurer_gravity_storm') ? 2 : 0);
+  // Each Strong Mind rank is one row up the rulebook's table (src/data/telekinesis.js).
+  const tkLevel = 1 + nodes.filter((id) => id === 'conjurer_strong_mind').length;
   if (tkLevel > 1) branches.push(`Telekinesis ${tkLevel}`);
   // A pilot who took no branches reads only what they flew: no clause, no slogan for it.
   return branches.length ? `${head} — ${branches.join(' · ')}` : head;

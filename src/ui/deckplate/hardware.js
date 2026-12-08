@@ -288,11 +288,11 @@ button.dp-row, a.dp-row, .dp-row[tabindex] { cursor:pointer; width:100%; text-al
 .dp-enter { animation:dp-settle-in 240ms var(--dp-ease-settle) both; }
 .dp-enter .dp-stagger > * { animation:dp-type-in 200ms var(--dp-ease-settle) both; animation-delay:calc(120ms + var(--dp-i, 0) * 30ms); }
 
-@media (prefers-reduced-motion:reduce) {
-  .dp-enter, .dp-enter .dp-stagger > * { animation:none; }
-  .dp-loading::after { animation:none; inset:0; opacity:.5; }
-  .dp-key, .dp-row, .dp-tile__art, .dp-switch > span, .dp-selector__tab { transition:none; }
-}
+
+  html.sf-reduce-motion .dp-enter, html.sf-reduce-motion .dp-enter .dp-stagger > * { animation:none; }
+  html.sf-reduce-motion .dp-loading::after { animation:none; inset:0; opacity:.5; }
+  html.sf-reduce-motion .dp-key, html.sf-reduce-motion .dp-row, html.sf-reduce-motion .dp-tile__art, html.sf-reduce-motion .dp-switch > span, html.sf-reduce-motion .dp-selector__tab { transition:none; }
+
 html.sf-reduce-motion .dp-enter, html.sf-reduce-motion .dp-enter .dp-stagger > * { animation:none; }
 
 /* == High contrast (the game's own mode) and forced colours (the OS's). == */

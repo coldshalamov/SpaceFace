@@ -44,7 +44,7 @@ const CSS = `
 .sf-fx-tree__lbl--role { font-size: 12px; fill: var(--ink-mute); letter-spacing:.06em; text-transform: uppercase; }
 .sf-fx-tree__cap { font-family: var(--mono); fill: var(--ink-mute); font-size: 12px; letter-spacing:.06em; text-transform: uppercase; }
 @keyframes sf-fx-tree-march { to { stroke-dashoffset: -8; } }
-@media (prefers-reduced-motion: reduce) { .sf-fx-tree__edge.is-flowing { animation: none; } }
+ html.sf-reduce-motion .sf-fx-tree__edge.is-flowing { animation: none; } 
 html.sf-reduce-motion .sf-fx-tree__edge.is-flowing { animation: none; }
 `;
 

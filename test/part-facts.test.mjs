@@ -35,19 +35,24 @@ const CATALOG = [...MODULES, ...WEAPONS];
 const PURCHASABLE_MODULES = PURCHASABLE.filter((def) => def.slotType !== 'weapon');
 const PURCHASABLE_WEAPONS = PURCHASABLE.filter((def) => def.slotType === 'weapon');
 
-test('the catalogue counts are stated honestly: 206 modules+weapons, 158 purchasable, 166 with bombs', () => {
-  assert.equal(CATALOG.length, 206);
-  assert.equal(PURCHASABLE.length, 158);
+test('the catalogue counts are stated honestly: 212 modules+weapons, 161 purchasable, 169 with bombs', () => {
+  // Where the count came from, so the next catalogue change knows what moved:
+  //   39fe906efaf added three non-purchasable Kinetic Catalyst relic modules;
+  //   b740fa368c7 added the Tumbler weapon (wpn_tumbler_m);
+  //   b28a36673ad added the Incinerator Twin Laser M (wpn_incinerator_m);
+  //   e8c819d1b3e added the Flamethrower S (wpn_flamethrower_s).
+  assert.equal(CATALOG.length, 212);
+  assert.equal(PURCHASABLE.length, 161);
   assert.equal(PURCHASABLE_MODULES.length, 130);
-  assert.equal(PURCHASABLE_WEAPONS.length, 28);
+  assert.equal(PURCHASABLE_WEAPONS.length, 31);
   // Bombs are a separate catalogue: eight more purchasable ids that the module/weapon count above
-  // does not contain. 158 + 8 = 166 purchasable ids overall.
+  // does not contain. 161 + 8 = 169 purchasable ids overall.
   assert.equal(BOMB_IDS.length, 8);
-  assert.equal(PURCHASABLE.length + BOMB_IDS.length, 166);
+  assert.equal(PURCHASABLE.length + BOMB_IDS.length, 169);
 });
 
 test('every purchasable part has role, sentence, tier, intent and an honest preview state', () => {
-  assert.equal(PURCHASABLE.length, 158);
+  assert.equal(PURCHASABLE.length, 161);
   for (const def of PURCHASABLE) {
     const facts = partFacts(def.id);
     assert.ok(facts, `${def.id} has facts`);

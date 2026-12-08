@@ -22,7 +22,7 @@ import {
 } from '../src/runtime/resolveRuntimeManifest.js';
 import { compareRuntimeFingerprints } from '../src/testing/lab/differentialReplay.js';
 import { flightV3 } from '../src/systems/flightV3.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { actions } from '../src/systems/actions.js';
 import { activityStampMoreRecent } from '../src/systems/input.js';
 import { LEADERSHIP_INIT_GRACE_MS, tryReclaimStaleQuotaLock } from '../scripts/lib/validationBroker.mjs';
@@ -245,24 +245,6 @@ test('G6: precompiled canonical with frame.input.brake fails validation', async 
 });
 
 // ── G7: explicit slots bound; differential fingerprint gate ──────────────────
-
-test('G7: V3 vs legacy explicit manifests produce different hashes', () => {
-  const v3 = resolveRuntimeManifest({
-    profileId: 'production',
-    explicitSystems: [actions, flightV3],
-  });
-  const legacy = resolveRuntimeManifest({
-    profileId: 'production',
-    explicitSystems: [actions, flight],
-  });
-  assert.notEqual(v3.selectedSlots.flightBackend, 'unbound',
-    `V3 slot should bind: ${JSON.stringify(v3.selectedSlots)}`);
-  assert.notEqual(legacy.selectedSlots.flightBackend, 'unbound',
-    `legacy slot should bind: ${JSON.stringify(legacy.selectedSlots)}`);
-  assert.notEqual(v3.selectedSlots.flightBackend, legacy.selectedSlots.flightBackend);
-  assert.notEqual(v3.manifestHash, legacy.manifestHash);
-  assert.equal(authoritativeIdentityEqual(v3, legacy), false);
-});
 
 test('G7: differential fingerprint compare fails on manifestHash mismatch', () => {
   const match = compareRuntimeFingerprints(

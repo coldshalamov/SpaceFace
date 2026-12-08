@@ -21,6 +21,7 @@ export const ATTACK_STACK_MODES = Object.freeze(['add', 'mul', 'set']);
 export const ATTACK_STACK_TARGETS = Object.freeze([
   'emitter.rootCount',
   'emitter.spreadDeg',
+  'emitter.laneWu',
   'emitter.intervalTicks',
   'trajectory.bounces',
   'trajectory.speed',
@@ -96,7 +97,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Twin Mount',
     tier: 'foundation',
     family: 'volley',
-    maxRank: 1,
+    maxRank: 2, // = SWARM_RANK_SHOT_MAX: 3 bolts is the tick-cost ceiling, armory Twin included,
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],
@@ -104,16 +105,17 @@ export const ATTACK_TRAITS = freezeDeep([
     },
     stack: [
       { mode: 'add', target: 'emitter.rootCount', perRank: 1 },
-      { mode: 'add', target: 'emitter.spreadDeg', perRank: 8 },
-      { mode: 'mul', target: 'costs.payloadScale', perRank: 0.85 },
-      { mode: 'mul', target: 'costs.heatScale', perRank: 1.35 },
+      { mode: 'set', target: 'emitter.laneWu', perRank: 8 },
+      { mode: 'mul', target: 'costs.payloadScale', perRank: 0.9 },
+      { mode: 'mul', target: 'costs.heatScale', perRank: 1.1 },
+      { mode: 'add', target: 'constraints.lineageProcBudget', perRank: 4 },
     ],
     inheritance: inheritBlock(true, false, false),
     cost: { procBudgetPerRootSibling: 1 },
     triggers: [],
     text: {
-      summary: 'Fire one additional weaker root sibling. Total heat rises.',
-      detail: 'The extra bolt is generation 0 and shares the lineage proc budget. Children do not inherit this extra sibling.',
+      summary: 'Fire {rank} more bolt(s) side by side with the first. Total heat rises.',
+      detail: 'The "+1 Shot" card: every rank adds one more bolt in a row across the muzzle, all on the aim line, never a fan. Each extra bolt is generation 0 and draws one lineage proc; the proc budget grows with the row so every bolt can still bounce and pierce. Children do not inherit the extra bolts.',
     },
   },
   {
@@ -281,7 +283,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Incendiary Payload',
     tier: 'foundation',
     family: 'payload',
-    maxRank: 1,
+    maxRank: 3,
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],

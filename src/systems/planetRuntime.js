@@ -583,8 +583,13 @@ export const planetRuntime = {
       tracked++;
     }
     // Drop records for ships that left the influence volume or died (bounded sweep).
-    for (const id of Object.keys(rt.ships)) {
-      if (!seen.includes(Number.isFinite(Number(id)) ? Number(id) : id) && !seen.includes(id)) delete rt.ships[id];
+    for (const id in rt.ships) {
+      const idValue = Number.isFinite(Number(id)) ? Number(id) : id;
+      let kept = false;
+      for (let i = 0; i < seen.length; i += 1) {
+        if (seen[i] === idValue || seen[i] === id) { kept = true; break; }
+      }
+      if (!kept) delete rt.ships[id];
     }
     tel.tracked = seen.length;
   },

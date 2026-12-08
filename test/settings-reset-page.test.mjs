@@ -41,8 +41,8 @@ function recorder() {
   };
 }
 
-test('the four pages have a reset and Controls keeps its own', () => {
-  assert.deepEqual([...SETTINGS_RESET_PAGES], ['Audio', 'Video', 'Gameplay', 'Access']);
+test('the five pages have a reset and Controls keeps its own', () => {
+  assert.deepEqual([...SETTINGS_RESET_PAGES], ['Audio', 'Video', 'Gameplay', 'Capture', 'Access']);
   for (const page of SETTINGS_RESET_PAGES) {
     assert.ok(SETTINGS_RESET_COPY[page].length > 20, `${page} confirm text is written`);
     assert.doesNotMatch(SETTINGS_RESET_COPY[page], /[a-z][A-Z]|_/, `${page} confirm text shows no internal ids`);
@@ -69,7 +69,7 @@ test('every page reset lists its shipped values and never a key it must keep', (
   assert.ok(!video.includes('video.shadowsDefaultVersion'));
 
   const gameplay = keysFor('Gameplay');
-  for (const kept of ['physicsBackend', 'aiBackend', 'flightBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']) {
+  for (const kept of ['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']) {
     assert.ok(!gameplay.includes(`gameplay.${kept}`), `Gameplay reset keeps ${kept}`);
   }
   assert.ok(gameplay.includes('controls.flightMode'));

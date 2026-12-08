@@ -97,6 +97,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'flight-speaker', screen: 'flight', overlay: 'speaker', backdrop: 'world' },
   { id: 'wingman-radial', screen: 'flight', overlay: 'wingman', backdrop: 'world' },
   { id: 'hail-resident', screen: 'flight', overlay: 'hail-resident', backdrop: 'world' },
+  // The Hitch ticket's moment: one answering contact in hail range and NOTHING selected — the HAIL
+  // chip lights through hailTarget.js's nearest-contact watch. -offer is the channel the tap opens:
+  // the scanner's real availability and offer builders, the prompt in the Stage's prompt slot.
+  { id: 'flight-hail-chip', screen: 'flight', overlay: 'hail-chip', backdrop: 'world' },
+  { id: 'flight-hail-offer', screen: 'flight', overlay: 'hail-offer', backdrop: 'world' },
   // Popups: the layers that rise over a screen — confirmation, find palette, tier-2 tooltip, dossier drawer.
   { id: 'popup-decision', screen: 'flight', overlay: 'decision', backdrop: 'world' },
   { id: 'popup-cargo', screen: 'flight', overlay: 'cargo', backdrop: 'world' },
@@ -219,7 +224,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
   { id: 'loading-adventure', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure' },
-  // The late load's counted pass: `Lighting the scene` with the texture upload complete, where the
+  // The late load's counted pass: `Warming the lights` with the texture upload complete, where the
   // shell used to print a finished count beside a 90 % bar (POLISH-2 / FRAME-QA-2 row 3).
   { id: 'loading-counted', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure', counted: true },
   { id: 'loading-boot', screen: 'bootOverlay', backdrop: 'title', loading: 'boot' },

@@ -52,7 +52,7 @@ function nearestAnsweringHailAvailability(state) {
     }
   }
   if (bestId == null || !bestAvailability) return null;
-  return bestAvailability;
+  return bestTicket ? { ...bestAvailability, firstIron: true } : bestAvailability;
 }
 
 /**
@@ -69,9 +69,12 @@ export function hailFallbackAvailability(state) {
   const chosen = state.player.targetId != null ? entityById(state, state.player.targetId) : null;
   const choseShip = !!chosen && (chosen.type === 'ship' || chosen.type === 'drone');
   const liveArena = !!(state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
-  const keepSelection = liveArena ? state.player.targetId != null : choseShip;
-  if (keepSelection) return null;
-  return nearestAnsweringHailAvailability(state);
+  if (liveArena) return state.player.targetId != null ? null : nearestAnsweringHailAvailability(state);
+  // The ticket names the seam cutter anywhere in hail range: it comes first, even when the pilot's
+  // selection is a ship that cannot answer (a selection that does answer already returned above).
+  const found = nearestAnsweringHailAvailability(state);
+  if (found && found.firstIron) return found;
+  return choseShip ? null : found;
 }
 
 // The same selection write the radial performs when the fallback wins. Callers send their hail

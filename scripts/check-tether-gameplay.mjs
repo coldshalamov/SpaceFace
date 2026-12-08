@@ -853,7 +853,6 @@ function createHarness() {
   const state = createGameState(0x57d1);
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.controls.flightMode = 'newtonian';
   state.entities.clear();
   state.entityList.length = 0;

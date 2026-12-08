@@ -224,7 +224,7 @@ test('vesta plate: clipping the active coolant fall quenches it and owes Drip', 
   plate.pos.z = PLATE.coolantFall.z;
   tick(h, 0.2);
   assert.equal(h.bus.find('jobs13:vestaPlate:quenched').length, 1);
-  assert.equal(h.state.world.owesDripFavor, true);
+  assert.equal(h.inst._done, true, 'the quench ends the job: the ruined plate and Drip\'s line are the consequence, not a hidden favour flag');
   assert.equal(toasts(h, /You owe Drip a favour/).length, 1);
   assert.equal(h.bus.find('economy:grantCredits').length, 0);
 });
@@ -371,7 +371,7 @@ test("vanes favor: lured across the gate, the cutter earns Vane's mark and 2600"
   assert.equal(done[0].payload.method, 'lured');
   assert.equal(h.bus.find('economy:grantCredits')[0].payload.amount, 2600);
   assert.equal(h.state.world.vaneMark, true);
-  assert.equal(h.state.world.dioneRemembersVaneMark, true);
+  // One mark, one owner: the live world mark is vaneMark (the deleted dioneRemembersVaneMark had no reader).
   assert.equal(h.state.player.marks.vane, true, "Vane's mark on the hull");
   assert.equal(toasts(h, /Vane's mark is on your hull/).length, 1);
 });

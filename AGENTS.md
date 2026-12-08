@@ -70,6 +70,7 @@ These are properties of the code. They are not process.
 - One owner writes each piece of state. Other systems send it an event or an intent.
 - Saves must keep loading. A change to saved shape needs a migration.
 - Player input must stay reachable by keyboard, mouse, controller and touch; text stays legible.
+- A feature lands switched ON and wired into the ordinary route, or it does not land. `test/no-new-off-switches.test.mjs` fails on any new default-off feature switch; the built-but-off backlog (plans/first-hour/catalog/built-but-off.md) only shrinks.
 
 ## Shared checkout
 

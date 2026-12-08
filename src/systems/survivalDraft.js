@@ -91,6 +91,7 @@ import {
   swarmLegendaryById,
 } from '../data/swarmDraft.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
+import { swarmRunRank, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
 import {
   brokerMultiplier,
   consumeHangarReroll,
@@ -247,6 +248,10 @@ export const survivalDraft = {
     const run = liveSurvivalRun(this.state);
     const held = heldDefIds(this.state);
     const offers = (this._offers ? this._offers.slice() : [])
+      // +1 Shot at its cap makes a Twin Mount sale dead (the stack clamps at 3 bolts). The row stays
+      // in the pool: forked_volley and pulse_cadence consume mod_twin_mount.
+      .filter((offer) => !(run && isSwarmRuleset(run.ruleset) && offer.defId === 'mod_twin_mount'
+        && swarmRunRank(run, SWARM_RANK_SHOT_ID) >= SWARM_RANK_SHOT_MAX))
       // A demoed row stays on the shelf though its defId now reads "held" — the trial copy is
       // not owned, and this card is the only way to buy it before the armory closes.
       .filter((offer) => !isNoOpDuplicateOffer(offer, held, run && run.ruleset)

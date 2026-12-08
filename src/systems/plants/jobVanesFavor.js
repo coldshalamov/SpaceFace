@@ -52,7 +52,6 @@ export const jobVanesFavor = {
 
   _grantMark(state) {
     state.world.vaneMark = true;
-    state.world.dioneRemembersVaneMark = true;
     if (!state.player) state.player = {};
     if (!state.player.marks) state.player.marks = {};
     state.player.marks.vane = true;

@@ -28,8 +28,6 @@ function assertBar(m, seed, eventTrace) {
     'a stand-in must never be able to print a B13 number: with contact capture off the run has real contact physics and zero receipts');
   assert.equal(m.realPath.physicsBackend, 'rapier-dynamic',
     'a stand-in must never be able to print a B13 number: the gameplay physics backend must be the live rapier-dynamic authority');
-  assert.equal(m.realPath.flightBackend, 'v3',
-    'a stand-in must never be able to print a B13 number: the hull must fly the live v3 flight path');
   assert.ok(m.contactEvents >= 1,
     `the measured window must contain at least one real player-contact receipt, not only planned rock geometry (seed ${seed})`);
   assert.ok(m.maxContactDeltaVFractionOfCruise > 0,
@@ -111,7 +109,6 @@ test('feel.knock_budget runs the real physics authority, builds its arena, and r
       sg02Ready: m.realPath.sg02Ready,
       contactCaptureEnabled: m.realPath.contactCaptureEnabled,
       physicsBackend: m.realPath.physicsBackend,
-      flightBackend: m.realPath.flightBackend,
       minBodiesDuringWindow: m.minBodiesDuringWindow,
       plannedGrazes: m.plannedGrazes,
       plannedHeadOns: m.plannedHeadOns,

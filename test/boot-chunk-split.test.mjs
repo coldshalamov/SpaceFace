@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 import test from 'node:test';
+import { BOOT_DIET_TITLE_BANNED_PREFIXES } from '../scripts/lib/bootDietPrefixes.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
 import {
@@ -16,7 +17,7 @@ import {
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const ROOTS = ['src/ui/bootEntry.js', 'src/ui/titleEntry.js'];
-const BANNED = /^(src\/(sim|systems|ai|combat|render)\/|vendor\/|node_modules\/)/;
+const BANNED = { test: (file) => BOOT_DIET_TITLE_BANNED_PREFIXES.some((prefix) => file.startsWith(prefix)) };
 
 // ---- 1. the static walk: the title imports no game graph ---------------------------------------------------
 const IMPORT_RE = /(?:^|[\n;])\s*(?:import|export)\s+(?:[^'"`;()]*?\s+from\s+)?['"]([^'"]+)['"]/g;

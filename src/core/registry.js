@@ -85,7 +85,6 @@ import { aiPorts } from '../systems/aiPorts.js';
 import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../systems/tacticalAI.js';
 import { aiEncounter } from '../systems/aiEncounter.js';
 import { actions } from '../systems/actions.js';
-import { flight } from '../systems/flight.js';
 import { flightV3 } from '../systems/flightV3.js';
 import { cruise } from '../systems/cruise.js';
 import { weapons } from '../systems/weapons.js';
@@ -667,21 +666,17 @@ export function createRegistry(ctx) {
   // The scanner cannot import the asteroid-site owner (cycle through drill, cargo and combat): same seam.
   setScannerSiteProjectionSource({ find: findAsteroidSiteFromState, project: projectAsteroidSiteFromState });
   const aiSlot = createTacticalAISystem({ config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } });
-  // Normal play is SG-06 tactical AI + Flight V3 on rapier-dynamic. Flight keeps its legacy
-  // fallback for explicit tool/test fixtures; the compatibility AI backend was deleted in Q4.
-  const flightSlot = selectFlightSystem(ctx);
+  // Normal play is SG-06 tactical AI + Flight V3 on rapier-dynamic; the compatibility AI backend
+  // was deleted in Q4 and the legacy flight system with it.
+  const flightSlot = flightV3;
 
   const gameplay = ctx && ctx.state && ctx.state.settings && ctx.state.settings.gameplay || {};
   const profileId = gameplay.runtimeProfile || DEFAULT_RUNTIME_PROFILE_ID;
   const systemLookup = buildRegistrySystemLookup(aiSlot, flightSlot);
-  // Backend labels from the SELECTED implementation (post-fallback), not the requested setting.
-  // Flight falls back to legacy when physics is non-Rapier; recording gameplay.flightBackend='v3'
-  // would give the same slot identity/hash as a true V3 runtime (both systems name 'flight').
   const slots = {
     aiSlot,
     flightSlot,
     aiBackend: (aiSlot && aiSlot.name === 'tacticalAI') ? 'sg06-tactical' : 'legacy',
-    flightBackend: flightSlot === flightV3 ? 'v3' : 'legacy',
   };
 
   // Authoritative init + update order from the single manifest (eliminates hard-coded duplication).
@@ -978,10 +973,3 @@ export function createRegistry(ctx) {
   };
 }
 
-function selectFlightSystem(ctx) {
-  const gameplay = ctx && ctx.state && ctx.state.settings && ctx.state.settings.gameplay || {};
-  if (gameplay.flightBackend === 'v3' && gameplay.physicsBackend === 'rapier-dynamic') {
-    return flightV3;
-  }
-  return flight;
-}

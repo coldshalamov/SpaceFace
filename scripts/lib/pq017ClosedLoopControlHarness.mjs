@@ -1725,7 +1725,6 @@ async function createRealControlFixture(capture) {
 function configureRealFlightState(state) {
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.controls.flightMode = 'assisted';
   state.entities.clear();
   state.entityList.length = 0;

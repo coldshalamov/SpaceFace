@@ -8,6 +8,7 @@ import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { modelTruthPlanarRadius } from './modelTruth.js';
 import { playerBearingHyphen } from '../core/playerCompass.js';
 import { sellableCargoQuantity } from '../systems/cargo.js';
+import { CONTACT_HAIL_RANGE } from './contactHailConstants.js';
 
 const SECTOR = 'sector_helios_prime';
 const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
@@ -25,7 +26,7 @@ function workingCutterIdentity(s, e) {
     || typeof d.worldRecordId !== 'string' || d.jobId !== `job:${d.worldRecordId}`
     || entry?.entityId !== e.id || entry.worldRecordId !== d.worldRecordId || job?.id !== d.jobId
     || job.kind !== 'miner' || !job.materialized || job.corrupt || job.phase === 'flee' || entry.control || entry.towAssist
-    || !finite(p.pos) || !finite(e.pos) || distance(p.pos, e.pos) > 900
+    || !finite(p.pos) || !finite(e.pos) || distance(p.pos, e.pos) > CONTACT_HAIL_RANGE
     || [p, e].some(body => [body.homeSectorId, body.sectorId, body.data?.homeSectorId, body.data?.sectorId]
       .some(id => id && id !== SECTOR))) return null;
   return { worldRecordId: d.worldRecordId, generation: e.occupantGeneration,

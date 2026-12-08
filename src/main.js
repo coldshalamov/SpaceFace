@@ -2,7 +2,7 @@
 // flight scene, and runs the loop. The skeleton bootstraps a playable scene directly; once the
 // save system is implemented it owns newGame() and this delegates to it.
 import * as THREE from 'three';
-import { getLoadSession } from './render/loadSession.js';
+import { getLoadSession } from './core/loadSession.js';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
@@ -653,7 +653,6 @@ async function bootBody(handoff = null) {
         if (item && typeof item.finish === 'function') registerHardAdmissionGate(state.render, `title:${item.id || 'item'}`, Promise.resolve().then(() => item.finish()));
       }
     });
-    state.render.titleDwellReport = () => dwellRunner.report();
     dwellRunner.registerLane(createCanvasDrainLane({
       pending: canvasTextureStorePending,
       drainOne: drainCanvasTextureStep,

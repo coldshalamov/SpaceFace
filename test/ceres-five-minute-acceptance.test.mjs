@@ -4436,7 +4436,6 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   assert.deepEqual(result.runtime, {
     evidenceClass: 'production-manifest',
     aiBackend: 'sg06-tactical',
-    flightBackend: 'v3',
   }, 'the stage fixture must run through the authoritative production manifest');
   assert.deepEqual(result.physics, {
     backend: 'rapier-dynamic',
@@ -4684,7 +4683,6 @@ test('seed-47 production Massline relatch retains and leads the Reaver through o
   assert.deepEqual(result.runtime, {
     evidenceClass: 'production-manifest',
     aiBackend: 'sg06-tactical',
-    flightBackend: 'v3',
   });
   assert.deepEqual(result.physics, { backend: 'rapier-dynamic', sg02Ready: true });
   assert.equal(result.targetWorldRecordId, 'wr_npc_b41fdf37');
@@ -8388,7 +8386,6 @@ async function runSeed47ToolkitCameraReposition() {
       runtime: {
         evidenceClass: runtime.manifest.evidenceClass,
         aiBackend: runtime.manifest.selectedSlots.aiBackend,
-        flightBackend: runtime.manifest.selectedSlots.flightBackend,
       },
       physics: {
         backend: state.physicsRuntime?.diagnostics?.backend || null,
@@ -8792,7 +8789,6 @@ async function runSeed47OffFrustumMasslineCombat() {
       runtime: {
         evidenceClass: runtime.manifest.evidenceClass,
         aiBackend: runtime.manifest.selectedSlots.aiBackend,
-        flightBackend: runtime.manifest.selectedSlots.flightBackend,
       },
       physics: {
         backend: physicsDiagnostics.backend,

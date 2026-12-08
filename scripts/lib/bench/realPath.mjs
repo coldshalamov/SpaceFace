@@ -100,7 +100,7 @@ function resolveSystems(systems) {
  *
  * @param {object} runtime
  * @returns {{backend:string, sg02Ready:boolean, sg02Bodies:number, sg02DynamicBodies:number,
- *   rapierContacts:number, physicsBackend:string, flightBackend:string, aiBackend:string,
+ *   rapierContacts:number, physicsBackend:string, aiBackend:string,
  *   profileId:string}}
  */
 export function realPathProof(runtime) {
@@ -125,7 +125,6 @@ export function realPathProof(runtime) {
       weaponImpulseConsequences: combatFlag('weaponImpulseConsequences') === true,
     },
     physicsBackend: String(gameplay.physicsBackend || 'none'),
-    flightBackend: String(gameplay.flightBackend || 'none'),
     aiBackend: String(gameplay.aiBackend || 'none'),
     profileId: String((runtime && runtime.config && runtime.config.profileId) || 'unknown'),
   };
@@ -176,7 +175,6 @@ export async function bootRealPath({ seed, systems, hulls = [], prepareState = n
   // into the tape and corrupt it.
   if (bounds) state.bounds = bounds;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   if (!state.input.actions) state.input.actions = { brake: false, autopursuit: false };
 

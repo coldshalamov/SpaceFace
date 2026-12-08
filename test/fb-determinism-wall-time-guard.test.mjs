@@ -82,7 +82,7 @@ test('every wall-clock allowlist entry carries its written classification ration
 });
 
 test('the named sim owners no longer read wall clocks directly', () => {
-  for (const rel of ['src/core/physics.js', 'src/systems/flightV3.js', 'src/systems/flight.js']) {
+  for (const rel of ['src/core/physics.js', 'src/systems/flightV3.js']) {
     const code = readFileSync(join(ROOT, rel), 'utf8')
       .split(/\r?\n/)
       .filter((l) => {

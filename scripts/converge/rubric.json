@@ -32,8 +32,8 @@
     },
     {
       "id": "L4_no_rings",
-      "question": "Is there no ring drawn around a ship, target, boss or minimap glyph?",
-      "source": "owner ruling 2026-11-28; 07 §7",
+      "question": "Is the only ring on screen the selection circle under the selected unit (owner ruling 12-07), with no other ring drawn around a ship, target, boss or minimap glyph, and telekinesis still marked by corner brackets?",
+      "source": "owner ruling 2026-11-28; owner ruling 2026-12-07; 07 §7",
       "appliesTo": "all",
       "evidence": "frame"
     },

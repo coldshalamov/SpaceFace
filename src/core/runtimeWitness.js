@@ -1,7 +1,7 @@
 // 1 Hz flight recorder for agents. Source inspection cannot see a frozen canvas or a hitch.
 // window.__SF_WITNESS__ is the live surface; probes write a plain-language report from it.
-import { FRAME_DT_CLAMP_MS, hitchThresholdForBudget } from '../render/hitchClassifier.js';
-import { normalizeWorldResolution, worldPixelRatio } from './videoSettingsDefaults.js';
+import { FRAME_DT_CLAMP_MS, hitchThresholdForBudget } from './hitchClassifier.js';
+import { normalizeWorldResolution, worldRasterPlan } from './videoSettingsDefaults.js';
 
 export const RUNTIME_WITNESS_SCHEMA = 'spaceface.runtimeWitness.v1';
 export const RUNTIME_WITNESS_RING = 32;
@@ -169,13 +169,23 @@ function readContextLost(state) {
   return false;
 }
 
+// The clamp renderer.js applies to render.renderScaleOverride (a probe's multiplier on the buffer ratio).
+function witnessedRenderScale(state) {
+  const override = state?.render?.renderScaleOverride;
+  return Number.isFinite(override) ? Math.max(0.5, Math.min(2, override)) : 1;
+}
+
 function collectWorldRaster(state, canvas) {
   const view = canvas?.ownerDocument?.defaultView;
   if (!(view?.innerWidth > 0 && view.innerHeight > 0)) return null;
   const resolution = normalizeWorldResolution(state?.settings?.video?.resolution);
-  const ratio = worldPixelRatio(view.innerWidth, view.innerHeight, view.devicePixelRatio, resolution);
-  const expectedWidth = Math.floor(view.innerWidth * ratio);
-  const expectedHeight = Math.floor(view.innerHeight * ratio);
+  // The drawing buffer is the display; the scene is drawn at the Render resolution inside it.
+  const plan = worldRasterPlan(view.innerWidth, view.innerHeight, view.devicePixelRatio,
+    state?.settings?.video?.pixelRatioCap, resolution, witnessedRenderScale(state));
+  const bufferExpectedWidth = plan.bufferWidth;
+  const bufferExpectedHeight = plan.bufferHeight;
+  const expectedWidth = plan.contentWidth;
+  const expectedHeight = plan.contentHeight;
   let scene = null;
   try { scene = state.render?.readWorldRaster?.() ?? null; } catch (_) { /* diagnostics unavailable */ }
   const dimension = value => Number.isSafeInteger(value) && value > 0 ? value : null;
@@ -184,12 +194,12 @@ function collectWorldRaster(state, canvas) {
   const sceneWidth = dimension(scene?.width);
   const sceneHeight = dimension(scene?.height);
   const bufferMatches = bufferWidth == null || bufferHeight == null ? null
-    : bufferWidth === expectedWidth && bufferHeight === expectedHeight;
+    : bufferWidth === bufferExpectedWidth && bufferHeight === bufferExpectedHeight;
   const sceneMatches = sceneWidth == null || sceneHeight == null ? null
     : sceneWidth === expectedWidth && sceneHeight === expectedHeight;
   const matches = bufferMatches === false || sceneMatches === false ? false
     : bufferMatches === true && sceneMatches === true ? true : null;
-  return { resolution, expectedWidth, expectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight,
+  return { resolution, expectedWidth, expectedHeight, bufferExpectedWidth, bufferExpectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight,
     path: scene?.path ?? null, matches };
 }
 
@@ -683,11 +693,11 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
       };
     }
     if (worldRasterMismatch) {
-      const { expectedWidth, expectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight } = worldRasterMismatch;
+      const { expectedWidth, expectedHeight, bufferExpectedWidth, bufferExpectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight } = worldRasterMismatch;
       return {
         ok: false,
         kind: 'resolution-mismatch',
-        headline: `The selected world resolution is ${expectedWidth}×${expectedHeight}. The canvas measured ${rasterSize(bufferWidth, bufferHeight)} and the scene ${rasterSize(sceneWidth, sceneHeight)}.`,
+        headline: `The world should draw at ${expectedWidth}×${expectedHeight} inside a ${bufferExpectedWidth}×${bufferExpectedHeight} canvas. The canvas measured ${rasterSize(bufferWidth, bufferHeight)} and the scene ${rasterSize(sceneWidth, sceneHeight)}.`,
         next: 'Check the active post route and the drawing-buffer size.',
         facts,
       };

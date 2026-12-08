@@ -140,9 +140,8 @@ for (const l of registryText.split('\n')) {
 {
   const a = registryText.match(/const aiSlot = (\w+)\(/);
   if (a && regImports.has(a[1])) idToModule.set('aiSlot', regImports.get(a[1]));
-  const fn = registryText.match(/function selectFlightSystem[\s\S]*?\n}/);
-  const names = fn ? [...fn[0].matchAll(/\b(\w+)\b/g)].map(x => x[1]).filter(n => regImports.has(n) && /flight/i.test(regImports.get(n))) : [];
-  if (names.length) idToModule.set('flightSlot', regImports.get(names[0]));
+  const fs = registryText.match(/const flightSlot = (\w+);/);
+  if (fs && regImports.has(fs[1])) idToModule.set('flightSlot', regImports.get(fs[1]));
 }
 function moduleForId(id) {
   if (idToModule.has(id)) return { file: idToModule.get(id), how: 'registry' };

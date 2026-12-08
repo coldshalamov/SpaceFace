@@ -120,7 +120,8 @@ test('compiled AttackSpec is immutable and carries A.4 fields', () => {
   assert.equal(spec.propagation.pierce, 0);
   assert.ok(Array.isArray(spec.payload));
   assert.ok(Array.isArray(spec.triggers));
-  assert.equal(spec.constraints.lineageProcBudget, 12);
+  // Twin Mount (the +1 Shot rank) feeds the proc budget 4 per rank so every bolt keeps its bounces.
+  assert.equal(spec.constraints.lineageProcBudget, 16);
   assert.equal(spec.constraints.generationMax, 1);
   assert.equal(spec.constraints.childMax, 8);
   assert.throws(() => { spec.emitter.rootCount = 99; });

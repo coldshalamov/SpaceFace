@@ -36,15 +36,20 @@ export function describeVolley(spec) {
     : 1;
   const spreadDeg = Number.isFinite(emitter.spreadDeg) ? emitter.spreadDeg : 0;
   const intervalTicks = Number.isInteger(emitter.intervalTicks) ? emitter.intervalTicks : 0;
+  // Side-by-side bolts (Swarm's +1 Shot): the roots sit in a row across the muzzle, each on the
+  // same heading, `laneWu` apart, centred on the aim line. 0 for every fan and single shot.
+  const laneWu = Number.isFinite(emitter.laneWu) && emitter.laneWu > 0 ? emitter.laneWu : 0;
   const roots = [];
   const denom = Math.max(1, rootCount - 1);
   for (let i = 0; i < rootCount; i++) {
-    const offsetDeg = rootCount === 1 ? 0 : ((i - (rootCount - 1) / 2) * (spreadDeg / denom));
+    // A row of side-by-side bolts all fly the aim heading; only a fan spreads angle.
+    const offsetDeg = rootCount === 1 || laneWu > 0 ? 0 : ((i - (rootCount - 1) / 2) * (spreadDeg / denom));
     roots.push({
       index: i,
       generation: 0,
       offsetDeg,
       offsetRad: offsetDeg * DEG,
+      lateralWu: laneWu > 0 && rootCount > 1 ? (i - (rootCount - 1) / 2) * laneWu : 0,
       delayTicks: intervalTicks > 0 ? i * intervalTicks : 0,
     });
   }

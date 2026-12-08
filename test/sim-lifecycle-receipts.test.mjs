@@ -12,7 +12,7 @@ import { destructionReceiptMatchesPresentationOwner, render, serviceRenderMeshRe
 import { noteSharedTextureConsumer } from '../src/render/pooledPresentationMarks.js';
 import { createPlayerTruthLifeTracker, createPlayerTruthDrawIdentity, installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
 import { checkPopping, checkLodChurn, CLS, VIS } from '../scripts/player-truth/checks.mjs';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 test('plain position-bearing receipts keep their meaning while actual entities become life-qualified refs', () => {
   const entity = makeEntity({ id: 391, type: 'asteroid', pos: { x: -1831.8, z: -2252 } });

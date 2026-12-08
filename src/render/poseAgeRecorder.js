@@ -11,7 +11,7 @@
 // Read by the probes and the no-freeze gate through window.__SF_POSE_AGE__.
 
 import { POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { getLatestSnapshotFence } from './snapshotFence.js';
 const fenceScratch = { x: 0, y: 0, z: 0, rot: 0, valid: false };
 

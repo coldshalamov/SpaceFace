@@ -173,7 +173,7 @@ test('a Veil plus Pinball Shift hold is refused before either real flight owner 
     s.maneuvers.update(1 / 60, s.state);
     assert.equal(s.maneuvers._pinball, null, 'the conflicting Pinball gesture is rejected');
     assert.equal(s.state.heroManeuverReadModel.reason, 'fit_one_hero_maneuver');
-    assert.equal(s.state.flightRuntime.heroManeuverBoost?.suppressBoost, true,
+    assert.equal(s.state.heroManeuverRuntime.heroManeuverBoost?.suppressBoost, true,
       'the rejected hold owns the shared Shift input for this tick');
 
     const flight = Object.create(flightV3);
@@ -214,11 +214,11 @@ test('newGame synchronously clears an active Pinball lease and its worker status
     s.state.input.actions.boost = { held: true };
     s.maneuvers.update(1 / 60, s.state);
     assert.ok(s.maneuvers._pinball, 'hold began the active maneuver');
-    assert.equal(s.state.flightRuntime.heroManeuverBoost?.suppressBoost, true);
+    assert.equal(s.state.heroManeuverRuntime.heroManeuverBoost?.suppressBoost, true);
     s.maneuvers.newGame();
     assert.equal(s.maneuvers._pinball, null);
-    assert.equal(s.state.flightRuntime.heroManeuverBoost, null);
-    assert.equal(s.state.flightRuntime.heroManeuverStatus.phase, 'pinball_interrupted');
+    assert.equal(s.state.heroManeuverRuntime.heroManeuverBoost, null);
+    assert.equal(s.state.heroManeuverRuntime.heroManeuverStatus.phase, 'pinball_interrupted');
     assert.equal(s.state.heroManeuverReadModel.mode, 'pinball');
     assert.equal(s.state.heroManeuverReadModel.phase, 'pinball_interrupted');
   } finally {
@@ -304,7 +304,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     state.tick += 1;
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'pinball_charge');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'pinball_charge');
     assert.equal(player.boost.energy, 100, 'charging reserves no dash energy');
     const chargingLine = crucibleCombatLines(state).find(row => row.id === 'pinball-rush');
     assert.match(chargingLine.text, /charging/i, 'the worker readmodel gives the live charge state to the fitted ability rail');
@@ -317,7 +317,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     state.tick += 1;
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
-    const request = state.flightRuntime.heroManeuverBoost;
+    const request = state.heroManeuverRuntime.heroManeuverBoost;
     assert.ok(request?.dashRequestId, 'release submits one life/tick-bound request to flightV3');
 
     const flight = Object.create(flightV3);
@@ -335,7 +335,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     state.tick += 1;
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'pinball_dash');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'pinball_dash');
     for (let i = 0; i < 36; i++) {
       state.tick += 1;
       state.simTime += 1 / 60;
@@ -351,7 +351,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     }
     assert.ok(impacts.some(row => row.aId === player.id && row.bId === target.id
       || row.bId === player.id && row.aId === target.id), 'the committed dash reaches the locked hull through a real Rapier contact');
-    assert.equal(state.flightRuntime.heroManeuverStatus.contactCount, 1,
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.contactCount, 1,
       'the ability counts the real player-caused contact before the target is retired by combat');
     assert.ok(damage.some(row => row.targetId === target.id),
       `collisionConsequences routes the physical hit through the canonical combat kernel (impact=${JSON.stringify(impacts[0])}, hull=${target.hull}, target=${JSON.stringify(target)})`);
@@ -359,7 +359,7 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     assert.equal(kills.length, 1);
     assert.equal(kills[0].killerId, player.id);
     assert.equal(kills[0].bountyCr, 0, 'a survival kill publishes through the run reward owner without promising campaign credits');
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'pinball_target_lost',
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'pinball_target_lost',
       'a destroyed locked target ends the bounded dash state without a second hit');
   } finally {
     COMBAT_FLAGS.weaponImpulseConsequences = previousImpulseConsequences;
@@ -386,7 +386,7 @@ test('Pinball Rush refusals, recycled targets, and teardown never spend dash ene
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
     assert.equal(maneuvers._pinball, null);
-    assert.equal(state.flightRuntime.heroManeuverStatus.reason, 'hostile_out_of_range');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'hostile_out_of_range');
     assert.equal(player.boost.energy, 80);
     assert.equal(dashEvents.length, 0);
   } finally {
@@ -412,10 +412,10 @@ test('Pinball Rush refusals, recycled targets, and teardown never spend dash ene
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
     assert.equal(maneuvers._pinball, null);
-    assert.equal(state.flightRuntime.heroManeuverStatus.reason, 'locked_target_lost');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'locked_target_lost');
     assert.equal(player.boost.energy, 80);
     bus.emit('player:death', { playerId: player.id });
-    assert.equal(state.flightRuntime.heroManeuverBoost, null);
+    assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null);
   } finally {
     recycled.maneuvers.destroy();
     recycled.close();
@@ -437,7 +437,7 @@ test('Pinball Rush cancels a short or modal charge and respects canonical dash c
     state.tick += 1;
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
-    assert.equal(state.flightRuntime.heroManeuverStatus.reason, 'charge_too_short');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'charge_too_short');
     assert.equal(player.boost.energy, energy);
 
     player.boost.dashCdT = 1;
@@ -446,7 +446,7 @@ test('Pinball Rush cancels a short or modal charge and respects canonical dash c
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
     assert.equal(maneuvers._pinball, null);
-    assert.equal(state.flightRuntime.heroManeuverStatus.reason, 'dash_recharging');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.reason, 'dash_recharging');
     assert.equal(player.boost.energy, energy);
 
     player.boost.dashCdT = 0;
@@ -464,7 +464,7 @@ test('Pinball Rush cancels a short or modal charge and respects canonical dash c
     state.simTime += 1 / 60;
     maneuvers.update(1 / 60, state);
     assert.equal(maneuvers._pinball, null);
-    assert.equal(state.flightRuntime.heroManeuverBoost, null);
+    assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null);
     assert.equal(player.boost.energy, energy);
   } finally {
     s.maneuvers.destroy();
@@ -559,11 +559,11 @@ test('one Bomb command makes a physical V3 bank, drops one canonical bomb, and p
     assert.equal(state.bombs.rack.cells[0].count, 4, 'bomb stock is reserved, not consumed, at start');
     assert.ok(Math.abs(player.boost.energy - (startEnergy - 111.2)) < 1e-9,
       'the longer physical sortie reserves its larger phase return cost once');
-    const intent = state.flightRuntime.heroManeuverIntent;
+    const intent = state.heroManeuverRuntime.heroManeuverIntent;
     assert.equal(intent.playerId, player.id);
     assert.equal(intent.occupantGeneration, player.occupantGeneration);
     assert.ok(Math.abs(intent.throttle) <= 1 && Math.abs(intent.strafe) <= 1 && intent.turn === undefined); // HARMONY-FIX 7: the maneuver no longer publishes a yaw command
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'bank');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'bank');
     player.data = { ...(player.data || {}), derived: getDerivedStats('ship_kestrel', ['wpn_pulse_laser_s', 'mod_boomerang_run']) };
     player.physicsBody = { schemaVersion: 1, dynamic: true, shape: 'ball', radius: player.radius,
       mass: player.mass, inertiaY: 3200 };
@@ -622,7 +622,7 @@ test('one Bomb command makes a physical V3 bank, drops one canonical bomb, and p
       'phaseBlink adopts the original certified anchor after the physical bank');
     assert.ok(Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) < 2,
       'the production native sync consumes the phase resync before ordinary motion resumes');
-    assert.equal(state.flightRuntime.heroManeuverIntent, null);
+    assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null);
     assert.equal(phaseEvents.length, 1, 'phaseBlink publishes its existing visible arrival event once');
     assert.ok(player.boost.energy >= 0);
   } finally {
@@ -730,7 +730,7 @@ for (const m02Case of [
     sim.step(1 / 60);
     assert.equal(liveManeuvers._run?.targetId, target.id,
       'the normal Bomb command accepts the live wave cohort, not a test-only static dummy');
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'bank');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'bank');
     let maxAnchorDistance = 0;
     const bankSamples = [];
     const originalTargetPos = { x: target.pos.x, z: target.pos.z };
@@ -744,17 +744,17 @@ for (const m02Case of [
       if (i % 60 === 59) bankSamples.push({ sec: (i + 1) / 60,
         player: { x: +player.pos.x.toFixed(1), z: +player.pos.z.toFixed(1) },
         target: { x: +target.pos.x.toFixed(1), z: +target.pos.z.toFixed(1) },
-        targetRot: +target.rot.toFixed(2), phase: state.flightRuntime.heroManeuverStatus.phase });
+        targetRot: +target.rot.toFixed(2), phase: state.heroManeuverRuntime.heroManeuverStatus.phase });
     }
     assert.equal(liveManeuvers._run, null, 'the accepted bank reaches a terminal outcome');
     const bankTargetTravel = Math.hypot(target.pos.x - originalTargetPos.x, target.pos.z - originalTargetPos.z);
     assert.ok(bankTargetTravel > 4,
-      `the target continues moving under the real wave AI during the bank (travel=${bankTargetTravel.toFixed(1)}, alive=${target.alive}, hull=${target.hull}, terminal=${state.flightRuntime.heroManeuverStatus.phase}/${state.flightRuntime.heroManeuverStatus.reason})`);
+      `the target continues moving under the real wave AI during the bank (travel=${bankTargetTravel.toFixed(1)}, alive=${target.alive}, hull=${target.hull}, terminal=${state.heroManeuverRuntime.heroManeuverStatus.phase}/${state.heroManeuverRuntime.heroManeuverStatus.reason})`);
     if (m02Case.outcome === 'refuse') {
       // Commanded mid extend-leg, the wasp runs ~120 wu/s and the bank follows. The sortie's
       // contract is the reservation, not the kill: the tick the bank crosses the 520 WU
       // envelope paid up front, it must abort with the bomb unspent and every lease released.
-      const terminal = state.flightRuntime.heroManeuverStatus;
+      const terminal = state.heroManeuverRuntime.heroManeuverStatus;
       assert.equal(terminal.phase, 'return_blocked',
         `a running target ends the sortie through the envelope refusal (reason=${terminal.reason})`);
       assert.equal(terminal.reason, 'outside_reserved_return_envelope');
@@ -764,12 +764,12 @@ for (const m02Case of [
       assert.ok(maxAnchorDistance <= BOOMERANG_BOMB_RUN.returnMaxDistanceWu + 3,
         `the abort fires within a tick of crossing the paid envelope (max ${maxAnchorDistance.toFixed(1)} m` +
           ` vs ${BOOMERANG_BOMB_RUN.returnMaxDistanceWu} paid)`);
-      assert.equal(state.flightRuntime.heroManeuverIntent, null, 'the physical control lease is cleared on refusal');
-      assert.equal(state.flightRuntime.heroManeuverBoost, null, 'the refusal leaks no boost request');
+      assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null, 'the physical control lease is cleared on refusal');
+      assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null, 'the refusal leaks no boost request');
       return;
     }
     assert.equal(state.bombs.rack.cells[0].count, 3,
-      `a normal wave-1 M02 sortie must commit one canonical bomb (terminal=${state.flightRuntime.heroManeuverStatus.phase}, reason=${state.flightRuntime.heroManeuverStatus.reason}, player=${JSON.stringify(player.pos)}, target=${JSON.stringify(target.pos)}, targetRot=${target.rot}, targetTravel=${Math.hypot(target.pos.x - originalTargetPos.x, target.pos.z - originalTargetPos.z).toFixed(1)}, maxAnchor=${maxAnchorDistance.toFixed(1)}, samples=${JSON.stringify(bankSamples)})`);
+      `a normal wave-1 M02 sortie must commit one canonical bomb (terminal=${state.heroManeuverRuntime.heroManeuverStatus.phase}, reason=${state.heroManeuverRuntime.heroManeuverStatus.reason}, player=${JSON.stringify(player.pos)}, target=${JSON.stringify(target.pos)}, targetRot=${target.rot}, targetTravel=${Math.hypot(target.pos.x - originalTargetPos.x, target.pos.z - originalTargetPos.z).toFixed(1)}, maxAnchor=${maxAnchorDistance.toFixed(1)}, samples=${JSON.stringify(bankSamples)})`);
     assert.ok(releasePose && releaseTargetPose, 'bomb release records the live player and target poses');
     assert.equal(releasePayload?.ownerId, player.id);
     assert.ok(Math.abs(releasedBombVelocity.x - releasePayload.vel.x) < 1e-8
@@ -790,8 +790,8 @@ for (const m02Case of [
     assert.ok(maxAnchorDistance <= 520, `physical bank exceeded its paid return envelope: ${maxAnchorDistance.toFixed(1)} WU`);
     assert.ok(Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) < 2,
       'the physical sortie returns through the certified phase landing');
-    assert.equal(state.flightRuntime.heroManeuverIntent, null, 'the physical control lease is cleared on return');
-    assert.equal(state.flightRuntime.heroManeuverBoost, null, 'the bank does not leak a boost request into the next frame');
+    assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null, 'the physical control lease is cleared on return');
+    assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null, 'the bank does not leak a boost request into the next frame');
   } finally {
     native.dispose();
     sim.dispose();
@@ -811,7 +811,7 @@ test('manual override returns control at the real pose without releasing the res
     state.simTime += 0.05;
     maneuvers.update(0.05, state);
     assert.equal(maneuvers._run, null);
-    assert.equal(state.flightRuntime.heroManeuverIntent, null);
+    assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null);
     assert.equal(events('dropped').length, 0);
     assert.equal(player.pos.x, 8, 'interruption never snaps to the original anchor');
     assert.equal(player.boost.energy, energyAfterAccept, 'accepted cost is not charged a second time');
@@ -924,7 +924,7 @@ test('target life loss before release aborts ordnance and returns only to a live
     assert.equal(maneuvers._run, null);
     assert.equal(events('dropped').length, 0);
     assert.equal(player.flags.noInterp, true);
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'target_lost');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'target_lost');
   } finally {
     s.maneuvers.destroy();
     s.close();
@@ -983,7 +983,7 @@ test('modal and death teardown release the lease without releasing the reserved 
     tick(state, maneuvers);
     assert.equal(maneuvers._run, null);
     assert.equal(events('dropped').length, 0);
-    assert.equal(state.flightRuntime.heroManeuverIntent, null);
+    assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null);
   } finally {
     s.maneuvers.destroy();
     s.close();
@@ -996,7 +996,7 @@ test('modal and death teardown release the lease without releasing the reserved 
     second.bus.emit('player:death', { playerId: second.player.id });
     assert.equal(second.maneuvers._run, null);
     assert.equal(second.events('dropped').length, 0);
-    assert.equal(second.state.flightRuntime.heroManeuverIntent, null);
+    assert.equal(second.state.heroManeuverRuntime.heroManeuverIntent, null);
   } finally {
     second.maneuvers.destroy();
     second.close();
@@ -1016,7 +1016,7 @@ test('late return obstruction refuses phase adoption and leaves the pilot at the
     helpers.spawnEntity({ type: 'asteroid', pos: before, radius: 300, collides: true, hull: 100, hullMax: 100 });
     for (let i = 0; i < 180 && maneuvers._run; i++) tick(state, maneuvers);
     assert.equal(maneuvers._run, null);
-    assert.equal(state.flightRuntime.heroManeuverStatus.phase, 'return_blocked');
+    assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'return_blocked');
     assert.deepEqual({ x: player.pos.x, z: player.pos.z }, before);
     assert.equal(phaseEvents.length, 0);
     assert.equal(events('dropped').length, 1, 'the already committed bomb remains a real live entity');
@@ -1102,7 +1102,7 @@ test('HARMONY-FIX 7: a maneuver bank leaves the nose to the pilot and keeps its 
     // Aim the nose well away from the bank's tangent: the old override would have steered it.
     player.rot = 1.2;
     state.input.turn = 0; state.input.turnIntent = 0;
-    const intent = state.flightRuntime.heroManeuverIntent;
+    const intent = state.heroManeuverRuntime.heroManeuverIntent;
     assert.ok(intent, 'the lease is live');
     assert.equal(intent.turn, undefined, 'the maneuver publishes no yaw command');
     flight._stepCraft(player, state.input, 1 / 60, state, true);
@@ -1113,7 +1113,7 @@ test('HARMONY-FIX 7: a maneuver bank leaves the nose to the pilot and keeps its 
     for (let i = 0; i < 40 && maneuvers._run; i++) {
       tick(state, maneuvers, 1 / 60);
       assert.equal(state.heroManeuverReadModel.mode, 'boomerang');
-      assert.ok(['bank', 'return'].includes(state.flightRuntime.heroManeuverStatus.phase));
+      assert.ok(['bank', 'return'].includes(state.heroManeuverRuntime.heroManeuverStatus.phase));
     }
     assert.ok(maneuvers._run, 'still inside the lease');
     assert.equal(state.heroManeuverReadModel.phase, 'bank', 'chip is up mid-lease');

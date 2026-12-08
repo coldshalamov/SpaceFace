@@ -28,6 +28,7 @@ import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStor
 import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard } from './foundryTallyBoard.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows } from './foundryStencils.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
@@ -116,6 +117,7 @@ const GANTRIES = [
 // Hall-local seat of every hall piece, so the set finds the hall's centre from any live piece.
 const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
 const LEVEL_ROWS = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
+const STENCIL_ROWS = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
 const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(id => {
   const press = FOUNDRY_LEVEL_PLAN.presses.find(row => row.id === id);
   const columns = FOUNDRY_LEVEL_PLAN.solids.filter(toy => toy.pressId === id);
@@ -389,6 +391,7 @@ export function foundryProceduralMeshes() {
     ['Foundry work-lamp lenses', simple, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
     ['Foundry gatehouse roof', simple, roof.length],
     ['Foundry floor paint', paintMark, paintRows.length],
+    ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
     ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],
@@ -1141,6 +1144,34 @@ function* createFoundrySetSteps(scene, {
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
+  // Stencils and spray tags (bay numbers, lane arrows, hazard marks, the X-eyed smiley): one static mesh
+  // over the paint, invisible (opacity 0) until its worn-paint atlas has loaded.
+  const stencil = own(new THREE.MeshLambertMaterial({
+    color: 0xffffff, vertexColors: true, transparent: true, opacity: 0, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, name: 'foundry-stencils',
+  }));
+  const stencilMesh = new THREE.Mesh(own(buildFoundryStencilGeometry(STENCIL_ROWS)), stencil);
+  stencilMesh.name = 'Foundry stencils';
+  stencilMesh.receiveShadow = true;
+  stencilMesh.frustumCulled = false;
+  stencilMesh.renderOrder = -1;
+  freezeStaticMatrix(stencilMesh);
+  root.add(stencilMesh);
+  const applyStencilTexture = texture => {
+    if (texture?.isTexture !== true) return;
+    if (!active()) return texture.dispose();
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    stencil.map = own(texture);
+    stencil.needsUpdate = true;
+    stencil.opacity = 1;
+  };
+  // A missing optional atlas leaves the plain deck: no stencils, nothing else changes.
+  const stencilReady = loadDeckTexture
+    ? Promise.resolve().then(() => loadDeckTexture(FOUNDRY_STENCIL_TEXTURE_PATH)).then(applyStencilTexture, () => {})
+    : canLoadDeckTexture
+      ? new THREE.TextureLoader().loadAsync(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
+      : Promise.resolve();
   let publishFloorPaintVisibility = createFloorPaintVisibility(paintMesh, LEVEL_ROWS.paint);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const heatRows = [];
@@ -1308,7 +1339,7 @@ function* createFoundrySetSteps(scene, {
     }
     if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
   }) : Promise.resolve();
-  const ready = Promise.all([propsReady, deckReady, bakeReady]).then(([, , bake]) => {
+  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
     storedLight = createFoundryStoredLight(bake, own);
     lightBakeStats = {
@@ -1334,7 +1365,14 @@ function* createFoundrySetSteps(scene, {
     const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
     const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true }));
-    const materials = new Map([[steel, structure], [paint, painted], [grout, joint]]);
+    const stenciled = own(makeFoundryStoredLightMaterial(stencil, storedLight, { floor: true, floorLightResponse: 0.8, lambert: true }));
+    stenciled.transparent = true;
+    stenciled.opacity = stencil.opacity;
+    stenciled.depthWrite = false;
+    stenciled.polygonOffset = true;
+    stenciled.polygonOffsetFactor = -2;
+    stenciled.polygonOffsetUnits = -2;
+    const materials = new Map([[steel, structure], [paint, painted], [grout, joint], [stencil, stenciled]]);
     // The stored machinery shader previously ignored the color lane. Keep that neutral response
     // outside the authored billet ranges and consume the existing RGB lane for the billets.
     const instanceColor = machinery.instanceColor;
@@ -1360,6 +1398,7 @@ function* createFoundrySetSteps(scene, {
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
+    if (stencil.map) renderer.initTexture?.(stencil.map);
   });
 
   function updateCargo() {

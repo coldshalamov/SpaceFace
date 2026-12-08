@@ -132,3 +132,13 @@ test('renderer reduced-motion option reaches gates, stations and wrecks', () => 
   tracker.updateWreckMotion(wreck, wreckMesh, 1.1, 0.05, { reducedMotion: false, motionReduce: true });
   assert.notEqual(wreckMesh.children[0].rotation.x, x);
 });
+
+test('a floor-bound wreck keeps the solver attitude: neither drift nor the arc jolt writes its rotation', () => {
+  const tracker = createInfrastructureMotionTracker();
+  const mesh = createMockWreckMesh();
+  mesh.userData = { freeAttitude: true };
+  const wreck = { id: 'wreck_free_attitude', pos: { x: 0, z: 0 } };
+  for (let i = 0; i < 900; i++) tracker.updateWreckMotion(wreck, mesh, 1 + i * 0.016, 0.016);
+  const r = mesh.children[0].rotation;
+  assert.deepEqual([r.x, r.y, r.z], [0, 0, 0], 'many arc discharges leave the child rotation untouched');
+});

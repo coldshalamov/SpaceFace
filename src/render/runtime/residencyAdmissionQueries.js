@@ -1,5 +1,5 @@
 import { Frustum, Matrix4 } from 'three';
-import { getLoadSession } from '../loadSession.js';
+import { getLoadSession } from '../../core/loadSession.js';
 import {
   admissionAnchorPos,
   approachDistanceWu,

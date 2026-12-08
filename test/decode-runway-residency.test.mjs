@@ -33,7 +33,7 @@ import {
   requestDecodeRunwayPromote,
   resolveWorldPresentationEntity,
 } from '../src/world/presentationSources.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 function boot(seed = 77) {
   const state = createGameState(seed);

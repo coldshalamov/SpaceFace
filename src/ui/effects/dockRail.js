@@ -140,11 +140,10 @@ const CSS = `
 .sf-fx-dock__badge--good { color: var(--good); }
 .sf-fx-dock__badge--warn { color: var(--warn); }
 .sf-fx-dock__badge--danger { color: var(--danger); }
-@media (prefers-reduced-motion: reduce) {
-  .sf-fx-dock__item { transition: border-color 120ms var(--ease, ease-out), box-shadow 120ms var(--ease, ease-out); }
-  .sf-fx-dock__item.is-focus,
-  .sf-fx-dock__item.is-adjacent { transform: none !important; }
-}
+
+  html.sf-reduce-motion .sf-fx-dock__item { transition: border-color 120ms var(--ease, ease-out), box-shadow 120ms var(--ease, ease-out); }
+  html.sf-reduce-motion .sf-fx-dock__item.is-focus, html.sf-reduce-motion .sf-fx-dock__item.is-adjacent { transform: none !important; }
+
 html.sf-reduce-motion .sf-fx-dock__item {
   transition: border-color 120ms var(--ease, ease-out), box-shadow 120ms var(--ease, ease-out);
 }

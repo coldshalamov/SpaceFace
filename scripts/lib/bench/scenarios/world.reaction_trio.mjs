@@ -130,7 +130,6 @@ export async function bootWorld(seed, { arriveAtStationId = null } = {}) {
   if (!state) throw new Error('world.reaction_trio: runtime has no simulation state');
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   if (!state.input.actions) state.input.actions = { brake: false, autopursuit: false };
 

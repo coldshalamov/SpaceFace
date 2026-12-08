@@ -276,7 +276,7 @@ export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeL
   // The rest of the live bound verbs: rebindable in data (input.js VERB_BINDINGS; countermeasure
   // sits in the scheme tables) but until now with no row here — "rebindable in data but no row
   // is not rebindable to a player" (below).
-  'countermeasure', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'deployShieldPylon'];
+  'countermeasure', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'deployShieldPylon', 'autoFire'];
 export const REBIND_LABELS = {
   forward: 'Throttle up',
   reverse: 'Throttle down (reverse)',
@@ -287,7 +287,7 @@ export const REBIND_LABELS = {
   boost: 'Boost / dash',
   brake: 'Brake / full stop',
   siteBeam: 'World Site beam (selected target)',
-  tether: 'Line: tap to rope, hold to reel, release to throw',
+  tether: 'Rope: tap to rope, hold to reel, release to throw',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   pull: 'Pull: gravity well at your aim',
   shove: 'Shove: tap for an outward blast',
@@ -304,6 +304,7 @@ export const REBIND_LABELS = {
   // The Gather is a held verb: grip to beam/hold, release to throw the clump.
   gyreSnare: 'Gather: hold to gather, release to throw',
   deployShieldPylon: 'Shield pylons: place, link, or recall (needs a Pylon Projector)',
+  autoFire: 'Auto-fire toggle',
   cycleBomb: 'Cycle bombs (the sticky charge, then your loaded bombs)',
   // Labels mirror the pad grid's names for the same verbs (one verb, one name across devices).
   countermeasure: 'Countermeasure',
@@ -328,7 +329,7 @@ export const GAMEPAD_REBIND_LABELS = {
   dock: 'Dock (when prompted)',
   shove: 'Shove: tap for an outward blast',
   cancel: 'Back / cancel',
-  massline: 'Line: tap to rope, hold to reel, release to throw',
+  massline: 'Rope: tap to rope, hold to reel, release to throw',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   fire: 'Fire',
   mine: 'Mine beam',
@@ -583,7 +584,7 @@ export const INTERFACE_KEY_OWNERS = (() => {
 const RESET_SKIP = Object.freeze({
   audio: Object.freeze(['defaultMuteVersion']),
   video: Object.freeze(['motionReduce', 'shadowsDefaultVersion']),
-  gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'flightBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
+  gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
   accessibility: Object.freeze(['motionPreference', 'motionAsked', 'motionPrompted', 'motionDefaultVersion']),
 });
 // Keys a page's rows read through a fallback while the shipped defaults leave them out. Writing the
@@ -990,7 +991,7 @@ export const settingsScreen = {
           }).catch(() => {});
         }
       }
-      rowSelect('Resolution', () => String(normalizeWorldResolution(vd.resolution)),
+      rowSelect('Render resolution', () => String(normalizeWorldResolution(vd.resolution)),
         [['720', '720p'], ['1080', '1080p'], ['native', 'Native']],
         value => this._set(ctx, 'video', 'resolution', normalizeWorldResolution(value === 'native' ? value : Number(value))));
       const matched = matchingQualityPreset(vd);
@@ -1096,7 +1097,6 @@ export const settingsScreen = {
       if (!s.controls.flightMode) s.controls.flightMode = 'assisted';
       g.physicsBackend = 'rapier-dynamic';
       g.aiBackend = 'sg06-tactical';
-      g.flightBackend = 'v3';
       rowSelect('Difficulty', () => g.difficulty, [['casual', 'Casual'], ['standard', 'Standard'], ['veteran', 'Veteran'], ['ironman', 'Ironman']], (v) => {
         const decision = ironmanChoiceChange(ctx.state, v);
         if (!decision.ok) {

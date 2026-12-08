@@ -75,7 +75,7 @@ export const BAND_PIN = 'PIN';
 // The bomb power keeps the BAY band id: its band label prints the live bay badge ("BAY 2/6").
 export const BAND_BAY = 'BAY';
 export const BAND_RIG = 'RIG';
-export const BAND_LINE = 'LINE';
+export const BAND_LINE = 'ROPE';
 // Retired band ids (the eight-verb rank). Kept exported so an old import resolves; no slot uses them.
 export const BAND_ORDNANCE = 'ORDNANCE';
 export const BAND_FIELDWORK = 'FIELDS';
@@ -110,7 +110,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
   3: Object.freeze({ power: 'pin',   name: 'Pin',   caption: 'Nails a ship, or a point in space, in place' }),
   4: Object.freeze({ power: 'bomb',  name: 'Bomb',  caption: 'Sticks a charge. Press again to detonate' }),
   5: Object.freeze({ power: 'plow',  name: 'Plow',  caption: 'Gathers rocks at your bow. Press again to launch' }),
-  6: Object.freeze({ power: 'line',  name: 'Line',  caption: 'Hook anything: swing on heavy things, throw light ones' }),
+  6: Object.freeze({ power: 'line',  name: 'Rope',  caption: 'Hook anything: swing on heavy things, throw light ones' }),
 });
 
 /**

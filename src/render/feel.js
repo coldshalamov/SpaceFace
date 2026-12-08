@@ -21,7 +21,7 @@
 // This is a render-phase system (no sim update). Driven from registry.renderUpdate -> feel.frame().
 // All event subscriptions are registered in init; frame() integrates the timers.
 import { damp } from '../core/math.js';
-import { getLoadSession } from './loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';

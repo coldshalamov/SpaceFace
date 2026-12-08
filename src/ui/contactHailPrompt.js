@@ -101,6 +101,8 @@ export function createContactHailPrompt(ctx) {
   let availability = { enabled: false, targetId: null, kind: null, label: 'HAIL' };
   let fallback = null;
   let nextFallbackProbeAt = 0;
+  let nextTicketCheckAt = 0;
+  let ticketPainted = false;
   let destroyed = false;
   let previousFreq = '';
   let nextRibbonUpdateAt = 0;
@@ -166,10 +168,12 @@ export function createContactHailPrompt(ctx) {
     routeReadUntil = null;
     fallback = null;
     nextFallbackProbeAt = 0;
+    nextTicketCheckAt = 0;
     if (panel.contains(document.activeElement)) hailButton.focus?.();
     closeBtn.hidden = true;
     if (panelHandle) { panelHandle.clear(); panelHandle = null; }
     panel.hidden = true;
+    root.classList.remove('sf-contact-hail--offer');
     panel.classList.remove('sf-contact-hail__panel--detail', 'sf-contact-hail__panel--resident');
     panel.removeAttribute('tabindex');
     linesEl.replaceChildren();
@@ -275,6 +279,7 @@ export function createContactHailPrompt(ctx) {
       return button;
     }));
     panel.hidden = false;
+    root.classList.add('sf-contact-hail--offer');
     // WS6: keyboard/pad users land inside the panel and get their focus back when it closes.
     if (!panel.contains(document.activeElement)) openerEl = document.activeElement;
     focusFirstControl(panel);
@@ -289,6 +294,12 @@ export function createContactHailPrompt(ctx) {
     panel.setAttribute('aria-label', [...shown,...(towAdvice?[towAdvice]:[])].join(' '));
     nextRibbonUpdateAt = Number(state.simTime) || 0;
     updateDeckVisual(true);
+    // The header already names the contact ("CUTTER TERN" over "Civilian freight"); a body line that only
+    // repeats it ("CUTTER TERN · Civilian freight") says nothing new.
+    const headerText = `${pilotEl.textContent} · ${classEl.textContent}`.trim().toLowerCase();
+    for (const row of [...linesEl.children]) {
+      if (String(row.textContent || '').trim().toLowerCase() === headerText) row.remove();
+    }
     return true;
   }
 
@@ -299,6 +310,12 @@ export function createContactHailPrompt(ctx) {
     return fallback && fallback.enabled ? fallback : null;
   }
 
+  function ticketNow() {
+    const shown = chipAvailability();
+    return !!shown && (shown.firstIron === true
+      || !!firstIronContactIdentity(state, state.entities && state.entities.get(shown.targetId)));
+  }
+
   function paintChip() {
     const shown = chipAvailability();
     hailButton.disabled = !shown;
@@ -306,6 +323,11 @@ export function createContactHailPrompt(ctx) {
     hailButton.setAttribute('aria-label', shown
       ? [shown.label, shown.workLabel].filter(Boolean).join('. ')
       : 'Hail unavailable for selected contact');
+    // A ticket that names this contact (the seam cutter's Mark first iron) keeps the chip painted
+    // through the teach/fight hide rule: the ticket tells the pilot to tap it.
+    const ticket = ticketNow();
+    ticketPainted = ticket;
+    if (ticket) root.setAttribute('data-ticket', '1'); else root.removeAttribute('data-ticket');
     root.classList.toggle('sf-contact-hail--ready', !!shown);
     root.hidden = !shown && !active;
   }
@@ -405,6 +427,13 @@ export function createContactHailPrompt(ctx) {
 
   function tick() {
     if (destroyed) return;
+    // The ticket (the seam cutter's Mark first iron) can start or end without any availability event;
+    // re-read it at the fallback cadence so the chip's data-ticket flag never goes stale.
+    const ticketClock = Number(state.simTime) || 0;
+    if (ticketClock >= nextTicketCheckAt) {
+      nextTicketCheckAt = ticketClock + FALLBACK_PROBE_S;
+      if (ticketNow() !== ticketPainted) paintChip();
+    }
     if (active) {
       const now = Number(state.simTime) || 0;
       if (active.targetId !== state.player.targetId
@@ -431,8 +460,9 @@ export function createContactHailPrompt(ctx) {
     nextFallbackProbeAt = now + FALLBACK_PROBE_S;
     const next = hailFallbackAvailability(state);
     const previousTarget = fallback && fallback.enabled ? fallback.targetId : null;
+    const previousTicket = !!(fallback && fallback.firstIron);
     fallback = next && next.enabled ? next : null;
-    if ((fallback ? fallback.targetId : null) !== previousTarget) paintChip();
+    if ((fallback ? fallback.targetId : null) !== previousTarget || !!(fallback && fallback.firstIron) !== previousTicket) paintChip();
   }
 
   function destroy() {
@@ -472,7 +502,7 @@ export function createContactHailPrompt(ctx) {
   return { el: root, tick, request, choose, hide: hidePanel, destroy,
     // tick() works while an offer lives, the panel still shows (ribbon refresh), or the chip is
     // watching for a contact the player can hail without choosing one first.
-    get isActive() { return !destroyed && (active != null || !panel.hidden || watchNearestHail()); } };
+    get isActive() { return !destroyed && (active != null || !panel.hidden || availability.enabled || watchNearestHail()); } };
 }
 
 

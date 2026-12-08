@@ -56,7 +56,7 @@ test('FB-103 the statistics model prints every supplied counter and does not inv
   assert.match(livedText, /Throws 2/);
   assert.match(livedText, /Contracts · career 1/);
   assert.match(livedText, /Times wanted 1/);
-  assert.equal(livedText.includes('Latches'), false);
+  assert.equal(livedText.includes('Ropes'), false);
 
   const previous = globalThis.document;
   globalThis.document = fakeDom();

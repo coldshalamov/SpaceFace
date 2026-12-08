@@ -193,9 +193,9 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 /* The results plate rides the same crucible temperature (zero scrim), and it too needs a
    real reading ground once the lit kill-cam stands behind its figures. */
 #screens .k-screen[data-screen="crucibleResults"][data-k-stage]::before { background: rgb(7 9 15 / 0.5); }
-@media (prefers-reduced-motion: reduce) {
-  .k-world--plate { transition: none; animation: none; }
-}
+
+  html.sf-reduce-motion .k-world--plate { transition: none; animation: none; }
+
 
 /* A kit screen replaces the legacy screen ground and the screen manager's fade (§11.1). */
 .screen.k-screen { transition: none; transform: none; }
@@ -221,7 +221,7 @@ body.k-screen-top #screens::before { display: none !important; }
 /* Demo-prep microinteraction: a pressed word dips one pixel so taps read as
    physical, not flat. Transform-only, collapsed under reduced motion. */
 .k-word:active { transform: translateY(1px); }
-@media (prefers-reduced-motion: reduce) { .k-word:active { transform: none; } }
+ html.sf-reduce-motion .k-word:active { transform: none; } 
 html.sf-reduce-motion .k-word:active { transform: none; }
 .k-word:disabled, .k-word[aria-disabled="true"] { color: var(--k-bone-38); cursor: default; }
 .k-word:disabled::after, .k-word[aria-disabled="true"]::after { display: none; }
@@ -312,7 +312,7 @@ html.sf-reduce-motion .k-word:active { transform: none; }
 .k-in--bottom { --k-in-y: var(--k-shift); }
 .k-in--stamp  { --k-in-y: calc(4px * var(--k-s)); }
 .k-out { opacity: 0 !important; transition: opacity var(--k-d-settle) var(--k-ease); }
-@media (prefers-reduced-motion: reduce) { :root { --k-d-focus: 0ms; --k-d-settle: 0ms; --k-d-temp: 0ms; } }
+ html.sf-reduce-motion { --k-d-focus: 0ms; --k-d-settle: 0ms; --k-d-temp: 0ms; } 
 html.sf-reduce-motion { --k-d-focus: 0ms; --k-d-settle: 0ms; --k-d-temp: 0ms; }
 
 /* Task A additions */
@@ -373,7 +373,7 @@ html.sf-high-contrast .k-screen { --k-bone-62: var(--k-bone); --k-bone-38: var(-
 /* the canvas clears to an opaque frame until the dock and hull stream in: behind a poster it waits */
 .k-stage.has-poster > .k-world--stage { transition: opacity 600ms var(--k-ease, ease-out); }
 .k-stage.has-poster:not(.is-live) > .k-world--stage { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .k-stage > .k-stage__poster, .k-stage.has-poster > .k-world--stage { transition: none; } }
+ html.sf-reduce-motion .k-stage > .k-stage__poster, html.sf-reduce-motion .k-stage.has-poster > .k-world--stage { transition: none; } 
 /* §1.1/§1.2: the stage's caption block (the hull's name and sentence; the save portrait) hangs from the stage's bottom-left. */
 .k-stage__foot { position: absolute; left: 0; bottom: 0; max-width: 100%; }
 /* §1.4: the HUD dims to 38 % only while Pause is the exposed screen. Pause is eagerly mounted,
@@ -588,12 +588,12 @@ body.k-screen-top #modal-backdrop { background: none; }
   font-variation-settings: normal; font-weight: 600; font-size: max(12px, calc(12px * var(--k-s))); letter-spacing: 0; color: var(--dp-ink-mute, #b0aea6); }
 .sf-confirm__key:hover .sf-confirm__kbd, .sf-confirm__key:focus-visible .sf-confirm__kbd { color: inherit; background: rgb(232 226 212 / .1); }
 @media (max-width: 520px) { .sf-confirm__keys { justify-content: stretch; } .sf-confirm__key { flex: 1 1 100%; } }
-@media (prefers-reduced-motion: reduce) {
-  #sf-confirm-root, #sf-confirm-root.sf-confirm--in { transition: none; }
-  .sf-confirm, .sf-confirm::before, .sf-confirm::after, .sf-confirm > *, .sf-confirm__head::before { animation: none; }
-  .sf-confirm__key, .sf-confirm__key::after, .sf-drawer__verb::after, .sf-drawer__x::after { transition: none; }
-  .sf-confirm__key:hover, .sf-confirm__key:focus-visible, .sf-confirm__key:active { transform: none; }
-}
+
+  html.sf-reduce-motion #sf-confirm-root, html.sf-reduce-motion #sf-confirm-root.sf-confirm--in { transition: none; }
+  html.sf-reduce-motion .sf-confirm, html.sf-reduce-motion .sf-confirm::before, html.sf-reduce-motion .sf-confirm::after, html.sf-reduce-motion .sf-confirm > *, html.sf-reduce-motion .sf-confirm__head::before { animation: none; }
+  html.sf-reduce-motion .sf-confirm__key, html.sf-reduce-motion .sf-confirm__key::after, html.sf-reduce-motion .sf-drawer__verb::after, html.sf-reduce-motion .sf-drawer__x::after { transition: none; }
+  html.sf-reduce-motion .sf-confirm__key:hover, html.sf-reduce-motion .sf-confirm__key:focus-visible, html.sf-reduce-motion .sf-confirm__key:active { transform: none; }
+
 html.sf-reduce-motion #sf-confirm-root, html.sf-reduce-motion #sf-confirm-root.sf-confirm--in { transition: none; }
 html.sf-reduce-motion .sf-confirm, html.sf-reduce-motion .sf-confirm::before, html.sf-reduce-motion .sf-confirm::after,
 html.sf-reduce-motion .sf-confirm > *, html.sf-reduce-motion .sf-confirm__head::before { animation: none; }
@@ -617,7 +617,7 @@ html.sf-reduce-motion .sf-confirm__key:active { transform: none; }
   background: var(--sf-pop-glass); box-shadow: var(--sf-pop-shadow); overflow-wrap: anywhere;
   font: 500 14px/1.5 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); letter-spacing: .005em; color: var(--dp-ink, #e8e2d4);
   text-wrap: pretty; animation: sf-pop-tip 160ms var(--sf-pop-settle) backwards; }
-@media (prefers-reduced-motion: reduce) { #sf-why-tip { animation: none; } }
+ html.sf-reduce-motion #sf-why-tip { animation: none; } 
 html.sf-reduce-motion #sf-why-tip { animation: none; }
 @media (forced-colors: active) { #sf-why-tip { background: Canvas; color: CanvasText; border: 1px solid CanvasText; } }
 
@@ -657,7 +657,7 @@ html.sf-reduce-motion #sf-why-tip { animation: none; }
 .sf-find__hint { width: min(calc(660px * var(--k-s)), 92vw); box-sizing: border-box; padding: calc(14px * var(--k-s)) calc(28px * var(--k-s)) 0; color: var(--dp-ink-mute, #b0aea6);
   font-family: var(--dp-face-etch, "Archivo", "Instrument Sans", system-ui, sans-serif); font-variation-settings: "wght" 600, "wdth" 104; font-size: max(12px, calc(12px * var(--k-s)));
   letter-spacing: .12em; text-transform: uppercase; text-wrap: balance; animation: sf-pop-rise 320ms var(--sf-pop-settle) 160ms backwards; }
-@media (prefers-reduced-motion: reduce) { .sf-find, .sf-find__input, .sf-find__results, .sf-find__hint { animation: none; } .sf-find__row, .sf-find__row::before { transition: none; } }
+ html.sf-reduce-motion .sf-find, html.sf-reduce-motion .sf-find__input, html.sf-reduce-motion .sf-find__results, html.sf-reduce-motion .sf-find__hint { animation: none; } html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before { transition: none; } 
 html.sf-reduce-motion .sf-find, html.sf-reduce-motion .sf-find__input, html.sf-reduce-motion .sf-find__results, html.sf-reduce-motion .sf-find__hint { animation: none; }
 html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before { transition: none; }
 @media (forced-colors: active) {
@@ -1141,7 +1141,7 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
 .sf-postcard__rumor { margin-top: 6px; font-style: italic; color: var(--dp-ink-mute, #b0aea6); }
 /* The place's own greeting line (sectorArrivalPlate.js owns it) — under the name, in its voice. */
 .sf-postcard__voice { max-width: 56ch; margin: 2px 0 4px; font-style: italic; color: var(--dp-ink-dim, #b7b4a6); }
-@media (prefers-reduced-motion: reduce) { #sf-sector-postcard, #sf-sector-postcard::before, #sf-sector-postcard::after { animation: none; } }
+ html.sf-reduce-motion #sf-sector-postcard, html.sf-reduce-motion #sf-sector-postcard::before, html.sf-reduce-motion #sf-sector-postcard::after { animation: none; } 
 html.sf-reduce-motion #sf-sector-postcard, html.sf-reduce-motion #sf-sector-postcard::before, html.sf-reduce-motion #sf-sector-postcard::after { animation: none; }
 /* On a phone the card is an arrival banner: the name, the place's own greeting and its faction line. The full
    card stood 356px tall in a sideways phone's 390px, ran off the bottom and lay under the touch deck's power

@@ -64,7 +64,7 @@
    leaving beat below already owns the exit. Reduced motion cuts it. */
 .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: sf-prompt-in 150ms ease-out 1; }
 @keyframes sf-prompt-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: none; } }
+ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: none; } 
 html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animation: none; }
 
 .sf-prompt__head {
@@ -352,9 +352,9 @@ body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-panel.open {
   body.sf-cargo-open.sf-flight-decision-open #hud .sf-cargo-inspector { width: auto; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sf-prompt, .sf-prompt__choice, .sf-prompt-chip { transition: none !important; transform: none !important; }
-}
+
+  html.sf-reduce-motion .sf-prompt, html.sf-reduce-motion .sf-prompt__choice, html.sf-reduce-motion .sf-prompt-chip { transition: none !important; transform: none !important; }
+
 html.sf-reduce-motion .sf-prompt,
 html.sf-reduce-motion .sf-prompt__choice,
 html.sf-reduce-motion .sf-prompt-chip { transition: none !important; transform: none !important; }

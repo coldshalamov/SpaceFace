@@ -92,8 +92,8 @@ test('static: no runtime resolution governor; bloom exposes setContentScale for 
   assert.match(BLOOM_SRC, /uUvScale/, 'downsample/composite must remap UV for content sub-rects');
   assert.match(
     RENDERER_SRC,
-    /setContentScale\s*\(\s*dyn\s*\)/,
-    '_applySize must forward dynResScale to bloom.setContentScale',
+    /setContentScale\s*\(\s*\([^)]*worldContentScale[^)]*\)\s*\*\s*dyn\s*\)/,
+    '_applySize must forward the Render resolution scale times dynResScale to bloom.setContentScale',
   );
   assert.doesNotMatch(
     RENDERER_SRC,

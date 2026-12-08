@@ -11,10 +11,11 @@ import {
   effectiveTetherPolicy,
   rebasePersistedTetherPolicy,
 } from '../src/combat/attachments.js';
-import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { createCombatCatalog, ensureCombatState, noteAttachmentRosterChanged } from '../src/combat/runtime.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
 import { rankMasslineIntent } from '../src/combat/masslineTargetScoring.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { denialPillPaintText, resolveMasslineBracketRead } from '../src/ui/line/model.js';
 import { cadenceAxis } from '../src/systems/masslineControlLaw.js';
 
 const DT = 1 / 60;
@@ -347,9 +348,11 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
     assert.deepEqual(runOnce(), first, 'the tie-break is deterministic across identical runs');
   }
 
-  // Surface-reach contract (pre-T04): center <= maxLength + radius. maxLength=390, radius=20.
-  // Independent hard-coded bounds: center-at-390 latches; surface-within-390 (center 410) latches;
-  // surface-beyond (center 410.001) fails out-of-range.
+  // The reach ring: the Line may START this far past its real length —
+  // maxLength × (1 + INPUT_WINDOWS.rangeMarginFrac) = 390 × 1.12 = 436.8 — plus the body radius,
+  // for ranking, preview and press alike. With a 20-radius body: center-at-390 latches;
+  // surface-inside-ring at center 410 latches (its surface sits at 390); the body is out beyond
+  // 436.8 + 20 = 456.8.
   {
     const rockAt = asteroid(15, { pos: { x: 390, z: 0 }, radius: 20, mass: 640 });
     const h = buildHarness([rockAt], { aimWorld: { x: 390, z: 0 } });
@@ -366,11 +369,12 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
     assert.equal(h.events.latched[0].targetId, rockSurf.id);
   }
   {
-    // Surface beyond maxLength: exclusive Focus lease keeps the denial as out-of-range
-    // (ordinary pool pre-filter would drop it as no-target; Focus is exclusive past reach).
-    const foeBeyond = hostileShip(17, { pos: { x: 410.001, z: 0 }, radius: 20, mass: 500 });
+    // Beyond the reach ring (436.8 + 20 = 456.8): exclusive Focus lease keeps the denial as
+    // out-of-range (ordinary pool pre-filter would drop it as no-target; Focus is exclusive
+    // past the ring).
+    const foeBeyond = hostileShip(17, { pos: { x: 460, z: 0 }, radius: 20, mass: 500 });
     const h = buildHarness([foeBeyond], {
-      aimWorld: { x: 410.001, z: 0 },
+      aimWorld: { x: 460, z: 0 },
       targetId: foeBeyond.id,
       playerState: {
         flybyFocus: { active: true, targetId: foeBeyond.id, until: 99, latchScale: 1 },
@@ -461,12 +465,19 @@ test('transient projectiles and effects are not Massline targets unless explicit
   };
   assert.equal(isAttachable({ ...base, id: 31, type: 'projectile' }, 1), false);
   assert.equal(isAttachable({ ...base, id: 32, type: 'fx' }, 1), false);
-  assert.equal(isAttachable({
+  // The renderer is part of eligibility: a projectile the visual factory does not draw (the bare
+  // fixture resolves to the default energy-card recipe) is never ropable, even with the explicit
+  // authoring flag. A drawn round (the missile mesh) may opt in.
+  const drawnRound = {
     ...base,
     id: 33,
     type: 'projectile',
-    data: { masslineTetherable: true },
-  }, 1), true, 'an authored physical projectile may opt in explicitly');
+    data: { weaponId: 'missile', masslineTetherable: true },
+  };
+  assert.equal(isAttachable(drawnRound, 1), true,
+    'an authored physical projectile the renderer draws may opt in');
+  assert.equal(isAttachable({ ...drawnRound, data: { weaponId: 'missile' } }, 1), false,
+    'the transient gate still governs a drawn projectile that does not opt in');
   assert.equal(isAttachable({ ...base, id: 34, type: 'unregistered-world-object' }, 1), true,
     'durable world objects must not require a central eligibility-list edit');
 });
@@ -629,6 +640,9 @@ test('T04 §2: F while attached cuts (toggle); second create hits owner_attachme
     brokenTick: null,
     breakReason: null,
   };
+  // Direct test injection must bump the roster revision like the service's own writes do:
+  // orderedAttachments(true) caches the active list by container.revision.
+  noteAttachmentRosterChanged(harness.state.combat.attachments);
   const blocked = harness.attachments.create({
     defId: 'tether_standard',
     ownerId: harness.p.id,
@@ -979,13 +993,14 @@ test('Massline Spools snapshot their authored payout ceiling without changing la
     );
   }
 
-  const tooFar = asteroid(719, { pos: { x: 420, z: 0 }, radius: 14 });
+  const tooFar = asteroid(719, { pos: { x: 470, z: 0 }, radius: 14 });
   const longSpool = buildHarness([tooFar], {
     player: player({ data: { derived: { tetherSpoolMult: 6 } } }),
-    aimWorld: { x: 420, z: 0 },
+    aimWorld: { x: 470, z: 0 },
   });
   fireLatch(longSpool);
-  assert.equal(longSpool.events.latched.length, 0, 'a long spool does not extend acquisition range');
+  assert.equal(longSpool.events.latched.length, 0,
+    'a long spool does not extend the 12% reach ring');
   assert.equal(longSpool.events.denied.at(-1)?.reason, 'out-of-range');
 });
 
@@ -1296,4 +1311,67 @@ test('direct line outcomes retain only the matching current input receipt', () =
   receipt = { sequence: 54, tick: 60, phase: 'cut' };
   h.system.update(DT, h.state);
   assert.deepEqual(h.events.cut.at(-1).lineActionReceipt, receipt);
+});
+
+// Swarm round 1 lane report: F on a selected rock out of rope reach said nothing. A Shift-Tab pick
+// (targetKind 'object') past the Line's reach must always refuse out loud: the denial event with
+// reason out-of-range (it drives the deny cue and the pill) and the pill's TOO FAR words.
+test('F on a selected object beyond rope reach refuses out-of-range and the pill says TOO FAR', () => {
+  for (const x of [560, 694, 1500]) {
+    const rock = asteroid(40, { pos: { x, z: 0 }, radius: 20, mass: 640 });
+    const h = buildHarness([rock], {
+      aimWorld: { x: 0, z: -300 },
+      targetId: rock.id,
+      playerState: { targetKind: 'object' },
+    });
+    fireLatch(h);
+    assert.equal(h.events.latched.length, 0, `rock at ${x} is out of reach`);
+    assert.equal(h.events.denied.length, 1, `a selected rock ${x} wu away gets a refusal; got ${JSON.stringify(h.events.denied)}`);
+    assert.equal(h.events.denied[0].reason, 'out-of-range', JSON.stringify(h.events.denied));
+    assert.equal(h.events.denied[0].targetId, rock.id, JSON.stringify(h.events.denied));
+    assert.equal(denialPillPaintText(resolveMasslineBracketRead('out-of-range', h.events.denied[0].reason), false),
+      'TOO FAR · FLY CLOSER');
+  }
+});
+
+// A rock inside reach is roped when nothing stands between; a fixed station on the line is a real "blocked"
+// that names the pick, so its pill reads.
+test('F on a selected rock 286 wu away ropes it when clear and refuses blocked, naming it, behind a station', () => {
+  const clear = asteroid(41, { pos: { x: 286, z: 0 }, radius: 20, mass: 640 });
+  const a = buildHarness([clear], { aimWorld: { x: 0, z: -300 }, targetId: clear.id, playerState: { targetKind: 'object' } });
+  fireLatch(a);
+  assert.equal(a.events.denied.length, 0, JSON.stringify(a.events.denied));
+  assert.equal(a.events.latched[0]?.targetId, clear.id);
+  const wall = station(42, { pos: { x: 150, z: 0 }, radius: 60 });
+  const behind = asteroid(43, { pos: { x: 286, z: 0 }, radius: 20, mass: 640 });
+  const b = buildHarness([wall, behind], { aimWorld: { x: 0, z: -300 }, targetId: behind.id, playerState: { targetKind: 'object' } });
+  fireLatch(b);
+  assert.equal(b.events.latched.length, 0);
+  assert.equal(b.events.denied[0]?.reason, 'blocked', JSON.stringify(b.events.denied));
+  assert.equal(b.events.denied[0]?.targetId, behind.id);
+});
+
+// Crowded round: loose rocks inside reach never stand in for a far Shift-Tab pick, and a loose rock
+// on the line to a near pick does not turn a reachable pick into "blocked".
+test('F on a far pick in a crowded live round refuses out-of-range, naming it, and ropes no neighbour', () => {
+  const far = asteroid(50, { pos: { x: 694, z: 0 }, radius: 20, mass: 640 });
+  const near1 = asteroid(51, { pos: { x: 120, z: 30 }, radius: 14, mass: 300 });
+  const near2 = asteroid(52, { pos: { x: 200, z: -40 }, radius: 14, mass: 300 });
+  const h = buildHarness([far, near1, near2], { aimWorld: { x: 694, z: 0 }, targetId: far.id,
+    playerState: { targetKind: 'object' } });
+  h.state.run = { kind: 'survival', phase: 'active' };
+  fireLatch(h);
+  assert.equal(h.events.latched.length, 0, 'no neighbour is roped in place of the pick');
+  assert.equal(h.events.denied[0]?.reason, 'out-of-range', JSON.stringify(h.events.denied));
+  assert.equal(h.events.denied[0]?.targetId, far.id);
+});
+
+test('F on a reachable pick with a loose rock on the line ropes the pick, not blocked', () => {
+  const pick = asteroid(53, { pos: { x: 286, z: 0 }, radius: 20, mass: 640 });
+  const loose = asteroid(54, { pos: { x: 140, z: 2 }, radius: 14, mass: 200 });
+  const h = buildHarness([pick, loose], { aimWorld: { x: 286, z: 0 }, targetId: pick.id,
+    playerState: { targetKind: 'object' } });
+  fireLatch(h);
+  assert.deepEqual(h.events.denied, [], JSON.stringify(h.events.denied));
+  assert.equal(h.events.latched[0]?.targetId, pick.id);
 });

@@ -820,6 +820,14 @@ function journeyActTrackerFullLine(state) {
   return act ? localizeText(journeyActLabel(act)) : '';
 }
 
+/** True while a Swarm run (any phase but inactive) owns the screen: the campaign tracker stays out of it. */
+export function swarmOwnsObjective(state) {
+  const run = state && state.run;
+  if (!run || typeof run !== 'object') return false;
+  if (run.phase === 'inactive') return false;
+  return run.ruleset === 'swarm' || run.kind === 'survival' || isRunSealed(state);
+}
+
 /**
  * One painted destination for the live flight tracker: where, then a line break, then the readings
  * (the tracker sets white-space:pre-line). Titles and GOAL restatements stay off. `surface: 'chart'`
@@ -831,9 +839,9 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
   if (temporaryCircuit && command?.owner === 'story') {
     return { show: false, line: '', urgent: false, actLine };
   }
-  // Crucible runs are sealed from campaign navigation. Keep the mission tracker quiet at its
-  // owner, rather than relying only on the run-focus stylesheet to catch inherited story state.
-  if (state && state.run && state.run.kind === 'survival' && isRunSealed(state)) {
+  // Swarm never shows Adventure's objective tracker or act line, however the page got here (a cold
+  // Swarm start, or a Swarm run after an Adventure run on the same page): the run's door decides.
+  if (swarmOwnsObjective(state)) {
     return { show: false, line: '', urgent: false, actLine: '' };
   }
   if (!command) return { show: false, line: '', urgent: false, actLine };
@@ -3121,7 +3129,7 @@ export function createHud(ctx, alerts) {
       z-index:40; }
     .sf-caption.show { opacity:1; transform:translate(-50%, 0); }
     .sf-caption.assertive { color:var(--k-signal); }
-    @media (prefers-reduced-motion: reduce) { .sf-caption { transition:opacity .18s ease; transform:translate(-50%,0); } }
+     html.sf-reduce-motion .sf-caption { transition:opacity .18s ease; transform:translate(-50%,0); } 
     `;
     document.head.appendChild(cs);
   }
@@ -3265,9 +3273,9 @@ export function createHud(ctx, alerts) {
     }
     html.sf-reduce-motion .sf-tell.is-pulse,
     html.sf-reduce-flash .sf-tell.is-pulse { animation:none !important; }
-    @media (prefers-reduced-motion: reduce) {
-      .sf-tell.is-pulse { animation:none !important; }
-    }
+    
+      html.sf-reduce-motion .sf-tell.is-pulse { animation:none !important; }
+    
     `;
     document.head.appendChild(ts);
   }
@@ -5268,7 +5276,8 @@ export function createHud(ctx, alerts) {
     // mtTime's display is owned by paintTutorialTrackerCaption below; pre-hiding it here
     // flipped its inline display none -> block on every tick while a caption was up.
     if (dest.line) rememberObjective(objectiveRecall, dest.line);
-    const showObjective = objectiveVisible(objectiveRecall, dest.show);
+    // A pinned recall must not carry an Adventure line into Swarm.
+    const showObjective = !swarmOwnsObjective(state) && objectiveVisible(objectiveRecall, dest.show);
     // W1 Journey: the act is its own line above the objective, not a prefix buried in the
     // action string (which prefers the beat-specific reason). The line also survives a
     // dock-modal because the persistent `act:<n>` receipt is separate.
@@ -7561,6 +7570,9 @@ export function createHud(ctx, alerts) {
       }
       return nearest;
     };
+    // A card in the Stage prompt slot (the hail offer) keeps its own seat; the pinned Dock tag yields to it.
+    const promptCardEl = document.querySelector('#sf-stage-prompt .sf-stage__item');
+    const promptCard = promptCardEl && !promptCardEl.hidden && promptCardEl.isConnected ? readReceiptRect(promptCardEl) : null;
     const stationId = dock.getAttribute('data-dock-station');
     if (w >= 840 && document.documentElement.dataset.sfMobileFlight !== '1') {
       const station = followed?.station || resolveDockStation(stationId);
@@ -7573,7 +7585,7 @@ export function createHud(ctx, alerts) {
         const x = at.x + reach + width <= w - 18 ? at.x + reach : at.x - reach - width;
         const anchorBox = { x, y: Math.max(24, at.y - (wide ? 77 : 53)), width, height: wide ? 38 : 34 };
         const obs = objectiveEdgeObstacles();
-        const blockers = [obs?.left, obs?.right, obs?.orrery, obs?.rail, decision,
+        const blockers = [obs?.left, obs?.right, obs?.orrery, obs?.rail, decision, promptCard?.height > 0 ? promptCard : null,
           utilityRow && utilityRow.style.display !== 'none' ? plateBox(utilityRow) : null].filter(Boolean);
         const clear = x >= 18 && x + width <= w - 18 && blockers.every((b) => !rectsOverlap(anchorBox, b));
         if (clear) {
@@ -7589,16 +7601,17 @@ export function createHud(ctx, alerts) {
     clearAttr(dock, 'data-visor-anchored');
     visorDockCue.hide();
     const box = flightInstrumentRects(w, h).dockPrompt;
-    if (decision?.height > 0 && rectsOverlap(box, decision)) {
+    for (const cover of [decision, promptCard]) {
+      if (!(cover?.height > 0) || !rectsOverlap(box, cover)) continue;
       const gap = 12;
-      const rightEdge = Math.floor(decision.left) - gap;
+      const rightEdge = Math.floor(cover.left) - gap;
       if (rightEdge >= box.width + gap) {
         box.x = rightEdge - box.width;
         const objective = objectiveEdgeObstacles()?.left;
         if (objective && rectsOverlap(box, objective)) box.y = Math.ceil(objective.bottom) + gap;
       } else {
-        const above = Math.floor(decision.top) - box.height - gap;
-        box.y = above >= gap ? above : Math.min(h - box.height - gap, Math.ceil(decision.bottom) + gap);
+        const above = Math.floor(cover.top) - box.height - gap;
+        box.y = above >= gap ? above : Math.min(h - box.height - gap, Math.ceil(cover.bottom) + gap);
       }
     }
     placeFlightBox(dock, box);

@@ -16,26 +16,25 @@ const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def && def.id, def]));
 import { pilotBendGroupFor, pilotNodeStanding, PILOT_BEND_GROUPS, PILOT_NODES } from '../src/data/pilotTree.js';
 import { wrapCanvasLines } from '../src/localization/layout.js';
 
-test('activeHangarTracks hides retired stat tracks; rerolls stays live', () => {
+test('activeHangarTracks is empty: every track is retired, the Hangar sells only hulls (2026-12-08: a bought reroll never reached a run)', () => {
   const live = activeHangarTracks().map((t) => t.id);
-  assert.ok(live.includes('rerolls'), 'rerolls still sells');
-  for (const id of ['plating', 'shield', 'war_chest', 'broker', 'magnet']) {
-    assert.ok(!live.includes(id), `${id} is not for sale`);
-    assert.equal(isRetiredHangarTrack(id), true);
+  assert.deepEqual(live, []);
+  for (const id of ['plating', 'shield', 'war_chest', 'broker', 'magnet', 'rerolls']) {
+    assert.equal(isRetiredHangarTrack(id), true, `${id} is not for sale`);
   }
-  assert.equal(isRetiredHangarTrack('rerolls'), false);
-  assert.equal(activeHangarTracks().length, HANGAR_TRACKS.length - 5);
+  assert.equal(activeHangarTracks().length, HANGAR_TRACKS.length - 6);
 });
 
-test('buying a retired stat track is refused cleanly; rerolls still buys', () => {
+test('buying a retired track is refused cleanly, rerolls included', () => {
   const hangar = { ...emptyHangar(), bounty: 1000 };
   const refused = buyTrack(hangar, 'plating');
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, 'retired');
   assert.equal(refused.hangar.bounty, 1000, 'no bounty leaves the bank');
   const bought = buyTrack(hangar, 'rerolls');
-  assert.equal(bought.ok, true, 'live tracks still sell');
-  assert.equal(bought.hangar.ranks.rerolls, 1);
+  assert.equal(bought.ok, false, 'rerolls is retired too: the run ignores a hangar rank');
+  assert.equal(bought.reason, 'retired');
+  assert.equal(bought.hangar.bounty, 1000);
 });
 
 test('legacy ranks survive migration as service marks even for retired tracks', () => {

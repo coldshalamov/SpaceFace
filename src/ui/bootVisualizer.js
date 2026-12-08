@@ -27,9 +27,7 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
   video.setAttribute('playsinline', ''); video.setAttribute('data-boot-native', 'true');
   // Existing title optics remain live; boot optics are already in the media.
   video.__sfSignalRemix?.destroy?.();
-  let mediaQuery;
-  try { mediaQuery = host.matchMedia?.('(prefers-reduced-motion: reduce)'); } catch {}
-  const reduced = () => !!mediaQuery?.matches || !!document.documentElement?.classList?.contains('sf-reduce-motion');
+  const reduced = () => !!document.documentElement?.classList?.contains('sf-reduce-motion');
   const quiet = () => !!document.documentElement?.classList?.contains('sf-reduce-flash');
   let disposed = false, wanted = false, pageHidden = false, art = null, artPending = null;
   let clock = null, clockStart = null, progress = { progress: 0 };
@@ -122,7 +120,6 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
   const hidePage = () => { pageHidden = true; refresh(); };
   const showPage = () => { pageHidden = false; refresh(); };
   document.addEventListener?.('visibilitychange', refresh);
-  mediaQuery?.addEventListener?.('change', refresh);
   host.addEventListener?.('pagehide', hidePage); host.addEventListener?.('pageshow', showPage);
   let observer = null;
   if (host.MutationObserver && document.documentElement) {
@@ -145,7 +142,6 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
       ctl.stop(); disposed = true; media.destroy(); art?.destroy(); art = null;
       detailObserver?.disconnect(); detailObserver = null;
       observer?.disconnect(); document.removeEventListener?.('visibilitychange', refresh);
-      mediaQuery?.removeEventListener?.('change', refresh);
       host.removeEventListener?.('pagehide', hidePage); host.removeEventListener?.('pageshow', showPage);
       owners.delete(document);
     },

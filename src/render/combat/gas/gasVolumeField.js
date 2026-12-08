@@ -20,6 +20,7 @@ import {
   unregisterDynamicBufferOwner,
 } from '../../dynamicBufferRanges.js';
 import { impactOutwardNormal } from '../impactEventRecord.js';
+import { readWorldRasterSize } from '../../worldRaster.js';
 import { GAS_FAMILIES, GAS_FAMILY_BY_ID, gasFamilyForImpact, gasFilmFor } from './gasFamilies.js';
 import { VFX_BUDGET } from '../../vfx/vfxBudget.js';
 import {
@@ -102,7 +103,7 @@ class GasVolumeField {
       );
       material.uniforms.uObjectToWorld.value.copy(mesh.matrixWorld);
       if (renderer && typeof renderer.getDrawingBufferSize === 'function') {
-        material.uniforms.uViewportHeight.value = renderer.getDrawingBufferSize(_viewportScratch).y;
+        material.uniforms.uViewportHeight.value = readWorldRasterSize(renderer, _viewportScratch).y;
       }
     };
 

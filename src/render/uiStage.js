@@ -39,7 +39,8 @@ import { activeOwnedShip } from '../data/hullIdentity.js';
 import { loadAuthoredPart as loadAuthoredPartLive } from './assetLoader.js';
 import { getAssetResidency } from './assetResidency.js';
 import { detachStashedStaleWebGlDisposeListeners } from './contextResourceLifecycle.js';
-import { suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLibrary.js';
+import { drawStageUpscaled, stageContentRect } from './uiStageUpscale.js';
+import { kestrelWearsPersonalMark, suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLibrary.js';
 import { SHIP_DECALS } from '../core/shipAppearance.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { isReleaseAssetMode } from './releaseMode.js';
@@ -456,9 +457,9 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
     const override = request.shipworksPreviewDecalId;
     const owned = activeOwnedShip(state);
     const ownedDecal = owned?.appearance?.decalId;
-    const personal = override !== undefined ? override === 'borrowed_time'
+    const personal = override !== undefined ? kestrelWearsPersonalMark({ decalId: override, ownedDecal: true })
       : owned?.defId === 'ship_kestrel'
-        && (!SHIP_DECALS.includes(ownedDecal) || ownedDecal === 'borrowed_time');
+        && (!SHIP_DECALS.includes(ownedDecal) || kestrelWearsPersonalMark({ decalId: ownedDecal, ownedDecal: true }));
     stage.hullPersonalMark.visible = personal;
   }
   // Replay keeps the flight scene's authored reflection light. Bare metal cannot
@@ -774,9 +775,8 @@ function canvasIsVisible(renderer, stage) {
 function motionAllowed(state) {
   const video = state && state.settings && state.settings.video;
   if (video && video.motionReduce) return false;
-  if (typeof matchMedia === 'function') {
-    try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (_) {}
-  }
+  // The game's Motion setting decides (accessibility.js puts it on the root); the OS flag never does.
+  if (typeof document !== 'undefined' && document.documentElement?.classList?.contains('sf-reduce-motion')) return false;
   return true;
 }
 
@@ -1466,7 +1466,10 @@ function drawStage(built, renderer, state, dt = 0, target = null) {
     renderer.autoClear = true;
     renderer.shadowMap.enabled = built.rig.shadows;
     renderer.setClearColor(built.spec.sky.ground, 1);
-    renderer.render(built.scene, built.camera);
+    // A canvas draw obeys the Render resolution like the world: draw the content rect, CAS it up.
+    const rect = target ? null : stageContentRect(renderer, state?.render?.worldContentScale);
+    if (rect) drawStageUpscaled(renderer, built.scene, built.camera, rect);
+    else renderer.render(built.scene, built.camera);
   } finally {
     renderer.setRenderTarget(previousTarget);
     renderer.autoClear = previousAutoClear;

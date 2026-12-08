@@ -9,7 +9,7 @@ import test from 'node:test';
 // first and compose quickly. Every GPU tier now consumes the same explicit player + shell set;
 // optional actors remain diagnostics and stream after the first flight frame.
 import * as partsLibrary from '../src/render/partsLibrary.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function makeEntity({ id, type = 'ship', status = 'missing', isPlayer = false, pos = null, data = {} }) {
   return {

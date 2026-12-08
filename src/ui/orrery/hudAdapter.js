@@ -55,10 +55,10 @@ const SWARM_PERK_ICON = Object.freeze({
   chain_reactor: 'fire',
 });
 // The six flight powers: one name per power everywhere on the flight HUD.
-const GROUP_NAME = Object.freeze({ PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', LINE: 'Line', GYRE: 'Gyre', CLOAK: 'Cloak' });
-const GROUP_ICON = Object.freeze({ Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Line: 'line', Gyre: 'well', Cloak: 'seed' });
+const GROUP_NAME = Object.freeze({ PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope', GYRE: 'Gyre', CLOAK: 'Cloak' });
+const GROUP_ICON = Object.freeze({ Pull: 'well', Shove: 'repel', Pin: 'seed', Bomb: 'munitions', Plow: 'cone', Rope: 'line', Gyre: 'well', Cloak: 'seed' });
 // One tint per power: the Cluster colours each key's mark so a glance tells them apart.
-const GROUP_POWER = Object.freeze({ PULL: 'pull', SHOVE: 'shove', PIN: 'pin', BAY: 'bomb', RIG: 'plow', LINE: 'line', GYRE: 'gyre', CLOAK: 'cloak' });
+const GROUP_POWER = Object.freeze({ PULL: 'pull', SHOVE: 'shove', PIN: 'pin', BAY: 'bomb', RIG: 'plow', ROPE: 'line', GYRE: 'gyre', CLOAK: 'cloak' });
 // The rail's 24-px glyph names → the 48-px kit icon file names the Cluster masks.
 const SLOT_ICON = Object.freeze({ munitions: 'munitions', blast: 'fire', tether: 'line', seed: 'seed', well: 'well', repel: 'repel', cone: 'cone', skim: 'skim', weapon: 'munitions' });
 const SLOT_ARSENAL = Object.freeze({ 0: 'power_travel_burn', 1: 'field_well_standard', 2: 'field_repulsor_standard',

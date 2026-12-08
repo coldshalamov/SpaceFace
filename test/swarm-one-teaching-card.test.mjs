@@ -679,7 +679,7 @@ test('a new round retires the previous round brief on the wave boundary', () => 
     lane.offer(BRIEF);
     const followUp = {
       id: 'swarm:brief:1:line-object', mechanic: SWARM_TEACH_MECHANIC.ropeThrow, repeat: true,
-      kicker: 'Line', title: 'Use the Line', line: 'Aim at a rock or canister, then use the Line',
+      kicker: 'Rope', title: 'Use the Line', line: 'Aim at a rock or canister, then use the Line',
     };
     assert.equal(lane.offer(followUp), 'shown', 'the rope follow-up is offered beside the brief');
     assert.equal(lane.used(SWARM_TEACH_MECHANIC.ropeThrow), true,
@@ -746,7 +746,7 @@ test('round three rope card retires on any real player latch, including a rock, 
   withLane(({ lane, bus }) => {
     bus.emit('run:waveStarted', { wave: 3 });
     assert.equal(lane.visibleId(), 'swarm:round:3');
-    assert.match(laneText(lane), /Line/);
+    assert.match(laneText(lane), /Rope/);
     bus.emit('tether:latched', { sourceId: 999, targetId: 10 });
     assert.equal(lane.visibleId(), 'swarm:round:3', 'a non-player latch proves nothing');
     bus.emit('tether:latched', { sourceId: 1, targetId: 10 });

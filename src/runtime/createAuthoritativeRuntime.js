@@ -48,7 +48,7 @@ function destroySimulationSystems(systems) {
  * @param {object} [options.helpers]
  * @param {object[]} [options.systems] focused explicit systems (honest evidence)
  * @param {Map|object} [options.systemLookup] materialize full profile systems
- * @param {{ aiSlot?: object, flightSlot?: object, aiBackend?: string, flightBackend?: string }} [options.slots]
+ * @param {{ aiSlot?: object, flightSlot?: object, aiBackend?: string }} [options.slots]
  * @param {boolean} [options.nodeSafeOnly]
  * @param {boolean} [options.tacticalAI]
  * @param {'worker'} [options.stepMode] dedicated realm with live input and worker batching
@@ -64,18 +64,14 @@ export function createAuthoritativeRuntime(options = {}) {
   // H4: Node production-fidelity path — materialize full node-safe manifest when no
   // explicit systems list and no caller-supplied lookup.
   // Pass selected AI/flight slots into the resolver so selectedSlots match browser (not unbound).
-  // I5: legacy47a defaults to LEGACY AI + LEGACY flight (not tactical / flightV3).
+  // I5: legacy47a defaults to the legacy AI path (no tactical AI unless the caller opts in); flight is always flightV3.
   let systemLookup = options.systemLookup;
   let slots = options.slots || null;
   if (!explicit && !systemLookup && options.nodeSafeOnly === true) {
     // Production Node defaults: tactical AI + flight V3 (same as browser createRegistry).
-    // legacy47a Node defaults: legacy flight (frozen 47-A / sf-sim); AI has no legacy backend.
-    const flightBackend = (slots && slots.flightBackend)
-      || (isLegacy47a ? 'legacy' : 'v3');
     systemLookup = getNodeSystemFactoryTable({
       aiSlot: slots && slots.aiSlot,
       flightSlot: slots && slots.flightSlot,
-      flightBackend,
     });
     const aiSlot = (slots && slots.aiSlot) || systemLookup.get('aiSlot');
     const flightSlot = (slots && slots.flightSlot) || systemLookup.get('flightSlot');
@@ -84,14 +80,11 @@ export function createAuthoritativeRuntime(options = {}) {
       flightSlot,
       aiBackend: (slots && slots.aiBackend)
         || ((aiSlot && aiSlot.name === 'tacticalAI') ? 'sg06-tactical' : 'legacy'),
-      flightBackend: (slots && slots.flightBackend)
-        || flightBackend,
     };
   } else if (!explicit && isLegacy47a && !slots) {
     // Even without nodeSafeOnly materialization, report frozen 47-A backend selection.
     slots = {
       aiBackend: options.tacticalAI === true ? 'sg06-tactical' : 'legacy',
-      flightBackend: 'legacy',
       ...(options.slots || {}),
     };
   }

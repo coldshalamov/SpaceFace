@@ -11,7 +11,7 @@ import { acquireReleaseBuildLock, assertReleasePathSafe, renameReleasePathWithRe
 import { assertBundleBytes, RELEASE_CANDIDATE_SCHEMA, requireBundleDigest, webReleaseVerificationSteps } from './deploy-web.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const BUILD_LIMIT_MS = 6 * 60_000;
+const BUILD_LIMIT_MS = (Number(process.env.RC_BUILD_LIMIT_MIN) || 6) * 60_000;
 const VERIFY_LIMIT_MS = 15 * 60_000;
 const windows = process.platform === 'win32';
 

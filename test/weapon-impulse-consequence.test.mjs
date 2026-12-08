@@ -1292,7 +1292,7 @@ test('collision consequences are live on the default route at the last control-w
   const { createRegistry } = await import('../src/core/registry.js');
   const registry = createRegistry({
     state: {
-      settings: { gameplay: { aiBackend: 'sg06-tactical', flightBackend: 'v3', physicsBackend: 'rapier-dynamic' } },
+      settings: { gameplay: { aiBackend: 'sg06-tactical', physicsBackend: 'rapier-dynamic' } },
     },
   });
   const systems = registry.systems.map((system) => system.name);

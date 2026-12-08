@@ -10,7 +10,7 @@ import {
   readStartupRouteMarks,
   alignStartupRouteMarks,
 } from '../scripts/lib/runtimeWitnessProductionMatrix.mjs';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function withStartupMarkRealm(run) {
   const oldWindow = globalThis.window, oldDocument = globalThis.document, oldPerformance = globalThis.performance;

@@ -690,6 +690,10 @@ class HudText {
   constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
   get textContent() { return this._text; }
   set textContent(value) { this._text = String(value); }
+  // Fidelity: real DOM Text.data mirrors textContent, and instrument readouts repaint digits
+  // through it (orrery/flightCluster.js).
+  get data() { return this._text; }
+  set data(value) { this._text = String(value); }
 }
 
 class HudElement {
@@ -701,8 +705,8 @@ class HudElement {
     this.childNodes = this.children;
     this.parentNode = null;
     this.style = new HudStyle();
-    this.dataset = {};
     this.attributes = new Map();
+    this.dataset = datasetProxy(this);
     this.classList = new HudClassList(this);
     this._className = '';
     this._innerHTML = '';
@@ -762,7 +766,6 @@ class HudElement {
     if (name === 'id') this.id = text;
     if (name === 'class') this.className = text;
     if (name === 'style') parseStyle(this.style, text);
-    if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = text;
   }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   removeAttribute(name) { this.attributes.delete(name); }
@@ -850,6 +853,31 @@ function parseStyle(style, value) {
 }
 
 function dataKey(value) { return value.replace(/-([a-z])/g, (_m, c) => c.toUpperCase()); }
+function datasetAttr(key) { return String(key).replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`); }
+
+// Fidelity: a real element's dataset IS its data-* attributes. A plain object here diverged —
+// `heat.dataset.meter = 'heat'` never became a `data-meter` attribute, so selectors missed it.
+function datasetProxy(element) {
+  return new Proxy({}, {
+    get(_target, key) {
+      if (typeof key !== 'string') return undefined;
+      return element.attributes.get(`data-${datasetAttr(key)}`);
+    },
+    set(_target, key, value) {
+      if (typeof key !== 'string') return true;
+      element.attributes.set(`data-${datasetAttr(key)}`, String(value));
+      return true;
+    },
+    deleteProperty(_target, key) {
+      if (typeof key !== 'string') return true;
+      element.attributes.delete(`data-${datasetAttr(key)}`);
+      return true;
+    },
+    has(_target, key) {
+      return typeof key === 'string' && element.attributes.has(`data-${datasetAttr(key)}`);
+    },
+  });
+}
 
 function matchesSelector(element, selector) {
   if (!selector) return false;

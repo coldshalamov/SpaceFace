@@ -1,4 +1,4 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -19,10 +19,10 @@ import {
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
-import { ensureLoadSession, getLoadSession } from '../src/render/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
-import { replaceLoadSession } from '../src/render/loadSession.js';
+import { replaceLoadSession } from '../src/core/loadSession.js';
 globalThis.replaceLoadSession = replaceLoadSession;
 globalThis.invalidateActivityFrame = (owner) => {
   owner._activityFrame = null;

@@ -30,7 +30,7 @@ const CSS = `
 .sf-fx-beam__path.is-flowing { animation: sf-fx-march 900ms linear infinite; }
 .sf-fx-beam__head { fill: var(--sf-fx-beam, var(--accent)); }
 @keyframes sf-fx-march { to { stroke-dashoffset: -12; } }
-@media (prefers-reduced-motion: reduce) { .sf-fx-beam__path.is-flowing { animation: none; } }
+ html.sf-reduce-motion .sf-fx-beam__path.is-flowing { animation: none; } 
 html.sf-reduce-motion .sf-fx-beam__path.is-flowing { animation: none; }
 `;
 

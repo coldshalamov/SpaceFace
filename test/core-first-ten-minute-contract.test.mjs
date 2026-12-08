@@ -216,7 +216,6 @@ await check('clean stationary player inside Helios starter radius: no hostile ac
   state.settings = state.settings || {};
   state.settings.gameplay = Object.assign({}, state.settings.gameplay || {}, {
     difficulty: 'normal', // global path — not Casual
-    flightBackend: 'v3',
     physicsBackend: 'rapier-dynamic',
     aiBackend: 'sg06-tactical',
   });
@@ -507,7 +506,6 @@ await check('standard starter tether survives normal load without an automatic b
   const state = createGameState(0x7e71);
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.controls.flightMode = 'newtonian';
   state.entities.clear();
   state.entityList.length = 0;

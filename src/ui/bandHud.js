@@ -88,7 +88,7 @@ export const BAND_HUD_CSS = `
   .sf-radio-tuner__key:hover { border-color:var(--dp-line-hi); }
   .sf-radio-tuner button:focus-visible { outline:2px solid var(--dp-hand); outline-offset:-2px; }
   @media (forced-colors: active) { .sf-radio-tuner { background:Canvas; color:CanvasText; border-color:CanvasText; } }
-  @media (prefers-reduced-motion: reduce) { .sf-band-hud__button { transition:none; } }
+   html.sf-reduce-motion .sf-band-hud__button { transition:none; } 
   @media (max-width: 820px) { .sf-band-hud { right:12px; top:112px; bottom:auto; }
     .sf-band-hud__button { max-width:148px; font-size:12px; } }
 `;

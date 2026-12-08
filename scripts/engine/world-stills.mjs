@@ -54,7 +54,10 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
   const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
   const out = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+    // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
+    // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
+    const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
+    const page = await browser.newPage({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     if (process.env.WS_VERBOSE) await page.addInitScript(() => { window.__verbose = true; });
@@ -213,7 +216,7 @@ async function main() {
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   const t0 = Date.now();
-  const lookFlags = { ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
+  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_GRAPH ? { graph: true } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
   const results = await runAll(wanted, lookFlags);
   if (command === 'show') {
     for (const r of results) {

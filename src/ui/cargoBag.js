@@ -173,7 +173,7 @@ const CSS = `
 .sf-bag-ghost.is-dropping { transition:transform .18s ease-in, opacity .18s ease-in; opacity:0; }
 html[data-sf-mobile-flight="1"] .sf-bag__card { position:static; width:auto; }
 html[data-sf-mobile-flight="1"] .sf-bag { top:calc(60px + var(--sf-safe-inset-top, 0px)); right:10px; width:min(300px, 86vw); max-height:calc(100% - 190px); }
-@media (prefers-reduced-motion: reduce) { .sf-bag__slot, .sf-bag-ghost.is-dropping { transition:none; } .sf-bag__count.is-tick { animation:none; } }
+ html.sf-reduce-motion .sf-bag__slot, html.sf-reduce-motion .sf-bag-ghost.is-dropping { transition:none; } html.sf-reduce-motion .sf-bag__count.is-tick { animation:none; } 
 
 /* Shared arcade-industrial popup family: top-lit dark-iron plate, 6px precision corners, amber crown,
    grounded shadow (no glow blobs, no blur), legible disabled states and crisp count chips over art. */

@@ -254,14 +254,14 @@ test('bootstrap rejects malformed profiles and preserves locked runtime backends
   const state = createGameState(3);
   const raw = JSON.stringify({
     settings: {
-      gameplay: { physicsBackend: 'custom', aiBackend: 'legacy', flightBackend: 'legacy' },
+      gameplay: { physicsBackend: 'custom', aiBackend: 'legacy' },
       video: { particleQuality: 'high' },
     },
   });
   assert.equal(bootstrapProfileSettingsBeforeRegistry(state, storageWith(raw)), true);
   assert.equal(state.settings.gameplay.physicsBackend, 'rapier-dynamic');
   assert.equal(state.settings.gameplay.aiBackend, 'sg06-tactical');
-  assert.equal(state.settings.gameplay.flightBackend, 'v3');
+  assert.equal(state.settings.gameplay.flightBackend, undefined, 'the retired flight backend setting is not written back');
   assert.equal(state.settings.video.particleQuality, 'high');
 });
 

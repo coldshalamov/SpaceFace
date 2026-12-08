@@ -67,14 +67,12 @@ test('direct worker registry uses the presentation factory and matches full mani
   for (const physicsBackend of ['rapier-dynamic', 'legacy']) {
     const main = context('main'), worker = context('worker');
     for (const ctx of [main, worker]) Object.assign(ctx.state.settings.gameplay, {
-      physicsBackend, aiBackend: 'sg06-tactical', flightBackend: 'v3',
+      physicsBackend, aiBackend: 'sg06-tactical',
     });
     const full = createRegistry(main), presentation = createRegistry(worker);
     assert.deepEqual(presentation.runtimeManifest.selectedSlots, full.runtimeManifest.selectedSlots);
     assert.equal(presentation.runtimeManifest.profileHash, full.runtimeManifest.profileHash);
     assert.equal(presentation.runtimeManifest.manifestHash, full.runtimeManifest.manifestHash);
-    assert.equal(presentation.runtimeManifest.selectedSlots.flightBackend,
-      physicsBackend === 'rapier-dynamic' ? 'v3' : 'legacy');
     assert.equal(presentation.runtimeManifest.selectedSlots.aiBackend, 'sg06-tactical');
     assert.equal(presentation.get('input').gamepad, worker.gamepad);
     assert.equal(presentation.systems.some(s => s.name === 'tacticalAI'), false);

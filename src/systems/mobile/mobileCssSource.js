@@ -373,7 +373,7 @@ export const FLIGHT_CSS = `
 @keyframes mf-wheel-open { from { opacity:0; transform:scale(.86) rotate(-14deg); } to { opacity:1; transform:none; } }
 @keyframes mf-node-in { from { opacity:0; transform:translate(-50%,-50%) scale(.6); } to { opacity:1; transform:translate(-50%,-50%); } }
 html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overlay *::before, html.sf-reduce-motion #sf-touch-overlay *::after { animation:none!important; transition:none!important; }
-@media (prefers-reduced-motion:reduce) { #sf-touch-overlay *, #sf-touch-overlay *::before, #sf-touch-overlay *::after { animation:none!important; transition:none!important; } }
+ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overlay *::before, html.sf-reduce-motion #sf-touch-overlay *::after { animation:none!important; transition:none!important; } 
 @media (forced-colors:active) { #sf-touch-overlay .mf-gun-field, .sf-mobile-guide .mg-ready::before { background:Highlight; } #sf-touch-overlay :is(.mf-edge-ring,.mf-r-edge,.mf-w-edge) { stroke:ButtonText; } }
 /* ---- phone sizing: shorter screens pull the deck in ---- */
 @media (max-width:360px) {

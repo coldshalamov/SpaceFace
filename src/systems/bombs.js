@@ -223,10 +223,13 @@ function bombTargetBuckets(index) {
   }
   return buckets;
 }
-function pushBombTarget(out, e) {
+function pushBombTarget(out, e, seen) {
   // Machine is a named refusal, not a type the scan forgot. See ordnanceClassVerdict.
   if (e?.type === 'machine') return;
-  if (e?.alive && e.pos && (DAMAGE_TYPES.has(e.type) || movable(e) || faunaBlastEligible(e))) out.push(e);
+  if (e?.alive && e.pos && (DAMAGE_TYPES.has(e.type) || movable(e) || faunaBlastEligible(e))) {
+    out.push(e);
+    if (seen) seen.add(e);
+  }
 }
 // Shockwave-sweep eligibility: the loose DYNAMIC matter a wave can actually move (the
 // physics authority would refuse fixed landmark rocks, and a pass it cannot push must not
@@ -677,6 +680,7 @@ export const bombs = {
     this._active = [];
     this._sweeps = [];
     this._targets = [];
+    this._targetsSet = new Set();
     this._gooCoverage = [];
     this._motion = {};
     this._viscosity = { x: 0, y: 0, z: 0 };
@@ -1130,17 +1134,22 @@ export const bombs = {
     for (const e of liveBombList(state)) if (e?.alive && e.type === BOMB_TYPE && e.data) this._active.push(e);
     this._active.sort(compareBombEntityIds);
     this._targets.length = 0;
+    this._targetsSet.clear();
     if (!this._active.length) return;
     const buckets = bombTargetBuckets(state?.entityIndex);
     if (buckets) {
-      for (const list of buckets) for (const e of list) pushBombTarget(this._targets, e);
+      for (const list of buckets) for (const e of list) pushBombTarget(this._targets, e, this._targetsSet);
     } else {
-      for (const e of state.entityList || EMPTY) pushBombTarget(this._targets, e);
+      for (const e of state.entityList || EMPTY) pushBombTarget(this._targets, e, this._targetsSet);
     }
     for (const bomb of this._active) {
       const def = resolvedBombDef(bomb.data);
       if (!def) continue;
-      for (const body of queryPhysicalBodies(state, bomb.pos, def.radius, this.helpers, [])) if (!this._targets.includes(body)) this._targets.push(body);
+      for (const body of queryPhysicalBodies(state, bomb.pos, def.radius, this.helpers, [])) {
+        if (this._targetsSet.has(body)) continue;
+        this._targets.push(body);
+        this._targetsSet.add(body);
+      }
     }
     this._targets.sort(compareBombEntityIds);
   },

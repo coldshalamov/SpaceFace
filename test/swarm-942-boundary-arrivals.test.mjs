@@ -17,7 +17,7 @@ import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { batchStreamSeed, materializeWaveBatch, gateBearing } from '../src/systems/waveMaterialization.js';
 import { SWARM_MIN_ARRIVAL_WU, resetSwarmPressureState } from '../src/data/swarmMode.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const DT = 1 / 60;
 const JACKAL = { ownerId: 'survival-wave:6', enemyId: 'mine_layer_jackal', count: 1, wave: 6, seed: 7,

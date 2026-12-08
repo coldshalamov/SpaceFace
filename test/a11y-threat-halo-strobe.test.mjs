@@ -25,10 +25,8 @@ test('Reduce motion holds all three edge telegraphs steady at a legible .9, neve
   // One rule naming all three slots, under both reduced-motion switches the house honours.
   const classRule = `html.sf-reduce-motion ${TELEGRAPH}, html.sf-reduce-motion ${MISSILE},`
     + ` html.sf-reduce-motion ${ARC} { animation:none; opacity:.9; }`;
-  const mediaRule = `@media (prefers-reduced-motion: reduce) { ${TELEGRAPH}, ${MISSILE},`
-    + ` ${ARC} { animation: none; opacity:.9; } }`;
   assert.ok(css.includes(classRule), 'the html.sf-reduce-motion switch names all three slots');
-  assert.ok(css.includes(mediaRule), 'the OS reduced-motion media query names all three slots');
+  assert.ok(!css.includes('prefers-reduced-motion'), 'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query');
   // The hold is a steady tell: lit at .9, never display:none / opacity:0 on these slots.
   for (const slot of [MISSILE, ARC, TELEGRAPH]) {
     for (const silenced of ['opacity:0', 'display:none']) {

@@ -4,6 +4,346 @@ This folder is the one live plan for SpaceFace's first hour (Swarm and Adventure
 end of the first boss). It replaces every older queue and board as a source of orders; older planning
 files are history, read for facts about the code only.
 
+## What we are making (read this before any brief)
+
+**The game.** You fly one small ship into a room full of mass: rocks, freight, wrecks, machinery,
+enemies. You have guns, a rope and five powers. You rope a rock, whip around it like a hummingbird
+nobody can hit, let go, and the rock goes through three Wasps. You box a pack with telekinesis while
+time almost stops, drag the line, release, and they smash into each other and the furnace wall. A
+cannon hits a fighter so hard he becomes the projectile. Twenty-five asteroids barrel into a carrier
+because you ploughed them there. The room is the weapon, every gun trades damage for kick, and every
+bit of chaos on screen is chaos *you* started. Swarm is that fight at full volume in a lit industrial
+arena: fifteen minutes, three arenas, a build you can say out loud ("I orbit the big ones and they
+can't touch me"). Adventure is the same fight in a living system where you start as hired labour and
+end up owning the rocks that pay for the guns Swarm let you borrow. (The owner's own words:
+`design/overhaul/01_THE_GAME.md` §9.)
+
+**How it should look and feel.** Industrial machinery pushed to arcade energy, lit like a real place:
+every glow has a source you can point at, light lands on hulls, rock faces and deck plate, space is
+deep blue-black, impact shows on the thing that was hit, never as a shaking screen. Sharp at any size.
+Sixty frames a second on the owner's laptop, no hitch you can feel, nothing popping in. The punk
+spray-tag mark (the X-eyed smiley) is the attitude: loud, a bit dangerous, hand-made.
+
+**Where it is tonight: what is great, what is weak (look before you plan).** Each place is judged against
+its own identity, never against the title cards. "Does not match the concept art" is never a defect (owner,
+12-08: "not ripped out and totally changed to a new prototype because it looks more like the concept art").
+- *Great, keep and polish:* the Foundry is an enclosed factory hall (worn metal floor plates with grime,
+  stacked plate crates, warm light shafts through the gate, lit trims) and the one place with downward
+  gravity; the open-space arenas are open space, so the three places differ by design. The neon
+  industrial look is the house style, and the punk spray-tag drifts it *slightly* (stencils, spray on metal),
+  never reskins it. Adventure's nebula and ringed planet, the player ship model, the HUD's clean typographic
+  voice, the title screen, and the three verbs (rope, telekinesis, target).
+- *Weak, fix:* the frame is soft (a 720p canvas stretched by the browser); enemies are too small to read on
+  the floor; round 1 repeats its instruction; a refusal label floats unasked; telekinesis bullet time has no
+  look of its own; the HUD sits heavy on the bottom third (lighten it, no redesign); Adventure stations are
+  flat-lit (richer materials in the Foundry's language, not new shapes).
+- *Built but off:* the Foundry's floor gravity was built on 11-30 and never switched on; 31 such rows sit in
+  `catalog/built-but-off.md`. Agents also scrubbed good ideas (the DIE LAUGHING stencil on the ship); the
+  regression list is `catalog/regressions.md`.
+The bar: a stranger watching over the owner's shoulder says *what is that, I want to play it*.
+
+**The hit (owner, 12-08).** Swarm is an arcade dogfight brawler in a factory and in open space: distinctive enemies, huge
+structures to use and dodge, tether and telekinesis that turn enemies into weapons, and anything pushed hard enough tumbles end
+over end into a bowling ball. Its spine is a power curve that stacks and combines, like the games where "you upgrade your shots
+bounce once, twice, three times and then the screen is filled with shots". A smart player takes a huge swarm, gets farther, and
+"your powers get more and more insane until you're like GOD", while crazy enemies with crazy powers of their own push back.
+Adventure spreads that rush into episodes and missions, and the god-tier build a player reached in Swarm becomes the thing to
+climb toward in the real world. Both Swarm escalation switches (perks reaching the run, weapon levels on sale) are built and
+OFF; the core-loop plan decides them first. The power-ups are stacking primitives (owner): pierce, bounce, double and
+triple shot, flame, knockback and kin, each stacking by level, each composing with every other one and with rope, telekinesis
+and tumble. "The fun comes from combining powerups." The combinations emerge from the primitives, never one-off authored combos.
+Each level-up offers a random draft of 3 (owner): gun primitives with successive levels ("+1 Shot" adds a side-by-side
+bullet, like a bow loaded with 3 arrows, and stacks), plus non-gun powers (more health, a shield, upgrades to rope and
+telekinesis). Ship customization is the further avenue beyond the draft, natural in Adventure. "Whatever you think is most fun."
+
+**An experience, not a loop (owner, 12-08).** "The global understanding of the value of cool and unique styling and just
+making this game an 'experience' or a 'moment'." Diverse but thematic moments run through the whole game and are tied to skill
+gain. Unlocks are explicit (powers and gear) and implicit: the player's growing mastery of the powers, the gear and the physics
+opens new strategies, because the environment is a tool and a weapon ("sort of how Mortal Kombat would"). Every brief answers three
+questions. What is this place's or moment's own feel within the theme? How does it mark skill gain? What does the environment let a
+skilled player do here that a new one cannot?
+The gold standard: interactions so obvious from physics and known game mechanics that cause and effect is clear and
+solutions are intuitive, so an experienced player creates their own unscripted events ("better when its obvious and seems like it
+comes from the player, not the developer"). Scripted or activatable set pieces are seasoning, used sparingly.
+
+**Keep list (binding in every brief and every review).** The Foundry stays an enclosed factory hall with
+downward gravity; each open-space arena keeps its own law; the worn-metal neon industrial look stays, punk
+only as a slight drift; Adventure's backdrop, the ship model, the HUD's typographic voice, the title screen
+and the three verbs stay. Polish adds to these; replacing one needs the owner.
+
+**Done means on (owner, 12-08).** "Make sure it works right, and close the feature dev on that issue so we
+can move forwards. That's what development progress looks like." A feature lands switched ON and wired into
+the ordinary route, checked working, its switch deleted, or it does not land. The built-but-off list only
+shrinks.
+
+**How we build.** One system per idea, finished and switched on, the old one deleted in the same
+change. Build what a studio shipping in 2026 would build, sized for this engine. If you are excited by
+a better idea than the brief, say so in your report: the owner wants inspired work, not only correct
+work.
+
+## Global plan (advisor, 12-08 01:00): half rebuild, half polish
+
+The owner: "equal parts roughly rebuilding and optimizing bad systems to do what we're doing better, and also adding
+new features and polish to make this game seem more professional with a higher attention to detail." Inputs: the three
+waste audits, `catalog/` (plan catalog, built-but-off, regressions), the five rebuild briefs with their critiques.
+Every job below honours the keep list above. Only rows a verifier checked in code become jobs-v2 ops.
+
+**Show day, before the 10:00 cut (nothing else lands in the candidate):**
+1. Play builds and is pinned: gate fix, candidate from that exact commit, pin, one Play boot. Never without a pinned good build;
+   every later promotion of the pin = candidate from that commit + one boot.
+2. Push master (title Load guard landed; second gate review; mechanical push gate).
+3. Sharp 720p and the 1080p setting (render). Frames opened at both show sizes.
+4. Swarm round 1 says each thing once (screens): the telekinesis card stays until the first throw; the duplicate key chip and
+   the repeated round title go; no refusal label unasked.
+5. The Foundry's floor gravity ON, flip-only, golden and lock re-recorded in the same commit, only Foundry replays may move;
+   judged in the 08:00 play (throws cross the hall, bodies tumble and settle, the ship unchanged); any doubt, revert before 10:00.
+6. Tracks C, D and E flip-only (one-line reverts), judged in the 08:00 play.
+7. One flight system (flight.js deleted, hash exact, lock 17/17) lands after the first pin, through the refuter, pin promoted
+   only if a candidate from it builds and boots.
+8. The 08:00 play is on the pinned candidate, never the dev tree.
+
+**After the show: rebuild and optimise (ranked; the production-build bench re-take decides R3):**
+- R1 AI core (brief A): critic fixes 1-5 binding (steer and write after flight; a two-steps-per-frame test; event-count gate vs
+  HEAD; 1.5 ms expected, 2.0 ms kill line; 40-ship crowd gate).
+- R2 One presentation feed (brief E rewritten): absorbs Track A, Track B, the renderer's inline lean feed and the five lean gates
+  into one profile. The surviving table is chosen first (TARGET's one render table); nothing wires to a table being deleted.
+- R3 Body authority (B) or system schedule (C), whichever the production bench shows larger; each rewritten against its critique,
+  re-critiqued once; a second "unsound" means the lead writes the design call.
+- R4 One particle engine (F4-VFX: the lean pool takes every family, vfx.js and quarks shrink).
+- R5 Boot (D, rewritten after a cold-boot time on the pinned bundle): the en-US duplicate, the attract tape and the dev harness
+  leave src.
+- R6 Mechanical convergence (DeepSeek, one family per packet, hash exact): entity access, the index-read helper, the run gate,
+  the ForBench purge, dead state and exports, the math/plain kit (honest 56/80/239/379 baselines).
+- R7 The save worker one-sourced; the simCoreFlags legacy arms; the main-lane delete; the input ring wired.
+
+**After the show: features and polish (O = owner's words; L = lead's reading, confirmed by one play or clip before a builder starts):**
+- P1 (O) Sharp at 720p and 1080p. Judged by frame.
+- P2 (O) The selection sigil on enemies, pointer VFX, camera framing. Clip.
+- P3 (O) The Foundry polished as a factory: floor law, contact shadows, stencils and spray on plates and crates. Same-place before/after.
+- P4 (O) DIE LAUGHING back on the ship; the regression list worked through (owner-named ideas restored at once, the rest as one
+  short list to the owner with the lead's default). Frame.
+- P5 (O) Arenas 2 and 3 each pushed toward their own law and hazard; hazard totems (Arc Coil, brazier) on. One frame and one throw each.
+- P6 (L) The bullet-time look: the world visibly stops, the telekinesis zone as the owner's summoning circle, the audio ducks. Clip.
+- P7 (L) Enemy size and silhouette on the floor, HUD weight (lighter, no redesign), station materials in the Foundry's language. One play first.
+- P8 The impact chain (hitstop, tumble, spark, sound, score pop); death and restart; a sound beat for every verb. Clip.
+
+**Rulings.** Heat: one door into heat (if the heat owner's comment says witnessed incidents only, heists file an incident, the four
+`heat:add` emits go, tests assert heat moved). flightDynamics.js waits until `resolveFlightProfile` and `FLIGHT_TUNING` move. The
+input ring after the show; never the input path on show day. Deletes of authored content (waste audit W2-F11, built-but-off rows
+27, 29, 30, the discovery tables) wait for the regression pass: those are product calls.
+
+**Quality checklist (what the reviewer swarm checks; how it is judged):**
+- Look (frame): nothing stretched or soft at 720p/1080p; each place recognisable as itself in one frame and different from the
+  others in law, light and hazard; nothing on the keep list missing in an after-frame; stations in the Foundry's material language;
+  player and enemies identifiable at a glance.
+- Readability (frame): each instruction on one surface; no label pointing at nothing; verb words identical everywhere (Rope).
+- HUD (frame): the play area around the ship unobstructed; no overlap at phone and desktop sizes.
+- Feel (one play each): a throw that hits has stop, tumble, sound and reward; bullet time unmistakable; every refusal says why.
+- Sound (one play): every verb, hit, death and round change has a beat; no silent kill.
+- Onboarding (one play from cold): first rope and first throw inside a minute without reading a card twice.
+- Performance (headless, player build): sim step mean and p99 vs 16.7 ms; lagTicks and maxDrainMs on the pinned build; cold-boot seconds.
+- Stability (headless): check:sim exact and the lock 17/17; every pinned commit builds and boots; no main-thread work from hidden
+  screens during play.
+- Saves (headless): old saves load; title Load and Continue agree with what exists.
+- Done means on: no new default-off feature switch (`test/no-new-off-switches.test.mjs`); the built-but-off list only shrinks.
+
+### Advisor call 1 (12-08 02:20): the core loop. Binding; plan-expand expands it, never overrules it.
+
+**One escalation system.**
+- **The spine:** the level-up hand of 3, dealt between rounds. Delete the `pilotPickAtOnce` path.
+- **The in-run rule:** runs start equal, and all power is earned in the run. This replaces the 11-20 "options, never stats" rule for the in-run draft (see 00_RULINGS.md, ruling of 12-08).
+- **Ranked primitives in the hand:**
+  - Guns: +1 Shot (parallel side-by-side bolts, not a fan), Bounce, Pierce, Flame, Knockback, Rapid Fire (was gun_cycler).
+  - Non-gun: Plating (was plated_hull), Shield, Strong Mind (walks the existing 5-row telekinesis table and replaces the dead Gravity Storm reference), Wide Mind, Long Reel.
+- **Rank caps:** 3 for the show; 5 once the pooled projectile core lands.
+- **Hand rule:** one slot ranks up something you hold, one is a partner, one is wild. The first hand always contains +1 Shot.
+- **Legendaries:** the 7 room legendaries move into the hand as rare cards, at most one per hand, from about level 6.
+- **The Bench sells gear only:** guns, hulls, heals and call-ins. Trait modules leave the shelf and become primitives. Forge and Taps stay on the Foundry floor.
+- **Delete:** weapon levels, the perk loadout (fold chain_reactor and overclock in as cards), hangar rank code, and the 15 shelf recipes (2 of them orphans).
+- **Kept:** the 5 two-branch pilot evolutions stay as capstones.
+- **After the show:** primitives apply to every body you launch. Flame, bounce, pierce and knockback work on rope-thrown and telekinesis-thrown hulls through collisionConsequences. This is the part only this game has.
+
+**Threat.**
+- No flat stat soup in rounds 1-10.
+- From round 6, one champion per round with a named affix: the swarmThreats affixes, on in the base course.
+- Hull tiers after round 10. Before building them, check whether room-kill damage is absolute or relative to mass. If absolute, it scales on the same curve, so a throw never falls behind the gun.
+- Mirrorjaw copies your primitive ranks, not only your gun.
+- Space bosses get their own hull and a law-tied trick the player can turn on them (after the show).
+
+**Camera and cursor (dossier 01).** One camera owner.
+- A lock uses the Line's two-point fit, one code path. The ceiling is a minimum on-screen hull size, not a fixed zoom; past it, the off-screen arrow points.
+- Only a lock frames; the free pointer does not pull the camera. Pointer travel stays as it is; spend the effort on contrast for the pointer and the gray ring.
+- The sigil gets stencil-cut runes, never the smiley.
+- The soft locked ball is deleted. A hard in-world lead glyph replaces the DOM pip and #aim-reticle.
+- The telekinesis zone is a colour cut-out (full colour inside, grey outside) with corner brackets, never a ring. This corrects P6's wording.
+- Bullet-time camera: widen 1.6x, grey, vignette, as now.
+- Rope targets the selection; no diamond or pill while locked.
+- Swarm's throw release: the thrown body becomes the frame's second point until impact. This waits for the single camera owner.
+
+**Feel (dossier 06).**
+- Hero beats: a whole-world stop of at most 60 ms through timeEffects, on all four section-6.3 beats, with a 0.8 s cooldown. R10's wording is amended.
+- Slow time: a grey world, with your ship, the Tab target and boxed bodies in full colour; box edges are spray strokes.
+- Tumble: add the smoke-and-spark trail, flickering running lights and a hot RCS burst on recovery, with no rim glow.
+- Kills: today's chunks stay. Add a sound-only beat on the wreck split, cap live chunks, and add Foundry scorch decals after the show.
+- Kill words are stencilled, shown only for multi-kills and hero beats.
+- Sound: fill the silent verbs in the synth pipeline now; telekinesis:cast is wired first.
+
+**Rooms (dossier 03).**
+- Three rooms. The four law-only rooms and SF_SWARM_DOOR_ALL_ROOMS are deleted; revisit a room journey only once the space rooms have sets.
+- A space room is one real landmark that is the hazard, plus drifting mass in reach of the start inside a physical rim.
+- Room variants cover the roughly 8 place-bound rounds.
+- Each space boss gets its own hull and a law-tied trick.
+- One law-matched totem per space room.
+- Gauntlet folds into Swarm.
+- Foundry crates and walls in worn steel with stencils and spray tags (already launched).
+- Enemy readability: try a tighter Swarm base zoom first (render only, two stills). Rescale hulls only if that fails.
+
+**Density target, for call 4.** At most 400 live player projectiles, 30 hulls, 40 chunks and 6,000 GPU particles, with the sim at 12 ms a tick or less at that load (verify with bench-sim-fight). This needs a pooled projectile core with no entity per bullet. Past the cap, new shots fold into existing ones as damage.
+
+**Before the 10:00 cut (hand-briefed, not plan-expand).**
+- The sim lane runs in order: the pin, the flight commit, the floor law, then the slice.
+- The slice: +1 Shot, Bounce, Pierce, Flame, Knockback, Plating and Strong Mind ranks (cap 3) in the level-up hand, with rank pips on the cards.
+- Kill rule: committed and green by 06:30 and judged at 08:00, or the show ships the pin without it.
+- Totems are flipped only after a towed-coil-under-floor-law replay runs twice identically.
+
+### Advisor call 2 (12-08 02:45): look and world. Binding.
+
+**One upgrade catalogue, two ways to earn it.**
+- Adventure uses the same primitives, cards and rank pips as Swarm. Swarm drafts them per run; Adventure buys and fits them, persistently and slowly. The compiler already counts fitted copies plus run records, so this is one system.
+- Ship customization is fitted primitive ranks at Shipworks.
+- Every item has an Adventure-only path. Swarm progress only stocks it earlier.
+- An Adventure episode is a composed fight using Swarm's encounter grammar at a world place, and the player chooses to enter it (R16).
+- Hour one shows at most four factions.
+
+**Look (dossier 02).**
+- **DIE LAUGHING:** fine lettering stays for close views, plus one bold Hitch mark that reads at play zoom. No decal ever hides it.
+- **Wear:** one directed-wear trim sheet for the player, raiders, wrecks and Foundry props. Helios civil hulls stay clean. Never noise.
+- **Zoom:** a tighter Swarm base zoom, as call 1 ruled.
+- **Enemy identity:** by job, not kind. Hostile trims stay in a warm family; cool colours are reserved for the player and friendlies. Each job gets its own tell (nine kinds share engine_flare today). Contact shadows in the Foundry only.
+- **Foundry:** fix what exists and never rebuild props. The walls draw dark steel; the authored cargo pod carries its stencil and hazard band at LOD2.
+- **Stations:** materials split by owner. Civil and institutional stations get clean painted plate with livery; yards and outlaws get the worn Foundry look.
+- **Death:** small hulls die in one rupture; medium and larger get the long throwable death. This keeps the 40-chunk cap.
+- **Rocks:** themed per arena after the show. The ghost-limb facet bug is fixed now.
+
+**Adventure (dossier 04).**
+- **The spine:** five beats (rope, raider, dock, the hull's ticket as the work lesson, free flight), built as ONE onboarding owner. The missing-three lines are deleted and the drills folded. After the show, because it moves the 47-A golden.
+- **The 47-A sample:** a towed rock whose mass reads wrong on the rope gauge. A black-hulled ship ropes it and you tug for it; the two outcomes converge at the next beat. Before writing new AI, check whether the rope-contest raider's AI can latch a towed body.
+- **The Hitch's first ticket:** laser-cut the iron, then rope one of the pinned heavy boulders in the claim.
+- **The hour-one purchase:** a Line head at 5k or less by minute 20 with no Swarm gate, plus rank 1 of one primitive beside it. Each hull's identity job pays best for that hull; mining is never the lowest.
+- **Docking at Helios:** switch on the existing berth window first (read e02ee47db13 and take one still before flipping), then polish that one bay system.
+- **Friendly contacts:** three colours only. A hailable contact gets a glyph inside the blue sigil, and the lock frame holds ship and contact during a hail.
+- **Helios's look:** painted plate, livery, berth floodlights, lane beacons, stencilled berth numbers. Tags stay in the service bays.
+
+**Voice (dossier 08).**
+- **F is Rope everywhere,** noun and verb (R17 amended). Display strings only, never ids.
+- **The house voice:** registers by place, with graffiti as the accent.
+  - The neutral announcer is deleted.
+  - Kiln gets one round-1 line, plus the wager card and the Run Over line; the stat stays under her line.
+  - The world speaks as a deadpan ledger, and the HUD stays plain.
+- **The Pit:** Swarm is the colony's blood sport on Kiln's floor. Helios's dock stops being "the Pit", "Reach" becomes place names only, and the player Wasp gets a new display name while its id stays.
+- **The punk mark** is the crews' X-eyed tag, two or three per place, never on HUD chrome.
+- **The Hitch keeps a fixed personal mark;** deed decals go on a second panel and never erase it. Keep both mascots: the B.T. ghost is the Hitch's nose art, and the smiley is the crews' tag.
+- **Kiln** hosts all three arenas as her circuit, with a portrait and room lines, text first (R8).
+- **Who you are** is shown by the world (berth graffiti through the live comms surface, The Skim), plus one stencilled canon line on the New Game veil.
+
+**Before the 10:00 cut.**
+- Safe:
+  - words only: Rope; the Kiln lines; the Pit dock string; the "u" unit; the veil line; Telekinesis on the veil's controls card;
+  - the never-hidden mark (render);
+  - the Foundry stencils and the wall fix;
+  - Helios materials under the corrected brief.
+- Not before the cut: onboarding, 47-A, economy numbers, the deed-decal overwrite in ships.js, the berth flip, and anything that changes save shape.
+- For call 4: Helios's tick cost. Episodes need the 12 ms target inside a trafficked sector.
+
+### Advisor call 3 (12-08 03:25): UI/UX and the converge queue
+
+**The show line.** The show build is cut from one master commit at about 06:35. Every commit that lands before then goes into it. Until then, only pre-cut work lands: the Swarm slice, totems, the music fight line, reduced motion, the UI word fixes below, Helios materials and the Foundry light rebake. Plan lanes start after the cut, and a `show` ref is frozen at the candidate. Post-play fixes go onto that ref with the merge-tree plumbing.
+
+**Pre-cut, found by the converge judge.**
+- **Reduced motion is the top screens job.** Windows animations are off on the owner's PC, so `prefers-reduced-motion` is true there. About fifteen modules read the OS flag directly, which freezes the kill-cam, docked-bay traffic and panel motion even with Motion = Full. One owner: the game's Motion setting decides, CSS keys off a root attribute, and every direct read is deleted.
+- **The Foundry light bake is stale** (its shipped test is red). A fresh machine waits up to 20 s for a lit hall. Rebake it as the last asset step after the final hall edit. The candidate gets one boot on a quiet machine, with seat starts paused.
+- **Helios.** The berth flip stays after the cut (call 2). Helios materials may land pre-cut, but berth numerals land only if seen right in a still.
+- **Music.** The fight track waits for the player to get hurt. If one threshold fixes it, it lands pre-cut and is judged by ear at 08:00.
+- **The Swarm setup screen** must not sell Rerolls or a Perks loadout the run ignores. One still after the slice.
+
+**UI/UX rulings.** Judge on fresh stills: dossier 05's frames predate the lean HUD, CAS and Rope.
+1. **Pointer:** the comet as built. The job is to make it read (size, tail, red, gray, blue), judged by one clip. No ballistic arc and no spray stroke.
+2. **Camera:** widen on a lock, as built. A short accent as the sweep lands is allowed only as tuning of the existing ease. Never frame the free pointer.
+3. **Telekinesis on the HUD:** a lead socket on the power row, with readiness as its fill (R17's "on the power's tile"), showing the LB+X chord glyph. Gyre and Cloak leave the adapter. It is pre-cut only if it is a table row plus an icon and a still passes.
+4. **Bottom third:** speed is never the largest type (now). Dim the cluster in calm after the show. Never fold the readouts into the hull silhouette.
+5. **F is Rope:** done. The last "NO LINE FORMED" refusals are swept.
+6. **Punk:** one stencil display face from one source for round titles, Run Over and station names, after the show.
+7. **Station hub:** keep the painting and the four doors, and remove the triplicate hull read-out. Restyle the strips in each station's own material, never another place's.
+8. **Pad:** the LB+X chord stays; the new socket shows its glyph.
+- **Pre-cut words and CSS,** each with a still: the unasked "CAN'T ROPE THIS" refusal, the Load card's dev words, and Adventure's doubled opening objective.
+
+**Converge rulings.**
+- **Heist recovery (#29):** ON, then delete the flag, after the show.
+- **Shipworks read-outs (#27):** DELETE, keeping stopDistanceEstimate.
+- **Momentum-inherited shots (#30):** DELETE. They fight lead aim.
+- **hudMeta:** not first-hour, so it is left alone.
+- **The converge planning area** is section 2 plus the Finish rows on the first-hour route, about 25 rows ranked by its "five things" list. The other Finish rows are not expanded.
+- **Section 3 deletes** go to the deepseek seat as packets. Catalog-regenerating ones run one at a time. Switch deletes (floor law, totems, Tracks C/D/E) wait until the 08:00 play keeps each flip.
+
+**Pipeline rules.**
+- The Swarm curve jobs wait for the hand slice, then get diffed against it: delivered ones are marked, and the rest are rewritten as deltas.
+- Only one sim writer may move replay goldens at a time. A second sim writer takes only replay-exact jobs.
+- A reverted job stays open, so its dependents wait for its new approach.
+
+### Advisor call 4 (12-08 04:00): the engine plan
+
+**Evidence:**
+- The production sim bench on the T4 at b4fde745950. Mean step: swarm6 17.8 ms, swarm12 19.9 ms, adventure 20.3 ms. p99 is 43-49 ms; the max is 128 ms.
+- The waste register in design/program/waste (20 reports). 09-ui-core-orrery.md is linked but was never written.
+- The Swarm slice's cost check for a god build (+1 Shot 2, Bounce 3, Pierce 3): about three times the kills. Physics went from 11.8 to 21.8 ms on a loaded machine.
+
+**1. Hitches first.**
+- Every bucket's max is 10-25 times its own p95. That is a pause landing on whichever system is running, not one system spiking.
+- **Job zero** (scripts only, safe for the show): the bench counts steps over 33 ms and marks GC pauses, from one --trace-gc run.
+- **If the pauses line up with the long steps,** build the allocation list from the register:
+  - the run-envelope clones per kill in runSession (about 1,000 kills a run);
+  - the survivalWave String(id) mints;
+  - the per-tick Sets in collisionConsequences and rockCore;
+  - the combat trace canonicalising with the digest off.
+- **If they don't,** the long steps are spawn and death bursts: build pooling. The god build triples kills, so this matters more as the curve lands.
+- These jobs are replay-exact and small, so they are the only engine work eligible for the 10:00 cut.
+- The runSession clone fix runs after the slice and before the swarm-curve chain, because they share the file.
+
+**2. Mean.** These are replay-moving, so lanes and master only, never show.
+- **AI:** continue the core port that PR 1365 began on its lane. No JS trimming.
+- **Physics:** one batched sync for awake dynamic bodies.
+  - At swarm12, Rapier's own step is 3.0 of physics' 5.0 ms. About 2 ms is the JS wrap, for 94 dynamic bodies out of 393.
+  - The brief writer checks whether the roughly 300 non-dynamic bodies are written every tick, and what sg02.worldStep is.
+  - A second world stepping every tick becomes a merge job.
+- **The ~6.4 ms spread:** one per-mode system set in the manifest, not dormancy checks inside each system. Verify first that the manifest lacks one.
+
+**3. Tail** (3.1 ms in no bucket).
+- The engine-sim reader first reads, at HEAD, what the bench counts as tail.
+- **If it is bench-only,** swarm6 is already under budget on the mean, and ruling 2 loses urgency.
+- **If it is snapshot or diff publish,** it is the third-largest cost and gets its own job.
+
+**4. Scope.**
+- Engine plans take only runtime-waste and save/load findings on the Swarm and first-hour route.
+- Accessor sprawl, dead exports and ForBench seams move no milliseconds; they go to the converge queue.
+- Every job names its files, 30 or fewer.
+
+**5. Two numbers in the 06:35 quiet window.**
+- **Boot:** per-stage load-card times in the one Play boot. The boot plan-expand waits for them; the only number so far is 60-90 s on a busy machine.
+- **Sim:** one production `bench-sim-fight --scene=swarm6 --profile` through game-lock on this PC. If the mean is comfortably under 16.7 ms and p99 is under budget, no engine work goes onto show.
+- `check:sim` runs on pure HEAD at the candidate sha.
+
+**6. Render and save.**
+- **Render:** the render lane's next packet is the next TARGET.md structure after PR 1364. GPU ms are taken per batch on the T4.
+- **Save:** joins the hitch list only if an autosave fires mid-flight in the first hour. Otherwise it waits until after the show.
+
+**7. The missing UI-core/orrery report** blocks planning for that area only, not engine-sim.
+
+**Job zero result (12-08 04:30, design/program/waste/24-hitch-gc.md, 3f1741d0996).** One production swarm6 run with GC marks, on the busy machine.
+- **Long steps:** 2123 of 3600 steps ran over 33 ms. Only 96 of them (4.5%) contain a GC pause of 5 ms or more.
+- **Verdict: BURSTS.** The long-step mass is real work bursts in physics, fields, tacticalAI and actions. Spawn and death bursts get the pooling / time-slicing job (ruling 1, second branch). It goes first, ahead of +1 Shot rank 3 (job 26b).
+- **The worst spikes still sit on GC pauses.** Churn is 1624 KiB a tick, so an allocation owner job for that churn stays (ruling 1's list), second.
+- **Tail = the production worker's reply residual,** from projectSimulationTurn in laneSimulationService.js: entity-vitals collection, aux and domain diff construction (the diff publish), event drain and spawn/ack assembly. It is not bench bookkeeping, so per ruling 3 it gets its own job.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
@@ -59,6 +399,8 @@ designed enemies, cool Swarm levels, ships, powers and guns.
 | 39 | (~23:45) "manage all these research streams and feed them into work streams" | the stream table below | lead | in |
 | 40 | (~23:50) "collect the information and call the advisor ... you don't have a coherent global plan" | the advisor wrote the plan below (23:55); the lead calls it at every beat and on every report that changes the picture | lead + advisor | in |
 | 41 | (~23:20) a new logo: the white spray-painted punk smiley with X eyes; "a cool stenciled look" for the game icon, the transparent version "in some places" for a punk vibe; it "helps define the direction": tie UI, UX, play and speed into one experience and polish the weakest points | the logo is the app icon (dark backing at small sizes); in the game it is a tag beside the title wordmark, the emblem of the Run Over screen and a spray-in on the loading veil. The spray-tag punk look is the brand voice when screens are judged | Sonnet builder (Screens) | building |
+| 42 | (~23:30) waste report #2 pasted (`.devshots/waste-audit-3-2026-12-07.md`, W2-F1..F15); report #3 (more detailed) coming. "Lay out the plans in a unified system built to be fired off by parallel agents", first hour vs later, old plans mined for creativity; wait for report 3 before the advisor plans | workflow wf_241e511b-8fe mines every plan source (build_map, design/overhaul, codex, owner vision, the three audits, the five rebuild briefs) into `plans/first-hour/catalog/` with code-verified states (unbuilt / partial / built-off / on). When report 3 lands, the advisor turns the catalog + report 3 into the unified plan as jobs-v2 ops. Tonight the deepseek swarm takes only work that cannot touch the player (W2-DEAD-DELETES-1) | lead + advisor | mining |
+| 43 | (~23:35) "the game looks blurry a lot"; 720p internal so it does not bog the machine, a 1080p setting, "filters or effects" that make it look and feel awesome; pointer VFX, the enemy selection marker, camera framing; "the swarm mode with those 3 levels could be totally awesome" | blur cause: the canvas drawing buffer itself is 720p and the browser stretches it; the vendored FidelityFX CAS pass is off in every preset. Fix: display-size buffer, scene at 720p/1080p/native internal, CAS upscale + sharpen, HUD native; Render resolution setting 720p / 1080p / Native (render builder, 23:40). The rest is the look-and-feel stream in the unified plan | render builder; lead + advisor | building |
 
 ## Show checklist (advisor, 12-07 23:55). Every packet names its row.
 

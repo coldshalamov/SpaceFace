@@ -27,7 +27,7 @@ export const ACHIEVEMENT_DESCRIPTION_MAX = 120;
 
 export const ACHIEVEMENT_CATEGORIES = Object.freeze([
   Object.freeze({ id: 'adventure', label: 'Adventure' }),
-  Object.freeze({ id: 'massline', label: 'Line' }),
+  Object.freeze({ id: 'massline', label: 'Rope' }),
   Object.freeze({ id: 'crucible', label: 'Swarm' }),
   Object.freeze({ id: 'career', label: 'Career' }),
 ]);
@@ -132,7 +132,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'made_contact',
     category: 'massline',
     name: 'Made Contact',
-    description: 'Rope another body with the Line.',
+    description: 'Rope another body with the Rope.',
     icon: 'icon-line',
     rule: { source: 'counter', key: 'latches', target: 1 },
   }),
@@ -140,7 +140,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'light_ships_are_ammunition',
     category: 'massline',
     name: 'Light Ships Are Ammunition',
-    description: 'Throw a body with the Line.',
+    description: 'Throw a body with the Rope.',
     icon: 'icon-fighter',
     rule: { source: 'counter', key: 'throws', target: 1 },
   }),
@@ -270,7 +270,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'salvage_crew',
     category: 'massline',
     name: 'Salvage Crew',
-    description: 'Throw fifty bodies with the Line.',
+    description: 'Throw fifty bodies with the Rope.',
     icon: 'icon-tow',
     rule: { source: 'counter', key: 'throws', target: 50 },
   }),

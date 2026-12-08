@@ -26,7 +26,7 @@ function actor(id, x) {
 }
 function context(entities, semantic, def) {
   const state = createGameState(47);
-  state.mode = 'flight'; state.settings.gameplay.flightBackend = 'v2';
+  state.mode = 'flight'; 
   state.entityList = entities; state.entities = new Map(entities.map(e => [e.id, e])); state.playerId = 1;
   state.combat.attachments = { nextId: 2, byId: { line: semantic } };
   const service = createAttachmentService({ state,

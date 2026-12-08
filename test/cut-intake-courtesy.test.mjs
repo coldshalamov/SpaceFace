@@ -415,7 +415,7 @@ test("multiple eligible haulers do not converge or repeat the clearance", () => 
 test("native Mule actuators move the original ore hull aside, then resume its job after departure", async () => {
   const t = boot({ native: true });
   try {
-    Object.assign(t.state.settings.gameplay, { physicsBackend: "rapier-dynamic", flightBackend: "v3", aiBackend: "legacy" });
+    Object.assign(t.state.settings.gameplay, { physicsBackend: "rapier-dynamic", aiBackend: "legacy" });
     assert.equal(await t.sim.registry.get("physics").prepareBackend(t.state, {}), true);
     assert.equal(t.state.physicsRuntime.diagnostics.sg02Ready, true);
     const start = { x: t.worker.pos.x, z: t.worker.pos.z, rot: t.worker.rot }, cargo = JSON.stringify(t.worker.data.cargoManifest), progress = t.entry.job.progress;
@@ -451,7 +451,7 @@ test("native Mule actuators move the original ore hull aside, then resume its jo
 test("native player approach enters the finite intake courtesy through ordinary flight input", async () => {
   const t = boot({ native: true, playerX: 1e3, playerRot: Math.PI });
   try {
-    Object.assign(t.state.settings.gameplay, { physicsBackend: "rapier-dynamic", flightBackend: "v3", aiBackend: "legacy" });
+    Object.assign(t.state.settings.gameplay, { physicsBackend: "rapier-dynamic", aiBackend: "legacy" });
     assert.equal(await t.sim.registry.get("physics").prepareBackend(t.state, {}), true);
     assert.equal(hold(t), false);
     Object.assign(t.state.input, { moveZ: 1, moveX: 0, brake: false });

@@ -10,9 +10,9 @@ test('the throw action names the current Line binding or the touch gesture', (t)
   t.after(() => setPromptDevice('kbm'));
   const state = { settings: { controls: { bindings: { tether: ['KeyQ'] } } } };
   setPromptDevice('kbm');
-  assert.equal(verbChip(state, 'tether', 'ROPE'), 'RMB / Q · ROPE',
-    'the throw cue and the press chip share one grammar, and the Line says ROPE, never LATCH');
-  assert.equal(throwActionCue(state), 'RMB / Q · THROW');
+  assert.equal(verbChip(state, 'tether', 'ROPE'), 'Q · ROPE',
+    'the throw cue and the press chip share one grammar, the Line says ROPE never LATCH, and right mouse is telekinesis now so the RMB / Q prefix is void');
+  assert.equal(throwActionCue(state), 'Q · THROW', 'right mouse is telekinesis now; the throw cue shows Q only');
 
   setPromptDevice('touch');
   assert.equal(throwActionCue(state), 'FLICK · THROW');

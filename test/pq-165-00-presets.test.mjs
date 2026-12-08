@@ -79,7 +79,7 @@ test('preset switch is captured: only presentation keys move, no content changes
   assert.ok(applied.changed.includes('qualityPreset'), 'the preset id is recorded as changed');
   // Only the declared presentation keys may differ from the medium default.
   const moved = applied.changed.filter((key) => key !== 'qualityPreset').sort();
-  assert.deepEqual(moved, ['frameCap', 'qualityMode'].sort(),
+  assert.deepEqual(moved, ['frameCap'],
     'High performance now keeps the authored picture and moves only cadence and policy');
   assert.equal(before.player.credits, beforeSnapshot.credits, 'credits untouched');
   assert.equal(Array.isArray(before.entityList) ? before.entityList.length : 0, beforeSnapshot.entityCount,
@@ -98,7 +98,7 @@ test('the chooser reflects the live picture: a fresh game is Balanced, a tweak u
   assert.equal(state.settings.video.qualityPreset, 'low');
   assert.equal(matchingQualityPreset(state.settings.video), 'low');
   // One hand-tweak off the tier and no mode is pressed any more — the Modified note's contract.
-  state.settings.video.renderScale = 0.9;
+  state.settings.video.particleQuality = 'high'; // renderScale is the Render resolution's job now, not a preset effect key
   assert.equal(matchingQualityPreset(state.settings.video), null);
   assert.equal(videoMatchesQualityTier(state.settings.video, 'low'), false);
   assert.equal(matchingQualityPreset(null), null);
@@ -150,10 +150,10 @@ test('VSync flag is read: cap can never exceed the display refresh', () => {
   assert.equal(live.cap, 120, 'a 144 Hz panel lets the 120 request through');
 });
 
-test('new games persist a quality preset and an uncapped frame-cap default (seed 16500)', () => {
+test('new games persist a quality preset and the 60 fps frame-cap default (seed 16500)', () => {
   const state = createGameState(SEED);
   assert.equal(state.settings.video.qualityPreset, 'medium');
-  assert.equal(state.settings.video.frameCap, 0);
+  assert.equal(state.settings.video.frameCap, 60, 'Balanced ships a 60 fps cap (DEFAULT_VIDEO_FRAME_CAP)');
 });
 
 test('frame-cap debt presents on rAF beats (30 on 60, 120 on 144)', () => {

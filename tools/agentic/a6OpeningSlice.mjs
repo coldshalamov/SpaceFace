@@ -150,7 +150,6 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   // boot to flight — the same new-game route as the live default
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   state.settings.gameplay.tutorialHints = false;
   if (!state.input.actions) state.input.actions = {};

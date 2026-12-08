@@ -6,7 +6,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
-import { getLoadSession } from '../render/loadSession.js';
+import { getLoadSession } from '../core/loadSession.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -212,8 +212,8 @@ const PLAIN_STAGE_LABELS = Object.freeze({
   'restoring-save': 'Opening your save',
   'preparing-run': 'Getting the ship ready',
   'authored-library': 'Getting the ship ready',
-  'authored-visuals': 'Building the scene',
-  'render-pipelines': 'Lighting the scene',
+  'authored-visuals': 'Setting the stage',
+  'render-pipelines': 'Warming the lights',
   'gpu-resources': 'Almost there',
   'physics-authority': 'Almost there',
   'entering-flight': 'Taking the controls',
@@ -238,22 +238,22 @@ export function systemsOnlineDetail(completed, total) {
 // done, so a long gate reads as progress rather than a hang (packet DEMO-LOAD-1). cook-step
 // receipts carry no total — they arrive as warm-up milestones instead.
 const WORK_KIND_WORDS = Object.freeze({
-  geometry: 'Placing the scenery',
+  geometry: 'Pieces placed',
   textures: 'Getting the pictures ready',
-  programs: 'Getting the lighting ready',
-  'first-draws': 'Preparing the first view',
-  meshes: 'Building the arena',
+  programs: 'Lights warmed',
+  'first-draws': 'Lining up the first view',
+  meshes: 'Raising the arena',
 });
 // POLISH-2: a finished pass is a verdict, never "11 of 11" under a bar still short of 100%. The
 // bar fills this stage's share and then waits for the next stage, so a completed fraction beside
 // it read as "done but not done" on every load (FRAME-QA-2 row 3). Same rule as the boot systems
 // count above: when the last unit lands, the line says so.
 const WORK_KIND_DONE_WORDS = Object.freeze({
-  geometry: 'The scenery is placed',
+  geometry: 'Every piece is placed',
   textures: 'The pictures are ready',
-  programs: 'The shaders are compiled',
-  'first-draws': 'The first look is ready',
-  meshes: 'The arena is built',
+  programs: 'The lights are warm',
+  'first-draws': 'The first view is lined up',
+  meshes: 'The arena is up',
 });
 /** FIRST-PICTURE-1: warm-up milestones in player words. The cook ledger
  *  names its steps after the work it just finished (mesh staging, the
@@ -263,11 +263,11 @@ const WORK_KIND_DONE_WORDS = Object.freeze({
 export const COOK_STEP_WORDS = Object.freeze([
   ['mesh', 'Preparing ships'],
   ['library', 'Preparing ships'],
-  ['pipeline', 'Lighting the arena'],
-  ['drain', 'Lighting the arena'],
+  ['pipeline', 'Lights nearly warm'],
+  ['drain', 'Lights nearly warm'],
   ['residency', 'Getting the pictures ready'],
   ['gpu', 'Getting the pictures ready'],
-  ['sector', 'Building the scene'],
+  ['sector', 'Placing the last pieces'],
   ['seal', 'Preparing the first look'],
   ['capture', 'Preparing the first look'],
   ['submission', 'Preparing the first look'],
@@ -280,7 +280,7 @@ export function plainCookWords(step) {
     if (name.includes(needle)) return words;
   }
   // No second stage label. An unknown cook step used to print "Preparing the scene" under a
-  // stage that already said "Lighting the scene"; two vague sentences read as two stages.
+  // stage that already said "Warming the lights"; two vague sentences read as two stages.
   return '';
 }
 export function plainWorkDetail(receipt, work) {

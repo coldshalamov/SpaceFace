@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { handlineSenseLine } from '../src/ui/stuntCallout.js';
 
 test('each first beat is one word, and the throw carries no speed beside it', () => {
-  assert.equal(handlineSenseLine('tether:latched', { sourceId: 1, targetId: 2 }).name, 'LATCHED');
+  assert.equal(handlineSenseLine('tether:latched', { sourceId: 1, targetId: 2 }).name, 'ROPED');
   const thrown = handlineSenseLine('massline:throw', { payloadSpeed: 80, releaseId: 3 });
   assert.equal(thrown.name, 'THROWN');
   assert.equal(thrown.detail, '', 'the word stands alone; the speed belongs to the detail surfaces');
@@ -27,12 +27,12 @@ test('lane: the pilots first latch says LATCHED once; a flail or foreign latch s
     bus.emit('tether:latched', { targetId: 2, flail: true, sourceId: 1 });
     assert.deepEqual(heard, [], 'not the player line, and a flail is not a first success');
     bus.emit('tether:latched', { sourceId: 1, targetId: 2 });
-    assert.deepEqual(heard, ['LATCHED']);
+    assert.deepEqual(heard, ['ROPED']);
     bus.emit('tether:latched', { sourceId: 1, targetId: 3 });
-    assert.deepEqual(heard, ['LATCHED'], 'once per run');
+    assert.deepEqual(heard, ['ROPED'], 'once per run');
     bus.emit('run:started', {});
     bus.emit('tether:latched', { sourceId: 1, targetId: 3 });
-    assert.deepEqual(heard, ['LATCHED', 'LATCHED'], 'a new run earns the word again');
+    assert.deepEqual(heard, ['ROPED', 'ROPED'], 'a new run earns the word again');
   } finally { callout.destroy(); }
 });
 
@@ -76,9 +76,9 @@ test('the centre presenter shows a first-beat word, claims the one voice, and ha
   resetCalloutVoice();
   const presenter = ensureFirstBeatCentre({ bus, doc });
   try {
-    handlers['callout:firstBeat']({ text: 'LATCHED' });
+    handlers['callout:firstBeat']({ text: 'ROPED' });
     assert.equal(presenter.node.hidden, false);
-    assert.equal(presenter.node.textContent, 'LATCHED');
+    assert.equal(presenter.node.textContent, 'ROPED');
     assert.equal(claimCalloutVoice('sj:collateral', 3, 1000), false, 'a kill word waits for the first beat');
   } finally { presenter.destroy(); resetCalloutVoice(); releaseFirstBeatCentre(); }
 });
@@ -93,8 +93,8 @@ test('Swarm: the first latch goes to the centre announcer, not the column', () =
     bus.on('swarm:announce', (p) => heard.push(p));
     bus.emit('tether:latched', { sourceId: 1, targetId: 2 });
     callout.update(0);
-    assert.deepEqual(heard.map((p) => [p.kind, p.text]), [['firstbeat', 'LATCHED']]);
-    assert.doesNotMatch(calloutTextFor(callout.root), /LATCHED/);
+    assert.deepEqual(heard.map((p) => [p.kind, p.text]), [['firstbeat', 'ROPED']]);
+    assert.doesNotMatch(calloutTextFor(callout.root), /ROPED/);
     bus.emit('tether:latched', { sourceId: 1, targetId: 3 });
     assert.equal(heard.length, 1, 'once per run');
   } finally { callout.destroy(); }

@@ -182,7 +182,7 @@ export const WRECK_MISSIONS = [
       prompt: 'The canisters are the Pit\u2019s own replacement. Where do they go?',
       options: [
         { id: 'buyer', label: 'Sell to the off-station buyer', blurb: 'Meridian clears the position again. You take the margin. The Pit buys its air twice.' },
-        { id: 'pit', label: 'Return to the Pit dock', blurb: 'No pay. The Pit breathes one cycle on air it was already owed.' },
+        { id: 'pit', label: 'Return to Helios dock', blurb: 'No pay. The Pit breathes one cycle on air it was already owed.' },
       ],
     },
     tag: 'wreck_salvage',

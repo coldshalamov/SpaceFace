@@ -1,0 +1,21 @@
+# fh2-engine-sim-11: A bolt is a row in a table, not a whole entity
+
+- **Player gets:** Four hundred bolts on screen cost a fraction of what they do now; the god build's wall of shots holds frame rate.
+- **Feel / skill / environment:** Feel: shots stack to a screen-filling wall without lag. Skill: stacking +1 Shot, bounce and pierce is rewarded, never punished. Environment: bolts ricochet off Foundry walls and plates at the same cost as flying free.
+- **Design call:**
+  - FINDING that corrects fh2-feel-swarm-curve-13 ("bullets already are rows"): they are not. Each bolt is a full entity from `helpers.spawnEntity({type: 'projectile', ...})` (weapons.js:2467) with an id, entity-index membership, a transform binding and journal records; only its flight arithmetic runs in the parity-locked kernel `flyBatch`/`cc_fly_batch` over scratch columns. Advisor call 1: "This needs a pooled projectile core with no entity per bullet."
+  - New `src/core/projectileStore.js`: typed columns (x, z, vx, vz, prevX, prevZ, life, radius, damage, team, owner, weaponIndex, flags, pierceLeft, bounceLeft, foldCount, spawnTick) of capacity 512 with a free list, a stable iteration order (ascending slot, slots reused lowest-first so order is deterministic), and a generation counter per slot so a hit record names `slot:generation`. The kernel `flyBatch` runs over the store columns directly (no copy into scratch). Plain bolts and lasers only: missiles, torpedoes, mines, optic children and anything Massline-tetherable stay entities (they home, carry tether data, or have bodies).
+  - This job builds the store, its flight step and its unit tests, and wires the flight step into the physics post phase beside the entity path, with spawn still creating entities. Jobs 12-14 move the rest; the old path is deleted in job 14 so the game never carries two bolt systems. Cap behaviour: capacity 512 > the 400 live cap, and the cap/fold rule stays curve-13's (fold at spawn into the youngest row).
+  - Moves replays (entity ids no longer consumed per bolt in job 13). Chain: this and jobs 12-14 form one dependsOn chain after fh2-feel-swarm-curve-38.
+  - This is ONE branch and ONE PR (jobs 11, 12, 13, 14, 14b, 14c, one commit each); nothing merges before 14c, so jobs 11-13 are unmerged until then, not default-off code; the lead lands the PR with the plumbing merge. Seat devin-lane2 so the VM lane builds the branch.
+- **Build:**
+1. Write projectileStore.js with alloc, free, iterate, generation and `flyStore(dt)` calling flyBatch on the columns; a determinism test over 10,000 spawn/free cycles.
+2. Temporary parity test: the same 200 bolts flown through the store and through the entity path end at bit-identical positions after 60 ticks. Job 12 deletes this dual-path test as soon as the sweep runs on the store, so no test that needs both paths survives.
+3. Wire `flyStore` into physics.post next to the existing entity flight (no producer yet; job 13 adds it).
+- **Files:** src/core/projectileStore.js (new), src/core/projectileFlight.js, src/core/physics.js, src/core/crowdCore/loader.js, test/projectile-store.test.mjs (new). **Lane:** sim
+- **Deletes:** Starts the deletion of the scratch-column copy in physics; the entity bolt path is deleted in job 14.
+- **Done means on:** Unmerged until 14c (one PR); then The store flies on the ordinary route once job 13 lands; no flag at any step. No flag, no default-off switch.
+- **Check:** node --test test/projectile-store.test.mjs; node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/fh2-engine-sim-11 (moves are recorded privately; the lead re-records). Replay-moving: record the lock goldens only into a private folder (--dir=.devshots/lock/fh2-engine-sim-11), name the moved replays in the report, and let the lead re-record; one dependsOn chain of moving jobs follows fh2-feel-swarm-curve-38.
+- **Budget:** 90 minutes. **Seat:** devin-lane2
+- **Depends on:** fh2-feel-swarm-curve-38, fh2-engine-sim-09, fh2-engine-sim-44, fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06
+- **Wave:** 2

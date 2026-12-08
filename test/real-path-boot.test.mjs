@@ -33,7 +33,6 @@ test('bootRealPath stands up the live rapier-dynamic authority, and proof() says
       'rapier-dynamic',
       'A scenario that integrates its own physics is not a measurement: the bench must run the live physics authority',
     );
-    assert.equal(proof.flightBackend, 'v3', 'the real flight path is flightV3, not the compatibility controller');
     assert.equal(proof.profileId, 'production', 'the bench must boot the production runtime profile');
     // The backend only reports itself once physics has stepped; step one tick first.
     host.step(1);

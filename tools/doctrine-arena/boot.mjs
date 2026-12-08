@@ -42,7 +42,6 @@ export function realPathProof(runtime) {
       weaponImpulseConsequences: combatFlag('weaponImpulseConsequences') === true,
     },
     physicsBackend: String(gameplay.physicsBackend || 'none'),
-    flightBackend: String(gameplay.flightBackend || 'none'),
     aiBackend: String(gameplay.aiBackend || 'none'),
     profileId: String((runtime && runtime.config && runtime.config.profileId) || 'unknown'),
   };
@@ -91,7 +90,6 @@ export async function bootArena({ seed, systems, hulls = [], prepareState = null
   state.mode = 'flight';
   if (bounds) state.bounds = bounds;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   if (!state.input.actions) state.input.actions = { brake: false, autopursuit: false };
   if (typeof prepareState === 'function') prepareState({ state, runtime: sim });

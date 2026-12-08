@@ -292,6 +292,7 @@ export const QUALITY_PRESETS = Object.freeze([
     frameCap: 60,
     stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
+      'render scale 0.75',
       'medium particles',
       'no sun-shadow map',
       'no render graph',
@@ -618,12 +619,37 @@ export function normalizeWorldResolution(value) {
   return value === 1080 || value === 'native' ? value : DEFAULT_WORLD_RESOLUTION;
 }
 
-export function worldPixelRatio(width, height, dpr, resolution) {
-  const nativeRatio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-  const shortSide = Math.min(width, height);
+// The canvas drawing buffer is the DISPLAY: CSS size x device pixel ratio, limited by the player's
+// pixelRatioCap. The 3D scene renders into a smaller internal raster (Render resolution) that bloom's
+// final pass reconstructs to the buffer with FidelityFX CAS, so the browser never stretches the world.
+// A cap below 1.5 is lifted to 1.5: it would otherwise stretch ordinary 125-150% display scaling.
+export const DISPLAY_PIXEL_RATIO_FLOOR = 1.5;
+export function displayPixelRatio(dpr, cap) {
+  const native = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  return Number.isFinite(cap) && cap > 0 ? Math.min(native, Math.max(DISPLAY_PIXEL_RATIO_FLOOR, cap)) : native;
+}
+
+// Internal scale of the world raster against the drawing buffer: the chosen short side, never above
+// the buffer and never below 1/2 linear (CAS reconstructs at most 4x the input area).
+export const WORLD_MIN_CONTENT_SCALE = 0.5;
+export function worldContentScale(bufferWidth, bufferHeight, resolution) {
   const target = normalizeWorldResolution(resolution);
-  if (target === 'native' || !(shortSide > 0)) return nativeRatio;
-  return Math.min(nativeRatio, target / shortSide);
+  const shortSide = Math.min(bufferWidth, bufferHeight);
+  if (target === 'native' || !(shortSide > 0)) return 1;
+  return Math.min(1, Math.max(WORLD_MIN_CONTENT_SCALE, target / shortSide));
+}
+
+// Everything the renderer and its witness need to agree on, from the window alone.
+export function worldRasterPlan(width, height, dpr, cap, resolution, ratioScale = 1) {
+  const ratio = displayPixelRatio(dpr, cap) * (Number.isFinite(ratioScale) && ratioScale > 0 ? ratioScale : 1);
+  const bufferWidth = Math.max(1, Math.floor(width * ratio));
+  const bufferHeight = Math.max(1, Math.floor(height * ratio));
+  const scale = worldContentScale(bufferWidth, bufferHeight, resolution);
+  return {
+    ratio, bufferWidth, bufferHeight, scale,
+    contentWidth: Math.max(1, Math.round(bufferWidth * scale)),
+    contentHeight: Math.max(1, Math.round(bufferHeight * scale)),
+  };
 }
 
 // ── display brightness (was render/brightness.js) ────────────────────────────────────────────

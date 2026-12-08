@@ -1,9 +1,9 @@
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 test('covered flight keeps live observations without spending visual probe budgets before reveal', () => {
   let callback;

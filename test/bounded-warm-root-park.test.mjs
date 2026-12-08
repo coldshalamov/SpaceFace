@@ -2,14 +2,14 @@
 // programs link and buffers upload behind the loading shell. Left mounted for the run they were
 // 13,845 of 16,506 scene nodes in a seed-4242 Crucible fight, and three walks hidden subtrees in
 // every scene.updateMatrixWorld(): ~11 ms a frame on the owner's iGPU, 22 fps -> 40+ fps once parked.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 
 import { applyFirstPlayablePaintRelease, render } from '../src/render/renderer.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const RENDERER_SOURCE = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 

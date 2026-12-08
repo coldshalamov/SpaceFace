@@ -31,6 +31,9 @@
 //                               for physics/AI/fields, counts GC pauses, and counts physics-ONLY spikes (physics
 //                               far over its median while the rest of the step was not), which tells a physics
 //                               tail from a machine-wide stall.
+//        [--gc]                 long-step counts, the 10 worst steps with their top profile buckets, and every
+//                               GC pause (start, duration, kind) mapped to the step it fell in, with the share of
+//                               over-33 ms steps that overlap a pause of 5 ms or more.
 //
 // For a function-level profile:  node --cpu-prof --cpu-prof-dir=.devshots/sim-bench scripts/bench-sim-fight.mjs ...
 // Writes the report to .devshots/sim-bench by default, or the requested --out file.
@@ -56,6 +59,8 @@ if (argv.help === true) {
   --status-stats                  Burning stack/spread bounds and kills by cause
   --pay --floor-stats             Existing reward and floor reports
   --profile --tail --hash         Existing diagnostic reports
+  --gc                            Long steps (>16.7/>33 ms), 10 worst steps with top 3 buckets,
+                                  and GC pauses mapped to the steps they landed in
   --ordinary-replies             Scheduled fight replies with ordinary domain detail cadence
   --arena=<id> --mortal           Arena selection and player mortality
   --reference-tape=<json>         Recorded public input tape
@@ -79,6 +84,7 @@ const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
 const WARM = TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL;
+const GC = argv.gc === true;
 const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
 const ORDINARY_REPLIES = argv['ordinary-replies'] === true;
@@ -661,6 +667,20 @@ async function runArm(label, flags) {
     }
     if (swarmRound && CROWD > 0) out.crowd = topUpCrowd(h, CROWD);
 
+    // --ranks=shot:3,bounce:3,pierce:3 stands the ranked level-up cards in the run's pilot record
+    // (ids as src/data/swarmRanks.js names them), so the tick cost of a max-rank build is measurable.
+    if (typeof argv.ranks === 'string' && state.run && state.run.pilot) {
+      const ids = { shot: 'gunner_plus_shot', bounce: 'gunner_bounce', pierce: 'gunner_pierce', flame: 'gunner_flame',
+        knock: 'bruiser_knockback', plating: 'juggernaut_plating', shield: 'juggernaut_shield', mind: 'conjurer_strong_mind' };
+      const nodes = state.run.pilot.nodes.slice();
+      for (const part of argv.ranks.split(',')) {
+        const [name, n] = part.split(':');
+        for (let i = 0; i < Math.min(3, Number(n) || 0); i++) nodes.push(ids[name]);
+      }
+      state.run.pilot = { ...state.run.pilot, nodes };
+      out.ranks = argv.ranks;
+    }
+
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
     const aim = () => {
@@ -714,6 +734,10 @@ async function runArm(label, flags) {
     const TAIL_IDS = ['physics', 'physics.authority', 'physics.worldStep', 'physics.impacts', 'physics.post', 'physics.sync',
       'sg02.worldStep', 'sg02.preStep', 'sg02.syncDynamic', 'sg02.publish', 'sg02.readback', 'sg02.contacts', 'tacticalAI', 'fields'];
     const tail = TAIL ? { step: [], ids: Object.fromEntries(TAIL_IDS.map((id) => [id, []])), gc: [], measuring: false } : null;
+    // --gc: every pause with its start, duration and kind; windows maps a measured step to the
+    // performance.now() span the reply occupied, so a pause can be placed in the step it hit.
+    const gcPauses = GC ? [] : null;
+    const hitch = GC ? { windows: [], candidates: [] } : null;
     let gcObserver = null;
     if (tail) {
       const { PerformanceObserver } = await import('node:perf_hooks');
@@ -722,6 +746,16 @@ async function runArm(label, flags) {
         for (const e of list.getEntries()) tail.gc.push({ ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
       });
       gcObserver.observe({ entryTypes: ['gc'] });
+    }
+    let gcHitchObserver = null;
+    if (GC) {
+      const { PerformanceObserver } = await import('node:perf_hooks');
+      gcHitchObserver = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          gcPauses.push({ start: e.startTime, ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
+        }
+      });
+      gcHitchObserver.observe({ entryTypes: ['gc'] });
     }
     let measuredFrom = null;
     const total = WARM + STEPS;
@@ -751,6 +785,21 @@ async function runArm(label, flags) {
       if (i >= WARM) {
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
+        if (hitch) {
+          hitch.windows.push({ start: t0, end: t0 + dt, tick: state.tick });
+          // Keep the 10 worst steps only, so their profile buckets can be read now (the
+          // profiler retains the last tick only). At most a few dozen lastTick() calls, not
+          // one per measured step: the extra allocation would perturb the GC being measured.
+          const smallest = hitch.candidates.length >= 10 ? hitch.candidates[hitch.candidates.length - 1] : null;
+          if (!smallest || dt > smallest.ms) {
+            const top = profiler.lastTick().systems
+              .slice().sort((a, b) => b.ms - a.ms).slice(0, 3)
+              .map((row) => ({ id: row.id, ms: row.ms }));
+            hitch.candidates.push({ tick: state.tick, at: i - WARM, ms: dt, top });
+            hitch.candidates.sort((a, b) => b.ms - a.ms);
+            if (hitch.candidates.length > 10) hitch.candidates.length = 10;
+          }
+        }
         if (tail) {
           const last = profiler.lastTick();
           tail.step.push(last.ms);
@@ -814,11 +863,66 @@ async function runArm(label, flags) {
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
     }
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
+    if (GC) {
+      // Flush entries the observer has not delivered yet (the loop's last setImmediate may have
+      // run before the final pause was queued), then keep only pauses inside the measured span.
+      for (const e of gcHitchObserver.takeRecords()) {
+        gcPauses.push({ start: e.startTime, ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
+      }
+      gcHitchObserver.disconnect();
+      const windows = hitch.windows;
+      const spanStart = windows.length ? windows[0].start : 0;
+      const spanEnd = windows.length ? windows[windows.length - 1].end : 0;
+      const pauses = gcPauses.filter((g) => g.start < spanEnd && g.start + g.ms > spanStart);
+      const stepOf = (g) => {
+        // The pause's start, or the step it overlaps when it began in the gap before one.
+        let lo = 0; let hi = windows.length - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const w = windows[mid];
+          if (g.start < w.start) hi = mid - 1;
+          else if (g.start >= w.end) lo = mid + 1;
+          else return mid;
+        }
+        for (let k = 0; k < windows.length; k++) {
+          if (g.start < windows[k].end && g.start + g.ms > windows[k].start) return k;
+        }
+        return null;
+      };
+      const longSteps = [];
+      for (let k = 0; k < times.length; k++) if (times[k] > 33) longSteps.push(k);
+      let longWithGc5 = 0;
+      for (const k of longSteps) {
+        const w = windows[k];
+        if (pauses.some((g) => g.ms >= 5 && g.start < w.end && g.start + g.ms > w.start)) longWithGc5++;
+      }
+      const fraction = longSteps.length ? longWithGc5 / longSteps.length : 0;
+      const kindCounts = {};
+      for (const g of pauses) kindCounts[g.kind] = (kindCounts[g.kind] || 0) + 1;
+      out.gcHitch = {
+        pauseCount: pauses.length,
+        totalMs: r2(pauses.reduce((a, g) => a + g.ms, 0)),
+        maxMs: r2(Math.max(0, ...pauses.map((g) => g.ms))),
+        over5ms: pauses.filter((g) => g.ms >= 5).length,
+        kinds: kindCounts,
+        longSteps: longSteps.length,
+        longStepsWithGc5: longWithGc5,
+        fraction: Math.round(fraction * 10000) / 10000,
+        verdict: fraction >= 0.5 ? 'allocation' : 'bursts',
+        windowMs: r2(spanEnd - spanStart),
+        pauses: pauses.map((g) => {
+          const at = stepOf(g);
+          return { tick: at == null ? null : windows[at].tick, start: r2(g.start), ms: r2(g.ms), kind: g.kind };
+        }),
+      };
+      out.worstSteps = hitch.candidates.map((c) => ({ tick: c.tick, at: c.at, ms: r2(c.ms), top: c.top }));
+    }
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
     out.meanMs = r2(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length));
     out.p50 = r2(q(sorted, 0.5)); out.p95 = r2(q(sorted, 0.95)); out.p99 = r2(q(sorted, 0.99)); out.max = r2(sorted.at(-1) || 0);
     out.over16 = times.filter((t) => t > 16.7).length;
+    out.over33 = times.filter((t) => t > 33).length;
     out.cpuMeanMs = r2(cpuTimes.reduce((a, b) => a + b, 0) / Math.max(1, cpuTimes.length));
     const clockStats = (arr) => {
       if (!arr.length) return null;
@@ -1017,6 +1121,7 @@ if (COMPARE) {
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
+    if (GC) args.push('--gc');
     if (FLOOR_STATS) args.push('--floor-stats');
     if (PAY) args.push('--pay');
     if (WEAPON_ID) args.push(`--weapon=${WEAPON_ID}`);
@@ -1096,6 +1201,12 @@ if (COMPARE) {
       }
       for (const res of results) console.log(`  ${res.label} arm: physics ${JSON.stringify(res.tail?.systems?.physics)} spikes ${JSON.stringify(res.tail?.physicsSpikes)} gc ${JSON.stringify(res.tail?.gc)}${res.floor ? ' floor ' + JSON.stringify(res.floor) : ''}`);
     }
+    if (GC) {
+      for (const res of results) {
+        const { pauses, ...agg } = res.gcHitch || {};
+        console.log(`  ${res.label} arm hitch: >16.7 ${res.over16}/${res.ticks} >33 ${res.over33}/${res.ticks} gc ${JSON.stringify(agg)}`);
+      }
+    }
   }
 } else {
   const res = await runArm(LABEL, { ...flagSet(OFF, false), ...flagSet(ON, true) });
@@ -1103,6 +1214,10 @@ if (COMPARE) {
   results.push(res);
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
   console.log(line(res));
+  if (!EMIT_RESULT) {
+    console.log(`steps >16.7 ms: ${res.over16} / ${res.ticks} (${r2((res.over16 / Math.max(1, res.ticks)) * 100)} %)`);
+    console.log(`steps >33 ms: ${res.over33} / ${res.ticks} (${r2((res.over33 / Math.max(1, res.ticks)) * 100)} %)`);
+  }
   if (EMIT_RESULT) console.log(RESULT_SENTINEL + JSON.stringify(res));
   if (res.systems) {
     console.log(`per-system (ms per step, measured span; ${res.systemsMeasured} rows, top-level sum ${res.topLevelMsPerTick}):`);
@@ -1113,6 +1228,16 @@ if (COMPARE) {
   if (res.adventureRows && !EMIT_RESULT) {
     console.log('adventure rows:');
     for (const r of res.adventureRows) console.log(`  ${r.id}`.padEnd(24) + `mean ${r.msPerTick}  p50 ${r.p50}  p95 ${r.p95}  max ${r.max}  calls ${r.calls}`);
+  }
+  if (res.gcHitch && !EMIT_RESULT) {
+    console.log('worst steps (tick, total ms, top 3 profile buckets):');
+    for (const s of res.worstSteps) {
+      const top = s.top.length ? s.top.map((t) => `${t.id} ${t.ms}`).join(', ') : '(no --profile buckets)';
+      console.log(`  tick ${String(s.tick).padStart(6)}  ${String(s.ms).padStart(8)} ms  ${top}`);
+    }
+    const gh = res.gcHitch;
+    console.log(`gc pauses ${gh.pauseCount}  total ${gh.totalMs} ms  max ${gh.maxMs} ms  >=5 ms ${gh.over5ms}`);
+    console.log(`long steps (>33 ms) with a gc pause >=5 ms: ${gh.longStepsWithGc5}/${gh.longSteps} (${r2(gh.fraction * 100)} %) -> ${gh.verdict}`);
   }
   if (res.tail && !EMIT_RESULT) console.log('TAIL ' + JSON.stringify(res.tail));
 }

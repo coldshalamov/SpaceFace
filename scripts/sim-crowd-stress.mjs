@@ -435,7 +435,6 @@ async function runCell({ seed }) {
   const state = runtime.state;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   // Browser parity for diagnostics: in the live game these publish gates are flag-off by
   // default (physics.js shouldPublishSg02*). Headless used to force them on — the F1 opt-out

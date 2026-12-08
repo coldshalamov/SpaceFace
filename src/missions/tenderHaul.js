@@ -500,7 +500,7 @@ export function onGraderDeclared(owner, m) {
   if (!facts) return false;
   if (facts.unmanifestedUnits > 0) {
     owner.bus.emit('toast', {
-      text: `Declared at the Tally: ${facts.unmanifestedUnits}u over the manifest stamps `
+      text: `Declared at the Tally: ${facts.unmanifestedUnits} units over the manifest stamps `
         + `${facts.dutyCr.toLocaleString('en-US')} cr duty on the receipt.`,
       kind: 'info', ttl: 5,
     });
@@ -546,7 +546,7 @@ export function onFlaggedAtIntake(owner, m) {
     params.intakeWeighDutyCr = dutyCr;
   }
   owner.bus.emit('toast', {
-    text: `Flagged at intake: the Forge weighed ${overU}u ${afterTally ? 'beyond the Tally declaration' : 'over the manifest'} — `
+    text: `Flagged at intake: the Forge weighed ${overU} units ${afterTally ? 'beyond the Tally declaration' : 'over the manifest'} — `
       + `${dutyCr.toLocaleString('en-US')} cr duty stamps and Concord marks the receipt −2.`,
     kind: 'warn', ttl: 5,
   });
@@ -658,7 +658,7 @@ export function buildTenderSpotSaleOffer(owner, m) {
   const tuning = TENDER_HAUL_TUNING;
   const aboard = tenderContractUnitsAboard(owner.state, m);
   const aboardLine = aboard > 0
-    ? `${aboard}u still in your hold`
+    ? `${aboard} units still in your hold`
     : 'nothing left of the lot';
   // The lead clause names why the row exists — the same fact the fail reason names. The grace-end
   // settle stamps tenderSettledLate BEFORE posting, so a full-but-unsold hold never reads as a

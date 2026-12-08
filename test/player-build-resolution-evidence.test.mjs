@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from '../scripts/lib/playerBuildResolutionEvidence.mjs';
-import { stageLoadSession } from '../src/render/loadSession.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function stubPage(t, canvas, source) {
   const previous = { window: globalThis.window, document: globalThis.document };

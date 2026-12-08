@@ -1,0 +1,857 @@
+# Plan catalog (input for the advisor's plan, not orders)
+
+Built 2026-12-08 from eight verified mining files (905 items after dedupe from 943 raw; 38 merged). Full data: plan-catalog.json (systems, items, jobsV2Staleness). Item lines read: id [state] effort-hours playerValue(1-5) - title.
+
+## (a) Counts
+- By state: built-on 67, partial 580, stale 12, unbuilt 229, built-off 14, done 3
+- First hour (485): built-on 48, partial 352, unbuilt 77, built-off 8
+- Not first hour (420): stale 12, partial 228, unbuilt 152, built-on 19, built-off 6, done 3
+- Partial or built-off anywhere (finish list): 594
+- Unified systems: 15
+
+## (b) FIRST HOUR: top 40 (playerValue x1.5 when partial/built-off, so finishing beats starting)
+- vision.hazard-arc-coil [built-off] 3h pv5 - Arc Coil totem towed by the Line
+- ovh.adventure-first-beat-held-rock [partial] 3h pv5 - Adventure first beat: "Latch the loose rock" must not read ALREADY HELD for a pilot holding a payload
+- og.first-dock-handoff [partial] 4h pv5 - First dock lands on a clear next step, not the 66-row Market
+- overhaul-late.player-build-release-candidate [partial] 4h pv5 - Cut a release candidate from the played commit and pass the boot-diet gate
+- ovh.one-teaching-card [partial] 4h pv5 - One teaching card at a time with contextual retirement and no repeats
+- ovh.first-job-obvious [partial] 4h pv5 - First job is obvious, pays what the board said and leads to the next
+- codex.ambush-teaches-throw [partial] 4h pv5 - Ambush spawns with 3+ loose rocks and radio praise/hint
+- mine-engine-audits.inv-swarm-rounds-one-verb-spotlight [partial] 4h pv5 - Swarm rounds 1-5 each spotlight one verb with every key live from second one
+- og.stage-kills-room-weapon [partial] 5h pv5 - Stage kills: Swarm machinery and three sector killers pay 2.5 times with a dry line
+- og.rope-as-diagram [partial] 5h pv5 - Rope thickness by class, colour by tension, taut/slack, fray
+- overhaul-late.foundry-light-bake-prebaked [partial] 5h pv5 - Ship the baked Foundry light grid and delete the runtime bake
+- vision.tk-clock-host-instant-fire [partial] 6h pv5 - Instant fire/cancel at near-freeze; render draws released boxes ahead of the mirror
+- vision.tk-ala-vfx-ux [partial] 6h pv5 - A-list TK VFX and UX, never janky
+- vision.satisfying-vanquish [partial] 6h pv5 - Satisfying vanquish deaths (flames, burst)
+- vision.impact-juice [partial] 6h pv5 - Impact juice: hit stop, shake, sparks on smashes
+- vision.encounter-composed-kinds [partial] 6h pv5 - Encounters are dozens of composed distinct kinds, not hundreds
+- vision.onboarding-teach-powers [partial] 6h pv5 - Make powers, VFX and UX clear instead of gating behind unlocks
+- og.boot-film-bright-skippable [partial] 6h pv5 - Boot film bright from frame one, skippable at once, six seconds or less
+- og.mesh-tumble-3d [partial] 6h pv5 - Helpless ships tumble in 3D with corkscrew trail, flicker and recovery burn
+- og.one-press-play [partial] 6h pv5 - Title to Swarm to round 1 in one press, with More for modes
+- og.save-migrations-economy-cut [partial] 6h pv5 - Migration for Pilot Tree, Swarm economy cut and research refund
+- ovh.berth-autopilot-reliable [partial] 6h pv5 - Berth autopilot brakes, parks, docks, enters the station and undocks every time
+- ovh.death-again-instant [partial] 6h pv5 - Death and Again are instant and reliable; Run Over reads clean
+- ovh.find-your-ship [partial] 6h pv5 - Player ship is the best-lit object: warm rim key, readable engine glow, contact shadow, no marker
+- codex.cannon-cue-shot-room-kill [partial] 6h pv5 - A cannon hit on a rock banks it into enemies and credits a room kill
+- codex.again-in-five-seconds [partial] 6h pv5 - Again keeps arena warm and resets sim only
+- mine-engine-audits.inv-input-ring [built-off] 6h pv5 - One SAB input ring: samples, late-latch, edge latch on multi-tick wake
+- mine-engine-audits.inv-five-beat-adventure-opening [partial] 6h pv5 - Five-beat Adventure harbour opening: rope, one raider, dock, first job, free flight
+- vision.power-ux-rework [partial] 8h pv5 - Rework power presentation: what is this power, descriptions, flow into Swarm and Adventure
+- vision.tumble-visible [partial] 8h pv5 - Knocked enemies visibly tumble end over end like bowling balls
+- vision.ai-intentional-no-frantic [partial] 8h pv5 - AI reads as intentional: sight cone, fewer lateral reflexes, speed parity
+- og.hit-feel-on-body [partial] 8h pv5 - Hit feel on the struck body: flash, sparks, shield ripple, scars
+- og.run-over-sells-next-run [partial] 8h pv5 - Run Over: Kiln line, killer shown, best moment, build line, Again in five seconds
+- og.flight-hud-four-corners [partial] 8h pv5 - Flight HUD: four corners and one top lane, no empty sockets
+- overhaul-engine.no-ack-wait-no-backlog-dilation [partial] 8h pv5 - Remove ack waits and backlog-driven clock dilation from flight
+- overhaul-engine.swarm-picks-banked-one-session [partial] 8h pv5 - Bank Swarm picks in combat, one choice session at round break
+- overhaul-late.first-job-end-to-end [partial] 8h pv5 - Drive dock to first job to undock to hail the cutter end to end
+- ovh.save-transport-safety [partial] 8h pv5 - Prove paused save/load worker transport, raw vs compressed generations, quota failure, rollback and corrupted-save refusal
+- ovh.startup-stage-measure [partial] 8h pv5 - Measure launch stages to player control and cut duplicate parsing and requests
+- ovh.powers-look-bomb-pin [partial] 8h pv5 - Finish Bomb and Pin power looks as force made visible, without rings
+
+## (c) FINISH LIST: every partial or built-off item, ranked by player value (594)
+First-hour items are marked FH.
+- FH vision.hazard-arc-coil [built-off] 3h pv5 - Arc Coil totem towed by the Line
+- FH ovh.adventure-first-beat-held-rock [partial] 3h pv5 - Adventure first beat: "Latch the loose rock" must not read ALREADY HELD for a pilot holding a payload
+- FH og.first-dock-handoff [partial] 4h pv5 - First dock lands on a clear next step, not the 66-row Market
+- FH overhaul-late.player-build-release-candidate [partial] 4h pv5 - Cut a release candidate from the played commit and pass the boot-diet gate
+- FH ovh.one-teaching-card [partial] 4h pv5 - One teaching card at a time with contextual retirement and no repeats
+- FH ovh.first-job-obvious [partial] 4h pv5 - First job is obvious, pays what the board said and leads to the next
+- FH codex.ambush-teaches-throw [partial] 4h pv5 - Ambush spawns with 3+ loose rocks and radio praise/hint
+- FH mine-engine-audits.inv-swarm-rounds-one-verb-spotlight [partial] 4h pv5 - Swarm rounds 1-5 each spotlight one verb with every key live from second one
+- FH og.stage-kills-room-weapon [partial] 5h pv5 - Stage kills: Swarm machinery and three sector killers pay 2.5 times with a dry line
+- FH og.rope-as-diagram [partial] 5h pv5 - Rope thickness by class, colour by tension, taut/slack, fray
+- FH overhaul-late.foundry-light-bake-prebaked [partial] 5h pv5 - Ship the baked Foundry light grid and delete the runtime bake
+- FH vision.tk-clock-host-instant-fire [partial] 6h pv5 - Instant fire/cancel at near-freeze; render draws released boxes ahead of the mirror
+- FH vision.tk-ala-vfx-ux [partial] 6h pv5 - A-list TK VFX and UX, never janky
+- FH vision.satisfying-vanquish [partial] 6h pv5 - Satisfying vanquish deaths (flames, burst)
+- FH vision.impact-juice [partial] 6h pv5 - Impact juice: hit stop, shake, sparks on smashes
+- FH vision.encounter-composed-kinds [partial] 6h pv5 - Encounters are dozens of composed distinct kinds, not hundreds
+- FH vision.onboarding-teach-powers [partial] 6h pv5 - Make powers, VFX and UX clear instead of gating behind unlocks
+- FH og.boot-film-bright-skippable [partial] 6h pv5 - Boot film bright from frame one, skippable at once, six seconds or less
+- FH og.mesh-tumble-3d [partial] 6h pv5 - Helpless ships tumble in 3D with corkscrew trail, flicker and recovery burn
+- FH og.one-press-play [partial] 6h pv5 - Title to Swarm to round 1 in one press, with More for modes
+- FH og.save-migrations-economy-cut [partial] 6h pv5 - Migration for Pilot Tree, Swarm economy cut and research refund
+-    overhaul-late.hazard-arc-coil-on [built-off] 6h pv5 - Arc Coil towable hazard proven and switched on
+- FH ovh.berth-autopilot-reliable [partial] 6h pv5 - Berth autopilot brakes, parks, docks, enters the station and undocks every time
+- FH ovh.death-again-instant [partial] 6h pv5 - Death and Again are instant and reliable; Run Over reads clean
+- FH ovh.find-your-ship [partial] 6h pv5 - Player ship is the best-lit object: warm rim key, readable engine glow, contact shadow, no marker
+- FH codex.cannon-cue-shot-room-kill [partial] 6h pv5 - A cannon hit on a rock banks it into enemies and credits a room kill
+- FH codex.again-in-five-seconds [partial] 6h pv5 - Again keeps arena warm and resets sim only
+- FH mine-engine-audits.inv-input-ring [built-off] 6h pv5 - One SAB input ring: samples, late-latch, edge latch on multi-tick wake
+- FH mine-engine-audits.inv-five-beat-adventure-opening [partial] 6h pv5 - Five-beat Adventure harbour opening: rope, one raider, dock, first job, free flight
+- FH vision.power-ux-rework [partial] 8h pv5 - Rework power presentation: what is this power, descriptions, flow into Swarm and Adventure
+- FH vision.tumble-visible [partial] 8h pv5 - Knocked enemies visibly tumble end over end like bowling balls
+- FH vision.ai-intentional-no-frantic [partial] 8h pv5 - AI reads as intentional: sight cone, fewer lateral reflexes, speed parity
+- FH og.hit-feel-on-body [partial] 8h pv5 - Hit feel on the struck body: flash, sparks, shield ripple, scars
+- FH og.run-over-sells-next-run [partial] 8h pv5 - Run Over: Kiln line, killer shown, best moment, build line, Again in five seconds
+- FH og.flight-hud-four-corners [partial] 8h pv5 - Flight HUD: four corners and one top lane, no empty sockets
+- FH overhaul-engine.no-ack-wait-no-backlog-dilation [partial] 8h pv5 - Remove ack waits and backlog-driven clock dilation from flight
+- FH overhaul-engine.swarm-picks-banked-one-session [partial] 8h pv5 - Bank Swarm picks in combat, one choice session at round break
+- FH overhaul-late.first-job-end-to-end [partial] 8h pv5 - Drive dock to first job to undock to hail the cutter end to end
+- FH ovh.save-transport-safety [partial] 8h pv5 - Prove paused save/load worker transport, raw vs compressed generations, quota failure, rollback and corrupted-save refusal
+- FH ovh.startup-stage-measure [partial] 8h pv5 - Measure launch stages to player control and cut duplicate parsing and requests
+- FH ovh.powers-look-bomb-pin [partial] 8h pv5 - Finish Bomb and Pin power looks as force made visible, without rings
+- FH ovh.late-bodies-blink [partial] 8h pv5 - Zero late bodies and blink class: no body held again after being shown
+- FH codex.persistent-shader-cache-warmup [partial] 8h pv5 - Disk shader cache plus title-scene warm-up draws every first-run material
+- FH codex.input-to-photon-latency [partial] 8h pv5 - Measure and cut input-to-photon with player-only prediction
+- FH codex.line-measure-and-gaps [partial] 8h pv5 - Measure the Line throw gaps then tune the existing rope
+- FH codex.floor-shadows-and-marks [partial] 8h pv5 - Laid shadows and lasting floor marks in two draws
+- FH vision.foundry-enclosed-hall [partial] 10h pv5 - Foundry Swarm level is a fully enclosed hall with walls and obstacles
+- FH vision.look-neon-industrial-agx [partial] 10h pv5 - Look: AgX/Neutral tone, mip bloom, HDR emissives, light that lands, haze
+- FH vision.e1-playout-buffer [partial] 10h pv5 - Playout buffer and extrapolation to kill freeze/blip
+- FH og.title-lit-place [partial] 10h pv5 - Title is the two doors over Helios harbour at golden hour with traffic working
+- FH og.swarm-own-space [partial] 10h pv5 - Swarm round has no campaign entity, notice, objective or count
+- FH overhaul-late.rounds-composition-thrown-every-10s [partial] 10h pv5 - Rounds 1-6 composed so something is thrown or knocked every ten seconds; boss does not stall the pilot
+- FH overhaul-late.first-hour-feel-group [partial] 10h pv5 - Finish first-hour feel: bowling kills rounds 1-3, visible ammo, Easy throw help, press-trap sound
+- FH ovh.foundry-live-compiles [partial] 10h pv5 - Eliminate the 20-32 live shader compiles in Foundry play (lamps, keyed rocks, enemy hulls, beacons, plates, brood shards)
+- FH codex.admit-once-no-frame-checks [partial] 10h pv5 - Admit bodies to the draw list once, off the presented frame
+- FH codex.title-is-lit-place [partial] 10h pv5 - Title is a lit hangar mouth with wreck field, work light and a tug latch loop
+- FH codex.zero-presented-hidden [partial] 10h pv5 - A body once shown is never hidden again; everything resident before camera entry
+- FH codex.atomic-saves-three-autosaves [partial] 10h pv5 - Atomic save writes, three rolling autosaves, corrupt fallback, migration fixtures
+- FH codex.tumble-look-and-damage [partial] 10h pv5 - Knocked ships go end over end; spin energy becomes collision damage
+- FH codex.camera-framing-springs [partial] 10h pv5 - Threat-aware camera with lead-ahead and Line framing on damped springs
+- FH codex.teach-by-play [partial] 10h pv5 - Verb order for Swarm rounds 1-3 with solvable teaching layouts
+- FH buildmap.dock-berth-autopilot [partial] 10h pv5 - Berth autopilot arrives and docks; objective, minimap and log agree
+- FH mine-engine-audits.inv-one-rope-model [partial] 10h pv5 - Keep one rope model (delete three of four) with the heavy-ship throttle crush gone
+- FH vision.intentional-enemy-design [partial] 12h pv5 - Enemies intentionally designed and configured: one job, one tell, one answer
+- FH og.gun-family-curve [partial] 12h pv5 - Every gun family tuned to its damage-against-kick band and measured
+- FH og.calm-world-energised-net [partial] 12h pv5 - One safety net: only energised contacts can kill; idle bodies cannot
+- FH og.swarm-one-scrap-economy [partial] 12h pv5 - Swarm one economy: zero purse, scrap on the floor, armory retired
+- FH overhaul-engine.input-edge-transport [partial] 12h pv5 - Timestamped press/release edges with resolved-sequence acks and release-all slot
+- FH overhaul-engine.warmup-equals-live-archetype [partial] 12h pv5 - Warmup and live spawn resolve the same immutable archetype
+- FH overhaul-engine.boot-chunk-diet [partial] 12h pv5 - Boot chunk split so title imports no game graph
+- FH ovh.hit-recognition-and-tells [partial] 12h pv5 - Hit recognition and attack tells: body flash, sparks, scorch, directional feedback and doctrine tells on every enemy
+- FH ovh.closed-material-catalog [partial] 12h pv5 - Closed catalog of 8-10 canonical shader programs, precompiled once and pinned
+- FH codex.adventure-first-hour-route [partial] 12h pv5 - Route bot runs first hour; every objective advances within 180 s
+- FH codex.station-as-lit-place [partial] 12h pv5 - Helios lit with sun key, traffic, berth clamp animation and crossfade
+- FH codex.first-five-minutes-script [partial] 12h pv5 - Round-by-round script of five lessons ending in feeding the Maw
+- FH buildmap.lights-ammo [partial] 12h pv5 - Light enemies are ammunition, heavies are terrain
+- FH mine-engine-audits.target-readiness-two-owners [partial] 12h pv5 - Merge 19 readiness/admission modules into contentManifest + residencyManager
+- FH og.plough-wall-of-rock [partial] 14h pv5 - Plough captures 25 bodies, holds them through turns, launches energised
+- FH overhaul-engine.gpu-prepare-before-admission [partial] 14h pv5 - Prepare real buffers, textures, shader programs before admission to a run
+- FH codex.title-tier-payload-split [partial] 14h pv5 - Split payload into title tier, first-run tier and streamed rest
+- FH vision.cool-swarm-levels [partial] 16h pv5 - Distinct, cool Swarm levels/arenas
+- FH vision.cool-ships-powers-guns [partial] 16h pv5 - A set of cool ships, powers and guns that feel distinct
+- FH vision.rock-is-the-gun [partial] 16h pv5 - Impact kills over guns: physics as the main weapon, Katamari growth
+- FH og.powers-force-light-matter [partial] 16h pv5 - Five powers rebuilt as force plus light plus matter (lens, pressure front, arcs)
+- FH og.enemy-jobs-seven-composer [partial] 16h pv5 - Seven enemy jobs and one encounter composer for both doors
+- FH og.swarm-rounds-one-to-ten [partial] 16h pv5 - Rounds 1-10 each a distinct cast with its own best answer and named bosses
+- FH og.adventure-opening-harbour [partial] 16h pv5 - Adventure opens inside Helios harbour with working traffic at golden hour
+- FH overhaul-engine.single-displayed-game-time [partial] 16h pv5 - Interpolate around one displayed game time with bounded history
+- FH overhaul-late.cold-swarm-load [partial] 16h pv5 - Cut the 20-27 s cold Swarm launch from the title without risking smoothness
+- FH ovh.hit-chain-single-owner [partial] 16h pv5 - Settle hits through one ordered owner: projectile hit, damage, kill and consequences in the authoritative step
+- FH ovh.input-independent-of-render [partial] 16h pv5 - Input captured at real time, bound to the displayed camera, ordered taps preserved
+- FH ovh.popup-photo-sweep [partial] 16h pv5 - Bench shots and judgement for every first-hour popup and overlay at 1920x1080, 1280x720 and phone
+- FH codex.arena-kill-machines [partial] 16h pv5 - Every Swarm arena has 3+ advertised kill machines on 3-6 s cycles
+-    codex.gravity-well-entity [partial] 16h pv5 - One well entity type with lensing, accretion and disc light
+- FH codex.foundry-place-first-screen [partial] 16h pv5 - Foundry first screen shows door, throwables and a killing machine
+- FH buildmap.flight-instant [partial] 16h pv5 - Flight responds within one frame of input
+- FH buildmap.crate-forge [partial] 16h pv5 - Crate and Forge: fast juicy scrap spending mid-round
+- FH buildmap.teach-by-play [partial] 16h pv5 - Teach every verb by play without text walls
+- FH buildmap.calm-harbour [partial] 16h pv5 - Calm harbour opening; killed ships stay dead until replaced
+- FH buildmap.title-lit-place [partial] 16h pv5 - The title is a lit place with tug loop and attract fights
+- FH overhaul-engine.settled-contact-batches [partial] 18h pv5 - Read contacts once; damage, XP and rewards from settled records
+-    vision.weapon-variety-vein [partial] 20h pv5 - Weapon variety and debuffs as a richer vein
+- FH vision.tie-everything-polish-weakest [partial] 20h pv5 - Tie UI, UX, gameplay and performance into one experience
+- FH og.sector-sky-panoramas [partial] 20h pv5 - Painted HDR panorama sky per region driving fill and reflections
+- FH overhaul-engine.one-lifecycle-run-boundaries [partial] 20h pv5 - One lifecycle for New Game, Again, Continue, sector arrival, recovery
+- FH ovh.stowaway-sim-step [partial] 20h pv5 - Stowaway leak and sim step: staggered AI cohorts and one ordered consequence phase
+- FH buildmap.never-lose-progress [partial] 20h pv5 - Every failure recovers in place; progress is never lost
+- FH buildmap.fight-silhouettes [partial] 20h pv5 - Silhouettes instead of red rings and intent cycles
+- FH og.surfaces-under-the-fight [partial] 24h pv5 - Scenery 40-120 WU below the play plane: asteroid floor, harbour decks, planet limb
+- FH overhaul-engine.cooked-arena-region-package [partial] 24h pv5 - Cook meshes, LODs, colliders and variants per real spawn definitions
+- FH overhaul-late.encounter-kinds-with-tells [partial] 24h pv5 - Enemy kinds each with one job, tell and best answer; encounters composed from interacting kinds
+- FH ovh.composed-encounters-bosses [partial] 24h pv5 - Composed enemy groups and real bosses at rounds 5, 10 and 25, each with one telegraphed attack
+- FH ovh.shared-ai-worksets [partial] 24h pv5 - Shared spatial candidate sets and cached decisions for AI sensing and maneuver
+- FH codex.frame-sixty-draw-list [partial] 24h pv5 - Rebuild the Swarm frame as a short instanced draw list
+- FH codex.thirty-round-twists [partial] 24h pv5 - Twist library: lights-out, crusher-wake, only-room-pays, hot-potato, convoy, mind-the-gap
+-    codex.destination-builds [partial] 24h pv5 - Eight named builds (Hummingbird, Avalanche, Pool Shark, Black Hole, Bolas, Undertaker)
+- FH codex.mining-grid-laser-rover [partial] 24h pv5 - Block-grid asteroids, 1/N laser, rover dig minigame
+- FH buildmap.ten-seconds-to-title [partial] 24h pv5 - Title in 10 s, into a run in 5 s, bright first frame
+- FH buildmap.gun-families-complete [partial] 24h pv5 - Gun families distinct in damage, kick, rhythm, sound, look; Forged variants
+- FH buildmap.adventure-first-hour-clean [partial] 24h pv5 - Adventure first hour plays clean undock to second job
+- FH buildmap.station-hangar-frame [partial] 24h pv5 - Docked frame shows your fitted ship as hero in a lit bay
+- FH buildmap.foundry-place [partial] 24h pv5 - The Foundry as a relit hall with machines that kill
+- FH buildmap.no-screen-unfinished [partial] 24h pv5 - Bench sweep: no fallback text, clipping or placeholder lines
+- FH buildmap.hud-readable [partial] 24h pv5 - HUD a stranger can read: no ids, no overlap, one news line
+- FH overhaul-engine.complete-draw-packet [partial] 30h pv5 - One complete draw packet from commit, no journal discovery
+- FH overhaul-engine.active-roster-columns [partial] 30h pv5 - One active roster in contiguous columns with sleeping split
+- FH codex.sim-hotpath-under-8ms [partial] 30h pv5 - Cut busy Adventure and Swarm r20 to at most 8 ms per sim tick
+- FH codex.six-bosses [partial] 30h pv5 - Iron Maw plates and core, then five more bosses with arrivals and deaths
+- FH codex.one-finish-every-screen [partial] 30h pv5 - HUD steps 5-6 and every screen on shared finish tokens
+- FH buildmap.nothing-pops [partial] 30h pv5 - Nothing pops in, nothing vanishes, no mixed speeds
+- FH buildmap.rock-is-gun [partial] 30h pv5 - Impacts as main kill: line rating, flail, scaling arenas, Line heads
+- FH buildmap.swarm-30-rounds [partial] 30h pv5 - Thirty composed rounds with name, cast, twist, moment
+- FH overhaul-engine.spatial-grid-one-index [partial] 32h pv5 - One spatial grid for AI, projectiles, fields and tether queries
+- FH overhaul-engine.retained-draw-instances [built-off] 36h pv5 - Retained instance slots for visible bodies; batched opaque geometry
+- FH og.boot-and-load-targets [partial] 40h pv5 - Boot to title 10 s or less, Swarm PLAY to first hostile 5 s or less, 60 fps in round 20
+- FH overhaul-engine.one-production-runtime-kernel [partial] 40h pv5 - One production runtime kernel replaces the general host tick
+- FH overhaul-engine.compiled-draw-commands [built-off] 40h pv5 - Compile draw commands at asset admission into one renderer draw table
+- FH overhaul-late.sim-step-cost-target [partial] 40h pv5 - Bring the sim step under the 16.7 ms slot at swarm12 and Adventure
+- FH codex.five-arenas-rotation [partial] 40h pv5 - Five arenas to the bar with rotation every 5 rounds
+- FH buildmap.sim-hotpath [partial] 40h pv5 - Finish the sim hot path with exact equivalence
+- FH buildmap.six-bosses [partial] 40h pv5 - Six bosses that each teach a verb and die like set pieces
+- FH buildmap.light-recipe [partial] 40h pv5 - Fitted sun shadow and light from every hot source within 4 ms
+- FH ovh.one-committed-picture [partial] 60h pv5 - Compact render world fed by one committed simulation picture; prepared bindings per package
+- FH vision.tk-play-tune-density [partial] 2h pv4 - Tune density exponent and levels after one played pass
+- FH vision.pointer-offsets-from-marker [partial] 3h pv4 - Trackpad movement pulls the pointer off the marker; manual aim wins
+- FH vision.powers-aim-at-selection [partial] 3h pv4 - Powers invoked with the pointer go to the selected enemy or object
+- FH vision.no-space-bg-in-hall [partial] 3h pv4 - Drop the space background and prop backdrop in interiors
+- FH og.banned-words-gate [partial] 3h pv4 - Banned-words check over the English catalogue and live DOM text
+- FH og.more-keys-not-slower [partial] 3h pv4 - W held while turning turns at least as fast as turning alone
+- FH og.kiln-voice-callouts [partial] 3h pv4 - Kiln speaks once per kill kind in her voice (Off the wall, That was his friend)
+- FH overhaul-late.again-five-runs-clean [partial] 3h pv4 - Run Over, Again, next run five times with no leak, stall or stale state
+- FH overhaul-late.vanish-presented-hidden [partial] 3h pv4 - Gate presented-hidden-again at zero; hold only the unready child, not the whole ship
+- FH codex.camera-no-shake-refusals [partial] 3h pv4 - Remove camera shake emitters and rings per refusals sheet
+- FH mine-engine-audits.boot-opening-compile-all-in-flight [partial] 3h pv4 - Compile the whole opening program set at once; delete the first-flight hold
+- FH mine-engine-audits.pres-feed-from-pose-table-wire [built-off] 3h pv4 - Wire createPoseFeed (feedFromPoseTable) into the renderer; delete renderer inline feed
+- FH mine-engine-audits.inv-title-live-attract [partial] 3h pv4 - Title: lit still with drifting embers now, live budgeted attract scene when readiness lands
+- FH vision.tk-upgrade-freeze [partial] 4h pv4 - Freeze: boxed enemies freeze solid before the throw
+- FH vision.tow-must-matter [partial] 4h pv4 - Towing must matter: weight, a job or a power
+- FH vision.line-rating-tonnes [partial] 4h pv4 - In-run Line rating in tonnes that grows
+- FH vision.physics-budget-igpu [partial] 4h pv4 - Measure and set the physics budget for an integrated GPU
+- FH og.hero-beat-hitstop [partial] 4h pv4 - Hitstop only on hero beats: 40-60 ms, presentation-only, once per 0.8 s
+- FH og.swarm-xp-curve-sources [partial] 4h pv4 - Swarm XP sources and curve: L14 by round 10, boss 100 XP, room kills 2.5 times
+- FH og.style-meter-one-place [partial] 4h pv4 - Style meter once at top centre in plain multipliers and Kiln voice
+- FH og.one-voice-silent-lessons [partial] 4h pv4 - One voice in lessons: no stale lines, news, Overhead/Circuits chips, radio
+- FH og.aim-tag-and-edge-markers [partial] 4h pv4 - Aim tag only on bodies with the verb; off-screen edge arrows with kind and distance
+- FH overhaul-late.room-kill-readable [partial] 4h pv4 - Make a kill by the room (2.5x) read on screen when it happens
+-    overhaul-late.hazard-fire-brazier [built-off] 4h pv4 - Fire Brazier towable hazard
+- FH ovh.room-kills-pay-more [partial] 4h pv4 - Room kills visibly pay more than gun kills
+- FH codex.room-kill-pays-and-feed [partial] 4h pv4 - Room kills pay 2x scrap with machine-named feed lines
+- FH buildmap.camera-speed-opening [partial] 4h pv4 - Open the camera speed-zoom curve (T7)
+- FH mine-engine-audits.w3-one-presentation-profile-five-lean-gates [partial] 4h pv4 - Converge five lean gates (effects, bodies, passes, presentation, transport) into one presentation profile
+- FH vision.performance-of-verb-mechanisms [partial] 5h pv4 - Performance of the resulting verb mechanisms (tether, TK, selection)
+- FH og.anchor-reel-zipline [partial] 5h pv4 - Reeling on an ANCHOR pulls you at class reel power
+-    og.look-cost-budget [partial] 5h pv4 - Total look cost at most 4 ms per frame at preset low, 60 fps in round 20
+- FH overhaul-late.deadline-lane-widen [partial] 5h pv4 - Widen the stowaway deadline lane to closure speed x2 s plus radius
+- FH overhaul-late.teaching-card-berth-autopilot [partial] 5h pv4 - Teaching card and berth autopilot proven in three clean runs each
+- FH ovh.mining-cargo-clarity [partial] 5h pv4 - Mining places usable material in the hold; stacking, jettison and recovery are understandable
+- FH codex.player-key-light [partial] 5h pv4 - Player work light that rides with the hull and lights the deck
+- FH mine-engine-audits.pres-one-wire-rtb2-sections [partial] 5.5h pv4 - One render wire: RTB2 sections for beams, tether polylines, projectile groups; delete PSE1/CDP1/snapshotFence
+- FH vision.one-target-selector [partial] 6h pv4 - One sim-owned target selector; delete UI target pickers
+- FH vision.tk-poses-interpolate-long-tick [partial] 6h pv4 - Poses interpolate across the long tick; effects on world time; UI on wall time
+-    vision.hazard-gravity-core [partial] 6h pv4 - Gravity core totem (neutron-star chunk that sucks things in)
+- FH vision.place-fantasy-audit [partial] 6h pv4 - Standing experience audit: name each place's fantasy
+- FH vision.three-fantasies [partial] 6h pv4 - Skater / Juggernaut / Conjurer fighting-style fantasies
+- FH vision.ref-readable-future-force [partial] 6h pv4 - Show release arc and force vector prediction (Into the Breach, KSP)
+- FH vision.ref-pacing-director [partial] 6h pv4 - Dynamic pacing with breathing room (Left 4 Dead)
+- FH og.line-overload-pays-out-fray [partial] 6h pv4 - Overload pays out rope; only catastrophic yank breaks it after a visible fray
+- FH og.death-makes-a-job [partial] 6h pv4 - Death makes a job: wake at berth, wreck waypoint, salvor racing you
+-    og.research-points-removal [partial] 6h pv4 - Remove research points and research-gating of basic gear
+- FH og.explosion-lights-room [partial] 6h pv4 - Explosions light the room for a quarter second with surface shockwave and debris
+-    og.score-follows-style-meter [partial] 6h pv4 - Swarm score adds a layer every ten rounds and follows the style meter
+- FH og.one-sitting-soak [partial] 6h pv4 - One-sitting and two-hour soak per door, with resume and old-save checks
+- FH overhaul-engine.replace-keepalive-hold [partial] 6h pv4 - Remove presentation heartbeat holds and keepalive stepping from flight
+- FH overhaul-engine.worker-death-state [partial] 6h pv4 - Visible worker-death state with restart from last autosave
+- FH overhaul-late.run-manifest-counted-assertions [partial] 6h pv4 - Make program-not-linked and submit-pending counted gate assertions at zero
+- FH overhaul-late.first-ten-seconds-freeze [partial] 6h pv4 - Profile and remove the 1-2 s early-fight freeze after the veil lifts
+- FH overhaul-late.adventure-first-fight [partial] 6h pv4 - First fight and first jump in Adventure (ADV-FIRST-FIGHT-1)
+- FH overhaul-late.popups-show-sizes [partial] 6h pv4 - Every first-hour screen right at 1920x1080, 1536x864, 1280x720 and phone
+- FH overhaul-late.save-restore-stall-autosave [partial] 6h pv4 - Fix the save/restore stall and make autosave crash-safe
+- FH overhaul-late.music-level-and-cues [partial] 6h pv4 - Set the music level and give every first-hour beat a cue
+- FH overhaul-late.rope-relationship-tags [partial] 6h pv4 - Aim tag names ANCHOR, TOW or TUG instead of refusing; line class becomes tension budget
+- FH ovh.refit-run-over-screens [partial] 6h pv4 - Refit and Run Over screens explain death, choices and the next action
+- FH ovh.parallel-shader-compile [partial] 6h pv4 - Parallel shader compile behind the veil with KHR_parallel_shader_compile and compileAsync
+- FH codex.directional-hit-cone [partial] 6h pv4 - Heavy-kick hits show a directional spark cone on the target only
+- FH codex.hud-content-contract [partial] 6h pv4 - HUD shows only what the contract allows
+- FH buildmap.doctrine-stickiness [partial] 6h pv4 - AI doctrine target stickiness with enter/exit bands (T5)
+- FH buildmap.shell-launch [partial] 6h pv4 - Play shell launches like a real game: one click, right icon
+- FH buildmap.kill-feed-direction [partial] 6h pv4 - Kill feed and damage-direction indicator
+-    vision.debuffs-burning [partial] 8h pv4 - Burning debuff and fire-AoE weapon (flamethrower)
+-    vision.flail-chained-wrecks [partial] 8h pv4 - A flail of chained wrecks
+- FH vision.arenas-scale-and-smash-waves [partial] 8h pv4 - Arenas that scale and waves built to be smashed
+- FH vision.punk-brand-voice [partial] 8h pv4 - Spray-tag punk look across UI, treated like paint on metal
+- FH vision.swarm-depots-wave-recipes [partial] 8h pv4 - In-arena depots, named wave recipes, arena escalation
+-    og.line-class-rope-budget [partial] 8h pv4 - Line Class scales the rope budget (tension, yank, reel power, reach)
+- FH og.heat-feathering [partial] 8h pv4 - Heat as rhythm: amber band, feathering vents, red lockout, per-gun heat
+-    og.power-bends-leash-sinker-avalanche [partial] 8h pv4 - The three missing bends: Leash, Sinker, Avalanche
+- FH og.damage-states-60-30-10 [partial] 8h pv4 - Damage states at 60, 30, 10 percent: smoke, sparks, fire, stuttering drive
+- FH og.readable-attack-telegraphs [partial] 8h pv4 - Every attack telegraphs 0.6 s or more with chips and in-world pack marks
+-    og.pilot-tree-adventure-screen [partial] 8h pv4 - Pilot Tree as the Adventure screen with trader/prospector/builder branches
+- FH og.local-lights-that-land [partial] 8h pv4 - Local lights from engines, muzzles, explosions land on hulls and decks, one per source
+- FH overhaul-engine.late-detail-keeps-prepared [partial] 8h pv4 - Keep the prepared representation while a detail upgrade is late
+- FH overhaul-engine.save-restore-staged-validation [partial] 8h pv4 - Restore stages validation and migration before swapping authority
+- FH overhaul-late.powers-accepted-real-frame-rate [partial] 8h pv4 - Shove, Bomb and Pin reworks accepted at real frame rate
+- FH ovh.frame-path-dom-reads [partial] 8h pv4 - Zero measureText, querySelector and getBoundingClientRect reads in the steady flight frame
+- FH ovh.cast-spawn-invariant [partial] 8h pv4 - Spawners may only create archetypes declared in the sector cast manifest
+- FH ovh.zero-popin-flythrough-gate [partial] 8h pv4 - Fly-through gate: zero mid-flight decodes, shader links, unready refusals, stand-ins and invisible solid actors
+- FH ovh.heavy-fight-pace [partial] 8h pv4 - Heavy-fight slow motion as one input to the world time scale, with soft onset and recovery
+- FH ovh.gun-impact-look [partial] 8h pv4 - Gun impact looks on every surface without whiteout
+- FH ovh.tuning-stat-audit [partial] 8h pv4 - Dump every hull, enemy and gun stat, judge against the mass and damage laws, fix outliers with tests
+- FH ovh.effects-read-as-matter [partial] 8h pv4 - Remove rings, halos and whiteout clouds; hazards use honest colours
+- FH ovh.crash-safe-autosave-reporter [partial] 8h pv4 - Autosave at meaningful moments, crash-safe saves, recovery on next launch, saved error report
+- FH codex.packed-pose-to-instances [partial] 8h pv4 - Write instance transforms straight from the worker pose array
+- FH codex.squash-scrap-flight [partial] 8h pv4 - Hit squash on target and scrap flight to the player
+-    codex.three-reference-frame-light-audit [partial] 8h pv4 - Light audit: every glow has a source mesh and surface light
+- FH codex.the-one-voice-sweep [partial] 8h pv4 - Voice sweep and plain-words checks for every string
+- FH codex.ships-move-like-machines [partial] 8h pv4 - Thruster allocation from commanded force and 25-degree bank
+- FH codex.death-time-saves-rules [partial] 8h pv4 - Adventure death: respawn at last dock, 5% insurance, cargo floats 30 min
+-    codex.kiln-wagers [partial] 8h pv4 - Pre-round bets for bigger payout
+- FH buildmap.gun-card-truth [partial] 8h pv4 - Gun cards show real figures and Bank Stream bounces off stone
+- FH buildmap.impact-audio-weight [partial] 8h pv4 - Impact audio weight by exchanged momentum plus rope snap (T13)
+- FH buildmap.collision-law [partial] 8h pv4 - Collision law: bumps free, slams hurt, no pinball
+- FH buildmap.shields-hull-display [partial] 8h pv4 - Shields and hull: absorb, recover, show
+- FH buildmap.level-cards [partial] 8h pv4 - Level-up cards: what a card shows, three chosen, six-second feel
+- FH buildmap.radio-barks [partial] 8h pv4 - One voice radio barks, never twice, never over action
+- FH mine-engine-audits.target-instance-layer-absorbs-batchers [partial] 8h pv4 - Instance layer absorbs rigidOpaqueBatch, opaqueMaterialBatch, batchedInstanceRenderer etc.
+- FH mine-engine-audits.inv-gpu-particle-pool-covers-all [partial] 8h pv4 - GPU particle pool covers every particle effect; delete the old particle engines
+- FH vision.skill-tree-upgrade [partial] 10h pv4 - Upgrade the menus and skill tree
+-    og.crossover-shop-window [partial] 10h pv4 - Every item used in Swarm appears in Adventure catalogue with where-to-get
+-    og.pilot-tree-fill-out [partial] 10h pv4 - Fill the tree: evolution cards, capstones, Ghost and Conjurer depth
+-    og.forged-guns-missing-forms [partial] 10h pv4 - Finish the five missing Forged forms (form: null rows)
+-    og.laser-to-rover-graduation [partial] 10h pv4 - Laser mix to rover graduation: assay strata, Kroll copper job, dig the vein
+-    og.remove-passive-income-cap [partial] 10h pv4 - Remove the global passive-credit token bucket; limits are visible and fightable
+- FH og.chart-one-map-three-tabs [partial] 10h pv4 - One Chart with Here, Route, Jobs tabs and a My works layer
+- FH overhaul-engine.shadow-freeze-per-preset [partial] 10h pv4 - Freeze shadow decisions per preset; remove per-frame shadow staging
+- FH overhaul-late.hud-native-cost [partial] 10h pv4 - Cut HUD browser style/layout/paint to change-only writes and a marker canvas
+- FH overhaul-late.controller-first-hour [partial] 10h pv4 - Controller walk of the first hour: title, Swarm, Again, Adventure first job, with glyphs and rumble
+- FH ovh.shared-material-caches [partial] 10h pv4 - Replace 513 per-object Material allocations with shared material caches
+- FH ovh.audio-cue-audit [partial] 10h pv4 - Audio pass: cues for hits, warnings, rope, powers, docking, death, rewards; ducking; no repetition fatigue
+- FH codex.static-room-sector-meshes [partial] 10h pv4 - Join the Foundry static geometry into 8 sector meshes with stored light
+- FH codex.pass-diet-one-target [partial] 10h pv4 - One scene colour target, packed HDR, half-size bloom, one tone+grade pass
+- FH codex.one-world-clock [partial] 10h pv4 - Route every world-tied animation through one WorldClock
+- FH codex.enemy-tells-on-body [partial] 10h pv4 - Every enemy kind telegraphs its attack on its body
+- FH codex.crate-and-forge-physical [partial] 10h pv4 - Physical Crate with 3-card offer and Forge meter on body
+- FH codex.one-map-language [partial] 10h pv4 - One glyph set and chart opens on objective with route and Plot
+-    codex.settings-presets-remap [partial] 10h pv4 - Honest quality presets, frame cap and full remap with conflicts
+-    codex.accessibility-deep [partial] 10h pv4 - Colour-independent threats, captions, one-handed scheme, hold/toggle
+- FH codex.region-skies [partial] 10h pv4 - Per-region sky with 10 s transitions
+- FH buildmap.concussion-destruction [partial] 10h pv4 - Concussed survivors lose control; dying ships smoke and veer
+- FH buildmap.starter-region [partial] 10h pv4 - Starter region: earn, buy, fit leg; first-dock yield-to-plan
+- FH mine-engine-audits.target-crowd-grid-queries [partial] 10h pv4 - Crowd core uniform grid replaces per-system scans (queryRadius/Lane/Tagged)
+- FH vision.no-clashing-systems [partial] 12h pv4 - No clashing triggers; one owner per behaviour
+- FH vision.ref-sector-identity [partial] 12h pv4 - Sectors recognised by what happens there (Subnautica)
+- FH og.death-breaks-into-chunks [partial] 12h pv4 - Dead hull breaks into 2-4 authored chunks that keep momentum and become throwable wreckage
+- FH og.hold-is-a-bag [partial] 12h pv4 - Hold as a slot grid bag with stacks, drag-out crates and jettison
+- FH overhaul-engine.graphics-context-recovery [partial] 12h pv4 - Context loss clears controls, revokes grants, rebuilds first frame before rearm
+- FH overhaul-late.hud-polish-finish [partial] 12h pv4 - Finish HUD polish: minimap and objective, bevel and microinteractions on remaining panels
+-    overhaul-late.camera-one-owner-queue [partial] 12h pv4 - One camera owner with a priority request queue for kills, boss entrances and docks
+- FH ovh.hud-native-cost [partial] 12h pv4 - Cut the HUD native style/layout/paint cost to about 2 ms with fewer live DOM nodes
+- FH ovh.first-hour-words-pass [partial] 12h pv4 - Plain-words pass across the first hours: no codenames, wrong units or duplicated copy
+- FH ovh.encounter-prep-governor [partial] 12h pv4 - Forecast encounter prep: schedule mandatory and optional asset work by deadline, never changing quality
+-    ovh.c2-fact-stream [partial] 12h pv4 - Ordered fact stream: effects, HUD and audio subscribe, nobody polls
+-    codex.statuses-physical [partial] 12h pv4 - Cryo adds mass, fire spreads on contact, shock arcs; combos shatter/short/lock
+-    codex.line-heads-multi-line [partial] 12h pv4 - Heads as data, Coupler tie, second Line
+- FH codex.living-traffic [partial] 12h pv4 - Lane-following traffic with docking choreography and bump reactions
+- FH buildmap.adventure-fight-rate [partial] 12h pv4 - Adventure: first fight chosen, another soon after, no long quiet
+- FH buildmap.contact-readability [partial] 12h pv4 - Split the red outline into class, faction, lifecycle, awareness, intent
+- FH buildmap.tumbler-gun [partial] 12h pv4 - Tumbler gun and end-over-end tumble as a build
+- FH buildmap.money-adds-up [partial] 12h pv4 - Income-per-hour table and hull and gear prices set against it
+-    buildmap.salvage-physical [partial] 12h pv4 - Every wreck is a tow-able, crackable, sellable prize
+- FH buildmap.ships-move-machines [partial] 12h pv4 - Thrusters fire where physics says; hulls bank
+-    buildmap.settings-respect [partial] 12h pv4 - Settings: preset chosen once, full remapping, accessibility
+-    og.line-heads-six [partial] 14h pv4 - Six line heads: Hook, Coupler, Breaker, Harpoon, Chain, Reel with one list
+-    og.market-trader-info-game [partial] 14h pv4 - Trading as information: price age, trader nodes, standing orders
+- FH overhaul-engine.pool-grant-before-birth [partial] 14h pv4 - Preflight pool grants so every legal birth has body, collider and draw slot
+- FH overhaul-engine.hud-narrow-reads [built-off] 14h pv4 - HUD reads keyed to meaningful changes, off the critical present
+- FH overhaul-engine.adventure-dormant-rows [partial] 14h pv4 - Dormant rows promoted at step start for far rocks and wrecks
+-    codex.towable-totems [built-off] 14h pv4 - Arc Coil, gravity totem, brazier and shield pylon you latch and tow
+- FH codex.one-effects-language [partial] 14h pv4 - Audit vfx to primitives and delete sprites/halos
+-    vision.visible-loadouts-variants [partial] 16h pv4 - Visible Freelancer loadouts and ship variant factory
+-    og.floor-shops-every-arena [partial] 16h pv4 - Wall guns, Crate, Taps, Forge in every arena, on one scrap scale
+- FH og.enemy-silhouette-paint [partial] 16h pv4 - Fifteen enemy kinds distinct by silhouette and paint, not rings
+- FH og.one-hand-ui-system [partial] 16h pv4 - One UI hand: unify button shapes, delete bridge stylesheet and dead CSS
+- FH overhaul-engine.delete-state-mirror [partial] 16h pv4 - Delete the façade state mirror, held replies and applyTickReply
+- FH overhaul-engine.projectile-core-rows [partial] 16h pv4 - Projectiles as core rows with swept segments against the grid
+- FH overhaul-engine.tactical-ai-cohort-time-slice [partial] 16h pv4 - Time-slice tactical AI cohorts and the sensor batch
+- FH overhaul-engine.render-pass-graph-dependencies [partial] 16h pv4 - Pass list follows real draw dependencies; reuse visibility across passes
+- FH overhaul-engine.immutable-save-snapshot [partial] 16h pv4 - Save from one immutable committed snapshot, written outside the step
+- FH overhaul-late.draw-gates-one-owner [partial] 16h pv4 - Merge the ten may-I-draw gates into one residency owner and delete the dead ones
+- FH overhaul-late.arena-reads-unfinished [partial] 16h pv4 - Finish the arena look: no flat blocks, no overexposed beige slabs, no hard floor edge; pull spiral and chevron bolts read 3D
+-    overhaul-late.floor-gravity [built-off] 16h pv4 - Real rigid-body floor gravity for loose bodies in bounded halls
+-    overhaul-late.first-travel-gate-vista [partial] 16h pv4 - First travel flies through the gate with a sector vista on arrival; a real pirate on the first haul lane
+-    overhaul-late.weapon-identity-pass [partial] 16h pv4 - Per-family feel pass: kick, pierce, burn, chain, pull each a distinct verb
+-    overhaul-late.one-hand-on-ship-arbiter [partial] 16h pv4 - All assists go through one visible arbiter and nothing else writes player velocity
+- FH ovh.persist-static-batches [partial] 16h pv4 - Persist composed-ship static batches so boot and eviction never re-merge geometry
+- FH ovh.retained-draw-commands [built-off] 16h pv4 - Retained draw commands for the Foundry rigid family across color, normal and shadow passes
+- FH ovh.bodies-registered-by-life [partial] 16h pv4 - Native physics bodies registered by life with born, retired and mutation commands
+- FH ovh.memory-budget-2gb [partial] 16h pv4 - Memory budget under 2 GB total in a round-6 fight; free CPU copies and bound pools
+-    ovh.s7-merged-post [partial] 16h pv4 - One merged post stack (bloom, grade, tonemap) at native resolution
+- FH ovh.controller-touch-parity [partial] 16h pv4 - Controller, touch and keyboard parity through the first hour; no focus traps
+- FH codex.enemy-roles-counters [partial] 16h pv4 - Role audit and scripted counter tests per enemy kind
+- FH codex.jobs-are-physical [partial] 16h pv4 - Eight job kinds with generators and a board of 6-14 mixed jobs
+-    codex.line-in-daily-life [partial] 16h pv4 - Escape pods, hitch a ride, anchor to the world
+-    codex.space-weather [partial] 16h pv4 - Four roaming weather events announced by radio
+-    buildmap.statuses-physics [partial] 16h pv4 - Statuses as physics: fire spreads, cryo slows mass, shock arcs
+- FH buildmap.swarm-between-runs [partial] 16h pv4 - Between runs: small carry-over, queue again
+- FH buildmap.kiln-host [partial] 16h pv4 - Madame Kiln hosts the Pit with reactive lines
+- FH buildmap.chart-and-nav [partial] 16h pv4 - A chart you can read in a second; travel never loses you
+- FH buildmap.replay-killcam [partial] 16h pv4 - One recorder and stage: death replay behind Run Over; title attract
+-    buildmap.web-release [partial] 16h pv4 - Web release for strangers: cached, honest limits
+- FH vision.finish-line-40-dollars [partial] 20h pv4 - Release-ready bar: first-run, load, controller, saves, store page
+-    og.ghost-stealth-layer [partial] 20h pv4 - Ghost: cold drift, shadow hiding, sensor cones, ambush, sabotage
+-    og.board-block-rules-chains-backfill [partial] 20h pv4 - Block rules: ice cooling, crystal conduction, buried wrecks, chains, backfill
+- FH overhaul-engine.batched-rapier-sync [partial] 20h pv4 - Batched Rapier forces in and poses out, no per-body descriptor reconciliation
+- FH overhaul-engine.one-gpu-resource-owner [partial] 20h pv4 - One resource owner for acquire, residency, eviction and release per context
+-    overhaul-late.ship-roster-other-hulls [partial] 20h pv4 - Give the other 12 hulls a designed feel like the Balanced/Light/Juggernaut trio
+-    overhaul-late.life-near-player-cast-sheet [partial] 20h pv4 - One owner decides who is in a sector from a cast sheet; killed ships stay dead until replaced; rocks recover over hours
+- FH ovh.flat-archetype-cook [partial] 20h pv4 - Cook every static prop, rock, wreck, station and hull into flat pre-merged LOD archetypes
+- FH ovh.station-services-truth [partial] 20h pv4 - Market, contracts, shipworks, bar, ledger, factions, repairs and refuel all work truthfully
+- FH ovh.arrival-plates-skies-residents [partial] 20h pv4 - Finish sector identity: arrival plates, skies, residents, one-offs and ambient activity
+-    codex.road-cast-12-types [partial] 20h pv4 - 12 road cast encounter types with spacing rule
+-    codex.world-memory-owner [partial] 20h pv4 - One world-memory store of deeds with rivals and changing sites
+-    codex.ghost-stealth [partial] 20h pv4 - Sight-cone detection, cold drift, sabotage charges, ambush multiplier
+-    buildmap.one-voice [partial] 20h pv4 - The one voice: deadpan ledger, loud physics, every word
+- FH og.adventure-spawners-onto-composer [partial] 24h pv4 - About 110 uncoordinated Adventure ship spawners onto one director and ledger
+-    og.other-arena-sets [partial] 24h pv4 - The other arenas each get their own lit set and hazard light
+-    og.board-inside-rock-look [partial] 24h pv4 - Inside the rock: lamp-lit geology, strata bands, silhouette, no tiled texture
+-    og.drones-on-lanes [partial] 24h pv4 - Transport and security drones carry finite loads on real, interceptable lanes
+-    og.heists-set-pieces [partial] 24h pv4 - Heists as stealth set pieces
+- FH og.thirty-hero-sounds [partial] 24h pv4 - Thirty hero sounds from licensed libraries, physics-pitched
+-    overhaul-late.economy-trend-regimes [partial] 24h pv4 - Prices follow closed-form trend regimes ended by news events; gold rush routes
+- FH ovh.instance-rocks-pickups-wrecks [partial] 24h pv4 - Rocks, pickups, chips, bolts, debris and wrecks on the instance layer with no runtime merges
+-    codex.home-hangar-trophy-wall [partial] 24h pv4 - Hangar for hulls and a physical trophy wall
+-    buildmap.sector-identity [partial] 24h pv4 - Every sector has a nameable physical law and its own sky
+-    buildmap.hulls-fifteen [partial] 24h pv4 - Fifteen hulls with mass class and signature rule
+- FH buildmap.rocks-hero-art [partial] 24h pv4 - Rocks are the best-looking bodies, no faceted grey
+- FH buildmap.effects-language [partial] 24h pv4 - One effects language: flashes, thrusters, explosions as force
+-    vision.ladder-rungs-own-games [partial] 30h pv4 - Each rung (trading, piracy, building) its own minigame feel
+-    vision.distinct-settings [partial] 30h pv4 - Distinct settings beyond open space (interiors, surfaces, megastructures)
+-    vision.loud-working-places [partial] 30h pv4 - Loud working places instead of quiet ruins; 16 Hotspots
+- FH vision.render-worker-offscreen [partial] 30h pv4 - Render worker via OffscreenCanvas, SoA, flight recorder
+- FH ovh.asset-cook-material-consolidation [partial] 30h pv4 - Collapse 4,623 tint-only duplicate material slots per hull family, share texture sets, emit enemy LOD1
+-    ovh.delete-old-feed-channels [partial] 30h pv4 - Delete the pose table, combat draw packets, reply envelope, journal and mirror once the one feed owns drawing
+- FH buildmap.no-placeholder-shapes [partial] 30h pv4 - No box, slab or pod placeholders anywhere reachable
+-    overhaul-late.arenas-inside-or-outside [partial] 40h pv4 - Every other Swarm arena commits: interiors get hall plus gravity, open rooms get a physical edge
+-    overhaul-late.pilot-tree-capstones [partial] 40h pv4 - Pilot Tree: bends, heads, capstones and god-tier forms earned over Adventure
+-    ovh.labor-to-capital [partial] 40h pv4 - Labor-to-capital progression: work, savings, equipment, deployment, risk and consequence
+-    ovh.swarm-rounds-11-30 [partial] 40h pv4 - Swarm rounds 11 to 30: composed groups, boss variety, rewards and shops
+-    ovh.s6-effects-one-system [partial] 40h pv4 - One GPU effect system driven by facts and anchored to the presented table; effects as data
+-    codex.one-system-per-idea [partial] 40h pv4 - Duplicate-systems census and merge
+-    buildmap.signature-minute-toys [partial] 40h pv4 - Release ghost, singing rope, pod colour, throwable chips, hot arrival spill, search volume, chain beat
+-    overhaul-late.rover-yard-dig-board [partial] 60h pv4 - Yard outside plus inside rover dig board as a spatial puzzle
+-    codex.world-at-scale [partial] 60h pv4 - Six regions generated from data with towns and POIs
+-    buildmap.signature-landmarks [partial] 60h pv4 - Fourteen hero landmarks (Wreck Cathedral, Resonance Obelisk...)
+-    buildmap.graphics-asset-review [partial] 60h pv4 - 123 models needing follow-up; asset review campaign
+-    overhaul-late.piracy-trade-ladder [partial] 80h pv4 - Each economic rung its own game: trade charts, mining, piracy, salvage, convoys
+-    buildmap.books-play [partial] 80h pv4 - Story Books 0-7 and the Five Doors playable
+- FH vision.tk-caught-brackets [partial] 1h pv3 - Caught bodies wear corner brackets, no rings
+- FH vision.marker-glides-like-pointer [partial] 2h pv3 - Marker glides smoothly to the new target like a mouse pointer
+- FH vision.wipe-draw-to-fly-leftovers [partial] 2h pv3 - Finish wiping draw-to-fly traces (onboarding, range screen, tests, checks)
+- FH og.motion-ask-silent [partial] 2h pv3 - Honour OS reduced-motion silently, no locked question before the title
+-    og.no-effect-status-chips [partial] 2h pv3 - No status chips for effects; the world shows duration
+- FH overhaul-late.teach-rope-after-shooting [partial] 2h pv3 - Teaching order: shoot first, then the Line on something big
+- FH ovh.cargo-bag-720p [partial] 2h pv3 - Fix the cargo bag third slot row half-cut at 1280x720 and redo the 720p and phone pass
+- FH mine-engine-audits.inv-floor-gravity-on [built-off] 2h pv3 - Turn the owner-requested floor gravity on, run by the one game clock
+-    og.coupler-live-tie-cap [partial] 3h pv3 - Coupler head: max three live ties, each ends after 20 s or when cut
+- FH og.gun-hull-recoil [partial] 3h pv3 - Thump and Needle nudge the hull back in presentation; Hose has none
+- FH og.damage-source-always-named [partial] 3h pv3 - Damage owner always names its source; no Unknown weapon or ? hit bars
+-    og.board-rover-feel [partial] 3h pv3 - Rover moves 0.12 s per cell with accelerating digging resistance
+- FH og.claimed-beat-waits-for-choice [partial] 3h pv3 - Claimed-salvage beat waits for the player choice before heat fires
+- FH og.tone-map-ab [partial] 3h pv3 - Finish tone A/B (AgX vs Neutral vs ACES) and freeze
+- FH overhaul-late.focus-loss-pause-and-keys [partial] 3h pv3 - Alt-Tab auto-pauses and no key stays held after focus returns
+- FH overhaul-late.plain-words-sweep [partial] 3h pv3 - Keep banned jargon and x10 distance units out of every screen
+- FH overhaul-late.hit-feel-boss-death-seen [partial] 3h pv3 - Look at boss death, Bruiser and rock impact sequences on real frames
+-    ovh.perf-ab-number [partial] 3h pv3 - Turn landed perf work into one attributed old-vs-new fps figure on the quiet machine
+- FH codex.round-name-one-liners [partial] 3h pv3 - Round plate one-liners and guest lines
+-    mine-engine-audits.ai-core-fodder-formations-as-data [partial] 3h pv3 - Fodder cohort formations (crescent, river) become data rows
+- FH mine-engine-audits.pres-one-clock-presented-moment [partial] 3h pv3 - One presentation clock: merge presentationSimClock into worldFrame; FrameClock with presented(id)
+- FH mine-engine-audits.target-dynamic-light-pool-const [partial] 3h pv3 - Constant 4-light dynamic pool, bake + key light; light count never changes
+- FH mine-engine-audits.perf-s1-s2-per-system-entity-scans [partial] 3h pv3 - Replace hand-rolled full-entity scans (faction quartet, lamplighter, calendar actors) with census reads and cached ids
+- FH og.enemy-pace-per-kind [partial] 4h pv3 - Each enemy hull flies at its own pace (Lancer slower than Reaver)
+-    og.distant-hull-stand-ins [partial] 4h pv3 - Replace flat paper cut-out ships with real LOD hulls or nothing
+- FH overhaul-engine.slag-monolith-first-draw [partial] 4h pv3 - Slag monolith still reaches camera while model loads
+- FH overhaul-late.visible-undrawn-report [partial] 4h pv3 - Name every undrawn solid: capped list with id, def, distance, gate
+- FH overhaul-late.door-route-capture-rounds-1-3 [partial] 4h pv3 - Door-route capture of Swarm rounds 1-3 for the gate
+- FH overhaul-late.kill-conservation [partial] 4h pv3 - Emitted kills equal counted kills equal shown kills; death burst never precedes the killing bolt
+-    overhaul-late.phone-radar-captions [partial] 4h pv3 - Make phone radar captions legible (>=14 px) or move names to the expanded scope
+-    overhaul-late.web-release [partial] 4h pv3 - Lean web release live for players
+- FH ovh.freeze-static-scene [partial] 4h pv3 - Freeze matrices on every static composed creation (257 sites)
+- FH ovh.one-feel-both-doors [partial] 4h pv3 - Collision consequences and cruise-through mites: decide one feel for both doors
+-    codex.side-modes-hide-or-finish [partial] 4h pv3 - Inventory side modes and hide unfinished ones
+-    codex.owner-perf-overlay [partial] 4h pv3 - Ctrl+Shift+P overlay: fps, split times, draws, memory, sparkline
+- FH buildmap.juice-gate [partial] 4h pv3 - Combat juice involvement gate and duty budget (T3)
+- FH buildmap.slow-time-cap [partial] 4h pv3 - Slow-time duty cap and input sampling floor (T4)
+- FH mine-engine-audits.census-adventure-owners [partial] 4h pv3 - Adventure owners (faction quartet, calendar actors, lamplighter, rubric) onto census reads
+- FH mine-engine-audits.target-interface-redraws-on-change [partial] 4h pv3 - Interface redraws only on change
+-    vision.hazard-fire-totem [partial] 5h pv3 - Fire totem
+-    vision.hazard-shield-bell [partial] 5h pv3 - Shield generator totem: bubble when towed close
+- FH vision.minimap-cooler [partial] 5h pv3 - Minimap made even cooler
+- FH og.gyre-cloak-slots-fold [partial] 5h pv3 - Gyre folds into Pull Leash, Cloak into Ghost; no dead slots on the bar
+-    og.npc-ttc-collision-bench [partial] 5h pv3 - NPC pilots brake on time-to-collision; bench of 40 NPCs, at most one hard contact per 10 min
+- FH og.station-retire-palette-crawls [partial] 5h pv3 - Retire Ctrl+K palette, news crawls, Ledger tab, Factions tab, Industry tab
+- FH og.settings-help-access-inspect [partial] 5h pv3 - Inspect and fix Settings, Help, Controls, Access, rebinding, controller rumble
+- FH overhaul-late.combat-read-rings-overlap [partial] 5h pv3 - Remove shield bubble, Bruiser sphere and canister rim rings; fix FLYBY/INCOMING text overlap
+-    vision.line-heads-meta-loot [partial] 6h pv3 - Line heads as meta loot
+- FH vision.big-map-upgrade [partial] 6h pv3 - Big map (galaxy chart) upgrade
+-    vision.enemy-history-persistence [partial] 6h pv3 - History persists: wrecks and scars survive
+-    og.bench-rounds-10-20 [partial] 6h pv3 - The Bench at rounds 10 and 20: refit, change ship, cash out
+-    og.run-length-pacing [partial] 6h pv3 - Cut 30 rounds from 32-48 minutes to 20-25; smooth the round 6 cliff
+- FH overhaul-engine.replay-physics-sleep-opt-in [partial] 6h pv3 - Rapier sleeping on by default and saved
+-    overhaul-engine.lift-physics-time-slicing-saves [partial] 6h pv3 - Time-sliced save capture with immutable views
+- FH overhaul-late.gpu-program-cache-persist [partial] 6h pv3 - Persist the GPU shader program cache across launches
+-    overhaul-late.controller-glyph-prompt-register [partial] 6h pv3 - Prompt text follows the last-used device (keys, pad glyphs, touch words) without a second HUD copy
+- FH ovh.coalesce-toast-comms-audio [partial] 6h pv3 - Queue and coalesce toast, comms and audio-cue emits once per tick
+-    ovh.soak-leak-gates [partial] 6h pv3 - Long-session soak: 60 minutes of Swarm and Adventure with the hitch recorder; fix leaks
+-    ovh.owner-complaint-harnesses [partial] 6h pv3 - Harness that shows each owner complaint as a number and keeps it in check:backend
+- FH ovh.creative-heavy-weight-feel-cues [partial] 6h pv3 - Ship weight read: thruster stretch, engine glow and audio low-pass scale with load
+- FH codex.hud-write-on-change [partial] 6h pv3 - HUD writes to the page only on change, numbers at 10 Hz, gauges by transform
+-    codex.soak-two-hour [partial] 6h pv3 - Two-hour soak: no leak, no hitch growth, no crash
+-    codex.webgl-context-loss [partial] 6h pv3 - Rebuild GPU resources on webglcontextrestored
+-    codex.daily-seed-local-board [partial] 6h pv3 - Daily seed and top-10 local best board
+-    codex.market-events [partial] 6h pv3 - Market events within +/-150% decaying over hours
+-    buildmap.hitstun-unify [partial] 6h pv3 - One hitstun curve for guns, throws, slams (T8)
+-    buildmap.pilot-tree-ten [partial] 6h pv3 - Pilot Tree work branches to ten nodes each
+-    buildmap.line-class-rank [partial] 6h pv3 - Line Class: tonnes moved raise a shared rank
+-    buildmap.map-glyphs [partial] 6h pv3 - One glyph per thing across minimap, chart, HUD
+-    og.swarm-delete-hangar-perks-levels [partial] 8h pv3 - Delete Hangar stat ranks, Perks and weapon levels; keep cosmetic marks
+- FH overhaul-engine.adaptive-heavy-fight-pace [partial] 8h pv3 - Heavy-fight pace ramp to 0.70x as a clock input
+-    overhaul-late.shader-warm-one-set [partial] 8h pv3 - Make precompile.js the one shader warm set; the two small warms only feed lists
+- FH overhaul-late.audio-visual-twin [partial] 8h pv3 - Every sound has a visual twin so the game reads with sound off
+- FH ovh.time-slice-recent-only [partial] 8h pv3 - Time-slice planning, sensing, law, news and ambient directors on the frame task scheduler
+- FH ovh.hud-clock-collapse [partial] 8h pv3 - Drive every HUD sub-update from the one frame loop with skip counters
+- FH ovh.frame-garbage [partial] 8h pv3 - Remove per-frame allocation: entity view scratch, closures in loops, Set/Map rebuilds, spreads, JSON.stringify
+- FH ovh.world-textures-ktx2 [partial] 8h pv3 - Rock families, painted planet atlases and deep-sky plates load as KTX2
+- FH ovh.boot-module-revalidation [partial] 8h pv3 - Remove about 700 no-cache module revalidations and movie buffer stalls at the server and packaging layer
+-    ovh.accessibility-reduced-motion [partial] 8h pv3 - Reduced motion, flash reduction, focus behaviour and screen-reader support honoured everywhere
+- FH ovh.menu-station-screen-perf [partial] 8h pv3 - Profile and fix menu and station screens: open and close latency, long lists, cached DOM geometry
+-    ovh.admit-sector-before-release [partial] 8h pv3 - Stage the new sector fully off the activation boundary and keep the old scene until ready
+- FH ovh.loading-screen-live-arena [partial] 8h pv3 - Loading view shows the live arena warming behind it rather than a bar
+-    ovh.s10-per-system-lines [partial] 8h pv3 - Named scopes, per-frame budgets and after-veil work audit on every system
+-    codex.kiln-hosts-pit [partial] 8h pv3 - Kiln host lines on deeds and a booth set piece
+-    codex.save-export-import [partial] 8h pv3 - Export/import .spaceface save, persistent storage request
+-    codex.achievements-teach [partial] 8h pv3 - 30 achievements as sim predicates plus style stats
+-    buildmap.scars-persist [partial] 8h pv3 - Lasting scars on enemies across hits; streaks sized by screen distance
+-    buildmap.arsenal-census [partial] 8h pv3 - Arsenal and input census: every power traced from defined to reachable by device
+-    buildmap.save-portable [partial] 8h pv3 - Export/import saves; web and Electron one format
+-    mine-engine-audits.target-column-vec3-transform-table [partial] 8h pv3 - Column-backed entity transforms (ColumnVec3 pos/vel/prevPos) for every entity
+-    og.fortify-to-yard [partial] 10h pv3 - Move Fortify devices from Swarm to Adventure yard defences towed by the Line
+-    og.ledgers-fold [partial] 10h pv3 - Fold career ladders, faction standings, provenance into six visible ledgers
+- FH overhaul-engine.actor-lifetime-identity [partial] 10h pv3 - Physical lifetime id (worldEpoch, entityId, birthGeneration) end to end
+- FH overhaul-engine.ordinary-route-latency-gates [partial] 10h pv3 - Action latency gate: 50 ms p95 to visible effect, 0 frames >=50 ms
+-    overhaul-late.kiln-portrait-voice [partial] 10h pv3 - Madame Kiln portrait and voice for round start, clear, boss and Run Over
+-    overhaul-late.status-presentation-cues [partial] 10h pv3 - Per-status body reads: shock spark run, radiation dim, frost edge, amber gel
+-    overhaul-late.powers-bombs-one-verb [partial] 10h pv3 - Powers and bomb bay speak the same verbs; no two systems for one verb
+- FH ovh.lod-for-crowd-bodies [partial] 10h pv3 - Generate lod1 and lod2 for the 40 crowd bodies lacking them and extend LOD swapping to traffic and faction hulls
+-    ovh.worker-and-gpu-loss-recovery [partial] 10h pv3 - Distinguish source revocation, silent worker exit and GPU loss, with a visible recovery state
+-    ovh.bind-on-change [partial] 10h pv3 - Bind on change: no per-frame re-walks for hit flash, rebinding or residency servicing
+- FH codex.other-rooms-on-list-path [partial] 10h pv3 - Move Lagrange, Cryo and Adventure's opening onto the draw-list path
+-    codex.economy-simulator [partial] 10h pv3 - 40-hour economy simulator that tunes data
+-    codex.comms-hail-threaten-bribe [partial] 10h pv3 - Four comms verbs resolved by data with physical outcomes
+-    codex.clips-and-photo-mode [partial] 10h pv3 - Rolling 8 s buffer, Save clip and free-camera Photo mode
+-    codex.zero-reds-suite [partial] 10h pv3 - Classify and fix every red test; sharded under 8 min
+-    codex.story-spine-pit-debt [partial] 10h pv3 - Reach runs on debt; Pit pays debts in spectacle
+-    buildmap.lanes-fun [partial] 10h pv3 - Lane drafting, lane boost, choosing your line
+-    buildmap.revisit-one-offs [partial] 10h pv3 - Seen at minute one, moved at hour fifteen (revisitNeed)
+-    buildmap.controller-parity [partial] 10h pv3 - Controllers: parity, glyphs, rumble that tells mass
+-    vision.ref-lived-world-scenes [partial] 12h pv3 - Lived-world short causal scenes (Watch Dogs)
+-    overhaul-engine.shared-squad-observation [partial] 12h pv3 - Shared squad observations with stale-plan invalidation
+-    overhaul-late.hazard-look-pass [partial] 12h pv3 - Neon-seat look pass for hazard bodies and combo joints
+-    ovh.persistent-world-cadence [partial] 12h pv3 - Economy, mission and news re-evaluation and inactive-sector folding run on their own cadence off the input-to-impact span
+- FH codex.compressed-textures-meshopt [partial] 12h pv3 - KTX2 textures, meshopt geometry, parallel decode in workers
+-    codex.player-bots [partial] 12h pv3 - Utility-AI player bots with personas that report fun
+-    codex.phone-pad-feel [partial] 12h pv3 - Phone layout px and pad rumble tables
+-    buildmap.trade-readable [partial] 12h pv3 - Trading as its own game: Trade lens, regimes, news about routes
+-    buildmap.economy-bench [partial] 12h pv3 - Economy bench: every activity within a third of every other
+-    buildmap.reckoning-climax [partial] 12h pv3 - Reckoning built from your run
+-    buildmap.gear-on-hull [partial] 12h pv3 - Your gear, kill tally and scars show on your hull
+-    buildmap.region-skies [partial] 12h pv3 - Region skies recognisable in a screenshot
+-    buildmap.comms-hail [partial] 12h pv3 - Hail, threaten, bribe or request with physical outcomes
+-    buildmap.clips-photo [partial] 12h pv3 - Clips and photo mode; incident report of signature moments
+-    buildmap.store-ready-desktop [partial] 12h pv3 - Store-ready packaged build with fuses and updater
+-    buildmap.dust-broody-frame [partial] 12h pv3 - Dust P3 six-item punch list for tone and sky
+-    codex.wingmen-radial [partial] 14h pv3 - Wire the five wingman commands, Grab That co-op throw, wages
+- FH vision.wire-or-delete-halfbuilt [partial] 16h pv3 - Every half-built system wired in or deleted
+-    vision.chaos-reaction-matrix [partial] 16h pv3 - GTA-style reaction matrix and chaos units
+-    vision.ref-curiosity-anomalies [partial] 16h pv3 - Visible anomalies lead exploration (Outer Wilds)
+-    vision.ref-modular-kits [partial] 16h pv3 - Modular kit coverage for places (DUST 514)
+-    vision.ref-multiple-solutions [partial] 16h pv3 - Convoy/checkpoint with multiple approaches (Dishonored)
+-    og.factions-four-or-five [partial] 16h pv3 - Fold fourteen factions into four or five that matter with a moving warfront
+-    og.per-sector-skies [partial] 16h pv3 - 17 sectors sharing four skies get their own; Ashfall gets a profile
+-    ovh.economy-coherence [partial] 16h pv3 - Prices, shortages, events, scan payouts, bounties, tolls and customs form one coherent economy
+-    ovh.survivor-pods-rescue-rumors [partial] 16h pv3 - Survivor pods, rescue, evidence, deeds, rumors and witnessed actions matter where already promised
+-    buildmap.shield-pylons [partial] 16h pv3 - Linked shield pylons raise a one-way wall
+-    buildmap.gravity-wells [partial] 16h pv3 - Gravity wells, black holes and planets as stage weapons
+-    buildmap.endings-rewrite-map [partial] 16h pv3 - Endings set three flyable world facts that survive reload
+-    buildmap.refining-chain [partial] 16h pv3 - Raw ore refined for more with skill, building and neighbour
+-    buildmap.cast-hands [partial] 16h pv3 - Canon characters get physical hooks; hull ghost speaks
+-    buildmap.revamp-economy-surface [partial] 20h pv3 - Why-prices-changed ledger, customs ladder, contracts with clauses
+-    overhaul-late.batching-one-instance-layer [partial] 24h pv3 - Cut the batchers over to the one instance layer, category by category
+-    overhaul-late.sim-picture-feeds-one [partial] 24h pv3 - Reduce sim-to-picture feeds to snapshotFence plus presentationWorld
+-    ovh.stage-two-content-machinery [partial] 24h pv3 - Stable data contracts and validators for arenas, waves, groups, jobs, stations, sectors and plants
+-    ovh.eight-arena-looks [partial] 24h pv3 - Look pass on the eight non-Foundry arenas and their runtime lights without relinks on entry
+-    buildmap.stealth-scalars [partial] 24h pv3 - Stealth as three scalars: signature, awareness, wanted heat
+-    buildmap.pulse-world-voices [partial] 24h pv3 - Radio about the galaxy, screens that talk back, mail, breathing stations
+-    buildmap.band-ledger-hull [partial] 24h pv3 - The Band radio, Ship Ledger, Living Hull
+-    buildmap.mining-rover [partial] 24h pv3 - Mining laser quick, rover exact, player graduates naturally
+-    buildmap.hull-burst-remainders [partial] 24h pv3 - Hull-burst slices F/G/H: every object a primitive, sleeping rocks
+-    buildmap.vfx-fillout [partial] 24h pv3 - Authored fracture and animation assets replace thin-filament VFX
+-    ovh.offscreen-persistence [partial] 30h pv3 - Off-screen persistence: rock regrowth, traffic, population, faction pressure, law, wrecks and claims continue while away
+-    buildmap.one-works-drone [partial] 30h pv3 - One recipe per product; write-the-drone composed loops
+-    buildmap.phone-controls [partial] 30h pv3 - Landscape twin-stick phone play at a steady rate
+-    buildmap.world-remembers [partial] 30h pv3 - Factions and rivals; places change because of you
+-    overhaul-late.vfx-one-system-split [partial] 40h pv3 - Break vfx.js (18.6k lines, 61 files in vfx/) into the one effects system with data recipes
+-    buildmap.living-world-pack [partial] 40h pv3 - Open Reach: eight districts, 24 routines, Lantern Ward first
+-    buildmap.asteroid-build-puzzle [partial] 40h pv3 - Build inside a rock where adjacency decides
+-    buildmap.atlas-physical-travel [partial] 60h pv3 - Universe Atlas and physical lanes travel gates
+-    buildmap.alien-ecology-tracks [partial] 60h pv3 - Contamination layer, uncanny market, precursor setpieces
+-    buildmap.special-500 [partial] 80h pv3 - Special-500 ledger: 335 followup mechanics
+-    buildmap.spec3-open-design [partial] 80h pv3 - Econ warfare, mining mastery, NPC aim, outfitting limits, claimables
+- FH vision.rc-target-mark-no-ring-conflict [partial] 1h pv2 - Reconcile older no-rings ruling with selection circle (brackets stay for TK caught bodies)
+- FH vision.tk-delete-old-bullet-time [partial] 1h pv2 - Delete bulletTime.js and adaptive combat pace; one slow-time owner
+-    mine-engine-audits.body-delete-integrator-switch [partial] 1.5h pv2 - Delete the unused crowd-core free-flight integrator and its Rust module
+-    mine-engine-audits.w3-checked-by-nobody-code [partial] 1.5h pv2 - Move starter-build check onto newGameDefaults; delete intentGlyphs, masslineOrbitTelemetry, bench accessors in systems
+-    buildmap.plain-words-units [partial] 2h pv2 - Fix tenfold distance unit mismatch; keep plain-words in the chain
+-    mine-engine-audits.target-legacy-clock-delete [partial] 2h pv2 - Delete the legacy stop-and-wait worker clock (localClock.legacy)
+-    mine-engine-audits.perf-s4-p1-p7-reactive-matter [partial] 2h pv2 - Reactive matter step: decorate-once sort, one sorted body snapshot, numeric contact keys
+- FH mine-engine-audits.perf-r2-r3-quiet-latch-rollout [partial] 2h pv2 - Finish the quiet-latch rollout: storm read Object.keys, route ribbon allocations
+-    mine-engine-audits.inv-photo-and-capture-move [partial] 2h pv2 - Photo one press from pause; clip recording and capture settings in Settings > Capture; recorder free while off
+- FH overhaul-late.pickups-with-body [partial] 3h pv2 - Give flat white diamond pickups a body and light that belong in the world
+-    overhaul-late.shop-verb-sentences [partial] 3h pv2 - Rewrite shop labels and gun sentences to the seven verbs (REWRITE-1)
+-    ovh.externalize-shared-ktx2 [built-off] 3h pv2 - Promote the 219 unique KTX2 textures to a shared content-addressed bank on disk
+-    ovh.per-sector-budget-ci [partial] 3h pv2 - Per-sector authoring budget check: at most 55 packages and 100 MB deduplicated VRAM
+- FH codex.error-budget-zero [partial] 3h pv2 - Zero console errors and unhandled rejections on show route
+-    codex.lantern-ward-mounts [partial] 3h pv2 - Mount Lantern Ward lamps on fleet hull
+-    buildmap.trauma-budget [partial] 3h pv2 - Camera trauma per-second budget (T10)
+-    buildmap.pr-live-bugs [partial] 3h pv2 - Fix swarmSupply spend-before-accept, lawForSite, yune.trust miskey
+-    mine-engine-audits.w3-det-math-land-or-delete [built-off] 3h pv2 - Land the detMath fdlibm codemod or delete the module and codemod together
+-    og.impulse-response-reverb [partial] 4h pv2 - Convolution impulse responses for hangars and tunnels
+-    ovh.verify-once [partial] 4h pv2 - Verify package hashes once at install, not on every fetch in packaged builds
+-    ovh.pilot-tree-truth [partial] 4h pv2 - Pilot tree offers only live effects with honest refusals
+-    buildmap.built-no-consumer [partial] 4h pv2 - Built-no-consumer sweep: running lights, enemy Mind tells, cloak unbound
+-    overhaul-engine.service-watermarks [partial] 6h pv2 - Separate service, gameplay, physics and draw-publication watermarks
+-    ovh.bake-canvas-textures-ktx2 [partial] 6h pv2 - Bake procedural canvas textures to KTX2 at build time
+-    ovh.gpu-pass-timers [partial] 6h pv2 - Per-pass GPU timer queries and a frozen-frame composite for attribution
+-    codex.high-preset-richer [partial] 6h pv2 - High is a measured delta from Medium
+-    buildmap.perf-overlay [partial] 6h pv2 - Owner performance overlay: one key shows frame spend in plain words
+-    buildmap.power-rail-station [partial] 6h pv2 - Station power-rail pips trading sustained vs burst
+-    buildmap.pro-experience-debts [partial] 6h pv2 - Cold-browser Continue unverified for three feature packs
+-    overhaul-engine.bounded-queues-memory-highwater [partial] 8h pv2 - Budget every queue and measure memory high-water mark
+-    overhaul-late.stock-warm-one-owner [partial] 8h pv2 - Fold the ship-stock warmers behind one stock owner
+-    buildmap.achievements-teach [partial] 8h pv2 - Achievements and stats that teach depth
+-    overhaul-late.optic-lattice-look [partial] 10h pv2 - Optic lattice arena: authored crystal, fake refraction, spent look, real absorber stone
+-    ovh.integrate-unused-art-packs [partial] 10h pv2 - Integrate or archive the unintegrated art packs (7,094 of 10,598 asset files unnamed)
+-    ovh.red-test-health [partial] 10h pv2 - Repair red shipping-path tests and delete tests that pin process, wording or old rules
+-    codex.store-ready-desktop [partial] 12h pv2 - One-command installer, store checklist, achievement mapping
+-    codex.balance-by-bots [partial] 12h pv2 - Weekly balance sweep and auto-tuning in data
+-    buildmap.optic-asteroid [partial] 12h pv2 - Optic-asteroid arena stamps and lattice follow-ons
+-    buildmap.sim-core-flags-delete [partial] 12h pv2 - Delete legacy sim flags and arms
+-    buildmap.microevent-wiring [partial] 12h pv2 - Wire 33 of 58 ambient microevents or delete them
+-    ovh.webgpu-compare [partial] 16h pv2 - Compare a WebGPU render-bundle path on one frozen crowded frame; port only on a clear sustained win
+-    buildmap.split-monoliths [partial] 24h pv2 - Split renderer.js, missions.js, traffic.js
+-    mine-engine-audits.conv-giant-file-decomposition [partial] 40h pv2 - Decompose 188 files over 1,500 lines through the TARGET builds
+-    buildmap.run-xp-delete [partial] 1h pv1 - Delete dead RUN_XP_SOURCES; verify boss pays its 100 XP
+-    mine-engine-audits.conv-dock-radius-one [partial] 1h pv1 - One dockRadiusOf in core/dockRange.js (10 plants copy it)
+-    mine-engine-audits.w3-dead-ui-and-zero-ref-files [partial] 1.5h pv1 - Delete zero-reference files: gaugeSettle, powersScenario, commandDeckRefit, orrery flight skins, dead barrels
+-    overhaul-late.phone-touch-copy [partial] 2h pv1 - Touch guide and Settings copy name the twin-stick grammar everywhere
+-    overhaul-engine.stable-draw-census-ratchet [partial] 3h pv1 - Draw/triangle ratchets per scene
+-    overhaul-late.status-slowed-reconcile [partial] 3h pv1 - Reconcile cryo_lock and goo slow reads into the status table
+-    overhaul-late.dead-code-deletions-25-i5 [partial] 3h pv1 - Delete worker-picture leftovers, partsLibrary dead paths and assetLoader leftovers
+-    ovh.classify-516-emit-sites [partial] 3h pv1 - Classify the 516 unknown event emit sites before trusting them as cold
+-    mine-engine-audits.conv-survival-run-and-misc-dups [partial] 3h pv1 - Export one liveSurvivalRun and dedupe massSignature entityListOf and balance helpers
+-    ovh.purge-dead-glbs [partial] 4h pv1 - Archive or delete the 1.88 GB of unreferenced GLBs and teach the unreferenced-asset script directory-scanned packs
+-    codex.docs-agents-trust [partial] 4h pv1 - Strip void orders, generate MODULE_MAP, COMMON_BUGS lessons
+-    buildmap.toolchain-tiers [partial] 4h pv1 - Inventory npm scripts into public, check, probe, retired tiers
+-    buildmap.newest-versions [partial] 6h pv1 - Update three, Electron, Rapier, electron-builder
+
+## (d) UNIFIED SYSTEMS (15): one survivor each, things that must stay in sync
+
+### draw table (100 items; partial 67, unbuilt 24, built-on 3, built-off 4, stale 2; 69 first hour)
+- Why one system: One render table fed by one pose feed: instance layer, frame record, frame budget and effects all read it. Four draw paths mean bodies drawn twice, missed, or late.
+- Survivor: src/render/instanceLayer/, src/render/post/spaceRenderGraph.js, src/render/renderer.js (shrinks to the table walk)
+- Replaces: per-frame scene walk, per-body mesh paths, per-system effect draws, duplicate lean branches
+- Top items: og.rope-as-diagram, overhaul-late.foundry-light-bake-prebaked, og.mesh-tumble-3d, ovh.find-your-ship, og.hit-feel-on-body, codex.floor-shadows-and-marks, vision.look-neon-industrial-agx, overhaul-engine.single-displayed-game-time
+- All ids: in plan-catalog.json systems[].items
+
+### readiness and boot (83 items; partial 52, built-on 12, unbuilt 19; 60 first hour)
+- Why one system: One readiness owner decides when a body, shader or texture may draw and when the title may show; boot, residency, precompile and the player build gate must agree or pop-in and hangs return.
+- Survivor: src/render/residencyManager.js, src/render/loadSession.js [planned], src/main.js, src/render/precompile.js
+- Replaces: poll loops, per-draw readiness checks, duplicate warm paths, ad hoc boot marks
+- Top items: overhaul-late.player-build-release-candidate, og.boot-film-bright-skippable, ovh.startup-stage-measure, ovh.late-bodies-blink, codex.persistent-shader-cache-warmup, og.swarm-own-space, ovh.foundry-live-compiles, codex.admit-once-no-frame-checks
+- All ids: in plan-catalog.json systems[].items
+
+### sim clock and schedule (70 items; partial 39, built-on 3, stale 1, unbuilt 27; 43 first hour)
+- Why one system: One fixed 60 Hz clock, one system schedule, one event and publication path so the worker, the presentation runner and the save all see the same tick.
+- Survivor: src/core/coreSystem.js, src/core/authoritativeSimStep.js, src/core/simLaneMain.js, src/core/presentationRunner.js, src/runtime/laneSimulationService.js
+- Replaces: ack/backpressure replies, journal discovery, parallel host ticks, per-system timers and clocks
+- Top items: vision.tk-clock-host-instant-fire, overhaul-engine.no-ack-wait-no-backlog-dilation, vision.e1-playout-buffer, overhaul-engine.input-edge-transport, ovh.hit-chain-single-owner, buildmap.flight-instant, vision.tie-everything-polish-weakest, ovh.stowaway-sim-step
+- All ids: in plan-catalog.json systems[].items
+
+### body authority and pose feed (32 items; built-on 1, partial 21, unbuilt 8, built-off 2; 22 first hour)
+- Why one system: One writer for every body and one pose table that physics, AI, render and the Line read; separate copies drift apart and judder.
+- Survivor: src/core/physics.js, src/core/physicsBodyTable.js, src/core/sg02DynamicBodyOwner.js, src/combat/impulseKernel.js
+- Replaces: flight.js and its selector, second pose lists, per-system body mirrors
+- Top items: codex.tumble-look-and-damage, og.calm-world-energised-net, overhaul-engine.settled-contact-batches, overhaul-engine.active-roster-columns, codex.sim-hotpath-under-8ms, og.more-keys-not-slower, buildmap.collision-law, buildmap.shields-hull-display
+- All ids: in plan-catalog.json systems[].items
+
+### AI and crowd core (41 items; built-on 5, partial 19, unbuilt 16, built-off 1; 25 first hour)
+- Why one system: One brain, one ship grid and one world view per tick for every enemy kind, so crowds share queries instead of each scanning everything.
+- Survivor: src/ai/core/brain.js [planned], src/core/crowdCore/, src/ai/pack/packBrain.js
+- Replaces: tacticalAI legacy lanes, test hooks, per-ship scans, stack.js glue
+- Top items: vision.ai-intentional-no-frantic, og.enemy-jobs-seven-composer, buildmap.fight-silhouettes, overhaul-late.encounter-kinds-with-tells, ovh.shared-ai-worksets, overhaul-engine.spatial-grid-one-index, buildmap.doctrine-stickiness, codex.enemy-tells-on-body
+- All ids: in plan-catalog.json systems[].items
+
+### verbs, targeting and input (114 items; built-on 16, partial 74, unbuilt 18, built-off 5, done 1; 67 first hour)
+- Why one system: One sim-owned target selector and one intent path from keyboard, mouse, pad and touch to rope, telekinesis, powers and guns; the reticle, HUD and powers must always agree.
+- Survivor: src/combat/targetSelect.js, src/systems/input.js, src/systems/telekinesis.js, src/systems/tetherGameplay.js
+- Replaces: UI target pickers, targetAcquisition, duplicate edge handling
+- Top items: vision.hazard-arc-coil, vision.tk-ala-vfx-ux, vision.satisfying-vanquish, vision.impact-juice, overhaul-late.hazard-arc-coil-on, codex.cannon-cue-shot-room-kill, mine-engine-audits.inv-input-ring, vision.tumble-visible
+- All ids: in plan-catalog.json systems[].items
+
+### HUD and notice publication (52 items; partial 35, built-off 1, built-on 3, unbuilt 12, stale 1; 34 first hour)
+- Why one system: One HUD writer and one typed notice queue (toast, comms, cue) so the same instruction never shows three times and screens stay legible at show sizes.
+- Survivor: src/ui/hud.js, src/ui/flightHud.js [planned], src/core/presentationRunner.js
+- Replaces: per-system toast and banner writers, phone-only HUD variants
+- Top items: og.flight-hud-four-corners, codex.input-to-photon-latency, codex.camera-framing-springs, buildmap.hud-readable, codex.camera-no-shake-refusals, og.style-meter-one-place, og.one-voice-silent-lessons, og.aim-tag-and-edge-markers
+- All ids: in plan-catalog.json systems[].items
+
+### station screens (55 items; partial 43, built-on 4, unbuilt 8; 37 first hour)
+- Why one system: One Deckplate screen standard so every station screen reads the same at 1536x864 and 1280x720.
+- Survivor: src/ui/screens/station.js [planned], src/ui/screens/crucible.js, styles/
+- Replaces: one-off screen styles and per-screen layout code
+- Top items: og.first-dock-handoff, og.one-press-play, vision.power-ux-rework, og.run-over-sells-next-run, og.title-lit-place, ovh.popup-photo-sweep, buildmap.title-lit-place, buildmap.station-hangar-frame
+- All ids: in plan-catalog.json systems[].items
+
+### swarm rounds and show gate (73 items; partial 53, unbuilt 17, built-on 3; 48 first hour)
+- Why one system: One run session owns rounds, arenas, picks and run end; the show gate and the two title doors prove the same route.
+- Survivor: src/systems/runSession.js, src/data/swarmCourse.js, src/data/swarmMode.js
+- Replaces: duplicate round tables, second pick paths, hand-run show checks
+- Top items: ovh.one-teaching-card, mine-engine-audits.inv-swarm-rounds-one-verb-spotlight, og.stage-kills-room-weapon, vision.encounter-composed-kinds, ovh.death-again-instant, codex.again-in-five-seconds, overhaul-engine.swarm-picks-banked-one-session, vision.foundry-enclosed-hall
+- All ids: in plan-catalog.json systems[].items
+
+### adventure world (67 items; built-on 5, partial 47, unbuilt 15; 30 first hour)
+- Why one system: One census and cast sheet decides who lives in a sector; opening, missions, yard and wrecks read it.
+- Survivor: src/systems/world.js, src/systems/missions.js, src/systems/onboarding.js
+- Replaces: per-system entity scans, hand-rolled spawners
+- Top items: ovh.adventure-first-beat-held-rock, ovh.first-job-obvious, codex.ambush-teaches-throw, vision.onboarding-teach-powers, ovh.berth-autopilot-reliable, mine-engine-audits.inv-five-beat-adventure-opening, overhaul-late.first-job-end-to-end, buildmap.dock-berth-autopilot
+- All ids: in plan-catalog.json systems[].items
+
+### economy and progression (60 items; built-on 4, partial 41, unbuilt 15; 12 first hour)
+- Why one system: One market model and one pilot tree so what you earn, buy and unlock agree across Swarm and Adventure.
+- Survivor: src/economy/marketModel.js, src/systems/economy.js, src/data/pilotTree.js
+- Replaces: duplicate price tables, research points
+- Top items: og.swarm-one-scrap-economy, codex.mining-grid-laser-rover, vision.line-rating-tonnes, og.swarm-xp-curve-sources, vision.three-fantasies, og.research-points-removal, og.pilot-tree-adventure-screen, og.crossover-shop-window
+- All ids: in plan-catalog.json systems[].items
+
+### content and art pipeline (89 items; partial 46, stale 6, unbuilt 34, built-off 1, done 1, built-on 1; 13 first hour)
+- Why one system: One authored-content path (data, parts library, render package compiler) so ships, arenas and props arrive with identical rules.
+- Survivor: scripts/lib/renderPackageCompiler.mjs, src/render/partsLibrary.js, src/render/visualFactory.js
+- Replaces: one-off model loaders and drifted copies
+- Top items: vision.cool-ships-powers-guns, vision.weapon-variety-vein, overhaul-engine.cooked-arena-region-package, vision.place-fantasy-audit, vision.debuffs-burning, codex.the-one-voice-sweep, og.forged-guns-missing-forms, vision.visible-loadouts-variants
+- All ids: in plan-catalog.json systems[].items
+
+### audio mix (16 items; unbuilt 5, partial 10, done 1; 8 first hour)
+- Why one system: One audio system and one mix gate so cues, score and barks share a budget and never go silent at a beat.
+- Survivor: src/audio/audioSystem.js, src/audio/scoreDirector.js
+- Replaces: per-feature sound triggers
+- Top items: og.score-follows-style-meter, overhaul-late.music-level-and-cues, buildmap.impact-audio-weight, buildmap.radio-barks, ovh.audio-cue-audit, og.thirty-hero-sounds, ovh.creative-heavy-weight-feel-cues, overhaul-late.audio-visual-twin
+- All ids: in plan-catalog.json systems[].items
+
+### save (20 items; partial 15, unbuilt 5; 11 first hour)
+- Why one system: One save writer and one reader with migrations, so title Load, autosave and Main Menu agree.
+- Survivor: src/save/saveSystem.js, src/save/saveWorker.js, src/core/saveMigrations.js [planned]
+- Replaces: timing-dependent write/read races
+- Top items: og.save-migrations-economy-cut, ovh.save-transport-safety, codex.atomic-saves-three-autosaves, buildmap.never-lose-progress, og.one-sitting-soak, overhaul-engine.worker-death-state, overhaul-late.save-restore-stall-autosave, overhaul-engine.save-restore-staged-validation
+- All ids: in plan-catalog.json systems[].items
+
+### tooling and observability (33 items; stale 2, built-on 7, partial 18, unbuilt 6; 6 first hour)
+- Why one system: One set of fast gates (check:sim, behaviour lock, show gate, ui-bench) and counters, so checks take seconds and read the same.
+- Survivor: scripts/gate-show-route.mjs, scripts/ui-bench.mjs, scripts/check-backend.mjs
+- Replaces: bespoke probes and slow boot-only checks
+- Top items: ovh.zero-popin-flythrough-gate, ovh.perf-ab-number, codex.side-modes-hide-or-finish, codex.owner-perf-overlay, ovh.soak-leak-gates, ovh.owner-complaint-harnesses, codex.soak-two-hour, ovh.s10-per-system-lines
+- All ids: in plan-catalog.json systems[].items
+
+## (e) LATER GAME: creative backlog (not first hour, creative, not yet built), ranked (181; top 80)
+- overhaul-late.hazard-arc-coil-on [built-off] 6h pv5 - Arc Coil towable hazard proven and switched on
+- overhaul-late.hazard-combos [unbuilt] 12h pv5 - Combos: two hazards overlapping make Lightning Ball, Fire Vortex, Hot Heart, Storm Wall, Sterile Burn
+- codex.gravity-well-entity [partial] 16h pv5 - One well entity type with lensing, accretion and disc light
+- buildmap.rock-jam [unbuilt] 16h pv5 - Rock jam: plough a rock field into the enemy in hour two
+- vision.weapon-variety-vein [partial] 20h pv5 - Weapon variety and debuffs as a richer vein
+- codex.destination-builds [partial] 24h pv5 - Eight named builds (Hummingbird, Avalanche, Pool Shark, Black Hole, Bolas, Undertaker)
+- codex.signature-moments-incident-report [unbuilt] 24h pv5 - Detect 20 shareable moments and file an incident report
+- og.yard-raid-named-swarm-round [unbuilt] 30h pv5 - Raid on your claimed rock is a named Swarm round fought on your ground
+- og.yard-visible-claim [unbuilt] 30h pv5 - Claimed rock visible from the cockpit: lamps, hopper, derrick, turrets, drones
+- codex.line-mastery-trials [unbuilt] 40h pv5 - Swing-traversal, five techniques and ten Line Trials with ghosts
+- overhaul-late.hazard-fire-brazier [built-off] 4h pv4 - Fire Brazier towable hazard
+- vision.hazard-gravity-core [partial] 6h pv4 - Gravity core totem (neutron-star chunk that sucks things in)
+- og.score-follows-style-meter [partial] 6h pv4 - Swarm score adds a layer every ten rounds and follows the style meter
+- overhaul-late.pin-post-empty-space [unbuilt] 6h pv4 - Pin cast on empty space plants a post the Line can swing on
+- vision.debuffs-burning [partial] 8h pv4 - Burning debuff and fire-AoE weapon (flamethrower)
+- vision.flail-chained-wrecks [partial] 8h pv4 - A flail of chained wrecks
+- og.power-bends-leash-sinker-avalanche [partial] 8h pv4 - The three missing bends: Leash, Sinker, Avalanche
+- overhaul-late.burning-rock-throw [unbuilt] 8h pv4 - Set a rock alight and throw it as a burning comet
+- overhaul-late.hazard-gravity-core [unbuilt] 8h pv4 - Gravity Core: a towable well that gathers the pack
+- codex.swarm-unlock-ledger [unbuilt] 8h pv4 - Unlock by first use, pity offer, starting hull choice from run 3
+- codex.crowd-house-lights [unbuilt] 8h pv4 - Crowd as light: flashes ripple on signature moments
+- codex.kiln-wagers [partial] 8h pv4 - Pre-round bets for bigger payout
+- codex.rock-jam-job [unbuilt] 8h pv4 - Rock Jam clear job in Adventure second hour
+- og.crossover-shop-window [partial] 10h pv4 - Every item used in Swarm appears in Adventure catalogue with where-to-get
+- og.pilot-tree-fill-out [partial] 10h pv4 - Fill the tree: evolution cards, capstones, Ghost and Conjurer depth
+- og.forged-guns-missing-forms [partial] 10h pv4 - Finish the five missing Forged forms (form: null rows)
+- og.laser-to-rover-graduation [partial] 10h pv4 - Laser mix to rover graduation: assay strata, Kroll copper job, dig the vein
+- og.cargo-is-mass-trade [unbuilt] 10h pv4 - Cargo is mass: full hold heavy, big lots towed pods, piracy cracks pods
+- codex.signature-minute-rock-field [unbuilt] 10h pv4 - Carrier plough scene with 25-40 rocks and 4 s clip capture
+- codex.pit-keeps-time [unbuilt] 10h pv4 - Wave releases and gate lights land on music bars
+- og.god-tier-staged-unlock [unbuilt] 12h pv4 - Staged god-tier unlock: part bolted on in the hangar, Static mentions it
+- codex.statuses-physical [partial] 12h pv4 - Cryo adds mass, fire spreads on contact, shock arcs; combos shatter/short/lock
+- codex.line-heads-multi-line [partial] 12h pv4 - Heads as data, Coupler tie, second Line
+- buildmap.salvage-physical [partial] 12h pv4 - Every wreck is a tow-able, crackable, sellable prize
+- og.line-heads-six [partial] 14h pv4 - Six line heads: Hook, Coupler, Breaker, Harpoon, Chain, Reel with one list
+- og.market-trader-info-game [partial] 14h pv4 - Trading as information: price age, trader nodes, standing orders
+- codex.towable-totems [built-off] 14h pv4 - Arc Coil, gravity totem, brazier and shield pylon you latch and tow
+- vision.visible-loadouts-variants [partial] 16h pv4 - Visible Freelancer loadouts and ship variant factory
+- overhaul-late.floor-gravity [built-off] 16h pv4 - Real rigid-body floor gravity for loose bodies in bounded halls
+- overhaul-late.first-travel-gate-vista [partial] 16h pv4 - First travel flies through the gate with a sector vista on arrival; a real pirate on the first haul lane
+- overhaul-late.weapon-identity-pass [partial] 16h pv4 - Per-family feel pass: kick, pierce, burn, chain, pull each a distinct verb
+- codex.line-in-daily-life [partial] 16h pv4 - Escape pods, hitch a ride, anchor to the world
+- codex.space-weather [partial] 16h pv4 - Four roaming weather events announced by radio
+- codex.pit-champions-loose [unbuilt] 16h pv4 - Swarm bosses escape into Adventure as bounties
+- codex.endless-ledger [unbuilt] 16h pv4 - Post-30 endless rounds with stacking twists
+- codex.practice-yard [unbuilt] 16h pv4 - Sandbox beside Helios where every verb is free
+- codex.pit-nights-from-adventure [unbuilt] 16h pv4 - Enter Kiln's Pit from the Reach, bring and win items
+- buildmap.statuses-physics [partial] 16h pv4 - Statuses as physics: fire spreads, cryo slows mass, shock arcs
+- og.ghost-stealth-layer [partial] 20h pv4 - Ghost: cold drift, shadow hiding, sensor cones, ambush, sabotage
+- og.board-block-rules-chains-backfill [partial] 20h pv4 - Block rules: ice cooling, crystal conduction, buried wrecks, chains, backfill
+- overhaul-late.ship-roster-other-hulls [partial] 20h pv4 - Give the other 12 hulls a designed feel like the Balanced/Light/Juggernaut trio
+- codex.road-cast-12-types [partial] 20h pv4 - 12 road cast encounter types with spacing rule
+- codex.world-memory-owner [partial] 20h pv4 - One world-memory store of deeds with rivals and changing sites
+- codex.ghost-stealth [partial] 20h pv4 - Sight-cone detection, cold drift, sabotage charges, ambush multiplier
+- og.board-inside-rock-look [partial] 24h pv4 - Inside the rock: lamp-lit geology, strata bands, silhouette, no tiled texture
+- og.drones-on-lanes [partial] 24h pv4 - Transport and security drones carry finite loads on real, interceptable lanes
+- og.heists-set-pieces [partial] 24h pv4 - Heists as stealth set pieces
+- overhaul-late.economy-trend-regimes [partial] 24h pv4 - Prices follow closed-form trend regimes ended by news events; gold rush routes
+- codex.home-hangar-trophy-wall [partial] 24h pv4 - Hangar for hulls and a physical trophy wall
+- buildmap.sector-identity [partial] 24h pv4 - Every sector has a nameable physical law and its own sky
+- buildmap.hulls-fifteen [partial] 24h pv4 - Fifteen hulls with mass class and signature rule
+- vision.ladder-rungs-own-games [partial] 30h pv4 - Each rung (trading, piracy, building) its own minigame feel
+- vision.distinct-settings [partial] 30h pv4 - Distinct settings beyond open space (interiors, surfaces, megastructures)
+- vision.loud-working-places [partial] 30h pv4 - Loud working places instead of quiet ruins; 16 Hotspots
+- overhaul-late.arenas-inside-or-outside [partial] 40h pv4 - Every other Swarm arena commits: interiors get hall plus gravity, open rooms get a physical edge
+- overhaul-late.pilot-tree-capstones [partial] 40h pv4 - Pilot Tree: bends, heads, capstones and god-tier forms earned over Adventure
+- ovh.labor-to-capital [partial] 40h pv4 - Labor-to-capital progression: work, savings, equipment, deployment, risk and consequence
+- ovh.swarm-rounds-11-30 [partial] 40h pv4 - Swarm rounds 11 to 30: composed groups, boss variety, rewards and shops
+- codex.asteroid-build-puzzle [unbuilt] 40h pv4 - Build UI inside a rock interior grid with conduits and income
+- codex.drones-and-yard-raids [unbuilt] 40h pv4 - Transport drones, interception rolls, escorts, yard raids as Swarm rounds
+- buildmap.swarm-meta-hangar [unbuilt] 40h pv4 - Swarm Hangar: banked Bounty, Workshop tracks, hulls, perk slots
+- buildmap.signature-minute-toys [partial] 40h pv4 - Release ghost, singing rope, pod colour, throwable chips, hot arrival spill, search volume, chain beat
+- overhaul-late.rover-yard-dig-board [partial] 60h pv4 - Yard outside plus inside rover dig board as a spatial puzzle
+- buildmap.swarm-content-bank [unbuilt] 60h pv4 - Brood tier, new families, biomes, route map, mystery box, evolutions
+- buildmap.signature-landmarks [partial] 60h pv4 - Fourteen hero landmarks (Wreck Cathedral, Resonance Obelisk...)
+- overhaul-late.piracy-trade-ladder [partial] 80h pv4 - Each economic rung its own game: trade charts, mining, piracy, salvage, convoys
+- buildmap.books-play [partial] 80h pv4 - Story Books 0-7 and the Five Doors playable
+- buildmap.weight-expansion [unbuilt] 200h pv4 - THE WEIGHT: ten substances, tier breakdown, faction kits, Bloom ladder
+- og.coupler-live-tie-cap [partial] 3h pv3 - Coupler head: max three live ties, each ends after 20 s or when cut
+- mine-engine-audits.ai-core-fodder-formations-as-data [partial] 3h pv3 - Fodder cohort formations (crescent, river) become data rows
+
+## (f) jobs-v2 staleness (plans/first-hour/jobs-v2.json)
+- 1004 jobs: landed 111, undefined 888, open 5 (undefined = never marked, treat as open). Not landed: 893.
+- Not-landed jobs listing a file that does not exist: 328 (226 first hour); 52 have every listed file missing.
+- Of 464 distinct missing files, 445 were never in git (planned new files, not stale) and 19 were deleted from git.
+- TRULY STALE: 17 not-landed jobs name a deleted module (12 first hour). Ids: uiflight.in-pad-sample, engine.adaptive-pace-timescale, uiflight.fi-stages, engine.clock-codemod-sim-b, render-frame.preflight-scene-cook-delete, uiflight.wm-lock-lead, render-frame.bodies-debris-wrecks, render-frame.hitstop-row-hold, render-frame.render-clock-sites, F8-ROPE-TEST, rc.target-mark, ui-screens.del-dangergradient, gameplay.damage-health-render, content.purge-dead-data, render-frame.ui-stage-scene-specs, ui-screens.title-live-attract, F-TARGET-SIM.
+- Jobs naming src/systems/flight.js (file is gone): 3: gameplay.flight-legacy-delete, ui-screens.shell-readers-sim, F8-PHYSICS-CONTACT.
+- Deleted modules named: src/ui/screens/replay.js, src/systems/combatPace.js, src/systems/drawFlightInput.js, src/systems/fenderBenderPlant.js, src/render/nextContactWarm.js, src/ui/targetBracket.js, src/render/wreckCourt/present.js, src/render/combatPacePresentation.js, src/render/titleAttractStage.js, src/combat/masslineInvariants.js, src/render/targetContour.js, src/ui/dangerGradient.js, scripts/check-danger-gradient.mjs, src/render/graphicsLab.js, src/data/encounters/capital-boss/validate.js, src/data/thimbleDoorBody.js, test/thimble-door-native-body.test.mjs, src/render/veilSettle.js, src/combat/targetAcquisition.js.
+- Script: .devshots/catalog/staleness.cjs
+
+## (g) GAPS: first-hour things no plan covers well
+- Row 7 Save/load: no item targets the save-write versus title-Load race ("No save found yet" after Save and Main Menu); only the broader atomic-saves item (codex.atomic-saves-three-autosaves) is near it. Needs its own test-first job.
+- Row 10 Show build: no item makes the boot-diet rule (title must not import loadSession/hitchClassifier) a node test, or pins build/player-release.json. Only overhaul-late.player-build-release-candidate is near it.
+- Rows 8 and 9 (Sound, Death and restart): content items exist (sound, Run Over, instant Again) but nothing owns "play the whole first hour once and fix what a player hears or sees at each beat"; no evidence rows exist for either.
+- Row 5 frame pace: no item retakes the sim baseline on a quiet machine (swarm6, swarm12, adventure) or decides each lean track on/off and deletes the loser; the sweep judge's ON/DELETE list is not an item.
+- Wasps at about 30 px on a busy floor and the triple-shown telekinesis instruction are named in the checklist; findability and notice items exist but none is scoped to these two moments.
+- Floor gravity is an owner call with no item; 3 jobs still name the deleted flight.js, so the second-path delete has no clean live job.
+- 17 stale jobs-v2 entries should be rewritten or dropped before the advisor schedules from them.
+- Cross-door seams (Swarm pick to Adventure shelf, Adventure to Swarm raid) are mostly unbuilt and are all post-show.

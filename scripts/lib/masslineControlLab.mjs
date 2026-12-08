@@ -267,7 +267,6 @@ export async function runScenario(options = {}) {
   const { state, registry, bus } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'legacy';
   state.world.currentSectorId = 'sector_helios_prime';
   state.player.credits = 5000;

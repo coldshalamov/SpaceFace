@@ -322,10 +322,10 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
     box-shadow:var(--dp-fin-key), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d; }
   ${PF} .sf-play__alt { padding-bottom:14px; }
 }
-@media (prefers-reduced-motion:reduce) {
-  ${PF} .sf-play__img.is-on { animation:none; }
-  ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
-}
+
+  html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
+  html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
+
 html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
 html.sf-reduce-motion ${PF} :is(.sf-play-pick__step, .sf-play__go, .sf-play__quiet):is(:hover, :active) { transform:none; }
 html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }

@@ -48,7 +48,6 @@ test('X-02 v4: the wing fires, hits only the player, opens no law case, and exit
   const { state, bus } = runtime;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   state.settings.gameplay.tutorialHints = true;
   if (!state.input.actions) state.input.actions = {};

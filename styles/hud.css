@@ -284,38 +284,35 @@
 }
 
 /* --- Reduced Motion Accessibility Overrides --- */
-@media (prefers-reduced-motion: reduce) {
-  #hud.sf-hud--glitch {
+
+  html.sf-reduce-motion #hud.sf-hud--glitch {
     animation: none !important;
   }
-  .sf-hud-glitch-overlay {
+  html.sf-reduce-motion .sf-hud-glitch-overlay {
     display: none !important;
   }
-  .sf-gloc-vignette {
+  html.sf-reduce-motion .sf-gloc-vignette {
     transition: none !important;
   }
-  .sf-lockring.sf-lockring--latch {
+  html.sf-reduce-motion .sf-lockring.sf-lockring--latch {
     animation: none !important;
   }
-  .sf-lockring[data-stage="acquiring"] .sf-lockring__track {
+  html.sf-reduce-motion .sf-lockring[data-stage="acquiring"] .sf-lockring__track {
     animation: none !important;
   }
-  .sf-lockring[data-stage="acquiring"] .sf-lockring__bracket {
+  html.sf-reduce-motion .sf-lockring[data-stage="acquiring"] .sf-lockring__bracket {
     animation: none !important;
   }
-  .sf-lockring[data-stage="tracking"] .sf-lockring__bracket {
+  html.sf-reduce-motion .sf-lockring[data-stage="tracking"] .sf-lockring__bracket {
     animation: none !important;
   }
-  .sf-lockdiamond[data-stage="tracking"] .sf-lockdiamond__inner {
+  html.sf-reduce-motion .sf-lockdiamond[data-stage="tracking"] .sf-lockdiamond__inner {
     animation: none !important;
   }
-  .sf-lockring__brackets,
-  .sf-lockring[data-stage] .sf-lockring__brackets,
-  .sf-lockring[data-stage="acquiring"] .sf-lockring__brackets,
-  .sf-lockring[data-stage="tracking"] .sf-lockring__brackets {
+  html.sf-reduce-motion .sf-lockring__brackets, html.sf-reduce-motion .sf-lockring[data-stage] .sf-lockring__brackets, html.sf-reduce-motion .sf-lockring[data-stage="acquiring"] .sf-lockring__brackets, html.sf-reduce-motion .sf-lockring[data-stage="tracking"] .sf-lockring__brackets {
     animation: none !important;
   }
-}
+
 
 html.sf-reduce-motion .sf-lockring__brackets,
 html.sf-reduce-motion .sf-lockring[data-stage] .sf-lockring__brackets,
@@ -402,10 +399,10 @@ body[data-sf-voice-yields~="feed"] #toasts .sf-toast {
   pointer-events: none !important;
   transition: opacity 140ms ease-out, visibility 0s linear 140ms !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  body[data-sf-voice-yields] :is(.sf-tells, #alerts .sf-alert, #alerts .sf-stage__item,
+
+  html.sf-reduce-motion body[data-sf-voice-yields] :is(.sf-tells, #alerts .sf-alert, #alerts .sf-stage__item,
     .sf-visor-dock-guide, #sf-prompt-deck, #sf-stage-speaker, #toasts .sf-toast) { transition: none !important; }
-}
+
 html.sf-reduce-motion body[data-sf-voice-yields] :is(.sf-tells, #alerts .sf-alert, #alerts .sf-stage__item,
   .sf-visor-dock-guide, #sf-prompt-deck, #sf-stage-speaker, #toasts .sf-toast) { transition: none !important; }
 

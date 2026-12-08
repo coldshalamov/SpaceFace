@@ -474,8 +474,12 @@ export function createAlerts(ctx) {
     return 'info';
   }
 
+  // The neutral Swarm announcer is deleted (advisor call 2): a round's opening line never takes the
+  // floor; the round banner and Madame Kiln speak for the round instead.
+  const ANNOUNCER_OPEN = /^survival:w\d+:open$/;
   function surfaceFloor(p) {
     if (!root || !p || !p.text) return;
+    if (typeof p.id === 'string' && ANNOUNCER_OPEN.test(p.id)) return;
     const nextFloorId = p.id != null ? String(p.id) : '_floor';
     const sev = floorSeverity(p);
     if (!floorEl) {

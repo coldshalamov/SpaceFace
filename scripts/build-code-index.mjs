@@ -152,9 +152,8 @@ sysLines.push('> init/update order, and per-system event emissions/subscriptions
 sysLines.push('> authoritative order is `src/runtime/authoritativeSystemManifest.js` (materialized by');
 sysLines.push('> `src/core/registry.js`); this is a navigable projection of it.');
 sysLines.push('>');
-sysLines.push(`> Generated: ${now}. Live/legacy note: \`flight\` and \`ai\` slots are flag-selected`);
-sysLines.push("> (see root `AGENTS.md` §5). Defaults: `flightBackend:'v3'`, `aiBackend:'sg06-tactical'`,");
-sysLines.push("> `physicsBackend:'rapier-dynamic'`. Legacy `flight.js`/`ai.js` are fallback-only.");
+sysLines.push(`> Generated: ${now}. The \`flight\` slot is always \`flightV3\` and the \`ai\` slot is always the tactical AI;`);
+sysLines.push("> defaults: `aiBackend:'sg06-tactical'`, `physicsBackend:'rapier-dynamic'`.");
 sysLines.push('');
 sysLines.push('## Init order (registration order — `registry.js` SYSTEMS array)');
 sysLines.push('');
@@ -175,7 +174,7 @@ sysLines.push('|---|---|---|---|---|---|');
 
 // Map slot name → likely file. Most systems live in src/systems/<name>.js; some differ.
 const slotToFile = {
-  flight: ['systems/flightV3.js', 'systems/flight.js'], // flag-selected
+  flight: ['systems/flightV3.js'],
   ai: ['systems/tacticalAI.js'],
   render: ['render/renderer.js'],
   vfx: ['render/vfx.js'],

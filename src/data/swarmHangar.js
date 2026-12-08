@@ -15,10 +15,11 @@ export const HANGAR_TRACKS = Object.freeze([
 const TRACK_BY_ID = new Map(HANGAR_TRACKS.map((row) => [row.id, row]));
 const RANK_CAP = 5;
 
-// W3: with stat carryover retired (04_SWARM §5 / B30) the five stat tracks sell nothing.
+// W3: with stat carryover retired (04_SWARM §5 / B30) the stat tracks sell nothing; 2026-12-08
+// Rerolls joined them (runSession zeroes hangar ranks, so a bought reroll never reached a run).
 // Only tracks whose effect is genuinely live may be bought; HANGAR_TRACKS stays intact for
 // save-schema and legacy service marks.
-const RETIRED_STAT_TRACK_IDS = new Set(['plating', 'shield', 'war_chest', 'broker', 'magnet']);
+const RETIRED_STAT_TRACK_IDS = new Set(['plating', 'shield', 'war_chest', 'broker', 'magnet', 'rerolls']);
 
 export function emptyHangar() {
   return { bounty: 0, ranks: {}, settledKeys: [], ownedHulls: [], rerollsUsed: 0 };

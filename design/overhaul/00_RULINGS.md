@@ -420,3 +420,37 @@ underneath", like an action-RPG or RTS selection; a selected object gets a small
 focus may use blue. The circle is the pointer itself, swept onto the unit by Tab / Shift-Tab. This is the ONE
 exception to the no-rings ruling: rings around things for any other purpose stay banned, and telekinesis
 marks caught bodies with corner brackets. Plan: `plans/first-hour/briefs/sel.targeting.md`.
+
+## Owner ruling 12-08: Swarm power is earned in the run, from stacking primitives (supersedes 11-20 "options, never stats" for the in-run draft)
+
+The owner, 12-08: "you upgrade your shots bounce once, twice, three times and then the screen is filled with shots every
+time you shoot ... your powers get more and more insane until you're like GOD"; "the fun comes from combining powerups ...
+piercing bullets, bouncing bullets, double-bullets, triple-bullets, flaming bullets, knockback bullets ... they come from
+stacking primitives"; "it has to be a randomized set of 3 powerups that appear and have successive levels of themselves ...
+'+1 Shot' adds another bullet every time they fire, side by side ... and that stacks"; "whatever you think is most fun".
+
+What follows (advisor call 1, plans/first-hour/README.md):
+- **The in-run power curve.** Every Swarm run starts equal. Inside the run, the level-up hand of 3 deals ranked primitives with successive levels.
+- **Unchanged:** outside the run, stars and challenges still unlock options, never stats.
+- **R10's wording is amended.** A hero beat may stop the whole world for at most 60 ms through timeEffects, with a 0.8 s cooldown, because the fixed ticks stay exact.
+
+**Sanctioned removals.** A reviewer must not fail these as "removing something a player could see":
+- Swarm weapon levels;
+- the Swarm perk loadout and its Hangar picker (chain_reactor and overclock return as cards);
+- hangar rank code;
+- the 15 Bench shelf recipes;
+- trait modules on the Bench shelf (they return as primitives in the hand);
+- the pilotPickAtOnce path;
+- the four law-only Swarm rooms and SF_SWARM_DOOR_ALL_ROOMS;
+- Gauntlet as a separate course (folded into Swarm);
+- the soft locked-pointer ball, the DOM lead pip and #aim-reticle (replaced by an in-world lead glyph);
+- the Line's diamond and pill while a selection is locked.
+
+**Also sanctioned (advisor call 2, 12-08):**
+- R17 is amended: F is "Rope" everywhere, as noun and verb. Display strings change; ids do not.
+- The neutral Swarm announcer is deleted, and Kiln speaks instead.
+- Helios's dock is no longer called "the Pit".
+- "Reach" is used for place names only.
+- The player Wasp hull gets a new display name (its id stays).
+- Deed decals no longer overwrite the Hitch's personal mark; they go on a second panel.
+- The missing-three power lines are deleted, and the drills fold into the one onboarding owner. This happens after the show.

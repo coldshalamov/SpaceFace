@@ -280,7 +280,6 @@ const PLAYER_CHUNKED_SAVE_WORKER_SOURCE = buildPlayerChunkedSaveWorkerSource(SAV
 const DEFAULT_FLIGHT_MODE = 'assisted';
 const DEFAULT_PHYSICS_BACKEND = 'rapier-dynamic';
 const DEFAULT_AI_BACKEND = 'sg06-tactical';
-const DEFAULT_FLIGHT_BACKEND = 'v3';
 const DEFAULT_CONTROL_SCHEME = 'helm-assist'; // R17: ship faces the cursor, A/D strafe
 const DEFAULT_MASSLINE_RELEASE_ASSIST = 'snap';
 const DEFAULT_ORBIT_ASSIST_STRENGTH = 'standard';
@@ -10456,7 +10455,8 @@ function sanitizeRestoredSettings(settings) {
   if (!s.gameplay || typeof s.gameplay !== 'object' || Array.isArray(s.gameplay)) s.gameplay = {};
   s.gameplay.physicsBackend = DEFAULT_PHYSICS_BACKEND;
   s.gameplay.aiBackend = DEFAULT_AI_BACKEND;
-  s.gameplay.flightBackend = DEFAULT_FLIGHT_BACKEND;
+  // Saves written before the legacy flight system was deleted carry a backend name; it is ignored.
+  delete s.gameplay.flightBackend;
   // H15: never restore runtimeProfile from save — it is selected by the runtime host.
   if (Object.prototype.hasOwnProperty.call(s.gameplay, 'runtimeProfile')) {
     delete s.gameplay.runtimeProfile;

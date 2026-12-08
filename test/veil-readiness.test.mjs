@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { createVeilReadiness } from '../src/render/pipelineReadiness.js';
 

@@ -32,7 +32,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock[6], ['Brake / full stop', null, 'L3']);
   assert.deepEqual(stock[7], ['Shove: blasts things back', null, 'B / ○']);
   assert.deepEqual(stock[8], ['Accept / confirm', null, 'A / Cross']);
-  assert.deepEqual(stock[9], ['Line', null, 'LT / L2']);
+  assert.deepEqual(stock[9], ['Rope', null, 'LT / L2']);
   assert.deepEqual(stock[11], ['Bomb (selected bomb)', null, 'Y / △']);
   assert.deepEqual(stock[13], ['Target enemy (Tab)', null, 'LB / L1 + R3']);
   assert.deepEqual(stock[14], ['Open chart', null, 'View / Select']);
@@ -49,7 +49,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   const taught = [
     ['fire', 'Fire'], ['mine', 'Mine beam'], ['boost', 'Boost'], ['contextWheel', 'Context wheel (hold: aim a slice, release to choose)'],
     ['brake', 'Brake / full stop'],
-    ['shove', 'Shove: blasts things back'], ['accept', 'Accept / confirm'], ['massline', 'Line'],
+    ['shove', 'Shove: blasts things back'], ['accept', 'Accept / confirm'], ['massline', 'Rope'],
     ['countermeasure', 'Countermeasure'], ['bomb', 'Bomb (selected bomb)'], ['cycleBomb', 'Cycle bombs'],
     ['cycleTarget', 'Target enemy (Tab)'], ['map', 'Open chart'], ['codex', 'Open codex'],
     ['pause', 'Pause'], ['dock', 'Dock / activate'], ['cancel', 'Cancel / back'],
@@ -79,7 +79,7 @@ test('a pad remap re-labels the help rows: the moved verb names its new button',
   assert.deepEqual(rows[18], ['Dock / activate', null, 'Home (when prompted)'], 'dock row follows the remap');
   // Untouched actions keep the stock buttons — named in the live single-glyph register.
   assert.deepEqual(rows[2], ['Fire', null, 'RT'], 'fire row unchanged');
-  assert.deepEqual(rows[9], ['Line', null, 'LT'], 'the Line row is unchanged');
+  assert.deepEqual(rows[9], ['Rope', null, 'LT'], 'the Rope row is unchanged');
 });
 
 test('a deliberately unbound action names itself instead of printing a phantom button', () => {

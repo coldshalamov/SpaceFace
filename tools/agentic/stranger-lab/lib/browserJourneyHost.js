@@ -33,7 +33,6 @@ export async function replayJourneyTape(request) {
     state0.settings.gameplay = {
       ...(state0.settings.gameplay || {}),
       physicsBackend: 'rapier-dynamic',
-      flightBackend: 'v3',
       aiBackend: journey.extras?.includes('tacticalAI') ? 'tactical' : 'legacy',
     };
     if (state0.world) state0.world.currentSectorId = state0.world.currentSectorId || HOME_SECTOR;

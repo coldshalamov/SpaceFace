@@ -274,6 +274,135 @@ KINDS.set('world-hold', async (B) => {
   return plate ? 'world hold plate up' : 'world hold plate did not open';
 });
 
+// ── Contact hail (the HAIL chip and its prompt) ───────────────────────────────────────────────
+// The Hitch ticket's moment, photographed in two states. The chip state is the real one: nothing
+// selected, one answering trader in range, and the chip lights through hailTarget.js's
+// nearest-contact watch — the same code path the ticket's "tap HAIL" teaches. The offer state is
+// the channel the tap opens: the scanner's own availability and offer builders answer, and the
+// prompt seats in the Stage the way a tap does.
+
+/** The answering trader in hail range: team 2 + passive + hauler, the shape contactKind() reads. */
+function benchHailContact(state) {
+  const contact = {
+    id: 7702, type: 'ship', alive: true, team: 2, radius: 14,
+    pos: { x: 260, y: 0, z: -140 }, vel: { x: 0, y: 0, z: 0 },
+    data: {
+      defId: 'ship_kestrel', callsign: 'CUTTER TERN', trafficRole: 'hauler',
+      jobId: 'job_bench_salvor',
+      cargoManifest: { lines: [{ commodityId: 'cmdty_ore_iron', qty: 6 }], totalQty: 6 },
+      ai: { passive: true, archetype: 'fleeing_trader' },
+    },
+  };
+  state.entities.set(contact.id, contact);
+  if (!state.entityList.some((entity) => entity && entity.id === contact.id)) state.entityList.push(contact);
+  // A cargo scanner on the player's ship, so the trader's manifest answer is real (same fit the
+  // comms-radial still uses).
+  const activeShip = state.player.ownedShips?.[state.player.activeShipIndex || 0];
+  if (activeShip) {
+    activeShip.fittings = ['wpn_autocannon_s', null, null, null, null, 'mod_cargo_scanner_s', 'mod_thruster_stock_s'];
+  }
+  return contact;
+}
+
+/** Calm attention for the hail stills: the bench flight seed parks hostile RAIDER VEE-TWO inside weapons
+ *  range, the HUD flips to `fight`, and the fight rule hides the utility row unless the chip carries a
+ *  ticket. Mirror tools/ui-bench.js calmBenchMode: raider far away, AI target cleared, a quiet clock. */
+function benchCalmAttention(state) {
+  state.simTime = 240;
+  const raider = state.entities.get(13);
+  if (raider) {
+    raider.pos = { x: 4200, y: 0, z: 4200 };
+    if (raider.data?.ai) { delete raider.data.ai.targetId; raider.data.ai.state = 'patrol'; }
+  }
+}
+
+/** Proof the chip is on the glass: a non-empty rect and no display:none on it or any ancestor. A class
+ *  or a parent alone proved nothing (the chip sat in a hidden row and the status still read "ready"). */
+function chipPainted(chip) {
+  if (!chip || typeof chip.getBoundingClientRect !== 'function') return false;
+  const rect = chip.getBoundingClientRect();
+  if (!(rect.width > 0 && rect.height > 0)) return false;
+  for (let node = chip; node && node.nodeType === 1; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+  return true;
+}
+
+/** Drive the HUD's frames across real seconds: chip adoption answers to the readouts metronome
+ *  (5 Hz) inside the shared frame-task scheduler and fires on every TENTH of its ticks — the
+ *  HUD's own mount burst already consumed tick one before this overlay's chip existed, so the
+ *  drive must span at least ten more readouts intervals (~2 s) before adoption lands. Frames
+ *  fired in one tight burst never let the wall clock advance, and the chip would stay unadopted. */
+async function hailAdoptFrames(B, passes = 28) {
+  for (let i = 0; i < passes; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    try { B.benchHud?.frame?.(1 / 60); } catch { /* a still */ }
+  }
+}
+
+KINDS.set('hail-chip', async (B) => {
+  flownBefore(B);
+  quietVoice(B);
+  const { createContactHailPrompt } = await import('../src/ui/contactHailPrompt.js');
+  benchCalmAttention(B.state);
+  benchHailContact(B.state);
+  B.state.player.targetId = null;
+  B.state.player.aimLead = null;
+  const prompt = createContactHailPrompt(B.ctx);
+  B.release(() => prompt.destroy());
+  // The chip's watch probes the nearest contact on its own cadence; two ticks past one probe step
+  // light it. Then the HUD's frames — spread over real time — adopt the chip into the utility row.
+  B.state.simTime = (Number(B.state.simTime) || 0) + 0.3;
+  prompt.tick();
+  B.state.simTime = (Number(B.state.simTime) || 0) + 0.3;
+  prompt.tick();
+  await hailAdoptFrames(B);
+  const chip = document.getElementById('sf-contact-hail');
+  if (chip) B.el(chip);
+  const ready = chip && !chip.hidden && chip.classList.contains('sf-contact-hail--ready');
+  const painted = chipPainted(chip?.querySelector('.sf-contact-hail__button'));
+  const inRow = !!chip?.closest('.sf-visor-utility-row, .sf-commtape');
+  if (!ready) return 'hail chip did not light (no answering contact in range)';
+  if (!painted) return 'hail chip is lit but NOT painted (zero rect or a display:none ancestor): the still would not show it';
+  return inRow ? 'hail chip ready, adopted, painted' : 'hail chip ready, painted, NOT adopted (still in .sf-leftcontext)';
+});
+
+KINDS.set('hail-offer', async (B) => {
+  await stage(B);
+  flownBefore(B);
+  quietVoice(B);
+  const { createContactHailPrompt } = await import('../src/ui/contactHailPrompt.js');
+  const { contactHailAvailability, createContactHailOffer, CONTACT_HAIL_REQUEST_TTL_S } =
+    await import('../src/data/contactHail.js');
+  benchCalmAttention(B.state);
+  const contact = benchHailContact(B.state);
+  // The chip's write before its request (selectHailTarget): the scanner reads the new selection.
+  B.state.player.targetId = contact.id;
+  B.state.player.aimLead = null;
+  const prompt = createContactHailPrompt(B.ctx);
+  B.release(() => prompt.destroy());
+  const now = (Number(B.state.simTime) || 0) + 0.3;
+  B.state.simTime = now;
+  const availability = contactHailAvailability(B.state);
+  B.bus.emit('contactHail:availability', availability);
+  const offer = availability?.enabled
+    ? createContactHailOffer(B.state, availability, 'bench-hail-1', now + CONTACT_HAIL_REQUEST_TTL_S) : null;
+  if (offer) B.bus.emit('contactHail:offer', offer);
+  await hailAdoptFrames(B);
+  prompt.tick();
+  const panel = document.querySelector('.sf-contact-hail__panel');
+  const chip = document.getElementById('sf-contact-hail');
+  const ready = chip && !chip.hidden && chip.classList.contains('sf-contact-hail--ready')
+    && chipPainted(chip.querySelector('.sf-contact-hail__button'));
+  if (panel && !panel.hidden) B.el(panel.closest('.sf-stage__item') || panel);
+  else if (ready) B.el(chip);
+  if (!availability?.enabled) return `contact did not answer (${availability?.reason || 'no availability'})`;
+  if (!offer) return 'contact answered but the offer builder returned nothing';
+  return panel && !panel.hidden
+    ? (ready ? 'hail channel open, chip ready' : 'hail channel open, chip NOT ready')
+    : 'hail offer did not open the panel';
+});
+
 // ── Docked ────────────────────────────────────────────────────────────────────────────────────
 
 KINDS.set('trade-cleared', async (B) => {

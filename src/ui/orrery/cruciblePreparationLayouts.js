@@ -235,7 +235,7 @@ ${A} .orr-pip-spanner[data-animate=true] .orr-crew-jaw-lower { animation:orr-spa
 ${A} .orr-pip-spanner[data-state=denied] .orr-crew-pointer { stroke-dasharray:4 4; }
 @keyframes orr-spanner-upper { from { transform:translateY(0); } to { transform:translateY(9px); } }
 @keyframes orr-spanner-lower { from { transform:translateY(0); } to { transform:translateY(-9px); } }
-@media (prefers-reduced-motion:reduce) { ${A} .orr-pip-spanner * { animation:none !important; } }
+ html.sf-reduce-motion ${A} .orr-pip-spanner * { animation:none !important; } 
 html.sf-reduce-motion .orr-pip-spanner *, html.sf-reduce-flash .orr-pip-spanner * { animation:none !important; }
 ${A} .orr-armory-item { position:relative; display:grid; place-items:center; min-height:210px; height:250px; flex:none; }
 ${A} .orr-armory-item::before { content:''; position:absolute; inset:16px; border-radius:50%; border:1px solid var(--dp-line); pointer-events:none; }

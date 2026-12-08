@@ -1479,7 +1479,7 @@ function recordKillcamFight() {
   }
 }
 
-// Rule (run-over lockout): keys are ignored for 0.7 s after the plate opens, so most tests step past it.
+// Rule (run-over lockout): keys are ignored for the lockout after the plate opens, so most tests step past it.
 function firePlateConfirm(doc, key = 'Enter', target = null, { locked = false } = {}) {
   if (!locked) crucibleResultsScreen._runOverOpenedAt = -1e9;
   const event = {
@@ -1496,7 +1496,7 @@ function firePlateConfirm(doc, key = 'Enter', target = null, { locked = false } 
   return event;
 }
 
-test('Run Over ignores a mash for 0.7 s and Space never restarts', () => {
+test('Run Over ignores a mash inside the lockout and Space never restarts', () => {
   const previousMatch = globalThis.matchMedia;
   globalThis.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
   const setup = crucibleSetupFor({ seed: 4242 });
@@ -1515,7 +1515,7 @@ test('Run Over ignores a mash for 0.7 s and Space never restarts', () => {
     const again = findButtons(root).find((button) => button.dataset.action === 'again');
     const mash = firePlateConfirm(doc, 'Enter', again, { locked: true });
     firePlateConfirm(doc, 'r', root, { locked: true });
-    assert.equal(named(emitted, 'game:new').length, 0, 'a press inside the first 0.7 s does nothing');
+    assert.equal(named(emitted, 'game:new').length, 0, 'a press inside the lockout does nothing');
     assert.equal(mash.defaultPrevented, true, 'the held key cannot click the focused Again word natively');
     firePlateConfirm(doc, ' ', root);
     assert.equal(named(emitted, 'game:new').length, 0, 'Space never restarts, even after the lockout');

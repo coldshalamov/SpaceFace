@@ -201,7 +201,7 @@ test('a recorded failed native dressing body is neither an avoidance obstacle no
 for(const continuation of [false,true])test(`native ${continuation?'captured 793 Continue':'pre-stall approach'} reaches the real dock anchor with cold dressing`,async()=>{
  const sim=createSimulation({seed:4242,systems:[input,flightV3,physics]});
  try{
-  const state=sim.state;state.mode='flight';state.world.currentSectorId='sector_vesta_forge';state.settings.gameplay.physicsBackend='rapier-dynamic';state.settings.gameplay.flightBackend='v3';
+  const state=sim.state;state.mode='flight';state.world.currentSectorId='sector_vesta_forge';state.settings.gameplay.physicsBackend='rapier-dynamic';
   const playerSpec=structuredClone(continuation?continued.player:fixture.player);
   // Initial fixture staging only: begin before the observed stall on that same approach.
   if(!continuation){

@@ -266,7 +266,6 @@ function realPathProof(runtime) {
     sg02Bodies: Number.isFinite(diag.sg02Bodies) ? diag.sg02Bodies : 0,
     contactCaptureEnabled: !!(physicsSys && physicsSys._sg02 && physicsSys._sg02.captureContactImpacts),
     physicsBackend: String(gameplay.physicsBackend || 'none'),
-    flightBackend: String(gameplay.flightBackend || 'none'),
     aiBackend: String(gameplay.aiBackend || 'none'),
     profileId: String((runtime && runtime.config && runtime.config.profileId) || 'unknown'),
   };
@@ -1199,7 +1198,7 @@ export function formatBeatMarkdownTable(runs) {
 }
 
 function productionNodeLookup() {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   // Production init/update name stuntGrammar; the Node factory table does not yet
   // materialize it. Fill the gap here so the instrument boots the shipping order
   // instead of dropping to a focused system list.
@@ -1218,14 +1217,12 @@ async function bootCeresPocket(seed, options = {}) {
       aiSlot: systemLookup.get('aiSlot'),
       flightSlot: systemLookup.get('flightSlot'),
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
     },
   });
   const state = runtime.state;
   if (!state) throw new Error('proof.sixty_seconds: runtime has no simulation state');
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   // The tape holds RMB through the swing; 'arm' is the shipped assist that cuts on the predicted
   // solution frame. A fixed tape cannot hit 'snap''s 90 ms window on five different seeds.

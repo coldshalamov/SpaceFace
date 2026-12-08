@@ -224,8 +224,8 @@ test('every verb carries its explanation bank, and a tip names the verb, the key
     assert.ok(slotDescription(slot.index) === slot.description);
   }
   assert.equal(
-    railSlotTip({ name: 'Line', keys: 'F', description: slotDescription(POWER_SLOT.line), why: 'Ready' }),
-    'Line — Hook anything: swing on heavy things, throw light ones (F)\nReady',
+    railSlotTip({ name: 'Rope', keys: 'F', description: slotDescription(POWER_SLOT.line), why: 'Ready' }),
+    'Rope — Hook anything: swing on heavy things, throw light ones (F)\nReady',
   );
   assert.equal(railSlotTip({ name: 'Pin', description: 'goes somewhere' }), 'Pin — goes somewhere',
     'no keys and no state invent nothing');

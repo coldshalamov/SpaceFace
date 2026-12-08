@@ -86,11 +86,11 @@ test('live control hints use rebound keyboard, gamepad and touch action grammar'
  const {setGamepadPromptBindings}=await import('../src/ui/bindings.js');
  const state={settings:{controls:{bindings:{tether:['KeyJ'],brake:['KeyK']}}}};
  const guide={stage:'tow'};
- assert.match(ninthMouthControlHint(state,guide,'kbm'),/Tap J: attach\/release Line · K: brake/);
+ assert.match(ninthMouthControlHint(state,guide,'kbm'),/Tap J: attach\/release Rope · K: brake/);
  state.settings.controls.bindings.tether=['KeyL'];assert.match(ninthMouthControlHint(state,guide,'kbm'),/Tap L/);
  setGamepadPromptBindings({massline:['alt'],brake:['cancel']});
  const pad=ninthMouthControlHint(state,guide,'gamepad');assert.match(pad,/Tap Y:.*B: brake/);
- assert.equal(ninthMouthControlHint(state,guide,'touch'),'Tap Line to attach/release · Use the brake control');
+ assert.equal(ninthMouthControlHint(state,guide,'touch'),'Tap Rope to attach/release · Use the brake control');
  assert.equal(ninthMouthControlHint(state,{stage:'seated'},'kbm'),'');setGamepadPromptBindings(null);
 });
 

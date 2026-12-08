@@ -235,8 +235,11 @@ export function createBreakwaterSpurSystem() {
       }
       this.freight.update(row);
       const player=this._player(), load=row.looseLoad;
-      const destination=[...(this.state.entities?.values?.() || [])].find(e=>e.alive!==false && e.type==='station' && e.data?.stationId===BREAKWATER_CONSIGNMENT.destStationId);
-      const nearDestination=load?.kind==='consignment' && load.status==='in_transit' && player?.pos && destination?.pos
+      const carryingConsignment=load?.kind==='consignment' && load.status==='in_transit' && player?.pos;
+      const destination=carryingConsignment
+        ? [...(this.state.entities?.values?.() || [])].find(e=>e.alive!==false && e.type==='station' && e.data?.stationId===BREAKWATER_CONSIGNMENT.destStationId)
+        : null;
+      const nearDestination=carryingConsignment && destination?.pos
         && Math.hypot(player.pos.x-destination.pos.x,player.pos.z-destination.pos.z)<=BREAKWATER_CONSIGNMENT.handoffRadius+80;
       if (!nearDestination) this._destinationOffer=false;
       else if (!this._destinationOffer && !this._offerRevision) {

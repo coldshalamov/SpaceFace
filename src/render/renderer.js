@@ -439,7 +439,8 @@ import {
   qualityModeForVideo,
   softwareRendererEmergencyProfile,
 } from './adaptiveQuality.js';
-import { normalizeWorldResolution, worldPixelRatio } from './worldResolution.js';
+import { displayPixelRatio, normalizeWorldResolution, worldContentScale } from './worldResolution.js';
+import { publishWorldRaster } from './worldRaster.js';
 import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
@@ -652,7 +653,7 @@ import {
   ensureLoadSession,
   getLoadSession,
   replaceLoadSession,
-} from './loadSession.js';
+} from '../core/loadSession.js';
 import {
   adventureJumpDeferredStockReady,
   adventureOpeningControlWindowHoldsStreaming,
@@ -10964,16 +10965,17 @@ export const render = {
         // re-publishes it on quality-preset switches.
         sceneSamples: this._resolvePostSceneSamples(),
         packedHdr: bootIntegrated && bootPreset !== 'high' ? 'all' : 'off',
-        singlePassUpscale: bootIntegrated,
       });
-      // Seed the CAS gate at boot — a below-res first frame must not wait for a resize.
-      const disp = displayPixelFootprint();
-      this.bloom.setSize(drawSize.x, drawSize.y, disp.x, disp.y);
+      // The scene renders at the Render resolution inside the display-sized buffer; CAS reconstructs it.
+      // Seed that at boot — a below-res first frame must not wait for a resize.
+      this.bloom.setContentScale(state.render.worldContentScale ?? 1);
+      this.bloom.setSize(drawSize.x, drawSize.y, drawSize.x, drawSize.y);
       this._nocturne?.attachPost(this.bloom);
     } catch (err) {
       console.warn('[render] bloom unavailable, falling back:', err);
       this.bloom = null;
       this._postNativeFallbackReason = 'post-processor-unavailable';
+      publishWorldRaster(renderer, drawSize.x, drawSize.y);
     }
     state.render.bloom = this.bloom;
     this._firstPresentGpuReady = false;
@@ -26671,7 +26673,7 @@ export const render = {
       const video = (this.state && this.state.settings && this.state.settings.video) || {};
       if (video.renderGraph === true) {
         graphOptions.ao = video.ao !== false;
-        graphOptions.renderScale = 1;
+        graphOptions.renderScale = this.state?.render?.worldContentScale ?? 1;
       }
       this._renderGraph.setOptions(graphOptions);
     }
@@ -26770,7 +26772,7 @@ export const render = {
       // so a slider/window change cannot churn an unused target set (the enable path calls onResize).
       if (vd.renderGraph === true) {
         graphOpts.ao = vd.ao !== false;
-        graphOpts.renderScale = 1;
+        graphOpts.renderScale = this.state?.render?.worldContentScale ?? 1;
       }
       this._renderGraph.setOptions(graphOpts);
     }
@@ -36928,16 +36930,20 @@ export const render = {
     // The scene uses the full selected raster in play. Diagnostic sub-rects reuse these targets.
     const dyn = finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1);
     if (this.bloom) {
-      const disp = displayPixelFootprint();
-      if (typeof this.bloom.setContentScale === 'function') this.bloom.setContentScale(dyn);
-      // Size/scale transitions publish active content before the display gate is reconciled.
-      this.bloom.setSize(drawSize.x, drawSize.y, disp.x, disp.y);
+      // The buffer is the display; the scene is drawn at the Render resolution inside it and CAS
+      // reconstructs it to the buffer. Size/scale transitions publish active content before the
+      // display gate is reconciled.
+      this.bloom.setContentScale((this.state?.render?.worldContentScale ?? 1) * dyn);
+      this.bloom.setSize(drawSize.x, drawSize.y, drawSize.x, drawSize.y);
+    } else {
+      // Without the post chain the scene draws straight into the buffer at full size.
+      publishWorldRaster(this.renderer, drawSize.x, drawSize.y);
     }
     if (this._renderGraph && this.state?.settings?.video?.renderGraph === true) {
       const video = this.state?.settings?.video || {};
       this._renderGraph.setOptions({
         ao: video.ao !== false,
-        renderScale: 1,
+        renderScale: this.state?.render?.worldContentScale ?? 1,
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
       this._nocturne?.attachGraph(this._renderGraph);
@@ -36989,7 +36995,7 @@ export const render = {
       enabled: true,
       ao: video.ao !== false,
       bloom: post.bloom !== false,
-      renderScale: 1,
+      renderScale: this.state?.render?.worldContentScale ?? 1,
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
       exposure: post.exposure,
@@ -37399,7 +37405,10 @@ function applyRendererSize(renderer, state) {
   const width = Math.max(1, window.innerWidth);
   const height = Math.max(1, window.innerHeight);
   const override = state.render?.renderScaleOverride;
-  const pixelRatio = worldPixelRatio(width, height, window.devicePixelRatio, state.settings?.video?.resolution)
+  // The drawing buffer is the DISPLAY (CSS size x pixel ratio), so the browser never stretches the
+  // world; the pixelRatioCap only bounds hi-dpi screens. The Render resolution setting sizes the raster the scene is drawn at
+  // inside the buffer (worldContentScale); bloom's CAS pass reconstructs it to the buffer.
+  const pixelRatio = displayPixelRatio(window.devicePixelRatio, state.settings?.video?.pixelRatioCap)
     * (Number.isFinite(override) ? finiteInRange(override, 0.5, 2, 1) : 1);
   const previous = renderer.getSize(_logicalDrawSize);
   if (previous.x !== width || previous.y !== height || renderer.getPixelRatio() !== pixelRatio) {
@@ -37414,21 +37423,12 @@ function applyRendererSize(renderer, state) {
     if (style.width !== cssWidth) style.width = cssWidth;
     if (style.height !== cssHeight) style.height = cssHeight;
   }
-  return renderer.getDrawingBufferSize(_drawSize);
-}
-
-// The browser scales the world buffer to this native display footprint. Bloom uses it to decide
-// whether the compositor needs its sharpening pass.
-const _displayFootprint = { x: 0, y: 0 };
-function displayPixelFootprint() {
-  _displayFootprint.x = 0;
-  _displayFootprint.y = 0;
-  if (typeof window === 'undefined') return _displayFootprint;
-  const dpr = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
-    ? window.devicePixelRatio : 1;
-  _displayFootprint.x = (Number.isFinite(window.innerWidth) ? window.innerWidth : 0) * dpr;
-  _displayFootprint.y = (Number.isFinite(window.innerHeight) ? window.innerHeight : 0) * dpr;
-  return _displayFootprint;
+  const drawSize = renderer.getDrawingBufferSize(_drawSize);
+  // Publish the raster the scene is drawn at, for everything that sizes screen-space pixels.
+  const scale = worldContentScale(drawSize.x, drawSize.y, state.settings?.video?.resolution);
+  if (state.render) state.render.worldContentScale = scale;
+  publishWorldRaster(renderer, Math.max(1, Math.round(drawSize.x * scale)), Math.max(1, Math.round(drawSize.y * scale)));
+  return drawSize;
 }
 
 function finiteInRange(value, min, max, fallback) {

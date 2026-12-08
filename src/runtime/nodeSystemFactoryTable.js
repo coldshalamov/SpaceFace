@@ -78,7 +78,6 @@ import { aiPorts } from '../systems/aiPorts.js';
 import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../systems/tacticalAI.js';
 import { aiEncounter } from '../systems/aiEncounter.js';
 import { actions } from '../systems/actions.js';
-import { flight } from '../systems/flight.js';
 import { flightV3 } from '../systems/flightV3.js';
 import { cruise } from '../systems/cruise.js';
 import { weapons } from '../systems/weapons.js';
@@ -287,15 +286,12 @@ import { save } from '../save/saveSystem.js';
 
 /**
  * Build a Map of system id → factory object for Node production-fidelity runs.
- * @param {{ aiSlot?: object, flightSlot?: object, flightBackend?: string }} [options]
+ * @param {{ aiSlot?: object, flightSlot?: object }} [options]
  */
 export function getNodeSystemFactoryTable(options = {}) {
   const aiSlot = options.aiSlot
     || createTacticalAISystem({ config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } });
-  // I5: honor flightBackend — legacy47a must materialize legacy flight, not flightV3.
-  const flightBackend = typeof options.flightBackend === 'string' ? options.flightBackend : 'v3';
-  const flightSlot = options.flightSlot
-    || (flightBackend === 'legacy' ? flight : flightV3);
+  const flightSlot = options.flightSlot || flightV3;
 
   // Genie 01: campaign-gated world memory, one instance per Node registry (mirrors registry.js).
   const chronicler = createChronicler({

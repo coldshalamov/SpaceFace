@@ -4,7 +4,7 @@
 // (the once-per-session latch must not be spent on a toast nobody can see), never count a paused,
 // docked or screen-covered sim, and accepting must go through the same settings path the
 // Settings screen uses. The receipt goes through the presentation-only route, never the bus.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

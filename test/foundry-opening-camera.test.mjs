@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { createGameState } from '../src/core/gameState.js';

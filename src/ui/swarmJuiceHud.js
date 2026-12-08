@@ -105,13 +105,13 @@ export function swarmRoundAnswer(wave, arenaId = null) {
 /** The key glyphs that answer a verb, from the live binding table (words only where no key reads). */
 export function swarmAnswerKeys(state, verb) {
   // Touch has no keys: the phone deck labels its buttons with words (src/systems/mobile). The Line button
-  // reads LINE; Pull, Shove and Telekinesis buttons read the verb's own word, so they add no chip;
+  // reads ROPE; Pull, Shove and Telekinesis buttons read the verb's own word, so they add no chip;
   // Lock is a tap on a body, not a button. A verb with no button of its own shows its word and no glyph,
   // never a made-up one.
   if (getPromptDevice() === 'touch') {
     switch (verb) {
-      case 'rope': return ['Line'];
-      case 'throw': return ['Line', 'Telekinesis'];
+      case 'rope': return ['Rope'];
+      case 'throw': return ['Rope', 'Telekinesis'];
       default: return [];
     }
   }
@@ -905,7 +905,8 @@ export const swarmJuiceHud = {
   _paintAnswer(dom, answer) {
     const node = dom.slamAnswer;
     if (!node) return;
-    const keys = answer ? swarmAnswerKeys(this.state, answer.verb).filter(Boolean) : [];
+    // Telekinesis keeps its word only: the left teaching card owns the RMB gesture and its key.
+    const keys = answer && answer.verb !== 'telekinesis' ? swarmAnswerKeys(this.state, answer.verb).filter(Boolean) : [];
     const sig = answer ? `${answer.verb}|${keys.join('|')}` : '';
     if (node._sig === sig) return;
     node._sig = sig;
@@ -1270,10 +1271,10 @@ html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card,
 html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown,
 html.sf-reduce-motion .sf-sj__pop { animation:none; }
 html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
-@media (prefers-reduced-motion: reduce) {
-  .sf-sj__call, .sf-sj__slam, .sf-sj__tallyrow, .sf-sj__card, .sf-sj__shatter, .sf-sj__bossdown, .sf-sj__pop { animation:none; }
-  .sf-sj__bossburn, .sf-sj__bossfill { transition:none; }
-}
+
+  html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam, html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card, html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown, html.sf-reduce-motion .sf-sj__pop { animation:none; }
+  html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
+
 @media (forced-colors: active) {
   .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdown, .sf-sj__kilnline, .sf-sj__kilnname { color:CanvasText; text-shadow:none; }
   .sf-sj__bossfill, .sf-sj__herodeplete { background:Highlight; forced-color-adjust:none; }

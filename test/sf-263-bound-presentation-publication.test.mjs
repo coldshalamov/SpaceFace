@@ -1,6 +1,6 @@
 // SF-263 — a complex body commits whole, or not at all. Preparation may be
 // sliced and canceled; a stale generation cannot publish a partial body.
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -27,7 +27,7 @@ import { createPresentationPublisher } from '../src/render/presentationPublisher
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 

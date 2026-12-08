@@ -1,3 +1,12 @@
+// The native release receipt follows the released body and never a recycled target id: the real
+// sim cut produces the rating, the real HUD follows that same life, then falls back to the captured
+// point once the body is retired or its id is recycled.
+//
+// The worker-bridge half of this test drove the retired ACK clockTick reply stream. Commit
+// 9089292ac4c replaced it with the lean transport and pruned the stale ACK tests; the transport
+// applies domains before replaying events (src/core/leanTransport.js and the durable phase order
+// pinned in test/lean-transport-worker.test.mjs), so this file keeps the native receipt + HUD proof
+// on the real sim instead of re-faking a wire the game no longer uses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
@@ -6,10 +15,6 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { masslineHud, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
 import { createBus } from '../src/core/eventBus.js';
 import { laneSetMode, applyLaneMode } from '../src/core/simLaneCommands.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
-import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { readFileSync } from 'node:fs';
 
 function element() {
   return { style: {}, textContent: '', attrs: {}, classList: { toggle() {} },
@@ -17,7 +22,7 @@ function element() {
 }
 
 test('native release receipt follows its body but not a recycled target id', async () => {
-  let nativeRating, nativeBreakEvents;
+  let nativeBreakEvents;
   const h = await bootRealPath({ seed: 10,
     systems: ['actions', 'flightV3', 'aiPorts', 'physics', combat, tetherGameplay],
     hulls: [{ hullId: 'ship_wasp', isPlayer: true, pos: { x: 0, z: 0 } }] });
@@ -44,7 +49,6 @@ test('native release receipt follows its body but not a recycled target id', asy
     assert.equal(ratings[0].load, releaseLoad);
     assert.equal(ratings[0].targetGeneration, rock.occupantGeneration);
     assert.equal(ratings[0].tonnageU, rock.mass);
-    nativeRating = structuredClone(ratings[0]);
     const verdict = h.state.masslineReleaseVerdict;
     assert.ok(verdict, 'the native cut produces the HUD receipt');
     const dom = { previewEl: element(), previewMark: element(), previewSourceMark: element(), previewSvg: element() };
@@ -93,67 +97,6 @@ test('native release receipt follows its body but not a recycled target id', asy
     assert.equal(rating.targetGeneration, rock.occupantGeneration);
     assert.equal(rating.targetX, rock.pos.x);
   } finally { b.dispose(); }
-
-  // Deliver that real native rating through the production worker bridge and the actual
-  // main-lane journal/domain application, which runs before replaying captured events.
-  const host = createSimHost(), main = createGameState(10), bus = createBus();
-  let receive, request, seq = 0;
-  const lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {},
-    flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
-    channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { if (msg.kind === 'init') request = msg; }, terminate() {} }) });
-  try {
-    const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-    const init = await host.init({ ...request, scenarioContract });
-    receive(structuredClone({ kind: 'ready', seq: request.seq, ...init })); await lane.readyPromise;
-    const state = host.host.state, runtime = host.host.runtime;
-    state.mode = 'flight';
-    const player = runtime.spawn({ type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 20, radius: 8 });
-    state.playerId = player.id;
-    const spec = { type: 'asteroid', pos: { x: 150, z: 40 }, vel: { x: 0, z: 0 }, mass: 960, radius: 14 };
-    const rock = runtime.spawn(spec);
-    assert.equal(rock.id, nativeRating.targetId);
-    assert.equal(rock.occupantGeneration, nativeRating.targetGeneration);
-    const hud = Object.assign({}, masslineHud), toasts = [];
-    hud.init({ state: main, bus, helpers: {} });
-    bus.on('toast', p => { if (p.channel === 'massline') toasts.push(p.text); });
-    const deliver = async () => {
-      const reply = await host.tick({ tick: ++seq, steps: 0, commands: [], generation: 0 });
-      receive(structuredClone({ kind: 'clockTick', ...reply })); return reply;
-    };
-    host.host.bus.emit('tether:releaseRated', structuredClone(nativeRating));
-    let reply = await deliver();
-    assert.ok(reply.events.some(e => e.t === 'tether:releaseRated' && e.p.targetGeneration === nativeRating.targetGeneration));
-    assert.equal(main.entities.get(rock.id).occupantGeneration, nativeRating.targetGeneration);
-    const dom = { previewEl: element(), previewMark: element(), previewSourceMark: element(), previewSvg: element() };
-    const project = q => ({ x: q.x, y: q.z, onScreen: true });
-    const paint = () => hud._renderVerdictPill(dom, main, main.entities.get(main.playerId), project, main.masslineReleaseVerdict);
-    paint();
-    assert.equal(dom.previewMark.style.transform, 'translate3d(150px, 40px, 0)', 'same generation follows the moved target');
-    assert.deepEqual(toasts, [], 'the Line speaks one grammar, director 2026-11-23');
-
-    assert.equal(host.host.sim.helpers.removeEntity(rock.id, { immediate: true }), true);
-    const replacement = runtime.spawn({ ...spec, pos: { x: 600, z: 200 }, mass: 10 });
-    assert.equal(replacement.id, rock.id);
-    assert.notEqual(replacement.occupantGeneration, nativeRating.targetGeneration);
-    host.host.bus.emit('tether:releaseRated', structuredClone(nativeRating));
-    reply = await deliver();
-    assert.ok(reply.events.some(e => e.t === 'tether:releaseRated'));
-    assert.equal(main.entities.get(rock.id).occupantGeneration, replacement.occupantGeneration,
-      'the replacement projection is installed before event replay');
-    paint();
-    assert.equal(dom.previewMark.style.transform, `translate3d(${Math.round(nativeRating.targetX)}px, ${Math.round(nativeRating.targetZ)}px, 0)`);
-    assert.deepEqual(toasts, [], 'a recycled body still does not mint a mass toast');
-
-    for (const [type, payload] of nativeBreakEvents) host.host.bus.emit(type, structuredClone(payload));
-    reply = await deliver();
-    assert.ok(reply.events.some(e => e.t === 'tether:broken'));
-    assert.ok(reply.events.some(e => e.t === 'tether:releaseRated' && e.p.breakReason === 'threshold'));
-    assert.equal(main.masslineReleaseVerdict.broke, true, 'the existing snap remains a break, not a release grade');
-    paint();
-    assert.equal(dom.previewMark.style.transform, `translate3d(${Math.round(nativeRating.targetX)}px, ${Math.round(nativeRating.targetZ)}px, 0)`,
-      'the native snap receipt also uses its captured point when the ID was recycled before replay');
-    hud.destroy();
-  } finally { lane.close(); host.shutdown(); }
 });
 
 test('pause, mode changes and load/new lifecycle clear only the transient receipt', () => {

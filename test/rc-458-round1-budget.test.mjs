@@ -72,7 +72,6 @@ test('seed 4242 production stranger earns latch and raid milestones within budge
     milestone: p.milestone, sim: p.atS, cause: p.cause }));
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   state.settings.gameplay.tutorialHints = true;
   state.input.actions ||= {};

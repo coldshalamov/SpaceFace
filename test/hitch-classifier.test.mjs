@@ -10,7 +10,7 @@ import {
   hitchHistogramReport,
   hitchThresholdForBudget,
   isHitchFrame,
-} from '../src/render/hitchClassifier.js';
+} from '../src/core/hitchClassifier.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
 
 test('frames inside two vsyncs are not hitches', () => {

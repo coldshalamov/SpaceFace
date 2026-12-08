@@ -142,8 +142,7 @@ export function createPipSpannerPreview({ canvas, doc = canvas?.ownerDocument,
     if (ready) draw();
   };
   const reduced = () => !!(doc?.documentElement?.classList?.contains('sf-reduce-motion')
-    || doc?.documentElement?.classList?.contains('sf-reduce-flash')
-    || win.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    || doc?.documentElement?.classList?.contains('sf-reduce-flash'));
   const anchor = new THREE.Vector3();
   const draw = () => {
     if (disposed || !ready) return;

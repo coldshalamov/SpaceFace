@@ -13,7 +13,7 @@ import {
   performancePipelineFingerprint,
 } from '../scripts/lib/performanceSceneMetrics.mjs';
 import { authoredPrefetchRadius, tableTravelSpeed } from '../src/render/tabletopPolicy.js';
-import { stageLoadSession } from '../src/render/loadSession.js';
+import { stageLoadSession } from '../src/core/loadSession.js';
 
 test('performance warmup settles terminal fallbacks but the strict fallback budget remains', () => {
   const source = readFileSync(new URL('../scripts/probe-performance-profile.mjs', import.meta.url), 'utf8');

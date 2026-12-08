@@ -639,7 +639,7 @@ export const asteroidScreen = {
     crestRight.className = 'aw-crest-right';
     const creditsEl = document.createElement('span');
     creditsEl.className = 'aw-credits';
-    creditsEl.textContent = '0u';
+    creditsEl.textContent = '0 units';
     hudEls.yield = creditsEl;
     const hold = document.createElement('div');
     hold.className = 'aw-hold';
@@ -2109,7 +2109,7 @@ export const asteroidScreen = {
       const resRow = verbRow(resBlock);
       siteUi.resGood = verbSelect(resRow, 'Reserved material');
       siteUi.resDown = stepBtn(resRow, '−', 'Decrease reserve floor by 5');
-      siteUi.resVal = monoValue(resRow, '0u');
+      siteUi.resVal = monoValue(resRow, '0 units');
       siteUi.resUp = stepBtn(resRow, '+', 'Increase reserve floor by 5');
       siteUi.resReason = siteReason(resBlock);
       siteUi.resGood.addEventListener('change', () => refreshDrawer());
@@ -2523,7 +2523,7 @@ export const asteroidScreen = {
       const resVerb = model.verbs.reserveFloor;
       const resGoodId = syncSelect(siteUi.resGood, resVerb.goods.map((g) => ({ id: g.id, name: g.name })));
       const resRow = resVerb.goods.find((g) => g.id === resGoodId) || null;
-      setNodeText(siteUi.resVal, resRow ? unitText(resRow.minUnits) : '0u');
+      setNodeText(siteUi.resVal, resRow ? unitText(resRow.minUnits) : '0 units');
       setDisabledWith(
         siteUi.resReason,
         [siteUi.resGood, siteUi.resDown, siteUi.resUp],

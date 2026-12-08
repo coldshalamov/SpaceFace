@@ -57,7 +57,7 @@ function getManager(ctx) {
 
 /** Player copy for a credit line. Internal names stay out of the reel. */
 export function creditsPlayerLine(text) {
-  return String(text || '').replace(/\bMassline\b/g, 'Line');
+  return String(text || '').replace(/\bMassline\b/g, 'Rope');
 }
 
 /** A homepage as a place, not a link: no protocol, no "www.", no trailing slash or #readme. */

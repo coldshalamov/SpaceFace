@@ -7,9 +7,9 @@ import {
   ensureLoadSession,
   getLoadSession,
   replaceLoadSession,
-} from '../src/render/loadSession.js';
+} from '../src/core/loadSession.js';
 
-const sourceText = fs.readFileSync(new URL('../src/render/loadSession.js', import.meta.url), 'utf8');
+const sourceText = fs.readFileSync(new URL('../src/core/loadSession.js', import.meta.url), 'utf8');
 
 test('the module is pure: no Three.js, no DOM, no timers', () => {
   assert.doesNotMatch(sourceText, /setTimeout|setInterval|from 'three'|\bdocument\b|\bwindow\b/);

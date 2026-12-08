@@ -28,7 +28,7 @@ import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
 import { getPromptDevice, setPromptDevice, getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { queryAsteroidField } from '../src/world/asteroidField.js';
 import { resolveWorldPresentationEntity } from '../src/world/presentationSources.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/core/loadSession.js';
 
 function waitFor(predicate, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
