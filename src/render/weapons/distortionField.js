@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { readWorldRasterSize } from '../worldRaster.js';
 
 export const DISTORTION_CAPACITY = 64;
 export const DISTORTION_MODE = Object.freeze({ IMPULSE: 0, LENS: 1, FRONT: 2 });
@@ -112,7 +113,7 @@ export class DistortionField {
     this.mesh = new THREE.InstancedMesh(this.geometry, this.material, this.capacity);
     this.mesh.name = 'SF_WeaponDistortion'; this.mesh.count = 0; this.mesh.frustumCulled = false;
     this.mesh.onBeforeRender = renderer => {
-      if (typeof renderer.getDrawingBufferSize === 'function') renderer.getDrawingBufferSize(this.material.uniforms.uResolution.value);
+      if (typeof renderer.getDrawingBufferSize === 'function') readWorldRasterSize(renderer, this.material.uniforms.uResolution.value);
     };
     const identity = new THREE.Matrix4();
     for (let i = 0; i < this.capacity; i++) this.mesh.setMatrixAt(i, identity);

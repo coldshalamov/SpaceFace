@@ -174,6 +174,9 @@ export const api = {
     S.journal = journal;
     rt.getSystem('core').presentationJournal = journal;
     clock.on = false; // the renderer initialises on the real clock
+    // WS_RESOLUTION=720|1080|native picks the player's Render resolution setting for this still.
+    const wsResolution = window.__wsFlags && window.__wsFlags.resolution;
+    if (wsResolution && rt.state.settings && rt.state.settings.video) rt.state.settings.video.resolution = wsResolution === 'native' ? 'native' : Number(wsResolution);
     render.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), presentationJournal: journal });
     for (const [event, payload] of replay) rt.bus.emit(event, payload);
     clock.frozen = false; clock.t = performance.now(); clock.on = true;

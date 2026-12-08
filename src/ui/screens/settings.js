@@ -583,7 +583,7 @@ export const INTERFACE_KEY_OWNERS = (() => {
 const RESET_SKIP = Object.freeze({
   audio: Object.freeze(['defaultMuteVersion']),
   video: Object.freeze(['motionReduce', 'shadowsDefaultVersion']),
-  gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'flightBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
+  gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
   accessibility: Object.freeze(['motionPreference', 'motionAsked', 'motionPrompted', 'motionDefaultVersion']),
 });
 // Keys a page's rows read through a fallback while the shipped defaults leave them out. Writing the
@@ -1096,7 +1096,6 @@ export const settingsScreen = {
       if (!s.controls.flightMode) s.controls.flightMode = 'assisted';
       g.physicsBackend = 'rapier-dynamic';
       g.aiBackend = 'sg06-tactical';
-      g.flightBackend = 'v3';
       rowSelect('Difficulty', () => g.difficulty, [['casual', 'Casual'], ['standard', 'Standard'], ['veteran', 'Veteran'], ['ironman', 'Ironman']], (v) => {
         const decision = ironmanChoiceChange(ctx.state, v);
         if (!decision.ok) {

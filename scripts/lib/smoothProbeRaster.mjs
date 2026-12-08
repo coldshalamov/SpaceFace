@@ -1,4 +1,4 @@
-import { normalizeWorldResolution, worldPixelRatio } from '../../src/core/videoSettingsDefaults.js';
+import { displayPixelRatio, normalizeWorldResolution } from '../../src/core/videoSettingsDefaults.js';
 
 export function smoothProbeRaster(resolution) {
   const selected = normalizeWorldResolution(resolution);
@@ -9,7 +9,9 @@ export function smoothProbeRaster(resolution) {
 
 export function smoothProbeRasterMatches(config, target, override = null) {
   if (override !== null && (!Number.isFinite(override) || override < 0.5 || override > 2)) return false;
-  const ratio = worldPixelRatio(target.w, target.h, target.dpr, target.resolution) * (override ?? 1);
+  // The drawing buffer is the display; both probe rasters are at most 1080p, so the Render resolution
+  // draws the scene at the full buffer there.
+  const ratio = displayPixelRatio(target.dpr) * (override ?? 1);
   return config?.video?.resolution === target.resolution
     && config.renderScaleOverride === override
     && Number.isFinite(config.pixelRatio) && Math.abs(config.pixelRatio - ratio) < 0.001

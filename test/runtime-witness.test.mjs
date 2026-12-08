@@ -82,7 +82,9 @@ test('a native buffer with a 0.9 content scale is soft-picture, not presenting',
   assert.equal(verdict.facts.contentNative, false);
 });
 
-function worldRaster({ resolution, buffer = [1280, 720], scene = buffer, path = 'bloom' } = {}) {
+// A 1920x1080 window at devicePixelRatio 2: the drawing buffer is the display (3840x2160) and the 720p
+// selection draws the scene at half of it (1920x1080) inside that buffer.
+function worldRaster({ resolution, buffer = [3840, 2160], scene = [1920, 1080], path = 'bloom' } = {}) {
   const ownerDocument = { defaultView: { innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 2 } };
   const domElement = { ownerDocument, width: buffer[0], height: buffer[1] };
   return collectRuntimeWitnessSample({
@@ -94,13 +96,13 @@ function worldRaster({ resolution, buffer = [1280, 720], scene = buffer, path = 
 test('a measured 720p selection can present on a higher resolution display', () => {
   const raster = worldRaster();
   assert.deepEqual(raster, {
-    resolution: 720, expectedWidth: 1280, expectedHeight: 720, bufferWidth: 1280, bufferHeight: 720,
-    sceneWidth: 1280, sceneHeight: 720, path: 'bloom', matches: true,
+    resolution: 720, expectedWidth: 1920, expectedHeight: 1080, bufferExpectedWidth: 3840, bufferExpectedHeight: 2160,
+    bufferWidth: 3840, bufferHeight: 2160, sceneWidth: 1920, sceneHeight: 1080, path: 'bloom', matches: true,
   });
   const samples = series({ worldRaster: raster, picture: { native: false, contentNative: false } });
   const verdict = classifyRuntimeWitness(samples);
   assert.equal(verdict.kind, 'presenting');
-  assert.match(formatRuntimeWitnessReport({ verdict, samples }), /selected 720p .*scene 1280×720 \| matched/);
+  assert.match(formatRuntimeWitnessReport({ verdict, samples }), /selected 720p .*scene 1920×1080 \| matched/);
 });
 
 test('the witness detects a smaller canvas or post target even when later counters advance', () => {
@@ -119,7 +121,7 @@ test('the witness detects a smaller canvas or post target even when later counte
 });
 
 test('explicit native evidence keeps the full DPR expectation', () => {
-  const native = worldRaster({ resolution: 'native', buffer: [3840, 2160], path: 'straight' });
+  const native = worldRaster({ resolution: 'native', buffer: [3840, 2160], scene: [3840, 2160], path: 'straight' });
   assert.equal(native.resolution, 'native');
   assert.equal(native.expectedWidth, 3840);
   assert.equal(native.expectedHeight, 2160);

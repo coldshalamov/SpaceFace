@@ -2,21 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { render } from '../src/render/renderer.js';
-import { worldPixelRatio } from '../src/core/videoSettingsDefaults.js';
+import { worldRasterPlan } from '../src/core/videoSettingsDefaults.js';
+import { casSupportsScaling } from '../src/render/cas.js';
+import { publishWorldRaster, readWorldRasterSize } from '../src/render/worldRaster.js';
 
-test('the selected short edge preserves viewport aspect and never upscales a smaller display', () => {
-  for (const [width, height, dpr, resolution, expectedWidth, expectedHeight] of [
-    [1920, 1080, 1, undefined, 1280, 720],
-    [1536, 864, 1.25, 720, 1280, 720],
-    [1280, 720, 1, 720, 1280, 720],
-    [720, 1280, 2, 720, 720, 1280],
-    [1024, 576, 1, 720, 1024, 576],
-    [2560, 1440, 2, 1080, 1920, 1080],
-    [1536, 864, 1.25, 'native', 1920, 1080],
+test('the drawing buffer is the display and the world raster is the chosen short edge, never above the buffer or below half', () => {
+  for (const [width, height, dpr, resolution, buffer, content] of [
+    [1920, 1080, 1, undefined, [1920, 1080], [1280, 720]],
+    [1536, 864, 1.25, 720, [1920, 1080], [1280, 720]],
+    [1280, 720, 1, 720, [1280, 720], [1280, 720]],
+    [720, 1280, 2, 720, [1440, 2560], [720, 1280]],
+    [1024, 576, 1, 720, [1024, 576], [1024, 576]],
+    [1920, 1080, 1, 1080, [1920, 1080], [1920, 1080]],
+    [1536, 864, 1.25, 'native', [1920, 1080], [1920, 1080]],
+    // 720p into a 4K buffer would be 9x the input area: the raster rises to half the display.
+    [3840, 2160, 1, 720, [3840, 2160], [1920, 1080]],
   ]) {
-    const ratio = worldPixelRatio(width, height, dpr, resolution);
-    assert.deepEqual([Math.floor(width * ratio), Math.floor(height * ratio)], [expectedWidth, expectedHeight]);
+    const plan = worldRasterPlan(width, height, dpr, 2, resolution);
+    assert.deepEqual([plan.bufferWidth, plan.bufferHeight], buffer, `buffer ${width}x${height}@${dpr}`);
+    assert.deepEqual([plan.contentWidth, plan.contentHeight], content, `raster ${width}x${height}@${dpr} ${resolution}`);
+    assert.ok(casSupportsScaling(plan.contentWidth, plan.contentHeight, plan.bufferWidth, plan.bufferHeight),
+      'CAS can always reconstruct the raster to the buffer');
   }
+});
+
+test('the world raster is published per renderer and falls back to the drawing buffer', () => {
+  const renderer = { getDrawingBufferSize: (out) => out.set(1920, 1080) };
+  const out = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; } };
+  assert.deepEqual([readWorldRasterSize(renderer, out).x, out.y], [1920, 1080]);
+  publishWorldRaster(renderer, 1280, 720);
+  assert.deepEqual([readWorldRasterSize(renderer, out).x, out.y], [1280, 720]);
 });
 
 test('ordinary software and hardware draws use the same raster and skip repeated buffer writes', () => {
@@ -53,19 +68,19 @@ test('ordinary software and hardware draws use the same raster and skip repeated
   try {
     owner._applySize();
     assert.deepEqual(canvas.style, { width: '1536px', height: '864px' });
-    assert.deepEqual(writes, [[1280, 720]]);
-    assert.deepEqual(sceneSizes.at(-1), [1280, 720]);
+    assert.deepEqual(writes, [[1920, 1080]]);
+    assert.deepEqual(sceneSizes.at(-1).map(Math.round), [1280, 720]);
 
     owner.state.render.lastPresentDtMs = 100;
     owner.state.render.gpu = { tier: 'integrated', software: false };
     owner._applySize();
-    assert.deepEqual(writes, [[1280, 720]]);
-    assert.deepEqual(sceneSizes.at(-1), [1280, 720]);
+    assert.deepEqual(writes, [[1920, 1080]], 'integrated GPUs keep the same buffer');
+    assert.deepEqual(sceneSizes.at(-1).map(Math.round), [1280, 720]);
 
     owner.state.settings.video.resolution = 'native';
     owner._applySize();
-    assert.deepEqual(writes, [[1280, 720], [1920, 1080]]);
-    assert.deepEqual(sceneSizes.at(-1), [1920, 1080]);
+    assert.deepEqual(writes, [[1920, 1080]], 'changing Render resolution never rewrites the drawing buffer');
+    assert.deepEqual(sceneSizes.at(-1).map(Math.round), [1920, 1080]);
   } finally {
     globalThis.window = previousWindow;
   }
