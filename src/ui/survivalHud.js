@@ -498,7 +498,8 @@ export const survivalHud = {
     this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus || null;
-    this._voice = (ctx.helpers && ctx.helpers.voice) || null;
+    // voiceArbiter inits after this HUD and only then sets helpers.voice, so read it at use, never here.
+    this._helpers = ctx.helpers || null;
     this._dom = null;
     this._last = Object.create(null);
     this._earn = null;
@@ -1302,8 +1303,8 @@ export const survivalHud = {
     if (!p || p.id == null || (p.channel !== 'objective' && p.channel !== 'tutorial')) return;
     if (!isSwarmGlass(this.state) || !repeatsLiveTeachingVerb(p.text)) return;
     const bus = this.bus;
-    const voice = this._voice;
     queueMicrotask(() => {
+      const voice = this._helpers && this._helpers.voice;
       if (voice && typeof voice.cancel === 'function') voice.cancel(p.id);
       bus.emit('voice:clear', { id: p.id });
     });

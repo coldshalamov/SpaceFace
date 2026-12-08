@@ -196,7 +196,12 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     const hud = Object.create(survivalHud);
     hud.state = state;
     hud.bus = bus;
-    hud._voice = null;
+    // Real init order: survivalHud inits first with helpers that carry no voice; voiceArbiter sets
+    // helpers.voice afterwards. The cancel must still reach it.
+    const helpers = {};
+    hud._helpers = helpers;
+    const cancelled = [];
+    helpers.voice = { cancel: (id) => cancelled.push(id) };
     const cleared = [];
     bus.on('voice:clear', (p) => cleared.push(p.id));
     // One line per verb a round can teach; the ones naming the live verb are retracted, the rest speak on.
@@ -225,6 +230,7 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     if (/telekinesis/i.test(verb)) {
       for (const id of realIds) assert.ok(cleared.includes(id), 'the real round-1 line ' + id + ' is retracted while its card is up');
     }
+    assert.deepEqual(cancelled.slice().sort(), expected.slice().sort(), 'the arbiter is told to cancel every retracted line');
     assert.deepEqual(cleared.sort(), expected.sort(), 'every announce line naming the live verb is retracted, at most the card remains');
   });
 });
