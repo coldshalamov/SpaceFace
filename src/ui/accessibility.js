@@ -181,7 +181,7 @@ export const ACCESSIBILITY_SETTINGS_SCHEMA = [
   {
     key: 'motionPreference', path: 'accessibility.motionPreference', type: 'select',
     options: MOTION_PREFERENCES, default: 'full', status: 'EXISTS',
-    label: 'Motion effects', help: 'Full by default. Reduce calms camera shake, zoom punch and hit-stop; System follows the operating system.',
+    label: 'Motion effects', help: 'Full: all camera shake, zoom and hit effects. Reduce: calm camera and softer hit effects. System: follow your computer's animation setting.',
   },
   {
     key: 'captions', path: 'accessibility.captions', type: 'toggle', default: true, status: 'EXISTS',
