@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import {
-  FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, buildFoundryStencilGeometry, foundryStencilRows,
+  FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints,
 } from '../src/render/arenaSets/foundryStencils.js';
 
 test('Foundry stencils: deterministic, sparse, and the smiley is rationed to three tags', () => {
@@ -60,4 +60,39 @@ test('Foundry hazard paint: every live machine is ringed on its open sides, cut 
   }
   const spec = foundryGroundEventSpec('machine_warning', '', { distance: 80 });
   assert.ok(spec && spec.radius >= 40 && spec.colorHex === 0xffa13b);
+});
+
+test('Foundry hazard paint: every smelter chevron band starts past its floor grate, so paint never covers the grate', () => {
+  const smelters = machineFootprints(FOUNDRY_LEVEL_PLAN).filter(f => f.kind === 'smelter');
+  assert.ok(smelters.length > 0, 'the Foundry plan carries its smelters');
+  const bands = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell === STENCIL_CELL.solid);
+  const grates = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN).paint
+    .filter(row => row[6] === LEVEL_COLORS.grate && row[5] === 44);
+  // A point is inside the grate only when it is strictly between all four edges: the band is authored to
+  // start exactly on the grate's outer edge, and touching that edge is not painting over it.
+  const inside = ([x, z], [x0, x1, z0, z1]) => x > x0 + 1e-9 && x < x1 - 1e-9 && z > z0 + 1e-9 && z < z1 - 1e-9;
+  const edgeInside = ([ax, az], [bx, bz], rect) => {
+    const [x0, x1, z0, z1] = rect;
+    return Math.max(ax, bx) > x0 + 1e-9 && Math.min(ax, bx) < x1 - 1e-9
+      && Math.max(az, bz) > z0 + 1e-9 && Math.min(az, bz) < z1 - 1e-9;
+  };
+  for (const f of smelters) {
+    // The grate sits in front of the mouth (centre z = machine z + 19, 92 wide, 44 deep); match it by x
+    // and that authored centre so a hall with two smelters on one x picks the right grate.
+    const grate = grates.find(row => Math.abs(row[0] - f.x) < 1e-6 && Math.abs(row[2] - (f.z + 19)) < 1e-6);
+    assert.ok(grate, `${f.id} has a floor grate in front of its mouth that the danger paint must stay off`);
+    const rect = [grate[0] - grate[3] / 2, grate[0] + grate[3] / 2, grate[2] - grate[5] / 2, grate[2] + grate[5] / 2];
+    const farEdge = rect[3];
+    const own = bands.filter(r => r.corners.every(([x, z]) => Math.abs(x - f.x) <= f.halfX + 1 && z >= f.z && z <= f.z + 140));
+    assert.ok(own.length >= 3, `${f.id} carries its black band and two chevrons on the mouth side, so the grate check cannot pass vacuously`);
+    for (const band of own) {
+      assert.ok(Math.min(...band.corners.map(([, z]) => z)) >= farEdge - 1e-9,
+        `${f.id} chevron paint starts at or past the floor grate's outer edge, so the grate stays clear to walk on`);
+      for (let k = 0; k < band.corners.length; k++) {
+        assert.ok(!inside(band.corners[k], rect), `${f.id}: paint never covers the smelter's floor grate`);
+        assert.ok(!edgeInside(band.corners[k], band.corners[(k + 1) % band.corners.length], rect),
+          `${f.id}: paint never covers the smelter's floor grate`);
+      }
+    }
+  }
 });

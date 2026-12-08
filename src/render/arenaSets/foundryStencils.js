@@ -58,7 +58,8 @@ const CHEVRON_ARM = 9;
  * Every machine that can take a body, at the footprint the hall plan authors for it (the same numbers the
  * simulation's kill zones read), hall-local: { id, kind, x, z, halfX, halfZ, open }, where `open` lists the unit
  * normals of the sides a body can enter from. The two live presses (the start press and the crusher) are open at
- * the throat ends only; the hearth is open all round; a smelter is open on its mouth side and its flanks.
+ * the throat ends only; the hearth is open all round; a smelter is open on its mouth side only, past the floor
+ * grate.
  */
 export function machineFootprints(plan) {
   const out = [];
