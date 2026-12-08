@@ -15,5 +15,5 @@
 - **Done means on:** Always.
 - **Check:** `node --test test/pq-204-advanced-perf.test.mjs`; `npm run -s check:sim`.
 - **Budget:** 45 minutes. **Seat:** deepseek
-- **Depends on:** none (it shares `gameGraphWaves.js` and `gameGraphModules.js` with other deletes; those serialize by file, they are not ordered by dependency)
+- **Depends on:** fh2-look-screens-hud-delete-gyre-cloak-slots
 - **Wave:** 2

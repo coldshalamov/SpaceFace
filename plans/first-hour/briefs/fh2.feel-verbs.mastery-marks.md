@@ -13,5 +13,5 @@
 - **Check:** node --test test/mastery-marks.test.mjs; node scripts/ui-bench.mjs --shot=swarm-juice (open the PNG)
 - **Budget:** 50
 - **Seat:** lane
-- **Depends on:** fh2-content-first-hour-mastery-feats, fh2-feel-verbs-impact-chain-table
+- **Depends on:** fh2-content-first-hour-mastery-feats, fh2-feel-verbs-impact-chain-table, fh2-converge-tumble-pin-credit
 - **Wave:** 3

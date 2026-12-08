@@ -12,5 +12,5 @@
 - **Done means on:** First occurrence of each combo. No flag.
 - **Check:** node scripts/ui-bench.mjs --shot=swarm-boss (and the hud still that carries kill words); open the PNG
 - **Budget:** 40 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-32, fh2-feel-swarm-curve-05
+- **Depends on:** fh2-feel-swarm-curve-32, fh2-feel-swarm-curve-05, fh2-converge-kill-words-sim-marker
 - **Wave:** 3

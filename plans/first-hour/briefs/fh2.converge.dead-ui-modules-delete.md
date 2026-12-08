@@ -1,0 +1,13 @@
+# fh2-converge-dead-ui-modules-delete: Dead screen modules and branches leave
+
+- **Player gets:** Nothing changes on screen; a smaller UI folder that agents read faster and that ships less code to the player.
+- **Feel / skill / environment:** n/a (backend). Keep list untouched: no live screen loses a feature.
+- **Design call:** Converge packet D-U1 (queue section 3; built-but-off #25). Delete only what `Grep` proves has no importer at HEAD (some of the original list already landed: skip what is gone and say so). Candidates: `src/ui/commandBar.js` (+ the import and `:1091-1092` in `uiRoot.js`, which carries the old hold comment "Flip to true only when…"), `src/ui/commandDeckRefit.js` and `src/ui/commandDeckRefitHooks.js`, `src/ui/orrery/flightInstruments.js` (379), `src/ui/orrery/flightPreview.js` (196), `src/testing/powersScenario.js` (110), `src/ui/effects/gaugeSettle.js` only if nothing imports it (the reduced-motion job already landed), `src/ui/orrery/stopDial.js:320-522`, `src/ui/crucibleCombatReadout.js:59-189`, `hudMeta.js:36-76` is NOT first-hour: leave it (advisor call 3), `src/ui/loadingTerminalArt.js:1936-2048`, the `ORRERY=true` arms in `src/ui/screens/crucible.js` and `src/ui/screens/newGame.js`. `src/ui/cinematicInputFence.js` only if the opening cinematic is gone (check: if it still plays, wire the fence in instead and report). `deepSpaceAddress` stays (lead call: keep).
+- **Build:** 1. Grep each candidate's importers; build the delete list. 2. Delete the files and ranges, their tests and check scripts. 3. Regenerate `src/localization/catalogs/en-US.generated.js` and `src/ui/gameGraphModules.js` / `gameGraphWaves.js` with their generators, never by hand; run alone, not beside another catalog-regenerating delete.
+- **Files:** `src/ui/commandBar.js`, `src/ui/commandDeckRefit.js`, `src/ui/commandDeckRefitHooks.js`, `src/ui/orrery/flightInstruments.js`, `src/ui/orrery/flightPreview.js`, `src/ui/orrery/stopDial.js`, `src/testing/powersScenario.js`, `src/ui/effects/gaugeSettle.js`, `src/ui/cinematicInputFence.js`, `src/ui/crucibleCombatReadout.js`, `src/ui/loadingTerminalArt.js`, `src/ui/uiRoot.js`, `src/ui/screens/crucible.js`, `src/ui/screens/newGame.js`, `scripts/check-ui-screen-imports.mjs`; generated catalogs only through their generators. **Lane:** screens
+- **Deletes:** The modules and ranges listed, with the "flip only when" hold comment in `uiRoot.js`.
+- **Done means on:** Every screen opens as before.
+- **Check:** `node scripts/ui-bench.mjs --shot=<flight hud id>` and `--walk` the screens whose files lost ranges; node --test on `check-ui-screen-imports` and the touched tests.
+- **Budget:** 60 minutes. **Seat:** deepseek
+- **Depends on:** none
+- **Wave:** 2

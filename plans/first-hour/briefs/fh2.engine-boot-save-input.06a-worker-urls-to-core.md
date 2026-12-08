@@ -14,5 +14,5 @@
 - **Done means on:** Every launch (no visible change).
 - **Check:** `node --test test/boot-chunk-split.test.mjs test/mobile-runtime-workers.test.mjs test/vercel-release-base.test.mjs`; `node scripts/gen-game-graph-waves.mjs --check`.
 - **Budget:** 40 minutes. **Seat:** deepseek
-- **Depends on:** none
-- **Wave:** 1
+- **Depends on:** fh2-look-screens-hud-delete-gyre-cloak-slots
+- **Wave:** 2

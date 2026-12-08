@@ -14,5 +14,5 @@
 - **Check:** node --test test/impact-chain-table.test.mjs test/kill-beat*.test.mjs (swarmJuice.js is read by the sim only through events; run npm run -s check:sim only if the word gate moved a system file)
 - **Budget:** 70
 - **Seat:** lane
-- **Depends on:** fh2-feel-verbs-hero-beat-world-stop
+- **Depends on:** fh2-feel-verbs-hero-beat-world-stop, fh2-converge-kill-words-sim-marker
 - **Wave:** 2

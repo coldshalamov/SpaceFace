@@ -3,11 +3,11 @@
 891 jobs left (111 landed and dropped: gameplay.del-ai-test-hooks 66a61bc900d, gameplay.del-bench-setters fbb59d9266b 0729a25875d, gameplay.del-dead-combat c53db09a61a,671f29afca3,9081e0a7bba,04456c9a17d, gameplay.del-dead-swarm 6cbd742f873 e0cafd1e007 48d3a26ed55 5482ac86017 b78b8301024 1e539a92c3e, gameplay.del-tether-legacy b44150eabb2, gameplay.del-camera-husk 69b72e5f7ea 30d44f7755b, gameplay.del-feel-zombie 324586fe565, uiflight.cut-cargo-hold bdea0a951ad, uiflight.style-floor-ratchet 47cc23d1bac fd1e415b317, ui-screens.hide-dev-surfaces dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb, audio-save.save-autosave-constants 196d6ec399b, audio-save.aud-voice-pools ef3f63d72e4, audio-save.build-electron-fuses 3466f50c2f2, audio-save.build-update-gate ac0729962ad, gameplay.weapon-identity-data f50b2bf325b, uiflight.hud-binder 0cc7b88842f, uiflight.in-text-entry 9d38ddd1606, ui-screens.style-tokens-lint b2da648b65a, ui-screens.focus-walker c92c7e3f656, content.onb-wanted-line 98b94bd5ba7, ui-screens.settings-first-hour-fixes 47fbab65e31, audio-save.save-keys-one d0866d24222, engine.del-dead-modules e3c2317ba4c, meta.del-latches-01 16eb14e6889 7417fb0222f 044f2923701 8fc2b922ff3, meta.del-economy-scaffold-01 0e486f6c045, rc.del-looks-dead a899c493b6b 9bd0647ccf4 7ec9d8670ba b51ce81e275, render-frame.del-dead-labs ac4548deb67, ui-screens.del-dead-maps 5d02ff0b937, ui-screens.del-media-dead 3d4185d8c0d 36e3bb50ad3 f6ab9c682a2, audio-save.save-continue-nowait 75900b19646, engine.three-resolve-hook 4ecfd399b5b, engine.del-probe-scaffolding 2080191b995, uiflight.cut-travel-tape c9684604764, gameplay.throw-physical 3c8cceb4e5d, gameplay.boss-record 68e8916c34a, uiflight.layout-slot-table af042d27830 (superseded: the declared slot table was replaced by the hudGeometry cache owner and hudSlots.js deleted), meta.del-dead-misc-01 7302390f267 99e0cf623ad c27708787ed f35efd60218, ui-screens.map-authority-one-latch d79e0759c51, ui-screens.kit-components-a b1f01f4ec79 3bb8373d721 c0b63681551, uiflight.cut-hud-dead-paths 262a8b41770 af042d27830, engine.check-sim-production-host ce702f46ca9, engine.clock-fixedstep 3380a5aea30 b0d9e83d4c1, ui-screens.footage-hook-null 7ef432a90b5, uiflight.cut-fortify-legacy-swarm bef5f0f0810, uiflight.fix-disruption-once fd1e415b317 00a8c4a55a0, uiflight.layout-hud-geometry e536968bbad f173c4f2834 af042d27830 cb24c2ca231, audio-save.save-reg-api 33851775003, F11-CONTENT-PACK 1d215f674bc f3de61fe13c 965a9019bd9 359e1e02cab, engine.check-arch 57272669e8f 333637920f7, F3-MANIFEST ea4e5a5a28a 1339233aa72 a8dbebd73f4 fc4bb29886f 1a8186a4191 3ce11646336 a182650e93e c7e926eb423, F11-TEXT-BOOT af2fca5a797, content.boss-record-schema 87a884e4050, content.purge-frontier-dead 32985ae75a3 306de225ce6 67f6f991a49 dea6bfb2e4d, render-frame.program-trace-freeze 1cb01e12573,7f8cb0d7e1c, render-frame.asset-index-build 744bcf0bb49, ui-screens.again-fresh-seed b80a77d6138, engine.flags-sim-core-ai d40eedd09b2, content.pack-enemy-accessor 453a3d72c08,7a60ddf7e98,cffe1bdd807,929bcf5ed3d,06a4e20fba4, render-frame.load-session a104902dc8a, render-frame.asset-loader-one-retain 6bc64709e24 71fef0440e5 f2e963e19cd fc44f38bd94, render-frame.residency-plan-core 5a3862d5338 be919a92062 819020d8f0b 6ecfe7db2f5 5a447e455e0 ccb35094e84, render-frame.swarm-load 58fca82208f, render-frame.stock-hold-removal c5f2ade3d9a, render-frame.crucible-draft-no-waits c517b66c343, content.dir-grace 5e8c50e6ef8, content.swarm-rounds-1-5 252e7419c49 6d0a1a9d6fc 8153897484f dc9698c6013, content.swarm-floor-economy 5a00ab60c21, render-frame.startup-ceilings-delete 6739942fcd3 9b092b469c5 6091d07b764 a85e9a1eed9 7ad44953fa6, render-frame.jump-sector-load 52d0af1e441,db58e3448cc,e6ba7994511,8efc0ebe4e9,856515dbc3a,527991c4a99, uiflight.lh-preview-pure 0728763c5ca, uiflight.lh-model-split 910386fc0b6, gameplay.intercept-one be7dc69f52f, gameplay.rope-aim-latch 8b5f627fcde eba3ea77435 97ebb98354c a017e90e9b6, render-frame.camera-shake-emitters 9a276345dd9, ui-screens.journal-strip 7aee67379bd, render-frame.foundry-light-splat 8108bfca2af 6ebf5d9e676 381ab2b3dc8, rc.kill-beat 626dc047f38, content.swarm-harness-move e492847ce8c, gameplay.swarm-room-plan 3e71bd8b5da, render-frame.title-dwell-runner c147d9fb743 69e7ed635ce f0e76d884e8 3322ac838ba, audio-save.save-physics-slice 331c263d270 18716b4835b 266726c17dd 12ec7b9b908 c39776c2c90 025304d879e 8f843ce2272, ui-screens.critic-results-lockout 86972e7b209, content.swarm-course-shape-check a70eef488a8, ui-screens.ds-bench-audit 9c9dfcf041e, gameplay.calm-contact-one-rule 3ebc5cbf897 4820e6e2fcc, gameplay.powers-bends-live e7177e5e278, engine.adventure-sim-early 13d7830c34b,1cae9a790e9,938afa5967f,d9f6db389ac,ba044ca63d2, meta.law-one-ladder ffe522bde05 (merge of lane 2 PR #1327, bc60494e276), content.boss-iron-maw-clock abdb7927685 (merge of lane 1 PR #1326), engine.dev-flag-build-time aa0c8fd1e95, content.pack-derived-tables f28e116d4d2 7c987e43d02 3adbf16930f b24a9ad7e17 e8f22eebeea, content.pack-sector-index 1882fa4f646, ui-screens.station-focus-fixes 3db8d97de69 e7083c89cd6 2f5898f001b e34d3bd8306 f685b8a48b6 8a2bbc45d77, ui-screens.station-chip-contrast a6f69bd8b1c, render-frame.del-dead-listeners 146fc8382c0, content.copy-first-hour-lines e0355849b88 86b0cb41e87 554d85ab449, content.pack-sector-index-last3 b9e1a0f84d3, ui-screens.etch-alias-retire f390b7bbcfa, audio.shield-break-blip-owner 00a8c4a55a0, ui-screens.station-phone-targets 65695cb3120, assets.orchard-package-pose-self a6ff361aa33, render-frame.clearance-bench-toggles c43c12e2b41, gameplay.stunt-hush-husk fcb53873c6d, render-frame.one-frame-loop-clocks 45581be5303, ui-screens.crucible-draft-focus 46b2531456a, ui-screens.pause-phone-spacing 3bcf318297d, content.ui-audit-same-hue-luminance d7ad3e570a9, engine.input-overflow-never-closes 1cdd9c14eb1, audio-save.continue-entity-identity 85c341da9d8, ui-screens.loading-card-parse-keys 9eb77b492aa, ui-screens.station-phone-dockbar 5e36946e34d); building now: ; first hour 561 (561 marked + 0 pulled in), EXT 330. Ranks 0/1/2/3: 116/425/7/13. First-hour waves: **267**; EXT waves: 145.
 Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so at least that many waves), files normalised (notes stripped, globs expanded against git ls-files, directory = everything under it). Rank 3 (AUDIO / 'last') is held until every rank 0-2 job is scheduled unless a rank 0-2 job needs it. Ignored external packet deps (landed/building): ui-screens.hide-dev-surfaces, gameplay.del-feel-zombie, uiflight.cut-cargo-hold, ui-screens.settings-first-hour-fixes, uiflight.hud-binder, rc.del-looks-dead, gameplay.boss-record, gameplay.del-dead-combat, gameplay.weapon-identity-data, ui-screens.del-dead-maps, audio-save.build-electron-fuses, uiflight.layout-slot-table, ui-screens.del-media-dead, engine.del-dead-modules, ui-screens.map-authority-one-latch, ui-screens.footage-hook-null, engine.check-sim-production-host, engine.clock-fixedstep, engine.three-resolve-hook, ui-screens.kit-components-a, engine.del-probe-scaffolding, uiflight.cut-fortify-legacy-swarm, uiflight.layout-hud-geometry, W2-SHORT-HUD, gameplay.del-ai-test-hooks, W1-OPENING-GRACE, audio-save.save-reg-api, F3-MANIFEST, content.pack-enemy-accessor, F11-CONTENT-PACK, content.purge-frontier-dead, F11-TEXT-BOOT, content.boss-record-schema, W2-MAW-FEED, W1-BOSS-ACTOR, render-frame.program-trace-freeze, ui-screens.again-fresh-seed, W2-FOCUS-LADDER, render-frame.load-session, engine.flags-sim-core-ai, render-frame.swarm-load, render-frame.asset-loader-one-retain, content.swarm-rounds-1-5, render-frame.title-dwell-runner, audio-save.build-update-gate, render-frame.startup-ceilings-delete, render-frame.jump-sector-load, render-frame.crucible-draft-no-waits, render-frame.stock-hold-removal, gameplay.rope-aim-latch, render-frame.residency-plan-core, W1-LAW-ONE-STORY, ui-screens.journal-strip, rc.kill-beat, gameplay.swarm-room-plan, engine.adventure-sim-early, uiflight.in-text-entry, audio-save.save-autosave-constants, audio-save.save-continue-nowait, render-frame.foundry-light-splat.
 
-## Next waves (fh401 build jobs)
+## Next waves (fh2 build jobs)
 
-357 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
+468 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
 
-### Wave 0 (9 jobs)
+### Wave 0 (13 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -20,8 +20,12 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-sim-43 | The sim keeps its clock clean: a test fails any new wall-clock or Math.random read | sim | lane | 40 min | none |
 | fh2-engine-render-hitch-ring-player-build | A quiet record of the worst frames in every session | sim | lane | 60 min | none |
 | fh2-engine-render-hitstop-time-effects | One entry point stops the world for a hit | sim | lane | 30 min | none |
+| fh2-look-screens-speed-not-largest | The speed number is never the loudest type in the flight HUD | screens | lane | 25 min | none |
+| fh2-look-screens-objective-say-once | Adventure says its opening instruction once | screens | lane | 25 min | none |
+| fh2-converge-held-rock-hint | Roping while already towing says what to do | sim | zcode | 15 min | none |
+| fh2-converge-rerolls-track-retired | The Swarm Hangar never sells Rerolls | sim | zcode | 20 min | none |
 
-### Wave 1 (93 jobs)
+### Wave 1 (106 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -73,7 +77,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-content-first-hour-adventure-five-beats | The Adventure opening is five named beats, and the ticket is offered at first dock | sim | lane | 75 min | fh2-content-first-hour-adventure-missing-three-delete |
 | fh2-content-first-hour-adventure-missing-three-delete | The "missing three" lines and holds are gone and the rail says one thing | sim | lane | 60 min | none |
 | fh2-content-first-hour-first-hand | A zero-kill round 1 still pays your first hand, and the break waits for you | sim | lane | 45 min | fh2-feel-swarm-curve-04, fh2-feel-swarm-curve-19 |
-| fh2-content-first-hour-first-unlocks-table | You earn something to keep in your first ten rounds | sim | lane | 45 min | fh2-content-first-hour-profile-keys-one-owner |
+| fh2-content-first-hour-first-unlocks-table | You earn something to keep in your first ten rounds | sim | lane | 45 min | fh2-content-first-hour-profile-keys-one-owner, fh2-look-bodies-hitch-ghost-and-deed-panel |
 | fh2-content-first-hour-one-press-play | Play on the title puts you in Swarm round 1 in one press | screens | lane | 75 min | fh2-feel-verbs-again-instant, fh2-content-first-hour-profile-keys-one-owner |
 | fh2-content-first-hour-one-teaching-ledger | Round 1 shows one instruction at a time and it leaves when you do it | screens | lane | 60 min | none |
 | fh2-content-first-hour-profile-keys-one-owner | Every new first-hour save key has one owner and an old save still loads | sim | lane | 60 min | none |
@@ -118,8 +122,21 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-render-worker-single-publish | The worker publishes each step once | sim | lane | 60 min | fh2-engine-render-combat-readers-move, fh2-engine-render-readers-camera-vfx-move |
 | fh2-engine-boot-save-input-02-launcher-stat-cache | Play starts 1.4 seconds sooner: the launcher stops re-reading 98 MB on every launch | assets | deepseek | 45 min | none |
 | fh2-engine-boot-save-input-30-save-shape-lock | A change to saved data without a migration fails a test the same minute it is made | sim | lane | 75 min | none |
+| fh2-look-screens-hud-delete-gyre-cloak-slots | The power bar has no Gyre or Cloak slots | screens | lane | 60 min | fh2-look-bodies-dead-body-render-deletes, fh2-look-bodies-ashline-palette-delete |
+| fh2-look-screens-tk-lead-socket-row | Telekinesis has its own lead entry on the power bar, filling as it becomes ready | screens | lane | 45 min | fh2-look-screens-hud-delete-gyre-cloak-slots |
+| fh2-look-screens-tk-lead-socket-style | The Telekinesis socket is larger and reads as the main power | screens | lane | 30 min | fh2-look-screens-tk-lead-socket-row |
+| fh2-look-screens-station-one-hull-read | The station shows your hull once | screens | lane | 40 min | none |
+| fh2-look-screens-stencil-face-build | One stencil display face ships for titles | assets | lane | 75 min | none |
+| fh2-look-screens-smiley-tag-crisp | The spray-smiley tag is sharp at every size | assets | lane | 40 min | none |
+| fh2-look-screens-motion-one-owner-render | One motion-reduced reader for the render code | render | lane | 25 min | none |
+| fh2-look-screens-motion-setting-words | Settings says exactly what Motion does | screens | lane | 15 min | none |
+| fh2-converge-heist-recovery-on | Failing the Tethys heist gives one cheaper recovery job | sim | lane | 30 min | none |
+| fh2-converge-kill-words-sim-marker | The sim marks the multi-kill and hero beats a word may ride | sim | lane | 45 min | fh2-engine-render-hitstop-time-effects |
+| fh2-converge-kill-words-one-surface | Kill words appear for multi-kills and hero beats only, in one place | screens | lane | 40 min | fh2-converge-kill-words-sim-marker |
+| fh2-converge-momentum-shots-delete | One aim rule for shots: lead aim, no inherited ship speed | sim | deepseek | 25 min | none |
+| fh2-converge-standing-reds-fixed | No test is red on purpose | sim | lane | 45 min | none |
 
-### Wave 2 (103 jobs)
+### Wave 2 (126 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -132,14 +149,14 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-frame-31-lock-handoff-on-kill | Kill your lock and the circle jumps to the next enemy, the shot glides | sim | lane | 70 min | none |
 | fh2-feel-frame-32-hail-target-mirror | The sim publishes who you are hailing | sim | lane | 30 min | none |
 | fh2-feel-verbs-time-beats-presentation | One owner for every beat that bends time: 60 ms hero stop, with the camera-only hold and dead feel remnants deleted | render | lane | 60 min | fh2-feel-verbs-hero-beat-world-stop |
-| fh2-feel-verbs-impact-chain-table | One impact chain: flash, spark, stop, tumble, sound, score pop on one timeline | render | lane | 70 min | fh2-feel-verbs-hero-beat-world-stop |
+| fh2-feel-verbs-impact-chain-table | One impact chain: flash, spark, stop, tumble, sound, score pop on one timeline | render | lane | 70 min | fh2-feel-verbs-hero-beat-world-stop, fh2-converge-kill-words-sim-marker |
 | fh2-feel-verbs-rope-tension-read | The rope frays before it parts and names the release grade | render | lane | 45 min | fh2-feel-verbs-impact-chain-table |
 | fh2-feel-verbs-big-throw-shake | A big throw landing kicks the camera once, through the one shake gate | render | lane | 40 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-verbs-time-beats-presentation |
 | fh2-feel-verbs-flight-never-ignores | The ship shows its stun, its tow and its guns' weight | render | lane | 60 min | fh2-feel-verbs-time-beats-presentation |
 | fh2-feel-verbs-pad-hero-rumble | The pad feels hero hits and throws through the existing haptics table | sim | lane | 25 min | fh2-feel-verbs-hero-beat-world-stop, fh2-feel-frame-29-pad-lock-select |
 | fh2-feel-swarm-curve-05 | Cards that show rank pips, the change, and what combines | screens | lane | 90 min | fh2-feel-swarm-curve-01 |
 | fh2-feel-swarm-curve-08 | Bolts that grow with rank: width, muzzle flare, bounce flash | render | lane | 80 min | fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-01b |
-| fh2-feel-swarm-curve-30 | Round 1 ends with one Kiln line, then the hand; taking a card is a beat | screens | lane | 55 min | fh2-feel-swarm-curve-05 |
+| fh2-feel-swarm-curve-30 | Round 1 ends with one Kiln line, then the hand; taking a card is a beat | screens | lane | 55 min | fh2-feel-swarm-curve-05, fh2-converge-kill-words-sim-marker |
 | fh2-feel-swarm-curve-31 | A one-line strip of what you hold: at the break, in pause and on Run Over | screens | lane | 60 min | fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-13 | Hundreds of bolts, capped and folded into damage at spawn | sim | zcode | 80 min | fh2-feel-swarm-curve-38 |
 | fh2-feel-swarm-curve-10b | Chain reactor and Overclock become cards with their own rules | sim | lane | 60 min | fh2-feel-swarm-curve-06 |
@@ -221,18 +238,41 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-render-resolution-setting | Settings: 720p or 1080p scene | screens | lane | 45 min | fh2-engine-render-frame-contract-one-cap |
 | fh2-engine-render-title-plate | The title shows the punk smiley plate and a small live layer while the run prepares | screens | lane | 60 min | fh2-engine-render-boot-stage-ledger |
 | fh2-engine-render-wave-proof-readout | The player build writes one proof line per session for the lead boot | sim | lane | 45 min | fh2-engine-render-hitch-ring-player-build, fh2-engine-render-load-step-hooks, fh2-engine-render-boot-stage-ledger |
-| fh2-engine-boot-save-input-06a-worker-urls-to-core | The worker address table lives in the core, so the title can start the simulation without touching the renderer | render | deepseek | 40 min | none |
+| fh2-engine-boot-save-input-06a-worker-urls-to-core | The worker address table lives in the core, so the title can start the simulation without touching the renderer | render | deepseek | 40 min | fh2-look-screens-hud-delete-gyre-cloak-slots |
 | fh2-engine-boot-save-input-03-boot-capability-cannot-start | A machine that cannot run the game says so in plain words, once, instead of limping | sim | lane | 60 min | fh2-engine-render-main-lane-delete |
 | fh2-engine-boot-save-input-31-save-index-patch-on-write | Continue and Load open instantly after an autosave instead of re-reading every save | sim | deepseek | 60 min | none |
-| fh2-engine-boot-save-input-08-program-binary-cache-delete | The shader binary cache that never works is deleted | render | deepseek | 45 min | none |
+| fh2-engine-boot-save-input-08-program-binary-cache-delete | The shader binary cache that never works is deleted | render | deepseek | 45 min | fh2-look-screens-hud-delete-gyre-cloak-slots |
 | fh2-engine-boot-save-input-04-main-lane-scripts-repoint | Every script and launcher asks for the worker simulation, the only one that ships | assets | deepseek | 60 min | fh2-engine-render-main-lane-delete |
+| fh2-look-screens-bottom-third-calm-dim | The lower HUD fades back when nothing is changing and rises when something does | screens | lane | 60 min | fh2-look-screens-speed-not-largest |
+| fh2-look-screens-tk-time-stop-hud | When time nearly stops the HUD steps back and the Telekinesis socket lights | screens | lane | 40 min | fh2-look-screens-tk-lead-socket-style, fh2-look-screens-bottom-third-calm-dim |
+| fh2-look-screens-stencil-round-titles | Round titles and chapter plates are stencil-cut | screens | lane | 35 min | fh2-look-screens-stencil-face-build |
+| fh2-look-screens-stencil-run-over-station-names | The Run Over headline and station names wear the stencil | screens | lane | 20 min | fh2-look-screens-stencil-face-build |
+| fh2-look-screens-station-strips-civil | Hub strips are painted plate at civil and institutional ports | screens | lane | 55 min | fh2-look-screens-station-one-hull-read, fh2-look-bodies-station-owner-material-split |
+| fh2-look-screens-run-over-best-moment | Run Over names your best moment | screens | lane | 30 min | none |
+| fh2-look-screens-chart-opens-on-objective | The chart opens on your objective | screens | lane | 40 min | none |
+| fh2-look-screens-chart-route-line | The chart draws the route to your objective | screens | lane | 35 min | fh2-look-screens-chart-opens-on-objective |
+| fh2-converge-copied-helpers-one-export | One live-run check and one dock radius | sim | deepseek | 45 min | none |
+| fh2-converge-dead-input-rope-branches-delete | Dead input routes and rope fields leave | sim | deepseek | 45 min | none |
+| fh2-converge-dead-ui-modules-delete | Dead screen modules and branches leave | screens | deepseek | 60 min | none |
+| fh2-converge-det-math-delete | The unused fdlibm math module is deleted | sim | deepseek | 30 min | none |
+| fh2-converge-first-light-offer-delete | The never-shown First Light prompt is deleted | screens | deepseek | 35 min | none |
+| fh2-converge-gun-recoil-by-family | Every gun kicks the hull by what it is, not by what its id spells | render | lane | 30 min | fh2-engine-render-micro-motion-offsets |
+| fh2-converge-legacy-touch-delete | Phones get the one deck; the old dual-stick module is deleted | screens | lane | 45 min | fh2-feel-frame-25-touch-tap-select |
+| fh2-converge-outfitting-guidance-trim | Shipworks read-outs no screen shows are deleted | screens | deepseek | 35 min | none |
+| fh2-converge-photo-mode-way-in | Pause gets its Photo door back | screens | lane | 75 min | fh2-look-screens-motion-one-owner-render, fh2-feel-frame-01-presented-pose-camera, fh2-feel-frame-03-free-pointer-no-pull, fh2-feel-verbs-time-beats-presentation, fh2-feel-verbs-big-throw-shake, fh2-engine-render-one-hitstop-writer, fh2-engine-render-readers-camera-vfx-move |
+| fh2-converge-power-rail-dom-builder-delete | The power rail has one builder | screens | lane | 45 min | fh2-content-first-hour-one-teaching-ledger |
+| fh2-converge-sim-flags-physics-arms-delete | The physics step speed-up switches stop being switches | sim | lane | 50 min | fh2-feel-environment-floor-law-always-on |
+| fh2-converge-sim-flags-physics-arms-delete-b | The entity and projectile speed-up switches stop being switches | sim | lane | 45 min | fh2-converge-sim-flags-physics-arms-delete |
+| fh2-converge-sim-flags-field-arms-delete | The field, classify and economy speed-up switches stop being switches | sim | lane | 60 min | fh2-converge-sim-flags-physics-arms-delete-b |
+| fh2-converge-tumble-pin-credit | A flung hull that hits a wall, crate or rock credits the thrower and counts in the multi-kill | sim | lane | 50 min | fh2-converge-tumbler-gun-in-the-hand, fh2-converge-kill-words-sim-marker, fh2-feel-verbs-impact-chain-table |
+| fh2-converge-tumbler-gun-in-the-hand | The Tumbler gun reaches a Swarm player | sim | lane | 40 min | fh2-feel-swarm-curve-02 |
 
-### Wave 3 (102 jobs)
+### Wave 3 (121 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
 | fh2-feel-frame-05-frame-insets-publish | The HUD tells the camera where it sits (desktop and phone) | screens | lane | 45 min | fh2-feel-frame-04-frame-insets-camera |
-| fh2-feel-frame-06-flyby-focus-into-framing | Flyby focus is one more subject of the one framing | render | lane | 70 min | fh2-feel-frame-03-free-pointer-no-pull |
+| fh2-feel-frame-06-flyby-focus-into-framing | Flyby focus is one more subject of the one framing | render | lane | 70 min | fh2-feel-frame-03-free-pointer-no-pull, fh2-converge-photo-mode-way-in |
 | fh2-feel-frame-07-group-fit-into-framing | The group fit lives in the one framing | render | lane | 70 min | fh2-feel-frame-06-flyby-focus-into-framing |
 | fh2-feel-frame-09-delete-gyre-camera-branch | The Gyre Snare camera branch is deleted (runs before 08) | render | deepseek | 60 min | fh2-feel-frame-07-group-fit-into-framing, fh2-engine-render-one-hitstop-writer, fh2-engine-render-readers-camera-vfx-move |
 | fh2-feel-frame-08-delete-chase-composition | One camera brain: the old chase composition code is deleted (part a) | render | zcode | 90 min | fh2-feel-frame-07-group-fit-into-framing, fh2-feel-frame-09-delete-gyre-camera-branch |
@@ -245,7 +285,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-frame-33-hail-glyph-and-frame | Hail a ship and it wears the blue circle; the shot holds you both | render | lane | 75 min | fh2-feel-frame-32-hail-target-mirror, fh2-feel-frame-12-sigil-stencil-runes-under-hull, fh2-feel-frame-02-lock-two-point-fit |
 | fh2-feel-frame-35-box-entry-release-beat | Slow time has a draw-in and a release snap | render | lane | 50 min | fh2-feel-verbs-tk-box-spray-edges |
 | fh2-feel-verbs-tk-box-spray-edges | The telekinesis box is spray-painted and its stroke is the cut-out edge | render | lane | 60 min | fh2-feel-frame-23-tk-colour-cutout-slow-time, fh2-feel-frame-04-frame-insets-camera, fh2-feel-verbs-verb-stills |
-| fh2-feel-verbs-mastery-marks | The game stamps your firsts: rope, throw, razor, heavy throw-kill, plough, big box | screens | lane | 50 min | fh2-content-first-hour-mastery-feats, fh2-feel-verbs-impact-chain-table |
+| fh2-feel-verbs-mastery-marks | The game stamps your firsts: rope, throw, razor, heavy throw-kill, plough, big box | screens | lane | 50 min | fh2-content-first-hour-mastery-feats, fh2-feel-verbs-impact-chain-table, fh2-converge-tumble-pin-credit |
 | fh2-feel-verbs-line-aim-mass-tag | The rope shows how heavy the target is (x1.4 HEAVY), never refuses for weight | screens | lane | 40 min | fh2-feel-frame-18-rope-one-mark-and-word, fh2-feel-frame-15-rope-prompt-in-sigil |
 | fh2-feel-verbs-godmode-readability | Fights stay readable when the screen fills with shots (absorbs chaos-readability) | render | lane | 80 min | fh2-feel-swarm-curve-13, fh2-feel-swarm-curve-08, fh2-feel-verbs-verb-stills |
 | fh2-feel-verbs-tk-fire-freeze | What the telekinesis box holds can burn (Flame) or freeze (Strong Mind 3) | sim | lane | 70 min | fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06 |
@@ -253,10 +293,10 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-swarm-curve-11 | Hangar picker and perk chips leave the screens | screens | lane | 50 min | fh2-feel-swarm-curve-10, fh2-engine-sim-07 |
 | fh2-feel-swarm-curve-12 | The seven room legendaries become rare cards | sim | lane | 70 min | fh2-feel-swarm-curve-09b, fh2-feel-swarm-curve-05 |
 | fh2-feel-swarm-curve-34 | The round-5 boss drops a hand with a legendary in it | sim | lane | 40 min | fh2-feel-swarm-curve-12 |
-| fh2-feel-swarm-curve-32b | The combo word draws in stencil, once | screens | lane | 40 min | fh2-feel-swarm-curve-32, fh2-feel-swarm-curve-05 |
+| fh2-feel-swarm-curve-32b | The combo word draws in stencil, once | screens | lane | 40 min | fh2-feel-swarm-curve-32, fh2-feel-swarm-curve-05, fh2-converge-kill-words-sim-marker |
 | fh2-feel-swarm-curve-15 | Thrown bodies pierce and bounce | sim | lane | 85 min | fh2-feel-swarm-curve-14 |
 | fh2-feel-swarm-curve-17 | The champion wears its name in stencil for the whole round | screens | lane | 60 min | fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-05 |
-| fh2-feel-swarm-curve-35 | Round 5 ends with a preview of the first champion | screens | lane | 40 min | fh2-feel-swarm-curve-17, fh2-feel-swarm-curve-31 |
+| fh2-feel-swarm-curve-35 | Round 5 ends with a preview of the first champion | screens | lane | 40 min | fh2-feel-swarm-curve-17, fh2-feel-swarm-curve-31, fh2-converge-kill-words-sim-marker |
 | fh2-feel-swarm-curve-22 | Each enemy job lights its own tell, all in the warm family | render | lane | 80 min | fh2-feel-swarm-curve-21 |
 | fh2-feel-swarm-curve-18 | Tougher hulls after round 10, and throws keep pace | sim | lane | 80 min | fh2-feel-swarm-curve-16, fh2-feel-swarm-curve-15, fh2-engine-sim-22 |
 | fh2-feel-swarm-curve-20 | Mirrorjaw fires your volley back, ranks and all | sim | lane | 55 min | fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-15, fh2-engine-sim-19, fh2-engine-sim-22 |
@@ -333,8 +373,27 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-boot-save-input-40-first-run-graphics-preset | On first launch the game picks Low, Medium or High for your machine once, so the first minute is smooth | render | lane | 75 min | none |
 | fh2-engine-boot-save-input-09-programs-one-compile-gate | The opening's shaders finish compiling behind the loading card, and nothing waits for first flight | render | lane | 90 min | fh2-engine-render-boot-stage-ledger, fh2-engine-render-load-step-hooks, fh2-engine-render-archetype-load-step, fh2-engine-boot-save-input-08-program-binary-cache-delete, fh2-engine-render-adventure-opening-load, fh2-engine-render-in-flight-build-queue-delete |
 | fh2-engine-boot-save-input-05-main-lane-test-host | Tests get one simulation test host that is not a shipping lane | sim | lane | 90 min | fh2-engine-boot-save-input-04-main-lane-scripts-repoint |
+| fh2-look-screens-station-strips-yard | Hub strips are worn steel at yards and outlaw stations | screens | lane | 40 min | fh2-look-screens-station-strips-civil |
+| fh2-look-screens-first-buy-recommended | The first purchase at Helios is easy to find | screens | lane | 45 min | fh2-content-first-hour-first-purchase-line-head, fh2-feel-swarm-curve-27b |
+| fh2-look-screens-sizes-title-loading-new-game | Title, loading and New Game are clean at every show size | screens | lane | 50 min | fh2-engine-render-title-plate, fh2-look-screens-smiley-tag-crisp |
+| fh2-look-screens-sizes-pause-settings-save | Pause, Settings, Save/Load and Help are clean at every show size | screens | lane | 50 min | fh2-engine-render-resolution-setting, fh2-look-screens-motion-setting-words |
+| fh2-look-screens-sizes-draft-and-results | The level-up hand and the Swarm door are clean at every show size | screens | lane | 50 min | fh2-feel-swarm-curve-05, fh2-feel-swarm-curve-31 |
+| fh2-look-screens-sizes-station-first-dock | The first dock reads cleanly at every show size | screens | lane | 50 min | fh2-look-screens-station-strips-yard, fh2-look-screens-first-buy-recommended |
+| fh2-look-screens-sizes-flight-desktop | Flight is clean at both desktop sizes | screens | lane | 50 min | fh2-look-screens-tk-time-stop-hud |
+| fh2-look-screens-sizes-flight-phone | The phone deck is thumb-sized and clear | screens | lane | 50 min | fh2-look-screens-tk-lead-socket-style |
+| fh2-look-screens-sizes-chart-and-manifest | The chart and manifest are clean at every show size | screens | lane | 45 min | fh2-look-screens-chart-route-line |
+| fh2-converge-audio-legacy-beds-delete | The muted old audio beds are deleted | screens | lane | 60 min | audio-save.aud-engine-mount, fh2-feel-environment-environment-verb-sounds, fh2-content-first-hour-first-minute-sounds, fh2-content-first-hour-sound-beats |
+| fh2-converge-dead-sim-data-modules-delete | Dead sim and data modules leave | sim | deepseek | 60 min | fh2-converge-det-math-delete |
+| fh2-converge-hit-bridge-damage-packets | Physics and sector hits are damage packets | sim | lane | 50 min | fh2-engine-sim-14b |
+| fh2-converge-hit-bridge-damage-packets-b | The scalar hit bridge is deleted | sim | lane | 40 min | fh2-converge-hit-bridge-damage-packets |
+| fh2-converge-legacy-profile-delete | There is one runtime profile: production | sim | lane | 50 min | fh2-converge-momentum-shots-delete, engine.legacy47a-reads, fh2-converge-transport-switch-arms-delete |
+| fh2-converge-legacy-backends-delete | The custom and collision-only physics backends and the legacy host path leave | sim | lane | 60 min | fh2-converge-legacy-profile-delete |
+| fh2-converge-old-drill-screen-delete | The old 2D drill screen object is deleted; the 3D dig stays | screens | deepseek | 60 min | none |
+| fh2-converge-station-signs-and-small-ui-exports-delete | Hidden bay signs and dead UI exports leave | screens | deepseek | 30 min | fh2-converge-dead-ui-modules-delete |
+| fh2-converge-title-attract-tape-delete | The dead title attract tape and its 292 KB data file are deleted | sim | deepseek | 35 min | none |
+| fh2-converge-transport-switch-arms-delete | The worker has one reply path | sim | lane | 70 min | fh2-engine-render-main-lane-delete, fh2-engine-render-facade-copy-delete, fh2-engine-boot-save-input-06a-worker-urls-to-core |
 
-### Wave 4 (64 jobs)
+### Wave 4 (72 jobs)
 
 | id | title | lane | seat | budget | depends on |
 |---|---|---|---|---|---|
@@ -402,6 +461,14 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-engine-boot-save-input-11-texture-decode-off-main | Pictures are decoded in parallel off the main thread and uploaded in slices behind the loading card | render | lane | 90 min | fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-engine-render-frame-budget-one-ledger, fh2-look-world-texture-sharpness |
 | fh2-engine-boot-save-input-12-program-budget-ratchet | The number of shader programs is held to a budget, and the tint variant family becomes instance colour | render | lane | 90 min | fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-engine-render-light-pool-uniform |
 | fh2-engine-boot-save-input-15-release-weight-dedupe | The repo stops carrying a second 4 MB copy of the text catalog | assets | deepseek | 60 min | none |
+| fh2-look-screens-glyphs-follow-device | Every key hint shows the device you are using | screens | lane | 70 min | fh2-content-first-hour-input-reach-new-screens, fh2-look-screens-tk-lead-socket-row |
+| fh2-look-screens-sizes-run-over | Run Over is clean at every show size | screens | lane | 40 min | fh2-look-screens-run-over-best-moment, fh2-look-screens-stencil-run-over-station-names, fh2-content-first-hour-run-over-build-and-again |
+| fh2-converge-camera-shake-event-delete | The dead camera:shake event name leaves the sim and the bridge | sim | deepseek | 25 min | fh2-converge-render-probe-arms-delete, fh2-converge-legacy-backends-delete, fh2-engine-render-facade-copy-delete, fh2-engine-boot-save-input-06a-worker-urls-to-core |
+| fh2-converge-hold-comments-delete | Old wait comments in sim and data code stop giving orders | sim | deepseek | 20 min | fh2-converge-sim-flags-field-arms-delete, fh2-converge-dead-ui-modules-delete, fh2-converge-render-probe-arms-delete, fh2-converge-audio-legacy-beds-delete |
+| fh2-converge-off-switch-baseline-closeout | The built-but-off backlog only shrinks, and every row has a verdict | sim | lane | 30 min | fh2-converge-photo-mode-way-in, fh2-converge-dead-input-rope-branches-delete, fh2-converge-sim-flags-field-arms-delete, fh2-engine-render-lean-gates-delete-render, fh2-engine-render-instance-flip-delete, fh2-feel-swarm-curve-09c |
+| fh2-converge-render-probe-arms-delete | Probe arms, the camera shake husk and the ACES arm leave | render | lane | 60 min | fh2-engine-render-render-dead-delete |
+| fh2-converge-replay-rerecord-closeout | The shared replays are re-recorded once, after the wave | sim | lane | 30 min | fh2-converge-tumbler-gun-in-the-hand, fh2-converge-kill-words-sim-marker, fh2-converge-hit-bridge-damage-packets-b, fh2-converge-tumble-pin-credit, fh2-converge-sim-flags-field-arms-delete |
+| fh2-converge-save-survives-the-deletes | An old save loads after every delete in this wave | sim | lane | 40 min | fh2-converge-sim-flags-field-arms-delete, fh2-converge-legacy-profile-delete, fh2-converge-photo-mode-way-in, fh2-converge-rerolls-track-retired, fh2-engine-boot-save-input-32-save-chain-fixture-ladder |
 
 ### Wave 5 (16 jobs)
 
@@ -415,7 +482,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-environment-totem-glb-loader | The totems render from their real models and the procedural drums go | render | lane | 50 min | fh2-feel-environment-totem-models-foundry, fh2-feel-environment-totem-models-space, fh2-feel-environment-totem-read-space, fh2-feel-environment-totem-floor-read |
 | fh2-look-world-particle-pool-callers-move | Sparks and embers come from the pool on every impact and kill | render | lane | 60 min | fh2-look-world-particle-pool-spark-ember-families, fh2-feel-verbs-tk-shatter-shards, fh2-look-world-foundry-light-splat-sources |
 | fh2-look-world-particle-route-shield-debris-smoke | Shield breaks, debris, spall and smoke come from the pool | render | lane | 90 min | fh2-look-world-particle-pool-callers-move |
-| fh2-look-world-particle-legacy-spall-delete | Delete the second particle engine (quarksSystem) | render | lane | 60 min | fh2-look-world-particle-route-shield-debris-smoke |
+| fh2-look-world-particle-legacy-spall-delete | Delete the second particle engine (quarksSystem) | render | lane | 60 min | fh2-look-world-particle-route-shield-debris-smoke, fh2-look-screens-hud-delete-gyre-cloak-slots |
 | fh2-engine-render-vfx-cpu-integrators-delete | The CPU particle engine inside the effects file is deleted | render | lane | 90 min | fh2-look-world-particle-legacy-spall-delete, fh2-engine-render-lean-gates-delete-render |
 | fh2-engine-boot-save-input-10-content-prefetch-forecast-door | The title quietly fetches the door you are most likely to press, so the bytes are already local | render | lane | 75 min | fh2-engine-render-boot-stage-ledger, fh2-engine-render-title-plate, fh2-engine-render-adventure-opening-load, fh2-engine-render-archetype-load-step, fh2-engine-render-residency-fold, fh2-engine-boot-save-input-06-sim-channel-frame0, fh2-engine-boot-save-input-07-sim-init-at-title |
 | fh2-engine-boot-save-input-13-worker-imports-into-src | The simulation worker no longer imports the tooling folder | sim | deepseek | 60 min | fh2-engine-render-worker-single-publish, fh2-engine-boot-save-input-07-sim-init-at-title, fh2-engine-sim-05, fh2-engine-sim-14b, fh2-engine-sim-46 |
@@ -430,7 +497,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 |---|---|---|---|---|---|
 | fh2-feel-verbs-boss-kill-moment | The boss going down is the biggest beat of the hour: stop, slow, stencilled word, horn | screens | lane | 50 min | fh2-feel-verbs-time-beats-presentation, fh2-feel-verbs-impact-chain-table, fh2-feel-verbs-hero-sound-recipes, fh2-feel-verbs-death-beat |
 | fh2-feel-environment-gauntlet-fold-delete-ruleset | The Gauntlet ruleset leaves the sim | sim | deepseek | 80 min | fh2-feel-environment-gauntlet-fold-door, fh2-feel-environment-delete-law-only-rooms-systems, fh2-content-first-hour-one-teaching-ledger, fh2-engine-sim-02 |
-| fh2-engine-boot-save-input-05d-main-lane-runners-delete | The page-thread simulation runner and the lane selector are deleted | sim | lane | 60 min | fh2-engine-boot-save-input-05c-main-lane-tests-port-b, fh2-engine-boot-save-input-04-main-lane-scripts-repoint, fh2-engine-render-fence-delete |
+| fh2-engine-boot-save-input-05d-main-lane-runners-delete | The page-thread simulation runner and the lane selector are deleted | sim | lane | 60 min | fh2-engine-boot-save-input-05c-main-lane-tests-port-b, fh2-engine-boot-save-input-04-main-lane-scripts-repoint, fh2-engine-render-fence-delete, fh2-look-screens-motion-one-owner-render |
 | fh2-engine-boot-save-input-20b-input-ring-kbm-delete-emitters | The old keyboard and mouse descriptor forwarding is deleted once the ring carries them | sim | lane | 60 min | fh2-engine-boot-save-input-20-input-ring-kbm-sampler |
 | fh2-engine-boot-save-input-21-input-ring-pad-touch | Controller and touch controls ride the same ring, so every device feels equally quick | sim | lane | 90 min | fh2-engine-boot-save-input-20-input-ring-kbm-sampler |
 | fh2-engine-boot-save-input-14-worker-closure-no-ui-render | The simulation worker loads no screens, pictures or sounds, so it starts sooner and the code is not compiled twice | sim | lane | 90 min | fh2-engine-boot-save-input-13-worker-imports-into-src, fh2-engine-render-archetype-id-column |

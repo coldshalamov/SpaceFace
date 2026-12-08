@@ -15,5 +15,5 @@
 - **Done means on:** Every fight.
 - **Check:** Own-tree `node --test` on the edited tests; `node --test test/no-quarks.test.mjs`; sanity `npm run -s check:sim`.
 - **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-look-world-particle-route-shield-debris-smoke
-- **Wave:** 4
+- **Depends on:** fh2-look-world-particle-route-shield-debris-smoke, fh2-look-screens-hud-delete-gyre-cloak-slots
+- **Wave:** 5

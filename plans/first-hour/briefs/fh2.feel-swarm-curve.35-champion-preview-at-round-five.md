@@ -11,5 +11,5 @@
 - **Done means on:** Round 5 break. No flag.
 - **Check:** node --test test/swarm-champion-preview.test.mjs; node scripts/ui-bench.mjs --shot=pilot-cards-ranked; open the PNG
 - **Budget:** 40 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-17, fh2-feel-swarm-curve-31
+- **Depends on:** fh2-feel-swarm-curve-17, fh2-feel-swarm-curve-31, fh2-converge-kill-words-sim-marker
 - **Wave:** 3

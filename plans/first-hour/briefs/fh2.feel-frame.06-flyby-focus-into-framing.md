@@ -11,6 +11,6 @@
 - **Deletes:** The flyby branch inside resolveChaseComposition.
 - **Done means on:** The training and objective fly-bys on the ordinary route.
 - **Check:** node --test test/camera-focus-separation.test.mjs test/dense-scene-camera-legibility.test.mjs through own-tree. Render-only, so no sim replay can move; no sim check needed.
-- **Budget:** 70 minutes. **Seat:** render lane.
-- **Depends on:** fh2-feel-frame-03-free-pointer-no-pull
+- **Budget:** 70 minutes. **Seat:** lane lane.
+- **Depends on:** fh2-feel-frame-03-free-pointer-no-pull, fh2-converge-photo-mode-way-in
 - **Wave:** 3

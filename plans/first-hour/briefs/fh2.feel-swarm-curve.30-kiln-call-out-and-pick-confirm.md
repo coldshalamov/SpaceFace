@@ -15,5 +15,5 @@
 - **Done means on:** Every run, at the end of round 1. No flag; wired into the ordinary route.
 - **Check:** node scripts/ui-bench.mjs --shot=swarm-teach and --shot=pilot-cards; open the PNGs
 - **Budget:** 55 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-05
+- **Depends on:** fh2-feel-swarm-curve-05, fh2-converge-kill-words-sim-marker
 - **Wave:** 2

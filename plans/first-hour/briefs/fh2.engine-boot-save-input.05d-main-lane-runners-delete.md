@@ -18,5 +18,5 @@
 - **Done means on:** The only route; the deleted code was never a choice in the player build after part A.
 - **Check:** `npm run -s check:sim`; `node scripts/engine/behaviour-lock.mjs check`; `node --check` on edited files; `node --test test/sim-lane-default-selection.test.mjs`.
 - **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-boot-save-input-05c-main-lane-tests-port-b, fh2-engine-boot-save-input-04-main-lane-scripts-repoint, fh2-engine-render-fence-delete
-- **Wave:** 2
+- **Depends on:** fh2-engine-boot-save-input-05c-main-lane-tests-port-b, fh2-engine-boot-save-input-04-main-lane-scripts-repoint, fh2-engine-render-fence-delete, fh2-look-screens-motion-one-owner-render
+- **Wave:** 6
