@@ -73,7 +73,7 @@ export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
-export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote']);
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote', 'flash', 'shockfront']);
 
 const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
@@ -370,6 +370,117 @@ const PUFF_VERTEX = /* glsl */`
   }
 `;
 
+
+
+// ---------------------------------------------------------------------------------------------
+// Flash family (rc.fx-pool-families step 3): the additive-short core every muzzle and impact
+// spawns — one bright camera-facing billboard with an HDR colour ramp, fast attack, fast decay,
+// slight expansion. No flipbook, no field: the shortest-lived thing the pool draws.
+// ---------------------------------------------------------------------------------------------
+const FLASH_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpPosition(age);
+    // Attack is instant: the core is full size almost at birth, then grows gently as it cools.
+    float grow = 1.0 - pow(1.0 - t, 3.0);
+    float size = aGp3.x + (aGp3.y - aGp3.x) * grow;
+    // Fast decay with a hot head: opacity holds for the first fraction then falls off hard.
+    float hold = 0.18;
+    float a = t <= hold ? 1.0 : pow(1.0 - (t - hold) / (1.0 - hold), 2.2);
+    vUv = uv;
+    vTint = mix(aGp4.rgb, aGp5.rgb, t);
+    vOpacity = (aGp4.w + (aGp5.w - aGp4.w) * t) * a;
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec3 world = pos + right * position.x * size + up * position.y * size;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+const FLASH_FRAGMENT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  void main() {
+    vec2 d = vUv - vec2(0.5);
+    float r2 = dot(d, d) * 4.0;
+    // Hot core with a firm edge: the flash reads as a bright body, not a fog blob.
+    float core = exp(-r2 * 9.0) + 0.35 * exp(-r2 * 2.5);
+    float a = core * vOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vTint * a, 1.0);
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Shockfront family (rc.fx-pool-families step 4): the expanding floor-lying wave at a
+// detonation point on the deck — never centred on or attached to a ship, target or boss (the
+// no-rings ruling). A flat quad on the deck plane; the fragment stage draws the wave band at
+// the radius the front has reached, so the ring is analytic and perfectly round at any scale.
+// aGp3.x/y are the birth/death radii of the front.
+// ---------------------------------------------------------------------------------------------
+const SHOCKFRONT_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  varying float vFront;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0; vFront = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpPosition(age);
+    float span = max(aGp3.y, 1.0);
+    float front = aGp3.x + (aGp3.y - aGp3.x) * (1.0 - pow(1.0 - t, 1.7));
+    vFront = front / span;
+    vUv = uv;
+    vTint = mix(aGp4.rgb, aGp5.rgb, t);
+    vOpacity = (aGp4.w + (aGp5.w - aGp4.w) * t) * pow(1.0 - t, 1.4);
+    // The quad spans the front's maximum reach; the fragment stage clips to the band.
+    vec3 world = pos + vec3(position.x * span, 0.0, -position.y * span);
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+const SHOCKFRONT_FRAGMENT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  varying float vFront;
+  void main() {
+    // Radius of this fragment in units of the quad span; the band sits where the front is.
+    vec2 d = (vUv - vec2(0.5)) * 2.0;
+    float r = length(d);
+    // vUv spans the max radius; convert the front into the same normalized units is the
+    // vertex stage's business — here vFront arrives already scaled by the caller through the
+    // radius ratio baked into opacity falloff. The band: bright at the front, a short trail
+    // inside it, nothing outside.
+    float width = max(0.1, vFront * 0.35);
+    float band = smoothstep(width, 0.0, abs(r - vFront));
+    float inner = smoothstep(vFront, vFront * 0.4, r) * 0.22 * step(r, vFront);
+    float a = (band + inner) * vOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vTint * a, 1.0);
+  }
+`;
 
 // ---------------------------------------------------------------------------------------------
 // Mote family (rc.fx-pool-families step 2): small additive HDR motes advected by a polar flow
@@ -688,6 +799,40 @@ function familySpec(id, smokeSheet, fragmentAtlas = null) {
     });
     return { geometry, material, renderOrder: 11 };
   }
+  if (id === 'flash') {
+    const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_flash',
+      uniforms: {},
+      vertexShader: FLASH_VERTEX,
+      fragmentShader: FLASH_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 12 };
+  }
+  if (id === 'shockfront') {
+    const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_shockfront',
+      uniforms: {},
+      vertexShader: SHOCKFRONT_VERTEX,
+      fragmentShader: SHOCKFRONT_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 10 };
+  }
   throw new RangeError(`unknown GPU particle family ${id}`);
 }
 
@@ -818,6 +963,8 @@ export function createGpuParticlePool(scene, {
   streakCapacity = 1,
   puffCapacity = 0,
   moteCapacity = 0,
+  flashCapacity = 0,
+  shockfrontCapacity = 0,
   smokeSheet = null,
   chipCapacities = null,
   fragmentAtlas = null,
@@ -827,6 +974,8 @@ export function createGpuParticlePool(scene, {
     streak: createFamily(scene, 'streak', streakCapacity, smokeSheet),
     puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet) : null,
     mote: moteCapacity > 0 ? createFamily(scene, 'mote', moteCapacity, smokeSheet) : null,
+    flash: flashCapacity > 0 ? createFamily(scene, 'flash', flashCapacity, smokeSheet) : null,
+    shockfront: shockfrontCapacity > 0 ? createFamily(scene, 'shockfront', shockfrontCapacity, smokeSheet) : null,
   };
   // Chip debris families are opt-in per capacity until their callers migrate (F4-VFX moves
   // every one); a zero or missing capacity leaves the family out entirely.
@@ -1088,6 +1237,39 @@ export class GpuParticlePool {
   }
 
   hasMoteFamily() { return !!this.families.mote; }
+
+  /**
+   * One additive-short flash core (the muzzle/impact core sprite). HDR colour ramp allowed;
+   * attack is instant, decay fast, slight expansion. size0/size1 are the birth/death radii.
+   */
+  spawnFlash(x, y, z, life, size0, size1, r0, g0, b0, op0, r1, g1, b1, op1, seed = 0, priority) {
+    const family = this.families.flash;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, 0, 0, 0, 0, 0, 0, 0, life,
+      size0, size1, 0, 0, r0, g0, b0, op0, r1, g1, b1, op1, seed, 0);
+    return slot;
+  }
+
+  hasFlashFamily() { return !!this.families.flash; }
+
+  /**
+   * One floor-lying shockfront wave at a detonation point on the deck — never centred on or
+   * attached to a ship, target or boss (the no-rings ruling). size0/size1 are the birth/death
+   * radii of the expanding front.
+   */
+  spawnShockfront(x, y, z, life, radius0, radius1, r0, g0, b0, op0, r1, g1, b1, op1, seed = 0, priority) {
+    const family = this.families.shockfront;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, 0, 0, 0, 0, 0, 0, 0, life,
+      radius0, radius1, 0, 0, r0, g0, b0, op0, r1, g1, b1, op1, seed, 0);
+    return slot;
+  }
+
+  hasShockfrontFamily() { return !!this.families.shockfront; }
 
   /**
    * One solid fragment of debris on a chip family ('chip-metal' | 'chip-stone' | 'chip-ice' |

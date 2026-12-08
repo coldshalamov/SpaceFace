@@ -3661,6 +3661,8 @@ export const vfx = {
       smokeSheet,
       chipCapacities: { 'chip-metal': 256, 'chip-stone': 256, 'chip-ice': 128, 'chip-cargo': 128 },
       moteCapacity: 512,
+      flashCapacity: 192,
+      shockfrontCapacity: 64,
       fragmentAtlas: this._fragmentAtlas,
     });
     setSharedGpuParticlePool(this._leanEffects);
@@ -3778,6 +3780,25 @@ export const vfx = {
     if (slot < 0) return null;
     if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'particle');
     return slot;
+  },
+
+  // F4-VFX: the flash core rides the pool's flash family — the same accessibility-clamped
+  // parameters, the ramp endpoints equal at birth and death exactly as the legacy single
+  // colour (the family still interpolates, so callers may pass HDR values later).
+  _spawnLeanFlash(x, y, z, life, size0, size1, op0, op1, color, admissionPriority) {
+    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    const serial = this._admissionSerial++;
+    const seed = (serial * 0.618033988749895) % 1;
+    this._ctmp.set(color);
+    const slot = this._leanEffects.spawnFlash(
+      local.x, y || 0, local.z, life, size0, size1,
+      this._ctmp.r, this._ctmp.g, this._ctmp.b, op0,
+      this._ctmp.r, this._ctmp.g, this._ctmp.b, op1, seed, priority,
+    );
+    if (slot < 0) return null;
+    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
+    return this._leanSpawnReceipt(slot, life, size0, size1, op0);
   },
 
   _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority) {
@@ -3916,6 +3937,9 @@ export const vfx = {
     if (kind === SPR_PUFF && this._leanEffects && this._leanEffects.hasPuffFamily()) {
       return this._spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll,
         admissionPriority);
+    }
+    if (kind === SPR_FLASH && this._leanEffects && this._leanEffects.hasFlashFamily && this._leanEffects.hasFlashFamily()) {
+      return this._spawnLeanFlash(x, y, z, life, size0, size1, op0, op1, color, admissionPriority);
     }
     const priority = normalizeVfxAdmissionPriority(
       admissionPriority,
@@ -6860,6 +6884,13 @@ export const vfx = {
             size0: 1.3, size1: 0.4, sizeSpread: 0.9,
             hot: [1.12, 1.02, 0.9], cold: [0.5, 0.49, 0.47], seed: exSeed + 0.37,
           });
+        }
+        // The deck wave under the blast: one floor-lying shockfront, never attached to the
+        // hull that died (the no-rings ruling) — the deck owns it.
+        if (this._leanEffects.hasShockfrontFamily && this._leanEffects.hasShockfrontFamily()) {
+          this._leanEffects.spawnShockfront(local.x, 0.15, local.z, 0.55,
+            Math.max(2, radius * 0.4), radius * 2.2,
+            1.9, 1.2, 0.5, 0.85, 0.4, 0.12, 0.02, 0, exSeed + 0.19);
         }
         const heatRadius = Math.max(6, Math.min(55, exCount * 0.7));
         this._leanEffects.spawnMoteBurst(local.x, 0.5, local.z, 1, 0, 0, {
