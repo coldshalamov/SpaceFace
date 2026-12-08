@@ -355,6 +355,7 @@ import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
 import { TetherWebFx } from './combat/tetherWebFx.js';
 import { RockCuePresentation } from './rockCuePresentation.js';
+import { flipbooksAvailable, getFlipbookTexture } from './combat/flipbookSprites.js';
 import { NpcCableFx } from './combat/npcCableFx.js';
 import {
   commitInstancedSpriteBuckets,
@@ -892,6 +893,13 @@ function isLegacyCollisionReceipt(payload) {
 }
 
 // Sprite "kinds" — drive how a pooled sprite ages (scale/opacity curve).
+// The vfxFlip=0 URL kill-switch, same rule as the sprite buckets' flipbooksDisabled.
+function _vfxFlipUrlOff() {
+  try {
+    return typeof location !== 'undefined' && /[?&]vfxFlip=0(?:&|$)/.test(location.search || '');
+  } catch (_) { return false; }
+}
+
 const SPR_FLASH = 0;   // punch-out flash (muzzle, impact, explosion core): scale grows, opacity fades
 const SPR_RING = 1;    // expanding shockwave / shield ripple ring: radius eases out, opacity fades
 const SPR_PUFF = 2;    // soft drifting puff (dust, smoke): gentle grow + drift, opacity fades
@@ -3252,12 +3260,17 @@ export const vfx = {
     if (!effectsLeanEnabled() || !scene) return null;
     // Smoke puffs move only when the authored smoke sheet is resident; the volume-smoke fallback
     // (flipbooks off) keeps its CPU depth-sorted path.
-    // F4-VFX: the sheets come straight from the prepared texture payload now that the CPU
-    // sprite batch machinery (which used to host them) is deleted. No sheet, no family —
-    // flipbooks-off realms keep their volume fallback off the pool.
+    // F4-VFX: sheets prefer the prepared texture payload and fall back to the flipbook module's
+    // own cached loader — the same source the CPU sprite buckets used, so the puff and combustion
+    // families exist in every realm where the legacy flipbook path did.
     const flipbooks = this._vfxTextures?.flipbookTextures || null;
-    const smokeSheet = flipbooks?.smoke?.isTexture === true ? flipbooks.smoke : null;
-    const fireSheet = flipbooks?.fire?.isTexture === true ? flipbooks.fire : null;
+    const sheetFor = (id) => {
+      if (flipbooks?.[id]?.isTexture === true) return flipbooks[id];
+      if (flipbooks == null && flipbooksAvailable() && !_vfxFlipUrlOff()) return getFlipbookTexture(id);
+      return null;
+    };
+    const smokeSheet = sheetFor('smoke');
+    const fireSheet = sheetFor('fire');
     if (!this._fragmentAtlas) this._fragmentAtlas = createFragmentAtlas();
     this._leanEffects = createGpuParticlePool(scene, {
       shardCapacity: cap,
