@@ -817,6 +817,15 @@ function programReleasedOnly(gl, program, generation) {
   return programHandleContext(gl).generation === generation;
 }
 
+// A program WebGL answers null for while its own context is alive and unrestored was deleted under
+// the poll (a released material), the same recoverable case as a released wrapper: a fresh compile
+// gets a fresh program. Only a lost or restored context is not worth a retry.
+function contextAliveSameGeneration(gl, generation) {
+  if (!gl || typeof gl !== 'object') return false;
+  if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
+  return programHandleContext(gl).generation === generation;
+}
+
 function programHandleInvalid(gl, program, generation) {
   if (!program || !program.program || retiredProgramWrappers.has(program)) return true;
   if (!gl || typeof gl !== 'object') return false;
@@ -963,6 +972,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
             settleAll({
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
+              released: contextAliveSameGeneration(gl, batch.generation),
             });
             return { contextLost: true, programs: 0, reason: 'invalid-program-readiness' };
           }
@@ -1220,6 +1230,7 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
             finish({
               contextLost: true,
               reason: 'WebGL program invalidated during shader compilation',
+              released: contextAliveSameGeneration(gl, generation),
             });
             return;
           }

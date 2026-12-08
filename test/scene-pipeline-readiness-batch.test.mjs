@@ -590,3 +590,18 @@ test('retry rule: a wrapper destroyed on every attempt fails loudly after exactl
   assert.equal(result.contextLost, true, 'persistent destruction still fails loudly');
   assert.equal(result.released, true);
 });
+
+test('retry rule: a program WebGL answers null for on a live context (deleted under the poll) is recompiled too', async () => {
+  // The cold-start veil failure seen on the T4 VM names the same reason for both failure sites; a
+  // deleted program on a live context is as recoverable as a released wrapper.
+  const { renderer, calls } = releasedRenderer({
+    makePrograms(attempt) {
+      const p = fakeProgram('kestrel', 0);
+      if (attempt === 0) p.isReady = () => null;
+      return p;
+    },
+  });
+  const result = await compilePipelinesContextSafe(renderer, {}, {}, {});
+  assert.equal(result.contextLost, false, 'a deleted program on a live context retries instead of failing the start');
+  assert.equal(calls.compile, 2);
+});
