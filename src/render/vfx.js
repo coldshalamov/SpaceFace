@@ -3656,6 +3656,7 @@ export const vfx = {
       puffCapacity: smokeSheet ? SPRITE_CAP : 0,
       smokeSheet,
       chipCapacities: { 'chip-metal': 256, 'chip-stone': 256, 'chip-ice': 128, 'chip-cargo': 128 },
+      moteCapacity: 512,
       fragmentAtlas: this._fragmentAtlas,
     });
     if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
@@ -6785,12 +6786,34 @@ export const vfx = {
             occluderX: pos.x, occluderY: 0, occluderZ: pos.z, occluderRadius: radius * 0.7,
           });
         }
-      } else if (!krakenPieces && sourceMaterial !== 'fuel') {
-        this._weaponPresenter.quarks.spawnExplosion(
-          local.x, 0.4, local.z,
-          Math.min(48, Math.max(12, Math.round(radius * 2.5))),
-          cargoShare > 0 ? { cargoShare } : null,
-        );
+      } else if (!krakenPieces && sourceMaterial !== 'fuel' && this._leanEffects) {
+        // F4-VFX: the quarks spawnExplosion recipe verbatim on the pool — metal shrapnel plates
+        // (lit solids, sphere burst, heat ramp) plus cargo debris for haulers, with the heat
+        // flow as field motes expanding through the blast radius. Deterministic per seed.
+        const exCount = Math.min(48, Math.max(12, Math.round(radius * 2.5)));
+        const exSeed = entry ? entry.serial * 0.773 + radius : radius * 1.31;
+        const plates = Math.max(3, Math.round(exCount * 0.45 * (1 - cargoShare * 0.5)));
+        this._leanEffects.spawnChipBurst('chip-metal', local.x, 0.4, local.z, 0, 1, 0, {
+          count: plates, coneAngle: Math.PI, speedMin: 10, speedMax: 32,
+          lifeMin: 0.55, lifeMax: 1.1, size0: 1.6, size1: 0.5, sizeSpread: 0.9,
+          hot: [1.35, 1.0, 0.72], cold: [0.52, 0.55, 0.6], seed: exSeed,
+        });
+        if (cargoShare > 0) {
+          this._leanEffects.spawnChipBurst('chip-cargo', local.x, 0.4, local.z, 0, 1, 0, {
+            count: Math.round(exCount * 0.3 * cargoShare), coneAngle: Math.PI,
+            speedMin: 8, speedMax: 26, lifeMin: 0.65, lifeMax: 1.4,
+            size0: 1.3, size1: 0.4, sizeSpread: 0.9,
+            hot: [1.12, 1.02, 0.9], cold: [0.5, 0.49, 0.47], seed: exSeed + 0.37,
+          });
+        }
+        const heatRadius = Math.max(6, Math.min(55, exCount * 0.7));
+        this._leanEffects.spawnMoteBurst(local.x, 0.5, local.z, 1, 0, 0, {
+          count: Math.min(30, Math.max(8, Math.round(exCount * 0.8))),
+          coneAngle: Math.PI, speedMin: heatRadius * 0.25, speedMax: heatRadius * 0.8,
+          lifeMin: 0.55, lifeMax: 0.85, size0: 0.7, size1: 1.9, sizeSpread: 0.5,
+          hot: [1.9, 1.15, 0.42], cold: [0.35, 0.08, 0.01],
+          swirl: 1.6, drag: 1.2, seed: exSeed + 0.71,
+        });
       }
     }
     return !!entry;

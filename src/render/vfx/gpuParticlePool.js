@@ -73,7 +73,7 @@ export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
-export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff']);
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote']);
 
 const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
@@ -370,6 +370,72 @@ const PUFF_VERTEX = /* glsl */`
   }
 `;
 
+
+// ---------------------------------------------------------------------------------------------
+// Mote family (rc.fx-pool-families step 2): small additive HDR motes advected by a polar flow
+// field — the forceParticleFlow 'heat'/'coherent' lanes' write-once shape. The field centre is
+// the record's own spawn position (burst-centred emissions: explosion heat, propulsion wash);
+// aGp3.z carries radial acceleration (+ inward, the sparkField sign, negative expands) and
+// aGp3.w the swirl rate. The polar term is the sparkField drain math verbatim, folded into the
+// pool record so nothing integrates on the CPU.
+// ---------------------------------------------------------------------------------------------
+const MOTE_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+
+  vec3 gpMotePosition(float age) {
+    vec3 p = gpPosition(age);
+    float ra = aGp3.z;
+    float sw = aGp3.w;
+    if (abs(ra) > 1e-4 || abs(sw) > 1e-4) {
+      vec2 centre = aGp0.xz + uGpShift;
+      vec2 rel = p.xz - centre;
+      float r = length(rel);
+      float r0 = max(r, 1e-3);
+      float fall = 0.5 * ra * age * age;
+      float r1 = max(0.0, r0 - fall);
+      float ang = atan(rel.y, rel.x) + sw * age * (1.0 + 2.0 * clamp(fall / r0, 0.0, 1.0));
+      p.xz = centre + vec2(cos(ang), sin(ang)) * r1;
+    }
+    return p;
+  }
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpMotePosition(age);
+    float size = aGp3.x + (aGp3.y - aGp3.x) * (1.0 - pow(1.0 - t, 2.0));
+    vUv = uv;
+    vTint = mix(aGp4.rgb, aGp5.rgb, t);
+    vOpacity = aGp4.w + (aGp5.w - aGp4.w) * t;
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec3 world = pos + right * position.x * size + up * position.y * size;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+const MOTE_FRAGMENT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  void main() {
+    vec2 d = vUv - vec2(0.5);
+    float core = exp(-dot(d, d) * 22.0);
+    float a = core * vOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vTint * a, 1.0);
+  }
+`;
+
 // ---------------------------------------------------------------------------------------------
 // Chip families (rc.fx-pool-families step 1): lit solid fragment debris — the quarks material
 // families (spall, shards, casings, ejecta, shrapnel, cargo debris) as GPU-aged instanced meshes.
@@ -605,6 +671,23 @@ function familySpec(id, smokeSheet, fragmentAtlas = null) {
     legacy.dispose();
     return { geometry, material, renderOrder: 11 };
   }
+  if (id === 'mote') {
+    const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_mote',
+      uniforms: {},
+      vertexShader: MOTE_VERTEX,
+      fragmentShader: MOTE_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 11 };
+  }
   throw new RangeError(`unknown GPU particle family ${id}`);
 }
 
@@ -727,6 +810,7 @@ export function createGpuParticlePool(scene, {
   shardCapacity = 1,
   streakCapacity = 1,
   puffCapacity = 0,
+  moteCapacity = 0,
   smokeSheet = null,
   chipCapacities = null,
   fragmentAtlas = null,
@@ -735,6 +819,7 @@ export function createGpuParticlePool(scene, {
     shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
     streak: createFamily(scene, 'streak', streakCapacity, smokeSheet),
     puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet) : null,
+    mote: moteCapacity > 0 ? createFamily(scene, 'mote', moteCapacity, smokeSheet) : null,
   };
   // Chip debris families are opt-in per capacity until their callers migrate (F4-VFX moves
   // every one); a zero or missing capacity leaves the family out entirely.
@@ -917,6 +1002,85 @@ export class GpuParticlePool {
   }
 
   hasPuffFamily() { return !!this.families.puff; }
+
+  /**
+   * One flow-field mote (the forceParticleFlow heat/coherent lanes' write-once shape). The
+   * polar field term swirls and draws the mote about its own spawn position: radialAccel
+   * positive pulls inward (the sparkField drain sign), negative expands outward. aGp3.zw carry
+   * radialAccel/swirl in place of the roll/stretch channels motes never use.
+   */
+  spawnMote(x, y, z, vx, vy, vz, life, size0, size1, r0, g0, b0, op0, r1, g1, b1, op1,
+    radialAccel = 0, swirl = 0, drag = 0, seed = 0, priority) {
+    const family = this.families.mote;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+      size0, size1, radialAccel, swirl, r0, g0, b0, op0, r1, g1, b1, op1, seed, 0);
+    return slot;
+  }
+
+  /**
+   * A burst of motes in a cone around (dx, dy, dz), hash-distributed per particle — the
+   * flow.emit(event) shape the explosion/coherent callers spawn, deterministic for a
+   * caller-supplied seed. Returns the number written.
+   */
+  spawnMoteBurst(x, y, z, dx, dy, dz, {
+    count = 10,
+    coneAngle = Math.PI,
+    speedMin = 3,
+    speedMax = 9,
+    lifeMin = 0.5,
+    lifeMax = 1.0,
+    size0 = 0.5,
+    size1 = 1.2,
+    sizeSpread = 0.4,
+    hot = [2.2, 1.4, 0.5],
+    cold = [0.4, 0.1, 0.02],
+    op0 = 1,
+    op1 = 0,
+    radialAccel = 0,
+    swirl = 0,
+    drag = 0,
+    seed = 0,
+    priority,
+  } = {}) {
+    const family = this.families.mote;
+    if (!family) return 0;
+    const ul = Math.hypot(dx, dy, dz);
+    const ux = ul > 1e-5 ? dx / ul : 0;
+    const uy = ul > 1e-5 ? dy / ul : 1;
+    const uz = ul > 1e-5 ? dz / ul : 0;
+    const rx = Math.abs(uy) < 0.9 ? 0 : 1;
+    const ry = Math.abs(uy) < 0.9 ? 1 : 0;
+    let e1x = uy * 0 - uz * ry, e1y = uz * rx - ux * 0, e1z = ux * ry - uy * rx;
+    const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+    e1x /= e1l; e1y /= e1l; e1z /= e1l;
+    const e2x = uy * e1z - uz * e1y, e2y = uz * e1x - ux * e1z, e2z = ux * e1y - uy * e1x;
+    const cosCone = Math.cos(coneAngle);
+    let written = 0;
+    for (let j = 0; j < count; j++) {
+      const h1 = hash01(seed, j, 1), h2 = hash01(seed, j, 2), h3 = hash01(seed, j, 3);
+      const cosA = 1 - h1 * (1 - cosCone);
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+      const phi = h2 * Math.PI * 2;
+      const cx = Math.cos(phi) * sinA, sx2 = Math.sin(phi) * sinA;
+      const dirX = ux * cosA + e1x * cx + e2x * sx2;
+      const dirY = uy * cosA + e1y * cx + e2y * sx2;
+      const dirZ = uz * cosA + e1z * cx + e2z * sx2;
+      const speed = speedMin + h3 * (speedMax - speedMin);
+      const life = lifeMin + hash01(seed, j, 4) * (lifeMax - lifeMin);
+      const sz0 = size0 * (1 + (hash01(seed, j, 5) - 0.5) * sizeSpread);
+      const sz1 = size1 * (1 + (hash01(seed, j, 6) - 0.5) * sizeSpread);
+      const slot = this.spawnMote(x, y, z, dirX * speed, dirY * speed, dirZ * speed, life,
+        sz0, sz1, hot[0], hot[1], hot[2], op0, cold[0], cold[1], cold[2], op1,
+        radialAccel, swirl, drag, seed + j * 0.6180339887, priority);
+      if (slot >= 0) written++;
+    }
+    return written;
+  }
+
+  hasMoteFamily() { return !!this.families.mote; }
 
   /**
    * One solid fragment of debris on a chip family ('chip-metal' | 'chip-stone' | 'chip-ice' |
