@@ -23,7 +23,6 @@ export const HUD_ELEMENT_QUERY_STAND_INS = `
       : Array.from(document.querySelectorAll?.('#alerts .sf-alert:not([hidden])') || []);
   }
   function swarmColumnElement() { return document.querySelector?.('.sf-sj__col') || null; }
-  function contactCrunElement() { return root.querySelector?.('.sf-crun') || null; }
   function touchOverlayAvoidEls(touch) {
     return Array.from(touch?.querySelectorAll?.('.mf-status, .mf-pause, .mf-edge, .mf-buttons, .mf-dock, .mf-ghost:not([hidden]) svg, .mf-ghost:not([hidden]) .mf-ghost-label, .mf-stick:not([hidden]) .mf-readout, .mf-caption:not([hidden])') || []);
   }

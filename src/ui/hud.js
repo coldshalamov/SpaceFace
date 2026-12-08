@@ -4990,6 +4990,7 @@ export function createHud(ctx, alerts) {
   // budget and starvation protection); the rate itself is written down in exactly one place.
   const hudTasks = createFrameTaskScheduler({ name: 'hud', budgetMs: 1.5 });
   let targetPanelSlowDue = true;
+  let targetPanelRuns = 0;
   let lastBudgetedTargetId;
   const radarTask = hudTasks.register('scope', () => { radar.draw(); }, { hz: HUD_RATES.scope, priority: 2 });
   // Lean: a new selection or surrender still forces the paint (targetPanelSlowDue); otherwise
@@ -5015,7 +5016,7 @@ export function createHud(ctx, alerts) {
     const tgtId = projectTargetTruth(state, targetTruth).selectedId;
     const target = tgtId != null ? resolveWorldPresentationEntity(state, tgtId) : null;
     // The card's own slow readings keep their old 10 Hz: every other 20 Hz run.
-    const slow = targetPanelSlowDue || leanCardSlow;
+    const slow = targetPanelSlowDue || leanCardSlow || (++targetPanelRuns % 2 === 0);
     targetPanelSlowDue = false;
     paintTargetPanel(tgtId, target, isSurrenderedContact(target), slow);
   }, { hz: HUD_RATES.targetCard, priority: 3 });

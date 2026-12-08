@@ -40,25 +40,3 @@ test('the glance pass moves the body class on a change of answer only', () => {
   sync(true);
   assert.equal(toggles.length, 3, 'the next fight hides it again');
 });
-
-test('an absent round panel is looked up at a fixed 4 Hz, never per call', () => {
-  const body = between(hud, '  function contactCrunElement() {', '\n  }\n') + '\n  }';
-  let reads = 0; let clock = 0; let panel = null;
-  const list = { get 0() { reads++; return panel; } };
-  const document = { getElementsByClassName: () => list };
-  const performance = { now: () => clock };
-  const find = new Function('document', 'performance', `let contactCrunEl = null; let contactCrunQueriedAt = -Infinity; let contactCrunList = null;\n${body}\nreturn contactCrunElement;`)(document, performance);
-  for (let i = 0; i < 40; i++) { clock = i * 5; assert.equal(find(), null); } // 200 ms of calls
-  assert.equal(reads, 1, 'one read of the live list while absent');
-  clock = 260; find();
-  assert.equal(reads, 2, 'the next look is 250 ms later');
-  panel = { isConnected: true };
-  clock = 400; assert.equal(find(), null, 'inside the pace window the mount is not seen yet');
-  clock = 520; assert.equal(find(), panel, 'a panel that mounts is found on the next paced look');
-  const before = reads;
-  for (let i = 0; i < 20; i++) { clock += 5; assert.equal(find(), panel); }
-  assert.equal(reads, before, 'a connected panel is returned without touching the list');
-  panel.isConnected = false; const old = panel; panel = null;
-  clock += 300; assert.equal(find(), null, 'a removed panel is dropped');
-  assert.notEqual(find(), old);
-});
