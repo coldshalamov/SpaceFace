@@ -4,6 +4,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost, collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';
 import { applyEntityVitals, createReadModel } from '../scripts/lib/simReadModel.mjs';
@@ -17,34 +19,30 @@ const deferred = () => { let resolve; const promise = new Promise(yes => { resol
 
 async function workerLane(t) {
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-  const worker = createSimHost();
-  let deliver, pendingTick;
-  const channelFactory = () => ({
-    post(message) {
-      if (message.kind === 'shutdown') return worker.shutdown();
-      const operation = message.kind === 'init' ? worker.init({ ...message, scenarioContract }) : worker.tick(message);
-      Promise.resolve(operation).then(reply => {
-        const envelope = structuredClone({ kind: message.kind === 'init' ? 'ready' : 'tickDone', seq: message.seq, ...reply });
-        deliver(envelope);
-        if (message.kind === 'tick' && message.steps > 0 && pendingTick) {
-          const pending = pendingTick; pendingTick = null; pending.resolve(envelope);
-        }
-      }, error => {
-        deliver({ kind: 'error', seq: message.seq, message: String(error?.message || error) });
-        if (pendingTick) { const pending = pendingTick; pendingTick = null; pending.reject(error); }
-      });
-    },
-    onMessage(callback) { deliver = callback; },
-    terminate() { worker.shutdown(); },
-  });
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: state => stepHook.fn?.(state) });
+  const posts = [];
+  let receive;
+  const asWorker = async fn => { const sink = laneCommandSink(); uninstallSimCommandSink();
+    try { return await fn(); } finally { if (sink) installSimCommandSink(sink); } };
   const state = createGameState(4242);
   const lane = createSimLaneRuntime({ state, registry: {}, bus: createBus(),
-    flags: { lane: 'worker', warnings: [], sab: false }, channelFactory });
+    flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local',
+    channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(message) { posts.push(message); }, terminate() {} }) });
   t.after(() => { lane.close(); worker.shutdown(); });
+  const init = posts.shift();
+  const lean = createLeanWorkerHarness({ init, host: worker.host });
+  stepHook.fn = lean.onStep;
+  const ready = await asWorker(() => worker.init({ ...init, scenarioContract }));
+  receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready, leanTransport: lean.ready }));
   await lane.readyPromise;
-  return { state, worker, tick: () => new Promise((resolve, reject) => {
-    pendingTick = { resolve, reject }; lane.runner.stepOnce();
-  }) };
+  let seq = 0;
+  return { state, worker, tick: async () => {
+    const reply = await asWorker(() => worker.tick({ kind: 'tick', tick: ++seq, steps: 1, commands: [], generation: 0 }));
+    reply.commandSequence = 0;
+    lean.publish(reply, { deliver: receive });
+    pumpLane(lane);
+  } };
 }
 
 function triggerValve(creature) {

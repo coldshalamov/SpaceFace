@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimCommandRing } from '../scripts/lib/simCommandChannel.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -90,17 +91,27 @@ test('worker offer, real adapter refresh and return intent preserve exact target
 
 
 test('actual lane replays plain scene context and forwards the correlated intent', async () => {
-  const host=createSimHost(), main=createGameState(10), bus=createBus();
-  let lane, deliver, commandsDone=Promise.resolve(), serial=0;
+  const stepHook={fn:null};
+  const host=createSimHost({onStep:state=>stepHook.fn?.(state)}), main=createGameState(10), bus=createBus();
+  let lane, receive, serial=0;
+  const posts=[];
   const asWorker=async fn=>{ const sink=laneCommandSink(); uninstallSimCommandSink(); try{return await fn();} finally {if(sink) installSimCommandSink(sink);} };
-  const drain=async()=>{ for(;;){ const current=commandsDone; await current; if(current===commandsDone) return; } };
+  let lean;
+  const publishTick=async message=>{
+    const reply=await asWorker(()=>host.tick({...structuredClone(message),kind:'tick',tick:++serial}));
+    reply.commandSequence=Number.isSafeInteger(message.commandSequence)?message.commandSequence:0;
+    lean.publish(reply,{deliver:receive}); pumpLane(lane);
+  };
+  // The frame pump posts clock commands; answer each the way the worker does (a tick, then a lean publish).
+  const drain=async()=>{ for(let i=0;i<40;i++){ const message=posts.shift(); if(!message){ await new Promise(r=>setTimeout(r,0)); if(!posts.length) return; continue; }
+    if(message.kind==='clockCommand') await publishTick(message); } };
   try {
-    lane=createSimLaneRuntime({state:main,bus,registry:{},helpers:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',channelFactory:()=>({
-      onMessage(fn){deliver=fn}, terminate(){}, post(message){
-        if(message.kind==='init') asWorker(()=>host.init({...structuredClone(message),profile:'production',seed:10,scenarioContract:contract,bridgeAll:true})).then(reply=>deliver(structuredClone({kind:'ready',seq:message.seq,...reply})));
-        if(message.kind==='clockCommand') commandsDone=commandsDone.then(async()=>{const reply=await asWorker(()=>host.tick({...structuredClone(message),kind:'tick'}));deliver(structuredClone({kind:'clockTick',...reply,commandSequence:message.commandSequence}));});
-      }
-    })});
+    lane=createSimLaneRuntime({state:main,bus,registry:{},helpers:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
+      channelFactory:()=>({ onMessage(fn){receive=fn}, terminate(){}, post(message){posts.push(message)} })});
+    const init=posts.shift();
+    lean=createLeanWorkerHarness({init,host:host.host}); stepHook.fn=lean.onStep;
+    const ready=await asWorker(()=>host.init({...structuredClone(init),profile:'production',seed:10,scenarioContract:contract,bridgeAll:true}));
+    receive(structuredClone({kind:'ready',seq:init.seq,...ready,leanTransport:lean.ready}));
     await lane.readyPromise;
     const state=host.host.state, runtime=host.host.runtime;
     state.mode='flight'; state.world.currentSectorId='sector_ceres_belt';
@@ -111,8 +122,7 @@ test('actual lane replays plain scene context and forwards the correlated intent
     main.mode='flight';main.playerId=player.id;main.world.currentSectorId='sector_ceres_belt';
     const prompt=createAftermathChoicePrompt({state:main,bus,deck});
     try {
-      const reply=await asWorker(()=>host.tick({kind:'tick',tick:++serial,steps:0,commands:[]}));
-      deliver(structuredClone({kind:'clockTick',...reply}));
+      await publishTick({steps:0,commands:[]});
       assert.ok(cards.has('aftermath:field'),'lane replay delivered the actual worker offer to the adapter');
       assert.match(cards.get('aftermath:field').detail,/Lane Wreck/);
       cards.get('aftermath:field').onChoose('salvage');

@@ -8,6 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 test('local event parameters follow lexical helpers and the owning object across multiple hops', () => {
   const source = `
@@ -81,14 +82,15 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
   for (const type of candidate.all) MAIN_TO_SIM_BUS_EVENTS.add(type);
   for (const type of candidate.knownUnforwarded) KNOWN_UNFORWARDED_BUS_EVENTS.add(type);
   const bus = createBus(), outgoing = [];
-  let receive, init, lane;
+  let receive, init, lane, lean;
   try {
     lane = createSimLaneRuntime({ state: createGameState(7), bus, registry: {}, helpers: {},
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { receive = fn; }, terminate() {},
         post(message) { if (message.kind === 'init') init = message;
           else if (message.kind === 'clockCommand') outgoing.push(message); } }) });
-    receive({ kind: 'ready', seq: init.seq });
+    lean = createLeanWorkerHarness({ init, host: null });
+    receive({ kind: 'ready', seq: init.seq, leanTransport: lean.ready });
     await lane.readyPromise;
     const live = ['cinderglassJob:presentationReady', 'breakwaterSpur:action', 'counterweightCircuit:action',
       'run:draftLockRequested', 'run:draftRerollRequested', 'run:refitFitRequested',
@@ -100,8 +102,12 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
     }
     for (const type of ['counterweightCircuit:inspect', 'unsupported:input', 'race:armed', 'game:started',
       'hud:receiptGeometryChanged', 'station:marketTradeIntentRetired', 'station:marketTradeReceiptRecovered', 'ui:toast']) bus.emit(type, {});
-    // The injected channel acknowledges transport batches; it runs no simulation.
-    for (let i = 0; i < outgoing.length; i++) receive({ kind: 'clockTick', commandSequence: outgoing[i].commandSequence });
+    // This channel runs no simulation: each command batch is answered by a bare lean durable that
+    // names its commandSequence, which is what releases the lane to send the next batch.
+    for (let i = 0, answered = 0; i < outgoing.length && answered < 200; i++, answered++) {
+      lean.publish({ tick: i + 1, stateTick: i + 1, simTime: 0, commandSequence: outgoing[i].commandSequence, events: [] }, { deliver: receive });
+      pumpLane(lane);
+    }
     const sent = outgoing.flatMap(message => message.commands || []).filter(command => command.t === 'bus');
     assert.deepEqual(sent.map(command => command.p.emit), live.flatMap(type => [type, type]));
     assert.ok(sent.every(command => command.p.payload.requestId.startsWith(command.p.emit)));
