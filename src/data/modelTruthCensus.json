@@ -72699,7 +72699,7 @@
       "url": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb",
       "worldSize": [
         6.12,
-        3.550087,
+        3.610327,
         3.400394
       ]
     },
@@ -72726,7 +72726,7 @@
           3.400285
         ]
       },
-      "bytes": 433624,
+      "bytes": 447748,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -73124,8 +73124,8 @@
       "url": "assets/ships/release/parts/places/place_cargo_pod_standard.glb",
       "worldSize": [
         6.48,
-        3.980176,
-        3.400285
+        4.000159,
+        3.53
       ]
     },
     {
@@ -73469,8 +73469,8 @@
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
       "worldSize": [
-        6.12,
-        3.408619,
+        6.12007,
+        3.533492,
         6.435905
       ]
     },
