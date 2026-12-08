@@ -3,8 +3,9 @@
  *
  * Quiet flight still paid setShieldShellClock + Math.pow flash decay every syncEntityViews
  * pass for every ship with a shieldBubble, even while the bubble was not presentable
- * (flash cold, no contact, no collapse). Production quiet-latches that path; wakes on
- * shield value change, shield contact, or collapse. Soft-GPU fps not claimed.
+ * (flash cold, no contact). Production quiet-latches that path; wakes on shield value
+ * change or shield contact. A shield break draws nothing (the bubble only shows on contact
+ * with shield left); a hit bites on contact and a shield coming back re-knits softly.
  *
  * Picture contract ON: latched bubbles are already hidden; shell clock only matters while
  * presentable. Bench toggle restores always-update for A/B.
@@ -27,7 +28,7 @@ export function getShieldBubbleQuietLatchForBench() {
   return SHIELD_BUBBLE_QUIET_LATCH !== false;
 }
 
-export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) {
+export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) { // eslint-disable-line no-unused-vars
   return Number(shield) > 0 && Boolean(hasContact);
 }
 
@@ -68,7 +69,6 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   if (SHIELD_BUBBLE_QUIET_LATCH && userData._sfShieldQuietLatched) {
     if (
       entity.shield === userData._prevShield
-      && (userData._collapseTimer || 0) <= 0
       && !hasShieldContact(entity.id)
     ) {
       return true;
@@ -91,8 +91,6 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   const up = entity.shield > 0;
   let flash = 0;
 
-  if (userData._collapseTimer == null) userData._collapseTimer = 0;
-
   if (up) {
     if (entity.shield < previousShield - 0.5) {
       uniforms.uFlash.value = Math.min(1.0, uniforms.uFlash.value + 0.8);
@@ -107,17 +105,8 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     // response, not passive shield bookkeeping, so a healthy regenerating ship shows no ghost sphere.
     uniforms.uFlash.value *= Math.pow(0.05, dt);
     flash = uniforms.uFlash.value;
-    userData._collapseTimer = 0;
-  } else {
-    if (previousShield > 0) {
-      userData._collapseTimer = 0.32;
-      uniforms.uFlash.value = 2.4;
-    }
-    if (userData._collapseTimer > 0) {
-      userData._collapseTimer -= dt;
-      uniforms.uFlash.value *= Math.pow(0.1, dt);
-      flash = uniforms.uFlash.value;
-    }
+  } else if (previousShield > 0) {
+    uniforms.uFlash.value = 0;
   }
   userData._prevShield = entity.shield;
 
@@ -125,7 +114,6 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     entity.shield,
     flash,
     hasShieldContact(entity.id),
-    userData._collapseTimer,
   );
   if (shieldBubble.visible !== visible) shieldBubble.visible = visible;
 
@@ -133,7 +121,6 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     SHIELD_BUBBLE_QUIET_LATCH
     && !visible
     && flash <= SHIELD_BUBBLE_PRESENTATION_EPSILON
-    && (userData._collapseTimer || 0) <= 0
     && !hasShieldContact(entity.id)
   ) {
     userData._sfShieldQuietLatched = true;

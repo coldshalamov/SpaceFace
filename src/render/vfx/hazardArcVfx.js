@@ -590,7 +590,7 @@ function groundStrikeTarget(c, state, reach, step) {
 }
 
 /** Draw the revolving storm on a towed coil: helical ribbons up the drum, ground strikes. */
-function tickStorm(c, root, now, reduced, f, state, origin) {
+function tickStorm(c, root, now, reduced, dim, f, state, origin) {
   const storm = (c.kind.look && c.kind.look.storm) || {};
   const swirls = c.swirls || [];
   const m = modes.get(c.entityId);
@@ -618,7 +618,7 @@ function tickStorm(c, root, now, reduced, f, state, origin) {
     }
     const y0 = c.foot + c.r * 0.12;
     const y1 = c.top + 1.2 + i * 0.5;
-    const q = writeStrip(mesh.geometry, 0, _swirlPts, SWIRL_POINTS, reduced ? 0.55 : 0.95, y0, y1);
+    const q = writeStrip(mesh.geometry, 0, _swirlPts, SWIRL_POINTS, dim ? 0.55 : 0.95, y0, y1);
     clearFrom(mesh.geometry, q);
     mesh.geometry.attributes.position.needsUpdate = true;
     mesh.visible = true;
@@ -634,14 +634,14 @@ function tickStorm(c, root, now, reduced, f, state, origin) {
   if (from && to) spawnGroundStrike(f, c.entityId, c.groundStep, from, to, now);
 }
 
-function tickCoil(root, now, reduced, f, state, origin) {
+function tickCoil(root, now, reduced, dim, f, state, origin) {
   const c = root.userData.hazardCoil;
   if (!c) return;
   const m = modes.get(c.entityId);
   const charged = !!(m && m.mode === 'charged');
   // Core band: a slow breath dormant, a hot flicker charged.
   const breath = 0.5 + 0.5 * Math.sin(now * (charged ? 9 : 2.2) + c.entityId);
-  const glow = charged ? 1.8 + (reduced ? 0.3 : 0.9 * breath) : 0.55 + 0.35 * breath;
+  const glow = charged ? 1.8 + (dim ? 0.3 : 0.9 * breath) : 0.55 + 0.35 * breath;
   c.bandMat.emissiveIntensity = glow;
   c.eyeMat.emissiveIntensity = glow * 1.3;
   // Reach ring: the floor under the coil, flat whatever the body's tilt, while charged.
@@ -685,7 +685,7 @@ function tickCoil(root, now, reduced, f, state, origin) {
   }
   const crawlOn = now < c.crawlUntil || c.warmFrames > 0;
   for (const mesh of c.crawls) if (!crawlOn) mesh.visible = false;
-  tickStorm(c, root, now, reduced, f, state, origin);
+  tickStorm(c, root, now, reduced, dim, f, state, origin);
   if (c.warmFrames > 0) c.warmFrames -= 1;
 }
 
@@ -693,6 +693,11 @@ function tickCoil(root, now, reduced, f, state, origin) {
  * Once per drawn frame, from the renderer's world pass. `host` is the renderer system (scene, bus,
  * frame membrane). Cheap when no coil exists: one map walk over an empty map.
  */
+/** Reduce-motion stills the arcs; reduce-flashing only dims them. */
+export function hazardArcAccessPolicy(a11y) {
+  return { motionReduced: !!(a11y && a11y.reducedMotion), flashReduced: !!(a11y && a11y.reducedFlash) };
+}
+
 export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   if (!host || !host.scene) return;
   updateFireBrazierVisuals(host, simNow, dt, a11y);
@@ -702,7 +707,8 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   const origin = host._frameMembrane ? host._frameMembrane.origin : null;
   const now = Number.isFinite(simNow) ? simNow : simClock + (Number(dt) || 0);
   simClock = now;
-  const reduced = !!(a11y && (a11y.reducedFlash || a11y.reducedMotion));
+  const { motionReduced, flashReduced } = hazardArcAccessPolicy(a11y);
+  const dim = motionReduced || flashReduced;
   const f = ensureFx(scene);
   placeInFrame(f.root, origin);
   for (const [id, root] of coilRoots) {
@@ -713,7 +719,7 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
       continue;
     }
     root.userData.hazardCoilSeenDetached = 0;
-    tickCoil(root, now, reduced, f, host.state, origin);
+    tickCoil(root, now, motionReduced, dim, f, host.state, origin);
   }
   while (queue.length) {
     const p = queue.shift();
@@ -729,7 +735,7 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
     const root = coilRoots.get(p.coilId);
     if (root && root.userData.hazardCoil) root.userData.hazardCoil.crawlNextAt = now; // the skin answers the strike
   }
-  tickBolts(f, now, reduced);
+  tickBolts(f, now, motionReduced);
   tickFlashes(f, now);
   if (f.warmFrames > 0) f.warmFrames -= 1;
 }

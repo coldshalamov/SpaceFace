@@ -51,3 +51,21 @@ test('dead and docked ships carry no shadow; an empty frame hides the draw', () 
   assert.equal(m.mesh.visible, false);
   m.dispose();
 });
+
+test('shadows read the ship lane when a ready entity index exists, else the entity list', () => {
+  const ship = (id, extra = {}) => ({ id, type: 'ship', team: 1, alive: true, pos: { x: id * 10, z: 0 }, radius: 10, ...extra });
+  const rock = { id: 90, type: 'asteroid', alive: true, pos: { x: 0, z: 50 }, radius: 20 };
+  const listShips = [ship(1), ship(2)];
+  const laneShips = [ship(3), ship(4), ship(5), ship(6, { alive: false }), ship(7, { flags: { docked: true } }), ship(8, { mesh: { visible: false } })];
+  const state = {
+    playerId: 1, entities: new Map(), entityList: [...listShips, rock],
+    entityIndex: { __spacefaceEntityIndexV1: true, ready: true, ships: laneShips },
+  };
+  const m = new ShipMarkers(new THREE.Scene());
+  assert.equal(m.update(state, toLocal), 3, 'visible lane ships only; dead, docked and hidden rows are skipped');
+  delete state.entityIndex;
+  assert.equal(m.update(state, toLocal), 2, 'no index: counts from the entity list');
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: false, ships: laneShips };
+  assert.equal(m.update(state, toLocal), 2, 'an unready index is not trusted');
+  m.dispose();
+});
