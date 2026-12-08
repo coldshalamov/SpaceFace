@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -28,7 +29,8 @@ const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scen
 const SEED = 4242;
 
 async function withSwarmRoom(run) {
-  const host = createSimHost(), main = createGameState(SEED), bus = createBus(), posts = [];
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: (state) => stepHook.fn?.(state) }), main = createGameState(SEED), bus = createBus(), posts = [];
   let receive, lane;
   const oldDoc = globalThis.document, oldWin = globalThis.window;
   const doc = new Target(), win = new Target();
@@ -47,8 +49,9 @@ async function withSwarmRoom(run) {
       helpers: { raycastToPlane(ndc, out) { out.x = view.x + ndc.x * 500; out.z = view.z - ndc.y * 300; return out; } },
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { posts.push(msg); }, terminate(){} }) });
-    const init = posts.shift(), ready = await asWorker(() => host.init({ ...init, scenarioContract: contract }));
-    receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready })); await lane.readyPromise;
+    const init = posts.shift(), leanH = createLeanWorkerHarness({ init, host: host.host }); stepHook.fn = leanH.onStep;
+    const ready = await asWorker(() => host.init({ ...init, scenarioContract: contract }));
+    receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready, leanTransport: leanH.ready })); await lane.readyPromise;
     const { state, runtime } = host.host;
     const simBus = host.host.bus;
     state.mode = 'flight'; main.mode = 'flight';
@@ -68,7 +71,7 @@ async function withSwarmRoom(run) {
     const shipped = [];
     const tick = async (steps) => {
       const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++seq, steps, commands: [], generation: 0 }));
-      receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq }));
+      reply.commandSequence = 0; leanH.publish(reply, { deliver: receive }); await pumpLane(lane);
     };
     // Page events go out as clock commands. `steps` is how many sim steps each one carries: 1 is
     // a paced drag (aim crawls at 0.03x, one step per presented frame here), 0 queues the commands
@@ -82,7 +85,7 @@ async function withSwarmRoom(run) {
           const commands = Array.isArray(msg.commands) ? [...msg.commands] : [];
           shipped.push({ steps, types: commands.map((c) => c.p?.d?.type).filter(Boolean) });
           const reply = await asWorker(() => host.tick({ ...msg, commands, kind: 'tick', tick: ++seq, steps }));
-          receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq, commandSequence: msg.commandSequence }));
+          reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0; leanH.publish(reply, { deliver: receive }); await pumpLane(lane);
         }
         if (posts.length === 0 && i < cap - 1) await new Promise((resolve) => setTimeout(resolve, 60));
       }
