@@ -21,7 +21,7 @@ function fixture(t, { enabled = true, shipClass = 'freighter' } = {}) {
   const state = { playerId: 1, entities: new Map([[1, player], [2, target]]),
     entityList: [player, target], tick: 0, simTime: 0,
     rng() { throw new Error('weak-point hits must not draw simulation RNG'); },
-    settings: { showDamageNumbers: true, gameplay: { difficulty: 'veteran' }, video: { motionReduce: false } } };
+    settings: { gameplay: { difficulty: 'veteran' }, video: { motionReduce: false } } };
   const bus = createBus();
   const receipts = [];
   const damage = [];
@@ -195,7 +195,8 @@ test('critical text uses the pool and existing reduced-motion lifetime without n
   assert.equal(dom.allocations(), allocated, 'spawns and updates reuse the existing DOM pool');
 });
 
-for (const settings of [{ showDamageNumbers: false }, { gameplay: { damageNumbers: false } }]) {
+{
+  const settings = { gameplay: { damageNumbers: false } };
   test(`critical callouts respect the damage-number preference ${JSON.stringify(settings)}`, t => {
     const f = fixture(t);
     const dom = mountText(t, f);

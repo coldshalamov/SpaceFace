@@ -592,7 +592,7 @@ const RESET_SKIP = Object.freeze({
 const RESET_FALLBACKS = Object.freeze({
   gameplay: Object.freeze({
     steeringView: 'auto', racingDistance: 80, racingHeight: 42, racingLookAhead: 24,
-    velocityVectoring: true, damageNumbers: false, powerFire: 'press', pilotPickAtOnce: false,
+    velocityVectoring: true, damageNumbers: true, powerFire: 'press', pilotPickAtOnce: false,
   }),
   accessibility: Object.freeze({ textScale: 1 }),
 });
@@ -1180,9 +1180,8 @@ export const settingsScreen = {
       }
       rowSelect('Autosave', () => String(g.autosaveIntervalS), [['0', 'Off'], ['60', '60s'], ['120', '120s'], ['300', '300s']], (v) => this._set(ctx, 'gameplay', 'autosaveIntervalS', parseInt(v, 10)));
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
-      // OVH-06a / R10: damage numbers default OFF (gameState.js carries gameplay.damageNumbers:
-      // false) and floatingText suppresses them on `=== false`, so the toggle reads `=== true`.
-      rowToggle('Damage numbers', () => g.damageNumbers === true, (v) => this._set(ctx, 'gameplay', 'damageNumbers', v));
+      // Damage numbers are on by default; floatingText suppresses on `=== false`.
+      rowToggle('Damage numbers', () => g.damageNumbers !== false, (v) => this._set(ctx, 'gameplay', 'damageNumbers', v));
       // Installed content packs (PQ-172.00): JSON the loader validated at boot. Content is
       // read-only here — mods are installed by dropping files into the content directory.
       const mods = listUserMods();

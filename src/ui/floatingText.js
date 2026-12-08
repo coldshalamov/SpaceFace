@@ -1,7 +1,7 @@
 // Floating combat text — pooled DOM numbers that pop off entities when they take damage (and a few
 // other beats: ore yield, credits, bounty, pickups). Pure presentation: subscribes
 // to bus events, reads entity transforms via helpers.worldToScreen, never touches sim state. Gated
-// on state.settings.showDamageNumbers. Driven each frame by hud.frame() -> update().
+// on state.settings.gameplay.damageNumbers. Driven each frame by hud.frame() -> update().
 import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -718,8 +718,7 @@ export function createFloatingText(ctx) {
     opts = opts || {};
     // Damage numbers honor their toggle; control receipts (hit pips, counters) are feedback the
     // control itself owes the pilot and answer to their own keys.
-    if (!opts.controlReceipt && !opts.worldReceipt && (!state.settings || state.settings.showDamageNumbers === false
-      || state.settings.gameplay?.damageNumbers === false)) return;
+    if (!opts.controlReceipt && !opts.worldReceipt && (!state.settings || state.settings.gameplay?.damageNumbers === false)) return;
     if (opts.controlReceipt === 'pip' && state.settings?.gameplay?.hitPips === false) return;
     // G16-04: pip marks and control receipts are flat marks; every other word goes through the
     // shared ledger — identical words merge, four at most, lowest priority gives way.
@@ -835,8 +834,7 @@ export function createFloatingText(ctx) {
         }
       }
     }
-    if (amount <= 0 || state.settings?.gameplay?.damageNumbers === false
-      || state.settings?.showDamageNumbers === false) return;
+    if (amount <= 0 || state.settings?.gameplay?.damageNumbers === false) return;
     const e = p.targetId != null ? state.entities.get(p.targetId) : null;
     const playerHit = p.targetId === state.playerId;
     if (state.run?.ruleset === 'swarm' && !playerHit && p.attackerId !== state.playerId

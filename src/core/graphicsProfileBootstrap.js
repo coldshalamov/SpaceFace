@@ -50,6 +50,19 @@ export function migrateCaptureDefaultProfile(settings) {
   return settings;
 }
 
+// One damage-numbers key. The old root `showDamageNumbers` (default true) is read once: only a
+// legacy FALSE (the one non-default value) with no gameplay.damageNumbers of its own becomes
+// gameplay.damageNumbers:false. The legacy key is then deleted, so it can never veto again.
+export function migrateDamageNumbersProfile(settings) {
+  if (!isPlainObject(settings)) return settings;
+  if (Object.prototype.hasOwnProperty.call(settings, 'showDamageNumbers')) {
+    if (settings.showDamageNumbers === false && !isPlainObject(settings.gameplay)) settings.gameplay = {};
+    if (settings.showDamageNumbers === false && typeof settings.gameplay.damageNumbers !== 'boolean') settings.gameplay.damageNumbers = false;
+    delete settings.showDamageNumbers;
+  }
+  return settings;
+}
+
 export function migrateOneSetOfKeysProfile(settings) {
   if (!isPlainObject(settings)) return settings;
   if (!isPlainObject(settings.controls)) settings.controls = {};
@@ -218,9 +231,9 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
 export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalThis.localStorage) {
   if (!state || !isPlainObject(state.settings)) return false;
   const stored = readProfileSettings(storage);
-  const profile = migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(
+  const profile = migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(
     migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(stored)))),
-  );
+  ));
   if (!profile) return false;
   state.settings = mergeProfileSettings(state.settings, profile);
   return true;

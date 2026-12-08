@@ -115,6 +115,7 @@ import {
   migrateGameMotionDefault,
   migrateOneSetOfKeysProfile,
   migrateCaptureDefaultProfile,
+  migrateDamageNumbersProfile,
   readProfileSettings,
 } from '../core/graphicsProfileBootstrap.js';
 import {
@@ -1535,7 +1536,7 @@ export const save = {
 
   _loadProfileSettings() {
     const profile = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings())),
+      migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings()))),
     ));
     if (!profile) return false;
     this.state.settings = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, profile));
@@ -8413,7 +8414,7 @@ export const save = {
     if (!d) return;
     // Deep-merge so new nested defaults absent from an old save survive (forward-compat).
     const saveSettings = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(clonePlain(d))),
+      migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(clonePlain(d)))),
     ));
     let restored = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, saveSettings));
     // FB-114: the pad override map is an atomic player choice for the same reason —
@@ -8426,7 +8427,7 @@ export const save = {
       restored.controls.gamepad.bindings = clonePlain(saveSettings.controls.gamepad.bindings);
     }
     const profile = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings())),
+      migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings()))),
     ));
     if (profile) {
       restored = sanitizeRestoredSettings(mergeProfileSettings(restored, profile));
@@ -10485,9 +10486,10 @@ function sanitizeRestoredSettings(settings) {
   if (!VALID_TARGET_ASSIST_STRENGTHS.has(s.gameplay.targetAssistStrength)) {
     s.gameplay.targetAssistStrength = DEFAULT_TARGET_ASSIST_STRENGTH;
   }
-  // OVH-06a / R10: damage numbers default OFF. An old save that never stored the key (or stored
-  // junk) gets the shipped default; an explicit true/false is the pilot's own choice.
-  if (typeof s.gameplay.damageNumbers !== 'boolean') s.gameplay.damageNumbers = false;
+  // Damage numbers default ON. An old save that never stored the key (or stored junk) gets the
+  // shipped default; an explicit true/false is the pilot's own choice. The legacy root key never survives.
+  delete s.showDamageNumbers;
+  if (typeof s.gameplay.damageNumbers !== 'boolean') s.gameplay.damageNumbers = true;
   // Capture is opt-in everywhere; junk restores to the shipped off, never to on.
   if (!s.capture || typeof s.capture !== 'object' || Array.isArray(s.capture)) s.capture = {};
   s.capture.recordFlightClips = s.capture.recordFlightClips === true;

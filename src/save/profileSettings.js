@@ -23,7 +23,7 @@ export const RACING_RIG_RANGES = Object.freeze({
 });
 
 /** Scalars on the root of state.settings that the profile carries. */
-export const PROFILE_ROOT_KEYS = Object.freeze(['uiScale', 'locale', 'showDamageNumbers', 'glassPreset']);
+export const PROFILE_ROOT_KEYS = Object.freeze(['uiScale', 'locale', 'glassPreset']);
 
 /** Whole sections the profile carries verbatim (each is normalised as a section by the sanitizer). */
 export const PROFILE_WHOLE_SECTIONS = Object.freeze(['audio', 'video', 'controls', 'accessibility', 'capture']);
@@ -59,7 +59,7 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   // would only duplicate the rule and risk disagreeing with it.
   orbitAssistStrength: (g) => g.orbitAssistStrength,
   targetAssistStrength: (g) => g.targetAssistStrength,
-  damageNumbers: (g) => g.damageNumbers === true,
+  damageNumbers: (g) => g.damageNumbers !== false,
   stuntMoments: (g) => (g.stuntMoments === 'cinematic' ? 'cinematic' : 'flow'),
   stuntMomentsDefaultVersion: (g) => Number.isSafeInteger(g.stuntMomentsDefaultVersion) ? g.stuntMomentsDefaultVersion : undefined,
   gameSpeed: (g) => normalizeGameSpeed(g.gameSpeed),

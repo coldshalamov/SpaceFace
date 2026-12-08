@@ -147,11 +147,11 @@ test('a hero beat is admitted one at a time', () => {
   assert.ok(gate.motion('trauma', 'bossBreak', 0.5, 5.4) > 0);
 });
 
-test('damage numbers default off and the setting still works', () => {
+test('damage numbers default on and the setting still works', () => {
   const state = createGameState(4242);
-  assert.equal(state.settings.gameplay.damageNumbers, false);
-  state.settings.gameplay.damageNumbers = true;
   assert.equal(state.settings.gameplay.damageNumbers, true);
+  state.settings.gameplay.damageNumbers = false;
+  assert.equal(state.settings.gameplay.damageNumbers, false);
 });
 
 test('a contact the player neither is in nor caused, and the player-caused one, reach the camera through nothing', () => {

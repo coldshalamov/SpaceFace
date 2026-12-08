@@ -117,7 +117,7 @@ test('the profile lists agree with the owners of the same domains', () => {
 
 // A non-default, in-domain value for every profile-carried key.
 const CHANGES = {
-  root: { uiScale: 1.25, locale: 'fr-FR', showDamageNumbers: false, glassPreset: 'fighter' },
+  root: { uiScale: 1.25, locale: 'fr-FR', glassPreset: 'fighter' },
   gameplay: {
     autosaveIntervalS: 60,
     tutorialHints: false,
@@ -126,7 +126,7 @@ const CHANGES = {
     masslineReleaseAssist: 'arm',
     orbitAssistStrength: 'off',
     targetAssistStrength: 'light',
-    damageNumbers: true,
+    damageNumbers: false,
     stuntMoments: 'cinematic',
     stuntMomentsDefaultVersion: 1,
     gameSpeed: 0.8,

@@ -7,7 +7,6 @@ import { DEFAULT_VIDEO_FRAME_CAP, DEFAULT_WORLD_RESOLUTION } from './videoSettin
 export function defaultSettings() {
   return {
     uiScale: 1,
-    showDamageNumbers: true,
     // RC-GLASS 474: the glass preset (clean | hauler | fighter) — which instruments stay lit;
     // persisted with the rest of settings, so it survives reload.
     glassPreset: 'clean',
@@ -55,9 +54,9 @@ export function defaultSettings() {
       // playability tradeoff. Still selectable Off/60/120/300 in Settings.
       autosaveIntervalS: 300,
       tutorialHints: true,
-      // OVH-06a / R10: no floating damage numbers by default - damage is read on the hull. The
-      // toggle (Settings -> Gameplay) stays for pilots who want them.
-      damageNumbers: false,
+      // Floating damage numbers are on by default; the toggle (Settings -> Gameplay) turns them off.
+      // This is the one damage-numbers key: floatingText suppresses on `=== false`.
+      damageNumbers: true,
       difficulty: 'standard',
       pauseOnFocusLoss: true,
       physicsBackend: 'rapier-dynamic',

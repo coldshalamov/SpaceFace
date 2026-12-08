@@ -637,7 +637,7 @@ function buildHud(doc) {
       host.style.setProperty('--orr-set-bloom', String(Math.round((0.06 + 0.42 * strength) * 100) / 100));
       host.classList.toggle('is-hc', !!ac.highContrast);
       host.classList.toggle('is-readable', !!ac.dyslexiaFont);
-      dmg.classList.toggle('is-on', !!g.damageNumbers && tab === 'Gameplay');
+      dmg.classList.toggle('is-on', g.damageNumbers !== false && tab === 'Gameplay');
       hint.classList.toggle('is-on', g.tutorialHints !== false && tab === 'Gameplay');
       const captions = ac.captions !== false;
       cap.classList.toggle('is-on', captions && tab === 'Access');
