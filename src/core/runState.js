@@ -381,27 +381,16 @@ export function liveSwarmRunInProgress(state) {
 // The one live-survival-run gate, ruleset-agnostic: a non-inactive survival run whose
 // envelope passes the per-tick validator. Every Survival system (announce, arena, draft,
 // results, run, wave, aftermath, combatOutcome) reads this, so a change to the envelope
-// is made once. The verdict is memoized per (run object, tick) in the same shape as
-// RUN_STATE_TICK_CACHE: eight systems that ask the same question in one tick pay the
-// shallow schema pass once. kind/phase stay outside the memo so a phase flip inside a
-// tick is seen by the next reader; only the validator verdict is cached.
-const LIVE_SURVIVAL_TICK_CACHE = new WeakMap();
-
+// is made once. validateRunStateForTick already caches its deep walk per (run, tick) and
+// still re-checks the cheap fields on every call, so a write that corrupts the run is
+// seen by the next reader in the same tick (DEMO-TESTHEALTH-2).
 export function isLiveSurvivalRun(state) {
   if (!state) return false;
   const run = state.run;
   if (!run || typeof run !== 'object' || Array.isArray(run)) return false;
   if (run.kind !== 'survival') return false;
   if (run.phase === 'inactive') return false;
-  const tick = state.tick;
-  const finiteTick = Number.isFinite(tick);
-  if (finiteTick) {
-    const cached = LIVE_SURVIVAL_TICK_CACHE.get(run);
-    if (cached && cached.tick === (tick | 0)) return cached.live;
-  }
-  const live = validateRunStateForTick(run, tick).ok === true;
-  if (finiteTick) LIVE_SURVIVAL_TICK_CACHE.set(run, { tick: tick | 0, live });
-  return live;
+  return validateRunStateForTick(run, state.tick).ok === true;
 }
 
 export function liveSurvivalRun(state) {
