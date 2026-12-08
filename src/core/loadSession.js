@@ -20,8 +20,10 @@ export const OPENING_ADMISSION_HANDLES = Object.freeze([
 // ---- Boot stage ledger: every launch names and times the waits a player sits through ----
 //
 // The load card shows the plain label of the earliest wait still running, and the session log
-// carries every span with its kind and milliseconds. Storage is a typed array in flight; strings
-// are built only at read time, so a step costs no allocation after its name has a slot.
+// carries every span with its kind and milliseconds. Storage is a typed array in flight; a name is
+// written only when its stage first appears, and a fixed token array makes a late settlement close
+// only the span it began. The User Timing mark name required for each begin/end is the one string
+// a step builds; nothing else allocates after the ledger exists.
 export const BOOT_STEP_KINDS = Object.freeze(['fetch', 'decode', 'compile', 'compute', 'upload', 'draw']);
 
 export const BOOT_STEP_TABLE = Object.freeze({
@@ -54,10 +56,12 @@ export function bootStepMark(name) {
  */
 export function createBootLedger(clock) {
   const values = new Float64Array(BOOT_LEDGER_CAPACITY * 3);
+  const tokens = new Float64Array(BOOT_LEDGER_CAPACITY);
   const names = [];
   const slotByName = new Map();
   const listeners = [];
   let count = 0;
+  let nextToken = 0;
   const now = typeof clock === 'function' ? clock : wallNowMs;
 
   function notify() {
@@ -70,26 +74,30 @@ export function createBootLedger(clock) {
     const key = String(name);
     let slot = slotByName.get(key);
     if (slot === undefined) {
-      if (count >= BOOT_LEDGER_CAPACITY) return false;
+      if (count >= BOOT_LEDGER_CAPACITY) return 0;
       slot = count++;
       slotByName.set(key, slot);
       names[slot] = key;
       const entry = BOOT_STEP_TABLE[key];
       values[slot * 3 + 2] = entry ? BOOT_STEP_KINDS.indexOf(entry.kind) : -1;
     } else if (values[slot * 3 + 1] === BOOT_LEDGER_OPEN) {
-      return true; // already running: one span per name, never a duplicate
+      return tokens[slot]; // already running: one span per name, never a duplicate
     }
-    values[slot * 3] = Number.isFinite(atMs) ? atMs : now();
+    const startMs = Number.isFinite(atMs) ? atMs : now();
+    values[slot * 3] = startMs < 0 ? 0 : startMs;
     values[slot * 3 + 1] = BOOT_LEDGER_OPEN;
+    tokens[slot] = ++nextToken;
     bootStepMark(`step-${key}-start`);
     notify();
-    return true;
+    return tokens[slot];
   }
 
-  function end(name, atMs, ok) {
+  function end(name, atMs, ok, token) {
     const slot = slotByName.get(String(name));
     if (slot === undefined) return false;
     if (values[slot * 3 + 1] !== BOOT_LEDGER_OPEN) return false;
+    // A settlement from an abandoned launch must not close the next launch's span for this stage.
+    if (token !== undefined && tokens[slot] !== token) return false;
     const endMs = Number.isFinite(atMs) ? atMs : now();
     values[slot * 3 + 1] = endMs < 0 ? 0 : endMs;
     // `ok` is part of the call contract for stage owners; the span table reports completed times.
@@ -126,12 +134,16 @@ export function createBootLedger(clock) {
   }
 
   function label() {
+    // The earliest still-open span by start time, not first-ever slot: a stage that reopened on a
+    // later launch must not outrank a stage that has actually been running longer.
+    let best = -1;
     for (let i = 0; i < count; i++) {
       if (values[i * 3 + 1] !== BOOT_LEDGER_OPEN) continue;
-      const entry = BOOT_STEP_TABLE[names[i]];
-      return entry ? entry.label : names[i];
+      if (best < 0 || values[i * 3] < values[best * 3]) best = i;
     }
-    return null;
+    if (best < 0) return null;
+    const entry = BOOT_STEP_TABLE[names[best]];
+    return entry ? entry.label : names[best];
   }
 
   function onChange(fn) {
@@ -185,6 +197,7 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
   // A replaced or retried launch leaves unresolved handles behind. Their spans must end, or the
   // next load's card reads a dead stage as still running (and the log pins the old start time).
   if (session.aborted === true) return;
+  let sessionTokens = null;
   for (const key of OPENING_ADMISSION_HANDLES) {
     const handle = promises[key];
     if (!handle || typeof handle.then !== 'function') continue;
@@ -194,20 +207,25 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
     if (!watchedKeys) { watchedKeys = new Set(); watchedOpeningHandles.set(handle, watchedKeys); }
     if (watchedKeys.has(key)) continue;
     watchedKeys.add(key);
+    const token = ledger.begin(key);
+    if (token === 0) continue; // capacity: no slot exists, so there is nothing to close
     if (typeof session.onAbort === 'function') {
-      let sessionKeys = watchedSessionHandles.get(session);
-      if (!sessionKeys) {
-        sessionKeys = new Set();
-        watchedSessionHandles.set(session, sessionKeys);
-        session.onAbort(() => { for (const name of sessionKeys) ledger.end(name); });
+      if (!sessionTokens) {
+        sessionTokens = watchedSessionHandles.get(session);
+        if (!sessionTokens) {
+          sessionTokens = new Map();
+          watchedSessionHandles.set(session, sessionTokens);
+          session.onAbort(() => {
+            for (const [name, held] of sessionTokens) ledger.end(name, undefined, false, held);
+          });
+        }
       }
-      sessionKeys.add(key);
+      sessionTokens.set(key, token);
     }
-    ledger.begin(key);
-    Promise.resolve(handle).then(
-      () => { ledger.end(key); },
-      () => { ledger.end(key); },
-    );
+    // The token makes a late settlement from an abandoned launch a no-op: it can only close the
+    // span it began, never a later launch's reopened span for the same stage.
+    const settle = () => { ledger.end(key, undefined, true, token); };
+    Promise.resolve(handle).then(settle, settle);
   }
 }
 

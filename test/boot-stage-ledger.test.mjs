@@ -16,6 +16,18 @@ import {
   writeBootMark,
 } from '../src/core/loadSession.js';
 
+// The brief's eight literals, spelled out so a typo in the exported constant cannot pass.
+const BOOT_MARK_LITERALS = Object.freeze([
+  'sf:boot:worker-evaluated',
+  'sf:boot:sim-rehearsal',
+  'sf:boot:sim-init',
+  'sf:boot:new-game-boot',
+  'sf:boot:content-fetched',
+  'sf:boot:content-decoded',
+  'sf:boot:programs-compiled',
+  'sf:boot:programs-after-load',
+]);
+
 function closeSingletonSpans() {
   for (const name of bootLedger.open()) bootLedger.end(name);
 }
@@ -98,6 +110,64 @@ test('aborting a launch closes the stages it still has open and never starts a d
   assert.equal(after.spans().length, 0, 'a dead launch begins no span');
 });
 
+test('a late settlement from an abandoned launch does not close the next launch stage', async () => {
+  let resolveFirst;
+  const first = new Promise((resolve) => { resolveFirst = resolve; });
+  const launch1 = createLoadSession();
+  launch1.promises.pipelinePrecompile = first;
+  const ledger = createBootLedger(() => 5);
+  watchOpeningHandles(launch1, ledger);
+  launch1.abort('replaced');
+  assert.equal(ledger.label(), null, 'the abandoned wait closed with its launch');
+
+  let resolveSecond;
+  const second = new Promise((resolve) => { resolveSecond = resolve; });
+  const launch2 = createLoadSession();
+  launch2.promises.pipelinePrecompile = second;
+  watchOpeningHandles(launch2, ledger);
+  assert.equal(ledger.label(), 'Compiling shaders');
+
+  resolveFirst(true);
+  await first;
+  await Promise.resolve();
+  assert.equal(ledger.label(), 'Compiling shaders', 'the next launch stage is still running');
+  assert.equal(ledger.spans()[0].endMs, null, 'the abandoned settlement did not truncate it');
+
+  resolveSecond(true);
+  await second;
+  await Promise.resolve();
+  assert.equal(ledger.label(), null);
+  launch2.abort('test');
+});
+
+test('the card names the earliest running stage, even after a slot is reused', () => {
+  const ledger = createBootLedger(() => 0);
+  ledger.begin('bodies', 0);
+  ledger.end('bodies', 1);
+  ledger.begin('programs', 2);
+  ledger.end('programs', 3);
+  ledger.begin('programs', 100);
+  ledger.begin('bodies', 200);
+  assert.equal(ledger.label(), 'Compiling shaders', 'programs has been running longer than bodies');
+  ledger.end('programs', 300);
+  ledger.end('bodies', 400);
+  assert.equal(ledger.label(), null);
+});
+
+test('begin open, end never begun, and negative times follow the contract', () => {
+  const ledger = createBootLedger(() => 0);
+  ledger.begin('bodies', 10);
+  ledger.begin('bodies', 20);
+  assert.equal(ledger.spans()[0].startMs, 10, 'begin of an open stage is a no-op');
+  assert.equal(ledger.end('never-begun', 30), false, 'end of a never-begun stage is a no-op');
+  ledger.end('bodies', 40);
+  assert.equal(ledger.spans()[0].ms, 30);
+  ledger.begin('bodies', -5);
+  ledger.end('bodies', 5);
+  assert.equal(ledger.spans()[0].startMs, 0, 'a negative start clamps to zero');
+  assert.equal(ledger.spans()[0].ms, 5);
+});
+
 test('every admission handle and door word names a kind and a plain label', () => {
   // The door's ordered step lists were removed at HEAD (they were an unwired second gate); their
   // vocabulary stays in the table so a stage that owns one of these words still gets a plain label.
@@ -118,7 +188,9 @@ test('begin and end write the stage marks, and writeBootMark accepts only its ei
     const ledger = createBootLedger(() => 0);
     ledger.begin('bodies', 1);
     ledger.end('bodies', 2);
-    for (const name of BOOT_MARK_NAMES) assert.equal(writeBootMark(name), true, name);
+    assert.deepEqual([...BOOT_MARK_NAMES], BOOT_MARK_LITERALS,
+      'the exported list matches the brief verbatim');
+    for (const name of BOOT_MARK_LITERALS) assert.equal(writeBootMark(name), true, name);
     assert.equal(writeBootMark('sf:boot:nope'), false);
   } finally {
     globalThis.performance.mark = originalMark;
@@ -126,7 +198,7 @@ test('begin and end write the stage marks, and writeBootMark accepts only its ei
   assert.deepEqual(recorded, [
     'sf:boot:step-bodies-start',
     'sf:boot:step-bodies-end',
-    ...BOOT_MARK_NAMES,
+    ...BOOT_MARK_LITERALS,
   ]);
 });
 
