@@ -3,6 +3,16 @@
 // This is intentionally small: it snapshots the authoritative state surface that current Phase 0
 // headless runs can prove, without pretending to be the full SG-01 rollback/snapshot contract.
 
+import { FIRST_HOUR_PROFILE_KEYS } from '../data/firstHourProfileKeys.js';
+
+// Additive first-hour save counters live in the mission bag but no simulation system reads them
+// yet (the episode runner is the future consumer). Like the economy's chart cache below, they are
+// save progress, not authoritative sim state: a new key must not move the replay hash by itself.
+// When a sim system starts reading one, its gameplay effect still appears in the snapshot.
+const MISSION_SAVE_ONLY_KEYS = new Set(
+  FIRST_HOUR_PROFILE_KEYS.filter((row) => row.store === 'mission_save').map((row) => row.key),
+);
+
 const OMIT_KEYS = new Set([
   'entities',
   'entityList',
@@ -233,7 +243,7 @@ export function snapshotSimState(state) {
     player: sanitize(state.player),
     input: sanitize(snapshotInput(state.input)),
     economy: snapshotEconomy(state.economy),
-    missions: sanitize(state.missions),
+    missions: snapshotMissions(state.missions),
     scenario: sanitize(state.scenario),
     story: sanitize(state.story),
     combat: {
@@ -252,6 +262,13 @@ export function snapshotSimState(state) {
 // from saves and formula-reseeded after load, so including them in the authoritative replay hash
 // makes an otherwise identical reload diverge. Normalize only this exact cache path: current stock,
 // quotes, cycles, demand drivers, player knowledge, and every unrelated `history` field remain.
+function snapshotMissions(missions) {
+  const out = sanitize(missions);
+  if (!out || typeof out !== 'object' || Array.isArray(out)) return out;
+  for (const key of MISSION_SAVE_ONLY_KEYS) delete out[key];
+  return out;
+}
+
 function snapshotEconomy(economy) {
   const out = sanitize(economy);
   const markets = out && out.markets;
