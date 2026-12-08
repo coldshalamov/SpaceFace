@@ -427,7 +427,7 @@ function applyFlightKeyTransition(keys, nextKeys) {
 // Verbs that must not collapse into the key map. Movement stays on the map itself.
 const SAMPLED_EDGE_ACTIONS = new Set([
   'tether', 'fire', 'pull', 'shove', 'pin', 'bomb', 'rig', 'scanPulse', 'cruise', 'deployBeacon',
-  'cycleBomb', 'cloak', 'travelBurn', 'jettisonLot', 'deployShieldPylon',
+  'cycleBomb', 'cloak', 'travelBurn', 'jettisonLot', 'deployShieldPylon', 'autoFire',
 ]);
 
 // Pad verbs that must re-prove a deliberate press after a lifecycle reset (blur, dock, resume).
