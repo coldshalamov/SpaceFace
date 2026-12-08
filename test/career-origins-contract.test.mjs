@@ -10,6 +10,7 @@ import {
   deserializeCareerOrigins,
   ensureCareerOriginsState,
   getCareerOfferView,
+  getCareerProgress,
   serializeCareerOrigins,
 } from '../src/careers/origins/careerOrigins.js';
 import { installPlayer, makeHostilePirate } from './hunter-origin-fixtures.mjs';
@@ -269,4 +270,22 @@ test('save round-trip is deterministic and preserves unrelated career peers', ()
 
   assert.deepEqual(serializeCareerOrigins(restored), pristineBlob);
   assert.deepEqual(restored.careers.guildRank, { courier: 7 });
+});
+
+test('getCareerProgress builds only the requested career and matches the all-careers form', () => {
+  const { state, bus, system } = makeHarness();
+  bus.emit('dock:docked', { stationId: 'station_helios' });
+  system.accept('hunter');
+  system.accept('prospector');
+  const all = getCareerProgress(state);
+  assert.deepEqual(Object.keys(all), ['hauler', 'hunter', 'prospector']);
+  for (const id of ['hauler', 'hunter', 'prospector']) {
+    assert.deepEqual(getCareerProgress(state, id), all[id], `${id} single form matches all-careers form`);
+  }
+  assert.equal(getCareerProgress(state, 'nope'), null);
+  assert.equal(getCareerProgress(state, 'constructor'), null);
+  assert.equal(getCareerProgress(state, '__proto__'), null);
+  const before = JSON.stringify(state.careers);
+  getCareerProgress(state, 'hunter');
+  assert.equal(JSON.stringify(state.careers), before, 'asking for one career leaves the others untouched');
 });
