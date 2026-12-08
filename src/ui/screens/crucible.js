@@ -4061,9 +4061,13 @@ function runOverPlateIsTop(ctx, screenDef) {
 // for the explosion; a short 280 ms guard matches the spray-in entrance so a key held through death
 // cannot skip the plate while avoiding any dead wait once the beat lands. Space never restarts.
 const RUN_OVER_LOCKOUT_MS = 280;
+// Only a defeat is preceded by the 1.2 s explosion hold; the win, retired and cashed-out plates open
+// cold, so a mash through the final kill needs the longer guard there.
+const RUN_OVER_LOCKOUT_COLD_MS = 700;
+const runOverLockoutMs = (screenDef) => (screenDef && screenDef._runOverKind && screenDef._runOverKind !== 'defeat' ? RUN_OVER_LOCKOUT_COLD_MS : RUN_OVER_LOCKOUT_MS);
 const runOverClock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 function runOverLocked(screenDef) {
-  return screenDef && screenDef._runOverOpenedAt != null && runOverClock() - screenDef._runOverOpenedAt < RUN_OVER_LOCKOUT_MS;
+  return screenDef && screenDef._runOverOpenedAt != null && runOverClock() - screenDef._runOverOpenedAt < runOverLockoutMs(screenDef);
 }
 
 function mountRunOverKeys(screenDef, doc, isTop, confirm) {
@@ -4589,6 +4593,7 @@ export const crucibleResultsScreen = {
    * arrives before the launch setup is remembered and acted on at the next refresh.
    */
   _mountRunOverReading(rootEl, ctx) {
+    this._runOverKind = 'defeat';
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
@@ -4646,6 +4651,7 @@ export const crucibleResultsScreen = {
    * 'win' (round 30) drops it too and offers exactly Keep going (Enter) and Take the win.
    */
   _mountRunOver(rootEl, ctx, result, kind = 'defeat') {
+    this._runOverKind = kind;
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = kind;
     const doc = rootEl.ownerDocument || document;
@@ -4914,8 +4920,8 @@ export const crucibleResultsScreen = {
   },
 
   settled() {
-    const elapsed = this._runOverOpenedAt != null ? runOverClock() - this._runOverOpenedAt : RUN_OVER_LOCKOUT_MS;
-    const wait = Math.max(0, Math.ceil(RUN_OVER_LOCKOUT_MS - elapsed) + 20);
+    const elapsed = this._runOverOpenedAt != null ? runOverClock() - this._runOverOpenedAt : runOverLockoutMs(this);
+    const wait = Math.max(0, Math.ceil(runOverLockoutMs(this) - elapsed) + 20);
     return wait > 0 ? new Promise((resolve) => setTimeout(resolve, wait)) : Promise.resolve();
   },
 
