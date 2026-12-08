@@ -48,3 +48,7 @@ Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall
 
 ## Do not touch
 src/core/wholeSimBrowserWorker.js, src/core/simLaneMain.js, scripts/test-kit/leanWorkerHarness.mjs, src/core/leanTurnPublish.js, test/r2-d214-gamepad-lane.test.mjs, test/line-hold-release-throws-worker.test.mjs (a Sonnet builder owns those), src/ui/hud.js, and anything outside each job's files.
+
+## Resume (lead, 12-08 13:55)
+
+A previous run landed tidy5-hud-slice-test (1ed48afd376) and tidy5-lean-comment (53fbd41b8ef) and then hit the 60-minute stop. Build only the other three jobs. Run `git diff -- <each job's files>` first: hunks that do what a job asks are the earlier run's work, so finish, check and commit them; leave hunks that belong to other agents. Remove any earlier hunk you cannot finish, so nothing half-done stays in the tree.
