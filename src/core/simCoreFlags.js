@@ -150,7 +150,7 @@ const DEFAULTS = Object.freeze({
    * DEFAULT OFF and the Foundry runs zero-g exactly as before. Space arenas never have a law, so
    * this switch cannot change them.
    */
-  floorGravity: false,
+  floorGravity: true,
 });
 
 let overrides = null;
