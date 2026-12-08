@@ -5,7 +5,9 @@
 // decal by vertex colour. Never touches the hall's shape, gravity or colliders: the marks are flat
 // quads a hair above the paint layers, placed only where no solid stands.
 import * as THREE from 'three';
-import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID } from '../../data/foundryHall.js';
+import {
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID, FOUNDRY_GATEHOUSE,
+} from '../../data/foundryHall.js';
 import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS } from './foundryLevelArchitecture.js';
 import { SMILEY_CELL } from '../smileyMark.js';
@@ -31,7 +33,16 @@ export const STENCIL_Y = FOUNDRY_FLOOR_TOP_Y + 1.05;
 const STENCIL_GAIN = 2.2;
 const BONE = 0xcfc6ac;
 const YELLOW = 0xc98a2c;
-export const MAX_SMILEY_TAGS = 3;
+/** Two tags on the deck beside pillars; the third mark of the hall is the one big wall tag (WALL_TAG_*). */
+export const MAX_SMILEY_TAGS = 2;
+/**
+ * The crews' big tag on the wall above the gate: the gatehouse's camera-facing wall (the near face the chase camera
+ * looks at, the only wall within a screen of round one's start). A vertical quad flush with that face, centred 45%
+ * up its visible height and hash-jittered along it. Sized to fit the 76 WU wall.
+ */
+export const WALL_TAG_SIZE = 72;
+export const WALL_TAG_HEIGHT_FRAC = 0.45;
+const WALL_TAG_STANDOFF = 1.5;
 const SPRAY = [0xd22f78, 0xcfc6ac, 0x2fb7c9];
 
 export function stencilCellUv(cell) {
@@ -201,7 +212,7 @@ export function foundryStencilRows(plan) {
     }
   });
 
-  // Pillar bases: exactly three smiley tags in the whole hall (the mark is rationed, never wallpaper),
+  // Pillar bases: two smiley tags on the deck (the mark is rationed, never wallpaper; the wall tag is the third),
   // on the pillars with the lowest hash, on the side a worker would stand.
   const pillars = plan.solids.filter(piece => piece.obstacle === 'pillar')
     .map(piece => ({ piece, h: hash32(piece.local.x, piece.local.z, 77) })).sort((a, b) => a.h - b.h);
@@ -218,6 +229,16 @@ export function foundryStencilRows(plan) {
     tags += rows.length - before;
   }
 
+  // The wall tag: the same smiley cell, sprayed on the gatehouse's camera-facing wall.
+  const wallBottom = FOUNDRY_FLOOR_TOP_Y;
+  const wallTop = FOUNDRY_GATEHOUSE.top;
+  rows.push({
+    cell: STENCIL_CELL.smiley, wall: true, size: WALL_TAG_SIZE, hex: SPRAY[0],
+    x: FOUNDRY_GATEHOUSE.x + (hash32(5, 9, 41) % 41) - 20,
+    z: FOUNDRY_GATEHOUSE.z - FOUNDRY_GATEHOUSE.hz - WALL_TAG_STANDOFF,
+    y: wallBottom + (wallTop - wallBottom) * WALL_TAG_HEIGHT_FRAC,
+  });
+
   // Smelter mouths: a hazard triangle on the floor beside each.
   for (const piece of plan.solids) {
     if (piece.obstacle !== 'smelter') continue;
@@ -230,7 +251,7 @@ export function foundryStencilRows(plan) {
   return rows;
 }
 
-/** One static geometry for every row: world-flat quads with the atlas UVs and a tint per vertex. */
+/** One static geometry for every row: world-flat quads (and the one upright wall tag) with the atlas UVs and a tint per vertex. */
 export function buildFoundryStencilGeometry(rows) {
   const positions = new Float32Array(rows.length * 12);
   const normals = new Float32Array(rows.length * 12);
@@ -240,6 +261,24 @@ export function buildFoundryStencilGeometry(rows) {
   const color = new THREE.Color();
   rows.forEach((row, i) => {
     const { cell, x, z, size, ux, uz, hex } = row;
+    if (row.wall) {
+      // Upright on a wall face: screen right is -x, the face looks toward -z, the camera.
+      const h = size / 2;
+      const wall = [[x + h, row.y + h], [x - h, row.y + h], [x - h, row.y - h], [x + h, row.y - h]];
+      const wuv = stencilCellUv(cell);
+      const wuvs = [[wuv.u0, wuv.v1], [wuv.u1, wuv.v1], [wuv.u1, wuv.v0], [wuv.u0, wuv.v0]];
+      color.setHex(hex).multiplyScalar(STENCIL_GAIN * (row.k ?? 1));
+      wall.forEach(([wx, wy], k) => {
+        const o = i * 12 + k * 3;
+        positions[o] = wx; positions[o + 1] = wy; positions[o + 2] = z;
+        normals[o + 2] = -1;
+        colors[o] = color.r; colors[o + 1] = color.g; colors[o + 2] = color.b;
+        uvs[i * 8 + k * 2] = wuvs[k][0]; uvs[i * 8 + k * 2 + 1] = wuvs[k][1];
+      });
+      const wb = i * 4;
+      indices.set([wb, wb + 2, wb + 1, wb, wb + 3, wb + 2], i * 6); // faces -z
+      return;
+    }
     const rx = -uz;
     const rz = ux; // decal right: top (0, 1) puts right at (-1, 0), a half turn from the north-up case
     const half = size / 2;

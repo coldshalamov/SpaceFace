@@ -1,22 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import {
-  FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints,
+  FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, WALL_TAG_HEIGHT_FRAC, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints,
 } from '../src/render/arenaSets/foundryStencils.js';
 
-test('Foundry stencils: deterministic, sparse, and the smiley is rationed to three tags', () => {
+test('Foundry stencils: deterministic, sparse, and the smiley is two deck tags plus one wall tag', () => {
   const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
   assert.deepEqual(rows, foundryStencilRows(FOUNDRY_LEVEL_PLAN));
   assert.ok(rows.length > 40 && rows.length < 400);
   const tags = rows.filter(r => r.cell === STENCIL_CELL.smiley || r.cell === STENCIL_CELL.smileyFlip);
-  assert.ok(tags.length >= 1 && tags.length <= MAX_SMILEY_TAGS);
+  const deck = tags.filter(t => !t.wall);
+  const wall = tags.filter(t => t.wall);
+  assert.ok(deck.length >= 1 && deck.length <= MAX_SMILEY_TAGS, 'two deck tags at most');
+  assert.equal(wall.length, 1, 'one big tag on the wall');
+  assert.equal(tags.length, 3, 'three tags in the whole hall');
   assert.ok(existsSync(new URL(`../${FOUNDRY_STENCIL_TEXTURE_PATH}`, import.meta.url)));
 });
 
 test('Foundry stencils: every quad is flat and faces up', () => {
-  const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
+  const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => !r.wall);
   const g = buildFoundryStencilGeometry(rows);
   const p = g.getAttribute('position');
   const idx = g.index.array;
@@ -28,6 +33,29 @@ test('Foundry stencils: every quad is flat and faces up', () => {
   }
   const ys = new Set(); for (let i = 0; i < p.count; i++) ys.add(p.getY(i));
   assert.equal(ys.size, 1);
+});
+
+test('Foundry stencils: the wall tag is the smiley cell, flush on the camera-facing gatehouse wall, hash-stable, facing the camera', () => {
+  const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
+  const tag = rows.find(r => r.wall);
+  assert.equal(tag.cell, STENCIL_CELL.smiley);
+  assert.deepEqual(foundryStencilRows(FOUNDRY_LEVEL_PLAN).find(r => r.wall), tag, 'same position every build');
+  assert.ok(Math.abs(tag.x - FOUNDRY_GATEHOUSE.x) <= 20, 'on the gatehouse');
+  const face = FOUNDRY_GATEHOUSE.z - FOUNDRY_GATEHOUSE.hz;
+  assert.ok(tag.z < face && tag.z > face - 4, 'flush with the wall face');
+  const wallH = FOUNDRY_GATEHOUSE.top - FOUNDRY_FLOOR_TOP_Y;
+  assert.ok(tag.y - tag.size / 2 > FOUNDRY_FLOOR_TOP_Y - 4 && tag.y + tag.size / 2 <= FOUNDRY_GATEHOUSE.top, 'inside the wall height');
+  assert.ok(Math.abs((tag.y - FOUNDRY_FLOOR_TOP_Y) / wallH - WALL_TAG_HEIGHT_FRAC) < 1e-9);
+  const g = buildFoundryStencilGeometry([tag]);
+  const p = g.getAttribute('position');
+  const idx = g.index.array;
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
+    const e1 = [p.getX(b) - p.getX(a), p.getY(b) - p.getY(a)];
+    const e2 = [p.getX(c) - p.getX(a), p.getY(c) - p.getY(a)];
+    assert.ok(e1[0] * e2[1] - e1[1] * e2[0] < 0, 'triangle faces -z, toward the chase camera');
+  }
+  for (let i = 0; i < p.count; i++) assert.equal(p.getZ(i), tag.z);
 });
 
 test('Foundry stencils: every BAY label is whole, reads toward -x, and spells its bay number', () => {
