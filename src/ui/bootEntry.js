@@ -99,10 +99,6 @@ function armBootFilmSkip(overlay, artwork) {
 }
 
 async function start() {
-  // WEB-FIRST-RUN-1: the inline gate has already painted the one plain refusal page. Do not fetch
-  // the game graph behind it (the graph is a dynamic import, so returning here keeps the phone or
-  // the no-WebGL2 browser on the text page instead of downloading and parsing 39 MB for nothing).
-  if (typeof window !== 'undefined' && window.__SF_REFUSAL__) return;
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
   let ring = null, artwork = null;

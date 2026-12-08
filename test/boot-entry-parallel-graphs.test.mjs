@@ -1,6 +1,6 @@
 // TITLE-FIRST (engine.boot-chunk-split): the boot entry imports ONLY the title chunk (titleEntry.js). The
 // game graph and the presentation registry graph are no longer requested here: they stream in behind the
-// title (gameGraphWaves.js) and main.js boots under it. A refused page imports nothing at all.
+// title (gameGraphWaves.js) and main.js boots under it.
 // The real bootEntry source runs here with its static imports stubbed and every import() recorded.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,7 +34,7 @@ function compileBootEntry() {
   return { factory, names };
 }
 
-function bootEntryHarness({ refused = false, gameReady = Promise.resolve(true) } = {}) {
+function bootEntryHarness({ gameReady = Promise.resolve(true) } = {}) {
   const events = [];
   const imports = [];
   const stubs = {
@@ -61,7 +61,6 @@ function bootEntryHarness({ refused = false, gameReady = Promise.resolve(true) }
     return Promise.resolve({});
   };
   const window = {
-    __SF_REFUSAL__: refused ? { kind: 'graphics' } : undefined,
     sessionStorage: null,
     location: { reload() { events.push('reload'); } },
   };
@@ -83,13 +82,6 @@ test('the page waits for the title chunk only: no game graph and no registry gra
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(entry.events.includes('game-graph-loaded'), 'the retry guard clears once the game has booted under the title');
   assert.ok(!BOOT_ENTRY.includes(GAME_GRAPH) && !BOOT_ENTRY.includes(REGISTRY_GRAPH), 'bootEntry names neither graph');
-});
-
-test('a refused page requests no module at all', async () => {
-  const entry = bootEntryHarness({ refused: true });
-  await entry.start();
-  assert.deepEqual(entry.imports, [], 'the refusal page downloads no game code at all');
-  assert.ok(!entry.events.includes('ring-start'));
 });
 
 test('a game graph that fails after the title is up stays quiet in the entry', async () => {

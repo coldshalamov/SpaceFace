@@ -205,8 +205,6 @@ test('the title wires the capture, the pump and the handoff in the order the gam
   assert.match(title, /spacefaceShell\?\.onPrepareQuit\?\.\(async \(\) => \(\{ ok: true \}\)\)/, 'Quit never hangs before main.js registers the real hook');
   assert.match(title, /await import\('\.\.\/main\.js'\)/);
   assert.ok(title.indexOf('runner.registerLane(waves.lane)') < title.indexOf('runner.start()'), 'the stream lane is registered before the dwell starts');
-  const entry = read('src/ui/bootEntry.js');
-  assert.ok(entry.indexOf('window.__SF_REFUSAL__') < entry.indexOf("import('./titleEntry.js')"), 'a refused page imports nothing');
 });
 
 test('the title doors are live while the graph streams in, and a press waits for its screen behind the veil', () => {
