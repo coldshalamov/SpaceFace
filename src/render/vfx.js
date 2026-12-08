@@ -3252,8 +3252,12 @@ export const vfx = {
     if (!effectsLeanEnabled() || !scene) return null;
     // Smoke puffs move only when the authored smoke sheet is resident; the volume-smoke fallback
     // (flipbooks off) keeps its CPU depth-sorted path.
-    const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
-    const fireSheet = flipbookSheetTexture(this._spriteBatches, 'fire');
+    // F4-VFX: the sheets come straight from the prepared texture payload now that the CPU
+    // sprite batch machinery (which used to host them) is deleted. No sheet, no family —
+    // flipbooks-off realms keep their volume fallback off the pool.
+    const flipbooks = this._vfxTextures?.flipbookTextures || null;
+    const smokeSheet = flipbooks?.smoke?.isTexture === true ? flipbooks.smoke : null;
+    const fireSheet = flipbooks?.fire?.isTexture === true ? flipbooks.fire : null;
     if (!this._fragmentAtlas) this._fragmentAtlas = createFragmentAtlas();
     this._leanEffects = createGpuParticlePool(scene, {
       shardCapacity: cap,

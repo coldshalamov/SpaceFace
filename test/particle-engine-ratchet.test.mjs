@@ -38,14 +38,15 @@ const PINNED_QUARKS_IMPORTERS = [
   'src/render/vfx/quarksSystem.js',
 ];
 
-test('three.quarks importers only ever shrink from the pinned four', () => {
-  const importers = grepFiles('three.quarks').sort();
-  for (const file of importers) {
-    assert.ok(
-      PINNED_QUARKS_IMPORTERS.includes(file),
-      `new three.quarks importer ${file}: the particle-engine count may only shrink (F4-VFX ratchet)`,
-    );
+test('three.quarks has zero importers left — the dependency is gone with its systems', () => {
+  // quarksSystem.js and forceParticleFlow.js are deleted; nothing in src may import the package
+  // again. (credits.js strings and comments are not imports.)
+  const offenders = [];
+  for (const file of grepFiles('three.quarks')) {
+    const stripped = stripComments(fs.readFileSync(file, 'utf8'));
+    if (/from ['"]three\.quarks['"]|require\(['"]three\.quarks['"]\)/.test(stripped)) offenders.push(file);
   }
+  assert.deepEqual(offenders, [], `three.quarks imported again in ${offenders.join(', ')}: the engine is deleted, use the pool`);
 });
 
 test('the legacy CPU particle integrator in vfx.js is still the only one of its kind', () => {
@@ -67,7 +68,8 @@ test('particle engine count may only shrink toward the one survivor', () => {
   //   quarksSystem.js     — deletion target
   //   forceParticleFlow.js — deletion target
   //   vfx.js legacy integrator — deletion target, counted while _integrateParticles exists
-  const PINNED_COUNT = 5;
+  // Tightened in the deletion commit: only the pool and the sparkField merge target remain.
+  const PINNED_COUNT = 2;
   let count = 0;
   const present = [];
   if (fs.existsSync('src/render/vfx/gpuParticlePool.js')) { count++; present.push('gpuParticlePool'); }
