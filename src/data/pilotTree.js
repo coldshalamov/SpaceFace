@@ -456,8 +456,13 @@ export function pilotNodeStanding(card, pilot, door) {
  * tier gates ignored (taking picks opens them), one per bend group (a bend locks its siblings), plus
  * live evolutions not yet taken. The run owner never banks more picks than this — a level-up must
  * offer a real card or not promise one (release list, 2026-11-19).
+ *
+ * `ruleset` is the live run's ruleset when the caller has one. Ranked (swarmOnly) cards are Swarm's
+ * power curve and _drawPilotCards deals them only under the Swarm ruleset (4b3cd98d718), so any
+ * other ruleset must not bank a pick for one. With no ruleset supplied, the door's existing answer
+ * stands for the older callers.
  */
-export function pilotPicksRemaining(pilot, door) {
+export function pilotPicksRemaining(pilot, door, ruleset) {
   const live = pilotLiveNodeIds();
   const taken = new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []);
   const locked = lockedPilotNodeIds(pilot);
@@ -467,6 +472,9 @@ export function pilotPicksRemaining(pilot, door) {
   let count = 0;
   for (const node of PILOT_NODES) {
     if (!live.has(node.id) || locked.has(node.id) || !nodeAvailableInDoor(node, door)) continue;
+    // Ranked (swarmOnly) cards are Swarm's power curve: _drawPilotCards never deals them outside
+    // the Swarm ruleset, so neither may this allowance count them.
+    if (node.swarmOnly && ruleset !== undefined && ruleset !== 'swarm') continue;
     if (taken.has(node.id)) {
       // A ranked primitive still holds picks until its cap.
       count += Math.max(0, pilotCardMaxRank(node, door) - pilotRankIn(pilot, node.id));

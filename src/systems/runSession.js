@@ -493,7 +493,7 @@ export const runSession = {
     let picksBanked = 0;
     if (levelsGained > 0) {
       next.pilot ??= createPilotProgress();
-      const room = Math.max(0, pilotPicksRemaining(next.pilot, pilotDoorForRun(next)) - next.pilot.banked);
+      const room = Math.max(0, pilotPicksRemaining(next.pilot, pilotDoorForRun(next), next.ruleset) - next.pilot.banked);
       picksBanked = Math.min(levelsGained, room);
       next.pilot.banked += picksBanked;
     }
