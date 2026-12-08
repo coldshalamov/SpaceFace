@@ -31,6 +31,10 @@
 //                               for physics/AI/fields, counts GC pauses, and counts physics-ONLY spikes (physics
 //                               far over its median while the rest of the step was not), which tells a physics
 //                               tail from a machine-wide stall.
+//        [--load=god [--gate=12]] the god build: ranks +1 Shot 2, Bounce/Pierce/Flame/Knockback 3 through the
+//                               run's pilot record, the room held at 30 hulls (materializeWaveBatch), live bolts held at
+//                               400 by firing faster; reports bolts, hits/s, chunks and the projectile physics sub-rows;
+//                               --gate=<ms> exits non-zero when the mean tick exceeds it.
 //        [--gc]                 long-step counts, the 10 worst steps with their top profile buckets, and every
 //                               GC pause (start, duration, kind) mapped to the step it fell in, with the share of
 //                               over-33 ms steps that overlap a pause of 5 ms or more.
@@ -43,6 +47,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
+import { parseLoadArgs, rankNodesFor, createGodLoadHolder, evaluateGate, GOD_SUB_ROWS } from './lib/simBenchGodLoad.mjs';
 
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,7 +76,8 @@ if (argv.help === true) {
   --emit-result                  Print machine-readable result`);
   process.exit(0);
 }
-const SCENE = String(argv.scene || 'swarm6');
+const LOAD = parseLoadArgs(argv);
+const SCENE = String(argv.scene || (LOAD.god ? 'swarm12' : 'swarm6'));
 const TAPE_PATH = typeof argv['reference-tape'] === 'string' ? resolve(ROOT, argv['reference-tape']) : null;
 if (TAPE_PATH && statSync(TAPE_PATH).size > 256 * 1024) throw new RangeError('Reference input tape is too large');
 const TAPE = TAPE_PATH ? JSON.parse(readFileSync(TAPE_PATH, 'utf8')) : null;
@@ -82,7 +88,7 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
 const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
 const WARM = TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
-const PROFILE = argv.profile === true || TAIL;
+const PROFILE = argv.profile === true || TAIL || LOAD.god;
 const GC = argv.gc === true;
 const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
@@ -133,6 +139,10 @@ const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.
 const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
+const { materializeWaveBatch } = await loadArmModule('../src/systems/waveMaterialization.js');
+const { waveOwnerId } = await loadArmModule('../src/systems/survivalWave.js');
+const { WEAPONS: WEAPON_ROWS } = await loadArmModule('../src/data/weapons.js');
+const weaponDefs = new Map((WEAPON_ROWS || []).map((row) => [row.id, row]));
 
 const scenarioContract = COMPARE ? null : JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const now = () => performance.now();
@@ -633,16 +643,10 @@ async function runArm(label, flags) {
 
     // --ranks=shot:3,bounce:3,pierce:3 stands the ranked level-up cards in the run's pilot record
     // (ids as src/data/swarmRanks.js names them), so the tick cost of a max-rank build is measurable.
-    if (typeof argv.ranks === 'string' && state.run && state.run.pilot) {
-      const ids = { shot: 'gunner_plus_shot', bounce: 'gunner_bounce', pierce: 'gunner_pierce', flame: 'gunner_flame',
-        knock: 'bruiser_knockback', plating: 'juggernaut_plating', shield: 'juggernaut_shield', mind: 'conjurer_strong_mind' };
-      const nodes = state.run.pilot.nodes.slice();
-      for (const part of argv.ranks.split(',')) {
-        const [name, n] = part.split(':');
-        for (let i = 0; i < Math.min(3, Number(n) || 0); i++) nodes.push(ids[name]);
-      }
-      state.run.pilot = { ...state.run.pilot, nodes };
-      out.ranks = argv.ranks;
+    const rankSpec = LOAD.ranks || (typeof argv.ranks === 'string' ? argv.ranks : null);
+    if (rankSpec && state.run && state.run.pilot) {
+      state.run.pilot = { ...state.run.pilot, nodes: [...state.run.pilot.nodes, ...rankNodesFor(rankSpec)] };
+      out.ranks = rankSpec;
     }
 
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
@@ -722,6 +726,46 @@ async function runArm(label, flags) {
       gcHitchObserver.observe({ entryTypes: ['gc'] });
     }
     let measuredFrom = null;
+    // --load=god: hold 30 hulls (topped up through materializeWaveBatch, the wave owner's own door)
+    // and 400 live bolts (by firing faster: the player's mounts' rate and heat, never spawned rows).
+    const god = LOAD.god ? createGodLoadHolder() : null;
+    let godBatch = 0;
+    if (god) {
+      lane.host.bus.on('projectile:hit', () => { if (measuredFrom != null) god.noteHit(); });
+    }
+    const holdGodLoad = async () => {
+      const p0 = player();
+      if (!p0) return;
+      let hulls = 0; let bolts = 0; let chunks = 0;
+      for (const e of state.entityList) {
+        if (!e || e.alive === false) continue;
+        if (e.type === 'projectile') { if (e.ownerId === state.playerId) bolts++; }
+        else if (e.type === 'debris') chunks++;
+        else if (e.type === 'ship' && e.id !== state.playerId && e.team !== p0.team) hulls++;
+      }
+      const verdict = god.tick({ hulls, bolts, chunks });
+      for (const w of (p0.data && p0.data.weapons) || []) {
+        if (w._benchRof == null) w._benchRof = w.rof != null ? w.rof : (w.def && w.def.rof) || null;
+        if (w._benchRof == null) {
+          const def = weaponDefs.get(w.defId);
+          w._benchRof = def && def.rof || 0;
+        }
+        if (w._benchRof > 0) w.rof = w._benchRof * verdict.rofMult;
+        w._heat = 0;
+      }
+      if (typeof p0.cap === 'number' && Number.isFinite(p0.capMax)) p0.cap = p0.capMax;
+      if (verdict.topUp > 0 && godBatch % 6 === 0 && state.run && state.run.phase === 'active') {
+        const wave = lane.host.registry.get('survivalWave');
+        if (wave && wave.ctx) {
+          materializeWaveBatch(wave.ctx, {
+            ownerId: waveOwnerId(state.run.wave), enemyId: 'wasp_swarmer', level: 1, count: verdict.topUp,
+            gateGroup: 'north', seed: 73311, wave: state.run.wave, packageIndex: 0, batchIndex: 900 + godBatch,
+            role: 'mass', swarm: true, arenaId: state.run.arenaId, bossMode: 'swarm',
+          });
+        }
+      }
+      godBatch++;
+    };
     const total = WARM + STEPS;
     if (ORDINARY_REPLIES) {
       ordinaryReplyPolicy = createOrdinaryReplyPolicy();
@@ -740,6 +784,7 @@ async function runArm(label, flags) {
         if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
         keepAlive();
       }
+      if (god) await holdGodLoad();
       const t0 = now();
       const c0 = process.cpuUsage();
       const reply = await send(1, ...commands);
@@ -1006,6 +1051,14 @@ async function runArm(label, flags) {
         }
       }
     }
+    if (god) {
+      out.godLoad = god.report(STEPS / 60);
+      const rows = new Map((PROFILE ? profiler.snapshot().systems : []).map((r) => [r.id, r]));
+      out.godLoad.subRows = Object.fromEntries(GOD_SUB_ROWS.map((id) => {
+        const r = rows.get(id);
+        return [id, r ? { msPerTick: r.meanMsPerTick, p95: r.p95, max: r.max } : null];
+      }));
+    }
     out.run = state.run ? { phase: state.run.phase, wave: state.run.wave, kind: state.run.kind } : null;
     out.simTime = r2(state.simTime || 0);
     const diag = state.physicsRuntime && state.physicsRuntime.diagnostics;
@@ -1202,6 +1255,16 @@ if (COMPARE) {
     const gh = res.gcHitch;
     console.log(`gc pauses ${gh.pauseCount}  total ${gh.totalMs} ms  max ${gh.maxMs} ms  >=5 ms ${gh.over5ms}`);
     console.log(`long steps (>33 ms) with a gc pause >=5 ms: ${gh.longStepsWithGc5}/${gh.longSteps} (${r2(gh.fraction * 100)} %) -> ${gh.verdict}`);
+  }
+  if (res.godLoad) {
+    const g = res.godLoad;
+    console.log(`god load: bolts mean ${g.boltsMean} max ${g.boltsMax} (target ${g.target.bolts}), hulls mean ${g.hullsMean} (target ${g.target.hulls}), chunks max ${g.chunksMax} (target ${g.target.chunks}), hits/s ${g.hitsPerSecond}, rof x${g.rofMultFinal}`);
+    for (const [id, r] of Object.entries(g.subRows)) console.log(`  ${id.padEnd(34)} ${r ? `${r.msPerTick} ms/tick  p95 ${r.p95}  max ${r.max}` : '(row absent)'}`);
+  }
+  if (LOAD.gateMs != null) {
+    const verdict = evaluateGate(res.meanMs, LOAD.gateMs);
+    console.log(verdict.message);
+    if (!verdict.ok) exitCode = 1;
   }
   if (res.tail && !EMIT_RESULT) console.log('TAIL ' + JSON.stringify(res.tail));
 }
