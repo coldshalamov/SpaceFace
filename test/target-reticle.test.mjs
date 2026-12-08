@@ -39,9 +39,11 @@ function rig(opts = {}) {
 }
 const hostile = (id = 7, x = 40, z = -20) => ({ id, x, z, radius: 10, klass: SIGIL_CLASS.HOSTILE });
 
-test('free: one neutral particle crosshair at the pointer, platform cursor handed over', () => {
+test('free: the blue neon-clockwork pointer at the mouse, platform cursor handed over', () => {
   flight = true;
   const { reticle, state, move, run } = rig();
+  run(0.2);
+  assert.equal(reticle.group.getObjectByName('sf-free-pointer').visible, false, 'no mouse position yet: no pointer, no stale point');
   move(800, 400);
   run(0.2);
   const d = reticle._debug;

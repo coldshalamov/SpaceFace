@@ -3,8 +3,8 @@
 // (`state.player.targetId`) and what the input layer reports about the leash
 // (`state.render.pointerLeash`), and never writes sim state.
 //
-//   free     a small energy crosshair of GPU particles at the pointer, white-cyan, with a short comet
-//            tail while it moves. It replaces the platform cursor (the OS image is hidden while this
+//   free     the blue neon-clockwork pointer instrument (freePointer.js) at the mouse position, shown only
+//            once the mouse has one. It replaces the platform cursor (the OS image is hidden while this
 //            draws; `state.render.worldPointerLive` tells the UI layer so).
 //   sweep    on a new lock the core flies to the target (~150 ms, ease-out), the crosshair arms
 //            gathering into it.
@@ -557,7 +557,7 @@ export function createTargetReticle({
     // Free mode draws the neon-clockwork pointer (freePointer.js); the spark remains for the sweep and the leave.
     const showSpark = mode !== 'free' || colorMix > 0.02;
     put(I_CORE, cx, cz, showSpark ? sparkA : 0, CORE_PX, tint);
-    const ptrA = gather > 0.02 ? Math.min(1, gather * 1.4) : 0;
+    const ptrA = (cursor.ok || mode !== 'free') && gather > 0.02 ? Math.min(1, gather * 1.4) : 0;
     const flashCalm = !!(stateRef && stateRef.settings && stateRef.settings.video && stateRef.settings.video.flashReduce);
     pointer.draw(cx, RETICLE.y, cz, screen.x, screen.y, step, clock, ptrA, 0.45 + 0.55 * gather, reduced, flashCalm);
 
