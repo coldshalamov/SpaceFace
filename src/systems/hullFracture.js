@@ -73,27 +73,48 @@ function plainSalvagePool(entity) {
     && Object.values(pool).every((amount) => Number.isFinite(amount) && amount >= 0);
 }
 
+// Endpoint ids held out of plating decay. The attachment part is cached on the ledger's
+// revision (create, cut and prune bump it; reel and telemetry do not change endpoints);
+// the player-mirror fields sit outside the revision, so they are compared every call.
+const protectedCache = new WeakMap();
+
+export function protectedPlatingRebuilds(state) { return protectedCache.get(state)?.rebuilds || 0; }
+
 function protectedPlatingIds(state) {
+  const p = state.player;
+  const tether = p?.tether?.active ? p.tether : null;
+  const remote = p?.remoteMassline?.active ? p.remoteMassline : null;
+  const container = state.combat?.attachments;
+  const byId = container?.byId;
+  const revision = container?.revision;
+  const mining = p?.miningTargetId ?? null;
+  const t1 = tether ? tether.targetId : null;
+  const t2 = tether ? tether.sourceId : null;
+  const r1 = remote ? remote.sourceId : null;
+  const r2 = remote ? remote.targetId : null;
+  const r3 = remote ? remote.caughtId : null;
+  let c = protectedCache.get(state);
+  if (c && c.container === container && c.byId === byId && Number.isSafeInteger(revision) && c.revision === revision
+    && c.mining === mining && c.t1 === t1 && c.t2 === t2 && c.r1 === r1 && c.r2 === r2 && c.r3 === r3) return c.ids;
+  if (!c) { c = { ids: null, rebuilds: 0 }; protectedCache.set(state, c); }
   const ids = new Set();
   const add = (id) => { if (id != null) ids.add(id); };
-  add(state.player?.miningTargetId);
-  if (state.player?.tether?.active) {
-    add(state.player.tether.targetId);
-    add(state.player.tether.sourceId);
-  }
-  const remote = state.player?.remoteMassline;
-  if (remote?.active) {
-    add(remote.sourceId);
-    add(remote.targetId);
-    add(remote.caughtId);
-  }
+  add(mining); add(t1); add(t2); add(r1); add(r2); add(r3);
   // The attachment ledger is authoritative before player mirrors adopt a restored
   // line, and also includes NPC tows and remote lines that have no primary mirror.
-  for (const attachment of Object.values(state.combat?.attachments?.byId || {})) {
-    if (attachment?.state !== 'active') continue;
-    add(attachment.ownerId);
-    add(attachment.targetId);
+  if (byId) {
+    for (const key in byId) {
+      if (!Object.hasOwn(byId, key)) continue;
+      const attachment = byId[key];
+      if (attachment?.state !== 'active') continue;
+      add(attachment.ownerId);
+      add(attachment.targetId);
+    }
   }
+  c.container = container; c.byId = byId; c.revision = revision;
+  c.mining = mining; c.t1 = t1; c.t2 = t2; c.r1 = r1; c.r2 = r2; c.r3 = r3;
+  c.ids = ids;
+  c.rebuilds++;
   return ids;
 }
 

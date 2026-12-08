@@ -1,0 +1,125 @@
+// fh2-engine-sim-03: the rope census (rockCore) and the protected-plating set (hullFracture)
+// are cached on state.combat.attachments.revision. Every tick the cached answer must equal an
+// uncached recomputation, so a wrong invalidation fails here.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRockCoreSystem, lineCensusRebuilds } from '../src/systems/rockCore.js';
+import { holdAttachedPlatingLifetimes, protectedPlatingRebuilds } from '../src/systems/hullFracture.js';
+import { noteAttachmentRosterChanged } from '../src/combat/runtime.js';
+
+function makeState() {
+  const entities = new Map();
+  const add = (e) => { entities.set(e.id, e); return e; };
+  const state = {
+    playerId: 1, entities, mode: 'flight',
+    player: { miningTargetId: null, tether: null, remoteMassline: null },
+    combat: { attachments: { nextId: 1, byId: {}, revision: 0 } },
+  };
+  add({ id: 1, type: 'ship', pos: { x: 0, z: 0 }, alive: true });
+  for (let id = 10; id < 20; id++) {
+    add({ id, type: 'wreck', pos: { x: id, z: 0 }, alive: true, mass: 40 + id, data: { collisionTearOff: true }, ttl: 5 });
+  }
+  return { state, add };
+}
+const mkSystem = (state) => {
+  const sys = createRockCoreSystem();
+  const handlers = new Map();
+  sys.init({ state, bus: { on: (n, f) => { handlers.set(n, f); return () => {}; }, emit() {} } });
+  return sys;
+};
+const att = (state, id, row, bump = true) => {
+  state.combat.attachments.byId[id] = { state: 'active', defId: 'attachment_massline', ...row };
+  if (bump) noteAttachmentRosterChanged(state.combat.attachments);
+};
+
+// Reference: the old per-tick walk, uncached.
+function referenceRating(state, links) {
+  const out = []; const seen = new Set();
+  for (const a of Object.values(state.combat.attachments.byId)) {
+    if (a.state !== 'active') continue;
+    const o = a.ownerId === 1 ? a.targetId : a.targetId === 1 ? a.ownerId : null;
+    if (o == null) continue;
+    const b = state.entities.get(o);
+    if (b && b.alive !== false && b.pos) out.push(b);
+  }
+  for (const b of out) seen.add(b.id);
+  for (const l of links) { const b = state.entities.get(l.id); if (b && b.alive !== false && !seen.has(b.id)) { out.push(b); seen.add(b.id); } }
+  let t = 0; for (const b of out) t += b.mass || 0;
+  return { ratingT: Math.round(t * 10) / 10, count: out.length };
+}
+function referenceProtected(state) {
+  const s = new Set(); const add = (i) => { if (i != null) s.add(i); };
+  add(state.player.miningTargetId);
+  if (state.player.tether?.active) { add(state.player.tether.targetId); add(state.player.tether.sourceId); }
+  const r = state.player.remoteMassline;
+  if (r?.active) { add(r.sourceId); add(r.targetId); add(r.caughtId); }
+  for (const a of Object.values(state.combat.attachments.byId)) if (a.state === 'active') { add(a.ownerId); add(a.targetId); }
+  return s;
+}
+
+test('cached rope rating and protected plating equal the uncached answer over a 600-tick rope fight', () => {
+  const { state } = makeState();
+  const sys = mkSystem(state);
+  for (let tick = 0; tick < 600; tick++) {
+    if (tick === 20) att(state, 'a', { ownerId: 1, targetId: 10 });
+    if (tick === 60) att(state, 'b', { ownerId: 11, targetId: 1 });
+    if (tick === 100) sys.state.rockCore.tier = 5; // let flail accept
+    if (tick === 120) sys.chainFlailLink(12);
+    if (tick === 130) sys.chainFlailLink(10); // already on a line: must not double count
+    if (tick >= 140 && tick < 200) state.combat.attachments.byId.a.restLength = 3 + tick; // reel: no bump
+    if (tick === 200) { state.combat.attachments.byId.a.state = 'cut'; noteAttachmentRosterChanged(state.combat.attachments); }
+    if (tick === 230) att(state, 'c', { ownerId: 1, targetId: 13 });
+    if (tick === 260) state.entities.get(11).alive = false; // endpoint dies without a bump
+    if (tick === 300) state.entities.get(13).mass = 900;     // mass change without a bump
+    if (tick === 320) state.player.miningTargetId = 14;
+    if (tick === 340) state.player.tether = { active: true, targetId: 15, sourceId: 1 };
+    if (tick === 360) state.player.tether = null;
+    if (tick === 380) state.player.remoteMassline = { active: true, sourceId: 16, targetId: 17, caughtId: 18 };
+    if (tick === 420) { delete state.combat.attachments.byId.c; noteAttachmentRosterChanged(state.combat.attachments); }
+    if (tick === 450) att(state, 'd', { ownerId: 1, targetId: 19 });
+    if (tick === 500) state.player.remoteMassline = null;
+    sys.update(1 / 60, state);
+    const ref = referenceRating(state, state.rockCore.flail.links);
+    assert.equal(state.rockCore.ratingT, ref.ratingT, `rating at tick ${tick}`);
+    assert.equal(state.rockCore.lineBodies, ref.count, `bodies at tick ${tick}`);
+    const ttlBefore = new Map([...state.entities].map(([id, e]) => [id, e.ttl]));
+    holdAttachedPlatingLifetimes(state, 1 / 60);
+    const ref2 = referenceProtected(state);
+    for (const [id, e] of state.entities) {
+      const held = ref2.has(id) && e.alive !== false && e.type === 'wreck';
+      assert.equal(e.ttl !== ttlBefore.get(id), held, `ttl hold for ${id} at tick ${tick}`);
+    }
+  }
+});
+
+test('the census rebuilds only on create and cut, not on reel or idle ticks', () => {
+  const { state } = makeState();
+  const sys = mkSystem(state);
+  sys.update(1 / 60, state);
+  const base = lineCensusRebuilds(state);
+  for (let i = 0; i < 50; i++) sys.update(1 / 60, state);
+  assert.equal(lineCensusRebuilds(state), base, 'idle ticks reuse the census');
+  att(state, 'a', { ownerId: 1, targetId: 10 });
+  for (let i = 0; i < 50; i++) { state.combat.attachments.byId.a.restLength = i; sys.update(1 / 60, state); }
+  assert.equal(lineCensusRebuilds(state), base + 1, 'create rebuilds once; reel does not');
+  state.combat.attachments.byId.a.state = 'cut'; noteAttachmentRosterChanged(state.combat.attachments);
+  for (let i = 0; i < 10; i++) sys.update(1 / 60, state);
+  assert.equal(lineCensusRebuilds(state), base + 2, 'cut rebuilds once');
+  assert.equal(state.rockCore.lineBodies, 0);
+});
+
+test('an NPC tow plus a player line holds plating TTL, and cutting resumes decay', () => {
+  const { state } = makeState();
+  att(state, 'npc', { ownerId: 11, targetId: 12 });
+  const ttl = (id) => state.entities.get(id).ttl;
+  holdAttachedPlatingLifetimes(state, 1 / 60);
+  assert.ok(ttl(11) > 5 && ttl(12) > 5, 'NPC tow endpoints held');
+  assert.equal(ttl(13), 5, 'unroped plating decays');
+  state.combat.attachments.byId.npc.state = 'cut'; noteAttachmentRosterChanged(state.combat.attachments);
+  const before = protectedPlatingRebuilds(state);
+  const held = ttl(11);
+  holdAttachedPlatingLifetimes(state, 1 / 60);
+  assert.equal(ttl(11), held, 'cut tow no longer held');
+  for (let i = 0; i < 20; i++) holdAttachedPlatingLifetimes(state, 1 / 60);
+  assert.equal(protectedPlatingRebuilds(state), before + 1, 'set rebuilt once after the cut, then reused');
+});

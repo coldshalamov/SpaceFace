@@ -44,13 +44,23 @@ function bodyMassT(e) {
   return 0;
 }
 
-/** Bodies currently riding the player's lines — active combat attachments where the player
- * is an endpoint and the other end is a physical body. */
-function playerLineBodies(state) {
-  const out = [];
-  const byId = state?.combat?.attachments?.byId;
+/** Endpoint ids riding the player's lines: active massline-class attachments where the
+ * player is an endpoint. Cached on the attachment container's revision (bumped on create,
+ * cut and prune; reel and telemetry updates do not change the answer), so the per-tick cost
+ * is the lookup of a few ids, not a walk of the whole ledger. */
+const lineCensus = new WeakMap();
+
+function playerLineEndpointIds(state) {
+  const container = state?.combat?.attachments;
+  const byId = container?.byId;
   const playerId = state?.playerId;
-  if (!byId || playerId == null) return out;
+  if (!byId || playerId == null) return EMPTY_IDS;
+  let c = lineCensus.get(state);
+  const revision = container.revision;
+  if (c && c.container === container && c.byId === byId && c.playerId === playerId
+    && Number.isSafeInteger(revision) && c.revision === revision) return c.ids;
+  if (!c) { c = { container: null, byId: null, playerId: null, revision: -1, ids: [], rebuilds: 0 }; lineCensus.set(state, c); }
+  const ids = [];
   for (const key in byId) {
     if (!Object.hasOwn(byId, key)) continue;
     const a = byId[key];
@@ -59,11 +69,18 @@ function playerLineBodies(state) {
     const otherId = a.ownerId === playerId ? a.targetId
       : a.targetId === playerId ? a.ownerId : null;
     if (otherId == null) continue;
-    const body = entityOf(state, otherId);
-    if (body && body.alive !== false && body.pos) out.push(body);
+    ids.push(otherId);
   }
-  return out;
+  c.container = container; c.byId = byId; c.playerId = playerId; c.revision = revision; c.ids = ids;
+  c.rebuilds++;
+  return ids;
 }
+
+/** Test hook: how many times the endpoint census was rebuilt for this state. */
+export function lineCensusRebuilds(state) { return lineCensus.get(state)?.rebuilds || 0; }
+
+const EMPTY_IDS = Object.freeze([]);
+const scratchBodies = [];
 
 export function createRockCoreSystem() {
   return {
@@ -128,16 +145,26 @@ export function createRockCoreSystem() {
       const player = entityOf(state, playerId);
 
       // ── 483: rating = tonnes riding the Line ──────────────────────────────
-      const bodies = playerLineBodies(state);
+      const bodies = scratchBodies;
+      bodies.length = 0;
+      const lineIds = playerLineEndpointIds(state);
+      for (let i = 0; i < lineIds.length; i++) {
+        const body = entityOf(state, lineIds[i]);
+        if (body && body.alive !== false && body.pos) bodies.push(body);
+      }
       // The flail chain also rides the Line — its wrecks count toward the rating.
-      const seen = new Set(bodies.map((b) => b.id));
       for (const link of rc.flail.links) {
         const b = entityOf(state, link.id);
-        if (b && b.alive !== false && !seen.has(b.id)) { bodies.push(b); seen.add(b.id); }
+        if (!b || b.alive === false) continue;
+        let dup = false;
+        for (let i = 0; i < bodies.length; i++) if (bodies[i].id === b.id) { dup = true; break; }
+        if (!dup) bodies.push(b);
       }
       let tonnes = 0;
       for (const b of bodies) tonnes += bodyMassT(b);
-      rc.lineBodies = bodies.length;
+      const bodyCount = bodies.length;
+      bodies.length = 0;
+      rc.lineBodies = bodyCount;
       const ratingT = Math.round(tonnes * 10) / 10;
       const tier = lineTierForRating(ratingT);
       if (ratingT !== rc.ratingT || tier !== rc.tier) {
@@ -158,7 +185,7 @@ export function createRockCoreSystem() {
           }));
         }
         this.bus.emit(ROCK_CORE_EVENTS.ratingChanged, Object.freeze({
-          ratingT, tier, bodies: bodies.length,
+          ratingT, tier, bodies: bodyCount,
           thresholdsT: LINE_RATING_THRESHOLDS_T[tier] ?? null,
         }));
       }
