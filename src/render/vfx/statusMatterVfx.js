@@ -13,7 +13,7 @@ import {
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
-import { ForceParticleFlow } from './forceParticleFlow.js';
+import { LeanFlowAdapter } from './leanFlowAdapter.js';
 import { queryAsteroidField } from '../../world/asteroidField.js';
 import { worldNowFor } from '../worldFrame.js';
 import { visitAuthoredInstancePoolOwnerSlots } from '../partsLibrary.js';
@@ -171,7 +171,7 @@ export class StatusMatterVfx {
     this._visitPool=(mesh,proxy,index,submitted,eligible)=>{
       this._overlay(proxy,mesh.geometry,proxy.matrixWorld,eligible,true);
     };
-    this.particles=new ForceParticleFlow(this.mesh,{capacity:128});
+    this.particles=new LeanFlowAdapter();
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,z:0};
     this.options={reducedMotion:false,reducedFlash:false};

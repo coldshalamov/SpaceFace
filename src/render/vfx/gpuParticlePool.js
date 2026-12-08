@@ -806,6 +806,13 @@ function allocate(family, now, priority) {
  * Create the pool. `scene` may be any Object3D; the dynamic-buffer coordinator is used when the
  * scene has one, otherwise uploads fall back to attribute update ranges.
  */
+// The one particle engine is a render-wide singleton (F4-VFX): vfx publishes its pool here
+// when it is built, and the flow lanes' adapters resolve it lazily — no per-lane plumbing for
+// a subsystem every corner of the renderer shares.
+let _sharedGpuParticlePool = null;
+export function setSharedGpuParticlePool(pool) { _sharedGpuParticlePool = pool || null; }
+export function getSharedGpuParticlePool() { return _sharedGpuParticlePool; }
+
 export function createGpuParticlePool(scene, {
   shardCapacity = 1,
   streakCapacity = 1,
@@ -1174,6 +1181,21 @@ export class GpuParticlePool {
     let live = 0;
     for (let i = 0; i < family.highWater; i++) if (family.death[i] > this.clock) live++;
     return live;
+  }
+
+  /** Retire every live record of a family at once — the flow lanes' rewind/reset clear. The
+   * record's life zeroes in the buffer itself (age >= 0 is always true), so the vertex stage
+   * collapses the draw this frame, not at natural expiry. */
+  clearFamily(id) {
+    const family = this.families[id];
+    if (!family) return;
+    for (let i = 0; i < family.highWater; i++) {
+      if (family.death[i] > this.clock) {
+        family.data[i * STRIDE + 7] = 0;
+        family.death[i] = 0;
+        markDirty(family, i);
+      }
+    }
   }
 
   /** Puff-family per-frame inputs: protected hull discs and the budget smoke-scale ceiling. */

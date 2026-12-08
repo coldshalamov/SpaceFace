@@ -336,6 +336,7 @@ import {
 } from './vfx/gpuParticlePool.js';
 import { FRAGMENT_FAMILY, createFragmentAtlas, resolveFragmentFamily } from './vfx/fragmentFamilies.js';
 import { impactOutwardNormal, impactTangentFraction } from './combat/impactEventRecord.js';
+import { setSharedGpuParticlePool } from './vfx/gpuParticlePool.js';
 
 const _leanImpactNormal = { x: 0, y: 0, z: 0 };
 import {
@@ -3662,6 +3663,7 @@ export const vfx = {
       moteCapacity: 512,
       fragmentAtlas: this._fragmentAtlas,
     });
+    setSharedGpuParticlePool(this._leanEffects);
     if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
     return this._leanEffects;
   },

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
 import { sampleDischargeLifecycle, sampleFieldLifecycle } from './effectLifecycle.js';
-import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
+import { LeanFlowAdapter } from '../vfx/leanFlowAdapter.js';
 import { worldNowFor } from '../worldFrame.js';
 
 const TAU = Math.PI * 2;
@@ -454,7 +454,7 @@ export function createEmergentPrimitivePools() {
     slots.push(Array.from({length:CAPS[family]},()=>({key:null,x:0,z:0,x2:0,z2:0,scale:0,yaw:0,born:0,seed:0,seen:false})));
   }
   const [arcs,rings,gels,prisms]=meshes;
-  const particles=new ForceParticleFlow(group,{capacity:96});
+  const particles=new LeanFlowAdapter();
   const particleFlags={reducedMotion:false,reducedFlash:false};
   const burst={kind:'current',x:0,z:0,y:0.5,dx:1,dz:0,radius:1,seed:0,count:6,life:0.22,strength:1};
   let originX=0,originZ=0,originSet=false;

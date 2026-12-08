@@ -12,6 +12,7 @@
 // lane reset already tolerates for its swept surfaces.
 
 import { MATERIAL_FLOW_RECIPES } from './livingVfxCatalog.js';
+import { getSharedGpuParticlePool } from './gpuParticlePool.js';
 
 const RECIPE_BY_ID = new Map(MATERIAL_FLOW_RECIPES.map((r) => [r.id, r]));
 
@@ -21,12 +22,19 @@ const INWARD_KINDS = new Set(['well', 'skim', 'repair', 'transfer', 'pickup', 's
 const OUTWARD_KINDS = new Set(['heat', 'repulsor', 'cone', 'propulsion', 'goo']);
 
 export class LeanFlowAdapter {
-  constructor(pool) {
-    this.pool = pool || null;
+  constructor(poolOrGetter) {
+    // A pool, or a lazy getter resolving one: the pool is built on first use inside vfx and
+    // the lanes are constructed before that, so the wiring passes the accessor, never the value.
+    this._poolOrGetter = poolOrGetter || (() => getSharedGpuParticlePool());
     this.stats = { emitted: 0, dropped: 0 };
     this.disposed = false;
     this.batch = { update() {}, geometry: { instanceCount: 0 } };
     this.system = { particleNum: 0, particles: [] };
+  }
+
+  get pool() {
+    const v = typeof this._poolOrGetter === 'function' ? this._poolOrGetter() : this._poolOrGetter;
+    return v || null;
   }
 
   get live() {
@@ -94,7 +102,13 @@ export class LeanFlowAdapter {
   update() {}
   publish() {}
   reproject() {}
-  clear() {}
+  clear() {
+    // Rewind/reset/reduced-motion: every live mote retires now. The lanes' clears are global
+    // events (a rewind or reset wipes the field's matter either way), so retiring the shared
+    // family whole is the semantic, not a leak across lanes.
+    const pool = this.pool;
+    if (pool && pool.clearFamily) pool.clearFamily('mote');
+  }
   dispose() { this.disposed = true; }
 }
 

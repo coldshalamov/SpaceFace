@@ -2,7 +2,7 @@
 // Source/contact ownership lives here; reusable physical constructions live in actionPrimitives.
 import * as THREE from 'three';
 import { SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
-import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
+import { LeanFlowAdapter } from './vfx/leanFlowAdapter.js';
 import { ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
 import { ADDITIONAL_ACTION_VFX_RECIPES, resolveAdditionalActionVfxReceipt, committedAttackLaneReceipt } from './vfx/actionEventRecipes.js';
 import { presentedAnchorXZ, presentedAnchorRot } from './presentedAnchor.js';
@@ -132,7 +132,7 @@ export class ActionVfx {
   constructor(scene,toLocal=null){
     this.batch=new SweptSurfaceBatch(scene,{capacity:256,name:'SF_ActionAnswers',fieldVolume:true});
     this.mesh=this.batch.mesh;this.toLocal=toLocal;
-    this.particles=new ForceParticleFlow(this.mesh,{capacity:192});
+    this.particles=new LeanFlowAdapter();
     this.particleOptions={reducedMotion:false,reducedFlash:false};
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.anchor={x:0,z:0};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
