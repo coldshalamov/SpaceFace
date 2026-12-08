@@ -430,13 +430,7 @@ import {
 } from './precompile.js';
 import {
   detectGpu,
-  shouldSuggestIntegratedPreset,
-  applyAutoQualityPreset,
-  autoWebQualityPresetForGpu,
-  isWebRuntimeHost,
-  matchingQualityPreset,
   DEFAULT_QUALITY_PRESET,
-  qualityModeForVideo,
   softwareRendererEmergencyProfile,
 } from './adaptiveQuality.js';
 import { displayPixelRatio, normalizeWorldResolution, worldContentScale } from './worldResolution.js';
@@ -11414,49 +11408,9 @@ export const render = {
       }, softwareEmergency.toastDelayMs);
     }
 
-    // Demo/owner policy (2026-11-07): an integrated GPU on the Auto policy starts on the High
-    // performance preset. The owner explicitly chose a stable picture over a spiky 60 on this
-    // hardware. A Manual preset or any explicit video key is never overridden.
-    //
-    // WEB-FIRST-RUN-1: a browser visitor is a stranger with an untouched profile, so the web
-    // route makes the same one-time choice for every GPU class (autoWebQualityPresetForGpu:
-    // Low for integrated or software, Balanced for an unknown/hidden renderer, High for a
-    // discrete card). Electron keeps the established policy above. Both paths write the preset
-    // once and never look at frame time again; Settings → Video shows and changes it.
-    //
-    // DEMO-SWARM-UX-2: this used to announce itself with a toast 1.6 s later — which landed on
-    // the first fight beat when the arena rebuilt the renderer. Settings → Video now carries the
-    // fact (a standing note), so the fight is never interrupted by a system-settings message.
-    const autoVideo = state.settings && state.settings.video;
-    const webRuntime = isWebRuntimeHost();
-    const autoPreset = webRuntime
-      ? autoWebQualityPresetForGpu(gpu)
-      : (gpu && (gpu.tier === 'integrated' || gpu.tier === 'software') ? 'low' : null);
-    const autoMatches = autoPreset ? matchingQualityPreset(autoVideo) : null;
-    if (autoPreset && qualityModeForVideo(autoVideo) === 'auto' && !this._bootQualityApplied) {
-      this._bootQualityApplied = true;
-      // A hand-tweaked Automatic picture (no preset matches exactly) is the player's, never ours
-      // to re-pin on a renderer rebuild. A matching preset is the boot choice; move it when this
-      // GPU class resolves to a different one.
-      const applied = autoMatches === null ? null : applyAutoQualityPreset(state.settings, autoPreset);
-      if (webRuntime) {
-        try {
-          const root = globalThis.document && globalThis.document.documentElement;
-          if (root && root.dataset) {
-            root.dataset.sfQualityPreset = autoPreset;
-            root.dataset.sfQualitySource = autoMatches === null ? 'web-player' : 'web-gpu';
-            root.dataset.sfQualityRenderer = String(gpu && gpu.renderer || 'unknown');
-          }
-        } catch (_) { /* the dataset is a display fact; never a boot gate */ }
-      }
-      if (applied) {
-        try { bus.emit('settings:changed', { section: 'video', key: null }); } catch (_) { /* live apply is best-effort */ }
-      }
-    } else if (shouldSuggestIntegratedPreset(gpu, autoVideo) && !this._integratedPresetSuggested) {
-      // The preset is never auto-applied when the player has made a Manual choice; the suggestion
-      // is a Settings → Video note for the same reason the applied preset is.
-      this._integratedPresetSuggested = true;
-    }
+    // One profile, chosen once: every launch resolves to a fixed Manual preset (graphicsProfileBootstrap),
+    // so there is no boot-time Auto pick, no iGPU 30 Hz branch and nothing that changes mode mid-game.
+    // Settings -> Video is the only place the picture or the cap changes.
 
     // ?perf — auto-enable the on-screen FPS/GPU/scale overlay for quick self-diagnosis.
     try { if (query && query.get('perf') != null && this.diag) this.diag.setOverlay(true); } catch (_) {}
