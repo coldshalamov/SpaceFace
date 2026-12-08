@@ -11,7 +11,7 @@ import {
   BREAKWATER_RAIDER, breakwaterRecordId,
 } from './definition.js';
 import {
-  ensurePhysicsBodySpec, physicsBodyNativeReady, readPhysicsTelemetry,
+  ensurePhysicsBodySpec, physicsBodyNativeReady, readPhysicsTelemetry, requestPhysicsTelemetry,
   writePhysicsControl, cancelOwnedPhysicsControl,
 } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -528,6 +528,7 @@ export function createBreakwaterSpurPhysical(ctx) {
     if (!entity) return { ok: false, reason: 'load_missing' };
     if (!physicsBodyNativeReady(entity)) return { ok: false, reason: 'body_not_ready' };
     if (dist2XZ(entity.pos, gatePos) > radius * radius) return { ok: false, reason: 'out_of_range', entity };
+    requestPhysicsTelemetry(entity); // telemetry is published on demand: declare this gate reads it
     const tele = readPhysicsTelemetry(entity) || {};
     const vel = entity.vel || tele.vel || { x: 0, z: 0 };
     if (Math.hypot(finite(vel.x), finite(vel.z)) > BREAKWATER_SEAT_CAPS.speedWuPerS) {

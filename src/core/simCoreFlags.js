@@ -7,7 +7,7 @@
 // measure again — same machine state, same scene, seconds apart.
 //
 // Defaults are the shipped behaviour, and each flag below states its own default: not every flag
-// is ON (`telemetryDemand` is deliberately OFF until every shipped reader opts in). A flag is only
+// is ON. A flag is only
 // read at a branch the step already takes (a boolean per body at most), never in a way that changes
 // results. The flags exist for measurement and for a fail-open retreat if a platform misbehaves;
 // they are not a feature system and nothing in the game sets them.
@@ -15,13 +15,11 @@
 const DEFAULTS = Object.freeze({
   /**
    * Per-body physics telemetry only for bodies a gameplay owner inspects.
-   * DEFAULT OFF: several shipped readers (the rig workshop's new-keel admission, the buoy
-   * service, the SG-02/SG-06 checks) still read the receipt without opting in, so demand
-   * publication silently removed a player feature. The flag stays implemented for a later
-   * pull-based migration; every reader must call requestPhysicsTelemetry first before it can
-   * default on. Three owners opt in today (Crucible shutters, Kilnback completion, rig seed).
+   * DEFAULT ON: every shipped reader opts in with requestPhysicsTelemetry (Crucible shutters,
+   * Kilnback completion, rig seed, Breakwater freight gate). A new reader must call it where it
+   * binds the body, or it reads null.
    */
-  telemetryDemand: false,
+  telemetryDemand: true,
   /**
    * A due economy pass advances by a fixed quantum per fixed tick instead of one 130 ms step.
    * DEFAULT ON: the per-fixed-tick drain (`drainTick`), serialized pass cursor and 2100-tick/60 s
