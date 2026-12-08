@@ -95,6 +95,9 @@ function tryFocusActiveScreen() {
  * @param {string} [opts.cancelLabel='Cancel']
  * @param {boolean} [opts.danger=false] - renders the confirm button + title in the danger color
  * @param {*}      [opts.cancelValue=false] â€” resolved on the cancel key (Esc keeps dismissValue)
+ * @param {(close:function(*):void)=>HTMLElement} [opts.render] — builds extra controls shown under the body;
+ *   any `.sf-confirm__key` inside joins the Tab/arrow/pad focus walk, and `close(value)` resolves the dialog
+ * @param {boolean} [opts.escHint=true] — print the Esc badge on the cancel key
  * @param {*}      [opts.dismissValue]      â€” resolved on Esc/backdrop/external dismiss; defaults to cancelValue
  * @returns {Promise<boolean>}
  */
@@ -172,11 +175,16 @@ export function confirm(opts) {
   kbd.className = 'sf-confirm__kbd';
   kbd.setAttribute('aria-hidden', 'true');
   kbd.textContent = 'Esc';
-  cancelBtn.appendChild(kbd);
+  if (opts.escHint !== false) cancelBtn.appendChild(kbd);
+  let extraNode = null;
 
   root.innerHTML = '';
   root.appendChild(dialog);
   document.body.classList.add('ui-modal-open');
+  if (typeof opts.render === 'function') {
+    try { extraNode = opts.render((v) => close(v)); } catch (_) { extraNode = null; }
+    if (extraNode) dialog.insertBefore(extraNode, dialog.querySelector('#sf-confirm-note'));
+  }
   // Danger dialogs default to Cancel so a stray Enter never commits an irreversible action.
   const initialFocus = opts.danger ? cancelBtn : okBtn;
   const focusInitial = () => {
@@ -290,11 +298,17 @@ export function confirm(opts) {
       if (document.activeElement === okBtn) { ev.preventDefault(); ev.stopPropagation(); close(true); }
       else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); close(cancelValue); }
     }
-    else if (ev.key === 'Tab') {
+    else if (ev.key === 'Tab' || (extraNode && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown'))) {
       ev.preventDefault();
       ev.stopPropagation();
-      // cycle between cancel and ok
-      if (document.activeElement === okBtn) cancelBtn.focus(); else okBtn.focus();
+      if (extraNode) {
+        // a dialog with extra keys walks every key in reading order
+        const keys = Array.from(dialog.querySelectorAll('.sf-confirm__key')).filter((k) => !k.disabled);
+        const back = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || (ev.key === 'Tab' && ev.shiftKey);
+        const at = keys.indexOf(document.activeElement);
+        const next = keys[((at < 0 ? 0 : at) + (back ? -1 : 1) + keys.length) % keys.length];
+        if (next) next.focus({ preventScroll: true });
+      } else if (document.activeElement === okBtn) cancelBtn.focus(); else okBtn.focus();
     }
   });
 

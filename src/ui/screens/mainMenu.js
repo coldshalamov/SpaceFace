@@ -570,90 +570,56 @@ function titleTabLadder(r) {
 }
 /**
  * The run-2 card: the Threat wager as a row of toggles, an empty wager slot (the Kiln fills it later),
- * and one confirm key that skips straight into the run. Enter/Space or a click/tap/controller press on
- * Fly starts; Escape backs out to the title; the arrows and Tab walk every control. Resolves
- * `{ play, threats }`, `{ more }`, or null.
+ * and one confirm key that skips straight into the run. It is the shared confirm dialog with a custom
+ * body, so the keyboard, the mouse, touch and the controller (A / D-pad / B) all drive it the way they
+ * drive every other dialog. Resolves `{ play, threats }`, `{ more }`, or null (Back / Esc / B).
  */
-function openSwarmRunCard(threatRows) {
-  return new Promise((resolve) => {
-    const opener = document.activeElement;
-    const picks = new Set();
-    const root = el('div', 'sf-swarm-card-root');
-    root.style.cssText = 'position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;background:#05090bcc;';
-    const card = el('div', 'sf-confirm sf-swarm-card');
-    card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-modal', 'true');
-    card.setAttribute('aria-labelledby', 'sf-swarm-card-title');
-    card.style.cssText = 'max-width:min(680px,92vw);padding:24px 28px;display:flex;flex-direction:column;gap:14px;position:relative;opacity:1;transform:none;';
-    const head = el('h2', 'sf-confirm__title', 'Raise the stakes?');
-    head.id = 'sf-swarm-card-title';
-    const body = el('p', 'sf-confirm__body', 'Optional. Each Threat makes the room harder and pays a bigger Bounty. Skip it to fly the plain run.');
+export function openSwarmRunCard(threatRows) {
+  const picks = new Set();
+  const render = (close) => {
+    const wrap = el('div', 'sf-swarm-card__body');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
     const row = el('div', 'sf-swarm-card__threats');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Threats');
     row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
-    const controls = [];
     for (const threat of threatRows) {
-      const chip = el('button', 'sf-confirm__key sf-swarm-card__threat', '');
+      const chip = el('button', 'sf-confirm__key sf-swarm-card__threat', `${threat.name}  +${Math.round(threat.bounty * 100)}%`);
       chip.type = 'button';
       chip.dataset.threat = threat.id;
       chip.setAttribute('role', 'checkbox');
       chip.setAttribute('aria-checked', 'false');
-      chip.title = threat.blurb;
-      chip.style.cssText = 'flex:1 1 30%;min-width:170px;text-align:left;';
-      const paint = () => {
-        const on = picks.has(threat.id);
-        chip.setAttribute('aria-checked', on ? 'true' : 'false');
-        chip.textContent = `${on ? '[x] ' : '[ ] '}${threat.name}  +${Math.round(threat.bounty * 100)}%`;
-      };
-      paint();
-      chip.addEventListener('click', () => { if (picks.has(threat.id)) picks.delete(threat.id); else picks.add(threat.id); cue('confirm'); paint(); });
+      chip.setAttribute('aria-description', threat.blurb);
+      chip.style.cssText = 'flex:1 1 30%;min-width:170px;justify-content:flex-start;';
+      chip.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (picks.has(threat.id)) picks.delete(threat.id); else picks.add(threat.id);
+        chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
+        cue('confirm');
+      });
       row.appendChild(chip);
-      controls.push(chip);
     }
-    const wager = el('p', 'sf-confirm__note sf-swarm-card__wager', 'Wager: none yet');
+    // The Kiln fills this later; until it does the slot stays out of the way.
+    const wager = el('p', 'sf-confirm__body sf-swarm-card__wager', '');
     wager.dataset.slot = 'wager';
-    wager.hidden = false;
-    const keys = el('div', 'sf-confirm__keys');
-    const more = el('button', 'sf-confirm__key sf-confirm__cancel', 'Ship and room');
+    wager.hidden = true;
+    const more = el('button', 'sf-confirm__key sf-swarm-card__more', 'Ship and room');
     more.type = 'button';
     more.dataset.action = 'more';
-    const fly = el('button', 'sf-confirm__key sf-confirm__ok sf-confirm__key--lamp', 'Fly');
-    fly.type = 'button';
-    fly.dataset.action = 'play';
-    keys.append(more, fly);
-    controls.push(more, fly);
-    card.append(head, body, row, wager, keys);
-    root.appendChild(card);
-    document.body.appendChild(root);
-    document.body.classList.add('ui-modal-open');
-    let done = false;
-    const finish = (value) => {
-      if (done) return;
-      done = true;
-      root.removeEventListener('keydown', onKey, true);
-      root.remove();
-      document.body.classList.remove('ui-modal-open');
-      if (!value && opener && typeof opener.focus === 'function') { try { opener.focus({ preventScroll: true }); } catch (_) { /* best-effort */ } }
-      resolve(value);
-    };
-    function onKey(ev) {
-      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(null); return; }
-      const i = controls.indexOf(document.activeElement);
-      const step = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' || (ev.key === 'Tab' && !ev.shiftKey) ? 1
-        : (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || ev.key === 'Tab') ? -1 : 0;
-      if (step) {
-        ev.preventDefault(); ev.stopPropagation();
-        controls[(i + step + controls.length) % controls.length].focus({ preventScroll: true });
-        cue('move');
-      }
-    }
-    root.addEventListener('keydown', onKey, true);
-    root.addEventListener('click', (ev) => { if (ev.target === root) finish(null); });
-    more.addEventListener('click', () => finish({ more: true }));
-    fly.addEventListener('click', () => finish({ play: true, threats: Array.from(picks) }));
-    try { fly.focus({ preventScroll: true }); } catch (_) { /* best-effort */ }
-  });
+    more.style.cssText = 'align-self:flex-start;';
+    more.addEventListener('click', (ev) => { ev.stopPropagation(); close({ more: true }); });
+    wrap.append(row, wager, more);
+    return wrap;
+  };
+  return confirm({
+    title: 'Raise the stakes?',
+    body: 'Optional. Each Threat makes the room harder and pays a bigger Bounty. Skip it to fly the plain run.',
+    confirmLabel: 'Fly',
+    cancelLabel: 'Back',
+    cancelValue: null,
+    dismissValue: null,
+    render,
+  }).then((answer) => (answer === true ? { play: true, threats: Array.from(picks) } : answer || null));
 }
 
 export const mainMenuScreen = {
@@ -1102,28 +1068,39 @@ export const mainMenuScreen = {
   /**
    * ONE PRESS TO PLAY. A pilot with no launched run goes straight into Swarm round 1 (Foundry,
    * starter hull, no Threat, no wager) behind the ordinary loading cover. From run 2 the door shows the
-   * run card first. The old setup screen stays reachable under Customize Swarm and the card's More key.
+   * run card first. The setup screen stays reachable from the card's Ship and room key and Run Over's Back to Swarm.
    */
   async _playSwarm(ctx) {
     if (this._swarmDoorBusy) return;
     this._swarmDoorBusy = true;
+    let launched = false;
+    let offs = [];
     try {
       const launch = await import('../crucibleLaunch.js');
       if (launch.swarmDoorRoute() === 'launch') {
         cue('confirm');
-        if (!launch.launchSwarmDoor(ctx.bus)) pushWhenReady(ctx, 'crucible', 'Swarm');
+        launched = launch.launchSwarmDoor(ctx.bus);
+        if (!launched) pushWhenReady(ctx, 'crucible', 'Swarm');
         return;
       }
       const { SWARM_THREATS } = await import('../../data/swarmThreats.js');
+      // A new game or a load (from any door) ends the card; it must never stay over the loading cover.
+      const closeCard = () => { try { dismissConfirm(); } catch (_) { /* nothing open */ } };
+      if (ctx.bus && typeof ctx.bus.on === 'function') offs = [ctx.bus.on('game:new', closeCard), ctx.bus.on('game:load', closeCard)];
       const answer = await openSwarmRunCard(SWARM_THREATS);
       if (answer && answer.more) pushWhenReady(ctx, 'crucible', 'Swarm');
-      else if (answer && answer.play && !launch.launchSwarmDoor(ctx.bus, { threats: answer.threats })) {
-        pushWhenReady(ctx, 'crucible', 'Swarm');
+      else if (answer && answer.play) {
+        launched = launch.launchSwarmDoor(ctx.bus, { threats: answer.threats });
+        if (!launched) pushWhenReady(ctx, 'crucible', 'Swarm');
       }
     } catch {
       pushWhenReady(ctx, 'crucible', 'Swarm');
     } finally {
-      this._swarmDoorBusy = false;
+      for (const off of offs) { try { if (typeof off === 'function') off(); } catch (_) { /* best-effort */ } }
+      // After a launch the door stays latched until the title hides, so a held Enter cannot open the
+      // card over the loading cover; a failed launch frees it at once.
+      if (launched) setTimeout(() => { this._swarmDoorBusy = false; }, 10000);
+      else this._swarmDoorBusy = false;
     }
   },
 
@@ -1325,6 +1302,7 @@ export const mainMenuScreen = {
   },
 
   onShow(ctx) {
+    this._swarmDoorBusy = false;
     this._render(ctx);
     this._shown = true;
     this._showToken = (this._showToken || 0) + 1;
@@ -1347,6 +1325,7 @@ export const mainMenuScreen = {
     this._maybeOfferFirstLight(ctx);
   },
   onHide() {
+    this._swarmDoorBusy = false;
     cancelPendingScreenWait(this._ctx);
     this._shown = false;
     this._showToken = (this._showToken || 0) + 1;

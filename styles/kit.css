@@ -514,6 +514,10 @@ body.k-screen-top #modal-backdrop { background: none; }
 /* Verbs: pressable fields with the one cut (top-right 45°, painted by the fill gradient —
    deckplate CUT_FILL). Focus latches ONE ring round the key; the destructive verb floods red
    on intent and keeps a red rule at rest. */
+.sf-swarm-card__threat[aria-checked="true"] { border-color: var(--dp-lamp-hot, #ffd35c); color: var(--dp-lamp-hot, #ffd35c);
+  background: color-mix(in srgb, var(--dp-lamp-hot, #ffd35c) 14%, transparent); }
+.sf-swarm-card__threat::before { content: ""; flex: none; width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 2px; }
+.sf-swarm-card__threat[aria-checked="true"]::before { background: currentColor; }
 .sf-confirm__keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; padding-top: 15px; border-top: 1px solid var(--dp-rule); }
 .sf-confirm__key { all: unset; box-sizing: border-box; cursor: pointer; position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 42px; min-width: 0; max-width: 100%; padding: 8px 18px; overflow-wrap: anywhere;

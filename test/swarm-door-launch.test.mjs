@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   launchSwarmDoor, lastCrucibleSetup, clearCrucibleSetup, swarmDoorRoute, swarmRunsStarted, requestCrucibleRun, swarmPlaySetup,
 } from '../src/ui/crucibleLaunch.js';
-import { loadCrucibleMeta, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
+import { loadCrucibleMeta, saveCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { SWARM_THREATS } from '../src/data/swarmThreats.js';
 
 function memoryStorage() {
@@ -58,4 +58,31 @@ test('an old save that already played counts as started, and a boot rehearsal ne
   const setup = swarmPlaySetup();
   requestCrucibleRun(recordingBus(), { ...setup, bootRehearsal: true }, 'swarm');
   assert.equal(swarmRunsStarted(), 0);
+});
+
+test('the worker settling a run against its boot-time copy cannot send the pilot back to the one-press launch', () => {
+  memoryStorage();
+  const mainStorage = globalThis.localStorage;
+  // The worker seeded its own copy before the bump: explicit runsStarted 0.
+  const seeded = new Map([['sf.save.crucible_meta', mainStorage.getItem('sf.save.crucible_meta') ?? '']]);
+  const workerCopy = loadCrucibleMeta();
+  workerCopy.runsStarted = 0;
+  const workerStorage = {
+    getItem: (k) => (seeded.has(k) ? seeded.get(k) : null),
+    setItem: (k, v) => { seeded.set(k, String(v)); },
+    removeItem: (k) => { seeded.delete(k); },
+  };
+  saveCrucibleMeta(workerCopy, workerStorage);
+  launchSwarmDoor(recordingBus());
+  assert.equal(swarmDoorRoute(), 'card');
+  const result = {
+    outcome: 'defeat', seed: 11, ruleset: 'swarm', arenaId: 'helios_core', wave: 2, deepestWave: 2, wavesCleared: 1,
+    highestRoundEntered: 2, lastRoundCleared: 1, roundThreatBudget: 100, roundThreatResolved: 50, score: 500, credits: 10, bestChain: 2,
+  };
+  const settled = settleCrucibleRun({ result, run: { kind: 'survival', ruleset: 'swarm', seed: 11, arenaId: 'helios_core' }, storage: workerStorage });
+  assert.ok(settled, 'the worker settled the run');
+  // The relay writes the worker's copy over main's, counter and all.
+  mainStorage.setItem('sf.save.crucible_meta', workerStorage.getItem('sf.save.crucible_meta'));
+  assert.equal(loadCrucibleMeta().runsStarted, 0, 'the relay really did reset the counter');
+  assert.equal(swarmDoorRoute(), 'card', 'the second press still gets the card');
 });

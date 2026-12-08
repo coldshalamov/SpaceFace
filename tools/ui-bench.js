@@ -1814,6 +1814,16 @@ async function openOverlay(kind) {
     window.__BENCH_OVERLAY = document.querySelector('.sf-confirm') ? `${kind} open` : `${kind} did not open`;
     return;
   }
+  if (kind === 'swarm-card') {
+    const { openSwarmRunCard } = await import('../src/ui/screens/mainMenu.js');
+    const { SWARM_THREATS } = await import('../src/data/swarmThreats.js');
+    openSwarmRunCard(SWARM_THREATS);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const first = document.querySelector('.sf-swarm-card__threat');
+    if (first) first.click();
+    window.__BENCH_OVERLAY = document.querySelector('.sf-swarm-card__body') ? 'swarm-card open' : 'swarm-card did not open';
+    return;
+  }
   if (kind === 'find') {
     const { createGlobalFind } = await import('../src/ui/globalFind.js');
     const find = createGlobalFind(ctx);

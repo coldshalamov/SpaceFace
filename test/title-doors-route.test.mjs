@@ -77,8 +77,9 @@ test('the doors are the composition at every size, and the lab verbs are hidden 
     'the predicate moved to devMode.js and left nothing behind');
 });
 
-test('public Swarm opens setup; title never directly issues the quick-start command', () => {
-  assert.match(MENU, /case 'swarm':\s*case 'swarmSetup':\s*case 'crucible': pushWhenReady\(ctx, 'crucible', 'Swarm'\)/);
-  assert.doesNotMatch(MENU, /requestCrucibleRun\(|requestSwarmQuickStart\(/, 'one Swarm launch path: the title never starts a run, the front\'s Launch does');
+test('the Swarm door is one press to play: the title launches through the door helper, never the raw run request', () => {
+  assert.match(MENU, /case 'swarm': this\._playSwarm\(ctx\); return;/);
+  assert.match(MENU, /launch\.launchSwarmDoor\(ctx\.bus/, 'the title launches only through the door helper (setup, counter and request live in crucibleLaunch)');
+  assert.doesNotMatch(MENU, /requestCrucibleRun\(|requestSwarmQuickStart\(/, 'the title never builds a run request itself');
   assert.match(CSS, /pointer-events:auto !important; touch-action:manipulation; user-select:none;/);
 });

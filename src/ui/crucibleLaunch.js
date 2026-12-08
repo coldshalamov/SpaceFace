@@ -388,7 +388,15 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
 export function swarmRunsStarted(profile = null) {
   let meta = profile;
   if (!meta) { try { meta = loadCrucibleMeta(); } catch { meta = null; } }
-  return meta && Number.isInteger(meta.runsStarted) && meta.runsStarted > 0 ? meta.runsStarted : 0;
+  if (!meta) return 0;
+  const started = Number.isInteger(meta.runsStarted) && meta.runsStarted > 0 ? meta.runsStarted : 0;
+  // The sim worker settles a run against its own boot-time copy of the profile and writes that copy
+  // back, which can reset the counter to 0. The records it keeps itself survive the relay: a settled
+  // run or a history row means this pilot has launched before.
+  const settled = meta.records && meta.records.lifetime && Number.isInteger(meta.records.lifetime.runs) && meta.records.lifetime.runs > 0
+    ? meta.records.lifetime.runs : 0;
+  const played = Array.isArray(meta.history) && meta.history.length ? 1 : 0;
+  return Math.max(started, settled, played);
 }
 
 /** One launched run, counted once, on the launch itself. Best-effort: a full disk never blocks a run. */
