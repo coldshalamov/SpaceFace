@@ -51,10 +51,10 @@ export const SHIP_LEDGER_TEMPLATES = deepFreeze({
   ]),
   trade: variants('trade', [
     // one shape: the verb first, the figure last, so the sentence agrees with the tape's sign
-    '{verb} {qty} units {commodity} · {station} · {credits} cr',
-    '{verb} {qty} units {commodity} · {station} · {credits} cr cleared',
-    '{verb} {qty} units {commodity} · {station} · {credits} cr on the receipt',
-    '{verb} {qty} units {commodity} · {station} · {credits} cr booked',
+    '{verb} {qty} {units} of {commodity} · {station} · {credits} cr',
+    '{verb} {qty} {units} of {commodity} · {station} · {credits} cr cleared',
+    '{verb} {qty} {units} of {commodity} · {station} · {credits} cr on the receipt',
+    '{verb} {qty} {units} of {commodity} · {station} · {credits} cr booked',
   ]),
   rumor: variants('rumor', [
     'A voice put {wreck} somewhere beyond {sector}. No coordinates yet.',

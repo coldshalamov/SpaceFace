@@ -446,6 +446,7 @@ function collectCandidates(state, options = {}) {
     const base = tradeReceiptBase(entry, side);
     const receiptIdentity = text(entry.receiptId, '')
       || (probe ? base : `${base}:occurrence-${tradeOccurrenceByIndex.get(index) || 1}`);
+    const qty = Math.max(0, Math.floor(finite(entry.qty, 0)));
     add({
       type: 'trade',
       sourceId: receiptIdentity,
@@ -454,7 +455,8 @@ function collectCandidates(state, options = {}) {
       tokens: {
         verb: side === 'sell' ? 'Sold' : 'Bought',
         verbPast: side === 'sell' ? 'sold' : 'bought',
-        qty: Math.max(0, Math.floor(finite(entry.qty, 0))),
+        qty,
+        units: qty === 1 ? 'unit' : 'units',
         commodity: commodityName(entry.commodityId),
         station: stationName(entry.stationId),
         credits: Math.round(Math.abs(finite(entry.total, 0))).toLocaleString('en-US'),

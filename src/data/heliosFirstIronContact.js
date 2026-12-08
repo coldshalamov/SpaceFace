@@ -198,7 +198,7 @@ export function firstIronContactReply(state, worker, offer) {
     || !(offer.expiresAt > state.simTime) || !offer.actions?.some(a => a.id === 'route')) return null;
   if (identity.phase === 'homebound') {
     const station = ironBuyer(state), qty = identity.freeIronQuantity;
-    const reason = `${qty} units of unsealed iron aboard. Helios Market buys it — separate from your ticket pay.`;
+    const reason = `${qty} ${qty === 1 ? 'unit' : 'units'} of unsealed iron aboard. Helios Market buys it — separate from your ticket pay.`;
     return { lines: ['SEAM CUTTER · Cut is paid. That iron is yours.', reason],
       firstIronCourse: { ...identity, pos: { x: station.pos.x, z: station.pos.z }, sectorId: SECTOR,
         targetEntityId: station.id, label: 'Helios · sell held iron', reason, autopilot: false } };

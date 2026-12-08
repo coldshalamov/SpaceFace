@@ -208,7 +208,7 @@ test('buyer offers reject changed positive free-iron quantities without restorin
       assert.equal(reply(f, old), null, `${change.name}: reject the outdated offer before creating a reply`);
       const fresh = reply(f);
       assert.equal(fresh.firstIronCourse.freeIronQuantity, change.free, change.name);
-      assert.ok(fresh.lines.some(line => line.includes(`${change.free} units of unsealed iron`)), change.name);
+      assert.ok(fresh.lines.some(line => line.includes(`${change.free} ${change.free === 1 ? 'unit' : 'units'} of unsealed iron`)), change.name);
       assert.equal(homeboundOwnedState(f), before, `${change.name}: advice cannot repair or consume cargo`);
     } finally { f.close(); }
   }
@@ -239,7 +239,7 @@ test('queued buyer replies reject partial removal, reservation or pickup and a f
       assert.equal(courses.length, 1, `${change.name}: a fresh choice succeeds`);
       assert.equal(courses[0].targetEntityId, f.station.id);
       assert.equal(courses[0].autopilot, false);
-      assert.ok(courses[0].reason.includes(`${change.free} units of unsealed iron`), change.name);
+      assert.ok(courses[0].reason.includes(`${change.free} ${change.free === 1 ? 'unit' : 'units'} of unsealed iron`), change.name);
       assert.equal(homeboundOwnedState(f), before, `${change.name}: current advice is read-only too`);
     } finally { m?.close(); f.close(); }
   }

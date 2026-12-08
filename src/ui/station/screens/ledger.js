@@ -85,11 +85,12 @@ export function readingOf(entry) {
       const credits = Number(String(t.credits || '').replace(/[^0-9.]/g, ''));
       const sold = t.verbPast === 'sold';
       const qty = Number(t.qty);
+      const unitWord = str(t.units) || (qty === 1 ? 'unit' : 'units');
       const perUnit = Number.isFinite(credits) && qty > 0 ? Math.round(credits / qty) : null;
       const effect = [perUnit != null ? `${perUnit.toLocaleString('en-US')} cr per unit` : '', str(t.station)].filter(Boolean).join(' · ');
       // one label says the direction (TRADE · SOLD); the unit is only the unit, on the numeral's baseline
       return { hero: Number.isFinite(credits) ? `${sold ? '+' : '\u2212'}${credits.toLocaleString('en-US')}` : str(t.credits), unit: 'cr',
-        title: [qty > 0 ? `${qty} units` : '', str(t.commodity)].filter(Boolean).join(' '), kicker: kick(type, sold ? 'sold' : 'bought'), line: effect };
+        title: [qty > 0 ? `${qty} ${unitWord}` : '', str(t.commodity)].filter(Boolean).join(' '), kicker: kick(type, sold ? 'sold' : 'bought'), line: effect };
     }
     case 'witness':
       return t.credits
