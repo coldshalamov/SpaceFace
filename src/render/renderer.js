@@ -21702,14 +21702,6 @@ export const render = {
       if (mode === 'flight') {
         this._drainFoundryEnvPending?.();
         tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
-        // Debug hook: the env the revealed flight lights with. firstPlayable paint (below)
-        // re-stamps foundryEnvAtReveal on routes that present a playable frame.
-        state.render.foundryEnvAtFlight = {
-          source: this._envMapSource ?? null,
-          pending: this._foundryEnvPending === true,
-          foundryResident: !!this._foundryEnvTexture,
-          frozen: getLoadSession(this).picture.envFrozen === true,
-        };
       }
       if (mode === 'menu' || mode === 'loading') vf.clearReadyPackagedBodies(`mode-${mode}`);
       // Continue starts its cohort during save:loaded; the worker may acknowledge
@@ -24155,7 +24147,6 @@ export const render = {
     const units = (warm.root.children || []).slice();
     let compiledUnits = 0;
     let scratch = null;
-    const started = performance.now();
     try {
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
       for (const unit of units) {
@@ -24179,13 +24170,6 @@ export const render = {
       return { units: units.length, compiledUnits };
     } finally {
       try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
-      if (state.render) {
-        state.render.adventureOpeningMenuWarm = {
-          units: units.length,
-          compiledUnits,
-          ms: Math.round(performance.now() - started),
-        };
-      }
     }
   },
 
@@ -25595,15 +25579,13 @@ export const render = {
    * independent of every other deadline, so nothing cuts it.
    */
   async _admitFoundryHallForFlight(set) {
-    const { state, renderer } = this;
+    const { renderer } = this;
     if (!set || !set.root) return null;
     // No renderer or compile function is a launch that cannot admit its hall: reject, never report "done".
     if (!renderer || typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) {
       throw new Error('The Foundry hall could not be compiled: the renderer is unavailable.');
     }
-    const started = performance.now();
     let scratch = null;
-    let chunks = 0;
     try {
       await Promise.resolve(set.ready).catch(() => null);
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
@@ -25614,11 +25596,9 @@ export const render = {
         // A chunk whose program the driver refuses stays best-effort (the link reporter records it).
         try { await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene); } catch (_) { /* driver result, recorded by the link reporter */ }
         try { await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene); } catch (_) { /* driver result, recorded by the link reporter */ }
-        chunks += 1;
       }
     } finally {
       try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
-      if (state.render) state.render.foundryHallAdmission = { chunks, ms: Math.round(performance.now() - started) };
     }
     return null;
   },
@@ -31562,11 +31542,7 @@ export const render = {
     diagnostics.candidates = query.candidateCount;
     diagnostics.transformed = transformed;
     if (transformed === 0) this._persistentSubmitLanes.noteUnchangedFrame();
-    const persistentUploads = consumePersistentSubmitUploads(this._persistentSubmitLanes);
-    if (this.state && this.state.render) {
-      this.state.render.persistentSubmitUploads = persistentUploads;
-      this.state.render.persistentSubmitLanes = this._persistentSubmitLanes.diagnostics();
-    }
+    consumePersistentSubmitUploads(this._persistentSubmitLanes);
     diagnostics.fullSynced = fullSynced;
     diagnostics.culled = query.culledCount;
     diagnostics.newlyVisible = query.newlyVisibleCount;

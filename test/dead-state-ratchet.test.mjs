@@ -30,14 +30,6 @@ const PREFILTER = 'lastPresentedCallbackMs|persistentSubmitUploads|state\\.rende
 // createPersistentSubmitLanes and the `_persistentSubmitLanes` owner keep their names.
 const DEAD_STATE = /\blastPresentedCallbackMs\b|\bpersistentSubmitUploads\b|state\.render\.persistentSubmitLanes\b/;
 
-// Debt, may only shrink. Packet W3-DEAD-STATE-1 found src/render/renderer.js dirty in the
-// shared checkout, so that file's pass was skipped and reported, not edited. These are the
-// exact dead writes it still owes; delete this map when that pass lands. Anything else —
-// including a third persistent-submit field — fails the ratchet today.
-const SKIPPED_DIRTY_FILE_PASS = new Map([
-  ['src/render/renderer.js', /\bpersistentSubmitUploads\b|state\.render\.persistentSubmitLanes\b/],
-]);
-
 /** Tracked source files (and untracked new ones) that can hold one of the dead fields. */
 function candidateFiles() {
   let listed = '';
@@ -64,11 +56,9 @@ test('burned-down dead state stays deleted across src, test, scripts and tools',
   for (const rel of candidateFiles()) {
     if (rel === SELF) continue;
     const text = readFileSync(path.join(ROOT, rel), 'utf8');
-    const pending = SKIPPED_DIRTY_FILE_PASS.get(rel) || null;
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i += 1) {
       if (!DEAD_STATE.test(lines[i])) continue;
-      if (pending && pending.test(lines[i])) continue; // the reported renderer pass still owes these
       hits.push(`${rel}:${i + 1}`);
     }
   }
