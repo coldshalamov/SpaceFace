@@ -1,4 +1,5 @@
 import { isReportInRestitution } from '../missions/restitutionReadout.js';
+import { entityIndexObject, entityIndexLane } from '../core/entityIndexRead.js';
 // Shared mission helpers extracted from missions.js so the ops modules can import the
 // vocabulary without importing the composite. This module must never import './missions.js':
 // that edge is what made a direct ops import hit the composite's TDZ. Keep behaviour identical
@@ -825,13 +826,12 @@ export const ONBOARDING_CHOICE_LOOPS = Object.freeze([
 ]);
 
 /** Record first dock for the corridor hierarchy. Idempotent; returns true on first mark. */
-export function markCorridorFirstDock(state, stationId = null, simTime = 0) {
+export function markCorridorFirstDock(state, simTime = 0) {
   if (!state || typeof state !== 'object') return false;
   state.ui = state.ui || {};
   if (state.ui.corridorFirstDocked === true) return false;
   state.ui.corridorFirstDocked = true;
   state.ui.corridorFirstDockAtS = Math.max(0, Number(simTime) || 0);
-  if (stationId != null) state.ui.corridorFirstDockStationId = String(stationId);
   return true;
 }
 
@@ -1463,11 +1463,7 @@ export function capitalBossPlacementClear(state, pos, radius) {
     const pad = radius + (player.radius || 10) + 150;
     if (distSq(pos, player.pos) < pad * pad) return false;
   }
-  const index = state.entityIndex;
-  const list = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(index.collidables)
-    ? index.collidables
-    : state.entityList;
+  const list = entityIndexLane(state, 'collidables') || state.entityList;
   if (Array.isArray(list)) {
     for (const other of list) {
       if (!other || other.alive === false || !other.pos || other.collides === false) continue;
@@ -1568,13 +1564,12 @@ export function storyBeatTitle(beat) {
 }
 
 export function hasActiveMissionEntityIndex(state) {
-  const index = state && state.entityIndex;
-  return !!(index && index.__spacefaceEntityIndexV1);
+  return !!entityIndexObject(state);
 }
 
 export function missionIndexedEntities(state, primaryKey, secondaryKey) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  const index = entityIndexObject(state);
+  if (index) {
     return index[primaryKey] || index[secondaryKey] || [];
   }
   return (state && state.entityList) || [];

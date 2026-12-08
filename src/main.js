@@ -653,7 +653,6 @@ async function bootBody(handoff = null) {
         if (item && typeof item.finish === 'function') registerHardAdmissionGate(state.render, `title:${item.id || 'item'}`, Promise.resolve().then(() => item.finish()));
       }
     });
-    state.render.titleDwellReport = () => dwellRunner.report();
     dwellRunner.registerLane(createCanvasDrainLane({
       pending: canvasTextureStorePending,
       drainOne: drainCanvasTextureStep,

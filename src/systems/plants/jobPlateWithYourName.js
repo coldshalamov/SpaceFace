@@ -106,7 +106,6 @@ export const jobPlateWithYourName = {
     // The coolant fall: catch the spray and the steam takes the plate.
     if (dist(plate.pos, T.coolantFall) <= T.quenchRadiusWu && coolantSprayActive(now)) {
       this._done = true;
-      state.world.owesDripFavor = true;
       if (this.bus) {
         this.bus.emit('jobs13:vestaPlate:quenched', { t: now });
         this.bus.emit('vfx:burst', { pos: { x: plate.pos.x, z: plate.pos.z }, kind: 'steam', source: 'coolant_fall' });

@@ -142,15 +142,15 @@ test('Scored Crucible parks the campaign objective, waypoint and clocks until ha
 
 test('after first dock, corridor idle yields and priority falls through', () => {
   const state = baseState();
-  assert.equal(markCorridorFirstDock(state, CORRIDOR_OPENING_STATION_ID, 40), true);
+  assert.equal(markCorridorFirstDock(state, 40), true);
   assert.equal(hasCorridorFirstDock(state), true);
   assert.equal(state.ui.corridorFirstDocked, true);
-  assert.equal(state.ui.corridorFirstDockStationId, CORRIDOR_OPENING_STATION_ID);
+  assert.equal(state.ui.corridorFirstDockAtS, 40, 'the first dock stamps the sim time the player reached it');
   assert.equal(resolveCorridorOpeningObjective(state), null);
   assert.equal(buildCorridorOpeningWaypoint(state), null);
-  // Idempotent
-  assert.equal(markCorridorFirstDock(state, 'station_ceres', 99), false);
-  assert.equal(state.ui.corridorFirstDockStationId, CORRIDOR_OPENING_STATION_ID);
+  // Idempotent: the first dock is the beat; a later dock never re-stamps it.
+  assert.equal(markCorridorFirstDock(state, 99), false);
+  assert.equal(state.ui.corridorFirstDockAtS, 40);
 });
 
 test('corridor waypoint falls back when Helios is not yet in the entity list', () => {
