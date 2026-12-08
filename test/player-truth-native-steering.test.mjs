@@ -27,6 +27,10 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
     await send(0, { kind: 'rpc', id: 'boot', op: 'newGameBoot', args: { opts: { seed: 4242 } } },
       { kind: 'mode', mode: 'flight' });
     const state = lane.host.state;
+    // The driver steers with KeyA/KeyD yaw (Pilot scheme). The shipped default is Helm Assist, where A/D
+    // strafe and only the arrows turn (a2f22b16866, owner ruling), so the native steering path under test
+    // is staged on the Pilot scheme explicitly.
+    state.settings.gameplay.controlScheme = 'pilot';
     const player = state.entities.get(state.playerId);
     const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600 }) };
     const attributes = new Map();
