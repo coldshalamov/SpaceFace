@@ -4,12 +4,35 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../scripts/lib/simCommandChannel.mjs';
 import { installSimCommandSink } from '../src/core/simLaneCommands.js';
 import { applyDomainPathUpdate, createDomainDiffer, DOMAIN_MIRROR_KEYS } from '../scripts/lib/simReadModel.mjs';
 import { CRUCIBLE_ARENA_ID } from '../src/ui/crucibleLaunch.js';
 import { save } from '../src/save/saveSystem.js';
 import { resetSharedPlayerStoreMemoForTests } from '../src/save/sharedPlayerStore.js';
+
+// The lean worker's side of the wire: the harness answers the init and turns each hand-written reply
+// into ring records plus one durable message, the way the browser worker publishes a turn.
+function leanPeer(posts, getReceive, getLane) {
+  let harness = null;
+  let acked = 0;
+  const bind = () => { harness ??= createLeanWorkerHarness({ init: posts[0], host: null }); return harness; };
+  return {
+    ready: (msg) => getReceive()({ ...msg, leanTransport: bind().ready }),
+    settle: (stateTick) => {
+      for (let i = 0; i < 8; i++) {
+        const last = posts.findLast(message => message.kind === 'clockCommand');
+        if (!last || last.commandSequence <= acked) return;
+        acked = last.commandSequence;
+        bind().publish({ kind: 'clockTick', stateTick, simTime: stateTick / 60, domainUpdates: [], commandSequence: acked },
+          { deliver: getReceive() });
+        pumpLane(getLane());
+      }
+    },
+    tick: (msg) => { bind().publish(msg, { deliver: getReceive() }); pumpLane(getLane()); },
+  };
+}
 
 function memoryStorage() {
   const values = new Map();
@@ -42,12 +65,13 @@ test('worker career/site hydration preserves records and exposes the current rea
   bus.on('run:resultsReady', () => resultReads.push(structuredClone(state.survivalResultsPublic)));
   const posts = [];
   let receive;
+  const lean = leanPeer(posts, () => receive, () => lane);
   const lane = createSimLaneRuntime({ state, helpers, registry: {}, bus,
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: (message) => posts.push(message), onMessage: (handler) => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [
+  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [
     { segs: ['careers'], v: { origins: { status: 'offered' }, ladders: { hauler: { stepId: 'first_delivery' } } } },
     { segs: ['sites.order'], v: ['site_a'] },
   ] });
@@ -58,7 +82,7 @@ test('worker career/site hydration preserves records and exposes the current rea
   assert.equal(helpers.workerReadGeneration(), 0);
   lane.runner.setLifecycleGeneration(7);
   assert.equal(helpers.workerReadGeneration(), 7, 'the bridge read epoch advances before the next worker reply');
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [
+  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [
     { segs: ['careers', 'origins', 'status'], v: 'active' },
     { segs: ['careers', 'ladders', 'hauler', 'stepId'], v: 'second_delivery' },
     { segs: ['sites.order'], v: ['site_a', 'site_b'] },
@@ -117,19 +141,20 @@ test('worker ready and tick storage relays precede synchronous save listeners', 
   bus.on('save:completed', () => seen.push({ event: 'completed', index: storage.getItem('sf.save.index') }));
   const posts = [];
   let receive;
+  const lean = leanPeer(posts, () => receive, () => lane);
   const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: (message) => posts.push(message), onMessage: (handler) => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
 
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, storageOps: [
+  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, storageOps: [
     { op: 'set', key: 'sf.save.index', value: 'ready-index' },
   ], domainUpdates: [] });
   await lane.readyPromise;
   assert.equal(storage.getItem('sf.save.index'), 'ready-index', 'ready replies relay save bytes');
 
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, storageOps: [
+  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, storageOps: [
     { op: 'set', key: 'sf.save.index', value: 'fresh-index' },
   ], domainUpdates: [], events: [
     { t: 'save:store-synced', p: { ok: true } },
@@ -140,7 +165,7 @@ test('worker ready and tick storage relays precede synchronous save listeners', 
     { event: 'completed', index: 'fresh-index' },
   ], 'both synchronous listeners see storageOps before replayed events');
 
-  receive({ kind: 'clockTick', stateTick: 2, simTime: 2 / 60, storageOps: [
+  lean.tick({ kind: 'clockTick', stateTick: 2, simTime: 2 / 60, storageOps: [
     { op: 'clear' },
   ], domainUpdates: [] });
   assert.equal(storage.getItem('sf.save.index'), null, 'scoped clear removes sf.* relay keys');
@@ -163,24 +188,25 @@ test('impact replay keeps scalar receipts, synthetic references, and emit-time c
   bus.on('save:completed', () => seen.push([null, state.mode, state.world.enterSerial]));
   const posts = [];
   let receive;
+  const lean = leanPeer(posts, () => receive, () => lane);
   const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: message => posts.push(message), onMessage: handler => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
+  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
   await lane.readyPromise;
   const physical = { tick: 1, aId: 1, bId: 2, dp: 4, pos: { x: 3, z: 8 }, normal: { x: 1, z: 0 } };
   const historical = { ...physical, aGeneration: 2, bGeneration: 1 };
   const synthetic = { source: { entityRef: 1, occupantGeneration: 1 } };
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, lifecycleGeneration: 0, domainUpdates: [],
+  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, lifecycleGeneration: 0, domainUpdates: [],
     spawnInfos: [{ entityId: 1, generation: 1, occupantGeneration: 1, type: 'ship', data: {} }], events: [
       { t: 'physics:impact', nativeImpact: true, p: physical, m: 'flight', es: 7 },
       { t: 'physics:impact', nativeImpact: true, presentationOnly: true, p: historical, m: 'flight', es: 7 },
       { t: 'save:completed', m: 'flight', es: 7 },
       { t: 'physics:impact', p: synthetic, m: 'loading', es: 6 },
     ] });
-  assert.equal(seen[0][0], physical);
+  assert.deepEqual(seen[0][0], physical); // the ring carries a decoded copy, not the worker's object
   assert.deepEqual(observed, [physical, historical, seen[2][0]]);
   assert.deepEqual(seen.map(([, mode, serial]) => [mode, serial]), [['flight', 7], ['flight', 7], ['loading', 6]]);
   assert.ok(state.entities.get(1));
@@ -199,13 +225,14 @@ test('worker load keeps only validated supplied fallback keys beside the local s
   const bus = createBus();
   const posts = [];
   let receive;
+  const lean = leanPeer(posts, () => receive, () => lane);
   const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: message => posts.push(message),
       onMessage: handler => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
+  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
   await lane.readyPromise;
 
   bus.emit('game:load', { slot: 'quick', __laneStorageFallback: {
@@ -240,6 +267,7 @@ test('worker Circuits storage keeps a prior best at boot and the newer result ac
     tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } };
   const bus = createBus(), posts = [];
   let receive;
+  const lean = leanPeer(posts, () => receive, () => lane);
   const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: message => posts.push(message),
@@ -247,21 +275,26 @@ test('worker Circuits storage keeps a prior best at boot and the newer result ac
   });
   t.after(() => lane.close());
   const init = posts[0];
-  receive({ kind: 'ready', seq: init.seq, stateTick: 0, domainUpdates: [] });
+  lean.ready({ kind: 'ready', seq: init.seq, stateTick: 0, domainUpdates: [] });
   await lane.readyPromise;
   assert.deepEqual(init.initialRacingStorage, { [recordsKey]: priorBest, [ghostsKey]: ghosts });
   assert.equal(init.initialSharedStoreKeys[recordsKey], undefined, 'racing stays local to the browser');
 
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [],
+  // The lean clock keeps one command batch in flight; this reply acknowledges the boot batch so the
+  // later game:load / game:save batches can post.
+  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [],
     storageOps: [{ op: 'set', key: recordsKey, value: betterFinish }] });
+
   for (const [i, event] of ['game:load', 'game:save'].entries()) {
+    lean.settle(i + 1); // the lean clock keeps one command batch in flight; acknowledge it so the next can post
     bus.emit(event, { slot: 'quick' });
+    pumpLane(lane); // the lean frame pump posts the staged command batch
     const post = posts.findLast(message => message.kind === 'clockCommand');
     const snapshot = post?.commands.find(command => command.p?.emit === event)?.p?.payload?.__laneStorage;
     assert.equal(snapshot?.[recordsKey], betterFinish, `${event} stages the better finish`);
     assert.equal(snapshot?.[ghostsKey], ghosts, `${event} stages the ghost store`);
     assert.equal(snapshot['spaceface.unrelated-test'], undefined);
-    receive({ kind: 'clockTick', commandSequence: post.commandSequence, clockSequence: i + 2,
+    lean.tick({ kind: 'clockTick', commandSequence: post.commandSequence, clockSequence: i + 2,
       stateTick: i + 2, simTime: (i + 2) / 60, domainUpdates: [] });
   }
 });
@@ -283,20 +316,23 @@ test('newer local or authoritative shared bytes retire a stale failed worker rel
     const bus = createBus();
     const posts = [];
     let receive;
+    const lean = leanPeer(posts, () => receive, () => lane);
     const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus,
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ post: message => posts.push(message),
         onMessage: handler => { receive = handler; }, terminate() {} }),
     });
     try {
-      receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
+      lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
       await lane.readyPromise;
-      receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [],
+      lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: [],
         storageOps: [{ op: 'set', key: 'sf.save.quick', value: 'worker-primary-that-failed' }] });
       if (localValue != null) storage.setItem('sf.save.quick', localValue);
       const __laneStorageFallback = authoritativeValue == null ? undefined
         : { 'sf.save.quick': authoritativeValue };
+      lean.settle(1);
       bus.emit('game:load', { slot: 'quick', __laneStorageFallback });
+      pumpLane(lane);
       return JSON.stringify(posts);
     } finally {
       lane.close();
@@ -328,15 +364,16 @@ test('blocked storage access cannot quarantine otherwise healthy worker replies'
   const posts = [];
   const state = { entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
     tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } };
+  const lean = leanPeer(posts, () => receive, () => lane);
   const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus: createBus(),
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: message => posts.push(message), onMessage: handler => { receive = handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0,
+  lean.ready({ kind: 'ready', seq: posts[0].seq, stateTick: 0,
     storageOps: [{ op: 'set', key: 'sf.save.index', value: 'index' }], domainUpdates: [] });
   await lane.readyPromise;
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60,
+  lean.tick({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60,
     storageOps: [{ op: 'set', key: 'sf.save.index', value: 'new-index' }], domainUpdates: [] });
   assert.equal(state.tick, 1, 'the reply still publishes when persistence access is blocked');
 });

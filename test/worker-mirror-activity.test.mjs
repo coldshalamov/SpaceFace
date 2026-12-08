@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -12,10 +13,12 @@ import { glassHalfExtents, TABLE_SIM_ASPECT } from '../src/render/tabletopPolicy
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 
 test('presentation classifies mirrored bodies without moving their journal poses or recording world state', async () => {
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: state => stepHook.fn?.(state) });
   const main = createGameState(47);
   let receive;
   let initRequest;
+  let leanH = null;
   const lane = createSimLaneRuntime({
     state: main, bus: createBus(), registry: {}, helpers: {},
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
@@ -26,8 +29,10 @@ test('presentation classifies mirrored bodies without moving their journal poses
     }),
   });
   try {
+    leanH = createLeanWorkerHarness({ init: initRequest, host: worker.host });
+    stepHook.fn = leanH.onStep;
     const init = await worker.init({ ...initRequest, scenarioContract });
-    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init }));
+    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: leanH.ready }));
     await lane.readyPromise;
     const { state, runtime, journal } = worker.host;
     state.mode = 'flight';
@@ -55,8 +60,16 @@ test('presentation classifies mirrored bodies without moving their journal poses
       state.simTime = tick / 60;
       ship.pos.x = x;
       journal.recordTransform(tick, ship);
+      // A zero-step turn writes no row of its own; poses reach main through the render table. The
+      // harness stamps rows with the body's occupant generation, the worker with the journal's, so
+      // the fixture body carries the journal's life token while its row is written.
+      const occupant = ship.occupantGeneration;
+      ship.occupantGeneration = journal.getActiveGeneration(ship.id);
+      try { leanH.onStep(state); } finally { ship.occupantGeneration = occupant; }
       const reply = await worker.tick({ tick: ++sequence, steps: 0, commands: [], generation: 0 });
-      receive(structuredClone({ kind: 'clockTick', ...reply }));
+      reply.commandSequence = 0;
+      leanH.publish(reply, { deliver: message => receive(structuredClone(message)) });
+      pumpLane(lane);
       return main.entities.get(ship.id);
     }
 
