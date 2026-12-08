@@ -573,7 +573,6 @@ async function installFixture(page, releaseOnly = false) {
     const player = state.entities.get(state.playerId);
     if (!player || typeof sf.helpers.spawnEntity !== 'function') throw new Error('runtime fixture helpers unavailable');
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3';
     state.settings.gameplay.controlScheme = 'pilot';
     state.settings.controls.flightMode = 'newtonian';
     state.settings.gameplay.masslineReleaseAssist = releaseOnly ? 'arm' : 'off';

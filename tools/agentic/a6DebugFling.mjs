@@ -34,7 +34,6 @@ bus.emit = (ev, p) => {
 
 state.mode = 'flight';
 state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-state.settings.gameplay.flightBackend = 'v3';
 state.settings.gameplay.aiBackend = 'sg06-tactical';
 state.settings.gameplay.tutorialHints = false;
 if (!state.input.actions) state.input.actions = {};

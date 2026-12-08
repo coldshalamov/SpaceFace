@@ -45,7 +45,7 @@ function fillDeckSettings(state) {
   };
   s.gameplay = {
     autosaveIntervalS: 120, tutorialHints: true, difficulty: 'standard',
-    physicsBackend: 'rapier-dynamic', aiBackend: 'sg06-tactical', flightBackend: 'v3',
+    physicsBackend: 'rapier-dynamic', aiBackend: 'sg06-tactical',
     controlScheme: 'pilot', controlSchemeV2: true, orbitAssistStrength: 'standard',
     masslineReleaseAssist: 'arm', damageNumbers: true, ...(s.gameplay || {}),
   };

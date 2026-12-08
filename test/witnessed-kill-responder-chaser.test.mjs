@@ -65,7 +65,6 @@ async function runWitnessedKillSplit(seed) {
 
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   if (!state.input.actions) state.input.actions = { brake: false, autopursuit: false };
 

@@ -14,7 +14,7 @@ import { scenarioRuntime } from '../systems/scenarioRuntime.js';
 import { presentationOrchestrator } from '../systems/presentationOrchestrator.js';
 import { presentationAdapters } from '../systems/presentationAdapters.js';
 import { actions } from '../systems/actions.js';
-import { flight } from '../systems/flight.js';
+import { flightV3 } from '../systems/flightV3.js';
 import { weapons } from '../systems/weapons.js';
 import { physics, snapshotNativePhysicsImpact } from '../core/physics.js';
 import { readPhysicsTelemetry } from '../core/physicsAuthority.js';
@@ -2621,7 +2621,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
           } : null,
           gameplay: state.settings && state.settings.gameplay ? {
             physicsBackend: state.settings.gameplay.physicsBackend,
-            flightBackend: state.settings.gameplay.flightBackend,
             aiBackend: state.settings.gameplay.aiBackend,
             difficulty: state.settings.gameplay.difficulty,
             runtimeProfile: state.settings.gameplay.runtimeProfile,
@@ -2973,7 +2972,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
 
     const systems = [
       scenarioRuntime, presentationOrchestrator, presentationAdapters, actions,
-      flight, weapons, physics, combat, cargo, economy, missions, story, save,
+      flightV3, weapons, physics, combat, cargo, economy, missions, story, save,
     ];
     const runtimeManifest = resolveRuntimeManifest({
       profileId: 'legacy47a',
@@ -3018,7 +3017,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
 
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
     state.settings.gameplay.aiBackend = 'legacy';
-    state.settings.gameplay.flightBackend = 'legacy';
     state.settings.gameplay.runtimeProfile = 'legacy47a';
 
     state.mode = 'flight';
@@ -3344,7 +3342,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       if (host.reloadAt != null && state.tick === host.reloadAt) {
         await reloadThroughSave(registryRef(), state, null, host.reloadAt, {
           physicsBackend: 'rapier-dynamic',
-          flightBackend: 'legacy',
         });
       }
       if (workBudgetNs != null && s + 1 < steps

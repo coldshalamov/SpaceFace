@@ -127,7 +127,6 @@ test('feel.governor_integrity is deterministic on seed 4242 and meets every clau
   assert.equal(JSON.stringify(a.eventTrace), JSON.stringify(b.eventTrace));
   assert.equal(a.metrics.realPathProof.backend, 'rapier-dynamic');
   assert.equal(a.metrics.realPathProof.sg02Ready, true);
-  assert.equal(a.metrics.realPathProof.flightBackend, 'v3');
   const bars = Array.isArray(a.metrics.bars) ? a.metrics.bars : [];
   assert.ok(bars.length >= 9, 'every acceptance clause must print as a bar');
   for (const row of bars) {

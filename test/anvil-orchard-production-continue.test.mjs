@@ -18,7 +18,6 @@ function assertProductionOwners(h) {
   }
   assert.equal(h.registry.get('traffic').definition, traffic, 'full traffic, with no _stepAnvilWork-only substitute');
   assert.equal(manifest.selectedSlots.aiBackend, 'sg06-tactical');
-  assert.equal(manifest.selectedSlots.flightBackend, 'v3');
 }
 
 test('production Orchard Continue retains loading until the real finalizer and first-picture hold release', { timeout: 15000 }, async () => {

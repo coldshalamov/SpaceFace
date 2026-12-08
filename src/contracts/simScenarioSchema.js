@@ -66,7 +66,6 @@ const WORLD_KEYS = new Set([
   'sectorId',
   'mode',
   'physicsBackend',
-  'flightBackend',
   'aiBackend',
   'credits',
 ]);
@@ -641,7 +640,6 @@ export function compileSimScenario(doc, options = {}) {
       sectorId: (doc.world && doc.world.sectorId) || 'sector_helios_prime',
       mode: (doc.world && doc.world.mode) || 'flight',
       physicsBackend: (doc.world && doc.world.physicsBackend) || 'rapier-dynamic',
-      flightBackend: (doc.world && doc.world.flightBackend) || 'v3',
       aiBackend: (doc.world && doc.world.aiBackend) || 'legacy',
       credits: (doc.world && Number.isFinite(doc.world.credits)) ? doc.world.credits : 5000,
     },

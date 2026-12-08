@@ -68,7 +68,7 @@ test('the job motor flies to a live fragment and stops its timetable until actua
   const { state, bus } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3'; state.world.currentSectorId = 'sector_vesta_forge';
+    state.world.currentSectorId = 'sector_vesta_forge';
     const worker = sim.spawn(makeShipEntitySpec('ship_kestrel', { pos: { x: -45, z: 0 }, rot: 0 }));
     Object.assign(worker.data, { trafficRole: 'sweeper', worldRecordId: 'sweeper:flight' });
     const pickup = sim.spawn({ type: 'pickup', collides: true, radius: 2, mass: 5,
@@ -153,7 +153,7 @@ test('ordinary traffic dispatch collects and delivers the same finite pickup thr
   const { state, bus } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3'; state.world.currentSectorId = 'sector_vesta_forge';
+    state.world.currentSectorId = 'sector_vesta_forge';
     state.world.sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
     const yard = sim.spawn({ type: 'station', radius: 24, collides: true, pos: { x: -100, z: 0 },
       data: { stationId: 'station_forge', dockRadius: 45 } });
@@ -191,7 +191,7 @@ test('a refused real yard intake retains the same hold and settles after service
   const { state, bus } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3'; state.world.currentSectorId = 'sector_vesta_forge';
+    state.world.currentSectorId = 'sector_vesta_forge';
     state.world.sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
     const yard = sim.spawn({ type: 'station', radius: 24, collides: true, pos: { x: -100, z: 0 },
       data: { stationId: 'station_forge', dockRadius: 45 } });
@@ -234,7 +234,7 @@ test('a loaded sweeper retains its exact cargo and return job through Continue',
   const { state } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3'; state.world.currentSectorId = 'sector_vesta_forge';
+    state.world.currentSectorId = 'sector_vesta_forge';
     state.world.sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
     state.player.credits = 100; state.player.stats = {};
     state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 100, capMass: 100 };
@@ -286,7 +286,7 @@ test('destroying the loaded worker spills the same finite value into the ordinar
   const { state } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3'; state.world.currentSectorId = 'sector_vesta_forge';
+    state.world.currentSectorId = 'sector_vesta_forge';
     state.world.sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
     const yard = sim.spawn({ type: 'station', radius: 24, pos: { x: -100, z: 0 }, data: { stationId: 'station_forge', dockRadius: 45 } });
     const spec = makeShipEntitySpec('ship_kestrel', { pos: { x: -45, z: 0 }, rot: 0 });

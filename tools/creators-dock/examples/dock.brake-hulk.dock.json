@@ -185,7 +185,6 @@
     "aiBackend": "legacy",
     "credits": 5000,
     "fixtureProfile": "massline",
-    "flightBackend": "v3",
     "mode": "flight",
     "physicsBackend": "rapier-dynamic",
     "sectorId": "sector_helios_prime"

@@ -18,7 +18,6 @@ test('Borrowed Sun opens after an ordinary Helios-to-Tethys gate jump with nativ
     const { state, bus } = runtime;
     state.mode = 'flight';
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3';
     state.settings.gameplay.aiBackend = 'sg06-tactical';
     state.player.credits = NEW_GAME.credits;
     const ships = runtime.getSystem('ships');

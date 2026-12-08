@@ -72,7 +72,7 @@ function nodeSystemTable() {
   // The node factory table lags the production manifest while concurrent lanes land systems
   // (stationServices, difficultyDirector). Inject the missing systems the way
   // test/pq-141-01-ambush-intercept.test.mjs injects stuntGrammar; no-op once the table catches up.
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   if (!table.has('stationServices')) table.set('stationServices', stationServices);
   if (!table.has('difficultyDirector')) table.set('difficultyDirector', difficultyDirector);
   return table;
@@ -141,7 +141,6 @@ async function runDreadnoughtWingCell(seed) {
       aiSlot: systemLookup.get('aiSlot'),
       flightSlot: systemLookup.get('flightSlot'),
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
     },
     helpers: { raycastToPlane: () => ({ x: aim.x, z: aim.z }) },
   });
@@ -149,7 +148,6 @@ async function runDreadnoughtWingCell(seed) {
   stateRef = state;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
 
   const shipsSys = runtime.getSystem('ships');

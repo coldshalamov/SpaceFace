@@ -253,13 +253,13 @@ test('F11: authoritativeIdentityEqual detects selectedSlots drift', () => {
     authoritativeSystemIds: ['a', 'b'],
     authoritativeUpdateOrderIds: ['a', 'b'],
     features: { x: 1 },
-    selectedSlots: { aiBackend: 'sg06-tactical', flightBackend: 'v3' },
+    selectedSlots: { aiBackend: 'sg06-tactical' },
     manifestHash: 'abc',
   };
   assert.equal(authoritativeIdentityEqual(base, { ...base }), true);
   assert.equal(authoritativeIdentityEqual(base, {
     ...base,
-    selectedSlots: { aiBackend: 'legacy', flightBackend: 'v3' },
+    selectedSlots: { aiBackend: 'legacy' },
   }), false);
   assert.equal(authoritativeIdentityEqual(base, {
     ...base,

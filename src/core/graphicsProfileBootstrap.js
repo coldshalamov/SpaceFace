@@ -21,7 +21,6 @@ export const AUTO_FRAME_CAP_VERSION = 1;
 const LOCKED_GAMEPLAY_KEYS = Object.freeze([
   'physicsBackend',
   'aiBackend',
-  'flightBackend',
 ]);
 
 export function readProfileSettings(storage = globalThis.localStorage) {

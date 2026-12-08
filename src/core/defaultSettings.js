@@ -62,7 +62,6 @@ export function defaultSettings() {
       pauseOnFocusLoss: true,
       physicsBackend: 'rapier-dynamic',
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
       // Explicit runtime profile (Phase 2). Never inferred from host environment.
       runtimeProfile: 'production',
       // R17 (2026-11-20): new profiles fly the scheme a stranger expects — the ship faces the cursor,

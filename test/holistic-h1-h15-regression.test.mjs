@@ -130,7 +130,6 @@ test('H4: Node createAuthoritativeRuntime records sg06-tactical/v3 selected slot
   });
   try {
     assert.equal(runtime.manifest.selectedSlots.aiBackend, 'sg06-tactical');
-    assert.equal(runtime.manifest.selectedSlots.flightBackend, 'v3');
     // Same profile + same slots → same manifest hash as explicit resolver call.
     const expected = resolveRuntimeManifest({
       profileId: 'production',
@@ -142,12 +141,10 @@ test('H4: Node createAuthoritativeRuntime records sg06-tactical/v3 selected slot
           : { name: 'tacticalAI' },
         flightSlot: { name: 'flight' },
         aiBackend: 'sg06-tactical',
-        flightBackend: 'v3',
       },
     });
     // Slot backend labels must match browser createRegistry post-selection.
     assert.equal(runtime.manifest.selectedSlots.aiBackend, expected.selectedSlots.aiBackend);
-    assert.equal(runtime.manifest.selectedSlots.flightBackend, expected.selectedSlots.flightBackend);
     assert.equal(runtime.fingerprint.manifestHash, expected.manifestHash,
       'Node factory path and explicit slots must share manifestHash');
   } finally {

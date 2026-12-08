@@ -18,7 +18,6 @@ test('stock Line input can move and release the admitted stone during the first 
   try {
     state.mode = 'flight';
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3';
     state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
     Object.assign(state.run, { phase: 'active', wave: 7, arenaId: 'helios_core', arenaMutators: [] });
     const player = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {

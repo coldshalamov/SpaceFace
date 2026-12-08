@@ -25,7 +25,7 @@ import { cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { encounterDirector, planEncounterShape } from '../src/systems/encounterDirector.js';
 import { factions } from '../src/systems/factions.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { heat } from '../src/systems/heat.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 

@@ -66,7 +66,6 @@ function flightDoc({ id, title, description, seed, ticks, entities, frames, atta
       sectorId: sectorId || 'sector_helios_prime',
       mode: 'flight',
       physicsBackend: 'rapier-dynamic',
-      flightBackend: 'v3',
       aiBackend: 'legacy',
       credits: 5000,
     },

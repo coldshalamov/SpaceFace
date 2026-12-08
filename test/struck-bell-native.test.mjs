@@ -85,7 +85,7 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
 
 async function populated(arrivalOffset={x:0,z:0}){
  const rt=createAuthoritativeRuntime({profileId:'production',seed:113,nodeSafeOnly:true}),state=rt.state;
- state.mode='flight';state.ui.screenStack=[];state.settings.gameplay.controlScheme='classic';state.settings.gameplay.physicsBackend='rapier-dynamic';state.settings.gameplay.flightBackend='v3';state.settings.gameplay.aiBackend='sg06-tactical';
+ state.mode='flight';state.ui.screenStack=[];state.settings.gameplay.controlScheme='classic';state.settings.gameplay.physicsBackend='rapier-dynamic';state.settings.gameplay.aiBackend='sg06-tactical';
  const withFeatures=fn=>{const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{return fn()}finally{restoreFeatureMaps(old)}};
  const player=rt.spawn(makeShipEntitySpec('ship_wasp',{isPlayer:true,player:state.player,pos:{x:S.anchor.x-30,z:S.anchor.z},fittings:[],team:0}));state.playerId=player.id;
  const phy=rt.getSystem('physics');const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{await phy.prepareBackend(state,{reset:true})}finally{restoreFeatureMaps(old)}

@@ -5,7 +5,6 @@ const AUTHORITY_PATHS = new Set([
 
 const COMPATIBILITY_PATHS = new Set([
   'src/core/flightDynamics.js',
-  'src/systems/flight.js',
 ]);
 
 const DIRECT_WRITE = /\b[$A-Z_a-z][$\w]*(?:\?\.|\.|\[[^\]]+\])*\.(?:(?:pos|vel)\.(?:x|y|z)|rot|angVel)\s*(?:[+*/-]?=|\+\+|--)/;

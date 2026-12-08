@@ -61,7 +61,7 @@ function relevant(id) {
 }
 
 test('relevant production newGame owners require canonical registration or an explicit lifecycle exception', () => {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true, flightBackend: 'v3' });
+  const table = getNodeSystemFactoryTable({ tacticalAI: true });
   assert.equal(new Set(FRESH_RUN_SYSTEMS).size, FRESH_RUN_SYSTEMS.length,
     'canonical reset must not invoke the same owner twice');
   for (const id of FRESH_RUN_SYSTEMS) {

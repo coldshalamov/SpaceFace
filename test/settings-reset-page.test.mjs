@@ -69,7 +69,7 @@ test('every page reset lists its shipped values and never a key it must keep', (
   assert.ok(!video.includes('video.shadowsDefaultVersion'));
 
   const gameplay = keysFor('Gameplay');
-  for (const kept of ['physicsBackend', 'aiBackend', 'flightBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']) {
+  for (const kept of ['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']) {
     assert.ok(!gameplay.includes(`gameplay.${kept}`), `Gameplay reset keeps ${kept}`);
   }
   assert.ok(gameplay.includes('controls.flightMode'));

@@ -247,7 +247,6 @@ async function runLabScenarioInternalBody(scenarioDoc, options = {}) {
     state.settings = state.settings || {};
     state.settings.gameplay = state.settings.gameplay || {};
     state.settings.gameplay.physicsBackend = canonical.world.physicsBackend || 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = canonical.world.flightBackend || 'v3';
     state.settings.gameplay.aiBackend = canonical.world.aiBackend || 'legacy';
     if (state.world) state.world.currentSectorId = canonical.world.sectorId;
     if (state.player) state.player.credits = canonical.world.credits;
@@ -940,7 +939,6 @@ export async function performSaveLoad(runtime, state, options = {}) {
           };
         }
         if (state.settings && state.settings.gameplay) {
-          state.settings.gameplay.flightBackend = 'v3';
           if (bootedBackends) {
             state.settings.gameplay.physicsBackend = bootedBackends.physicsBackend;
             state.settings.gameplay.aiBackend = bootedBackends.aiBackend;
@@ -996,7 +994,6 @@ export async function performSaveLoad(runtime, state, options = {}) {
       }
       // Preserve runtime profile binding after restore (H15 strips it from the envelope).
       if (next.state && next.state.settings && next.state.settings.gameplay) {
-        next.state.settings.gameplay.flightBackend = 'v3';
         next.state.settings.gameplay.runtimeProfile = profileId;
       }
       if (next.config) {

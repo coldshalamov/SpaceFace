@@ -333,7 +333,6 @@ async function runBrowserLabScenarioInternalBody(canonical, options = {}) {
     state.settings = state.settings || {};
     state.settings.gameplay = state.settings.gameplay || {};
     state.settings.gameplay.physicsBackend = canonical.world?.physicsBackend || 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = canonical.world?.flightBackend || 'v3';
     state.settings.gameplay.aiBackend = canonical.world?.aiBackend || 'legacy';
     if (state.world) state.world.currentSectorId = canonical.world?.sectorId;
     if (state.player && Number.isFinite(canonical.world?.credits)) {

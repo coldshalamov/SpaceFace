@@ -86,7 +86,6 @@ async function captureAll() {
       registryStep: true,
       aiBackend: 'sg06-tactical',
       physicsBackend: 'rapier-dynamic',
-      flightBackend: 'v3',
     },
     scenarios,
     vergeNeutralControl,
@@ -645,7 +644,6 @@ async function makeHarness(sectorId) {
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.tutorialHints = false;
   state.world.sectors = Object.fromEntries(SECTORS.map((sector) => [sector.id, clonePlain(sector)]));
   state.world.currentSectorId = sectorId;
@@ -760,7 +758,6 @@ function assertReport(report) {
     registryStep: true,
     aiBackend: 'sg06-tactical',
     physicsBackend: 'rapier-dynamic',
-    flightBackend: 'v3',
   });
   assert.equal(report.scenarios.length, SCENARIOS.length, 'capture must cover all five K1 factions');
   const byFaction = new Map(report.scenarios.map((scenario) => [scenario.factionId, scenario]));

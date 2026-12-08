@@ -1537,7 +1537,6 @@ async function readRouteIdentity(page) {
         mode: state.mode,
         seed: state.meta?.seed ?? null,
         playerShipId: state.player?.shipId || player?.data?.shipDefId || null,
-        flightBackend: state.settings?.gameplay?.flightBackend || null,
         aiBackend: state.settings?.gameplay?.aiBackend || null,
         physicsBackend: state.settings?.gameplay?.physicsBackend || null,
         settings,

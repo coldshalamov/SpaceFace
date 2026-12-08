@@ -22,8 +22,6 @@ const DYNAMIC_RUNTIME_MARKERS = Object.freeze([
   ['src/core/rapierCollisionWorld.js', 'PHYSICS_RUNTIME_SCHEMA_VERSION'],
   ['src/core/flightDynamics.js', 'writePhysicsControl'],
   ['src/core/flightDynamics.js', './physicsAuthority.js'],
-  ['src/systems/flight.js', 'queuePhysicsImpulse'],
-  ['src/systems/flight.js', '../core/physicsAuthority.js'],
 ]);
 
 const packageJson = json('package.json');

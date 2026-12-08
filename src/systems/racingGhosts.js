@@ -34,7 +34,7 @@ function metadata(params,state,player) {
     ...(['race','cup'].includes(params.raceMode)?{packDifficulty:params.raceDifficulty||'club'}:{}),
     hull:owned?.defId||player?.data?.shipDefId||'unknown',
     physics:state?.settings?.gameplay?.physicsBackend||'rapier-dynamic',
-    flight:state?.settings?.gameplay?.flightBackend||'v3',tuning:RACING_GHOST_TUNING};
+    flight:'v3',tuning:RACING_GHOST_TUNING};
   return validMetadata(meta)?meta:null;
 }
 function validMetadata(m) {

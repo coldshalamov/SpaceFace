@@ -157,7 +157,7 @@ export function crucibleCombatLines(state) {
     }
   }
   if (fittings.includes('mod_boomerang_run')) {
-    const run = state.heroManeuverReadModel || state.flightRuntime?.heroManeuverStatus;
+    const run = state.heroManeuverReadModel || state.heroManeuverRuntime?.heroManeuverStatus;
     const readiness = state.heroManeuverReadModel || heroManeuverReadiness(state);
     const active = run && (run.phase === 'bank' || run.phase === 'return');
     rows.push({

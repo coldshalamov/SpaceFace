@@ -25,7 +25,6 @@ function host({ prefix = false } = {}) {
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
-  state.settings.gameplay.flightBackend = 'v3';
   const leadingActor = prefix ? sim.spawn(makeShipEntitySpec('ship_wasp', {
     team: 1, factionId: 'faction_reavers', pos: { x: 100, z: 0 }, ai: {},
   })) : null;

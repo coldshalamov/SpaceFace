@@ -41,7 +41,7 @@ import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import { actions } from '../src/systems/actions.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { weapons } from '../src/systems/weapons.js';
 import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
@@ -104,7 +104,6 @@ const sim = createSimulation({
 const { state, bus, registry } = sim;
 state.settings.gameplay.physicsBackend = 'rapier-dynamic';
 state.settings.gameplay.aiBackend = 'legacy';
-state.settings.gameplay.flightBackend = 'legacy';
 state.settings.gameplay.runtimeProfile = 'legacy47a';
 createDeterministicEventTrace(bus, state, {});
 

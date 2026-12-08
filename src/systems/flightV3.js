@@ -401,12 +401,12 @@ export const flightV3 = {
 
     // Hero maneuvers publish bounded V3 inputs only. The choreography owner cannot write a
     // pose or velocity; its life- and tick-bound packet is consumed here before propulsion.
-    const maneuverIntent = isPlayer && !saucer ? state.flightRuntime?.heroManeuverIntent : null;
+    const maneuverIntent = isPlayer && !saucer ? state.heroManeuverRuntime?.heroManeuverIntent : null;
     const heroManeuverActive = !!(maneuverIntent && maneuverIntent.version === 1
       && maneuverIntent.tick === state.tick
       && maneuverIntent.playerId === entity.id
       && maneuverIntent.occupantGeneration === entity.occupantGeneration);
-    const pinballBoostRequest = isPlayer && !saucer ? state.flightRuntime?.heroManeuverBoost : null;
+    const pinballBoostRequest = isPlayer && !saucer ? state.heroManeuverRuntime?.heroManeuverBoost : null;
     const pinballBoostActive = !!(pinballBoostRequest && pinballBoostRequest.version === 1
       && pinballBoostRequest.tick === state.tick
       && pinballBoostRequest.playerId === entity.id

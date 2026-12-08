@@ -40,7 +40,6 @@ async function boot(seed = 4242) {
   const { state, bus } = runtime;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   state.player.credits = NEW_GAME.credits;
   const ships = runtime.getSystem('ships');

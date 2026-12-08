@@ -12,7 +12,6 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { runtime } from '../src/data/encounters/358-the-press-camp.js';
 import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../src/systems/tacticalAI.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
-import { flight } from '../src/systems/flight.js';
 import { physics } from '../src/core/physics.js';
 import { economy } from '../src/systems/economy.js';
 import { save } from '../src/save/saveSystem.js';
@@ -23,7 +22,7 @@ function setup({ playerHull = false } = {}) {
       config: {
         enemyMind: PRODUCTION_ENEMY_MIND_CONFIG
       }
-    }), playerHull ? flightV3 : flight, aiPorts, physics, save]
+    }), flightV3, aiPorts, physics, save]
   });
   const s = sim.state;
   s.mode = 'flight';

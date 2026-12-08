@@ -212,7 +212,6 @@ Object.assign(MASSLINE2_FLAGS, PRODUCTION_FEATURES.massline2);
 Object.assign(TRAVEL_FLAGS, PRODUCTION_FEATURES.travel);
 Object.assign(FIELD_FLAGS, PRODUCTION_FEATURES.fields);
 state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-state.settings.gameplay.flightBackend = 'v3';
 state.settings.gameplay.aiBackend = 'sg06-tactical';
 state.world.currentSectorId = 'sector_helios_prime';
 state.player.credits = NEW_GAME.credits;

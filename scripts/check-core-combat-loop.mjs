@@ -456,7 +456,6 @@ function createTetherHarness(seed) {
   const state = createGameState(seed);
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.controls.flightMode = 'newtonian';
   state.entities.clear();
   state.entityList.length = 0;

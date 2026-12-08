@@ -8,7 +8,7 @@ import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 
 const DT = 1 / 60;

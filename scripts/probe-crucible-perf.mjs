@@ -182,7 +182,6 @@ async function measureWaveCell({ seed, wave }) {
   const state = runtime.state;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.flightBackend = 'v3';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
 
   const ctx = {

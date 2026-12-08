@@ -281,7 +281,7 @@ assert.ok(isPackagedRoot('build/web', packageFiles), 'Electron package files mus
 const gameState = read('src/core/gameState.js');
 assert.match(
   gameState,
-  /gameplay:\s*\{[^}]*physicsBackend:\s*'rapier-dynamic'[^}]*aiBackend:\s*'sg06-tactical'[^}]*flightBackend:\s*'v3'[^}]*\}/s,
+  /gameplay:\s*\{[^}]*physicsBackend:\s*'rapier-dynamic'[^}]*aiBackend:\s*'sg06-tactical'[^}]*\}/s,
   'Default game state must boot the canonical physics, AI, and flight backends'
 );
 
@@ -296,7 +296,7 @@ for (const option of ['Custom Controller (legacy)', 'Legacy FSM', 'Rapier Observ
 const saveSystem = read('src/save/saveSystem.js');
 assert.match(
   saveSystem,
-  /s\.gameplay\.physicsBackend\s*=\s*DEFAULT_PHYSICS_BACKEND;\s*s\.gameplay\.aiBackend\s*=\s*DEFAULT_AI_BACKEND;\s*s\.gameplay\.flightBackend\s*=\s*DEFAULT_FLIGHT_BACKEND;/s,
+  /s\.gameplay\.physicsBackend\s*=\s*DEFAULT_PHYSICS_BACKEND;\s*s\.gameplay\.aiBackend\s*=\s*DEFAULT_AI_BACKEND;/s,
   'Save restore must canonicalize backend fields instead of preserving launcher/player forks'
 );
 assert.match(

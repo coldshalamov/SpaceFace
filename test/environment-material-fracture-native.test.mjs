@@ -239,7 +239,6 @@ test('the stock Line actually acquires, moves and releases an admitted 160 t cry
     const { state } = sim;
     state.mode = 'flight';
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.flightBackend = 'v3';
     const player = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, { isPlayer: true, team: 0, pos: { x: -100, z: 0 },
       fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules) }));
     state.playerId = player.id;

@@ -17,7 +17,6 @@ async function fixture(native = false) {
   const { state, bus } = sim;
   state.mode = 'flight'; state.world.currentSectorId = 'sector_vesta_forge';
   state.settings.gameplay.physicsBackend = native ? 'rapier-dynamic' : 'legacy';
-  state.settings.gameplay.flightBackend = 'v3';
   const player = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos: { x: -180, z: 100 }, rot: 0 }));
   state.playerId = player.id;
   const yard = sim.spawn({ type: 'station', pos: { x: -100, z: 0 }, radius: 20,
@@ -155,7 +154,6 @@ test('Continue resumes the same saved prospector job at its exact world resource
   const { state, bus } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'custom';
-    state.settings.gameplay.flightBackend = 'v3';
     const worldOwner = sim.registry.get('world');
     worldOwner.enterSector('sector_vesta_forge');
     const owner = sim.registry.get('traffic'); owner._ensureState();

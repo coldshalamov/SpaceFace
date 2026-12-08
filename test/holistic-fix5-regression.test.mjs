@@ -237,34 +237,6 @@ test('I4: massline latch-reel with full input still passes causal assertions', a
   assert.equal(result.params?.attachmentActiveAtEnd, true);
 });
 
-// ── I5: legacy47a uses legacy AI/flight ──────────────────────────────────────
-
-test('I5: legacy47a runtime materializes legacy AI/flight (not tactical/V3)', () => {
-  const runtime = createAuthoritativeRuntime({
-    profileId: 'legacy47a',
-    seed: 47,
-    nodeSafeOnly: true,
-    seedProcessMaps: false,
-  });
-  try {
-    const slots = runtime.manifest.selectedSlots;
-    assert.equal(slots.aiBackend, 'legacy', `aiBackend=${slots.aiBackend}`);
-    assert.equal(slots.flightBackend, 'legacy', `flightBackend=${slots.flightBackend}`);
-    assert.notEqual(slots.aiBackend, 'sg06-tactical');
-    assert.notEqual(slots.flightBackend, 'v3');
-    // Live systems must not be tacticalAI / flightV3 implementation.
-    const ai = runtime.getSystem('ai') || runtime.getSystem('tacticalAI');
-    const flight = runtime.getSystem('flight');
-    if (ai) assert.notEqual(ai.name, 'tacticalAI');
-    if (flight) {
-      // flightV3 exposes _stepCraft; legacy exposes applyPlayerIntent.
-      assert.equal(typeof flight._stepCraft, 'undefined');
-    }
-  } finally {
-    runtime.dispose();
-  }
-});
-
 // ── I6: evidence must bind candidate digests ─────────────────────────────────
 
 test('I6: evidence without matching candidateDigest does not resolve failure', () => {

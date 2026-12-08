@@ -28,7 +28,6 @@
     "src/systems/barkDirector.js",
     "src/systems/devSectorJump.js",
     "src/systems/encounterDirector.js",
-    "src/systems/flight.js",
     "src/systems/flightV3.js",
     "src/systems/heat.js",
     "src/systems/input.js",

@@ -39,7 +39,7 @@ test('native Rapier line earns one audit slip and native berth settlement pays o
   try {
     state.mode='flight';
     state.settings.gameplay.physicsBackend='rapier-dynamic';
-    state.settings.gameplay.flightBackend='v3';
+    
     state.settings.gameplay.aiBackend='legacy';
     state.world.currentSectorId='sector_helios_prime';
     state.onboarding={active:false,finished:true};

@@ -24,7 +24,7 @@ import { cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { factions } from '../src/systems/factions.js';
 import { heat } from '../src/systems/heat.js';
-import { flight } from '../src/systems/flight.js';
+import { flightV3 as flight } from '../src/systems/flightV3.js';
 import { physics } from '../src/core/physics.js';
 import { salvage } from '../src/systems/salvage.js';
 import { createMarketNews } from '../src/ui/marketNews.js';

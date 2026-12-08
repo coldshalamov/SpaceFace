@@ -217,7 +217,6 @@ test('createAuthoritativeRuntime steps systems in authoritativeUpdateOrder, not 
       aiSlot: aiStub,
       flightSlot: flightStub,
       aiBackend: 'legacy',
-      flightBackend: 'legacy',
     },
     nodeSafeOnly: true,
     seedProcessMaps: false,
@@ -258,16 +257,6 @@ test('manifestHash includes selected flight/AI backends (different backends → 
       aiSlot: { name: 'tacticalAI' },
       flightSlot: { name: 'flight' },
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
-    },
-  });
-  const legacyFlight = resolveRuntimeManifest({
-    ...base,
-    slots: {
-      aiSlot: { name: 'tacticalAI' },
-      flightSlot: { name: 'flight' },
-      aiBackend: 'sg06-tactical',
-      flightBackend: 'legacy',
     },
   });
   const legacyAi = resolveRuntimeManifest({
@@ -276,14 +265,9 @@ test('manifestHash includes selected flight/AI backends (different backends → 
       aiSlot: { name: 'ai' },
       flightSlot: { name: 'flight' },
       aiBackend: 'legacy',
-      flightBackend: 'v3',
     },
   });
 
-  assert.equal(v3.selectedSlots.flightBackend, 'v3');
-  assert.equal(legacyFlight.selectedSlots.flightBackend, 'legacy');
-  assert.notEqual(v3.manifestHash, legacyFlight.manifestHash,
-    'flight backend alone must change manifestHash');
   assert.notEqual(v3.manifestHash, legacyAi.manifestHash,
     'AI backend alone must change manifestHash');
   // Same backends → same hash
@@ -293,7 +277,6 @@ test('manifestHash includes selected flight/AI backends (different backends → 
       aiSlot: { name: 'tacticalAI' },
       flightSlot: { name: 'flight' },
       aiBackend: 'sg06-tactical',
-      flightBackend: 'v3',
     },
   });
   assert.equal(v3.manifestHash, v3Again.manifestHash);
@@ -319,10 +302,10 @@ test('a supplied system lookup fingerprints the actual AI and flight slot when s
   });
 
   assert.deepEqual(tacticalV3.selectedSlots, {
-    aiSlot: 'tacticalAI', flightSlot: 'flight', aiBackend: 'sg06-tactical', flightBackend: 'v3',
+    aiSlot: 'tacticalAI', flightSlot: 'flight', aiBackend: 'sg06-tactical',
   });
   assert.deepEqual(legacy.selectedSlots, {
-    aiSlot: 'ai', flightSlot: 'flight', aiBackend: 'legacy', flightBackend: 'legacy',
+    aiSlot: 'ai', flightSlot: 'flight', aiBackend: 'legacy',
   });
   assert.notEqual(tacticalV3.manifestHash, legacy.manifestHash,
     'materialized backends must not share a hash when the caller supplies no separate slot metadata');
@@ -356,49 +339,6 @@ test('authoritative runtime does not expose raw sim.step (isolation cannot be by
   } finally {
     restoreFeatureMaps(snap);
   }
-});
-
-test('createRegistry slot identity reflects selected impl after flight fallback (not requested backend)', () => {
-  // Request V3 but non-Rapier physics → the flight selector falls back to legacy. Slot labels /
-  // manifestHash must record the SELECTED identity, not the request. AI has no legacy fallback
-  // after the Q4 deletion, so it stays on the live tactical slot.
-  const fallbackState = createGameState(101);
-  fallbackState.settings.gameplay.physicsBackend = 'custom';
-  fallbackState.settings.gameplay.flightBackend = 'v3';
-  fallbackState.settings.gameplay.aiBackend = 'sg06-tactical';
-  const fallbackRegistry = createRegistry({
-    state: fallbackState,
-    bus: createBus(),
-    helpers: {},
-    applyRuntimeFeatures: false,
-  });
-
-  const trueV3State = createGameState(102);
-  trueV3State.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  trueV3State.settings.gameplay.flightBackend = 'v3';
-  trueV3State.settings.gameplay.aiBackend = 'sg06-tactical';
-  const trueV3Registry = createRegistry({
-    state: trueV3State,
-    bus: createBus(),
-    helpers: {},
-    applyRuntimeFeatures: false,
-  });
-
-  const fallbackSlots = fallbackRegistry.runtimeManifest.selectedSlots;
-  const trueV3Slots = trueV3Registry.runtimeManifest.selectedSlots;
-
-  assert.equal(fallbackSlots.flightBackend, 'legacy',
-    'non-Rapier + v3-requested must record legacy flight, not v3');
-  assert.equal(fallbackSlots.aiBackend, 'sg06-tactical',
-    'the live AI slot is selected regardless of physics; no legacy backend remains');
-  assert.equal(trueV3Slots.flightBackend, 'v3');
-  assert.equal(trueV3Slots.aiBackend, 'sg06-tactical');
-
-  assert.notEqual(
-    fallbackRegistry.runtimeManifest.manifestHash,
-    trueV3Registry.runtimeManifest.manifestHash,
-    'legacy fallback must hash differently from true V3 / tactical selection',
-  );
 });
 
 test('explicit empty updateOrder steps zero systems; omitted steps all init systems', () => {

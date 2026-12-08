@@ -26,7 +26,6 @@ test('active prospector retains its exact resource under pressure through Contin
   const { state, bus } = sim;
   try {
     state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'custom';
-    state.settings.gameplay.flightBackend = 'v3';
     const worldOwner = sim.registry.get('world'); worldOwner.enterSector('sector_vesta_forge');
     const owner = sim.registry.get('traffic'); owner._ensureState();
     const yard = state.entityList.find(e => e.type === 'station' && e.data?.stationId === 'station_forge');
