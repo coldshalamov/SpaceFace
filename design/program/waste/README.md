@@ -25,7 +25,7 @@ at HEAD, not a licence to delete blind.
   (dead exports, accessors, sentinel/version, dead state, save worker twin, flight-legacy trap).
 
 The 2026-12-08 directory sweep below re-read the code folder by folder and then re-read it through
-four cross-cutting lenses. The per-folder reports are the detailed evidence; this page is the index
+five cross-cutting lenses. The per-folder reports are the detailed evidence; this page is the index
 and the cross-area summary.
 
 ## Coverage map
