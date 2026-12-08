@@ -78,21 +78,33 @@ test('seed 4242: refinery calcite sleeps at boot, materializes through the worke
     assert.ok(dressingIds.every(id => !model.aux.has(id)), 'worker retires the old dressing visuals');
     await step();
     assert.equal(bodies().length, count, 'remaining nearby does not duplicate bodies');
-    const [heated, struck] = bodies();
+    // Fractures need clear room (6f6b15061d5), and a broken collar's resting shards fill its
+    // neighbours' room, so strike the body farthest from the heated one.
+    const [heated] = bodies();
+    const struck = bodies().filter(b => b !== heated)
+      .sort((p, q) => Math.hypot(q.pos.x - heated.pos.x, q.pos.z - heated.pos.z) - Math.hypot(p.pos.x - heated.pos.x, p.pos.z - heated.pos.z))[0];
     assert.equal(addEnvironmentHeat(state, heated, 41), true);
     assert.equal(queueEnvironmentImpact(state, struck, 59), false);
     await step();
     assert.equal(heated.alive, true, 'subthreshold heat leaves the collar or root whole');
     assert.equal(struck.alive, true, 'subthreshold impact leaves it whole');
+    const parentVel = new Map([heated, struck].map(b => [b, { x: b.vel?.x ?? 0, z: b.vel?.z ?? 0 }]));
     assert.equal(addEnvironmentHeat(state, heated, 1), true);
     assert.equal(queueEnvironmentImpact(state, struck, 60), true);
     await step();
+    // 17ec3893aaa (2026-11-29): a split with no clear room retries on a 0.5 s+ simulation-time
+    // backoff, so the second break can land a few ticks after the first.
+    for (let k = 0; k < 600 && (heated.alive !== false || struck.alive !== false); k++) await step();
     for (const body of [heated, struck]) {
       assert.equal(body.alive, false, 'the actual refinery body breaks');
       const shards = state.entityList.filter(e => e.alive !== false && e.data?.materialFragment
         && String(e.data.asteroidSlotId).startsWith(`${body.id}:shard:`));
       assert.equal(shards.length, 4, 'fracture releases four moving calcite shards');
-      assert.ok(shards.every(e => e.data.material === 'calcite' && Math.hypot(e.vel.x, e.vel.z) > 40));
+      // 6f6b15061d5 (2026-11-04) replaced the old 45 WU/s outward kick with momentum conservation:
+      // the quartet is symmetric and carries the parent's velocity, so a resting collar leaves resting shards.
+      assert.ok(shards.every(e => e.data.material === 'calcite' && Number.isFinite(e.vel.x) && Number.isFinite(e.vel.z)));
+      const mean = shards.reduce((a, e) => ({ x: a.x + e.vel.x / 4, z: a.z + e.vel.z / 4 }), { x: 0, z: 0 });
+      assert.ok(Math.hypot(mean.x - parentVel.get(body).x, mean.z - parentVel.get(body).z) < 1, 'shards conserve the parent momentum');
     }
     await step();
     world.relocatePlayerInSector(world._toGlobal({ x: site.center.x + 621, z: site.center.z }, site.sectorId));
