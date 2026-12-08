@@ -123,16 +123,14 @@ def main():
 
     add("")
     add("/* Reduced motion is a floor, not a preference toggle: every transition becomes a cut. */")
-    add("@media (prefers-reduced-motion: reduce) {")
-    add("  :root {")
+    add("html.sf-reduce-motion {")
     for reg in ("poster", "bench", "edge"):
         for k, v in t["motion"][reg].items():
             if isinstance(v, (int, float)) and k not in ("pulseCount", "overshootFrames",
                                                          "parallaxMaxPx", "driftDegPerSec"):
-                add("    --fh-%s-%s: 0ms;" % (reg, k))
-    add("    --fh-poster-parallaxMaxPx: 0px;")
-    add("    --fh-poster-driftDegPerSec: 0;")
-    add("  }")
+                add("  --fh-%s-%s: 0ms;" % (reg, k))
+    add("  --fh-poster-parallaxMaxPx: 0px;")
+    add("  --fh-poster-driftDegPerSec: 0;")
     add("}")
 
     out = TOK / "tokens.css"

@@ -18,7 +18,8 @@ function walk(dir, out = []) {
 }
 
 test('no module or stylesheet reads the OS reduced-motion flag except the one Motion owner', () => {
-  const files = [...walk('src'), ...walk('styles'), 'index.html'];
+  const files = [...walk('src'), ...walk('styles'), 'index.html',
+    'assets/ui/kit/tokens/tokens.css', 'assets/ui/kit/kit/fh.css'];
   const bad = [];
   for (const f of files) {
     if (f.split(String.fromCharCode(92)).join('/') === 'src/ui/accessibility.js') continue;
@@ -41,6 +42,6 @@ test('with the OS flag on reduce and Motion = Full, menu motion still runs', asy
     assert.equal(reducedMotion(), true, 'the game says Reduce: motion stops');
   } finally {
     if (prevMatch === undefined) delete globalThis.matchMedia; else globalThis.matchMedia = prevMatch;
-    globalThis.document = prevDoc;
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
   }
 });

@@ -172,21 +172,19 @@
 }
 
 /* Reduced motion is a floor, not a preference toggle: every transition becomes a cut. */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --fh-poster-stagger: 0ms;
-    --fh-poster-settle: 0ms;
-    --fh-poster-settleMin: 0ms;
-    --fh-poster-settleMax: 0ms;
-    --fh-bench-slide: 0ms;
-    --fh-bench-slideMin: 0ms;
-    --fh-bench-slideMax: 0ms;
-    --fh-bench-lightUp: 0ms;
-    --fh-bench-pressDown: 0ms;
-    --fh-bench-pressUp: 0ms;
-    --fh-edge-valueEase: 0ms;
-    --fh-edge-pulse: 0ms;
-    --fh-poster-parallaxMaxPx: 0px;
-    --fh-poster-driftDegPerSec: 0;
-  }
+html.sf-reduce-motion {
+  --fh-poster-stagger: 0ms;
+  --fh-poster-settle: 0ms;
+  --fh-poster-settleMin: 0ms;
+  --fh-poster-settleMax: 0ms;
+  --fh-bench-slide: 0ms;
+  --fh-bench-slideMin: 0ms;
+  --fh-bench-slideMax: 0ms;
+  --fh-bench-lightUp: 0ms;
+  --fh-bench-pressDown: 0ms;
+  --fh-bench-pressUp: 0ms;
+  --fh-edge-valueEase: 0ms;
+  --fh-edge-pulse: 0ms;
+  --fh-poster-parallaxMaxPx: 0px;
+  --fh-poster-driftDegPerSec: 0;
 }
