@@ -70,8 +70,8 @@ const EPS = 1e-9;
 
 export function recipeIdFromEntity(entity) {
   const ai = entity && entity.data && entity.data.ai;
-  // A pack-brain hull steers itself (src/ai/pack/packBrain.js); no frame may also drive it.
-  if (!ai || ai.packBrain === true) return null;
+  // A core-row hull steers itself (src/ai/pack/core/brain.js); no frame may also drive it.
+  if (!ai || ai.coreOwned === true) return null;
   const id = ai.squadRecipe || ai.choreographyRecipe;
   return getSquadRecipe(id) ? id : null;
 }

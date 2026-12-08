@@ -155,7 +155,7 @@ function aiCensus(state) {
   for (const e of cohortHostiles(state)) {
     if (e.type !== 'ship') continue;
     const ai = (e.data && e.data.ai) || {};
-    const path = ai.packBrain === true ? 'pack' : ai.cohortRecipe ? 'cohort'
+    const path = ai.coreOwned === true ? 'core' : ai.cohortRecipe ? 'cohort'
       : ai.squadRecipe ? 'squadFrame' : ai.combatDoctrineId ? 'soloDoctrine' : 'utility';
     const key = `${e.data.lootTableId || e.data.enemyTypeId} ${path} ${ai.combatDoctrineId || '-'}`;
     by.set(key, (by.get(key) || 0) + 1);

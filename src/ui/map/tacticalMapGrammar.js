@@ -1,7 +1,7 @@
 import { canvasFont } from '../canvasFonts.js';
 import { ENEMY_BY_ID as ENEMY_DEF_BY_ID } from '../../data/enemies.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
-import { PACK_ARCHETYPES } from '../../data/packArchetypes.js';
+import { PACK_ARCHETYPES } from '../../data/aiBehaviours.js';
 import { SHIPS } from '../../data/ships.js';
 import { formatDistance } from '../units.js';
 

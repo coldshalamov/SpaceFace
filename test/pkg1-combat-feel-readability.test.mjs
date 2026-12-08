@@ -13,7 +13,7 @@ import { partFacts } from '../src/ui/ship/partFacts.js';
 import { WEAPONS, npcWeaponDef } from '../src/data/weapons.js';
 import { SWARM_FORGE_HERO_FORMS, swarmForgeFormName } from '../src/data/swarmMods.js';
 import { playerArmorMismatchFor, targetConditionReadout } from '../src/ui/targetCondition.js';
-import { WOUNDED_FALLBACK_HULL_FRAC, WOUNDED_FALLBACK_TICKS } from '../src/ai/pack/packBrain.js';
+import { WOUNDED_FALLBACK_HULL_FRAC, WOUNDED_FALLBACK_TICKS } from '../src/ai/core/brain.js';
 import { ENEMY_JOBS } from '../src/data/enemyJobs.js';
 
 const weaponById = (id) => WEAPONS.find((w) => w.id === id);

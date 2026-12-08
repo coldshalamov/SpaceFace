@@ -7,7 +7,7 @@ import {
   AWARENESS_REACTION_S, AWARENESS_REVEAL_HOLD_S, SWARM_CLOAK_ESCAPE_S,
   bindPlayerAwareness, playerFixFor, updatePlayerAwareness,
 } from '../src/ai/playerAwareness.js';
-import { PackBrain } from '../src/ai/pack/packBrain.js';
+import { AICoreBrain as PackBrain } from '../src/ai/core/brain.js';
 import { createBus } from '../src/core/eventBus.js';
 
 function world({ swarm = false } = {}) {
@@ -94,9 +94,8 @@ test('pack-brain hulls stop attacking, converge on the last known position and s
       data: { runCohort: 'survival', lootTableId: 'wasp_swarmer', ai: { wingId: 'w', activity: { kind: 'attack_run' } } } };
     state.entities.set(e.id, e); ships.push(e);
   }
-  const requests = new Map();
   const events = [];
-  const ctx = { bus: { emit: (n, p) => events.push({ n, p }) }, maneuverPort: { request: (r) => requests.set(r.entityId, r) } };
+  const ctx = { bus: { emit: (n, p) => events.push({ n, p }) } };
   const brain = new PackBrain({ seed: 7 });
   brain.step(state, ctx, ships, state.tick);
   cloak(state);
@@ -109,7 +108,8 @@ test('pack-brain hulls stop attacking, converge on the last known position and s
     const r = brain.records.get(e.id);
     assert.ok(r.searching, `hull ${e.id} is searching`);
     assert.notEqual(r.phase, 1, 'no tell while searching'); assert.notEqual(r.phase, 2, 'no strike while searching');
-    const req = requests.get(e.id);
+    const req = r.req;
+    assert.ok(req, `hull ${e.id} holds a core control request`);
     // Steering toward the last known position near the origin, not toward the hidden pilot.
     const toFix = Math.atan2(0 - e.pos.z, 0 - e.pos.x);
     const toHidden = Math.atan2(1600 - e.pos.z, 1600 - e.pos.x);

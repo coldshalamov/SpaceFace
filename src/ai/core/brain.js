@@ -1,4 +1,4 @@
-// The pack brain: how every ordinary Swarm ship thinks. One shared pass per tick instead of one
+// The core brain: how every ordinary Swarm ship thinks. One shared pass per tick instead of one
 // tactical stack per hull.
 //
 // WHAT EACH UNIT DOES
@@ -11,7 +11,7 @@
 //     avoidance, from relative velocity and time to closest approach), the player's hull outside
 //     a committed run, and incoming thrown bodies for kinds that dodge.
 //   * Time-to-collision braking near big bodies; lead pursuit and predictive aim at the player.
-//   * A small role script per archetype (data in src/data/packArchetypes.js): approach → tell →
+//   * A small role script per archetype (data in src/data/aiBehaviours.js): approach → tell →
 //     strike → recover, publishing the same ai:telegraph / ai:doctrinePhase events and going
 //     through the same applyAIFiringIntent → engagementAuthority gate as every other hull.
 //
@@ -28,12 +28,12 @@
 //
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
-import { makeThrusterRequest, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
+import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit } from '../contracts.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
   chooseDirection,
-} from './contextSteering.js';
-import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/packArchetypes.js';
+} from './steer.js';
+import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { authorizeAIEngagement } from '../engagementAuthority.js';
@@ -102,15 +102,15 @@ function approach(cur, target, step) {
   return cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
 }
 
-/** Is this live hull one the pack brain should own? Pure; the caller supplies the state. */
-export function isPackCandidate(entity, state) {
+/** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
+export function isCorePackCandidate(entity, state) {
   if (!entity || entity.alive === false || entity.type !== 'ship' || entity.id === state.playerId) return false;
   const data = entity.data;
   if (!data || data.runCohort !== 'survival') return false;
   const ai = data.ai;
   if (!ai) return false;
   if (!packArchetypeFor(data.lootTableId || data.enemyTypeId)) return false;
-  // The Choir's singer runs the warden guard link through the tactical stack; the pack brain
+  // The Choir's singer runs the warden guard link through the tactical stack; the core brain
   // must not also drive it, or the shared pass would overwrite the singer's held screen.
   if (data.swarmChoirSinger === true) return false;
   if (data.boss != null || data.runRole === 'elite' || data.nemesis || data.missionTag) return false;
@@ -156,7 +156,7 @@ function newRecord(entity, arch, tick, seed) {
   };
 }
 
-export class PackBrain {
+export class AICoreBrain {
   constructor({ seed = 1 } = {}) {
     this.seed = (Number(seed) >>> 0) || 1;
     this.records = new Map();
@@ -220,7 +220,7 @@ export class PackBrain {
     // ---- membership (stable id order) -------------------------------------------------------
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i];
-      if (!isPackCandidate(e, state)) continue;
+      if (!isCorePackCandidate(e, state)) continue;
       let rec = this.records.get(e.id);
       const arch = packArchetypeFor(e.data.lootTableId || e.data.enemyTypeId);
       if (!rec || rec.entity !== e) {
@@ -263,7 +263,6 @@ export class PackBrain {
     const pz = playerLive ? player.pos.z : 0;
     const pvx = playerLive && player.vel ? player.vel.x : 0;
     const pvz = playerLive && player.vel ? player.vel.z : 0;
-    const port = ctx.maneuverPort;
     let thinks = 0;
     let hazardQueries = 0;
     for (const rec of units) {
@@ -273,10 +272,7 @@ export class PackBrain {
       const d2 = dx * dx + dz * dz;
       const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
       const due = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
-      if (!due) {
-        if (rec.req && port) port.request(retick(rec, tick));
-        continue;
-      }
+      if (!due) continue;
       // Adoption ticks differ, so the 6-tick refresh is naturally staggered across the pack.
       if (rec.hzTick < 0 || tick - rec.hzTick >= HAZARD_REFRESH_TICKS) {
         this._refreshHazards(state, rec, tick);
@@ -284,7 +280,6 @@ export class PackBrain {
       }
       thinks++;
       this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships);
-      if (rec.req && port) port.request(rec.req);
     }
     this.lastStats.units = units.length;
     this.lastStats.thinks = thinks;
@@ -294,7 +289,7 @@ export class PackBrain {
 
   _adopt(e, arch) {
     const ai = e.data.ai;
-    ai.packBrain = true;
+    ai.coreOwned = true;
     // A role cluster may have been stamped as a passive cohort member before adoption; the pack
     // brain flies AND fights, so it takes the hull back from that unarmed path.
     if (ai.passive === true && ai.allowPassiveManeuver === false) {
@@ -309,7 +304,7 @@ export class PackBrain {
   _release(id, rec) {
     this.records.delete(id);
     const ai = rec.entity && rec.entity.data && rec.entity.data.ai;
-    if (ai && rec.entity.alive !== false) delete ai.packBrain;
+    if (ai && rec.entity.alive !== false) delete ai.coreOwned;
   }
 
   _buildFlights(ships, n) {
@@ -319,7 +314,7 @@ export class PackBrain {
     const sum = this.flightSum;
     for (let i = 0; i < n; i++) {
       const e = ships[i];
-      const wing = e && e.alive !== false && e.data && e.data.ai && e.data.ai.packBrain === true
+      const wing = e && e.alive !== false && e.data && e.data.ai && e.data.ai.coreOwned === true
         ? (e.data.ai.wingId || e.data.ai.squadId || null) : null;
       if (wing == null) { this.flightOf[i] = -1; continue; }
       let f = keys.get(wing);
@@ -460,7 +455,7 @@ export class PackBrain {
     if (isTumbling(state, e)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
       this._holdFire(e);
-      rec.req = makeThrusterRequest(e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
+      writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
         reason: 'pack_tumbling' });
       rec.smF = 0; rec.smR = 0; rec.smT = 0;
       rec.lastRot = rot; rec.lastRotTick = tick;
@@ -468,7 +463,7 @@ export class PackBrain {
     }
     if (!player) {
       this._holdFire(e);
-      rec.req = makeThrusterRequest(e.id, tick, { kind: ManeuverKind.HOLD, brake: true, targetHeading: rot,
+      writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, brake: true, targetHeading: rot,
         reason: 'pack_no_target' });
       return;
     }
@@ -724,7 +719,7 @@ export class PackBrain {
               const other = ships[j];
               const isPlayer = other === player;
               const od = Math.sqrt(d2);
-              const mate = !isPlayer && other.data && other.data.ai && other.data.ai.packBrain === true;
+              const mate = !isPlayer && other.data && other.data.ai && other.data.ai.coreOwned === true;
               // The player is the run's target: a committed pass skims past, never rams.
               let clear;
               if (isPlayer) {
@@ -846,6 +841,24 @@ export class PackBrain {
     } else {
       this._holdFire(e);
     }
+  }
+
+  /**
+   * Write every live row's held control in row order. The aiPorts owner calls this after flight
+   * on every fixed step, so catch-up steps never coast and no maneuver request queue stands
+   * between the row and physics. `controlFor` and `writeControl` are injected by that owner.
+   */
+  writeControls(state, dt, controlFor, writeControl, flightBlocked = null) {
+    let written = 0;
+    for (const rec of this.units) {
+      const e = rec && rec.entity;
+      const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
+      if (!e || e.alive === false || !rec.req || live !== e) continue;
+      if (flightBlocked && flightBlocked(e)) continue;
+      writeControl(e, controlFor(e, rec.req, dt, state));
+      written++;
+    }
+    return written;
   }
 
   _authorized(state, rec, player, tick) {
@@ -1005,7 +1018,7 @@ export class PackBrain {
     rec.smR = approach(rec.smR, right, slew);
     rec.smT = approach(rec.smT, torque, slew);
     const speed = Math.sqrt(evx * evx + evz * evz);
-    rec.req = makeThrusterRequest(e.id, tick, {
+    writeControlRequest(rec, e.id, tick, {
       kind: fast ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
       forceLocal: { forward: rec.smF, right: rec.smR },
       torqueYaw: rec.smT,
@@ -1018,14 +1031,36 @@ export class PackBrain {
   }
 }
 
-function retick(rec, tick) {
-  const r = rec.req;
-  if (r.tick === tick) return r;
-  rec.req = makeThrusterRequest(r.entityId, tick, {
-    kind: r.kind, forceLocal: r.forceLocal, torqueYaw: r.torqueYaw, boost: r.boost, brake: r.brake,
-    targetHeading: r.targetHeading, horizonTicks: r.horizonTicks, reason: r.reason,
-  });
-  return rec.req;
+function writeControlRequest(rec, entityId, tick, values) {
+  let r = rec.req;
+  if (!r) {
+    r = rec.req = {
+      version: AI_CONTRACT_VERSION,
+      entityId,
+      tick,
+      kind: ManeuverKind.HOLD,
+      forceLocal: { forward: 0, right: 0 },
+      torqueYaw: 0,
+      boost: false,
+      brake: false,
+      targetHeading: 0,
+      horizonTicks: 30,
+      reason: 'pack_context_steering',
+    };
+  }
+  const force = values.forceLocal || {};
+  r.entityId = entityId;
+  r.tick = tick;
+  r.kind = values.kind || ManeuverKind.HOLD;
+  r.forceLocal.forward = clamp(Number.isFinite(force.forward) ? force.forward : 0, -1, 1);
+  r.forceLocal.right = clamp(Number.isFinite(force.right) ? force.right : 0, -1, 1);
+  r.torqueYaw = clamp(Number.isFinite(values.torqueYaw) ? values.torqueYaw : 0, -1, 1);
+  r.boost = values.boost === true;
+  r.brake = values.brake === true;
+  r.targetHeading = wrapAngle(Number.isFinite(values.targetHeading) ? values.targetHeading : 0);
+  r.horizonTicks = Number.isInteger(values.horizonTicks) ? values.horizonTicks : 30;
+  r.reason = String(values.reason || 'pack_context_steering');
+  return r;
 }
 
 /** Where to aim a run at speed `s` to meet a target moving at (vx, vz). Falls back to lead 1 s. */

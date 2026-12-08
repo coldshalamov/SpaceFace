@@ -212,6 +212,15 @@ export const aiPorts = {
     if (!extraStep && held.size > 0 && (state.tick & 63) === 0) {
       for (const [key, entry] of held) if (state.tick - entry.acceptedTick > 4) held.delete(key);
     }
+    const core = this.helpers && this.helpers.aiCore;
+    const coreReady = core && usesSg02DynamicAuthority(state) && sg02Ready(state);
+    if (coreReady) {
+      core.writeControls(state, dt,
+        (entity, request) => controlFromManeuver(entity, request, dt, state),
+        writePhysicsControl,
+        (entity) => this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)
+          || this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity));
+    }
     const hasPending = !!this._pendingManeuvers && this._pendingManeuvers.size > 0;
     if (!hasPending && !(extraStep && held.size > 0)) return;
     if (!usesSg02DynamicAuthority(state) || !sg02Ready(state)) {
@@ -684,8 +693,8 @@ export const aiPorts = {
       // Explicit passive navigation is also used by civilian vignette choreography.
       // It needs collision-aware movement, not a faction combat doctrine or fire authority.
       if (!ai || (ai.passive && ai.allowPassiveManeuver !== true)) continue;
-      // Pack-brain hulls think in one shared pass (src/ai/pack/packBrain.js), not in the stack.
-      if (ai.packBrain === true) continue;
+      // Core-row hulls think in one shared pass (src/ai/core/brain.js), not in the stack.
+      if (ai.coreOwned === true) continue;
       // The activity owner view already excludes far S2/S3/S4 actors until their wake. Keep all
       // S0/S1 members in the roster so a near cadence skip does not make a squad disappear; the
       // tactical stack applies the deterministic near cadence (`entityNeedsAiThink`) at its

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PackBrain } from '../src/ai/pack/packBrain.js';
+import { AICoreBrain as PackBrain } from '../src/ai/core/brain.js';
 
 const SLOTS = 8;
 const rock = (x, z, radius = 8) => ({ type: 'asteroid', pos: { x, z }, radius });

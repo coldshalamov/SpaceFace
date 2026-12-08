@@ -80,7 +80,7 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
-import { PackBrain } from '../ai/pack/packBrain.js';
+import { AICoreBrain as PackBrain } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility, adventureSenseSteeringOverride } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
@@ -497,10 +497,10 @@ export function createTacticalAISystem({
   // Reused filtered-lane buffer for update()'s counterplay strip — never exposed while
   // hasCounterplay is false (shipLikeList stays the live index lane, same as before).
   const shipLikeScratch = [];
-  // The pack brain (src/ai/pack/packBrain.js): one shared pass for every ordinary Swarm ship.
+  // The AI core (src/ai/core/brain.js): one shared pass for every ordinary Swarm ship.
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
-  const packCtx = { bus: null, maneuverPort: null, levelRoute, levelHold };
+  const packCtx = { bus: null, levelRoute, levelHold };
 
   function ensureStack(state) {
     if (stack) return stack;
@@ -895,9 +895,11 @@ export function createTacticalAISystem({
         state.tacticalAiRuntime.quietLatched = false;
       }
       if (productionPortDefaults) {
-        if (!pack) pack = new PackBrain({ seed: (state && state.meta && state.meta.seed) || 1 });
+        if (!pack) {
+          pack = new PackBrain({ seed: (state && state.meta && state.meta.seed) || 1 });
+          if (ctxRef && ctxRef.helpers) ctxRef.helpers.aiCore = pack;
+        }
         packCtx.bus = ctxRef && ctxRef.bus;
-        packCtx.maneuverPort = maneuver || (ctxRef && ctxRef.helpers && ctxRef.helpers.aiManeuver) || null;
         pack.step(state, packCtx, shipLikeList, Number.isInteger(state && state.tick) ? state.tick : 0);
       } else if (pack) {
         pack.releaseAll();
@@ -1539,7 +1541,7 @@ function autoSquadKeyFor(ai) {
 function autoSquadEligible(entity, state) {
   if (!entity || entity.alive === false || entity.id === (state && state.playerId)) return false;
   const ai = entity.data && entity.data.ai;
-  if (!ai || ai.passive === true || ai.packBrain === true) return false;
+  if (!ai || ai.passive === true || ai.coreOwned === true) return false;
   if (ai.squadRecipe && ai.autoSquadRecipe !== true) return false;
   if (ai.cohortRecipe) return false;
   if (ai.roe !== 'weapons_free') return false;
