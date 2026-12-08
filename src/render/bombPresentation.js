@@ -19,7 +19,7 @@ function bombMembershipVersion(state) {
 import { FIELD_LIFECYCLES, smooth01 } from './forceLanguage/effectLifecycle.js';
 import { FlowEnvironment } from './forceLanguage/flowEnvironment.js';
 import { BombFlowSurface, createBombFlowPrecompileMesh } from './forceLanguage/bombFlowSurface.js';
-import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
+import { LeanFlowAdapter } from './vfx/leanFlowAdapter.js';
 import { worldNowFor } from './worldFrame.js';
 
 // Connected basins, throats and truthful boundaries share one CPU surface draw.
@@ -428,7 +428,7 @@ export class BombPresentationBatch {
     const start = 0.10 + seed / (Math.PI * 2) * 0.11;
     const last = Math.floor((Math.min(age, shutdownAge) - start) / interval);
     if (last < 0) return;
-    if (!this.particles) this.particles = new ForceParticleFlow(this.mesh, { capacity: BOMB_PARTICLE_CAPACITY });
+    if (!this.particles) this.particles = new LeanFlowAdapter();
     const p = this.particleBurst;
     this.particleOptions.reducedFlash = accessibility.id === 'reduced-flash'
       || accessibility.id === 'reduced-motion-and-flash';

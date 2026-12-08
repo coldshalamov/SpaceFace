@@ -3,7 +3,7 @@ import { publishMaterialFields } from '../vfx/materialEnvironment.js';
 import { fieldSignature, SURFACE_MATERIALS } from './catalog.js';
 import { SweptSurfaceBatch, SURFACE_FLOATS } from './sweptSurfaceBatch.js';
 import { FIELD_LIFECYCLES, FIELD_ROLE, sampleFieldLifecycle } from './effectLifecycle.js';
-import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
+import { LeanFlowAdapter } from '../vfx/leanFlowAdapter.js';
 import { FlowEnvironment } from './flowEnvironment.js';
 import { BURST_STYLE, hullBurstFieldRecord, shapeOfFieldKind } from './hullBurstField.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -100,7 +100,7 @@ export class FieldForcePresentation {
   constructor(scene,{toLocal=null}={}){
     this.batch=new SweptSurfaceBatch(scene,{capacity:224,name:'SF_FieldForceLanguage',fieldVolume:true});
     this.mesh=this.batch.mesh;this.toLocal=toLocal;this.scene=scene;
-    this.particles=new ForceParticleFlow(this.mesh,{capacity:360});
+    this.particles=new LeanFlowAdapter();
     this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.particleBurst={kind:'well',x:0,z:0,y:.7,dx:1,dz:0,radius:1,seed:0,count:6,life:.65,strength:1,halfAngle:.56,halfWidth:52};
     this.local={x:0,z:0};this.descriptor=new Float32Array(SURFACE_FLOATS);

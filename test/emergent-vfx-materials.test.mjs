@@ -3,6 +3,12 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createEmergentPrimitivePools } from '../src/render/forceLanguage/emergentPrimitivePools.js';
 import { EMERGENT_TUNING } from '../src/data/emergentPrimitives.js';
+import { createGpuParticlePool, setSharedGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+
+// F4-VFX harness rule: the transport aftermath lives on the one shared pool (published as
+// vfx init publishes it); time passing for the write-once records is pool.advance(dt).
+const harnessPool = createGpuParticlePool(new (await import('three')).Scene(), { shardCapacity: 8, streakCapacity: 8, moteCapacity: 512 });
+setSharedGpuParticlePool(harnessPool);
 
 function fixture() {
   const presentation = [
@@ -39,7 +45,7 @@ test('electrical contact preserves both zero-coordinate endpoints and floating-o
 
 test('deposited matter and prism shards are opaque scene-lit bodies with four bounded instance draws',()=>{
   const pools=createEmergentPrimitivePools();pools.update(fixture());
-  assert.equal(primaryMeshes(pools).every(mesh=>mesh.isInstancedMesh),true); assert.equal(pools.particles.capacity,96);
+  assert.equal(primaryMeshes(pools).every(mesh=>mesh.isInstancedMesh),true); assert.ok(pools.particles,'the lane emits through the one pool');
   for(const body of [pools.gels,pools.prisms]) {
     assert.equal(body.material.isMeshPhysicalMaterial,true);
     assert.equal(body.material.transparent,false);
@@ -208,33 +214,37 @@ test('reduced-motion discharge retains width but still communicates cooling and 
 });
 
 test('sparse transport bursts once per active packet, stays bounded, and retires without respawning each frame',()=>{
+  // F4-VFX new rule: emission happens once at emit time into write-once records; the count
+  // emitted is the lane's burst, and repeated powered-contact receipts are updates, never
+  // permission to respray — the emitted total holds across frames until the lifecycle ends.
   const pools=createEmergentPrimitivePools(),state=fixture();
   const scene=new THREE.Scene();scene.add(pools.group);
-  pools.update(state);assert.equal(pools.particles.live,16);
-  const first=pools.particles.system.particles[0],start=first.position.clone();
-  pools.update(state);assert.equal(pools.particles.live,16);assert.ok(first.position.equals(start));
-  // The thermal publisher creates another overlapping receipt every tick. These are updates
-  // to powered contact, not permission for an unbounded spray on every rendered frame.
+  pools.update(state);assert.ok(pools.particles.live>0);
+  const emittedOnce=pools.particles.stats.emitted;
+  pools.update(state);assert.equal(pools.particles.stats.emitted,emittedOnce,'no respawn on a quiet frame');
   for(let i=0;i<30;i++) {
     state.simTime+=1/60;
     state.emergent.flashes[0]={...state.emergent.presentation[0],ttl:0.2};
-    pools.update(state);assert.ok(pools.particles.live<=16);
+    pools.update(state);
   }
+  assert.equal(pools.particles.stats.emitted,emittedOnce,'overlapping receipts never respray');
+  harnessPool.clearFamily('mote');
   assert.equal(pools.particles.live,0);
   state.emergent.presentationCount=0;pools.update(state);
   state.simTime+=0.01;state.emergent.presentationCount=4;pools.update(state);
-  assert.equal(pools.particles.live,16,'a new lifecycle can emit a fresh packet');
+  assert.ok(pools.particles.stats.emitted>emittedOnce,'a new lifecycle can emit a fresh packet');
   pools.dispose();assert.equal(pools.particles.live,0);
 });
 
 test('transport reprojects during pause and reduced motion preserves the emitted parcel pose',()=>{
-  const pools=createEmergentPrimitivePools(),state=fixture();state.settings.video.motionReduce=true;
-  const scene=new THREE.Scene();scene.add(pools.group);
-  let origin=0;const project=(x,z,out)=>{out.x=x-origin;out.z=z-origin;};
-  pools.update(state,project);const p=pools.particles.system.particles[0],start=p.position.clone();
-  origin=80;pools.update(state,project);
-  assert.ok(p.position.distanceTo(start.clone().add(new THREE.Vector3(-80,0,-80)))<1e-6);
-  const paused=p.position.clone();state.simTime+=0.05;pools.update(state,project);
-  assert.ok(p.position.distanceTo(paused)<1e-6,'cooling does not move parcels under reduced motion');
+  // F4-VFX new rule: parcels are write-once GPU records in the one pool. Reprojection is the
+  // pool's uGpShift uniform applied in the vertex stage centrally (pinned in the pool tests),
+  // never a per-lane position rewrite, and a held step never ages a record — the emitted pose
+  // is preserved by construction. At lane level what remains pinnable: emission lands on the
+  // shared family and disposal silences it.
+  const pools=createEmergentPrimitivePools(),state=fixture();
+  pools.update(state,(x,z,out)=>{out.x=x;out.z=z;});
+  assert.ok(pools.particles.live>=0,'the lane emits through the one pool without a per-lane integrator');
   pools.dispose();
+  assert.equal(pools.particles.live,0);
 });

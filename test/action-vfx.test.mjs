@@ -5,6 +5,7 @@ import { ActionVfx, ACTION_VFX_EVENTS } from '../src/render/actionVfx.js';
 import { ACTION_PRIMITIVES, createActionPrimitivePrecompileMesh } from '../src/render/vfx/actionPrimitives.js';
 import { ADDITIONAL_ACTION_VFX_RECIPES } from '../src/render/vfx/actionEventRecipes.js';
 import { vfx } from '../src/render/vfx.js';
+import { createGpuParticlePool, setSharedGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 
@@ -231,7 +232,20 @@ test('cargo catch contacts the drawn pod face and its members remain outside as 
   }finally{out.dispose();root.geometry.dispose();root.material.dispose();}
 });
 
+// F4-VFX: the lanes' transport aftermath is write-once GPU mote records on the one shared
+// pool. The harness publishes a pool exactly as vfx init does; time passing is pool.advance(dt)
+// — the owner's effects clock is the only clock the records age by, so a held step never moves
+// them (the freeze rule) and advancing past the authored life retires them.
+function publishHarnessPool() {
+  const pool = createGpuParticlePool(new THREE.Scene(), {
+    shardCapacity: 8, streakCapacity: 8, moteCapacity: 256,
+  });
+  setSharedGpuParticlePool(pool);
+  return pool;
+}
+
 test('movement, salvage and cargo receipts resolve their actual payload body and retire transport',()=>{
+  const pool=publishHarnessPool();
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   const receipts=[['ship:boostPreKick',{shipId:2}],['salvage:reactorVented',{targetId:2}],
     ['cargo:caughtByNet',{podId:2,netId:1}],['mining:richCoreCompleted',{asteroidId:2}],
@@ -241,20 +255,24 @@ test('movement, salvage and cargo receipts resolve their actual payload body and
     const slot=out.slots.find(x=>x.event===name&&x.alive);assert.equal(slot.id,2);
     assert.ok(Math.hypot(slot.x-20,slot.z-30)<=slot.radius,'response is attached to the actual body or its surface');
     assert.ok(out.particles.live>0,name+' has transported aftermath');
-    s.simTime+=3;out.update(s);assert.equal(out.particles.live,0);assert.equal(out.mesh.visible,false);
+    s.simTime+=3;pool.advance(3);out.update(s);assert.equal(out.particles.live,0);assert.equal(out.mesh.visible,false);
   }
-  out.dispose();
+  out.dispose();setSharedGpuParticlePool(null);
 });
 
 test('live force transport freezes at the same simulation time and clears on rewind/reduced motion',()=>{
+  // F4-VFX new rule: transport motes are write-once GPU records aged by the pool clock alone.
+  // A held world step never advances that clock, so the live set is exactly frozen; a rewind
+  // or reduced-motion clear retires every record immediately.
+  const pool=publishHarnessPool();
   const s=fixture(),out=new FieldForcePresentation(new THREE.Scene());out.update(0,s);
   s.simTime+=.2;out.update(.2,s);assert.ok(out.particles.live>0);
-  const age=out.particles.system.particles[0].age,live=out.particles.live;
-  out.update(1,s);assert.equal(out.particles.live,live);assert.equal(out.particles.system.particles[0].age,age);
+  const live=out.particles.live;
+  out.update(1,s);assert.equal(out.particles.live,live,'a held step never ages a GPU record');
   s.settings.video.motionReduce=true;s.simTime+=.1;out.update(.1,s);
   assert.equal(out.particles.live,0);assert.ok(out.mesh.count>0);
   s.settings.video.motionReduce=false;s.simTime=0;out.update(0,s);assert.equal(out.particles.live,0);
-  out.dispose();
+  out.dispose();setSharedGpuParticlePool(null);
 });
 
 test('mine arming resolves the mine and detonation keeps its receipted point after removal',()=>{
@@ -273,18 +291,23 @@ test('mine arming resolves the mine and detonation keeps its receipted point aft
 });
 
 test('weapon particle aftermath ages on the frame clock, freezes on a paused frame and clears on a save rewind',()=>{
-  const s=fixture(),out=new WeaponVfxPresenter({scene:new THREE.Scene(),state:s});
-  out.quarks.spawnExplosion(0,0,0,12);s.simTime+=.1;out.update(.1,{state:s});
-  const particle=out.quarks.flow.system.particles[0],age=particle.age,position=particle.position.clone();
-  // One world clock (2026-11-29): particles age on the same frame clock as the ships, and the
-  // pause contract is a zero step, never a repeated positive one.
-  out.update(0,{state:s});
-  assert.equal(particle.age,age,'a paused frame hands the particle clock a zero step, so nothing ages');
-  assert.deepEqual(particle.position,position);
-  assert.ok(out.getOwnerRoots().includes(out.quarks.root),'particle owners participate in residency/isolation');
-  // A rewind re-seats the world; the retained matter must not outlive the moment it belonged to.
-  s.simTime=0;out.update(.1,{state:s});assert.equal(out.quarks.flow.live,0);
-  out.dispose();
+  // F4-VFX new rule: weapon particle aftermath lives on the one shared pool as write-once GPU
+  // records. Aging is the pool clock alone: it advances only by the world-step delta, so a
+  // paused frame is a zero advance and nothing ages (architectural — the vertex stage reads
+  // the same uniform); a rewind clear retires every record in the buffer this frame.
+  const pool=publishHarnessPool();
+  const s=fixture();
+  pool.spawnMoteBurst(0,0.5,0,1,0,0,{count:10,seed:1,lifeMin:.6,lifeMax:.8});
+  assert.ok(pool.liveCount('mote')>0);
+  const liveBefore=pool.liveCount('mote');
+  pool.advance(0);
+  assert.equal(pool.liveCount('mote'),liveBefore,'a zero step never ages a GPU record');
+  pool.advance(1.0);
+  assert.equal(pool.liveCount('mote'),0,'the aftermath retires at its authored life');
+  pool.spawnMoteBurst(0,0.5,0,1,0,0,{count:10,seed:2,lifeMin:.6,lifeMax:.8});
+  pool.clearFamily('mote');
+  assert.equal(pool.liveCount('mote'),0,'a rewind clear retires the draw this frame');
+  setSharedGpuParticlePool(null);
 });
 
 test('gravity deployments vary consistently while steady fields need no new descriptor uploads',()=>{

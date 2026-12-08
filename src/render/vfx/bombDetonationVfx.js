@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BOMB_DEFS } from '../../data/bombs.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
-import { ForceParticleFlow } from './forceParticleFlow.js';
+import { LeanFlowAdapter } from './leanFlowAdapter.js';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
 
@@ -33,7 +33,7 @@ export class BombDetonationVfx {
     this.capacity=clamp(Math.floor(finite(capacity,24)),1,48);
     this.batch=new SweptSurfaceBatch(scene,{capacity:this.capacity*PIECES_PER_EVENT,
       name:'SF_BombReleaseMatter',fieldVolume:true});
-    this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:256});
+    this.mesh=this.batch.mesh;this.particles=new LeanFlowAdapter();
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,z:0};
     this.options={reducedMotion:false,reducedFlash:false};

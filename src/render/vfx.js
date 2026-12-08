@@ -333,6 +333,11 @@ import {
   particleLifeSize,
   spritePuffGrowth,
 } from './vfx/gpuParticlePool.js';
+import { FRAGMENT_FAMILY, createFragmentAtlas, resolveFragmentFamily } from './vfx/fragmentFamilies.js';
+import { impactOutwardNormal, impactTangentFraction } from './combat/impactEventRecord.js';
+import { setSharedGpuParticlePool } from './vfx/gpuParticlePool.js';
+
+const _leanImpactNormal = { x: 0, y: 0, z: 0 };
 import {
   VFX_WAKE_PHASE_AFTER,
   buildVfxWakeTable,
@@ -3560,14 +3565,99 @@ export const vfx = {
     // Smoke puffs move only when the authored smoke sheet is resident; the volume-smoke fallback
     // (flipbooks off) keeps its CPU depth-sorted path.
     const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
+    if (!this._fragmentAtlas) this._fragmentAtlas = createFragmentAtlas();
     this._leanEffects = createGpuParticlePool(scene, {
       shardCapacity: cap,
       streakCapacity: TRAIL_STREAK_CAP,
       puffCapacity: smokeSheet ? SPRITE_CAP : 0,
       smokeSheet,
+      chipCapacities: { 'chip-metal': 256, 'chip-stone': 256, 'chip-ice': 128, 'chip-cargo': 128 },
+      moteCapacity: 512,
+      flashCapacity: 192,
+      shockfrontCapacity: 64,
+      fragmentAtlas: this._fragmentAtlas,
     });
+    setSharedGpuParticlePool(this._leanEffects);
     if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
     return this._leanEffects;
+  },
+
+  // Solid fragment debris on the lean pool's chip families — the migration of the quarks
+  // collisionSpall / miningEjecta / iceSpall families (F4-VFX). Parameters mirror the authored
+  // quarks twins: counts, lifetimes, speeds, sizes, cone/sphere shapes and heat ramps; the 3-stop
+  // colour ramps ride their endpoints (hot birth to cold retirement) on the pool's two-endpoint
+  // track. All per-particle variation is hash(seed, j) inside the pool burst.
+  // The impacts lane's solid-matter layer on the pool (F4-VFX migration of quarks
+  // emitFromImpact): the same admission, severity/tangent budget, family routing and
+  // outward-normal-or-symmetric-pair grammar; the matter itself is hash-seeded chip bursts.
+  _leanImpactDebris() {
+    if (!this._leanEffects) return null;
+    if (!this._leanImpactDebrisAdapter) {
+      const self = this;
+      this._leanImpactDebrisAdapter = {
+        emitFromImpact: (rec) => self._emitLeanImpactDebris(rec),
+      };
+    }
+    return this._leanImpactDebrisAdapter;
+  },
+
+  _emitLeanImpactDebris(rec) {
+    const pool = this._leanEffects;
+    if (!pool || !rec) return 0;
+    const family = resolveFragmentFamily(rec.materialId);
+    if (!family) return 0; // shield, energy, unknown: this lane stays silent
+    const severity = Math.min(1, Math.max(0, Number(rec.severity) || 0));
+    if (!(severity > 0)) return 0;
+    const x = Number(rec.x) || 0;
+    const y = Number(rec.y) || 0;
+    const z = Number(rec.z) || 0;
+    const tangent = Math.min(1, Math.max(0, impactTangentFraction(rec)));
+    const budget = Math.max(1, Math.round((1 + severity * 7) * (1 - tangent * 0.45)));
+    // Authored family parameters, verbatim from the quarks systems they replace.
+    const params = family === FRAGMENT_FAMILY.METAL
+      ? { id: 'chip-metal', speedMin: 10, speedMax: 32, lifeMin: 0.55, lifeMax: 1.1, size0: 1.6, hot: [1.35, 1.0, 0.72], cold: [0.52, 0.55, 0.6] }
+      : family === FRAGMENT_FAMILY.ICE
+        ? { id: 'chip-ice', speedMin: 10, speedMax: 26, lifeMin: 1.0, lifeMax: 2.1, size0: 1.1, hot: [1.05, 1.1, 1.18], cold: [0.5, 0.58, 0.68] }
+        : family === FRAGMENT_FAMILY.CARGO
+          ? { id: 'chip-cargo', speedMin: 8, speedMax: 26, lifeMin: 0.65, lifeMax: 1.4, size0: 1.3, hot: [1.12, 1.02, 0.9], cold: [0.5, 0.49, 0.47] }
+          : { id: 'chip-stone', speedMin: 9, speedMax: 24, lifeMin: 1.1, lifeMax: 2.3, size0: 1.2, hot: [1.15, 1.1, 1.02], cold: [0.45, 0.43, 0.4] };
+    const seed = (Number(rec.serial) || 0) * 0.613 + x * 0.071 + z * 0.113;
+    const burst = (bx, by, bz, count) => pool.spawnChipBurst(params.id, x, y, z, bx, by, bz, {
+      count, coneAngle: 0.85, speedMin: params.speedMin, speedMax: params.speedMax,
+      lifeMin: params.lifeMin, lifeMax: params.lifeMax, size0: params.size0, size1: 0.3,
+      sizeSpread: 0.9, hot: params.hot, cold: params.cold, seed,
+    });
+    _leanImpactNormal.x = 0; _leanImpactNormal.y = 0; _leanImpactNormal.z = 0;
+    const outward = impactOutwardNormal(rec, _leanImpactNormal);
+    if (outward) return burst(outward.x, outward.y, outward.z, budget);
+    const ax = Number(rec.nx) || 0;
+    const ay = Number(rec.ny) || 0;
+    const az = Number(rec.nz) || 0;
+    const half = Math.max(1, Math.round(budget * 0.5));
+    return burst(ax, ay, az, half) + burst(-ax, -ay, -az, budget - half);
+  },
+
+  _spallLeanDebris(kind, x, y, z, dx, dy, dz, count, materialHint) {
+    const pool = this._leanEffects;
+    if (!pool || !(count > 0)) return 0;
+    const ice = resolveFragmentFamily(materialHint) === FRAGMENT_FAMILY.ICE;
+    const family = ice ? 'chip-ice' : 'chip-stone';
+    const serial = this._admissionSerial++;
+    if (kind === 'mining') {
+      return pool.spawnChipBurst(family, x, y, z, dx, dy, dz, {
+        count, coneAngle: 0.8, speedMin: 8, speedMax: 24, lifeMin: 0.4, lifeMax: 0.85,
+        size0: 1.05, size1: 0.2, sizeSpread: 0.52,
+        hot: [1.08, 1.0, 0.9], cold: [0.52, 0.5, 0.48],
+        seed: serial, priority: this._spawnAdmissionPriority,
+      });
+    }
+    return pool.spawnChipBurst(family, x, y, z, dx, dy, dz, {
+      count, coneAngle: Math.PI, speedMin: 9, speedMax: 24, lifeMin: 1.1, lifeMax: 2.3,
+      size0: 2.5, size1: 0.3, sizeSpread: 0.52,
+      hot: ice ? [1.0, 1.04, 1.1] : [1.15, 1.1, 1.02],
+      cold: ice ? [0.5, 0.55, 0.65] : [0.45, 0.43, 0.4],
+      seed: serial, priority: this._spawnAdmissionPriority,
+    });
   },
 
   _leanSpawnReceipt(slot, life, size0, size1, op0) {
@@ -3602,6 +3692,25 @@ export const vfx = {
     if (slot < 0) return null;
     if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'particle');
     return slot;
+  },
+
+  // F4-VFX: the flash core rides the pool's flash family — the same accessibility-clamped
+  // parameters, the ramp endpoints equal at birth and death exactly as the legacy single
+  // colour (the family still interpolates, so callers may pass HDR values later).
+  _spawnLeanFlash(x, y, z, life, size0, size1, op0, op1, color, admissionPriority) {
+    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    const serial = this._admissionSerial++;
+    const seed = (serial * 0.618033988749895) % 1;
+    this._ctmp.set(color);
+    const slot = this._leanEffects.spawnFlash(
+      local.x, y || 0, local.z, life, size0, size1,
+      this._ctmp.r, this._ctmp.g, this._ctmp.b, op0,
+      this._ctmp.r, this._ctmp.g, this._ctmp.b, op1, seed, priority,
+    );
+    if (slot < 0) return null;
+    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
+    return this._leanSpawnReceipt(slot, life, size0, size1, op0);
   },
 
   _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority) {
@@ -3740,6 +3849,9 @@ export const vfx = {
     if (kind === SPR_PUFF && this._leanEffects && this._leanEffects.hasPuffFamily()) {
       return this._spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll,
         admissionPriority);
+    }
+    if (kind === SPR_FLASH && this._leanEffects && this._leanEffects.hasFlashFamily && this._leanEffects.hasFlashFamily()) {
+      return this._spawnLeanFlash(x, y, z, life, size0, size1, op0, op1, color, admissionPriority);
     }
     const priority = normalizeVfxAdmissionPriority(
       admissionPriority,
@@ -4547,7 +4659,7 @@ export const vfx = {
     // guarded, so a layer that never arrives costs nothing.
     this._arcadeStructural.attachSupportingLayers({
       gas: () => this._suppressBreakupGas ? null : this._gas || null,
-      debris: () => (this._weaponPresenter && this._weaponPresenter.quarks) || null,
+      debris: () => this._leanImpactDebris(),
     });
     this._tetherWebFx = new TetherWebFx(this._scene, this._combatBeamLocalizer);
     // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the
@@ -4593,6 +4705,7 @@ export const vfx = {
       scene: this._scene,
       helpers: this.helpers,
       toLocalXZ: this._weaponPresenterLocalizer,
+      leanEffects: () => this._leanEffects,
     });
     const graph = this.state && this.state.render && this.state.render.renderGraph;
     if (graph) this._weaponPresenter.attachGraph(graph);
@@ -4718,9 +4831,17 @@ export const vfx = {
             playerContact ? contactPriority : undefined,
           );
         }
-        if (this._weaponPresenter && this._weaponPresenter.quarks) {
+        if (this._leanEffects) {
+          // Shield break migration (F4-VFX): the blue HDR shard cone verbatim — life 0.2-0.45,
+          // speed 9-22, cone 0.85 about the outward normal (up-biased as before).
           const local = this._toLocalXZ(cx, cz, this._spawnLocalXZ);
-          this._weaponPresenter.quarks.spawnShieldBreak(local.x, 0.35, local.z, 24);
+          const serial = this._admissionSerial++;
+          this._leanEffects.spawnShardBurst(local.x, 0.35, local.z, 0, 1, 0, {
+            count: 24, coneAngle: 0.85, speedMin: 9, speedMax: 22, lifeMin: 0.2, lifeMax: 0.45,
+            size0: 1.0, size1: 0.6, sizeSpread: 0.5,
+            hot: [1.7, 3.3, 4.2], cold: [0.04, 0.2, 0.7],
+            seed: serial, priority: this._spawnAdmissionPriority,
+          });
         }
         this._c0.set(col); this._c1.set('#102040');
         const bn = Math.max(8, Math.round(14 * (this._burst || 1)));
@@ -5903,9 +6024,9 @@ export const vfx = {
       p.pos.x, 0.2, p.pos.z, nx, 0, nz, false, severity, 'hull', 1.6 * mag, _impactOpts,
     );
     this._impactPartialAdmission = false;
-    if (!seated && !composed && this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (!seated && !composed && this._leanEffects) {
       const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnCollisionSpall(local.x, 0.2, local.z, nx, 0.4, nz, reduced ? 6 : 12);
+      this._spallLeanDebris('collision', local.x, 0.2, local.z, nx, 0.4, nz, reduced ? 6 : 12);
     }
     return true;
   },
@@ -6475,7 +6596,7 @@ export const vfx = {
         this._arcadeStructural.shards.spawn(spec);
       }
     }
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       // A freighter coming apart throws freight. Cosmetic only: quarks cargo debris creates no
       // pickup, carries no value and adds no body — authoritative cargo stays with the cargo system.
@@ -6487,8 +6608,8 @@ export const vfx = {
         || (killedEntity && killedEntity.ai && killedEntity.ai.role) || '').toLowerCase();
       const cargoShare = /haul|trade|freight|transport|barge|tanker|miner/.test(killedRole) ? 0.55 : 0;
       if (mineralSource) {
-        this._weaponPresenter.quarks.spawnCollisionSpall(
-          local.x, 0.4, local.z, entry?.dirX || 1, 0.25, entry?.dirZ || 0,
+        this._spallLeanDebris(
+          'collision', local.x, 0.4, local.z, entry?.dirX || 1, 0.25, entry?.dirZ || 0,
           Math.min(24, Math.max(8, Math.round(radius))), sourceMaterial,
         );
         // The dust lags behind the cleavage fan by design (mineral law); a shot-killed rock
@@ -6504,12 +6625,41 @@ export const vfx = {
             occluderX: pos.x, occluderY: 0, occluderZ: pos.z, occluderRadius: radius * 0.7,
           });
         }
-      } else if (!krakenPieces && sourceMaterial !== 'fuel') {
-        this._weaponPresenter.quarks.spawnExplosion(
-          local.x, 0.4, local.z,
-          Math.min(48, Math.max(12, Math.round(radius * 2.5))),
-          cargoShare > 0 ? { cargoShare } : null,
-        );
+      } else if (!krakenPieces && sourceMaterial !== 'fuel' && this._leanEffects) {
+        // F4-VFX: the quarks spawnExplosion recipe verbatim on the pool — metal shrapnel plates
+        // (lit solids, sphere burst, heat ramp) plus cargo debris for haulers, with the heat
+        // flow as field motes expanding through the blast radius. Deterministic per seed.
+        const exCount = Math.min(48, Math.max(12, Math.round(radius * 2.5)));
+        const exSeed = entry ? entry.serial * 0.773 + radius : radius * 1.31;
+        const plates = Math.max(3, Math.round(exCount * 0.45 * (1 - cargoShare * 0.5)));
+        this._leanEffects.spawnChipBurst('chip-metal', local.x, 0.4, local.z, 0, 1, 0, {
+          count: plates, coneAngle: Math.PI, speedMin: 10, speedMax: 32,
+          lifeMin: 0.55, lifeMax: 1.1, size0: 1.6, size1: 0.5, sizeSpread: 0.9,
+          hot: [1.35, 1.0, 0.72], cold: [0.52, 0.55, 0.6], seed: exSeed,
+        });
+        if (cargoShare > 0) {
+          this._leanEffects.spawnChipBurst('chip-cargo', local.x, 0.4, local.z, 0, 1, 0, {
+            count: Math.round(exCount * 0.3 * cargoShare), coneAngle: Math.PI,
+            speedMin: 8, speedMax: 26, lifeMin: 0.65, lifeMax: 1.4,
+            size0: 1.3, size1: 0.4, sizeSpread: 0.9,
+            hot: [1.12, 1.02, 0.9], cold: [0.5, 0.49, 0.47], seed: exSeed + 0.37,
+          });
+        }
+        // The deck wave under the blast: one floor-lying shockfront, never attached to the
+        // hull that died (the no-rings ruling) — the deck owns it.
+        if (this._leanEffects.hasShockfrontFamily && this._leanEffects.hasShockfrontFamily()) {
+          this._leanEffects.spawnShockfront(local.x, 0.15, local.z, 0.55,
+            Math.max(2, radius * 0.4), radius * 2.2,
+            1.9, 1.2, 0.5, 0.85, 0.4, 0.12, 0.02, 0, exSeed + 0.19);
+        }
+        const heatRadius = Math.max(6, Math.min(55, exCount * 0.7));
+        this._leanEffects.spawnMoteBurst(local.x, 0.5, local.z, 1, 0, 0, {
+          count: Math.min(30, Math.max(8, Math.round(exCount * 0.8))),
+          coneAngle: Math.PI, speedMin: heatRadius * 0.25, speedMax: heatRadius * 0.8,
+          lifeMin: 0.55, lifeMax: 0.85, size0: 0.7, size1: 1.9, sizeSpread: 0.5,
+          hot: [1.9, 1.15, 0.42], cold: [0.35, 0.08, 0.01],
+          swirl: 1.6, drag: 1.2, seed: exSeed + 0.71,
+        });
       }
     }
     return !!entry;
@@ -10650,10 +10800,10 @@ export const vfx = {
     if (hard) {
       slammed = this._admitAndSpawnArcadeStructural('combat:collisionConsequence', p);
     }
-    if (!slammed && hard && this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (!slammed && hard && this._leanEffects) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnCollisionSpall(
-        local.x, 0.2, local.z,
+      this._spallLeanDebris(
+        'collision', local.x, 0.2, local.z,
         axisX, 0.4, axisZ,
         reduced ? 8 : 16,
       );
@@ -10851,11 +11001,11 @@ export const vfx = {
     }
     // Strong ore-tinted dynamic light at contact — brighter, wider
     this._eventLight({ x: pos.x, z: pos.z }, 'mining', { severity: 'contact', color: col });
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       const nx = backA != null ? Math.cos(backA) : 0;
       const nz = backA != null ? Math.sin(backA) : 1;
-      this._weaponPresenter.quarks.spawnMiningEjecta(local.x, 0.3, local.z, nx, 0.4, nz, 8, p.oreType);
+      this._spallLeanDebris('mining', local.x, 0.3, local.z, nx, 0.4, nz, 8, p.oreType);
     }
     // IMPACTS: the worked face. A CUT has no ignition beat anywhere in its sheet -- the heat is the
     // cut, not a fire -- and its two ejecta beats stage so the second is slower and duller than the
@@ -10937,9 +11087,9 @@ export const vfx = {
       });
     }
     this._eventLight({ x: pos.x, z: pos.z }, 'mining', { severity: 'yield', color: col });
-    if (this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (this._leanEffects) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnMiningEjecta(local.x, 0.3, local.z, 0, 1, 0, Math.min(12, 4 + qty), p.commodityId);
+      this._spallLeanDebris('mining', local.x, 0.3, local.z, 0, 1, 0, Math.min(12, 4 + qty), p.commodityId);
     }
   },
 
@@ -10976,10 +11126,10 @@ export const vfx = {
       pos.x, 0.3, pos.z, 0, 0, 1, false,
       chunked ? 0.34 : 0.62, materialId, Math.max(3, Number(p.radius) || source?.radius || (chunked ? 4 : 9)), _impactOpts,
     );
-    if (!fractured && this._weaponPresenter && this._weaponPresenter.quarks) {
+    if (!fractured && this._leanEffects) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      this._weaponPresenter.quarks.spawnCollisionSpall(
-        local.x, 0.3, local.z, 0, 1, 0, chunked ? 6 : 10, crystal ? 'ice' : p.commodityId || p.typeId,
+      this._spallLeanDebris(
+        'collision', local.x, 0.3, local.z, 0, 1, 0, chunked ? 6 : 10, crystal ? 'ice' : p.commodityId || p.typeId,
       );
     }
     this._spawnSprite(SPR_FLASH, pos.x, 0.4, pos.z, 0.3, 3.0, 8.0, 0.8, 0.0, col, 0, 0);

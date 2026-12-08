@@ -48,6 +48,11 @@ import { createInstancedTrailStreakMaterial, createTrailStreakGeometry } from '.
 import { createFlipbookGeometry, createFlipbookMaterial } from '../combat/flipbookSprites.js';
 import { spriteOverdrawArea } from '../combat/instancedSpritePool.js';
 import {
+  FRAGMENT_FAMILY,
+  buildFragmentGeometry,
+  createFragmentMaterial,
+} from './fragmentFamilies.js';
+import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
   markDynamicBufferItems,
@@ -55,7 +60,7 @@ import {
 } from '../dynamicBufferRanges.js';
 
 /** Track E default. The E cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
-export const EFFECTS_LEAN_DEFAULT = false;
+export const EFFECTS_LEAN_DEFAULT = true;
 
 /** True when the lean effects path (this pool) runs in this realm. */
 export function effectsLeanEnabled() {
@@ -68,7 +73,7 @@ export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
-export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff']);
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'mote', 'flash', 'shockfront']);
 
 const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
@@ -89,6 +94,17 @@ const ATTRIBUTE_NAMES = ['aGp0', 'aGp1', 'aGp2', 'aGp3', 'aGp4', 'aGp5', 'aGp6']
 // ---------------------------------------------------------------------------------------------
 // Pure curves. vfx.js imports these, so the CPU path and this mirror share one definition.
 // ---------------------------------------------------------------------------------------------
+
+// hash01(seed, index, channel) -> [0, 1). Every random draw a burst makes is a hash of the
+// caller's seed, the particle index and the draw channel: deterministic, no Math.random anywhere
+// (F4-VFX: all randomness is hash(eventId, j)).
+export function hash01(seed, index, channel) {
+  let h = (seed * 2654435761) ^ (index * 2246822519) ^ (channel * 3266489917);
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
 
 // Pooled-particle lifecycle: ignition is instant (a hit has no spool-up), radiance holds while the
 // fragment is compact and hot, then material erodes to nothing exactly at the retirement plane.
@@ -354,6 +370,282 @@ const PUFF_VERTEX = /* glsl */`
   }
 `;
 
+
+
+// ---------------------------------------------------------------------------------------------
+// Flash family (rc.fx-pool-families step 3): the additive-short core every muzzle and impact
+// spawns — one bright camera-facing billboard with an HDR colour ramp, fast attack, fast decay,
+// slight expansion. No flipbook, no field: the shortest-lived thing the pool draws.
+// ---------------------------------------------------------------------------------------------
+const FLASH_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpPosition(age);
+    // Attack is instant: the core is full size almost at birth, then grows gently as it cools.
+    float grow = 1.0 - pow(1.0 - t, 3.0);
+    float size = aGp3.x + (aGp3.y - aGp3.x) * grow;
+    // Fast decay with a hot head: opacity holds for the first fraction then falls off hard.
+    float hold = 0.18;
+    float a = t <= hold ? 1.0 : pow(1.0 - (t - hold) / (1.0 - hold), 2.2);
+    vUv = uv;
+    vTint = mix(aGp4.rgb, aGp5.rgb, t);
+    vOpacity = (aGp4.w + (aGp5.w - aGp4.w) * t) * a;
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec3 world = pos + right * position.x * size + up * position.y * size;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+const FLASH_FRAGMENT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  void main() {
+    vec2 d = vUv - vec2(0.5);
+    float r2 = dot(d, d) * 4.0;
+    // Hot core with a firm edge: the flash reads as a bright body, not a fog blob.
+    float core = exp(-r2 * 9.0) + 0.35 * exp(-r2 * 2.5);
+    float a = core * vOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vTint * a, 1.0);
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Shockfront family (rc.fx-pool-families step 4): the expanding floor-lying wave at a
+// detonation point on the deck — never centred on or attached to a ship, target or boss (the
+// no-rings ruling). A flat quad on the deck plane; the fragment stage draws the wave band at
+// the radius the front has reached, so the ring is analytic and perfectly round at any scale.
+// aGp3.x/y are the birth/death radii of the front.
+// ---------------------------------------------------------------------------------------------
+const SHOCKFRONT_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  varying float vFront;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0; vFront = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpPosition(age);
+    float span = max(aGp3.y, 1.0);
+    float front = aGp3.x + (aGp3.y - aGp3.x) * (1.0 - pow(1.0 - t, 1.7));
+    vFront = front / span;
+    vUv = uv;
+    vTint = mix(aGp4.rgb, aGp5.rgb, t);
+    vOpacity = (aGp4.w + (aGp5.w - aGp4.w) * t) * pow(1.0 - t, 1.4);
+    // The quad spans the front's maximum reach; the fragment stage clips to the band.
+    vec3 world = pos + vec3(position.x * span, 0.0, -position.y * span);
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+const SHOCKFRONT_FRAGMENT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  varying float vFront;
+  void main() {
+    // Radius of this fragment in units of the quad span; the band sits where the front is.
+    vec2 d = (vUv - vec2(0.5)) * 2.0;
+    float r = length(d);
+    // vUv spans the max radius; convert the front into the same normalized units is the
+    // vertex stage's business — here vFront arrives already scaled by the caller through the
+    // radius ratio baked into opacity falloff. The band: bright at the front, a short trail
+    // inside it, nothing outside.
+    float width = max(0.1, vFront * 0.35);
+    float band = smoothstep(width, 0.0, abs(r - vFront));
+    float inner = smoothstep(vFront, vFront * 0.4, r) * 0.22 * step(r, vFront);
+    float a = (band + inner) * vOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vTint * a, 1.0);
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Mote family (rc.fx-pool-families step 2): small additive HDR motes advected by a polar flow
+// field — the forceParticleFlow 'heat'/'coherent' lanes' write-once shape. The field centre is
+// the record's own spawn position (burst-centred emissions: explosion heat, propulsion wash);
+// aGp3.z carries radial acceleration (+ inward, the sparkField sign, negative expands) and
+// aGp3.w the swirl rate. The polar term is the sparkField drain math verbatim, folded into the
+// pool record so nothing integrates on the CPU.
+// ---------------------------------------------------------------------------------------------
+const MOTE_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+
+  vec3 gpMotePosition(float age) {
+    vec3 p = gpPosition(age);
+    float ra = aGp3.z;
+    float sw = aGp3.w;
+    if (abs(ra) > 1e-4 || abs(sw) > 1e-4) {
+      vec2 centre = aGp0.xz + uGpShift;
+      vec2 rel = p.xz - centre;
+      float r = length(rel);
+      float r0 = max(r, 1e-3);
+      float fall = 0.5 * ra * age * age;
+      float r1 = max(0.0, r0 - fall);
+      float ang = atan(rel.y, rel.x) + sw * age * (1.0 + 2.0 * clamp(fall / r0, 0.0, 1.0));
+      p.xz = centre + vec2(cos(ang), sin(ang)) * r1;
+    }
+    return p;
+  }
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpMotePosition(age);
+    float size = aGp3.x + (aGp3.y - aGp3.x) * (1.0 - pow(1.0 - t, 2.0));
+    vUv = uv;
+    vTint = mix(aGp4.rgb, aGp5.rgb, t);
+    vOpacity = aGp4.w + (aGp5.w - aGp4.w) * t;
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec3 world = pos + right * position.x * size + up * position.y * size;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+const MOTE_FRAGMENT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  void main() {
+    vec2 d = vUv - vec2(0.5);
+    float core = exp(-dot(d, d) * 22.0);
+    float a = core * vOpacity;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vTint * a, 1.0);
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Chip families (rc.fx-pool-families step 1): lit solid fragment debris — the quarks material
+// families (spall, shards, casings, ejecta, shrapnel, cargo debris) as GPU-aged instanced meshes.
+// The fragment stage is the authored MeshStandardMaterial verbatim (atlas albedo + surface pages,
+// scene lighting), so the look is not re-authored; the vertex stage gains the pool's closed-form
+// aging through onBeforeCompile injection: position integrates the damped step exactly as the
+// billboard families, the tumble is an axis-angle rotation whose axis and rate hash from the
+// per-record seed (the quarks original drew both at random per particle — a hash of the seed is
+// the same distribution, deterministic), and retirement follows the solid rule: the fragment
+// contracts to nothing in place, it never fades. Per-instance heat rides the same colour track
+// the quarks behaviour graphs evaluated on the CPU, here a two-endpoint multiply in the fragment
+// stage. One draw per material family, one instanced mesh each.
+// ---------------------------------------------------------------------------------------------
+
+const CHIP_PARS_VERTEX = /* glsl */`
+  attribute vec4 aGp0; // spawn position xyz, spawn time
+  attribute vec4 aGp1; // velocity xyz, life
+  attribute vec4 aGp2; // acceleration xyz, drag
+  attribute vec4 aGp3; // size0, size1, unused, unused
+  attribute vec4 aGp4; // heat colour at birth rgb, unused
+  attribute vec4 aGp5; // heat colour at death rgb, unused
+  attribute vec4 aGp6; // seed, unused, hidden, spawn serial
+  uniform float uGpTime;
+  uniform float uGpStep;
+  uniform float uGpSerialCut;
+  uniform vec2 uGpShift;
+  varying vec3 vGpHeat;
+
+  bool gpChipStepped(float age) {
+    return age > 0.0 || (age == 0.0 && aGp6.w < uGpSerialCut);
+  }
+
+  vec3 gpChipPosition(float age) {
+    float h = uGpStep;
+    float n = age / h;
+    float d = 1.0 - min(1.0, max(0.0, aGp2.w) * h);
+    float s;
+    float ss;
+    if (d <= 0.0) {
+      s = 0.0; ss = 0.0;
+    } else if (1.0 - d < 1e-5) {
+      s = n; ss = n * (n + 1.0) * 0.5;
+    } else {
+      float dn = pow(d, n);
+      s = d * (1.0 - dn) / (1.0 - d);
+      ss = d / (1.0 - d) * (n - s);
+    }
+    vec3 p = aGp0.xyz + h * (aGp1.xyz * s + aGp2.xyz * h * ss);
+    p.xz += uGpShift;
+    return p;
+  }
+
+  // Tumble axis and rate hash from the seed: the quarks original rolled both at random per
+  // particle, and a hash of the seed is the same distribution made deterministic.
+  vec3 gpChipAxis(float seed) {
+    return normalize(vec3(
+      fract(seed * 12.9898) - 0.5,
+      fract(seed * 78.233) - 0.5,
+      fract(seed * 37.719) - 0.5) + vec3(0.001));
+  }
+
+  vec3 gpChipRotate(vec3 v, vec3 axis, float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
+  }
+
+  float gpChipLifeSize(float s0, float s1, float t) {
+    if (s1 > s0) { float g = 1.0 - (1.0 - t) * (1.0 - t); return s0 + (s1 - s0) * g; }
+    if (s1 < s0) { return s1 + (s0 - s1) * pow(1.0 - t, 1.8); }
+    return s0;
+  }
+`;
+
+// Injected in place of begin_vertex: the full instanced transform. A dead or unborn record
+// contracts to zero area in place (solids retire by contracting, never by fading).
+const CHIP_BEGIN_VERTEX = /* glsl */`
+  float gpAge = uGpTime - aGp0.w;
+  float gpLife = max(aGp1.w, 1e-4);
+  bool gpDead = !gpChipStepped(gpAge) || gpAge >= gpLife;
+  float gpT = clamp(gpAge / gpLife, 0.0, 1.0);
+  vec3 gpAxis = gpChipAxis(aGp6.x);
+  float gpRate = mix(6.0, 14.0, fract(aGp6.x * 5.13));
+  float gpSize = gpDead ? 0.0 : gpChipLifeSize(aGp3.x, aGp3.y, gpT);
+  vGpHeat = gpDead ? vec3(0.0) : mix(aGp4.rgb, aGp5.rgb, gpT);
+  vec3 transformed = gpChipRotate(position * gpSize, gpAxis, gpRate * gpAge) + gpChipPosition(gpAge);
+`;
+
+// Injected after beginnormal_vertex: the same tumble applied to the normal (no translation).
+const CHIP_BEGIN_NORMAL = /* glsl */`
+  #include <beginnormal_vertex>
+  {
+    vec3 gpAxisN = gpChipAxis(aGp6.x);
+    float gpRateN = mix(6.0, 14.0, fract(aGp6.x * 5.13));
+    float gpAgeN = uGpTime - aGp0.w;
+    objectNormal = gpChipRotate(objectNormal, gpAxisN, gpRateN * gpAgeN);
+  }
+`;
+
 // ---------------------------------------------------------------------------------------------
 // Family construction: legacy fragment + base geometry, new GPU-aged vertex stage.
 // ---------------------------------------------------------------------------------------------
@@ -361,6 +653,17 @@ const PUFF_VERTEX = /* glsl */`
 function baseGeometryFrom(source) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', source.getAttribute('position').clone());
+  const uv = source.getAttribute('uv');
+  if (uv) geometry.setAttribute('uv', uv.clone());
+  if (source.index) geometry.setIndex(source.index.clone());
+  return geometry;
+}
+
+function chipGeometryFrom(source) {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', source.getAttribute('position').clone());
+  const normal = source.getAttribute('normal');
+  if (normal) geometry.setAttribute('normal', normal.clone());
   const uv = source.getAttribute('uv');
   if (uv) geometry.setAttribute('uv', uv.clone());
   if (source.index) geometry.setIndex(source.index.clone());
@@ -376,7 +679,38 @@ function legacyShardSource() {
   return { geometry, legacy: material };
 }
 
-function familySpec(id, smokeSheet) {
+const CHIP_FAMILY_FRAGMENTS = Object.freeze({
+  'chip-metal': FRAGMENT_FAMILY.METAL,
+  'chip-stone': FRAGMENT_FAMILY.STONE,
+  'chip-ice': FRAGMENT_FAMILY.ICE,
+  'chip-cargo': FRAGMENT_FAMILY.CARGO,
+});
+
+export const GPU_CHIP_FAMILIES = Object.freeze(Object.keys(CHIP_FAMILY_FRAGMENTS));
+
+function familySpec(id, smokeSheet, fragmentAtlas = null) {
+  const chipFragment = CHIP_FAMILY_FRAGMENTS[id] || null;
+  if (chipFragment) {
+    const source = buildFragmentGeometry(chipFragment);
+    const geometry = chipGeometryFrom(source);
+    source.dispose();
+    const material = createFragmentMaterial(chipFragment, fragmentAtlas);
+    material.name = 'SF_GpuPool_' + id;
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uGpTime = material.uniforms.uGpTime;
+      shader.uniforms.uGpStep = material.uniforms.uGpStep;
+      shader.uniforms.uGpSerialCut = material.uniforms.uGpSerialCut;
+      shader.uniforms.uGpShift = material.uniforms.uGpShift;
+      shader.vertexShader = CHIP_PARS_VERTEX + shader.vertexShader
+        .replace('#include <beginnormal_vertex>', CHIP_BEGIN_NORMAL)
+        .replace('#include <begin_vertex>', CHIP_BEGIN_VERTEX);
+      shader.fragmentShader = 'varying vec3 vGpHeat;\n' + shader.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vGpHeat;');
+    };
+    // The cache key must differ from the unpatched shared-role material of the same family.
+    material.customProgramCacheKey = () => 'SF_GpuPool_chip';
+    return { geometry, material, renderOrder: 2 };
+  }
   if (id === 'shard') {
     const { geometry, legacy } = legacyShardSource();
     const material = new THREE.ShaderMaterial({
@@ -448,17 +782,72 @@ function familySpec(id, smokeSheet) {
     legacy.dispose();
     return { geometry, material, renderOrder: 11 };
   }
+  if (id === 'mote') {
+    const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_mote',
+      uniforms: {},
+      vertexShader: MOTE_VERTEX,
+      fragmentShader: MOTE_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 11 };
+  }
+  if (id === 'flash') {
+    const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_flash',
+      uniforms: {},
+      vertexShader: FLASH_VERTEX,
+      fragmentShader: FLASH_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 12 };
+  }
+  if (id === 'shockfront') {
+    const geometry = baseGeometryFrom(new THREE.PlaneGeometry(1, 1));
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_shockfront',
+      uniforms: {},
+      vertexShader: SHOCKFRONT_VERTEX,
+      fragmentShader: SHOCKFRONT_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    return { geometry, material, renderOrder: 10 };
+  }
   throw new RangeError(`unknown GPU particle family ${id}`);
 }
 
-function createFamily(scene, id, capacity, smokeSheet) {
+function createFamily(scene, id, capacity, smokeSheet, fragmentAtlas = null) {
   const cap = Math.max(1, Math.floor(capacity || 1));
-  const { geometry, material, renderOrder } = familySpec(id, smokeSheet);
+  const { geometry, material, renderOrder } = familySpec(id, smokeSheet, fragmentAtlas);
   const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
   buffer.setUsage(THREE.DynamicDrawUsage);
   for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
     geometry.setAttribute(ATTRIBUTE_NAMES[k], new THREE.InterleavedBufferAttribute(buffer, 4, k * 4));
   }
+  // Built-in materials (the chip families' MeshStandardMaterial) carry no uniforms object of
+  // their own; the pool uniform objects live on the material as a plain property either way and
+  // the chip onBeforeCompile shares them into the program by reference.
+  if (!material.uniforms) material.uniforms = {};
   material.uniforms.uGpTime = { value: 0 };
   material.uniforms.uGpStep = { value: GPU_PARTICLE_REFERENCE_STEP };
   material.uniforms.uGpSerialCut = { value: 0 };
@@ -562,17 +951,40 @@ function allocate(family, now, priority) {
  * Create the pool. `scene` may be any Object3D; the dynamic-buffer coordinator is used when the
  * scene has one, otherwise uploads fall back to attribute update ranges.
  */
+// The one particle engine is a render-wide singleton (F4-VFX): vfx publishes its pool here
+// when it is built, and the flow lanes' adapters resolve it lazily — no per-lane plumbing for
+// a subsystem every corner of the renderer shares.
+let _sharedGpuParticlePool = null;
+export function setSharedGpuParticlePool(pool) { _sharedGpuParticlePool = pool || null; }
+export function getSharedGpuParticlePool() { return _sharedGpuParticlePool; }
+
 export function createGpuParticlePool(scene, {
   shardCapacity = 1,
   streakCapacity = 1,
   puffCapacity = 0,
+  moteCapacity = 0,
+  flashCapacity = 0,
+  shockfrontCapacity = 0,
   smokeSheet = null,
+  chipCapacities = null,
+  fragmentAtlas = null,
 } = {}) {
   const families = {
     shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
     streak: createFamily(scene, 'streak', streakCapacity, smokeSheet),
     puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet) : null,
+    mote: moteCapacity > 0 ? createFamily(scene, 'mote', moteCapacity, smokeSheet) : null,
+    flash: flashCapacity > 0 ? createFamily(scene, 'flash', flashCapacity, smokeSheet) : null,
+    shockfront: shockfrontCapacity > 0 ? createFamily(scene, 'shockfront', shockfrontCapacity, smokeSheet) : null,
   };
+  // Chip debris families are opt-in per capacity until their callers migrate (F4-VFX moves
+  // every one); a zero or missing capacity leaves the family out entirely.
+  if (chipCapacities) {
+    for (const id of GPU_CHIP_FAMILIES) {
+      const cap = Math.floor(chipCapacities[id] || 0);
+      if (cap > 0) families[id] = createFamily(scene, id, cap, smokeSheet, fragmentAtlas);
+    }
+  }
   return new GpuParticlePool(scene, families);
 }
 
@@ -592,8 +1004,7 @@ export class GpuParticlePool {
 
   familyList() {
     if (!this._familyList) {
-      const f = this.families;
-      this._familyList = f.puff ? [f.shard, f.streak, f.puff] : [f.shard, f.streak];
+      this._familyList = Object.values(this.families).filter(Boolean);
     }
     return this._familyList;
   }
@@ -665,6 +1076,67 @@ export class GpuParticlePool {
     return slot;
   }
 
+  /**
+   * A burst of additive shards in a cone around (dx, dy, dz) — the energy half of the quarks
+   * muzzle sparks, shield shards and impact needles. Same hash(seed, j) cone distribution as
+   * spawnChipBurst; HDR colours are welcome (the shard family is additive and not tone-mapped).
+   * trailStretch stretches each shard along its own motion, which is what reads as a needle.
+   */
+  spawnShardBurst(x, y, z, dx, dy, dz, {
+    count = 8,
+    coneAngle = 0.35,
+    speedMin = 26,
+    speedMax = 55,
+    lifeMin = 0.07,
+    lifeMax = 0.16,
+    size0 = 0.9,
+    size1 = 0.3,
+    sizeSpread = 0.45,
+    hot = [2.6, 3.4, 4.6],
+    cold = [0.05, 0.15, 0.5],
+    drag = 0,
+    trailStretch = 3,
+    seed = 0,
+    priority,
+  } = {}) {
+    const family = this.families.shard;
+    if (!family) return 0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const ux = dx / len; const uy = dy / len; const uz = dz / len;
+    const rx = Math.abs(uy) < 0.9 ? 0 : 1; const ry = Math.abs(uy) < 0.9 ? 1 : 0;
+    let e1x = uy * 0 - uz * ry; let e1y = uz * rx - ux * 0; let e1z = ux * ry - uy * rx;
+    const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+    e1x /= e1l; e1y /= e1l; e1z /= e1l;
+    const e2x = uy * e1z - uz * e1y; const e2y = uz * e1x - ux * e1z; const e2z = ux * e1y - uy * e1x;
+    let written = 0;
+    for (let j = 0; j < count; j++) {
+      const h1 = hash01(seed, j, 1); const h2 = hash01(seed, j, 2); const h3 = hash01(seed, j, 3);
+      const h4 = hash01(seed, j, 4); const h5 = hash01(seed, j, 5); const h6 = hash01(seed, j, 6);
+      const tilt = coneAngle * Math.sqrt(h1);
+      const swirl = h2 * Math.PI * 2;
+      const st = Math.sin(tilt);
+      const ox = st * (Math.cos(swirl) * e1x + Math.sin(swirl) * e2x);
+      const oy = st * (Math.cos(swirl) * e1y + Math.sin(swirl) * e2y);
+      const oz = st * (Math.cos(swirl) * e1z + Math.sin(swirl) * e2z);
+      let vx = ux * Math.cos(tilt) + ox;
+      let vy = uy * Math.cos(tilt) + oy;
+      let vz = uz * Math.cos(tilt) + oz;
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      const speed = speedMin + (speedMax - speedMin) * h3;
+      vx = vx / vl * speed; vy = vy / vl * speed; vz = vz / vl * speed;
+      const life = lifeMin + (lifeMax - lifeMin) * h4;
+      const slot = this._claim(family, priority);
+      if (slot < 0) break;
+      // The trail axis points along the velocity: atan2 in the deck plane, stretched long.
+      const axis = Math.atan2(vz, vx);
+      this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+        size0 * ((1 - sizeSpread) + 2 * sizeSpread * h6), size1, axis, trailStretch,
+        hot[0], hot[1], hot[2], 1, cold[0], cold[1], cold[2], 1, h5, 1);
+      written++;
+    }
+    return written;
+  }
+
   /** One trail streak (legacy _spawnProjectileTrailStreak/_spawnTrailStreak record). */
   spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority) {
     const family = this.families.streak;
@@ -687,6 +1159,193 @@ export class GpuParticlePool {
 
   hasPuffFamily() { return !!this.families.puff; }
 
+  /**
+   * One flow-field mote (the forceParticleFlow heat/coherent lanes' write-once shape). The
+   * polar field term swirls and draws the mote about its own spawn position: radialAccel
+   * positive pulls inward (the sparkField drain sign), negative expands outward. aGp3.zw carry
+   * radialAccel/swirl in place of the roll/stretch channels motes never use.
+   */
+  spawnMote(x, y, z, vx, vy, vz, life, size0, size1, r0, g0, b0, op0, r1, g1, b1, op1,
+    radialAccel = 0, swirl = 0, drag = 0, seed = 0, priority) {
+    const family = this.families.mote;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+      size0, size1, radialAccel, swirl, r0, g0, b0, op0, r1, g1, b1, op1, seed, 0);
+    return slot;
+  }
+
+  /**
+   * A burst of motes in a cone around (dx, dy, dz), hash-distributed per particle — the
+   * flow.emit(event) shape the explosion/coherent callers spawn, deterministic for a
+   * caller-supplied seed. Returns the number written.
+   */
+  spawnMoteBurst(x, y, z, dx, dy, dz, {
+    count = 10,
+    coneAngle = Math.PI,
+    speedMin = 3,
+    speedMax = 9,
+    lifeMin = 0.5,
+    lifeMax = 1.0,
+    size0 = 0.5,
+    size1 = 1.2,
+    sizeSpread = 0.4,
+    hot = [2.2, 1.4, 0.5],
+    cold = [0.4, 0.1, 0.02],
+    op0 = 1,
+    op1 = 0,
+    radialAccel = 0,
+    swirl = 0,
+    drag = 0,
+    seed = 0,
+    priority,
+  } = {}) {
+    const family = this.families.mote;
+    if (!family) return 0;
+    const ul = Math.hypot(dx, dy, dz);
+    const ux = ul > 1e-5 ? dx / ul : 0;
+    const uy = ul > 1e-5 ? dy / ul : 1;
+    const uz = ul > 1e-5 ? dz / ul : 0;
+    const rx = Math.abs(uy) < 0.9 ? 0 : 1;
+    const ry = Math.abs(uy) < 0.9 ? 1 : 0;
+    let e1x = uy * 0 - uz * ry, e1y = uz * rx - ux * 0, e1z = ux * ry - uy * rx;
+    const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+    e1x /= e1l; e1y /= e1l; e1z /= e1l;
+    const e2x = uy * e1z - uz * e1y, e2y = uz * e1x - ux * e1z, e2z = ux * e1y - uy * e1x;
+    const cosCone = Math.cos(coneAngle);
+    let written = 0;
+    for (let j = 0; j < count; j++) {
+      const h1 = hash01(seed, j, 1), h2 = hash01(seed, j, 2), h3 = hash01(seed, j, 3);
+      const cosA = 1 - h1 * (1 - cosCone);
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+      const phi = h2 * Math.PI * 2;
+      const cx = Math.cos(phi) * sinA, sx2 = Math.sin(phi) * sinA;
+      const dirX = ux * cosA + e1x * cx + e2x * sx2;
+      const dirY = uy * cosA + e1y * cx + e2y * sx2;
+      const dirZ = uz * cosA + e1z * cx + e2z * sx2;
+      const speed = speedMin + h3 * (speedMax - speedMin);
+      const life = lifeMin + hash01(seed, j, 4) * (lifeMax - lifeMin);
+      const sz0 = size0 * (1 + (hash01(seed, j, 5) - 0.5) * sizeSpread);
+      const sz1 = size1 * (1 + (hash01(seed, j, 6) - 0.5) * sizeSpread);
+      const slot = this.spawnMote(x, y, z, dirX * speed, dirY * speed, dirZ * speed, life,
+        sz0, sz1, hot[0], hot[1], hot[2], op0, cold[0], cold[1], cold[2], op1,
+        radialAccel, swirl, drag, seed + j * 0.6180339887, priority);
+      if (slot >= 0) written++;
+    }
+    return written;
+  }
+
+  hasMoteFamily() { return !!this.families.mote; }
+
+  /**
+   * One additive-short flash core (the muzzle/impact core sprite). HDR colour ramp allowed;
+   * attack is instant, decay fast, slight expansion. size0/size1 are the birth/death radii.
+   */
+  spawnFlash(x, y, z, life, size0, size1, r0, g0, b0, op0, r1, g1, b1, op1, seed = 0, priority) {
+    const family = this.families.flash;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, 0, 0, 0, 0, 0, 0, 0, life,
+      size0, size1, 0, 0, r0, g0, b0, op0, r1, g1, b1, op1, seed, 0);
+    return slot;
+  }
+
+  hasFlashFamily() { return !!this.families.flash; }
+
+  /**
+   * One floor-lying shockfront wave at a detonation point on the deck — never centred on or
+   * attached to a ship, target or boss (the no-rings ruling). size0/size1 are the birth/death
+   * radii of the expanding front.
+   */
+  spawnShockfront(x, y, z, life, radius0, radius1, r0, g0, b0, op0, r1, g1, b1, op1, seed = 0, priority) {
+    const family = this.families.shockfront;
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, 0, 0, 0, 0, 0, 0, 0, life,
+      radius0, radius1, 0, 0, r0, g0, b0, op0, r1, g1, b1, op1, seed, 0);
+    return slot;
+  }
+
+  hasShockfrontFamily() { return !!this.families.shockfront; }
+
+  /**
+   * One solid fragment of debris on a chip family ('chip-metal' | 'chip-stone' | 'chip-ice' |
+   * 'chip-cargo'). The tumble axis and rate hash from `seed` in the vertex stage; colour0/1 are
+   * the heat multiply at birth and death (the lit result is multiplied, never added — solids do
+   * not glow). Drag defaults to 0 (fragments fly ballistic until they contract away).
+   */
+  spawnChip(id, x, y, z, vx, vy, vz, life, size0, size1, r0, g0, b0, r1, g1, b1,
+    drag = 0, seed = 0, priority) {
+    const family = this.families[id];
+    if (!family) return -1;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+      size0, size1, 0, 0, r0, g0, b0, 1, r1, g1, b1, 1, seed, 0);
+    return slot;
+  }
+
+  /**
+   * A burst of fragments in a cone around (dx, dy, dz), hash-distributed per particle — the
+   * quarks ConeEmitter shape the impact/mining/collision callers spawn. Every random draw is
+   * hash(seed, j), deterministic for a caller-supplied seed. Returns the number written.
+   */
+  spawnChipBurst(id, x, y, z, dx, dy, dz, {
+    count = 8,
+    coneAngle = 0.4,
+    speedMin = 4,
+    speedMax = 9,
+    lifeMin = 0.9,
+    lifeMax = 1.5,
+    size0 = 1,
+    size1 = 0.2,
+    sizeSpread = 0.4,
+    hot = [1.25, 1.05, 0.55],
+    cold = [0.3, 0.24, 0.14],
+    drag = 0,
+    seed = 0,
+    priority,
+  } = {}) {
+    const family = this.families[id];
+    if (!family) return 0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const ux = dx / len; const uy = dy / len; const uz = dz / len;
+    // Orthonormal basis around the axis: e1 = normalize(u x ref), e2 = u x e1.
+    const rx = Math.abs(uy) < 0.9 ? 0 : 1; const ry = Math.abs(uy) < 0.9 ? 1 : 0;
+    let e1x = uy * 0 - uz * ry; let e1y = uz * rx - ux * 0; let e1z = ux * ry - uy * rx;
+    const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+    e1x /= e1l; e1y /= e1l; e1z /= e1l;
+    const e2x = uy * e1z - uz * e1y; const e2y = uz * e1x - ux * e1z; const e2z = ux * e1y - uy * e1x;
+    let written = 0;
+    for (let j = 0; j < count; j++) {
+      const h1 = hash01(seed, j, 1); const h2 = hash01(seed, j, 2); const h3 = hash01(seed, j, 3);
+      const h4 = hash01(seed, j, 4); const h5 = hash01(seed, j, 5); const h6 = hash01(seed, j, 6);
+      const tilt = coneAngle * Math.sqrt(h1);
+      const swirl = h2 * Math.PI * 2;
+      const st = Math.sin(tilt);
+      const ox = st * (Math.cos(swirl) * e1x + Math.sin(swirl) * e2x);
+      const oy = st * (Math.cos(swirl) * e1y + Math.sin(swirl) * e2y);
+      const oz = st * (Math.cos(swirl) * e1z + Math.sin(swirl) * e2z);
+      let vx = ux * Math.cos(tilt) + ox;
+      let vy = uy * Math.cos(tilt) + oy;
+      let vz = uz * Math.cos(tilt) + oz;
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      const speed = speedMin + (speedMax - speedMin) * h3;
+      vx = vx / vl * speed; vy = vy / vl * speed; vz = vz / vl * speed;
+      const life = lifeMin + (lifeMax - lifeMin) * h4;
+      const slot = this._claim(family, priority);
+      if (slot < 0) break;
+      const pseed = h5 * 100 + j;
+      this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+        size0 * ((1 - sizeSpread) + 2 * sizeSpread * h6), size1, 0, 0, hot[0], hot[1], hot[2], 1, cold[0], cold[1], cold[2], 1, pseed, 0);
+      written++;
+    }
+    return written;
+  }
+
   _hullMirror() {
     const family = this.families.puff;
     const out = this._hullScratch || (this._hullScratch = new Float32Array(GPU_SMOKE_PROTECTED_HULL_CAP * 4));
@@ -704,6 +1363,21 @@ export class GpuParticlePool {
     let live = 0;
     for (let i = 0; i < family.highWater; i++) if (family.death[i] > this.clock) live++;
     return live;
+  }
+
+  /** Retire every live record of a family at once — the flow lanes' rewind/reset clear. The
+   * record's life zeroes in the buffer itself (age >= 0 is always true), so the vertex stage
+   * collapses the draw this frame, not at natural expiry. */
+  clearFamily(id) {
+    const family = this.families[id];
+    if (!family) return;
+    for (let i = 0; i < family.highWater; i++) {
+      if (family.death[i] > this.clock) {
+        family.data[i * STRIDE + 7] = 0;
+        family.death[i] = 0;
+        markDirty(family, i);
+      }
+    }
   }
 
   /** Puff-family per-frame inputs: protected hull discs and the budget smoke-scale ceiling. */

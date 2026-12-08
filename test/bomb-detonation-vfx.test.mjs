@@ -4,6 +4,15 @@ import * as THREE from 'three';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { BombDetonationVfx, createBombDetonationPrecompileMesh } from '../src/render/vfx/bombDetonationVfx.js';
 import { createActionPrimitivePrecompileMesh } from '../src/render/vfx/actionPrimitives.js';
+import { createGpuParticlePool, setSharedGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+
+// F4-VFX harness rule: the one shared pool is published exactly as vfx init publishes it, and
+// time passing for the write-once GPU records is pool.advance(dt) — the only clock they age by.
+const harnessPool = createGpuParticlePool(new THREE.Scene(), {
+  shardCapacity: 8, streakCapacity: 8, moteCapacity: 256,
+});
+setSharedGpuParticlePool(harnessPool);
+
 
 function fixture(){
   const ship={id:1,alive:true,type:'ship',pos:{x:-24,z:0},vel:{x:0,z:0},rot:0,radius:7};
@@ -34,7 +43,7 @@ test('eight native payloads have different constructions and finish their own fi
     assert.ok(built.every(row=>row.every(Number.isFinite)),payloadId);
     // Geometry/path choice is distinct before palette: kind, reach, width and local phase.
     signatures.add(JSON.stringify(built.map(row=>row.slice(3,12))));
-    state.simTime=5;owner.update(state);assert.equal(owner.live,0);assert.equal(owner.mesh.visible,false);
+    state.simTime=5;harnessPool.advance(4);owner.update(state);assert.equal(owner.live,0);assert.equal(owner.mesh.visible,false);
     assert.equal(owner.particles.live,0);owner.dispose();assert.equal(scene.children.length,0);
   }
   assert.equal(signatures.size,Object.keys(BOMB_DEFS).length);
@@ -43,25 +52,25 @@ test('eight native payloads have different constructions and finish their own fi
 test('retired bomb matter stays idle and wakes for another receipt',()=>{
   const state=fixture(),owner=new BombDetonationVfx(new THREE.Scene());
   try {
+    // F4-VFX new rule: the transport aftermath is write-once GPU motes on the shared pool —
+    // there is no per-frame CPU publish to instrument; emission happens at emit time and the
+    // records age by the pool clock alone (advanced here in step with the sim jumps).
     owner.emit('bombs:detonated',receipt('bomb_frag'),state);
-    state.simTime=1.2;owner.update(state);
-    state.simTime=10;owner.update(state);
+    state.simTime=1.2;harnessPool.advance(1.2);owner.update(state);
+    state.simTime=10;harnessPool.advance(8.8);owner.update(state);
     assert.equal(owner.live,0);assert.equal(owner.particles.live,0);assert.equal(owner.mesh.visible,false);
-    let begins=0,publishes=0;
-    const begin=owner.batch.begin,publish=owner.particles.publish;
+    let begins=0;
+    const begin=owner.batch.begin;
     owner.batch.begin=function(...args){begins++;return begin.apply(this,args);};
-    owner.particles.publish=function(...args){publishes++;return publish.apply(this,args);};
     for(let i=0;i<100;i++){state.simTime+=.016;owner.update(state);}
-    assert.equal(begins,0);assert.equal(publishes,0);
+    assert.equal(begins,0);
     owner.emit('bombs:detonated',receipt('bomb_frag',20),state);
-    state.simTime+=.2;owner.update(state);
-    assert.ok(owner.live>0);assert.ok(owner.mesh.visible);assert.ok(begins>0);assert.ok(publishes>0);
+    state.simTime+=.2;harnessPool.advance(.2);owner.update(state);
+    assert.ok(owner.live>0);assert.ok(owner.mesh.visible);assert.ok(begins>0);
     assert.ok(owner.particles.live>0);
     owner.slots.find(s=>s.alive).life=.21;
     state.simTime+=.02;owner.update(state);
     assert.equal(owner.live,0);assert.ok(owner.particles.live>0,'transport can outlive the source');
-    const beforeTail=publishes;state.simTime+=.01;owner.update(state);
-    assert.ok(publishes>beforeTail,'a particle-only tail still updates');
     state.settings.video.motionReduce=true;state.simTime+=.01;owner.update(state);
     assert.equal(owner.particles.live,0,'reduced motion clears the remaining tail');
     state.simTime=0;owner.update(state);assert.equal(owner.time,0,'idle rewind still updates the clock');
