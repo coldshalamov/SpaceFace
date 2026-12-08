@@ -46,3 +46,6 @@ Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall
 
 ## Do not touch
 src/systems/survivalArena.js, src/systems/swarmArena.js, src/core/timeEffects.js, src/systems/heroBeat.js, design/program/engine/replays, and anything outside each job's files.
+
+## Resume note (lead, 12-08 16:10, post-show run)
+Job 1 landed as 3e1f2af50b8: skip it. Do Job 2 only. The screen half already landed (66132f2799f, src/ui/swarmJuiceHud.js subscribes to `swarm:word`), and nothing emits the event yet, so the kill word never shows. Gate 26b also found a leak in that screen half: in src/ui/swarmJuiceHud.js `_resetModel` (~:277-300), before `this._popups = [];` add `for (const r of this._popups || []) { if (r.node) r.node.hidden = true; if (r.entry) floatLedger.release(r.entry); }`. Add swarmJuiceHud.js to the job's files for that one hunk.
