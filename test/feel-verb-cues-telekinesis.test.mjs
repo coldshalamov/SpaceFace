@@ -54,6 +54,8 @@ function makeHarness({ ids = [], masses = [], thrown = ids.length, nowMs = 1000,
     nowMs,
     _wallClockMs() { return this.nowMs; },
     play(recipe, opts) { played.push({ recipe, opts }); return { recipe }; },
+    captions: [],
+    _emitPresentationCaption(text, opts) { this.captions.push({ text, opts }); },
   };
   const bus = makeBus();
   registerFeelVerbCues(bus, host);
@@ -179,4 +181,13 @@ test('telekinesis:cast has a single subscriber: audioSystem no longer plays a se
   const src = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
   assert.equal(/bus\.on\(\s*'telekinesis:cast'/.test(src), false, 'audioSystem must not subscribe telekinesis:cast');
   assert.equal(src.includes('_onTelekinesisCast'), false, 'the old cast handler stays deleted');
+});
+
+test('one cast with two caught bodies shows exactly one caption, and every layer is captionOwned', () => {
+  const h = makeHarness({ ids: [10, 11], masses: [2, 2] });
+  h.bus.emit('telekinesis:cast', { thrown: 2, tick: 600, dir: { x: 1, z: 0 } });
+  assert.equal(h.host.captions.length, 1);
+  assert.equal(h.host.captions[0].text, 'The throw leaves the hand.');
+  assert.equal(h.played.length, 4);
+  assert.ok(h.played.every((p) => p.opts.captionOwned === true), 'no layer speaks its own rope caption');
 });

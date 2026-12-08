@@ -20,6 +20,9 @@ export const FEEL_LAYER_GAP_MS = 40;
 /** A huge haul must not turn the throw into a rumble: at most four semitones down. */
 export const FEEL_CAST_MAX_SEMITONES = 4;
 
+/** The one caption a telekinesis throw shows (the layers are captionOwned). */
+export const FEEL_CAST_CAPTION = 'The throw leaves the hand.';
+
 export const FEEL_CAST_LAYERS = Object.freeze([
   Object.freeze({ recipe: 'sfx_tether_twang', gain: 0.7 }),
   Object.freeze({ recipe: 'sfx_bomb_concussion_shove', gain: 0.5 }),
@@ -141,18 +144,23 @@ function playCast(host, payload) {
   const rate = caughtMassRate(entities, ids);
   for (let i = 0; i < FEEL_CAST_LAYERS.length; i++) {
     const layer = FEEL_CAST_LAYERS[i];
-    host.play(layer.recipe, { gain: layer.gain, rate });
+    host.play(layer.recipe, { gain: layer.gain, rate, captionOwned: true });
   }
 
   const caught = ids.length > 0 ? ids.length : Number(payload.thrown) || 0;
   const count = Math.min(FEEL_CATCH_PING.max, caught);
   const now = audioNow(host);
   for (let i = 0; i < count; i++) {
-    const opts = { gain: FEEL_CATCH_PING.gain, rate: 1 };
+    const opts = { gain: FEEL_CATCH_PING.gain, rate: 1, captionOwned: true };
     if (now != null) opts.startTime = now + i * FEEL_CATCH_PING.gapS;
     const pos = entityPosition(ids.length > i ? entityFor(entities, ids[i]) : null);
     if (pos) opts.position = pos;
     host.play(FEEL_CATCH_PING.recipe, opts);
+  }
+  // One line for the whole throw: the layers' own captions describe a cut rope. The player's
+  // captions setting is applied downstream where presentation:caption is consumed.
+  if (typeof host._emitPresentationCaption === 'function') {
+    host._emitPresentationCaption(FEEL_CAST_CAPTION, { channel: 'cue' });
   }
 }
 
