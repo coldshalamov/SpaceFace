@@ -306,7 +306,12 @@ test('registry: one registration per key, freeze once, meshes in the lean group,
   assert.equal(lean.registerSpec(stable), true);
   lean.freeze();
   lean.freeze();
-  assert.throws(() => lean.registerSpec({ id: 'late', type: 'asteroid', data: { typeId: 'x', stable: true } }), /frozen/);
+  // Registration after freeze is the sector-load append path (it used to throw): the new mesh joins the
+  // lean group, counted as a late build because no load window was open.
+  const groupBefore = lean.group.children.length;
+  assert.equal(lean.registerSpec({ id: 'late', type: 'asteroid', radius: 10, data: { typeId: 'ast_ice', stable: true, extra: 1 } }), true);
+  assert.ok(lean.group.children.length >= groupBefore);
+  assert.equal(lean.stats.lateBuild, 1);
   assert.equal(lean.group.name, LEAN_BODIES_GROUP_NAME);
   assert.equal(lean.group.children.length, lean.layer.drawKeyCount());
   for (const mesh of lean.group.children) {
@@ -924,4 +929,29 @@ test('the real hull hit flash: probing leaves shared materials untouched and no 
   assert.equal(audit.exemplarsHeld, 1);
   assert.equal(lean.stats.mergeRejected, 0);
   lean.dispose();
+});
+
+test('a sector load appends archetypes to the frozen registry: new meshes join the group and are proven; load window is not a late build', async () => {
+  const proved = [];
+  const late = [];
+  const lean = createLeanBodies({
+    build: fakeFactory,
+    proveDrawable: (mesh) => { proved.push(mesh); return { proven: true }; },
+    onLateBuild: (key) => late.push(key),
+  });
+  assert.equal(lean.registerSpec(shipSpec('ship:a')), true);
+  lean.freeze();
+  const meshesBefore = lean.group.children.slice();
+  const provedBefore = proved.length;
+  const rock = { id: 'rock:load', type: 'asteroid', radius: 10, data: { typeId: 'ast_ice', stable: true } };
+  assert.equal(await lean.registerSpecs([rock], { load: true }), true);
+  assert.equal(late.length, 0, 'a registration inside a load window is the load, not a miss');
+  assert.ok(lean.group.children.length > meshesBefore.length, 'appended meshes join the lean group');
+  for (const mesh of meshesBefore) assert.ok(lean.group.children.includes(mesh), 'existing meshes stay');
+  assert.equal(proved.length - provedBefore, lean.group.children.length - meshesBefore.length, 'each new mesh proven once');
+  for (const mesh of lean.group.children) assert.equal(mesh.userData.leanBodyMesh, true);
+  const stray = { id: 'rock:stray', type: 'asteroid', radius: 10, data: { typeId: 'ast_metal', stable: true } };
+  assert.equal(lean.registerSpec(stray), true);
+  assert.equal(late.length, 1, 'a key built outside a load window is counted as a late build, and is still built');
+  assert.equal(lean.stats.lateBuild, 1);
 });

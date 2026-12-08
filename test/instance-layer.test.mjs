@@ -158,7 +158,74 @@ test('a full key drops the member and never reallocates', () => {
   assert.equal(layer.stats.reallocations, 0);
   assert.equal(layer.setMember(99, 'nope', trans(0, 0, 0)), false);
   assert.equal(layer.stats.unknownArchetype, 1);
-  assert.throws(() => layer.registerArchetype('late', [{ geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() }]));
+  // Registration after freeze is the sector-load path now (append-only); it no longer throws.
+  assert.doesNotThrow(() => layer.registerArchetype('late', [{ geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() }]));
+});
+
+test('appendArchetype after freeze: existing keys, slots and buffers are untouched; members of old and new draw', () => {
+  const rockSource = new THREE.MeshStandardMaterial();
+  const rockGeo = new THREE.IcosahedronGeometry(1, 1);
+  const layer = createInstanceLayer();
+  layer.registerArchetype('hull', hullParts().parts, { budget: 8 });
+  layer.registerArchetype('rock', [{ geometry: rockGeo, material: rockSource }], { budget: 8 });
+  layer.freeze();
+  for (let i = 0; i < 6; i++) layer.setMember(i, 'hull', trans(i, 1, 2));
+  layer.setMember(70, 'rock', trans(5, 6, 7));
+  layer.commit();
+  const before = layer.keyList.map(k => [k.name, k.mesh, k.matrices, k.capacity, k.count]);
+  const sourceMaterial = new THREE.MeshStandardMaterial();
+  const octa = new THREE.OctahedronGeometry(1);
+  // A body whose only part shares an existing draw key's geometry + (cloned) material identity is minted a new key.
+  const arch = layer.appendArchetype('rock2', [
+    { geometry: rockGeo, material: rockSource },
+    { geometry: octa, material: sourceMaterial },
+    { geometry: octa, material: sourceMaterial },
+  ], { budget: 4 });
+  assert.equal(layer.frozen, true);
+  assert.equal(layer.stats.appended, 1);
+  assert.equal(layer.stats.reallocations, 0);
+  assert.equal(arch.parts.length, 3);
+  // Nothing that existed moved.
+  for (const [name, mesh, matrices, capacity, count] of before) {
+    const key = layer.keys.get(name);
+    assert.equal(key.mesh, mesh); assert.equal(key.matrices, matrices); assert.equal(key.capacity, capacity); assert.equal(key.count, count);
+  }
+  const minted = arch.parts[0].key;
+  assert.ok(minted.name.includes('+'), 'a part over an existing draw key gets its own key');
+  assert.notEqual(minted, layer.archetypes.get('rock').parts[0].key);
+  assert.ok(minted.mesh && layer.root.children.includes(minted.mesh), 'the appended mesh is in the layer root');
+  // The two octahedron parts share one new key.
+  assert.equal(arch.parts[1].key, arch.parts[2].key);
+  // Both old and appended archetypes draw, and a part count above the old stride re-seats nothing.
+  assert.equal(layer.setMember(900, 'rock2', trans(9, 9, 9)), true);
+  assert.equal(layer.setMember(901, 'rock2', trans(8, 8, 8)), true);
+  layer.commit();
+  assert.equal(arch.parts[1].key.count, 4);
+  const hullKey = layer.archetypes.get('hull').parts[0].key;
+  assert.equal(hullKey.matrices[12 + 0 * 16 + 0], 0, 'old slot 0 translation x');
+  assert.equal(layer.keyList[0].matrices[12 + 16 * 5], 5, 'old member 5 still at its slot');
+  // Appended capacity overflows (counted) rather than growing.
+  const stats = layer.stats.overflow;
+  for (let i = 0; i < 10; i++) layer.setMember(1000 + i, 'rock2', trans(i, 0, 0));
+  assert.ok(layer.stats.overflow > stats);
+  assert.equal(layer.stats.reallocations, 0);
+});
+
+test('appendArchetype with more parts than any registered archetype widens the slot table without losing live slots', () => {
+  const layer = makeLayer(4);
+  for (let i = 0; i < 4; i++) layer.setMember(i, 'hull', trans(i, i, i));
+  const many = Array.from({ length: 6 }, (_, i) => ({ geometry: new THREE.BoxGeometry(1 + i, 1, 1), material: new THREE.MeshStandardMaterial() }));
+  layer.appendArchetype('wide', many, { budget: 2 });
+  for (let i = 0; i < 4; i++) {
+    layer.setMember(i, 'hull', trans(i + 10, i, i)); // re-write through the widened table
+  }
+  layer.setMember(50, 'wide', trans(1, 1, 1));
+  layer.removeMember(1); // swap-remove still repoints the moved member
+  assert.equal(layer.hasMember(50), true);
+  assert.equal(layer.memberCount(), 4);
+  layer.commit();
+  const hullKey = layer.archetypes.get('hull').parts[0].key;
+  assert.equal(hullKey.count, 3);
 });
 
 test('bounding sphere covers every member and the key hides when empty', () => {

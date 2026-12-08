@@ -491,9 +491,11 @@ export function createLeanBodies(options = {}) {
   const stats = {
     specs: 0, keys: 0, registered: 0, fallback: 0, archetypes: 0, aliases: 0, parts: 0,
     drivenParts: 0, mergedGroups: 0, mergeRejected: 0, withOverlays: 0, proven: 0, unproven: 0, buildMs: 0,
-    maxSpecMs: 0, maxStepMs: 0, maxSliceMs: 0, exemplarsHeld: 0, exemplarsDisposed: 0,
+    maxSpecMs: 0, maxStepMs: 0, maxSliceMs: 0, exemplarsHeld: 0, exemplarsDisposed: 0, lateBuild: 0,
   };
   let frozen = false;
+  let loadWindow = false;
+  let adoptedKeys = 0;
   let disposed = false;
   const termResolvers = { wreckFile: typeof options.wreckFile === 'function' ? options.wreckFile : null };
   const termOf = (entity) => idVisualTerm(entity, termResolvers);
@@ -567,7 +569,6 @@ export function createLeanBodies(options = {}) {
 
   /** Register one spec's visual key, as a generator (yields inside the body's build and probe). */
   function* registerSpecSteps(spec) {
-    if (frozen) throw new Error('lean bodies are frozen; archetypes register at load');
     if (disposed || !spec || spec.id == null || !spec.type) return false;
     stats.specs++;
     const budget = familyBudget(spec, budgets);
@@ -643,6 +644,13 @@ export function createLeanBodies(options = {}) {
             label: p.label,
           })), { budget });
           lods.set(entry.lod, name);
+          if (frozen) {
+            // A sector load appends to the live layer: its new meshes join the lean group and are proven
+            // now, behind the veil. A registration outside a load window is a key the load did not build:
+            // it is still made (same code, this frame) and counted, never left undrawn.
+            adoptNewMeshes();
+            if (!loadWindow) { stats.lateBuild++; if (typeof options.onLateBuild === 'function') options.onLateBuild(key); }
+          }
           stats.archetypes++;
           stats.parts += entry.parts.length;
           stats.drivenParts += entry.parts.filter((p) => p.driven).length;
@@ -727,8 +735,10 @@ export function createLeanBodies(options = {}) {
    * walk yields inside a body (between probe rows, LODs, merges, the twin), so the longest task is
    * one factory build. stats.maxStepMs / maxSpecMs / maxSliceMs measure what it cost.
    */
-  async function registerSpecs(specs, { yieldToMain = null, sliceMs = 8, shouldContinue = null } = {}) {
+  async function registerSpecs(specs, { yieldToMain = null, sliceMs = 8, shouldContinue = null, load = false } = {}) {
     const steps = registerSpecsSteps(specs);
+    const outerWindow = loadWindow;
+    if (load) loadWindow = true;
     let lap = clockNow();
     let specMs = 0;
     try {
@@ -753,6 +763,7 @@ export function createLeanBodies(options = {}) {
         }
       }
     } finally {
+      loadWindow = outerWindow;
       // An abandoned walk unwinds the body in flight: its exemplar is restored and torn down.
       steps.return(undefined);
     }
@@ -767,7 +778,16 @@ export function createLeanBodies(options = {}) {
     if (disposed) throw new Error('lean bodies are disposed');
     frozen = true;
     layer.freeze();
-    for (const mesh of layer.meshes()) {
+    adoptNewMeshes();
+    return api;
+  }
+
+  /** Tag, group and prove every layer mesh not adopted yet (all of them at freeze, the new ones per append). */
+  function adoptNewMeshes() {
+    const keys = layer.keyList;
+    for (; adoptedKeys < keys.length; adoptedKeys++) {
+      const mesh = keys[adoptedKeys].mesh;
+      if (!mesh) continue;
       mesh.userData.leanBodyMesh = true;
       group.add(mesh);
       if (typeof options.proveDrawable === 'function') {
@@ -776,7 +796,6 @@ export function createLeanBodies(options = {}) {
         if (proven) stats.proven++; else stats.unproven++;
       }
     }
-    return api;
   }
 
   /** The archetype a live body draws with at `lod` (alias-resolved), or null (fallback path). */

@@ -4,7 +4,12 @@
 // Lifecycle
 //   load   registerArchetype(name, parts, {budget})   once per hull/rock/bolt family, from the content
 //          manifest. Capacity of each key is the sum of its archetypes' budgets x 2 (Phase 0 budget
-//          x2 headroom). freeze() then materialises one InstancedMesh per key. Nothing grows after.
+//          x2 headroom). freeze() then materialises one InstancedMesh per key.
+//   sector appendArchetype(name, parts, {budget})   after freeze(), at a sector load (behind the veil or
+//          during the jump charge). Append-only: every existing key, slot and GPU buffer is untouched.
+//          A part whose draw key already exists gets its own new key (and InstancedMesh) for the
+//          appended capacity; the member tables (CPU only) grow. registerArchetype after freeze()
+//          is this same path. Live buffers never reallocate.
 //   frame  beginFrame(group) -> setMember(...) per live body -> sweep(group) -> commit()
 //   exit   removeMember(id) any time (swap-remove, O(parts)).
 //   parts  setMemberParts(id, overrides) binds a REUSED per-member override record (driven part
@@ -128,7 +133,7 @@ export class InstanceLayer {
     this._materialClones = new WeakMap();
     this.stats = {
       keys: 0, archetypes: 0, members: 0, slots: 0, overflow: 0, unknownArchetype: 0,
-      commits: 0, keysUploaded: 0, instancesUploaded: 0, reallocations: 0, memberCapacity: 0,
+      commits: 0, keysUploaded: 0, instancesUploaded: 0, reallocations: 0, memberCapacity: 0, appended: 0,
     };
     this._byId = new Map();
     this._maxParts = 1;
@@ -144,12 +149,22 @@ export class InstanceLayer {
    * part a slot in a member's override locals; `flash:false` keeps the hit flash off the part.
    */
   registerArchetype(name, parts, { budget = 16, group = 0 } = {}) {
-    if (this.frozen) throw new Error(`InstanceLayer is frozen; archetype ${name} must register at load`);
+    return this._register(name, parts, budget, group, this.frozen);
+  }
+
+  /** The sector-load path: register one more archetype on a frozen layer (see the header). */
+  appendArchetype(name, parts, { budget = 16, group = 0 } = {}) {
+    return this._register(name, parts, budget, group, this.frozen);
+  }
+
+  _register(name, parts, budget, group, appending) {
     if (this.archetypes.has(name)) throw new Error(`archetype ${name} already registered`);
     if (!Array.isArray(parts) || parts.length === 0) throw new Error(`archetype ${name} has no parts`);
     if (!(group >= 0 && group < MAX_GROUPS)) throw new Error('group out of range');
     const need = Math.max(1, Math.ceil(budget)) * 2;
     const arch = { name, index: this.archetypes.size, group, budget: need, parts: [], driven: [], drivenCount: 0, maskWords: 1 };
+    const minted = appending ? new Map() : null;
+    const newKeys = appending ? [] : null;
     for (const p of parts) {
       const material = this._prepareMaterial(p.material);
       const castShadow = p.castShadow !== false;
@@ -157,17 +172,21 @@ export class InstanceLayer {
       const renderOrder = Number.isFinite(p.renderOrder) ? p.renderOrder : 0;
       const keyName = `${objectId(p.geometry)}:${objectId(material)}:${castShadow ? 1 : 0}${receiveShadow ? 1 : 0}`
         + (renderOrder !== 0 ? `:o${renderOrder}` : '');
-      let key = this.keys.get(keyName);
+      let key = appending ? minted.get(keyName) : this.keys.get(keyName);
       if (!key) {
+        // An appended part never adds capacity to a live key (its GPU buffers stay as they are): the
+        // appended capacity is a new key with its own mesh, named after the draw key it duplicates.
+        const uniqueName = appending && this.keys.has(keyName) ? `${keyName}+${arch.index}` : keyName;
         key = {
-          name: keyName, index: this.keyList.length, geometry: p.geometry, material, castShadow, receiveShadow, renderOrder,
+          name: uniqueName, index: this.keyList.length, geometry: p.geometry, material, castShadow, receiveShadow, renderOrder,
           capacity: 0, count: 0, mesh: null, matrices: null, colors: null, params: null, params2: null,
           slotMember: null, slotPart: null, sphere: new THREE.Sphere(), geomRadius: 0,
           mLo: Infinity, mHi: -1, aLo: Infinity, aHi: -1, boundsDirty: true,
           mRange: newRange(), cRange: newRange(), pRange: newRange(), p2Range: newRange(), label: p.label || name,
         };
-        this.keys.set(keyName, key);
+        this.keys.set(uniqueName, key);
         this.keyList.push(key);
+        if (appending) { minted.set(keyName, key); newKeys.push(key); }
       }
       key.capacity += need;
       const local = p.localMatrix
@@ -182,7 +201,40 @@ export class InstanceLayer {
     this._maxParts = Math.max(this._maxParts, arch.parts.length);
     this.archetypes.set(name, arch);
     this.stats.archetypes = this.archetypes.size;
+    if (appending) {
+      this._growMembers(arch);
+      this._archList.push(arch);
+      for (const key of newKeys) this._materialiseKey(key);
+      this.stats.keys = this.keyList.length;
+      this.stats.appended += 1;
+    }
     return arch;
+  }
+
+  /** Grow the CPU member tables for an appended archetype. Slot tables keep every live member's slots. */
+  _growMembers(arch) {
+    const oldCap = this._memberCapacity;
+    const newCap = oldCap + arch.budget;
+    const stride = this._slotStride;
+    const newStride = Math.max(stride, arch.parts.length);
+    const arrN = (Type, n, fill) => { const a = new Type(n); if (fill !== undefined) a.fill(fill); return a; };
+    const memberArch = arrN(Int32Array, newCap, -1); memberArch.set(this._memberArch);
+    const memberStamp = arrN(Uint32Array, newCap); memberStamp.set(this._memberStamp);
+    const memberId = arrN(Float64Array, newCap); memberId.set(this._memberId);
+    const memberBase = arrN(Float64Array, newCap * BASE); memberBase.set(this._memberBase);
+    const baseState = arrN(Uint8Array, newCap); baseState.set(this._memberBaseState);
+    const freeStack = arrN(Int32Array, newCap); freeStack.set(this._freeStack);
+    const overrides = new Array(newCap).fill(null);
+    for (let i = 0; i < oldCap; i++) overrides[i] = this._memberOverrides[i];
+    const slots = arrN(Int32Array, newCap * newStride, -1);
+    if (newStride === stride) slots.set(this._memberSlots);
+    else for (let h = 0; h < oldCap; h++) for (let p = 0; p < stride; p++) slots[h * newStride + p] = this._memberSlots[h * stride + p];
+    this._memberArch = memberArch; this._memberStamp = memberStamp; this._memberId = memberId;
+    this._memberBase = memberBase; this._memberBaseState = baseState; this._freeStack = freeStack;
+    this._memberOverrides = overrides; this._memberSlots = slots;
+    this._memberCapacity = newCap;
+    this._slotStride = newStride;
+    this.stats.memberCapacity = newCap;
   }
 
   _prepareMaterial(source) {
@@ -209,7 +261,8 @@ export class InstanceLayer {
     this._memberArch = new Int32Array(memberCapacity).fill(-1);
     this._memberStamp = new Uint32Array(memberCapacity);
     this._memberId = new Float64Array(memberCapacity);
-    this._memberSlots = new Int32Array(memberCapacity * this._maxParts).fill(-1);
+    this._slotStride = this._maxParts;
+    this._memberSlots = new Int32Array(memberCapacity * this._slotStride).fill(-1);
     this._memberOverrides = new Array(memberCapacity).fill(null);
     this._memberBase = new Float64Array(memberCapacity * BASE);
     this._memberBaseState = new Uint8Array(memberCapacity); // 0 none, 1 root, 2 root + hull
@@ -217,7 +270,15 @@ export class InstanceLayer {
     this._freeTop = 0;
     this._highWater = 0;
     this._archList = [...this.archetypes.values()];
-    for (const key of this.keyList) {
+    for (const key of this.keyList) this._materialiseKey(key);
+    this.stats.keys = this.keyList.length;
+    this.stats.memberCapacity = memberCapacity;
+    return this;
+  }
+
+  /** The InstancedMesh and slot tables of one key (at freeze, and for each key an append mints). */
+  _materialiseKey(key) {
+    {
       const cap = key.capacity;
       const mesh = new THREE.InstancedMesh(shallowKeyGeometry(key.geometry), key.material, cap);
       mesh.name = `Instances:${key.label}`;
@@ -258,9 +319,6 @@ export class InstanceLayer {
       this.root.add(mesh);
       if (typeof this.options.onMeshCreated === 'function') this.options.onMeshCreated(key.name, mesh);
     }
-    this.stats.keys = this.keyList.length;
-    this.stats.memberCapacity = memberCapacity;
-    return this;
   }
 
   /** Every InstancedMesh the layer draws (admission / compile census). */
@@ -297,7 +355,7 @@ export class InstanceLayer {
     const parts = arch.parts;
     const base = hull ? _rootHull.multiplyMatrices(world, hull) : world;
     const slots = this._memberSlots;
-    const so = h * this._maxParts;
+    const so = h * this._slotStride;
     for (let p = 0; p < parts.length; p++) {
       const part = parts[p];
       const key = part.key;
@@ -336,7 +394,7 @@ export class InstanceLayer {
       // No base was kept: the archetype has no driven parts and the member was never bound, so
       // every slot holds its rest matrix and nothing is hidden. Hide at the slot's own
       // translation and write per-part appearance; the next setMember keeps a base.
-      const so = h * this._maxParts;
+      const so = h * this._slotStride;
       const mask = overrides.visibleMask;
       const looks = overrides.appearance;
       for (let p = 0; p < arch.parts.length; p++) {
@@ -384,7 +442,7 @@ export class InstanceLayer {
     const parts = arch.parts;
     const base = hull ? _rootHull.multiplyMatrices(world, hull) : world;
     const slots = this._memberSlots;
-    const so = h * this._maxParts;
+    const so = h * this._slotStride;
     const locals = overrides.locals;
     const mask = overrides.visibleMask;
     const looks = overrides.appearance;
@@ -421,7 +479,7 @@ export class InstanceLayer {
     this._memberArch[h] = arch.index;
     this._memberId[h] = entityId;
     this._byId.set(entityId, h);
-    const so = h * this._maxParts;
+    const so = h * this._slotStride;
     for (let p = 0; p < parts.length; p++) {
       const key = parts[p].key;
       const slot = key.count++;
@@ -440,7 +498,7 @@ export class InstanceLayer {
     const h = this._byId.get(entityId);
     if (h === undefined) return false;
     const arch = this._archList[this._memberArch[h]];
-    const so = h * this._maxParts;
+    const so = h * this._slotStride;
     for (let p = 0; p < arch.parts.length; p++) {
       const key = arch.parts[p].key;
       const slot = this._memberSlots[so + p];
@@ -455,7 +513,7 @@ export class InstanceLayer {
         const movedPart = key.slotPart[last];
         key.slotMember[slot] = movedMember;
         key.slotPart[slot] = movedPart;
-        this._memberSlots[movedMember * this._maxParts + movedPart] = slot;
+        this._memberSlots[movedMember * this._slotStride + movedPart] = slot;
         this._dirtyMatrix(key, slot);
         this._dirtyAppearance(key, slot);
       }

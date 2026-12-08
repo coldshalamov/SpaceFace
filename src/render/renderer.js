@@ -640,8 +640,10 @@ import {
   pendingHardAdmissionGates,
   recordOpeningCookStep,
 } from './pipelineReadiness.js';
+import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
 import {
   OPENING_ADMISSION_HANDLES,
+  bootLedger,
   dropLoadSession,
   ensureLoadSession,
   getLoadSession,
@@ -10555,9 +10557,14 @@ export const render = {
       residency: this._assetResidency,
       renderer,
       planTable: this._residencyPlanTable,
+      makeBodiesResident: (request) => this._makeLevelBodiesResident(request),
     });
     if (state.render) {
       state.render.sectorArchetypeBank = this._sectorArchetypeBank;
+      // Every way a body can reach a frame unfinished, counted in one plain always-on object: popIn (a
+      // visible body not yet resident), overflow (a draw key full), lateBuild (a key the load did not build,
+      // built the same frame and still drawn), lateCompile (a program linked after the load).
+      state.render.drawMisses = { popIn: 0, overflow: 0, lateBuild: 0, lateCompile: 0 };
       // The active sector load's finished cost over planned cost (0..1; 1 when nothing is loading).
       state.render.progress = () => {
         const progress = this._sectorArchetypeBank
@@ -22812,6 +22819,81 @@ export const render = {
   },
 
   /**
+   * The load card's archetype line: how many keys the step made resident, the measured build time per
+   * key, and the program count, so the boot owner sees what the step cost.
+   */
+  _noteArchetypeLoadCard(stage, lean, extra = null) {
+    const render = this.state && this.state.render;
+    if (!render || !lean) return;
+    const keys = lean.stats.registered;
+    const info = this.renderer && this.renderer.info;
+    if (render.drawMisses) render.drawMisses.overflow = lean.layer.stats.overflow | 0;
+    render.archetypeLoad = {
+      stage,
+      keys,
+      buildMs: Math.round(lean.stats.buildMs),
+      msPerKey: keys > 0 ? Math.round((lean.stats.buildMs / keys) * 10) / 10 : 0,
+      maxStepMs: Math.round(lean.stats.maxStepMs),
+      programs: info && info.programs ? info.programs.length : 0,
+      ...(extra || null),
+    };
+  },
+
+  /**
+   * The specs a sector's cooked level tables name that the crowd registry must hold: each enemy hull id
+   * (any hull a level can field, roster or authored cast), the wreck variants, rocks and spawnables of the
+   * levels that list those families. A key the registry already holds costs no build (keyOf finds it).
+   */
+  _levelBodySpecs(levels) {
+    const crowd = new Set(LEAN_BODY_TYPES);
+    const hulls = new Set();
+    const families = new Set();
+    for (const level of levels || []) {
+      for (const family of level.families) families.add(family);
+      const ids = level.idsByFamily.get('enemy-hull');
+      if (ids) for (const id of ids) hulls.add(id);
+    }
+    const specs = [];
+    for (const id of hulls) {
+      let base = null;
+      try { base = makeSwarmStockVisualSpec(id); } catch (_) { base = null; }
+      if (base) specs.push({ ...base, id: `lean-bodies:ship:${id}`, prevPos: { x: 0, y: 0, z: 0 }, alive: true });
+    }
+    if (families.has('enemy-wreck') || families.has('wreck-class')) specs.push(...wreckVisualExemplarSpecs('lean-bodies:wreck:'));
+    if (families.has('debris-rock') || families.has('sector-field')) {
+      specs.push(...asteroidVariantSpecs(asteroidVisualExemplarSpecs('lean-bodies:asteroid:')));
+    }
+    if (families.has('pickup') || families.has('weapon-projectile') || families.has('debris-body')) {
+      specs.push(...combatSpawnableExemplarSpecs('lean-bodies:spawnable:').filter((spec) => spec && crowd.has(spec.type)));
+    }
+    return specs;
+  },
+
+  /**
+   * The sector loader's `bodies` step (sectorArchetypeBank.runBodiesStep): append every body the arriving
+   * sector's cooked levels name to the live instance layer, behind the veil or during the jump charge.
+   * Append-only; the new draw keys are proven as they join. Resolves a report for the load card.
+   */
+  async _makeLevelBodiesResident({ levels, isActive = () => true } = {}) {
+    const lean = this._leanBodies;
+    if (!lean || lean.disposed || !lean.frozen || typeof this._leanBodyAppend !== 'function') {
+      return { ok: true, skipped: 'no-crowd-registry' };
+    }
+    const specs = this._levelBodySpecs(levels);
+    if (specs.length === 0) return { ok: true, specs: 0 };
+    const before = lean.stats.registered;
+    const started = lean.stats.buildMs;
+    const completed = await this._leanBodyAppend(specs, {
+      yieldToMain: yieldToBrowser,
+      shouldContinue: () => this._leanBodies === lean && !lean.disposed && isActive() !== false,
+      load: true,
+    });
+    const report = { ok: completed === true, specs: specs.length, added: lean.stats.registered - before, ms: Math.round(lean.stats.buildMs - started) };
+    this._noteArchetypeLoadCard('sector', lean, { added: report.added });
+    return report;
+  },
+
+  /**
    * Lean bodies B1 (SF_RENDER_PATH=lean only; the caller checks leanBodiesEnabled() first): build
    * one detached exemplar per crowd visual key the run's content manifest can spawn, register its
    * parts with the instance layer, freeze once, and mount the empty "sf-lean-bodies" group.
@@ -22829,8 +22911,8 @@ export const render = {
     const vf = this.vf;
     const scene = this.scene;
     // Private trackers: the probe runs every per-type motion driver the per-entity frame runs,
-    // without touching the live trackers' records. Dropped when the walk ends.
-    let trackers = {
+    // without touching the live trackers' records. Dropped when the walk (or a sector append) ends.
+    const makeTrackers = () => ({
       craft: createShipMicroMotionTracker(),
       crown: createForgeCrownTracker(),
       boss: createLawArenaDressing(),
@@ -22838,7 +22920,8 @@ export const render = {
       pickup: createPickupMotionTracker(),
       ordnance: createOrdnanceMotionTracker(),
       infrastructure: createInfrastructureMotionTracker(),
-    };
+    });
+    let trackers = makeTrackers();
     const a11y = { reducedMotion: false, reducedFlash: false };
     const craftOptions = {
       motionReduce: false, playerMiningActive: false, playerId: null, playerTargetId: null,
@@ -22848,6 +22931,11 @@ export const render = {
     const lean = createLeanBodies({
       build: (spec) => vf.build(spec),
       wreckFile: wreckPackagedFile,
+      // A body built outside a load window is still built and drawn, and counted (never invisible).
+      onLateBuild: () => {
+        const misses = this.state && this.state.render && this.state.render.drawMisses;
+        if (misses) misses.lateBuild += 1;
+      },
       // The per-entity mount adds contact-shadow metadata to ships (the shared shadow pool draws
       // it); the archetype records the same radius.
       decorate: (root, spec) => { if (spec && spec.type === 'ship') attachContactShadow(root, spec); },
@@ -22924,6 +23012,8 @@ export const render = {
         if (error) this._leanBodiesFailed = true;
       }
     };
+    // The door's `bodies` step: the whole walk, labelled in the boot ledger for the load card.
+    bootLedger.begin('bodies');
     const walk = librariesLanded.then((landed) => {
       if (this._leanBodies !== lean || lean.disposed) return false;
       if (!landed) {
@@ -22933,6 +23023,7 @@ export const render = {
       return lean.registerSpecs(buildSpecs(), {
         yieldToMain: yieldToBrowser,
         shouldContinue: () => this._leanBodies === lean && !lean.disposed,
+        load: true,
       });
     }).then((completed) => {
       if (!completed || this._leanBodies !== lean || lean.disposed) {
@@ -22941,6 +23032,13 @@ export const render = {
       }
       lean.freeze();
       lean.attach(scene);
+      // Sector loads append to this registry (sectorArchetypeBank -> _makeLevelBodiesResident): the
+      // probe trackers are made again for each append and dropped after it.
+      this._leanBodyAppend = (specs, appendOptions) => {
+        trackers = trackers || makeTrackers();
+        return lean.registerSpecs(specs, appendOptions).finally(() => { trackers = null; });
+      };
+      this._noteArchetypeLoadCard('door', lean);
       if (globalThis.__verbose) {
         try {
           // Short lines (capture tools clip console text): the proof first, then reasons by count.
@@ -22965,6 +23063,7 @@ export const render = {
       return null;
     }).finally(() => {
       trackers = null;
+      bootLedger.end('bodies');
     });
     if (this._rosterPrewarmPending) {
       this._rosterPrewarmPending.add(walk);
