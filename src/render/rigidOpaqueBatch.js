@@ -8,7 +8,6 @@
 // and mesh-backed for clearance, picking, ownership masks, and other semantic readers.
 
 import * as THREE from 'three';
-import { ashlineFactorMaterialKey, makeAshlineFactorGeometry, applyAshlineFactorShader } from './ashlineFactorPalette.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { assertPackageGeometryRefillReady, isPackageGeometryDetached,
   rehydrateDetachedGeometries, retainPackageGeometryCpu } from './packageCpuDetach.js';
@@ -539,10 +538,9 @@ function hasLiveBatchDataTextures(batch) {
     && mesh._indirectTexture?.image?.data != null;
 }
 
-function createBatch(scene, source, lane, capacity, factorPalette = false) {
+function createBatch(scene, source, lane, capacity) {
   const material = copyMaterialForBatch(source.material);
   if (!material) return null;
-  if (factorPalette) applyAshlineFactorShader(material);
   let mesh;
   try {
     mesh = new THREE.BatchedMesh(
@@ -627,18 +625,15 @@ function buildCandidate(scene, plan, options) {
           maxVerts: Math.max(1, pendingVerts),
           maxIndices: Math.max(1, pendingIndices),
         };
-        const factorPalette = group.materialKey.startsWith('ashline-factor-v1:');
-        const batch = createBatch(scene, pendingSources[0], group.lane, batchCapacity, factorPalette);
+        const batch = createBatch(scene, pendingSources[0], group.lane, batchCapacity);
         if (!batch) throw new Error('rigid-opaque-batch-create-failed');
         batch.recipe = { materialKey: group.materialKey, geometryKey: group.geometryKey };
         batches.push(batch);
         for (const source of pendingSources) {
-          const geometryKey = factorPalette ? `${source.geometry.uuid}|${source.material.uuid}` : source.geometry;
+          const geometryKey = source.geometry;
           let geometryId = batch.geometryIds.get(geometryKey);
           if (geometryId == null) {
-            const geometry = factorPalette ? makeAshlineFactorGeometry(source) : source.geometry;
-            try { geometryId = batch.mesh.addGeometry(geometry); }
-            finally { if (factorPalette) geometry.dispose(); }
+            geometryId = batch.mesh.addGeometry(source.geometry);
             batch.geometryIds.set(geometryKey, geometryId);
           }
           const instanceId = batch.mesh.addInstance(geometryId);
@@ -1306,9 +1301,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     isAttestedRigidMotionOwner,
     isRenderHookSafe,
     plowRimHandback: true,
-    materialProgramKey: (material, source) => options.isAshlineFactorSource?.(source) === true
-      ? (ashlineFactorMaterialKey(material, source) || rigidOpaqueMaterialProgramKey(material, true))
-      : rigidOpaqueMaterialProgramKey(material, true),
+    materialProgramKey: (material) => rigidOpaqueMaterialProgramKey(material, true),
     shadowLane: (source) => shadowDepthDisabled ? 'nocast|noreceive'
       : `${source.castShadow === true ? 'cast' : 'nocast'}|${source.receiveShadow === true ? 'receive' : 'noreceive'}`,
   });

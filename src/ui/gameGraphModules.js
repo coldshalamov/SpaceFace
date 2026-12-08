@@ -829,7 +829,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/arenaSets/foundryOccupancy.js",
   "../render/arenaSets/foundryStoredLightMaterial.js",
   "../render/rigidOpaqueBatchPolicy.js",
-  "../render/ashlineFactorPalette.js",
   "../contracts/motionBank.js",
   "../render/canopyMaterialPolicy.js",
   "../render/shadowCasterPolicy.js",

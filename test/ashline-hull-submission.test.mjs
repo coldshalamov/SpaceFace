@@ -9,14 +9,13 @@ import { createWorldObjectPicker } from '../src/render/worldObjectPicking.js';
 import { readGlbJson, sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 
 const ROLES = ['Hull', 'Mechanical'];
-const FACTOR_PAIR_ROLES = ['Armor', 'Hull', 'Mechanical', 'MechanicalDark'];
 
 // Shipped hierarchies, semantic tags, identities and verified motion banks; small Three geometry
 // and materials stand in for compressed GPU payloads. This checks submission ownership, not look
 // or native GPU performance. No browser, WebGL context, or real GPU is created.
-async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), families = ['ashline-rig', 'ashline-dart'], syntheticFactorPairs = false } = {}) {
+async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), families = ['ashline-rig', 'ashline-dart'] } = {}) {
   const scene = new THREE.Scene(), entities = new Map(), meshes = new Map(), records = [];
-  const activeRoles = syntheticFactorPairs ? FACTOR_PAIR_ROLES : ROLES;
+  const activeRoles = ROLES;
   for (const family of families) {
     const manifest = JSON.parse(readFileSync(`assets/ships/release/render-packages/${family}/render-package.json`));
     const ref = manifest.runtime.motionBank;
@@ -29,16 +28,6 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
     const tags = new Map(manifest.runtime.primitives.map(primitive => [primitive.name, primitive.tags]));
     for (let copy = 0; copy < 2; copy++) {
       const id = records.length + 1, root = new THREE.Group(), packageRoot = sceneFromGlbJson(json);
-      if (syntheticFactorPairs) {
-        const core = packageRoot.getObjectByName('MOTION_HULL_CORE');
-        for (const [extraRole, peerRole] of [['Armor', 'Hull'], ['MechanicalDark', 'Mechanical']]) {
-          const peer = packageRoot.getObjectByName(`LOD${lod}_MOTION_HULL_CORE_${peerRole}`);
-          const synth = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), peer.material.clone());
-          synth.name = `LOD${lod}_MOTION_HULL_CORE_${extraRole}`;
-          core.add(synth);
-          tags.set(synth.name, { ...(tags.get(peer.name) || {}), lod: `lod${lod}` });
-        }
-      }
       const dart = family.startsWith('ashline-dart'), defId = dart ? 'ship_wasp' : 'ship_lancet';
       root.userData = {
         presentationEntityId: id, presentationEntityType: 'ship', presentationOccupantGeneration: 4,
@@ -60,7 +49,6 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
         const roleIndex = activeRoles.findIndex(role => node.name === `LOD${lod}_MOTION_HULL_CORE_${role}`);
         // Distinct cold roles retain distinct uniforms; identical roles across ships may batch.
         if (roleIndex >= 0) {
-          if (syntheticFactorPairs) node.material.vertexColors = false;
           node.material.color.setRGB((roleIndex + 1) / 8, 0.3, 0.4);
           node.castShadow = true; node.receiveShadow = true;
           cold.push(node);
@@ -93,61 +81,6 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
 }
 
 function batches(scene) { return scene.children.filter(node => node.userData?.spacefaceRigidOpaqueBatch); }
-
-test('optional factor palette merges only the two cold pairs and rolls back on a source mutation', async () => {
-  const f = await fixture({ syntheticFactorPairs: true });
-  try {
-    f.owner._enableRigidOpaqueBatch(true);
-    await f.owner._syncRigidOpaqueBatchProbe();
-    const before = f.owner.getRigidOpaqueBatchDiagnosticsForBench();
-    assert.equal(before.batches, 4);
-    await f.owner.setAshlineFactorPaletteForBench(true);
-    const after = f.owner.getRigidOpaqueBatchDiagnosticsForBench();
-    assert.equal(after.batches, 2, JSON.stringify(after));
-    assert.equal(after.instances, before.instances);
-    const factorBatches = batches(f.scene).filter(x => x.material.customProgramCacheKey().includes('ashline-factor-v1'));
-    assert.equal(factorBatches.length, 2);
-    for (const batch of factorBatches) {
-      assert.ok(batch.geometry.getAttribute('sfFactorColor'));
-      assert.ok(batch.geometry.getAttribute('sfFactorRM'));
-    }
-    const source = f.records[0].cold.find(x => x.name.endsWith('_Armor'));
-    const sourceGeometry = source.geometry;
-    let sourceDisposals = 0, batchDisposals = 0;
-    sourceGeometry.addEventListener('dispose', () => sourceDisposals++);
-    for (const batch of factorBatches) batch.geometry.addEventListener('dispose', () => batchDisposals++);
-    const point = source.getWorldPosition(new THREE.Vector3());
-    const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 500);
-    camera.position.copy(point).add(new THREE.Vector3(0, 0, 50)); camera.lookAt(point); camera.updateMatrixWorld(true);
-    const picker = createWorldObjectPicker({ state: f.state, getCamera: () => camera,
-      getMeshes: () => f.owner._meshes, getScene: () => f.scene, getViewport: () => ({ width: 800, height: 600 }) });
-    assert.equal(picker.pick(400, 300)?.entity.id, f.records[0].id, 'picking retains the canonical source');
-    source.material.roughness = 0.123;
-    await f.owner._syncRigidOpaqueBatchProbe();
-    assert.notEqual(source.layers.mask, 0, 'changed source returns to its canonical direct rendering');
-    await f.owner.setAshlineFactorPaletteForBench(false);
-    assert.equal(f.owner._ashlineFactorPaletteEnabled, false);
-    assert.equal(sourceDisposals, 0, 'rollback does not dispose the source geometry');
-    assert.equal(batchDisposals, 2, 'both retained batches dispose with their copied buffers');
-  } finally { f.dispose(); }
-});
-
-test('factor candidate cannot publish a material changed during asynchronous preparation', async () => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  const f = await fixture({ syntheticFactorPairs: true, compile: async () => { await gate; return { pipelines: {}, gpuResidency: {} }; } });
-  try {
-    f.owner._ashlineFactorPaletteEnabled = true;
-    f.owner._enableRigidOpaqueBatch(true);
-    const pending = f.owner._syncRigidOpaqueBatchProbe();
-    const source = f.records[0].cold.find(x => x.name.endsWith('_Hull'));
-    source.material.metalness = 0.73;
-    release(); await pending;
-    assert.ok(f.records.every(record => record.cold.every(leaf => leaf.layers.mask === 1)),
-      'stale factor geometry cannot replace any direct source');
-    assert.equal(batches(f.scene).length, 0);
-  } finally { release(); f.dispose(); }
-});
 
 function instanceMatrixFor(scene, source) {
   const target = new THREE.Matrix4();
