@@ -66,3 +66,15 @@ test('the committed tables are fresh and no key is a stand-in', async () => {
   const result = await buildArchetypeTables({ check: true, repoRoot: ROOT });
   assert.equal(result.action, 'fresh');
 });
+
+test('the release bundle build runs the archetype cook check before it bundles, and ships the tables', async () => {
+  const bundle = readFileSync(resolve(ROOT, 'scripts/build-bundle.mjs'), 'utf8');
+  const gate = bundle.indexOf("runNodeGate('scripts/build-archetype-table.mjs', ['--check'])");
+  assert.ok(gate > 0, 'build-bundle.mjs must run build-archetype-table.mjs --check as a prerequisite');
+  assert.ok(gate < bundle.indexOf('esbuild.build('), 'the cook check must run before the bundle is built');
+  const { RELEASE_COPY_MAPPINGS } = await import('../scripts/lib/releasePackaging.mjs');
+  assert.ok(
+    RELEASE_COPY_MAPPINGS.some((m) => m.source === 'assets/cooked' && m.destination === 'assets/cooked'),
+    'assets/cooked must be copied into the release package like the other asset roots',
+  );
+});

@@ -57,6 +57,9 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
     ]),
   }),
   Object.freeze({ source: 'assets/cinematics', destination: 'assets/cinematics' }),
+  // The release cook: one archetype table per level plus the shared part rows (scripts/build-archetype-table.mjs).
+  // build-bundle checks them fresh before bundling; the player build ships them beside the packages they name.
+  Object.freeze({ source: 'assets/cooked', destination: 'assets/cooked' }),
   // The Field Hardware kit is an authoring library. Retail now paints every surface with CSS
   // (src/ui/kit/computedMaterial.js) and the browser never requests these source surfaces:
   // measured against the shipped JS/CSS/HTML and the kit's registries, only the arena/mode

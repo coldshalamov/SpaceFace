@@ -124,6 +124,10 @@ async function build() {
   const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   await buildUiCssSidecars({ root: ROOT });
   await recoverPublishedOutput();
+  // The archetype tables are a build step, not a courtesy: the release bundle refuses to build when a
+  // table is stale against the asset index or any authored key resolves to a stand-in. The check reads
+  // JSON only (no GLB load); it names each stale table or stand-in key and exits nonzero.
+  await runNodeGate('scripts/build-archetype-table.mjs', ['--check']);
   const screens = await screenEntries();
   // bootEntry is the bundled entry: it paints the boot instrument, then imports the game graph.
   // loadingTerminalArt and introSignalRemixBoot stay stable-named entry chunks so the dynamic
