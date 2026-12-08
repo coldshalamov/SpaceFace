@@ -25,15 +25,27 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     n = Math.max(0, count | 0);
     if (n > cap) grow(n);
     if (!n) { width = 0; height = 0; return; }
+    // Rows parked at the owner's dead sentinel (or any non-finite/absurd coordinate) are not
+    // grid members: the counting sort allocates width*height over the live span, so one 1e9
+    // sentinel would size the table into the billions.
+    const DEAD = 1e8;
     let loX = Infinity; let hiX = -Infinity; let loZ = Infinity; let hiZ = -Infinity;
+    let live = 0;
     for (let i = 0; i < n; i++) {
-      const cx = Math.floor(finite(px[i], 1e9) / cell);
-      const cz = Math.floor(finite(pz[i], 1e9) / cell);
+      const x = px[i]; const z = pz[i];
+      if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > DEAD || Math.abs(z) > DEAD) {
+        cellOf[i] = -1;
+        continue;
+      }
+      const cx = Math.floor(x / cell);
+      const cz = Math.floor(z / cell);
       if (cx < loX) loX = cx;
       if (cx > hiX) hiX = cx;
       if (cz < loZ) loZ = cz;
       if (cz > hiZ) hiZ = cz;
+      live++;
     }
+    if (!live) { width = 0; height = 0; return; }
     minX = loX; minZ = loZ;
     width = hiX - loX + 1;
     height = hiZ - loZ + 1;
@@ -41,8 +53,9 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     if (counts.length < cells) { counts = new Int32Array(cells); starts = new Int32Array(cells + 1); }
     counts.fill(0, 0, cells);
     for (let i = 0; i < n; i++) {
-      const cx = Math.floor(finite(px[i], 1e9) / cell) - minX;
-      const cz = Math.floor(finite(pz[i], 1e9) / cell) - minZ;
+      if (cellOf[i] === -1) continue;
+      const cx = Math.floor(px[i] / cell) - minX;
+      const cz = Math.floor(pz[i] / cell) - minZ;
       const c = cz * width + cx;
       cellOf[i] = c;
       counts[c]++;
@@ -57,6 +70,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     counts.fill(0, 0, cells);
     for (let i = 0; i < n; i++) {
       const c = cellOf[i];
+      if (c < 0) continue;
       entries[starts[c] + counts[c]++] = i;
     }
   }
