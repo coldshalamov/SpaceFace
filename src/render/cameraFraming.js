@@ -10,6 +10,8 @@ import {
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { presentedXZ } from './frameView.js';
+import { selectionSigilDrawn } from './selectionSigil.js';
 
 // Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
 // For a unit step from rest, (1 + w*t) * exp(-w*t) = 0.10 at w*t = 3.88972017 (90% settled).
@@ -513,11 +515,16 @@ function threatCandidates(state) {
     : [];
 }
 
+// The one reader of a body's position for framing: the pose the hull is DRAWN at this frame
+// (frameView.presentedXZ), the same instant the ship and the sigil use. Returns the live entity and
+// writes the drawn x/z into _presented, or null when the body is gone (dead, removed, not drawn).
+const _presented = { x: 0, z: 0 };
 function resolveEntityById(state, id) {
   if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
   const ent = state.entities.get(id);
   if (!ent || ent.alive === false || !ent.pos) return null;
-  if (!Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return null;
+  if (!presentedXZ(state, ent, _presented)) return null;
+  if (!Number.isFinite(_presented.x) || !Number.isFinite(_presented.z)) return null;
   return ent;
 }
 
@@ -578,8 +585,8 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       || swarmRun
       || isHostileToPlayer(targetEntity, player.team, state);
     if (swingable) {
-      const tx = targetEntity.pos.x - frameOriginX;
-      const tz = targetEntity.pos.z - frameOriginZ;
+      const tx = _presented.x - frameOriginX;
+      const tz = _presented.z - frameOriginZ;
       const radius = Math.max(0, finiteOr(targetEntity.radius, 6));
       framingState.lineTailRemainS = lineCfg.releaseTailS;
       framingState.lineLastRelX = tx - playerLocalX;
@@ -621,14 +628,15 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   const selCfg = config.selectionFraming;
   if (!targetEntity && selCfg && selCfg.enabled !== false && state.player && state.player.targetId != null
     && state.player.targetId !== player.id) {
-    const sel = resolveEntityById(state, state.player.targetId);
-    if (sel) {
+    // Same drop rule as the sigil: the pull releases on the frame the mark does.
+    const sel = selectionSigilDrawn(state);
+    if (sel && sel.id === state.player.targetId) {
       out.active = true;
       out.latched = false;
       out.selection = true;
       out.maxMult = selCfg.maxZoomMultiplier;
-      out.x = sel.pos.x - frameOriginX;
-      out.z = sel.pos.z - frameOriginZ;
+      out.x = sel.x - frameOriginX;
+      out.z = sel.z - frameOriginZ;
       out.radius = Math.max(0, finiteOr(sel.radius, 6));
       out.blend = 1;
       out.targetId = sel.id;
@@ -643,8 +651,8 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
     if (blend > 0.001) {
       const thrown = resolveEntityById(state, framingState.lineLastTargetId);
       if (thrown) {
-        framingState.lineLastRelX = (thrown.pos.x - frameOriginX) - playerLocalX;
-        framingState.lineLastRelZ = (thrown.pos.z - frameOriginZ) - playerLocalZ;
+        framingState.lineLastRelX = (_presented.x - frameOriginX) - playerLocalX;
+        framingState.lineLastRelZ = (_presented.z - frameOriginZ) - playerLocalZ;
         framingState.lineLastRadius = Math.max(0, finiteOr(thrown.radius, framingState.lineLastRadius));
       }
       out.active = true;

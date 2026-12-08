@@ -155,6 +155,15 @@ export function resolveSelectionSigil(state) {
   return r;
 }
 
+/**
+ * The one drop rule for "is this lock still drawn": the sigil subject without the reach read. The
+ * camera pull uses this so it releases on the same frame the mark does. Returns {id,x,z,radius,klass}
+ * at the drawn pose, or null.
+ */
+export function selectionSigilDrawn(state) {
+  return resolveSelectionSigilSubject(state);
+}
+
 function resolveSelectionSigilSubject(state) {
   const player = (state && state.player) || null;
   // Blue: the game's own pointing. The one owner today is the authored onboarding trainer that the
