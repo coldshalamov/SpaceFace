@@ -457,9 +457,18 @@ export const pauseScreen = {
       if (ok) nav(ctx, 'pushScreen', 'saveLoad');
     }, { group: 'Game', bank: true, icon: 'remove', hint: 'F9', keys: 'F9' });
     if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { group: 'Ship', bank: true, icon: 'missions', keycap: true });
-    // THE SHIP (F2 in flight; SCREENS_B §1.2 route wiring). From pause the same instrument opens
-    // with its pause-menu entry; the key case lives in the flight-only key router.
-    if (!inRun) mk('My Ship', () => nav(ctx, 'pushScreen', 'ship'), { group: 'Ship', bank: true, icon: 'shipworks' });
+    // THE SHIP (F2 in flight; SCREENS_B §1.2 route wiring). Shipworks is not a startup preload, so
+    // a plain push here warned "unknown screen" until F2 had registered it once. From pause the row
+    // makes the same open request F2 does: uiRoot loads and registers the module, then pushes it on
+    // top of pause. A context with no ui owner keeps the plain navigation seam.
+    if (!inRun) mk('My Ship', () => {
+      const uiOwner = ctx.registry?.get('ui');
+      if (uiOwner && typeof uiOwner._toggleShipScreenOpenRequest === 'function') {
+        uiOwner._toggleShipScreenOpenRequest();
+        return;
+      }
+      nav(ctx, 'pushScreen', 'ship');
+    }, { group: 'Ship', bank: true, icon: 'shipworks' });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
     mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { group: inRun ? 'Run' : 'Ship', bank: true, icon: 'ready', hint: 'T' });
     // Automation (Operations) is retired. The pause sheet does not link to it.

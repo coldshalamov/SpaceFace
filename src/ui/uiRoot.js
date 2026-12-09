@@ -1970,7 +1970,12 @@ export const ui = {
   _bindShipScreenRequestInvalidation() {
     this._shipModeOff?.();
     this._shipModeOff = this.bus?.on?.('mode:changed', ({ mode } = {}) => {
-      if ((mode && mode !== 'flight') || this.state?.mode !== 'flight') {
+      // Shipworks is a pause-stack screen: pause.onShow publishes mode 'paused' while its sheet is
+      // up, and the worker-lane ACK for that write can land after a paused-row request starts. Keep
+      // the request alive across both open modes; any other mode still cancels it.
+      const allowed = mode === 'flight' || mode === 'paused';
+      const live = this.state?.mode === 'flight' || this.state?.mode === 'paused';
+      if ((mode && !allowed) || !live) {
         this._cancelShipScreenOpenRequest({ cue: false });
       }
     }) || null;
@@ -1997,7 +2002,7 @@ export const ui = {
       && isScreenRegistrationCycleCurrent(request.registrationCycle)
       && sameStack
       && currentTop === request.initiatingTop
-      && this.state?.mode === 'flight');
+      && (this.state?.mode === 'flight' || this.state?.mode === 'paused'));
   },
 
   _toggleShipScreenOpenRequest() {
@@ -2005,7 +2010,10 @@ export const ui = {
       this._cancelShipScreenOpenRequest();
       return 'cancelled';
     }
-    if (this.state?.mode !== 'flight' || !this.screenManager) return 'ignored';
+    // Flight's F2 and the pause sheet's My Ship row both open Shipworks; pause publishes
+    // mode 'paused' while its screen is the top of the stack.
+    const mode = this.state?.mode;
+    if ((mode !== 'flight' && mode !== 'paused') || !this.screenManager) return 'ignored';
     if (this._registeredScreens?.has('ship')) {
       try {
         if (this.screenManager.top?.() !== 'ship') this.screenManager.pushScreen('ship');
