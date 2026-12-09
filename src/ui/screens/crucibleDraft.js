@@ -1301,11 +1301,19 @@ function holdClockNow() {
  *  - the click a real press produces on release is swallowed, so one press cannot fire twice;
  *  - a click with no press behind it — pad A on the focused word, assistive tech, a script — is a
  *    zero-length hold: the ring shows the gesture and lets go, and nothing commits.
- * Exported for the focused test; the refit's Extract word is its only caller, through
- * bindRefitExtractWord below.
+ * Exported for the focused test; the refit's Extract word binds through bindRefitExtractWord
+ * below, and its done word through the screen's _bindDoneWord.
  */
-export function bindHoldActivation(node, { hold, now = holdClockNow } = {}) {
+export function bindHoldActivation(node, { hold, now = holdClockNow, enabled } = {}) {
   if (!node || typeof node.addEventListener !== 'function') return { dispose() {} };
+  // An optional live predicate (default: always on). While it returns false the binder is fully
+  // inert — no feed, no click swallow, no key prevention — so a word that is only sometimes a
+  // hold (the refit's done word: Launch mid-run, Take the win on the last wave) answers a tap
+  // exactly as an unbound button would until the run makes it a hold.
+  const isEnabled = () => {
+    if (typeof enabled !== 'function') return true;
+    try { return !!enabled(); } catch { return false; }
+  };
   // A native click lands right after the release that produced it. Anything within this window is
   // that press's own activation, never a fresh one.
   const AFTER_PRESS_CLICK_MS = 700;
@@ -1329,18 +1337,32 @@ export function bindHoldActivation(node, { hold, now = holdClockNow } = {}) {
     if (!cancelled) hold.feed(true, heldForSec);
     hold.feed(false);
   };
+  // A gesture that began while enabled but ends while disabled must not complete: drop the local
+  // press stamp and disarm the ring (feed(false) only — never a completion), then go inert.
+  const abandon = () => {
+    const wasPressed = pressedAt >= 0;
+    pressedAt = -1;
+    releasedAt = -1;
+    if (wasPressed && hold) hold.feed(false);
+  };
   const onPointerDown = (event) => {
+    if (!isEnabled()) return;
     if (event && event.button != null && event.button !== 0) return;
     begin();
   };
   const onPointerUp = (event) => {
+    if (!isEnabled()) { abandon(); return; }
     if (event && event.button != null && event.button !== 0) return;
     end(false);
   };
-  const onPointerCancel = () => end(true);
+  const onPointerCancel = () => {
+    if (!isEnabled()) { abandon(); return; }
+    end(true);
+  };
   const onKeyDown = (event) => {
     const key = event && event.key;
     if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
+    if (!isEnabled()) return;
     // The word is its own hold: stop the native click Enter/Space would fire, so the gesture cannot
     // also read as a tap. The screen's root Enter/Space handlers ignore a prevented key.
     if (typeof event.preventDefault === 'function') event.preventDefault();
@@ -1351,10 +1373,12 @@ export function bindHoldActivation(node, { hold, now = holdClockNow } = {}) {
   const onKeyUp = (event) => {
     const key = event && event.key;
     if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
+    if (!isEnabled()) { abandon(); return; }
     if (typeof event.preventDefault === 'function') event.preventDefault();
     end(false);
   };
   const onClick = (event) => {
+    if (!isEnabled()) return;
     // The press is still down, or just ended: this click is that press's own activation, already
     // fed. Swallow it rather than counting the same gesture twice.
     if (pressedAt >= 0 || (releasedAt >= 0 && now() - releasedAt < AFTER_PRESS_CLICK_MS)) {
@@ -1366,7 +1390,10 @@ export function bindHoldActivation(node, { hold, now = holdClockNow } = {}) {
     // hold so the ring shows the gesture and lets go, and the run is untouched.
     if (hold) { hold.feed(true); hold.feed(false); }
   };
-  const onBlur = () => end(true);
+  const onBlur = () => {
+    if (!isEnabled()) { abandon(); return; }
+    end(true);
+  };
 
   node.addEventListener('pointerdown', onPointerDown);
   node.addEventListener('pointerup', onPointerUp);
@@ -3039,11 +3066,8 @@ export const crucibleRefitScreen = {
       return line;
     };
     const done = addWord(words, word('Launch next block', 'k-word--emph k-word--primary'));
-    done.addEventListener('click', () => {
-      if (ctx.state.run?.phase === 'draft') ctx.bus.emit('ui:popScreen', {});
-      else if (refitFootLines(ctx.state.run).finishes) ctx.bus.emit('run:refitCloseRequested', {});
-      else ctx.bus.emit('run:refitCloseRequested', {});
-    });
+    // No click listener here: _bindDoneWord (below) registers the one gated commit door for this
+    // word — instant while it reads Launch, a completed 0.6 s hold while it reads Take the win.
     this._done = done;
     this._doneNote = keyNote(done.parentElement);
 
@@ -3103,11 +3127,12 @@ export const crucibleRefitScreen = {
     foot.appendChild(words);
     rootEl.appendChild(foot);
     // D30: ending a run is a hold, not a tap — the win on the last wave (the done word) or the
-    // extraction walk-away. Extract's presses are bound by bindHoldActivation, so a bare click,
-    // tap, Enter or pad A only shows the filling ring and never ends the run; a completed 0.6 s
-    // hold commits through requestSurvivalExtraction. The bound Line key (refitEndHoldCodes, F by
-    // default) and pad X feed the same hold through _feedEndHold.
-    this._doneHold = attachHoldVerb(done, { ms: 600, onFire: () => done.click() });
+    // extraction walk-away. Both words' presses are bound by bindHoldActivation (the done word
+    // only while it finishes the run), so a bare click, tap, Enter or pad A only shows the filling
+    // ring and never ends the run; a completed 0.6 s hold commits — the win through the done
+    // word's gated click, the walk-away through requestSurvivalExtraction. The bound Line key
+    // (refitEndHoldCodes, F by default) and pad X feed the same holds through _feedEndHold.
+    this._bindDoneWord(ctx);
     this._bindExtractWord(ctx);
     this._syncFoot(ctx);
 
@@ -3292,6 +3317,53 @@ export const crucibleRefitScreen = {
     return bound;
   },
 
+  /** The done word's one activation path, mirroring _bindExtractWord: the shared 0.6 s hold plus
+   *  the gesture binder, and the single gated click door. The binder is enabled only while the
+   *  foot finishes the run ("Take the win"), so mid-run Launch keeps its instant tap; while
+   *  finishing, the click handler ignores every click except the one a completed hold fires
+   *  through _doneHoldFired — pointer, touch, Enter/Space, pad A, F and pad X all commit there
+   *  and nowhere else. */
+  _bindDoneWord(ctx, options = {}) {
+    if (this._doneHold) this._doneHold.dispose();
+    if (this._doneActivation) this._doneActivation.dispose();
+    if (this._doneClickHandler && this._done && typeof this._done.removeEventListener === 'function') {
+      this._done.removeEventListener('click', this._doneClickHandler);
+    }
+    const { ms = 600, now } = options;
+    const doneEl = this._done;
+    this._doneHoldFired = false;
+    const hold = attachHoldVerb(doneEl, {
+      ms,
+      onFire: () => { this._doneHoldFired = true; if (doneEl) doneEl.click(); },
+    });
+    const clickHandler = () => {
+      const context = this._ctx || ctx;
+      const run = context && context.state ? context.state.run : null;
+      const bus = context && context.bus;
+      if (!bus || typeof bus.emit !== 'function') return;
+      if (run && run.phase === 'draft') { bus.emit('ui:popScreen', {}); return; }
+      if (refitFootLines(run).finishes) {
+        // The binder's click swallow cannot stop this earlier-registered listener, so the gate
+        // is the door: only a click the completed hold just fired (flag set in onFire) commits.
+        if (!this._doneHoldFired) return;
+        this._doneHoldFired = false;
+        bus.emit('run:refitCloseRequested', {});
+        return;
+      }
+      bus.emit('run:refitCloseRequested', {});
+    };
+    this._doneClickHandler = clickHandler;
+    if (doneEl && typeof doneEl.addEventListener === 'function') doneEl.addEventListener('click', clickHandler);
+    const activation = bindHoldActivation(doneEl, {
+      hold,
+      ...(now ? { now } : {}),
+      enabled: () => refitFootLines((this._ctx || ctx)?.state?.run).finishes,
+    });
+    this._doneHold = hold;
+    this._doneActivation = activation;
+    return { hold, activation };
+  },
+
   /** Route the hold to the word that ends the run right now: Take-the-win on the last wave,
    *  Extract otherwise. An ineligible target is fed `false`, so a shown→hidden switch mid-hold
    *  can never leave a stale arming ring on the wrong word. */
@@ -3328,6 +3400,12 @@ export const crucibleRefitScreen = {
     this._benchData = [];
     if (this._hullWatch) { this._hullWatch.disconnect(); this._hullWatch = null; }
     if (this._doneHold) { this._doneHold.dispose(); this._doneHold = null; }
+    if (this._doneActivation) { this._doneActivation.dispose(); this._doneActivation = null; }
+    if (this._doneClickHandler && this._done && typeof this._done.removeEventListener === 'function') {
+      this._done.removeEventListener('click', this._doneClickHandler);
+    }
+    this._doneClickHandler = null;
+    this._doneHoldFired = false;
     if (this._extractHold) { this._extractHold.dispose(); this._extractHold = null; }
     if (this._extractActivation) { this._extractActivation.dispose(); this._extractActivation = null; }
     this._preview = null;

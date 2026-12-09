@@ -6,6 +6,9 @@
 // (b) The Extract word named the hold ("Hold F to cash out") but its click listener extracted at
 //     once. The binder below is the only activation path the screen wires, and this test drives it
 //     through the screen's own _bindExtractWord, not a copy.
+// (c) The done word on the last wave ("Take the win") gets the same real 0.6 s hold through the
+//     screen's own _bindDoneWord; mid-run it stays the instant Launch tap, because the binder's
+//     enabled predicate (false mid-run) makes it fully inert there.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -383,6 +386,159 @@ test('the refit Extract word extracts only on a completed hold, through the scre
     clock.at(3610);
     word.dispatch('keyup', { key: 'Enter' });
     assert.equal(extractions(), 2, 'a held Enter extracts through the same binding');
+  } finally {
+    dom.restore();
+  }
+});
+
+// ---- (c) the real refit Take-the-win wiring ---------------------------------------------------
+
+function finishingRun() {
+  return { kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 30, score: 4820 };
+}
+
+function midRun() {
+  return { kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 10, score: 1250 };
+}
+
+function bindDoneWord(doc, run, clock) {
+  const emitted = [];
+  const bus = {
+    emit(event, payload) { emitted.push([event, payload]); },
+    on() { return () => {}; },
+  };
+  const ctx = { bus, state: { run } };
+  const word = doc.createElement('button');
+  const screen = Object.create(crucibleRefitScreen);
+  screen._done = word;
+  screen._ctx = ctx;
+  const bound = screen._bindDoneWord(ctx, { now: clock.now });
+  assert.strictEqual(screen._doneHold, bound.hold, 'the screen owns the done hold');
+  assert.strictEqual(screen._doneActivation, bound.activation, 'the screen owns the done binder');
+  return {
+    screen, word, emitted, ctx,
+    closes: () => emitted.filter(([event]) => event === 'run:refitCloseRequested').length,
+  };
+}
+
+test('on the last wave the done word commits only on a completed 0.6 s hold, on every input path', () => {
+  const dom = installMiniDom();
+  try {
+    const clock = testClock();
+    const { screen, word, emitted, closes } = bindDoneWord(dom.doc, finishingRun(), clock);
+
+    // A bare click (pad A's synthetic click) never ends the run.
+    word.click();
+    assert.equal(closes(), 0, 'a bare click never takes the win');
+
+    // A 100 ms tap (pointer down, release and its click) never ends the run.
+    clock.at(1000);
+    word.dispatch('pointerdown', { button: 0 });
+    clock.at(1100);
+    word.dispatch('pointerup', { button: 0 });
+    word.click();
+    assert.equal(closes(), 0, 'a tap never takes the win');
+
+    // A short Enter press never ends the run either.
+    clock.at(2000);
+    word.dispatch('keydown', { key: 'Enter', repeat: false });
+    clock.at(2100);
+    word.dispatch('keyup', { key: 'Enter' });
+    word.click();
+    assert.equal(closes(), 0, 'a short Enter never takes the win');
+
+    // A completed 0.61 s pointer hold does, once — and its trailing click does not repeat it.
+    clock.at(3000);
+    word.dispatch('pointerdown', { button: 0 });
+    clock.at(3610);
+    word.dispatch('pointerup', { button: 0 });
+    assert.equal(closes(), 1, 'the completed hold takes the win');
+    assert.deepEqual(emitted[0], ['run:refitCloseRequested', {}]);
+    word.click();
+    assert.equal(closes(), 1, 'the trailing click is not a second win');
+
+    // A held Enter takes the same door.
+    clock.at(4000);
+    word.dispatch('keydown', { key: 'Enter', repeat: false });
+    clock.at(4610);
+    word.dispatch('keyup', { key: 'Enter' });
+    assert.equal(closes(), 2, 'a held Enter takes the win through the same binding');
+
+    // And the Line key / pad X door, fed through the screen's own routing, is the same hold.
+    screen._feedEndHold(true, 0.3);
+    assert.equal(closes(), 2, 'a part-held F does not take the win');
+    screen._feedEndHold(true, 0.61);
+    assert.equal(closes(), 3, 'a completed F/pad-X hold takes the win through the same door');
+    screen._feedEndHold(false);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('mid-run the done word still launches instantly: the disabled binder is fully out of the way', () => {
+  const dom = installMiniDom();
+  try {
+    const clock = testClock();
+    const { word, emitted, closes } = bindDoneWord(dom.doc, midRun(), clock);
+
+    word.click();
+    assert.equal(closes(), 1, 'a bare click still launches mid-run');
+    assert.deepEqual(emitted[0], ['run:refitCloseRequested', {}]);
+
+    clock.at(1000);
+    const enterDown = word.dispatch('keydown', { key: 'Enter', repeat: false });
+    assert.equal(enterDown.defaultPrevented, false, 'mid-run the binder does not prevent Enter');
+    word.dispatch('keyup', { key: 'Enter' });
+    word.click();
+    assert.equal(closes(), 2, 'a tap still launches mid-run, exactly once per click');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('the hold predicate is live: the same word launches mid-run and holds on the last wave', () => {
+  const dom = installMiniDom();
+  try {
+    const clock = testClock();
+    const run = midRun();
+    const { word, closes } = bindDoneWord(dom.doc, run, clock);
+
+    word.click();
+    assert.equal(closes(), 1, 'mid-run, a click launches');
+
+    run.wave = 30; // the last wave arrives; the foot now reads Take the win off this same run
+    word.click();
+    assert.equal(closes(), 1, 'on the last wave a bare click no longer launches');
+
+    clock.at(1000);
+    word.dispatch('pointerdown', { button: 0 });
+    clock.at(1610);
+    word.dispatch('pointerup', { button: 0 });
+    assert.equal(closes(), 2, 'only the completed hold takes the win');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('a disabled hold binder is fully inert: no feed, no swallow, no key prevention', () => {
+  const dom = installMiniDom();
+  try {
+    const clock = testClock();
+    const word = dom.doc.createElement('button');
+    const hold = spyHold();
+    bindHoldActivation(word, { hold, now: clock.now, enabled: () => false });
+
+    clock.at(0);
+    word.dispatch('pointerdown', { button: 0 });
+    clock.at(100);
+    word.dispatch('pointerup', { button: 0 });
+    const enterDown = word.dispatch('keydown', { key: 'Enter', repeat: false });
+    word.dispatch('keyup', { key: 'Enter' });
+    const clickEvent = word.click();
+
+    assert.deepEqual(hold.calls, [], 'a disabled binder never feeds the hold');
+    assert.equal(enterDown.defaultPrevented, false, 'a disabled binder does not prevent Enter');
+    assert.equal(clickEvent.defaultPrevented, false, 'a disabled binder does not swallow the click');
   } finally {
     dom.restore();
   }
