@@ -24,7 +24,7 @@ import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
 import { createFoundryDoorMotion } from './foundryDoorMotion.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
-import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
+import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard } from './foundryTallyBoard.js';
@@ -1140,7 +1140,7 @@ function* createFoundrySetSteps(scene, {
   const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, storedSurface);
   own(foundation.geometry);
   yield 'foundation';
-  const deckTexturePath = 'assets/background/foundry-worn-steel-v2.png';
+  const deckTexturePath = FOUNDRY_WORN_STEEL_TEXTURE;
   let deckReady = null;
   const applyDeckTexture = texture => {
     if (texture?.isTexture !== true) throw new Error('Foundry deck texture is unavailable');

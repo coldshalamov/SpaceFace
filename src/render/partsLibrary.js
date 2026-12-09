@@ -76,6 +76,7 @@ import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, 
 import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
+import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
 import { SHIPS } from '../data/ships.js';
@@ -20056,6 +20057,7 @@ export function sharedMaterialFor(base, tags, palette) {
     markHostileHull(material, palette);
     installShipStencils(material, base, palette);
     installShipWear(material, base, palette);
+    applyStationOwnerSurface(material, palette.wearClass, palette.wear);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
     const tintToken = hullMaterialSuffix(tint);
@@ -20152,6 +20154,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
     markHostileHull(material, palette);
     installShipStencils(material, base, palette);
     installShipWear(material, base, palette);
+    applyStationOwnerSurface(material, palette.wearClass, palette.wear);
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {
       ...(material.userData || {}),
@@ -20413,7 +20416,7 @@ function findCanonicalTexturedHullMaterial(tint, decalToken) {
   const targetDecal = decalToken || 'none';
   for (const material of sharedMaterialVariants.values()) {
     if (!isTexturedSharedHullName(material.name)) continue;
-    if (material.userData && material.userData.sfHostile) continue;
+    if (material.userData && (material.userData.sfHostile || material.userData.spacefaceStationSurface)) continue;
     if (hullMaterialSuffix(material) !== targetTint) continue;
     // Two hulls wearing the same coat but different decals are different paint jobs; never
     // hand one the other's marks through the canonical alias.
@@ -20427,7 +20430,7 @@ function resolveCanonicalHullMaterial(material, tintToken, decalToken) {
   if (!material) return material;
   const name = String(material.name || '');
   if (!isMaplessSharedHullName(name)) return material;
-  if (material.userData && material.userData.sfHostile) return material;
+  if (material.userData && (material.userData.sfHostile || material.userData.spacefaceStationSurface)) return material;
   const tint = tintToken || hullMaterialSuffix(material);
   return findCanonicalTexturedHullMaterial(tint, decalToken) || material;
 }

@@ -4,6 +4,13 @@ import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js
 import { createFoundryEventLight } from './foundryEventLight.js';
 import { createFoundryOccupancy } from './foundryOccupancy.js';
 
+/** The worn-steel albedo program: ONE map and ONE colour gain, shared by the Foundry walls and by every yard
+ * or outlaw station kit (authoredMaterialProfiles' station owner surface imports these, never copies them). */
+export const FOUNDRY_WORN_STEEL_TEXTURE = 'assets/background/foundry-worn-steel-v2.png';
+export function wornSteelAlbedoGlsl(uvExpr, sampler = 'foundrySteel') {
+  return `diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(${sampler}, fract(${uvExpr})).rgb);`;
+}
+
 export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v3';
 const lightingOwnerKeys = new WeakMap();
 const retainedHookOwners = new WeakMap();
@@ -257,7 +264,7 @@ ${shader.fragmentShader}`
         // vColor, so a tint lane gated on !USE_COLOR compiled out. An instance-tint structure takes over that
         // chunk: the instance colour (vColor carries only it here) multiplies the diffuse exactly once.
         .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
-          ${wornSteel ? 'diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(foundrySteel, fract(foundrySteelUv)).rgb);' : ''}
+          ${wornSteel ? wornSteelAlbedoGlsl('foundrySteelUv') : ''}
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.

@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { stationProgramForWearClass } from '../data/palettes.js';
+import { FOUNDRY_WORN_STEEL_TEXTURE, wornSteelAlbedoGlsl } from './arenaSets/foundryStoredLightMaterial.js';
 import { canonicalizeSurfaceProgramFamilyKey, installIllustratedSurface } from './illustratedSurface.js';
 import { installTriplanarRock, rockTriplanarFamilyForAsset } from './rockTriplanar.js';
 import { applyIllustratedMaterialResponse } from './industrialMaterialFamilies.js';
@@ -107,6 +110,101 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
   const familyKey = canonicalizeSurfaceProgramFamilyKey(originalProgramCacheKey, ROUGHNESS_BREAKUP_KEY);
   material.customProgramCacheKey = () => familyKey;
   material.userData = { ...(material.userData || {}), spacefaceRoughnessBreakup: true };
+  material.needsUpdate = true;
+  return true;
+}
+
+// Station owner surface: who runs a station shows in its plate. Civil ports keep clean painted plate (a
+// brightness floor, a smooth coat, the authored livery band); yard and outlaw stations wear the Foundry's worn
+// dark steel: the SAME map and colour gain the Foundry walls draw (foundryStoredLightMaterial's
+// wornSteelAlbedoGlsl and texture), projected on the kit's own bounds, then capped to the class albedo. The
+// class numbers live in palettes.js STATION_SURFACE_PROGRAM; wear strength is the one WEAR_BY_CLASS number.
+export const STATION_SURFACE_KEY = 'spaceface-station-owner-surface-v1';
+const STATION_SURFACE_HOOK_TAG = 'spacefaceStationSurfaceHook';
+const STATION_SURFACE_ROLES = new Set(['hull', 'mechanical', 'service', 'docking', 'ceramic', 'radiator']);
+// The program token is per class (the albedo number is baked into the GLSL) and must stay [A-Za-z0-9._-] to survive
+// canonicalizeSurfaceProgramFamilyKey; a token that is dropped silently shares one compiled program across classes.
+// One shared uniform cell for the steel map: every station material reads it, the load swaps it once.
+const stationSteel = { value: null };
+function stationSteelCell() {
+  if (stationSteel.value) return stationSteel;
+  // Mid grey (gain ~0.94) until the Foundry's own worn-steel image arrives, so no kit draws black or pale meanwhile.
+  const grey = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+  grey.needsUpdate = true;
+  stationSteel.value = grey;
+  if (typeof document !== 'undefined' && typeof Image !== 'undefined') {
+    new THREE.TextureLoader().loadAsync(FOUNDRY_WORN_STEEL_TEXTURE).then((texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      stationSteel.value = texture;
+    }, () => {});
+  }
+  return stationSteel;
+}
+
+/** Paint a station kit's structural plate for its owner: `wearClass` is palette.wearClass (palettes.js
+ * WEAR_BY_CLASS); `wear` is palette.wear. Returns true when the material was touched. Non-station classes: false. */
+export function applyStationOwnerSurface(material, wearClass, wear) {
+  const program = stationProgramForWearClass(wearClass);
+  if (!program || !material || !(material.isMeshStandardMaterial || material.isMeshPhysicalMaterial)) return false;
+  const role = String(material.userData?.spacefaceMaterialRole || '').trim().toLowerCase();
+  if (!STATION_SURFACE_ROLES.has(role)) return false;
+  const worn = !program.livery;
+  // A civil kit's authored paint (Helios's ivory plate and its livery band) is the owner's own: untouched.
+  if (!worn && material.userData?.spacefaceFinish === 'forge-v1') return false;
+  if (Object.hasOwn(material, 'onBeforeCompile')
+    && material.onBeforeCompile[STATION_SURFACE_HOOK_TAG] === STATION_SURFACE_KEY) return true;
+  material.roughness = program.roughness;
+  const steel = worn ? stationSteelCell() : null;
+  const bounds = material.userData?.spacefaceHullBounds?.size;
+  const tile = Math.max(1, Array.isArray(bounds) ? Math.max(...bounds.map(Number).filter(Number.isFinite), 1) / 3 : 1);
+  const strength = worn ? clampFinite(wear, 0, 1, 0) : 0;
+  const originalOnBeforeCompile = material.onBeforeCompile;
+  const originalKey = typeof material.customProgramCacheKey === 'function' ? material.customProgramCacheKey() : '';
+  function stationSurfaceShader(shader, renderer) {
+    if (typeof originalOnBeforeCompile === 'function') originalOnBeforeCompile.call(this, shader, renderer);
+    if (worn) {
+      shader.uniforms.sfSteelMap = steel;
+      shader.uniforms.sfSteelTile = { value: tile };
+      shader.uniforms.sfSteelWear = { value: strength };
+      shader.vertexShader = `varying vec3 sfSteelP;
+varying vec3 sfSteelN;
+${shader.vertexShader}`
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+sfSteelP = position; sfSteelN = normal;`);
+    }
+    const needle = '#include <color_fragment>';
+    if (!shader.fragmentShader.includes(needle)) {
+      throw new Error('[render] station owner surface shader contract changed: missing color_fragment');
+    }
+    const albedo = worn
+      ? `float sfLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+         diffuseColor.rgb *= min(1.0, ${program.albedo.toFixed(3)} / max(sfLum, 0.001));`
+      : `float sfLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+         diffuseColor.rgb *= clamp(${program.albedoFloor.toFixed(3)} / max(sfLum, 0.001), 1.0, 2.5);`;
+    const steelLayer = worn ? `
+         vec3 sfAbs = abs(sfSteelN);
+         vec2 sfSteelUv = (sfAbs.y >= max(sfAbs.x, sfAbs.z) ? sfSteelP.xz : (sfAbs.x >= sfAbs.z ? sfSteelP.zy : sfSteelP.xy)) / sfSteelTile;
+         vec3 sfBeforeSteel = diffuseColor.rgb;
+         ${wornSteelAlbedoGlsl('sfSteelUv', 'sfSteelMap')}
+         diffuseColor.rgb = mix(sfBeforeSteel, diffuseColor.rgb, sfSteelWear);` : '';
+    shader.fragmentShader = (worn
+      ? `uniform sampler2D sfSteelMap;
+uniform float sfSteelTile;
+uniform float sfSteelWear;
+varying vec3 sfSteelP;
+varying vec3 sfSteelN;
+`
+      : '') + shader.fragmentShader.replace(needle, `${needle}${steelLayer}
+         ${albedo}`);
+  }
+  stationSurfaceShader[STATION_SURFACE_HOOK_TAG] = STATION_SURFACE_KEY;
+  registerGeometryPreservingShaderHook(stationSurfaceShader, originalOnBeforeCompile);
+  material.onBeforeCompile = stationSurfaceShader;
+  const familyKey = canonicalizeSurfaceProgramFamilyKey(originalKey, `${STATION_SURFACE_KEY}.${wearClass}`);
+  material.customProgramCacheKey = () => familyKey;
+  material.userData = { ...(material.userData || {}), spacefaceStationSurface: worn ? wearClass : 'civil_station' };
   material.needsUpdate = true;
   return true;
 }

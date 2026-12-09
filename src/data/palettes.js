@@ -217,8 +217,41 @@ export const WEAR_BY_CLASS = Object.freeze({
   civil_station: 0,
 });
 
-const OUTLAW_PERSONALITIES = new Set(['pirate', 'smuggler', 'pitborn_patchwork', 'saprophyte']);
-const YARD_PERSONALITIES = new Set(['blue_collar', 'blue-collar', 'independent']);
+/** How a station kit's paint reads, by who runs it. ONE table: the wear class (wearClassFor), the material
+ * program (authoredMaterialProfiles' station owner surface) and the screens' owner class (stationOwnerClass)
+ * all read it. `civil` is clean painted plate with a livery band; `yard` and `outlaw` wear the Foundry's
+ * worn dark steel (roughness is the paint's; albedo is the ceiling the plate is darkened to; civil's
+ * albedo is a floor the plate is lifted to). Wear strength is never typed here: it is WEAR_BY_CLASS. */
+export const STATION_SURFACE_PROGRAM = Object.freeze({
+  civil: Object.freeze({ wearClass: 'civil_station', roughness: 0.45, albedoFloor: 0.32, livery: true }),
+  yard: Object.freeze({ wearClass: 'yard_station', roughness: 0.70, albedo: 0.16, livery: false }),
+  outlaw: Object.freeze({ wearClass: 'outlaw_station', roughness: 0.75, albedo: 0.14, livery: false }),
+});
+const civil = Object.freeze({ surface: 'civil', owner: 'civil' });
+const institutional = Object.freeze({ surface: 'civil', owner: 'institutional' });
+const yardRow = Object.freeze({ surface: 'yard', owner: 'yard' });
+const outlawRow = Object.freeze({ surface: 'outlaw', owner: 'yard' });
+export const STATION_SURFACE_CLASS = Object.freeze({
+  lawful: civil, corporate: civil, independent: civil, xenophobic: civil, paper: civil,
+  archivist: institutional, clinical_automaton: institutional, nacre_precursor: institutional, zealot: institutional,
+  blue_collar: yardRow, 'blue-collar': yardRow,
+  pirate: outlawRow, smuggler: outlawRow, saprophyte: outlawRow, pitborn_patchwork: outlawRow,
+  default: civil,
+});
+
+/** The station surface row for a faction personality (unknown personalities are civil). */
+export function stationSurfaceFor(personality) {
+  return STATION_SURFACE_CLASS[personality] || STATION_SURFACE_CLASS.default;
+}
+
+/** The program (STATION_SURFACE_PROGRAM row) a WEAR_BY_CLASS station class paints with, or null for a non-station class. */
+export function stationProgramForWearClass(wearClass) {
+  for (const key of Object.keys(STATION_SURFACE_PROGRAM)) {
+    if (STATION_SURFACE_PROGRAM[key].wearClass === wearClass) return STATION_SURFACE_PROGRAM[key];
+  }
+  return null;
+}
+
 const MILITARY_PERSONALITIES = new Set(['lawful', 'xenophobic']);
 
 /** The WEAR_BY_CLASS key for a body. `weight` is the hostile weight tier ('light' | 'medium' | 'heavy' |
@@ -232,9 +265,7 @@ export function wearClassFor(entity, { weight = null, personality = null } = {})
   if (type === 'wreck' || /wreck|hulk|derelict|aftermath|grave/.test(placeId) || data.derelict === true) return 'wreck';
   if (e.isPlayer === true) return 'player';
   if (type === 'station') {
-    if (OUTLAW_PERSONALITIES.has(personality)) return 'outlaw_station';
-    if (YARD_PERSONALITIES.has(personality)) return 'yard_station';
-    return 'civil_station';
+    return STATION_SURFACE_PROGRAM[stationSurfaceFor(personality).surface].wearClass;
   }
   if (type === 'place') {
     if (/foundry/.test(placeId) || /foundry/.test(String(data.sectorId || data.sector || ''))) return 'foundry_prop';
