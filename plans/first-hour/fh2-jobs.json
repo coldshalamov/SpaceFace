@@ -187,7 +187,7 @@
     "kind": "delete",
     "brief": "plans/first-hour/briefs/fh2.feel-frame.08-delete-chase-composition.md",
     "lane": "render",
-    "seat": "zcode",
+    "seat": "lane",
     "files": [
       "src/render/tabletopPolicy.js",
       "src/render/camera.js",
@@ -210,7 +210,7 @@
     "kind": "fix",
     "brief": "plans/first-hour/briefs/fh2.feel-frame.08b-chase-tests-rewrite.md",
     "lane": "render",
-    "seat": "zcode",
+    "seat": "lane",
     "files": [
       "test/camera-focus-separation.test.mjs",
       "test/dense-scene-camera-legibility.test.mjs",
@@ -1689,7 +1689,7 @@
     "kind": "rebuild",
     "brief": "plans/first-hour/briefs/fh2.feel-swarm-curve.13-projectile-cap-fold.md",
     "lane": "sim",
-    "seat": "zcode",
+    "seat": "lane",
     "files": [
       "src/systems/weapons.js",
       "test/projectile-cap-fold.test.mjs"
@@ -1782,7 +1782,7 @@
     "kind": "delete",
     "brief": "plans/first-hour/briefs/fh2.feel-swarm-curve.09-bench-gear-only.md",
     "lane": "sim",
-    "seat": "zcode",
+    "seat": "lane",
     "files": [
       "src/data/swarmWeaponLevels.js",
       "src/systems/ships.js",
@@ -1808,7 +1808,7 @@
     "kind": "delete",
     "brief": "plans/first-hour/briefs/fh2.feel-swarm-curve.09b-bench-recipes-and-trait-rows.md",
     "lane": "sim",
-    "seat": "zcode",
+    "seat": "lane",
     "files": [
       "src/data/swarmDraft.js",
       "src/data/survivalDraft.js",
@@ -2889,7 +2889,7 @@
     "kind": "delete",
     "brief": "plans/first-hour/briefs/fh2.feel-environment.delete-law-only-rooms-systems.md",
     "lane": "sim",
-    "seat": "deepseek",
+    "seat": "lane",
     "files": [
       "src/systems/survivalCircuit.js",
       "src/systems/survivalArena.js",
@@ -3044,7 +3044,7 @@
     "kind": "delete",
     "brief": "plans/first-hour/briefs/fh2.feel-environment.gauntlet-fold-delete-ruleset.md",
     "lane": "sim",
-    "seat": "deepseek",
+    "seat": "lane",
     "files": [
       "src/data/survivalWaves.js",
       "src/systems/survivalWave.js",
@@ -3460,8 +3460,7 @@
       "test/hull-stencil-decals.test.mjs"
     ],
     "dependsOn": [
-      "fh2-look-bodies-hitch-mark-never-hidden",
-      "fh2-look-bodies-hitch-ghost-and-deed-panel"
+      "fh2-look-bodies-hitch-mark-never-hidden"
     ],
     "budgetMin": 40,
     "wave": 1,
@@ -5960,30 +5959,6 @@
     "risk": 3
   },
   {
-    "id": "fh2-engine-sim-46",
-    "title": "The worker's reply stops rebuilding what did not change",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.46-reply-residual.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/runtime/laneSimulationService.js",
-      "src/core/simStepProfiler.js",
-      "test/lane-reply-residual.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-05",
-      "fh2-engine-render-sim-garbage",
-      "fh2-engine-sim-45"
-    ],
-    "budgetMin": 80,
-    "wave": 2,
-    "playerValue": 4,
-    "risk": 3
-  },
-  {
     "id": "fh2-engine-sim-07",
     "title": "A kill stops building a 300-frame replay that only the last kill ever uses",
     "area": "engine-sim",
@@ -6210,29 +6185,6 @@
     "risk": 3
   },
   {
-    "id": "fh2-engine-sim-14c",
-    "title": "Hit sounds and impact flashes read the bolt table by handle",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.14c-bolt-readers-audio-render.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/audio/audioSystem.js",
-      "src/render/vfx/weaponImpactVfx.js",
-      "test/projectile-hit-readers.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-14b",
-      "fh2-feel-environment-environment-verb-sounds"
-    ],
-    "budgetMin": 45,
-    "wave": 2,
-    "playerValue": 4,
-    "risk": 3
-  },
-  {
     "id": "fh2-engine-sim-15",
     "title": "The first AI-core landing proves the enemies still fly and fight",
     "area": "engine-sim",
@@ -6280,32 +6232,6 @@
     "wave": 1,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-16b",
-    "title": "The first AI-core branch is landed so the rest of the AI jobs have files to edit",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.16b-land-ai-core-pr-1365.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/brain.js",
-      "src/ai/core/worldView.js",
-      "src/ai/core/geometry.js",
-      "src/ai/core/csrGrid.js",
-      "src/systems/aiPorts.js",
-      "src/systems/tacticalAI.js",
-      "design/program/engine/replays"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-44"
-    ],
-    "budgetMin": 45,
-    "wave": 1,
-    "playerValue": 4,
     "risk": 3
   },
   {
@@ -6525,222 +6451,6 @@
     "risk": 3
   },
   {
-    "id": "fh2-engine-sim-24",
-    "title": "Adventure raiders and fodder think on the core",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.24-ai-adventure-combat-rows.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/brain.js",
-      "src/data/aiBehaviours.js",
-      "src/ai/fodderCohort.js",
-      "src/ai/squad.js",
-      "src/systems/tacticalAI.js",
-      "test/ai-core-adventure-combat.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-23",
-      "fh2-engine-sim-22b"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-24b",
-    "title": "Nemesis and counterplay still read the world through the new brain",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.24b-ai-adventure-nemesis-counterplay.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/actions.js",
-      "src/ai/core/worldView.js",
-      "src/ai/adventureSenses.js",
-      "src/systems/nemesis.js",
-      "src/ai/counterplay/live.js",
-      "src/ai/counterplay/adapterPatch.js",
-      "src/ai/sg03ActionPort.js",
-      "src/systems/aiPorts.js",
-      "test/ai-core-nemesis.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-24",
-      "fh2-engine-sim-35"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-25",
-    "title": "A saved Adventure game restores its fighters on the new brain",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.25-ai-adventure-save-v2.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/save.js",
-      "src/ai/core/brain.js",
-      "src/systems/tacticalAI.js",
-      "src/save/saveSystem.js",
-      "test/ai-core-save-v2.test.mjs",
-      "test/fixtures/tactical-v1.json"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-24",
-      "fh2-engine-sim-24b"
-    ],
-    "budgetMin": 70,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-26",
-    "title": "Haulers, patrols and traders run as rows",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.26-ai-adventure-calm-roles.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/brain.js",
-      "src/data/aiBehaviours.js",
-      "src/ai/racingDriver.js",
-      "src/ai/podHunt.js",
-      "src/ai/lootSweep.js",
-      "src/ai/egressExit.js",
-      "src/ai/levelTransit.js",
-      "test/ai-core-calm-roles.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-25"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-26b",
-    "title": "The last callers of the old perception frame move to the new one",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.26b-ai-live-frame-reroute.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/worldView.js",
-      "src/systems/aiPorts.js",
-      "src/systems/redKite.js",
-      "src/systems/ilexArk.js",
-      "src/ai/maneuver.js",
-      "test/ai-core-live-frame.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-26"
-    ],
-    "budgetMin": 60,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-27",
-    "title": "Enemies have one way of deciding to fire",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.27-ai-fire-one-path.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/fire.js",
-      "src/systems/aiFireIntent.js",
-      "src/ai/counterplay/live.js",
-      "src/ai/counterplay/adapterPatch.js",
-      "src/ai/fireDiscipline.js",
-      "src/missions/adventureSpeedSetPieces.js",
-      "test/ai-fire-one-path.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-26",
-      "fh2-engine-sim-26b"
-    ],
-    "budgetMin": 60,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-28",
-    "title": "The layered AI stack and its class are deleted",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "delete",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.28-ai-delete-stack.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/stack.js",
-      "src/ai/combatDoctrine.js",
-      "src/systems/aiPorts.js",
-      "src/systems/tacticalAI.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-27"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-28b",
-    "title": "The last pieces of the old AI are deleted and the director runs on row events",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "delete",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.28b-ai-delete-stack-tail.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/enemyMind/observation.js",
-      "src/ai/maneuver.js",
-      "src/ai/director.js",
-      "scripts/sim-crowd-stress.mjs",
-      "design/program/engine/INVARIANTS.md",
-      "design/program/engine/budget.json"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-28"
-    ],
-    "budgetMin": 70,
-    "wave": 3,
-    "playerValue": 2,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
-  },
-  {
     "id": "fh2-engine-sim-29",
     "title": "The fixed walls stop being walked by actions and the lifetime sweep",
     "area": "engine-sim",
@@ -6758,130 +6468,6 @@
     "dependsOn": [],
     "budgetMin": 80,
     "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-29b",
-    "title": "The combat roster follows only entities that fight, including when an entity changes type",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.29b-census-combat-roster.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/entityQuery.js",
-      "src/combat/runtime.js",
-      "src/systems/faction_archive.js",
-      "src/world/farEncounterOutcomes.js",
-      "src/systems/world.js",
-      "src/systems/missionSpawningOps.js",
-      "test/combat-roster-type-flips.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-29"
-    ],
-    "budgetMin": 80,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-30",
-    "title": "The Vael and Understory owners sleep in Swarm without losing owed work",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.30-dormant-owners-hoist.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/faction_vael.js",
-      "src/systems/faction_understory.js",
-      "src/runtime/authoritativeSystemManifest.js",
-      "src/core/authoritativeSimStep.js",
-      "test/dormant-owners-hoist.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-29"
-    ],
-    "budgetMin": 90,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-30b",
-    "title": "Archive, Verge and Frontier owners sleep in Swarm too",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.30b-dormant-owners-three.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/faction_archive.js",
-      "src/systems/faction_verge.js",
-      "src/systems/faction_frontier.js",
-      "src/runtime/authoritativeSystemManifest.js",
-      "test/dormant-owners-three.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-30"
-    ],
-    "budgetMin": 80,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-31",
-    "title": "Swarm stops stepping systems that only exist for Adventure or the DOM",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.31-swarm-system-trim.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/runtime/authoritativeSystemManifest.js",
-      "src/core/catchupPolicy.js",
-      "src/systems/plants/plantsRuntime.js",
-      "test/swarm-scope-noop.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-30",
-      "fh2-engine-sim-30b"
-    ],
-    "budgetMin": 80,
-    "wave": 2,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-32",
-    "title": "Mines, detonators and spinning landmarks stop scanning every ship every tick",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.32-full-list-walks-census.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/impulseCharges.js",
-      "src/systems/mines.js",
-      "src/core/entityQuery.js",
-      "src/combat/runtime.js",
-      "test/proximity-census.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-29",
-      "fh2-engine-sim-29b",
-      "fh2-engine-sim-14"
-    ],
-    "budgetMin": 90,
-    "wave": 2,
     "playerValue": 2,
     "risk": 3
   },
@@ -6907,265 +6493,6 @@
     "risk": 3
   },
   {
-    "id": "fh2-engine-sim-34",
-    "title": "Tick-path sorts stop building strings to compare ids (Swarm route, arena toys folded in)",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.34-string-key-sorts.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/survivalWave.js",
-      "src/systems/survivalArena.js",
-      "src/systems/fields.js",
-      "src/systems/swarmChain.js",
-      "test/string-key-sorts.test.mjs",
-      "test/arena-toys-order.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-02"
-    ],
-    "budgetMin": 90,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-34b",
-    "title": "The weapons sort sites and the Adventure-only sort sites stop building strings",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.34b-string-key-sorts-weapons-adventure.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/weapons.js",
-      "test/string-key-sorts-weapons.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-34",
-      "fh2-engine-sim-13",
-      "fh2-engine-sim-14b"
-    ],
-    "budgetMin": 70,
-    "wave": 2,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-35",
-    "title": "The AI roster stops rebuilding a string key per ship every tick (until the old stack is deleted)",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.35-aiports-roster-version.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/systems/aiPorts.js",
-      "src/ai/doctrine.js",
-      "src/ai/stack.js",
-      "test/aiports-roster-revision.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-23"
-    ],
-    "budgetMin": 60,
-    "wave": 2,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-36",
-    "title": "Force fields ask a grid who is inside instead of testing every body",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.36-fields-membership-grid.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/csrGrid.js",
-      "src/core/spatialQuery.js",
-      "src/core/fields/fieldStepAccelerator.js",
-      "src/systems/fields.js",
-      "test/fields-grid-membership.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-16b",
-      "fh2-engine-sim-28b",
-      "fh2-engine-sim-22b"
-    ],
-    "budgetMin": 90,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-37",
-    "title": "The order the world runs in is one readable list",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.37-schedule-one-file.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/sim/schedule.js",
-      "src/runtime/authoritativeSystemManifest.js",
-      "src/core/catchupPolicy.js",
-      "src/core/activityScheduler.js",
-      "src/core/bootSystemInit.js",
-      "src/runtime/registryLifecycle.js",
-      "src/systems/secondRinse.js",
-      "src/core/sim.js",
-      "scripts/engine/inventory.mjs",
-      "test/schedule-order-parity.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-31",
-      "fh2-engine-sim-23",
-      "fh2-look-bodies-dead-body-render-deletes",
-      "fh2-look-bodies-ashline-palette-delete"
-    ],
-    "budgetMin": 90,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-38",
-    "title": "Every system that runs \"every Nth tick\" says so in one place",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.38-cadence-one-source.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/sim/schedule.js",
-      "src/core/activityScheduler.js",
-      "src/world/activityRuntime.js",
-      "src/systems/secondRinse.js",
-      "test/schedule-cadence.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-37",
-      "fh2-engine-sim-23",
-      "fh2-engine-sim-28",
-      "fh2-engine-sim-36"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-39",
-    "title": "The unused second physics integrator is deleted",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "delete",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.39-physics-delete-core-flight.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/crowdCore/coreFreeFlight.js",
-      "engine/crowd-core/src/flight.rs",
-      "engine/crowd-core/src/lib.rs",
-      "src/core/physics.js",
-      "src/core/simCoreFlags.js",
-      "scripts/bench-sim-fight.mjs",
-      "test/core-free-flight-parity.test.mjs",
-      "test/core-free-flight-roster.test.mjs",
-      "test/core-free-flight-save.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-15"
-    ],
-    "budgetMin": 80,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-40",
-    "title": "Physics reads and writes bodies without allocating a wrapper per field",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.40-physics-raw-batch-io.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/rapierBodyIO.js",
-      "src/core/rapierBatchIO.js",
-      "src/core/physicsBodyTable.js",
-      "scripts/bench-sim-fight.mjs",
-      "test/rapier-batch-io.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-39"
-    ],
-    "budgetMin": 90,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-41",
-    "title": "Per-ship forces, give and recoil use raw body calls too",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.41-physics-raw-single-body.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/rapierBatchIO.js",
-      "src/core/rapierBodyIO.js",
-      "src/core/sg02DynamicBodyOwner.js",
-      "test/rapier-raw-single-body.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-40"
-    ],
-    "budgetMin": 80,
-    "wave": 2,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-42",
-    "title": "The fight is the same on a slow frame and a fast one, and a test says so",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.42-pace-independence-gate.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "test/pace-independence.test.mjs",
-      "src/runtime/authoritativeSystemManifest.js",
-      "src/sim/schedule.js",
-      "src/systems/combatOutcome.js",
-      "src/systems/wingmen.js",
-      "scripts/engine/ratchets.json"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-23",
-      "fh2-engine-sim-37",
-      "fh2-engine-sim-38",
-      "fh2-engine-render-pace-assist"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
-  },
-  {
     "id": "fh2-engine-sim-43",
     "title": "The sim keeps its clock clean: a test fails any new wall-clock or Math.random read",
     "area": "engine-sim",
@@ -7183,29 +6510,6 @@
     "wave": 0,
     "playerValue": 2,
     "risk": 2
-  },
-  {
-    "id": "fh2-engine-sim-44",
-    "title": "The replays are recorded with the factory floor and the totems on, before the bolt chain moves them",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.44-base-replays-floor-and-totems-on.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "design/program/engine/replays"
-    ],
-    "dependsOn": [
-      "fh2-feel-environment-totems-on",
-      "fh2-feel-environment-floor-law-always-on",
-      "fh2-feel-environment-totem-floor-proof",
-      "fh2-feel-swarm-curve-38"
-    ],
-    "budgetMin": 40,
-    "wave": 1,
-    "playerValue": 3,
-    "risk": 1
   },
   {
     "id": "fh2-engine-render-adventure-opening-load",
@@ -7228,7 +6532,7 @@
       "fh2-engine-render-instance-flip-delete"
     ],
     "budgetMin": 75,
-    "wave": 1,
+    "wave": 4,
     "playerValue": 5,
     "risk": 3
   },
@@ -11714,8 +11018,594 @@
     "risk": 1
   },
   {
+    "id": "fh2-engine-sim-46",
+    "title": "The worker's reply stops rebuilding what did not change",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.46-reply-residual.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/runtime/laneSimulationService.js",
+      "src/core/simStepProfiler.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-05",
+      "fh2-engine-render-sim-garbage",
+      "fh2-engine-sim-45"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-14c",
+    "title": "Hit sounds and impact flashes read the bolt table by handle",
+    "area": "engine-sim",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.14c-bolt-readers-audio-render.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/audio/audioSystem.js",
+      "src/render/vfx/weaponImpactVfx.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-14b",
+      "fh2-feel-environment-environment-verb-sounds"
+    ],
+    "budgetMin": 45,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-16b",
+    "title": "The first AI-core branch is landed so the rest of the AI jobs have files to edit",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.16b-land-ai-core-pr-1365.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/ai/core/brain.js",
+      "src/ai/core/worldView.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-44"
+    ],
+    "budgetMin": 45,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-24",
+    "title": "Adventure raiders and fodder think on the core",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.24-ai-adventure-combat-rows.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/core/brain.js",
+      "src/data/aiBehaviours.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-23",
+      "fh2-engine-sim-22b"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-24b",
+    "title": "Nemesis and counterplay still read the world through the new brain",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.24b-ai-adventure-nemesis-counterplay.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/core/actions.js",
+      "src/ai/core/worldView.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-24"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-25",
+    "title": "A saved Adventure game restores its fighters on the new brain",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.25-ai-adventure-save-v2.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/core/save.js",
+      "src/ai/core/brain.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-24",
+      "fh2-engine-sim-24b"
+    ],
+    "budgetMin": 70,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-26",
+    "title": "Haulers, patrols and traders run as rows",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.26-ai-adventure-calm-roles.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/core/brain.js",
+      "src/data/aiBehaviours.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-25"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-26b",
+    "title": "The last callers of the old perception frame move to the new one",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.26b-ai-live-frame-reroute.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/core/worldView.js",
+      "src/systems/aiPorts.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-26"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-27",
+    "title": "Enemies have one way of deciding to fire",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.27-ai-fire-one-path.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/core/fire.js",
+      "src/systems/aiFireIntent.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-26",
+      "fh2-engine-sim-26b"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-28",
+    "title": "The layered AI stack and its class are deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.28-ai-delete-stack.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/stack.js",
+      "src/ai/combatDoctrine.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-27"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-28b",
+    "title": "The last pieces of the old AI are deleted and the director runs on rows",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.28b-ai-delete-stack-tail.md",
+    "lane": "sim",
+    "seat": "devin-lane1",
+    "files": [
+      "src/ai/enemyMind/observation.js",
+      "src/ai/maneuver.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-28"
+    ],
+    "budgetMin": 70,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-29b",
+    "title": "The combat roster follows only entities that fight, including when an entity changes type",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.29b-census-combat-roster.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/entityQuery.js",
+      "src/combat/runtime.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29"
+    ],
+    "budgetMin": 80,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-30",
+    "title": "The Vael and Understory owners sleep in Swarm without losing owed work",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.30-dormant-owners-hoist.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/faction_vael.js",
+      "src/systems/faction_understory.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29"
+    ],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-30b",
+    "title": "Archive, Verge and Frontier owners sleep in Swarm too",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.30b-dormant-owners-three.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/faction_archive.js",
+      "src/systems/faction_verge.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-30"
+    ],
+    "budgetMin": 80,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-31",
+    "title": "Swarm stops stepping systems that only exist for Adventure or the DOM",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.31-swarm-system-trim.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/runtime/authoritativeSystemManifest.js",
+      "src/core/catchupPolicy.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-30",
+      "fh2-engine-sim-30b"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-32",
+    "title": "Mines, detonators and spinning landmarks stop scanning every ship ever",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.32-full-list-walks-census.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/impulseCharges.js",
+      "src/systems/mines.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29",
+      "fh2-engine-sim-29b"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-34",
+    "title": "Tick-path sorts stop building strings to compare ids",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.34-string-key-sorts.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/survivalWave.js",
+      "src/systems/survivalArena.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-02"
+    ],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-34b",
+    "title": "The weapons sort sites and the Adventure-only sort sites stop building strings",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.34b-string-key-sorts-weapons-adventure.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/weapons.js",
+      "test/string-key-sorts-weapons.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-34",
+      "fh2-engine-sim-13",
+      "fh2-engine-sim-14b"
+    ],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-35",
+    "title": "The AI roster stops rebuilding a string key per ship every tick",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.35-aiports-roster-version.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/aiPorts.js",
+      "src/ai/doctrine.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-36",
+    "title": "Force fields ask a grid who is inside instead of testing every body",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.36-fields-membership-grid.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/csrGrid.js",
+      "src/core/spatialQuery.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-16b",
+      "fh2-engine-sim-28b",
+      "fh2-engine-sim-22b"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-37",
+    "title": "The order the world runs in is one readable list",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.37-schedule-one-file.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/sim/schedule.js",
+      "src/runtime/authoritativeSystemManifest.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-31",
+      "fh2-engine-sim-23"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-38",
+    "title": "Every system that runs every Nth tick says so in one place",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.38-cadence-one-source.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/sim/schedule.js",
+      "src/core/activityScheduler.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-37",
+      "fh2-engine-sim-23",
+      "fh2-engine-sim-28",
+      "fh2-engine-sim-36"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-39",
+    "title": "The unused second physics integrator is deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.39-physics-delete-core-flight.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/crowdCore/coreFreeFlight.js",
+      "engine/crowd-core/src/flight.rs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-15"
+    ],
+    "budgetMin": 80,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-40",
+    "title": "Physics reads and writes bodies without allocating a wrapper per field",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.40-physics-raw-batch-io.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/rapierBodyIO.js",
+      "src/core/rapierBatchIO.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-39"
+    ],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-41",
+    "title": "Per-ship forces, give and recoil use raw body calls too",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.41-physics-raw-single-body.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/rapierBatchIO.js",
+      "src/core/rapierBodyIO.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-40"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-42",
+    "title": "The fight is the same on a slow frame and a fast one, and a test says so",
+    "area": "engine-sim",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.42-pace-independence-gate.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "test/pace-independence.test.mjs",
+      "src/runtime/authoritativeSystemManifest.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-23",
+      "fh2-engine-sim-37",
+      "fh2-engine-sim-38",
+      "fh2-engine-render-pace-assist"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-44",
+    "title": "The replays are recorded with the factory floor and the totems on, before the rebuilds",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "switch-on",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.44-base-replays-floor-and-totems-on.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "design/program/engine/replays"
+    ],
+    "dependsOn": [
+      "fh2-feel-environment-totems-on",
+      "fh2-feel-environment-floor-law-always-on",
+      "fh2-feel-environment-totem-floor-proof",
+      "fh2-feel-swarm-curve-38"
+    ],
+    "budgetMin": 40,
+    "wave": 1,
+    "playerValue": 2,
+    "risk": 1
+  },
+  {
     "id": "fh2-engine-sim-a1-land-pr1365",
-    "title": "The enemy brain moves into one AI core over a correct neighbour grid (Rebuild A stage 1a from PR 1365)",
+    "title": "Land Rebuild A stage 1a (cloud lane 1's AI core) onto master",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -11723,36 +11613,514 @@
     "lane": "sim",
     "seat": "lane",
     "files": [
-      "scripts/bench-sim-fight.mjs",
-      "scripts/sim-crowd-stress.mjs",
-      "src/ai/pack/packBrain.js",
-      "src/ai/core/brain.js",
-      "src/ai/core/motor.js",
-      "src/ai/pack/contextSteering.js",
-      "src/ai/core/steer.js",
-      "src/ai/fodderCohort.js",
-      "src/ai/squadFrame.js",
-      "src/core/csrGrid.js",
-      "src/data/packArchetypes.js",
-      "src/data/aiBehaviours.js",
-      "src/data/enemyJobs.js",
-      "src/systems/aiPorts.js",
-      "src/systems/tacticalAI.js",
-      "src/ui/gameGraphModules.js",
-      "src/ui/gameGraphWaves.js",
-      "src/ui/map/tacticalMapGrammar.js",
-      "test/ai-cloak-lost-target.test.mjs",
-      "test/ai-core-nineteen-rows.test.mjs",
-      "test/ai-core-roe-flee.test.mjs",
-      "test/ai-core-write-path.test.mjs",
-      "test/pack-hazard-gaps.test.mjs",
-      "test/pkg1-combat-feel-readability.test.mjs",
-      "test/swarm-late-rounds.test.mjs"
+      "src/ai/core/brain.js"
     ],
     "dependsOn": [],
     "budgetMin": 90,
     "wave": 1,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-47",
+    "title": "A volley of two thousand bolts no longer stalls the tick the field read runs",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.47-fields-family-read-slice.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/fields.js",
+      "test/fields-family-slice.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 1,
     "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-48",
+    "title": "The combat step walks its roster a slice at a time, so a wave or a restore never stalls",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.48-combat-kernel-cursor.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/combat/kernel.js",
+      "src/combat/runtime.js",
+      "test/combat-kernel-cursor.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29b"
+    ],
+    "budgetMin": 75,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-48b",
+    "title": "A chain of simultaneous attacks starts over a few ticks, never as one long step",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.48b-combat-action-start-cap.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/actions.js",
+      "src/combat/kernel.js",
+      "test/combat-action-starts.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-48"
+    ],
+    "budgetMin": 45,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-49",
+    "title": "A wreck pile-up or a chain of crashes pays its contact work over a few ticks",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.49-physics-contact-burst-cap.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/sg02DynamicBodyOwner.js",
+      "src/core/physics.js",
+      "src/systems/hullFracture.js",
+      "test/physics-contact-burst-cap.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-41"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-50",
+    "title": "Enemy thinking is spread across the six-tick cycle instead of landing as one pulse",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.50-ai-pulse-phases.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/ai/core/brain.js",
+      "src/ai/director.js",
+      "design/program/engine/budget.json",
+      "test/ai-pulse-phases.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-23",
+      "fh2-engine-sim-28b",
+      "fh2-engine-sim-22b",
+      "fh2-engine-sim-51"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-51",
+    "title": "The burst caps are pinned, so a later change cannot bring the long steps back",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.51-burst-cap-budget-rows.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/bench-sim-fight.mjs",
+      "scripts/engine/budget-check.mjs",
+      "design/program/engine/budget.json",
+      "test/budget-check.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-10",
+      "fh2-engine-sim-45",
+      "fh2-engine-sim-47",
+      "fh2-engine-sim-48",
+      "fh2-engine-sim-48b",
+      "fh2-engine-sim-49"
+    ],
+    "budgetMin": 50,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-52",
+    "title": "The crowd core owns the one spatial grid and answers radius and lane queries (Rust side)",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.52-core-one-grid-exports.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "engine/crowd-core/src/lib.rs",
+      "engine/crowd-core/src/tests.rs",
+      "src/core/crowdCore/crowd_core.wasm"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-a1-land-pr1365",
+      "fh2-engine-sim-36",
+      "fh2-engine-sim-39",
+      "fh2-engine-sim-41"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-53a",
+    "title": "Every ship, rock and pickup is born and removed as a core row",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.53a-core-rows-register-restore.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/coreSystem.js",
+      "src/core/crowdCore/coreTransformTable.js",
+      "src/core/crowdCore/loader.js",
+      "test/crowd-core-rows.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-52"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-53b",
+    "title": "The JS grid and the radius queries read the core's grid, so there is one grid",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.53b-core-grid-reader-forward.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/csrGrid.js",
+      "src/core/spatialQuery.js",
+      "src/core/spatialHash.js",
+      "test/crowd-core-grid-reader.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-53a",
+      "fh2-engine-sim-a1-land-pr1365"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-54",
+    "title": "Loot magnets and pickup collection ask the grid, so a god-build kill shower costs a lookup, not a scan",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.54-pickups-magnet-on-grid.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "engine/crowd-core/src/lib.rs",
+      "src/core/crowdCore/crowd_core.wasm",
+      "src/core/physics.js",
+      "test/pickup-scan-grid.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-52",
+      "fh2-engine-sim-53a"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-55a",
+    "title": "One target-lookup module over the core grid, first two callers moved",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.55a-core-query-module.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/coreQuery.js",
+      "test/helpers/primeCoreRows.js",
+      "src/combat/physicalEffects.js",
+      "src/systems/combat.js",
+      "test/core-query.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-53b",
+      "fh2-engine-sim-47"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-55b",
+    "title": "The remaining target lookups and their tests move onto the core query module",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.55b-core-query-importers.md",
+    "lane": "sim",
+    "seat": "deepseek",
+    "files": [
+      "src/systems/aiFireIntent.js",
+      "src/systems/aiPorts.js",
+      "src/systems/mining.js",
+      "src/systems/weapons.js",
+      "src/systems/fields.js",
+      "src/core/fields/fieldStepAccelerator.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-55a"
+    ],
+    "budgetMin": 45,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-56a",
+    "title": "The render-table names in the sim lane say render table, not combat table",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "polish",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.56a-render-table-rename.md",
+    "lane": "sim",
+    "seat": "deepseek",
+    "files": [
+      "src/core/simLaneMain.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-55a"
+    ],
+    "budgetMin": 30,
+    "wave": 3,
+    "playerValue": 1,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-56b",
+    "title": "The per-tick combat copy table is deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.56b-combat-table-deleted.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/combatTable.js",
+      "src/core/coreSystem.js",
+      "src/core/entityQuery.js",
+      "src/ui/gameGraphModules.js",
+      "scripts/engine/inventory.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-55b",
+      "fh2-engine-sim-56a"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-57a",
+    "title": "Ships find their neighbours through the core, a slice of rows per tick",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.57a-core-perceive-neighbours.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "engine/crowd-core/src/lib.rs",
+      "src/core/crowdCore/crowd_core.wasm",
+      "src/ai/core/brain.js",
+      "test/core-neighbours.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-54",
+      "fh2-engine-sim-53a",
+      "fh2-engine-sim-50",
+      "fh2-engine-sim-28b"
+    ],
+    "budgetMin": 70,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-57b",
+    "title": "A pack keeps its distance inside the core, and the JS separation tiers are gone",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.57b-core-separation-js-tiers-deleted.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "engine/crowd-core/src/lib.rs",
+      "src/core/crowdCore/crowd_core.wasm",
+      "src/ai/core/brain.js",
+      "src/ai/perception.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-57a"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-58a",
+    "title": "Enemy steering runs inside the core: goals in, a chosen direction out",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.58a-core-steer-goal-columns.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "engine/crowd-core/src/lib.rs",
+      "src/core/crowdCore/crowd_core.wasm",
+      "test/core-steer-parity.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-57b",
+      "fh2-engine-sim-20"
+    ],
+    "budgetMin": 75,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-58b",
+    "title": "The ship motor runs inside the core and every enemy steers through it",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.58b-core-motor-switch-callers.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "engine/crowd-core/src/lib.rs",
+      "src/core/crowdCore/crowd_core.wasm",
+      "src/ai/core/brain.js",
+      "src/systems/aiPorts.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-58a"
+    ],
+    "budgetMin": 75,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-59",
+    "title": "Sixty ships hold a gate that can fail, and the JS twins of the motor are gone",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.59-sixty-ship-gate-and-twins-deleted.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/bench-sim-fight.mjs",
+      "scripts/engine/budget-check.mjs",
+      "design/program/engine/budget.json",
+      "src/ai/core/steer.js",
+      "src/ai/core/motor.js",
+      "src/core/crowdCore/coreFreeFlight.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-58b",
+      "fh2-engine-sim-54",
+      "fh2-engine-sim-56b",
+      "fh2-engine-sim-51"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-60",
+    "title": "The allocation rate and a twenty-minute soak have ceilings that tighten",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.60-allocation-ceiling-and-soak.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/bench-sim-fight.mjs",
+      "scripts/engine/budget-check.mjs",
+      "design/program/engine/budget.json",
+      "test/budget-check.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-10",
+      "fh2-engine-sim-46",
+      "fh2-engine-sim-34"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-61",
+    "title": "An autosave in flight no longer stops the world for the length of the capture",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.61-autosave-capture-sliced.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveSystem.js",
+      "src/core/defaultSettings.js",
+      "test/save-autosave-sliced.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-boot-save-input-36a-save-restore-staged-validate-swap",
+      "fh2-engine-sim-10"
+    ],
+    "budgetMin": 85,
+    "wave": 3,
+    "playerValue": 4,
     "risk": 3
   }
 ]
