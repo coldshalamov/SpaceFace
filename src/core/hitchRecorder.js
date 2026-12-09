@@ -13,6 +13,7 @@ const DEV_TOOLING = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV
 export const HITCH_RING_SIZE = 256;
 export const HITCH_RING_MIN_MS = 25;
 export const HITCH_RING_SCHEMA = 'spaceface.hitchRing.v1';
+export const WAVE_PROOF_SCHEMA = 'spaceface.waveProof.v1';
 export const HITCH_RING_SESSION_LIMIT = 3;
 // The lane save copies every `sf.` localStorage key into the worker payload on save and load, so
 // the ring lives outside that namespace. Old builds wrote `sf.hitchRing.*`; those rows are swept
@@ -308,20 +309,53 @@ export function ensureHitchRecorder(state, options = {}) {
     order.sort((a, b) => ringMs[b] - ringMs[a]);
     const classes = {};
     for (let i = 0; i < HITCH_RING_CLASSES.length; i++) classes[HITCH_RING_CLASSES[i]] = ringClassCounts[i];
+    const spans = bootLedger.spans();
+    const sessionSeconds = Math.round((clock() - ringStartedAtMs) / 100) / 10;
+    const meanFps = ringTotalMs > 0 ? Math.round((ringFrames * 1000 / ringTotalMs) * 10) / 10 : 0;
+    const worstMs = Math.round(ringWorstMs * 10) / 10;
+    const writtenAtIso = new Date().toISOString();
+    // Wave proof: the one record the lead-boot checklist reads (scripts/engine/read-proof.mjs).
+    // Hitch classes, boot spans and the renderer-owned draw-miss counters the shared state
+    // already carries — read here, at write time, from the state this recorder was given.
+    // No frame-truth data (inert in player builds), no second path into the renderer.
+    let drawMisses = null;
+    const misses = state.render && state.render.drawMisses;
+    if (misses && typeof misses === 'object') {
+      drawMisses = { popIn: 0, overflow: 0, lateBuild: 0, lateCompile: 0 };
+      for (const key of Object.keys(drawMisses)) {
+        const value = Number(misses[key]);
+        if (Number.isFinite(value)) drawMisses[key] = Math.max(0, Math.trunc(value));
+      }
+    }
     return {
       schema: HITCH_RING_SCHEMA,
       sessionId: ringSessionId,
       startedAtIso: ringStartedIso,
-      writtenAtIso: new Date().toISOString(),
+      writtenAtIso,
       reason,
-      sessionSeconds: Math.round((clock() - ringStartedAtMs) / 100) / 10,
+      sessionSeconds,
       frames: ringFrames,
-      meanFps: ringTotalMs > 0 ? Math.round((ringFrames * 1000 / ringTotalMs) * 10) / 10 : 0,
+      meanFps,
       framesOver25ms: ringOverFrames,
-      worstMs: Math.round(ringWorstMs * 10) / 10,
+      worstMs,
       classCounts: classes,
+      proof: {
+        schema: WAVE_PROOF_SCHEMA,
+        sessionId: ringSessionId,
+        startedAtIso: ringStartedIso,
+        writtenAtIso,
+        reason,
+        sessionSeconds,
+        frames: ringFrames,
+        meanFps,
+        framesOver25ms: ringOverFrames,
+        worstMs,
+        classCounts: { ...classes },
+        drawMisses,
+        bootSpans: spans,
+      },
       // The page's launch-stage table: names and kinds become strings only here, at write time.
-      boot: { spans: bootLedger.spans() },
+      boot: { spans },
       worst: order.map((i) => ({
         ms: Math.round(ringMs[i] * 10) / 10,
         callbackMs: Math.round(ringCallbackMs[i] * 10) / 10,
