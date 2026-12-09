@@ -345,6 +345,13 @@ export const HUD_CSS = `
   .sf-objarrow[data-edge="top"] .sf-objarrow__label { left:50%; top:20px; transform:translateX(-50%); }
   .sf-objarrow[data-edge="bottom"] .sf-objarrow__label { left:50%; bottom:20px; transform:translateX(-50%); }
   .sf-objarrow--compact .sf-objarrow__label { display:none; }
+  /* Selected-target edge arrow: the chevron takes the lock class colour from the selection
+     sigil palette (hostile red, object/cargo grey, friendly blue), scoped to .sf-target-edge
+     so the objective arrow keeps its signal colour. Shape (the chevron) still carries the
+     off-frame state; colour only repeats which lock it points at. */
+  .sf-target-edge--hostile .sf-objarrow__chev { fill:var(--k-red, #ff2a3d); }
+  .sf-target-edge--object .sf-objarrow__chev { fill:#c6d6ea; }
+  .sf-target-edge--friendly .sf-objarrow__chev { fill:#2eaaff; }
 
   /* ===== receipts (HUD layer; not website cards) ===== */
   #hud #toasts, #toasts.sf-receipts { z-index:11; pointer-events:none; }
@@ -3422,6 +3429,7 @@ export const HUD_CSS = `
     .sf-vital-arc .orr-gauge__head { fill:CanvasText; }
     .sf-protick__tick, .sf-protick__bloom { stroke:CanvasText; }
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
+    .sf-target-edge .sf-objarrow__chev { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
   }
   ${MOBILE_FLIGHT_LAYOUT_CSS}

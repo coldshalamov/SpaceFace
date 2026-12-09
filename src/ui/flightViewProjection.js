@@ -41,10 +41,19 @@ export function resolveFlightEdgePlacement(width, height, projected, margin = 34
 
 // A target need not be armed, hostile, or inside scanner range to keep its selected marker.
 // Selection already owns whether it is known; this consumes only that selected live entity.
-export function resolveSelectedTargetMarker(player, target, projected, width, height, out = {}) {
+//
+// `targetOffFrame` is the camera framing's insets-aware verdict (framing.targetOffFrame from
+// cameraFraming): true only when a held lock does not fit inside the frame inset rectangle at
+// the hull-size ceiling. When the caller passes it, it alone gates the edge arrow — false hides
+// the arrow even for a raw off-screen projection, and true shows it even when the raw projection
+// lands inside the raw screen but under a HUD inset. When it is omitted (hosts with no camera
+// controller to ask), the raw projection's onScreen flag is the fallback gate, as before.
+export function resolveSelectedTargetMarker(player, target, projected, width, height, out = {}, targetOffFrame = undefined) {
   if (!player?.pos || !target?.pos || target.alive === false || !projected) return null;
   if (!Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
-  out.offscreen = projected.onScreen !== true;
+  const framed = targetOffFrame !== undefined;
+  out.offscreen = framed ? targetOffFrame === true : projected.onScreen !== true;
+  out.targetOffFrame = out.offscreen;
   if (out.offscreen) {
     if (!resolveFlightEdgePlacement(width, height, projected, 66, out)) return null;
   } else {
@@ -58,6 +67,21 @@ export function resolveSelectedTargetMarker(player, target, projected, width, he
   out.aft = dx * Math.cos(yaw) + dz * Math.sin(yaw) < 0;
   out.distance = Math.hypot(dx, dz);
   return out;
+}
+
+/**
+ * The lock class the edge arrow wears, in the selection sigil's palette classes: hostile (red),
+ * object/cargo (grey), friendly (blue). The selection's own verdict wins first — the sim's
+ * chooser stamped player.targetKind ('hostile' Tab lock, 'object' Shift-Tab pick) on the pick,
+ * exactly as the sigil reads it — and the contact relation (classifyContact's verdict) answers
+ * for a selected body with no stamped kind.
+ */
+export function resolveTargetEdgeLockClass(targetKind, relation) {
+  if (targetKind === 'hostile') return 'hostile';
+  if (targetKind === 'object') return 'object';
+  if (relation === 'hostile') return 'hostile';
+  if (relation === 'friendly' || relation === 'self') return 'friendly';
+  return 'object';
 }
 
 /**

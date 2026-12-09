@@ -99,7 +99,7 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
-import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker } from './flightViewProjection.js';
+import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { resolveSteeringView } from '../systems/racingSteer.js';
 import {
   createObjectiveRecall,
@@ -2484,6 +2484,7 @@ export function createHud(ctx, alerts) {
   targetEdge.innerHTML = arrow.innerHTML;
   const targetEdgeLabel = targetEdge.querySelector('.sf-objarrow__label');
   const targetMarkerRecord = {};
+  const targetEdgeClassify = {};
   // These edge markers are presenters, not detached model objects. They must enter the HUD tree
   // when the HUD mounts; otherwise perfect edge geometry is written into nodes nobody can see.
   root.appendChild(arrow);
@@ -4060,46 +4061,61 @@ export function createHud(ctx, alerts) {
     if (tgt && tgt.alive && cueAnchor && Number.isFinite(cueAnchor.x)
       && Number.isFinite(cueAnchor.z) && helpers.worldToScreen) {
       const proj = projectTargetCenter(cueAnchor);
-      const marker = resolveSelectedTargetMarker(p, tgt, proj, window.innerWidth, window.innerHeight, targetMarkerRecord);
-      if (proj.onScreen && tgtAnchor) {
-        // On screen the world pointer (render/targetReticle.js) is the one marker: the selection
-        // circle under the hull. The HUD only draws the off-screen arrow below.
+      // The arrow gate is the camera framing's own verdict: framing.targetOffFrame is true only
+      // when a held lock still does not fit the frame inset rectangle at the hull-size ceiling.
+      // It replaces the raw |ndc|<=1 test, which called a target inside the bottom HUD inset
+      // "on screen" while the deck covered it. No camera controller to ask (bench mounts) leaves
+      // the gate undefined and the marker falls back to the raw projection, as it always did.
+      const framingDiag = state.camera && typeof state.camera.zoomDiagnostics === 'function'
+        ? state.camera.zoomDiagnostics() : null;
+      const targetOffFrame = framingDiag && framingDiag.framing
+        ? framingDiag.framing.targetOffFrame === true : undefined;
+      const marker = resolveSelectedTargetMarker(p, tgt, proj, window.innerWidth, window.innerHeight, targetMarkerRecord, targetOffFrame);
+      if (!marker || !marker.offscreen) {
+        // Framed (or no edge placement): the world pointer (render/targetReticle.js) is the one
+        // marker — the selection circle under the hull. The HUD only draws the off-frame arrow.
         setDisplay(targetEdge, false);
         setClass(lockDiamond, 'visible', false);
       } else {
         setClass(lockDiamond, 'visible', false);
-        if (marker && !proj.onScreen) {
-          // Same presenter as the roster/panel: an unscanned wreck-like keeps its broadcast
-          // callsign but never leaks its private name or scan label onto the edge ribbon.
-          const name = String(targetDisplayName(tgt)).replace(/\s+/g, ' ').trim().slice(0, 26);
-          const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name} · ${Math.round(marker.distance)} m`;
-          setText(targetEdgeLabel, text);
-          setAttr(targetEdge, 'aria-label', text);
-          setDataEdge(targetEdge, marker.edge);
-          setArrowAngle(targetEdge, marker.angleRad);
-          // Share the objective cue's cached layout boxes without changing its direction.
-          let edgeX = marker.x, edgeY = marker.y;
-          const obstacles = objectiveEdgeObstacles();
-          const { left: leftBox, right: rightBox, orrery: orreryBox } = obstacles;
-          if (orreryBox && edgeX < orreryBox.right && edgeY > orreryBox.top - 16) {
-            if (marker.edge === 'bottom') edgeX = orreryBox.right + 18;
-            else edgeY = orreryBox.top - 18;
-          } else if (leftBox && edgeX < leftBox.right && edgeY > leftBox.top - 14 && edgeY < leftBox.bottom + 14) {
-            edgeX = leftBox.right + 18;
-          } else if (rightBox && edgeX > rightBox.left && edgeY > rightBox.top - 14 && edgeY < rightBox.bottom + 14) {
-            edgeX = rightBox.left - 18;
-          }
-          // A target under the ship pins to the bottom edge; the command deck is there too.
-          const seated = clampSelectedTargetMarkerY({ x: edgeX, y: edgeY, edge: marker.edge }, window.innerHeight);
-          edgeY = seated.y;
-          const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
-          if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
-          marker.x = edgeX; marker.y = edgeY;
-          avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight,
-            rightBox, orreryBox || obstacles.rail);
-          setStyle(targetEdge, 'transform', `translate3d(${marker.x}px,${marker.y}px,0)`);
-          setDisplay(targetEdge, true);
-        } else setDisplay(targetEdge, false);
+        // Same presenter as the roster/panel: an unscanned wreck-like keeps its broadcast
+        // callsign but never leaks its private name or scan label onto the edge ribbon.
+        const name = String(targetDisplayName(tgt)).replace(/\s+/g, ' ').trim().slice(0, 26);
+        const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name} · ${formatDistance(marker.distance)}`;
+        setText(targetEdgeLabel, text);
+        setAttr(targetEdge, 'aria-label', text);
+        setDataEdge(targetEdge, marker.edge);
+        setArrowAngle(targetEdge, marker.angleRad);
+        // The chevron wears the lock class (hostile red / object grey / friendly blue): the
+        // selection's stamped targetKind first, then the contact classifier's relation.
+        const lockClass = resolveTargetEdgeLockClass(
+          state.player ? state.player.targetKind : null,
+          classifyContact(state, tgt, targetEdgeClassify, { selectedId: tid }).relation);
+        setClass(targetEdge, 'sf-target-edge--hostile', lockClass === 'hostile');
+        setClass(targetEdge, 'sf-target-edge--object', lockClass === 'object');
+        setClass(targetEdge, 'sf-target-edge--friendly', lockClass === 'friendly');
+        // Share the objective cue's cached layout boxes without changing its direction.
+        let edgeX = marker.x, edgeY = marker.y;
+        const obstacles = objectiveEdgeObstacles();
+        const { left: leftBox, right: rightBox, orrery: orreryBox } = obstacles;
+        if (orreryBox && edgeX < orreryBox.right && edgeY > orreryBox.top - 16) {
+          if (marker.edge === 'bottom') edgeX = orreryBox.right + 18;
+          else edgeY = orreryBox.top - 18;
+        } else if (leftBox && edgeX < leftBox.right && edgeY > leftBox.top - 14 && edgeY < leftBox.bottom + 14) {
+          edgeX = leftBox.right + 18;
+        } else if (rightBox && edgeX > rightBox.left && edgeY > rightBox.top - 14 && edgeY < rightBox.bottom + 14) {
+          edgeX = rightBox.left - 18;
+        }
+        // A target under the ship pins to the bottom edge; the command deck is there too.
+        const seated = clampSelectedTargetMarkerY({ x: edgeX, y: edgeY, edge: marker.edge }, window.innerHeight);
+        edgeY = seated.y;
+        const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
+        if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
+        marker.x = edgeX; marker.y = edgeY;
+        avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight,
+          rightBox, orreryBox || obstacles.rail);
+        setStyle(targetEdge, 'transform', `translate3d(${marker.x}px,${marker.y}px,0)`);
+        setDisplay(targetEdge, true);
       }
     } else {
       setDisplay(targetEdge, false);
