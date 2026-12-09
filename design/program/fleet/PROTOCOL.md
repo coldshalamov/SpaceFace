@@ -52,6 +52,13 @@ A batch packet lists several jobs, each with its own brief and its own files. No
 Writers of batch packets: the packet still needs top-level `Changes:`, `Number:` and `Budget:` lines, or
 `scripts/fleet/run.mjs` refuses it at launch with an empty log (D-GATE9-FIX-B1 was lost that way on 12-08).
 
+**Shared files: commit only your own change.** Other agents' uncommitted edits sit in this tree, and a commit by path
+takes the whole working file, theirs included. Before a builder's first edit to a file, run
+`bash scripts/fleet/own-commit.sh begin <paths>`. Commit with `bash scripts/fleet/own-commit.sh commit "<message>
+[fh2:<id>]" <paths>`, which commits HEAD plus exactly what changed since `begin`. Then check `git show --stat <sha>`:
+any path the job never named, or a numstat far larger than the job's edit, is another agent's work riding along. Say
+so in the receipt.
+
 1. **Build in parallel.** Start one builder subagent per job, at most 3 at once. Writers of batch packets keep a
    batch to 2 jobs, or 3 only when each is a one-file change, with the riskiest job first (three 4-6 job batches and
    two 3-job batches timed out on 12-08). Queue every batch at 60 minutes. Give each one:
