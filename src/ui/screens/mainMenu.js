@@ -1093,7 +1093,7 @@ export const mainMenuScreen = {
       if (unlockTimer !== null) { clearTimeout(unlockTimer); unlockTimer = null; }
       if (offFailed) { try { offFailed(); } catch (_) { /* best-effort */ } offFailed = null; }
       if (this._swarmDoorLatch !== latch) return;
-      this._swarmDoorLatch = 0;
+      this._swarmDoorLatch = latch + 1;
       this._swarmDoorBusy = false;
     };
     try {

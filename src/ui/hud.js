@@ -1371,6 +1371,7 @@ export function splitTrackerActionKey(actionLine) {
   const line = actionLine == null ? '' : String(actionLine);
   const keyed = TRACKER_KEY_SUFFIX.exec(line);
   if (!keyed) return null;
+  if (/^\d+\s*\/\s*\d+$/.test(keyed[2])) return null;
   return { text: keyed[1], key: keyed[2] };
 }
 // Show the active Line binding even if a saved tracker line carries an older key.

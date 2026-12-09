@@ -179,3 +179,45 @@ test('game:startFailed frees the Swarm door after the run card launches too', as
   assert.equal(host._swarmDoorBusy, false, 'a failed start frees the door at once');
   assert.equal(bus.count('game:startFailed'), 0, 'and the release lets go');
 });
+
+test('a stale launch timer cannot unlock a newer press', async (t) => {
+  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  memoryStorage();
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const held = [];
+  // Hold the ten-second timers by hand so the first press's timer can fire late, after a newer press.
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    if (ms === 10000) { held.push(fn); return held.length; }
+    return realSetTimeout(fn, ms, ...rest);
+  };
+  globalThis.clearTimeout = (id) => { if (typeof id !== 'number') realClearTimeout(id); };
+  const dom = installDom();
+  t.after(() => { globalThis.setTimeout = realSetTimeout; globalThis.clearTimeout = realClearTimeout; dom.restore(); });
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+  const bus = liveBus();
+  const host = Object.create(mainMenuScreen);
+  host._swarmDoorBusy = false;
+  const ctx = { bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } };
+  // Press 1 launches and holds the door with a pending timer.
+  await host._playSwarm(ctx);
+  assert.equal(held.length, 1, 'the launch armed its release timer');
+  assert.equal(host._swarmDoorBusy, true);
+  // The failed start frees the door; the first press's timer is now stale.
+  bus.emit('game:startFailed', { code: 'boot_failed', stage: 'boot' });
+  assert.equal(host._swarmDoorBusy, false);
+  // Press 2 is the run card (run 2 onward) and stays open.
+  assert.equal(swarmDoorRoute(), 'card');
+  const press2 = host._playSwarm(ctx);
+  for (let i = 0; i < 20 && !dom.document.querySelector('#sf-confirm-root .sf-confirm__ok'); i += 1) {
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
+  }
+  assert.equal(host._swarmDoorBusy, true, 'the card press holds the door');
+  held[0]();
+  assert.equal(host._swarmDoorBusy, true, 'the first press timer firing late leaves the newer press busy');
+  dom.document.querySelector('#sf-confirm-root .sf-confirm__ok').click();
+  await press2;
+  bus.emit('game:startFailed', { code: 'test_release' });
+  assert.equal(host._swarmDoorBusy, false);
+});
