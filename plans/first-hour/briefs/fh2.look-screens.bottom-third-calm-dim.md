@@ -14,6 +14,12 @@
 - **Deletes:** Any other idle fade on the HUD.
 - **Done means on:** Every flight, Swarm and Adventure, after 2.5 s of quiet.
 - **Check:** `node --test test/hud-calm-dim.test.mjs test/hud-flight-attention.test.mjs`; `node scripts/ui-bench.mjs --shot=flight,swarm-round1` and open the PNGs.
+- **Lead correction (12-09, verified at HEAD — overrides selector/placement details above):**
+  1. **Selector re-anchor:** `.orr-bar` does not exist in the flight HUD (only station `.orr-bar-wave`). Dim the live cluster's real bars: `.sf-bar/.sf-bar__fill` (`hudStyles.js:77-91`) and the hull/shield gauge strokes in/around `.orr-hud-cluster` (host at `hudAdapter.js:620`), keeping `.orr-numeral` at the dim level. Assert the dimmed selectors' targets exist in the real flight DOM in your test — do not ship a selector that matches nothing.
+  2. **Labels:** `.orr-label` is 13px (`tokens.js:40-41`); the 0.8 label rule needs its selector named against the live cluster DOM. Do not raise label sizes to meet the brief's mistaken 14px claim.
+  3. **Quiet tick placement:** tick quiet every `runSlowTetherBlock` beside `resolveHudAttention` (`hud.js:5086,5110`), `setAttr(root,...)` there — NOT inside `paintSlowTetherReadouts` (gated by `leanFamilyDue(READOUTS)` at :5112, so dim would stutter with lean cadence). `resolveHudAttention` returns `fight` in live survival (`hudAttention.js:32-33`); quiet is its own tracker keyed on hull/shield/ammo/power/lock changes, reading live fields from `runSlowReadouts` (`hud.js:5063-5074`) — name the exact fields you use in your report.
+  4. Dirty hunks in all three src files are tiny converge chores outside these regions — own-commit begin first, commit only yours.
+  5. Contrast check uses the `flight-large-text` catalog entry for the large-text claim; regenerate sidecars and list changed `styles/*.generated.css`.
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-look-screens-speed-not-largest
 - **Wave:** 2
