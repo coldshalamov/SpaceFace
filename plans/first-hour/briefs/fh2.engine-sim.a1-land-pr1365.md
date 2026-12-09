@@ -1,0 +1,53 @@
+# fh2-engine-sim-a1-land-pr1365 — land Rebuild A stage 1a (cloud lane 1's AI core) onto master
+
+**Lane:** sim. **Budget:** 90 minutes. **Wave:** 1. **Comes before:** fh2-engine-sim-15, -16, -17 (they build on `src/ai/core/brain.js`).
+
+## What the player gets
+
+Swarm rounds play the same. The enemy brain stops being a stack of layered pack files and becomes one AI core
+(`src/ai/core/brain.js`, `steer.js`, `motor.js`) over a correct counting-sort neighbour grid (`src/core/csrGrid.js`).
+This is the first step of the 2x sim speed-up. Rebuild A (`plans/first-hour/briefs/rebuild.A-ai-core.md`) is the
+largest single block of the tick: tacticalAI is 7.2 of 21 ms at swarm12.
+
+## The work, already written
+
+Devin cloud lane 1 built stage 1a as GitHub PR 1365 (branch `lane1/rebuild-a-ai-core`, head `aae815751b8`; fetched
+locally as `refs/remotes/pr/1365`). Read its description with `gh pr view 1365`. Both cloud lanes are out of credits,
+so this lane lands it. The PR is 462 commits behind master. `git merge-tree --write-tree HEAD refs/remotes/pr/1365`
+shows one conflict, in `scripts/bench-sim-fight.mjs`.
+
+**Files (22):** `scripts/bench-sim-fight.mjs`, `scripts/sim-crowd-stress.mjs`, `src/ai/core/brain.js` (from
+`src/ai/pack/packBrain.js`), `src/ai/core/motor.js` (new), `src/ai/core/steer.js` (from
+`src/ai/pack/contextSteering.js`), `src/ai/fodderCohort.js`, `src/ai/squadFrame.js`, `src/core/csrGrid.js` (new),
+`src/data/aiBehaviours.js` (from `src/data/packArchetypes.js`), `src/data/enemyJobs.js`, `src/systems/aiPorts.js`,
+`src/systems/tacticalAI.js`, `src/ui/gameGraphModules.js`, `src/ui/gameGraphWaves.js`,
+`src/ui/map/tacticalMapGrammar.js`, and 7 tests (`test/ai-cloak-lost-target`, `ai-core-nineteen-rows`,
+`ai-core-roe-flee`, `ai-core-write-path`, `pack-hazard-gaps`, `pkg1-combat-feel-readability`, `swarm-late-rounds`).
+
+## Lead's design call
+
+1. **Take the PR's design as written.** The critic fixes 1, 2 and 5 in its description are binding:
+   - steering and control writes run in the `aiPorts` slot after flight;
+   - steering runs every step;
+   - `--crowd=N` goes through the real `materializeWaveBatch`.
+   - The old files are deleted in the same commit, not hidden behind a switch.
+2. **Apply it onto today's master.** Do not merge the branch.
+   - Start with `bash scripts/fleet/own-commit.sh begin <every path above, old and new>`.
+   - Bring each file to "master plus the PR's change" with a three-way apply: `git diff <merge-base> refs/remotes/pr/1365 -- <path> | git apply --3way`. For the renames, write the new file and delete the old one.
+   - Resolve `scripts/bench-sim-fight.mjs` by keeping both sides: master's later bench changes and the PR's `--crowd=N` flag.
+   - Then `git grep` every name the PR removed (`packBrain`, `contextSteering`, `packArchetypes`) across src, test and scripts, and move any caller that master added since the PR's base.
+   - `src/systems/tacticalAI.js` and `src/ai/fodderCohort.js` carry another agent's small uncommitted hunks from 12-08 12:42. Keep them, and let own-commit separate them.
+3. **Plays the same.** This is a port, so AGENTS.md's port rule applies:
+   - every replay is deterministic run to run;
+   - nothing crashes;
+   - event and population digests stay close to the old path (the PR promises ±25% on swarm-r1..r4 and r12-tape).
+   - Run behaviour-lock with `--jobs=1` in a private `--dir=.devshots/lock/fh2-engine-sim-a1-land-pr1365`. Compare before (HEAD) and after; if the digests are within ±25%, re-record the moved Swarm and boss goldens in the same commit and say which ones moved.
+   - The 47a `check:sim` golden must stay exact, or be re-recorded with the reason named.
+   - A crash, a stuck or stationary enemy, or a digest outside ±25% means revert. Write two lines on why in notes, so the lead can re-brief.
+4. **Checks:**
+   - the PR's tests plus `test/swarm-late-rounds.test.mjs`, through own-tree;
+   - `node scripts/gen-game-graph-waves.mjs --check`;
+   - `npm run -s check:sim` through game-lock;
+   - one `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile` through game-lock. Report the `tacticalAI` and `tacticalAI.pack` ms/step before and after, as one read each, with no re-runs to chase noise.
+5. One commit, message: `The enemy brain moves into one AI core over a correct neighbour grid; the layered pack files are deleted (Rebuild A stage 1a, from PR 1365) [fh2:fh2-engine-sim-a1-land-pr1365]`.
+6. After the commit, comment on PR 1365 with the landing sha and close it: `gh pr comment 1365 --body ...` and `gh pr close 1365`.
