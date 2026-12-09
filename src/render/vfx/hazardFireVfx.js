@@ -319,8 +319,10 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
         // ago) stays a short one, never a streak back to where the last tow ended.
         const chained = wake.charAt && i > 0 && point.tick - wake.charAt.tick <= WAKE_CHAR_TICKS * 2;
         const reach = chained ? Math.hypot(point.x - wake.charAt.x, point.z - wake.charAt.z) : 0;
-        wake.charAt = { x: point.x, z: point.z, tick: point.tick };
-        marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x), reach);
+        // A skipped char (a full floor, -1) leaves the anchor where it was, so the next one spans the gap.
+        if (marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x), reach) >= 0 || !wake.charAt) {
+          wake.charAt = { x: point.x, z: point.z, tick: point.tick };
+        }
       }
       const size = 0.86 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.024;
       pose.position.set(point.x, FOUNDRY_FLOOR_TOP_Y + 0.8, point.z);

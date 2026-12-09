@@ -751,16 +751,33 @@ export class FloorMarkRing {
     return Math.min(1, this.retireElapsed[i] / (this.retireSpan[i] || 1));
   }
 
-  /** Take the furthest-faded fading mark, if it has faded at least `minFrac`, off the floor now. The slot, or -1. */
-  cutShortMostFaded(minFrac = 0) {
+  /** Fades with less time left than slot `i`: the ones nearer to finishing, which serve the queue first. */
+  fadesNearerDone(i) {
+    const left = (this.retireSpan[i] || 1) - this.retireElapsed[i];
+    let n = 0;
+    for (let k = 0; k < this.capacity; k++) {
+      if (k === i || this.active[k] !== 1 || this.retiring[k] !== 1) continue;
+      if ((this.retireSpan[k] || 1) - this.retireElapsed[k] < left) n++;
+    }
+    return n;
+  }
+
+  /**
+   * Take the most-faded fading mark off the floor now, if it has faded at least `minFrac` and is not one of the
+   * `spare` fades nearest to finishing (those free slots for the queued marks). The slot, or -1.
+   */
+  cutShortMostFaded(minFrac = 0, spare = 0) {
     let best = -1;
     let bestFrac = -1;
     for (let i = 0; i < this.capacity; i++) {
       if (this.active[i] !== 1 || this.retiring[i] !== 1) continue;
       const frac = this.retireElapsed[i] / (this.retireSpan[i] || 1);
-      if (frac > bestFrac) { bestFrac = frac; best = i; }
+      if (frac < minFrac || frac <= bestFrac) continue;
+      if (spare > 0 && this.fadesNearerDone(i) < spare) continue;
+      bestFrac = frac;
+      best = i;
     }
-    return best >= 0 && bestFrac >= minFrac && this.cutShortSlot(best) ? best : -1;
+    return best >= 0 && this.cutShortSlot(best) ? best : -1;
   }
 
   /** How many marks are fading right now. */
@@ -770,20 +787,7 @@ export class FloorMarkRing {
     return n;
   }
 
-  /** Start the oldest steady mark fading over `spanS`. The slot, or -1. */
-  retireOldest(spanS) {
-    let bestIdx = -1;
-    let bestOrder = 0xffffffff;
-    for (let i = 0; i < this.capacity; i++) {
-      if (this.active[i] === 1 && this.retiring[i] === 0 && this.birthOrder[i] < bestOrder) {
-        bestOrder = this.birthOrder[i];
-        bestIdx = i;
-      }
-    }
-    return bestIdx >= 0 && this.retireSlot(bestIdx, spanS) ? bestIdx : -1;
-  }
-
-  _beginRetireOldest() {
+  _beginRetireOldest(spanS = FLOOR_MARK_RETIRE_FADE_S) {
     const cap = this.capacity;
     let bestIdx = -1;
     let bestOrder = 0xffffffff;
@@ -796,7 +800,7 @@ export class FloorMarkRing {
     if (bestIdx >= 0) {
       this.retiring[bestIdx] = 1;
       this.retireElapsed[bestIdx] = 0;
-      this.retireSpan[bestIdx] = FLOOR_MARK_RETIRE_FADE_S;
+      this.retireSpan[bestIdx] = spanS;
       this._touch(bestIdx);
     }
     return bestIdx;
@@ -2486,19 +2490,22 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
       popTotemHead();
     }
-    // A full floor never queues a totem mark and never pops a visible one. A char may take the slot of a totem mark
-    // that is at least half faded, or (with nothing queued) of the most-faded other fade. Failing that it is skipped:
-    // the oldest marks keep a one second fade in flight so a slot opens within half a second, and the next char, which
-    // stretches over the ground towed, covers the gap. A fade a queued mark waits on is never taken.
+    // A full floor never queues a totem mark and never pops a visible one. A char takes a fade that is at least half
+    // gone and is not one of the fades nearest to finishing, which serve the queued marks (as many as are queued).
+    // The oldest marks keep short fades in flight so one is always ripening; a char with none is skipped, and the
+    // next one, stretched over the ground towed, covers the gap.
     if (ring.activeCount >= ring.capacity) {
+      const queued = ring._pendCount;
       let freed = false;
-      if (totemFading > 0 && totemEntryLive(totemHead) && ring.fadeFraction(totemSlot[totemHead]) >= 0.5) {
-        freed = ring.cutShortSlot(totemSlot[totemHead]);
-        popTotemHead();
+      if (totemFading > 0 && totemEntryLive(totemHead)) {
+        const head = totemSlot[totemHead];
+        if (ring.fadeFraction(head) >= 0.5 && ring.fadesNearerDone(head) >= queued) {
+          freed = ring.cutShortSlot(head);
+          popTotemHead();
+        }
       }
-      if (!freed && ring._pendCount === 0) freed = ring.cutShortMostFaded(0.5) >= 0;
-      // Keep two short fades of the oldest marks in flight, so the next char finds one that is half gone.
-      if (ring._pendCount === 0 && ring.fadingCount() < 2) ring.retireOldest(FLOOR_MARK_TOTEM_FADE_S);
+      if (!freed) freed = ring.cutShortMostFaded(0.5, queued) >= 0;
+      if (!freed || ring.fadingCount() < queued + 2) ring._beginRetireOldest(FLOOR_MARK_TOTEM_FADE_S);
       if (!freed) return -1;
     }
     const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);
