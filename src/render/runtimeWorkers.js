@@ -5,8 +5,6 @@ export { runtimeAssetUrl };
 export const RUNTIME_WORKERS = Object.freeze([
   Object.freeze({ id: 'prepass', source: 'src/render/glbPrepassWorker.js',
     output: 'workers/glbPrepassWorker.js', type: 'module', format: 'esm' }),
-  Object.freeze({ id: 'foundryLightBake', source: 'src/render/arenaSets/foundryLightBakeWorker.js',
-    output: 'workers/foundryLightBakeWorker.js', type: 'module', format: 'esm' }),
   // The whole-sim lane worker (S1): default runtime since Stage E. Same contract —
   // URL-created, invisible to the main-thread bundler, emitted as a self-contained
   // retail entry under workers/ so the deployment root resolves it.

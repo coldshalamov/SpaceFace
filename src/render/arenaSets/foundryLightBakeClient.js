@@ -1,46 +1,12 @@
-import { runtimeWorkerUrl } from '../runtimeWorkers.js';
 import { buildFoundryLightBakeSpec, hashFoundryLightBakeSpec } from './foundryLightBake.js';
 
-// The shipped hall bake (scripts/bake-foundry-light.mjs) is the normal path. The worker is the
-// fallback for a hall changed without a rebake, so it gets a generous window: a cold first launch
-// compiles shaders alongside it, and a missed window leaves the hall unlit for the whole session.
-const BAKE_TIMEOUT_MS = 3000;
-const DEFAULT_BAKE_TIMEOUT_MS = 20000;
+// One light-bake system: the shipped bake (scripts/bake-foundry-light.mjs, gated by its --check and
+// test/foundry-light-bake-shipped.test.mjs) is the only source of the hall's light. There is no
+// runtime bake, worker or local cache; a missing or stale file is a visible load error.
 export const FOUNDRY_LIGHT_BAKE_URL = '/assets/background/foundry-light-bake.bin';
 export const FOUNDRY_LIGHT_BAKE_MANIFEST_URL = '/assets/background/foundry-light-bake.json';
-const inFlight = new Map();
-let queue = Promise.resolve();
+let inFlight = null;
 let cached = null;
-let defaultSpec = null;
-let defaultKey = null;
-const CACHE_STORE = 'layout';
-
-function openBakeCache() {
-  if (typeof indexedDB === 'undefined') return null;
-  return new Promise(resolve => {
-    const request = indexedDB.open('spaceface-foundry-light', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(CACHE_STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = request.onblocked = () => resolve(null);
-  }).catch(() => null);
-}
-
-function readBakeCache(database, key) {
-  return new Promise(resolve => {
-    const request = database.transaction(CACHE_STORE).objectStore(CACHE_STORE).get(key);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-  }).catch(() => null);
-}
-
-function writeBakeCache(database, key, bake) {
-  try {
-    const transaction = database.transaction(CACHE_STORE, 'readwrite');
-    const entries = transaction.objectStore(CACHE_STORE);
-    entries.clear();
-    entries.put(bake, key);
-  } catch { /* a storage restriction still leaves the worker's result usable */ }
-}
 
 function isPackedTexture(bytes, width, height) {
   return Number.isSafeInteger(width) && Number.isSafeInteger(height) && width > 0 && height > 0
@@ -93,96 +59,40 @@ export async function decodeShippedFoundryLightBake(manifest, packed, key, spec)
 }
 
 async function fetchShippedBake(key, spec) {
-  if (typeof fetch !== 'function' || typeof DecompressionStream !== 'function') return null;
-  try {
-    const manifestResponse = await fetch(FOUNDRY_LIGHT_BAKE_MANIFEST_URL);
-    if (!manifestResponse.ok) return null;
-    const manifest = await manifestResponse.json();
-    if (manifest?.key !== key) return null; // a stale file: skip the download, the worker bakes
-    const response = await fetch(FOUNDRY_LIGHT_BAKE_URL);
-    if (!response.ok) return null;
-    return await decodeShippedFoundryLightBake(manifest, new Uint8Array(await response.arrayBuffer()), key, spec);
-  } catch {
-    return null;
+  if (typeof fetch !== 'function' || typeof DecompressionStream !== 'function') {
+    throw new Error('Foundry light bake cannot load: fetch or gzip decoding is unavailable');
   }
-}
-
-function startBake(spec, key, timeoutMs = BAKE_TIMEOUT_MS) {
-  if (typeof Worker !== 'function') return Promise.resolve(null);
-  return new Promise(resolve => {
-    let worker = null;
-    let timeout;
-    let settled = false;
-    const finish = result => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      if (worker) {
-        worker.onmessage = worker.onerror = worker.onmessageerror = null;
-        try { worker.terminate(); } catch { /* a closed worker cannot block loading */ }
-      }
-      resolve(result);
-    };
-    try {
-      const url = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__ === true
-        ? runtimeWorkerUrl('foundryLightBake', import.meta.url)
-        : new URL('./foundryLightBakeWorker.js', import.meta.url);
-      worker = new Worker(url, { type: 'module' });
-      worker.onmessage = ({ data }) => finish(isBakeResult(data, key, spec) ? data : null);
-      worker.onerror = worker.onmessageerror = () => finish(null);
-      timeout = setTimeout(() => finish(null), timeoutMs);
-      worker.postMessage(spec);
-    } catch {
-      finish(null);
-    }
-  });
+  const manifestResponse = await fetch(FOUNDRY_LIGHT_BAKE_MANIFEST_URL);
+  if (!manifestResponse.ok) throw new Error(`Foundry light bake manifest failed to load (${manifestResponse.status})`);
+  const manifest = await manifestResponse.json();
+  if (manifest?.key !== key) {
+    throw new Error(`Foundry light bake is stale (shipped ${manifest?.key}, hall ${key}); run npm run bake:foundry-light`);
+  }
+  const response = await fetch(FOUNDRY_LIGHT_BAKE_URL);
+  if (!response.ok) throw new Error(`Foundry light bake data failed to load (${response.status})`);
+  const bake = await decodeShippedFoundryLightBake(manifest, new Uint8Array(await response.arrayBuffer()), key, spec);
+  if (!bake) throw new Error('Foundry light bake data does not match its manifest');
+  return bake;
 }
 
 /**
- * Load the hall bake, one load at a time. The default hall tries, in order: the IndexedDB copy,
- * the shipped file (accepted only when its key matches the current hall), then a worker bake with
- * a 20 s window; it resolves null only when all three fail. An explicit spec goes straight to the
- * worker. Nothing bakes on the main thread. Treat retained texture bytes as read-only.
+ * Load the shipped hall bake. Resolves the bake for the current hall or rejects with a visible
+ * error; nothing bakes at runtime. Loads coalesce and a failure allows a retry. Treat retained
+ * texture bytes as read-only.
  */
-export function loadFoundryLightBake(spec) {
-  if (spec !== undefined && typeof Worker !== 'function') return Promise.resolve(null);
-  let key, input;
-  try {
-    if (spec === undefined) {
-      defaultSpec ??= buildFoundryLightBakeSpec();
-      defaultKey ??= hashFoundryLightBakeSpec(defaultSpec);
-      input = defaultSpec;
-      key = defaultKey;
-    } else {
-      input = structuredClone(spec);
-      key = hashFoundryLightBakeSpec(input);
-    }
-  } catch {
-    return Promise.resolve(null);
-  }
-  if (cached?.key === key) return Promise.resolve(cached);
-  const pending = inFlight.get(key);
-  if (pending) return pending;
-
-  const result = queue.then(async () => {
-    const database = spec === undefined ? await openBakeCache() : null;
-    try {
-      const stored = database && await readBakeCache(database, key);
-      if (isBakeResult(stored, key, input)) return { ...stored, cacheHit: true };
-      const shipped = spec === undefined ? await fetchShippedBake(key, input) : null;
-      const bake = shipped ?? await startBake(input, key,
-        spec === undefined ? DEFAULT_BAKE_TIMEOUT_MS : BAKE_TIMEOUT_MS);
-      if (database && bake) writeBakeCache(database, key, bake);
-      return bake;
-    } finally {
-      database?.close();
-    }
-  }).then(bake => {
-    inFlight.delete(key);
-    if (bake) cached = bake;
+export function loadFoundryLightBake() {
+  if (cached) return Promise.resolve(cached);
+  if (inFlight) return inFlight;
+  inFlight = (async () => {
+    const spec = buildFoundryLightBakeSpec();
+    return await fetchShippedBake(hashFoundryLightBakeSpec(spec), spec);
+  })().then(bake => {
+    cached = bake;
+    inFlight = null;
     return bake;
+  }, error => {
+    inFlight = null;
+    throw error;
   });
-  inFlight.set(key, result);
-  queue = result;
-  return result;
+  return inFlight;
 }

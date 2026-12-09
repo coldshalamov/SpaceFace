@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
@@ -37,14 +38,15 @@ test('Foundry body tint keeps its per-object Plow rim on the direct draw', t => 
 });
 
 test('the Foundry admits stored room light without additive pools or practical-light draws', async t => {
-  const originalWorker = globalThis.Worker;
-  globalThis.Worker = class {
-    postMessage(spec) {
-      queueMicrotask(() => this.onmessage({ data: bakeFoundryLight(spec) }));
-    }
-    terminate() {}
+  // The hall loads its light from the shipped bake files only; serve them from disk.
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const file = { '/assets/background/foundry-light-bake.json': 'foundry-light-bake.json',
+      '/assets/background/foundry-light-bake.bin': 'foundry-light-bake.bin' }[url];
+    if (!file) return new Response('', { status: 404 });
+    return new Response(readFileSync(new URL(`../assets/background/${file}`, import.meta.url)));
   };
-  t.after(() => { globalThis.Worker = originalWorker; });
+  t.after(() => { globalThis.fetch = originalFetch; });
   const scene = new THREE.Scene();
   const warmed = [];
   const deck = new THREE.Texture();

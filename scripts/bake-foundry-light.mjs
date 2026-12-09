@@ -6,11 +6,10 @@
 //     -> assets/background/foundry-light-bake.json  key, bounds, sizes and byte offsets
 //   node scripts/bake-foundry-light.mjs --check  exit 1 when the shipped key no longer matches the hall
 //
-// WHY: the hall's plate and furnace lamps exist only in this bake. At runtime it used to be one
-// worker try with a 3 s window, which a cold first launch (busy compiling shaders) could miss,
-// leaving the whole session in a flat unlit room. The bake is a pure function of the hall plan, so
-// the exact runtime product ships as a file. foundryLightBakeClient.js loads it after IndexedDB and
-// before the worker, and accepts it only when its key equals hashFoundryLightBakeSpec of the
+// WHY: this shipped file is the game's one light-bake system. The hall's plate and furnace lamps
+// exist only in this bake; a pure function of the hall plan, it ships as a file so a cold first
+// launch can never miss a runtime bake window and start dark. foundryLightBakeClient.js loads it
+// and accepts it only when its key equals hashFoundryLightBakeSpec of the
 // current hall. Rerun this script whenever the hall's lamps, obstacles or bounds change;
 // test/foundry-light-bake-shipped.test.mjs fails until you do.
 

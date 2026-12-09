@@ -15,7 +15,6 @@ export const ALLOWED = Object.freeze({
   'src/core/simLaneMain.js': 1, // the sim worker
   'src/render/assetLoader.js': 1,
   'src/render/glbPrepass.js': 1,
-  'src/render/arenaSets/foundryLightBakeClient.js': 1,
   'src/save/saveSystem.js': 1,
   'src/ui/screens/footageVideoCodec.js': 1, // opt-in Capture encoder
 });

@@ -58,25 +58,27 @@ test('the shipped bytes decode to a valid bake of the current hall', async () =>
     'the shipped bake no longer matches what the baker produces; run npm run bake:foundry-light');
 });
 
-test('a shipped bake with a tampered key is rejected and loading falls through to the worker', async t => {
+test('a tampered or stale shipped bake is a visible load error, never a runtime bake', async t => {
   assert.equal(await decodeShippedFoundryLightBake({ ...manifest, key: `${key}x` }, packed, key, spec), null);
   const log = stubFetch(t, { ...manifest, key: 'foundry-light-v3:0000000000000000' });
   const workers = [];
   swapGlobal(t, 'Worker', class {
     constructor() { workers.push(this); }
-    postMessage() { queueMicrotask(() => this.onmessage?.({ data: null })); }
-    terminate() {}
   });
-  assert.equal(await loadFoundryLightBake(), null);
+  await assert.rejects(loadFoundryLightBake(), /stale/);
   assert.deepEqual(log, [FOUNDRY_LIGHT_BAKE_MANIFEST_URL], 'a stale manifest must not download the payload');
-  assert.equal(workers.length, 1, 'a rejected shipped bake must fall through to the worker');
+  assert.equal(workers.length, 0, 'no worker may bake in place of the shipped file');
+  swapGlobal(t, 'fetch', async () => new Response('', { status: 404 }));
+  await assert.rejects(loadFoundryLightBake(), /manifest failed/);
 });
 
-test('with no Worker at all the default hall still gets its light from the shipped file', async t => {
+test('the default hall gets its light from the shipped file alone', async t => {
   swapGlobal(t, 'Worker', undefined);
-  stubFetch(t, manifest);
+  const log = stubFetch(t, manifest);
   const bake = await loadFoundryLightBake();
   assert.ok(bake, 'the shipped bake should load without a worker');
   assert.equal(bake.key, key);
   assert.ok(isBakeResult(bake, key, spec));
+  assert.deepEqual(log, [FOUNDRY_LIGHT_BAKE_MANIFEST_URL, FOUNDRY_LIGHT_BAKE_URL]);
+  assert.equal(await loadFoundryLightBake(), bake, 'a loaded bake is retained');
 });
