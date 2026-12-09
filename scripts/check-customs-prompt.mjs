@@ -1,21 +1,25 @@
-// BP-12 packet CUSTOMS_MOMENT acceptance check ("The Customs Scan Moment").
+// BP-12 packet CUSTOMS_MOMENT acceptance check ("The Customs Scan Moment", receipt half).
 //
-// Contract (src/ui/customsPrompt.js):
+// Contract (src/ui/customsPrompt.js at HEAD):
+//   - The pre-scan choice belongs to the patrol encounter, not this UI module.
+//     ENCOUNTER_SCRIPTS.patrolScan (src/systems/encounterScripts.js) is the live owner: with contraband
+//     it offers submit/bribe/dump/run (dump joined under LAW-10); a clean hold offers submit/run, and
+//     bribe never appears without contraband. Submit emits `customs:submit` + `patrol:proximity`, bribe
+//     routes through `contraband:bribe` (the event economy.payBribe listens for), run emits
+//     `customs:breakScan`.
+//   - This module is receipt-only: it binds contraband:scanned (the post-resolution fact emitted by
+//     economy.runScan and lawSecurity), customs:scanAborted, customs:trustMarked and
+//     customs:scanWaived, and emits result toasts. It never opens a prompt, has no choose(), writes
+//     no state.ui prompt, and never writes credits — the engine/economy resolves and charges.
 //   - holdRisk reads contraband via the economy registry slot's illicitCargo() and projects a fine
 //     with the SAME FINE_MULT the engine uses (legal:0/restricted:0.8/illegal:1.2/contraband:1.5) —
 //     but it NEVER charges; the real fine comes from contraband:scanned.fine or economy.payBribe.
-//   - customsDecision returns null for a clean hold (engine says no contraband + nothing illicit) —
-//     never surfaces a phantom decision/fine the engine won't charge.
-//   - Bribe routes through `contraband:bribe` (the event economy.payBribe listens for); Submit emits
-//     no second penalty (only a `customs:submit` seam); Run emits `customs:breakScan` (the additive
-//     flight cue seam) — Run only avoids the scan, not an already-resolved bust.
-//   - The wired module binds player:scannedByPatrol, debounces on state.simTime, routes ONE comms
-//     hail through voice.say (never a raw toast when voice accepts it), and NEVER writes credits.
 import assert from 'node:assert/strict';
 
 import {
-  customsPrompt, customsDecision, holdRisk, FINE_MULT, BRIBE_FRAC,
+  customsPrompt, holdRisk, FINE_MULT, BRIBE_FRAC,
 } from '../src/ui/customsPrompt.js';
+import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
 
 assert.equal(typeof window, 'undefined', 'this check must run headless');
 
@@ -27,14 +31,33 @@ function guarded(fn) {
   try { return fn(); } finally { Math.random = r; Date.now = n; }
 }
 
+// A bus that records every emit (including the module's own receipt toasts) and dispatches to listeners.
+function makeBus() {
+  const handlers = new Map();
+  const emitted = [];
+  return {
+    emitted,
+    on(evt, fn) { if (!handlers.has(evt)) handlers.set(evt, []); handlers.get(evt).push(fn); },
+    off(evt, fn) { const l = handlers.get(evt) || []; const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); },
+    emit(evt, p) { emitted.push({ evt, p }); for (const fn of (handlers.get(evt) || []).slice()) fn(p); },
+  };
+}
+
+function bootReceipts(state) {
+  const bus = makeBus();
+  const sys = { ...customsPrompt };
+  sys.init({ bus, state, registry: { get: () => null }, helpers: {} });
+  return { bus, sys, toasts: () => bus.emitted.filter((e) => e.evt === 'toast').map((e) => e.p) };
+}
+
 testFineMultMirrorsEngine();
 testHoldRiskClean();
 guarded(testHoldRiskProjectsEngineFine);
-guarded(testCustomsDecisionCleanHoldIsNull);
-guarded(testCustomsDecisionContraband);
-testWiredModuleOneHailAndNoCreditWrite();
-testWiredModuleDismissesOnBust();
-testActionsRouteThroughShippedEvents();
+guarded(testCleanHoldOpensNoReceiptOrPrompt);
+guarded(testPatrolEncounterOffersShippedVerbs);
+testBustReceiptNamesFactionFineAndSeizedUnits();
+testEvidenceSurrenderAbortAndTrustReceipts();
+testDestroyUnsubscribesAndNeverWritesCredits();
 
 console.log('Customs-prompt checks OK');
 
@@ -84,120 +107,133 @@ function testHoldRiskProjectsEngineFine() {
   assert.equal(risk.estBribe, Math.round(1768 * 0.30), 'bribe estimate = round(fine * BRIBE_FRAC)');
 }
 
-// ── 4. customsDecision: clean hold (engine flag + risk both clean) → null ─────────────────────
-function testCustomsDecisionCleanHoldIsNull() {
-  const state = { player: { cargo: { items: {} } }, world: { currentSectorId: 'sector_x' } };
+// ── 4. clean hold → this module opens no decision and no receipt ─────────────────────────────
+function testCleanHoldOpensNoReceiptOrPrompt() {
+  const state = { playerId: 1, player: { cargo: { items: {} } }, world: { currentSectorId: 'sector_x' } };
   const econ = { illicitCargo() { return []; }, scanningFaction() { return 'faction_scn'; } };
-  assert.equal(customsDecision(state, { hasContraband: false }, econ), null,
-    'clean hold → no panel (never a phantom decision)');
-  assert.equal(customsDecision(state, null, econ), null, 'missing payload → null');
+  assert.equal(holdRisk(state, econ).hasContraband, false, 'clean hold reads no contraband risk');
+  assert.equal(typeof customsPrompt.choose, 'undefined',
+    'the module owns no choice: the pre-scan prompt now belongs to the patrol encounter, not this UI module');
+  const { bus, sys, toasts } = bootReceipts(state);
+  bus.emit('contraband:scanned', { found: false });
+  assert.equal(toasts().length, 0,
+    'a clean scan fact opens no customs receipt — the pre-scan prompt now belongs to the patrol encounter, not this UI module');
+  assert.equal(state.ui && state.ui.customsPrompt, undefined, 'the receipt module never writes a UI prompt');
+  sys.destroy();
 }
 
-// ── 5. customsDecision: contraband → full model with the 3 shipped actions ───────────────────
-function testCustomsDecisionContraband() {
-  const state = { player: { cargo: { items: { cmdty_narcotics: 4 } } }, world: { currentSectorId: 'sector_x' } };
-  const econ = {
-    illicitCargo() { return [{ commodityId: 'cmdty_narcotics', qty: 4, def: { name: 'Narcotics', basePrice: 220, legality: 'contraband', fineMult: 1.2 } }]; },
-    scanningFaction() { return 'faction_scn'; },
-  };
-  const d = customsDecision(state, { hasContraband: true }, econ);
-  assert.ok(d, 'contraband flagged → panel model');
-  assert.equal(d.factionShort, 'Concord', 'scanningFaction resolved to Concord short name');
-  assert.equal(d.hasContraband, true);
-  assert.equal(d.bribeCost, Math.round(1320 * 0.30));
-  assert.deepEqual(d.actions, ['submit', 'bribe', 'run'], 'the 3 shipped actions');
-  // pure / deterministic
-  const d2 = customsDecision(state, { hasContraband: true }, econ);
-  assert.deepStrictEqual(d, d2);
+// ── 5. contraband → the live patrol encounter offers the shipped verbs ────────────────────────
+// Today's rule is the patrol encounter's four verbs (dump joined under LAW-10), not the retired
+// three-action UI deck this script was written against.
+function testPatrolEncounterOffersShippedVerbs() {
+  const dirty = drivePatrolFire(true);
+  assert.deepEqual(dirty.opts, ['submit', 'bribe', 'dump', 'run'],
+    "today's rule is the patrol encounter's four verbs (dump joined under LAW-10), not the retired three-action UI deck");
+  assert.equal(dirty.timeoutChoice, 'submit', 'a silent timer submits, matching the live patrol_scan shape');
+  const clean = drivePatrolFire(false);
+  assert.deepEqual(clean.opts, ['submit', 'run'],
+    'a clean hold is offered only submit/run — bribe is a dead button without contraband');
 }
 
-// ── 6. wired module: ONE comms hail via voice.say; NEVER writes credits ───────────────────────
-function testWiredModuleOneHailAndNoCreditWrite() {
-  const handlers = new Map();
-  const emitted = [];
-  const bus = {
-    on(evt, fn) { if (!handlers.has(evt)) handlers.set(evt, []); handlers.get(evt).push(fn); },
-    off(evt, fn) { const l = handlers.get(evt) || []; const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); },
-    emit(evt, p) { emitted.push({ evt, p }); for (const fn of (handlers.get(evt) || []).slice()) fn(p); },
+// Drive the live owner (ENCOUNTER_SCRIPTS.patrolScan.fire) with a small fake director and capture the
+// deck it offers. The director's needs: gates are its own code; this asserts the script's verb shapes.
+function drivePatrolFire(hasContraband) {
+  const offers = [];
+  const player = { pos: { x: 0, z: 0 } };
+  const live = {
+    id: 'patrol-scan:check', phase: 'new', vars: {}, data: {},
+    plan: { ships: [{ archetype: 'patrol_lawman' }] }, factionId: 'faction_scn', shape: {},
   };
-  const voiceCalls = [];
   const state = {
-    simTime: 100,
-    player: { cargo: { items: { cmdty_narcotics: 4 } }, credits: 5000 },
-    world: { currentSectorId: 'sector_x' },
+    simTime: 10,
+    player: { credits: 5000, cargo: { items: hasContraband ? { cmdty_narcotics: 4 } : {} } },
+    world: {},
   };
-  const registry = {
-    get(name) {
-      if (name === 'economy') return {
-        illicitCargo() { return [{ commodityId: 'cmdty_narcotics', qty: 4, def: { name: 'Narcotics', basePrice: 220, legality: 'contraband', fineMult: 1.2 } }]; },
-        scanningFaction() { return 'faction_scn'; },
-      };
-      return null;
-    },
+  const d = {
+    player: () => player,
+    stream: () => () => 0.5,
+    spawnShips: () => [1],
+    entsOf: () => [{ id: 1, pos: { x: 300, z: 0 } }],
+    now: () => 10,
+    say: () => true,
+    fineEstimate: () => 1320,
+    hasContraband: () => hasContraband,
+    offerChoices: (_live, opts, timeoutChoice) => offers.push({ opts, timeoutChoice }),
   };
-  const sys = { ...customsPrompt };
-  sys.init({ bus, state, registry, helpers: { voice: { say(m) { voiceCalls.push(m); return true; } } } });
+  ENCOUNTER_SCRIPTS.patrolScan.fire(d, live, state);
+  return offers[0] || { opts: [], timeoutChoice: null };
+}
 
-  // Fire the scan ping twice inside the debounce window — ONE hail.
-  bus.emit('player:scannedByPatrol', { hasContraband: true });
-  bus.emit('player:scannedByPatrol', { hasContraband: true });
-  assert.equal(voiceCalls.length, 1, 'debounced on simTime → exactly one customs hail');
-  assert.equal(voiceCalls[0].channel, 'comms', 'routes through the comms channel (one-voice)');
-  assert.ok(/scan/i.test(voiceCalls[0].text), 'the hail names the scan');
-  assert.ok(state.ui && state.ui.customsPrompt, 'additive UI state written');
-
-  // No credit-writing event was emitted by the panel itself (only UI state). economy owns credits.
-  const creditWrites = emitted.filter((e) => e.evt === 'economy:chargeCredits' || e.evt === 'economy:grantCredits');
-  assert.equal(creditWrites.length, 0, 'the panel NEVER writes credits — economy owns that');
+// ── 6. bust receipt: ONE toast naming the faction, fine and seized units ──────────────────────
+function testBustReceiptNamesFactionFineAndSeizedUnits() {
+  const state = { playerId: 1, player: {}, world: {} };
+  const { bus, sys, toasts } = bootReceipts(state);
+  bus.emit('contraband:scanned', {
+    found: true,
+    fine: 1320,
+    confiscated: [{ commodityId: 'cmdty_narcotics', qty: 4 }],
+    factionId: 'faction_scn',
+  });
+  const receipts = toasts();
+  assert.equal(receipts.length, 1, 'one resolved scan → exactly one customs receipt');
+  assert.equal(receipts[0].kind, 'warn', 'a bust reads as a warning');
+  assert.equal(receipts[0].text, 'CUSTOMS BUST — Concord fined 1,320 cr · 4 units seized; standing damaged.',
+    'the receipt names the law faction, the fine and the seized units in one line');
   sys.destroy();
 }
 
-// ── 7. bust (contraband:scanned) or sector:exit dismisses the panel ───────────────────────────
-function testWiredModuleDismissesOnBust() {
-  const handlers = new Map();
-  const bus = {
-    on(evt, fn) { if (!handlers.has(evt)) handlers.set(evt, []); handlers.get(evt).push(fn); },
-    off(evt, fn) { const l = handlers.get(evt) || []; const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); },
-    emit(evt, p) { for (const fn of (handlers.get(evt) || []).slice()) fn(p); },
-  };
-  const state = { simTime: 100, player: { cargo: { items: { cmdty_narcotics: 4 } } }, world: {} };
-  const registry = { get() { return { illicitCargo() { return [{ commodityId: 'cmdty_narcotics', qty: 4, def: { name: 'Narcotics', basePrice: 220, legality: 'contraband' } }]; }, scanningFaction() { return 'faction_scn'; } }; } };
-  const sys = { ...customsPrompt };
-  sys.init({ bus, state, registry, helpers: { voice: { say() { return true; } } } });
-  bus.emit('player:scannedByPatrol', { hasContraband: true });
-  assert.ok(state.ui.customsPrompt, 'panel surfaced');
-  // engine resolves the bust — panel must clear so a Run can't dodge an already-resolved consequence
-  bus.emit('contraband:scanned', { found: true, fine: 1320, confiscated: [], bribeCost: 396 });
-  assert.ok(!state.ui.customsPrompt, 'bust dismisses the panel (Run can no longer dodge it)');
+// ── 7. foreign evidence / surrendered / aborted / trust receipts ──────────────────────────────
+function testEvidenceSurrenderAbortAndTrustReceipts() {
+  const state = { playerId: 1, player: {}, world: {} };
+  const { bus, sys, toasts } = bootReceipts(state);
+
+  bus.emit('contraband:scanned', { found: true, evidenceOwnerId: 99, factionId: 'faction_scn' });
+  assert.equal(toasts().at(-1).text, 'CUSTOMS GATE — cargo seized from a third-party line.',
+    "cargo owned by another pilot reads as a third-party seizure, not the player's bust");
+
+  bus.emit('contraband:scanned', {
+    found: true, surrendered: true, factionId: 'faction_scn',
+    confiscated: [{ commodityId: 'cmdty_narcotics', qty: 3 }],
+  });
+  assert.equal(toasts().at(-1).text, 'CUSTOMS GATE — 3 units surrendered cargo impounded. No charge filed.',
+    'surrendered cargo is impounded without a charge');
+
+  bus.emit('customs:scanAborted', {
+    reason: 'dumped_mid_scan', suspicion: true,
+    dumped: [{ commodityId: 'cmdty_narcotics', amount: 4 }],
+  });
+  assert.equal(toasts().at(-1).text, 'CUSTOMS SCAN ABORTED — Narcotics ×4 jettisoned mid-scan; suspicion noted.',
+    'a mid-scan dump receipt names what went out the airlock');
+
+  bus.emit('customs:trustMarked', { stationId: 'station_helios', stationName: 'Helios Prime', day: 2 });
+  assert.equal(toasts().at(-1).text, 'CUSTOMS CLEAR — trust mark recorded at Helios Prime for today.',
+    'a trust mark is recorded as a clear receipt');
+
+  bus.emit('customs:scanWaived', { stationId: 'station_helios', stationName: 'Helios Prime', day: 2 });
+  assert.equal(toasts().at(-1).text, 'CUSTOMS WAIVED — Helios Prime remembers today\'s clean pass.',
+    'a same-day clean return is waived');
+
+  const before = toasts().length;
+  bus.emit('contraband:scanned', { found: true, lawfulInspectionCaseId: 'case_1', fine: 500 });
+  assert.equal(toasts().length, before,
+    'a durable lawful-inspection case owns its own receipt — this module stays silent');
   sys.destroy();
 }
 
-// ── 8. the 3 actions route through shipped events — never a second penalty path ───────────────
-function testActionsRouteThroughShippedEvents() {
-  const emitted = [];
-  const bus = { on() {}, off() {}, emit(evt, p) { emitted.push({ evt, p }); } };
-  const state = { simTime: 100, ui: { customsPrompt: { factionId: 'faction_scn', risk: { estFine: 1000 } } }, player: {}, world: {} };
-  const sys = { ...customsPrompt };
-  sys.init({ bus, state, registry: { get() { return { illicitCargo() { return []; }, scanningFaction() { return 'faction_scn'; } }; } }, helpers: { voice: { say() { return true; } } } });
-
-  sys.choose('bribe');
-  const bribe = emitted.find((e) => e.evt === 'contraband:bribe');
-  assert.ok(bribe, 'Bribe emits contraband:bribe (the event economy.payBribe listens for)');
-  assert.equal(bribe.p.fine, 1000, 'passes the engine-estimate fine; economy charges round(fine*0.3)');
-  assert.ok(!emitted.find((e) => e.evt === 'economy:chargeCredits'), 'bribe does NOT charge credits directly');
-
-  emitted.length = 0;
-  state.ui.customsPrompt = { factionId: 'faction_scn', risk: { estFine: 1000 } };
-  sys.choose('submit');
-  assert.ok(emitted.find((e) => e.evt === 'customs:submit'), 'Submit emits only the customs:submit seam');
-  assert.ok(!emitted.find((e) => e.evt === 'contraband:bribe' || e.evt === 'economy:chargeCredits'),
-    'Submit adds no second penalty — the shipped encounter/patrol:proximity resolves');
-
-  emitted.length = 0;
-  state.ui.customsPrompt = { factionId: 'faction_scn', risk: { estFine: 1000 } };
-  sys.choose('run');
-  assert.ok(emitted.find((e) => e.evt === 'customs:breakScan'), 'Run emits customs:breakScan (additive flight seam)');
-  assert.ok(!emitted.find((e) => e.evt === 'contraband:scanned'), 'Run does not itself manufacture a bust');
+// ── 8. destroy() unsubscribes every receipt; the module never writes credits ──────────────────
+function testDestroyUnsubscribesAndNeverWritesCredits() {
+  const state = { playerId: 1, player: {}, world: {} };
+  const { bus, sys, toasts } = bootReceipts(state);
+  bus.emit('contraband:scanned', { found: true, fine: 200, factionId: 'faction_scn' });
+  bus.emit('customs:scanWaived', { stationId: 'station_x', stationName: 'X' });
+  assert.equal(toasts().length, 2, 'both receipts fired while wired');
+  const creditWrites = bus.emitted.filter((e) => e.evt === 'economy:chargeCredits' || e.evt === 'economy:grantCredits');
+  assert.equal(creditWrites.length, 0, 'the module NEVER writes credits — economy owns fines and bribes');
 
   sys.destroy();
+  bus.emit('contraband:scanned', { found: true, fine: 200 });
+  bus.emit('customs:scanAborted', { dumped: [] });
+  bus.emit('customs:trustMarked', { stationId: 'station_x', stationName: 'X' });
+  bus.emit('customs:scanWaived', { stationId: 'station_x', stationName: 'X' });
+  assert.equal(toasts().length, 2, 'destroy() unsubscribes all four receipt listeners');
 }

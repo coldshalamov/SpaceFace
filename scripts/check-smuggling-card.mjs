@@ -6,11 +6,13 @@
 import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
+import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
 import { factions } from '../src/systems/factions.js';
 import { heat } from '../src/systems/heat.js';
 import { missions } from '../src/systems/missions.js';
+import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { MISSION_TUNING } from '../src/data/missions.js';
 import {
   missionCargoStaging,
@@ -20,7 +22,7 @@ import {
 } from '../src/ui/missionPreflight.js';
 import { missionBoardReadiness } from '../src/ui/station/stationHubModel.js';
 import { activeMissionContractTerms } from '../src/ui/screens/missionLog.js';
-import { BRIBE_FRAC, customsDecision, holdRisk } from '../src/ui/customsPrompt.js';
+import { BRIBE_FRAC, FINE_MULT, holdRisk } from '../src/ui/customsPrompt.js';
 
 assert.equal(typeof window, 'undefined', 'this check must run headless');
 
@@ -74,7 +76,10 @@ function makeCardState() {
     },
     missions: { active: [], completedLog: [], config: { ...MISSION_TUNING, maxActive: 8 } },
     story: { beatIndex: 5, branch: 'free', flags: {}, chainProgress: 0 },
-    factions: { faction_quiet: { rep: 80 } },
+    // Sker Bazaar (the fixture's destination berth) now refuses docking below +1 Reach standing.
+    // A real smuggler on this run clears that gate, so the card below tests route-risk caution
+    // rather than a closed-berth block.
+    factions: { faction_quiet: { rep: 80 }, faction_reach: { rep: 5 } },
     ui: { dockedStationId: 'station_smuggler' },
     nav: {},
     world: { currentSectorId: 'sector_tethys_junction' },
@@ -153,7 +158,8 @@ function bootCustoms(seed = 25) {
   state.mode = 'flight';
   state.world.currentSectorId = 'sector_helios_prime';
   state.player.credits = 4000;
-  state.player.cargo.items = { cmdty_narcotics: 4 };
+  // Seed through the real slot admission so the engine's scan sees (and can confiscate) the hold.
+  addCargo(state, 'cmdty_narcotics', 4);
   const log = { credits: [], scanned: [], rep: [], failed: [] };
   bus.on('credits:changed', (p) => log.credits.push(p));
   bus.on('contraband:scanned', (p) => log.scanned.push(p));
@@ -162,13 +168,40 @@ function bootCustoms(seed = 25) {
   return { sim, state, bus, log, econ: sim.registry.get('economy') };
 }
 
+// Drive the live pre-scan owner (ENCOUNTER_SCRIPTS.patrolScan.fire) with a small fake director and
+// capture the verbs it offers. This is today's replacement for the retired pre-scan UI deck.
+function drivePatrolOffer(state, hasContraband) {
+  const offers = [];
+  const player = { pos: { x: 0, z: 0 } };
+  const live = {
+    id: 'patrol-scan:card', phase: 'new', vars: {}, data: {},
+    plan: { ships: [{ archetype: 'patrol_lawman' }] }, factionId: 'faction_scn', shape: {},
+  };
+  const d = {
+    player: () => player,
+    stream: () => () => 0.5,
+    spawnShips: () => [1],
+    entsOf: () => [{ id: 1, pos: { x: 300, z: 0 } }],
+    now: () => 10,
+    say: () => true,
+    fineEstimate: () => 1320,
+    hasContraband: () => hasContraband,
+    offerChoices: (_live, opts) => offers.push(opts),
+  };
+  ENCOUNTER_SCRIPTS.patrolScan.fire(d, live, state);
+  return offers[0] || [];
+}
+
 function testLiveCustomsConsequencesBackTheCard() {
   const bribeRun = bootCustoms(31);
   const risk = holdRisk(bribeRun.state, bribeRun.econ);
-  assert.equal(risk.estFine, 1320, 'card fine estimate matches real economy fine math for 4u narcotics');
-  assert.equal(risk.estBribe, Math.round(1320 * BRIBE_FRAC), 'card bribe estimate matches BRIBE_FRAC');
-  const decision = customsDecision(bribeRun.state, { hasContraband: true, factionId: 'faction_scn' }, bribeRun.econ);
-  assert.deepEqual(decision.actions, ['submit', 'bribe', 'run'], 'customs decision exposes the shipped actions');
+  const expectedFine = Math.round(COMMODITY_BY_ID.get('cmdty_narcotics').basePrice * 4 * FINE_MULT.contraband);
+  assert.equal(risk.estFine, expectedFine,
+    'card fine estimate matches the live commodity price × FINE_MULT.contraband (the old 220 cr pin was stale)');
+  assert.equal(risk.estBribe, Math.round(expectedFine * BRIBE_FRAC), 'card bribe estimate matches BRIBE_FRAC');
+  assert.deepEqual(drivePatrolOffer(bribeRun.state, true),
+    ['submit', 'bribe', 'dump', 'run'],
+    "today's rule is the patrol encounter's four verbs (dump joined under LAW-10), not the retired three-action UI deck");
   bribeRun.bus.emit('contraband:bribe', { fine: risk.estFine });
   assert.ok(bribeRun.log.credits.some((p) => p.reason === 'bribe:contraband' && p.delta === -risk.estBribe),
     'Bribe routes through economy.payBribe and charges only the bribe amount');
@@ -186,9 +219,10 @@ function testLiveCustomsConsequencesBackTheCard() {
     scanRun.econ._rng = originalRng;
   }
   assert.equal(caught.found, true, 'forced high-security scan catches the contraband');
-  assert.equal(caught.fine, 1320, 'real scan charges the same fine the card warned about');
+  assert.equal(caught.fine, expectedFine,
+    'real scan charges the same fine the card warned about (live narcotics price × FINE_MULT.contraband)');
   assert.equal(scanRun.state.player.cargo.items.cmdty_narcotics || 0, 0, 'real scan confiscates contraband through cargo');
-  assert.ok(scanRun.log.credits.some((p) => p.reason === 'fine:contraband' && p.delta === -1320),
+  assert.ok(scanRun.log.credits.some((p) => p.reason === 'fine:contraband' && p.delta === -expectedFine),
     'real scan charges the fine through economy');
   assert.ok(scanRun.log.rep.some((p) => p.factionId === 'faction_scn' && p.reason === 'contraband' && p.delta < 0),
     'real scan emits the law-faction rep hit');
