@@ -109,3 +109,106 @@ export function presentShipRcsPulse(owner, payload, helpers) {
       owner._c0, owner._c1, 3.2, 0.1, 0, angle, 2.4);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Tumble read (fh2-feel-verbs-tumble-read). One emitter helper for the smoke/spark
+// trail a helpless spinning hull sheds and the one-shot hot recovery burst, driven
+// from the vfx.js tumble loop. Render-only, zero sim writes, no faked spin.
+const TUMBLE_TRAIL_PUFF_PERIOD_S = 0.040;
+const TUMBLE_TRAIL_SPARK_PERIOD_S = 0.090;
+const TUMBLE_TRAIL_LIFE_S = 0.6;
+const TUMBLE_RECOVER_BURST_LIFE_S = 0.15;
+export const TUMBLE_PLUME_STUTTER_HZ = 14;
+
+function tumbleTrailRecord(owner, entity) {
+  const map = owner._tumbleTrailCd || (owner._tumbleTrailCd = new Map());
+  const id = entity.id != null ? entity.id : entity;
+  let rec = map.get(id);
+  if (!rec) {
+    rec = { puff: 0, spark: 0, wasRecovering: false };
+    map.set(id, rec);
+  }
+  return rec;
+}
+
+/** 14 Hz, 50 % duty square wave: the tumbling hull's plume dash-flash stutter. */
+export function tumblePlumeStutterOn(simTime) {
+  const t = Number.isFinite(simTime) ? simTime : 0;
+  return (t * TUMBLE_PLUME_STUTTER_HZ) % 1 < 0.5;
+}
+
+function emitRecoveryBurst(owner, entity, helpers, hullScale, r) {
+  const pos = entity.pos;
+  const rot = Number(entity.rot) || 0;
+  const cf = Math.cos(rot);
+  const sf = Math.sin(rot);
+  const rx = -sf;
+  const rz = cf;
+  // Four corner jets, one hot-white ignition flare each. The ongoing recovering RCS
+  // pulses own the sustained picture; this fires once on the recovery edge only.
+  for (let sx = -1; sx <= 1; sx += 2) {
+    for (let sy = -1; sy <= 1; sy += 2) {
+      const px = pos.x + cf * r * 0.7 * sx + rx * r * 0.7 * sy;
+      const pz = pos.z + sf * r * 0.7 * sx + rz * r * 0.7 * sy;
+      helpers.spawnSprite(owner, helpers.sprites.flash, px, 0.42, pz,
+        TUMBLE_RECOVER_BURST_LIFE_S,
+        2.2 * hullScale, 4.6 * hullScale, 0.95, 0,
+        '#fff6e0', rx * sy * 18 * hullScale, rz * sy * 18 * hullScale, 2.2, rot);
+    }
+  }
+}
+
+/**
+ * Emit the tumbling-hull smoke/spark trail (a puff every 40 ms, a spark every 90 ms from the
+ * hull centre) while `presentation.tumble.mode === 'tumbling'`, and the one-shot hot recovery
+ * burst on the first frame `tumble.recovering` turns on. Cadence state is retained per entity on
+ * the owner so callers may invoke every frame. Returns true when a trail emitter is active.
+ */
+export function emitTumbleTrail(owner, entity, dt, helpers) {
+  if (!owner._scene || !entity || !entity.pos || !entity.presentation) return false;
+  if (entity.alive === false || (entity.flags && entity.flags.docked)) return false;
+  const tumble = entity.presentation.tumble;
+  if (!tumble) return false;
+  const rec = tumbleTrailRecord(owner, entity);
+  const frameDt = Math.max(0, Number(dt) || 0);
+  const r = Math.max(4, Number(entity.radius) || 6);
+  const hullScale = Math.max(0.8, Math.min(2.6, r / 9));
+  const pos = entity.pos;
+  const recovering = tumble.recovering === true;
+  if (tumble.mode === 'tumbling') {
+    rec.wasRecovering = false;
+    rec.puff += frameDt;
+    if (rec.puff >= TUMBLE_TRAIL_PUFF_PERIOD_S) {
+      rec.puff %= TUMBLE_TRAIL_PUFF_PERIOD_S;
+      helpers.spawnSprite(owner, helpers.sprites.puff, pos.x, 0.5, pos.z,
+        TUMBLE_TRAIL_LIFE_S,
+        1.9 * hullScale, 4.4 * hullScale,
+        helpers.isReduced(owner) ? 0.28 : 0.52, 0,
+        '#93887c', (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, 2.0);
+    }
+    rec.spark += frameDt;
+    if (rec.spark >= TUMBLE_TRAIL_SPARK_PERIOD_S) {
+      rec.spark %= TUMBLE_TRAIL_SPARK_PERIOD_S;
+      // Motion-reduced settings keep the smoke read but drop the flung sparks, like the loop's
+      // own centrifugal sparks.
+      if (helpers.isReduced(owner)) return true;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 46 + Math.random() * 54;
+      owner._c0.set('#ffe6b0'); owner._c1.set('#ff7a1a');
+      helpers.spawnParticle(owner, pos.x, pos.z,
+        Math.cos(ang) * spd, Math.sin(ang) * spd,
+        0.45, 2.0 * hullScale, 0.26,
+        owner._c0, owner._c1, 1.4, 0.4, 0, ang, 3.2);
+    }
+    return true;
+  }
+  if (recovering) {
+    if (!rec.wasRecovering) {
+      rec.wasRecovering = true;
+      emitRecoveryBurst(owner, entity, helpers, hullScale, r);
+    }
+    return true;
+  }
+  rec.wasRecovering = false;
+  return false;
+}
