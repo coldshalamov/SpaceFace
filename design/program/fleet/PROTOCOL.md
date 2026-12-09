@@ -44,6 +44,15 @@ Other agents are editing this same folder right now.
    (`grep -rn "emit('<event>'" src`) and build test payloads with exactly its fields.
 5. Run the packet's checks. If one fails, fix the cause and run it again.
 6. Commit (rule 4), then write your receipt. A receipt is required even if you failed.
+7. **Check to the job's risk tier, then stop** (AGENTS.md, "How much checking a job gets"). Every job
+   names tier 1, 2 or 3; if it does not, use the AGENTS.md table.
+   - A moved sim golden you did not intend: write the hash and the replay in the receipt and stop.
+     The lead re-records it. At most 10 minutes of hash forensics.
+   - Edge cases off the ordinary route get a line under "What is left", not a fix, unless they crash,
+     lose input or corrupt a save.
+   - A test that was red before you started is not yours: name it and move on.
+   - The budget is hard: at the budget, commit what is green and wired in, or revert your own
+     edits, and write two lines on why.
 
 ## Batch packets (a packet whose title starts with BATCH)
 
