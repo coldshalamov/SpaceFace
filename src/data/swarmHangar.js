@@ -200,9 +200,10 @@ export function hangarHullRackView(hangar) {
 // HANGAR_STAT_CARRYOVER_ENABLED switch and its live branches retired with it).
 
 /**
- * The tracks a pilot may actually buy today. The five stat tracks are legacy service marks
- * only — existing ranks stay on the profile untouched, but no new rank is for sale.
- * `rerolls` (and any future non-stat track) stays live.
+ * The tracks a pilot may actually buy today. The five stat tracks and `rerolls` are legacy
+ * service marks only — existing ranks stay on the profile untouched, but no new rank is for
+ * sale (a bought reroll never reached a run). A future non-stat track with a live effect may
+ * join the shop.
  */
 export function activeHangarTracks() {
   return HANGAR_TRACKS.filter((track) => !RETIRED_STAT_TRACK_IDS.has(track.id));

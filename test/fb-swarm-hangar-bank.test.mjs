@@ -313,14 +313,14 @@ test('state.player.credits is unchanged by the bank', () => {
   assert.notEqual(state.player.credits, settled.profile.hangar.bounty);
 });
 
-test('buyTrack spends hangar bounty', () => {
+test('buyTrack refuses every retired track and spends no hangar bounty', () => {
   // WS3 (04_SWARM §5 / B30): plating is a retired stat track — the sale must be refused with
-  // no bounty spent; the live rerolls track carries the buy-flow proof instead.
+  // no bounty spent. 2026-12-08: rerolls is retired too (runSession zeroes hangar ranks);
+  // no stat track sells.
   const refused = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'plating');
   assert.equal(refused.ok, false);
   assert.equal(refused.reason, 'retired');
   assert.equal(refused.hangar.bounty, 250);
-  // 2026-12-08: rerolls is retired too (runSession zeroes hangar ranks); no track sells.
   const bought = buyTrack(migrateHangar({ bounty: 250, ranks: {} }), 'rerolls');
   assert.equal(bought.ok, false);
   assert.equal(bought.reason, 'retired');
