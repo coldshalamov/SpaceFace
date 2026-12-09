@@ -4140,7 +4140,7 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
   });
 }
 
-/** The visible word is "Again". The Enter chip is a hint, not part of the name. */
+/** The visible words are "Play again". The Enter chip is a hint, not part of the name. */
 function appendAgainFace(button) {
   // One public control name everywhere: the settling plate and the settled results grid agree,
   // so keyboard, pad, touch and test lookup all land on the same same-seed action. The key cap
