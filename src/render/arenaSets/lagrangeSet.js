@@ -57,5 +57,5 @@ export function createLagrangePrecompileNodes() {
 
 /** Literal geometry classes the stage can mint (the audit's ring ban reads this without a GPU). */
 export function stageGeometryKinds() {
-  return ['IcosahedronGeometry', 'CylinderGeometry', 'TetrahedronGeometry', 'BoxGeometry', 'PlaneGeometry'];
+  return ['IcosahedronGeometry', 'CylinderGeometry', 'TetrahedronGeometry', 'BoxGeometry', 'PlaneGeometry', 'CircleGeometry'];
 }
