@@ -15,6 +15,13 @@
 - **Deletes:** Nothing.
 - **Done means on:** Always on for every Swarm and Adventure wreck.
 - **Check:** node --test test/wreck-burnt-plate.test.mjs; world-stills foundry-r12-t300 opened.
-- **Budget:** 60 minutes. **Seat:** lane
+- **Lead amendment (12-09, verified at HEAD — director decisions overriding stale lines above):**
+  1. **Seat: deepseek 3D route.** Per owner instruction, this visual job is built via `opencode run -m opencode/deepseek-v4.1-flash-free` from the repo root, iterated several rounds against stills (fresh wreck hot vs cooled, seams few not lava everywhere, thrown chunk lit metal). Ember subagents do not build it. Reviews stay fresh-agent tier-2.
+  2. **Wreck identification:** there is no wreck row class yet. Identify wrecks by the live predicates together: `wrk_` assetId special-case (`authoredMaterialProfiles.js:309`) and/or inferred wreck role (:531) gated by wear-by-class wreck (0.90, `palettes.js:207` via `wearClassFor`). Trace the live wreck profile path first; your test must drive it (real profile application to a wreck asset), not a hand-set role.
+  3. **Age owner:** cooling age comes from live wreck presentation data (death/spawn tick already streamed for wreck bodies) — trace it; never wall clock, never new sim state. Per-wreck age must not share one birth uniform across wrecks of different ages: the shared-material dedupe (`:475`) must clone per wreck or store a per-wreck uniform cell — pick the smallest honest mechanism and prove two wrecks of different ages cool independently in the test.
+  4. **Seams:** procedural, no asset — thresholded noise bands in shader following the roughness-breakup pattern (`:47`), 3–5 seams. No mask files.
+  5. **Dropped:** the pooled-light clause is deleted (glow is emissive uniform only, no lights). `rc.flip-wrecks` does not exist — drop that claim. Cap correction: live cap is `ARENA_WRECK_CAP=8` / `MAX_PER_SECTOR=8` (`aftermathWrecks.js:46,56`), not 40.
+  6. Files may grow only along the traced live wreck path (e.g. the caller that applies profiles to wrecks) — name every added file in the report; do not edit sim systems to add ticks.
+- **Budget:** 60 minutes. **Seat:** deepseek (amended)
 - **Depends on:** fh2-look-bodies-wear-by-class
 - **Wave:** 3
