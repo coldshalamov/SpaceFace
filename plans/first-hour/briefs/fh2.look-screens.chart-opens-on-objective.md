@@ -11,6 +11,11 @@
 - **Deletes:** The duplicate glyph table.
 - **Done means on:** The Chart key and the station Chart door.
 - **Check:** `node scripts/ui-bench.mjs --shot=chart,chart-route --walk`.
+- **Lead correction (12-09, verified at HEAD — overrides Build/Files above):**
+  1. The real owner is `src/ui/galaxyMap.js:954 applyMapOpenIntentToView` (consumed :5331, default `{focus:SYSTEM}`; `src/ui/mapAuthority.js:20,112` is the single open path). `initialCenter` exists nowhere in chartHub/chartWorld. Add `src/ui/galaxyMap.js` to Files; add `src/ui/mapAuthority.js` ONLY if your synthesis belongs there (say so in report). chartHub/chartWorld/chartLabels need no edit.
+  2. **Step 2 is void:** no place-kind glyph table exists in `chartLabels.js` (it is the label placer, `placeChartLabels:356`). Delete nothing there.
+  3. Already landed: callers supplying mission/station/pos/sector intent centre correctly (pinned by `scripts/check-map-authority.mjs`). Your job is only the no-intent fallback synthesis, reusing galaxyMap's existing `flightObjectiveWords` import (`:170`), `localMapWaypointPosition:561`, `mapWaypointSector:553` — no second projection. Fallback: waypoint position -> tracked job's station -> player position (kill-count objectives fall through). Explicit intent always wins.
+  4. New test `test/chart-opens-objective.test.mjs` joins Files: drive `applyMapOpenIntentToView` fallback cases (local objective, off-sector, no-pos objective -> player, explicit intent wins).
 - **Budget:** 40 minutes. **Seat:** lane
 - **Depends on:** none
 - **Wave:** 2
