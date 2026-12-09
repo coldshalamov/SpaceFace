@@ -19,3 +19,29 @@
 - **Budget:** 80 minutes. **Seat:** zcode
 - **Depends on:** fh2-feel-swarm-curve-38
 - **Wave:** 2
+
+## Lead addendum, 12-08 20:05 (gate 26m on 15e243420c9 / a0ae7bdfa79): keep the volley's visual mass at god mode
+The landed fold suppresses the NEWEST muzzle bolts past 400, while bolts up to 16 s old, mostly off-frame, keep flying. At god mode the stream near the ship thins to the expiry rate, about 25 a second. That is the opposite of the power fantasy. Build the follow-up:
+1. **Retire far misses first.**
+   - Past the cap, a new shot first retires the OLDEST live player row whose distance to the player is beyond the view edge (1.2 x the camera's half-diagonal in world units, from the sim's own view radius constant).
+   - The retired row deals no damage: it is a miss leaving the screen. Use row-store order and no randomness, so the step stays deterministic.
+   - Only when no such far row exists does the shot fold into the youngest same-weapon row, as now.
+2. **A fold carries all of its shots' force.**
+   - Apply the same `scale` to `packet.impulse.magnitude`, `packet.tumbleTorque` and `packet.source.environmentImpulse` when they are present.
+   - Add the folded shot's status stacks to the row's statuses.
+   - Flat armor counts once per folded shot, not once per row.
+   - With Knockback ranks, a folded volley must push as hard as the shots it replaces.
+3. **A folded bolt draws fatter on the real route.**
+   - foldCount never reaches the presenter today: both live routes hand it draw-view entities.
+   - Add a FOLD column to COMBAT_DRAW_ROW and bump COMBAT_DRAW_PACKET_SCHEMA.
+   - Write `entity.data?.foldCount | 0` in createProjectileDrawWriter and in the render-table projectile group writer (src/core/renderTable.js).
+   - Set track.entity.foldCount in apply().
+   - Have the presenter's foldBoost read `entity.foldCount ?? entity.data?.foldCount`.
+4. **Tests.**
+   - 500 spawns with 100 far rows: the far rows retire and the near stream stays full.
+   - A folded row's impulse equals the sum of its shots' impulses.
+   - The FOLD column round-trips through both routes.
+   - Rerun bench-sim-fight --profile at the god load (12 ms or less a tick).
+   - Run check:sim and behaviour-lock through game-lock. Re-record a golden only if a replay passes 400 player bolts, and say which.
+- **Files:** src/systems/weapons.js, the combat draw packet writer, src/core/renderTable.js, src/render/weapons/presenter.js, and tests.
+- **Seat:** Sonnet builder after the show (not zcode: the job crosses sim, runtime and render).
