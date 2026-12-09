@@ -11,9 +11,7 @@ export function countScene(scene) {
     if (o.isInstancedMesh) { if (!(o.count > 0)) return; cost.instancedMeshes++; }
     const geo = o.geometry;
     if (geo && geo.drawRange && geo.drawRange.count === 0) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
     cost.drawCalls += Array.isArray(o.material) && geo?.groups?.length ? geo.groups.length : 1;
-    void mats;
   });
   return cost;
 }

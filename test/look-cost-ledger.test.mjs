@@ -4,13 +4,13 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
-import { LOOK_COST_BUDGET, BASE_POST_PASSES, declaredAdditions } from '../src/render/lookCostLedger.js';
+import { LOOK_COST_BUDGET, BASE_POST_PASS_COUNT, reservedAdditions } from '../src/render/lookCostLedger.js';
 import { createDockingCradleGeometry } from '../src/render/dockingCradle.js';
 import { createApronFloodGeometry } from '../src/render/apronFloodlights.js';
 import { countScene } from './helpers/sceneCost.mjs';
 
 const overMessage = (sceneId, what, got, max) => `${sceneId} ${what} ${got} exceeds the ledger ${max}; declared look additions: `
-  + JSON.stringify(declaredAdditions(sceneId)) + '. Add a LOOK_ADDITIONS row (and re-measure LOOK_COST_BASE only for non-look changes) in the commit that adds the cost.';
+  + JSON.stringify(reservedAdditions(sceneId)) + '. Add a LOOK_RESERVED row (and re-measure LOOK_COST_BASE only for non-look changes) in the commit that adds the cost.';
 
 function check(sceneId, measured) {
   const budget = LOOK_COST_BUDGET[sceneId];
@@ -18,8 +18,14 @@ function check(sceneId, measured) {
   assert.ok(measured.pointLights <= budget.maxPooledLights, overMessage(sceneId, 'pooled lights', measured.pointLights, budget.maxPooledLights));
   assert.ok(measured.instancedMeshes <= budget.maxExtraInstancedMeshes,
     overMessage(sceneId, 'instanced meshes', measured.instancedMeshes, budget.maxExtraInstancedMeshes));
-  assert.ok(BASE_POST_PASSES.length + declaredAdditions(sceneId).passes <= budget.maxPostPasses,
-    overMessage(sceneId, 'post passes', BASE_POST_PASSES.length + declaredAdditions(sceneId).passes, budget.maxPostPasses));
+  assert.ok(measuredPostPasses().length <= budget.maxPostPasses,
+    overMessage(sceneId, 'post passes (' + measuredPostPasses().join(',') + ')', measuredPostPasses().length, budget.maxPostPasses));
+}
+
+// The compositor's real pass list: every draw-census lap name in the render graph.
+function measuredPostPasses() {
+  const src = readFileSync(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8');
+  return [...new Set([...src.matchAll(/\.lap\([^,]+,\s*'([A-Za-z]+)'\)/g)].map(m => m[1]))];
 }
 
 async function mountFoundry(t) {
@@ -66,4 +72,8 @@ test('the Foundry hall stays inside the look-cost ledger', async t => {
 test('a Helios station sector stays inside the look-cost ledger', t => {
   const m = countScene(mountHelios(t));
   check('helios', m);
+});
+
+test('the post-pass count in the ledger matches the render graph', () => {
+  assert.equal(measuredPostPasses().length, BASE_POST_PASS_COUNT, 'laps in spaceRenderGraph.js: ' + measuredPostPasses().join(','));
 });
