@@ -2370,10 +2370,6 @@ export const weapons = {
     }
     // Bullets compensate lateral shooter velocity so the aimed line remains the collision line.
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
-    // BP-02 momentum inheritance (flag `combat.momentumInherit`, OFF everywhere this wave): when on,
-    // bullets INHERIT the shooter's full velocity too — weighty strafing runs at the cost of aim-true
-    // fire. A deliberate feel inversion kept behind a default-off flag so the golden (and normal play)
-    // are unchanged; enable it only for playtesting.
     const vel = isMissile
       ? { x: cf * launchSpeed + e.vel.x, z: sf * launchSpeed + e.vel.z }
       : launchVelocity(dir, launchSpeed, e.vel);
@@ -3363,18 +3359,14 @@ function liveVectorMineList(state) {
 // strafing player's rounds lead in the opposite direction and miss moving targets by whole hulls.
 /** World velocity of a bullet launched along `angle` (the model _spawnProjectile uses). */
 export function launchVelocity(angle, projSpeed, shooterVel) {
-  if (combatFlag('momentumInherit')) {
-    const v = shooterVel || { x: 0, z: 0 };
-    return { x: Math.cos(angle) * projSpeed + (v.x || 0), z: Math.sin(angle) * projSpeed + (v.z || 0) };
-  }
   return aimTrueProjectileVelocity(angle, projSpeed, shooterVel);
 }
 
 /**
  * Fixed-point refinement of a lead angle against the real launch model: solve the intercept in
- * the world frame at the round's actual world speed (and heading offset, if momentum is
- * inherited) from the muzzle that angle implies. Exact where the relative solve already is
- * (lateral shooter speed below projSpeed); fixes it where the launch stops compensating.
+ * the world frame at the round's actual world speed from the muzzle that angle implies. Exact
+ * where the relative solve already is (lateral shooter speed below projSpeed); fixes it where
+ * the launch stops compensating.
  */
 export function refineLeadForLaunch(angle, projSpeed, shooterVel, target, muzzleAt, iterations = 4) {
   let a = angle;
