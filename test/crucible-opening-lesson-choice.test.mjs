@@ -173,13 +173,16 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
 
     thickPack.click();
     toggle.click();
-    const kestrel = [...root.querySelectorAll('.sf-crd-hull')].find(node => node.dataset.starterId === 'hull:ship_kestrel');
-    kestrel.click();
-    assert.equal(kestrel.getAttribute('aria-pressed'), 'true');
+    // The copied code was taken with the door's default bare hull, the Hitch — first of the New
+    // Game starters since 86877f75944 (SHIP-TRIAD-1: recast starter hull triad), and player-facing
+    // "Hitch" since the fresh root d5e6728ce2a (its legacy id stays ship_kestrel).
+    const wasp = [...root.querySelectorAll('.sf-crd-hull')].find(node => node.dataset.starterId === 'hull:ship_wasp');
+    wasp.click();
+    assert.equal(wasp.getAttribute('aria-pressed'), 'true');
     field.value = copied;
     button('Use code').click();
-    assert.match(summary.textContent, /Hornet.*0 Scrap to start/);
-    assert.equal(kestrel.getAttribute('aria-pressed'), 'false');
+    assert.match(summary.textContent, /Hitch.*0 Scrap to start/);
+    assert.equal(wasp.getAttribute('aria-pressed'), 'false');
     assert.equal(toggle.getAttribute('aria-pressed'), 'true');
     assert.equal(thickPack.getAttribute('aria-pressed'), 'true');
     assert.equal(thinPurse.hidden, true);
