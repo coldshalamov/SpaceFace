@@ -1,0 +1,197 @@
+// Directed wear: ONE trim sheet per hull class (the Hitch, each raider weight) that makes a hull
+// read used where flow and impacts would put the marks: engine streaks running tail-ward off panel
+// seams, scorch behind the nozzles, bright dock rash on the flanks and nose edge.
+//
+// FORGE rule 6 bans broadband grime. Every mark here is a placed, seeded shape; no value-noise or
+// fbm layer exists in the sheet. Civil hulls never receive a payload, so their program takes the
+// strength-0 branch and stays bit-identical to the clean paint.
+//
+// The sheet is raster data, not a canvas: a packed RGBA mask in normalised hull space, built once
+// per class at material admission (deterministic, so tests can read the bytes) and sampled with
+// one fetch from the illustrated-surface hook.
+//   R streak soot   G nozzle scorch   B dock rash   A panel seam
+// +u is the nose (hull +x), v runs across the beam. u,v both span the hull's own bounds, so the
+// "edge" bands are the real flanks and nose of the hull, whatever its aspect.
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType } from 'three';
+
+export const WEAR_SHEET = 1024;
+export const WEAR_CLASSES = Object.freeze(['hitch', 'raider-light', 'raider-medium', 'raider-heavy']);
+// Wear strength by class: a raider's hull is hard used, heavier ones more so; the Hitch is lived in.
+export const WEAR_STRENGTH = Object.freeze({
+  hitch: 0.85, 'raider-light': 0.7, 'raider-medium': 0.85, 'raider-heavy': 1.0,
+});
+
+export const WEAR_STREAKS = 18;
+export const WEAR_SEAMS = 8;
+export const WEAR_RASH_BITES = 60;
+export const WEAR_SCORCH_V = Object.freeze([0.30, 0.50, 0.70]);
+export const WEAR_SCORCH_U_MAX = 0.18;
+export const WEAR_SCORCH_ALPHA = 0.55;
+export const WEAR_RASH_EDGE_V = 0.06;
+export const WEAR_RASH_NOSE_U = 0.9;
+
+function hashString(text) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The class a hull's wear is drawn for, or null for a hull that stays clean (civil, friendly, props).
+ * `hostileWeight` is the material's sfHostileWeight when it is a raider hull. */
+export function wearClassFor({ hitch = false, hostile = false, hostileWeight = 'medium' } = {}) {
+  if (hostile) {
+    const id = `raider-${hostileWeight === 'light' || hostileWeight === 'heavy' ? hostileWeight : 'medium'}`;
+    return id;
+  }
+  return hitch ? 'hitch' : null;
+}
+
+/** The placed marks of one class, in normalised sheet units. Seeded by class id only. */
+export function wearPlanFor(classId) {
+  const rng = mulberry32(hashString(`sf-wear:${classId}`));
+  const range = (lo, hi) => lo + (hi - lo) * rng();
+  // Seam lines across u at hull panel breaks: eight, spread over the hull with a seeded jitter.
+  const seams = [];
+  for (let i = 0; i < WEAR_SEAMS; i++) seams.push(0.10 + (i + 0.5) * (0.82 / WEAR_SEAMS) + range(-0.025, 0.025));
+  // Streaks start on a seam and run tail-ward (-u), tapering and fading.
+  const streaks = [];
+  for (let i = 0; i < WEAR_STREAKS; i++) {
+    const head = seams[i % seams.length];
+    const length = Math.min(range(0.15, 0.45), head);
+    streaks.push({ head, length, v: range(0.12, 0.88), width: range(0.004, 0.012), drift: range(-0.012, 0.012) });
+  }
+  const scorch = WEAR_SCORCH_V.map((v) => {
+    const u = range(0.02, 0.05);
+    return { u, v, ru: Math.min(range(0.10, 0.16), WEAR_SCORCH_U_MAX - 0.004 - u), rv: range(0.06, 0.09) };
+  });
+  // Dock rash: short bright bites on both flanks and the nose edge, in equal thirds.
+  const rash = [];
+  for (let i = 0; i < WEAR_RASH_BITES; i++) {
+    const length = range(0.01, 0.03);
+    const part = i % 3;
+    if (part === 2) rash.push({ u: range(WEAR_RASH_NOSE_U + 0.005, 0.985), v: range(0.10, 0.90), du: 0.006, dv: length });
+    else rash.push({ u: range(0.06, 0.94), v: part === 0 ? range(0.008, WEAR_RASH_EDGE_V - 0.012) : range(1 - WEAR_RASH_EDGE_V + 0.012, 0.992), du: length, dv: 0.005 });
+  }
+  return { classId, seams, streaks, scorch, rash };
+}
+
+const smooth = (t) => t * t * (3 - 2 * t);
+
+function paintMax(data, x, y, channel, alpha) {
+  if (x < 0 || y < 0 || x >= WEAR_SHEET || y >= WEAR_SHEET) return;
+  const i = (y * WEAR_SHEET + x) * 4 + channel;
+  const a = Math.round(alpha * 255);
+  if (a > data[i]) data[i] = a;
+}
+
+/** The sheet's RGBA bytes for a class. Pure, deterministic, no canvas. */
+export function wearSheetPixels(classId) {
+  const N = WEAR_SHEET;
+  const data = new Uint8Array(N * N * 4);
+  const plan = wearPlanFor(classId);
+  // Streaks: a tapered ribbon, full soot at the seam, fading to nothing at the tail.
+  for (const s of plan.streaks) {
+    const x0 = Math.round((s.head - s.length) * N), x1 = Math.round(s.head * N);
+    for (let x = x0; x <= x1; x++) {
+      const t = (x1 - x) / Math.max(1, x1 - x0); // 0 at the seam, 1 at the tail
+      const cy = (s.v + s.drift * t) * N;
+      const half = (s.width * N * 0.5) * (1 - 0.75 * t);
+      const fade = Math.pow(1 - t, 1.4) * 0.9;
+      const yLo = Math.floor(cy - half - 1), yHi = Math.ceil(cy + half + 1);
+      for (let y = yLo; y <= yHi; y++) {
+        const edge = 1 - Math.min(1, Math.abs(y + 0.5 - cy) / (half + 0.5));
+        if (edge > 0) paintMax(data, x, y, 0, fade * smooth(edge));
+      }
+    }
+  }
+  // Scorch: a soft ellipse behind each nozzle, strongest at the nozzle and dying forward.
+  for (const c of plan.scorch) {
+    const cx = c.u * N, cy = c.v * N;
+    const rx = c.ru * N, ry = c.rv * N;
+    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+      for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.ceil(cx + rx); x++) {
+        const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
+        if (d < 1) paintMax(data, x, y, 1, WEAR_SCORCH_ALPHA * (1 - d) * (1 - d));
+      }
+    }
+  }
+  // Rash: short bright bites with a hard core and a feathered end.
+  for (const b of plan.rash) {
+    const x0 = Math.round(b.u * N), y0 = Math.round(b.v * N);
+    const w = Math.max(2, Math.round(b.du * N)), h = Math.max(2, Math.round(b.dv * N));
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        const along = b.du > b.dv ? (x - x0) / w : (y - y0) / h;
+        paintMax(data, x, y, 2, 0.95 * (1 - 0.5 * along));
+      }
+    }
+  }
+  // Seams: hairline panel breaks across the whole beam.
+  for (const u of plan.seams) {
+    const x = Math.round(u * N);
+    for (let y = 0; y < N; y++) { paintMax(data, x, y, 3, 0.5); paintMax(data, x + 1, y, 3, 0.2); }
+  }
+  return data;
+}
+
+const sheets = new Map();
+
+/** The class's shared sheet. Built once, cached; a texture is created only where a GPU exists. */
+export function wearSheetFor(classId) {
+  if (!WEAR_CLASSES.includes(classId)) return null;
+  let sheet = sheets.get(classId);
+  if (!sheet) {
+    const data = wearSheetPixels(classId);
+    const texture = new DataTexture(data, WEAR_SHEET, WEAR_SHEET, RGBAFormat, UnsignedByteType);
+    texture.name = `sf-wear-${classId}`;
+    texture.colorSpace = NoColorSpace;
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 8;
+    texture.needsUpdate = true;
+    sheet = { classId, texture, data, strength: WEAR_STRENGTH[classId] };
+    sheets.set(classId, sheet);
+  }
+  return sheet;
+}
+
+/** The per-material payload the illustrated-surface hook reads at compile time. */
+export function wearPayloadFor(classId, bounds) {
+  const sheet = wearSheetFor(classId);
+  if (!sheet || !bounds || !Array.isArray(bounds.center) || !Array.isArray(bounds.size)) return null;
+  return {
+    classId,
+    texture: sheet.texture,
+    strength: sheet.strength,
+    center: bounds.center.slice(0, 3),
+    size: bounds.size.slice(0, 3),
+  };
+}
+
+/** Sampled inside the illustrated-surface colour block; strength 0 never reaches it. Hull-bounds
+ * projection from above: sides catch the same marks at reduced weight. */
+export const WEAR_GLSL = /* glsl */`
+  vec3 sfWP = (vSfHullPosition - sfWearCenter) / max(sfWearSize, vec3(0.001));
+  vec2 sfWUv = vec2(sfWP.x + 0.5, sfWP.z + 0.5);
+  float sfWIn = step(0.0, sfWUv.x) * step(sfWUv.x, 1.0) * step(0.0, sfWUv.y) * step(sfWUv.y, 1.0);
+  vec3 sfWFace = cross(dFdx(vSfHullPosition), dFdy(vSfHullPosition));
+  float sfWTop = mix(0.55, 1.0, smoothstep(0.35, 0.75, abs(sfWFace.y) / max(length(sfWFace), 0.00001)));
+  vec4 sfWm = texture2D(sfWearMap, sfWUv);
+  float sfWk = sfWearStrength * sfWIn * sfWTop;
+  float sfWStreak = sfWm.r * sfWk, sfWScorch = sfWm.g * sfWk, sfWRash = sfWm.b * sfWk, sfWSeam = sfWm.a * sfWk;
+  diffuseColor.rgb *= (1.0 - 0.55 * sfWStreak) * (1.0 - 0.30 * sfWSeam);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.024, 0.020), clamp(sfWScorch * 1.4, 0.0, 0.85));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.69, 0.62), clamp(sfWRash * 0.9, 0.0, 0.85));
+  sfSurfaceRoughnessDelta += sfWScorch * 0.35 + sfWStreak * 0.12 - sfWRash * 0.20;
+  sfSurfaceMetalnessScale *= (1.0 - sfWScorch * 0.6);
+`;

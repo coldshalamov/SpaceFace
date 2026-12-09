@@ -8,6 +8,7 @@
 import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { STENCIL_GLSL, stencilFallbackTexture } from './illustratedStencils.js';
+import { WEAR_GLSL } from './illustratedWear.js';
 import { LOOK_SURFACE_UNIFORMS } from './look.js';
 import { installNocturneProbeShader } from './nocturne/probes.js';
 import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
@@ -472,6 +473,12 @@ export function installIllustratedSurface(material) {
     shader.uniforms.sfAlbedoFloor = { get value() { return hostileRimParams(hostileMaterial.userData).floor; } };
     shader.uniforms.sfStencilMap = { value: stencils?.texture || stencilFallbackTexture() };
     shader.uniforms.sfStencilStrength = { value: stencils?.strength || 0 };
+    // Directed wear: raiders and the Hitch only. Civil hulls carry no payload, so strength 0 skips the fetch.
+    const wear = this.userData?.spacefaceHullWear;
+    shader.uniforms.sfWearMap = { value: wear?.texture || stencilFallbackTexture() };
+    shader.uniforms.sfWearStrength = { value: wear?.strength || 0 };
+    shader.uniforms.sfWearCenter = { value: new Vector3().fromArray(wear?.center || [0, 0, 0]) };
+    shader.uniforms.sfWearSize = { value: new Vector3().fromArray(wear?.size || [1, 1, 1]) };
     shader.uniforms.sfStencilCenter = { value: new Vector3().fromArray(stencils?.center || [0, 0, 0]) };
     shader.uniforms.sfStencilSize = { value: new Vector3().fromArray(stencils?.size || [1, 1, 1]) };
     if (shader.vertexShader) shader.vertexShader = shader.vertexShader
@@ -525,6 +532,10 @@ export function installIllustratedSurface(material) {
         uniform float sfStencilStrength;
         uniform vec3 sfStencilCenter;
         uniform vec3 sfStencilSize;
+        uniform sampler2D sfWearMap;
+        uniform float sfWearStrength;
+        uniform vec3 sfWearCenter;
+        uniform vec3 sfWearSize;
         uniform vec4 sfHostileRim;
         uniform float sfAlbedoFloor;
         varying vec3 vSfHullPosition;
@@ -537,7 +548,7 @@ export function installIllustratedSurface(material) {
         // contributions here (mix(c, x, 0) == c), so the whole chain skips under one
         // uniform-coherent predicate — no new program key, no per-pixel branch. Layout still
         // reads sfAlbedoY/sfNeutralPaint, so the shared terms sit inside the disjunction.
-        if (sfPaintStrength > 0.0 || sfLayoutStrength > 0.0 || sfStencilStrength > 0.0) {
+        if (sfPaintStrength > 0.0 || sfLayoutStrength > 0.0 || sfStencilStrength > 0.0 || sfWearStrength > 0.0) {
           float sfAlbedoY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
           float sfChroma = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))
             - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
@@ -556,6 +567,7 @@ export function installIllustratedSurface(material) {
           }
           if (sfLayoutStrength > 0.0) { ${HULL_LAYOUT_GLSL} }
           if (sfStencilStrength > 0.0) { ${STENCIL_GLSL} }
+          if (sfWearStrength > 0.0) { ${WEAR_GLSL} }
         }
       `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

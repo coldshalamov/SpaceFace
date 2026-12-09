@@ -147,6 +147,7 @@ function illustratedMaterialPayloadKey(material) {
   const stencil = data && data.spacefaceHullStencils;
   const stencilCenter = stencil && stencil.center;
   const stencilSize = stencil && stencil.size;
+  const wear = data && data.spacefaceHullWear;
   const env = material && material.envMap;
   const envId = env && (env.uuid || env.name || 'texture');
   return [
@@ -163,6 +164,8 @@ function illustratedMaterialPayloadKey(material) {
     `stencil:${stencil ? scalarKey(stencil.decalId) : '-'}:${stencil ? scalarKey(stencil.strength) : '-'}`,
     `stencilCenter:${arrayKey(stencilCenter)}`,
     `stencilSize:${arrayKey(stencilSize)}`,
+    // Directed wear is a compile-time payload too: a raider's streaks never ride onto a clean hull.
+    `wear:${wear ? scalarKey(wear.classId) : '-'}:${wear ? scalarKey(wear.strength) : '-'}:${wear ? arrayKey(wear.center) : '-'}:${wear ? arrayKey(wear.size) : '-'}`,
     `env:${scalarKey(envId)}:${scalarKey(material && material.envMapIntensity)}`,
   ].join('|');
 }

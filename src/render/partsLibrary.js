@@ -77,6 +77,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
+import { wearClassFor, wearPayloadFor } from './illustratedWear.js';
 import { SHIPS } from '../data/ships.js';
 import { modelTruthMountFractions, modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
 import { factionBerthById } from '../data/factionBerths.js';
@@ -20000,6 +20001,20 @@ function installShipStencils(material, base, palette) {
   material.userData = { ...(material.userData || {}), spacefaceHullStencils: payload };
 }
 
+/** Directed wear (illustratedWear.js): the Hitch and raiders only; civil and friendly hulls stay clean. */
+function installShipWear(material, base, palette) {
+  const classId = wearClassFor({
+    hitch: kestrelWearsHitchGrin(palette),
+    hostile: !!material?.userData?.sfHostile,
+    hostileWeight: material?.userData?.sfHostileWeight,
+  });
+  if (!classId || !base?.userData?.spacefaceHullBounds) return;
+  const semanticRole = String(base.userData.spacefaceMaterialRole || '').trim().toLowerCase();
+  if (!STENCIL_SURFACE_ROLES.has(semanticRole)) return;
+  const payload = wearPayloadFor(classId, base.userData.spacefaceHullBounds);
+  if (payload) material.userData = { ...(material.userData || {}), spacefaceHullWear: payload };
+}
+
 export function sharedMaterialFor(base, tags, palette) {
   const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true;
   const role = authoredSurfaceTintRole(tags, base);
@@ -20034,6 +20049,7 @@ export function sharedMaterialFor(base, tags, palette) {
     hostileWarmTrim(material, base, palette);
     markHostileHull(material, palette);
     installShipStencils(material, base, palette);
+    installShipWear(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
     const tintToken = hullMaterialSuffix(tint);
@@ -20129,6 +20145,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
     hostileWarmTrim(material, base, palette);
     markHostileHull(material, palette);
     installShipStencils(material, base, palette);
+    installShipWear(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {
       ...(material.userData || {}),
