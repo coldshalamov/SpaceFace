@@ -24,6 +24,7 @@ import { createLagrangeSet, createLagrangePrecompileNodes } from './lagrangeSet.
 import { createCryoSet, createCryoPrecompileNodes } from './cryoSet.js';
 import { createSpaceArenaPrecompileGroup } from './spaceArenaKit.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
+import { disposeSubtree } from '../disposeSubtree.js';
 
 export const ARENA_STAGE_DECK_Y = -62;
 
@@ -1405,9 +1406,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
         try { lights[i].light.dispose?.(); } catch { /* already unregistered */ }
       }
       lights.length = 0;
-      for (const r of resources) {
-        try { r.dispose?.(); } catch { /* already disposed */ }
-      }
+      disposeSubtree(root, { extra: resources });
       resources.clear();
       movers.length = 0;
       sliders.length = 0;

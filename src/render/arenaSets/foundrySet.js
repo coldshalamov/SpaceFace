@@ -33,6 +33,7 @@ import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
+import { disposeSubtree } from '../disposeSubtree.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
@@ -1773,7 +1774,8 @@ function* createFoundrySetSteps(scene, {
       root.removeFromParent();
       for (const mesh of tintedMeshes.keys()) releaseBodyTint(mesh);
       root.traverse(object => { if (object.castShadow) object.castShadow = false; });
-      for (const resource of resources) resource.dispose();
+      disposeSubtree(root, { extra: resources });
+      resources.clear();
       getAssetResidency(renderer)?.releaseOwner(owner, 'foundry-set-exit');
     },
   };
