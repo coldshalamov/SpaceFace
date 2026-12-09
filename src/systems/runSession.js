@@ -48,7 +48,7 @@ import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdin
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { isSwarmRankCardId, pilotRankIn, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
+import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
 
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 // The per-wave body counters setThreat publishes (see the note on that handler).
@@ -789,6 +789,9 @@ export const runSession = {
       banked: next.pilot.banked,
     }, ['pilot']);
     if (committed) this._emitNodeTaken('swarm', card);
+    if (committed && isSwarmRankCardId(card.id)) {
+      this._emit('run:primitiveRanked', { id: card.id, rank: pilotRankIn(next.pilot, card.id), total: swarmRankTotal(next) });
+    }
     // OVH-01a2: a second banked pick gets a fresh hand the moment this choice commits.
     if (committed && next.pilot.banked > 0) this._dealPilotHand();
     return committed;

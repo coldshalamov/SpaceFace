@@ -146,3 +146,64 @@ export function swarmRankAttackStacks(run) {
   STACK_CACHE.set(nodes, out);
   return out;
 }
+
+/** The sum of held ranks that counts as god mode. Nobody else hard-codes it. */
+export const GOD_RANK_TOTAL = 12;
+
+const WIDE_MIND_ID = 'conjurer_wide_mind';
+const LONG_REEL_ID = 'rigger_long_reel';
+const SPIN_UP_ID = 'gunner_spin_up';
+
+/** Per ranked card: which family it is and which Pilot branch it scores for. */
+export const SWARM_RANK_META = Object.freeze({
+  [SWARM_RANK_SHOT_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
+  [SWARM_RANK_BOUNCE_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
+  [SWARM_RANK_PIERCE_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
+  [SWARM_RANK_FLAME_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
+  [SWARM_RANK_KNOCK_ID]: Object.freeze({ family: 'gun', branch: 'bruiser' }),
+  [SWARM_RANK_PLATING_ID]: Object.freeze({ family: 'body', branch: 'juggernaut' }),
+  [SWARM_RANK_SHIELD_ID]: Object.freeze({ family: 'body', branch: 'juggernaut' }),
+  [SWARM_RANK_MIND_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+});
+
+/** Combinations, each said once and read both ways: [a, b, the plain line for the pair]. */
+export const SWARM_RANK_PAIRS = Object.freeze([
+  [SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Every bolt in the spread bounces.'],
+  [SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Every bolt in the spread pierces.'],
+  [SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Knocked ships fly on fire.'],
+  [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt sets a whole line alight.'],
+  [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Thrown bodies hit harder and fly further.'],
+  [SWARM_RANK_MIND_ID, WIDE_MIND_ID, 'More boxes, each thrown harder.'],
+  [SWARM_RANK_MIND_ID, LONG_REEL_ID, 'Reel far, throw hard.'],
+  [SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Shield soaks the first hits; plating keeps you flying.'],
+  [SPIN_UP_ID, SWARM_RANK_SHOT_ID, 'A wound-up gun fires every bolt faster.'],
+]);
+
+const PARTNERS = new Map();
+for (const [a, b, line] of SWARM_RANK_PAIRS) {
+  for (const [x, y] of [[a, b], [b, a]]) {
+    if (!PARTNERS.has(x)) PARTNERS.set(x, []);
+    PARTNERS.get(x).push(Object.freeze({ id: y, composes: line }));
+  }
+}
+
+/** The cards that combine with `id`, as `{ id, composes }` rows (both ways round). */
+export function partnersOf(id) {
+  return PARTNERS.get(id) || NO_STACKS;
+}
+
+/** Sum of held ranks across every ranked card in the run (each card capped at its own max). */
+export function swarmRankTotal(run) {
+  let total = 0;
+  for (const id of RANKED_IDS) {
+    total += Math.min(id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX, swarmRunRank(run, id));
+  }
+  return total;
+}
+
+/** May this ranked card take one more rank in this run? */
+export function canRank(run, id) {
+  if (!RANKED_IDS.has(id)) return false;
+  const cap = id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX;
+  return swarmRunRank(run, id) < cap;
+}
