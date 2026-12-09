@@ -17,6 +17,15 @@
 - **Depends on:** none
 - **Wave:** 3
 
+## Lead correction (12-09, verified at HEAD — mechanical, overrides shorthand above)
+
+1. **Copy the harness repeat-call shape exactly**, not the brief's prose: registry facade (`src/testing/bots/harness.js:13-16`), `awaitPhysicsPrep: true` (:58), `beforeScenePrepared: applySandboxSetup` (:59-63).
+2. **Enumerate systems** via `rt.debugSystemNames()` (`createAuthoritativeRuntime.js:216`) feeding `rt.getSystem(name)` (:208). Do not hardcode a name list.
+3. **Cycle counting, explicit:** initial boot footprint F0, then repeats F1..F6 (six Again cycles, 600 ticks each). F1 may warm lazily. Assert F2..F6 each equal F1 for every entry (and report F6-vs-F2 = 0 as the Done number). Entries legitimately varying with the seeded room go in `ALLOWED_VARIES` with one-line reasons.
+4. **`run:ended` is never fired by `runNewGameSimBoot`** (it emits `game:newGame`, `newGameBoot.js:292`). Your loop must emit `run:ended` itself (mirroring the death/Again path) before each repeat boot, so fixes in `run:ended` paths are actually exercised; fixes in boot-driven `_reset` paths are equally valid. Same-seed repeats are a deliberate deterministic approximation of Again's fresh seed (`crucibleLaunch.js:630,641`) — say so in a test comment.
+5. The `fh2-gap-pool-caps-table` context line is not landed at HEAD — context only, not a dependency.
+6. The fix space (`src/core`+`src/systems`) is heavily dirty with other agents' work: own-commit begin per file, commit only your hunks, name every owner file you fix in report + commit message. Tier 3: `check:sim` exact is the gate for every fix; a moved hash reverts that one fix (list it), never chase goldens.
+
 ## Risk tier and checks
 Tier 3 (touches simulation systems, many callers). `node --test test/run-cycle-flat-counts.test.mjs test/reinit-listener-drain.test.mjs test/swarm-again-session-recook.test.mjs`; `npm run -s check:sim` exact; `node scripts/engine/behaviour-lock.mjs check`. No still. The strongest reviewer reads the diff; one fix round.
 
