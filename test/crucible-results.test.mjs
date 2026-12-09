@@ -1531,7 +1531,7 @@ test('Run Over ignores a mash inside the lockout and Space never restarts', () =
 });
 
 test('the Reading plate keeps the cold mash guard; only a death gets the short one', () => {
-  // 1e6a41a4727: a death is announced after the 1.2 s explosion hold, so its plate needs only the
+  // 1e6a41a4727: a death is announced after the explosion hold, so its plate needs only the
   // 280 ms guard. The Reading plate opens cold — it is never that beat — so a held Enter must
   // still be swallowed 400 ms in, and only the defeat plate may answer one that early.
   const previousMatch = globalThis.matchMedia;

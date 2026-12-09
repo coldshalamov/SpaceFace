@@ -4061,8 +4061,9 @@ function runOverPlateIsTop(ctx, screenDef) {
 // for the explosion; a short 280 ms guard matches the spray-in entrance so a key held through death
 // cannot skip the plate while avoiding any dead wait once the beat lands. Space never restarts.
 const RUN_OVER_LOCKOUT_MS = 280;
-// Only a defeat is preceded by the 0.6 s explosion hold; the win, retired and cashed-out plates open
-// cold, so a mash through the final kill needs the longer guard there.
+// Only a defeat is preceded by the 0.6 s explosion hold; the win, retired, cashed-out and reading
+// plates open cold (the reading plate is never the after-explosion beat), so a mash through the
+// final kill needs the longer guard there.
 const RUN_OVER_LOCKOUT_COLD_MS = 700;
 const runOverLockoutMs = (screenDef) => (screenDef && screenDef._runOverKind && screenDef._runOverKind !== 'defeat' ? RUN_OVER_LOCKOUT_COLD_MS : RUN_OVER_LOCKOUT_MS);
 const runOverClock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -4590,9 +4591,10 @@ export const crucibleResultsScreen = {
    * The record is still settling. The plate already says Run over, and Again is the same button
    * the settled plate uses: one Enter, Space, pad A or click starts the next run. A press that
    * arrives before the launch setup is remembered and acted on at the next refresh.
+   * Not a death beat (the record is only settling), so it keeps the cold mash guard.
    */
   _mountRunOverReading(rootEl, ctx) {
-    this._runOverKind = 'defeat';
+    this._runOverKind = 'reading';
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
