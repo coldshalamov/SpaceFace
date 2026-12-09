@@ -143,7 +143,13 @@ test('fire keeps the deck lit: a sustained furnace splat outlives 600 frames, a 
   const muzzle = foundryGroundEventSpec('muzzle', null, { distance: 80 });
   const slag = foundryGroundEventSpec('slag', null, { distance: 80 });
   assert.ok(muzzle && slag, 'muzzle and slag are deck event kinds');
-  assert.ok(muzzle.ttl <= 0.1 && muzzle.radius <= 60, 'a muzzle flash is short and small');
+  assert.ok(muzzle.ttl === 0.12 && muzzle.intensity === 0.35 && muzzle.radius <= 60, 'a muzzle flash is short and small');
+  const spit = foundryGroundEventSpec('slagSpit', null, { distance: 100 });
+  assert.ok(spit && spit.ttl === 0.5 && (spit.colorHex >> 16) === 0xff, 'a slag spit is an orange half-second pool');
+  field.pulse(0, 0, spit);
+  assert.equal(field.update(0, registry([]), camera, null).active, 1, 'a furnace spit pulse writes one splat');
+  field.update(0.6, registry([]), camera, null);
+  assert.equal(centrePixel(field)[0], 0, 'the spit pool is gone after its ttl');
   const lowPriority = { ground: muzzle, priority: 2, intensity: 1, position: { x: 0, z: 0 } };
   const result = field.update(0, registry([lowPriority]), camera, null);
   assert.equal(result.active, 1, 'one source writes exactly one splat, whatever its priority');

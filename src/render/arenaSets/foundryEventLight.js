@@ -31,12 +31,16 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     spec = { colorHex: 0xffd2a0, intensity: 1.2, ttl: 0.16 };
   } else if (eventKind === 'muzzle') {
     // A gun's flash: short and small, lighting the deck and nearby walls for a few frames.
-    spec = { colorHex: 0xffd9a0, intensity: 0.6, ttl: 0.08 };
+    spec = { colorHex: 0xffe8c8, intensity: 0.35, ttl: 0.12 };
     radius = clamp(distance * 0.4, 16, 56);
   } else if (eventKind === 'slag') {
     // Slag landing: a hot orange splash that lingers a little.
     spec = { colorHex: 0xff7a2a, intensity: 0.9, ttl: 0.4 };
     radius = clamp(distance * 0.5, 24, 70);
+  } else if (eventKind === 'slagspit') {
+    // A furnace mouth spitting a gob of slag across the deck: orange, half a second.
+    spec = { colorHex: 0xff7a2a, intensity: 0.7, ttl: 0.5 };
+    radius = clamp(distance * 0.5, 30, 80);
   } else if (eventKind === 'machine_warning') {
     // A machine about to cycle: an amber work-light pooled over its footprint. `distance` is the footprint's
     // reach; the pool lasts the machine's warning phase (the set feeds its level, ttl is only the cap).
@@ -78,6 +82,8 @@ export function createFoundryEventLight() {
   let sustainedGain = 1;
   // Machine work-lights: one pooled glow per machine, level 0..1 set by the set each frame from the machine's clock.
   let warnings = [];
+  // One-shot hall-space pulses (a furnace spitting slag): they age out like any event splat.
+  const pulses = [];
   let centerX = NaN;
   let centerZ = NaN;
 
@@ -118,6 +124,12 @@ export function createFoundryEventLight() {
         splat.z = at.z;
         frameSplats.push(splat);
       }
+    }
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const pulse = pulses[i];
+      pulse.age += Math.max(0, dt || 0);
+      if (pulse.age >= pulse.ttl) { pulses.splice(i, 1); continue; }
+      frameSplats.push(pulse);
     }
     const camAtForWindow = camera?.position && (sustained.length > 0 || warnings.length > 0)
       ? hallPoint(worldToHall, camera.position.x, camera.position.z) : null;
@@ -219,6 +231,14 @@ export function createFoundryEventLight() {
         radius: clamp(item.radius, 16, 110), base: Math.max(0, item.intensity), intensity: Math.max(0, item.intensity),
         r: channel(item.colorHex, 16), g: channel(item.colorHex, 8), b: channel(item.colorHex, 0),
       }));
+    },
+    /** A one-shot hall-space splat from a deck event spec: `pulse(x, z, foundryGroundEventSpec('slagSpit', ...))`. */
+    pulse(x, z, spec) {
+      if (!spec || pulses.length >= 12) return;
+      pulses.push({
+        x, z, age: 0, ttl: Math.max(0.02, spec.ttl), radius: clamp(spec.radius, 16, 110), intensity: Math.max(0, spec.intensity),
+        r: channel(spec.colorHex, 16), g: channel(spec.colorHex, 8), b: channel(spec.colorHex, 0),
+      });
     },
     /** Machine warning lights: [{ x, z, reach }] in hall space; they stay dark until `setMachineWarning` raises them. */
     setMachineWarnings(list) {

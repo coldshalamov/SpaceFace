@@ -30,6 +30,7 @@ import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard } from './foundryTallyBoard.js';
 import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints } from './foundryStencils.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
+import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 
@@ -1715,6 +1716,14 @@ function* createFoundrySetSteps(scene, {
         const hearth = fixture.machine.kind === 'hearth';
         const warning = clock?.phase === 'warning' && (flashReduce || Math.floor(clock.time * 8) % 2 === 0);
         if (hearth && active) hearthSwell = 1;
+        // A furnace spits slag onto the deck the moment it surges: one orange pool at its mouth.
+        if (!hearth && storedLight) {
+          if (active && !fixture.surging) {
+            storedLight.eventLight.pulse(fixture.machine.x, fixture.machine.z - (fixture.machine.halfZ ?? 15) - 14,
+              foundryGroundEventSpec('slagSpit', '', { distance: 100, intensityScale: flashReduce ? 0.5 : 1 }));
+          }
+          fixture.surging = active;
+        }
         const hex = active ? 0xffefd2 : warning ? 0xff3325 : hearth ? (hearthSwell > 0 ? 0xff9a58 : 0xe97043) : 0x6c231b;
         if (hex === fixture.last) continue;
         fixture.last = hex;
