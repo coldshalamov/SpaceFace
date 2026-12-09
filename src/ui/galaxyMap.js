@@ -946,6 +946,60 @@ export function resolveMapOpenTarget(state, intent) {
 }
 
 /**
+ * Where a plain chart open centres when the caller named no target: the live objective the
+ * flight HUD already paints, read through flightObjectiveWords -> command.waypoint and
+ * resolved with this module's own waypoint helpers — never a second projection. Fallback
+ * order: waypoint position (an off-sector waypoint becomes its destination sector), then
+ * the tracked job's station / destination sector, then null (the caller keeps the
+ * player-centred defaults, so a position-less objective such as a kill count opens on the
+ * ship). Camera-only: synthesizing a centre must not invent an open target/selection.
+ */
+function chartOpenObjectiveFallback(state) {
+  if (!state) return null;
+  let words = null;
+  try { words = flightObjectiveWords(state, { surface: 'chart' }); } catch (_) { words = null; }
+  const command = words && words.command;
+  if (!command || (words.dest && words.dest.show === false)) return null;
+  const current = currentSectorId(state);
+  const stationFallback = (stationId, sectorId) => {
+    let target = null;
+    try { target = resolveMapOpenTarget(state, { stationId, sectorId }); } catch (_) { target = null; }
+    if (!target) return null;
+    if (target.kind === 'sector') return target.sectorId ? { sectorId: target.sectorId } : null;
+    const targetSector = target.sectorId || sectorId || null;
+    if (targetSector && current && targetSector !== current) return { sectorId: targetSector };
+    return Number.isFinite(target.x) && Number.isFinite(target.z)
+      ? { pos: { x: target.x, z: target.z }, sectorId: targetSector }
+      : null;
+  };
+  const waypoint = command.waypoint || null;
+  if (waypoint) {
+    const wpSector = mapWaypointSector(state, waypoint);
+    if (wpSector && current && wpSector !== current) return { sectorId: wpSector };
+    let pos = null;
+    try { pos = localMapWaypointPosition(state, waypoint); } catch (_) { pos = null; }
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+      return { pos: { x: pos.x, z: pos.z }, sectorId: wpSector || current };
+    }
+    if (waypoint.stationId) {
+      const fromStation = stationFallback(waypoint.stationId, wpSector || current);
+      if (fromStation) return fromStation;
+    }
+  }
+  const tracked = (command.owner === 'tracked-mission' && command.mission) || trackedMissionOf(state);
+  if (tracked) {
+    const destSectorId = tracked.destSectorId || (tracked.params && tracked.params.sectorId) || null;
+    if (destSectorId && current && destSectorId !== current) return { sectorId: destSectorId };
+    if (tracked.destStationId) {
+      const fromStation = stationFallback(tracked.destStationId, destSectorId || current);
+      if (fromStation) return fromStation;
+    }
+    if (destSectorId) return { sectorId: destSectorId };
+  }
+  return null;
+}
+
+/**
  * Apply a one-shot map open intent to view state (zoom + camera centers).
  * Pure enough for headless checks: mutates `view` and returns it.
  * `view` shape: { zoom, targetZoom, cams: { galaxy, system, local } }.
@@ -953,7 +1007,21 @@ export function resolveMapOpenTarget(state, intent) {
  */
 export function applyMapOpenIntentToView(view, intent, state) {
   if (!view) return view;
-  const focus = normalizeMapFocus(intent && intent.focus);
+  let focus = normalizeMapFocus(intent && intent.focus);
+  // No-intent fallback synthesis: a plain Chart open (keyboard, station door) that named no
+  // pos/mission/station/sector centres on the live objective instead of the sector origin.
+  // Explicit target intent always wins and never reaches the synthesis.
+  const hasExplicitTarget = !!intent && (
+    (intent.pos && Number.isFinite(intent.pos.x) && Number.isFinite(intent.pos.z))
+    || intent.missionId != null || intent.stationId != null || intent.sectorId != null
+    || intent.selectionTarget != null || intent.source === 'station-bar:ceres-arrival');
+  const objectiveFallback = hasExplicitTarget ? null : chartOpenObjectiveFallback(state);
+  if (objectiveFallback && !objectiveFallback.pos && objectiveFallback.sectorId && state) {
+    const current = currentSectorId(state);
+    // The job points at another sector: open at galaxy zoom on that sector (the Mission Log
+    // handoff makes the same local/off-sector call), not on a local frame that cannot show it.
+    if (current && objectiveFallback.sectorId !== current) focus = MAP_FOCUS.GALAXY;
+  }
   const z = zoomForMapFocus(focus);
   view.zoom = z;
   view.targetZoom = z;
@@ -1031,6 +1099,39 @@ export function applyMapOpenIntentToView(view, intent, state) {
       // Local zoom still benefits from system-table pan when only system coords exist.
       view.cams.system.cx = openTarget.x;
       view.cams.system.cy = openTarget.z;
+    }
+  }
+
+  // Plain-open objective fallback (camera only — openTarget above stays as resolved, so a
+  // targetless open still invents no selection). With no objective position at all, the
+  // active frame centres on the ship: LOCAL already defaults to the player above, SYSTEM
+  // takes the player's sector-local fix, GALAXY takes the player's sector node.
+  if (!hasExplicitTarget && state) {
+    if (objectiveFallback && objectiveFallback.pos && Number.isFinite(objectiveFallback.pos.x) && Number.isFinite(objectiveFallback.pos.z)) {
+      if (view.cams.local) {
+        view.cams.local.cx = objectiveFallback.pos.x;
+        view.cams.local.cy = objectiveFallback.pos.z;
+      }
+      if (view.cams.system) {
+        const localPos = globalToSectorLocalForSector(objectiveFallback.pos, currentSectorId(state));
+        view.cams.system.cx = localPos.x;
+        view.cams.system.cy = localPos.z;
+      }
+    }
+    if (!objectiveFallback && focus === MAP_FOCUS.SYSTEM && view.cams.system && player && player.pos) {
+      const localPlayer = globalToSectorLocalForSector(player.pos, currentSectorId(state));
+      view.cams.system.cx = localPlayer.x;
+      view.cams.system.cy = localPlayer.z;
+    }
+    const centreSectorId = objectiveFallback ? objectiveFallback.sectorId
+      : (focus === MAP_FOCUS.GALAXY ? currentSectorId(state) : null);
+    if (centreSectorId && view.cams.galaxy) {
+      const rec = sectorRecordById(state, centreSectorId);
+      const p = rec && rec.position;
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y != null ? p.y : p.z)) {
+        view.cams.galaxy.cx = p.x;
+        view.cams.galaxy.cy = p.y != null ? p.y : p.z;
+      }
     }
   }
 
