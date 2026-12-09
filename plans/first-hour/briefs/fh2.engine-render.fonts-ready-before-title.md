@@ -11,24 +11,23 @@ Canvas-drawn labels (radar, markers) stop re-drawing after the fonts land.
 ## Verified in the code
 
 - `styles/fonts.css:12-34` declares Instrument Sans, Spline Sans Mono, Archivo (two ranges) and Bricolage Grotesque, all `font-display:swap`.
-- `index.html` has no `<link rel="preload" as="font">` (the only "preload" text is a comment at lines 126-129), and
-  `git grep -n "document.fonts" -- src` shows nothing in boot awaiting `document.fonts.ready` or `load`; only `src/ui/asteroid/asteroidRenderer3d.js:7960`
-  loads one face and `src/ui/kit/lab.js:188` awaits readiness in a lab.
-- `src/ui/canvasFonts.js:89-91` already re-invalidates every canvas label on `loadingdone`, which is the proof a late swap happens and redraws things.
+- `index.html:145-147,151` **already preloads** the four title-critical faces (comment :148-150 deliberately excludes
+  latin-ext, W140-B3 ~86KB) — lead correction 12-09: the preload step this brief originally asked for has landed; do not re-add it.
+  `git grep -n "document.fonts" -- src` shows nothing in boot awaiting `document.fonts.ready` or `load`; `src/ui/kit/lab.js:188`
+  awaits readiness in a lab, and `src/ui/canvasFonts.js:89` invalidates canvas labels on `loadingdone`.
+- `src/ui/bootEntry.js:101-165` has no font wait; its existing proofs (:127-131) are non-gating before `mountTitle` (:136).
 
 ## Lead's design call
 
-1. In `index.html` add `<link rel="preload" as="font" type="font/woff2" crossorigin>` for the title-critical files
-   (`instrument-sans-var`, `spline-sans-mono-500`, `archivo-var-latin-standard-normal`, `bricolage-grotesque-var`), same URLs as `fonts.css`.
-2. In `src/ui/bootEntry.js` add `awaitBootFonts({ doc, timeoutMs: 1500 })`: `Promise.race` of `doc.fonts.load()` for each family and a timer; it resolves
-   either way and never throws. The loading card's "ready" gate waits on it alongside its existing gates.
-3. Keep `font-display:swap` (a missing file must still show text). Do not add a second font loader.
+1. In `src/ui/bootEntry.js` add `awaitBootFonts({ doc, timeoutMs: 1500 })`: `Promise.race` of `doc.fonts.load()` for each family and a timer; it resolves
+   either way and never throws. Await it before `mountTitle`, alongside the existing ready gates.
+2. Keep `font-display:swap` (a missing file must still show text). Do not add a second font loader, and do not touch `index.html`.
 
-**Files:** `index.html`, `src/ui/bootEntry.js`, `test/boot-fonts-ready.test.mjs` (new).
+**Files:** `src/ui/bootEntry.js`, `test/boot-fonts-ready.test.mjs` (new).
 
 ## Risk tier and checks
 
-Tier 1 (boot copy of two small pieces, own tests). Tests: `test/boot-fonts-ready.test.mjs` (fake `doc.fonts` that resolves, rejects, hangs; the preload list equals the `src:` files in `fonts.css`). `node --check src/ui/bootEntry.js`. `check:sim` does not run. No still.
+Tier 1 (boot copy of two small pieces, own tests). Tests: `test/boot-fonts-ready.test.mjs` (fake `doc.fonts` that resolves, rejects, hangs; the preload list in `index.html` equals the `src:` files in `fonts.css` **minus latin-ext**, paths normalised). `node --check src/ui/bootEntry.js`. `check:sim` does not run. No still.
 
 ## Done when
 
