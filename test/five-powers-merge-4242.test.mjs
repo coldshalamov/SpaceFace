@@ -239,8 +239,8 @@ test('the rail shows one socket per power, read from the real owners', () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => labels[i]), ['1', '2', '3', '4', '5', 'Space']);
   const groups = buildOrdnanceGroups({ pull: ['Digit1'], shove: ['Digit2'], pin: ['Digit3'], bomb: ['Digit4'], rig: ['Digit5'], tether: ['Space'] });
   assert.deepEqual(groups.filter((g) => g.power).map((g) => `${g.name} ${g.slots.map((s) => s.key).join(' ')}`),
-    ['Telekinesis RMB', 'Pull 1', 'Shove 2', 'Pin 3', 'Bomb 4', 'Plow 5', 'Rope Space', 'Gyre —', 'Cloak —'],
-    'each power prints by name with its key; Telekinesis leads on the right mouse; the Gyre and the cloak ride after the Line, unbound here so no phantom key');
+    ['Telekinesis RMB', 'Pull 1', 'Shove 2', 'Pin 3', 'Bomb 4', 'Plow 5', 'Rope Space'],
+    'each power prints by name with its key; Telekinesis leads on the right mouse; the rail shows only the powers that exist, because the Gyre and Cloak sockets were deleted from Adventure on 2026-12-08 — no phantom sockets after the Line');
   const state = {
     simTime: 10, playerId: 1, mode: 'flight', entities: new Map([[1, { id: 1, alive: true, data: {} }]]), entityList: [],
     fields: { cooldowns: { well: 14 } },
