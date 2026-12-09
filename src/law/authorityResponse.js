@@ -2,6 +2,7 @@
 // lawSecurity system owns lifecycle/events; this module owns only timing, strength, selection,
 // and arrival geometry so those contracts can be tested without a world root.
 import { hash32 } from '../core/rng.js';
+import { THRESHOLD } from '../systems/heat.js';
 
 export function authorityResponsePolicy(securityValue) {
   const security = round(clamp(Number(securityValue), 0, 1), 2);
@@ -184,7 +185,7 @@ export const LAW_RESPONSE_TIER = Object.freeze({
   HAIL: 'hail',
   INTERCEPT: 'intercept',
 });
-export const LAW_RESPONSE_INTERCEPT_HEAT = 0.15;   // WANTED_THRESHOLD in src/systems/heat.js
+export const LAW_RESPONSE_INTERCEPT_HEAT = THRESHOLD;   // the heat system's WANTED threshold
 export const LAW_RESPONSE_HAIL_HEAT = 0.08;        // sustained fire climbs out of warning here
 
 export function lawResponseTierFor(heat) {

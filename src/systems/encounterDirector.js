@@ -168,7 +168,7 @@ import { spawnJettisonedCargoPod } from './lootShards.js';
 import { clearIneligibleAIFiringIntents } from './aiPorts.js';
 import { sectorScarcityTerm } from './fieldDepletion.js';
 import { DENIABLE_CAUSE_TAG } from '../data/economyContractTemplates.js';
-import { heatLevelFor } from './heat.js'; // READ-ONLY (C11 clause tier)
+import { heatLevelFor, THRESHOLD as WANTED_THRESHOLD } from './heat.js'; // READ-ONLY (C11 clause tier)
 import {
   firstHaulBlocksEncounterShape,
   firstHaulProtectionActive,
@@ -5686,7 +5686,7 @@ function isAuthoredGuaranteeItem(item) {
 
 function isWanted(state) {
   const h = state.player && state.player.heat;
-  return typeof h === 'number' ? h >= 0.15 : false;    // mirrors heat.WANTED_THRESHOLD (read-only)
+  return typeof h === 'number' ? h >= WANTED_THRESHOLD : false;
 }
 
 function finiteEscalationNumber(value) {

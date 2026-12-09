@@ -1,4 +1,5 @@
 // Presentation reads authoritative state; it never writes gameplay heat, dock or run state.
+import { THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js';
 export const TEMPERATURES = Object.freeze(['flight', 'menu', 'docked', 'wanted', 'crucible', 'works']);
 const CRUCIBLE_SCREENS = new Set(['crucible', 'crucibleDraft', 'crucibleRefit', 'crucibleResults', 'crucibleLab']);
 const WORKS_SCREENS = new Set(['drill', 'asteroid']);
@@ -24,7 +25,7 @@ export function deriveTemperature(state, top = globalThis.document?.body?.datase
   const inRun = run?.kind === 'survival' && typeof run.phase === 'string'
     && !['inactive', 'ended'].includes(run.phase);
   if (CRUCIBLE_SCREENS.has(top) || inRun) return 'crucible';
-  if ((state?.player?.heat ?? 0) >= 0.15) return 'wanted';
+  if ((state?.player?.heat ?? 0) >= WANTED_THRESHOLD) return 'wanted';
   if (state?.ui?.docked === true) return 'docked';
   // The title has no scrim; the pause holds the world at 0 % (sheet §2, Task B §1.4).
   if (top === 'mainMenu' || top === 'pause') return 'flight';

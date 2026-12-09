@@ -24,6 +24,7 @@
 //     the stance re-derives from persisted state (defeatStreak survives) plus fresh samples.
 
 import { PACING_INCOMING_FLOOR, PACING_OUTGOING_CAP } from '../data/difficulty.js';
+import { THRESHOLD as WANTED_HEAT } from './heat.js';
 
 /** Bench A/B: production default ON. Quiet latch skips per-tick pacing eval when
  * stance is steady, mults are settled at 1, damage books + flee holds are empty.
@@ -66,7 +67,6 @@ const PIN_MIN_DMG = 60;            // window damage below this is pestering, not
 const PIN_TTK_S = 420;             // player-implied TTK above this = the player cannot resolve it
 const PIN_FORGET_S = 90;           // attacker silent this long drops off the watch
 const PIN_FLEE_HOLD_S = 300;       // flee order hold before the NPC may re-engage
-const WANTED_HEAT = 0.15;          // mirrors heat.WANTED_THRESHOLD (read-only)
 
 const RECOVERY_INCOMING = 0.60;    // recovery target — above the 0.55 hard floor in difficulty.js
 const RECOVERY_OUTGOING = 1.10;    // a losing fighter still gets a punch-out lane
