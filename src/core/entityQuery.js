@@ -41,7 +41,7 @@
 // upkeep hooks without a cycle, and the data layout can move into the crowd core later: positions
 // and sequences are integer columns keyed by entity id, lanes are flat member sets.
 
-import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexLaneVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { entityIndexMarked, entityIndexReady, setEntityIndexReadVerify } from './entityIndexRead.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -742,28 +742,59 @@ export function auditEntityQueries(state) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Census accessors: the one way a system asks "who is live" without walking the entity list.
+// The combat roster: an active set, not a walk. Combat's per-tick pass (statuses, heat, response,
+// actions) only has work on bodies that fight: ships, drones, wrecks (a wreck is a tether anchor
+// with a book) and real stations. A room's fixed solids are typed `station` for collision and
+// material rules (301 of 407 mean entities at swarm12) but never carry a status, heat or action;
+// they keep their book from spawn and take damage through ensureCombatant on demand. The tag
+// follows the entity's CURRENT type: a type flip goes through setEntityType, which re-keys the
+// type lanes and re-evaluates this tag in one place.
 
-/** Live ships in list order (the shipLike walk's ship half). */
-export function liveShips(state, out = []) { return queryLane(state, 'ships', out); }
-
-const EMPTY_TAG_SET = Object.freeze(new Set());
-/**
- * The insertion-ordered member Set of a registered tag, live in the index (do not mutate).
- * Members are the entities the tag predicate accepted when indexed; a corpse awaiting
- * lifetimeSweep can still be a member, so test `alive` or use queryTagged when that matters.
- * An index that is not fresh answers an empty set: callers needing the answer anyway use queryTagged.
- */
-export function taggedSet(state, tag) {
-  const def = TAGS.get(tag);
-  if (!def) throw new Error(`taggedSet: tag '${tag}' is not registered`);
-  if (!entityIndexFresh(state)) return EMPTY_TAG_SET;
-  return ensureTagSet(state, state.entityIndex, def);
+function isFixedRoomSolid(e) {
+  const d = e.data;
+  return !!(d && d.roomOwner && d.roomDynamic !== true);
 }
 
-const NO_COMBATANTS = Object.freeze([]);
+export const COMBAT_ACTIVE_TAG = registerEntityTag('combatActive', (e) => {
+  const type = e.type;
+  if (type === 'ship' || type === 'drone' || type === 'wreck') return true;
+  return type === 'station' && !isFixedRoomSolid(e);
+});
+
 /**
- * Combatants that need per-tick combat work (statuses, heat, actions). Declared here; job 29b
- * populates it. Until then it answers an empty roster and nothing may treat it as "all combatants".
+ * Combatants that need per-tick combat work, appended to `out` (insertion order; the kernel sorts
+ * by id). Answers from the tag lane when the index is fresh, otherwise from the living-world lanes
+ * through the same predicate, so it never reads a stale lane.
  */
-export function activeCombatants(_state) { return NO_COMBATANTS; }
+export function activeCombatants(state, out = []) {
+  if (!entityIndexFresh(state)) {
+    // No fresh census (a hand-built or mid-rebuild index): the living-world lanes, filtered by the
+    // same predicate, answer without repairing anything mid-tick.
+    const accepts = TAGS.get(COMBAT_ACTIVE_TAG).predicate;
+    forEachLivingWorldActor(state, (e) => { if (accepts(e)) out.push(e); });
+    return out;
+  }
+  const set = ensureTagSet(state, state.entityIndex, TAGS.get(COMBAT_ACTIVE_TAG));
+  for (const e of set) {
+    if (e.alive !== false) out.push(e);
+  }
+  return out;
+}
+
+let typeLaneSync = null;
+/** coreSystem binds its type-lane re-key here (entityQuery stays a leaf with no core import). */
+export function bindTypeLaneSync(fn) { typeLaneSync = fn; }
+
+/**
+ * The one way to change a live entity's type after spawn (ship to wreck, anomaly to wreck). Re-keys
+ * the type lanes and re-evaluates every tag lane, so the combat roster, the archive tag and every
+ * type reader follow the flip at once. Never write `entity.type =` on an indexed entity directly.
+ */
+export function setEntityType(state, e, type) {
+  if (!e) return e;
+  e.type = type;
+  const index = state && state.entityIndex;
+  if (typeLaneSync) typeLaneSync(index, e);
+  syncEntityTagsInIndex(index, e);
+  return e;
+}

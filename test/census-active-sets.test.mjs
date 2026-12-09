@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { actions } from '../src/systems/actions.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { liveShips, taggedSet, activeCombatants } from '../src/core/entityQuery.js';
+import { activeCombatants } from '../src/core/entityQuery.js';
 
 function boot() {
   const state = createGameState(2929);
@@ -47,31 +47,19 @@ function step(act, state, helpers, churn) {
 test('census accessors answer from the index', () => {
   const { state, ships } = boot();
   state.entityIndex.ready = true;
-  assert.ok(Array.isArray(liveShips(state)));
-  assert.ok(liveShips(state).length >= ships.length);
-  assert.deepEqual(activeCombatants(state), []);
-  assert.throws(() => taggedSet(state, '__nope__'));
+  assert.ok(activeCombatants(state).length >= ships.length, 'the active set holds the fighters');
 });
 
-test('idle walls are skipped while ships churn; a wake or the rescan brings them back', () => {
-  const { state, helpers, act, walls } = boot();
+test('fixed room walls are not in the combat pass: a silent heat write on one is never cooled', () => {
+  const { state, helpers, act, walls, ships } = boot();
   const table = state.combat.entities;
   const wall = walls[0];
-  // Settle: a full scan finds every wall idle and arms the skip.
   for (let i = 0; i < 4; i++) step(act, state, helpers, true);
   const book = table[String(wall.id)];
-  assert.ok(book, 'the wall has its combat book');
-  // A silent heat write (no wake) is invisible to a skipped wall: the cooling pass never visits it.
-  book.heat = 9;
-  for (let i = 0; i < 10; i++) step(act, state, helpers, true);
-  assert.equal(book.heat, 9, 'a skipped wall is not cooled');
-  // Any combat wake rescans everyone: the wall cools again.
-  helpers.requestCombatAction({ actorId: state.playerId, actionId: '__missing_action_for_wake__' });
-  step(act, state, helpers, true);
-  assert.ok(book.heat < 9, 'the wake brought the wall back into the pass');
-  // The 0.5 s rescan also returns: re-silence, wait it out with churn only.
-  for (let i = 0; i < 4; i++) step(act, state, helpers, true);
+  assert.ok(book, 'the wall keeps the combat book it was born with');
+  assert.ok(!activeCombatants(state).includes(wall), 'the wall is not on the roster');
+  assert.ok(activeCombatants(state).includes(ships[0]), 'a ship is');
   book.heat = 9;
   for (let i = 0; i < 40; i++) step(act, state, helpers, true);
-  assert.ok(book.heat < 9, 'the rescan brought the wall back into the pass');
+  assert.equal(book.heat, 9, 'the cooling pass never visits a wall');
 });
