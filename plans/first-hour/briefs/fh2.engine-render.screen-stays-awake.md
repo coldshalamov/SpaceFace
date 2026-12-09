@@ -35,6 +35,10 @@ open and in front, and goes back to the operating system's normal rules the mome
 
 ## Risk tier and checks
 
+## Lead correction (12-09, verified at HEAD; audit op reseats this job deepseek -> lane)
+
+Plumbing, not 3D work. Hook the Electron side beside the existing `bindWindowLifecycle` (`electron/main.cjs:794-799`, already hide/minimize/show/restore/focus/blur) — do not add a second lifecycle owner. Line refs in this brief have drifted ~5 lines at HEAD (permissions :814-836, `createWindow` :1464, `BrowserWindow` :1478, persistence bind :1521, `before-quit` hook point :163-166); functions named are exact. Browser release belongs in `stopPresentation` (`src/main.js:495-510`) beside `closeRuntime`. `src/main.js` carries another agent's small unrelated dirty hoist — own-commit begin first and commit only your hunks.
+
 Tier 2. Tests: `test/screen-awake.test.mjs` (fake `nav.wakeLock` that grants, rejects, throws and fires `release`; fake `doc`
 visibility changes driven through real listeners; a source-level check that the Electron file starts and stops the
 blocker on the listed events), plus `node --check electron/main.cjs`. `check:sim` does not run. No still (nothing visible).
