@@ -2042,6 +2042,13 @@ export const survivalWave = {
    * out-of-fight) reads these rows instead. The rows are reused objects: nothing is allocated
    * per tick once the pack has reached its high-water size. A census built for this tick is
    * reused until the roster changes (admission, resolution), then rebuilt.
+   *
+   * Contract: a row caches member state — alive, disabled, data.ai.forceFlee, data.pirateDisengage
+   * and the combat capabilities — as read at build time. That state must not change between
+   * census reads inside update() unless the change bumps `_cohort.rev`; a bare entity mutation is
+   * invisible until a roster change or the next cursor advance rebuilds the census. A writer that
+   * takes a hull out of the fight mid-tick goes through the cohort (set/delete) or bumps the
+   * revision, so every later read in the same tick sees the change.
    */
   _census() {
     const cohort = this._cohort;
@@ -2071,10 +2078,9 @@ export const survivalWave = {
         });
         n++;
         const entity = this._resolveCohortEntity(id, member);
-        // The combat-runtime record rides the member; the per-tick read is an index lookup
+        // The combat-runtime record rides the census row; the per-tick read is an index lookup
         // on the runtime table, never a minted String(id).
         const combat = runtimes ? runtimes[id] || null : null;
-        if (member) member.combat = combat;
         row.id = id;
         row.member = member;
         row.entity = entity;
@@ -2662,6 +2668,9 @@ export const survivalWave = {
     this._cohort = new CohortMap();
     this._blockingRoles = new Set();
     this._cursor = -1;
+    // The census caches hull state keyed by roster revision; a new run must not keep the
+    // previous run's rows or the entities they point at alive.
+    this._censusState = null;
     this._active = false;
     this._started = false;
     this._cleared = false;

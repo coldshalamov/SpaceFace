@@ -72,7 +72,6 @@ test('census rows match the per-hull answers, in cohort order', () => {
   assert.equal(by(ents.surrender).outOfFight, true);
   assert.equal(by(ents.crippled).disabled, true, 'drive and weapon both lost reads from the combat record');
   assert.equal(by(ents.crippled).combat, waveSys.state.combat.entities[17]);
-  assert.equal(waveSys._cohort.get(17).combat, by(ents.crippled).combat, 'the record rides the member');
   assert.equal(by(ents.dead).disabled, true);
   assert.equal(c.actionable, 4);
   assert.equal(waveSys._actionableCohortCount(), 4);
@@ -105,6 +104,37 @@ test('a roster change inside the tick rebuilds, an unchanged roster does not', (
   waveSys._cohort.set(20, { role: 'mass', entity: late });
   assert.equal(waveSys._census().count, 10);
   assert.equal(waveSys._censusBuilds, builds + 1);
+});
+
+test('member state stays cached until the cursor advances', () => {
+  const { state, waveSys } = harness();
+  waveSys._cursor = 0;
+  waveSys._census();
+  waveSys._resetWave();
+  assert.equal(waveSys._censusState, null, 'a new run drops the previous census and its entities');
+
+  const steady = ship(30, 10, 0);
+  const downed = ship(31, 20, 0);
+  for (const e of [steady, downed]) {
+    state.entities.set(e.id, e);
+    waveSys._cohort.set(e.id, { role: 'mass', entity: e });
+  }
+  waveSys._cursor = 0;
+  const first = waveSys._census();
+  assert.equal(first.count, 2);
+  assert.equal(first.disabled, 0);
+  assert.equal(first.actionable, 2);
+
+  downed.data.disabled = true;
+  const sameCursor = waveSys._census();
+  assert.equal(sameCursor, first, 'a member flip does not rebuild the census inside the tick');
+  assert.equal(sameCursor.disabled, 0, 'the cached rows keep the state read at build time');
+  assert.equal(sameCursor.actionable, 2);
+
+  waveSys._cursor += 1;
+  const nextCursor = waveSys._census();
+  assert.equal(nextCursor.disabled, 1, 'the advance rebuilds and sees the flip');
+  assert.equal(nextCursor.actionable, 1);
 });
 
 test('rows are reused after warm-up', () => {
