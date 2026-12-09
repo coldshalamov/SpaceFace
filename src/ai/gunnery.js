@@ -11,7 +11,6 @@
 // do not import this.
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { WEAPONS } from '../data/weapons.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { isHostileToPlayer as defaultIsHostileToPlayer } from '../systems/scanner.js';
 
 const LEAD_PIP_MIN_SEP_PX = 7;
@@ -90,13 +89,6 @@ export function leadSolution(shooter, target, projSpeed) {
     z: shooter.pos.z + Math.sin(angle) * dist,
     dist,
   };
-}
-
-// Whether the current ballistic model matches what the pip assumes. With momentum-inheritance OFF
-// (this wave), bullets are aim-true lateral-compensated and solveLeadAngle is exactly correct. If the
-// flag is ever enabled the pip would need a matching model; expose the state so the HUD can decide.
-export function leadModelIsExact() {
-  return !combatFlag('momentumInherit');
 }
 
 const HIDDEN_OVERLAY = Object.freeze({ visible: false, x: 0, y: 0, onSolution: false, sep: 0 });

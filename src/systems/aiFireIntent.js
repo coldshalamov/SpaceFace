@@ -22,7 +22,6 @@ import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldView
 import { queryCombatTableRadius } from '../core/combatTable.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
-import { combatFlag } from '../data/featureFlags.js';
 
 const RECENT_DEFENSIVE_DAMAGE_TICKS = 180;
 const FIRE_WINDOW_ADMISSION = new WeakMap();
@@ -702,13 +701,10 @@ function recentlyDamagedBy(state, entityId, targetId) {
 }
 
 function leadAngleFor(shooter, tgt, weapons) {
-  // Mounted NPC guns launch the same aim-true projectiles as the player's guns; with momentum
-  // inheritance on, the shot carries the shooter's velocity and the one solver aims along the
-  // relative path (exact quadratic, no distance iteration).
-  return solveLeadAngle(shooter, tgt, bestProjSpeed(weapons),
-    combatFlag('momentumInherit') ? INHERIT_SHOOTER_VELOCITY : undefined);
+  // Mounted NPC guns launch the same aim-true projectiles as the player's guns; the one solver
+  // aims along the world-space intercept.
+  return solveLeadAngle(shooter, tgt, bestProjSpeed(weapons));
 }
-const INHERIT_SHOOTER_VELOCITY = Object.freeze({ inheritShooterVelocity: true });
 
 function bestProjSpeed(weapons) {
   if (!weapons || !weapons.length) return 300;

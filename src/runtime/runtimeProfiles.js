@@ -11,7 +11,6 @@ export const PRODUCTION_FEATURES = Object.freeze({
   combat: Object.freeze({
     missileV2: true,
     weakPoints: true,
-    momentumInherit: false,
     whipDamage: true,
     weaponImpulseConsequences: true,
     // Authoritative heat vent lockout — profile-driven, not typeof window (N1).
@@ -74,7 +73,6 @@ export const LEGACY47A_FEATURES = Object.freeze({
   combat: Object.freeze({
     missileV2: false,
     weakPoints: false,
-    momentumInherit: false,
     whipDamage: false,
     weaponImpulseConsequences: false,
     // Keep 47-A combat goldens byte-stable (vent lockout would alter fire cadence).

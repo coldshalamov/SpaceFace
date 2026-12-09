@@ -40,7 +40,6 @@ test('production resolves identical feature values regardless of simulated host 
   assert.equal(nodeLike.features.combat.missileV2, true);
   assert.equal(nodeLike.features.massline2.enabled, true);
   assert.equal(nodeLike.features.travel.travelBurn, true);
-  assert.equal(nodeLike.features.combat.momentumInherit, false);
   // Host adapters may drop presentation systems; feature values stay identical.
   assert.notEqual(
     nodeLike.authoritativeSystemIds.length,

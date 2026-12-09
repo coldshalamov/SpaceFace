@@ -51,8 +51,6 @@ export const COMBAT_FLAGS = {
   missileV2: _initial.combat.missileV2,
   // Scanning reveals a weak point on large hostiles; hitting its arc does bonus damage (BP-02).
   weakPoints: _initial.combat.weakPoints,
-  // Projectile momentum inheritance — OFF in every profile this wave.
-  momentumInherit: _initial.combat.momentumInherit,
   // Massline whip damage (T3-14).
   whipDamage: _initial.combat.whipDamage,
   // Universal weapon impulse + collision consequences (PQ-009). 47-A pins this OFF.
