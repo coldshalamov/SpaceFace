@@ -11,6 +11,7 @@
 //
 // Type: Archivo (display) for the two door names only; Instrument Sans (read) for every other word.
 // Grid: 4 px steps; doors pad 20/24; one radius (4 px). Motion: 160 ms ease-out, none under reduced motion.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const asset = (path) => {
@@ -18,6 +19,10 @@ const asset = (path) => {
 };
 const ADVENTURE_IMG = asset('assets/ui/generated/stations/station_helios.webp');
 const SWARM_IMG = asset('assets/ui/kit/assets/tiles/tile.mode.swarm@2x.png');
+/* The title plate tag: the white spray smiley (assets/brand/punk-smiley-spray-white.png), sized and
+   seated by the plate layer below — referenced here, never edited from this file. */
+const PLATE_IMG = asset('assets/brand/punk-smiley-spray-white.png');
+export const TITLE_PLATE_IMG_HREF = PLATE_IMG;
 const STYLE_ID = 'sf-orrery-title-doors-layouts';
 const T = 'html body #screens .of-title.orr-title--doors';
 const BONE = '236 230 216';
@@ -75,6 +80,47 @@ ${ROW_LI} { order:2; flex:0 0 auto !important; }
    any more, so this rule always holds the plate at full opacity. The title requests no stage:
    mainMenu marks itself data-k-stage="plate" and the plate is the whole picture. */
 ${T}[data-k-stage]:not([data-attract="live"]) .k-world--plate { opacity:1 !important; }
+
+/* ── THE PLATE LAYER ─────────────────────────────────────────────────────────────────────────── */
+/* A 2D layer over the authored backdrop (CSS only: no GL, no canvas, no module beyond this sheet):
+   the white spray-smiley tag top right, clear of the wordmark (top left) and the doors (lower left),
+   over a slow-drifting star sheet. It is decoration the menu never waits on — pointer events pass
+   through it, so a press can never land on the layer instead of a door. The stage line under the tag
+   is empty (and hidden) until titleEntry.js wires the live boot-stage ledger's label into it after
+   Launch; the plate itself always stands. */
+${T} .sf-title-plate {
+  position:absolute; top:6vh; right:max(${GUTTER}, 5vw); z-index:1;
+  width:clamp(230px, 27vw, 380px); display:flex; flex-direction:column; align-items:center;
+  pointer-events:none; user-select:none; }
+${T} .sf-title-plate__stars {
+  position:absolute; inset:-22% -34%; overflow:hidden; pointer-events:none; opacity:.85;
+  background:
+    radial-gradient(1.5px 1.5px at 14% 18%, rgb(255 255 255 / .8) 50%, transparent 52%),
+    radial-gradient(1px 1px at 30% 8%, rgb(255 255 255 / .55) 50%, transparent 52%),
+    radial-gradient(2px 2px at 46% 26%, rgb(255 255 255 / .65) 50%, transparent 52%),
+    radial-gradient(1px 1px at 58% 12%, rgb(255 255 255 / .5) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 70% 32%, rgb(255 255 255 / .7) 50%, transparent 52%),
+    radial-gradient(1px 1px at 84% 16%, rgb(255 255 255 / .55) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 22% 52%, rgb(255 255 255 / .5) 50%, transparent 52%),
+    radial-gradient(1px 1px at 66% 58%, rgb(255 255 255 / .45) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 88% 70%, rgb(255 255 255 / .5) 50%, transparent 52%),
+    radial-gradient(1px 1px at 38% 82%, rgb(255 255 255 / .4) 50%, transparent 52%);
+  animation:sf-title-plate-drift 26s ease-in-out infinite alternate; }
+@keyframes sf-title-plate-drift {
+  from { transform:translate3d(-1.6%, -.6%, 0); }
+  to { transform:translate3d(1.6%, 1%, 0); } }
+${T} .sf-title-plate__art {
+  display:block; width:100%; aspect-ratio:1/1; pointer-events:none;
+  background:url("${PLATE_IMG}") center / contain no-repeat;
+  /* screen blend keeps the white spray white over the dusk plate and lets the transparency stay clear */
+  mix-blend-mode:screen; opacity:.92; transform:rotate(-5deg);
+  filter:drop-shadow(0 8px 24px rgb(0 0 0 / .45)); }
+${T} .sf-title-plate__stage {
+  margin:12px 0 0; max-width:34ch; text-align:center;
+  font:600 13px/1.4 ${READ}; letter-spacing:.04em; color:rgb(${BONE} / .9); text-shadow:var(--dp-fin-ink-drop); }
+${T} .sf-title-plate__stage[hidden] { display:none !important; }
+/* one tag on this title: the plate above replaces the faint ghost mark the frame sprayed behind it */
+${T} > .sf-mark--title { display:none !important; }
 
 /* the mark is flat at rest, as on the first-run prompt: the band of light that crossed it every eleven
    seconds was a sheen of the kind this pass took off the keys (frontend pass, 2026-11-26) */
@@ -277,6 +323,9 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
   ${DOOR} > .of-door__line { min-height:0; }
   ${T} > .dp-frame__foot { position:relative !important; left:auto !important; right:auto !important; bottom:auto !important; margin:24px 0 0 !important; }
   ${DOOR} > .of-door__go { margin-top:12px; }
+  /* the plate shrinks into the top-right corner, clear of the stacked doors and the name */
+  ${T} .sf-title-plate { top:10px; right:12px; width:clamp(118px, 36vw, 168px); }
+  ${T} .sf-title-plate__stage { margin-top:8px; font-size:12px; }
   ${ROW_LI} { flex:1 1 calc(50% - 6px) !important; }
   ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; }
   ${ROW_LI}.of-title-row-item > button.of-door { width:100% !important; height:44px !important; }
@@ -290,15 +339,46 @@ html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::
 html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
 html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]), html.sf-reduce-motion ${ROW_BTN}:is(:hover, :focus, [data-awake]) { transform:none !important; }
 html.sf-reduce-motion ${DOOR}:active > .of-door__go { transform:none; }
+html.sf-reduce-motion ${T} .sf-title-plate__stars { animation:none; }
 `;
+
+/**
+ * Mount the plate layer (spray tag, star drift, empty stage line) into the title root, once.
+ * mainMenu builds the frame before it calls injectTitleDoorsLayouts, so the root is already there
+ * on the live route and on the bench (which mounts the same screen). Returns the plate element,
+ * or null on a document without the title or without DOM room for it — the layer is decoration
+ * and must never stall the menu.
+ */
+export function mountTitlePlate(doc = globalThis.document) {
+  if (!doc || typeof doc.createElement !== 'function' || typeof doc.querySelector !== 'function') return null;
+  const root = doc.querySelector('[data-screen="mainMenu"]') || doc.querySelector('.of-title');
+  if (!root || typeof root.appendChild !== 'function') return null;
+  const existing = typeof root.querySelector === 'function' ? root.querySelector('.sf-title-plate') : null;
+  if (existing) return existing;
+  const plate = doc.createElement('div');
+  plate.className = 'sf-title-plate';
+  plate.setAttribute('aria-hidden', 'true');
+  const stars = doc.createElement('span');
+  stars.className = 'sf-title-plate__stars';
+  const art = doc.createElement('span');
+  art.className = 'sf-title-plate__art';
+  const stage = doc.createElement('p');
+  stage.className = 'sf-title-plate__stage';
+  stage.setAttribute('data-title-plate-stage', '');
+  stage.hidden = true;
+  stage.textContent = '';
+  plate.appendChild(stars);
+  plate.appendChild(art);
+  plate.appendChild(stage);
+  root.appendChild(plate);
+  return plate;
+}
 
 export function injectTitleDoorsLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
   const existing = doc.getElementById(STYLE_ID);
-  if (existing) { if (existing.textContent !== TITLE_DOORS_LAYOUT_CSS) existing.textContent = TITLE_DOORS_LAYOUT_CSS; return; }
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = TITLE_DOORS_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  if (existing) { if (existing.textContent !== TITLE_DOORS_LAYOUT_CSS) existing.textContent = TITLE_DOORS_LAYOUT_CSS; }
+  else ensureStyle(doc, STYLE_ID, TITLE_DOORS_LAYOUT_CSS);
+  mountTitlePlate(doc);
 }

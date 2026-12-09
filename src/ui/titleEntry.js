@@ -16,6 +16,7 @@
 // imported at once behind it, and the press is carried over to the game when it boots.
 
 import { bootMark, bootMarkOnce } from '../core/bootTimeline.js';
+import { bootLedger } from '../core/loadSession.js';
 import { createBus } from '../core/eventBus.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { defaultSettings } from '../core/defaultSettings.js';
@@ -41,6 +42,29 @@ import { createGameGraphWaves, createEarlyPressCapture, fetchGameGraphAhead, OPE
 
 // main.js (and anything else that loads it) must not boot on its own once the title owns the page.
 globalThis.__SF_TITLE_HANDOFF__ = true;
+
+/**
+ * Mirror the live boot-stage label under the title plate (titleDoorsLayouts' `.sf-title-plate__stage`).
+ * The source is the same ledger the loading presenter reads (`bootLedger.label()`): while a launch
+ * stage is running the line names it, and the moment no stage is open the line clears and hides —
+ * so on the ordinary title dwell there is no line at all, and after Launch the plate names the wait
+ * in the same plain words as the veil. The element is re-queried on every ledger change, so wiring
+ * before the menu mounts (plate included) is safe. Returns the unsubscribe function.
+ */
+export function wireTitlePlateStageLabel(doc = document, ledger = bootLedger) {
+  if (!doc || typeof doc.querySelector !== 'function' || !ledger || typeof ledger.label !== 'function') return () => {};
+  const paint = () => {
+    let el = null;
+    try { el = doc.querySelector('[data-title-plate-stage]'); } catch { el = null; }
+    if (!el) return;
+    const label = ledger.label();
+    if (label) { el.textContent = label; el.hidden = false; }
+    else { el.textContent = ''; el.hidden = true; }
+  };
+  paint();
+  const off = typeof ledger.onChange === 'function' ? ledger.onChange(paint) : null;
+  return () => { try { off?.(); } catch { /* a ledger's own problem */ } };
+}
 
 /** Query flags whose route boots the game straight away (nothing to wait on at the title). */
 const DEV_ROUTE_RE = /[?&](dev|swarmRound|sector)=/;
@@ -178,6 +202,9 @@ export async function mountTitle({ document: doc = document, window: win = windo
 
   // Open the title: the main menu on the stack, the veil down, the dwell started.
   adoption.screenManager.pushScreen('mainMenu');
+  // The plate layer stands from the first frame (its DOM rides the menu mount); the title entry
+  // owns only the stage line under it, mirroring the live boot ledger after Launch.
+  wireTitlePlateStageLabel(doc);
   bootMark('title-mounted');
   // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
   fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules: () => import('./gameGraphModules.js') });
