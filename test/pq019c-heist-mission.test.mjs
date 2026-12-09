@@ -586,3 +586,44 @@ test('a forged theft report cannot reach heat without a law-signed receipt', () 
   assert.equal(Object.keys(t.state.player.heatIncidentsApplied || {}).length, 0);
   void m;
 });
+
+// ── Recovery: the authored default posts exactly one retry ─────────────────────────────────────
+
+test('failing the heist yields exactly one recovery offer; failing that offer yields none', () => {
+  const t = scene();
+  const m = t.accept();
+  assert.ok(t.stepToLaunch());
+  t.latch();
+  t.step(2);
+  const capsule = t.capsule();
+  capsule.hull = 0;
+  capsule.alive = false;
+  t.step(6);
+  assert.equal(m.heist.arbiter.receipt.outcome, 'payload_destroyed');
+
+  const rows = t.board().slots.filter((o) => o && o.type === PQ019C_HEIST_TYPE);
+  assert.equal(rows.length, 1, 'exactly one heist row: the standing run is replaced by the recovery');
+  assert.equal(rows[0].heistAttempt, 1, 'the surviving row is the reduced-stake retry');
+  assert.equal(rows[0].reward_cr, PQ019C_HEIST_TUNING.recoveryPayoutCr,
+    'the shipped policy posts the retry at the reduced stake');
+
+  // The retry is a real run, and it may not post a recovery of its own.
+  rows[0].params.launchWindowS = 1;
+  t.bus.emit('ui:acceptMission', { missionId: rows[0].id });
+  const retry = t.mission();
+  assert.ok(retry, 'the recovery row is acceptable');
+  assert.equal(retry.heist.attempt, 1);
+  assert.equal(retry.heist.recoveryAllowed, false, 'no recovery follows a recovery');
+  assert.ok(t.stepToLaunch(), 'the retry produces a real capsule');
+  t.latch();
+  t.step(2);
+  const retryCapsule = t.capsule();
+  retryCapsule.hull = 0;
+  retryCapsule.alive = false;
+  t.step(6);
+  assert.equal(retry.heist.arbiter.receipt.outcome, 'payload_destroyed');
+
+  const after = t.board().slots.filter((o) => o && o.type === PQ019C_HEIST_TYPE);
+  assert.ok(after.every((o) => o.heistAttempt === 0),
+    'a failed recovery posts no second recovery');
+});

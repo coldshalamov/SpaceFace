@@ -20,7 +20,7 @@ import { MISSION_TUNING } from '../src/data/missions.js';
 import {
   PQ019_CAPSULE, PQ019_FACILITIES, projectPq019FacilitySocket,
 } from '../src/data/heistFacilities.js';
-import { PQ019C_HEIST_TUNING } from '../src/data/heistMission.js';
+import { PQ019C_HEIST_TUNING, BREAKAWAY_HEIST_TUNING } from '../src/data/heistMission.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const matrix = JSON.parse(readFileSync(
@@ -164,9 +164,11 @@ test('the unlaunched window outlives an ordinary countdown', () => {
   assert.equal(PQ019C_HEIST_TUNING.unlaunchedWindowTicks, SELECTED.unlaunchedWindowTicks);
 });
 
-test('the authored recovery policy ships off', () => {
-  assert.equal(PQ019C_HEIST_TUNING.recoveryEnabled, false,
-    'the packet mandates no recovery; the mechanism exists and is tested, and ships disabled');
+test('failing the first heist offers one reduced recovery', () => {
+  assert.equal(PQ019C_HEIST_TUNING.recoveryEnabled, true,
+    'failing the first heist offers one reduced recovery; the Breakaway slice keeps none');
+  assert.equal(BREAKAWAY_HEIST_TUNING.recoveryEnabled, false,
+    'failing the first heist offers one reduced recovery; the Breakaway slice keeps none');
 });
 
 test('the matrix fixture is intact and still describes what was run', () => {

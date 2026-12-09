@@ -296,17 +296,20 @@ test('recovery posts at most one reduced-stake retry, and only when policy allow
 
   const board = t.missionsSys.ensureBoard(PQ019C_HEIST_STATION_ID);
   const rows = board.slots.filter((o) => o && o.type === PQ019C_HEIST_TYPE);
-  assert.equal(rows.length, 1, 'exactly one heist row, never a recovery stacked on the standing one');
-  // Default authored policy is OFF, so the row is the standing contract at full stake.
-  assert.equal(PQ019C_HEIST_TUNING.recoveryEnabled, false);
-  assert.equal(rows[0].heistAttempt, 0);
-  assert.equal(rows[0].reward_cr, PQ019C_HEIST_TUNING.payoutCr);
+  assert.equal(rows.length, 1,
+    'exactly one heist row: the standing contract is replaced by the one recovery, never stacked');
+  // The authored policy ships ON, so failing the first run replaces the standing contract with the
+  // one half-stake retry.
+  assert.equal(PQ019C_HEIST_TUNING.recoveryEnabled, true);
+  assert.equal(rows[0].heistAttempt, 1, 'the surviving row is the reduced-stake retry');
+  assert.equal(rows[0].reward_cr, PQ019C_HEIST_TUNING.recoveryPayoutCr,
+    'the failing run posts one recovery at the reduced stake, never the full standing payout');
 });
 
 test('with recovery enabled a destroyed run posts one half-stake retry that is itself playable', () => {
   const t = boot();
-  // The authored flag ships OFF; the policy travels on the contract, so a test enables it the same
-  // way an author would — on the offer — rather than by mutating frozen shared tuning.
+  // The policy travels on the contract, so a test exercises either authored path the same way an
+  // author would — on the offer — rather than by mutating frozen shared tuning.
   const board = t.missionsSys.ensureBoard(PQ019C_HEIST_STATION_ID);
   board.slots = board.slots.filter((o) => o && o.type !== PQ019C_HEIST_TYPE);
   const offer = buildHeistOffer({ epoch: 0 });
