@@ -11,6 +11,7 @@
 - **Deletes:** None.
 - **Done means on:** Default launch.
 - **Check:** The shoot command above, first eight findings cleared, the rest listed.
+- **Lead correction (12-09, verified at HEAD):** Exact shoot: `node scripts/ui-bench.mjs --shot=title,title-save,new-game,loading,loading-swarm,loading-adventure --viewports=1920x1080,1536x864,1280x720 --walk` plus a separate phone run at the audit landscape cell **844x390** (game phones landscape; plain `--phone` = 390x844 portrait is the wrong cell). "First eight by severity": bench audit emits findings unsorted — you number and sort them yourself, fix first eight, list the rest in report. Preserve the unrelated dirty `ensureStyle` hunk in `new-gameLayouts.js` and dirty `styles/deckplate.generated.css` (another agent's) — own-commit begin first, commit only your hunks/sidecars attributable to this job. Findings in `loadingTerminalArt.js` (mounted by loading shots, not in Files) get reported, not silently fixed.
 - **Budget:** 50 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-title-plate, fh2-look-screens-smiley-tag-crisp
 - **Wave:** 3
