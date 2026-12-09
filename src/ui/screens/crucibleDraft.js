@@ -1264,6 +1264,158 @@ function emitIntentAndRefresh(screen, ctx, event, payload) {
   screen.refresh(ctx);
 }
 
+/**
+ * ORRERY §6 armory "More": the demo flight and the hold-for-the-next-armory words fold behind one
+ * quiet disclosure instead of standing as a row of buttons under Install. A native <summary> opens
+ * on a mouse click but has no tab stop of its own, so the controller focus list — which walks
+ * [tabindex] / [role="button"] — skipped it and a pad player could never reach either word. The tab
+ * stop and button role put it on that walk; pad A is a synthetic click on the focused element,
+ * which toggles the details exactly as a mouse click does. Exported for the focused test.
+ */
+export function armoryMoreDisclosure(parts) {
+  const more = el('details', 'orr-armory-reading__more');
+  const summary = el('summary', 'orr-armory-reading__more-word', 'More');
+  summary.tabIndex = 0;
+  // Reflect the property too: the shared pad focus list reads the attribute, and a host that does
+  // not reflect tabIndex to it would otherwise still skip the summary.
+  summary.setAttribute('tabindex', '0');
+  summary.setAttribute('role', 'button');
+  summary.setAttribute('aria-label', 'More: demo and hold options');
+  more.append(summary, parts.demo, parts.hold);
+  parts.more = more;
+  return more;
+}
+
+/** One monotonic clock for a hold gesture: the same reading backs the caller's held seconds and
+ *  the shared hold verb's own timer, so a release can never disagree with the ring. */
+function holdClockNow() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+/**
+ * D30 hold grammar for a word that ends a run. `attachHoldVerb` owns the timer and the filling
+ * ring; this binder owns the gesture around it:
+ *  - pointer and Enter/Space presses feed the hold; only a completed hold reaches its onFire;
+ *  - the click a real press produces on release is swallowed, so one press cannot fire twice;
+ *  - a click with no press behind it — pad A on the focused word, assistive tech, a script — is a
+ *    zero-length hold: the ring shows the gesture and lets go, and nothing commits.
+ * Exported for the focused test; the refit's Extract word is its only caller, through
+ * bindRefitExtractWord below.
+ */
+export function bindHoldActivation(node, { hold, now = holdClockNow } = {}) {
+  if (!node || typeof node.addEventListener !== 'function') return { dispose() {} };
+  // A native click lands right after the release that produced it. Anything within this window is
+  // that press's own activation, never a fresh one.
+  const AFTER_PRESS_CLICK_MS = 700;
+  let pressedAt = -1;
+  let releasedAt = -1;
+
+  const begin = () => {
+    if (pressedAt >= 0) return;
+    pressedAt = now();
+    releasedAt = -1;
+    if (hold) hold.feed(true);
+  };
+  const end = (cancelled = false) => {
+    if (pressedAt < 0) return;
+    const heldForSec = Math.max(0, (now() - pressedAt) / 1000);
+    pressedAt = -1;
+    releasedAt = now();
+    if (!hold) return;
+    // The verb's own rAF clock may already have fired at the threshold; its one-shot latch makes
+    // this release feed a no-op, so a completed hold can never fire twice.
+    if (!cancelled) hold.feed(true, heldForSec);
+    hold.feed(false);
+  };
+  const onPointerDown = (event) => {
+    if (event && event.button != null && event.button !== 0) return;
+    begin();
+  };
+  const onPointerUp = (event) => {
+    if (event && event.button != null && event.button !== 0) return;
+    end(false);
+  };
+  const onPointerCancel = () => end(true);
+  const onKeyDown = (event) => {
+    const key = event && event.key;
+    if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
+    // The word is its own hold: stop the native click Enter/Space would fire, so the gesture cannot
+    // also read as a tap. The screen's root Enter/Space handlers ignore a prevented key.
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    if (typeof event.stopPropagation === 'function') event.stopPropagation();
+    if (event.repeat) return;
+    begin();
+  };
+  const onKeyUp = (event) => {
+    const key = event && event.key;
+    if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    end(false);
+  };
+  const onClick = (event) => {
+    // The press is still down, or just ended: this click is that press's own activation, already
+    // fed. Swallow it rather than counting the same gesture twice.
+    if (pressedAt >= 0 || (releasedAt >= 0 && now() - releasedAt < AFTER_PRESS_CLICK_MS)) {
+      releasedAt = -1;
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      return;
+    }
+    // No press behind it: pad A on the focused word, assistive tech, a script. Run a zero-length
+    // hold so the ring shows the gesture and lets go, and the run is untouched.
+    if (hold) { hold.feed(true); hold.feed(false); }
+  };
+  const onBlur = () => end(true);
+
+  node.addEventListener('pointerdown', onPointerDown);
+  node.addEventListener('pointerup', onPointerUp);
+  node.addEventListener('pointercancel', onPointerCancel);
+  node.addEventListener('keydown', onKeyDown);
+  node.addEventListener('keyup', onKeyUp);
+  node.addEventListener('click', onClick);
+  node.addEventListener('blur', onBlur);
+  // A press dragged off the word still ends when the pointer is released anywhere; without this the
+  // rAF timer would keep filling and could commit from a gesture the player walked away from.
+  const view = node.ownerDocument && node.ownerDocument.defaultView;
+  if (view && typeof view.addEventListener === 'function') {
+    view.addEventListener('pointerup', onPointerUp);
+    view.addEventListener('pointercancel', onPointerCancel);
+    view.addEventListener('blur', onBlur);
+  }
+  return {
+    dispose() {
+      if (typeof node.removeEventListener !== 'function') return;
+      node.removeEventListener('pointerdown', onPointerDown);
+      node.removeEventListener('pointerup', onPointerUp);
+      node.removeEventListener('pointercancel', onPointerCancel);
+      node.removeEventListener('keydown', onKeyDown);
+      node.removeEventListener('keyup', onKeyUp);
+      node.removeEventListener('click', onClick);
+      node.removeEventListener('blur', onBlur);
+      if (view && typeof view.removeEventListener === 'function') {
+        view.removeEventListener('pointerup', onPointerUp);
+        view.removeEventListener('pointercancel', onPointerCancel);
+        view.removeEventListener('blur', onBlur);
+      }
+    },
+  };
+}
+
+/**
+ * The refit footer's Extract word: the shared hold verb plus the gesture binder above, with the
+ * commit routed straight to the extraction owner. Exported for the focused test, which drives this
+ * exact function through the screen's own binding method — never a copy of the wiring.
+ */
+export function bindRefitExtractWord(wordEl, bus, { ms = 600, now } = {}) {
+  const hold = attachHoldVerb(wordEl, {
+    ms,
+    onFire: () => requestSurvivalExtraction(bus),
+  });
+  const activation = bindHoldActivation(wordEl, now ? { hold, now } : { hold });
+  return { hold, activation };
+}
+
 export const crucibleDraftScreen = {
   id: 'crucibleDraft',
   // Locked: the run is paused on this choice, and Escape must not leave the phase machine
@@ -1414,9 +1566,7 @@ export const crucibleDraftScreen = {
       const words = el('div', 'orr-armory-reading__words');
       // One primary per card (Install) plus Launch round: the demo flight and the hold are secondary
       // options folded behind one quiet "More" disclosure, never a row of buttons under Install.
-      const more = el('details', 'orr-armory-reading__more');
-      more.append(el('summary', 'orr-armory-reading__more-word', 'More'), parts.demo, parts.hold);
-      parts.more = more;
+      const more = armoryMoreDisclosure(parts);
       words.append(parts.verb, parts.name, parts.blurb, parts.act, parts.compare, parts.buy, parts.borrow, more);
       reading.append(parts.jig, words);
       rootEl.appendChild(reading);
@@ -2942,9 +3092,6 @@ export const crucibleRefitScreen = {
     {
       const out = addWord(words, word('Extract', 'k-word--emph'));
       this._extract = out;
-      out.addEventListener('click', () => {
-        requestSurvivalExtraction(ctx.bus);
-      });
       // INF-033: the settlement preview — what leaving secures and which amounts are run-only —
       // sits under the key it settles. The figures are live at refresh time, so a kill between
       // the preview and the press still settles exactly.
@@ -2956,10 +3103,12 @@ export const crucibleRefitScreen = {
     foot.appendChild(words);
     rootEl.appendChild(foot);
     // D30: ending a run is a hold, not a tap — the win on the last wave (the done word) or the
-    // extraction walk-away. One shared helper per word owns the timer and the filling ring;
-    // the bound Line key (refitEndHoldCodes, F by default) and pad X feed it through _feedEndHold.
+    // extraction walk-away. Extract's presses are bound by bindHoldActivation, so a bare click,
+    // tap, Enter or pad A only shows the filling ring and never ends the run; a completed 0.6 s
+    // hold commits through requestSurvivalExtraction. The bound Line key (refitEndHoldCodes, F by
+    // default) and pad X feed the same hold through _feedEndHold.
     this._doneHold = attachHoldVerb(done, { ms: 600, onFire: () => done.click() });
-    this._extractHold = attachHoldVerb(this._extract, { ms: 600, onFire: () => this._extract.click() });
+    this._bindExtractWord(ctx);
     this._syncFoot(ctx);
 
     // Same reasoning as the draft: the run is paused here, so Escape must mean something.
@@ -3131,6 +3280,18 @@ export const crucibleRefitScreen = {
     if (canAnimate()) cue('close');
   },
 
+  /** The Extract word's one activation path: build the shared hold and bind the press grammar to
+   *  it. A method rather than inline wiring so the focused test drives the exact binding mount
+   *  uses, not a copy of it. */
+  _bindExtractWord(ctx, options = {}) {
+    if (this._extractHold) this._extractHold.dispose();
+    if (this._extractActivation) this._extractActivation.dispose();
+    const bound = bindRefitExtractWord(this._extract, ctx && ctx.bus, options);
+    this._extractHold = bound.hold;
+    this._extractActivation = bound.activation;
+    return bound;
+  },
+
   /** Route the hold to the word that ends the run right now: Take-the-win on the last wave,
    *  Extract otherwise. An ineligible target is fed `false`, so a shown→hidden switch mid-hold
    *  can never leave a stale arming ring on the wrong word. */
@@ -3168,6 +3329,7 @@ export const crucibleRefitScreen = {
     if (this._hullWatch) { this._hullWatch.disconnect(); this._hullWatch = null; }
     if (this._doneHold) { this._doneHold.dispose(); this._doneHold = null; }
     if (this._extractHold) { this._extractHold.dispose(); this._extractHold = null; }
+    if (this._extractActivation) { this._extractActivation.dispose(); this._extractActivation = null; }
     this._preview = null;
   },
 
