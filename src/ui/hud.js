@@ -53,7 +53,6 @@ import { glyphSvg, hasGlyph } from './glyphs.js';
 import { suspicionLineText, wantedAlertText, wantedKindText } from './wantedReason.js';
 import { formatCount } from './numberFormat.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { FIRST_TRADE_CONTRACT_SOURCE } from '../data/economyContractTemplates.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
@@ -5843,8 +5842,14 @@ export function createHud(ctx, alerts) {
         setDisplay(arrow, false);
         return;
       }
-      const freightBerth = nw.kind === 'mission' && nw.missionId === m?.id && m?.source === FIRST_TRADE_CONTRACT_SOURCE;
-      const livePos = nw.stationId && !freightBerth ? resolveNavStation(nw)?.pos : null;
+      // A waypoint that carries its own authored fix keeps it: the onboarding berth course, the
+      // first-trade contract and any berth-bound course aim at the dock anchor, and docking is
+      // measured to that anchor (20 units, 12 m/s). A player hand-flying to the station's centre
+      // stops against the hull outside the gate. Only a station-bound waypoint with no own fix
+      // follows the live station centre.
+      const ownPos = nw.pos;
+      const hasOwnPos = !!ownPos && Number.isFinite(ownPos.x) && Number.isFinite(ownPos.z);
+      const livePos = nw.stationId && !hasOwnPos ? resolveNavStation(nw)?.pos : null;
       const pos = livePos || resolveWaypointPresentationPosition(state, nw);
       wpLabel = nw.label || nw.reason || nw.sectorName || 'Waypoint';
       navMeta = nw;

@@ -97,9 +97,11 @@ test('actual HUD consumer aims at every authored runner instead of station-first
     Object.assign(e.data,{missionTag:m.id,storyTargetId:m.storyTarget.id,name:step.runnerName});
     s.nav={waypoint:nav(m,s)};
     assert.deepEqual(consume(s),{wp:e.pos,wpLabel:`${step.runnerName} — gate runner`});
-    // Demonstrate the old bug at the actual consumer: station wins over target position.
+    // A station id no longer overrides a fix the waypoint itself carries: this synthetic
+    // station-bound runner course keeps aiming at the runner. The live station centre is only
+    // the fallback for a station-bound waypoint with no fix of its own.
     s.nav.waypoint={...s.nav.waypoint,stationId:'station_helios',label:'Helios Station'};
-    assert.deepEqual(consume(s).wp,{x:1280,z:-420});
+    assert.deepEqual(consume(s).wp,e.pos);
     s.nav.waypoint={...nav(m,s),stable:{id:7}};e.pos.x=1555;
     assert.equal(consume(s).wp.x,1555);
   }

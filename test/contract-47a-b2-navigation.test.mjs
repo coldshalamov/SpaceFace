@@ -206,10 +206,12 @@ test('the dispatched B2 Elroy target owns HUD and Mission Log map focus before a
   assert.deepEqual(waypoint.pos, target.pos);
   assert.match(waypoint.reason, /Scan the marked vessel before acting/);
 
-  // Demonstrate the former actual-consumer result: the registered HUD station resolver returns
-  // the refinery and the HUD's station-first block preferred that position over the live target.
+  // Demonstrate the station fallback the HUD keeps for a waypoint with no fix of its own: the
+  // registered resolver returns the refinery, and the station-first block follows it. A fix the
+  // waypoint itself carries now always wins (test/sweep-berth-arrow.test.mjs pins the berth case).
   assert.deepEqual(resolveHudNavStation(state, ELROY_STATION).pos, { x: 880, z: -640 });
   const oldRoute = { ...waypoint, stationId: ELROY_STATION };
+  delete oldRoute.pos;
   state.nav.waypoint = oldRoute;
   assert.deepEqual(hudPosition(state), { x: 880, z: -640 });
   // The resolver's actual mission-id fallback is the station that caused the chart mismatch.
