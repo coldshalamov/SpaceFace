@@ -2,15 +2,16 @@
 //
 // The game's pad input (systems/gamepad.js, ui/input.js) lives in the game graph, which is still
 // streaming in behind the title. Until main.js takes the title over, this poller rides the title's
-// own animation frame (no timer of its own), reads navigator.getGamepads() and does the three things
-// a player does on a title: move focus up and down, and press the focused control.
+// own animation frame (no timer of its own), reads navigator.getGamepads() and does the two things
+// a player does on a title: move focus, and press the focused control.
 //
 //   - A fresh press of button 0 (A / Cross) or 9 (Menu / Start) clicks the focused title control, the same
 //     as Enter, so a press before the stream is done is an early press like any other (the loading veil,
 //     the press carried to the game).
-//   - D-pad up/down or the left stick up/down moves focus with the edge-then-repeat feel the game's menu
-//     uses (0.36 s hold, then every 0.12 s). It sends the same ArrowUp/ArrowDown the keyboard sends, so
-//     the title's own focus ladder decides where focus lands.
+//   - D-pad or the left stick moves focus left/right as well as up/down with the edge-then-repeat feel
+//     the game's menu uses (0.36 s hold, then every 0.12 s). It sends the same ArrowUp/ArrowDown/
+//     ArrowLeft/ArrowRight the keyboard sends, so the title's own focus ladder decides where focus
+//     lands.
 //   - stop() ends it at handoff; the game's pad input takes over with no double press. A button already
 //     held when polling starts is not a press.
 //
@@ -19,6 +20,8 @@
 export const TITLE_PAD_CONFIRM_BUTTONS = Object.freeze([0, 9]);
 const DPAD_UP = 12;
 const DPAD_DOWN = 13;
+const DPAD_LEFT = 14;
+const DPAD_RIGHT = 15;
 const STICK_DEADZONE = 0.5;
 const INITIAL_DELAY_MS = 360;
 const REPEAT_MS = 120;
@@ -28,7 +31,7 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
   let stopped = false;
   let armed = false;               // the first poll only records what is already held
   const held = new Set();          // confirm buttons held on the previous poll
-  let dir = 0;                     // -1 up, 1 down, 0 none
+  let dir = null;                  // the held arrow key, or null
   let holdFrom = 0;
   let nextRepeat = 0;
 
@@ -51,10 +54,9 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
     try { first.focus({ preventScroll: true }); } catch { try { first.focus(); } catch { /* best effort */ } }
     return true;
   }
-  function step(direction) {
+  function step(key) {
     const current = titleControl();
     if (!current) { if (focusFirst()) onMove?.(); return; }
-    const key = direction < 0 ? 'ArrowUp' : 'ArrowDown';
     const KE = doc.defaultView?.KeyboardEvent || globalThis.KeyboardEvent;
     try { current.dispatchEvent(new KE('keydown', { key, bubbles: true, cancelable: true })); } catch { /* no events */ }
     onMove?.();
@@ -66,14 +68,19 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
     let confirm = false;
     let up = false;
     let down = false;
+    let left = false;
+    let right = false;
     for (const pad of list) {
       if (!pad || pad.connected === false) continue;
       for (const index of TITLE_PAD_CONFIRM_BUTTONS) {
         if (pressed(pad, index)) confirm = confirm || !held.has(`${pad.index ?? 0}:${index}`);
       }
+      const x = pad.axes && typeof pad.axes[0] === 'number' ? pad.axes[0] : 0;
       const y = pad.axes && typeof pad.axes[1] === 'number' ? pad.axes[1] : 0;
       up = up || pressed(pad, DPAD_UP) || y < -STICK_DEADZONE;
       down = down || pressed(pad, DPAD_DOWN) || y > STICK_DEADZONE;
+      left = left || pressed(pad, DPAD_LEFT) || x < -STICK_DEADZONE;
+      right = right || pressed(pad, DPAD_RIGHT) || x > STICK_DEADZONE;
     }
     // What is held now, for the next edge.
     const nowHeld = new Set();
@@ -83,9 +90,13 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
     }
     held.clear();
     for (const id of nowHeld) held.add(id);
-    if (!armed) { armed = true; dir = up === down ? 0 : (up ? -1 : 1); holdFrom = nowMs; nextRepeat = INITIAL_DELAY_MS; return; }
+    // One active direction: vertical wins when both axes are pressed, and a change of direction
+    // (including vertical releasing to horizontal) starts a new edge and hold.
+    const vertical = up === down ? null : (up ? 'ArrowUp' : 'ArrowDown');
+    const horizontal = left === right ? null : (left ? 'ArrowLeft' : 'ArrowRight');
+    const want = vertical || horizontal;
+    if (!armed) { armed = true; dir = want; holdFrom = nowMs; nextRepeat = INITIAL_DELAY_MS; return; }
 
-    const want = up === down ? 0 : (up ? -1 : 1);
     if (want !== dir) {
       dir = want;
       holdFrom = nowMs;
