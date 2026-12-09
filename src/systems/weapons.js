@@ -1,4 +1,7 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
+import {
+  entityIndexLane, entityIndexObject, entityIndexReady, entityIndexVersion,
+} from '../core/entityIndexRead.js';
 export { solveLeadAngle } from '../combat/leadAngle.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 import { CRYO_QUENCH, environmentMaterialOf, stampEnvironmentMaterial } from '../data/environmentMaterials.js';
@@ -435,23 +438,12 @@ function arcadeGunTarget(e, target, state) {
 /** Membership / idle rescan while latched (0.5 s @ 60 Hz). */
 const WEAPONS_NPC_QUIET_RESCAN_TICKS = 30;
 
-function weaponsEntityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
-
 function readyProjectilesBucket(state) {
-  const index = state && state.entityIndex;
-  return !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.projectiles));
+  return !!entityIndexLane(state, 'projectiles');
 }
 
 function readyVectorMinesBucket(state) {
-  const index = state && state.entityIndex;
-  return !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.vectorMines));
+  return !!entityIndexLane(state, 'vectorMines');
 }
 
 function anyIndexedProjectile(state) {
@@ -467,6 +459,57 @@ function anyIndexedVectorMine(state) {
   return list.length > 0;
 }
 
+/** Live player projectile rows before a new shot folds into an existing one instead of spawning. */
+export const PLAYER_PROJECTILE_FOLD_CAP = 400;
+
+/**
+ * Projectile fold (fh2-feel-swarm-curve-13). Past PLAYER_PROJECTILE_FOLD_CAP live player rows a
+ * new player bullet stops spawning bodies: it folds into the YOUNGEST live row of the same
+ * weapon — its damage joins the row's (packet channels rescaled to the new total, so the total
+ * is conserved) and foldCount counts the shots sharing the row, which the renderer reads to draw
+ * it fatter (+10% a fold, capped at +50%). One backward pass: lane order is oldest-first, so the
+ * first same-weapon match from the end is the youngest — the oldest row is never the target,
+ * because its damage dies when its clock runs out. Returns the folded row, or null under the cap
+ * or with no same-weapon row alive to fold into (the reserveProjectileCapacity ceiling above
+ * still bounds the lane).
+ */
+export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, damageType) {
+  if (!state || !weaponId) return null;
+  const index = state.entityIndex;
+  const lane = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)
+    ? index.projectiles
+    : (state.entityList || []);
+  let live = 0;
+  let target = null;
+  for (let i = lane.length - 1; i >= 0; i--) {
+    const row = lane[i];
+    if (!row || row.alive === false || row.type !== 'projectile' || row.ownerId !== ownerId) continue;
+    live += 1;
+    if (target) continue;
+    const d = row.data;
+    if (d && d.kind === 'bullet' && d.weaponId === weaponId) target = row;
+  }
+  if (live < PLAYER_PROJECTILE_FOLD_CAP || !target) return null;
+  const d = target.data;
+  const oldDamage = d.damage || 0;
+  d.damage = oldDamage + damage;
+  const packet = d.damagePacket;
+  if (packet && packet.channels) {
+    if (oldDamage > 0) {
+      const scale = d.damage / oldDamage;
+      for (const channel in packet.channels) packet.channels[channel] = packet.channels[channel] * scale;
+    } else if (damage > 0) {
+      // A zero-damage row takes the folded shot's channels whole (same weapon, same type).
+      const fresh = scalarHitToDamagePacket({ damage, damageType: d.damageType || damageType || 'kinetic' });
+      for (const channel in packet.channels) {
+        packet.channels[channel] = (packet.channels[channel] || 0) + (fresh.channels[channel] || 0);
+      }
+    }
+  }
+  d.foldCount = (d.foldCount | 0) + 1;
+  return target;
+}
+
 function publishWeaponsQuiet(state, latched) {
   const rt = state.weaponRuntime || (state.weaponRuntime = {});
   rt.quietLatched = !!latched;
@@ -478,7 +521,7 @@ function publishWeaponsQuiet(state, latched) {
  */
 function npcWeaponsSubsystemQuiet(state) {
   const index = state && state.entityIndex;
-  if (!index || !index.__spacefaceEntityIndexV1 || index.ready !== true) return false;
+  if (!entityIndexReady(state)) return false;
   const ships = Array.isArray(index.weaponShips) ? index.weaponShips
     : (Array.isArray(index.ships) ? index.ships : null);
   if (!ships) return false;
@@ -825,7 +868,7 @@ export const weapons = {
     // Wake on membership, live projectiles/mines, attack bag, beam owners, or 0.5 s rescan.
     // Soft-GPU fps not claimed. Different angle from held packCombat single-dirty /
     // sampleProjectileEvidence surface-cadence / preStep-all-sleeping.
-    const membership = weaponsEntityIndexVersion(state);
+    const membership = entityIndexVersion(state);
     const tick = state.tick | 0;
     const attackEmpty = !this._attackLive || this._attackLive.size === 0;
     const beamsIdle = this._beamFiring.size === 0 && this._beamFiringPrev.size === 0;
@@ -2467,6 +2510,14 @@ export const weapons = {
       if (splashDmg != null) data.splashDmg = splashDmg;
     }
 
+    // Hundreds of bolts, capped at spawn (fh2-feel-swarm-curve-13): when the player's live
+    // projectile rows are at the fold cap, this shot joins the youngest row of the same weapon
+    // instead of spawning a body, so the screen can fill with shots and the frame rate holds.
+    if (!isMissile && state && e.id === state.playerId
+      && foldShotIntoYoungestPlayerRow(state, e.id, w.defId, damage, damageType)) {
+      return;
+    }
+
     reserveProjectileCapacity(state, 1);
     const spawned = this.helpers.spawnEntity({
       type: 'projectile',
@@ -3347,8 +3398,8 @@ function refillLabPlayerHeat(state) {
 }
 
 function liveVectorMineList(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.vectorMines)) return index.vectorMines;
+  const index = entityIndexObject(state);
+  if (index && Array.isArray(index.vectorMines)) return index.vectorMines;
   return (state && state.entityList) || [];
 }
 
