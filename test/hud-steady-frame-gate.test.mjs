@@ -292,6 +292,42 @@ test('hull change shows through the live frame, then the writes stop (createHud 
   }
 });
 
+test('the counting fake DOM counts style.removeProperty and delete el.style.x writes (no counter bypass)', () => {
+  const dom = installDom({ countWrites: true, advanceClock: true });
+  try {
+    const el = dom.doc.createElement('div');
+    dom.hudRoot.appendChild(el);
+    dom.resetWrites();
+    el.style.setProperty('color', 'red');
+    assert.ok(dom.writes.some((w) => w.kind === 'style' && w.detail === 'color'),
+      'style.setProperty counts as a style write');
+    dom.resetWrites();
+    el.style.removeProperty('color');
+    assert.ok(dom.writes.some((w) => w.kind === 'style:removeProperty' && w.detail === 'color'),
+      `style.removeProperty must count, got: ${dom.writes.map((w) => `${w.kind}:${w.detail}`).join(', ')}`);
+    assert.equal(el.style.color, undefined, 'removeProperty still removes the value');
+    el.style.opacity = '0.5';
+    dom.resetWrites();
+    delete el.style.opacity;
+    assert.ok(dom.writes.some((w) => w.kind === 'style:delete' && w.detail === 'opacity'),
+      `delete el.style.x must count, got: ${dom.writes.map((w) => `${w.kind}:${w.detail}`).join(', ')}`);
+    assert.equal(el.style.opacity, undefined, 'delete still removes the value');
+  } finally {
+    dom.restore();
+  }
+  const off = installDom();
+  try {
+    const el = off.doc.createElement('div');
+    off.hudRoot.appendChild(el);
+    el.style.color = 'red';
+    el.style.removeProperty('color');
+    delete el.style.color;
+    assert.equal(off.writes.length, 0, 'the counter stays off by default; existing helper consumers are unchanged');
+  } finally {
+    off.restore();
+  }
+});
+
 test('ratchet: raw per-frame write sites in the flight HUD modules may only fall', () => {
   const budgetModules = BUDGET.modules || {};
   assert.deepEqual(Object.keys(budgetModules).sort(), [...FLIGHT_FRAME_FILES].sort(),

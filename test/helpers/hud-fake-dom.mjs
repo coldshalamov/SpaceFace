@@ -50,13 +50,21 @@ class HudClassList {
 class HudStyle {
   constructor(owner) {
     styleOwners.set(this, owner || null);
-    return new Proxy(this, {
+    const proxy = new Proxy(this, {
       set(target, prop, value) {
         recordWrite(styleOwners.get(target), 'style', String(prop));
         target[prop] = value;
         return true;
       },
+      deleteProperty(target, prop) {
+        recordWrite(styleOwners.get(target), 'style:delete', String(prop));
+        return Reflect.deleteProperty(target, prop);
+      },
     });
+    // Methods called on the proxy see this=proxy, so the proxy itself must resolve to the owner
+    // or removeProperty() would look up the target-keyed WeakMap entry and miss (uncounted).
+    styleOwners.set(proxy, owner || null);
+    return proxy;
   }
   setProperty(name, value) { this[name] = String(value); }
   removeProperty(name) {
