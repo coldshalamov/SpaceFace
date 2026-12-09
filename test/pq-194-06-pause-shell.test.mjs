@@ -26,6 +26,7 @@ function installMiniDom({ desktop = true } = {}) {
     removeAttribute(name) { this.attributes.delete(name); }
     appendChild(child) { if (child) { child.parentElement = this; this.children.push(child); } return child; }
     append(...nodes) { nodes.forEach((node) => this.appendChild(node)); }
+    replaceChildren(...nodes) { for (const child of this.children) child.parentElement = null; this.children = []; this._text = ''; nodes.forEach((node) => this.appendChild(node)); }
     addEventListener(type, listener) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(listener); }
     removeEventListener() {}
     dispatch(type) { for (const listener of this.listeners.get(type) || []) listener({ target: this, type, preventDefault() {} }); }

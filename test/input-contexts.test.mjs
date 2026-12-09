@@ -214,7 +214,9 @@ test('X5 #5: every context has a short Help card, and the card is derived from l
   for (const st of states) {
     const rows = contextHelpRows(st, (action) => resolveActionLabel(st, action, { sep: ' ' }));
     // G18-02 added the Wheel row to the flight/combat cards — one line teaches every slice.
-    assert.ok(rows.length > 0 && rows.length <= 11, `${inputContextFor(st)} rows ${rows.length}`);
+    // Per-context cap: Swarm returns the full 12-row SWARM_HELP_ROWS table; non-Swarm cards are <= 11 by construction.
+    const cap = inputContextFor(st) === 'swarm' ? 12 : 11;
+    assert.ok(rows.length > 0 && rows.length <= cap, `${inputContextFor(st)} rows ${rows.length} (cap ${cap})`);
     for (const row of rows) {
       assert.equal(row.length, 2);
       assert.ok(String(row[0]).length > 0 && String(row[1]).length > 0);
