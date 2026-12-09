@@ -98,6 +98,36 @@ function armBootFilmSkip(overlay, artwork) {
   }
 }
 
+// The shipped faces load in parallel with the title chunk, and the title is not
+// mounted until they settle — so its first frame is already in the game's type.
+// Capped and never throwing: a hung or missing file costs at most the timeout
+// (fonts.css keeps font-display:swap, so text still shows either way).
+const BOOT_FONT_SPECS = [
+  '400 12px "Instrument Sans"',
+  '500 12px "Spline Sans Mono"',
+  '400 12px "Archivo"',
+  '400 12px "Bricolage Grotesque"',
+];
+
+async function awaitBootFonts({ doc, timeoutMs = 1500 } = {}) {
+  try {
+    const load = doc?.fonts?.load;
+    if (typeof load !== 'function') return;
+    const cap = Number.isFinite(timeoutMs) && timeoutMs >= 0 ? timeoutMs : 1500;
+    let timer = null;
+    try {
+      await Promise.race([
+        Promise.allSettled(BOOT_FONT_SPECS.map((spec) => {
+          try { return load.call(doc.fonts, spec); } catch (_) { return Promise.reject(_); }
+        })),
+        new Promise((resolve) => { timer = setTimeout(resolve, cap); }),
+      ]);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  } catch (_) { /* fonts never block boot */ }
+}
+
 async function start() {
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
@@ -124,6 +154,7 @@ async function start() {
   // wave has evaluated. The refusal return above keeps a refused page from fetching any of it.
   bootMark('main-import-start');
   const titleModule = import('./titleEntry.js');
+  const bootFonts = awaitBootFonts({ doc: document, timeoutMs: 1500 });
   void Promise.all([ring?.ready, artwork?.playbackReady ?? artwork?.ready])
     .then((proofs) => {
       bootMark('boot-media-proof', proofs?.[1]?.reason || proofs?.[1]?.status || 'settled');
@@ -133,6 +164,8 @@ async function start() {
   try {
     const { mountTitle } = await titleModule;
     bootMark('title-module-evaluated');
+    await bootFonts;
+    bootMark('boot-fonts-settled');
     const title = await mountTitle({ document, window });
     bootMark('main-module-pending');
     // The retry guard only clears once the game itself has booted under the title.
