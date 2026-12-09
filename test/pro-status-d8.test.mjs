@@ -148,3 +148,23 @@ test('the existing precompile keepalive includes every new status and fire mater
   assert.equal(wake.instanceColor.count, 1);
   assert.equal(FIRE_BRAZIER.charged.pointLifetimeTicks,90);
 });
+
+test('a re-roped brazier starts its first char short, not as a streak back to where the last tow ended', () => {
+  const scene = new THREE.Scene(); const bus = createBus(); const state = { tick: 0 };
+  const lengths = [];
+  const host = { scene, bus, state, _frameMembrane: { origin: { x: 0, z: 0 } }, state: { tick: 0, render: { floorMarks: {
+    addWakeChar: (x, z, h, reach) => { lengths.push(reach); return 0; } } } } };
+  const tow = (from, t0) => { const pts = []; for (let k = 0; k < 8; k++) pts.push({ x: from + k * 30, z: 0, tick: t0 + k * 6 }); return pts; };
+  host.state.tick = 42; updateFireBrazierVisuals(host, 0.7, 1 / 60, {});
+  bus.emit('hazard:fireWake', { entityId: 7, kind: 'fire', tick: 42, points: tow(0, 0) });
+  updateFireBrazierVisuals(host, 0.7, 1 / 60, {});
+  assert.ok(lengths.length >= 2 && lengths[0] === 0 && lengths[1] > 0, 'inside one tow later chars stretch');
+  // Release, wait over 1.5 s, re-rope a long way off: the first char of the new tow is short.
+  const before = lengths.length;
+  host.state.tick = 300;
+  bus.emit('hazard:fireWake', { entityId: 7, kind: 'fire', tick: 300, points: tow(2000, 258) });
+  updateFireBrazierVisuals(host, 5, 1 / 60, {});
+  assert.ok(lengths.length > before);
+  assert.equal(lengths[before], 0, 'the first char of the new tow has no reach');
+  assert.ok(lengths.slice(before).every(r => r < 200), 'no char of the new tow reaches back across the 2000 WU jump');
+});

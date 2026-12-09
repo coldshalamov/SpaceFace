@@ -126,3 +126,21 @@ test('a fast tow stretches each char over the ground since the last one', () => 
   assert.ok(fm.ring.sizeX[fast] * 0.8 >= 40, 'its length covers the gap towed');
   fm.dispose();
 });
+
+test('a full floor with a fade under way ends that fade early and never pops a steady mark', () => {
+  const fm = makeSystem();
+  const slots = [];
+  for (let i = 0; i < fm.ring.capacity; i++) slots.push(fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20));
+  // One far-faded and one fresh fade on the floor.
+  assert.ok(fm.ring.retireSlot(slots[5], 2));
+  assert.ok(fm.ring.retireSlot(slots[9], 2));
+  fm.ring.retireElapsed[slots[5]] = 1.6;
+  fm.ring.retireElapsed[slots[9]] = 0.2;
+  const steady = slots.filter((s) => s !== slots[5] && s !== slots[9]);
+  const got = fm.addWakeChar(1, 1, 0);
+  assert.ok(got >= 0);
+  assert.equal(got, slots[5], 'the most-faded fading slot is the one reused');
+  assert.equal(fm.ring.retiring[slots[9]], 1, 'the fresher fade carries on');
+  assert.ok(steady.every((s) => fm.ring.active[s] === 1 && fm.ring.retiring[s] === 0), 'no steady mark popped');
+  fm.dispose();
+});

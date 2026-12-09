@@ -265,6 +265,8 @@ function bind(bus) {
       };
       wakes.set(payload.entityId, wake);
     }
+    // A wake that went quiet for over a second and a half is a finished tow: its next char starts fresh.
+    if (wake.charAt && payload.points.length && (payload.tick ?? payload.points[payload.points.length - 1].tick) - wake.charAt.tick > WAKE_CHAR_TICKS * 5) wake.charAt = null;
     wake.points = payload.points.slice(-WAKE_LIMIT)
       .filter(point => Number.isFinite(point.x) && Number.isFinite(point.z) && Number.isFinite(point.tick))
       .map(({ x, z, tick }) => ({ x, z, tick }));
@@ -313,8 +315,11 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
       if (marks && point.tick >= wake.charTick + WAKE_CHAR_TICKS) {
         wake.charTick = point.tick;
         // Stretch the char over the ground towed since the last one, so the trail reads as one burn.
-        const reach = wake.charAt ? Math.hypot(point.x - wake.charAt.x, point.z - wake.charAt.z) : 0;
-        wake.charAt = { x: point.x, z: point.z };
+        // Only within one unbroken tow: a char that starts a new tow (no live predecessor, or the last char long
+        // ago) stays a short one, never a streak back to where the last tow ended.
+        const chained = wake.charAt && i > 0 && point.tick - wake.charAt.tick <= WAKE_CHAR_TICKS * 2;
+        const reach = chained ? Math.hypot(point.x - wake.charAt.x, point.z - wake.charAt.z) : 0;
+        wake.charAt = { x: point.x, z: point.z, tick: point.tick };
         marks.addWakeChar(point.x, point.z, Math.atan2(to.z - from.z, to.x - from.x), reach);
       }
       const size = 0.86 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.024;
