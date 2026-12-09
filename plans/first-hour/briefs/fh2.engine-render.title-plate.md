@@ -12,6 +12,12 @@
 - **Deletes:** The plain title backdrop.
 - **Done means on:** Every launch.
 - **Check:** `node scripts/ui-bench.mjs --shot=title --walk` opened by eye; `node --test test/title-plate.test.mjs`.
+- **Lead correction (12-09, verified at HEAD — overrides above where they differ):**
+  1. **Asset is named:** `assets/brand/punk-smiley-spray-white.png` (exists at HEAD; the untracked `punk-smiley-stencil.webp` in the tree is another agent's — do not use or commit it). Reference the asset; do not edit asset files.
+  2. **No live hull, no GL.** The "one idling hull" is dropped: the layer is the smiley plate plus slow star drift in 2D CSS/canvas inside the title chunk. The authored "Field at dusk" backdrop in `mainMenu.js:629-641` stays — "Deletes: plain title backdrop" means only the plain doors-layout backdrop under the new plate layer, not the mainMenu plate.
+  3. **Stage label via titleEntry only.** The boot label already exists (`titleEntry.js:119`, consumed by `loadingPresenter.js:952`); wire its text into the plate layer from `titleEntry.js`. Do not edit `mainMenu.js` or `loadingPresenter.js` — if you conclude you must, stop and report instead.
+  4. Dependency `fh2-engine-render-boot-stage-ledger` is functionally landed at HEAD (label/`bootLedger` in `loadSession.js:136-161`); the stale `src/ui/loadingScreen.js` reference is superseded by `loadingPresenter.js`.
+  5. `titleDoorsLayouts.js` carries another agent's small dirty hunk — own-commit begin first, commit only yours.
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-boot-stage-ledger
 - **Wave:** 2
