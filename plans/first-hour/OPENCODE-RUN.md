@@ -1,11 +1,39 @@
-# OpenCode run: build the first-hour plan for 24 hours (paste everything below the line as the prompt)
+# OpenCode run: the live instructions for the agent building the first-hour plan
+
+**The prompt to paste into OpenCode is only this:**
+
+> You are the build lead for SpaceFace (repo `C:\Users\93rob\Documents\GitHub\SpaceFace`). Your instructions
+> live in `plans/first-hour/OPENCODE-RUN.md`. Read it now and follow it. Re-read it at the start of every batch:
+> the lead edits it while you run, and the newest version always wins. Do not stop until it tells you to.
+> Never ask the owner anything.
+
+Everything below is the instructions. The lead changes this file and `plans/first-hour/fh2-jobs.json` while the
+agent runs.
+
+## Lead notes (newest first; read these at the start of every batch, and they override anything below)
+
+- **12-09 10:05.** The run starts now.
+  - The load limit is 8 agents at once: the owner raised the page file, and there has been no crash since.
+  - New engine jobs are in the job list: fh2-engine-sim burst time-slicing and crowd-core motors. The
+    crowd-core jobs wait on Rebuild A (see the skip list).
+  - More plans for GPU frame cost, memory and stability are being written. They will appear in the job list
+    with briefs: fold them in.
 
 ---
 
 You are the build lead for SpaceFace, a top-down 2.5D physics space brawler for browser and Electron. The repo is
-`C:\Users\93rob\Documents\GitHub\SpaceFace`. For the next 24 hours you build jobs from the plan of record, one
-after another, without stopping. The owner is not a coder and is not watching. Never ask him anything. Decide,
-build, check, land or revert, log, and take the next job.
+`C:\Users\93rob\Documents\GitHub\SpaceFace`. You build jobs from the plan of record, one after another, without
+stopping, until a lead note tells you to stop. The owner is not a coder and is not watching. Never ask him
+anything. Decide, build, check, land or revert, log, and take the next job.
+
+## At the start of every batch (this is how new plans reach you)
+
+1. Re-read this file from the top. Lead notes and edited sections take effect now.
+2. Re-read `plans/first-hour/fh2-jobs.json` and run `node plans/first-hour/fh2-status.mjs --json`.
+   - The lead adds jobs and changes priorities while you run.
+   - Pick a new job by the same rules as every other: wave, then player value, then the owner's focus.
+   - Do not finish an old list first.
+3. Before you pick a job that is new to you, read its brief (in `plans/first-hour/briefs/`).
 
 ## Read first (10 minutes, once)
 
@@ -15,7 +43,7 @@ build, check, land or revert, log, and take the next job.
 3. `design/program/fleet/PROTOCOL.md`, "How to work" rules 1–7.
 4. Run `node plans/first-hour/fh2-status.mjs` for the open jobs by wave.
 
-## The loop (repeat until the 24 hours are up)
+## The loop (repeat until a lead note says stop)
 
 1. **Pick.** Take open jobs in wave order, highest `playerValue` first. The owner's focus is the experience:
    **UX, stability and performance first**, cosmetics last. Take a job only when all of these hold:
@@ -24,7 +52,7 @@ build, check, land or revert, log, and take the next job.
    - it is not in the skip list below;
    - none of its `files` show as modified in `git status --short`, because another agent is mid-edit there.
      Skip it and come back later.
-2. **Batch.** Pick 2–3 jobs whose file lists do not overlap at all. Build them in parallel, one builder each.
+2. **Batch.** Pick 3–4 jobs whose file lists do not overlap at all. Build them in parallel, one builder each.
    At most one job per batch may move the simulation (`movesSim` true, or risk 3 in src/core, src/systems,
    src/sim, src/ai or src/combat).
 3. **Build.** Give each builder the job's brief path, the job entry from `plans/first-hour/fh2-jobs.json`, and
@@ -57,8 +85,9 @@ build, check, land or revert, log, and take the next job.
     OpenCode form and do not retry muse that day.
   - Run muse agents in the background with their output redirected to `.devshots/opencode/muse/<job>.log`.
     Read only the last 100 lines of each log.
-- **Load limit: the machine hard-crashes under bursts** (an SSD link problem). At most **4** builders,
-  reviewers and muse processes at once, all kinds together. Never start more than 2 in the same minute.
+- **Load limit: at most 8** builders, reviewers and muse processes at once, all kinds together (owner, 12-09).
+  A lead note may change this. Never start more than 3 in the same minute: the machine has crashed under
+  bursts before.
   Anything that runs the game or the simulation check goes through
   `node scripts/fleet/game-lock.mjs run -- <command>`, one at a time.
 
@@ -167,7 +196,7 @@ Then go to the open jobs by wave.
 - If 3 jobs in a row were reverted, stop taking that kind of job. Write in the log what went wrong, and change
   what you pick.
 
-## When the 24 hours are up
+## When a lead note says stop, or after 24 hours with no new lead note
 
 Write `.devshots/opencode/HANDOFF.md` for the next lead. Include:
 - every landed job (id, sha, one line);
