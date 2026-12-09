@@ -40,6 +40,7 @@ import {
   setText,
   setTitle,
 } from './kit/bind.js';
+import { ownListener } from './kit/listeners.js';
 import { HUD_RATES } from './hudRates.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
@@ -136,6 +137,7 @@ import {
   resolveHudAttention,
   createHudQuietTracker,
   resolveHudQuiet,
+  resolveHudTimeStop,
   markFirstUseHint,
   noteFirstWantedMark,
   shouldShowFirstUseHint,
@@ -1997,7 +1999,7 @@ export function createHud(ctx, alerts) {
   let clusterSizeObserver = null;
   let leftContextSizeObserver = null;
   if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('resize', publishClusterReserve);
+    hudUnsubscribers.push(ownListener(window, 'resize', publishClusterReserve));
   }
   root.classList.add('sf-hud--cluster');
   // Comms is initialized a few lines before createHud() by uiRoot. Adopt the existing feed into the
@@ -2303,7 +2305,10 @@ export function createHud(ctx, alerts) {
     dockInRange: () => helmDockInRange,
     attention: () => root.getAttribute('data-hud-attention') || 'calm',
   });
-  if (typeof window !== 'undefined') window.addEventListener('resize', () => flightHelm.resize());
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    const resizeFlightHelm = () => flightHelm.resize();
+    hudUnsubscribers.push(ownListener(window, 'resize', resizeFlightHelm));
+  }
   mountRadarKit(radar.el);
   rightDock.append(targetPanel.el, elOverview, radar.el);
   root.appendChild(rightDock);
@@ -5115,6 +5120,10 @@ export function createHud(ctx, alerts) {
       // Bottom-third calm dim: ticked here on every readouts pass (not inside the lean-gated
       // paint below) so the dim rises/falls on the slow clock, never on the lean cadence.
       setAttr(root, 'data-sf-quiet', resolveHudQuiet(state, hudQuietTracker, { lastPlayerHullHitAt }) ? '1' : '0');
+      // Time-stop dim: the same slow pass, keyed on state.timeScale (timeEffects'
+      // TK target) via resolveHudTimeStop — never a second flag. Stacks with the
+      // calm dim above (different elements, multiplicative), never fights it.
+      setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
       if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
     // Reticle accuracy bloom: decay _recoilBloom toward 0. Sustained fire expands the crosshair
@@ -5580,8 +5589,7 @@ export function createHud(ctx, alerts) {
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       const invalidateLean = () => hudLean.invalidateAll();
-      window.addEventListener('resize', invalidateLean);
-      hudUnsubscribers.push(() => window.removeEventListener?.('resize', invalidateLean));
+      hudUnsubscribers.push(ownListener(window, 'resize', invalidateLean));
     }
   }
 
@@ -6050,7 +6058,7 @@ export function createHud(ctx, alerts) {
     invalidateReceiptLane();
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('resize', invalidateObjectiveEdgeBoxes);
+    hudUnsubscribers.push(ownListener(window, 'resize', invalidateObjectiveEdgeBoxes));
   }
   let lastRightDockLeft = '';
   function objectiveEdgeObstacles() {
@@ -7232,10 +7240,13 @@ export function createHud(ctx, alerts) {
     }
     return slot.box;
   }
-  if (typeof window !== 'undefined') window.addEventListener('resize', () => {
-    markClipCache.util.at = -Infinity; markClipCache.deck.at = -Infinity; markClipCache.crun.at = -Infinity;
-    if (caption) caption._sfLastPlaceKey = '';
-  });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    const clearMarkerClipCache = () => {
+      markClipCache.util.at = -Infinity; markClipCache.deck.at = -Infinity; markClipCache.crun.at = -Infinity;
+      if (caption) caption._sfLastPlaceKey = '';
+    };
+    hudUnsubscribers.push(ownListener(window, 'resize', clearMarkerClipCache));
+  }
   let swarmColumnQueriedAt = -Infinity;
   // Swarm seats the alert lamps and the receipt lane in the same top-right column. The lamps grow
   // with their words (a host quote wraps to two lines), so the receipts' fixed seat has to follow
@@ -7403,8 +7414,7 @@ export function createHud(ctx, alerts) {
       alertLanePlacementStale = true;
       invalidateReceiptLane();
     };
-    window.addEventListener('resize', repositionHudOverlays);
-    hudUnsubscribers.push(() => window.removeEventListener('resize', repositionHudOverlays));
+    hudUnsubscribers.push(ownListener(window, 'resize', repositionHudOverlays));
   }
   on('hud:receiptGeometryChanged', () => {
     externalCaptionsStale = true;
@@ -7700,10 +7710,6 @@ export function createHud(ctx, alerts) {
       progressionReceipts.destroy();
       if (clusterSizeObserver) clusterSizeObserver.disconnect();
       if (leftContextSizeObserver) leftContextSizeObserver.disconnect();
-      if (typeof window !== 'undefined' && window.removeEventListener) {
-        window.removeEventListener('resize', publishClusterReserve);
-        window.removeEventListener('resize', invalidateObjectiveEdgeBoxes);
-      }
     },
   };
 }

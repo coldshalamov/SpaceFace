@@ -27,6 +27,7 @@ import { itemThumbHtml, injectItemThumbnailStyles } from './icons/itemThumbnails
 import { counted, formatCount } from './numberFormat.js';
 import { promptLabel } from './bindings.js';
 import { confirm } from './confirm.js';
+import { ownListener } from './kit/listeners.js';
 import { planFuelCrack, FUEL_CELL_ID, FUEL_CELL_SIP } from '../systems/fuelCrack.js';
 
 const STYLE_ID = 'sf-bag-css';
@@ -685,7 +686,10 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       bus.emit('cargo:jettisonStack', { slotIndex: p.slotIndex, qty: p.requested, confirmSealed: true });
     }, () => { pendingSealed = false; });
   });
-  if (typeof window !== 'undefined') window.addEventListener('resize', () => { panelRect = null; });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    const clearBagPanelRect = () => { panelRect = null; };
+    offs.push(ownListener(window, 'resize', clearBagPanelRect));
+  }
 
   return {
     el: panel,

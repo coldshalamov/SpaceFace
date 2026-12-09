@@ -25,6 +25,7 @@ import { BINDINGS } from '../bindings.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectOrrery } from '../orrery/tokens.js';
+import { ownListener } from '../kit/listeners.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 
@@ -428,6 +429,33 @@ function removeBaseField(screen) {
   }
 }
 
+/** Window resize repaints the field only while the screen is shown; onHide owns the remover. */
+function wireBaseFieldResize(screen, rootEl) {
+  if (!rootEl || rootEl._orrBaseFieldResize || typeof window === 'undefined'
+    || !window || typeof window.addEventListener !== 'function') return;
+  rootEl._orrBaseFieldResize = true;
+  const repaintBaseField = () => {
+    try {
+      const live = screen && screen._fieldCanvas;
+      if (live && live.isConnected) paintBaseField(live);
+    } catch (_) {
+      /* decor never breaks the screen */
+    }
+  };
+  rootEl._orrBaseFieldResizeOff = ownListener(window, 'resize', repaintBaseField);
+}
+
+function unwireBaseFieldResize(screen) {
+  const rootEl = screen && screen._rootEl;
+  if (!rootEl) return;
+  const off = rootEl._orrBaseFieldResizeOff;
+  rootEl._orrBaseFieldResizeOff = null;
+  rootEl._orrBaseFieldResize = false;
+  if (typeof off === 'function') {
+    try { off(); } catch (_) { /* already gone */ }
+  }
+}
+
 /** The field rides beside the glass (a sibling fixed canvas), never inside its mask. */
 function ensureBaseField(screen) {
   try {
@@ -525,18 +553,7 @@ export const baseScreen = {
         }
       });
     }
-    if (!rootEl._orrBaseFieldResize && typeof window !== 'undefined'
-      && window && typeof window.addEventListener === 'function') {
-      rootEl._orrBaseFieldResize = true;
-      window.addEventListener('resize', () => {
-        try {
-          const live = this._fieldCanvas;
-          if (live && live.isConnected) paintBaseField(live);
-        } catch (_) {
-          /* decor never breaks the screen */
-        }
-      });
-    }
+    wireBaseFieldResize(this, rootEl);
   },
 
   // Arm one survey tick without rebuilding the glass (keys, pointer, walk all land here).
@@ -1197,6 +1214,7 @@ export const baseScreen = {
       this._bodyId = pending;
       state.ui.pendingClaimBodyId = null;
     }
+    wireBaseFieldResize(this, this._rootEl);
     // Arrival pass (ORRERY §3.5): only an open may choreograph; the build re-render stays silent.
     this._arriving = true;
     this._render();
@@ -1206,6 +1224,7 @@ export const baseScreen = {
   onHide() {
     this._dispatchPending = null;
     removeBaseField(this);
+    unwireBaseFieldResize(this);
   },
 
   // IMPORTANT: must be a no-op (mirrors settings.js / drill.js). uiRoot.frame() calls
