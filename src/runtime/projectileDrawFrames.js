@@ -4,6 +4,9 @@ import { coastAlpha } from '../render/snapshotFence.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
 const finite = (value) => Number.isFinite(value) ? value : 0;
+// Projectile rows carry no hull, so the HULL column carries the row's fold count: how many past-cap
+// shots the sim folded into this bolt. The presenter draws a folded bolt fatter (damage conserved).
+const FOLD_COUNT = ROW.HULL;
 
 /** Project the existing projectile working set without consulting the presentation journal. */
 export function createProjectileDrawWriter() {
@@ -56,6 +59,7 @@ export function createProjectileDrawWriter() {
       rows[at + ROW.RADIUS] = entity.radius;
       rows[at + ROW.TEAM] = entity.team ?? 0;
       rows[at + ROW.OWNER_ID] = entity.ownerId ?? 0;
+      rows[at + FOLD_COUNT] = finite(entity.data?.foldCount) | 0;
     }
     return { rowCount };
   };
@@ -258,6 +262,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       entity.team = rows[at + ROW.TEAM];
       entity.ownerId = track.ownerId;
       entity.visualRecipe = recipe;
+      entity.foldCount = rows[at + FOLD_COUNT] | 0;
     }
     for (const track of tracks.values()) {
       if (track.seen === applied || track.endTick >= 0) continue;
