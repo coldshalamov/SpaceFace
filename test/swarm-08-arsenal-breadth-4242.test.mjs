@@ -1,5 +1,5 @@
 // SWARM-08 / build_map row 270 — the arcade arsenal's breadth leg: a second gun-gated
-// synthesis (a maxed barrage plus its named rigs becomes the triad mount) and a second
+// synthesis (the bolted barrage plus its named rigs becomes the triad mount) and a second
 // stacking passive (the gun cycler, a faster trigger per coil held). Seed 4242.
 
 import test from 'node:test';
@@ -66,35 +66,27 @@ test('every defId the synthesis shelf names is a real module, including the new 
   assert.ok(TRIAD, 'the shelf names the triad volley synthesis');
   assert.deepEqual(TRIAD.consumes.slice().sort(), ['mod_smart_bank', 'mod_targeting_computer_m']);
   assert.equal(TRIAD.defId, 'mod_triad_mount');
-  assert.equal(TRIAD.requiresWeaponLevel.defId, GUN);
-  assert.equal(TRIAD.requiresWeaponLevel.level, 5);
+  assert.equal(TRIAD.requiresFittedGun, GUN);
   assert.equal(TRIAD.consumes.includes(GUN), false, 'the gun is not spent');
   assert.ok(MODULE_BY_ID.get(TRIAD.defId), 'the product is a fittable module');
 });
 
-test('the triad trade exists exactly at gun level five with every rig held', () => {
+test('the triad trade exists exactly with the gun bolted and every rig held', () => {
   const drifter = SHIP_BY_ID.get('ship_drifter');
   const slots = buildSlotList(drifter);
   const fittings = slots.map((slot, index) => (index === 0 ? GUN : null));
   const parts = TRIAD.consumes.map((defId, i) => ({ instanceId: i + 1, defId }));
-  const atFive = [{ kind: 'swarm_weapon_level', defId: GUN, level: 5 }];
   const noParts = evolutionOffersFor({
-    hullId: 'ship_drifter', slots, fittings, moduleInventory: [], modifiers: atFive,
+    hullId: 'ship_drifter', slots, fittings, moduleInventory: [],
   });
   assert.equal(noParts.length, 0, 'no rigs, no trade');
-  const underLevel = evolutionOffersFor({
-    hullId: 'ship_drifter', slots, fittings,
-    moduleInventory: parts, modifiers: [{ kind: 'swarm_weapon_level', defId: GUN, level: 4 }],
-  });
-  assert.equal(underLevel.length, 0, 'level four does not synthesize');
   const unfitted = evolutionOffersFor({
     hullId: 'ship_drifter', slots, fittings: slots.map(() => null),
     moduleInventory: parts.concat([{ instanceId: 9, defId: GUN }]),
-    modifiers: atFive,
   });
-  assert.equal(unfitted.length, 0, 'a levelled gun in the hold is not the fitted gun');
+  assert.equal(unfitted.length, 0, 'a gun in the hold is not the fitted gun');
   const ready = evolutionOffersFor({
-    hullId: 'ship_drifter', slots, fittings, moduleInventory: parts, modifiers: atFive,
+    hullId: 'ship_drifter', slots, fittings, moduleInventory: parts,
   });
   assert.equal(ready.length, 1);
   assert.equal(ready[0].id, 'evo_triad_volley');

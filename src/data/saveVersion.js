@@ -29,4 +29,6 @@
 //      catalyst state (towjaw/derelictExpedition/convoyRaid/stormChase/kineticCatalysts).
 // v26: the Adventure Pilot Tree — player.pilot { schema, xp, level, points, nodes, banked, respecs }
 //      (absent before v26; the migration normalizes any stray record and leaves it absent otherwise).
-export const CURRENT_VERSION = 26;
+// v27: weapon levels are gone from Swarm — a legacy run blob drops its swarm_weapon_level
+//      receipts and resumes at stock gun rates (fh2-feel-swarm-curve-09).
+export const CURRENT_VERSION = 27;
