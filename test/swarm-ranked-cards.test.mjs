@@ -40,7 +40,7 @@ test('a ranked card stays eligible until rank 3, in Swarm only', () => {
   const mind = getPilotCard('conjurer_strong_mind');
   assert.equal(isPilotCardEligible(mind, pilotWith(times(mind.id, 2)), 'swarm'), true, 'Strong Mind ranks up in Swarm');
   assert.ok(eligiblePilotCards(pilotWith([]), 'swarm').some((c) => c.id === shot.id));
-  assert.ok(pilotPicksRemaining(pilotWith(times(shot.id, 2)), 'swarm') > 0);
+  assert.ok(pilotPicksRemaining(pilotWith(times(shot.id, 2)), 'swarm', 'swarm') > 0);
 });
 
 test('+1 Shot fires bolts side by side on one heading, one more per rank', () => {

@@ -19,7 +19,7 @@ function climb(door, order) {
   // A climb to the top: a high pilot level, so Telekinesis (open from level 3) is takeable.
   const pilot = { points: {}, nodes: [], banked: 0, offer: null, level: 99 };
   for (let guard = 0; guard < 500; guard++) {
-    const remaining = pilotPicksRemaining(pilot, door);
+    const remaining = pilotPicksRemaining(pilot, door, door === 'swarm' ? 'swarm' : null);
     const open = eligiblePilotCards(pilot, door);
     if (remaining > 0) assert.ok(open.length > 0, `${door}: ${remaining} picks left but nothing to take (${pilot.nodes.join(', ')})`);
     if (!open.length) break;

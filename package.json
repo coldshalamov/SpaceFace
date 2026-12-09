@@ -95,7 +95,7 @@
     "check:replay": "node scripts/sf.mjs replay verify test/47a.inputs.json --seed 47 --ticks 720 --expect test/47a.telemetry.save-v27.expected.json --hash --repeat 20 --reload-at 600",
     "check:one-clock": "node scripts/check-one-world-clock.mjs",
     "check:sim": "node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --hash --repeat 20 --reload-at 600",
-    "check:sim-budget": "node scripts/fleet/game-lock.mjs run -- node scripts/engine/budget-check.mjs",
+    "check:sim-budget": "node scripts/engine/budget-check.mjs",
     "check:sim:quick": "node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2 --reload-at 600",
     "check:sim:compare": "node scripts/sf-sim.mjs compare 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --reload-at 600",
     "check:sim:dynamic": "node scripts/sf-sim.mjs compare 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --reload-at 600",
