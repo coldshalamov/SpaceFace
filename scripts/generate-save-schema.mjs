@@ -1,35 +1,61 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import { CURRENT_VERSION, MIGRATIONS } from '../src/save/migrations.js';
+import { saveSectionTable } from '../src/save/registry.js';
 
 const ROOT_URL = new URL('../', import.meta.url);
 const SCHEMA_PATH = new URL('SAVE_SCHEMA.md', ROOT_URL);
+const SHAPE_PATH = new URL('design/program/engine/save-shape.json', ROOT_URL);
+const IS_MAIN = Boolean(process.argv[1]) && pathToFileURL(process.argv[1]).href === import.meta.url;
 const MODE = process.argv.includes('--write')
   ? 'write'
   : process.argv.includes('--check')
     ? 'check'
     : 'print';
 
-const report = buildSchemaReport();
-const markdown = renderMarkdown(report);
+if (IS_MAIN) runCli();
 
-if (MODE === 'write') {
-  writeFileSync(SCHEMA_PATH, markdown);
-  console.log(`Wrote ${fileURLToPath(SCHEMA_PATH)}`);
-} else if (MODE === 'check') {
-  const existing = readFileSync(SCHEMA_PATH, 'utf8');
-  // A clean Windows checkout may materialize this generated Markdown as CRLF while the generator
-  // deliberately emits repository-stable LF. Schema truth is textual content, not checkout EOL.
-  assert.equal(normalizeEol(existing), normalizeEol(markdown),
-    'SAVE_SCHEMA.md is stale; run node scripts/generate-save-schema.mjs --write');
-  console.log(`SAVE_SCHEMA.md OK (version ${CURRENT_VERSION}, ${report.paths.length} paths)`);
-} else {
-  process.stdout.write(markdown);
+function runCli() {
+  const report = buildSchemaReport();
+  const markdown = renderMarkdown(report);
+  const shape = report.shape;
+  const shapeText = JSON.stringify(shape, null, 2) + '\n';
+
+  if (MODE === 'write') {
+    refuseUnmigratedShapeChange(shape);
+    writeFileSync(SCHEMA_PATH, markdown);
+    writeFileSync(SHAPE_PATH, shapeText);
+    console.log(`Wrote ${fileURLToPath(SCHEMA_PATH)}`);
+    console.log(`Wrote ${fileURLToPath(SHAPE_PATH)}`);
+  } else if (MODE === 'check') {
+    const existing = readFileSync(SCHEMA_PATH, 'utf8');
+    // A clean Windows checkout may materialize this generated Markdown as CRLF while the generator
+    // deliberately emits repository-stable LF. Schema truth is textual content, not checkout EOL.
+    assert.equal(normalizeEol(existing), normalizeEol(markdown),
+      'SAVE_SCHEMA.md is stale; run node scripts/generate-save-schema.mjs --write');
+    assert.equal(normalizeEol(readFileSync(SHAPE_PATH, 'utf8')), normalizeEol(shapeText),
+      'save-shape.json is stale; run node scripts/generate-save-schema.mjs --write');
+    console.log(`SAVE_SCHEMA.md OK (version ${CURRENT_VERSION}, ${report.paths.length} paths)`);
+  } else {
+    process.stdout.write(markdown);
+  }
+}
+
+/** Regeneration is allowed only in a change that also moves a version: a shape that differs from the
+ *  recorded one while CURRENT_VERSION and every section version are unchanged is an unmigrated change. */
+function refuseUnmigratedShapeChange(shape) {
+  let recorded;
+  try { recorded = JSON.parse(readFileSync(SHAPE_PATH, 'utf8')); } catch { return; }
+  const verdict = diffSaveShape(recorded, shape);
+  if (verdict.shapeProblems.length && !verdict.versionsMoved) {
+    throw new Error(`Refusing to regenerate save-shape.json: ${verdict.shapeProblems.join('; ')}. `
+      + 'Add a migration in src/save/migrations.js and bump CURRENT_VERSION or the section version first.');
+  }
 }
 
 function normalizeEol(value) {
@@ -56,8 +82,54 @@ function buildSchemaReport() {
     paths: collectPaths(data),
     migrations: migrationReport.steps,
     migrationCoverage: migrationReport.coverage,
+    shape: buildShape(data),
   };
 }
+
+/** A fresh game's save shape: per section the sorted key paths with types only, never values. */
+function buildShape(data) {
+  const versions = {};
+  for (const row of saveSectionTable('slot')) versions[row.key] = row.version;
+  const sections = {};
+  for (const key of Object.keys(data).sort()) {
+    const rows = [];
+    shapePaths(key, data[key], rows);
+    sections[key] = [...new Set(rows)].sort();
+  }
+  const sectionVersions = {};
+  for (const key of Object.keys(sections)) sectionVersions[key] = versions[key] ?? null;
+  return { saveVersion: CURRENT_VERSION, sectionVersions, sections };
+}
+
+function shapePaths(path, node, rows) {
+  rows.push(`${path}: ${describeType(node)}`);
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    if (node.length) shapePaths(`${path}[]`, node[0], rows);
+    return;
+  }
+  for (const key of Object.keys(node)) shapePaths(`${path}.${key}`, node[key], rows);
+}
+
+/** Pure comparison used by the generator and by test/save-shape-lock.test.mjs. */
+export function diffSaveShape(recorded, live) {
+  const shapeProblems = [];
+  for (const key of new Set([...Object.keys(recorded.sections || {}), ...Object.keys(live.sections)])) {
+    const had = new Set((recorded.sections || {})[key] || []);
+    const has = new Set(live.sections[key] || []);
+    const gained = [...has].filter((p) => !had.has(p));
+    const lost = [...had].filter((p) => !has.has(p));
+    if (gained.length || lost.length) {
+      shapeProblems.push(`section ${key} ${[gained.length ? `gained keys ${gained.slice(0, 5).join(', ')}` : '', lost.length ? `lost keys ${lost.slice(0, 5).join(', ')}` : ''].filter(Boolean).join(' and ')}`);
+    }
+  }
+  const versionsMoved = recorded.saveVersion !== live.saveVersion
+    || JSON.stringify(recorded.sectionVersions) !== JSON.stringify(live.sectionVersions);
+  return { shapeProblems, versionsMoved };
+}
+
+/** The live shape of a freshly created, seeded game. */
+export function buildLiveSaveShape() { return buildSchemaReport().shape; }
 
 function seedSaveablePlayer(state) {
   state.mode = 'flight';

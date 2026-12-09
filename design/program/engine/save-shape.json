@@ -1,0 +1,830 @@
+{
+  "saveVersion": 28,
+  "sectionVersions": {
+    "aceMemory": 1,
+    "aftermathWrecks": 1,
+    "archive": 1,
+    "automation": 1,
+    "bandRadio": 1,
+    "bombs": 1,
+    "borrowedSun": 1,
+    "borrowedVoice": 1,
+    "bracket": 1,
+    "calendar": 1,
+    "capitalBoss": 1,
+    "careerLadders": 1,
+    "careerOrigins": 1,
+    "cargo": 1,
+    "charges": 1,
+    "choir": 1,
+    "chronicler": 1,
+    "claims": 1,
+    "combat": 1,
+    "concord": 1,
+    "convoyRaid": 1,
+    "crafting": 1,
+    "crew": 1,
+    "derelictExpedition": 1,
+    "docket": 1,
+    "economy": 1,
+    "economyContracts": 1,
+    "encounterDirector": 1,
+    "enemyMind": 1,
+    "entities": 1,
+    "entropy": 1,
+    "environmentMaterials": 1,
+    "factionPresence": 1,
+    "factions": 1,
+    "fieldDepletion": 1,
+    "fields": 1,
+    "flight": 1,
+    "formations": 1,
+    "frontier": 1,
+    "fulfillment": 1,
+    "helix": 1,
+    "ilexArk": 1,
+    "industrialDisasters": 1,
+    "kilnback": 1,
+    "kineticCatalysts": 1,
+    "kineticLeague": 1,
+    "lastShift": 1,
+    "latchNine": 1,
+    "lawSecurity": 1,
+    "lineProgression": 1,
+    "livingPoiBehaviors": 1,
+    "longBerth": 1,
+    "lossLedger": 1,
+    "mail": 1,
+    "mercyService": 1,
+    "meridian": 1,
+    "meta": 1,
+    "missions": 1,
+    "morrow": 1,
+    "mothlight": 1,
+    "nav": 1,
+    "nemesis": 1,
+    "nemesisDeployment": 1,
+    "npcJobs": 1,
+    "onboarding": 1,
+    "orbitalGalleryLedger": 1,
+    "palletJack": 1,
+    "physics": 1,
+    "player": 1,
+    "provenance": 1,
+    "ravel": 1,
+    "reactiveMatter": 1,
+    "recoveryEncounters": 1,
+    "redKite": 1,
+    "regionalEcology": 1,
+    "rigWorkshop": 1,
+    "rubric": 1,
+    "ruckus": 1,
+    "ruud": 1,
+    "sableVenn": 1,
+    "salvage": 1,
+    "salvageOutfits": 1,
+    "scenario": 1,
+    "scissorwake": 1,
+    "secondRinse": 1,
+    "sectorSim": 1,
+    "settings": 1,
+    "shipLedger": 1,
+    "shipbreakingYard": 1,
+    "signalInvestigation": 1,
+    "sites": 1,
+    "snares": 1,
+    "solstice": 1,
+    "spectrum": 1,
+    "stationServices": 1,
+    "stormChase": 1,
+    "stunts": 1,
+    "survivorPod": 1,
+    "tacticalAI": 1,
+    "tallyho": 1,
+    "tensionDirector": 1,
+    "towjaw": 1,
+    "towlineTable": 1,
+    "traffic": 1,
+    "uiScreenMemory": 1,
+    "uiWatchlist": 1,
+    "understoryGardens": 1,
+    "v2Flavor": 1,
+    "vael": 1,
+    "vergeCourt": 1,
+    "vesper": 1,
+    "world": 1,
+    "worldNews": 1,
+    "worldPressure": 1,
+    "wreckCourt": 1
+  },
+  "sections": {
+    "aceMemory": [
+      "aceMemory: object"
+    ],
+    "aftermathWrecks": [
+      "aftermathWrecks: object"
+    ],
+    "archive": [
+      "archive: object"
+    ],
+    "automation": [
+      "automation.accumulators.creditBuffer: number",
+      "automation.accumulators.upkeepDebt: number",
+      "automation.accumulators: object",
+      "automation.balance.activeRefByTier: array",
+      "automation.balance.activeRefByTier[]: number",
+      "automation.balance.distressGraceSec: number",
+      "automation.balance.offlineCapSec: number",
+      "automation.balance.offlineEff: number",
+      "automation.balance.overflowEff: number",
+      "automation.balance.passiveCapFrac: number",
+      "automation.balance: object",
+      "automation.drones: array",
+      "automation.fleet: array",
+      "automation.fleetCap: number",
+      "automation.meta.lastTickTime: number",
+      "automation.meta.lostAssetsLog: array",
+      "automation.meta.rngSeed: number",
+      "automation.meta.totalPassiveEarnedLifetime: number",
+      "automation.meta: object",
+      "automation.outposts: array",
+      "automation.traders: array",
+      "automation: object"
+    ],
+    "bandRadio": [
+      "bandRadio: object"
+    ],
+    "bombs": [
+      "bombs: object"
+    ],
+    "borrowedSun": [
+      "borrowedSun: null"
+    ],
+    "borrowedVoice": [
+      "borrowedVoice: null"
+    ],
+    "bracket": [
+      "bracket: object"
+    ],
+    "calendar": [
+      "calendar: object"
+    ],
+    "capitalBoss": [
+      "capitalBoss: null"
+    ],
+    "careerLadders": [
+      "careerLadders: object"
+    ],
+    "careerOrigins": [
+      "careerOrigins: object"
+    ],
+    "cargo": [
+      "cargo.capMass: number",
+      "cargo.capVolume: number",
+      "cargo.items: object",
+      "cargo.slotCount: number",
+      "cargo.slots: array",
+      "cargo: object"
+    ],
+    "charges": [
+      "charges: null"
+    ],
+    "choir": [
+      "choir: object"
+    ],
+    "chronicler": [
+      "chronicler: object"
+    ],
+    "claims": [
+      "claims.bodies: array",
+      "claims: object"
+    ],
+    "combat": [
+      "combat.actions.active: array",
+      "combat.actions.cooldowns: array",
+      "combat.actions.nextInstanceSeq: number",
+      "combat.actions.nextRequestSeq: number",
+      "combat.actions.requests: array",
+      "combat.actions: object",
+      "combat.attachments.byId: object",
+      "combat.attachments.nextId: number",
+      "combat.attachments: object",
+      "combat.combatSchemaVersion: number",
+      "combat.entities: array",
+      "combat.lastPlayerDefeat: null",
+      "combat.schemaVersion: number",
+      "combat.statusNextPendingSeq: number",
+      "combat: object"
+    ],
+    "concord": [
+      "concord: object"
+    ],
+    "convoyRaid": [
+      "convoyRaid: null"
+    ],
+    "crafting": [
+      "crafting.queues: object",
+      "crafting: object"
+    ],
+    "crew": [
+      "crew: object"
+    ],
+    "derelictExpedition": [
+      "derelictExpedition: null"
+    ],
+    "docket": [
+      "docket: object"
+    ],
+    "economy": [
+      "economy: object"
+    ],
+    "economyContracts": [
+      "economyContracts: object"
+    ],
+    "encounterDirector": [
+      "encounterDirector: object"
+    ],
+    "enemyMind": [
+      "enemyMind: null"
+    ],
+    "entities": [
+      "entities.ceresWorkfleetRefs: array",
+      "entities.freeIds: array",
+      "entities.nextEntityId: number",
+      "entities.nextOccupantGeneration: null",
+      "entities.persistent: array",
+      "entities.player._isPlayer: boolean",
+      "entities.player.alive: boolean",
+      "entities.player.cap: number",
+      "entities.player.capMax: number",
+      "entities.player.data.defId: string",
+      "entities.player.data.fittings: array",
+      "entities.player.data: object",
+      "entities.player.factionId: string",
+      "entities.player.hull: number",
+      "entities.player.hullMax: number",
+      "entities.player.id: number",
+      "entities.player.mass: number",
+      "entities.player.occupantGeneration: null",
+      "entities.player.pos.x: number",
+      "entities.player.pos.z: number",
+      "entities.player.pos: object",
+      "entities.player.radius: number",
+      "entities.player.rot: number",
+      "entities.player.shield: number",
+      "entities.player.shieldMax: number",
+      "entities.player.team: number",
+      "entities.player.type: string",
+      "entities.player.vel.x: number",
+      "entities.player.vel.z: number",
+      "entities.player.vel: object",
+      "entities.player: object",
+      "entities.simTime: number",
+      "entities.tick: number",
+      "entities: object"
+    ],
+    "entropy": [
+      "entropy.core.draws: number",
+      "entropy.core.seed0: number",
+      "entropy.core.state: number",
+      "entropy.core: object",
+      "entropy.covered: array",
+      "entropy.covered[]: string",
+      "entropy.schema: string",
+      "entropy.trafficRngSeed: null",
+      "entropy.uncovered: array",
+      "entropy.uncovered[]: string",
+      "entropy.weapons: null",
+      "entropy: object"
+    ],
+    "environmentMaterials": [
+      "environmentMaterials.blasts: array",
+      "environmentMaterials.reactions: array",
+      "environmentMaterials: object"
+    ],
+    "factionPresence": [
+      "factionPresence: object"
+    ],
+    "factions": [
+      "factions: object"
+    ],
+    "fieldDepletion": [
+      "fieldDepletion: object"
+    ],
+    "fields": [
+      "fields: null"
+    ],
+    "flight": [
+      "flight.mode: string",
+      "flight.modeChangedTick: number",
+      "flight.modeReason: string",
+      "flight.previousMode: string",
+      "flight: object"
+    ],
+    "formations": [
+      "formations: object"
+    ],
+    "frontier": [
+      "frontier: object"
+    ],
+    "fulfillment": [
+      "fulfillment: object"
+    ],
+    "helix": [
+      "helix: object"
+    ],
+    "ilexArk": [
+      "ilexArk: null"
+    ],
+    "industrialDisasters": [
+      "industrialDisasters.schemaVersion: number",
+      "industrialDisasters.site.anchor.x: number",
+      "industrialDisasters.site.anchor.z: number",
+      "industrialDisasters.site.anchor: object",
+      "industrialDisasters.site.attempt: number",
+      "industrialDisasters.site.completed: array",
+      "industrialDisasters.site.crisis: null",
+      "industrialDisasters.site.declined: boolean",
+      "industrialDisasters.site.discovered: boolean",
+      "industrialDisasters.site.drill: boolean",
+      "industrialDisasters.site.history: array",
+      "industrialDisasters.site.id: string",
+      "industrialDisasters.site.inspected: boolean",
+      "industrialDisasters.site.returnCrisis: null",
+      "industrialDisasters.site.rewardReceipts: object",
+      "industrialDisasters.site.sectorId: string",
+      "industrialDisasters.site.signalled: boolean",
+      "industrialDisasters.site: object",
+      "industrialDisasters: object"
+    ],
+    "kilnback": [
+      "kilnback: null"
+    ],
+    "kineticCatalysts": [
+      "kineticCatalysts: null"
+    ],
+    "kineticLeague": [
+      "kineticLeague: null"
+    ],
+    "lastShift": [
+      "lastShift: null"
+    ],
+    "latchNine": [
+      "latchNine: null"
+    ],
+    "lawSecurity": [
+      "lawSecurity: object"
+    ],
+    "lineProgression": [
+      "lineProgression: object"
+    ],
+    "livingPoiBehaviors": [
+      "livingPoiBehaviors: object"
+    ],
+    "longBerth": [
+      "longBerth: object"
+    ],
+    "lossLedger": [
+      "lossLedger: object"
+    ],
+    "mail": [
+      "mail: object"
+    ],
+    "mercyService": [
+      "mercyService: null"
+    ],
+    "meridian": [
+      "meridian: object"
+    ],
+    "meta": [
+      "meta.createdAt: string",
+      "meta.lastSavedAt: string",
+      "meta.playtimeS: number",
+      "meta.seed: number",
+      "meta.version: number",
+      "meta: object"
+    ],
+    "missions": [
+      "missions.missions.active: array",
+      "missions.missions.boards: object",
+      "missions.missions.completedLog: array",
+      "missions.missions.config: null",
+      "missions.missions.nextId: number",
+      "missions.missions.receipts: array",
+      "missions.missions: object",
+      "missions.story.ambientQueue: array",
+      "missions.story.ambientTimerS: number",
+      "missions.story.beatIndex: number",
+      "missions.story.branch: null",
+      "missions.story.chainProgress: number",
+      "missions.story.endgameChoice: null",
+      "missions.story.endgameDeclined: array",
+      "missions.story.endgameOffered: boolean",
+      "missions.story.flags: object",
+      "missions.story.graffitiShown: object",
+      "missions.story.persistentCargo: array",
+      "missions.story.phase: number",
+      "missions.story.seenComms: object",
+      "missions.story: object",
+      "missions: object"
+    ],
+    "morrow": [
+      "morrow: object"
+    ],
+    "mothlight": [
+      "mothlight: null"
+    ],
+    "nav": [
+      "nav.autoTravel: boolean",
+      "nav.autopilot.active: boolean",
+      "nav.autopilot.arrivalRadius: number",
+      "nav.autopilot.label: string",
+      "nav.autopilot.status: string",
+      "nav.autopilot.target: null",
+      "nav.autopilot.targetEntityId: null",
+      "nav.autopilot: object",
+      "nav.route: null",
+      "nav.waypoint: null",
+      "nav: object"
+    ],
+    "nemesis": [
+      "nemesis: null"
+    ],
+    "nemesisDeployment": [
+      "nemesisDeployment: null"
+    ],
+    "npcJobs": [
+      "npcJobs: object"
+    ],
+    "onboarding": [
+      "onboarding: null"
+    ],
+    "orbitalGalleryLedger": [
+      "orbitalGalleryLedger: null"
+    ],
+    "palletJack": [
+      "palletJack: null"
+    ],
+    "physics": [
+      "physics: null"
+    ],
+    "player": [
+      "player.activeShipIndex: number",
+      "player.boostActive: boolean",
+      "player.bounty: number",
+      "player.credits: number",
+      "player.debt: number",
+      "player.droneTierCap: number",
+      "player.efficiencyMods.cargoCapMult: number",
+      "player.efficiencyMods.energyRegenMult: number",
+      "player.efficiencyMods.miningYieldMult: number",
+      "player.efficiencyMods.shieldRegenMult: number",
+      "player.efficiencyMods.tradeFeeMult: number",
+      "player.efficiencyMods: object",
+      "player.fireGroups.1: array",
+      "player.fireGroups.2: array",
+      "player.fireGroups: object",
+      "player.heat: number",
+      "player.heatZone.active: boolean",
+      "player.heatZone.center.x: number",
+      "player.heatZone.center.z: number",
+      "player.heatZone.center: object",
+      "player.heatZone.clearAfterS: number",
+      "player.heatZone.level: number",
+      "player.heatZone.outsideS: number",
+      "player.heatZone.radius: number",
+      "player.heatZone.sectorId: null",
+      "player.heatZone: object",
+      "player.hints.firstCargoFull: boolean",
+      "player.hints.firstCombat: boolean",
+      "player.hints.firstFlight: boolean",
+      "player.hints.firstGate: boolean",
+      "player.hints.firstShieldDrop: boolean",
+      "player.hints.firstStation: boolean",
+      "player.hints: object",
+      "player.insurance.deductibleCr: number",
+      "player.insurance.insuredModules: boolean",
+      "player.insurance.lastStationId: null",
+      "player.insurance.rate: number",
+      "player.insurance: object",
+      "player.loadoutPresets: array",
+      "player.magnetRange: number",
+      "player.massSeed.cooldownUntil: number",
+      "player.massSeed: object",
+      "player.miningBeam.directToCargo: boolean",
+      "player.miningBeam.dps: number",
+      "player.miningBeam.range: number",
+      "player.miningBeam.tierId: string",
+      "player.miningBeam: object",
+      "player.miningTargetId: null",
+      "player.moduleInventory: array",
+      "player.ownedShips: array",
+      "player.ownedShips[].defId: string",
+      "player.ownedShips[].fittings: array",
+      "player.ownedShips[]: object",
+      "player.researchPoints: number",
+      "player.researchedNodes: array",
+      "player.salvageRights: number",
+      "player.stationLife.deeds.sector_helios_prime.encounterId: string",
+      "player.stationLife.deeds.sector_helios_prime.outcome: string",
+      "player.stationLife.deeds.sector_helios_prime.sectorId: string",
+      "player.stationLife.deeds.sector_helios_prime.shapeId: string",
+      "player.stationLife.deeds.sector_helios_prime.simTime: number",
+      "player.stationLife.deeds.sector_helios_prime.text: string",
+      "player.stationLife.deeds.sector_helios_prime: object",
+      "player.stationLife.deeds: object",
+      "player.stationLife.rescueNotices.sector_helios_prime.recordId: string",
+      "player.stationLife.rescueNotices.sector_helios_prime.sectorId: string",
+      "player.stationLife.rescueNotices.sector_helios_prime.simTime: number",
+      "player.stationLife.rescueNotices.sector_helios_prime: object",
+      "player.stationLife.rescueNotices: object",
+      "player.stationLife.schemaVersion: number",
+      "player.stationLife: object",
+      "player.stats.biggestSingleProfit: number",
+      "player.stats.creditsEarned: number",
+      "player.stats.kills: number",
+      "player.stats.lifetimeProfit: number",
+      "player.stats.missionsDone: number",
+      "player.stats.smuggledValue: number",
+      "player.stats.totalPassiveEarnedLifetime: number",
+      "player.stats.tradesCount: number",
+      "player.stats: object",
+      "player.targetId: null",
+      "player: object"
+    ],
+    "provenance": [
+      "provenance: object"
+    ],
+    "ravel": [
+      "ravel: object"
+    ],
+    "reactiveMatter": [
+      "reactiveMatter: null"
+    ],
+    "recoveryEncounters": [
+      "recoveryEncounters: object"
+    ],
+    "redKite": [
+      "redKite: null"
+    ],
+    "regionalEcology": [
+      "regionalEcology: object"
+    ],
+    "rigWorkshop": [
+      "rigWorkshop: null"
+    ],
+    "rubric": [
+      "rubric: object"
+    ],
+    "ruckus": [
+      "ruckus: object"
+    ],
+    "ruud": [
+      "ruud: object"
+    ],
+    "sableVenn": [
+      "sableVenn: null"
+    ],
+    "salvage": [
+      "salvage: object"
+    ],
+    "salvageOutfits": [
+      "salvageOutfits: null"
+    ],
+    "scenario": [
+      "scenario.active: null",
+      "scenario.actorBindings: object",
+      "scenario.enteredBeatIds: array",
+      "scenario.facts: object",
+      "scenario.schemaVersion: number",
+      "scenario.unresolvedActorIds: array",
+      "scenario: object"
+    ],
+    "scissorwake": [
+      "scissorwake: null"
+    ],
+    "secondRinse": [
+      "secondRinse: null"
+    ],
+    "sectorSim": [
+      "sectorSim: object"
+    ],
+    "settings": [
+      "settings.accessibility.audioCues: boolean",
+      "settings.accessibility.captionBackground: boolean",
+      "settings.accessibility.captionSize: string",
+      "settings.accessibility.captions: boolean",
+      "settings.accessibility.colorblindMode: string",
+      "settings.accessibility.dyslexiaFont: boolean",
+      "settings.accessibility.flashReduce: boolean",
+      "settings.accessibility.haptics: string",
+      "settings.accessibility.highContrast: boolean",
+      "settings.accessibility.holdToToggle: object",
+      "settings.accessibility.motionAsked: boolean",
+      "settings.accessibility.motionDefaultVersion: number",
+      "settings.accessibility.motionPreference: string",
+      "settings.accessibility.motionPrompted: boolean",
+      "settings.accessibility: object",
+      "settings.audio.ambient: number",
+      "settings.audio.combat: number",
+      "settings.audio.comms: number",
+      "settings.audio.defaultMuteVersion: number",
+      "settings.audio.engine: number",
+      "settings.audio.master: number",
+      "settings.audio.mono: boolean",
+      "settings.audio.music: number",
+      "settings.audio.muteOnFocusLoss: boolean",
+      "settings.audio.muted: boolean",
+      "settings.audio.nightMode: boolean",
+      "settings.audio.sfx: number",
+      "settings.audio.ui: number",
+      "settings.audio.voice: number",
+      "settings.audio: object",
+      "settings.capture.recordFlightClips: boolean",
+      "settings.capture: object",
+      "settings.controls.bindings: null",
+      "settings.controls.flightMode: string",
+      "settings.controls.gamepad.curve: string",
+      "settings.controls.gamepad.deadzone: number",
+      "settings.controls.gamepad.deadzoneRight: number",
+      "settings.controls.gamepad.enabled: boolean",
+      "settings.controls.gamepad.glyphSet: string",
+      "settings.controls.gamepad.invertY: boolean",
+      "settings.controls.gamepad.scheme: string",
+      "settings.controls.gamepad.schemeSuggested: boolean",
+      "settings.controls.gamepad.sensitivityAim: number",
+      "settings.controls.gamepad.sensitivityFly: number",
+      "settings.controls.gamepad: object",
+      "settings.controls.masslineBindingProfile: string",
+      "settings.controls.mouse.invertY: boolean",
+      "settings.controls.mouse.sensitivity: number",
+      "settings.controls.mouse: object",
+      "settings.controls: object",
+      "settings.gameplay.aiBackend: string",
+      "settings.gameplay.autosaveIntervalS: number",
+      "settings.gameplay.controlScheme: string",
+      "settings.gameplay.controlSchemeV2: boolean",
+      "settings.gameplay.damageNumbers: boolean",
+      "settings.gameplay.difficulty: string",
+      "settings.gameplay.gameSpeed: number",
+      "settings.gameplay.hitPips: boolean",
+      "settings.gameplay.masslineReleaseAssist: string",
+      "settings.gameplay.orbitAssistStrength: string",
+      "settings.gameplay.pauseOnFocusLoss: boolean",
+      "settings.gameplay.physicsBackend: string",
+      "settings.gameplay.pursuitSlotAssist: boolean",
+      "settings.gameplay.stuntMoments: string",
+      "settings.gameplay.stuntMomentsDefaultVersion: number",
+      "settings.gameplay.targetAssistStrength: string",
+      "settings.gameplay.tutorialHints: boolean",
+      "settings.gameplay: object",
+      "settings.glassPreset: string",
+      "settings.uiScale: number",
+      "settings.video.arcadeEffects: string",
+      "settings.video.autoFrameCapVersion: number",
+      "settings.video.bloom: boolean",
+      "settings.video.bloomLevels: number",
+      "settings.video.bloomStrength: number",
+      "settings.video.bloomThreshold: number",
+      "settings.video.brightness: number",
+      "settings.video.chaseClose: boolean",
+      "settings.video.dynamicResolution: boolean",
+      "settings.video.energyMaterials: boolean",
+      "settings.video.engineTrails: boolean",
+      "settings.video.fov: number",
+      "settings.video.frameCap: number",
+      "settings.video.hudOpacity: number",
+      "settings.video.hudScale: number",
+      "settings.video.motionReduce: boolean",
+      "settings.video.nocturne: boolean",
+      "settings.video.nocturneAtmosphere: boolean",
+      "settings.video.nocturneQuality: string",
+      "settings.video.nocturneShadows: boolean",
+      "settings.video.particleQuality: string",
+      "settings.video.pixelRatioCap: number",
+      "settings.video.postFx: boolean",
+      "settings.video.qualityMode: string",
+      "settings.video.qualityPreset: string",
+      "settings.video.renderGraph: boolean",
+      "settings.video.renderScale: number",
+      "settings.video.resolution: number",
+      "settings.video.screenShake: number",
+      "settings.video.shadows: boolean",
+      "settings.video.shadowsDefaultVersion: number",
+      "settings.video.sharpen: boolean",
+      "settings.video.vsync: boolean",
+      "settings.video: object",
+      "settings: object"
+    ],
+    "shipLedger": [
+      "shipLedger: object"
+    ],
+    "shipbreakingYard": [
+      "shipbreakingYard.activeJobId: null",
+      "shipbreakingYard.anchor: null",
+      "shipbreakingYard.cycles.bellwether: number",
+      "shipbreakingYard.cycles.lark: number",
+      "shipbreakingYard.cycles.vesper: number",
+      "shipbreakingYard.cycles: object",
+      "shipbreakingYard.discovered: boolean",
+      "shipbreakingYard.history: array",
+      "shipbreakingYard.jobs: object",
+      "shipbreakingYard.nextJob: number",
+      "shipbreakingYard.revision: number",
+      "shipbreakingYard.schema: number",
+      "shipbreakingYard.sectorId: string",
+      "shipbreakingYard.seed: number",
+      "shipbreakingYard.slots: object",
+      "shipbreakingYard.stats.completedJobs: number",
+      "shipbreakingYard.stats.deliveredParts: number",
+      "shipbreakingYard.stats.earnedCr: number",
+      "shipbreakingYard.stats.lostParts: number",
+      "shipbreakingYard.stats.spentCr: number",
+      "shipbreakingYard.stats: object",
+      "shipbreakingYard: object"
+    ],
+    "signalInvestigation": [
+      "signalInvestigation.wreckSurvey.investigated: object",
+      "signalInvestigation.wreckSurvey.milestones: object",
+      "signalInvestigation.wreckSurvey: object",
+      "signalInvestigation: object"
+    ],
+    "sites": [
+      "sites: object"
+    ],
+    "snares": [
+      "snares: null"
+    ],
+    "solstice": [
+      "solstice: object"
+    ],
+    "spectrum": [
+      "spectrum: null"
+    ],
+    "stationServices": [
+      "stationServices: object"
+    ],
+    "stormChase": [
+      "stormChase: null"
+    ],
+    "stunts": [
+      "stunts: null"
+    ],
+    "survivorPod": [
+      "survivorPod: object"
+    ],
+    "tacticalAI": [
+      "tacticalAI: null"
+    ],
+    "tallyho": [
+      "tallyho: object"
+    ],
+    "tensionDirector": [
+      "tensionDirector: null"
+    ],
+    "towjaw": [
+      "towjaw: null"
+    ],
+    "towlineTable": [
+      "towlineTable: null"
+    ],
+    "traffic": [
+      "traffic: object"
+    ],
+    "uiScreenMemory": [
+      "uiScreenMemory.bags: object",
+      "uiScreenMemory.v: number",
+      "uiScreenMemory: object"
+    ],
+    "uiWatchlist": [
+      "uiWatchlist: array"
+    ],
+    "understoryGardens": [
+      "understoryGardens: null"
+    ],
+    "v2Flavor": [
+      "v2Flavor: object"
+    ],
+    "vael": [
+      "vael: object"
+    ],
+    "vergeCourt": [
+      "vergeCourt: object"
+    ],
+    "vesper": [
+      "vesper: object"
+    ],
+    "world": [
+      "world: object"
+    ],
+    "worldNews": [
+      "worldNews: null"
+    ],
+    "worldPressure": [
+      "worldPressure: object"
+    ],
+    "wreckCourt": [
+      "wreckCourt: null"
+    ]
+  }
+}
