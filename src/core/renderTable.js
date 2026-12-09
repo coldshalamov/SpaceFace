@@ -843,7 +843,11 @@ export function createRenderTableReader(descriptor, options = {}) {
       out.reverse = rows[o + RENDER_ROW.REVERSE];
       return out;
     },
-    /** Counted whole-group drops since the table was minted. */
+    /**
+     * Counted drops since the table was minted. Beams and tether drop whole groups; projectile rows
+     * past the cap are dropped and counted per tick while the first rows still publish, and an
+     * error tick (count 0, projectile overflow bit set) counts here too.
+     */
     groupDrops: () => ({
       beams: Atomics.load(header, H_BEAM_DROPS),
       tether: Atomics.load(header, H_TETHER_DROPS),

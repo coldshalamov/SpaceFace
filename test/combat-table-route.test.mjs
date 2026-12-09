@@ -9,7 +9,8 @@ import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFr
 import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import { createProjectileDrawView, createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
 import {
-  createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_PROJECTILE_CAPACITY,
+  createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_GROUP_OVERFLOW,
+  RENDER_PROJECTILE_CAPACITY,
 } from '../src/core/renderTable.js';
 import { feedCombatTable } from './helpers/combatTableFeed.mjs';
 
@@ -83,5 +84,53 @@ test('more live bolts than the table holds keeps the first rows updating instead
   assert.equal(view.applyTable(slot, 1), true, 'the next tick is taken, not held');
   view.presentAt(11 / 60);
   assert.equal(view.entities.length, RENDER_PROJECTILE_CAPACITY);
+  assert.equal(view.entities[0].pos.x, 5);
+});
+
+test('an error tick holds the bolts on screen; the next good tick moves them', () => {
+  const bolt = {
+    id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
+    pos: { x: 1, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
+  };
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const fill = createProjectileDrawWriter();
+  let calls = 0;
+  const writer = createRenderTableWriter(table, {
+    groups: {
+      projectiles: (state, columns) => {
+        calls++;
+        if (calls === 2) throw new Error('projectile filler error');
+        return fill(state, columns);
+      },
+    },
+  });
+  const reader = createRenderTableReader(table);
+  const view = createProjectileDrawView();
+  const state = (tick, x) => {
+    bolt.pos.x = x;
+    return {
+      tick, simTime: tick / 60, entities: new Map(), playerId: 1,
+      entityIndex: { ready: true, projectiles: [bolt] },
+    };
+  };
+  writer.writeTick(state(10, 1), 10, 10 / 60, 0);
+  let slot = reader.latest({}).slot;
+  assert.equal(view.applyTable(slot, 1), true);
+  view.presentAt(10 / 60);
+  assert.equal(view.entities.length, 1);
+  assert.equal(view.entities[0].pos.x, 1);
+  writer.writeTick(state(11, 3), 11, 11 / 60, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(slot.projectileCount, 0, 'the error tick publishes no rows');
+  assert.ok(slot.groupOverflow & RENDER_GROUP_OVERFLOW.PROJECTILES, 'the error tick sets the projectile bit');
+  assert.equal(view.applyTable(slot, 1), false, 'the error tick is held, not applied');
+  view.presentAt(11 / 60);
+  assert.equal(view.entities.length, 1, 'the live bolt stays drawn');
+  assert.equal(view.entities[0].pos.x, 1, 'the held frame did not move');
+  writer.writeTick(state(12, 5), 12, 12 / 60, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(view.applyTable(slot, 1), true, 'the next good tick is taken');
+  view.presentAt(12 / 60);
+  assert.equal(view.entities.length, 1);
   assert.equal(view.entities[0].pos.x, 5);
 });
