@@ -1,5 +1,6 @@
 // §22 B9 — the last five seconds of a kill play back from the positions the sim stepped.
-// Skip leaves the results model. Seeds 4242 and 8008 take the same path to the same place.
+// The capture freezes the ring on the death sample. Seeds 4242 and 8008 take the same path
+// to the same place.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -7,11 +8,8 @@ import {
   KILL_REPLAY_S,
   captureKillReplay,
   killReplay,
-  killReplayActions,
   noteKillReplaySample,
-  replaySampleAt,
   resetKillReplay,
-  skipKillReplay,
 } from '../src/systems/killReplay.js';
 
 function fly(seed) {
@@ -41,19 +39,19 @@ test('five seconds of the same seeded path lands within a hull length', () => {
   for (const seed of [4242, 8008]) {
     const first = fly(seed);
     const again = fly(seed);
-    const endA = replaySampleAt(first, KILL_REPLAY_S);
-    const endB = replaySampleAt(again, KILL_REPLAY_S);
+    const endA = first.samples[first.samples.length - 1];
+    const endB = again.samples[again.samples.length - 1];
     const drift = Math.hypot(endA.bx - endB.bx, endA.bz - endB.bz);
     assert.ok(drift < first.hullLength, `seed ${seed} replay drifted ${drift}`);
     assert.equal(first.seed, seed);
     assert.ok(first.samples.length > 60, 'the window is the whole five seconds, not one instant');
-    const start = replaySampleAt(first, 0);
+    const start = first.samples[0];
     assert.ok(Math.hypot(endA.bx - start.bx, endA.bz - start.bz) > first.hullLength,
       'the body is somewhere else at the end of the five seconds');
   }
 });
 
-test('the live ring records a survival step and skip leaves the stunt names', () => {
+test('the live ring records a survival step and freezes it on the death sample', () => {
   resetKillReplay();
   const state = {
     tick: 0,
@@ -73,19 +71,8 @@ test('the live ring records a survival step and skip leaves the stunt names', ()
   }
   const victim = { id: 2, collisionRadius: 9, pos: { x: other.pos.x, z: 0 } };
   const record = captureKillReplay(state, victim);
-  const end = replaySampleAt(record, KILL_REPLAY_S);
+  const end = record.samples[record.samples.length - 1];
   assert.ok(Math.hypot(end.bx - victim.pos.x, end.bz - victim.pos.z) < record.hullLength);
-
-  const result = {
-    headline: 'The run ended.',
-    stuntKills: [{ name: 'Bolas' }],
-    killReplay: record,
-  };
-  assert.deepEqual(killReplayActions(result), ['Replay the last kill', 'Skip the replay']);
-  skipKillReplay(result);
-  assert.deepEqual(killReplayActions(result), []);
-  assert.equal(result.headline, 'The run ended.');
-  assert.deepEqual(result.stuntKills, [{ name: 'Bolas' }]);
 });
 
 test('a closer wreck does not steal the live hull the player is killing', () => {

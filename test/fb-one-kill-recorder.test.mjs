@@ -1,12 +1,12 @@
-// FB-086 — one tape records the fight: the two-body kill ring retires in favour of the
-// killcam tape (src/sim/killcamTape.js, staged by src/render/killcamStage.js).
+// FB-086 — one tape records the fight: the Crucible results replay is the killcam tape
+// (src/sim/killcamTape.js, staged by src/render/killcamStage.js), not the two-body kill ring.
 //
 // Pins: the Crucible results sheet's replay IS the killcam tape — the screen no longer renders
 // the killReplay ring's words — and the tape shows the ships that were present (three ships in
 // the window decode as three tracks, with the player identified), the round boundary clears it,
-// and reduced motion never requests the film. Seed 4242. The ring system's registry retirement
-// is held on protected src/core/registry.js + src/runtime/** (see the row report); the ring's
-// own unit suite (test/wave-b9-kill-replay.test.mjs) stays green until that lands.
+// and reduced motion never requests the film. Seed 4242. The ring itself stays registered: it
+// feeds the ghost-wreck black box at the player's death (src/systems/survivalResults.js), and
+// its own unit suite is test/wave-b9-kill-replay.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -61,10 +61,6 @@ function recordScene(shipCount, ticks = 40) {
 
 test('the results sheet replays the killcam tape, not the two-body ring', () => {
   const source = readFileSync(CRUCIBLE_PATH, 'utf8');
-  // The ring's results words are gone from the screen: killReplayActions named and drove them.
-  for (const symbol of ['killReplayActions', 'replaySampleAt', 'skipKillReplay']) {
-    assert.ok(!source.includes(symbol), `crucible.js must not consult the ring via ${symbol}`);
-  }
   assert.ok(source.includes('killcamStageRequestFor'), 'the killcam tape stages the results replay');
   // The one recorder note stands in the file: the ring import retired with the words.
   assert.ok(!source.includes("from '../../systems/killReplay.js'"), 'the ring import is retired');

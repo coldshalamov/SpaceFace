@@ -1,6 +1,7 @@
 // §22 B9 — the last five seconds of a kill, from the positions the sim already stepped.
-// Round end plays that path back. Skip leaves the results model alone.
-// The ring is fixed-size. Nothing here writes velocity, credits, or the run.
+// The ring freezes at the player's death and thins into the ghost-wreck black box; the results
+// screen replays the killcam tape instead. The ring is fixed-size. Nothing here writes velocity,
+// credits, or the run.
 //
 // ADVENTURE TAPE — the flight side of the same instrument. The replay surface is a tape: it
 // needs ticks, a seed, an input ring to read boost burns from, and event marks. This producer
@@ -67,7 +68,7 @@ function samplesFromRing() {
   return out;
 }
 
-/** Test and system share this. One sample of where the bodies were. */
+/** Tests and the moment-machine tool share this. One sample of where the bodies were. */
 export function noteKillReplaySample(px, pz, bx, bz) {
   pushSample(Number(px) || 0, Number(pz) || 0, Number(bx) || 0, Number(bz) || 0);
 }
@@ -131,32 +132,9 @@ export function captureKillReplay(state, victim) {
     tick,
     durationS: KILL_REPLAY_S,
     hullLength: radius,
-    skipped: false,
     samples,
     body: samples[samples.length - 1],
   };
-}
-
-/** Where the replay is at `elapsed` seconds. t = 5s is the death sample. */
-export function replaySampleAt(record, elapsedSeconds) {
-  const samples = record && record.samples;
-  if (!samples || !samples.length) return null;
-  const duration = record.durationS > 0 ? record.durationS : KILL_REPLAY_S;
-  const u = Math.max(0, Math.min(1, (Number(elapsedSeconds) || 0) / duration));
-  const index = Math.min(samples.length - 1, Math.round(u * (samples.length - 1)));
-  return samples[index];
-}
-
-export function killReplayActions(result) {
-  const replay = result && result.killReplay;
-  if (!replay || replay.skipped || !replay.samples || replay.samples.length < 2) return [];
-  return ['Replay the last kill', 'Skip the replay'];
-}
-
-export function skipKillReplay(result) {
-  if (!result || !result.killReplay) return result;
-  result.killReplay = { ...result.killReplay, skipped: true };
-  return result;
 }
 
 // ── the Adventure tape ──────────────────────────────────────────────────────
