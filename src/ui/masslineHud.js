@@ -22,6 +22,8 @@
 // Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
 // nothing but its own DOM. Runs late in UPDATE_ORDER; every update exits immediately when the
 // master flag is off or the DOM is absent (headless-safe by construction).
+import { ensureStyle } from './kit/style.js';
+import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { massline2Flag } from '../data/featureFlags.js';
@@ -282,17 +284,22 @@ function bracketWordSize(element, text, viewport, lifted) {
   const estimated = estimateCaptionWidth(text);
   if (element) {
     const bindingEnd = lifted ? text.indexOf(' · ') : -1;
-    if (bindingEnd > 0 && (element.textContent !== text || !element.querySelector('kbd'))) {
+    if (bindingEnd > 0 && (element._sfText !== text || !element.querySelector('kbd'))) {
       const kbd = document.createElement('kbd');
-      kbd.textContent = text.slice(0, bindingEnd);
+      setText(kbd, text.slice(0, bindingEnd));
       const separator = document.createElement('span');
       separator.className = 'ml2-visor-separator';
-      separator.textContent = ' · ';
+      setText(separator, ' · ');
       const verb = document.createElement('span');
       verb.className = 'ml2-visor-verb';
-      verb.textContent = text.slice(bindingEnd + 3);
+      setText(verb, text.slice(bindingEnd + 3));
       element.replaceChildren(kbd, separator, verb);
-    } else if (bindingEnd <= 0 && element.textContent !== text) element.textContent = text;
+      // Prime the shared text cache with the structured words: the caller's setText with the
+      // same words must skip instead of flattening the kbd structure back to plain text.
+      element._sfText = text;
+    }
+    // No plain-text write here: every caller paints the final caption through setText right
+    // after placeHudBracketWords, so this helper owns only the visor structure above.
     setStyle(element, 'display', 'block');
     setStyle(element, 'boxSizing', 'border-box');
     setStyle(element, 'maxWidth', `${limit}px`);
@@ -1500,7 +1507,7 @@ export const masslineHud = {
     }
     setStyle(dom.previewSvg, 'display', showLeader ? 'block' : 'none');
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
-    if (dom.previewEl.textContent !== paint) dom.previewEl.textContent = paint;
+    setText(dom.previewEl, paint);
     setAttr(dom.previewEl, 'data-bracket-state', read.state);
     setAttr(dom.previewEl, 'aria-label', offscreen ? `${text}, offscreen` : text);
     setAttr(dom.previewEl, 'data-receipt-id', String(receipt.id || ''));
@@ -1546,7 +1553,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'display', placed.hidden ? 'none' : 'block');
     setClass(dom.previewEl, 'ml2-preview-snare', false);
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
-    if (dom.previewEl.textContent !== text) dom.previewEl.textContent = text;
+    setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'CAN');
     setAttr(dom.previewEl, 'data-throw-cue', '1');
     setAttr(dom.previewEl, 'data-window', releaseWindowOpen(state) ? '1' : '0');
@@ -1592,7 +1599,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'display', placed.hidden ? 'none' : 'block');
     setClass(dom.previewEl, 'ml2-preview-snare', false);
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
-    if (dom.previewEl.textContent !== text) dom.previewEl.textContent = text;
+    setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', holds ? 'CAN' : 'DENIED');
     setAttr(dom.previewEl, 'aria-label', offscreen ? `${text}, offscreen` : text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
@@ -1657,7 +1664,7 @@ export const masslineHud = {
     setClass(dom.previewEl, 'ml2-preview-snare', false);
     resetPreviewStyles(dom);
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
-    if (dom.previewEl.textContent !== paint) dom.previewEl.textContent = paint;
+    setText(dom.previewEl, paint);
     setAttr(dom.previewEl, 'data-bracket-state', read.state);
     setAttr(dom.previewEl, 'aria-label', text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
@@ -1720,7 +1727,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'display', placed.hidden ? 'none' : 'block');
     setClass(dom.previewEl, 'ml2-preview-snare', false);
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
-    if (dom.previewEl.textContent !== text) dom.previewEl.textContent = text;
+    setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'verdict');
     setAttr(dom.previewEl, 'aria-label', text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
@@ -1739,7 +1746,7 @@ export const masslineHud = {
   _hideAcquisitionPreview(dom) {
     this._clearLinePress();
     setStyle(dom.previewEl, 'display', 'none');
-    if (dom.previewEl.textContent) dom.previewEl.textContent = '';
+    setText(dom.previewEl, '');
     setAttr(dom.previewEl, 'data-throw-cue', '0');
     setAttr(dom.previewEl, 'data-window', '0');
     setBracketShape(dom.previewMark, '');
@@ -1785,7 +1792,7 @@ export const masslineHud = {
     setStyle(dom.previewSourceMark, 'display', 'none');
     setStyle(dom.previewEl, 'display', 'block');
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
-    if (dom.previewEl.textContent !== text) dom.previewEl.textContent = text;
+    setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'aria-label', 'Transverse Snare ready. Press Massline to deploy the shown crossing line.');
     setAttr(dom.previewEl, 'data-receipt-id', String(preview.receiptId || ''));
     setAttr(dom.previewEl, 'data-target-id', 'free-target-line');
@@ -1878,7 +1885,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'display', 'block');
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
     setClass(dom.previewEl, 'ml2-preview-snare', false);
-    if (dom.previewEl.textContent !== text) dom.previewEl.textContent = text;
+    setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'aria-label', aria);
     setAttr(dom.previewEl, 'data-receipt-id', String((selected && receipt.id) || setup.sourceReceiptId || ''));
     setAttr(dom.previewEl, 'data-target-id', String((selected && selected.targetId) || ''));
@@ -1955,9 +1962,7 @@ export const masslineHud = {
         const advisory = cue.label
           ? `${cue.label} · COLLATERAL RISK · ${collateral.label}`
           : `COLLATERAL RISK · ${collateral.label}`;
-        if (dom.throwLabel && dom.throwLabel.textContent !== advisory) {
-          dom.throwLabel.textContent = advisory;
-        }
+        setText(dom.throwLabel, advisory);
         setAttr(dom.throwEl, 'aria-label',
           `${cue.ariaLabel}, possible collateral risk near ${collateral.label.toLowerCase()}`);
       }
@@ -2009,10 +2014,7 @@ export const masslineHud = {
       count += 1;
     }
     if (count < 2) { setStyle(svg, 'display', 'none'); return; }
-    if (dom.ghostD !== d) {
-      dom.ghostD = d;
-      dom.ghostPath.setAttribute('d', d);
-    }
+    setAttr(dom.ghostPath, 'd', d);
     setClass(svg, 'ml2-hot', !!hot);
     setStyle(svg, 'display', 'block');
   },
@@ -2127,7 +2129,7 @@ export const masslineHud = {
       setStyle(markEl, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
     }
     setClass(markEl, 'ml2-offscreen', offscreen);
-    if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
+    setText(labelEl, label);
     return true;
   },
 
@@ -2246,7 +2248,7 @@ export const masslineHud = {
       setStyle(dom.strainFill, 'transform', `scaleX(${read.fill})`);
       setClass(dom.strainPill, 'ml2-warn', read.warn);
       const label = share ? share.text : (coupling ? coupling.short : 'ROPE');
-      if (dom.strainText && dom.strainText.textContent !== label) dom.strainText.textContent = label;
+      setText(dom.strainText, label);
       setAttr(dom.strainPill, 'aria-label', share
         ? `Load split ${share.text}`
         : warned
@@ -2258,7 +2260,7 @@ export const masslineHud = {
             : `Massline line load ${Math.round(clamp01(shown) * 100)} percent`);
     } else if (prev && prev.warned) {
       setClass(dom.strainPill, 'ml2-warn', false);
-      if (dom.strainText && dom.strainText.textContent !== 'ROPE') dom.strainText.textContent = 'ROPE';
+      setText(dom.strainText, 'ROPE');
     }
     // FB-006 — the RIDE chip. The fill is the share of the anchor's speed the ride has lent the
     // player; the words stay in the pill grammar (FOCUS/CLOAK/LINE) with the numbers in the
@@ -2345,12 +2347,7 @@ export const masslineHud = {
       || typeof document.createElementNS !== 'function') return null;
     const host = document.getElementById('hud') || document.body;
     if (!host) return null;
-    if (!document.getElementById('sf-ml2-css')) {
-      const style = document.createElement('style');
-      style.id = 'sf-ml2-css';
-      style.textContent = MASSLINE_HUD_CSS;
-      (document.head || host).appendChild(style);
-    }
+    ensureStyle(document, 'sf-ml2-css', MASSLINE_HUD_CSS);
     const root = document.createElement('div');
     root.id = 'sf-ml2';
     if (this._lean) root.className = 'ml2-lean';
@@ -2526,7 +2523,7 @@ export const masslineHud = {
     this._lineStrainReadout = createLineStrainReadout(root);
     this._dom = {
       root, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
-      ghostSvg, ghostPath, ghostD: null,
+      ghostSvg, ghostPath,
       throwEl, throwLabel, selfEl, selfLabel, ringSvg, ringCircle,
       orbitSvg, orbitCircle,
       threatMark, threatMarkLabel, snagMark, snagMarkLabel,
@@ -2599,7 +2596,7 @@ function pinToCueRing(rawX, rawY, viewportWidth, viewportHeight) {
 }
 
 function applyCueState(element, label, cue) {
-  if (label && label.textContent !== cue.label) label.textContent = cue.label;
+  setText(label, cue.label);
   setAttr(element, 'aria-label', cue.ariaLabel);
   setAttr(element, 'data-window-state', cue.state);
   setAttr(element, 'data-direction', cue.direction);
@@ -2615,36 +2612,7 @@ function clearMasslineMarkRecord() {
   rec.orbit.show = false;
 }
 
-function setStyle(element, property, value) {
-  if (!element) return;
-  const cache = element._sfStyle || (element._sfStyle = Object.create(null));
-  if (cache[property] === value) return;
-  cache[property] = value;
-  element.style[property] = value;
-}
-
-function setCssVar(element, property, value) {
-  if (!element) return;
-  const cache = element._sfCssVar || (element._sfCssVar = Object.create(null));
-  if (cache[property] === value) return;
-  cache[property] = value;
-  element.style.setProperty(property, value);
-}
-
-function setAttr(element, name, value) {
-  if (!element) return;
-  const cache = element._sfAttr || (element._sfAttr = Object.create(null));
-  if (cache[name] === value) return;
-  cache[name] = value;
-  element.setAttribute(name, value);
-}
-
-function setClass(element, name, enabled) {
-  if (!element) return;
-  const cache = element._sfClass || (element._sfClass = Object.create(null));
-  const value = !!enabled;
-  if (cache[name] === value) return;
-  cache[name] = value;
-  element.classList.toggle(name, value);
-}
+// Inline-style, CSS-variable, attribute and class writes go through the shared change-only
+// binder in kit/bind.js (imported above): one _sfStyle/_sfAttr/_sfClass/_sfCssVar cache per
+// property, shared with the rest of the flight HUD. No private copies remain.
 
