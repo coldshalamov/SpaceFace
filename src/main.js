@@ -16,6 +16,7 @@ import { configureRacingCorridorSession } from './world/racingCorridor.js';
 import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { createScreenAwake } from './core/screenAwake.js';
+import { createLeaveGuard } from './core/leaveGuard.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
 
@@ -497,6 +498,10 @@ async function bootBody(handoff = null) {
     // the Wake Lock API is missing or refused.
     const screenAwake = createScreenAwake();
     screenAwake.start();
+    // Browser-only: a stray Back/swipe mid-Swarm-round stays in the round, and
+    // closing the tab mid-round meets the browser's leave prompt. Inert in the
+    // Electron build, which already blocks navigation in its main process.
+    const leaveGuard = createLeaveGuard({ getState: () => state });
     const closeRuntime = createPresentationRuntimeCloser({
       stopPresentation() {
         retryPreparedOpeningRoom = null;
@@ -511,6 +516,7 @@ async function bootBody(handoff = null) {
         try { startupReportControl?.destroy(); } catch (error) { errors.push(error); }
         try { loopController?.stop?.(); } catch (error) { errors.push(error); }
         try { screenAwake.stop(); } catch (error) { errors.push(error); }
+        try { leaveGuard.dispose(); } catch (error) { errors.push(error); }
         if (errors.length > 0) {
           throw new AggregateError(errors, 'Presentation listener teardown failed');
         }
