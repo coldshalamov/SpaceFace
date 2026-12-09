@@ -12,6 +12,7 @@ agent runs.
 
 ## Lead notes (newest first; read these at the start of every batch, and they override anything below)
 
+- 12-09 11:20: check:sim and check:sim:v3 are green again at 4c524ecf484. The 47a golden and 9 replay goldens (swarm-r1..r4, chain, restart, tether-throw, r12-tape, adv-47a) were re-recorded for the 09/09B Swarm shelf changes. A red against those goldens after that commit is new: treat it as caused by the job that moved it.
 - 12-09 10:40: 20 new jobs (GPU frame cost, HUD writes only on change, memory freed on leaving a room, stability) are in the job list. plans/first-hour/audit-ops-2026-12-09.json lists 69 audit findings on older open jobs (drop = already done or obsolete, merge, reprioritize, retier, reseat), each with evidence. Before you build a job, check whether it has an op there and follow it if the evidence holds.
 - **12-09 10:05.** The run starts now.
   - The load limit is 8 agents at once: the owner raised the page file, and there has been no crash since.
