@@ -195,14 +195,9 @@ const GAMEPAD_STATIC_TEXT = Object.freeze({
 // verb the game ships with no default button at all is on the context wheel under G18-02 — the
 // sheet says where it lives instead of calling it a gap.
 const UNBOUND_BY_PLAYER = 'Not set. Set it in Settings';
-// Pad actions that are wheel slices (the wheel itself keeps its hold-Y seat).
-const WHEEL_SLICE_PAD_ACTIONS = Object.freeze(new Set([
-  'mine', 'brake', 'countermeasure', 'travelBurn', 'cycleBomb', 'scanPulse', 'siteBeam',
-  'cloak', 'cruise', 'deployBeacon', 'deployShieldPylon', 'jettisonLot',
-  'gyreSnare', 'autoFire', 'reelIn', 'reelOut', 'strafeLeft', 'strafeRight',
-]));
-// Keyboard-side slice verbs, straight from the wheel's own list — one source for "no key
-// seat but still reachable".
+// Every verb the context wheel actually carries, straight from the wheel's own slice list (SLICES)
+// — one source for "no seat of its own but still reachable". Both the keyboard rows and the pad
+// rows ask this set, so a verb the wheel does not hold is never taught as a wheel route.
 const WHEEL_SLICE_ACTIONS = Object.freeze(new Set(SLICES.map((s) => s.action)));
 
 const GAMEPAD_ROW_BY_LABEL = new Map(GAMEPAD_ROW_ACTIONS.map((row) => [row[0], row]));
@@ -224,7 +219,7 @@ export function gamepadControlRows(map) {
     const labels = gamepadButtonLabels(action, resolved, { dual: stock });
     if (!labels.length) {
       // G18-02: a slice with no pad seat lives on the wheel — name the wheel's own button.
-      if (WHEEL_SLICE_PAD_ACTIONS.has(action)) {
+      if (WHEEL_SLICE_ACTIONS.has(action)) {
         const wheel = gamepadButtonLabels('contextWheel', resolved, { dual: stock }).join(' or ') || 'Y';
         return [label, null, `hold ${wheel} — context wheel`];
       }
@@ -585,7 +580,7 @@ export function rigStations(state) {
     else pad = { main: '' };
     // A wheel-slice station with no pad seat names the wheel's own button; a slice a player
     // deliberately unbound still reads honestly because the wheel keeps it reachable.
-    if (s.padAction && !pad.main && WHEEL_SLICE_PAD_ACTIONS.has(s.padAction)) {
+    if (s.padAction && !pad.main && WHEEL_SLICE_ACTIONS.has(s.padAction)) {
       pad = { main: `hold ${shortPad(gamepadButtonLabels('contextWheel', padMap)[0] || 'Y')}`, alt: 'wheel' };
     }
     // A station with no key and no pad seat teaches nothing (the lateral thrusters where A and D steer):
