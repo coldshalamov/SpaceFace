@@ -90,6 +90,33 @@ export const HUD_CSS = `
   .sf-bar--heat.sf-bar--venting .sf-bar__fill { background:var(--k-red); }
   .sf-bar--boost .sf-bar__fill { background:var(--hud-cyan); }
 
+  /* Bottom-third calm dim (data-sf-quiet on #hud, hudAttention.resolveHudQuiet): after 2.5 s
+     with no hull/shield/armor/energy/heat/charge/lock change, the live cluster's numerals and
+     bars sit at .55 and its labels at .8; any change rises back at once. Rise 120 ms, fall
+     900 ms, none under reduce-motion. Numerals and bars only — power icons and the ship art
+     keep full strength, and no readout is folded into the hull silhouette. The targets are the
+     visor cluster's real readouts (hull/shield/heat meter fills, hull/shield values, the heat
+     value, the speed numeral, ammo counts); the legacy .sf-bar rows are fixture-only markup
+     (views/flightInstruments.hudBarMarkup has no live caller) and are not dimmed. */
+  #hud .orr-hud-cluster :is(.orr-numeral, .sf-integrity__hull-value, .sf-integrity__shield-value,
+      .orr-visor__reading .orr-value, .orr-cluster__count) { transition:opacity 120ms ease; }
+  #hud .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
+      .orr-visor__line .orr-label, .orr-speeddial .orr-label) { transition:opacity 120ms ease; }
+  #hud .orr-hud-cluster .orr-visor__meter-fill {
+    transition:opacity 120ms ease, transform 180ms var(--dp-ease-out, ease-out); }
+  #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.orr-numeral, .sf-integrity__hull-value,
+      .sf-integrity__shield-value, .orr-visor__reading .orr-value, .orr-cluster__count) {
+    opacity:.55; transition:opacity 900ms ease; }
+  #hud[data-sf-quiet="1"] .orr-hud-cluster .orr-visor__meter-fill {
+    opacity:.55; transition:opacity 900ms ease, transform 180ms var(--dp-ease-out, ease-out); }
+  #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
+      .orr-visor__line .orr-label, .orr-speeddial .orr-label) {
+    opacity:.8; transition:opacity 900ms ease; }
+  html.sf-reduce-motion #hud .orr-hud-cluster :is(.orr-numeral, .sf-integrity__hull-value,
+      .sf-integrity__shield-value, .orr-visor__reading .orr-value, .orr-cluster__count,
+      .orr-visor__meter-fill, .sf-integrity__label, .sf-integrity__shield-label,
+      .orr-visor__line .orr-label, .orr-speeddial .orr-label) { transition:none; }
+
   /* ===== nav / target-lock readout — chromeless text, relocated into the bottom-left column (§3E) ===== */
    .sf-nav-readout { position:relative; text-align:left;
     pointer-events:none; contain:layout paint style;

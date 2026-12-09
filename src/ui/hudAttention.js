@@ -41,6 +41,77 @@ export function resolveHudAttention(state, { lastPlayerHullHitAt = -Infinity, we
   if (openingWindowActive(state)) return 'teach';
   return 'calm';
 }
+
+// ── HUD quiet (bottom-third calm dim) ────────────────────────────────────────
+// `calm` above cannot carry the dim: resolveHudAttention returns 'fight' for a
+// whole live Swarm round, so a dim keyed on it would never fire there. Quiet is
+// its own definition, keyed on the live vitals actually changing — hull, shield
+// and armor on the player entity, the power pool (cap) and boost energy, weapon
+// heat, impulse-charge stock and armed charges, and the target lock
+// (state.player.targetId). True once nothing in that signature has changed for
+// HUD_QUIET_AFTER_S seconds, and no hull hit landed inside the same window.
+export const HUD_QUIET_AFTER_S = 2.5;
+
+export function createHudQuietTracker() {
+  return { sig: null, changedAt: null };
+}
+
+function quietInt(value) {
+  return Number.isFinite(value) ? Math.round(value) : '';
+}
+
+function hudQuietSignature(state) {
+  const p = state && state.entities && typeof state.entities.get === 'function' && state.playerId != null
+    ? state.entities.get(state.playerId) : null;
+  let heatBand = 0;
+  const weapons = p && p.data && Array.isArray(p.data.weapons) ? p.data.weapons : null;
+  if (weapons) {
+    for (const w of weapons) {
+      if (!w) continue;
+      const max = Number.isFinite(w.heatMax) && w.heatMax > 0 ? w.heatMax : 100;
+      const frac = Math.max(0, Math.min(1, (Number(w._heat) || 0) / max));
+      heatBand = Math.max(heatBand, Math.floor(frac * 10));
+    }
+  }
+  const charges = p && p.data && p.data.impulseCharges
+    ? (p.data.impulseCharges.count ?? p.data.impulseCharges.stock)
+    : undefined;
+  const lock = state && state.player ? state.player.targetId : null;
+  return [
+    quietInt(p && p.hull),
+    quietInt(p && p.shield),
+    quietInt(p && p.armorHp),
+    quietInt(p && p.cap),
+    quietInt(p && p.boost && p.boost.energy),
+    heatBand,
+    quietInt(charges),
+    quietInt(state && state.player && state.player.armedChargeCount),
+    lock == null ? '' : String(lock),
+  ].join('|');
+}
+
+/**
+ * True when the flight HUD has nothing to say: the quiet signature (see above)
+ * is unchanged for HUD_QUIET_AFTER_S and no hull hit landed inside that window.
+ * The tracker is the caller's; every call that sees a changed signature
+ * re-arms the window. Unknown clocks never read as quiet.
+ */
+export function resolveHudQuiet(state, tracker, { lastPlayerHullHitAt = -Infinity } = {}) {
+  if (!state || !tracker || typeof tracker !== 'object') return false;
+  const now = Number(state.simTime);
+  if (!Number.isFinite(now)) return false;
+  const sig = hudQuietSignature(state);
+  if (tracker.sig !== sig || tracker.changedAt == null || now < tracker.changedAt) {
+    tracker.sig = sig;
+    tracker.changedAt = now;
+    return false;
+  }
+  if (Number.isFinite(lastPlayerHullHitAt) && now >= lastPlayerHullHitAt
+    && now - lastPlayerHullHitAt < HUD_QUIET_AFTER_S) {
+    return false;
+  }
+  return now - tracker.changedAt >= HUD_QUIET_AFTER_S;
+}
 // ── One voice per moment (design/overhaul/08 §1.2, §4) ───────────────────────────────────────
 // The objective line says what is next and the aim tag says the verb; besides those, ONE thing
 // speaks. Every surface that can speak on the flight glass is ranked here, once, and the HUD's

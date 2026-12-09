@@ -134,6 +134,8 @@ import {
   formatRosterCount,
   hudJobFromState,
   resolveHudAttention,
+  createHudQuietTracker,
+  resolveHudQuiet,
   markFirstUseHint,
   noteFirstWantedMark,
   shouldShowFirstUseHint,
@@ -2621,6 +2623,7 @@ export function createHud(ctx, alerts) {
 
   let lastPlayerHullHitAt = -Infinity;
   let lastObservedPlayerHull = null;
+  const hudQuietTracker = createHudQuietTracker();
 
   // EMP / Shield collapse + hull-hit attention window listeners on event bus
   if (ctx.bus && typeof ctx.bus.on === 'function') {
@@ -5109,6 +5112,9 @@ export function createHud(ctx, alerts) {
       // hostile closing to weapons range flips the HUD into its fight state on time.
       const hudAttention = resolveHudAttention(state, { lastPlayerHullHitAt });
       hudLean.put(HUD_SLOT.attention, hudLean.intern(hudAttention));
+      // Bottom-third calm dim: ticked here on every readouts pass (not inside the lean-gated
+      // paint below) so the dim rises/falls on the slow clock, never on the lean cadence.
+      setAttr(root, 'data-sf-quiet', resolveHudQuiet(state, hudQuietTracker, { lastPlayerHullHitAt }) ? '1' : '0');
       if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
     // Reticle accuracy bloom: decay _recoilBloom toward 0. Sustained fire expands the crosshair
