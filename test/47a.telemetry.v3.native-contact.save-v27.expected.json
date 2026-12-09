@@ -44,19 +44,19 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 6,
-    "camera:shake": 3,
-    "combat:damage": 17,
+    "audio:cue": 14,
+    "camera:shake": 0,
+    "combat:damage": 5,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 5,
-    "presentation:cameraCue": 3,
-    "presentation:caption": 4,
-    "presentation:cue": 22,
-    "presentation:cueApplied": 22,
-    "presentation:uiCue": 4,
-    "presentation:vfxCue": 5,
-    "projectile:hit": 17,
+    "presentation:audioCue": 3,
+    "presentation:cameraCue": 1,
+    "presentation:caption": 1,
+    "presentation:cue": 10,
+    "presentation:cueApplied": 10,
+    "presentation:uiCue": 1,
+    "presentation:vfxCue": 28,
+    "projectile:hit": 6,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
     "scenario:dialogueLine": 1,
@@ -64,15 +64,14 @@
     "scenario:loaded": 1,
     "ship:boostStart": 1,
     "ship:boostStop": 1,
-    "ship:thrust": 720,
-    "tether:attached": 1,
-    "tether:broken": 1
+    "ship:thrust": 218,
+    "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "740c9f78673568c77fe557ab72ac8f6b0dc69587824e23eca419ed1299c9f248",
+    "authoritativeHash": "5ae1476e7208084ccb7e6c0daf5b4aedb7bead24c00fc721b6780853fdd26d5a",
     "authoritativeHashByReloadAt": {
-      "60": "ba47441e5beaf7593363c3b3ac90bfa53993308e383f46a85172dec374ccf125",
-      "600": "740c9f78673568c77fe557ab72ac8f6b0dc69587824e23eca419ed1299c9f248"
+      "60": "73ce91d3c105aa6e85237da9fbb071f981bccd627be2f19cafe21c52a466973f",
+      "600": "5ae1476e7208084ccb7e6c0daf5b4aedb7bead24c00fc721b6780853fdd26d5a"
     },
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
@@ -303,6 +302,7 @@
     "Seed, input tape, scenario contract, event counts and acceptance thresholds are retained. The V3 replay returns the same authoritative hash at reload ticks 60 and 600 as the uninterrupted run.",
     "[reference] v2 recorded 2026-11-18T09:08:38.984Z by scripts/reference.mjs; ticket QUAL-03-G18-03-PARK-01; reason: Record accepted double-cruise boost and tender haul reputation.; previous hash: 674162910fa953e3dc4739dde62a9ee3c7c03bf641f595aa3ae5b6a96b3cc8d8.",
     "[reference] v1 recorded 2026-11-20T09:41:17.643Z by scripts/reference.mjs; ticket E2-ECON-SLICING; reason: economySlicing ON: the 5 s economy pass drains per fixed tick; receipts land exactly on",
-    "(cont.) 300/600 instead of one tick late; owner no-holds ruling 2026-11-19; previous hash: ba47441e5beaf7593363c3b3ac90bfa53993308e383f46a85172dec374ccf125."
+    "(cont.) 300/600 instead of one tick late; owner no-holds ruling 2026-11-19; previous hash: ba47441e5beaf7593363c3b3ac90bfa53993308e383f46a85172dec374ccf125.",
+    "2026-12-09 re-record after swarm-curve 09/09B (trace counts now match default flight): hash 740c9f78 -> 5ae1476e (reload 600), ba47441e -> 73ce91d3 (reload 60); deterministic."
   ]
 }
