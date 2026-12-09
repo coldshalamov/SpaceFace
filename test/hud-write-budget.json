@@ -1,0 +1,42 @@
+{
+  "definition": "Per-module counts of raw per-frame-pattern write sites (.textContent=, .data=, setAttribute(, .style.<prop>=, .style.setProperty(, .style[..]=) OUTSIDE construction code, scanned by test/hud-steady-frame-gate.test.mjs. Construction = top-level code and writes whose nearest named enclosing function is a build/mount/init/create-style function; writes inside nested per-frame functions count even inside create* mounts. Counts recorded at HEAD for this gate; a count may only fall. New raw writers must go through the change-only binder (src/ui/kit/bind.js).",
+  "modules": {
+    "src/ui/hud.js": 34,
+    "src/ui/masslineHud.js": 0,
+    "src/ui/orrery/flightCluster.js": 5,
+    "src/ui/orrery/speedDial.js": 1,
+    "src/ui/flightHelm.js": 0,
+    "src/ui/bandHud.js": 1,
+    "src/ui/markerCanvas.js": 2,
+    "src/ui/floatingText.js": 22,
+    "src/ui/alerts.js": 20,
+    "src/ui/fieldHud.js": 6,
+    "src/ui/damageIndicators.js": 7,
+    "src/ui/crucibleCombatReadout.js": 1
+  },
+  "knownSites": [
+    {
+      "module": "src/ui/hud.js",
+      "kind": "attribute",
+      "detail": "data-sf-quiet",
+      "element": "div#hud",
+      "count": 1,
+      "maxWritesIn300": 1,
+      "reason": "Calm-dim engages once per calm spell: binder-cached setAttr at hud.js (resolveHudQuiet, hudAttention.js) flips 0->1 when HUD_QUIET_AFTER_S (2.5s) lapses with no hull hit. In the gate mount (30f settle + 300f measured) the single genuine transition lands inside the measured window (frame ~158). Not per-frame churn; bounded to <=1 per 300-frame window."
+    },
+    {
+      "module": "src/ui/orrery/visorDockCue.js",
+      "kind": "style",
+      "detail": "display",
+      "element": "svg.sf-visor-dock-guide",
+      "count": 7,
+      "maxWritesIn300": 3,
+      "reason": "visorDockCue.hide() raw overlay.style.display='none' re-stamped from placeFlightReadouts (hud.js) on the overlay pass while no dock alert is up: 2 writes observed in 300 settled frames at hud.frame(dt). Module is outside this job's files; recorded for the next tidy batch (route through the binder like the other overlay writers). Count is the module's raw-site total by the same scanner; draw() attribute writes only fire when a dock cue actually draws, not in calm flight. Bounded to <=3 per 300-frame window."
+    }
+  ],
+  "observed": {
+    "steadyWritesIn300AtHeadBeforeFix": 303,
+    "steadyWritesIn300AfterFixExcludingKnownSites": 0,
+    "note": "Before: 300x class:sf-hud--danger-quiet on div#hud (raw classList.toggle every syncSafetyAlerts call in hud.js, fixed to binder setClass in this change), 2x style:display on svg.sf-visor-dock-guide, 1x attribute:data-sf-quiet on div#hud. After: only the two named known sites above (2 + 1 writes)."
+  }
+}

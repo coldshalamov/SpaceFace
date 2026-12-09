@@ -4252,7 +4252,7 @@ export function createHud(ctx, alerts) {
     lowHullActive = lowHull;
     // RC-GLASS 474 — danger-quiet: while the hull is critical the tape and tracker dim so the
     // vital instruments breathe; the class releases on the same 30% retire boundary.
-    if (root && root.classList) root.classList.toggle('sf-hud--danger-quiet', lowHull);
+    if (root) setClass(root, 'sf-hud--danger-quiet', lowHull);
     // The glass preset survives reload through settings and re-reads each sync.
     const preset = state && state.settings ? String(state.settings.glassPreset || 'clean') : 'clean';
     if (root && root.dataset && root.dataset.glassPreset !== preset) root.dataset.glassPreset = preset;

@@ -1,12 +1,46 @@
 // Fake document for HUD tests: just enough DOM for the flight HUD and the cargo bag to mount.
+//
+// Opt-in write counting (installDom({ countWrites: true })): every DOM write — style (incl.
+// setProperty/removeProperty), attribute, dataset, class, className, text (element textContent,
+// text-node .data/.nodeValue/textContent), hidden, innerHTML and structure (append/insert/remove)
+// — is appended to dom.writes as { kind, detail, el }, even when the value written equals the
+// value already there, so a rewrite of the same value is caught (the ui-kit-bind dep-test
+// semantics). The counter is off by default and changes nothing for existing consumers.
+// installDom({ advanceClock: true }) lets callers advance the fake performance.now() by dt per
+// frame (dom.advanceTime(ms)) so time-based writers cannot look falsely quiet.
+
+const styleOwners = new WeakMap();
+const classOwners = new WeakMap();
+
+function counterFor(node) {
+  for (let n = node; n; n = n.parentNode) {
+    const counter = n._writeCounter || (n.ownerDocument && n.ownerDocument._writeCounter);
+    if (counter) return counter;
+  }
+  return null;
+}
+
+function recordWrite(node, kind, detail) {
+  const counter = counterFor(node);
+  if (!counter || !counter.enabled || counter.suspended > 0) return;
+  counter.entries.push({ kind, detail: detail == null ? '' : String(detail), el: node });
+}
+
+function quietly(node, fn) {
+  const counter = counterFor(node);
+  if (!counter) return fn();
+  counter.suspended += 1;
+  try { return fn(); } finally { counter.suspended -= 1; }
+}
 
 class HudClassList {
-  constructor() { this.values = new Set(); }
+  constructor(owner) { this.values = new Set(); classOwners.set(this, owner || null); }
   reset(value) { this.values = new Set(String(value || '').split(/\s+/).filter(Boolean)); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
+  add(...values) { recordWrite(classOwners.get(this), 'class', values.join(' ')); values.forEach((value) => this.values.add(value)); }
+  remove(...values) { recordWrite(classOwners.get(this), 'class', values.join(' ')); values.forEach((value) => this.values.delete(value)); }
   contains(value) { return this.values.has(value); }
   toggle(value, force) {
+    recordWrite(classOwners.get(this), 'class', value);
     const active = force === undefined ? !this.values.has(value) : !!force;
     if (active) this.values.add(value); else this.values.delete(value);
     return active;
@@ -14,14 +48,31 @@ class HudClassList {
 }
 
 class HudStyle {
+  constructor(owner) {
+    styleOwners.set(this, owner || null);
+    return new Proxy(this, {
+      set(target, prop, value) {
+        recordWrite(styleOwners.get(target), 'style', String(prop));
+        target[prop] = value;
+        return true;
+      },
+    });
+  }
   setProperty(name, value) { this[name] = String(value); }
-  removeProperty(name) { delete this[name]; }
+  removeProperty(name) {
+    recordWrite(styleOwners.get(this), 'style:removeProperty', String(name));
+    delete this[name];
+  }
 }
 
 class HudText {
   constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
   get textContent() { return this._text; }
-  set textContent(value) { this._text = String(value); }
+  set textContent(value) { recordWrite(this, 'text.textContent', String(value)); this._text = String(value); }
+  get data() { return this._text; }
+  set data(value) { recordWrite(this, 'text.data', String(value)); this._text = String(value); }
+  get nodeValue() { return this._text; }
+  set nodeValue(value) { recordWrite(this, 'text.nodeValue', String(value)); this._text = String(value); }
 }
 
 class HudElement {
@@ -32,37 +83,48 @@ class HudElement {
     this.children = [];
     this.childNodes = this.children;
     this.parentNode = null;
-    this.style = new HudStyle();
-    this.dataset = {};
+    this.style = new HudStyle(this);
+    this.dataset = new Proxy({}, {
+      set: (target, prop, value) => { recordWrite(this, 'dataset', String(prop)); target[prop] = value; return true; },
+      deleteProperty: (target, prop) => { recordWrite(this, 'dataset:delete', String(prop)); return Reflect.deleteProperty(target, prop); },
+    });
     this.attributes = new Map();
-    this.classList = new HudClassList();
+    this.classList = new HudClassList(this);
     this._className = '';
     this._innerHTML = '';
     this._listeners = new Map();
     this.id = '';
-    this.hidden = false;
+    this._hidden = false;
     this.disabled = false;
     this.isConnected = true;
     this.offsetWidth = 1;
     this.type = '';
   }
+  get hidden() { return this._hidden; }
+  set hidden(value) { recordWrite(this, 'hidden', String(!!value)); this._hidden = !!value; }
   get className() { return this._className; }
-  set className(value) { this._className = String(value || ''); this.classList.reset(this._className); }
+  set className(value) {
+    recordWrite(this, 'className', String(value || ''));
+    this._className = String(value || ''); this.classList.reset(this._className);
+  }
   get innerHTML() { return this._innerHTML; }
   set innerHTML(value) {
+    recordWrite(this, 'innerHTML', String(value || ''));
     this._innerHTML = String(value || '');
     this.children.length = 0;
-    parseMarkup(this, this._innerHTML);
+    quietly(this, () => parseMarkup(this, this._innerHTML));
   }
   get textContent() { return this.children.map((child) => child.textContent || '').join(''); }
   set textContent(value) {
+    recordWrite(this, 'textContent', String(value ?? ''));
     this._innerHTML = '';
     this.children.length = 0;
-    if (value != null && String(value) !== '') this.appendChild(new HudText(String(value)));
+    if (value != null && String(value) !== '') quietly(this, () => this.appendChild(new HudText(String(value))));
   }
   get firstChild() { return this.childNodes[0] || null; }
   insertBefore(child, reference) {
     if (reference == null) return this.appendChild(child);
+    recordWrite(this, 'structure:insertBefore', child && child.tagName || '');
     if (!this.childNodes.includes(reference)) throw new DOMException('Reference is not a child', 'NotFoundError');
     if (child === reference) return child;
     child.parentNode?.removeChild(child);
@@ -72,14 +134,20 @@ class HudElement {
   }
   appendChild(child) {
     if (!child) return null;
+    recordWrite(this, 'structure:appendChild', child.tagName || (child.nodeType === 3 ? '#text' : ''));
     if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child);
     child.parentNode = this;
     this.children.push(child);
     return child;
   }
   append(...children) { children.forEach((child) => this.appendChild(typeof child === 'string' ? new HudText(child) : child)); }
-  prepend(child) { if (!child) return null; child.parentNode = this; this.children.unshift(child); return child; }
+  prepend(child) {
+    if (!child) return null;
+    recordWrite(this, 'structure:prepend', child.tagName || (child.nodeType === 3 ? '#text' : ''));
+    child.parentNode = this; this.children.unshift(child); return child;
+  }
   removeChild(child) {
+    recordWrite(this, 'structure:removeChild', child && (child.tagName || (child.nodeType === 3 ? '#text' : '')) || '');
     const i = this.children.indexOf(child);
     if (i >= 0) this.children.splice(i, 1);
     if (child && child.parentNode === this) child.parentNode = null;
@@ -87,16 +155,20 @@ class HudElement {
   }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
   replaceChildren(...nodes) {
+    recordWrite(this, 'structure:replaceChildren', '');
     this.children.length = 0;
     for (const node of nodes) this.appendChild(node);
   }
   setAttribute(name, value) {
     const text = String(value);
+    recordWrite(this, 'attribute', String(name));
     this.attributes.set(name, text);
-    if (name === 'id') this.id = text;
-    if (name === 'class') this.className = text;
-    if (name === 'style') parseStyle(this.style, text);
-    if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = text;
+    quietly(this, () => {
+      if (name === 'id') this.id = text;
+      if (name === 'class') this.className = text;
+      if (name === 'style') parseStyle(this.style, text);
+      if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = text;
+    });
   }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   toggleAttribute(name, force) {
@@ -106,8 +178,11 @@ class HudElement {
     return enabled;
   }
   removeAttribute(name) {
+    recordWrite(this, 'attribute:remove', String(name));
     this.attributes.delete(name);
-    if (name.startsWith('data-')) delete this.dataset[dataKey(name.slice(5))];
+    quietly(this, () => {
+      if (name.startsWith('data-')) delete this.dataset[dataKey(name.slice(5))];
+    });
   }
   addEventListener(type, fn) {
     if (!this._listeners.has(type)) this._listeners.set(type, []);
@@ -148,6 +223,7 @@ class HudElement {
 
 class HudDocument {
   constructor() {
+    this._writeCounter = { enabled: false, suspended: 0, entries: [] };
     this.head = new HudElement(this, 'head');
     this.body = new HudElement(this, 'body');
     this.documentElement = this.body;
@@ -252,7 +328,10 @@ function canvasContext() {
   });
 }
 
-export function installDom() {
+export function installDom(options = {}) {
+  const countWrites = !!(options && options.countWrites);
+  const advanceClock = !!(options && options.advanceClock);
+  let nowMs = options && Number.isFinite(options.clockStartMs) ? options.clockStartMs : 1000;
   const prev = {
     document: globalThis.document,
     window: globalThis.window,
@@ -263,6 +342,7 @@ export function installDom() {
     resize: globalThis.ResizeObserver,
   };
   const doc = new HudDocument();
+  doc._writeCounter.enabled = countWrites;
   const hudRoot = doc.createElement('div');
   hudRoot.id = 'hud';
   doc.body.appendChild(hudRoot);
@@ -275,7 +355,7 @@ export function installDom() {
     removeEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
-  globalThis.performance = { now: () => 1000 };
+  globalThis.performance = { now: () => nowMs };
   globalThis.getComputedStyle = () => ({ display: 'block', getPropertyValue: () => '' });
   globalThis.requestAnimationFrame = () => 1;
   globalThis.cancelAnimationFrame = () => {};
@@ -287,8 +367,16 @@ export function installDom() {
     disconnect() {}
     unobserve() {}
   };
+  const counter = doc._writeCounter;
   return {
     doc,
+    hudRoot,
+    writes: counter.entries,
+    countWrites,
+    advanceClock,
+    now: () => nowMs,
+    advanceTime(ms) { nowMs += Number(ms) || 0; return nowMs; },
+    resetWrites() { counter.entries.length = 0; },
     restore() {
       const put = (key, value) => {
         if (value === undefined) delete globalThis[key];
