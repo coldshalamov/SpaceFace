@@ -18,9 +18,12 @@ confirmed each bug below against that build's code. Master has moved on since th
 If HEAD already fixes it, record "already fixed at HEAD by <sha>" in the receipt and move on. Line numbers are from the
 show build and may have shifted.
 
+**Changes:** six file-disjoint jobs below. Each is built by its own subagent, refuted by a fresh one, and committed on
+its own with its `[fh2:<job id>]` tag.
+
 **Number:** each job ends LANDED (with a focused test that fails before your fix and passes after) or REVERTED (with
-the refuter's reason). `check:sim` stays at sha256 `5d8d588f010405a79ca5cd364d5f2d59ece6e4c61e59b103bcc436c84d320ccb`;
-none of these jobs touches the simulation.
+the refuter's reason). `npm run -s check:sim:quick` stays green against the golden committed at HEAD. None of these
+jobs touches the simulation.
 
 **Budget:** 50 minutes.
 
