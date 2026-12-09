@@ -140,6 +140,40 @@ test('a late settlement from an abandoned launch does not close the next launch 
   launch2.abort('test');
 });
 
+test('a second handle for the same stage owns the span, and the older settlement cannot close it', async () => {
+  let now = 5;
+  let resolveFirst;
+  const first = new Promise((resolve) => { resolveFirst = resolve; });
+  const session = { promises: { pipelinePrecompile: first } };
+  const ledger = createBootLedger(() => now);
+  watchOpeningHandles(session, ledger);
+  assert.equal(ledger.open().length, 1);
+  assert.equal(ledger.spans()[0].startMs, 5);
+
+  now = 9;
+  let resolveSecond;
+  const second = new Promise((resolve) => { resolveSecond = resolve; });
+  session.promises.pipelinePrecompile = second;
+  watchOpeningHandles(session, ledger);
+  assert.equal(ledger.spans().length, 1, 'the stage keeps one row');
+  assert.equal(ledger.spans()[0].startMs, 9, 'the span restarts at the newer handle arrival');
+  assert.equal(ledger.spans()[0].endMs, null, 'the newer handle still holds it open');
+
+  resolveFirst(true);
+  await first;
+  await Promise.resolve();
+  assert.equal(ledger.label(), 'Compiling shaders', 'the older settlement does not close the newer wait');
+  assert.equal(ledger.spans()[0].endMs, null);
+
+  now = 12;
+  resolveSecond(true);
+  await second;
+  await Promise.resolve();
+  assert.equal(ledger.label(), null, 'the newer handle closes the span');
+  assert.equal(ledger.spans()[0].endMs, 12);
+  assert.equal(ledger.spans()[0].ms, 3);
+});
+
 test('the card names the earliest running stage, even after a slot is reused', () => {
   const ledger = createBootLedger(() => 0);
   ledger.begin('bodies', 0);

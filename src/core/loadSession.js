@@ -197,7 +197,7 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
   // A replaced or retried launch leaves unresolved handles behind. Their spans must end, or the
   // next load's card reads a dead stage as still running (and the log pins the old start time).
   if (session.aborted === true) return;
-  let sessionTokens = null;
+  let sessionTokens = watchedSessionHandles.get(session);
   for (const key of OPENING_ADMISSION_HANDLES) {
     const handle = promises[key];
     if (!handle || typeof handle.then !== 'function') continue;
@@ -207,21 +207,24 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
     if (!watchedKeys) { watchedKeys = new Set(); watchedOpeningHandles.set(handle, watchedKeys); }
     if (watchedKeys.has(key)) continue;
     watchedKeys.add(key);
+    if (!sessionTokens) {
+      sessionTokens = new Map();
+      watchedSessionHandles.set(session, sessionTokens);
+      if (typeof session.onAbort === 'function') {
+        session.onAbort(() => {
+          for (const [name, held] of sessionTokens) ledger.end(name, undefined, false, held);
+        });
+      }
+    }
+    // A newer handle for a stage that is still running owns the span from its own arrival: close
+    // the span the older handle began, then begin a fresh one at the current clock. Without this,
+    // begin would hand the new handle the old token (and the old start time), so the older handle
+    // settling late would end the newer wait.
+    const prior = sessionTokens.get(key);
+    if (prior !== undefined) ledger.end(key, undefined, false, prior);
     const token = ledger.begin(key);
     if (token === 0) continue; // capacity: no slot exists, so there is nothing to close
-    if (typeof session.onAbort === 'function') {
-      if (!sessionTokens) {
-        sessionTokens = watchedSessionHandles.get(session);
-        if (!sessionTokens) {
-          sessionTokens = new Map();
-          watchedSessionHandles.set(session, sessionTokens);
-          session.onAbort(() => {
-            for (const [name, held] of sessionTokens) ledger.end(name, undefined, false, held);
-          });
-        }
-      }
-      sessionTokens.set(key, token);
-    }
+    sessionTokens.set(key, token);
     // The token makes a late settlement from an abandoned launch a no-op: it can only close the
     // span it began, never a later launch's reopened span for the same stage.
     const settle = () => { ledger.end(key, undefined, true, token); };
