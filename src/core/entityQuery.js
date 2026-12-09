@@ -42,6 +42,7 @@
 // and sequences are integer columns keyed by entity id, lanes are flat member sets.
 
 import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexMarked, entityIndexReady, setEntityIndexReadVerify } from './entityIndexRead.js';
 
 // ---------------------------------------------------------------------------------------------
 // Verify switch
@@ -53,7 +54,12 @@ function readVerifyEnv() {
 let verifyQueries = readVerifyEnv();
 
 /** Tests and harnesses flip the walk cross-check without re-importing. */
-export function setEntityQueryVerify(on) { verifyQueries = !!on; }
+export function setEntityQueryVerify(on) {
+  verifyQueries = !!on;
+  // The leaf's marker/ready/version assertion rides the same switch: a verify run must fail
+  // loudly if the contract drifts, not silently fall back to the full entityList walk.
+  setEntityIndexReadVerify(on);
+}
 export function entityQueryVerifyEnabled() { return verifyQueries; }
 
 // ---------------------------------------------------------------------------------------------
@@ -239,7 +245,7 @@ export function removeEntityTags(index, e) {
 
 /** Re-evaluate every tag for one indexed entity against an index (type flips call this too). */
 export function syncEntityTagsInIndex(index, e) {
-  if (TAG_LIST.length === 0 || !index || index.__spacefaceEntityIndexV1 !== true) return false;
+  if (TAG_LIST.length === 0 || !entityIndexMarked(index)) return false;
   const byTag = index.byTag;
   if (!(byTag instanceof Map) || !e || typeof e !== 'object' || e.alive === false) return false;
   const ids = index._indexedIds;
@@ -439,7 +445,7 @@ function restampMapSequences(entities) {
 export function entityIndexFresh(state) {
   const index = state && state.entityIndex;
   const list = state && state.entityList;
-  return !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  return !!(entityIndexReady(state)
     && Array.isArray(list) && index._sourceList === list && index._sourceLength === list.length
     && index.byType instanceof Map && index.byTag instanceof Map && index._indexedIds instanceof Set);
 }
@@ -734,3 +740,30 @@ export function auditEntityQueries(state) {
   }
   auditOut.length = 0;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Census accessors: the one way a system asks "who is live" without walking the entity list.
+
+/** Live ships in list order (the shipLike walk's ship half). */
+export function liveShips(state, out = []) { return queryLane(state, 'ships', out); }
+
+const EMPTY_TAG_SET = Object.freeze(new Set());
+/**
+ * The insertion-ordered member Set of a registered tag, live in the index (do not mutate).
+ * Members are the entities the tag predicate accepted when indexed; a corpse awaiting
+ * lifetimeSweep can still be a member, so test `alive` or use queryTagged when that matters.
+ * An index that is not fresh answers an empty set: callers needing the answer anyway use queryTagged.
+ */
+export function taggedSet(state, tag) {
+  const def = TAGS.get(tag);
+  if (!def) throw new Error(`taggedSet: tag '${tag}' is not registered`);
+  if (!entityIndexFresh(state)) return EMPTY_TAG_SET;
+  return ensureTagSet(state, state.entityIndex, def);
+}
+
+const NO_COMBATANTS = Object.freeze([]);
+/**
+ * Combatants that need per-tick combat work (statuses, heat, actions). Declared here; job 29b
+ * populates it. Until then it answers an empty roster and nothing may treat it as "all combatants".
+ */
+export function activeCombatants(_state) { return NO_COMBATANTS; }

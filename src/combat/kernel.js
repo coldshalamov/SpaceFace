@@ -1,9 +1,10 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { createActionService } from './actions.js';
 import { attachmentBindsOccupant, createAttachmentService } from './attachments.js';
 import { createDamageRouter } from './damage.js';
 import { createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { idKey } from '../core/entityQuery.js';
+import { idKey, queryVersion } from '../core/entityQuery.js';
 import { createStatusService } from './statuses.js';
 import { applyMomentumSink } from './momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_DEF } from '../data/combatDefs.js';
@@ -159,8 +160,21 @@ export function createCombatKernel(ctx, options = {}) {
   const sourceScratch = [];
   const pushSourceEntity = (entity) => { sourceScratch.push(entity); };
   let quietLatch = null;
+  // Station census latch: the fixed room solids (301 of 407 mean entities at swarm12) are typed
+  // station and have no status, heat, response or action once their runtime exists. A full roster
+  // scan that found every station idle arms this; later scans skip stations while the stations
+  // lane is unchanged, nothing woke the kernel and the 0.5 s rescan has not come due. Same wake
+  // set as quietLatch, so ship churn no longer drags the walls through ensure/advance/cool.
+  let stationQuiet = null;
 
   function noteCombatPrePhysicsWake() {
+    stationQuiet = null;
+    clearQuietLatch();
+  }
+
+  // Roster churn (a ship spawning or dying) breaks the roster latch but not the wall latch:
+  // walls are re-armed by the stations lane version, and a spawn never gives a wall a status.
+  function clearQuietLatch() {
     if (!quietLatch) {
       publishCombatPrePhysicsQuiet(state, false);
       publishCombatPostPhysicsQuiet(state, false);
@@ -269,7 +283,14 @@ export function createCombatKernel(ctx, options = {}) {
     }
 
     let sawBusy = false;
+    let stationBusy = false;
+    const stationsVersion = queryVersion(state, 'stations');
+    const skipStations = !!(stationQuiet
+      && stationsVersion >= 0
+      && stationQuiet.version === stationsVersion
+      && now < stationQuiet.rescanAt);
     for (const entity of sortedEntitiesForTick()) {
+      if (skipStations && entity.type === 'station') continue;
       if (!entity.alive || !participatesInCombat(state, entity)) continue;
       const runtime = ensureCombatant(state, entity, catalog);
       applyPendingSubsystemTransitions(attachmentContext, entity, runtime);
@@ -295,6 +316,14 @@ export function createCombatKernel(ctx, options = {}) {
       // Re-sync only when statuses may have rewritten vitals this tick. Profile is on runtime.
       if (statusChanged) syncCombatantBounds(entity, runtime);
       if (!sawBusy && (statusChanged || combatRuntimeBusy(runtime))) sawBusy = true;
+      if (!skipStations && !stationBusy && entity.type === 'station'
+        && (statusChanged || scaledResponse || sinkActive || combatRuntimeBusy(runtime))) stationBusy = true;
+    }
+    if (!skipStations) {
+      stationQuiet = stationBusy || stationsVersion < 0 ? null : {
+        version: stationsVersion,
+        rescanAt: now + COMBAT_PREPHYSICS_QUIET_RESCAN_S,
+      };
     }
     actions.advance();
     const combatActions = state.combat && state.combat.actions;
@@ -738,7 +767,7 @@ export function createCombatKernel(ctx, options = {}) {
     sortedCacheRevision++;
     sortedCacheTick = -1;
     sortedCache = null;
-    noteCombatPrePhysicsWake();
+    clearQuietLatch();
   }
 
   function dispose() {
@@ -793,7 +822,7 @@ function appendMarkedEnvironment(state, out) {
 
 export function combatTickEntitySourceKind(state) {
   if (!state) return 'none';
-  if (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1) return 'index';
+  if (entityIndexMarked(state.entityIndex)) return 'index';
   if (Array.isArray(state.entityList) || (state.entities && typeof state.entities.values === 'function')) {
     return 'filter';
   }
