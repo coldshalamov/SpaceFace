@@ -7143,7 +7143,7 @@ _stepAnimation(now) {
       <div class="gm-ins-section">
         <div class="gm-ins-title">Hold</div>
         <div class="gm-ins-row"><span>Credits</span><span class="gm-ins-row-val">${credits} cr</span></div>
-        <div class="gm-ins-row"><span>Cargo</span><span class="gm-ins-row-val">${cargo}/${cargoCap}</span></div>
+        <div class="gm-ins-row"><span>Cargo</span><span class="gm-ins-row-val">${cargo}/${cargoCap} u</span></div>
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title">Trade lanes · profit/min</div>
