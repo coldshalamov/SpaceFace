@@ -473,6 +473,8 @@ export const fields = {
     this._familyPrevPins = new Set();
     this._familyPrevMines = new Set();
     this._familyShell = null;
+    this._familySlice = createFamilySlice();
+    this._familyDiag = createFamilyDiag();
     this._accel = { ax: 0, az: 0 };
     this._massStateAccel = { ax: 0, az: 0 };
     this._wellScratch = { ax: 0, az: 0 };
@@ -987,6 +989,8 @@ export const fields = {
       if (this._comboQueue) this._comboQueue.length = 0;
       if (this._familyPrevPins) this._familyPrevPins.clear();
       if (this._familyPrevMines) this._familyPrevMines.clear();
+      resetFamilySlice(this._familySlice);
+      resetFamilyDiag(this._familyDiag);
       rt.familyRead = EMPTY_FAMILY_READ;
       return;
     }
@@ -2047,6 +2051,8 @@ export const fields = {
     if (this._pinWatchSeen) this._pinWatchSeen.clear();
     if (this._familyPrevPins) this._familyPrevPins.clear();
     if (this._familyPrevMines) this._familyPrevMines.clear();
+    resetFamilySlice(this._familySlice);
+    resetFamilyDiag(this._familyDiag);
     if (this._grindPairs) this._grindPairs.clear();
     if (this._wellContributions) { this._wellContributions.entries.length = 0; this._wellContributions.count = 0; }
     if (this._flingPairs) this._flingPairs.clear();
@@ -3125,6 +3131,8 @@ export const fields = {
       massFields: this._massStateFields,
       prevPins: this._familyPrevPins,
       prevMines: this._familyPrevMines,
+      familySlice: this._familySlice || (this._familySlice = createFamilySlice()),
+      diag: this._familyDiag || (this._familyDiag = createFamilyDiag()),
       isPrimed: (entity) => this._isPrimedLight(entity, state),
     }, shell);
     rt.familyRead = shell;
@@ -3175,7 +3183,6 @@ const _famRaw = { ax: 0, az: 0 };
 const _famVisc = { x: 0, y: 0, z: 0 };
 const _famVel = { x: 0, z: 0 };
 const _famFrame = { x: 0, z: 0 };
-const _nextInside = [];
 const _famProfile = {
   mass: 1, type: null, team: null, id: null, fieldResponseMult: 1,
   physicsMassScale: 1, boosting: false, hitchedTo: null, primed: false, dynamic: true, kinematic: false,
@@ -3202,17 +3209,62 @@ function createFamilyShell() {
   };
 }
 
+// fh2-engine-sim-47: per-tick scan budgets for the presentation-only family read.
+// Deterministic tick budgets (never wall time): a 2,000-bolt storm refreshes every
+// bolt within 8 ticks; an ordinary fight under the cap refreshes every tick.
+export const FAMILY_BOLTS_PER_TICK = 256;
+export const FAMILY_MINES_PER_TICK = 64;
+
+function createFamilySlice() {
+  return { boltCursor: 0, mineCursor: 0, boltRows: new Map(), mineRows: new Map() };
+}
+
+function createFamilyDiag() {
+  return { familyBoltsScanned: 0, familyMinesScanned: 0 };
+}
+
+function resetFamilySlice(slice) {
+  if (!slice) return;
+  slice.boltCursor = 0;
+  slice.mineCursor = 0;
+  if (slice.boltRows && typeof slice.boltRows.clear === 'function') slice.boltRows.clear();
+  if (slice.mineRows && typeof slice.mineRows.clear === 'function') slice.mineRows.clear();
+}
+
+function resetFamilyDiag(diag) {
+  if (!diag) return;
+  diag.familyBoltsScanned = 0;
+  diag.familyMinesScanned = 0;
+}
+
+// Conservative reach around a field centre for the family-read bounding box.
+// Sheets/lanes extend radius along their axis plus halfWidth laterally (the same
+// default fieldContainsPoint uses), so radius + halfWidth covers them.
+function familyFieldReach(field) {
+  if (!field || !(field.radius > 0)) return 0;
+  let reach = field.radius;
+  if (field.kind === FIELD_KINDS.SHEET || field.kind === FIELD_KINDS.LANE) {
+    reach += field.halfWidth > 0 ? field.halfWidth : 48;
+  }
+  return reach;
+}
+
+function bucketSource(state, key, type) {
+  const index = state && state.entityIndex;
+  const ready = !!(entityIndexMarked(index) && index.ready === true && Array.isArray(index[key]));
+  if (ready) return { source: index[key], ready: true };
+  return { source: (state && state.entityList) || null, ready: false, type };
+}
+
 function takeRow(pool, index, make) {
   let row = pool[index];
   if (!row) row = pool[index] = make();
   return row;
 }
 
-function copyBucket(state, key, type) {
+function copyBucket(state, key, type, sorted = false) {
   _bucket.length = 0;
-  const index = state && state.entityIndex;
-  const ready = !!(entityIndexMarked(index) && index.ready === true && Array.isArray(index[key]));
-  const source = ready ? index[key] : (state && state.entityList);
+  const { source, ready } = bucketSource(state, key, type);
   if (!source) return _bucket;
   for (let i = 0; i < source.length; i++) {
     const entity = source[i];
@@ -3220,7 +3272,16 @@ function copyBucket(state, key, type) {
     if (!ready && entity.type !== type) continue;
     _bucket.push(entity);
   }
-  _bucket.sort(cmpEntityId);
+  if (sorted && _bucket.length > 1) {
+    // Decorate-once: compute each id key a single time, never per comparison.
+    const decorated = new Array(_bucket.length);
+    for (let i = 0; i < _bucket.length; i++) {
+      const entity = _bucket[i];
+      decorated[i] = { key: entity && entity.id != null ? String(entity.id) : '', entity };
+    }
+    decorated.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    for (let i = 0; i < decorated.length; i++) _bucket[i] = decorated[i].entity;
+  }
   return _bucket;
 }
 
@@ -3485,9 +3546,22 @@ export function readFieldFamily(input, shell) {
   const now = input && Number.isFinite(input.now) ? input.now : 0;
   const dt = input && Number.isFinite(input.dt) && input.dt > 0 ? input.dt : 1 / 60;
   const isPrimed = input && input.isPrimed;
+  // fh2-engine-sim-47: cursor/table/diag live on the fields instance (passed in
+  // by _publishFamilyRead), never on state. A direct caller without a slice gets
+  // an ephemeral one and a single full-cycle scan, so its read stays complete.
+  const sliceIn = input && input.familySlice && typeof input.familySlice === 'object'
+    && input.familySlice.boltRows instanceof Map && input.familySlice.mineRows instanceof Map
+    ? input.familySlice : null;
+  const slice = sliceIn || createFamilySlice();
+  if (!Number.isFinite(slice.boltCursor) || slice.boltCursor < 0) slice.boltCursor = 0;
+  if (!Number.isFinite(slice.mineCursor) || slice.mineCursor < 0) slice.mineCursor = 0;
+  const boltBudget = sliceIn ? FAMILY_BOLTS_PER_TICK : Number.POSITIVE_INFINITY;
+  const mineBudget = sliceIn ? FAMILY_MINES_PER_TICK : Number.POSITIVE_INFINITY;
+  const diag = input && input.diag && typeof input.diag === 'object' ? input.diag : null;
+  const tick = state && Number.isFinite(state.tick) ? (state.tick | 0) : 0;
 
   _goo.length = 0;
-  const bombs = copyBucket(state, 'bombs', 'bomb');
+  const bombs = copyBucket(state, 'bombs', 'bomb', true);
   for (let i = 0; i < bombs.length; i++) if (isLiveGoo(bombs[i], now)) _goo.push(bombs[i]);
   const player = playerEntity(state);
   // The escape cue belongs to the cloud the hull is deepest in. The first
@@ -3671,39 +3745,99 @@ export function readFieldFamily(input, shell) {
   }
   out.bend.samples.length = sampleCount;
 
-  const projectiles = copyBucket(state, 'projectiles', 'projectile');
-  let shotCount = 0;
-  for (let i = 0; i < projectiles.length && shotCount < FIELD_FAMILY_READ.maxProjectiles; i++) {
-    const shot = projectiles[i];
-    if (!shot.pos) continue;
-    let hits = 0;
-    let match = null;
-    for (let f = 0; f < fields.length; f++) {
-      const field = fields[f];
-      if (!field || field.tag === 'external' || !fieldContainsPoint(field, shot.pos.x, shot.pos.z)) continue;
+  // One bounding box over the non-external tools rejects bolts before any
+  // per-field loop; with no tool field the projectile pass is skipped entirely.
+  let hasTools = false;
+  let boxMinX = Infinity;
+  let boxMinZ = Infinity;
+  let boxMaxX = -Infinity;
+  let boxMaxZ = -Infinity;
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i];
+    if (!field || field.tag === 'external' || !(field.radius > 0)) continue;
+    if (!field.center || !Number.isFinite(field.center.x) || !Number.isFinite(field.center.z)) continue;
+    const reach = familyFieldReach(field);
+    if (!(reach > 0)) continue;
+    hasTools = true;
+    if (field.center.x - reach < boxMinX) boxMinX = field.center.x - reach;
+    if (field.center.z - reach < boxMinZ) boxMinZ = field.center.z - reach;
+    if (field.center.x + reach > boxMaxX) boxMaxX = field.center.x + reach;
+    if (field.center.z + reach > boxMaxZ) boxMaxZ = field.center.z + reach;
+  }
+
+  const pBucket = bucketSource(state, 'projectiles', 'projectile');
+  const pSource = pBucket.source;
+  const pLen = pSource ? pSource.length : 0;
+  const boltCycle = Math.max(1, Math.ceil(pLen / FAMILY_BOLTS_PER_TICK));
+  let boltsScanned = 0;
+  if (!hasTools) {
+    slice.boltRows.clear();
+  } else if (pLen > 0) {
+    if (slice.boltCursor >= pLen) slice.boltCursor = 0;
+    let cursor = slice.boltCursor;
+    let examined = 0;
+    while (examined < pLen && boltsScanned < boltBudget) {
+      const shot = pSource[cursor];
+      cursor = cursor + 1 >= pLen ? 0 : cursor + 1;
+      examined++;
+      if (!shot || shot.alive === false) continue;
+      if (!pBucket.ready && shot.type !== 'projectile') continue;
+      boltsScanned++;
+      if (!shot.pos || shot.pos.x < boxMinX || shot.pos.x > boxMaxX || shot.pos.z < boxMinZ || shot.pos.z > boxMaxZ) {
+        slice.boltRows.delete(shot.id);
+        continue;
+      }
+      let hits = 0;
+      let match = null;
+      for (let f = 0; f < fields.length; f++) {
+        const field = fields[f];
+        if (!field || field.tag === 'external' || !fieldContainsPoint(field, shot.pos.x, shot.pos.z)) continue;
+        const profile = fieldBodyProfile(shot, state, _famProfile);
+        if (!fieldAffectsBody(field, profile)) continue;
+        hits++;
+        match = field;
+      }
+      if (hits === 0) {
+        slice.boltRows.delete(shot.id);
+        continue;
+      }
       const profile = fieldBodyProfile(shot, state, _famProfile);
-      if (!fieldAffectsBody(field, profile)) continue;
-      hits++;
-      match = field;
+      const vel = shot.vel || null;
+      sampleFieldAcceleration(shot.pos, vel, fields, now, profile, _famAccel);
+      let entry = slice.boltRows.get(shot.id);
+      if (!entry) {
+        entry = { entity: shot, seenTick: tick, row: {} };
+        slice.boltRows.set(shot.id, entry);
+      }
+      entry.entity = shot;
+      entry.seenTick = tick;
+      const row = entry.row;
+      row.id = shot.id;
+      row.ownerId = shotOwner(shot);
+      row.team = shot.team != null ? shot.team : null;
+      row.reassigned = false;
+      row.ambiguous = hits > 1;
+      row.fieldId = hits === 1 && match ? match.id : null;
+      row.fieldOwnerId = hits === 1 && match ? match.ownerId : null;
+      row.ax = _famAccel.ax;
+      row.az = _famAccel.az;
+      row.bent = Math.hypot(row.ax, row.az) > FIELD_FAMILY_READ.equilibriumAccel;
+      row.x = shot.pos.x;
+      row.z = shot.pos.z;
     }
-    if (hits === 0) continue;
-    const profile = fieldBodyProfile(shot, state, _famProfile);
-    const vel = shot.vel || null;
-    sampleFieldAcceleration(shot.pos, vel, fields, now, profile, _famAccel);
-    const row = takeRow(out.bend.projectiles, shotCount, () => ({}));
-    row.id = shot.id;
-    row.ownerId = shotOwner(shot);
-    row.team = shot.team != null ? shot.team : null;
-    row.reassigned = false;
-    row.ambiguous = hits > 1;
-    row.fieldId = hits === 1 && match ? match.id : null;
-    row.fieldOwnerId = hits === 1 && match ? match.ownerId : null;
-    row.ax = _famAccel.ax;
-    row.az = _famAccel.az;
-    row.bent = Math.hypot(row.ax, row.az) > FIELD_FAMILY_READ.equilibriumAccel;
-    row.x = shot.pos.x;
-    row.z = shot.pos.z;
-    shotCount++;
+    slice.boltCursor = cursor;
+  }
+  if (diag) diag.familyBoltsScanned = boltsScanned;
+  let shotCount = 0;
+  for (const [id, entry] of slice.boltRows) {
+    if (!entry.entity || entry.entity.alive === false || tick - entry.seenTick > boltCycle) {
+      slice.boltRows.delete(id);
+      continue;
+    }
+    if (shotCount < FIELD_FAMILY_READ.maxProjectiles) {
+      Object.assign(takeRow(out.bend.projectiles, shotCount, () => ({})), entry.row);
+      shotCount++;
+    }
   }
   out.bend.projectiles.length = shotCount;
   out.bend.active = shotCount > 0;
@@ -3711,67 +3845,112 @@ export function readFieldFamily(input, shell) {
     if (out.bend.samples[i].kind !== 'inactive') out.bend.active = true;
   }
 
-  const mines = copyBucket(state, 'mines', 'mine');
   const prevMines = input && input.prevMines;
-  let mineCount = 0;
-  _nextInside.length = 0;
-  for (let i = 0; i < mines.length && mineCount < FIELD_FAMILY_READ.maxMines; i++) {
-    const mine = mines[i];
-    if (!mine.pos) continue;
-    let inside = null;
-    let insideDist = Infinity;
-    for (let f = 0; f < fields.length; f++) {
-      const field = fields[f];
-      if (!field || field.tag === 'external' || !(field.radius > 0)) continue;
-      if (!fieldContainsPoint(field, mine.pos.x, mine.pos.z)) continue;
-      const dist = Math.hypot(mine.pos.x - field.center.x, mine.pos.z - field.center.z);
-      if (!inside || dist < insideDist) {
-        inside = field;
-        insideDist = dist;
+  const mBucket = bucketSource(state, 'mines', 'mine');
+  const mSource = mBucket.source;
+  const mLen = mSource ? mSource.length : 0;
+  const mineCycle = Math.max(1, Math.ceil(mLen / FAMILY_MINES_PER_TICK));
+  let minesScanned = 0;
+  if (mLen > 0) {
+    if (slice.mineCursor >= mLen) slice.mineCursor = 0;
+    let cursor = slice.mineCursor;
+    let examined = 0;
+    while (examined < mLen && minesScanned < mineBudget) {
+      const mine = mSource[cursor];
+      cursor = cursor + 1 >= mLen ? 0 : cursor + 1;
+      examined++;
+      if (!mine || mine.alive === false) continue;
+      if (!mBucket.ready && mine.type !== 'mine') continue;
+      minesScanned++;
+      if (!mine.pos) {
+        slice.mineRows.delete(mine.id);
+        if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(mine.id);
+        continue;
+      }
+      let inside = null;
+      let insideDist = Infinity;
+      const inBox = hasTools && mine.pos.x >= boxMinX && mine.pos.x <= boxMaxX
+        && mine.pos.z >= boxMinZ && mine.pos.z <= boxMaxZ;
+      if (inBox) {
+        for (let f = 0; f < fields.length; f++) {
+          const field = fields[f];
+          if (!field || field.tag === 'external' || !(field.radius > 0)) continue;
+          if (!fieldContainsPoint(field, mine.pos.x, mine.pos.z)) continue;
+          const dist = Math.hypot(mine.pos.x - field.center.x, mine.pos.z - field.center.z);
+          if (!inside || dist < insideDist) {
+            inside = field;
+            insideDist = dist;
+          }
+        }
+      }
+      const was = !!(prevMines && prevMines.has(mine.id));
+      if (!inside && !was) {
+        slice.mineRows.delete(mine.id);
+        if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(mine.id);
+        continue;
+      }
+      const profile = fieldBodyProfile(mine, state, _famProfile);
+      sampleFieldAcceleration(mine.pos, mine.vel || null, fields, now, profile, _famAccel);
+      let exitX = 1;
+      let exitZ = 0;
+      let outward = false;
+      let nearRim = false;
+      const guide = inside;
+      if (guide) {
+        const dx = mine.pos.x - guide.center.x;
+        const dz = mine.pos.z - guide.center.z;
+        const len = Math.hypot(dx, dz);
+        if (len > 1e-4) { exitX = dx / len; exitZ = dz / len; }
+        outward = (_famAccel.ax * exitX + _famAccel.az * exitZ) > 0;
+        nearRim = len >= guide.radius * (1 - FIELD_FAMILY_READ.mineRimFraction);
+      }
+      const leaving = !!(inside && outward && nearRim);
+      const left = was && !inside;
+      let entry = slice.mineRows.get(mine.id);
+      if (!entry) {
+        entry = { entity: mine, seenTick: tick, row: {} };
+        slice.mineRows.set(mine.id, entry);
+      }
+      entry.entity = mine;
+      entry.seenTick = tick;
+      const row = entry.row;
+      row.id = mine.id;
+      row.ownerId = shotOwner(mine);
+      row.armed = !!(mine.data && mine.data.armed);
+      row.triggered = !!(mine.data && mine.data.triggered);
+      row.inside = !!inside;
+      row.left = left;
+      row.held = !!(inside && !leaving);
+      row.breakout = leaving || left;
+      row.fieldId = inside ? inside.id : null;
+      row.x = mine.pos.x;
+      row.z = mine.pos.z;
+      row.exitX = exitX;
+      row.exitZ = exitZ;
+      row.ax = _famAccel.ax;
+      row.az = _famAccel.az;
+      // Only visited ids retire from prevMines; unvisited mines keep their
+      // was history for a later left/breakout row.
+      if (prevMines && typeof prevMines.add === 'function' && typeof prevMines.delete === 'function') {
+        if (inside) prevMines.add(mine.id);
+        else prevMines.delete(mine.id);
       }
     }
-    const was = !!(prevMines && prevMines.has(mine.id));
-    if (!inside && !was) continue;
-    const profile = fieldBodyProfile(mine, state, _famProfile);
-    sampleFieldAcceleration(mine.pos, mine.vel || null, fields, now, profile, _famAccel);
-    let exitX = 1;
-    let exitZ = 0;
-    let outward = false;
-    let nearRim = false;
-    const guide = inside;
-    if (guide) {
-      const dx = mine.pos.x - guide.center.x;
-      const dz = mine.pos.z - guide.center.z;
-      const len = Math.hypot(dx, dz);
-      if (len > 1e-4) { exitX = dx / len; exitZ = dz / len; }
-      outward = (_famAccel.ax * exitX + _famAccel.az * exitZ) > 0;
-      nearRim = len >= guide.radius * (1 - FIELD_FAMILY_READ.mineRimFraction);
+    slice.mineCursor = cursor;
+  }
+  if (diag) diag.familyMinesScanned = minesScanned;
+  let mineCount = 0;
+  for (const [id, entry] of slice.mineRows) {
+    if (!entry.entity || entry.entity.alive === false || tick - entry.seenTick > mineCycle) {
+      slice.mineRows.delete(id);
+      if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
+      continue;
     }
-    const leaving = !!(inside && outward && nearRim);
-    const left = was && !inside;
-    const row = takeRow(out.breakout.mines, mineCount, () => ({}));
-    row.id = mine.id;
-    row.ownerId = shotOwner(mine);
-    row.armed = !!(mine.data && mine.data.armed);
-    row.triggered = !!(mine.data && mine.data.triggered);
-    row.inside = !!inside;
-    row.left = left;
-    row.held = !!(inside && !leaving);
-    row.breakout = leaving || left;
-    row.fieldId = inside ? inside.id : null;
-    row.x = mine.pos.x;
-    row.z = mine.pos.z;
-    row.exitX = exitX;
-    row.exitZ = exitZ;
-    row.ax = _famAccel.ax;
-    row.az = _famAccel.az;
-    mineCount++;
-    if (inside) _nextInside.push(mine.id);
+    if (mineCount < FIELD_FAMILY_READ.maxMines) {
+      Object.assign(takeRow(out.breakout.mines, mineCount, () => ({})), entry.row);
+      mineCount++;
+    }
   }
   out.breakout.mines.length = mineCount;
-  if (prevMines && typeof prevMines.clear === 'function') {
-    prevMines.clear();
-    for (let i = 0; i < _nextInside.length; i++) prevMines.add(_nextInside[i]);
-  }
   return out;
 }
