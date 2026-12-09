@@ -121,7 +121,7 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
 //   * the plate is tinted WRECK_BURNT_MIX of the way toward the warm burnt grey WRECK_BURNT_TINT, so
 //     the hull reads scorched instead of a flat black void (the 45% of source left keeps panel detail);
 //   * procedural thresholded 3D value noise cuts a few thin ember seams; totalEmissiveRadiance is
-//     multiplied by that seam mask, so only the seams glow — not the whole hull as a lava field.
+//     one seam-masked ember term, so only the seams glow — not the whole hull as a lava field.
 // The glow colour and age-cooled intensity stay on the material (emissive + emissiveIntensity), so the
 // existing per-wreck ember clock drives the seams with no per-wreck uniform and no sim state.
 export const WRECK_BURNT_PLATE_KEY = 'spaceface-wreck-burnt-plate-v1';
@@ -179,15 +179,16 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
       '\t\tmix( mix( sfWreckHash( i + vec3( 0.0, 0.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 0.0, 1.0 ) ), f.x ),',
       '\t\t\t mix( sfWreckHash( i + vec3( 0.0, 1.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 1.0, 1.0 ) ), f.x ), f.y ), f.z );',
       '}',
-      // A few thin warped ridges, only where the broad noise patch is hot enough: a handful of seams,
-      // not a lattice of veins.
+      // A handful of thin warped ridges, not a lattice. The band runs at ~0.20 cycles per object
+      // unit, so a whole hull crosses only 2-4 ridges; a narrow ridge makes each one a crisp seam
+      // rather than a smear, and the patch threshold breaks them into a few segments.
       'float sfWreckSeam( vec3 p ) {',
-      '\tfloat n = sfWreckNoise( p * 1.6 ) * 0.6 + sfWreckNoise( p * 3.9 + 7.0 ) * 0.4;',
-      '\tfloat warp = sfWreckNoise( p * 0.85 + 13.0 );',
-      '\tfloat band = abs( fract( ( p.x + p.y * 0.6 + p.z * 0.5 ) * 1.55 + warp * 2.1 ) - 0.5 );',
-      '\tfloat ridge = 1.0 - smoothstep( 0.015, 0.11, band );',
+      '\tfloat n = sfWreckNoise( p * 0.9 ) * 0.65 + sfWreckNoise( p * 2.3 + 7.0 ) * 0.35;',
+      '\tfloat warp = sfWreckNoise( p * 0.55 + 13.0 ) - 0.5;',
+      '\tfloat band = abs( fract( ( p.x + p.y * 0.6 + p.z * 0.5 ) * 0.20 + warp * 0.5 ) - 0.5 );',
+      '\tfloat ridge = 1.0 - smoothstep( 0.06, 0.15, band );',
       '\tfloat patchMask = smoothstep( 0.38, 0.56, n );',
-      '\treturn clamp( ridge * patchMask * 2.4, 0.0, 1.0 );',
+      '\treturn clamp( ridge * patchMask, 0.0, 1.0 );',
       '}',
     ].join('\n'));
 
@@ -207,14 +208,13 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
     // `emissive` (raw) already carries emissiveIntensity, so it cools to zero on its own when the
     // per-wreck ember clock runs out. Hull panels sit at a tiny gain (0.04) so the panel detail does
     // not wash orange; dividing the raw emissive back out by that gain gives the wreck-level ember
-    // brightness, which only the thin seam mask passes through. Drive/thermal hardware keeps its own
-    // brighter gain, so its seams read hotter without turning the plate into a lava field.
+    // brightness, which only the thin seam mask passes through. ONE term: the seam mask gates the
+    // ember, so a hull seam and a drivecore seam reach the same HDR instead of the drivecore
+    // doubling the hull through a second additive term.
     const seamGain = Math.max(0.02, Number(material.userData && material.userData.hulkEmberGain) || 0.04);
     shader.fragmentShader = shader.fragmentShader.replace(emissiveNeedle, [
       emissiveNeedle,
-      'totalEmissiveRadiance *= sfWreckSeam( sfWreckPos );',
-      `vec3 sfWreckEmber = emissive * ${(1 / seamGain).toFixed(4)};`,
-      'totalEmissiveRadiance += sfWreckSeam( sfWreckPos ) * sfWreckEmber * 1.05;',
+      `totalEmissiveRadiance = sfWreckSeam( sfWreckPos ) * emissive * ${(1.05 / seamGain).toFixed(4)};`,
     ].join('\n'));
   }
   wreckBurntPlateShader[WRECK_BURNT_PLATE_HOOK_TAG] = WRECK_BURNT_PLATE_KEY;

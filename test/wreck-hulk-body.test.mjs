@@ -182,7 +182,7 @@ test('dead hulk: lights out, darkened, roughened — and shared materials untouc
   assert.notEqual(deadMat, shared, 'dead hull must not mutate the shared authored material');
   assert.equal(deadMat.emissiveIntensity, 0, 'dead hull emits nothing until the ember pass drives it');
   assert.equal(deadMat.emissive.getHex(), HULK_EMBER_COLOR, 'dead hull carries the ember hue');
-  assert.ok(deadMat.roughness >= 0.9, `dead hull roughened, got ${deadMat.roughness}`);
+  assert.ok(deadMat.roughness >= 0.55, `dead hull still roughened but lit, got ${deadMat.roughness}`);
   assert.ok(deadMat.color.r < shared.color.r * 0.6, 'dead hull darkened');
   assert.equal(shared.emissiveIntensity, 0.9, "the live ship's shared material stays lit");
   assert.ok(emberMats.length >= 1, 'deaden returns the cloned materials for the ember pass');
@@ -232,14 +232,16 @@ test('a fresh kill glows ember and cools from HDR 1.8 to a faint 0.2 over six se
   assert.equal(mat.emissiveIntensity, HULK_EMBER_FLOOR);
 });
 
-test('reducedFlash holds the ember steady instead of cooling it', () => {
+test('reducedFlash holds the ember steady through the window, then goes cold with the others', () => {
   const mat = new THREE.MeshStandardMaterial();
   const ember = { mats: [mat], killedAt: 0 };
   updateHulkEmber(ember, 0.5, true);
   const early = mat.emissiveIntensity;
   updateHulkEmber(ember, 5.5, true);
   assert.equal(early, HULK_EMBER_REDUCED_FLASH);
-  assert.equal(mat.emissiveIntensity, HULK_EMBER_REDUCED_FLASH, 'no fade under reducedFlash');
+  assert.equal(mat.emissiveIntensity, HULK_EMBER_REDUCED_FLASH, 'no fade inside the six-second window');
+  updateHulkEmber(ember, HULK_EMBER_SECONDS, true);
+  assert.equal(mat.emissiveIntensity, 0, 'the steady ember still settles cold at six seconds');
 });
 
 test('fresh wreck heat follows authored hardware while hull panels retain their dark material', () => {

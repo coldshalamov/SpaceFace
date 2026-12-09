@@ -5210,7 +5210,9 @@ function restorePackagedBodyFallback(root, reason) {
 // hull emits nothing, so those meshes hide outright instead of cloning dark.
 const HULK_COLOR_SCALE = 0.55;
 const HULK_ENVMAP_SCALE = 0.3;
-const HULK_MIN_ROUGHNESS = 0.92;
+// A thrown chunk is lit metal, not a flat silhouette: keep it rough enough to read scorched, but
+// let the key and IBL catch its plates (0.92 flattened every face into the same dark tone).
+const HULK_MIN_ROUGHNESS = 0.6;
 // A fresh kill is still hot: the clones carry the seam-ember hue (WRECK_SEAM_EMISSIVE,
 // asteroidMotionPresentation.js VEIN_EMBER family) and cool from HDR 1.8 to a faint 0.2 over six
 // seconds of presentation time, then go cold. Emissive colour + intensity are uniforms — fading
@@ -5304,10 +5306,12 @@ export function settleColdHulk(root) {
 
 export function updateHulkEmber(ember, simTime, reducedFlash = false) {
   if (!ember || !ember.mats) return;
-  // reducedFlash: a steady ember instead of a fade — no brightness ramp to trigger sensitivity.
+  const age = (Number(simTime) || 0) - (Number(ember.killedAt) || 0);
+  // reducedFlash: hold one steady ember through the six-second window instead of a brightness
+  // ramp, then go cold on the same clock as every other wreck (no indefinite glow).
   const intensity = reducedFlash
-    ? HULK_EMBER_REDUCED_FLASH
-    : hulkEmberIntensityAt((Number(simTime) || 0) - (Number(ember.killedAt) || 0));
+    ? (age >= HULK_EMBER_SECONDS ? 0 : HULK_EMBER_REDUCED_FLASH)
+    : hulkEmberIntensityAt(age);
   for (const m of ember.mats) {
     if (m) m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
   }

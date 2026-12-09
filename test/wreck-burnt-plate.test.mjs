@@ -71,15 +71,17 @@ test('the ember glow cools from HDR 1.8 at the kill to a faint 0.2 at six second
   assert.equal(hulkEmberIntensityAt(30), 0, 'a husk with no fresh kill spawns cold');
 });
 
-test('reducedFlash holds the seam glow at a steady 0.8 — no fade ramp', () => {
+test('reducedFlash holds the seam glow at a steady 0.8, then goes cold at six seconds', () => {
   const group = killedHullGroup();
   const mats = deadenPackagedHulk(group);
   const ember = { mats, killedAt: 0 };
+  const hot = mats.find(m => m.userData.hulkEmberGain === 1);
   for (const at of [0.25, 2, 4.5, 5.9]) {
     updateHulkEmber(ember, at, true);
-    const hot = mats.find(m => m.userData.hulkEmberGain === 1);
     assert.equal(hot.emissiveIntensity, HULK_EMBER_REDUCED_FLASH, `steady at ${at}s`);
   }
+  updateHulkEmber(ember, HULK_EMBER_SECONDS, true);
+  assert.equal(hot.emissiveIntensity, 0, 'the steady ember still ends at the shared six-second clock');
 });
 
 test('two wrecks of different ages cool independently — no shared birth uniform', () => {
@@ -136,7 +138,9 @@ test('installWreckBurntPlate tints the plate toward burnt grey and gates emissiv
     get fragmentShader() { return built; },
     set fragmentShader(value) { built = value; },
   });
-  assert.match(built, /totalEmissiveRadiance \*= sfWreckSeam\(/, 'emissive is gated to the seam mask');
+  assert.match(built, /totalEmissiveRadiance = sfWreckSeam\( sfWreckPos \) \* emissive \*/,
+    'emissive is one seam-gated term, not a hull term plus an additive ember');
+  assert.doesNotMatch(built, /totalEmissiveRadiance \+=/, 'the seam ember is not counted twice');
   assert.match(built, /diffuseColor\.rgb = mix\( diffuseColor\.rgb, vec3\(/, 'plate is tinted toward burnt');
 });
 
