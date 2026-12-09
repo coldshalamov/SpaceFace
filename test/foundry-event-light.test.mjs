@@ -6,6 +6,7 @@ import {
   createFoundryEventLight,
   foundryGroundEventSpec,
 } from '../src/render/arenaSets/foundryEventLight.js';
+import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
 
 function sourceFor(spec, x = 0, z = 0, priority = 3) {
   return { ground: spec, priority, intensity: 1, position: { x, z } };
@@ -101,7 +102,11 @@ test('the splat map is half float and does not clip: eight overlapping hot blast
 test('a pool stops at a wall: texels behind a solid row stay dark, texels in front keep their falloff', () => {
   const field = createFoundryEventLight();
   const wallZ = 40; // a solid row of cells 40 WU south of the source, across the whole map
-  field.setOccupancy({ solidAt: (_x, z) => z >= wallZ - 4 && z < wallZ + 4 });
+  const grid = { minX: -400, minZ: -400, maxX: 400, maxZ: 400, width: 200, height: 200 };
+  const occupancy = createFoundryOccupancy(grid);
+  occupancy.setStatic([[0, wallZ, 400, 4, 0]]);
+  occupancy.flush();
+  field.setOccupancy(occupancy);
   const spec = { colorHex: 0xffffff, intensity: 1, ttl: 5, radius: 100 };
   field.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
   const texel = (dz) => {
@@ -114,7 +119,10 @@ test('a pool stops at a wall: texels behind a solid row stay dark, texels in fro
   field.dispose();
 
   const inside = createFoundryEventLight();
-  inside.setOccupancy({ solidAt: () => true });
+  const everywhere = createFoundryOccupancy({ minX: -400, minZ: -400, maxX: 400, maxZ: 400, width: 200, height: 200 });
+  everywhere.setStatic([[0, 0, 400, 400, 0]]);
+  everywhere.flush();
+  inside.setOccupancy(everywhere);
   const result = inside.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
   assert.equal(inside.texture.image.data[(39 * 96 + 48) * 4], 0, 'a source inside a solid is dropped entirely');
   assert.equal(result.active, 1);

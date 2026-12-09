@@ -2,7 +2,10 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FOUNDRY_LEVEL_PLAN, buildFoundryLevelRows, foundryOccupancyBoxes } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import {
+  FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, buildFoundryLevelRows, foundryOccupancyBoxes,
+} from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { createFoundryEventLight } from '../src/render/arenaSets/foundryEventLight.js';
 import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
 import {
   FOUNDRY_DECK_FILL_RATIO, FOUNDRY_HEMI_FILL, FOUNDRY_HEMI_GROUND, FOUNDRY_HEMI_SKY,
@@ -76,7 +79,7 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
   a.onBeforeCompile(shader);
   t.after(() => { a.dispose(); b.dispose(); source.dispose(); });
   assert.match(shader.fragmentShader, /foundryHemisphere\(/);
-  assert.match(shader.fragmentShader, /foundryEventAt\(foundryDeckXZ\)/);
+  assert.match(shader.fragmentShader, /foundryEventLit\(foundryDeckXZ\)/);
   assert.doesNotMatch(shader.fragmentShader, /vec3\(0\.02\)/);
   assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
 });
@@ -87,11 +90,39 @@ const HEAD_ROW_TOPS = [-23.4, -23.22, -23, -22.1, -22, -21, -20, -16, -15, -14, 
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.1, 52.4, 52.5, 52.8, 53.3, 58, 62, 67.5, 76, 78, 79, 80, 96, 125.1, 126, 131,
   139.65, 140, 145, 153];
 
-test('walls keep their heights: every row top is still the one the level had, and the new edge bands sit at the flight plane', () => {
+test('T7 walls keep their heights: every old row top is still there, and the only new tops are the flight-plane bands, the wall foot and the cap edge strip', () => {
   const tops = new Set(buildFoundryLevelRows().blocks.map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
+  const foot = -24 + FOUNDRY_WALL_FOOT_H;
+  const wallTops = [24, 44, 62, 80, 96, 125.1, 140, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
+  const allowed = new Set([foot, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
   const added = [...tops].filter(t => !HEAD_ROW_TOPS.includes(t));
-  assert.ok(added.every(t => t > 0 && t < 2), `only the thin flight-plane bands are new, got ${added}`);
+  assert.ok(added.every(t => (t > 0 && t < 2) || allowed.has(t) || HEAD_ROW_TOPS.includes(Math.round((t - FOUNDRY_WALL_EDGE_H) * 1000) / 1000)),
+    `only the flight-plane bands, the wall foot and the cap edge strip are new, got ${added}`);
+});
+
+test('T6 a source on one side of a wall contributes nothing on the far side, and the splat write uses that same test', () => {
+  const bounds = { minX: -100, minZ: -100, maxX: 100, maxZ: 100, width: 50, height: 50 };
+  const occ = createFoundryOccupancy(bounds);
+  occ.setStatic([[0, 0, 4, 40, 0]]); // a wall along z, 8 WU thick, at x = 0
+  occ.flush();
+  assert.equal(occ.segmentBlocked(-30, 0, 30, 0), true, 'a segment through the wall is blocked');
+  assert.equal(occ.segmentBlocked(-30, 0, -10, 20), false, 'a segment on one side is clear');
+  assert.equal(occ.segmentBlocked(-30, 60, 30, 60), false, 'past the wall end the way is open');
+  const light = createFoundryEventLight();
+  light.setOccupancy(occ);
+  light.setSustained([{ x: -30, z: 0, radius: 80, colorHex: 0xffffff, intensity: 1, steady: true }]);
+  light.update(0.016, { sources: [] }, { position: { x: 0, z: 0 } }, null);
+  const { data } = light.texture.image;
+  const read = (x, z) => {
+    const col = Math.floor((x - light.rect.x) * light.rect.z * 96);
+    const row = Math.floor((z - light.rect.y) * light.rect.w * 78);
+    return THREE.DataUtils.fromHalfFloat(data[(row * 96 + col) * 4]);
+  };
+  assert.ok(read(-30, 0) > 0.5, 'the near side is lit');
+  assert.equal(read(24, 0), 0, 'the far side of the wall gets zero from a source on the other side');
+  light.dispose();
+  occ.dispose();
 });
 
 test('the occupancy grid marks walls solid, rotates banks, and softens the deck beside them', () => {

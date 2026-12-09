@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
-import { createFoundryEventLight } from './foundryEventLight.js';
+import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
 import { createFoundryOccupancy } from './foundryOccupancy.js';
 
 /** The worn-steel albedo program: ONE map and ONE colour gain, shared by the Foundry walls and by every yard
@@ -117,10 +117,32 @@ vec2 foundryOcc(vec2 at) {
   return texture2D(foundryOccupancy, clamp(uv, 0.0, 1.0)).rg;
 }`;
 
+// Line of sight for the splat. The CPU write already refuses a texel whose segment to its source crosses a solid
+// (foundryOccupancy.segmentBlocked); the half-float map is then sampled with a bilinear filter, which smears the
+// near side of a thin wall onto the far side. Here the shader marches the occupancy grid from the shaded point
+// toward the pool (up the splat's own gradient, which points at the source) and drops the light if a solid is
+// crossed: a blast on one side of a wall never lights the plate on the other.
+export const FOUNDRY_EVENT_LOS_STEPS = 4;
+export const FOUNDRY_EVENT_LOS_STEP_WU = 3;
+const eventLosGlsl = /* glsl */`
+vec3 foundryEventLit(vec2 at) {
+  vec3 here = foundryEventAt(at);
+  const float tx = ${FOUNDRY_EVENT_TEXEL_WU.toFixed(1)};
+  vec3 one = vec3(1.0);
+  vec2 grad = vec2(dot(foundryEventAt(at + vec2(tx, 0.0)) - foundryEventAt(at - vec2(tx, 0.0)), one),
+                   dot(foundryEventAt(at + vec2(0.0, tx)) - foundryEventAt(at - vec2(0.0, tx)), one));
+  float glen = length(grad);
+  vec2 dir = grad / max(glen, 1e-4);
+  float wall = 0.0;
+  for (int i = 1; i <= ${FOUNDRY_EVENT_LOS_STEPS}; i++) wall = max(wall, foundryOcc(at + dir * (float(i) * ${FOUNDRY_EVENT_LOS_STEP_WU.toFixed(1)})).r);
+  return here * (1.0 - wall * step(0.001, glen));
+}`;
+
 const lightUniforms = `${storedLightUniforms}
 ${eventAtGlsl}
 ${hemisphereGlsl}
-${occupancyGlsl}`;
+${occupancyGlsl}
+${eventLosGlsl}`;
 
 
 const vertexPosition = /* glsl */`
@@ -210,7 +232,7 @@ ${shader.fragmentShader}`
             vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0))
               + foundryLightAt(foundryDeckXZ) * foundryFloorLightResponse
-              + foundryEventAt(foundryDeckXZ) * (1.0 - foundryOccHere.r))
+              + foundryEventLit(foundryDeckXZ) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
             #ifdef STANDARD
@@ -256,6 +278,7 @@ ${tintVarying}${shader.vertexShader}`
 ${eventAtGlsl}
 ${hemisphereGlsl}
 ${occupancyGlsl}
+${eventLosGlsl}
         varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
         varying vec3 foundryFaceN; varying float foundryHeight;
         ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
@@ -277,7 +300,7 @@ ${shader.fragmentShader}`
             // A face is lit by a source on its own side of a wall: sample the splat one cell out along the
             // face normal and take it only where that point is open floor.
             vec2 foundryOut = foundryEventXZ + foundryFaceN.xz * 10.0;
-            foundryIrradiance += 0.6 * foundryEventAt(foundryOut) * (1.0 - foundryOcc(foundryOut).r);
+            foundryIrradiance += 0.6 * foundryEventLit(foundryOut) * (1.0 - foundryOcc(foundryOut).r);
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
           }
         `);

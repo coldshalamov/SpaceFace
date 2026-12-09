@@ -119,6 +119,12 @@ function wallRows(piece, rows) {
     // A bright worn edge where the face meets the flight plane (y 0): walls keep their heights, but the
     // plane the ships fly in reads as a lit line along every wall.
     if (top > 4) box(0, FLIGHT_PLANE_Y, face, len, EDGE_BAND_H, 3.4, LEVEL_COLORS.edge);
+    // The wall meets the deck with a dark foot: a skirt laid on the deck along the base, and a lit strip
+    // along the cap's room-side edge, so the wall reads as a form with depth and the light has a shape to stop at.
+    if (top > 20) {
+      box(0, FLOOR + WALL_FOOT_H / 2, f * (piece.halfDepth + 3 + WALL_FOOT_W / 2), len, WALL_FOOT_H, WALL_FOOT_W, LEVEL_COLORS.wallDark);
+      box(0, top + WALL_EDGE_H / 2, f * (piece.halfDepth + 2 - WALL_EDGE_W / 2), len + 0.5, WALL_EDGE_H, WALL_EDGE_W, LEVEL_COLORS.edge);
+    }
     if (top > 20) {
       const ribs = Math.max(1, Math.floor(len / 64));
       for (let i = 0; i < ribs; i++) {
@@ -133,6 +139,15 @@ function wallRows(piece, rows) {
 // standing proud of it (its own top plane), so the box's silhouette catches the light.
 const FLIGHT_PLANE_Y = 0;
 const EDGE_BAND_H = 3;
+/** The dark foot skirt at a wall base (1.2 WU wide) and the lit strip on the cap's room edge (0.6 WU), in WU. */
+export const FOUNDRY_WALL_FOOT_W = 1.2;
+export const FOUNDRY_WALL_FOOT_H = 0.5;
+export const FOUNDRY_WALL_EDGE_W = 0.6;
+export const FOUNDRY_WALL_EDGE_H = 0.6;
+const WALL_FOOT_W = FOUNDRY_WALL_FOOT_W;
+const WALL_FOOT_H = FOUNDRY_WALL_FOOT_H;
+const WALL_EDGE_W = FOUNDRY_WALL_EDGE_W;
+const WALL_EDGE_H = FOUNDRY_WALL_EDGE_H;
 const EDGE_RIM_W = 2.5;
 const EDGE_RIM_H = 1.2;
 function edgeRim(rows, x, y, z, hx, hz) {

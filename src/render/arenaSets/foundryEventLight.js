@@ -87,18 +87,6 @@ export function createFoundryEventLight() {
     return point;
   }
 
-  function blocked(fromX, fromZ, toX, toZ) {
-    const dx = toX - fromX;
-    const dz = toZ - fromZ;
-    const steps = Math.ceil(Math.hypot(dx, dz) / (texel * 0.75));
-    if (steps < 1) return occupancy.solidAt(toX, toZ);
-    for (let k = 1; k <= steps; k++) {
-      const t = k / steps;
-      if (occupancy.solidAt(fromX + dx * t, fromZ + dz * t)) return true;
-    }
-    return false;
-  }
-
   function update(dt, registry, camera, worldToHall) {
     frameSplats.length = 0;
     const sources = registry?.sources;
@@ -197,7 +185,7 @@ export function createFoundryEventLight() {
           const dy = (y - cy) / radiusPx;
           const q = dx * dx + dy * dy;
           if (q >= 1) continue;
-          if (occupancy && blocked(splat.x, splat.z, minX + x * texel, minZ + y * texel)) continue;
+          if (occupancy && occupancy.segmentBlocked(splat.x, splat.z, minX + x * texel, minZ + y * texel, texel * 0.75)) continue;
           const falloff = (1 - q) * (1 - q);
           const offset = (y * width + x) * 3;
           accum[offset] += splat.r * strength * falloff;

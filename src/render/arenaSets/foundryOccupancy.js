@@ -104,6 +104,21 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
       if (i < 0 || j < 0 || i >= width || j >= height) return false;
       return (dirty ? staticSolid : solid)[j * width + i] !== 0;
     },
+    /**
+     * Line of sight over the grid: true when a solid lies on the segment (the target texel itself counts). This is
+     * the CPU twin of the fragment shader's occupancy march; the splat write and the tests both call it.
+     */
+    segmentBlocked(fromX, fromZ, toX, toZ, step = Math.min(cellX, cellZ) * 0.75) {
+      const dx = toX - fromX;
+      const dz = toZ - fromZ;
+      const steps = Math.ceil(Math.hypot(dx, dz) / step);
+      if (steps < 1) return this.solidAt(toX, toZ);
+      for (let k = 1; k <= steps; k++) {
+        const t = k / steps;
+        if (this.solidAt(fromX + dx * t, fromZ + dz * t)) return true;
+      }
+      return false;
+    },
     dispose() { texture.dispose(); },
   };
 }
