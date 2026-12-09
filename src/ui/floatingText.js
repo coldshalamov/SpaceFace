@@ -849,12 +849,21 @@ export function createFloatingText(ctx) {
     // label's age, which restarts its pop and keeps the one total alive while the fire lasts;
     // a hit after a 0.45 s lull starts the next number.
     for (const n of nodes) {
-      if (!n.alive || !(e ? n.entity === e : (p.targetId != null && n.targetId === p.targetId && n.entity && n.entity.alive === false)) || n.damageClass !== cls || n.age > 0.45 || !n.damage) continue;
+      if (!n.alive || n.damageClass !== cls || n.age > 0.45 || !n.damage) continue;
+      // One predicate: the same live hull, or a hull swept before this event drained. A swept
+      // hull's id may already belong to a new occupant, so it only takes a hit at its last seat.
+      let fx = wx; let fz = wz;
+      if (!(e && n.entity === e)) {
+        if (p.targetId == null || n.targetId !== p.targetId || !n.entity || n.entity.alive !== false) continue;
+        const px = p.pos && p.pos.x != null ? p.pos.x : wx; const pz = p.pos && p.pos.z != null ? p.pos.z : wz;
+        if (Math.abs(px - n.wx) + Math.abs(pz - n.wz) > 2 * (n.entity.radius || 40) + 40) continue;
+        fx = px; fz = pz;
+      }
       n.damage += amount;
       n.label.textContent = String(Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
       n.age = 0;
-      n.wx = wx; n.wz = wz;
+      n.wx = fx; n.wz = fz;
       if (n.entry) ledger.touch?.(n.entry);
       return;
     }
@@ -1037,8 +1046,11 @@ export function createFloatingText(ctx) {
       const s = helpers.worldToScreen(_ftWorld, _ftScreen);
       n.offScreen = !s || s.onScreen === false;
       const t = n.age / n.life;
+      // Reduced motion: a fold rewinds age on every hit, so a damage total holds still instead of creeping and snapping back.
+      const still = reduced && n.damage > 0;
       const rise = n.worldReceipt ? -45 : n.vy * n.age + n.oy;
-      const drift = n.worldReceipt ? 0 : n.vx * n.age;
+      const riseY = still ? n.oy : rise;
+      const drift = n.worldReceipt || still ? 0 : n.vx * n.age;
       const sc = n.worldReceipt || reduced ? 1 : popScale(n.age);
       // G16-04: a word never sits in the Swarm centre column or over a HUD corner panel — slide it to
       // the nearest clear seat, or dim it to 35% when there is none.
@@ -1071,7 +1083,7 @@ export function createFloatingText(ctx) {
       }
       const side = n.worldReceipt && s.x + n.w + 28 > vw ? -1 : 1;
       const across = n.worldReceipt ? side * (n.w / 2 + 22) : drift;
-      let px = s.x + across, py = s.y + rise, seatFade = 1;
+      let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
       if (!isPip && n.w > 0 && n.h > 0) {
         const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, avoid.get(), { w: vw, h: vh });
@@ -1113,7 +1125,7 @@ export function createFloatingText(ctx) {
       // {0,0} sentinel — still paints nothing.
       let nextOpacity = '0';
       const ex = s.x + drift;
-      const ey = s.y + rise;
+      const ey = s.y + riseY;
       if (n.worldReceipt) {
         if (s.onScreen && Number.isFinite(s.x) && Number.isFinite(s.y) && seatFade === 1) {
           const enter = reduced ? 1 : Math.min(1, n.age / 0.12);
