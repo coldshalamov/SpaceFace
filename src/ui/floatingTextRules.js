@@ -198,6 +198,8 @@ export function createFloatLedger(opts = {}) {
       live.push(entry);
       return { action: 'new', entry };
     },
+    /** Keep a climbing label young: a fold counts as fresh activity, so a horde does not evict it first. */
+    touch(entry) { entry.born = now(); },
     release(entry) {
       const i = live.indexOf(entry);
       if (i >= 0) live.splice(i, 1);

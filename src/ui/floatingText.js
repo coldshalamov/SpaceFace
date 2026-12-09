@@ -854,6 +854,8 @@ export function createFloatingText(ctx) {
       n.label.textContent = String(Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
       n.age = 0;
+      n.wx = wx; n.wz = wz;
+      if (n.entry) ledger.touch?.(n.entry);
       return;
     }
     const big = amount >= 25 || p.killing;
