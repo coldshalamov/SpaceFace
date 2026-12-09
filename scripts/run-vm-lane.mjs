@@ -40,6 +40,8 @@ if (values.help) {
   console.log(`node scripts/run-vm-lane.mjs --lane=1|2 --backend=d3d11|software [--pairs=3] [--label=<id>] [--dry-run]
 Resume an interrupted job with the same options, an explicit --label, and --resume.
 Lane 1 measures cold Foundry launches. Lane 2 measures the recorded Round 12 fight.
+Lane 1 dwell arms hold 6 s on the title plus 4 s of setup before the one door press, then launch;
+the dash arms press the door immediately.
 Use --job=cx-024-again-soak for repeated restarts in one session on the current checkout.
 Use --job=cx-001-nocturne-local-light-pair for the isolated point and spot shader comparison.
 Software is a one-pair functional smoke by default. Hardware runs default to three matched pairs.`);
@@ -92,6 +94,8 @@ if (againSoak) {
     backend === 'd3d11' ? '--chromium-hardware' : '--chromium-software', `--label=${capture}`,
   ], true, `.devshots/play-route/${capture}/report.json`);
 } else if (lane === '1') {
+  // Dwell arms: a 6 s title dwell and a 4 s setup dwell both sit on the title before the one door
+  // press, so the measured launch starts from a settled title. Dash arms press the door immediately.
   for (let pair = 1; pair <= pairs; pair++) {
     const order = pair % 2 === 1 ? ['baseline', 'candidate'] : ['candidate', 'baseline'];
     for (const arm of order) addLaunch(`dwell-${pair}-${arm}`, arm, 6000, 4000);

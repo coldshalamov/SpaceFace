@@ -51,7 +51,7 @@ test('a redraw prices each visible row once per side and the second redraw never
       for (const side of ['buy', 'sell']) {
         const n = counts.get(`${id}|${side}`) || 0;
         const allowed = id === selectedId ? 2 : 1;
-        assert.ok(n <= allowed, `${id} ${side} quoted ${n} times in one redraw (allowed ${allowed})`);
+        assert.ok(n >= 1 && n <= allowed, `${id} ${side} quoted ${n} times in one redraw (expected 1..${allowed})`);
       }
     }
 
@@ -62,6 +62,8 @@ test('a redraw prices each visible row once per side and the second redraw never
     screen.refresh({ state });
     const rowEl = screen.el.querySelector(`[data-cmdty="${target}"]`);
     assert.ok(rowEl, 'the changed row is listed');
-    assert.ok(/77/.test(rowEl.textContent || rowEl.innerHTML || ''), 'the new buy price shows on the row');
+    const buyCell = rowEl.querySelector('.sx-mkt-row__price');
+    assert.ok(buyCell, 'the changed row shows its buy cell');
+    assert.ok(/\b77\b/.test(buyCell.textContent || buyCell.innerHTML || ''), 'the new buy price shows in the buy cell');
   } finally { dom.restore && dom.restore(); }
 });

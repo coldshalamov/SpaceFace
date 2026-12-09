@@ -556,7 +556,7 @@ Current save version: `26`
 | `$.settings.gameplay.autosaveIntervalS` | number | 300 |
 | `$.settings.gameplay.controlScheme` | string | helm-assist |
 | `$.settings.gameplay.controlSchemeV2` | boolean | true |
-| `$.settings.gameplay.damageNumbers` | boolean | false |
+| `$.settings.gameplay.damageNumbers` | boolean | true |
 | `$.settings.gameplay.difficulty` | string | standard |
 | `$.settings.gameplay.flightBackend` | string | v3 |
 | `$.settings.gameplay.gameSpeed` | number | 1 |
@@ -570,7 +570,6 @@ Current save version: `26`
 | `$.settings.gameplay.targetAssistStrength` | string | full |
 | `$.settings.gameplay.tutorialHints` | boolean | true |
 | `$.settings.glassPreset` | string | clean |
-| `$.settings.showDamageNumbers` | boolean | true |
 | `$.settings.uiScale` | number | 1 |
 | `$.settings.video` | object | {} |
 | `$.settings.video.arcadeEffects` | string | full |

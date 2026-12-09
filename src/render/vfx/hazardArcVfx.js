@@ -21,7 +21,8 @@
 //     and loose debris inside the reach, a few per second. Both are cosmetic, drawn from a hash of
 //     the sim tick and the coil id, and add no damage. A tow with nothing in reach still reads hot.
 //   * Cosmetic variation is a hash of (coil id, serial, step), never Math.random: two frames of the
-//     same discharge always agree, and a reduced-flash player gets one steady bolt.
+//     same discharge always agree, and a reduced-motion player gets one steady bolt; reduced-flash
+//     dims and slows the strikes.
 
 import * as THREE from 'three';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';

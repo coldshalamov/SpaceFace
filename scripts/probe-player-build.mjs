@@ -1246,6 +1246,9 @@ try {
     await pressTitleAction(page, 'swarmSetup', { timeout: T(30000) });
     await selectSwarmArena();
     if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
+  } else if (coldLaunch) {
+    // Both dwells sit on the title before the single door press: this route has no setup screen.
+    await dwellBefore(title.locator('[data-action="swarm"]').first(), setupDwellMs, 'actualSetupDwellMs');
   }
   const launchSwarm = swarmArena
     ? () => launchButton.click({ timeout: T(30000) })

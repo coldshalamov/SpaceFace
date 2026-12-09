@@ -325,15 +325,15 @@ meta = {
 ```ts
 settings = {
   uiScale:float(0.75..1.5, def 1),
-  showDamageNumbers:bool,
   keybinds:{[action]:code},        // includes quicksave 'F5', quickload 'F9'
   audio:{ master:0.8, sfx:0.9, music:0.6, muted:false, defaultMuteVersion:2 },
   video:{ renderScale:1, bloom:true, bloomStrength:0.9, bloomThreshold:0.65,
           vsync:true, fov:50, particleQuality:'high', pixelRatioCap:2 },
-  gameplay:{ autosaveIntervalS:120, tutorialHints:true, difficulty:'standard' },
+  gameplay:{ autosaveIntervalS:120, tutorialHints:true, difficulty:'standard', damageNumbers:true },
 }
 ```
 - **[RESOLVED]** Render's `settings.bloomEnabled/bloomStrength/...` are folded under `settings.video.*`. Difficulty enum: `casual|standard|veteran|ironman`.
+- **[RESOLVED]** Damage numbers live at `settings.gameplay.damageNumbers` (default `true`). A legacy `false` at the old top-level damage-numbers key migrates once on read, then the legacy key is deleted (`src/core/graphicsProfileBootstrap.js`).
 
 ### 3.4 Core sim runtime (owner: core)
 ```ts
