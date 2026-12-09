@@ -28,6 +28,7 @@ import { forEachDressingRow } from '../world/dressingTable.js';
 import { WPN } from './enemySpawnSpec.js';
 import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
 import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
+import { entityIndexVersion } from '../core/entityIndexRead.js';
 export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnemySpawnRepeatWork } from './enemySpawnSpec.js';
 
 // Massline whip damage (rung 14, flag combat.whipDamage): a solid/crushing whip-impact routes
@@ -68,13 +69,6 @@ const BEAM_QUERY_RADIUS_PAD = 256;
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const COMBAT_QUIET_RESCAN_TICKS = 30;
-
-function combatEntityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
 
 function combatBeamsIdle(state) {
   const beams = state && state.combat && state.combat.beams;
@@ -1434,7 +1428,7 @@ export const combat = {
     this._updateThrownRepairCanisters(state);
     resetCombatDiagnostics(this._diag);
     state.combatRuntime = state.combatRuntime || {};
-    const membership = combatEntityIndexVersion(state);
+    const membership = entityIndexVersion(state);
     const tick = state.tick | 0;
     const beamsIdle = combatBeamsIdle(state);
     const combatDirty = hasDirty(state, DIRTY.COMBAT);

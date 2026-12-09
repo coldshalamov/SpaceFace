@@ -10,6 +10,7 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 // salvage, or sectorSim edits.
 
 import { hash32 } from '../core/rng.js';
+import { entityIndexObject } from '../core/entityIndexRead.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { validateRunStateForTick } from '../core/runState.js';
@@ -221,8 +222,8 @@ export function wreckFieldEcology(state, fieldId) {
 
 export function listWreckFieldInhabitants(state, fieldId = null) {
   const out = [];
-  const index = state && state.entityIndex;
-  const lists = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.shipLike)
+  const index = entityIndexObject(state);
+  const lists = index && Array.isArray(index.shipLike)
     ? [index.shipLike, index.wrecks, index.payloads, index.mines]
     : [state && state.entityList];
   for (let l = 0; l < lists.length; l++) {

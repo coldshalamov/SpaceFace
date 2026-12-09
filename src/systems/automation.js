@@ -32,6 +32,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
 import { queryNearbyEntities, hasActiveSpatialHash } from '../core/spatialQuery.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { hasMachineProtocol } from '../data/alienEcology.js';
 import { tickProgram, assignTemplate, clearTemplate, assignReaction, clearReaction, resolveStationDisplayName, resolveProgram, validateProgram, hasProgram, TEMPLATES } from './alphabet.js';
@@ -4170,7 +4171,7 @@ const droneDetourScratch = [];
 
 function visitDroneDetourObstacles(state, fn) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true) {
+  if (entityIndexReady(state)) {
     for (let b = 0; b < DRONE_DETOUR_BUCKETS.length; b++) {
       const list = index[DRONE_DETOUR_BUCKETS[b]];
       if (!list) continue;

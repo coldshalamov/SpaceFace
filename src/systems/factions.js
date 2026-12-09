@@ -8,6 +8,7 @@
 // Also owns state.conflicts[pairKey] (dynamic inter-faction war) and writes
 // state.world.sectors[id].owner on war resolution (§0.6). Pure-data deps only (no 'three').
 import { isRunSealed } from '../core/runSeal.js';
+import { entityIndexObject } from '../core/entityIndexRead.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { CONTESTED_SECTOR_BY_PAIR, contestedSectorForPair } from '../data/conflictZones.js';
@@ -962,7 +963,7 @@ export const factions = {
     // dominate. Also count live stations of the faction (infrastructure).
     const haulerByFac = {};
     const stationByFac = {};
-    const index = state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 ? state.entityIndex : null;
+    const index = entityIndexObject(state);
     if (index) {
       for (const e of index.ships || []) accumulateFactionPowerEntity(e, power, haulerByFac, stationByFac);
       for (const e of index.stations || []) accumulateFactionPowerEntity(e, power, haulerByFac, stationByFac);

@@ -74,6 +74,7 @@ import { captureClosedRefineryProps, reconcileClosedRefineryProps, registerClose
 import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEcho,
   playerHullEchoReadout } from '../world/playerHullEcho.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
@@ -1246,7 +1247,7 @@ export function handleAlienEcologyEvent(world, type, payload) {
       // Sector-membership lane — O(sector bucket) instead of the fauna lane + filter;
       // the per-member predicates below are unchanged.
       const _impIndex = state.entityIndex;
-      const _impPool = _impIndex && _impIndex.__spacefaceEntityIndexV1 === true
+      const _impPool = entityIndexMarked(_impIndex)
           && _impIndex.ready === true && _impIndex.bySectorId instanceof Map
         ? _impIndex.bySectorId.get(sectorId)
         : indexedTypeScan(state, 'fauna');
@@ -1741,7 +1742,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     // this sector's bucket is O(members) instead of the fauna lane + filter. The
     // per-member predicates are unchanged, so cast membership matches the old walk.
     const index = state.entityIndex;
-    const pool = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    const pool = entityIndexMarked(index) && index.ready === true
         && index.bySectorId instanceof Map
       ? index.bySectorId.get(sectorId)
       : indexedTypeScan(state, 'fauna');

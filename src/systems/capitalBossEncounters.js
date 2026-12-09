@@ -1,3 +1,4 @@
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { CAPITAL_BOSS_ENCOUNTER_ID, CAPITAL_BOSS_FOREMAN_ENCOUNTER_ID, requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { weaponBurst } from '../data/swarmBossTricks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
@@ -528,9 +529,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       const prevAngle = boss.prevRot ?? boss.rot ?? 0;
       const prevX = prevBoss.x + Math.cos(prevAngle) * mawSpec.centerAhead;
       const prevZ = prevBoss.z + Math.sin(prevAngle) * mawSpec.centerAhead;
-      const index = state.entityIndex;
-      const bodies = index?.__spacefaceEntityIndexV1 === true && index.ready === true && Array.isArray(index.physicsDynamics)
-        ? index.physicsDynamics : null;
+      const bodies = entityIndexLane(state, 'physicsDynamics');
       // `speedAbove` is the drift floor: a body nobody on the player's side delivered must be
       // moving faster than this to be eaten. The player's own payloads have no floor.
       const minStepDistance2 = (mawSpec.speedAbove * dt) ** 2;

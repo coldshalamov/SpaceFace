@@ -1,5 +1,6 @@
 // The Choir-Tender's surviving crew. uniqueWrecks owns the two durable outcomes;
 // npcJobs flies the ships and combat owns every damaged/repaired component.
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { makeShipEntitySpec } from './ships.js';
 import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
 import { isSurvivalRunLive } from './adventureMigration.js';
@@ -120,7 +121,7 @@ export function createChoirReliefBerth(owner) {
   };
   const station = () => {
     const index = state.entityIndex;
-    const indexed = index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const indexed = entityIndexMarked(index) && index.ready === true
       && index.byStationId instanceof Map
       ? index.byStationId.get('station_helios')
       : null;

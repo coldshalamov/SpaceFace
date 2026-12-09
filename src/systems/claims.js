@@ -84,6 +84,7 @@ import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { physicsPartitionEpoch } from '../world/activityRuntime.js';
 import { NEREID_ANNEX, reconcileNereidFreightAnnex } from '../world/nereidFreightAnnex.js';
+import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 
 export const REFINABLE_ORE_IDS = CLAIM_REFINERY_INPUT_IDS.slice(); // still includes cmdty_ore_iron
 export const RELAY_FEED_EVERY_S = 30;   // refinery → same-sector relay forward cadence (s of simTime)
@@ -892,8 +893,7 @@ export const claims = {
     const index = this.state && this.state.entityIndex;
     const entities = this.state && this.state.entities;
     return !!(
-      index
-      && index.__spacefaceEntityIndexV1 === true
+      entityIndexMarked(index)
       && index.ready === true
       && index._indexedIds instanceof Set
       && entities
@@ -2134,7 +2134,7 @@ export const claims = {
       ? ` · THROUGHLINE ${infrastructure.operational ? 'ONLINE' : String(infrastructure.stage || 'OFFLINE').toUpperCase()}`
       : '';
     const index = this.state && this.state.entityIndex;
-    const lists = index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const lists = entityIndexReady(this.state)
       ? [index.asteroids, index.stations]
       : [this.state.entityList || []];
     for (let l = 0; l < lists.length; l++) {

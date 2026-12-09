@@ -1,3 +1,4 @@
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { consumePlayerOrchardFeedReceipt, readPlayerOrchardFeed } from './planetRuntime.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase, orchardLotId } from '../data/anvilOrchard.js';
@@ -153,7 +154,7 @@ function apertureOccupantIsLive(state, entity) {
     if (list[i] === entity) return true;
   }
   const index = state && state.entityIndex;
-  if (!(index && index.__spacefaceEntityIndexV1 && index.ready === true)) return false;
+  if (!entityIndexReady(state)) return false;
   const buckets = [index.ships, index.wrecks, index.asteroids];
   for (let b = 0; b < buckets.length; b++) {
     const bucket = buckets[b];
@@ -1019,7 +1020,7 @@ export const environmentalMachinery = {
     if (last && isApertureOccupant(last) && apertureOccupantIsLive(state, last)) return true;
     this._apertureLastOccupant = null;
     const index = state && state.entityIndex;
-    const ready = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true);
+    const ready = entityIndexReady(state);
     const buckets = ready
       ? [index.ships, index.wrecks, index.asteroids]
       : [(state && state.entityList) || EMPTY_LIST];

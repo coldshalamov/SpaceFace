@@ -1,6 +1,7 @@
 import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
 import { currentSolidDressingRows, physicalObstacleRadius } from '../core/physicalObstacleQuery.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { mothlightGunCadence } from '../data/mothlight.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
@@ -524,7 +525,7 @@ export const aiPorts = {
     }
     const state = this.state;
     const index = state && state.entityIndex;
-    const dense = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.collidables) &&
+    const dense = entityIndexMarked(index) && Array.isArray(index.collidables) &&
       index.collidables.length >= AI_SPATIAL_MIN_COLLIDABLES;
     const hash = state && state.spatialHash;
     const canBatch = dense && hash && typeof hash.queryRadiusBatch === 'function';
@@ -568,7 +569,7 @@ export const aiPorts = {
 
     const state = this.state;
     const index = state && state.entityIndex;
-    const dense = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.collidables) &&
+    const dense = entityIndexMarked(index) && Array.isArray(index.collidables) &&
       index.collidables.length >= AI_SPATIAL_MIN_COLLIDABLES;
     const hash = state && state.spatialHash;
     const canBatch = ids.length > 1 && dense && hash && typeof hash.queryRadiusBatch === 'function';
@@ -1012,7 +1013,7 @@ export function clearIneligibleAIFiringIntents(state, helpers = null) {
       + clearIneligibleAIFiringSource(state, helpers, getActivityInitialInactiveEntities(state), true);
   }
   const index = state.entityIndex;
-  const source = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.aiShips)
+  const source = entityIndexMarked(index) && Array.isArray(index.aiShips)
     ? index.aiShips
     : (Array.isArray(state.entityList)
       ? state.entityList
@@ -2174,7 +2175,7 @@ function nearbyEntities(state, pos, range, helpers = null, scratch = null) {
   const out = scratch || [];
   out.length = 0;
   const index = state && state.entityIndex;
-  const collidables = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.collidables)
+  const collidables = entityIndexMarked(index) && Array.isArray(index.collidables)
     ? index.collidables
     : null;
   const scanSmallIndex = collidables && collidables.length > 0

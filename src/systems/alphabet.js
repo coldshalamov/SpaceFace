@@ -30,6 +30,7 @@ function holdFullForAlphabet(cargo) {
 // (backward compatible). The alphabet reads/writes only its own program state on the group.
 // Programmed mining fills the operation shipment (PQ-177.06), never the player hold; credits
 // still go through economy:grantCredits via the automation seller.
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { hasMachineProtocol } from '../data/alienEcology.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -616,7 +617,7 @@ function finishInterrupt(group, ps, ctx) {
 
 function stationBeaconCandidates(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) return index.dockStations || index.stations || [];
+  if (entityIndexMarked(index)) return index.dockStations || index.stations || [];
   return (state && state.entityList) || [];
 }
 

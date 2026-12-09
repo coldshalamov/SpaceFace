@@ -35,6 +35,7 @@ import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { suppressDefeatedLock, targetIdentityGeneration } from '../ai/perception.js';
 import {
   isPdScreenActor, ensurePdSaturation, pdSaturationAllows, beginPdIntercept,
@@ -789,7 +790,7 @@ function nearestInterceptableProjectile(projectiles, ship, radius, arcRad = Math
 
 function countermeasureShipCandidates(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ships) return index.ships;
+  if (entityIndexMarked(index) && index.ships) return index.ships;
   return (state && state.entityList) || [];
 }
 

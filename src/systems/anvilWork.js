@@ -16,6 +16,7 @@ import { STORMSHIFT_RECEIVER_COLLISION } from '../data/stormshiftReceiverCollisi
 import { PLANET_SITE } from '../data/planets.js';
 import { makeShipEntitySpec } from './ships.js';
 import { stableRecordId, RECORD_KIND } from '../world/worldRecords.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { indexedWorldRecordEntity, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { resolveCollisionProxyManifest, resolveCorridorAxisWorld, proxyScaleFor, proxyOuterRadiusWu, hullEnvelopeWu } from '../data/collisionProxyManifests.js';
@@ -291,7 +292,7 @@ export function secondLiveWorldRecordCarrier(state, worldRecordId, exceptEntity)
   const list = state && state.entityList;
   if (!Array.isArray(list)) return false;
   const index = state.entityIndex;
-  const counted = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  const counted = entityIndexReady(state)
     && index.byWorldRecordIdCount instanceof Map
     ? (index.byWorldRecordIdCount.get(worldRecordId) || 0)
     : null;

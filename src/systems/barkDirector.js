@@ -81,6 +81,7 @@ import {
 import { barkSpeakerFor } from '../data/barkSpeakers.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 /** Earshot for the thrown-wreck witness line — the same combat-radio reach as the rake bark. */
 const THROWN_WRECK_BARK_RANGE = TUMBLE_RAKE_BARK_RANGE;
@@ -1989,9 +1990,7 @@ export const barkDirector = {
     }
     const player = state.entities?.get?.(state.playerId);
     let danger = tick < (this._stuntDangerUntil || 0) || tick < (this._voiceBusyUntil || 0) || state.onboarding?.active && !state.onboarding?.finished;
-    const index = state.entityIndex;
-    const projectileScan = index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.projectiles) ? index.projectiles : state.entities.values();
+    const projectileScan = entityIndexLane(state, 'projectiles') || state.entities.values();
     if (player?.pos) for (const e of projectileScan) {
       if (!e.alive || !['bullet','projectile','missile'].includes(e.type) || (e.ownerId ?? e.data?.ownerId) === state.playerId || !e.pos) continue;
       const rx=e.pos.x-player.pos.x, rz=e.pos.z-player.pos.z, vx=(e.vel?.x||0)-(player.vel?.x||0), vz=(e.vel?.z||0)-(player.vel?.z||0);

@@ -12,6 +12,7 @@ import { isSwarmCoverLive } from './swarmCoverSeek.js';
 import { isPlayerSaucer } from '../data/saucer.js';
 import { saucerVelocity } from '../core/flight/saucerControl.js';
 import { queueSaucerVelocity } from '../core/physicsAuthority.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 // SpaceFace Flight V3 — production adapter.
 //
 // Drop-in intent: replace the registry's import of src/systems/flight.js with this
@@ -2473,7 +2474,7 @@ function playerFlightSimActive(state, player) {
 function playerFlightControlsActive(state, player) { return playerFlightSimActive(state, player) && !(state.ui && state.ui.screenStack && state.ui.screenStack.length); }
 function flightCraftCandidates(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.shipLike) return index.shipLike;
+  if (entityIndexMarked(index) && index.shipLike) return index.shipLike;
   return (state && state.entityList) || [];
 }
 

@@ -85,6 +85,7 @@ import {
 import { syncRookReceivingBrake, noteRookPadSpawned, resetRookPadIndex, resolveRookPadEntity } from './rookReceivingBrake.js';
 import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
 import { ensurePlow, launchPlow, tickPlow } from './plow.js';
+import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
 const EMITTER_MATERIAL = 'projectile'; // ghost collider: projectile sweeps can hit it, ships don't broadphase against it
 // PQ-147.01 — NPC tools share the kernel but not the player's four-slot cap.
@@ -174,13 +175,6 @@ function hasOwnEnumKey(obj) {
 
 /** Membership / scavenger-discover rescan while latched (0.5 s @ 60 Hz). */
 const FIELDS_IDLE_QUIET_RESCAN_TICKS = 30;
-
-function entityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
 
 /** Membership lanes for the idle quiet latch — the NPC-field-role census reads
  * index.aiShips (⊆ shipLike) only, so asteroid/pickup churn no longer wakes it. */
@@ -957,7 +951,7 @@ export const fields = {
     // Loose mass drifting through the ring is caught: same edge rule, same latch.
     const index = state && state.entityIndex;
     const lists = [];
-    if (index && index.__spacefaceEntityIndexV1) {
+    if (entityIndexMarked(index)) {
       lists.push(index.asteroids, index.pickups, index.wrecks, index.payloads, index.mines);
     } else {
       lists.push(state && state.entityList);
@@ -3217,7 +3211,7 @@ function takeRow(pool, index, make) {
 function copyBucket(state, key, type) {
   _bucket.length = 0;
   const index = state && state.entityIndex;
-  const ready = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index[key]));
+  const ready = !!(entityIndexMarked(index) && index.ready === true && Array.isArray(index[key]));
   const source = ready ? index[key] : (state && state.entityList);
   if (!source) return _bucket;
   for (let i = 0; i < source.length; i++) {

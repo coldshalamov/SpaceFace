@@ -5,6 +5,7 @@ import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
 import { ceresPlayerWinchReceiverLine } from './ceresPlayerWinching.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_FLEET } from '../data/ceresWorkfleet.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 const CERES_NPC_AUTHORITY=Symbol('ceres-site-operation');
 // Asteroid sites — durable machine-design surface grown inside drilled asteroids.
 // Design: design/ASTEROID_SITES_BRIEF.md. Owns ONLY state.sites (plus the documented
@@ -1206,7 +1207,7 @@ export const asteroidSites = {
     // verification miss falls through to the old walk, which keeps the uniqueness guard.
     const receiverWorldRecordId = `${manifest.worldObjectId}/component/${receiverDef.componentId}`;
     const index = this.state.entityIndex;
-    const byWorldRecord = index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const byWorldRecord = entityIndexMarked(index) && index.ready === true
       && index.byWorldRecordId instanceof Map ? index.byWorldRecordId : null;
     // The map holds the FIRST carrier — provably the only candidate only when the
     // count is exactly one; a multi-carrier id falls back to the walk so a later

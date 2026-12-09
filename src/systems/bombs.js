@@ -1,6 +1,7 @@
 import { queryPhysicalBodies, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
+import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 // Drift-bomb bay: lay a moving trap, commit its fuze, exploit the physical consequence.
 // Design and propagation acceptance: design/ORDNANCE_BOMBS_REFINEMENT.md.
 // Keep the original payload IDs, damage router, hitstun law and one-shot VFX receipts.
@@ -150,9 +151,7 @@ function effectiveMass(state, e) {
   return massOf(e) * Math.max(0.25, Math.min(8, scale));
 }
 function liveBombList(state) {
-  const index = state?.entityIndex;
-  return index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)
-    ? index.bombs : state?.entityList || EMPTY;
+  return entityIndexLane(state, 'bombs') || state?.entityList || EMPTY;
 }
 
 /** Bench A/B: production default ON. Quiet latch skips collect/tick when no live bombs. */
@@ -167,13 +166,6 @@ export function getBombsEmptyQuietLatchForBench() {
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const BOMBS_EMPTY_QUIET_RESCAN_TICKS = 30;
 
-function entityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
-
 /** Membership lanes for the empty-quiet latch — the bomb census reads the typed
  * 'bombs' bucket only, so ship/pickup/asteroid churn can't wake it. */
 const BOMBS_QUIET_LANES = ['bombs'];
@@ -185,8 +177,7 @@ function bombsMembershipVersion(state) {
 
 /** True when a ready typed bombs bucket exists (latch refuses entityList fallback). */
 function readyBombsBucket(state) {
-  const index = state && state.entityIndex;
-  return !!(index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs));
+  return !!entityIndexLane(state, 'bombs');
 }
 
 function anyLiveBomb(state) {
@@ -214,7 +205,7 @@ function publishBombsQuiet(state, latched) {
 // buckets falls back to the complete scan.
 const BOMB_TARGET_BUCKETS = Object.freeze(['ships', 'drones', 'stations', 'asteroids', 'wrecks', 'pickups', 'payloads', 'mines', 'fauna']);
 function bombTargetBuckets(index) {
-  if (!index?.__spacefaceEntityIndexV1 || index.ready !== true) return null;
+  if (!entityIndexMarked(index) || index.ready !== true) return null;
   const buckets = [];
   for (const key of BOMB_TARGET_BUCKETS) {
     const list = index[key];
