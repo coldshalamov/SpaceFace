@@ -944,7 +944,11 @@ export function writeSwarmResume(record, storage = liveStorage()) {
   return putResumeKey(resumeEnvelope(normalized), storage);
 }
 
-/** Clear the slot. Returns true when there was nothing to clear or the clear landed. */
+/**
+ * Clear the slot. Returns true when there was nothing to clear or the clear landed. An unknown key
+ * (`undefined`) is a worker's boot copy of an old profile: still write the cleared marker, so the
+ * clear reaches the shared store with a newer stamp than the migration the main thread did.
+ */
 export function clearSwarmResume(storage = liveStorage()) {
   const own = readResumeKey(storage);
   const bag = loadCrucibleMeta(storage);
@@ -953,7 +957,7 @@ export function clearSwarmResume(storage = liveStorage()) {
     bag.resume = null;
     ok = saveCrucibleMeta(bag, storage);
   }
-  if (own) ok = putResumeKey(resumeEnvelope(null), storage) && ok;
+  if (own !== null) ok = putResumeKey(resumeEnvelope(null), storage) && ok;
   return ok;
 }
 

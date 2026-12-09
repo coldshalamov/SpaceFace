@@ -92,3 +92,38 @@ test('clearing retires the slot from both places', () => {
   assert.ok(clearSwarmResume(storage), 'clearing an empty slot is fine');
   useCrucibleMetaStorage(null);
 });
+
+test('a worker that never saw the small key still clears the migrated resume', () => {
+  const storage = spyStorage();
+  const bag = storage.bag;
+  useCrucibleMetaStorage(storage);
+  useCrucibleMetaClock(() => '2026-12-08T12:00:00.000Z');
+  // The old profile: the live resume sits inside the profile bag and the small key is absent.
+  const old = loadCrucibleMeta(storage);
+  old.resume = { ...record(6), schemaVersion: 1 };
+  assert.ok(saveCrucibleMeta(old, storage));
+  assert.equal(bag.has(CRUCIBLE_RESUME_STORAGE_KEY), false);
+
+  // The door's read migrates the slot to the small key and clears it from the bag.
+  assert.equal(swarmResumeFor(loadCrucibleMeta(storage), storage).wave, 6);
+  assert.equal(loadCrucibleMeta(storage).resume, null);
+  assert.equal(JSON.parse(bag.get(CRUCIBLE_RESUME_STORAGE_KEY)).savedAt, '2026-12-08T12:00:00.000Z');
+
+  // The sim worker copied storage at boot: it never saw the small key, and the profile it reads
+  // is the migrated one (resume already cleared). Its writes reach the shared bag.
+  const bootBag = new Map(bag);
+  const workerStorage = {
+    getItem: (key) => (key === CRUCIBLE_RESUME_STORAGE_KEY ? null : (bootBag.has(key) ? bootBag.get(key) : null)),
+    setItem: (key, value) => { bag.set(key, String(value)); },
+    removeItem: (key) => { bag.delete(key); },
+  };
+
+  useCrucibleMetaClock(() => '2026-12-08T12:05:00.000Z');
+  assert.ok(clearSwarmResume(workerStorage), 'the worker clear lands');
+  const cleared = JSON.parse(bag.get(CRUCIBLE_RESUME_STORAGE_KEY));
+  assert.equal(cleared.savedAt, '2026-12-08T12:05:00.000Z', 'stamped newer than the migration');
+  assert.equal(cleared.data, null, 'the shared bag carries the cleared marker');
+  assert.equal(swarmResumeFor(loadCrucibleMeta(storage), storage), null, 'the door offers no resume');
+  useCrucibleMetaStorage(null);
+  useCrucibleMetaClock(null);
+});
