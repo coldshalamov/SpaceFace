@@ -174,8 +174,8 @@ export const PAINT_PROFILES = {
   independent: { grime: 0.55, chrome: 0.05, noseArt: 'bomber', killMarks: true, patches: 0.4, decal: null },               // Free Frontier — independent working ships
   blue_collar: { grime: 0.35, chrome: 0.0, noseArt: null, killMarks: false, patches: 0.3, decal: 'industrial' },           // Drift Miners — workhorse, honest grime
   'blue-collar': { grime: 0.35, chrome: 0.0, noseArt: null, killMarks: false, patches: 0.3, decal: 'industrial' },         // Canonical faction-data spelling; keep blue_collar for legacy callers
-  pirate:      { grime: 0.85, chrome: 0.0, noseArt: 'punk', killMarks: true, patches: 0.6, decal: null },                 // Crimson Reach — filthy, tagged, scarred
-  smuggler:    { grime: 0.50, chrome: 0.0, noseArt: 'punk', killMarks: false, patches: 0.35, decal: 'frontier' },          // The Quiet — stealthy grime, tags
+  pirate:      { grime: 0.85, chrome: 0.0, noseArt: 'punk', killMarks: true, patches: 0.6, decal: 'reach_tag' },                 // Crimson Reach — filthy, tagged, scarred
+  smuggler:    { grime: 0.50, chrome: 0.0, noseArt: 'punk', killMarks: false, patches: 0.35, decal: 'reach_tag' },          // The Quiet — stealthy grime, tags
   xenophobic:  { grime: 0.15, chrome: 0.30, noseArt: 'insignia', killMarks: true, patches: 0.1, decal: 'addendum' },       // The Vael — the terms painted full scale, page 9 included
   zealot:      { grime: 0.30, chrome: 0.10, noseArt: null, killMarks: false, patches: 0.2, decal: null },                  // Choir explicit row; preserves the shipped fallback appearance
   paper:       { grime: 0.30, chrome: 0.10, noseArt: null, killMarks: false, patches: 0.2, decal: null },                  // Helix is content-only today; explicit for schema completeness

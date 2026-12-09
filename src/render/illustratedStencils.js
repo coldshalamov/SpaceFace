@@ -22,6 +22,9 @@ export const STENCIL_STYLE_IDS = Object.freeze([
   'borrowed_time', 'concord', 'industrial', 'frontier',
   'probate', 'addendum', 'heavy_is_honest', 'dead_schedule', 'gate_law',
 ]);
+// Faction-only styles: worn by NPC crews through PAINT_PROFILES, never offered in the player's
+// SHIP_DECALS paint rack. `reach_tag` is the raider crews' spray: the Foundry grin and a tally.
+export const NPC_STENCIL_STYLE_IDS = Object.freeze(['reach_tag']);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -633,6 +636,19 @@ function drawGateLaw(ctx, rng) {
   // No chips. The tags never lie, and they do not fade.
 }
 
+/** Raider crews' tag: the same X-eyed smiley cell the Foundry floors and the Hitch wear (one art
+ * source, never a second grin), sprayed big on the deck, with a hand-scratched kill tally beside
+ * it and a bite of wear. The grin lands when the stencil atlas has decoded (the sheet repaints). */
+function drawReachTag(ctx, rng) {
+  const scrape = '#d9cdb0';
+  drawSmileyCell(ctx, px(0.34), px(0.49), px(0.22));
+  // Tally scratches: raw strokes dragged through the paint, bundled in fives like the Hitch's.
+  killTally(ctx, 0.56, 0.54, 10, scrape, rng, 0.9);
+  scratch(ctx, px(0.54), px(0.555), px(0.22), 4, rng);
+  chip(ctx, px(0.24), px(0.40), px(0.2), px(0.2), 22, rng);
+  chip(ctx, px(0.50), px(0.48), px(0.24), px(0.14), 14, rng);
+}
+
 const STYLE_DRAWERS = {
   borrowed_time: { draw: drawBorrowedTime, seed: 0x5eed101, strength: 0.95 },
   concord: { draw: drawConcord, seed: 0xc0dc071, strength: 0.85 },
@@ -643,6 +659,7 @@ const STYLE_DRAWERS = {
   heavy_is_honest: { draw: drawHeavyIsHonest, seed: 0x8e2a71d, strength: 0.92 },
   dead_schedule: { draw: drawDeadSchedule, seed: 0xdead5c0, strength: 0.85 },
   gate_law: { draw: drawGateLaw, seed: 0x9e4a2c1, strength: 0.85 },
+  reach_tag: { draw: drawReachTag, seed: 0x7ea4c17, strength: 0.9, atlas: true },
 };
 
 const sheets = new Map();
@@ -736,7 +753,7 @@ export function stencilSheetFor(decalId, { personal = null } = {}) {
     sheet = { texture, strength: personal ? 1 : spec.strength, id, baseId: base, ctx, spec, personal };
     paintSheet(sheet);
     sheets.set(id, sheet);
-    if (personal) {
+    if (personal || spec?.atlas) {
       whenSmileyAtlasReady(() => {
         if (!sheet.grinDrawn && smileyAtlasImage()) {
           sheet.grinDrawn = true;

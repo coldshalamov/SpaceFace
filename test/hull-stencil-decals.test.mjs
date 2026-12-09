@@ -29,6 +29,7 @@ import {
 } from '../src/data/shipPaints.js';
 import {
   STENCIL_STYLE_IDS,
+  NPC_STENCIL_STYLE_IDS,
   STENCIL_GLSL,
   stencilPayloadFor,
   stencilSheetFor,
@@ -127,7 +128,7 @@ test('the shader chain samples the stencil sheet and gates on its strength unifo
     'the stencil joins the uniform-coherent skip predicate');
   assert.match(STENCIL_GLSL, /texture2D\(sfStencilMap/, 'the sheet is sampled once per fragment');
   assert.match(STENCIL_GLSL, /sfStDeck/, 'marks land on top-facing surfaces');
-  for (const id of STENCIL_STYLE_IDS) {
+  for (const id of [...STENCIL_STYLE_IDS, ...NPC_STENCIL_STYLE_IDS]) {
     assert.ok(new RegExp(`^  ${id}: \\{ draw: draw`, 'm').test(read('src/render/illustratedStencils.js')),
       `style ${id} has a drawer`);
   }

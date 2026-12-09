@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { NPC_STENCIL_STYLE_IDS, STENCIL_STYLE_IDS } from '../src/render/illustratedStencils.js';
 import assert from 'node:assert/strict';
 
-import { defaultShipAppearance } from '../src/core/shipAppearance.js';
+import { defaultShipAppearance, SHIP_DECALS } from '../src/core/shipAppearance.js';
 import { FACTION_META } from '../src/data/factions.js';
 import { PAINT_PROFILES } from '../src/data/palettes.js';
 import { buildPaintAppearance, SHIP_DECAL_STOCK } from '../src/data/shipPaints.js';
@@ -26,7 +28,8 @@ test('generic Reach and Free Frontier ships do not inherit Borrowed Time', () =>
   const reaver = makeEnemySpawnSpec('reaver_pirate', 2, { x: 0, z: 0 });
   assert.equal(reaver.factionId, 'faction_reach');
   assert.equal(reaver.isPlayer, false);
-  expectDecal(reaver, undefined, 'Reaver has no personal player stencil');
+  expectDecal(reaver, 'reach_tag', 'Reaver wears the crews tag, never the player stencil');
+  assert.ok(!SHIP_DECALS.includes('reach_tag'), 'the raider tag is not in the player paint rack');
 
   const frontier = makeShipEntitySpec('ship_drifter', { team: 0, factionId: 'faction_free' });
   expectDecal(frontier, undefined, 'allied Frontier NPC has no personal stencil');
@@ -161,4 +164,15 @@ test('procedural nose art keeps the personal motto out of NPCs and stations, and
     globalThis.document = previousDocument;
     globalThis.__SF_VISUAL_FACTORY_THROW__ = previousThrow;
   }
+});
+
+test('raider and smuggler crews wear the sprayed grin and tally; civil and law hulls stay clean', () => {
+  assert.equal(PAINT_PROFILES.pirate.decal, 'reach_tag');
+  assert.equal(PAINT_PROFILES.smuggler.decal, 'reach_tag');
+  assert.equal(PAINT_PROFILES.independent.decal, null);
+  assert.ok(NPC_STENCIL_STYLE_IDS.includes('reach_tag'));
+  assert.ok(!STENCIL_STYLE_IDS.includes('reach_tag'));
+  const source = readFileSync(new URL('../src/render/illustratedStencils.js', import.meta.url), 'utf8');
+  assert.match(source, /function drawReachTag[\s\S]*?drawSmileyCell\(/, 'the grin is the shared smiley cell, no second grin');
+  assert.match(source, /function drawReachTag[\s\S]*?killTally\(/, 'the tally scratches are drawn');
 });

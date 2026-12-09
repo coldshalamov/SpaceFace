@@ -28,7 +28,7 @@ test('every canon house personality wears its own mark, and every mark ships', (
 
 test('personal identities are not assigned to unrelated faction ships', () => {
   assert.equal(PAINT_PROFILES.independent.decal, null);
-  assert.equal(PAINT_PROFILES.pirate.decal, null);
+  assert.equal(PAINT_PROFILES.pirate.decal, 'reach_tag', 'raiders wear the crews own tag, a faction-only style');
   // Helix flies other houses' transponders and hulls: mimicry IS its identity, so its decks stay bare.
   assert.equal(PAINT_PROFILES.paper.decal, null);
   // The Choir and the Archive keep their own surfaces; "do not apply every mark to every hull".
