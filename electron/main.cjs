@@ -8,7 +8,7 @@
 // window creation, fixed-port-for-saves, packaged→bundle root selection.
 // `npm run check:launch-policy` enforces that both launchers share that module.
 const electron = require('electron');
-const { app, BrowserWindow, ipcMain, powerMonitor, dialog, screen } = electron;
+const { app, BrowserWindow, ipcMain, powerMonitor, powerSaveBlocker, dialog, screen } = electron;
 const path = require('path');
 // Earliest wall clock the shell can stamp: handed to the renderer via argv so the
 // page's boot timeline can place 'electron-process-start' ahead of navigation-start.
@@ -147,6 +147,9 @@ const windowTitleProbe = new WeakMap();
 const TITLE_PROBE_SOURCE = "(() => !!document.body && document.body.dataset.kScreen === 'mainMenu' && !document.hidden)()";
 let stopUpdateOffer = null;
 const windowFocusOnRelaunch = new WeakMap();
+// The one live display-sleep blocker id, or null. Held here so no window path can
+// ever leave two blockers alive at once.
+let displaySleepBlockerId = null;
 
 // User content ("mods") mount, PQ-172.00/.01. Resolved lazily so an isolated-evidence profile's
 // userData override (applied at module scope below) governs the mods home too; isolated evidence
@@ -162,6 +165,7 @@ function mountedUserContentDir() {
 
 app.on('before-quit', () => {
   appQuitting = true;
+  stopDisplaySleepBlocker();
   if (stopUpdateOffer) stopUpdateOffer();
 });
 
@@ -791,10 +795,57 @@ function installPowerLifecycleListeners() {
   });
 }
 
+// Controller input does not reset the OS idle timer, so a pad-only round can end
+// on a black screen. While the game window is shown and focused, hold the display
+// awake; the moment it loses focus, is minimised, hidden or closed, hand the
+// screen straight back to the operating system's normal rules.
+function startDisplaySleepBlocker() {
+  if (displaySleepBlockerId !== null) return;
+  if (!powerSaveBlocker || typeof powerSaveBlocker.start !== 'function') return;
+  try {
+    const id = powerSaveBlocker.start('prevent-display-sleep');
+    if (typeof id === 'number') displaySleepBlockerId = id;
+  } catch {
+    // Keeping the screen awake must never stop the game opening.
+  }
+}
+
+function stopDisplaySleepBlocker() {
+  if (displaySleepBlockerId === null) return;
+  const id = displaySleepBlockerId;
+  displaySleepBlockerId = null;
+  try {
+    if (powerSaveBlocker && typeof powerSaveBlocker.stop === 'function') {
+      powerSaveBlocker.stop(id);
+    }
+  } catch {
+    // Releasing must never break closing the game.
+  }
+}
+
+function syncDisplaySleepBlocker(win) {
+  if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) {
+    stopDisplaySleepBlocker();
+    return;
+  }
+  const visible = typeof win.isVisible !== 'function' || win.isVisible();
+  const focused = typeof win.isFocused !== 'function' || win.isFocused();
+  const minimized = typeof win.isMinimized === 'function' && win.isMinimized();
+  if (visible && focused && !minimized) startDisplaySleepBlocker();
+  else stopDisplaySleepBlocker();
+}
+
 function bindWindowLifecycle(win) {
   for (const eventName of ['hide', 'minimize', 'show', 'restore', 'focus', 'blur']) {
     win.on(eventName, () => publishWindowLifecycle(win, eventName));
   }
+  for (const eventName of ['show', 'restore', 'focus']) {
+    win.on(eventName, () => syncDisplaySleepBlocker(win));
+  }
+  for (const eventName of ['blur', 'minimize', 'hide']) {
+    win.on(eventName, () => stopDisplaySleepBlocker());
+  }
+  win.once('closed', () => stopDisplaySleepBlocker());
   win.webContents.on('did-finish-load', () => publishWindowLifecycle(win, 'did-finish-load'));
 }
 

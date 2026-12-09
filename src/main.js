@@ -15,6 +15,7 @@ import { entityIsJournaled } from './world/presentationSources.js';
 import { configureRacingCorridorSession } from './world/racingCorridor.js';
 import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
+import { createScreenAwake } from './core/screenAwake.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
 
@@ -491,6 +492,11 @@ async function bootBody(handoff = null) {
       );
     };
     let loopController = null;
+    // Keep the display awake while the page is presented (a controller does not
+    // reset the OS idle timer); released by stopPresentation below. Silent where
+    // the Wake Lock API is missing or refused.
+    const screenAwake = createScreenAwake();
+    screenAwake.start();
     const closeRuntime = createPresentationRuntimeCloser({
       stopPresentation() {
         retryPreparedOpeningRoom = null;
@@ -504,6 +510,7 @@ async function bootBody(handoff = null) {
         try { startupJournal?.dispose?.(); } catch (error) { errors.push(error); }
         try { startupReportControl?.destroy(); } catch (error) { errors.push(error); }
         try { loopController?.stop?.(); } catch (error) { errors.push(error); }
+        try { screenAwake.stop(); } catch (error) { errors.push(error); }
         if (errors.length > 0) {
           throw new AggregateError(errors, 'Presentation listener teardown failed');
         }
