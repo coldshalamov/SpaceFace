@@ -269,7 +269,7 @@ function publishFrameCap(ctx) {
 const DEFAULT_BINDINGS = INPUT_DEFAULTS.BINDINGS;
 // Flight actions the player may rebind. The Line defaults to F and overflow verbs use the wheel.
 export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'boost',
-  'brake', 'siteBeam', 'tether', 'contextWheel',
+  'brake', 'siteBeam', 'mine', 'tether', 'contextWheel',
   // The five powers (owner 2026-10-22, src/systems/powerVerbs.js), in number-row order.
   'pull', 'shove', 'pin', 'bomb', 'rig', 'cycleBomb',
   'scanPulse', 'cruise', 'reelIn', 'reelOut', 'cloak', 'travelBurn',
@@ -287,6 +287,7 @@ export const REBIND_LABELS = {
   boost: 'Boost / dash',
   brake: 'Brake / full stop',
   siteBeam: 'World Site beam (selected target)',
+  mine: 'Mine beam',
   tether: 'Rope: tap to rope, hold to reel, release to throw',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   pull: 'Pull: gravity well at your aim',

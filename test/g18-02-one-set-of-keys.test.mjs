@@ -364,7 +364,7 @@ test('G18-02: Settings lists the wheel and every wheel slice as rebindable', () 
   for (const action of ['brake', 'reelIn', 'reelOut', 'strafeLeft', 'strafeRight',
     'gyreSnare', 'cloak', 'countermeasure', 'scanPulse', 'cycleBomb',
     'travelBurn', 'cruise', 'jettisonLot', 'deployBeacon', 'deployShieldPylon',
-    'siteBeam', 'autoFire']) {
+    'siteBeam', 'mine', 'autoFire']) {
     assert.ok(REBINDABLE.includes(action), `keyboard rebind row: ${action}`);
   }
   for (const action of ['brake', 'mine', 'travelBurn', 'gyreSnare']) {
