@@ -1379,8 +1379,9 @@ export const survivalHud = {
     this._pickDelta = Math.max(1, level - prev);
     this._pickPulseAt = simTime;
     this._pickPulseUntil = simTime + SWARM_PICK_PULSE_S;
-    // The chime: the promotion chord (the voice a chain tier and a cleared round already use),
-    // not the menu's confirm click, so a level-up is heard as a reward. Nothing pauses the fight.
+    // The chime: the promotion chord (the voice a Swarm chain tier and a career or faction rank-up
+    // already use), not the menu's confirm click, so a level-up is heard as a reward. Nothing
+    // pauses the fight.
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('audio:cue', { id: 'sfx_promotion_chord', gain: 0.55 });
   },
 
