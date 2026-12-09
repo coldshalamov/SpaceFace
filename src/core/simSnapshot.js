@@ -8,10 +8,17 @@ import { FIRST_HOUR_PROFILE_KEYS } from '../data/firstHourProfileKeys.js';
 // Additive first-hour save counters live in the mission bag but no simulation system reads them
 // yet (the episode runner is the future consumer). Like the economy's chart cache below, they are
 // save progress, not authoritative sim state: a new key must not move the replay hash by itself.
-// When a sim system starts reading one, its gameplay effect still appears in the snapshot.
-const MISSION_SAVE_ONLY_KEYS = new Set(
-  FIRST_HOUR_PROFILE_KEYS.filter((row) => row.store === 'mission_save').map((row) => row.key),
-);
+// Only an explicit `saveOnly` row is such progress; a `mission_save` row without the flag is sim
+// state and stays in the hash, so a future row cannot silently drop out of replay parity.
+export function saveOnlyMissionKeys(rows) {
+  return new Set(
+    (Array.isArray(rows) ? rows : [])
+      .filter((row) => row && row.saveOnly === true)
+      .map((row) => row.key),
+  );
+}
+
+const MISSION_SAVE_ONLY_KEYS = saveOnlyMissionKeys(FIRST_HOUR_PROFILE_KEYS);
 
 const OMIT_KEYS = new Set([
   'entities',
@@ -258,10 +265,6 @@ export function snapshotSimState(state) {
   return snapshot;
 }
 
-// Per-listing price history is a bounded chart cache. Unvisited histories are deliberately omitted
-// from saves and formula-reseeded after load, so including them in the authoritative replay hash
-// makes an otherwise identical reload diverge. Normalize only this exact cache path: current stock,
-// quotes, cycles, demand drivers, player knowledge, and every unrelated `history` field remain.
 function snapshotMissions(missions) {
   const out = sanitize(missions);
   if (!out || typeof out !== 'object' || Array.isArray(out)) return out;
@@ -269,6 +272,10 @@ function snapshotMissions(missions) {
   return out;
 }
 
+// Per-listing price history is a bounded chart cache. Unvisited histories are deliberately omitted
+// from saves and formula-reseeded after load, so including them in the authoritative replay hash
+// makes an otherwise identical reload diverge. Normalize only this exact cache path: current stock,
+// quotes, cycles, demand drivers, player knowledge, and every unrelated `history` field remain.
 function snapshotEconomy(economy) {
   const out = sanitize(economy);
   const markets = out && out.markets;

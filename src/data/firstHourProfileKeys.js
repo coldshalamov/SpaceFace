@@ -11,7 +11,9 @@
 // validator (number = non-negative integer, object = plain object with those keys, empty
 // object = open map with no fixed keys). No per-job migration and no save version bump:
 // every older save loads and gains the row. A job that needs a new first-hour key adds one
-// row here; it must not add a second normalizer.
+// row here; it must not add a second normalizer. `saveOnly: true` marks progress a future
+// system may write during play but no gameplay reads: the replay snapshot leaves it out of
+// the canonical hash. A `mission_save` row without that flag is sim state and stays in.
 
 const SEED_ROWS = Object.freeze([
   Object.freeze({ key: 'runsStarted', store: 'crucible_meta', default: 0 }),
@@ -20,7 +22,12 @@ const SEED_ROWS = Object.freeze([
     store: 'crucible_meta',
     default: Object.freeze({ rope: 0, throw: 0, tab: 0, tk: 0 }),
   }),
-  Object.freeze({ key: 'episodes', store: 'mission_save', default: Object.freeze({}) }),
+  Object.freeze({
+    key: 'episodes',
+    store: 'mission_save',
+    saveOnly: true,
+    default: Object.freeze({}),
+  }),
 ]);
 
 export const FIRST_HOUR_PROFILE_KEYS = SEED_ROWS;

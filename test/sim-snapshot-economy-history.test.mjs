@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-import { canonicalStringify, snapshotSimState } from '../src/core/simSnapshot.js';
+import { canonicalStringify, saveOnlyMissionKeys, snapshotSimState } from '../src/core/simSnapshot.js';
 
 function makeState() {
   return {
@@ -96,4 +96,40 @@ test('canonical sim snapshot retains current economy authority and persistent-de
     mutate(changed);
     assert.notEqual(snapshotHash(changed), baselineHash, `${label} must remain authoritative`);
   }
+});
+
+test('canonical sim snapshot leaves out only mission keys explicitly flagged saveOnly', () => {
+  const baseline = makeState();
+  baseline.missions = { nextId: 2, episodes: { x: { clearedAt: 1 } }, futureCounter: 5 };
+
+  const snapshot = snapshotSimState(baseline);
+  assert.equal(snapshot.missions.nextId, 2, 'the rest of the mission bag stays authoritative');
+  assert.equal(Object.hasOwn(snapshot.missions, 'episodes'), false,
+    'save-only episode progress must stay out of the authoritative snapshot');
+
+  const baselineHash = snapshotHash(baseline);
+
+  const changedEpisode = clone(baseline);
+  changedEpisode.missions.episodes.x.clearedAt = 9;
+  assert.equal(snapshotHash(changedEpisode), baselineHash,
+    'episode progress is save-only and must not move the replay hash');
+
+  const addedEpisode = clone(baseline);
+  addedEpisode.missions.episodes.y = { clearedAt: 3 };
+  assert.equal(snapshotHash(addedEpisode), baselineHash,
+    'a new save-only episode entry must not move the replay hash');
+
+  assert.deepEqual(
+    [...saveOnlyMissionKeys([
+      { key: 'episodes', store: 'mission_save', saveOnly: true },
+      { key: 'futureCounter', store: 'mission_save' },
+    ])],
+    ['episodes'],
+    'only an explicit saveOnly row is excluded; a mission_save row without it stays in',
+  );
+
+  const changedCounter = clone(baseline);
+  changedCounter.missions.futureCounter = 6;
+  assert.notEqual(snapshotHash(changedCounter), baselineHash,
+    'mission state that is not flagged saveOnly must remain authoritative');
 });
