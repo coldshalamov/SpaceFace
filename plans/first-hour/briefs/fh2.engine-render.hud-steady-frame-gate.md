@@ -19,6 +19,13 @@
 - **Depends on:** fh2-engine-render-hud-bind-massline, fh2-engine-render-hud-bind-cluster
 - **Wave:** 3
 
+## Lead correction (12-09, verified at HEAD — overrides mount recipe/scope above)
+
+1. **Drive the real producer:** `createHud(ctx, alerts)` with alerts created as uiRoot does (`uiRoot.js:856,1051` — omitting alerts silently skips `alerts.tick()`), then `hud.frame(1/60)` ×30 settle + ×300 measured, on live-shaped sim state (fuel-crack mount alone never runs frames). Extend `test/helpers/hud-fake-dom.mjs` counting wrapper (counter off by default, local dep-test semantics incl. text-node `.data` writes) AND make its fake `performance.now()` advance by dt per frame (injectable/opt-in) so time-based writers (alerts expiry etc.) cannot look falsely quiet.
+2. **Scope honesty:** zero-writes assertion covers the `createHud` subtree only (helm/cluster/floatingText/damageIndicators/markerCanvas DOM inside it). `fieldHud`/`crucibleCombatReadout` are scan-only coverage. Canvas marker repaints are not DOM writes. Name the scope in test title/comments — no "whole HUD zero" overclaim.
+3. **Scan ratchet definition (decided):** `test/hud-write-budget.json` records per-module counts of raw per-frame-pattern sites (`textContent=` / `.data=` / `setAttribute(` / `style.` assignments) OUTSIDE construction code, where construction = top-level/build/init/mount functions and the existing build-time regions the dep tests already delineate (massline :2350+ construction precedent). Record HEAD counts; counts may only fall. If the steady gate finds a live steady writer in the createHud subtree: fix single-site in hud.js if the site is hud.js (in Files), otherwise record it in budget JSON as a known site with module+count+reason and exclude exactly that site from the zero assertion by name — never silently weaken. Still shot id `flight-hud` may not exist; if hud.js changed and no such id, use closest flight shot and report.
+4. Dirty hud.js entityIndex hunk outside regions — own-commit begin, commit only yours.
+
 ## Risk tier and checks
 Tier 2. `node --test test/hud-steady-frame-gate.test.mjs test/ui-kit-bind.test.mjs test/hud-g-lag.test.mjs test/lean-presentation-hud.test.mjs`. `check:sim` does not run. One still only if hud.js changed: `node scripts/ui-bench.mjs --shot=flight-hud`. One fresh reviewer, one fix round.
 
