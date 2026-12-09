@@ -51,7 +51,7 @@ const HOME = SECTORS.find((s) => (s.stations || []).length > 0);
 assert.ok(HOME, 'catalog has a sector with stations');
 const STATION = HOME.stations[0];
 
-const SHIP_ID = 'ship_mule'; // 3× cargo M + 1× utility S — dual smuggler holds fit
+const SHIP_ID = 'ship_drifter'; // 2× cargo M — both smuggler holds (slotType cargo, size S) seat here
 
 // ── determinism guard ────────────────────────────────────────────────────────────────────────
 
