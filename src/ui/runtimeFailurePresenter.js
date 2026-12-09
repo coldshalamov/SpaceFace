@@ -75,6 +75,21 @@ export function describeBootFailure(err) {
       offerQuit: true,
     };
   }
+  // A second browser tab booted while the first owns the save lock (src/runtime/tabLock.js).
+  // Nothing has started and no save was touched. There is deliberately no Quit here: a browser
+  // tab cannot quit itself, so Retry rechecks the lock — the owner tab may have closed — and the
+  // presenter restarts into a fresh boot only once this page holds it.
+  if (err && err.name === 'SecondTabError') {
+    return {
+      code: 'SECOND_TAB',
+      headline: 'SpaceFace is already open',
+      fills: 'SpaceFace is already open in another tab — close that one first.',
+      detail: 'Your saved games are unaffected. Close the other tab, then Retry here — or just close this tab.',
+      verbLabel: 'Retry',
+      message: firstLine,
+      onActivate: typeof err.recheck === 'function' ? () => err.recheck() : undefined,
+    };
+  }
   // The simulation worker never became ready. The page thread never runs the simulation, so the one
   // recovery is a fresh start: Restart reloads and builds a new worker.
   if (/^sim worker took too long/i.test(firstLine)) {
@@ -312,6 +327,23 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
     overlay.setAttribute('aria-busy', 'false');
 
     const spec = failure && typeof failure === 'object' ? failure : {};
+    // A spec may recheck its own dead end before restarting (second tab: the owner may have
+    // closed). Its onActivate resolves true only when the way is clear; the presenter then
+    // restarts into a fresh boot, which re-attempts whatever failed. Any other result — or a
+    // refusal — stays on the pane, and a second click while a recheck is in flight is ignored.
+    let rechecking = false;
+    const verbActivate = typeof spec.onActivate === 'function'
+      ? (event) => {
+          if (rechecking || destroyed) return;
+          rechecking = true;
+          let outcome;
+          try { outcome = spec.onActivate(event); } catch (_) { rechecking = false; return; }
+          Promise.resolve(outcome).then((clear) => {
+            rechecking = false;
+            if (clear === true && !destroyed && pane) restart();
+          }, () => { rechecking = false; });
+        }
+      : restart;
     pane = dataState('error', {
       code: spec.code || FLIGHT_FAILURE_DEFAULTS.code,
       headline: spec.headline || FLIGHT_FAILURE_DEFAULTS.headline,
@@ -319,7 +351,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       detail: spec.detail || FLIGHT_FAILURE_DEFAULTS.detail,
       verb: {
         label: spec.verbLabel || FLIGHT_FAILURE_DEFAULTS.verbLabel,
-        onActivate: typeof spec.onActivate === 'function' ? spec.onActivate : restart,
+        onActivate: verbActivate,
       },
     });
     pane.classList.add('boot-error');

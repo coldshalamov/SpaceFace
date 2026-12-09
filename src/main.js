@@ -32,6 +32,7 @@ import { readBootCapability, probeBootEnvironment } from './core/bootCapability.
 import { createRunTransitionGuard } from './core/runTransitionGuard.js';
 import { installGameStartRecovery } from './core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from './runtime/workerContinueTransition.js';
+import { acquireSaveTabLock } from './runtime/tabLock.js';
 import { installStartupJournal } from './core/startupJournal.js';
 import { laneCommandSink, laneInputWrite, laneRemoveEntity, laneRpc, laneSetMode } from './core/simLaneCommands.js';
 import {
@@ -139,6 +140,11 @@ async function bootBody(handoff = null) {
         err.blocking = capability.blocking;
         throw err;
       }
+      // One save owner per browser: the first tab holds the save lock for its page life, so a
+      // second tab stops here with the second-tab pane instead of autosaving over the first.
+      // No Lock API means no guard (older browsers), never a block; Electron never reaches
+      // this. The throw lands in the catch below like every boot failure.
+      await acquireSaveTabLock(window);
     }
     const modelTruthCensusUrl = runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
     const runtimeDataReady = loadModelTruthCensus(modelTruthCensusUrl);
