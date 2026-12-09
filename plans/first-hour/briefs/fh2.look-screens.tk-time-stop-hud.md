@@ -13,6 +13,10 @@
 - **Deletes:** Nothing.
 - **Done means on:** Every Telekinesis cast, Swarm and Adventure.
 - **Check:** `node --test test/hud-timestop.test.mjs`; `node scripts/ui-bench.mjs --shot=flight-timestop,flight` (open the PNGs).
+- **Lead correction (12-09, verified at HEAD):**
+  1. **Add two files:** `tools/ui-bench.js` (seed `state.timeScale=0.1` via a new shot opt, following the tk precedent at `:1986` — catalog entry alone photographs plain flight) and `src/ui/hudAttention.js` (pure `resolveHudTimeStop(state)` beside `resolveHudQuiet`, threshold ≤0.25; moment slow-mo 0.80 must not trigger). Test drives that helper plus pins hud.js ticking `data-sf-timestop` from it beside the `data-sf-quiet` setAttr (`hud.js:5117`).
+  2. **CSS anchors are live DOM:** radar `.sf-kit-radar` (`hudStyles:2092`), objective strip (`:3125`), lower cluster `.orr-hud-cluster` (`:107ff`); the timestop 2px lead-socket frame must out-specify the existing 1px ready/armed rim (`:1788-1798`). Verify the power rail (`hud.js:6067`) is NOT inside the dimmed cluster, else socket labels/art fall below the brief's labels-stay-full rule — exempt it explicitly if needed. Timestop dim stacks with calm-dim (data-sf-quiet) without fighting it.
+  3. Dirty hunks in hud.js/hudStyles.js are unrelated refactors outside these regions — own-commit begin first, commit only yours.
 - **Budget:** 40 minutes. **Seat:** lane
 - **Depends on:** fh2-look-screens-tk-lead-socket-style, fh2-look-screens-bottom-third-calm-dim
 - **Wave:** 2
