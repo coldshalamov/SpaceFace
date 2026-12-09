@@ -4,6 +4,7 @@ import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchu
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { consumeHitStopTick, wireHeroBeatHitStop } from './timeEffects.js';
 import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
+import { SYSTEM_IDLE } from '../runtime/authoritativeSystemManifest.js';
 
 export function createAuthoritativeStepper({
   state,
@@ -21,6 +22,12 @@ export function createAuthoritativeStepper({
   const profiler = getSimStepProfiler();
   const keepaliveRequest = { state, input, getSystem, dt: 0, wallDt: 0, onInvoke: null };
   const systemNames = postInputPartitions?.all.map(system => system.name) || [];
+  // Owners the manifest lets sleep (SYSTEM_IDLE) and own a probe for.
+  const idleOwners = new Set();
+  for (const system of postInputPartitions?.all || []) {
+    const probe = system && SYSTEM_IDLE[system.name];
+    if (probe && typeof system[probe] === 'function') idleOwners.add(system);
+  }
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
   // A hero beat stops the whole world for 3 sim ticks; the stop is owed here and spent below.
   wireHeroBeatHitStop(state, bus);
@@ -102,7 +109,9 @@ export function createAuthoritativeStepper({
         const updateDt = postInputPartitions.updateDt;
         for (let i = 0; i < queue.length; i++) {
           const system = queue[i];
-          system.update(updateDt(system, dt, state), state);
+          const systemDt = updateDt(system, dt, state);
+          if (idleOwners.size && idleOwners.has(system) && system.hasWork(state) === false) continue;
+          system.update(systemDt, state);
         }
         if (deferred) bus?.drainStepDeferred?.();
         if (core?.lifetimeSweep) core.lifetimeSweep(dt, state);
@@ -137,9 +146,23 @@ export function createAuthoritativeStepper({
       const updateDt = postInputPartitions.updateDt;
       for (let i = 0; i < queue.length; i++) {
         const system = queue[i];
+        const systemDt = updateDt(system, dt, state);
+        if (idleOwners.size && idleOwners.has(system)) {
+          // The probe is the owner's whole cost on a quiet tick; it is timed under its name.
+          const t = measure ? now() : 0;
+          const idle = system.hasWork(state) === false;
+          if (idle) {
+            if (measure) recordTiming(perf, profile, now, system.name, t);
+            continue;
+          }
+          if (countSystems) tier1.countSystemInvocation(system.name);
+          try { system.update(systemDt, state); }
+          finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
+          continue;
+        }
         if (countSystems) tier1.countSystemInvocation(system.name);
         const t = measure ? now() : 0;
-        try { system.update(updateDt(system, dt, state), state); }
+        try { system.update(systemDt, state); }
         finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
       }
 

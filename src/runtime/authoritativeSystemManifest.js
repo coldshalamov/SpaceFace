@@ -1103,6 +1103,21 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   traffic: MODE_SCOPE_FLIGHT_ONLY,
 });
 
+/**
+ * Owners that sleep while they hold no owed work. The value names the O(1) probe the owner
+ * exports on its system object; the fixed-step stepper (both its measured and unmeasured paths)
+ * skips the owner's update on a tick whose probe answers false. The owner still gets its clock
+ * stamp for the tick, so the dt it receives on waking is unchanged. The probe must answer true
+ * whenever update() would do anything: a false answer is a promise that update() is a no-op.
+ * Owners keep their mode scope in SYSTEM_MODE_DECLARATIONS (a Swarm owner that sleeps here still
+ * runs in Swarm the moment it owes work). Their kill/spawn listeners are bus-synchronous, so no
+ * event waits on an owner's update.
+ */
+export const SYSTEM_IDLE = Object.freeze({
+  vaelLiens: 'hasWork',
+  understoryGardens: 'hasWork',
+});
+
 export function getDeclaredSystemModeScope(id) {
   const lookupId = clockLookupId(id);
   const scope = SYSTEM_MODE_DECLARATIONS[lookupId];

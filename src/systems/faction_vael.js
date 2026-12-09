@@ -197,6 +197,14 @@ const VALID_CLAUSE = (r) => isObj(r) && typeof r.id === 'string' && typeof r.kin
 const VALID_DEBTOR = (r) => isObj(r) && typeof r.id === 'string' && r.entityId != null;
 const VALID_LOG = (r) => isObj(r) && typeof r.id === 'string';
 const _capArr = (arr, max) => { while (arr.length > max) arr.shift(); return arr; };
+/** O(1) emptiness of a ledger array / keyed map (a non-collection counts as empty). */
+const _rows = (a) => Array.isArray(a) && a.length > 0;
+function _keyed(o) {
+  if (!isObj(o)) return false;
+  for (const _k in o) return true;
+  return false;
+}
+
 /** Keep at most `max` keys in a stamped record — evict the lowest `at` values. */
 function _capKeyed(obj, max) {
   const keys = Object.keys(obj);
@@ -2127,22 +2135,36 @@ export const vaelLiens = {
     }
   },
 
+  /**
+   * O(1) owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
+   * Swarm arena whose ledger holds no open obligation and no Vael-marked body lives; every
+   * other mode, and any open row, lien, wind-up, visit or marked hull, answers true. Reads the
+   * live ledger raw: the book is normalized at init, on save:loaded and by every writer, so a
+   * quiet tick never re-normalizes it.
+   */
+  hasWork(state) {
+    if (state.run?.kind !== 'survival') return true;
+    const v = state.vael;
+    if (isObj(v)) {
+      if (v.pageNine || v.contractJobActive || v.giftPod?.entityId != null) return true;
+      if (_rows(v.invoices) || _rows(v.writs) || _rows(v.patrols) || _rows(v.clauses)
+        || _rows(v.debtors)) return true;
+      const b = v.book;
+      if (isObj(b) && (b.clauses || b.stains || b.settledCr)) return true;
+      if (_keyed(v.liens) || _keyed(v.telegraphs) || _keyed(v.writTelegraphs) || _keyed(v.visits)) return true;
+    }
+    return state.entityList.some((e) => e && (Number(e.data?.lienMass) > 0
+      || (e.alive !== false && (e.factionId === FACTION_ID
+        || e.data?.lineHeadId === VAEL_OVERRIDE_HEAD.id || e.data?.overrideTender === true
+        || e.data?.lienAnchor === true || e.data?.vaelPatrol === true
+        || e.data?.vaelWritTender === true || e.data?.vaelLance === true
+        || e.data?.vaelDebtor === true))));
+  },
+
   update(dt, state) {
+    // A dormant arena creates no sector visits or contract traffic and normalizes nothing.
+    if (!this.hasWork(state)) return;
     const v = ensureVaelState(state);
-    // Do not create sector visits or contract traffic in a dormant arena. The
-    // conservative live-work test leaves the original update intact when armed.
-    if (state.run?.kind === 'survival' && !v.pageNine && !v.contractJobActive
-        && !v.invoices.length && !v.writs.length && !v.patrols.length
-        && !v.clauses.length && !v.debtors.length && v.giftPod.entityId == null
-        && !v.book.clauses && !v.book.stains && !v.book.settledCr
-        && !Object.keys(v.liens).length && !Object.keys(v.telegraphs).length
-        && !Object.keys(v.writTelegraphs).length && !Object.keys(v.visits).length
-        && !state.entityList.some((e) => e && (Number(e.data?.lienMass) > 0
-          || (e.alive !== false && (e.factionId === FACTION_ID
-            || e.data?.lineHeadId === VAEL_OVERRIDE_HEAD.id || e.data?.overrideTender === true
-            || e.data?.lienAnchor === true || e.data?.vaelPatrol === true
-            || e.data?.vaelWritTender === true || e.data?.vaelLance === true
-            || e.data?.vaelDebtor === true))))) return;
     // One normalization at the update boundary. The ledger remains the same object
     // for the synchronous phases below, even when they add or settle rows.
     const visit = this._visit(state, v);

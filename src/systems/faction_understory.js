@@ -318,6 +318,13 @@ function compassWord(dx, dz) {
   return ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][oct];
 }
 
+/** O(1) non-emptiness of a keyed ledger map (a non-collection counts as empty). */
+function hasKeys(o) {
+  if (!isObj(o)) return false;
+  for (const _k in o) return true;
+  return false;
+}
+
 /** Fresh serializable Understory record (gardens, compost runs, tide pushback). */
 export function ensureUnderstoryState(state) {
   if (!state.understory || typeof state.understory !== 'object' || Array.isArray(state.understory)) {
@@ -738,6 +745,8 @@ export const understoryGardens = {
       this.bus.on('save:loaded', () => {
         const { authoredReceiver, drops, seq, rooksideNestReturn } = ensureUnderstoryState(this.state);
         this.state.understory = { gardens: {}, compost: {}, tidePushback: {}, authoredReceiver, drops, seq, rooksideNestReturn };
+        // The tick pass no longer repairs the book: a load hands the update a normalized one.
+        ensureUnderstoryState(this.state);
         // Only deserialize authorizes rebinding to new runtime occupants. A repeated
         // save:loaded must never adopt an id recycled since the first notification.
         if (this._cacheRestorePending) this._restoreCacheBodies();
@@ -2126,28 +2135,37 @@ export const understoryGardens = {
         : 'The paid haul is still optional.'}` });
   },
 
+  /**
+   * O(1) owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
+   * Swarm arena whose quiet ledger is empty and whose bodies hold no reef, spore head, gardener
+   * skiff or open cache; Adventure and every open obligation answer true. Reads the ledger raw
+   * with the same coercions ensureUnderstoryState applies: it is normalized at init, on
+   * save:loaded and by every writer, so a quiet tick never re-normalizes it.
+   */
+  hasWork(state) {
+    if (state.run?.kind !== 'survival') return true;
+    const u = state.understory;
+    if (isObj(u)) {
+      if (clamp01(u.notice) !== 0 || Math.max(0, intOr(u.debtCr)) !== 0 || num(u.blackoutUntil) !== 0
+        || intOr(u.favors) !== 0 || num(u.nextWildDropAt) !== 0) return true;
+      if ((Array.isArray(u.drops) && u.drops.length) || (Array.isArray(u.whispers) && u.whispers.length)
+        || (Array.isArray(u.covers) && u.covers.length)) return true;
+      if (hasKeys(u.gardens) || hasKeys(u.compost) || hasKeys(u.tidePushback) || hasKeys(u.informants)) return true;
+    }
+    return state.entityList.some((e) => e && (e.data?.understoryCacheId != null
+      && e.data?.understoryResolved !== true || e.alive !== false
+      && (e.data?.understoryGarden === true || e.data?.lineHeadId === UNDERSTORY_SPORE_HEAD.id
+        || e.factionId === FACTION_ID
+          && (e.data?.role === 'gardener-skiff' || e.data?.shipRole === 'gardener-skiff'))));
+  },
+
   update(dt, state) {
+    // A dormant arena seeds and polls nothing, and normalizes nothing. In Swarm the receiver
+    // passes below are first-statement returns, so skipping them whole changes no state.
+    if (!this.hasWork(state)) return;
     this.ensureAuthoredReceiver();
     this._reseedDestroyedReceiver();
     const u = ensureUnderstoryState(state);
-    // The arena may retain real reefs, heads and quiet-market obligations, but
-    // an empty ledger has no ambient ecology to seed or poll every fixed tick.
-    const dormant = u;
-    if (state.run?.kind === 'survival'
-        && !dormant.notice && !dormant.debtCr && !dormant.blackoutUntil
-        && !dormant.favors && !dormant.nextWildDropAt
-        && Array.isArray(dormant.drops) && !dormant.drops.length
-        && Array.isArray(dormant.whispers) && !dormant.whispers.length
-        && Array.isArray(dormant.covers) && !dormant.covers.length
-        && isObj(dormant.gardens) && !Object.keys(dormant.gardens).length
-        && isObj(dormant.compost) && !Object.keys(dormant.compost).length
-        && isObj(dormant.tidePushback) && !Object.keys(dormant.tidePushback).length
-        && isObj(dormant.informants) && !Object.keys(dormant.informants).length
-        && !state.entityList.some((e) => e && (e.data?.understoryCacheId != null
-          && e.data?.understoryResolved !== true || e.alive !== false
-          && (e.data?.understoryGarden === true || e.data?.lineHeadId === UNDERSTORY_SPORE_HEAD.id
-            || e.factionId === FACTION_ID
-              && (e.data?.role === 'gardener-skiff' || e.data?.shipRole === 'gardener-skiff'))))) return;
     const gardens = gardenEntities(state);
     for (const e of gardens) {
       // A reef without a gardenId has no ledger identity — skip it rather than
