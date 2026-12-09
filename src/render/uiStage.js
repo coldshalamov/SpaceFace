@@ -47,6 +47,9 @@ import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
 import { buildKillcamStage } from './killcamStage.js';
 import { takeKillcamTape } from '../sim/killcamTape.js';
+import { wallNowMs as stageNow } from '../core/wallNow.js';
+import { SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky } from '../data/sectorVisualProfiles.js';
+import { DEEP_SKY_PLATES } from './deepSkyPlates.js';
 
 const PART_ROOT = 'assets/ships/parts/';
 const PART_RELEASE_ROOT = 'assets/ships/release/parts/';
@@ -181,6 +184,64 @@ const SCENES = Object.freeze({
   },
   'held-world': null,
 });
+
+/**
+ * Per-station berth looks. The berth spec is shared by every station; a station that has a view
+ * worth showing overrides three optional fields and nothing else, so every other station keeps
+ * the spec above exactly. Helios is the zero-hostile harbour, so its window shows the painted
+ * harbour the player knows from the sector sky (the same plate, now the whole backdrop instead of a
+ * dim accent), lit by warm bay lamps (3200 K key at 1.3x) through haze half as thick, so the far
+ * bay structure reads instead of a dark box.
+ *   skyPlate: { plate, url, strength, spanH, spanV, elevation }  painted backdrop over the gradient
+ *   keyColor / keyScale:                                          warm key colour and intensity factor
+ *   fogScale:                                                     multiplies the berth fog density
+ */
+const HELIOS_HARBOUR_PLATE = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core);
+const BERTH_STATION_LOOKS = Object.freeze({
+  station_helios: Object.freeze({
+    skyPlate: Object.freeze({
+      plate: HELIOS_HARBOUR_PLATE.plate,
+      url: DEEP_SKY_PLATES[HELIOS_HARBOUR_PLATE.plate].url,
+      strength: 0.9,
+      spanH: 1.9, // radians of azimuth the painting covers, centred on the camera's aim
+      spanV: 1.07,
+      elevation: 0.02,
+    }),
+    keyColor: 0xffb46b, // 3200 K
+    keyScale: 1.3,
+    fogScale: 0.5,
+  }),
+});
+
+const berthSpecCache = new Map();
+/** The berth spec for one station: the shared spec, with that station's look laid over it. */
+export function uiStageBerthSpecFor(stationId) {
+  const look = BERTH_STATION_LOOKS[stationId];
+  if (!look) return SCENES.berth;
+  if (berthSpecCache.has(stationId)) return berthSpecCache.get(stationId);
+  const base = SCENES.berth;
+  const spec = Object.freeze({
+    ...base,
+    sky: Object.freeze({ ...base.sky, plate: look.skyPlate }),
+    fog: Object.freeze({ ...base.fog, density: base.fog.density * (look.fogScale ?? 1) }),
+    lights: Object.freeze({
+      ...base.lights,
+      key: Object.freeze({
+        ...base.lights.key,
+        color: look.keyColor ?? base.lights.key.color,
+        intensity: base.lights.key.intensity * (look.keyScale ?? 1),
+      }),
+    }),
+  });
+  berthSpecCache.set(stationId, spec);
+  return spec;
+}
+
+/** The station whose berth the player is docked at, or approaching with the prewarm. */
+function berthStationOf(state) {
+  const ui = state && state.ui;
+  return (ui && (ui.dockedStationId || ui.dockInRangeStationId)) || null;
+}
 
 /** The authored hull every stage shows until a caller names another. */
 const DEFAULT_HULL = 'wholeships/kestrel.glb';
@@ -406,12 +467,14 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   if (stage && stage.renderer !== renderer) releaseUiStage('renderer-swap');
   else if (stage && stage.id !== sceneId) releaseUiStage('scene-swap');
   else if (stage && stage.hullFile !== hullFile) releaseUiStage('hull-swap');
+  else if (stage && stage.id === BERTH_SCENE && stage.stationId !== berthStationOf(state)) releaseUiStage('station-swap');
   else if (stage?.live?.tape && request.tape && stage.live.tape !== request.tape) releaseUiStage('tape-swap');
   else if (stage?.request?.control !== request.control) releaseUiStage('transport-swap');
   if (!stage && prewarm) {
     // The approach already built this stage. Adopt it whole — its content chain keeps running if
     // the player docked before it finished — and only a request it cannot satisfy rebuilds.
-    if (prewarm.id === sceneId && prewarm.hullFile === hullFile && prewarm.disposed !== true) {
+    if (prewarm.id === sceneId && prewarm.hullFile === hullFile && prewarm.disposed !== true
+      && (sceneId !== BERTH_SCENE || prewarm.stationId === berthStationOf(state))) {
       stage = prewarm;
       prewarm = null;
       prewarmIdleFrames = 0;
@@ -435,6 +498,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
       }
       stage = buildStage(sceneId, renderer, request, hullFile, {
         environment,
+        stationId: berthStationOf(state),
         videoShadows: state?.settings?.video?.shadows !== false,
         gpu: state?.render?.gpu || null,
         isRequested: () => {
@@ -607,6 +671,7 @@ export function tickUiStagePrewarm({ render, state } = {}) {
   try {
     prewarm = buildStage(wanted.scene, renderer, wanted, hullFileForRequest(wanted), {
       prewarm: true,
+      stationId,
       // The renderer's own present-sliced residency lane: textures AND geometry land between
       // presents behind the flight frames instead of in twelve-texture bursts on a timer.
       residencyLane: state.render && typeof state.render.prepareAuthoredGpuResidency === 'function'
@@ -669,6 +734,7 @@ function disposeBuilt(dying, reason) {
       // GLB geometry and materials are shared with the asset cache and outlive every stage.
       if (!abandonGpu && node.userData && node.userData.uiStageOwned === true) {
         if (node.geometry) node.geometry.dispose();
+        if (node.userData.plateTexture) node.userData.plateTexture.dispose();
         const materials = Array.isArray(node.material) ? node.material : [node.material];
         for (const material of materials) if (material && material.dispose) material.dispose();
       }
@@ -708,6 +774,7 @@ export function uiStageReport() {
   return {
     resident,
     scene: stage ? stage.id : null,
+    stationId: stage ? stage.stationId : null,
     hullFile: stage ? stage.hullFile : null,
     lastScene,
     status: lastStatus,
@@ -791,7 +858,8 @@ function publishStatus(request, status) {
 }
 
 function buildStage(id, renderer, request, hullFile, options = {}) {
-  const spec = SCENES[id] || (id === 'replay-theater' ? SCENES['adventure-killcam'] : null);
+  const stationId = id === BERTH_SCENE && typeof options.stationId === 'string' ? options.stationId : null;
+  const spec = id === BERTH_SCENE ? uiStageBerthSpecFor(stationId) : (SCENES[id] || (id === 'replay-theater' ? SCENES['adventure-killcam'] : null));
   if (!spec) throw new Error(`unknown ui stage "${id}"`);
 
   const { scene, camera } = stageShellFor(options.captureOnly ? 'logbook-still' : id, spec);
@@ -813,6 +881,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
 
   const built = {
     id,
+    stationId,
     hullFile: hullFile || hullFileForRequest(request),
     spec,
     scene,
@@ -852,6 +921,9 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
   };
 
   applyCamera(built, 0);
+  // The painted backdrop is admitted with the rest of the set: the first frame that shows the
+  // hull also shows the painting, never a gradient that pops to a picture.
+  if (spec.sky.plate) built.skyPlateLoad = loadSkyPlate(built, sky, spec);
   loadSceneContent(built, renderer, request).catch((error) => {
     if (built.disposed) return;
     built.phase = 'failed';
@@ -942,6 +1014,8 @@ async function loadSceneContent(built, renderer, request) {
 
   if (built.disposed) return;
 
+  if (built.skyPlateLoad) await built.skyPlateLoad;
+  if (built.disposed) return;
   built.phase = 'preparing';
   const admitted = [...propGroups.filter(Boolean), ...(hullGroup ? [hullGroup] : [])];
   for (let i = 0; i < propGroups.length; i++) {
@@ -1049,6 +1123,37 @@ function placeByBounds(group, placement) {
   );
 }
 
+/**
+ * Load the painted backdrop onto the sky shell. Resolves (never rejects) so a missing file or a
+ * headless run leaves the gradient sky, which is the designed fallback. The upload is done here, on
+ * the stage's own admission, not on whichever frame first draws it.
+ */
+async function loadSkyPlate(built, skyMesh, spec) {
+  const plate = spec.sky.plate;
+  if (!plate || typeof document === 'undefined') return;
+  let texture = null;
+  try {
+    texture = await new THREE.TextureLoader().loadAsync(plate.url);
+    if (built.disposed) { texture.dispose(); return; }
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    if (built.renderer && typeof built.renderer.initTexture === 'function') built.renderer.initTexture(texture);
+    const aim = new THREE.Vector3(...spec.camera.target).sub(new THREE.Vector3(...spec.camera.at));
+    const uniforms = skyMesh.material.uniforms;
+    uniforms.uPlate.value = texture;
+    uniforms.uPlateAim.value.set(Math.atan2(aim.x, -aim.z), plate.elevation, plate.spanH, plate.spanV);
+    uniforms.uPlateMix.value = plate.strength;
+    skyMesh.userData.plateTexture = texture;
+  } catch (error) {
+    if (texture) texture.dispose();
+    dedupWarn('uiStage.sky-plate', '[uiStage] the painted berth sky did not load; the gradient stays', error);
+  }
+}
+
 function buildSky(sky) {
   const geometry = new THREE.SphereGeometry(SKY_RADIUS, 48, 32);
   const material = new THREE.ShaderMaterial({
@@ -1062,6 +1167,9 @@ function buildSky(sky) {
       uHorizon: { value: new THREE.Color(sky.horizon) },
       uGround: { value: new THREE.Color(sky.ground) },
       uSoftness: { value: sky.horizonSoftness },
+      uPlate: { value: null },
+      uPlateMix: { value: 0 },
+      uPlateAim: { value: new THREE.Vector4(0, 0.02, 1.9, 1.07) },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -1077,6 +1185,9 @@ function buildSky(sky) {
       uniform vec3 uHorizon;
       uniform vec3 uGround;
       uniform float uSoftness;
+      uniform sampler2D uPlate;
+      uniform float uPlateMix;
+      uniform vec4 uPlateAim; // azimuth of the frame centre, elevation of the plate centre, spanH, spanV
       varying vec3 vDir;
       #include <common>
       #include <dithering_pars_fragment>
@@ -1092,6 +1203,16 @@ function buildSky(sky) {
         vec3 base = h >= 0.0
           ? mix(uHorizon, uZenith, up * up)
           : mix(uHorizon, uGround, down * down);
+        if (uPlateMix > 0.0) {
+          // The painted plate is a flat picture hung on the far shell: azimuth and elevation map to
+          // its u and v, and it feathers into the gradient at its edges so there is no frame line.
+          float az = atan(vDir.x, -vDir.z) - uPlateAim.x;
+          az = az - 6.28318530718 * floor((az + 3.14159265359) / 6.28318530718);
+          vec2 puv = vec2(az / uPlateAim.z + 0.5, (asin(clamp(vDir.y, -1.0, 1.0)) - uPlateAim.y) / uPlateAim.w + 0.5);
+          vec2 edge = smoothstep(0.0, 0.12, puv) * (1.0 - smoothstep(0.88, 1.0, puv));
+          vec3 painted = texture2D(uPlate, clamp(puv, 0.0, 1.0)).rgb;
+          base = mix(base, painted, uPlateMix * edge.x * edge.y);
+        }
         gl_FragColor = vec4(base, 1.0);
         // A raw ShaderMaterial gets none of three's output chunks, so without these two lines the
         // sky is written in the LINEAR working space straight into an sRGB framebuffer: an authored
@@ -1499,13 +1620,6 @@ function captureUiStageFrame(built, renderer, state, width, height) {
     for (let y = 0; y < h; y++) built.capturePixels.set(built.captureRaw.subarray((h - 1 - y) * row, (h - y) * row), y * row);
     return { width: w, height: h, data: built.capturePixels };
   } finally { built.camera.aspect = aspect; built.camera.updateProjectionMatrix(); }
-}
-
-/** Presentation-side clock for the admission milestones. Never on the simulation path. */
-function stageNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : 0;
 }
 
 /** Deterministic composition: the same stars every boot, no ambient randomness. */
