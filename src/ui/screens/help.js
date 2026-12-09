@@ -383,6 +383,7 @@ export function controlSections(state) {
       ['World Site beam (selected target)', 'siteBeam'],
       ['Skim scoop (in a planet harvest band)', 'scoop'],
       ['Cruise drive (charge/drop)', 'cruise'],
+      ['Auto-Aim (toggle)', 'autoFire'],
       ...(cloakFitted(state) ? [['Cloak toggle', 'cloak']] : []),
       ['Deploy nav beacon (open space)', 'deployBeacon'],
       ['Shield pylons — place one endpoint, then link a second: hostile ships and shots stop at the wall between them, you and your allies pass; aim at a pylon to recall its pair (needs a Pylon Projector)', 'deployShieldPylon'],

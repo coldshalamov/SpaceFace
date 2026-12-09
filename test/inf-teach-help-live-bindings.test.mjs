@@ -4,7 +4,8 @@
 // — bindings are rebindable", hudAttention.js). Help is the at-need answer to "which key is that".
 //
 // The rule as it now stands:
-// - every live KEYED flight verb has exactly one keyboard row in Help;
+// - every live flight verb has exactly one keyboard row in Help — whether it carries a key or
+//   ships unbound on the context wheel;
 // - a verb that ships unbound on the context wheel is taught as the wheel (hold Q), and a remap
 //   re-labels the same row — the sheet projects the live bindings, never literals;
 // - the Cloak rows follow the fitted shroud (ef07072ebc8): present for a pilot who has one, absent
@@ -21,6 +22,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { DEFAULTS, formatBindingCode, resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { controlSections } from '../src/ui/screens/help.js';
 import { REBIND_LABELS, REBINDABLE } from '../src/ui/screens/settings.js';
+import { SLICES } from '../src/ui/contextWheel.js';
 
 const SEED = 4242;
 
@@ -48,15 +50,16 @@ function pilotState(fittedCloak) {
   return state;
 }
 
-test('Help lists every live keyboard verb exactly once (seed 4242)', () => {
+test('Help lists every live keyboard and wheel verb exactly once (seed 4242)', () => {
   const state = pilotState(true);
   const where = keyboardActions(state);
   // FH1-HELP-SETTINGS-WORDS-1 review: a verb with no key and no wheel seat (the reel keys and Gather
   // by default) gets no row, because a keyboard player cannot use it; it comes back once it has a key.
-  // Wheel-only verbs are taught by the wheel row and their own slice rows, not required here.
-  // Telekinesis is the right-mouse row, keyed by its sentence rather than an action.
+  // A verb that ships unbound on the wheel IS reachable and must be taught (G18-02), so it counts as
+  // live here. Telekinesis is the right-mouse row, keyed by its sentence rather than an action.
+  const wheel = new Set(SLICES.map((s) => s.action));
   const live = Object.keys(DEFAULTS.BINDINGS).filter((a) => !RETIRED.has(a) && a !== 'telekinesis'
-    && resolveActionCodes(state, a).length > 0);
+    && (resolveActionCodes(state, a).length > 0 || wheel.has(a)));
   for (const action of live) {
     assert.ok(where.has(action), `${action} must be listed in Help's keyboard sections`);
   }
@@ -72,7 +75,7 @@ test('the wheel verbs ship unbound and the sheet names the wheel; a remap re-lab
   // G18-02: the overflow verbs ship on the held-Q wheel, unbound by default. The sheet names the
   // wheel for them instead of printing a phantom key.
   for (const action of ['siteBeam', 'cruise', 'deployBeacon', 'jettisonLot', 'travelBurn',
-    'countermeasure', 'cycleBomb', 'deployShieldPylon', 'scoop']) {
+    'countermeasure', 'cycleBomb', 'deployShieldPylon', 'scoop', 'autoFire']) {
     const row = rows.get(action);
     assert.ok(row, `${action} has a Flight row`);
     assert.match(String(row[2] || ''), /context wheel/, `${action} names the wheel it lives on`);
