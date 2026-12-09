@@ -45,6 +45,9 @@ function keyboardActions(state) {
 test('Help lists every live keyboard verb exactly once (seed 4242)', () => {
   const state = createGameState(SEED);
   state.settings.gameplay.controlScheme = 'pilot';
+  // The Cloak row follows the fitted shroud (the Q wheel's own gate): a pilot with one has a key
+  // for it, so this completeness law exercises the fitted case.
+  state.massline2 = { cloak: { available: true } };
   const where = keyboardActions(state);
   // FH1-HELP-SETTINGS-WORDS-1 review: a verb with no key and no wheel seat (the reel keys and Gather
   // by default) gets no row, because a keyboard player cannot use it; it comes back once it has a key.
@@ -61,6 +64,7 @@ test('Help lists every live keyboard verb exactly once (seed 4242)', () => {
 test('the seven gap verbs are the ones that were missing, and they render live bindings', () => {
   const state = createGameState(SEED);
   state.settings.gameplay.controlScheme = 'pilot';
+  state.massline2 = { cloak: { available: true } };
   const where = keyboardActions(state);
   for (const action of ['scanPulse', 'siteBeam', 'cruise', 'deployBeacon', 'bulletTime', 'cloak', 'jettisonLot']) {
     assert.equal(where.get(action), 'Flight', `${action} has a Flight row`);

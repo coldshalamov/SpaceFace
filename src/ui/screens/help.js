@@ -272,6 +272,14 @@ function unavailableNote(state, label, action) {
   return uiAction && !contextUiAllowed(state, uiAction) ? UNAVAILABLE_IN_COMBAT : null;
 }
 
+// The Q wheel seats its Cloak slice only for a fitted shroud (contextWheel.js's cloakFitted reads
+// this same sim flag). The sheet's verb rows follow the wheel so a pilot with no cloak is not taught
+// a verb they cannot use; Settings keeps the key binding so it can be rebound before one is owned.
+function cloakFitted(state) {
+  const runtime = state && state.massline2 && state.massline2.cloak;
+  return !!(runtime && runtime.available === true);
+}
+
 export function controlSections(state) {
   // S5: a live Swarm run's Help is the compact arcade set only — nothing Adventure on the card.
   if (isSwarmControls(state)) {
@@ -316,6 +324,10 @@ export function controlSections(state) {
       ['Steer right (yaw + bank)', 'yawRight'],
       ['Steer left (yaw + bank)', 'yawLeft'],
     ];
+  // gamepadControlRows stays the pure projection (its stock callers pin every row, Cloak included);
+  // the Help section drops the Cloak row for an unfitted pilot, same gate as the Flight list below.
+  const padRows = gamepadControlRows(resolveGamepadBindings(state && state.settings));
+  const helpPadRows = cloakFitted(state) ? padRows : padRows.filter(([label]) => label !== 'Cloak');
   const sections = [
     // The one flight list (lead, FH1-HELP-SETTINGS-WORDS-1): every flight key once, the verbs a pilot
     // uses every minute first (fly, shoot, the Line, telekinesis, target, the powers), then the wheel
@@ -373,7 +385,7 @@ export function controlSections(state) {
       ['World Site beam (selected target)', 'siteBeam'],
       ['Skim scoop (in a planet harvest band)', 'scoop'],
       ['Cruise drive (charge/drop)', 'cruise'],
-      ['Cloak toggle', 'cloak'],
+      ...(cloakFitted(state) ? [['Cloak toggle', 'cloak']] : []),
       ['Deploy nav beacon (open space)', 'deployBeacon'],
       ['Shield pylons — place one endpoint, then link a second: hostile ships and shots stop at the wall between them, you and your allies pass; aim at a pylon to recall its pair (needs a Pylon Projector)', 'deployShieldPylon'],
       ['Jettison cargo lot', 'jettisonLot'],
@@ -398,7 +410,7 @@ export function controlSections(state) {
       ['Help', null, 'F1 / H'],
       ['Quick save / load', null, 'F5 / F9'],
     ]],
-    ['Gamepad (Xbox / PlayStation)', gamepadControlRows(resolveGamepadBindings(state && state.settings))],
+    ['Gamepad (Xbox / PlayStation)', helpPadRows],
     ['Touch (phone / tablet)', [
       ['Fly (yaw + throttle)', null, 'Left side: touch and drag (the stick appears where you land)'],
       ['Aim weapons', null, 'Right side: drag to aim'],

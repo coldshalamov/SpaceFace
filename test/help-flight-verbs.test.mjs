@@ -64,3 +64,31 @@ test('the flight sheet drops keyless reel rows, teaches Tab once and never says 
     assert.equal(rows.includes('strafeLeft') || rows.includes('strafeRight'), false, `${scheme}: no keyless strafe rows`);
   }
 });
+
+// TIDY9-HELP-CLOAK: the Q wheel seats its Cloak slice only for a pilot with a fitted cloak
+// (10fa04f01fb), so the Help sheet must not teach the verb to a pilot who has none.
+test('an unfitted pilot sees no Cloak row on the flight or gamepad sheet', () => {
+  const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
+  const sections = controlSections(state);
+  const flight = sections.find((section) => section[0] === 'Flight')[1];
+  assert.equal(flight.some((row) => row[1] === 'cloak'), false, 'no Cloak verb row without a fitted cloak');
+  const pad = sections.find((section) => section[0] === 'Gamepad (Xbox / PlayStation)')[1];
+  assert.equal(pad.some((row) => row[0] === 'Cloak'), false, 'no Cloak gamepad row without a fitted cloak');
+});
+
+test('a fitted cloak brings exactly the Cloak rows back on both sheets', () => {
+  const base = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
+  const fitted = { ...base, massline2: { cloak: { available: true } } };
+  const sections = controlSections(fitted);
+  const flight = sections.find((section) => section[0] === 'Flight')[1];
+  const cloakRow = flight.find((row) => row[1] === 'cloak');
+  assert.ok(cloakRow, 'the flight sheet lists the Cloak verb for a fitted cloak');
+  assert.equal(cloakRow[0], 'Cloak toggle');
+  const pad = sections.find((section) => section[0] === 'Gamepad (Xbox / PlayStation)')[1];
+  assert.ok(pad.some((row) => row[0] === 'Cloak'), 'the gamepad sheet lists Cloak for a fitted cloak');
+  // The flag gates exactly the cloak rows: remove them from both sheets and the fitted pilot's
+  // Help is identical to the unfitted pilot's, so no other verb changed with it.
+  const withoutCloak = (list) => list.map(([heading, rows]) => [heading, rows.filter((row) =>
+    !(heading === 'Flight' && row[1] === 'cloak') && !(heading.startsWith('Gamepad') && row[0] === 'Cloak'))]);
+  assert.deepEqual(withoutCloak(sections), withoutCloak(controlSections(base)));
+});
