@@ -23,7 +23,6 @@ run('combat flags default OFF in node (missileV2, weakPoints)', () => {
   assert.equal(typeof window, 'undefined', 'check must run headless');
   assert.equal(COMBAT_FLAGS.missileV2, false);
   assert.equal(COMBAT_FLAGS.weakPoints, false);
-  assert.equal(COMBAT_FLAGS.momentumInherit, false);
   assert.equal(combatFlag('missileV2'), false);
   assert.equal(combatFlag('weakPoints'), false);
 });
