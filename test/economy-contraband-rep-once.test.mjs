@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import { addCargo, cashInSalvage } from '../src/systems/cargo.js';
+import { addCargo, cashInSalvage, removeCargo } from '../src/systems/cargo.js';
 import { economy as economyBase } from '../src/systems/economy.js';
 import { factions as factionsBase } from '../src/systems/factions.js';
 
@@ -60,7 +60,7 @@ test('a contraband bust applies the factions standing hit once, not stacked with
 
 test('external salvage keeps illicit custody and uses the real scan, cloak, fine and debt rules', () => {
   const { state, economySys } = bootScan();
-  state.player.cargo.items = {};
+  removeCargo(state, 'cmdty_narcotics', 1);
   state.player.credits = 0;
   state.player.salvageBay = { items: { cmdty_stolen_goods: 2, cmdty_ore_iron: 1 }, usedVolume: 3 };
   const sale = cashInSalvage(state);
