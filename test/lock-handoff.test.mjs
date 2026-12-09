@@ -122,6 +122,37 @@ test('a Tab after the hand-off is a fresh pick from the pointer, not the hand-of
   assert.equal(s.player.targetId, 12, 'the Tab starts from the pointer, not the hand-off cycle');
 });
 
+test('a still pointer: the first Tab after the hand-off moves on to the next hostile', () => {
+  const dead = ship(10, 100, 0);
+  const a = ship(11, 140, 60);
+  const b = ship(12, 200, 80);
+  const c = ship(13, 300, 0);
+  const aim = { x: 150, z: 40 };
+  const s = world([dead, a, b, c], { aim, lock: 10, kind: 'hostile' });
+  recycle(s, 10);
+  assert.equal(s.player.targetId, 11, 'the hand-off locks A');
+  s.input.selectEdges = [{ kind: 'tab', x: aim.x, z: aim.z }];
+  s.tick += 1; s.simTime += 1 / 60;
+  tickSelection(s);
+  assert.equal(s.player.targetId, 12, 'the first press steps off A to B instead of re-picking A');
+  assert.equal(s.player.targetKind, 'hostile');
+  s.input.selectEdges = [{ kind: 'tab', x: aim.x, z: aim.z }];
+  s.tick += 1; s.simTime += 1 / 60;
+  tickSelection(s);
+  assert.equal(s.player.targetId, 13, 'the next press keeps walking the frozen list');
+});
+
+test('a cold Tab with nothing locked still picks the hostile nearest the pointer', () => {
+  const a = ship(11, 140, 60);
+  const b = ship(12, 200, 80);
+  const c = ship(13, 300, 0);
+  const s = world([a, b, c], { aim: { x: 150, z: 40 }, lock: null, kind: null });
+  s.input.selectEdges = [{ kind: 'tab', x: 150, z: 40 }];
+  s.tick += 1; s.simTime += 1 / 60;
+  tickSelection(s);
+  assert.equal(s.player.targetId, 11, 'no lock to step off: the nearest-the-pointer pick stands');
+});
+
 test('a declined hand-off stays declined when the pointer moves on the next tick', () => {
   const dead = ship(10, 100, 0);
   const away = ship(11, 600, 0);

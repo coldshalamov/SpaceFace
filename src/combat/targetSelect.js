@@ -119,6 +119,11 @@ function simNow(state) {
   return Number.isFinite(state && state.simTime) ? state.simTime : finite(state && state.tick) / 60;
 }
 
+/** True when `cycle` is the frozen walk selectNext continues: same kind, ids present, not yet expired. */
+function liveCycle(cycle, kind, now) {
+  return !!(cycle && cycle.kind === kind && Array.isArray(cycle.ids) && cycle.ids.length && now <= cycle.until);
+}
+
 /**
  * The next selection. `kind` is 'hostile' or 'object'; `pointer` is the pointer's world point
  * ({x, z}) or null; `cycle` is the record the last call returned (state.player.selectCycle).
@@ -132,7 +137,7 @@ export function selectNext(state, kind, pointer, cycle) {
   const now = simNow(state);
   if (!player || !player.pos) return { id: null, kind: k, cycle: null };
 
-  if (cycle && cycle.kind === k && Array.isArray(cycle.ids) && cycle.ids.length && now <= cycle.until) {
+  if (liveCycle(cycle, k, now)) {
     // The walk order stays frozen, but a body that became legal since the first press (a site frame whose
     // presentation just admitted it) joins the end of the list rather than being missed for two seconds.
     const known = new Set(cycle.ids);
@@ -268,10 +273,21 @@ function applyEdge(state, memo, player, edge) {
     const want = kind === 'tab' ? 'hostile' : 'object';
     const pointer = Number.isFinite(edge.x) && Number.isFinite(edge.z) ? edge : null;
     const cycle = state.player.selectCycle;
-    const pick = selectNext(state, want, pointer, cycle);
+    const now = simNow(state);
+    // Only a live cycle continues the frozen walk. Without one the press is a fresh pick from the
+    // pointer, and when that pick is already the lock (the kill hand-off, or any other non-cycle
+    // write of the same body) the press walks one more so it never leaves the lock where it was.
+    const walking = liveCycle(cycle, want, now);
+    let pick = selectNext(state, want, pointer, cycle);
     if (pick.id == null) {
       // Nothing of that kind in reach: the lock stays as it is.
       return;
+    }
+    if (!walking && pick.id === state.player.targetId) {
+      // Step off the pick's own cycle: the next body in the frozen walk, or the same id when it is
+      // the only one.
+      const stepped = selectNext(state, want, pointer, pick.cycle);
+      if (stepped.id != null) pick = stepped;
     }
     writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
     memo.lockedByEdge = true;
