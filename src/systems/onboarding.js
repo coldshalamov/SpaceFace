@@ -5181,6 +5181,7 @@ export const onboarding = {
   // hint ledger keeps it once per profile) and never holds anything; the verb-use event feeds
   // telemetry.
   _noteVerbUse(verb) {
+    if (!this.state?.onboarding?.rescue) return;
     const atS = this.state.simTime || 0;
     this._stampStoreClause(verb);
     this.bus.emit('verb:used', { verb, atS, prompted: false });
