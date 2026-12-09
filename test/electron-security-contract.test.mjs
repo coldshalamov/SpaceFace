@@ -39,6 +39,7 @@ test('packaged Electron includes only production shell entry points', () => {
     'assets/brand/exports/spaceface-launcher-256.png',
     'assets/brand/exports/spaceface.ico',
     'electron/main.cjs',
+    'electron/cacheSwitches.cjs',
     'electron/preload.cjs',
     'electron/autoUpdate.cjs',
     'electron/releaseIdentity.cjs',

@@ -50,6 +50,7 @@ const {
   writeWindowStateFile,
 } = require('./windowState.cjs');
 const { configureAutoUpdate } = require('./autoUpdate.cjs');
+const { cacheSwitches, summarizeGpuCache } = require('./cacheSwitches.cjs');
 const steamworks = require('./steamworks.cjs');
 const workshopMods = require('./workshopMods.cjs');
 
@@ -541,8 +542,11 @@ app.commandLine.appendSwitch('metrics-recording-only');
 // opening cohort's immutable GLBs and KTX2 bytes it had already downloaded. The cache lives in
 // the profile (saves and settings are untouched); sizing it for the library makes a relaunch pay
 // only decode, never transport. Loading never gets faster by deferring work — this is the same
-// bytes, kept.
-app.commandLine.appendSwitch('disk-cache-size', String(1024 * 1024 * 1024));
+// bytes, kept. The GPU program cache beside it keeps the driver's compiled shaders between
+// launches, so a second launch reuses them instead of rebuilding behind the loading card.
+for (const [name, value] of cacheSwitches({ isolatedEvidence: launchConfig.isolatedEvidence })) {
+  app.commandLine.appendSwitch(name, value);
+}
 
 async function startServer() {
   let root;
@@ -564,6 +568,7 @@ async function startServer() {
         requestedPort: launchPort,
         isolatedEvidence: launchConfig.isolatedEvidence,
         attempt,
+        ...summarizeGpuCache(app.getPath('userData')),
       });
       return actualPort;
     }
