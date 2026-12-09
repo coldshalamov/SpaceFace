@@ -2,7 +2,8 @@
 
 Copy and layout. Not simulated state.
 
-- `catalogs/en-US.generated.js` is the inventory. Do not hand-edit it.
+- `catalogs/en-US.generated.json` is the inventory; `node scripts/extract-localization.mjs --write` is
+  its only writer. Never hand-edit it.
 - Placeholders `{name}` must survive translation. `hasPlaceholderParity` is the check.
 - Phrase and glossary replacement matches whole tokens, not substrings. `Load` must not rewrite `Loading` or `payload`.
 - `glossary/<locale>.js` is the per-locale reviewed term glossary (the AL-SHOW-5 sign-off artifact);

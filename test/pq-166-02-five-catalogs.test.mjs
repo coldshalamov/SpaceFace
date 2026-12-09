@@ -7,7 +7,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { messages as englishExtracted } from '../src/localization/catalogs/en-US.generated.js';
 import { messages as esMessages } from '../src/localization/catalogs/es-ES.js';
 import { messages as frMessages } from '../src/localization/catalogs/fr-FR.js';
 import { messages as deMessages } from '../src/localization/catalogs/de-DE.js';
@@ -31,6 +30,9 @@ import {
 import { extractPlaceholders, hasPlaceholderParity } from '../src/localization/runtime.js';
 import { LOCALE_FONT_STACKS, fontStackForLocale } from '../src/localization/fonts.js';
 import { LOCALIZED_CORE_COPY } from '../src/ui/localizedCoreCopy.js';
+
+const { messages: englishExtracted } = JSON.parse(readFileSync(
+  new URL('../src/localization/catalogs/en-US.generated.json', import.meta.url), 'utf8'));
 
 const SEED = 16602;
 const BARK_TRANSLATIONS = JSON.parse(readFileSync(

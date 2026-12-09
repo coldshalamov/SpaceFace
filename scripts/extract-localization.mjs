@@ -7,7 +7,6 @@ import { localeReadinessForMessages, SHIPPED_LOCALES } from '../src/localization
 
 import {
   buildLocalizationInventory,
-  renderGeneratedCatalog,
   renderGeneratedCatalogJson,
   readGitLocalizationSource,
 } from './lib/localizationInventory.mjs';
@@ -15,7 +14,6 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SURFACES_PATH = path.join(ROOT, 'scripts/localization-surfaces.json');
 const EXEMPTIONS_PATH = path.join(ROOT, 'scripts/localization-exemptions.json');
-const CATALOG_PATH = path.join(ROOT, 'src/localization/catalogs/en-US.generated.js');
 const RUNTIME_CATALOG_PATH = path.join(ROOT, 'src/localization/catalogs/en-US.generated.json');
 const READINESS_PATH = path.join(ROOT, 'src/localization/catalogs/readiness.generated.js');
 const writeMode = process.argv.includes('--write');
@@ -60,12 +58,10 @@ const exemptions = frozen?.exemptions || await readJson(EXEMPTIONS_PATH, 'exempt
 const inventoryOptions = { rootDir: ROOT, surfaces, exemptions, sourceFiles: frozen?.sourceFiles || null };
 const first = await buildLocalizationInventory(inventoryOptions);
 const second = await buildLocalizationInventory(inventoryOptions);
-const rendered = renderGeneratedCatalog(first);
-const renderedAgain = renderGeneratedCatalog(second);
 const runtimeRendered = renderGeneratedCatalogJson(first);
 const runtimeRenderedAgain = renderGeneratedCatalogJson(second);
 
-if (first.digest !== second.digest || rendered !== renderedAgain || runtimeRendered !== runtimeRenderedAgain) {
+if (first.digest !== second.digest || runtimeRendered !== runtimeRenderedAgain) {
   fail('nondeterministic extraction result');
 }
 if (first.conflicts.length) fail(`key conflicts: ${JSON.stringify(first.conflicts)}`);
@@ -74,31 +70,20 @@ if (first.stats.unresolved !== 0) fail(`unresolved extraction surfaces: ${first.
 await publishReadiness(JSON.parse(runtimeRendered));
 
 if (writeMode) {
-  await mkdir(path.dirname(CATALOG_PATH), { recursive: true });
-  await writeFile(CATALOG_PATH, rendered, 'utf8');
+  await mkdir(path.dirname(RUNTIME_CATALOG_PATH), { recursive: true });
   await writeFile(RUNTIME_CATALOG_PATH, runtimeRendered, 'utf8');
 } else {
-  try {
-    await access(CATALOG_PATH, fsConstants.R_OK);
-  } catch {
-    fail('generated en-US catalog is missing; run --write');
-  }
-  // Third instance of the line-ending defect that broke scripts/build-encounter-index.mjs and
-  // scripts/build-flavor-index.mjs (see their matching comments and `.gitattributes`). The catalog
-  // is always written with LF; a Windows checkout with `core.autocrlf=true` hands this check a CRLF
-  // copy and byte-identical content fails as stale. Measured on master 2026-07-27: the worktree
-  // copy carried 8620 CRLF pairs against 0 in the rendered text. `.gitattributes` pins
-  // `*.generated.js` to `eol=lf` so the checkout matches what this script writes on every platform;
-  // normalising here as well keeps the comparison correct on a tree that predates that pin.
-  // Only line endings are normalised — real catalog drift (a changed key, message, or source
-  // anchor) still fails, which is exactly what it is doing on master today.
-  const existing = await readFile(CATALOG_PATH, 'utf8');
-  if (normalizeEol(existing) !== normalizeEol(rendered)) fail('generated en-US catalog is stale; run --write');
   try {
     await access(RUNTIME_CATALOG_PATH, fsConstants.R_OK);
   } catch {
     fail('generated en-US runtime JSON is missing; run --write');
   }
+  // The catalog is always written with LF; a Windows checkout with `core.autocrlf=true` hands this
+  // check a CRLF copy and byte-identical content fails as stale. This is the same line-ending
+  // defect that broke scripts/build-encounter-index.mjs and scripts/build-flavor-index.mjs (see
+  // their matching comments and `.gitattributes`). Normalising here keeps the comparison correct
+  // on a tree that predates the pin; real catalog drift (a changed key, message, or source anchor)
+  // still fails.
   const runtimeExisting = await readFile(RUNTIME_CATALOG_PATH, 'utf8');
   if (normalizeEol(runtimeExisting) !== normalizeEol(runtimeRendered)) {
     fail('generated en-US runtime JSON is stale; run --write');
@@ -109,7 +94,6 @@ console.log(JSON.stringify({
   ok: true,
   mode: writeMode ? 'write' : 'check',
   ...(frozen ? { sourceCommit: frozen.commit } : {}),
-  catalog: 'src/localization/catalogs/en-US.generated.js',
   runtimeCatalog: 'src/localization/catalogs/en-US.generated.json',
   digest: first.digest,
   ...first.stats,

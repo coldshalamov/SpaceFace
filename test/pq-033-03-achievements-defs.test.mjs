@@ -20,7 +20,9 @@ import {
   validateAchievementDefinitions,
 } from '../src/data/achievements.js';
 import { ACHIEVEMENT_EVENT_HANDLERS } from '../src/systems/achievements.js';
-import { messages as englishCatalog } from '../src/localization/catalogs/en-US.generated.js';
+
+const { messages: englishCatalog } = JSON.parse(readFileSync(
+  new URL('../src/localization/catalogs/en-US.generated.json', import.meta.url), 'utf8'));
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');

@@ -4,14 +4,17 @@
 // English text.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { messages as englishExtracted } from '../src/localization/catalogs/en-US.generated.js';
 import { catalogFor, SHIPPED_LOCALES } from '../src/localization/fiveLocales.js';
 import { gameLocalization, localizeText, setGameLocale } from '../src/localization/gameLocalization.js';
 import { STORY_BEATS } from '../src/data/missions.js';
 import { storyActionForBeat } from '../src/ui/screens/missionLog.js';
 import { createTitleFrame, TITLE_STATUS_LINE } from '../src/ui/views/menuFrames.js';
+
+const { messages: englishExtracted } = JSON.parse(readFileSync(
+  new URL('../src/localization/catalogs/en-US.generated.json', import.meta.url), 'utf8'));
 
 class FakeElement {
   constructor(tagName) {

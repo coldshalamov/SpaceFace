@@ -16,12 +16,14 @@ import { SECTORS } from '../src/data/sectors.js';
 import { SHIPS } from '../src/data/ships.js';
 import { SITE_MACHINES, SITE_RECIPES } from '../src/data/sites.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import {
+import { loadEnglishLocalization } from '../scripts/lib/contentCensus.mjs';
+
+const {
   inventoryDigest,
   locale,
-  messages as englishMessages,
-  sources as englishSources,
-} from '../src/localization/catalogs/en-US.generated.js';
+  messages: englishMessages,
+  sources: englishSources,
+} = await loadEnglishLocalization();
 
 const lexical = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sorted = (values) => [...values].sort(lexical);

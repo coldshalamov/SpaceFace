@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { COMMODITIES } from '../../src/data/commodities.js';
 import { ENCOUNTERS } from '../../src/data/encounters.js';
 import { ENEMY_TYPES } from '../../src/data/enemies.js';
@@ -14,11 +18,51 @@ import { SHIPS } from '../../src/data/ships.js';
 import { SITE_MACHINES, SITE_RECIPES } from '../../src/data/sites.js';
 import { WEAPONS } from '../../src/data/weapons.js';
 import {
-  inventoryDigest,
-  locale,
-  messages as englishMessages,
-  sources as englishSources,
-} from '../../src/localization/catalogs/en-US.generated.js';
+  buildLocalizationInventory,
+  readGitLocalizationSource,
+} from './localizationInventory.mjs';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const CATALOG_PATH = path.join(ROOT_DIR, 'src/localization/catalogs/en-US.generated.json');
+
+function readJsonFile(filePath, label) {
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    throw new Error(`${label} missing or invalid: ${error && error.message || error}`);
+  }
+}
+
+async function sourcesForDigest(catalog, surfaces, exemptions, sourceFiles = null) {
+  const inventory = await buildLocalizationInventory({ rootDir: ROOT_DIR, surfaces, exemptions, sourceFiles });
+  if (inventory.digest !== catalog.inventoryDigest) return null;
+  const sources = {};
+  for (const entry of inventory.entries) sources[entry.key] = `${entry.path}:${entry.line} ${entry.sink}`;
+  return sources;
+}
+
+// The JSON catalog names the committed inventory. The working tree is shared and often dirty, so
+// when the live source has drifted from the committed digest, read the committed tree instead.
+export async function loadEnglishLocalization() {
+  const catalog = readJsonFile(CATALOG_PATH, 'en-US catalog');
+  const surfaces = readJsonFile(path.join(ROOT_DIR, 'scripts/localization-surfaces.json'), 'surface configuration');
+  const exemptions = readJsonFile(path.join(ROOT_DIR, 'scripts/localization-exemptions.json'), 'exemption configuration');
+  let sources = await sourcesForDigest(catalog, surfaces, exemptions);
+  if (!sources) {
+    let frozen = null;
+    try { frozen = readGitLocalizationSource(ROOT_DIR, 'HEAD'); } catch { /* reported below */ }
+    if (frozen) sources = await sourcesForDigest(catalog, frozen.surfaces, frozen.exemptions, frozen.sourceFiles);
+  }
+  if (!sources) throw new Error('catalog stale; run node scripts/extract-localization.mjs --write');
+  return {
+    locale: catalog.locale,
+    inventoryDigest: catalog.inventoryDigest,
+    messages: catalog.messages,
+    sources,
+  };
+}
+
+const englishLocalization = await loadEnglishLocalization();
 
 export const CONTENT_CENSUS_SCHEMA = 'spaceface.content-census';
 export const CONTENT_CENSUS_SCHEMA_VERSION = 1;
@@ -39,10 +83,10 @@ const LIVE_REGISTRIES = Object.freeze({
   asteroidSiteMachines: SITE_MACHINES,
   asteroidSiteRecipes: SITE_RECIPES,
   localization: Object.freeze({
-    locale,
-    inventoryDigest,
-    messages: englishMessages,
-    sources: englishSources,
+    locale: englishLocalization.locale,
+    inventoryDigest: englishLocalization.inventoryDigest,
+    messages: englishLocalization.messages,
+    sources: englishLocalization.sources,
   }),
 });
 
@@ -126,7 +170,7 @@ const EVIDENCE_BY_CATEGORY = Object.freeze({
     [...DEFAULT_ROUTE_PREFIX, 'src/systems/world.js'],
   ),
   localizedEnUsEntries: verifiedEvidence(
-    ['src/localization/catalogs/en-US.generated.js'],
+    ['src/localization/catalogs/en-US.generated.json'],
     ['src/localization/gameLocalization.js'],
     [
       ...DEFAULT_ROUTE_PREFIX,

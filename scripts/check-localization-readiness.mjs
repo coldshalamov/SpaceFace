@@ -3,20 +3,20 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildLocalizationInventory, renderGeneratedCatalog } from './lib/localizationInventory.mjs';
+import { buildLocalizationInventory, renderGeneratedCatalogJson } from './lib/localizationInventory.mjs';
 import { LOCALE_REVIEWED_GATE, SHIPPED_LOCALES, localeReadiness, unreviewedKeys } from '../src/localization/pipeline.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const surfaces = JSON.parse(await readFile(path.join(ROOT, 'scripts/localization-surfaces.json'), 'utf8'));
 const exemptions = JSON.parse(await readFile(path.join(ROOT, 'scripts/localization-exemptions.json'), 'utf8'));
 const inventory = await buildLocalizationInventory({ rootDir: ROOT, surfaces, exemptions });
-const catalogPath = path.join(ROOT, 'src/localization/catalogs/en-US.generated.js');
+const catalogPath = path.join(ROOT, 'src/localization/catalogs/en-US.generated.json');
 let catalog = null;
 try { catalog = await readFile(catalogPath, 'utf8'); } catch { /* reported below */ }
 
 const adoption = await runtimeAdoption(ROOT, surfaces);
-const expectedCatalog = renderGeneratedCatalog(inventory);
-const catalogCurrent = catalog === expectedCatalog;
+const expectedCatalog = renderGeneratedCatalogJson(inventory);
+const catalogCurrent = catalog !== null && normalizeEol(catalog) === normalizeEol(expectedCatalog);
 const candidateCount = inventory.stats.candidates;
 const covered = inventory.stats.extracted + inventory.stats.exempted;
 const extractionPercent = candidateCount > 0 ? round(covered / candidateCount * 100) : 100;
@@ -118,4 +118,8 @@ async function walk(dir, out) {
 
 function round(value) {
   return Math.round(value * 100) / 100;
+}
+
+function normalizeEol(text) {
+  return text.replace(/\r\n/g, '\n');
 }

@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import test from 'node:test';
 
-import { messages } from '../src/localization/catalogs/en-US.generated.js';
 import {
   LANGUAGE_OPTIONS,
   gameLocalization,
@@ -25,8 +24,19 @@ import {
   sweepGrowthClips,
 } from '../src/localization/layout.js';
 import { GROWTH_LAYOUT_CSS } from '../src/localization/domBridge.js';
+import { READINESS } from '../src/localization/catalogs/readiness.generated.js';
+
+const { messages, inventoryDigest } = JSON.parse(fs.readFileSync(
+  new URL('../src/localization/catalogs/en-US.generated.json', import.meta.url), 'utf8'));
 
 const messageSet = new Set(Object.values(messages));
+
+test('the JSON catalog is the only English inventory and its digest matches readiness', () => {
+  assert.equal(fs.existsSync(new URL('../src/localization/catalogs/en-US.generated.js', import.meta.url)), false,
+    'the .js inventory twin is gone; the JSON is the only English catalog');
+  assert.equal(inventoryDigest, READINESS.inventoryDigest,
+    'catalog and readiness carry one inventory digest');
+});
 
 test('default player route remains English and any chosen locale is opt-in', () => {
   assert.equal(startupLocale, 'en-US');

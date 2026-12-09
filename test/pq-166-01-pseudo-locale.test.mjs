@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
 
-import { messages } from '../src/localization/catalogs/en-US.generated.js';
 import {
   PSEUDO_GROWTH_RATIO,
   PSEUDO_LOCALE,
@@ -37,6 +36,9 @@ import {
 import { TECH_NODES } from '../src/data/tech.js';
 import { GROWTH_LAYOUT_CSS } from '../src/localization/domBridge.js';
 import { LOCALIZED_CORE_COPY } from '../src/ui/localizedCoreCopy.js';
+
+const { messages } = JSON.parse(readFileSync(
+  new URL('../src/localization/catalogs/en-US.generated.json', import.meta.url), 'utf8'));
 
 const SEED = 16601;
 
