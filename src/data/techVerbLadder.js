@@ -136,7 +136,7 @@ const VERBS = Object.freeze({
   tech_capital_weapons: 'Fly the Warden; fire a heavy beam or torpedo',
   tech_capital_hulls: 'Fly the Colossus (hull license)',
   tech_flagship_command: 'Fly the Leviathan; fire the siege lance',
-  tech_attack_topology: 'Twin or triad mount; pierce or fork a shot',
+  tech_attack_topology: 'Twin mount, the multi-barrel rig; pierce or fork a shot',
   tech_ricochet_ballistics: 'Bank a shot off a hull',
   tech_payload_conduction: 'Ion, burn, cryo, or gravity-tag a payload',
   tech_orbit_cryo: 'Lock a target in a cryo orbit',
