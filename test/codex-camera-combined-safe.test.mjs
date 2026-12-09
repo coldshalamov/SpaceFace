@@ -173,7 +173,7 @@ function hullCorners(px, pz, headingRad) {
  * Fly the reported north-Line dogfight. The player travels along `heading`; the throwable rock
  * stays 85 WU ahead on the Line and three locked attackers hold 95-115 WU ahead at their authored
  * lateral offsets. `aimDist` is the distance of the cursor / assisted lead point ahead of the ship,
- * which sets the camera's aim lead (capped at 18 WU by resolveAimLead).
+ * which no longer moves the camera (only a lock frames).
  */
 function runLineFight({
   zoom = ADVENTURE_ZOOM,

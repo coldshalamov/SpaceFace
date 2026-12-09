@@ -895,3 +895,20 @@ test('camera follow tracks the drawn position the frame record answers, not the 
   assert.ok(asked.includes(1), 'the camera asked presented(playerId)');
   assert.ok(Math.abs(state.camera.focus.x - 30) < 8, `focus ${state.camera.focus.x} follows the drawn hull`);
 });
+
+// fh2-feel-frame-03: only a lock frames. The free pointer never moves the view; telekinesis aim does.
+test('the free pointer moved 600 px never changes the camera focus; the same move during telekinesis aim does', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  for (let i = 0; i < 400; i++) { state.tick++; cam.follow(DT, 1); }
+  const base = { x: cam.obj.position.x, y: cam.obj.position.y, z: cam.obj.position.z };
+  state.input.aimWorld = { x: player.pos.x + 600, z: player.pos.z - 450 };
+  state.render.pointerWorld = { x: player.pos.x + 600, z: player.pos.z - 450, ok: true };
+  for (let i = 0; i < 200; i++) { state.tick++; cam.follow(DT, 1); }
+  assert.ok(Math.abs(cam.obj.position.x - base.x) < 1e-6, 'free pointer: no sideways pull');
+  assert.ok(Math.abs(cam.obj.position.z - base.z) < 1e-6, 'free pointer: no depth pull');
+  assert.ok(Math.abs(cam.obj.position.y - base.y) < 1e-6, 'free pointer: no zoom');
+  state.player.telekinesis = { phase: 'aim', boxes: [] };
+  for (let i = 0; i < 90; i++) { state.tick++; cam.follow(DT, 0.03); }
+  const moved = Math.hypot(cam.obj.position.x - base.x, cam.obj.position.y - base.y, cam.obj.position.z - base.z);
+  assert.ok(moved > 5, `telekinesis aim frames the pointer (${moved.toFixed(1)})`);
+});

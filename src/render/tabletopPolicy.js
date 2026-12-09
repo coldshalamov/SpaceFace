@@ -13,6 +13,7 @@ import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
 import { damp } from '../core/math.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
   readOwnedExceptionalSpeed,
@@ -626,8 +627,6 @@ function groupFitScratch(owner) {
   scratch.byId.clear();
   return scratch;
 }
-const AIM_BIAS = 0.02;
-const AIM_BIAS_MAX = 18;
 // The speed-zoom target is evaluated every frame from a smoothed speed (time constant below),
 // not from raw per-frame velocity. The old 8 Hz re-sample (kept as a compat constant) stepped
 // the target 6–7 times across the starter's 0.8 s spin-up, which the faster ZOOM_LERP exposed
@@ -655,29 +654,6 @@ export const CHASE_ZOOM_CLOSE = DEFAULT_ZOOM * CHASE_CLOSE_SCALE;
 export function resolveChaseBaseZoom(requestedZoom, close) {
   const standard = finiteOr(requestedZoom, DEFAULT_ZOOM);
   return close === true ? standard * CHASE_CLOSE_SCALE : standard;
-}
-
-export function resolveAimLead(input, player, out = null) {
-  const result = out || {};
-  if (!input || !input.aimWorld || !player || !player.pos) {
-    result.x = 0;
-    result.z = 0;
-    return result;
-  }
-  const px = finiteOr(player.pos.x, 0);
-  const pz = finiteOr(player.pos.z, 0);
-  const dx = finiteOr(input.aimWorld.x, px) - px;
-  const dz = finiteOr(input.aimWorld.z, pz) - pz;
-  const d = Math.hypot(dx, dz);
-  if (d <= 0.0001) {
-    result.x = 0;
-    result.z = 0;
-    return result;
-  }
-  const lead = Math.min(AIM_BIAS_MAX, d * AIM_BIAS);
-  result.x = (dx / d) * lead;
-  result.z = (dz / d) * lead;
-  return result;
 }
 
 export function recenterBiasScale(remaining, duration) {
@@ -1049,10 +1025,8 @@ function composeGyre(state, player, view, result, memory) {
 }
 
 function cameraThreatCandidates(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.shipLike)) {
-    return index.shipLike;
-  }
+  const shipLike = entityIndexLane(state, 'shipLike');
+  if (shipLike) return shipLike;
   return state && state.entities && typeof state.entities.values === 'function'
     ? state.entities.values()
     : [];
@@ -1538,7 +1512,6 @@ function chaseLaneMotionReduced(state) {
   ));
 }
 
-const _laneAimScratch = { x: 0, z: 0 };
 const _laneFocusSeed = { x: 0, z: 0 };
 const _laneSafeInput = { x: 0, z: 0 };
 const _laneSafeOpts = { zoom: 0, fov: 50, aspect: 16 / 9 };
@@ -1643,7 +1616,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     ? transportedFactor
     : resolveExceptionalSpeedZoomFactor(exceptional, ordinarySpeedZoom);
 
-  // follow() anchor: frame-local player pos + settled velocity lead + aim bias.
+  // follow() anchor: frame-local player pos + settled velocity lead.
   const localX = px - ox;
   const localZ = pz - oz;
   let fx = localX;
@@ -1668,11 +1641,6 @@ export function tableChaseFraming(state, viewport = null, out = null) {
       fx += (vx / playerSpeed) * combatLead;
       fz += (vz / playerSpeed) * combatLead;
     }
-  }
-  if (playerValid) {
-    const aim = resolveAimLead(state && state.input, player, _laneAimScratch);
-    fx += aim.x;
-    fz += aim.z;
   }
 
   // Composition. The seed focus is galactic-global like the live call site;

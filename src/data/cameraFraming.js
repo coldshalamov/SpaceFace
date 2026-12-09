@@ -7,6 +7,7 @@
 //        target) exceed 80% of the view, clamped within ±15% (configurable zoom band).
 //   - Line: while latched, smoothly include both ends of the Line so hummingbird orbits and
 //           wrecking-ball throws stay in frame.
+//   - Only a lock frames: the free pointer adds no aim bias; only telekinesis aim (telekinesisFraming) reads it.
 //   - Hard laws: zero camera shake, zero impact offsets, zero punch zoom on hits, zero rotation.
 //
 // Pure data + option normalization only: no Three.js, no DOM, no simulation writes.

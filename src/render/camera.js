@@ -57,7 +57,6 @@ import {
   SPEED_ZOOM_MIN,
   resolveChaseBaseZoom,
   recenterBiasScale,
-  resolveAimLead,
   clampFocusToPlayerSafeRect,
   resolveSpeedZoomFactor,
   resolveExceptionalSpeedZoomFactor,
@@ -628,7 +627,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // FOLLOW runs every rendered frame. Keep its temporary value records camera-owned so ordinary
   // flight does not manufacture garbage merely to pass the same numbers between pure calculations.
   // Exported helpers still allocate by default; only this live route opts into reusable outputs.
-  const _aimLeadScratch = { x: 0, z: 0 };
   const _compositionFocusScratch = { x: 0, z: 0 };
   const _compositionScratch = {
     x: 0,
@@ -1122,13 +1120,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           framingOut.leadX += leadX;
           framingOut.leadZ += leadZ;
         }
-        // The cursor leads the frame (CX-019 proof 2). The old camera applied this before the
-        // director; the new solver must keep it or a mouse player loses the thing they are aiming at.
-        if (p && !framingOut.lineActive) {
-          const aimLead = resolveAimLead(state.input, p, _aimLeadScratch);
-          framingOut.focusX += aimLead.x;
-          framingOut.focusZ += aimLead.z;
-        }
+        // Only a lock frames: the free pointer never pulls the view. (Telekinesis aim has its own
+        // framing, telekinesisFraming; nothing else reads the cursor here.)
         _velocityLeadX = framingOut.leadX;
         _velocityLeadZ = framingOut.leadZ;
         _compositionBiasX = framingOut.threatBiasX + framingOut.lineBiasX;
@@ -1546,7 +1539,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           c.focus.x = finalSafe.x;
           c.focus.z = finalSafe.z;
         }
-        // CX-019 caps the combined ordinary Swarm frame (solver + velocity + aim lead) after
+        // CX-019 caps the combined ordinary Swarm frame (solver + velocity) after
         // every focus contribution has landed. Measure the player's exact tilted projection at
         // the applied zoom; Adventure and authored/director compositions keep their own framing.
         if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive) {
