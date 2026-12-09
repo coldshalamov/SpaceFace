@@ -55,12 +55,15 @@ export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
   return pools;
 })());
 
-// Deck albedo is one table. Plating reads as dark steel at about 0.085 linear luminance once the worn-steel
+// Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the worn-steel
 // map (mean linear luminance FOUNDRY_WORN_STEEL_MEAN, measured from foundry-worn-steel-v2.png) multiplies it;
 // grating is darker. rc.foundry-deck-art replaces the map and re-measures the mean; the shader does not change.
-export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.085;
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 export const FOUNDRY_WORN_STEEL_MEAN = 0.555;
+/** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
+export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
+const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
 const DECK_FINISH_HUES = [0x38434c, 0x3d454d, 0x3a424a, 0x3b454f, 0x39434e];
 const linearLuminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** The five plate finishes: the authored hues, scaled so plate x map lands on the albedo constant. */
@@ -361,7 +364,7 @@ export async function createFoundryDeck(scene) {
   const root = new THREE.Group();
   root.name = 'Foundry industrial deck';
   const floor = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 });
-  const grout = new THREE.MeshLambertMaterial({ color: 0x252729 });
+  const grout = new THREE.MeshLambertMaterial({ color: foundryGroutColor() });
   useDeckShadowFilter(floor); useDeckShadowFilter(grout);
   const box = buildSimpleBoxGeometry(), plates = buildDeckPlateGeometry();
   const foundation = buildDeck(root, grout, floor, box, plates);
@@ -1121,7 +1124,7 @@ function* createFoundrySetSteps(scene, {
     : own(cheapMat
       ? new THREE.MeshLambertMaterial({ color: 0xffffff })
       : new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 }));
-  const grout = own(new THREE.MeshLambertMaterial({ color: 0x252729 }));
+  const grout = own(new THREE.MeshLambertMaterial({ color: foundryGroutColor() }));
   if (!shareDeckProgram) {
     useDeckShadowFilter(floor);
     useDeckShadowFilter(grout);

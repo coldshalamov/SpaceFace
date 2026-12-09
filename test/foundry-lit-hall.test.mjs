@@ -10,7 +10,7 @@ import {
   createFoundryStoredLight, makeFoundryStoredLightMaterial,
 } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import {
-  FOUNDRY_DECK_ALBEDO_LINEAR, FOUNDRY_WORN_STEEL_MEAN, foundryDeckAlbedoFinishes,
+  FOUNDRY_DECK_ALBEDO_LINEAR, FOUNDRY_GRATING_ALBEDO_LINEAR, FOUNDRY_GROUT_ALBEDO_LINEAR, FOUNDRY_WORN_STEEL_MEAN, foundryDeckAlbedoFinishes,
 } from '../src/render/arenaSets/foundrySet.js';
 
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -30,14 +30,14 @@ test('the deck is never black: the cool fill is at least 18 percent of the brigh
   assert.ok(lum(FOUNDRY_HEMI_GROUND) < lum(FOUNDRY_HEMI_SKY), 'the floor bounce is darker than the fill from above');
 });
 
-test('deck albedo reads as dark steel: plating about 0.085 linear once the worn map multiplies it', () => {
+test('deck albedo reads as dark steel: plating 0.10 to 0.14 linear once the worn map multiplies it', () => {
   const finishes = foundryDeckAlbedoFinishes();
   const mean = finishes.reduce((sum, hex) => {
     const c = new THREE.Color(hex);
     return sum + lum([c.r, c.g, c.b]);
   }, 0) / finishes.length;
   const plate = mean * FOUNDRY_WORN_STEEL_MEAN;
-  assert.ok(plate > 0.07 && plate < 0.10, `plate luminance ${plate} stays within 0.07 to 0.10 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
+  assert.ok(plate >= 0.10 && plate <= 0.14, `plate luminance ${plate} stays within 0.10 to 0.14 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
 });
 
 test('nothing in the hall is unlit except lamps and signs', t => {
@@ -123,4 +123,20 @@ test('ships near a blast light up: the hull tint reads the splat and its program
   assert.match(shader.vertexShader, /foundryEventAt\(hallSeat\)/);
   assert.match(shader.fragmentShader, /foundryBodyFlare/);
   assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v3$/);
+});
+
+test('T4 albedo bands: plate 0.10-0.14, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
+  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.10 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.14);
+  assert.equal(FOUNDRY_GRATING_ALBEDO_LINEAR, 0.06);
+  assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR >= 0.03);
+  assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR <= FOUNDRY_DECK_ALBEDO_LINEAR * 0.65 + 1e-9, 'grout is at least 35 percent darker than plate');
+});
+
+test('T5 every deck, paint and grout material is a lit material', () => {
+  const src = readFileSync(new URL('../src/render/arenaSets/foundrySet.js', import.meta.url), 'utf8');
+  for (const name of ['paint', 'grout', 'stencil', 'floor']) {
+    const at = src.indexOf(`const ${name} = `);
+    assert.ok(at >= 0, `${name} material is declared`);
+    assert.ok(!/MeshBasicMaterial/.test(src.slice(at, at + 160)), `${name} must be lit, not MeshBasicMaterial`);
+  }
 });
