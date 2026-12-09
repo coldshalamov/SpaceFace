@@ -10,15 +10,29 @@
 import * as THREE from 'three';
 import {
   loadArenaAuthoredProps,
+  PROP_ROOT,
+  RELEASE_PROP_ROOT,
   releaseArenaPropResidency,
 } from './stageDeckUtils.js';
 import { setpiecePropJob } from '../../data/spaceSetpieceCatalog.js';
+import { rockBodyIdsFor } from '../../data/swarmArenaLadder.js';
+import { loadAuthoredPart } from '../assetLoader.js';
+import { isReleaseAssetMode } from '../releaseMode.js';
 import {
   mountBelowPlanePlanet,
   mountPerimeterGatesAndBuoys,
   mountSingularityVortex,
   mountThermalPlume,
 } from './spaceArenaKit.js';
+
+export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
+  if (!renderer) return Promise.resolve();
+  const root = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
+  return Promise.all(rockBodyIdsFor(arenaId).map((id) => Promise.resolve(loadPart(`${root}place_${id}.glb`, {
+    renderer, slot: 'place', optional: true, signal,
+    residencyOwner: owner, isResidencyOwnerActive: isActive,
+  })).catch(() => null))).then(() => undefined);
+}
 
 export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   const root = new THREE.Group();
@@ -61,6 +75,10 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   };
 
   const readyTasks = [];
+  // The room's themed pebbles, boulders and monoliths are resident before the round opens, so no
+  // rock shows up as a grey lump first. Residency belongs to this stage set and leaves with it.
+  readyTasks.push(preloadThemedRocks({ arenaId, renderer, isActive, signal: opts.signal,
+    loadPart: opts.loadPart }));
   let planet = null;
   let vortex = null;
   let plume = null;

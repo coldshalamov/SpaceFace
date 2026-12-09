@@ -234,3 +234,19 @@ test('a rock wears the surface of its themed body, not the slot it was rolled fr
     assert.equal(rock.data.reflectivity, 1, 'reef metal reflects');
   }
 });
+
+// fh2-look-world-arena-rock-themes-preload: each arena's stage set makes its themed rocks
+// resident before the round opens (through the stage set's own residency owner).
+test('each themed arena preloads exactly its themed rock place files', async () => {
+  const { preloadThemedRocks } = await import('../src/render/arenaSets/spaceStageSet.js');
+  for (const [arenaId, ids] of Object.entries(ARENA_ROCK_BODY_IDS)) {
+    const asked = [];
+    await preloadThemedRocks({
+      arenaId, renderer: {}, isActive: () => true,
+      loadPart: async (url, opts) => { asked.push({ url, opts }); return null; },
+    });
+    const want = ids.map((id) => `place_${id}.glb`).sort();
+    assert.deepEqual(asked.map((a) => a.url.split('/').pop()).sort(), want, `${arenaId} preloads its row`);
+    for (const a of asked) assert.equal(a.opts.slot, 'place');
+  }
+});
