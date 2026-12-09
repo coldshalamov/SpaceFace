@@ -1083,7 +1083,6 @@ const MODULE_AIR_SENTENCE = Object.freeze({
   mod_thermal_sink_m: 'A stronger heatsink. The guns stay cool through a longer hold.',
   unique_cryo_shroud_sink: 'Cools the guns harder than a stock sink, and the shots hit a little harder.',
   mod_twin_mount: 'Each rank throws another round beside the first, side by side, and the gun runs a little hotter.',
-  mod_triad_mount: 'Your shot throws a third, wider round, and the gun runs hotter still.',
   mod_piercing_core: 'A hit keeps going into the hull behind the first.',
   mod_forked_core: 'The first thing you hit splits the shot into two weaker children.',
   mod_bank_shot: 'Shots bounce off stone.',
