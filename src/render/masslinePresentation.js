@@ -1117,3 +1117,71 @@ export function resolveMasslineWebStrandProfile(input = {}, out = {}) {
   out.liftAmplitude = 0.20 + 0.42 * slackNorm;
   return out;
 }
+
+/** Load at which a rope starts to fray: the last fifth of its envelope. */
+export const MASSLINE_FRAY_LOAD = 0.8;
+/** Strands a frayed rope splits into. */
+export const MASSLINE_FRAY_STRANDS = 3;
+
+/**
+ * The rope frays before it parts. At or above MASSLINE_FRAY_LOAD (or while the line is parting) the
+ * rope unlays into three strands that peel off the axis; a master reads that fray and lets go at the
+ * peak. Width, hue and emissive are NOT touched here - they keep their own laws; the strands only
+ * brighten the rope's base hue.
+ *
+ *   count    0 (no fray) or MASSLINE_FRAY_STRANDS
+ *   amount   0..1 ramp from the fray threshold to full load; 1 while parting
+ *   offset   lateral peel amplitude as a fraction of the sheath half-width, from the existing strand
+ *            lay law (resolveMasslineWebStrandProfile) with the fray amount standing in for slack
+ *   turns    spatial turn count of the lay (fixed, so the lay never re-braids itself)
+ */
+export function resolveMasslineFray(load, parting, out = {}) {
+  const l = clamp01(finite(load, 0));
+  const frayed = parting === true || l >= MASSLINE_FRAY_LOAD;
+  const amount = parting === true
+    ? 1
+    : clamp01((l - MASSLINE_FRAY_LOAD) / (1 - MASSLINE_FRAY_LOAD));
+  const lay = resolveMasslineWebStrandProfile({ slack: amount, maxSlack: 1 }, out.lay || {});
+  out.lay = lay;
+  out.count = frayed ? MASSLINE_FRAY_STRANDS : 0;
+  out.amount = frayed ? amount : 0;
+  out.offset = lay.braidAmplitude;
+  out.turns = lay.braidTurns;
+  return out;
+}
+
+/**
+ * Lay one strand of a frayed rope beside the shared centreline. Strand `k` of `count` rides a
+ * helix around the axis: lateral = amplitude * sin(2 pi turns t + phase + 2 pi k / count), pinched
+ * to zero at both ends so the strands stay in the hitches and unravel mid-span. `src` and `out` are
+ * centreline scratch objects (x, z, along, arc, segments, count, length); nothing is allocated.
+ */
+export function writeMasslineFrayStrandLine(out, src, k, count, amplitude, turns, phase) {
+  if (!out || !src) return out;
+  const segments = Math.min(Math.max(0, Math.trunc(finite(src.segments, 0))), out.capacity || src.capacity);
+  const xs = src.x;
+  const zs = src.z;
+  const amp = Math.max(0, finite(amplitude, 0));
+  const spin = Math.PI * 2 * Math.max(0, finite(turns, 3));
+  const shift = finite(phase, 0) + (Math.PI * 2 * k) / Math.max(1, count);
+  let total = 0;
+  for (let i = 0; i <= segments; i += 1) {
+    const a = i > 0 ? i - 1 : 0;
+    const b = i < segments ? i + 1 : segments;
+    let tx = xs[b] - xs[a];
+    let tz = zs[b] - zs[a];
+    const tangent = Math.hypot(tx, tz);
+    if (tangent > 1e-6) { tx /= tangent; tz /= tangent; } else { tx = 1; tz = 0; }
+    const t = src.along[i];
+    const lateral = amp * Math.sin(spin * t + shift) * Math.sin(Math.PI * t);
+    out.x[i] = xs[i] - tz * lateral;
+    out.z[i] = zs[i] + tx * lateral;
+    out.along[i] = t;
+    if (i > 0) total += Math.hypot(out.x[i] - out.x[i - 1], out.z[i] - out.z[i - 1]);
+    out.arc[i] = total;
+  }
+  out.segments = segments;
+  out.count = segments + 1;
+  out.length = total;
+  return out;
+}

@@ -378,6 +378,8 @@ import {
   resolveForceNeonScale,
   resolveMasslineCableProfile,
   resolveMasslineCableRadiance,
+  resolveMasslineFray,
+  writeMasslineFrayStrandLine,
   resolveMasslineWhipGlow,
   resolveTetherCableView,
   tetherEndpointIsStale,
@@ -7581,6 +7583,27 @@ export const vfx = {
     const centerline = createMasslineCenterline(MASSLINE_CABLE_SEGMENT_CAPACITY);
     const geo = core.geometry;
 
+    // Fray: three strands that peel off a rope at the edge of its envelope (resolveMasslineFray).
+    // One shared material, three resident ribbons, one scratch centreline - all built once here.
+    const strandMat = createMasslineRibbonMaterial({
+      name: 'sf-tether-strands',
+      color: 0x39d0ff,
+      intensity: 3.4,
+      opacity: 0,
+      pulseSpeed: 3.1,
+      sheath: 0.2,
+    });
+    const strands = [];
+    for (let k = 0; k < 3; k++) {
+      const surface = createMasslineRibbonSurface(MASSLINE_CABLE_SEGMENT_CAPACITY);
+      const strandMesh = new THREE.Mesh(surface.geometry, strandMat);
+      strandMesh.frustumCulled = false;
+      strandMesh.renderOrder = 12;
+      strandMesh.visible = false;
+      this._scene.add(strandMesh);
+      strands.push({ surface, mesh: strandMesh });
+    }
+
     // Core draw: the white-hot filament. `sheath: 0` selects the tight cross-section that saturates
     // to white and runs far above 1.0 in linear HDR, which is what clips through ACES and feeds the
     // bloom bright pass. Grammar §9.2 — the taut Massline is meant to be the brightest thing here.
@@ -7676,6 +7699,10 @@ export const vfx = {
     this._tetherCable = {
       mesh, glow, band, anchorCore, SEG: MASSLINE_CABLE_SEGMENT_CAPACITY, BANDS,
       core, sheath, collars, centerline,
+      strands, strandMat,
+      strandLine: createMasslineCenterline(MASSLINE_CABLE_SEGMENT_CAPACITY),
+      strandColor: new THREE.Color(),
+      fray: resolveMasslineFray(0, false),
       // Resident scratch so the frame path stays allocation-free.
       profile: resolveMasslineCableProfile({}),
       profileInput: {
@@ -9837,7 +9864,7 @@ export const vfx = {
     if (!cable?.wasActive) return null;
     return { id: cable.lastAttachmentId, source: cable.lastSourceId, sourceLife: cable.lastSourceGeneration,
       target: cable.lastTargetId, targetLife: cable.lastTargetGeneration,
-      roots: [cable.mesh, cable.glow, cable.band, cable.anchorCore] };
+      roots: [cable.mesh, cable.glow, cable.band, cable.anchorCore, ...(cable.strands || []).map((s) => s.mesh)] };
   },
 
   _updateTetherCable(dt) {
@@ -10212,6 +10239,33 @@ export const vfx = {
       (0.72 + 0.28 * l + visualWhip * 0.28 + cable.reelGlow * 0.42)
       * cable.fade * masslineA11y.opacityScale);
     setTetherCableVisible(cable, true);
+
+    // Fray: at 0.8 load, or while the line is parting, the rope unlays into three strands. The
+    // strands ride the same centreline (so whip and shiver carry them), take the rope's own hue
+    // brightened toward white, and never change the rope's width, colour or emissive.
+    const fray = resolveMasslineFray(l, snapping, cable.fray);
+    for (let k = 0; k < cable.strands.length; k++) {
+      const strand = cable.strands[k];
+      if (fray.count <= k) {
+        if (strand.mesh.visible) strand.mesh.visible = false;
+        continue;
+      }
+      writeMasslineFrayStrandLine(cable.strandLine, cable.centerline, k, fray.count,
+        fray.offset * profile.sheathHalfWidth * 0.62, fray.turns,
+        masslineA11y.animatePulse ? motionTime * 2.4 : 0);
+      writeMasslineRibbonSurface(strand.surface, cable.strandLine,
+        Math.max(0.16, profile.coreHalfWidth * 0.5), 1.62);
+      strand.mesh.visible = true;
+    }
+    if (fray.count > 0) {
+      cable.strandColor.copy(this._ctmp).lerp(this._tetherColorWhite, 0.4);
+      updateEnergyMaterial(cable.strandMat, {
+        ...ribbonFrame,
+        color: cable.strandColor,
+        intensity: cableRadiance.core * 0.6 * radiance * masslineA11y.radianceScale,
+        opacity: Math.min(0.9, 0.4 + 0.5 * fray.amount) * cable.fade * masslineA11y.opacityScale,
+      });
+    }
 
     // Sparks crawling the line — the about-to-part read, and the RAREST thing this effect does.
     //
@@ -18439,6 +18493,8 @@ function setTetherCableVisible(cable, visible) {
   if (cable.glow) cable.glow.visible = visible;
   if (cable.band) cable.band.visible = visible;
   if (cable.anchorCore) cable.anchorCore.visible = visible;
+  // Strands are shown per frame by the fray law; a hidden cable hides them all.
+  if (!visible && cable.strands) for (const strand of cable.strands) strand.mesh.visible = false;
 }
 
 function sameTetherIdentity(a, b) {
