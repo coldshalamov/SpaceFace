@@ -54,20 +54,15 @@ ${NG} .orr-ng-seed::placeholder { letter-spacing:.03em; }
 /* difficulty stops: a choice is a hit target, not a caption (the row scale re-measures) */
 ${NG} .orr-stopscale .k-word { padding:8px 6px !important; }
 
-/* fh2 sizes audit (844x390 phone + 1536x864/1280x720): the heading sat 5px from its card's right
-   edge and the Options word 11.2px from its column's edge — both under the 12px floor. Breathing
-   room only; nothing moves at desktop heights. */
-${NG} .sf-ng-options__sum { margin-left:4px !important; padding-left:16px !important; }
+/* fh2 sizes audit: inset is the min glyph-to-fill edge (tools/ui-bench-controls.js collectAuditText).
+   Rects at 844x390: heading glyphs top=5 against the full-screen fill top=0 (the TOP edge is the min,
+   right edge is 17px clear) — push the glyphs down at short heights. Options glyphs: box top=19.2
+   against its own button fill top=8 (11.2 top; left/right/bottom are 17/15/12.8) — a taller summary
+   button centres the glyphs lower; horizontal padding never moved the min edge. */
+${NG} .sf-ng-options__sum { min-height:48px !important; }
 @media (max-height:560px) {
-  ${NG} .sf-ng-header { padding-right:16px !important; }
-  /* the phone scroll column folds under the Back/Launch bar: a tail of air lets the last field
-     (seed) scroll fully clear of it instead of ending half-cut at the fold */
-  ${NG} .sf-ng-scroll { padding-bottom:84px !important; }
+  ${NG} .sf-ng-header { padding-top:10px !important; }
 }
-/* the Back word's focus ring measured 1.0:1 against the dark stage behind it at 1920x1080:
-   a solid offset outline reads at any size (forced-colors keeps the system ring, above) */
-${NG} .sf-ng-footer .sf-back:focus { outline:2px solid var(--dp-hand, #f2b950) !important; outline-offset:3px !important; }
-
 /* short viewports: the shared band compresses the section gaps to 4px, which reads as one
    wall of type. One beat of air back — the foot (Back / Launch) is its own grid row, so
    column scroll cannot hide the primary verb. */
