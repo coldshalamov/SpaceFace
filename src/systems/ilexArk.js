@@ -10,6 +10,7 @@ import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { resolveDockRange } from '../core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
 // Keep the private planner in the carrier's authored acceleration units. Generic NPC
 // normalization (96/52) leaves this low-authority hull chasing a released vault's
@@ -55,9 +56,9 @@ _attached(){return ILEX_VAULT_IDS.filter(id=>this._row.vaults[id].status==='atta
 // entity list once per body (seven walks per tick) just to prove absence. One sanctioned
 // membership version now owns the scan, and the per-body answers are cached against it.
 _membershipVersion(){const index=this.state.entityIndex;
-  if(!index||!index.__spacefaceEntityIndexV1)return null;
+  if(!entityIndexMarked(index))return null;
   return Number.isFinite(index.classifiableVersion)?index.classifiableVersion
-    :Number.isFinite(index.version)?index.version:null;},
+    :entityIndexVersion(this.state);},
 _scanAllIlex(){
   const found=new Map(),duplicate=new Set();
   for(const e of this.state.entityList){

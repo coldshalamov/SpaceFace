@@ -32,6 +32,7 @@ import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scanner.js';
 import { stampAssistChain } from '../combat/impulseKernel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
 export const WHIP_IMPACT_SOLID = 55; // wu/s relSpeed — rating floor for a 'solid' hit
@@ -484,31 +485,23 @@ function bodySpeed(entity) {
 }
 
 function sweepCandidateSource(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready && Array.isArray(index.shipLike)) {
-    return index.shipLike;
-  }
+  const lane = entityIndexLane(state, 'shipLike');
+  if (lane) return lane;
   if (state && Array.isArray(state.entityList)) return state.entityList;
   if (state && state.entities && typeof state.entities.values === 'function') return state.entities.values();
   return [];
 }
 
 function impactCandidateSource(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready && Array.isArray(index.collidables)) {
-    return index.collidables;
-  }
+  const lane = entityIndexLane(state, 'collidables');
+  if (lane) return lane;
   if (state && Array.isArray(state.entityList) && state.entityList.length > 0) return state.entityList;
   if (state && state.entities && typeof state.entities.values === 'function') return state.entities.values();
   return [];
 }
 
 function impactExceptionalSource(state, fallback) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready && Array.isArray(index.spatialDynamics)) {
-    return index.spatialDynamics;
-  }
-  return fallback;
+  return entityIndexLane(state, 'spatialDynamics') || fallback;
 }
 
 function appendUniqueCandidate(candidates, entity) {

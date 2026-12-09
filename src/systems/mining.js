@@ -32,6 +32,7 @@ import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { combatFlag } from '../data/featureFlags.js';
 import { MODULES } from '../data/modules.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { entityIndexMarked, entityIndexLane, entityIndexVersion } from '../core/entityIndexRead.js';
 import { queryCombatTableEntities, combatTableRowDistance, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
 import { collectDirtyIds, markDirty, DIRTY } from '../core/dirtyJournal.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
@@ -247,13 +248,6 @@ const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const MINING_QUIET_RESCAN_TICKS = 30;
 
-function miningEntityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
-
 function publishMiningQuiet(state, latched) {
   const rt = state.miningRuntime || (state.miningRuntime = {});
   rt.quietLatched = !!latched;
@@ -353,7 +347,7 @@ export const mining = {
     //   • entity-index version stable and inside the 0.5 s rescan window
     // The gate below keeps all the real writes on the unlatched path; while latched, every
     // skipped call would only re-derive identical zeros.
-    const membership = miningEntityIndexVersion(state);
+    const membership = entityIndexVersion(state);
     const tick = state.tick | 0;
     const heatIdle = beam == null || (!(beam.heat > 0) && this._heatEmitPct === 0);
     const noiseIdle = !!(state.player && state.player.miningNoise === 0);
@@ -1571,7 +1565,7 @@ export const mining = {
   // ---- pickups: spawn + magnet pull + collection ----------------------------
   _npcPickupLane() {
     const index = this.state && this.state.entityIndex;
-    return index && index.__spacefaceEntityIndexV1 === true && Array.isArray(index.pickups)
+    return entityIndexMarked(index) && Array.isArray(index.pickups)
       ? index.pickups : (this.state && this.state.entityList) || [];
   },
 
@@ -2410,7 +2404,7 @@ export const mining = {
     // The worldRecordId carrier is provably unique at count === 1 — its liveness
     // alone answers the first stamp. Any other shape (dead, absent, multi-carrier,
     // or a salvorClaimId-only crew) falls through to the walk.
-    const wrCarrier = index && index.__spacefaceEntityIndexV1 === true
+    const wrCarrier = entityIndexMarked(index)
       && index.ready === true
       && index.byWorldRecordId instanceof Map
       && index.byWorldRecordIdCount instanceof Map
@@ -3230,7 +3224,7 @@ function pickupsNearPlayer(state, player, radius, out) {
   // The maintained pickup/payload domain is authoritative once the index is ready: the caller
   // re-filters every candidate by live distance, so reading the domain skips the per-tick
   // broadphase query entirely (it also sees non-colliding embargoed cargo the hash cannot).
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true
+  if (entityIndexMarked(index) && index.ready === true
       && (Array.isArray(index.pickups) || Array.isArray(index.payloads))) {
     out.length = 0;
     return appendIndexedPickupDomain(index, out);
@@ -3247,7 +3241,7 @@ function pickupsNearPlayer(state, player, radius, out) {
 
 function hasAuthoritativeEmptyPickupIndex(state) {
   const index = state && state.entityIndex;
-  return !!(index && index.__spacefaceEntityIndexV1 && index.ready &&
+  return !!(entityIndexMarked(index) && index.ready &&
     Array.isArray(index.pickups) && index.pickups.length === 0 &&
     (!Array.isArray(index.payloads) || index.payloads.length === 0));
 }
@@ -3347,12 +3341,12 @@ function repairableHullForBeam(entity, state) {
 // entity-list fallback keeps headless fixtures working. Drones keep their own index domain, so
 // the free scan sees ships; a tethered drone is still weldable through activeMineableTetherTarget.
 function repairShipsNearShip(state, ship, radius, out) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.ships)) {
+  const ships = entityIndexLane(state, 'ships');
+  if (ships) {
     out.length = 0;
     const r2 = radius * radius;
-    for (let i = 0; i < index.ships.length; i++) {
-      const e = index.ships[i];
+    for (let i = 0; i < ships.length; i++) {
+      const e = ships[i];
       if (!e || !e.pos) continue;
       const dx = e.pos.x - ship.pos.x, dz = e.pos.z - ship.pos.z;
       if (dx * dx + dz * dz <= r2) out.push(e);
@@ -3608,7 +3602,7 @@ function isRefineryStation(state, stationId) {
   const index = state.entityIndex;
   let entity = index && index.byStationId && index.byStationId.get(stationId);
   if (!(entity && entity.alive !== false && entity.type === 'station')) {
-    const stations = (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.stations))
+    const stations = (entityIndexMarked(index) && Array.isArray(index.stations))
       ? index.stations
       : (state.entityList || []);
     entity = null;

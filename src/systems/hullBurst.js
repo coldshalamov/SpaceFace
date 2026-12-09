@@ -1,5 +1,6 @@
 import { queryPhysicalBodies, deliverPhysicalImpulse } from '../combat/physicalEffects.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 // Hull burst (hull-burst overhaul, slice C; owner principle 2026-09-30). A front-facing cone the
 // ship's fitted boost UPGRADE fires: the Gravity Bumper hurls what the nose touches, the Fire Lance
@@ -79,7 +80,7 @@ function massOf(entity, fallback = 1) {
 
 function candidatesNear(state, pos, radius, out) {
   const index = state && state.entityIndex;
-  const fallback = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.collidables)
+  const fallback = entityIndexMarked(index) && Array.isArray(index.collidables)
     ? index.collidables
     : (state && state.entityList);
   return queryNearbyEntities(state, pos, radius, out, fallback);

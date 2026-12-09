@@ -31,6 +31,7 @@ import { AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS, ONE_LOAD_CARGO_TYPES, WRECK_BOUN
 import { heistMissionRuntime } from '../missions/heistMissionRuntime.js';
 import { authoredTenderHaul, onGraderDeclared } from '../missions/tenderHaul.js';
 import { missionIdentityOf } from '../world/worldRecords.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { RESEARCH_FIRSTS_CAP, RESEARCH_GRANTS } from '../data/researchGrants.js';
 import { getEmpireSeedProgram } from '../story/campaign47a/index.js';
 import { spawnWorkingBattlefield, workingBattlefieldKilled } from './workingBattlefieldRuntime.js';
@@ -2338,7 +2339,7 @@ export const missionObjectiveOps = {
     const have = new Set(m.targetEntityIds || []);
     let reattached = 0;
     const castIndex = this.state.entityIndex;
-    const cast = castIndex && castIndex.__spacefaceEntityIndexV1 === true && castIndex.ready === true
+    const cast = entityIndexMarked(castIndex) && castIndex.ready === true
       && castIndex.capitalBossCast instanceof Set ? castIndex.capitalBossCast : this.state.entityList || [];
     for (const e of cast) {
       if (!e || e.alive === false) continue;
@@ -2371,7 +2372,7 @@ export const missionObjectiveOps = {
     let repointed = 0;
     const liveByKey = new Map();
     const castScanIndex = this.state.entityIndex;
-    const castScan = castScanIndex && castScanIndex.__spacefaceEntityIndexV1 === true && castScanIndex.ready === true
+    const castScan = entityIndexMarked(castScanIndex) && castScanIndex.ready === true
       && castScanIndex.capitalBossCast instanceof Set ? castScanIndex.capitalBossCast : this.state.entityList || [];
     for (const e of castScan) {
       const key = e && e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey);

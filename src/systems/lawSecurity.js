@@ -1,3 +1,4 @@
+import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { massDiscrepancy } from './cargoCustody.js';
 // lawSecurity.js — jurisdiction, motive, and response authority for live space.
@@ -4386,8 +4387,7 @@ export const lawSecurity = {
     // Same payload-bucket proof as the cone census: no payloads → the walk sees no pods, `seen`
     // stays empty, and the prune below would drop every dwell row anyway.
     const index = state && state.entityIndex;
-    const indexed = index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.payloads);
+    const indexed = !!entityIndexLane(state, 'payloads');
     if (indexed && index.payloads.length === 0) {
       dwell.clear();
       return;
@@ -4454,7 +4454,7 @@ export const lawSecurity = {
     const dwell = this._podConeDwell || (this._podConeDwell = new Map());
     // No live payloads → no pod keys can still accrue; drop the dwell rows outright so a
     // long session can't leak one entry per pod ever scanned (same proof _weirPodDwell uses).
-    if (index && index.__spacefaceEntityIndexV1 && index.ready === true
+    if (entityIndexMarked(index) && index.ready === true
       && Array.isArray(index.payloads) && index.payloads.length === 0) {
       dwell.clear();
       // Empty payloads proves pods.length would end 0 — the quiet outcome then hangs on
@@ -4494,8 +4494,7 @@ export const lawSecurity = {
     // isJettisonedCargoPod requires type 'payload': visit only the payloads lane for pods so
     // a pod-free tick never touches the other four lanes at all. Fixtures without a live
     // index keep the full job-interactable census.
-    const indexLive = index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.payloads);
+    const indexLive = !!entityIndexLane(state, 'payloads');
     if (indexLive) {
       for (let i = 0; i < index.payloads.length; i++) {
         const entity = index.payloads[i];

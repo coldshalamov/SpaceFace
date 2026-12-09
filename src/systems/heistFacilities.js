@@ -51,6 +51,7 @@ import {
   insertDressingRow,
 } from '../world/dressingTable.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 
 const HEIST_FACILITIES_SCHEMA_VERSION = 1;
 const MAX_CANDIDATE_RECEIPTS = 32;
@@ -553,7 +554,7 @@ export const heistFacilities = {
   /** The live berth worker hull, matched by its stable record id (never a recycled numeric id). */
   _findBerthWorker(worldRecordId) {
     const index = this.state && this.state.entityIndex;
-    if (index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    if (entityIndexMarked(index) && index.ready === true
       && index.byWorldRecordId instanceof Map && index.byWorldRecordIdCount instanceof Map
       && index.byWorldRecordIdCount.get(worldRecordId) === 1) {
       const entity = index.byWorldRecordId.get(worldRecordId);
@@ -684,7 +685,7 @@ export const heistFacilities = {
 
   _findOwnedEntity(facilityId, role) {
     const index = this.state && this.state.entityIndex;
-    const lists = index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const lists = entityIndexReady(this.state)
       ? [index.collidables, index.payloads]
       : [this.state.entityList];
     for (let l = 0; l < lists.length; l++) {

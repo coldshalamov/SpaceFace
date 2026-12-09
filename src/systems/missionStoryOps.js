@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
 import { isMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite, hasMawReceiving, retireMawWorksite, materializeMawAftermath, validMawAftermath, mawHandlingRead } from '../missions/mawWorksite.js';
@@ -1128,7 +1129,7 @@ export const missionStoryOps = {
       // recordId plus living-actor membership, so a counted unique holder is the only
       // possible match. Ambiguous/absent counts keep the lane walk (multi-carrier rows).
       const wrIndex = this.state && this.state.entityIndex;
-      const holder = wrIndex && wrIndex.__spacefaceEntityIndexV1 === true && wrIndex.ready === true
+      const holder = entityIndexMarked(wrIndex) && wrIndex.ready === true
         && wrIndex.byWorldRecordId instanceof Map && wrIndex.byWorldRecordIdCount instanceof Map
         && wrIndex.byWorldRecordIdCount.get(follow.targetRecordId) === 1
         ? wrIndex.byWorldRecordId.get(follow.targetRecordId)

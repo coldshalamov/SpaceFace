@@ -126,6 +126,7 @@ import { HEADLINE_TEMPLATES, fillTemplate } from '../data/newsTemplates.js';
 import { BEAMS } from '../data/mining.js';
 import { barkFor } from '../data/barks.js';
 import { openingQuiet, npcTowAllowedInOpening } from '../onboarding/openingQuiet.js';
+import { entityIndexLane, entityIndexReady } from '../core/entityIndexRead.js';
 
 // INF: a hauler that loads against an empty shelf is the visible end of a broken feeder chain —
 // its miner died before posting a lot, and nothing in the world said so. The berth the run was
@@ -322,7 +323,7 @@ function forEachWorldRecordContender(state, worldRecordId, fn) {
   // The index counts live worldRecordId carriers: a proven single contender resolves O(1);
   // any ambiguity — a miss, a stale holder, or a second carrier — keeps the entityList walk
   // so malformed duplicates still enumerate in order.
-  if (index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  if (entityIndexReady(state)
     && index.byWorldRecordId instanceof Map && index.byWorldRecordIdCount instanceof Map
     && index.byWorldRecordIdCount.get(worldRecordId) === 1) {
     const holder = index.byWorldRecordId.get(worldRecordId);
@@ -5373,7 +5374,7 @@ export const npcJobsRuntime = {
       // First-holder map — same answer the entityList find returns (append is first-holder
       // too, and corpse sweeps remap to the next live holder).
       const index = this.state && this.state.entityIndex;
-      const indexed = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+      const indexed = entityIndexReady(this.state)
         && index.byStationId instanceof Map ? index.byStationId.get(stationId) : null;
       const station = (indexed && indexed.alive !== false && indexed.type === 'station')
         ? indexed
@@ -6651,11 +6652,7 @@ export const npcJobsRuntime = {
    *  query uses (eligibleActiveHostile) decides what counts as danger. */
   _hotAt(pos) {
     if (!pos) return false;
-    const index = this.state && this.state.entityIndex;
-    const list = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-      && Array.isArray(index.ships)
-      ? index.ships
-      : this.state.entityList || [];
+    const list = entityIndexLane(this.state, 'ships') || this.state.entityList || [];
     for (const e of list) {
       if (!e || e.alive === false || e.type !== 'ship' || e.team !== 1) continue;
       if (!eligibleActiveHostile(e)) continue;
@@ -7135,7 +7132,7 @@ export const npcJobsRuntime = {
     const tick = Number.isSafeInteger(state && state.tick) ? state.tick : null;
     const cache = this._threatCandidateCache;
     if (cache && cache.tick === tick && cache.indexVersion === indexVersion) return cache.list;
-    const indexed = index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const indexed = entityIndexReady(state)
       && (Array.isArray(index.ships) || Array.isArray(index.shipLike));
     const source = indexed
       ? (Array.isArray(index.ships) ? index.ships : index.shipLike)

@@ -22,6 +22,7 @@
 // reads custody, not every bump.
 //
 // Determinism: arm/trigger timers use state.simTime only; no Math.random / wall clock.
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
@@ -639,7 +640,7 @@ export function listMines(state) {
 
 function liveMineList(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.mines)) return index.mines;
+  if (entityIndexMarked(index) && Array.isArray(index.mines)) return index.mines;
   return (state && state.entityList) || [];
 }
 

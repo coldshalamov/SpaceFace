@@ -37,6 +37,7 @@ import {
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
@@ -218,7 +219,7 @@ export function heatLureFitted(state) {
 
 function stickCandidatesNear(state, pos, radius, out) {
   const index = state && state.entityIndex;
-  const fallback = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.collidables)
+  const fallback = entityIndexMarked(index) && Array.isArray(index.collidables)
     ? index.collidables
     : (state && state.entityList);
   return queryNearbyEntities(state, pos, radius, out, fallback);

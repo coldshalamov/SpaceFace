@@ -5,6 +5,7 @@
 // request. Split out of the retired bulletTime system, behaviour unchanged.
 import { createTimeEffects } from '../core/timeEffects.js';
 import { stuntAssistProfile } from '../combat/stuntRunRules.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 // --- Moment detector (PQ-146.03) -----------------------------------------------------------
 // Rates `stunt:trickDetected` receipts (rarity x momentum x collateral) and exposes one stable
@@ -226,9 +227,7 @@ export const momentDetector = {
     // post-spawn flips run both directions (spent/retire T→F; decorate/recollect F→T — the
     // latter re-keyed via syncEntityCollisionIndexMembership) and T→F husks can linger in the
     // bucket, so the live flag test here is load-bearing, not redundant.
-    const index=this.state.entityIndex;
-    const source=index&&index.__spacefaceEntityIndexV1&&index.ready===true&&Array.isArray(index.collidables)
-      ?index.collidables:this.state.entities.values();
+    const source=entityIndexLane(this.state,'collidables')||this.state.entities.values();
     for(const e of source)if(e?.pos&&e.collides!==false&&e.alive!==false){
       const p=this.helpers.worldToScreen(e.pos,_btScreenA);
       if(p?.onScreen&&(p.x<w*.08||p.x>w*.92||p.y<h*.08||p.y>h*.92))return false;

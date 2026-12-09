@@ -59,6 +59,7 @@ import { massline2Flag } from '../data/featureFlags.js';
 import { rollKillRewardItems } from '../data/killRewards.js';
 import { forEachJobInteractable, indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryTagged, registerEntityTag } from '../core/entityQuery.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 // Catch-net census members are jettisoned-cargo pods (payloads) and outlaw nets (shipLike)
 // — latch those lanes so combat projectile churn can't wake the empty latch every tick.
@@ -224,7 +225,7 @@ export function isCivilianManifestPayload(entity) {
 
 function payloadScanList(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.payloads)) return index.payloads;
+  if (entityIndexMarked(index) && Array.isArray(index.payloads)) return index.payloads;
   return state && state.entityList;
 }
 
@@ -387,7 +388,7 @@ function applyRadialPublishedImpulse(host, origin, skipId, magnitude, radius, re
     origin,
     radius,
     _nearbyScratch,
-    (state && state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
+    (state && entityIndexMarked(state.entityIndex)
       && Array.isArray(state.entityIndex.collidables))
       ? state.entityIndex.collidables
       : (state && state.entityList),
@@ -825,7 +826,7 @@ export const lootShards = {
     // Prior empty-payloads early-out: no payload bucket means no pods to catch.
     // Preserve it (nets authored as payloads today). Latch covers the residual when
     // non-jettisoned payloads exist but neither nets nor flying pods do.
-    if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.payloads)
+    if (entityIndexMarked(index) && Array.isArray(index.payloads)
       && index.payloads.length === 0) {
       const membership = catchNetsMembershipVersion(state);
       if (membership != null) {
@@ -838,7 +839,7 @@ export const lootShards = {
     const pods = _catchPodScratch;
     nets.length = 0;
     pods.length = 0;
-    const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const indexed = !!(entityIndexMarked(index) && index.ready === true
       && Array.isArray(index.payloads) && Array.isArray(index.shipLike));
     // Tag gate: when either bag would come back empty, settle exactly as the census would
     // without walking the two lanes. Only a tick with a net AND a flying pod runs the census,
@@ -971,7 +972,7 @@ export const lootShards = {
         pod.pos,
         THROWN_EXPLOSIVE_PROXIMITY,
         _thrownFuseScratch,
-        (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
+        (entityIndexMarked(state.entityIndex)
           && Array.isArray(state.entityIndex.shipLike))
           ? state.entityIndex.shipLike
           : state.entityList,
@@ -1146,7 +1147,7 @@ export const lootShards = {
     const physics = this.helpers && this.helpers.combatPhysics;
     if (!physics || typeof physics.applyImpulse !== 'function') return;
     const index = state.entityIndex;
-    const list = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.payloads)
+    const list = entityIndexMarked(index) && Array.isArray(index.payloads)
       ? index.payloads
       : state.entityList;
     if (!Array.isArray(list)) return;
@@ -1405,7 +1406,7 @@ export const lootShards = {
     });
     if (!identity) return 0;
     const index = state.entityIndex;
-    const lists = index && index.__spacefaceEntityIndexV1
+    const lists = entityIndexMarked(index)
       ? [index.pickups, index.payloads]
       : [state.entityList];
     let stamped = 0;

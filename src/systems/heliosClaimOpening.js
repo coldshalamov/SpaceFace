@@ -1,5 +1,6 @@
 // One first-visit opportunity in the EXISTING Helios claim, not a tutorial or a board job.
 // Traffic's authored survey chain makes the claim available; fieldDepletion/mining own work and save memory.
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { openRichSeamOpportunity, richSeamOpportunityReadout } from './fieldDepletion.js';
 import { indexedTypeScan, isFieldRockEntity } from '../world/livingWorldViews.js';
 
@@ -36,7 +37,7 @@ export function findHeliosClaimFace(state) {
   // The live view follows the compact records in canonical order. A promoted face
   // wins, and its current pose and liveness are read on every visit.
   const index = state.entityIndex;
-  if (index?.__spacefaceEntityIndexV1 === true && index.ready === true
+  if (entityIndexMarked(index) && index.ready === true
     && index.byActivityObjectSlotId instanceof Map) {
     const live = index.byActivityObjectSlotId.get(HELIOS_CLAIM_OPENING.slotId);
     if (!live?.size) return face;

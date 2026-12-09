@@ -1,5 +1,6 @@
 // M-02 Boomerang Bomb Run. The system owns only the temporary flight-control lease and
 // choreography clock. V3/Rapier move the hull; bombs creates ordnance; phaseBlink adopts return.
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOOMERANG_BOMB_RUN as T, PINBALL_RUSH as P } from '../data/heroManeuvers.js';
 import { BOMB_DEFS, BOMB_DRIFT } from '../data/bombs.js';
 import { PHASE_BLINK, phaseBlinkCommitCost } from '../data/phaseBlink.js';
@@ -55,9 +56,7 @@ function bombReleaseUnavailable(state, player, payloadId) {
   if (now < finite(bay?.cooldownUntil)) return 'bomb_bay_cycling';
   if (now < finite(bay?.cooldowns?.[payloadId])) return 'bomb_payload_cycling';
   let owned = 0, total = 0;
-  const index = state?.entityIndex;
-  const source = index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)
-    ? index.bombs : (Array.isArray(state?.entityList) ? state.entityList : []);
+  const source = entityIndexLane(state, 'bombs') || (Array.isArray(state?.entityList) ? state.entityList : []);
   for (const entity of source) {
     if (!entity?.alive || entity.type !== 'bomb') continue;
     total += 1;
