@@ -527,6 +527,13 @@ async function bootBody(handoff = null) {
     });
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', () => {
+        // The leave guard is about to ask the browser "Leave this run?". Every
+        // beforeunload handler runs before that prompt, so tearing the runtime
+        // down here would strand a pilot who picks Stay on a dead page. When
+        // the prompt will show, leave everything running; on a confirmed leave
+        // the page dies anyway and the save/telemetry flush listeners (which
+        // never consult the guard) still run.
+        if (leaveGuard.willPromptOnUnload()) return;
         const receipt = closeRuntime();
         if (receipt.errorCount > 0) {
           console.error('[SpaceFace] runtime teardown completed with errors:', receipt.errors);

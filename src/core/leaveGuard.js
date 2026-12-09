@@ -181,5 +181,9 @@ export function createLeaveGuard({ win, getState } = {}) {
 
   install();
 
-  return { observe, dispose, stop: dispose };
+  // The main beforeunload teardown asks this before destroying the runtime:
+  // every beforeunload handler runs before the browser shows its prompt, so a
+  // torn-down runtime would leave a cancelled prompt sitting on a dead page.
+  // Re-evaluating is idempotent — observe() keeps the first-seen stamp.
+  return { observe, willPromptOnUnload: shouldPromptOnUnload, dispose, stop: dispose };
 }

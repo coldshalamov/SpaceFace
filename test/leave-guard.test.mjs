@@ -184,6 +184,49 @@ test('on the title (no run begun), Back steps past the sentinel once', () => {
   runSession.destroy();
 });
 
+test('with the runtime teardown sharing the window (as in main), picking Stay keeps everything alive', () => {
+  const h = boot();
+  // The main-page beforeunload handler, registered after the guard exactly as
+  // boot wires it: skip the one-shot runtime teardown whenever the guard's
+  // prompt is going to be shown, because every handler runs before the prompt.
+  let teardownCalls = 0;
+  let failurePresenterDestroyed = 0;
+  h.win.addEventListener('beforeunload', () => {
+    if (h.guard.willPromptOnUnload()) return;
+    teardownCalls += 1;
+    failurePresenterDestroyed += 1;
+  });
+  h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 42 });
+  h.tick();
+  h.state.simTime = 30;
+
+  // Prompt shown, pilot picks Stay: teardown never ran, guard undisposed,
+  // and the round is still live afterwards.
+  const stayed = unloadEvent();
+  h.dispatch('beforeunload', stayed);
+  assert.equal(stayed.defaultPrevented, true);
+  assert.equal(stayed.returnValue, '');
+  assert.equal(teardownCalls, 0);
+  assert.equal(failurePresenterDestroyed, 0);
+  assert.equal(h.listenerCount('beforeunload'), 2);
+  assert.equal(h.hasInterval(), true);
+  assert.equal(h.state.run.phase, 'loadout');
+  const pushesBefore = h.historyCalls.filter(([op]) => op === 'pushState').length;
+  h.dispatch('popstate', { state: SENTINEL });
+  assert.equal(h.historyCalls.filter(([op]) => op === 'pushState').length, pushesBefore + 1);
+
+  // No prompt will show (run over): the confirmed-leave path tears down as before.
+  h.bus.emit('run:endRequested', { outcome: 'defeat', reason: 'hull_lost', tick: 100 });
+  h.tick();
+  const left = unloadEvent();
+  h.dispatch('beforeunload', left);
+  assert.equal(left.defaultPrevented, false);
+  assert.equal(teardownCalls, 1);
+  assert.equal(failurePresenterDestroyed, 1);
+  h.guard.dispose();
+  runSession.destroy();
+});
+
 test('Electron shell present: the guard installs nothing at all', () => {
   const h = boot({ shell: true });
   assert.equal(h.listenerCount('beforeunload'), 0);
