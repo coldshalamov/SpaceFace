@@ -16,6 +16,7 @@
 //
 // Pure reads: no bus, no DOM, no writes to `state`. Cached on the fitting / mode / binding
 // signature (`createArsenalPresentation`); readiness is live and recomputed on every read.
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { arsenalSentence } from './arsenalIdentity.js';
 import { FIELD_DEFS } from './fields.js';
 import { GYRE_SNARE } from './gyreSnare.js';
@@ -104,9 +105,8 @@ export function armedOrdnanceCounts(state, nowS = simNow(state)) {
     if (e && e.alive && e.type === 'charge' && e.data && e.data.ownerId === owner && e.data.armed) charges += 1;
   }
   let bombs = 0;
-  const index = state && state.entityIndex;
-  const source = index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)
-    ? index.bombs : ((state && state.entityList) || []);
+  const source = entityIndexLane(state, 'bombs')
+    || ((state && state.entityList) || []);
   for (const e of source) {
     if (!e || !e.alive || e.type !== 'bomb' || !e.data) continue;
     if (e.data.ownerId === owner && e.data.phase === 'drift' && !e.data.retired && nowS >= e.data.armedAt) bombs += 1;

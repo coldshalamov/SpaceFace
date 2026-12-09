@@ -65,6 +65,25 @@ export const FLIGHT_ACTIONS = Object.freeze([
   'mine',
 ]);
 
+// G18-02 context wheel, spoken roster. The visual slice copy is owned by `src/ui/contextWheel.js`
+// (SLICES.label) — data cannot import ui, so the words are restated once, here. `verbBindingLabel`
+// composes them into the player's real route: "<wheel key> (<slice>)", e.g. "Q (Counter)".
+// When a slice is added, both this map and that SLICES entry move together.
+export const CONTEXT_WHEEL_VERBS = Object.freeze({
+  siteBeam: 'Site Beam',
+  scoop: 'Scoop',
+  cloak: 'Cloak',
+  countermeasure: 'Counter',
+  cycleBomb: 'Bomb type',
+  autoFire: 'Auto-Aim',
+  travelBurn: 'Travel Burn',
+  cruise: 'Cruise',
+  deployBeacon: 'Beacon',
+  jettisonLot: 'Jettison',
+  deployShieldPylon: 'Pylon',
+  callIn: 'Call-in',
+});
+
 // The fight set: movement, the gun, the Line, the five powers, the defensive/utility verbs that
 // matter in contact. Travel drive, autopilot, cruise and the other off-fight verbs are out —
 // except the low-hull flee below (X5 #10): a pilot about to die may always light the long burn.

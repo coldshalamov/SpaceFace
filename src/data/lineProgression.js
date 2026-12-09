@@ -194,7 +194,6 @@ export function lineHeadBehavior(headId, provenance = null) {
   if (head.id === 'head_index' && tierIndex >= 3) behavior.fullProvenance = true;
   if (head.id === 'head_evidence_clamp') behavior.stapleTimeS = tierIndex >= 1 ? 1.4 : 2.0;
   if (head.id === 'head_magnet') behavior.accretionRadius = tierIndex >= 3 ? 220 : 160;
-  if (head.id === 'head_multi_latch') behavior.maxLines = 2;
   if (head.id === 'head_sympathy') behavior.shareMomentum = true;
   if (provenance?.backordered) behavior.orderText = provenance.orderText;
   return behavior;

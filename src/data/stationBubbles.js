@@ -21,6 +21,7 @@
 // Ring multipliers over the station's dock radius. Strictly increasing → radii are monotonic
 // (noFire < docking < patrol < traffic) for ANY positive base radius.
 import { isRunSealed } from '../core/runSeal.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 
 export const BUBBLE_MULTIPLIERS = {
   noFire:  1.5,
@@ -203,9 +204,7 @@ export const noFireAdvisory = {
     // entityList is the fallback for partial/headless states, so an empty-but-stale index
     // cannot silently swallow stations.
     const index = state.entityIndex;
-    const indexed = index && index.__spacefaceEntityIndexV1 && index.ready === true
-      ? index.stations
-      : null;
+    const indexed = entityIndexReady(state) ? index.stations : null;
     const list = indexed || state.entityList || [];
     const out = [];
     for (const e of list) {

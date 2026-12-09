@@ -1,4 +1,6 @@
 // Read-only local radio memory. Rescue, physical identity and work remain with their owners.
+import { entityIndexReady } from '../core/entityIndexRead.js';
+
 const SECTOR = 'sector_rhea_cinder';
 const STATION = 'station_rhea_cinder';
 const MARKS = ['rhea_miner_yard_face', 'rhea_miner_slag_face'];
@@ -37,7 +39,7 @@ export function rheaShiftBroadcast(state, stationId) {
         || ['destroyed', 'defeated'].includes(worldRecord.outcome)
         || (worldRecord.sectorId && worldRecord.sectorId !== SECTOR))) continue;
       const index = state.entityIndex;
-      const indexed = index?.__spacefaceEntityIndexV1 && index.ready === true
+      const indexed = entityIndexReady(state)
         ? index.byWorldRecordId?.get?.(rec.worldRecordId) : null;
       const candidates = [indexed, state.entities?.get?.(rec.returnedEntityId),
         state.entities?.get?.(worldRecord?.liveEntityId)];

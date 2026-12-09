@@ -209,11 +209,10 @@ export const PQ019C_HEIST_TUNING = Object.freeze({
   /** Reduced-stake recovery payout. SELECTED 900: the candidate nearest half the selected payout. */
   recoveryPayoutCr: 900,
   /**
-   * Authored recovery policy. DEFAULT OFF: the packet's balance section mandates nothing, and
-   * "at most one" is satisfied most cheaply by not posting one at all. The mechanism is
-   * implemented and tested with the flag on; shipping it off is the authored choice.
+   * Authored recovery policy. ON: losing the run posts one reduced-stake retry (recoveryPayoutCr),
+   * never a second; a recovery offer carries false (see buildHeistOffer).
    */
-  recoveryEnabled: false,
+  recoveryEnabled: true,
   /** Risk band. Drives `missionSpecRep` and the preflight rep gate's default. */
   riskTier: 3,
   /** The Quiet do not check standing before handing over a fence job. */

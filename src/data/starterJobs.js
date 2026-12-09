@@ -121,3 +121,6 @@ export function starterRamKill(payload) {
   return false;
 }
 
+
+/** The starter step the dock beat stamps: the active hull chain step 1 is on the Helios board. */
+export const STARTER_TICKET_OFFERED = 'starter_ticket_offered';

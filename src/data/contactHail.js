@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { playerBearingHyphen } from '../core/playerCompass.js';
 import { CONTACT_HAIL_RANGE, CONTACT_HAIL_REQUEST_TTL_S, CONTACT_HAIL_RECEIPT_TTL_S } from './contactHailConstants.js';
 export { CONTACT_HAIL_RANGE, CONTACT_HAIL_REQUEST_TTL_S, CONTACT_HAIL_RECEIPT_TTL_S } from './contactHailConstants.js';
@@ -1410,7 +1411,7 @@ function liveEntityForWorldRecord(state, worldRecordId) {
   const index = state.entityIndex;
   // A proven-unique live carrier resolves O(1) — the count gate reproduces the fail-closed
   // ambiguity rule below: any second carrier keeps the walk (which then returns null).
-  if (index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  if (entityIndexMarked(index) && index.ready === true
     && index.byWorldRecordId instanceof Map && index.byWorldRecordIdCount instanceof Map
     && index.byWorldRecordIdCount.get(worldRecordId) === 1) {
     const holder = index.byWorldRecordId.get(worldRecordId);

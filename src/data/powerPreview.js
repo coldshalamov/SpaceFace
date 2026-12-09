@@ -13,6 +13,7 @@
 // are private copies, and the held power is read through powerVerbs.heldPower (a WeakMap, never
 // state), so holding a key cannot change the simulation.
 import { FIELD_DEFS, FIELD_COUPLING, fieldsFlag } from './fields.js';
+import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { BOMB_DRIFT, bombDef, resolvedBombDef } from './bombs.js';
 import { faunaSpeciesById } from './alienFauna.js';
 import { faunaSelfTravelBound } from './faunaMotionRead.js';
@@ -405,8 +406,7 @@ function planBombDetonate(state, player) {
       x: c.pos.x, z: c.pos.z, radius: def.radius, impulse: def.impulse, falloff: 'linear', excludeId: c.id,
     }));
   }
-  const bombList = state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 && state.entityIndex.ready === true
-    && Array.isArray(state.entityIndex.bombs) ? state.entityIndex.bombs : (state.entityList || []);
+  const bombList = entityIndexLane(state, 'bombs') || (state.entityList || []);
   const drift = { x: 0, z: 0, vx: 0, vz: 0 };
   for (const b of bombList) {
     const d = b && b.data;
@@ -500,7 +500,7 @@ function planChargeThrow(state, player) {
   // The owner's stick query (impulseCharges.stickCandidatesNear): the spatial hash, else the
   // collidables list. It reads positions only, so no view is needed.
   const index = state.entityIndex;
-  const fallback = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.collidables)
+  const fallback = entityIndexMarked(index) && Array.isArray(index.collidables)
     ? index.collidables : state.entityList;
   const near = queryNearbyEntities(state, mid, reach / 2 + 80, [], fallback) || [];
   const hosts = [];
