@@ -51,7 +51,9 @@ import { classifyWeaponFamily } from '../data/vfxProfiles.js';
 // site beam, deploys, bullet time, cloak, cruise, travel burn, cargo dump, bomb-bay
 // cycling) lives on the context wheel — exactly like Q on the keyboard. Chord names
 // ('<modifier>+<button>') remain fully supported for player remaps: a chorded button's
-// solo verb is suppressed while the modifier holds it; the modifier's own verb keeps working.
+// solo verb is suppressed while the modifier holds it. A modifier's toggle verb (the Plow on
+// LB) waits for the release and fires only if no chord key was pressed during the hold; a
+// held level such as boost keeps starting on the press.
 
 const STD = {
   accept: 0,
@@ -157,6 +159,11 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // system polling the player's boost flag. There is nothing to bind.
 });
 const ACTION_MAP = GAMEPAD_DEFAULT_BINDINGS;
+
+// A toggle owns persistent state and cannot be undone, so its solo seat waits for the release
+// when the button also shifts a chord: LB must not flip the Plow on the way into LB+R3. Held
+// levels (boost) and every other solo verb start on the press, exactly as before.
+const CHORD_DEFERRED_SOLO_ACTIONS = new Set(['rig']);
 
 // Quiet keyboard/mouse flight has no pad. Historically every disconnected poll rebuilt the
 // action map (21 fresh sample objects). Skip once the idle zero-state is already published.
@@ -978,6 +985,8 @@ function beginPadGesture(gp, pad, edgeName, dz) {
   // A live chord's hold does not ride the swap; a deliberate re-press on the new pad re-arms it.
   gp._chordHeld = Object.create(null);
   gp._chordConsumed = Object.create(null);
+  gp._chordModUsed = Object.create(null);
+  gp._soloDeferred = Object.create(null);
   if (Array.isArray(gp._pressQueue)) gp._pressQueue.length = 0;
   // NXI-004: a half-formed remap gesture is cached input from the losing generation — a
   // modifier still pending here must not chord with the new pad's presses under it.
@@ -1677,17 +1686,25 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         this._mapCache.source = customBindings;
         this._mapCache.map = resolveGamepadBindings(live && live.settings);
         const chords = {};
+        const chordMods = {};
         for (const action in this._mapCache.map) {
           for (const n of this._mapCache.map[action]) {
             const parts = parseGamepadChord(n);
-            if (parts) chords[n] = { mod: parts[0], key: parts[1] };
+            if (parts) {
+              chords[n] = { mod: parts[0], key: parts[1] };
+              chordMods[parts[0]] = true;
+            }
           }
         }
         this._mapCache.chords = chords;
+        this._mapCache.mods = chordMods;
         this._chordConsumed = {};
+        this._chordModUsed = {};
+        this._soloDeferred = {};
       }
       const actionMap = this._mapCache.map;
       const chordDefs = this._mapCache.chords || (this._mapCache.chords = {});
+      const chordMods = this._mapCache.mods || (this._mapCache.mods = {});
 
       // Sample every standard button once — the press queue, the chord layer and the action
       // loop all read the same snapshot this tick.
@@ -1702,6 +1719,10 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       const prevButtons = this._prevButtons;
       const chordHeld = this._chordHeld || (this._chordHeld = Object.create(null));
       const consumed = this._chordConsumed || (this._chordConsumed = Object.create(null));
+      // A chord completing spends its modifier's solo verb too. That solo press is deferred
+      // until the modifier comes up (see the action loop), and this mark is what keeps the
+      // release quiet. It lives through the release tick and clears once the bumper is up.
+      const modUsed = this._chordModUsed || (this._chordModUsed = Object.create(null));
       for (const name in chordDefs) {
         const c = chordDefs[name];
         const complete = downNow[c.mod] && downNow[c.key] && !prevButtons[c.key];
@@ -1710,7 +1731,10 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         } else {
           chordHeld[name] = false;
         }
-        if (complete) consumed[c.key] = true;
+        if (complete) {
+          consumed[c.key] = true;
+          modUsed[c.mod] = true;
+        }
       }
       for (const key in consumed) {
         if (!downNow[key]) delete consumed[key];
@@ -1731,6 +1755,14 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       if (!capture && this._captureGesture) {
         this._captureGesture.length = 0;
         this._captureSpent = null;
+      }
+      if (capture !== this._wasCapture) {
+        // Entering or leaving a remap capture is a context change: no deferred solo verb or
+        // spent chord mark may cross it (NXI-004).
+        this._wasCapture = capture;
+        for (const mod in modUsed) delete modUsed[mod];
+        const deferred = this._soloDeferred;
+        if (deferred) for (const action in deferred) delete deferred[action];
       }
       for (const name in STD) {
         const pressed = downNow[name];
@@ -1786,37 +1818,80 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
 
       const actions = {};
       const prev = this._prev;
+      const soloDeferred = this._soloDeferred || (this._soloDeferred = Object.create(null));
       for (const action in actionMap) {
         const names = actionMap[action];
         let held = false;
         let value = 0;
+        // A deferred solo verb whose only held source is a chord modifier waits for the release:
+        // only then is it known whether that hold became a chord. Every other solo verb keeps
+        // its press edge, and any direct source (a remapped second button, or a chord binding
+        // itself) keeps the button's own edge.
+        let heldModifier = null;
+        let heldDirect = false;
         for (const n of names) {
           if (consumed[n]) continue; // this button is held inside a live chord — solo stays quiet
           if (chordDefs[n]) {
             // A chord binding reports held while the completed chord is held.
-            if (chordHeld[n]) held = true;
+            if (chordHeld[n]) {
+              held = true;
+              heldDirect = true;
+            }
             continue;
           }
           const btn = readButton(pad, n);
           if (!btn) continue;
-          if (btn.pressed) held = true;
+          if (btn.pressed) {
+            held = true;
+            if (chordMods[n]) {
+              if (heldModifier === null) heldModifier = n;
+            } else heldDirect = true;
+          }
           if (btn.value > value) value = btn.value;
         }
         const was = !!prev[action];
+        const deferred = !capture && held && !heldDirect && heldModifier !== null
+          && CHORD_DEFERRED_SOLO_ACTIONS.has(action);
         if (inheritedHold(pad, names, this._inheritedButtons)) {
           // A trigger already down on the acquiring pad is not activity and not a press.
           actions[action] = { held: false, pressed: false, released: false, value: 0 };
           prev[action] = false;
+          delete soloDeferred[action];
         } else {
           if (held) activity = true;
-          actions[action] = {
-            held,
-            pressed: held && !was && !this._suppressEdgesOnce,
-            released: !held && was,
-            value,
-          };
+          let pressed;
+          let released;
+          if (deferred) {
+            // Hold the verb but do not fire it yet: a chord key may land before the bumper is up.
+            soloDeferred[action] = heldModifier;
+            pressed = false;
+            released = false;
+          } else if (!capture && !held && was && soloDeferred[action] != null) {
+            // The modifier came up after holding the verb. A tap fires now, unless a chord key
+            // was pressed under that hold — then the chord owns the bumper and the solo stays quiet.
+            const mod = soloDeferred[action];
+            delete soloDeferred[action];
+            pressed = modUsed[mod] !== true;
+            released = true;
+          } else if (!capture && held && soloDeferred[action] != null) {
+            // A second binding of a multi-button verb went down while the modifier held the
+            // action: the button's own edge is the press.
+            delete soloDeferred[action];
+            pressed = !this._suppressEdgesOnce;
+            released = false;
+          } else {
+            delete soloDeferred[action];
+            pressed = held && !was && !this._suppressEdgesOnce;
+            released = !held && was;
+          }
+          actions[action] = { held, pressed, released, value };
           prev[action] = held;
         }
+      }
+      // A modifier's spent mark covers exactly its own hold. The release tick above has now read
+      // it, so clear it as the bumper comes up; a fresh press starts unspent.
+      for (const mod in chordMods) {
+        if (!downNow[mod]) delete modUsed[mod];
       }
       if (this.captureMode) {
         // Remap capture: edges still reach the queue above, but every action reports inert so
@@ -2050,6 +2125,8 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       for (const key in prevButtons) delete prevButtons[key];
       this._chordHeld = Object.create(null);
       this._chordConsumed = Object.create(null);
+      this._chordModUsed = Object.create(null);
+      this._soloDeferred = Object.create(null);
       if (Array.isArray(this._pressQueue)) this._pressQueue.length = 0;
       else this._pressQueue = [];
       // NXI-004: same rejection inside a remap capture — a pending modifier or spent mark

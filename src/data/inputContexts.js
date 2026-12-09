@@ -56,6 +56,9 @@ export const FLIGHT_ACTIONS = Object.freeze([
   'siteBeam', 'tether', 'pull', 'shove', 'pin', 'rig', 'scanPulse', 'cruise',
   'deployShieldPylon', 'deployBeacon', 'telekinesis', 'cloak', 'gyreSnare',
   'cycleBomb', 'jettisonLot', 'travelBurn', 'massline', 'contextWheel',
+  // CONTROLLER-1 shift layer: LB+R3 / LB+L3 are the pad's Tab / Shift-Tab. The chords were
+  // bound but never admitted here, so a pad pilot could not pick a target or an object.
+  'cycleTarget', 'cycleObject',
   // R17: the planet-band skim scoop left key 5; it is its own labelled wheel slice.
   'scoop',
   // R17: the mining beam has a real key (G), held.
@@ -70,6 +73,9 @@ export const COMBAT_ACTIONS = Object.freeze([
   'fire', 'countermeasure', 'bomb', 'reelIn', 'reelOut', 'massline', 'tether',
   'pull', 'shove', 'pin', 'rig', 'scanPulse', 'telekinesis', 'cloak', 'gyreSnare',
   'cycleBomb', 'jettisonLot', 'deployShieldPylon', 'contextWheel', 'scoop',
+  // CONTROLLER-1: the pad's Tab / Shift-Tab stay live in a fight — picking the next hostile
+  // or the rock to throw is exactly what a fight needs.
+  'cycleTarget', 'cycleObject',
 ]);
 
 /** A pilot under this hull fraction is in the fight whether or not they have a lock. */

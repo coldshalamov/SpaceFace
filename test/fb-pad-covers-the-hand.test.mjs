@@ -222,14 +222,16 @@ test('LB holds the Plow; Y is Bomb, not a rig chord', () => {
   const state = makeState();
   resetPad();
   gp.tick(1 / 60, state);
-  // LB alone is the Plow — no modifier, no chord.
+  // LB alone is the Plow. Its edge waits for the release so a chord can claim the bumper;
+  // a plain tap still fires the Plow the moment LB comes up.
   press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.rig.held, true, 'LB reports the plow held');
-  assert.equal(gp.actions.rig.pressed, true);
+  assert.equal(gp.actions.rig.pressed, false, 'the Plow edge is held back for the chord layer');
   press(BTN.l1, false);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.rig.held, false, 'LB up drops the plow');
+  assert.equal(gp.actions.rig.pressed, true, 'a plain LB tap fires the Plow on release');
   // Y is Bomb: it never reaches for the plow.
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
@@ -253,6 +255,8 @@ test('the LB shift layer chords independently of the solo verbs', () => {
   assert.equal(gp.actions.tabPrev.held, true, 'tabPrev rides the held modifier');
   press(BTN.l1, false); press(BTN.accept, false);
   state.tick += 1; gp.tick(1 / 60, state);
+  assert.equal(gp.actions.rig.pressed, false, 'releasing LB after a chord never fires the Plow');
+  assert.equal(gp.actions.rig.held, false, 'the deferred Plow hold ends with the bumper');
 });
 
 test('R3 is the camera and LB+R3 cycles the target', () => {

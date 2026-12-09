@@ -188,9 +188,19 @@ test('RB boosts (a tap plus a direction is a dash)', () => {
   });
 });
 
-test('LB is the Plow', () => {
-  withPad((pad) => press(pad, BTN.l1), (state) => {
-    assert.equal(state.input.actions.rig?.pressed ?? state.input.actions.toggleClearingCone, true,
+test('LB is the Plow — a tap fires on release so an LB chord never toggles it', () => {
+  withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
+    assert.equal(gp.actions.rig.held, true, 'LB holds the Plow');
+    assert.equal(gp.actions.rig.pressed, false,
+      'the Plow edge waits: this press may become an LB chord');
+    assert.notEqual(state.input.actions.toggleClearingCone, true,
+      'no clearing wedge on the LB press');
+    press(pad, BTN.l1, false);
+    state.tick += 1;
+    host.update(1 / 60, state);
+    assert.equal(gp.actions.rig.pressed, true,
+      'releasing a plain LB tap is the Plow edge');
+    assert.equal(state.input.actions.toggleClearingCone, true,
       'LB toggles the clearing wedge');
   });
 });

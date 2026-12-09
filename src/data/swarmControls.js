@@ -23,6 +23,9 @@ export const SWARM_FLIGHT_ACTIONS = Object.freeze([
   // latch slices, and the stocked Call-in). Without this admission the run's own overflow
   // verbs were the ones with no seat: Q resolved to nothing and the wheel never opened.
   'contextWheel',
+  // CONTROLLER-1: LB+R3 / LB+L3 are the pad's Tab / Shift-Tab, and a run needs both the next
+  // hostile and the next rock as much as Adventure does.
+  'cycleTarget', 'cycleObject',
 ]);
 const SWARM_FLIGHT_SET = new Set(SWARM_FLIGHT_ACTIONS);
 export function swarmFlightActionAllowed(state, action) {
