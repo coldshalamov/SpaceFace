@@ -1844,8 +1844,8 @@ export const onboarding = {
   // claimed tableaus — so EVERY incomplete record restages; returning after the first
   // live rail used to strand whatever ran beside it (the audit's "no actors, no
   // diamond, no timer" Continue). What the pilot hears afterwards obeys the same
-  // precedence as the objective diamond: a current rescue verb, then a current
-  // missing-three verb, then the saved main-beat line.
+  // precedence as the objective diamond: a current rescue verb, then the saved
+  // main-beat line.
   _resumeSavedRail() {
     const st = this.state;
     const ob = st && st.onboarding;

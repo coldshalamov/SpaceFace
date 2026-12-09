@@ -668,21 +668,6 @@ export function rangePointerLine() {
   return RANGE_POINTER_LINE;
 }
 
-// Missing-three verb lines (PQ-163.02). Boost, the well, the repulsor, and the
-// clearing cone are taught by doing, one line each, then silence. Copy lives here;
-// order/gating live in src/onboarding/missingThree.js. Lines name the tool, never the key —
-// bindings are rebindable.
-export const MISSING_THREE_BEAT_LINES = Object.freeze({
-  boost: 'Boost. Keep the speed.',
-  well: 'Drop a well. Pull the scrap.',
-  repulsor: 'Drop the plow. Shove the scrap.',
-  cone: 'Plow on. Clear a lane.',
-});
-
-export function missingThreeBeatLine(verbId) {
-  return MISSING_THREE_BEAT_LINES[verbId] || '';
-}
-
 // Verb-shelf lines (FB-002 / FB-116). The verbs with no staged beat still get spoken — once each,
 // in the player's own device vocabulary, on the moment the verb matters. Copy lives here; trigger
 // specs live in src/onboarding/verbSpeech.js; systems/onboarding.js owns the moments. Each line
