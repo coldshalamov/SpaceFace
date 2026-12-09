@@ -283,7 +283,8 @@ guard before trusting it as the only check.
   a folder report; the cross-cutting passes re-read the same code through duplicates, dead/unwired,
   hot-path, context/docs and hitch/GC lenses — the last finds long steps are work bursts, not GC.
   Each report carries its own coverage ledger.
-- **Not covered:** runtime GPU/GC/load measurements (boots are rationed), and semantic duplicates
+- **Not covered:** runtime GPU/load measurements (boots are rationed; report 24 measured GC once
+  headless), and semantic duplicates
   that are not textually identical beyond what the cross-cutting pass finds. The per-folder reports
   state their own coverage ledger.
 - **The tree is moving.** Several switches and files changed during the sweep (e.g.
