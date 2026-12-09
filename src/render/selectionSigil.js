@@ -37,6 +37,7 @@ import { resolveWorldPresentationEntity } from '../world/presentationSources.js'
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
 import { presentedXZ } from './frameView.js';
 import { latchTargetWithinReach } from '../ui/line/model.js';
+import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 
@@ -166,8 +167,29 @@ function resolveSubjectEntity(state) {
  */
 export function resolveSelectionSigil(state) {
   const r = resolveSelectionSigilSubject(state);
-  if (r) r.reach = r.klass === SIGIL_CLASS.CARGO || r.klass === SIGIL_CLASS.HOSTILE ? selectionReach(state, r.id) : null;
+  if (r) {
+    // A hostile lock is the aim, never the rope's pick (F ropes something else and throws it there).
+    r.reach = r.klass === SIGIL_CLASS.CARGO ? selectionReach(state, r.id) : null;
+    r.fKey = ropeKeyIsF(state);
+  }
   return r;
+}
+
+// Is the Line's taught key literally F on the device in the player's hands? The glyph is only drawn
+// when it is, so the circle never shows a key the player cannot press. Resolved when the settings or
+// the prompt device change (and re-read every two seconds of calls), never per frame.
+const _fKey = { settings: null, controls: null, device: null, n: 0, val: false };
+function ropeKeyIsF(state) {
+  const settings = state && state.settings;
+  const controls = settings && settings.controls;
+  const device = (state && state.input && state.input.promptDevice) || null;
+  if (_fKey.settings !== settings || _fKey.controls !== controls || _fKey.device !== device || ++_fKey.n > 120) {
+    _fKey.settings = settings; _fKey.controls = controls; _fKey.device = device; _fKey.n = 0;
+    let key = '';
+    try { key = taughtLatchKey(state, device || undefined); } catch (e) { key = ''; }
+    _fKey.val = String(key).toUpperCase() === 'F';
+  }
+  return _fKey.val;
 }
 
 /**
@@ -217,14 +239,14 @@ export const REACH_IN = 'in-reach';
 export const REACH_OUT = 'out-of-reach';
 
 /**
- * Is the locked pick inside the Line's reach? Only a lock (player.targetKind 'object' from Shift-Tab
- * or 'hostile' from Tab) has an answer; any other mark returns null. Same reach read and
+ * Is the Shift-Tab object pick inside the Line's reach? Only an object pick (player.targetKind
+ * 'object') has an answer; a hostile (Tab) or any other mark returns null. Same reach read and
  * same test the sim's acquisition admission and the Line caption use (latchTargetWithinReach),
  * so the ring and the F refusal can never disagree, and it needs no F press or fresh receipt.
  */
 export function selectionReach(state, targetId) {
   const player = state && state.player;
-  if (!player || (player.targetKind !== 'object' && player.targetKind !== 'hostile') || targetId == null || player.targetId !== targetId) return null;
+  if (!player || player.targetKind !== 'object' || targetId == null || player.targetId !== targetId) return null;
   const entities = state.entities;
   const target = entities && typeof entities.get === 'function' ? entities.get(targetId) : null;
   if (!target || !target.pos || !player.pos) return null;
@@ -450,7 +472,8 @@ void main() {
     bright = 0.22 + 0.3 * s3;
     sz = 0.0085;
   } else {
-    // The rope prompt: a stencilled F, upright on screen, standing at the circle's 6 o'clock edge. It
+    // The rope prompt: a stencilled F, upright on screen, standing at the circle's screen-bottom (6 o'clock) edge as the chase camera sees it (screen right = world -x,
+    // screen up = world +z). It
     // exists only while the Line can latch this pick (uRope 1); the verb word lives in text, not here.
     alive = (uRope > 0.5 && uRope < 1.5) ? 1.0 : 0.0;
     const float GH = 0.30;
@@ -462,7 +485,7 @@ void main() {
     else if (sL < GH + GW) g = vec2(-0.5 * GW + (sL - GH), 0.5 * GH);
     else g = vec2(-0.5 * GW + (sL - GH - GW), 0.08 * GH);
     g += (s2 - 0.5) * 0.006;
-    p = vec2(g.x, 1.17 - g.y);
+    p = vec2(-g.x, g.y - 1.17);
     bright = 1.05;
     sz = 0.0105;
   }
@@ -775,7 +798,7 @@ export class SelectionSigil {
     this._retract = 1;
     const out = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT;
     // The rope prompt rides on the same verdict for every pick the Line could take.
-    const rope = subject && subject.reach === REACH_IN ? 1 : subject && subject.reach === REACH_OUT ? 2 : 0;
+    const rope = subject && subject.reach === REACH_OUT ? 2 : subject && subject.reach === REACH_IN && subject.fKey === true ? 1 : 0;
     const run = out ? step * SIGIL_OUT_CLOCK : step;
     if (!this._motionReduce) this._clock += run;
     this._age += step;

@@ -46,14 +46,14 @@ scene.background = new THREE.Color(0x05070a);
 const tilt = THREE.MathUtils.degToRad(num('tilt', 52));
 const dist = num('dist', 150);
 const camera = new THREE.PerspectiveCamera(46, W / H, 0.5, 4000);
-camera.position.set(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist);
+camera.position.set(0, Math.cos(tilt) * dist, -Math.sin(tilt) * dist);
 camera.lookAt(0, 0, 0);
 
 // A stand-in hull so the mark is judged against something, not against a void.
 const bodyRadius = num('hull', 11);
 const sigilRadiusUnits = sigilRadius(bodyRadius);
 const rig = q.has('fixed') ? num('zoom', 1) : Math.max(1, sigilRadiusUnits / 33);
-camera.position.set(0, Math.cos(tilt) * dist * rig, Math.sin(tilt) * dist * rig);
+camera.position.set(0, Math.cos(tilt) * dist * rig, -Math.sin(tilt) * dist * rig);
 camera.lookAt(0, 0, 0);
 if (!q.has('noHull')) {
   const bodyKind = q.get('body') || 'fighter';
@@ -105,7 +105,7 @@ if (q.has('reticle')) {
     out.x = v.x; out.z = v.z; return out;
   };
   const mode = q.get('reticle');
-  const sel = { id: 7, x: 0, z: 0, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null };
+  const sel = { id: 7, x: 0, z: 0, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true };
   const state = { player: { targetId: mode === 'free' ? null : 7 }, settings, render: {}, entities: new Map() };
   const reticle = createTargetReticle({ scene, raycast, resolve: (st) => (st.player.targetId != null ? sel : null) });
 
@@ -127,10 +127,10 @@ if (q.has('reticle')) {
   window.__reticle = reticle;
 } else {
   sigil = new SelectionSigil(scene);
-  sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null }, 0, 0, STEP, settings);
+  sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true }, 0, 0, STEP, settings);
   const t = num('t', 0);
   for (let i = 0; i < Math.round(t / STEP); i++) {
-    sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null }, 0, 0, STEP, settings);
+    sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true }, 0, 0, STEP, settings);
   }
 }
 
