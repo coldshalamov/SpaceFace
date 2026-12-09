@@ -2637,6 +2637,21 @@ export const weapons = {
         result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true };
       }
     }
+    // One bounce rule, announced once: render (flash) and audio (ping) read this. The normal is
+    // the surface's, so rope and telekinesis throws can reuse the same announcement later.
+    if (result.bounce && result.bounce.ok && this.bus) {
+      const receipt = payload.receipt || null;
+      const n = (receipt && receipt.normal) || payload.normal || null;
+      const at = payload.pos || projectile.pos;
+      this.bus.emit('projectile:bounced', {
+        x: at ? at.x : 0, z: at ? at.z : 0,
+        nx: n ? Number(n.x) || 0 : 0, ny: n ? Number(n.z) || 0 : 0,
+        weaponId: projectile.data?.weaponId ?? payload.weaponId ?? null,
+        rank: Math.max(1, (Number(live.spec?.trajectory?.bounces) || 0) - (Number(live.runtime?.remaining?.bounces) || 0)),
+        projectileId: projectile.id,
+        ownerId: projectile.ownerId ?? null,
+      });
+    }
     if (result.consume && this._attackLive.get(projectile.id) === live) this._attackLive.delete(projectile.id);
     // OVH-01c3: a spec-kept continuation marks the emit so the pilot's ricochet
     // does not stack a second bounce onto the authored one.
