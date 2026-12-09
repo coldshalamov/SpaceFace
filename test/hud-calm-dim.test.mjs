@@ -14,6 +14,7 @@ import {
 } from '../src/ui/hudAttention.js';
 import { HUD_CSS } from '../src/ui/views/hudStyles.js';
 import { shipConditionMarkup } from '../src/ui/views/hullIntegrity.js';
+import { playerImpulseCharges } from '../src/systems/powerVerbs.js';
 
 const HUD_SRC = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
 const SPEED_DIAL_SRC = readFileSync(new URL('../src/ui/orrery/speedDial.js', import.meta.url), 'utf8');
@@ -38,7 +39,9 @@ function flightState(t, patch = {}) {
     simTime: t,
     playerId: 1,
     entities: new Map([[1, p]]),
-    player: { targetId: null, armedChargeCount: 0, ...(patch.player || {}) },
+    // Live producer shape: cargo owns the impulse-charge count
+    // (powerVerbs.playerImpulseCharges reads player.cargo.items.cmdty_impulse_charge).
+    player: { targetId: null, cargo: { items: { cmdty_impulse_charge: 3 } }, ...(patch.player || {}) },
     run: patch.run || { kind: 'adventure', phase: 'active' },
     mode: 'flight',
   };
@@ -91,17 +94,30 @@ test('shield, armor, energy (power), boost and heat changes each wake the cluste
   }
 });
 
-test('an ammo (armed charge) change and a lock change each wake the cluster', () => {
+test('spending or picking up impulse charges (the live cargo ammo) wakes the cluster', () => {
+  // The synthetic state must be the shape the live producer reads.
+  assert.equal(playerImpulseCharges(flightState(0)), 3, 'cargo fixture feeds the real producer');
+  const held = (n) => ({ player: { cargo: { items: { cmdty_impulse_charge: n } } } });
   const tracker = createHudQuietTracker();
   resolveHudQuiet(flightState(0), tracker);
   assert.equal(resolveHudQuiet(flightState(3), tracker), true);
-  assert.equal(resolveHudQuiet(flightState(3, { player: { armedChargeCount: 2 } }), tracker), false,
-    'spending/gaining charges wakes');
-  assert.equal(resolveHudQuiet(flightState(5.5, { player: { armedChargeCount: 2 } }), tracker), true);
-  assert.equal(resolveHudQuiet(flightState(5.5, { player: { armedChargeCount: 2, targetId: 7 } }), tracker), false,
+  assert.equal(resolveHudQuiet(flightState(3, held(2)), tracker), false, 'spending a charge wakes');
+  assert.equal(resolveHudQuiet(flightState(5.5, held(2)), tracker), true);
+  assert.equal(resolveHudQuiet(flightState(5.5, held(3)), tracker), false, 'picking one up wakes');
+  assert.equal(resolveHudQuiet(flightState(8, held(3)), tracker), true);
+  // A throw wakes even when the stock number does not move: throwCdT starts counting.
+  const thrown = { ...held(3), p: { data: { weapons: [{ _heat: 0, heatMax: 100 }], impulseCharges: { throwCdT: 2 } } } };
+  assert.equal(resolveHudQuiet(flightState(8, thrown), tracker), false, 'throw cooldown wakes');
+});
+
+test('a lock change wakes the cluster', () => {
+  const tracker = createHudQuietTracker();
+  resolveHudQuiet(flightState(0), tracker);
+  assert.equal(resolveHudQuiet(flightState(3), tracker), true);
+  assert.equal(resolveHudQuiet(flightState(3, { player: { targetId: 7 } }), tracker), false,
     'acquiring a lock wakes');
-  assert.equal(resolveHudQuiet(flightState(8, { player: { armedChargeCount: 2, targetId: 7 } }), tracker), true);
-  assert.equal(resolveHudQuiet(flightState(8, { player: { armedChargeCount: 2, targetId: null } }), tracker), false,
+  assert.equal(resolveHudQuiet(flightState(5.5, { player: { targetId: 7 } }), tracker), true);
+  assert.equal(resolveHudQuiet(flightState(5.5, { player: { targetId: null } }), tracker), false,
     'dropping the lock wakes');
 });
 

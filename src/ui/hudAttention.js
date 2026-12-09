@@ -10,6 +10,7 @@ import { controlPrompt } from './controlPrompts.js';
 import { isSwarmGlass, swarmGlassAdmits, swarmCalloutText } from './swarmGlass.js';
 import { attentionAdmits, isAdventureFlight, plainCallout, receiptSource } from './attentionGlass.js';
 import { playerInHostileFight, PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE } from '../systems/playerFight.js';
+import { playerImpulseCharges } from '../systems/powerVerbs.js';
 import { counted } from './numberFormat.js';
 import { getStage } from './stage.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -47,8 +48,9 @@ export function resolveHudAttention(state, { lastPlayerHullHitAt = -Infinity, we
 // whole live Swarm round, so a dim keyed on it would never fire there. Quiet is
 // its own definition, keyed on the live vitals actually changing — hull, shield
 // and armor on the player entity, the power pool (cap) and boost energy, weapon
-// heat, impulse-charge stock and armed charges, and the target lock
-// (state.player.targetId). True once nothing in that signature has changed for
+// heat, the impulse charges aboard (cargo, via powerVerbs.playerImpulseCharges)
+// and their throw cooldown, and the target lock (state.player.targetId). True
+// once nothing in that signature has changed for
 // HUD_QUIET_AFTER_S seconds, and no hull hit landed inside the same window.
 export const HUD_QUIET_AFTER_S = 2.5;
 
@@ -73,9 +75,6 @@ function hudQuietSignature(state) {
       heatBand = Math.max(heatBand, Math.floor(frac * 10));
     }
   }
-  const charges = p && p.data && p.data.impulseCharges
-    ? (p.data.impulseCharges.count ?? p.data.impulseCharges.stock)
-    : undefined;
   const lock = state && state.player ? state.player.targetId : null;
   return [
     quietInt(p && p.hull),
@@ -84,8 +83,11 @@ function hudQuietSignature(state) {
     quietInt(p && p.cap),
     quietInt(p && p.boost && p.boost.energy),
     heatBand,
-    quietInt(charges),
-    quietInt(state && state.player && state.player.armedChargeCount),
+    // Ammo, live: the impulse charges aboard are cargo-owned (powerVerbs reads
+    // state.player.cargo.items.cmdty_impulse_charge); a throw also starts the
+    // hull's throwCdT cooldown, which wakes the cluster even if stock is unmoved.
+    playerImpulseCharges(state),
+    quietInt(p && p.data && p.data.impulseCharges && p.data.impulseCharges.throwCdT),
     lock == null ? '' : String(lock),
   ].join('|');
 }
