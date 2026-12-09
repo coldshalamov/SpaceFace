@@ -5,7 +5,7 @@
 // uniform owned by src/render/look.js (authored in src/data/lookMoods.js), and smooth paint
 // gains a clear coat — a sharp second specular lobe (sun glint + mirrored environment) and a
 // coloured grazing rim. The pastel albedo lift is gone: paint shows its authored value.
-import { Color, Material, ShaderChunk, Vector3 } from 'three';
+import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { STENCIL_GLSL, stencilFallbackTexture } from './illustratedStencils.js';
 import { LOOK_SURFACE_UNIFORMS } from './look.js';
@@ -13,6 +13,18 @@ import { installNocturneProbeShader } from './nocturne/probes.js';
 import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
 import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
+// Hostile hulls read against black space: a linear albedo floor on the paint and a warm
+// fresnel rim on the key side. The hull builder flags the hostile clone (userData.sfHostile =
+// true, plus sfHostileWeight 'light' | 'medium' | 'heavy' | 'boss'); every other material gets
+// zero strength and an untouched surface. Read live, so a flag set after first compile lands.
+export const HOSTILE_ALBEDO_FLOOR = 0.14;
+export const HOSTILE_RIM_COLOR = 0xff6a2a;
+export const HOSTILE_RIM_STRENGTH = Object.freeze({ light: 0.35, medium: 0.30, heavy: 0.22, boss: 0.22 });
+export function hostileRimParams(userData) {
+  if (!userData || !userData.sfHostile) return { floor: 0, rim: 0 };
+  return { floor: HOSTILE_ALBEDO_FLOOR, rim: HOSTILE_RIM_STRENGTH[userData.sfHostileWeight] ?? HOSTILE_RIM_STRENGTH.medium };
+}
+
 export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v21-nocturne';
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
@@ -450,6 +462,14 @@ export function installIllustratedSurface(material) {
     shader.uniforms.sfHullCenter = { value: new Vector3().fromArray(layout?.center || [0, 0, 0]) };
     shader.uniforms.sfHullSize = { value: new Vector3().fromArray(layout?.size || [1, 1, 1]) };
     const stencils = this.userData?.spacefaceHullStencils;
+    const hostileMaterial = this;
+    const hostileRgb = new Color(HOSTILE_RIM_COLOR);
+    const hostileRim = new Vector4(hostileRgb.r, hostileRgb.g, hostileRgb.b, 0);
+    shader.uniforms.sfHostileRim = { get value() {
+      hostileRim.w = hostileRimParams(hostileMaterial.userData).rim;
+      return hostileRim;
+    } };
+    shader.uniforms.sfAlbedoFloor = { get value() { return hostileRimParams(hostileMaterial.userData).floor; } };
     shader.uniforms.sfStencilMap = { value: stencils?.texture || stencilFallbackTexture() };
     shader.uniforms.sfStencilStrength = { value: stencils?.strength || 0 };
     shader.uniforms.sfStencilCenter = { value: new Vector3().fromArray(stencils?.center || [0, 0, 0]) };
@@ -505,6 +525,8 @@ export function installIllustratedSurface(material) {
         uniform float sfStencilStrength;
         uniform vec3 sfStencilCenter;
         uniform vec3 sfStencilSize;
+        uniform vec4 sfHostileRim;
+        uniform float sfAlbedoFloor;
         varying vec3 vSfHullPosition;
       `)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -556,6 +578,10 @@ export function installIllustratedSurface(material) {
         diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(sfLookAlbedoGamma));
         diffuseColor.rgb = max(mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))),
           diffuseColor.rgb, sfLookAlbedoSaturation), vec3(0.0));
+        if (sfAlbedoFloor > 0.0) {
+          float sfFloorY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          diffuseColor.rgb += vec3(max(sfAlbedoFloor - sfFloorY, 0.0));
+        }
         metalnessFactor = clamp(metalnessFactor * sfSurfaceMetalnessScale, 0.0, 1.0);
         metalnessFactor = mix(metalnessFactor, metalnessFactor * 0.80, 1.0 - metalnessFactor);
         roughnessFactor = clamp(roughnessFactor + sfSurfaceRoughnessDelta, 0.04, 0.98);
@@ -643,6 +669,14 @@ export function installIllustratedSurface(material) {
         }
         if (vPlowRim > 0.001) {
           totalEmissiveRadiance += sfPlowRimColor * (vPlowRim * ${PLOW_RIM_GAIN.toFixed(1)}) * pow(sfGrazing, ${PLOW_RIM_POWER.toFixed(2)});
+        }
+        if (sfHostileRim.w > 0.0) {
+          // Warm limb light on the key side, so a dark hull keeps a lit edge in black space.
+          float sfHostileKey = 0.4;
+          #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+          sfHostileKey = 0.25 + 0.75 * saturate(dot(nonPerturbedNormal, normalize(directionalLights[0].direction)) * 0.5 + 0.5);
+          #endif
+          totalEmissiveRadiance += sfHostileRim.rgb * (sfHostileRim.w * sfHostileKey * pow(sfGrazing, 2.2));
         }
         vec3 outgoingLight = sfSurfaceLight + totalEmissiveRadiance;`);
     installNocturneProbeShader(shader);
