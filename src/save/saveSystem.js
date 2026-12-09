@@ -112,6 +112,7 @@ import {
   PROFILE_SETTINGS_KEY,
   mergeProfileSettings,
   migrateDefaultMutedAudioProfile,
+  migrateDefaultShadowsProfile,
   migrateGameMotionDefault,
   migrateOneSetOfKeysProfile,
   migrateCaptureDefaultProfile,
@@ -1535,9 +1536,9 @@ export const save = {
   },
 
   _loadProfileSettings() {
-    const profile = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
+    const profile = migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
       migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings()))),
-    ));
+    )));
     if (!profile) return false;
     this.state.settings = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, profile));
     return true;
@@ -8413,9 +8414,9 @@ export const save = {
   _restoreSettings(d) {
     if (!d) return;
     // Deep-merge so new nested defaults absent from an old save survive (forward-compat).
-    const saveSettings = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
+    const saveSettings = migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
       migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(clonePlain(d)))),
-    ));
+    )));
     let restored = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, saveSettings));
     // FB-114: the pad override map is an atomic player choice for the same reason —
     // a deep merge would union the save's chords over whatever the live profile bound,
@@ -8426,9 +8427,9 @@ export const save = {
         || Array.isArray(restored.controls.gamepad)) restored.controls.gamepad = {};
       restored.controls.gamepad.bindings = clonePlain(saveSettings.controls.gamepad.bindings);
     }
-    const profile = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
+    const profile = migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
       migrateDamageNumbersProfile(migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings()))),
-    ));
+    )));
     if (profile) {
       restored = sanitizeRestoredSettings(mergeProfileSettings(restored, profile));
       // FB-005: rumble level is profile-scoped and never persisted inside a save slot. The
