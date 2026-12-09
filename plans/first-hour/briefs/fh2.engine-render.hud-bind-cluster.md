@@ -19,6 +19,10 @@
 - **Depends on:** fh2-engine-render-lean-gates-delete-hud
 - **Wave:** 2
 
+## Lead correction (12-09, verified at HEAD)
+
+Some sites are already change-guarded — scope is migrate the UNGUARDED per-frame writes to `src/ui/kit/bind.js` and delete private caches (one cache per property), as the landed massline sibling did. specifically: `--cd-rem` write (`flightCluster.js:961`) uses bind.js `setCssVar` (:115), not `setStyle`; consolidate ALL private guards — `changed()` in flightCluster (:818) and speedDial (:391), helm's private `setHidden` (`flightHelm.js:224`, name-collides with bind.js on import — alias or inline), helm guarded writes (:280,326,329), bandHud guarded text (`bandHud.js:254`). Line refs drifted a few lines (place :345, arm-spring :551-558, fill :1132); functions named are exact. New test adds its own write-counting locally (massline test pattern `test/hud-massline-bind.test.mjs:17,247`); do not edit `test/helpers/hud-fake-dom.mjs`. Three files carry an identical unrelated `ensureStyle` consolidation dirty hunk — own-commit begin first, commit only yours.
+
 ## Risk tier and checks
 Tier 2. `node --test test/hud-cluster-bind.test.mjs test/orrery-speed-dial.test.mjs test/hud-flight-helm.test.mjs test/inst-04-prompt-deck-flight-cluster.test.mjs test/power-activation-hud.test.mjs test/arsenal-presentation-cluster.test.mjs test/ui-kit-bind.test.mjs`. `check:sim` does not run. One still: `node scripts/ui-bench.mjs --shot=flight-hud`; open it and confirm dial, power keys and helm look as before. One fresh reviewer, one fix round.
 
