@@ -61,9 +61,8 @@ export function swarmSellPrice(defId) {
 }
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
-// Weapons AND modules, because the swarm pool offers attack traits — a Piercing Core is a fitting
-// like any other. The arc's pool is weapons only and reads the same map; a module id it never
-// names simply never comes out of it.
+// Weapons AND modules, so fits and names resolve for gear from either table. The arc's pool is
+// weapons only and reads the same map; a module id it never names simply never comes out of it.
 const FITTING_BY_ID = new Map([
   ...WEAPONS.map((def) => [def.id, def]),
   ...MODULES.map((def) => [def.id, def]),
@@ -400,8 +399,8 @@ function offerDraftInner(input) {
   const owned = currentDefIds(fittings);
 
   // THE SWARM POOL IS THE WHOLE SHELF. The arc's fourteen weapons fill a three-slot hull in three
-  // picks; an endless run needs somewhere to keep growing, so it also draws from the attack-trait
-  // and support modules that land in the utility, shield and engine slots the weapon pool can
+  // picks; an endless run needs somewhere to keep growing, so it also draws from the support
+  // modules that land in the utility, shield and engine slots the weapon pool can
   // never reach — and past the authored set, every purchasable fitting in the game rides the
   // generated catalog, because a sandbox where half the shelf is invisible is not a sandbox.
   // `fits` still decides where a card can land, so a hull without those slots simply
