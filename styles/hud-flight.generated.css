@@ -108,6 +108,35 @@
       .orr-visor__meter-fill, .sf-integrity__label, .sf-integrity__shield-label,
       .orr-visor__line .orr-label, .orr-speeddial .orr-label) { transition:none; }
 
+  /* Time-stop dim (data-sf-timestop on #hud, hudAttention.resolveHudTimeStop): while a
+     Telekinesis cast holds timeScale <= .25, the radar, the objective line at the head of
+     the left strip and the lower cluster fall to a third strength (120 ms down, 200 ms
+     back) so the room and the targets stay the brightest things; the lead Telekinesis
+     socket takes a 2 px lit frame (no pulse). The container dim stacks multiplicatively
+     with the calm dim above (which fades the cluster's inner readouts) without fighting
+     it. The power rail is NOT inside the dimmed cluster — it is a sibling under #hud —
+     so its socket art and labels stay at full strength; the explicit rail rule below
+     pins that exemption. Menus and the pause plate never carry the attribute. */
+  #hud :is(.sf-kit-radar, .orr-hud-cluster) { transition:opacity 200ms ease; }
+  #hud > .sf-leftcontext > :is(.sf-mission-tracker, .sf-objectives, .sf-nav-readout) {
+    transition:opacity 200ms ease; }
+  #hud[data-sf-timestop="1"] :is(.sf-kit-radar, .orr-hud-cluster) {
+    opacity:.33; transition:opacity 120ms ease; }
+  #hud[data-sf-timestop="1"] > .sf-leftcontext > :is(.sf-mission-tracker, .sf-objectives, .sf-nav-readout) {
+    opacity:.33; transition:opacity 120ms ease; }
+  #hud[data-sf-timestop="1"] .sf-prail { opacity:1; }
+  #hud[data-sf-timestop="1"] .sf-pslot[data-rail-lead="1"] {
+    box-shadow:inset 0 0 0 2px var(--dp-hand, #f2b950); }
+  /* The live visor bar seats the same lead Telekinesis socket as an orrery key inside the
+     dimmed cluster; it takes the same 2 px frame, brightness-compensated for the
+     container's .33 so the socket — art and label — reads at full strength while the
+     rest of the cluster steps back. */
+  #hud[data-sf-timestop="1"] .orr-cluster__key[data-power="telekinesis"] {
+    box-shadow:inset 0 0 0 2px var(--dp-hand, #f2b950); filter:brightness(3); }
+  html.sf-reduce-motion #hud :is(.sf-kit-radar, .orr-hud-cluster),
+  html.sf-reduce-motion #hud > .sf-leftcontext > :is(.sf-mission-tracker, .sf-objectives, .sf-nav-readout) {
+    transition:none; }
+
   /* ===== nav / target-lock readout — chromeless text, relocated into the bottom-left column (§3E) ===== */
    .sf-nav-readout { position:relative; text-align:left;
     pointer-events:none; contain:layout paint style;

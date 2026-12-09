@@ -75,6 +75,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'power-rail-tk', screen: 'flight', backdrop: 'world', tk: 'half' },
   { id: 'power-rail-tk-ready', screen: 'flight', backdrop: 'world', tk: 'ready' },
   { id: 'power-rail-tk-cooling', screen: 'flight', backdrop: 'world', tk: 'cooling' },
+  // Time nearly stopped (a Telekinesis cast): tools/ui-bench.js seeds state.timeScale=0.1,
+  // so the HUD slow pass sets data-sf-timestop and radar/objective/cluster step back.
+  { id: 'flight-timestop', screen: 'flight', backdrop: 'world', timestop: true, tk: 'ready' },
   // Packet 02 target truth: a hostile SELECTED while another hangs on the Massline and owns the guns
   // — the lead pip and the LINE TARGET tag ride the line's hull, not the selection.
   { id: 'flight-line-target', screen: 'flight', backdrop: 'world' },

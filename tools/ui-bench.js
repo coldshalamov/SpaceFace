@@ -1499,7 +1499,7 @@ async function goto(rawId) {
       // flight. A flight shot must carry the same mark or it photographs an empty frame.
       document.body.dataset.gameMode = 'flight';
       if (id === 'crucibleHud') await mountCrucibleHud();
-      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', leadPip: rawId === 'flight-lead-pip', contactMarks: rawId === 'flight-contacts', tk: shot.tk });
+      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', leadPip: rawId === 'flight-lead-pip', contactMarks: rawId === 'flight-contacts', tk: shot.tk, timestop: shot.timestop });
       if (id === 'mobileFlight') await mountMobileDeck(shot);
       current = id;
       currentScreen = null;
@@ -1982,6 +1982,12 @@ async function mountFlightHud(opts = {}) {
     };
     state.entities.set(bc.id, e);
     state.entityList.push(e);
+  }
+  if (opts.timestop) {
+    // A Telekinesis cast in flight: timeEffects' target timeScale, so the HUD slow pass
+    // sets data-sf-timestop and the radar/objective/cluster dim (catalog alone would
+    // photograph plain flight, as the tk precedent below seeds its own state).
+    state.timeScale = 0.1;
   }
   if (opts.tk) {
     // The lead power's recharge, as the sim leaves it: readyAt on the sim clock (ready = never fired).

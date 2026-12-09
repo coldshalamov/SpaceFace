@@ -114,6 +114,19 @@ export function resolveHudQuiet(state, tracker, { lastPlayerHullHitAt = -Infinit
   }
   return now - tracker.changedAt >= HUD_QUIET_AFTER_S;
 }
+
+// ── HUD time-stop (Telekinesis bullet time) ───────────────────────────────────
+// While time is nearly stopped (state.timeScale <= 0.25 — the target timeEffects
+// writes for a TK cast, never a second flag here), the flight HUD steps back:
+// radar, objective line and lower cluster dim, and only the player's choice
+// (the lead Telekinesis socket) stays lit. Moment slow-mo (0.80) never trips it.
+export const HUD_TIMESTOP_MAX_TIMESCALE = 0.25;
+
+export function resolveHudTimeStop(state) {
+  if (!state || typeof state !== 'object') return false;
+  const timeScale = Number(state.timeScale);
+  return Number.isFinite(timeScale) && timeScale <= HUD_TIMESTOP_MAX_TIMESCALE;
+}
 // ── One voice per moment (design/overhaul/08 §1.2, §4) ───────────────────────────────────────
 // The objective line says what is next and the aim tag says the verb; besides those, ONE thing
 // speaks. Every surface that can speak on the flight glass is ranked here, once, and the HUD's

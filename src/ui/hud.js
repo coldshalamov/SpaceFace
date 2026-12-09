@@ -137,6 +137,7 @@ import {
   resolveHudAttention,
   createHudQuietTracker,
   resolveHudQuiet,
+  resolveHudTimeStop,
   markFirstUseHint,
   noteFirstWantedMark,
   shouldShowFirstUseHint,
@@ -5119,6 +5120,10 @@ export function createHud(ctx, alerts) {
       // Bottom-third calm dim: ticked here on every readouts pass (not inside the lean-gated
       // paint below) so the dim rises/falls on the slow clock, never on the lean cadence.
       setAttr(root, 'data-sf-quiet', resolveHudQuiet(state, hudQuietTracker, { lastPlayerHullHitAt }) ? '1' : '0');
+      // Time-stop dim: the same slow pass, keyed on state.timeScale (timeEffects'
+      // TK target) via resolveHudTimeStop — never a second flag. Stacks with the
+      // calm dim above (different elements, multiplicative), never fights it.
+      setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
       if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
     // Reticle accuracy bloom: decay _recoilBloom toward 0. Sustained fire expands the crosshair
