@@ -84,8 +84,8 @@ test('auto-targeted hull that disengages drops out of auto-target on next refres
 
   const { state, bus, busEvents } = createWorld([pirateA, pirateB], { targetId: 'pirate_a', seed: 4242 });
 
-  // Verify it starts locked on pirate_a
-  tab(state);
+  // The world starts locked on pirate_a (a write, not a Tab press: a press now steps off the
+  // ship it already holds, the post-hand-off rule).
   assert.equal(state.player.targetId, 'pirate_a');
 
   // pirate_a disengages
