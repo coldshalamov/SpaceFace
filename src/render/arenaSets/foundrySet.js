@@ -33,6 +33,7 @@ import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
+import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
 // The working floor: sodium work-lamp pools on a staggered lattice over the deck (the splat window only
@@ -1369,7 +1370,9 @@ function* createFoundrySetSteps(scene, {
     }
     if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
   }) : Promise.resolve();
-  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady]).then(([, , bake]) => {
+  // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.
+  const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
+  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
     storedLight = createFoundryStoredLight(bake, own);
     lightBakeStats = {
