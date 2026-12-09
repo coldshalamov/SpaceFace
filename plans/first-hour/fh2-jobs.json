@@ -12122,5 +12122,468 @@
     "wave": 3,
     "playerValue": 4,
     "risk": 3
+  },
+  {
+    "id": "fh2-engine-render-gpu-frame-split",
+    "title": "Every session's worst frames carry their GPU split",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.gpu-frame-split.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/gpuTimers.js",
+      "src/render/renderer.js",
+      "src/core/hitchRecorder.js",
+      "test/gpu-timer-attribution.test.mjs",
+      "test/hitch-recorder.test.mjs",
+      "test/gpu-frame-split.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-hitch-ring-player-build"
+    ],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-wide-receivers-last",
+    "title": "The expensive floors and aprons draw after the things that cover them",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.wide-receivers-last.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/opaqueStateSort.js",
+      "src/render/arenaSets/foundrySet.js",
+      "src/render/arenaSets/arenaStageSet.js",
+      "src/render/renderer.js",
+      "test/opaque-state-sort.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-gpu-frame-split"
+    ],
+    "budgetMin": 45,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-ship-lod-all-hulls",
+    "title": "Every hull that is not you or a boss drops detail when it is small",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.ship-lod-all-hulls.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/wholeShipLodPolicy.js",
+      "src/render/partsLibrary.js",
+      "src/render/renderer.js",
+      "test/ordinary-ship-lod.test.mjs",
+      "test/whole-ship-lod-policy.test.mjs",
+      "test/wholeship-lod-quality-all.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-table-feed"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-post-chain-preset-plan",
+    "title": "The one post pipeline costs what the preset says, and the neon glow stays on every preset",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.post-chain-preset-plan.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/post/postChainPlan.js",
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/renderer.js",
+      "src/core/videoSettingsDefaults.js",
+      "test/space-render-graph-gpu.test.mjs",
+      "test/space-render-graph-cas-program.test.mjs",
+      "test/bloom-quality-tier-resize.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-post-graph-default",
+      "fh2-engine-render-gpu-frame-split"
+    ],
+    "budgetMin": 70,
+    "wave": 4,
+    "playerValue": 4,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-shadow-caster-cap",
+    "title": "The sun shadow draws a fixed, ranked set of casters, with cheap proxy bodies",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.shadow-caster-cap.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/shadowCasterPolicy.js",
+      "src/render/shadowDepthAdmission.js",
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/renderer.js",
+      "src/core/videoSettingsDefaults.js",
+      "test/shadow-caster-policy.test.mjs",
+      "test/shadow-depth-admission.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-shadows-freeze",
+      "fh2-engine-render-ship-lod-all-hulls",
+      "fh2-engine-render-gpu-frame-split"
+    ],
+    "budgetMin": 70,
+    "wave": 4,
+    "playerValue": 3,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-far-hull-cheap-shader",
+    "title": "Small hulls shade with a cheaper surface, because fragments are where the GPU time goes",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.far-hull-cheap-shader.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/instanceLayer/bodyArchetypes.js",
+      "src/render/instanceLayer/instanceLayer.js",
+      "src/render/partsLibrary.js",
+      "scripts/engine/ratchets.json",
+      "test/instance-layer.test.mjs",
+      "test/far-hull-material-tier.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-ship-lod-all-hulls",
+      "fh2-engine-render-instance-ships-crowd",
+      "fh2-engine-boot-save-input-12-program-budget-ratchet"
+    ],
+    "budgetMin": 80,
+    "wave": 5,
+    "playerValue": 4,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-particle-overdraw-budget",
+    "title": "The soft smoke and glow cap how much screen they cover, and sprites stop paying for empty corners",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.particle-overdraw-budget.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/vfx/gpuParticlePool.js",
+      "src/core/videoSettingsDefaults.js",
+      "test/lean-effects-pool.test.mjs",
+      "test/gpu-particle-spark-ember.test.mjs",
+      "test/gpu-particle-cover-budget.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-look-world-particle-pool-callers-move",
+      "fh2-engine-render-gpu-frame-split"
+    ],
+    "budgetMin": 60,
+    "wave": 5,
+    "playerValue": 3,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-static-shadow-cache",
+    "title": "A place's fixed walls and furniture cast from a shadow map drawn once",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.static-shadow-cache.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/staticShadowLayer.js",
+      "src/render/renderer.js",
+      "src/render/shadowCasterPolicy.js",
+      "test/static-shadow-layer.test.mjs",
+      "test/foundry-render-set.test.mjs",
+      "test/three-shadow-sampler-array.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-shadow-caster-cap",
+      "fh2-engine-render-shadows-freeze"
+    ],
+    "budgetMin": 90,
+    "wave": 6,
+    "playerValue": 3,
+    "risk": 2,
+    "kind": "build"
+  },
+  {
+    "id": "fh2-engine-render-hud-bind-massline",
+    "title": "The rope and throw readouts write the screen only when something changed",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.hud-bind-massline.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/masslineHud.js",
+      "test/hud-massline-bind.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-presented-reader"
+    ],
+    "budgetMin": 60,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-render-hud-bind-cluster",
+    "title": "The ship dial and helm write the screen only when a value moved",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.hud-bind-cluster.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/orrery/flightCluster.js",
+      "src/ui/orrery/speedDial.js",
+      "src/ui/flightHelm.js",
+      "src/ui/bandHud.js",
+      "test/hud-cluster-bind.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-lean-gates-delete-hud"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-render-hud-steady-frame-gate",
+    "title": "A calm flight frame writes nothing to the page, and a test keeps it that way",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "gate",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.hud-steady-frame-gate.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "test/helpers/hud-fake-dom.mjs",
+      "test/hud-steady-frame-gate.test.mjs",
+      "test/hud-write-budget.json",
+      "src/ui/hud.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-hud-bind-massline",
+      "fh2-engine-render-hud-bind-cluster"
+    ],
+    "budgetMin": 45,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-render-scene-leave-disposal",
+    "title": "Leaving a room frees everything the room built, and a test enters and leaves it five times",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.scene-leave-disposal.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/disposeSubtree.js",
+      "src/render/arenaSets/foundrySet.js",
+      "src/render/arenaSets/arenaStageSet.js",
+      "test/scene-leave-disposal.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-render-global-listeners-owned",
+    "title": "Every window and document listener the HUD adds is removed when the HUD goes",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.global-listeners-owned.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/kit/listeners.js",
+      "src/ui/hud.js",
+      "src/ui/cargoBag.js",
+      "src/ui/screens/base.js",
+      "test/hud-listener-ledger.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-lean-gates-delete-hud",
+      "fh2-engine-render-readers-hud-move"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 2,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-sim-reply-coalesce-no-garbage",
+    "title": "When the worker falls behind, merging its replies makes no garbage",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.reply-coalesce-no-garbage.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/wholeSimBrowserWorker.js",
+      "src/core/replyLatestRows.js",
+      "test/reply-coalesce.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-converge-transport-switch-arms-delete",
+      "fh2-engine-render-worker-single-publish"
+    ],
+    "budgetMin": 70,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-sim-run-cycle-flat-counts",
+    "title": "Run Swarm, die, press Again six times: nothing the game keeps grows",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "gate",
+    "brief": "plans/first-hour/briefs/fh2.engine-sim.run-cycle-flat-counts.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "test/run-cycle-flat-counts.test.mjs",
+      "src/systems",
+      "src/core"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-engine-boot-save-input-warm-gpu-cache-kept",
+    "title": "A second launch reuses the shaders the first one compiled",
+    "area": "engine-boot-save-input",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.engine-boot-save-input.warm-gpu-cache-kept.md",
+    "lane": "assets",
+    "seat": "lane",
+    "files": [
+      "electron/cacheSwitches.cjs",
+      "electron/main.cjs",
+      "test/electron-cache-switches.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2
+  },
+  {
+    "id": "fh2-engine-render-screen-stays-awake",
+    "title": "The screen does not dim or sleep while you fly with a controller",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.screen-stays-awake.md",
+    "lane": "render",
+    "seat": "deepseek",
+    "files": [
+      "electron/main.cjs",
+      "src/core/screenAwake.js",
+      "src/main.js",
+      "test/screen-awake.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2,
+    "kind": "build",
+    "side": "engine"
+  },
+  {
+    "id": "fh2-engine-render-fonts-ready-before-title",
+    "title": "The title and HUD draw in the game's own type from the first frame",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.fonts-ready-before-title.md",
+    "lane": "render",
+    "seat": "zcode",
+    "files": [
+      "index.html",
+      "src/ui/bootEntry.js",
+      "test/boot-fonts-ready.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 1,
+    "kind": "build",
+    "side": "engine"
+  },
+  {
+    "id": "fh2-engine-boot-save-input-storage-health-persist",
+    "title": "A browser player's saves are marked durable and the Save screen says how full storage is",
+    "area": "engine-boot-save-input",
+    "brief": "plans/first-hour/briefs/fh2.engine-boot-save-input.storage-health-persist.md",
+    "lane": "screens",
+    "seat": "deepseek",
+    "files": [
+      "src/save/storageHealth.js",
+      "src/ui/screens/saveLoad.js",
+      "src/main.js",
+      "test/storage-health.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-gap-save-backup-continue"
+    ],
+    "budgetMin": 45,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 2,
+    "kind": "build",
+    "side": "engine"
+  },
+  {
+    "id": "fh2-engine-render-leave-page-guard",
+    "title": "A stray mouse thumb button or back-swipe cannot silently end a live Swarm run",
+    "area": "engine-render",
+    "brief": "plans/first-hour/briefs/fh2.engine-render.leave-page-guard.md",
+    "lane": "render",
+    "seat": "deepseek",
+    "files": [
+      "src/core/leaveGuard.js",
+      "src/main.js",
+      "test/leave-guard.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-screen-stays-awake"
+    ],
+    "budgetMin": 35,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 2,
+    "kind": "build",
+    "side": "engine"
   }
 ]
