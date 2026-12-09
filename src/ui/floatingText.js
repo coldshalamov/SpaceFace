@@ -849,7 +849,7 @@ export function createFloatingText(ctx) {
     // label's age, which restarts its pop and keeps the one total alive while the fire lasts;
     // a hit after a 0.45 s lull starts the next number.
     for (const n of nodes) {
-      if (!e || !n.alive || n.entity !== e || n.damageClass !== cls || n.age > 0.45 || !n.damage) continue;
+      if (!n.alive || !(e ? n.entity === e : (p.targetId != null && n.targetId === p.targetId && n.entity && n.entity.alive === false)) || n.damageClass !== cls || n.age > 0.45 || !n.damage) continue;
       n.damage += amount;
       n.label.textContent = String(Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
@@ -1032,7 +1032,7 @@ export function createFloatingText(ctx) {
       // live occupant for its id, and a stripped pos falls back to the recorded anchor.
       let wx = n.wx, wz = n.wz;
       if (n.entity && n.entity.alive !== false && n.entity.pos
-        && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; }
+        && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; n.wx = wx; n.wz = wz; }
       _ftWorld.x = wx; _ftWorld.z = wz;
       const s = helpers.worldToScreen(_ftWorld, _ftScreen);
       n.offScreen = !s || s.onScreen === false;

@@ -69,3 +69,28 @@ test('a climbing total keeps its seat when a horde of other hulls is hit', (t) =
   hit(5); // a fifth hull needs a seat: the oldest label gives way, not the climbing one
   assert.ok(ledger.live.includes(first), 'the climbing total survives');
 });
+
+test('on the played route the hull is swept before the drain, and the total still ends at the kill point as one number', (t) => {
+  const { state, bus, text, seen } = setup(t, createFloatLedger());
+  const e = hull(state, 21, 100, 100);
+  const hit = (extra) => bus.emit('combat:damage', { amount: 5, targetId: 21, attackerId: state.playerId, pos: { x: e.pos.x, z: e.pos.z }, ...extra });
+  bus.claimPresentationDrain();
+  // Frame 1: the first hit drains while the hull is alive, and the label follows it.
+  hit();
+  bus.drainPresentationTail();
+  text.update(0.05);
+  e.pos.x = 250; e.pos.z = 200;
+  text.update(0.05);
+  // Frame 2: the hull flies on, is killed and swept in the sim step; only then do presentation events run.
+  e.pos.x = 400; e.pos.z = 300;
+  hit({ killing: true });
+  e.alive = false;
+  state.entities.delete(21);
+  bus.drainPresentationTail();
+  seen.length = 0;
+  text.update(0.05);
+  assert.deepEqual(seen[seen.length - 1], { x: 400, z: 300 }, 'the total sits at the kill point, not where the fire began');
+  const pool = globalThis.document.getElementById('sf-floattext').children;
+  const numbers = pool.filter((el) => el.style.display === 'block' && /^\d+$/.test(el.textContent));
+  assert.deepEqual(numbers.map((el) => el.textContent), ['10'], 'the killing hit joins the total instead of printing a second number');
+});
