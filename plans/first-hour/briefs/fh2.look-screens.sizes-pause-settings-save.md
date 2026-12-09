@@ -11,6 +11,7 @@
 - **Deletes:** None.
 - **Done means on:** Default launch.
 - **Check:** The shoot command above, first eight findings cleared.
+- **Lead correction (12-09, verified at HEAD):** Exact shoots: `node scripts/ui-bench.mjs --shot=pause,settings,settings-video,settings-controls,settings-access,settings-large-text,save-load,save-load-empty,help --viewports=1920x1080,1536x864,1280x720 --walk` and same shots `--viewports=844x390 --phone --walk` (landscape phone cell; plain --phone is wrong portrait cell). Bench findings unsorted — number/sort yourself, fix first ≤8 by severity, list rest. Settings tabs Gameplay/Capture have no shots in this set — note as uncovered, don't invent bench states. Resolution row (720/1080/Native, settings.js:995) is never edited (landed/dropped per audit). Dirty hunks in settings.js/pauseLayouts.js/helpLayouts.js/deckplate.generated.css are other agents' — own-commit begin first, commit only yours + attributable sidecars, preserve theirs.
 - **Budget:** 50 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-resolution-setting, fh2-look-screens-motion-setting-words
 - **Wave:** 3
