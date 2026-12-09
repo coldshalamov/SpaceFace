@@ -10,6 +10,7 @@
   width: var(--sf-mark-size);
   height: var(--sf-mark-size);
   background: url("../assets/ui/brand/punk-mark.webp") center / contain no-repeat;
+  background-image: image-set(url("../assets/ui/brand/punk-mark.webp") 1x, url("../assets/ui/brand/punk-mark-1024.webp") 2x);
   opacity: var(--sf-mark-alpha);
   transform: rotate(var(--sf-mark-tilt));
   pointer-events: none;
