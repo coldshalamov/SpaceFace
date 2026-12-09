@@ -58,37 +58,49 @@ const {
   remainingIllicit,
   estimatedFine,
 } = await import('../src/economy/customsRisk.js');
+const {
+  COMMODITY_BY_ID,
+} = await import('../src/data/commodities.js');
 
 const random = Math.random;
 const now = Date.now;
 Math.random = () => { throw new Error('Math.random in check-economy-smuggling-authority'); };
 Date.now = () => { throw new Error('Date.now in check-economy-smuggling-authority'); };
 try {
-  const dual = fittingsFromDefaultModules('ship_mule', [
+  const narcotics = COMMODITY_BY_ID.get('cmdty_narcotics');
+  assert.ok(narcotics, 'catalog has cmdty_narcotics');
+
+  const dual = fittingsFromDefaultModules('ship_drifter', [
     'mod_smuggler_hold',
     'mod_smuggler_hold',
   ]);
-  const derived = getDerivedStats('ship_mule', dual, null);
+  assert.equal(
+    dual.filter((id) => id === 'mod_smuggler_hold').length,
+    2,
+    'both smuggler holds fitted',
+  );
+  const derived = getDerivedStats('ship_drifter', dual, null);
   assert.equal(derived.hiddenCargoPct, 0.20, 'dual holds max-not-additive');
+  assert.notEqual(derived.hiddenCargoPct, 0.40, 'dual holds are not additive');
 
   const rem = remainingIllicit({
     stacks: [{
       commodityId: 'cmdty_narcotics',
       qty: 20,
-      basePrice: 220,
+      basePrice: narcotics.basePrice,
       legality: 'contraband',
-      volPerU: 0.6,
+      volPerU: narcotics.volPerU,
     }],
     hiddenCapacity: hiddenHoldCapacity({ capVolume: 10, hiddenCargoPct: 0.20 }),
   });
   assert.equal(rem.exposedStacks[0].qty, 17);
-  assert.equal(estimatedFine(rem.exposedStacks), 220 * 17 * 1.5);
+  assert.equal(estimatedFine(rem.exposedStacks), narcotics.basePrice * 17 * 1.5);
   assert.ok(estimatedFine(rem.exposedStacks) < estimatedFine([{
     commodityId: 'cmdty_narcotics',
     qty: 20,
-    basePrice: 220,
+    basePrice: narcotics.basePrice,
     legality: 'contraband',
-    volPerU: 0.6,
+    volPerU: narcotics.volPerU,
   }]));
 
   const state = {

@@ -6,8 +6,6 @@ import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { counted } from './numberFormat.js';
 
-
-
 // Kept as pure estimate helpers for existing diagnostics. The economy remains the authority for
 // actual fines and bribe debits; these helpers do not make a scan decision or write player state.
 export const FINE_MULT = Object.freeze({ legal: 0, restricted: 0.8, illegal: 1.2, contraband: 1.5 });
