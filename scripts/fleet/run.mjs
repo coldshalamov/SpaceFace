@@ -150,6 +150,9 @@ const OPENCODE_MODELS = {
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
   savant: 'opencode-go/subq-savant-1.4-free',
+  // Muse Ember 1.1 on the owner's OpenCode Go account (owner 2026-12-09; probe answered 08:30). Fast and free; good for
+  // tier 1-2 jobs with exact files, reviews and sweeps. Not for 3D look work (Sonnet only).
+  ember11: 'opencode-go/muse-ember-1.1-free',
 };
 // Seats that run on a private profile (own data + config dirs, own Go key) instead of the shared service.
 // deepseek and savant are NOT here: they use the shared background service, which holds the owner's own OpenCode Go
