@@ -1530,6 +1530,60 @@ test('Run Over ignores a mash inside the lockout and Space never restarts', () =
   }
 });
 
+test('the Reading plate keeps the cold mash guard; only a death gets the short one', () => {
+  // 1e6a41a4727: a death is announced after the 1.2 s explosion hold, so its plate needs only the
+  // 280 ms guard. The Reading plate opens cold — it is never that beat — so a held Enter must
+  // still be swallowed 400 ms in, and only the defeat plate may answer one that early.
+  const previousMatch = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
+  const setup = crucibleSetupFor({ seed: 4242 });
+  assert.ok(setup.ok);
+  const previousDocument = globalThis.document;
+  const clock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+  try {
+    requestCrucibleRun({ emit() {}, on() {}, off() {}, once() {} }, setup.value, 'swarm');
+    const doc = fakeDom();
+    globalThis.document = doc;
+    const emitted = [];
+    const bus = { emit(event, payload) { emitted.push({ event, payload }); }, on() {}, off() {}, once() {} };
+    const state = { ui: { screenStack: ['crucibleResults'] }, run: { kind: 'survival', phase: 'ended' } };
+    const mountFor = (result) => {
+      const registry = { get: (name) => (name === 'survivalResults' ? { lastResult: () => result } : null) };
+      const root = doc._make('div');
+      crucibleResultsScreen.mount(root, { bus, registry, state });
+      return root;
+    };
+
+    // The record is still settling, so the plate reads the run back: no result yet.
+    const readingRoot = mountFor(null);
+    assert.equal(crucibleResultsScreen._runOverKind, 'reading');
+    crucibleResultsScreen._runOverOpenedAt = clock() - 400;
+    const mash = firePlateConfirm(doc, 'Enter', readingRoot, { locked: true });
+    assert.equal(mash.defaultPrevented, true, 'the held Enter is swallowed by the cold guard');
+    assert.equal(named(emitted, 'game:new').length, 0, 'the Reading plate never restarts inside 400 ms');
+
+    // An ended run opens cold the same way.
+    const retiredRoot = mountFor({ ...WAVE_6_DEATH, outcome: 'aborted', stopReason: 'player_retired', ruleset: 'swarm' });
+    assert.equal(crucibleResultsScreen._runOverKind, 'retired');
+    crucibleResultsScreen._runOverOpenedAt = clock() - 400;
+    firePlateConfirm(doc, 'Enter', retiredRoot, { locked: true });
+    assert.equal(named(emitted, 'game:new').length, 0, 'an ended run keeps the cold guard too');
+
+    // A death is announced after the explosion hold, so its 280 ms guard has already cleared.
+    const defeatRoot = mountFor({ ...WAVE_6_DEATH, ruleset: 'swarm' });
+    assert.equal(crucibleResultsScreen._runOverKind, 'defeat');
+    crucibleResultsScreen._runOverOpenedAt = clock() - 400;
+    firePlateConfirm(doc, 'Enter', defeatRoot, { locked: true });
+    assert.equal(named(emitted, 'game:new').length, 1, 'the defeat plate answers Enter 400 ms in');
+  } finally {
+    try { crucibleResultsScreen.dispose(); } catch { /* best-effort in the stub */ }
+    globalThis.document = previousDocument;
+    clearCrucibleSetup();
+    if (previousMatch === undefined) delete globalThis.matchMedia;
+    else globalThis.matchMedia = previousMatch;
+  }
+});
+
 test('one Again press on a Run Over plate with a running replay starts the next run', () => {
   // DEMO-RUNOVER-1: the demo's first Enter was swallowed while the death film was still the
   // picture. One press — Enter, Space, pad A (the declared primary), or a click — must both
