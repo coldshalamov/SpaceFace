@@ -14,6 +14,8 @@
 // read once per text change (it is the only box placement needs). Text and transforms are written
 // only when they change. No backdrop-filter, no infinite animation.
 
+import { ensureStyle } from './kit/style.js';
+import { clearAttr, setAttr, setHidden, setStyle, setText } from './kit/bind.js';
 import { resolveAutopilotTarget } from '../core/flight/flightPresentationReads.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
 import { berthAnchorFor, berthAutopilotStation, berthOfferStation, stationDisplayName } from './berthOffer.js';
@@ -142,13 +144,7 @@ const CSS = `
 html[data-sf-mobile-flight="1"] .sf-helm-mode { bottom:auto; top:calc(70px + var(--sf-safe-inset-top, 0px)); left:50%; transform:translateX(-50%); }
 `;
 
-function injectStyle(doc) {
-  if (!doc || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
+
 
 /**
  * Mount the helm into the flight HUD root.
@@ -158,7 +154,7 @@ function injectStyle(doc) {
  */
 export function createFlightHelm(root, state, hooks = {}) {
   const doc = root.ownerDocument || document;
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
 
   // --- the mode chip ---
   const mode = doc.createElement('div');
@@ -199,20 +195,15 @@ export function createFlightHelm(root, state, hooks = {}) {
   lane.setAttribute('hidden', '');
   root.appendChild(lane);
 
-  // Written-value caches: the DOM is touched only when a value changes.
-  let modeSig = '';
-  let offerText = '';
+  // The binder (kit/bind.js) is the one change-only write path for every text, hidden,
+  // transform and lane attribute below; the only local keys left are the offer pick cadence
+  // and the chip-width invalidation (a layout fact, re-measured when the wording changes).
+  let offerWidthKey = '';
   let offerPick = null;
   let offerBerthAnchor = null;
   let offerResolveIn = 0;
   let offerW = 0;
   let offerH = 0;
-  let offerTransform = '';
-  let arrowRot = '';
-  let arrowShown = null;
-  let laneD = '';
-  let laneShown = false;
-  let laneViewport = '';
   let laneResolveIn = 0;
   const laneWorld = { mouth: null, berth: { x: 0, y: 0, z: 0 } };
   const scratchWorld = { x: 0, y: 0, z: 0 };
@@ -221,17 +212,12 @@ export function createFlightHelm(root, state, hooks = {}) {
   const sBerth = { x: 0, y: 0, onScreen: false };
   const sOffer = { x: 0, y: 0, onScreen: false };
 
-  function setHidden(el, hidden) { if (el.hidden !== hidden) el.hidden = hidden; }
-
   function updateMode() {
     const who = resolveFlightSteerer(state);
-    const sig = who ? `${who.title}|${who.detail}|${who.takeover}` : '';
-    if (sig === modeSig) return who;
-    modeSig = sig;
     if (!who) { setHidden(mode, true); return who; }
-    modeTitle.textContent = who.title;
-    modeDetail.textContent = who.detail;
-    modeTake.textContent = who.takeover ? `· ${who.takeover}` : '';
+    setText(modeTitle, who.title);
+    setText(modeDetail, who.detail);
+    setText(modeTake, who.takeover ? `· ${who.takeover}` : '');
     setHidden(mode, false);
     return who;
   }
@@ -270,14 +256,13 @@ export function createFlightHelm(root, state, hooks = {}) {
     // Only the key or the station's name changes the chip's width (the distance sits in a
     // fixed-width span), so the one layout read happens on a new station, not as the ship moves.
     const text = `${key}|${stationDisplayName(station)}`;
-    if (text !== offerText) {
-      offerText = text;
-      offerKey.textContent = key;
-      offerName.textContent = `${stationDisplayName(station)} ·`;
+    if (text !== offerWidthKey) {
+      offerWidthKey = text;
       offerW = 0; // re-measured below once, after the text write
     }
-    const distText = formatDistance(dist);
-    if (offerDist.textContent !== distText) offerDist.textContent = distText;
+    setText(offerKey, key);
+    setText(offerName, `${stationDisplayName(station)} ·`);
+    setText(offerDist, formatDistance(dist));
     scratchWorld.x = station.pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = station.pos.z;
     const at = project(scratchWorld, sOffer);
     if (!at) { hideOffer(); return; }
@@ -322,14 +307,16 @@ export function createFlightHelm(root, state, hooks = {}) {
       if (column + 8 + offerW <= right) x = column + 8;
       else y = Math.min(bottom - offerH, 320);
     }
-    const t = `translate3d(${x}px,${y}px,0)`;
-    if (t !== offerTransform) { offerTransform = t; offer.style.transform = t; }
-    const showArrow = rot != null;
-    if (showArrow !== arrowShown) { arrowShown = showArrow; if (showArrow) arrow.removeAttribute('hidden'); else arrow.setAttribute('hidden', ''); }
-    if (showArrow && rot !== arrowRot) { arrowRot = rot; arrow.style.transform = rot; }
+    setStyle(offer, 'transform', `translate3d(${x}px,${y}px,0)`);
+    if (rot != null) {
+      clearAttr(arrow, 'hidden');
+      setStyle(arrow, 'transform', rot);
+    } else {
+      setAttr(arrow, 'hidden', '');
+    }
   }
 
-  function hideLane() { if (laneShown) { laneShown = false; lane.setAttribute('hidden', ''); } }
+  function hideLane() { setAttr(lane, 'hidden', ''); }
 
   function resolveLane(station, player) {
     const target = resolveAutopilotTarget(state, state.nav.autopilot);
@@ -349,8 +336,7 @@ export function createFlightHelm(root, state, hooks = {}) {
     const berth = project(laneWorld.berth, sBerth);
     const mouth = laneWorld.mouth ? project(laneWorld.mouth, sMouth) : null;
     if (!ship || !berth) { hideLane(); return; }
-    const vp = `0 0 ${w} ${h}`;
-    if (vp !== laneViewport) { laneViewport = vp; lane.setAttribute('viewBox', vp); }
+    setAttr(lane, 'viewBox', `0 0 ${w} ${h}`);
     // Start a little ahead of the ship so the lane never draws over the hull.
     const firstX = mouth ? mouth.x : berth.x;
     const firstY = mouth ? mouth.y : berth.y;
@@ -362,26 +348,27 @@ export function createFlightHelm(root, state, hooks = {}) {
     const d = mouth
       ? `M${r(sx)} ${r(sy)}L${r(mouth.x)} ${r(mouth.y)}L${r(berth.x)} ${r(berth.y)}`
       : `M${r(sx)} ${r(sy)}L${r(berth.x)} ${r(berth.y)}`;
-    if (d !== laneD) {
-      laneD = d;
-      lanePath.setAttribute('d', d);
-      laneBerth.setAttribute('cx', r(berth.x)); laneBerth.setAttribute('cy', r(berth.y));
-      if (mouth) { laneMouth.setAttribute('cx', r(mouth.x)); laneMouth.setAttribute('cy', r(mouth.y)); laneMouth.removeAttribute('display'); }
-      else laneMouth.setAttribute('display', 'none');
+    setAttr(lanePath, 'd', d);
+    setAttr(laneBerth, 'cx', r(berth.x)); setAttr(laneBerth, 'cy', r(berth.y));
+    if (mouth) {
+      setAttr(laneMouth, 'cx', r(mouth.x)); setAttr(laneMouth, 'cy', r(mouth.y));
+      clearAttr(laneMouth, 'display');
+    } else {
+      setAttr(laneMouth, 'display', 'none');
     }
-    if (!laneShown) { laneShown = true; lane.removeAttribute('hidden'); }
+    clearAttr(lane, 'hidden');
   }
 
   return {
     /** Overlay cadence: dt in seconds, w/h the viewport (already known to the caller). */
     frame(dt, w, h) {
-      if (!state || state.mode !== 'flight') { setHidden(mode, true); modeSig = ''; hideOffer(); hideLane(); return; }
+      if (!state || state.mode !== 'flight') { setHidden(mode, true); hideOffer(); hideLane(); return; }
       updateMode();
       updateOffer(dt, w, h);
       updateLane(finite(dt, 1 / 30), w, h);
     },
     /** The viewport changed: re-measure the chip on its next show. */
-    resize() { offerW = 0; laneViewport = ''; },
+    resize() { offerW = 0; },
     destroy() { mode.remove(); offer.remove(); lane.remove(); },
   };
 }

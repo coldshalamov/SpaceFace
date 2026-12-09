@@ -16,6 +16,8 @@
 //     to the payload, a pulse travelling along it, a ticked 0-100 % strain dial, a rolling mass count.
 // Critic passes: 6.5 (three islands, web list, amber everywhere) → 7.2 (Hand slashes the hull, keys
 // zig-zag, speed 400 px from its scale, bronze donuts, tether too small) → this.
+import { ensureStyle } from '../kit/style.js';
+import { clearAttr, setAttr, setClass, setCssVar, setHidden, setStyle, setText } from '../kit/bind.js';
 import { svg, arcD, polar, circularText, ticksD } from './svg.js';
 import { arcGauge, orbitRing, ring } from './instruments.js';
 import { createSpring, reducedMotion } from './motion.js';
@@ -296,13 +298,7 @@ const CSS = `
 html.sf-reduce-motion .orr-cluster *, html.sf-reduce-motion .orr-cluster__pulse, html.sf-reduce-motion .orr-cluster__key.is-armed, html.sf-reduce-motion .orr-cluster__key.is-firing, html.sf-reduce-motion .orr-pulse-ring { animation:none !important; }
 `;
 
-function injectStyle(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
+
 
 /**
  * A socket is a readout: it answers hover and focus, but a press on it is the pilot firing or mining.
@@ -342,15 +338,17 @@ const el = (tag, cls, text) => {
 };
 
 const at = (r, deg) => polar(P.x, P.y, r, deg);
-const place = (node, x, y) => { node.style.left = `${x}px`; node.style.top = `${y}px`; };
 const f1 = (n) => n.toFixed(1);
+// Gauge feeds are quantised to thousandths before they reach their springs, so a reading
+// inside the same displayed step retargets nothing (the binder owns the DOM side).
+const q1000 = (n) => Math.round(n * 1000) / 1000;
 
 /**
  * @param {object} o
  * @param {{name:string, icon:string, slots:{key:string,name:string,icon:string}[]}[]} o.groups
  */
 export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null, name = 'Hitch', classLine = 'Kestrel class · starter', groups = [], restSlot = null, onActivateSocket = null, onOpenMore = null, layout = 'orrery' } = {}) {
-  injectStyle();
+  ensureStyle(globalThis.document, STYLE_ID, CSS);
   const visor = layout === 'visor';
   const root = el('section', visor ? 'orr-cluster orr-cluster--visor' : 'orr-cluster');
   const liveness = { live: false };
@@ -398,8 +396,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const lineBloom = svg('path', { d: '', class: 'orr-bloom orr-phos', 'stroke-width': 4, opacity: '.14' });
   const linePulse = svg('path', { d: '', class: 'orr-core orr-ice orr-cluster__pulse', 'stroke-width': 2 });
   const setSag = (strainV) => {
-    // a loaded line sags a little and straightens as the strain rises
-    const sag = 26 * (1 - Math.max(0, Math.min(1, strainV)));
+    // a loaded line sags a little and straightens as the strain rises (percent steps: the
+    // strain dial already reads in whole percents, and the binder drops a held path)
+    const sag = 26 * (1 - Math.max(0, Math.min(1, Math.round((Number(strainV) || 0) * 100) / 100)));
     const mx = (tx0 + tx1) / 2;
     const my = (ty0 + ty1) / 2;
     const dx = tx1 - tx0;
@@ -408,7 +407,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const cx = mx - (dy / len) * sag;
     const cy = my + (dx / len) * sag;
     const d = `M ${f1(tx0)} ${f1(ty0)} Q ${f1(cx)} ${f1(cy)} ${f1(tx1)} ${f1(ty1)}`;
-    for (const p of [lineBase, lineBloom, linePulse]) p.setAttribute('d', d);
+    for (const p of [lineBase, lineBloom, linePulse]) setAttr(p, 'd', d);
   };
   setSag(0.5);
   tetherG.append(lineBloom, lineBase, linePulse,
@@ -441,7 +440,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   energyRead.append(energyLabel, energyVal);
   const [enx, eny] = at(R.flank + 12, 274);
   // seated just under the energy arc's lower end, so the label never touches the arc
-  place(energyRead, 22, eny - 17);
+  setStyle(energyRead, 'left', '22px');
+  setStyle(energyRead, 'top', `${eny - 17}px`);
   const heatRead = el('div', 'orr-cluster__read orr-cluster__fade orr-soft');
   const heatLabel = el('span', 'orr-label', 'Heat');
   const heatVal = el('b', 'orr-value');
@@ -460,7 +460,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   }
   heatRead.appendChild(heatSlotsRow);
   const [htx, hty] = at(R.flank + 12, 198);
-  place(heatRead, htx - 70, hty - 14);
+  setStyle(heatRead, 'left', `${htx - 70}px`);
+  setStyle(heatRead, 'top', `${hty - 14}px`);
 
   // ---- upper-left: the Speed Dial ------------------------------------------------------------------
   // A library element (speedDial.js), seated clear of the ring stack and the tether. It owns the speed
@@ -468,7 +469,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   // story (ORRERY §3.3): bone asleep, phos reading, ice at the gate, blue-shift above it. Red stays
   // threat-only and amber stays the Hand's.
   const dial = createSpeedDial({ visor });
-  if (!visor) place(dial.el, DIAL_AT.x - SPEED_DIAL.size / 2, DIAL_AT.y - SPEED_DIAL.size / 2);
+  if (!visor) {
+    setStyle(dial.el, 'left', `${DIAL_AT.x - SPEED_DIAL.size / 2}px`);
+    setStyle(dial.el, 'top', `${DIAL_AT.y - SPEED_DIAL.size / 2}px`);
+  }
 
   // ---- legend in the gap ---------------------------------------------------------------------------
   const legend = el('div', 'orr-cluster__legend orr-cluster__fade');
@@ -519,7 +523,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
 
   // ---- S12: the Swarm perk loadout — two lit chips beside the ring stack ----------------------------
   const perksWrap = el('div', 'orr-cluster__perks orr-cluster__fade');
-  place(perksWrap, P.x - R.orbit - 36, P.y - 48);
+  setStyle(perksWrap, 'left', `${P.x - R.orbit - 36}px`);
+  setStyle(perksWrap, 'top', `${P.y - 48}px`);
   const perkChips = new Map(); // id -> { node, pulse }
   const nextEl = el('p', NEXT_DECISION_CLASS);
   nextEl.setAttribute('data-why-reserve', '');
@@ -548,14 +553,14 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const d = `M ${f1(a0x)} ${f1(a0y)} L ${f1(a1x)} ${f1(a1y)}`;
     // the ghost crosses the rings on both sides of the pivot but breaks over the hull art: a line
     // through the ship read as a scratch on it, even at 16 %
-    armGhost.setAttribute('d', `M ${f1(g0x)} ${f1(g0y)} L ${f1(g1x)} ${f1(g1y)} M ${f1(i0x)} ${f1(i0y)} L ${f1(a0x)} ${f1(a0y)}`);
-    armLine.setAttribute('d', d);
-    armBloom.setAttribute('d', d);
-    armPip.setAttribute('cx', f1(a0x));
-    armPip.setAttribute('cy', f1(a0y));
+    setAttr(armGhost, 'd', `M ${f1(g0x)} ${f1(g0y)} L ${f1(g1x)} ${f1(g1y)} M ${f1(i0x)} ${f1(i0y)} L ${f1(a0x)} ${f1(a0y)}`);
+    setAttr(armLine, 'd', d);
+    setAttr(armBloom, 'd', d);
+    setAttr(armPip, 'cx', f1(a0x));
+    setAttr(armPip, 'cy', f1(a0y));
     // the counterweight is the far end of the ghost line: faint, on the inner edge of the orbit
-    weightDot.setAttribute('cx', f1(g0x));
-    weightDot.setAttribute('cy', f1(g0y));
+    setAttr(weightDot, 'cx', f1(g0x));
+    setAttr(weightDot, 'cy', f1(g0y));
   } });
 
   const keyLayer = el('div', 'orr-cluster__keys');
@@ -583,7 +588,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   let captionEl = null;
   let captionNameEl = null;
   let captionTextEl = null;
-  let lastCaptionSig = '';
   if (visor) {
     captionEl = el('div', 'orr-visor__caption');
     captionEl.setAttribute('role', 'status');
@@ -597,19 +601,16 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     if (!captionEl) return;
     const nameStr = cap && typeof cap === 'object' ? String(cap.name || '') : '';
     const textStr = typeof cap === 'string' ? cap : (cap && typeof cap === 'object' ? String(cap.text || '') : '');
-    const sig = `${nameStr}|${textStr}`;
-    if (sig === lastCaptionSig) return;
-    lastCaptionSig = sig;
     if (!textStr) {
-      captionEl.hidden = true;
-      captionNameEl.textContent = '';
-      captionTextEl.textContent = '';
+      setHidden(captionEl, true);
+      setText(captionNameEl, '');
+      setText(captionTextEl, '');
       return;
     }
-    captionNameEl.textContent = nameStr;
-    captionNameEl.hidden = !nameStr;
-    captionTextEl.textContent = textStr;
-    captionEl.hidden = false;
+    setText(captionNameEl, nameStr);
+    setHidden(captionNameEl, !nameStr);
+    setText(captionTextEl, textStr);
+    setHidden(captionEl, false);
   }
 
   const sockets = [];
@@ -689,7 +690,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const count = el('span', 'orr-cluster__count');
     k.appendChild(count);
     keyLayer.appendChild(k);
-    const spring = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => cd.setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, v))} 1`) });
+    const spring = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => setAttr(cd, 'stroke-dasharray', `${Math.max(0, Math.min(1, v)).toFixed(3)} 1`) });
     return { el: k, armed, armedB, spring, count, label, tip, iconEl: ic, cdWipe, cdNum, shine, ringEl: activeRing, pressed: false, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef, power };
   };
 
@@ -715,21 +716,23 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const key = typeof e.key === 'string' ? e.key : '';
     return key === ' ' ? 'SPACE' : key.toUpperCase();
   };
+  // is-pressed has exactly one writer pair (here); paintSocket writes the state classes
+  // through the binder and never touches this one, so the binder cache stays the sole record.
   const setPressed = (token, down) => {
     if (!token) return;
     for (const sk of sockets) {
       if (sk.pressed === down || !sk.keyNode) continue;
       if (!capTokens(sk.keyNode.textContent).includes(token)) continue;
       sk.pressed = down;
-      sk.el.classList.toggle('is-pressed', down);
+      setClass(sk.el, 'is-pressed', down);
     }
-    if (moreBtn && moreKeyEl && capTokens(moreKeyEl.textContent).includes(token)) moreBtn.classList.toggle('is-pressed', down);
+    if (moreBtn && moreKeyEl && capTokens(moreKeyEl.textContent).includes(token)) setClass(moreBtn, 'is-pressed', down);
   };
   const onPressDown = (e) => { if (!e.repeat) setPressed(inputToken(e), true); };
   const onPressUp = (e) => setPressed(inputToken(e), false);
   const onPressLost = () => {
-    for (const sk of sockets) if (sk.pressed) { sk.pressed = false; sk.el.classList.remove('is-pressed'); }
-    if (moreBtn) moreBtn.classList.remove('is-pressed');
+    for (const sk of sockets) if (sk.pressed) { sk.pressed = false; setClass(sk.el, 'is-pressed', false); }
+    if (moreBtn) setClass(moreBtn, 'is-pressed', false);
   };
   const pressHost = visor && typeof globalThis.addEventListener === 'function' ? globalThis : null;
   if (pressHost) {
@@ -758,7 +761,11 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       if (visor || gi === armedGroup) {
         group.slots.forEach((slot) => {
           const sk = mkSocket({ node: false, icon: slot.icon, label: slot.name, sub: slot.key, id: slot.id, power: slot.power || '', slotRef: slot });
-          if (!visor) place(sk.el, ...at(R.crescent, a));
+          if (!visor) {
+            const [kx, ky] = at(R.crescent, a);
+            setStyle(sk.el, 'left', `${kx}px`);
+            setStyle(sk.el, 'top', `${ky}px`);
+          }
           sockets.push({ ...sk, slot, angle: a });
           if (first == null) first = a;
           lastA = a;
@@ -768,7 +775,11 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       } else {
         const sk = mkSocket({ node: true, icon: group.icon, label: group.name, sub: group.slots.map((sl) => sl.key).join(' '), id: group.name, tip: group.tip || '', power: group.power || '', groupRef: group });
         if (group.slots.length === 1) sk.el.setAttribute('data-slot', group.slots[0].id);
-        place(sk.el, ...at(R.crescent, a));
+        {
+          const [kx, ky] = at(R.crescent, a);
+          setStyle(sk.el, 'left', `${kx}px`);
+          setStyle(sk.el, 'top', `${ky}px`);
+        }
         sockets.push({ ...sk, group, angle: a });
         if (first == null) first = a;
         lastA = a;
@@ -776,17 +787,18 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       }
     });
     if (moreBtn) keyLayer.appendChild(moreBtn);
-    crescentTrack.setAttribute('d', arcD(P.x, P.y, R.crescent, (first ?? CRESCENT_START) - 10, lastA + 10));
+    setAttr(crescentTrack, 'd', arcD(P.x, P.y, R.crescent, (first ?? CRESCENT_START) - 10, lastA + 10));
     sockets.forEach((sk, i) => {
-      sk.el.style.setProperty('--orr-key-x', sk.el.style.left);
-      sk.el.style.setProperty('--orr-delay', `${200 + i * 40}ms`);
+      setCssVar(sk.el, '--orr-key-x', sk.el.style.left);
+      setCssVar(sk.el, '--orr-delay', `${200 + i * 40}ms`);
     });
   }
 
   const payload = el('div', 'orr-cluster__payload orr-cluster__fade orr-soft');
   const weightEl = el('span', 'orr-cluster__weight');
   payload.append(weightEl);
-  place(payload, px + 36, py - 26);
+  setStyle(payload, 'left', `${px + 36}px`);
+  setStyle(payload, 'top', `${py - 26}px`);
   // hidden by visibility, not opacity: the arrival animation drives opacity and would flash it
   payload.style.visibility = 'hidden';
 
@@ -810,12 +822,16 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     rigMirror = on;
     const body = typeof document !== 'undefined' ? document.body : null;
     if (!body) return;
-    if (on) body.setAttribute('data-sf-rig-active', '1'); else body.removeAttribute('data-sf-rig-active');
+    if (on) setAttr(body, 'data-sf-rig-active', '1'); else clearAttr(body, 'data-sf-rig-active');
   }
 
   // ---- update --------------------------------------------------------------------------------------
-  const last = {};
-  const changed = (k, v) => { if (last[k] === v) return false; last[k] = v; return true; };
+  // Every DOM write below goes through kit/bind.js (the one change-only cache per property).
+  // The only local keys left gate writes the binder cannot express: the hull legend's
+  // innerHTML percent mark, a perk-chip rebuild, and the tether dataset flag.
+  let lastHullPct = -1;
+  let lastPerkSig = '';
+  let lastTethered = null;
 
   function rigSocketActive() {
     for (const sk of sockets) {
@@ -929,14 +945,15 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         const markup = arsenalIcon(arsenalId, 24, '', visor);
         sk.iconEl.innerHTML = markup;
         const authored = markup.length > 0;
-        sk.iconEl.classList.toggle('has-arsenal', authored);
+        setClass(sk.iconEl, 'has-arsenal', authored);
         // With no authored drawing the socket keeps the generic kit mark and SAYS so (dim, family).
-        sk.iconEl.setAttribute('data-glyph-source', authored ? 'authored' : 'family');
+        setAttr(sk.iconEl, 'data-glyph-source', authored ? 'authored' : 'family');
       }
       if (sk.state !== state || sk.live !== live || sk.active !== active || sk.running !== running
         || sk.detonate !== detonate || sk.firing !== firing || sk.held !== held) {
         // Off cooldown: one shimmer crosses the socket and it pops a hair, once, from the state change.
         if (visor && sk.state === 'cooldown' && state === 'ready') readyBeat(sk);
+        if (sk.state && sk.state !== state) setClass(sk.el, `is-${sk.state}`, false);
         sk.state = state;
         sk.live = live;
         sk.active = active;
@@ -944,70 +961,55 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         sk.detonate = detonate;
         sk.firing = firing;
         sk.held = held;
-        sk.el.className = `orr-cluster__key${node ? ' is-node' : ''} is-${state}${live ? ' is-live' : ''}${active ? ' is-active' : ''}${running ? ' is-running' : ''}${detonate ? ' is-detonate' : ''}${held ? ' is-held' : ''}${firing ? ' is-firing' : ''}${sk.pressed ? ' is-pressed' : ''}`;
+        setClass(sk.el, `is-${state}`, true);
+        setClass(sk.el, 'is-live', live);
+        setClass(sk.el, 'is-active', active);
+        setClass(sk.el, 'is-running', running);
+        setClass(sk.el, 'is-detonate', detonate);
+        setClass(sk.el, 'is-held', held);
+        setClass(sk.el, 'is-firing', firing);
         rigMirrorDirty = true;
         const lit = state === 'armed' || active || running || detonate || firing;
-        sk.armed.setAttribute('opacity', lit ? '1' : '0');
-        sk.armedB.setAttribute('opacity', lit ? '.34' : '0');
-        sk.el.setAttribute('aria-pressed', lit ? 'true' : 'false');
+        setAttr(sk.armed, 'opacity', lit ? '1' : '0');
+        setAttr(sk.armedB, 'opacity', lit ? '.34' : '0');
+        setAttr(sk.el, 'aria-pressed', lit ? 'true' : 'false');
       }
       const cdFrac = state === 'cooldown' ? Math.max(0, Math.min(1, Number(st.cooldown) || 0)) : 0;
       sk.spring.set(cdFrac);
       if (sk.cdWipe) {
         const rem = state === 'cooldown' ? Math.max(0, Math.min(1, 1 - cdFrac)) : 0;
-        const remStr = rem.toFixed(3);
-        if (sk.cdRem !== remStr) {
-          sk.cdRem = remStr;
-          sk.cdWipe.style.setProperty('--cd-rem', remStr);
-        }
+        setCssVar(sk.cdWipe, '--cd-rem', rem.toFixed(3));
       }
       if (sk.cdNum) {
-        const secText = state === 'cooldown' && Number(st.cooldownSec) > 0 ? `${Math.ceil(Number(st.cooldownSec))}s` : '';
-        if (sk.cdSecText !== secText) {
-          sk.cdSecText = secText;
-          sk.cdNum.textContent = secText;
-        }
+        setText(sk.cdNum, state === 'cooldown' && Number(st.cooldownSec) > 0 ? `${Math.ceil(Number(st.cooldownSec))}s` : '');
       }
       const plowLoaded = Number.isFinite(st.plowCount) && st.plowCount > 0;
       const countText = plowLoaded ? String(st.plowCount) : (Number.isFinite(st.count) ? `×${st.count}` : '');
-      if (sk.countText !== countText || sk.plowLoaded !== plowLoaded) {
-        sk.countText = countText;
-        sk.plowLoaded = plowLoaded;
-        sk.count.textContent = countText;
-        sk.count.classList.toggle('is-plow-count', plowLoaded);
-      }
+      setText(sk.count, countText);
+      setClass(sk.count, 'is-plow-count', plowLoaded);
       // The verb's EFFECTIVE name ("Bomb" → "Detonate", "Plow" → "Launch").
       const label = typeof st.label === 'string' && st.label ? st.label : (node ? sk.group.name : slot.name);
-      if (sk.labelText !== label && sk.labelNode) {
-        sk.labelText = label;
-        const shown = visor ? label.split(' · ')[0].replace(/\s+×\d+.*$|\s+(?:ON|OFF)$/i, '') : (st.iconOnly ? '' : label);
-        sk.labelNode.textContent = shown;
-        sk.shortLabelNode.textContent = st.iconOnly ? '' : (st.shortLabel || shown.replace(/\s+\+\s+.*$/, '').replace(/\s+×\d+.*$/, '')
-          .replace(/^Shove · Pushes away\b/i, 'Shove · Push away'));
-      }
-      // The verb's reveal phrase moves with its state ("Ready" → "Recharging — 3s"), so it is
-      // rewritten only when the words change: a settled frame still writes nothing.
+      const shown = visor ? label.split(' · ')[0].replace(/\s+×\d+.*$|\s+(?:ON|OFF)$/i, '') : (st.iconOnly ? '' : label);
+      setText(sk.labelNode, shown);
+      setText(sk.shortLabelNode, st.iconOnly ? '' : (st.shortLabel || shown.replace(/\s+\+\s+.*$/, '').replace(/\s+×\d+.*$/, '')
+        .replace(/^Shove · Pushes away\b/i, 'Shove · Push away')));
+      // The verb's reveal phrase moves with its state ("Ready" → "Recharging — 3s"); the
+      // binder writes it only when the words change, so a settled frame writes nothing.
       const tip = st.tip || (node ? sk.group.tip || '' : '');
       const brief = visor ? (st.briefTip || '') : '';
-      if (sk.tip !== tip || sk.tipBrief !== brief || sk.tipActive !== active || sk.tipFiring !== firing) {
-        sk.tip = tip;
-        sk.tipBrief = brief;
-        sk.tipActive = active;
-        sk.tipFiring = firing;
-        if (tip) sk.el.setAttribute('data-why', tip);
-        else sk.el.removeAttribute('data-why');
-        if (brief) sk.el.setAttribute('data-why-brief', brief);
-        else if (visor) sk.el.removeAttribute('data-why-brief');
-        const statusPhrase = firing ? 'Activating. ' : (detonate ? 'Armed to detonate. ' : (active || running ? 'Active. ' : ''));
-        sk.el.setAttribute('aria-label', `${statusPhrase}${tip ? tip.replace(/\n/g, '. ') : `${sk.label}`}`);
-      }
+      if (tip) setAttr(sk.el, 'data-why', tip);
+      else clearAttr(sk.el, 'data-why');
+      if (brief) setAttr(sk.el, 'data-why-brief', brief);
+      else if (visor) clearAttr(sk.el, 'data-why-brief');
+      const statusPhrase = firing ? 'Activating. ' : (detonate ? 'Armed to detonate. ' : (active || running ? 'Active. ' : ''));
+      setAttr(sk.el, 'aria-label', `${statusPhrase}${tip ? tip.replace(/\n/g, '. ') : `${sk.label}`}`);
       return state;
     };
-    if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey && changed('moreKey', d.moreKey)) {
-      moreKeyEl.textContent = d.moreKey;
-      moreBtn.setAttribute('aria-label', `More actions, key ${d.moreKey}`);
-      moreBtn.setAttribute('data-why', `More actions — open the context wheel (${d.moreKey})`);
-      moreBtn.setAttribute('data-why-brief', `More · ${d.moreKey}\nOpen the context wheel for brake, scan, mine, and drive controls`);
+    if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
+      setText(moreKeyEl, d.moreKey);
+      setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
+      setAttr(moreBtn, 'data-why', `More actions — open the context wheel (${d.moreKey})`);
+      setAttr(moreBtn, 'data-why-brief', `More · ${d.moreKey}\nOpen the context wheel for brake, scan, mine, and drive controls`);
     }
     if (Object.prototype.hasOwnProperty.call(d, 'powerCaption')) {
       setPowerCaption(d.powerCaption);
@@ -1041,11 +1043,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       handPainted = true;
     }
     // engaged: full light and its bloom; resting: the same Hand, quieter, so "armed" still reads
-    if (changed('handArmed', handArmed)) {
-      armLine.setAttribute('opacity', handArmed ? '1' : '.58');
-      armBloom.setAttribute('opacity', handArmed ? '.34' : '0');
-      armPip.setAttribute('opacity', handArmed ? '1' : '.7');
-    }
+    setAttr(armLine, 'opacity', handArmed ? '1' : '.58');
+    setAttr(armBloom, 'opacity', handArmed ? '.34' : '0');
+    setAttr(armPip, 'opacity', handArmed ? '1' : '.7');
     syncRigMirror();
     // Liveness for the lean rail gate: any slot cooling down, engaged or animating.
     let live = false;
@@ -1067,29 +1067,25 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const frac = (v, m) => (Number(m) > 0 ? Math.max(0, Math.min(1, Number(v) / Number(m))) : 0);
     if (!readouts) {
       const hullF = frac(d.hull, d.hullMax);
-      if (changed('hull', Math.round(hullF * 1000))) {
-        hull.set(hullF);
-        hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
-        hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
-        hullRow.val.classList.toggle('is-critical', hullF < 0.3);
-        hullRow.lab.classList.toggle('is-critical', hullF < 0.3);
+      hull.set(q1000(hullF));
+      hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
+      const hullPct = Math.round(hullF * 100);
+      if (hullPct !== lastHullPct) {
+        lastHullPct = hullPct;
+        hullRow.val.innerHTML = `${hullPct}<i>%</i>`;
       }
+      setClass(hullRow.val, 'is-critical', hullF < 0.3);
+      setClass(hullRow.lab, 'is-critical', hullF < 0.3);
       const shieldF = frac(d.shield, d.shieldMax);
-      if (changed('shield', Math.round(shieldF * 1000))) {
-        shield.set(shieldF);
-        shieldRow.val.textContent = String(Math.round(shieldF * 100));
-      }
+      shield.set(q1000(shieldF));
+      setText(shieldRow.val, String(Math.round(shieldF * 100)));
     }
     const armorF = frac(d.armor, d.armorMax);
-    if (changed('armor', Math.round(armorF * 1000))) {
-      armor.set(armorF);
-      armorRow.val.textContent = String(Math.round(Number(d.armor) || 0));
-    }
+    armor.set(q1000(armorF));
+    setText(armorRow.val, String(Math.round(Number(d.armor) || 0)));
     const energyF = frac(d.energy, d.energyMax);
-    if (changed('energy', Math.round(energyF * 1000))) {
-      energy.set(energyF);
-      energyVal.textContent = String(Math.round(Number(d.energy) || 0));
-    }
+    energy.set(q1000(energyF));
+    setText(energyVal, String(Math.round(Number(d.energy) || 0)));
     const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
     const heatLocked = d.heatLocked === true || d.heatOverheated === true;
     const heatToneKey = heatLocked || heatF >= 0.99 ? 'threat' : (heatF >= HEAT_HOT_FRAC ? 'hand' : 'hi');
@@ -1098,39 +1094,31 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const heatGun = !heatLocked && heatF < HEAT_HOT_FRAC
       ? ''
       : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
-    // The lock countdown must tick even while heat is pegged at 100%: tenths of the remaining
-    // lock join the change key, so (1.4s) counts down smoothly instead of freezing.
-    const heatLockTenths = heatLocked ? Math.ceil(Math.max(0, Number(d.heatLockRemainingS) || 0) * 10) : 0;
-    if (changed('heat', `${Math.round(heatF * 1000)}:${heatToneKey}:${heatGun}:${heatLockTenths}`)) {
-      heat.set(heatF);
-      heat.setTone(heatToneKey);
-      heatLabel.textContent = heatGun || 'Heat';
-      heatLabel.classList.toggle('is-naming-gun', !!heatGun);
-      const heatPct = Math.round(heatF * 100);
-      const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
-        ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
-      if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
-      else heatVal.textContent = `${heatPct}%${heatLockSuffix}`;
-      readouts?.setHeat(heatF);
-    }
+    heat.set(q1000(heatF));
+    heat.setTone(heatToneKey);
+    setText(heatLabel, heatGun || 'Heat');
+    setClass(heatLabel, 'is-naming-gun', !!heatGun);
+    const heatPct = Math.round(heatF * 100);
+    const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
+      ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
+    if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
+    else setText(heatVal, `${heatPct}%${heatLockSuffix}`);
+    readouts?.setHeat(heatF);
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
     const heatSlotList = Array.isArray(d.heatSlots) ? d.heatSlots : EMPTY_LIST;
     if (heatSlotsMovedLean(heatSlotList)) {
       const slots = heatSlotList;
       const shown = slots.length > 1;
-      const sig = shown ? slots.map((sl) => `${sl.index}:${Math.round((sl.frac || 0) * 100)}:${sl.locked ? 'L' : sl.amber ? 'A' : 'C'}`).join('|') : 'hidden';
-      if (changed('heatSlots', sig)) {
-        heatSlotsRow.style.display = shown ? '' : 'none';
-        if (shown) {
-          for (let i = 0; i < heatSlotNodes.length; i++) {
-            const node = heatSlotNodes[i];
-            const sl = slots[i];
-            if (!sl) { node.track.style.display = 'none'; continue; }
-            node.track.style.display = '';
-            const tone = sl.locked ? 'locked' : sl.amber ? 'amber' : 'cool';
-            node.track.dataset.tone = tone;
-            node.fill.style.width = `${Math.round((sl.frac || 0) * 100)}%`;
-          }
+      setStyle(heatSlotsRow, 'display', shown ? '' : 'none');
+      if (shown) {
+        for (let i = 0; i < heatSlotNodes.length; i++) {
+          const node = heatSlotNodes[i];
+          const sl = slots[i];
+          if (!sl) { setStyle(node.track, 'display', 'none'); continue; }
+          setStyle(node.track, 'display', '');
+          const tone = sl.locked ? 'locked' : sl.amber ? 'amber' : 'cool';
+          setAttr(node.track, 'data-tone', tone);
+          setStyle(node.fill, 'width', `${Math.round((sl.frac || 0) * 100)}%`);
         }
       }
     }
@@ -1139,13 +1127,15 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     dial.update({
       speed: d.speed, ref: d.speedRef, max: d.speedMax, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true,
     });
-    if (Number.isFinite(d.drift) && changed('drift', Math.round(d.drift))) {
-      driftPip.setAttribute('transform', `rotate(${Math.max(-40, Math.min(40, d.drift))} ${P.x} ${P.y})`);
+    if (Number.isFinite(d.drift)) {
+      setAttr(driftPip, 'transform', `rotate(${Math.max(-40, Math.min(40, Math.round(d.drift)))} ${P.x} ${P.y})`);
     }
     // S12 perk chips: mount the run's two-slot pick once; a fired trigger replays its pulse.
     const perkSource = Array.isArray(d.perks) ? d.perks : EMPTY_LIST;
     const perkList = !perksMovedLean(perkSource) ? null : perkSource.slice(0, 2);
-    if (perkList && changed('perks', perkList.map((pk) => pk && pk.id).join(','))) {
+    const perkSig = perkList ? perkList.map((pk) => pk && pk.id).join(',') : null;
+    if (perkList && perkSig !== lastPerkSig) {
+      lastPerkSig = perkSig;
       perksWrap.textContent = '';
       perkChips.clear();
       for (const pk of perkList) {
@@ -1157,7 +1147,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         perkChips.set(pk.id, { node: chip, pulse: 0, pulseCycle: '' });
       }
       // The caption makes room for the chips; the cluster says so itself (no :has()).
-      root.classList.toggle('has-perk', perkChips.size > 0);
+      setClass(root, 'has-perk', perkChips.size > 0);
     }
     const perkPulses = d.perkPulses && typeof d.perkPulses === 'object' ? d.perkPulses : {};
     for (const [id, chip] of perkChips) {
@@ -1180,37 +1170,34 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     // Swarm hides the weight word. Adventure shows Light or Heavy — never tonnes or a strain percent.
     // The beam and the strain dial still draw; the cable's colour is the strain.
     const quietPayload = d.quietTelemetry === true;
-    if (changed('quietPayload', quietPayload)) payload.classList.toggle('is-quiet', quietPayload);
+    setClass(payload, 'is-quiet', quietPayload);
     const tethered = !!(t && t.state && t.state !== 'Idle');
-    if (changed('tethered', tethered)) {
-      tetherG.setAttribute('opacity', tethered ? '1' : '0');
+    if (tethered !== lastTethered) {
+      lastTethered = tethered;
+      setAttr(tetherG, 'opacity', tethered ? '1' : '0');
+      // dataset (not the attribute): the CSS rides the attribute dataset sets in a real
+      // DOM, and flight fakes that never sync setAttribute still read dataset.tethered.
       tetherG.dataset.tethered = tethered ? '1' : '0';
     }
     const weight = !quietPayload && tethered && (t.weight === 'Light' || t.weight === 'Heavy') ? t.weight : '';
-    if (changed('weight', weight)) {
-      weightEl.textContent = weightReadoutText(weight, visor);
-      payload.style.visibility = weight ? 'visible' : 'hidden';
-    }
+    setText(weightEl, weightReadoutText(weight, visor));
+    setStyle(payload, 'visibility', weight ? 'visible' : 'hidden');
     if (tethered) {
       const st = Math.max(0, Math.min(1, Number(t.strain) || 0));
-      strain.set(st);
-      if (changed('strain', Math.round(st * 100))) {
-        setSag(st);
-        strain.setTone(st > 0.85 ? 'threat' : 'phos');
-      }
+      strain.set(q1000(st));
+      setSag(st);
+      strain.setTone(st > 0.85 ? 'threat' : 'phos');
     }
     const decision = nextFlightDecision(d, { swarm: d.swarm === true });
-    if (changed('decision', decision)) {
-      nextEl.textContent = decision;
-      nextEl.hidden = decision === '';
-    }
+    setText(nextEl, decision);
+    setHidden(nextEl, decision === '');
   }
 
   function arrive() {
-    root.classList.add('is-arriving');
-    [dial.el, energyRead, heatRead, legend, payload].forEach((node, i) => node.style.setProperty('--orr-delay', `${160 + i * 50}ms`));
+    setClass(root, 'is-arriving', true);
+    [dial.el, energyRead, heatRead, legend, payload].forEach((node, i) => setCssVar(node, '--orr-delay', `${160 + i * 50}ms`));
     dial.arrive();
-    setTimeout(() => root.classList.remove('is-arriving'), 1500);
+    setTimeout(() => setClass(root, 'is-arriving', false), 1500);
   }
 
   function setRingLegend(next = {}) {
@@ -1236,7 +1223,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       shipId = nextShipId;
       variantId = nextVariantId;
       const url = hullPosterUrl(shipId, 'holo');
-      if (glyphImage && url) glyphImage.setAttribute('href', url);
+      if (glyphImage && url) setAttr(glyphImage, 'href', url);
     }
     if (next.name != null) name = next.name;
     if (next.classLine != null) classLine = next.classLine;

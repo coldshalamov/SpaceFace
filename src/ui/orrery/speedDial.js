@@ -14,6 +14,8 @@
 // when the hull first crosses it, a faint streak ring turns on the compositor at a rate that follows the
 // speed (peripheral vision reads it), boost lights a wide halo along the sweep. Every motion honours
 // html.sf-reduce-motion and html.sf-reduce-flash; a settled frame writes nothing.
+import { ensureStyle } from '../kit/style.js';
+import { setAttr, setClass, setCssVar, setHidden, setStyle, setText } from '../kit/bind.js';
 import { svg, arcD, polar, circularText } from './svg.js';
 import { arcGauge } from './instruments.js';
 import { createSpring, reducedMotion } from './motion.js';
@@ -138,13 +140,7 @@ html.sf-reduce-motion .orr-speeddial__streaks, html.sf-reduce-motion .orr-speedd
 html.sf-reduce-motion .orr-speeddial__streaks { display:none; }
 `;
 
-function injectStyle(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
+
 
 const el = (tag, cls, text) => {
   const node = globalThis.document.createElement(tag);
@@ -191,7 +187,7 @@ export function createSpeedDial({ visor = false } = {}) {
   const LEAN = visor ? 'skewX(-8deg) ' : '';
   const bladeCount = visor ? 27 : BLADES;
   const refMark = visor ? .76 : T_REF;
-  injectStyle();
+  ensureStyle(globalThis.document, STYLE_ID, CSS);
   const root = el('div', 'orr-speeddial orr-cluster__fade');
   root.setAttribute('role', 'meter');
   root.setAttribute('aria-label', 'Speed');
@@ -270,7 +266,6 @@ export function createSpeedDial({ visor = false } = {}) {
   const coreG = svg('g');
   const bladeCore = [];
   const bladeBloom = [];
-  const bladeShown = new Array(bladeCount).fill(-1);
   for (let i = 0; i < bladeCount; i += 1) {
     const d = arcD(C, C, bandRadius, dialFrom + dialSpan * i / bladeCount + GAP / 2, dialFrom + dialSpan * (i + 1) / bladeCount - GAP / 2);
     // the visor fill keeps its teal and brightens toward its leading end, one even ramp
@@ -356,16 +351,20 @@ export function createSpeedDial({ visor = false } = {}) {
     root.appendChild(node);
     return { node, val };
   };
-  const place = (node, r, deg) => { const [x, y] = polar(C, C, r, deg); node.style.left = `${f1(x)}px`; node.style.top = `${f1(y)}px`; };
+  const seatLabel = (node, r, deg) => {
+    const [x, y] = polar(C, C, r, deg);
+    setStyle(node, 'left', `${f1(x)}px`);
+    setStyle(node, 'top', `${f1(y)}px`);
+  };
   // the labels stand beyond the pointer's reach (it spans R_TICK + 10..22), so the needle never crosses a word.
   // The ceiling is a bare violet figure, like the last number on a real scale; its blade is V-MAX.
   const zeroLab = el('span', 'orr-label orr-speeddial__lab', '0');
-  place(zeroLab, R_TICK + 20, FROM);
+  seatLabel(zeroLab, R_TICK + 20, FROM);
   root.appendChild(zeroLab);
   const refLab = lab('', 'Top');
-  place(refLab.node, R_TICK + 40, aRef);
+  seatLabel(refLab.node, R_TICK + 40, aRef);
   const maxLab = lab('is-max', '');
-  place(maxLab.node, R_TICK + 32, TO);
+  seatLabel(maxLab.node, R_TICK + 32, TO);
   maxLab.node.hidden = true;
   const tag = el('span', 'orr-label orr-speeddial__tag');
   tag.hidden = true;
@@ -378,7 +377,6 @@ export function createSpeedDial({ visor = false } = {}) {
   let haloOn = false;
   let wasOver = false;
   let wasTop = false;
-  let tintStep = -1;
   let wakeDeg = 0;
   let headAngle = FROM;
   let accel = 0;
@@ -387,22 +385,18 @@ export function createSpeedDial({ visor = false } = {}) {
   let lastAria = 0;
   let spin = null;
   let spinBucket = -1;
-  const last = {};
-  const changed = (k, v) => { if (last[k] === v) return false; last[k] = v; return true; };
 
   const paintWake = () => {
     const live = wakeDeg > 0 && headAngle > FROM + 0.4;
     for (const w of wakes) {
       const d = live ? arcD(C, C, R_BAND, Math.max(FROM, headAngle - wakeDeg * w.k), headAngle) : '';
-      if (w.d === d) continue;   // an idle wake writes nothing
-      w.d = d;
-      w.path.setAttribute('d', d);
+      setAttr(w.path, 'd', d);
     }
   };
 
   const throwRing = (tint, popNumeral) => {
     if (reducedMotion() || flashReduced() || typeof pulse.animate !== 'function') return;
-    pulse.style.setProperty('--orr-speed-rgb', rgb(tint));
+    setCssVar(pulse, '--orr-speed-rgb', rgb(tint));
     pulse.animate([{ opacity: 0.8, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.3)' }], { duration: 640, easing: 'cubic-bezier(.16, 1, .3, 1)' });
     if (popNumeral && typeof numeral.animate === 'function') {
       // the visor figure leans (a CSS skew on its own box); a keyframe transform replaces it, so the lean rides in every frame
@@ -415,55 +409,33 @@ export function createSpeedDial({ visor = false } = {}) {
     numeral.animate([{ transform: 'skewX(-8deg)' }, { transform: 'skewX(-15deg)', offset: 0.3 }, { transform: 'skewX(-8deg)' }], { duration: 320, easing: 'cubic-bezier(.34, 1.36, .64, 1)' });
   };
 
-  let lastVisorHeadOn = null;
-  let lastVisorHeadTurn = null;
-  let lastNeedleOpacity = null;
-  let lastNeedleTransform = null;
-  let lastHaloDash = null;
   const setHaloDash = (f) => {
-    const next = `${clamp01(f).toFixed(4)} 1`;
-    if (lastHaloDash === next) return;
-    lastHaloDash = next;
-    haloPath.setAttribute('stroke-dasharray', next);
+    setAttr(haloPath, 'stroke-dasharray', `${clamp01(f).toFixed(4)} 1`);
   };
   const paintFraction = (v) => {
     const f = clamp01(v);
-    // the lit blades: only the ones between the old reading and the new are touched
+    // the lit blades: quantised to twentieths, so the binder drops a blade whose step held
     const lit = f * bladeCount;
     for (let i = 0; i < bladeCount; i += 1) {
       const a = Math.round(clamp01(lit - i) * 20);
-      if (bladeShown[i] === a) continue;
-      bladeShown[i] = a;
       const k = a / 20;
-      bladeCore[i].setAttribute('opacity', visor
+      setAttr(bladeCore[i], 'opacity', visor
         ? (bladeFloor + (1 - bladeFloor) * k).toFixed(3)
         : f1(bladeFloor + (1 - bladeFloor) * k));
-      bladeBloom[i].setAttribute('opacity', f1(k));
+      setAttr(bladeBloom[i], 'opacity', f1(k));
     }
     headAngle = dialFrom + dialSpan * f;
     if (visorHead) {
       const on = f > .008 ? '1' : '0';
-      if (lastVisorHeadOn !== on) { lastVisorHeadOn = on; visorHead.setAttribute('opacity', on); }
-      const turn = `rotate(${f1(headAngle)} ${C} ${C})`;
-      if (on === '1' && lastVisorHeadTurn !== turn) { lastVisorHeadTurn = turn; visorHead.setAttribute('transform', turn); }
+      setAttr(visorHead, 'opacity', on);
+      if (on === '1') setAttr(visorHead, 'transform', `rotate(${f1(headAngle)} ${C} ${C})`);
     }
-    const nextNeedleOpacity = f > 0.004 ? '1' : '0';
-    if (lastNeedleOpacity !== nextNeedleOpacity) {
-      lastNeedleOpacity = nextNeedleOpacity;
-      needle.setAttribute('opacity', nextNeedleOpacity);
-    }
-    const nextNeedleTransform = `rotate(${f1(headAngle)} ${C} ${C})`;
-    if (lastNeedleTransform !== nextNeedleTransform) {
-      lastNeedleTransform = nextNeedleTransform;
-      needle.setAttribute('transform', nextNeedleTransform);
-    }
+    setAttr(needle, 'opacity', f > 0.004 ? '1' : '0');
+    setAttr(needle, 'transform', `rotate(${f1(headAngle)} ${C} ${C})`);
     if (haloOn) setHaloDash(f);   // only lit while boosting
     paintWake();
     const step = speedTintStep(f);
-    if (step !== tintStep) {
-      tintStep = step;
-      root.style.setProperty('--orr-speed-rgb', rgb(speedTint(step / TINT_STEPS)));
-    }
+    setCssVar(root, '--orr-speed-rgb', rgb(speedTint(step / TINT_STEPS)));
     if (sweeping) return;
     // gates: hysteresis keeps the ring from chattering when a hull rides the reference
     if (!wasOver && f >= refMark + 0.004) { wasOver = true; throwRing(speedTint(refMark), true); }
@@ -486,8 +458,6 @@ export function createSpeedDial({ visor = false } = {}) {
     if (!rate) spin.pause();
     else { spin.playbackRate = rate; if (spin.playState !== 'running') spin.play(); }
   };
-
-  const setLabelValue = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
   function update({ speed = 0, ref = 180, max = 0, boost = 0, boosting = false, drive = false } = {}) {
     const sp = Math.max(0, Number(speed) || 0);
@@ -514,50 +484,42 @@ export function createSpeedDial({ visor = false } = {}) {
     // holds, so the spin is re-set every update and scaled by how fast the world is advancing on
     // screen — it slows and stops with the ship instead of spinning over a frozen frame.
     setSpin(reading === 0 ? 0 : Math.min(18, 0.6 + (sp / r) * 6) * worldAdvanceRatio());
-    if (changed('reading', reading)) {
-      const text = formatSpeedReading(sp);
-      const node = numeral.firstChild;
-      if (node && node.nodeType === 3 && node === numeral.lastChild) node.data = text;
-      else numeral.textContent = text;
-      numeral.classList.toggle('is-l4', text.length === 4);
-      numeral.classList.toggle('is-l5', text.length >= 5);
-      // the streaks are the "really moving" cue: absent at a crawl, full at ref x 1.3, never at rest
-      const seen = Math.round(clamp01((sp / r - 0.4) / 0.9) * 10) / 10;
-      if (changed('streaks', seen)) streaks.style.opacity = String(seen);
-    }
-    if (changed('ref', Math.round(r))) setLabelValue(refLab.val, String(Math.round(r)));
-    if (changed('max', hasMax ? Math.round(Number(max)) : 0)) {
-      maxLab.node.hidden = !hasMax;
-      if (hasMax) {
-        setLabelValue(maxLab.val, formatSpeedReading(Number(max)));
-        root.style.setProperty('--orr-max-rgb', rgb(speedTint(1)));
-      }
+    const text = formatSpeedReading(sp);
+    setText(numeral, text);
+    setClass(numeral, 'is-l4', text.length === 4);
+    setClass(numeral, 'is-l5', text.length >= 5);
+    // the streaks are the "really moving" cue: absent at a crawl, full at ref x 1.3, never at rest
+    const seen = Math.round(clamp01((sp / r - 0.4) / 0.9) * 10) / 10;
+    setStyle(streaks, 'opacity', String(seen));
+    setText(refLab.val, String(Math.round(r)));
+    setHidden(maxLab.node, !hasMax);
+    if (hasMax) {
+      setText(maxLab.val, formatSpeedReading(Number(max)));
+      setCssVar(root, '--orr-max-rgb', rgb(speedTint(1)));
     }
 
     const phase = speedPhase(sp, r);
     const word = drive ? 'Drive' : boosting ? 'Boost' : phase === 'rest' ? 'At rest' : '';
-    if (changed('phase', `${phase}|${word}|${boosting ? 1 : 0}`)) {
-      root.classList.toggle('is-rest', phase === 'rest');
-      root.classList.toggle('is-boost', boosting || drive);
-      if ((boosting || drive) && !haloOn) leanIn();
-      haloOn = boosting || drive;
-      if (haloOn) setHaloDash(fraction.value);
-      root.dataset.phase = phase;
-      tag.hidden = !word;
-      tag.textContent = word;
-      tag.classList.toggle('is-lit', phase !== 'rest');
-      boostArc.setTone(boosting ? 'ice' : 'hi');
-      if (visor) boostArc.el.setAttribute('opacity', boosting ? '.75' : '0');
-    }
-    const b = clamp01(Number(boost) || 0);
-    if (changed('boost', Math.round(b * 100))) boostArc.set(b);
+    const boostOn = boosting || drive;
+    setClass(root, 'is-rest', phase === 'rest');
+    setClass(root, 'is-boost', boostOn);
+    if (boostOn && !haloOn) leanIn();
+    haloOn = boostOn;
+    if (haloOn) setHaloDash(fraction.value);
+    setAttr(root, 'data-phase', phase);
+    setHidden(tag, !word);
+    setText(tag, word);
+    setClass(tag, 'is-lit', phase !== 'rest');
+    boostArc.setTone(boosting ? 'ice' : 'hi');
+    if (visor) setAttr(boostArc.el, 'opacity', boosting ? '.75' : '0');
+    boostArc.set(Math.round(clamp01(Number(boost) || 0) * 100) / 100);
 
     // the meter's words move at 4 Hz: a reading, not a live region
-    if (t - lastAria > 250 && changed('aria', `${reading}|${Math.round(r)}`)) {
+    if (t - lastAria > 250) {
       lastAria = t;
-      root.setAttribute('aria-valuemax', String(Math.max(1, reading, Math.round(hasMax ? Number(max) : r))));
-      root.setAttribute('aria-valuenow', String(reading));
-      root.setAttribute('aria-valuetext', `${reading} units per second; top ${Math.round(r)}${phase === 'over' ? '; above top' : ''}`);
+      setAttr(root, 'aria-valuemax', String(Math.max(1, reading, Math.round(hasMax ? Number(max) : r))));
+      setAttr(root, 'aria-valuenow', String(reading));
+      setAttr(root, 'aria-valuetext', `${reading} units per second; top ${Math.round(r)}${phase === 'over' ? '; above top' : ''}`);
     }
   }
 

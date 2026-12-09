@@ -4,7 +4,8 @@ import { BAND_CHANNEL_BY_ID, TUNABLE_BAND_CHANNELS } from '../data/bandRadio.js'
 import QUIESSENCE_PACK from '../data/flavor/060-quiessence.js';
 import { createHudDragController } from './hudLayout.js';
 import { BINDINGS } from './bindings.js';
-import { bearingRefusalLine, paintBearingRefusal, BEARING_REFUSAL_HOLD_MS } from './orrery/bearingRefusal.js';
+import { bearingRefusalLine, BEARING_REFUSAL_HOLD_MS } from './orrery/bearingRefusal.js';
+import { clearAttr, setAttr, setHidden, setStyle, setText } from './kit/bind.js';
 import { isSwarmGlass } from './swarmGlass.js';
 
 const QUIESSENCE_INDEXES = new Set(QUIESSENCE_PACK.entries.map((entry) => entry.shipIndex));
@@ -127,14 +128,9 @@ export function createBandHud(ctx, options = {}) {
 
   let status = null;
   let destroyed = false;
-  let lastHidden = null;
-  let lastText = null;
-  let lastDataOff = null;
-  let lastDataSilence = null;
-  let lastAriaLabel = null;
-  let lastEffectiveChannel = null;
-  let lastLive = null;
-  let lastSig = null;
+  // The binder (kit/bind.js) owns every chip write below; this one string only remembers
+  // the last shown status line so opening the tuner can repaint it without recomputing.
+  let lastShownText = null;
   let refusalReason = null;
   let refusalTimer = 0;
   let tuner = null;
@@ -183,8 +179,8 @@ export function createBandHud(ctx, options = {}) {
 
   function closeTuner(refocus = false) {
     if (!tuner || tuner.root.hidden) return;
-    tuner.root.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
+    setHidden(tuner.root, true);
+    setAttr(button, 'aria-expanded', 'false');
     if (refocus) button.focus?.({ preventScroll: true });
   }
 
@@ -196,8 +192,8 @@ export function createBandHud(ctx, options = {}) {
     const below = anchor.bottom + 8;
     const top = below + panel.offsetHeight <= viewport.innerHeight - 12 ? below
       : Math.max(12, anchor.top - panel.offsetHeight - 8);
-    panel.style.left = `${left}px`;
-    panel.style.top = `${top}px`;
+    setStyle(panel, 'left', `${left}px`);
+    setStyle(panel, 'top', `${top}px`);
   }
 
   function tune(channelId) {
@@ -249,17 +245,17 @@ export function createBandHud(ctx, options = {}) {
 
   function paintTuner(channelId, text) {
     if (!tuner || tuner.root.hidden) return;
-    for (const { id, row } of tuner.rows) row.setAttribute('aria-pressed', String(id === channelId));
+    for (const { id, row } of tuner.rows) setAttr(row, 'aria-pressed', String(id === channelId));
     tuner.off.disabled = !channelId;
-    if (tuner.statusNode.textContent !== text) tuner.statusNode.textContent = text;
+    setText(tuner.statusNode, text);
   }
 
   function openTuner() {
     if (!tuner) tuner = buildTuner();
-    tuner.root.hidden = false;
-    button.setAttribute('aria-expanded', 'true');
+    setHidden(tuner.root, false);
+    setAttr(button, 'aria-expanded', 'true');
     const channelId = status?.channelId !== undefined ? status.channelId : state.bandRadio?.channelId;
-    paintTuner(channelId, lastText);
+    paintTuner(channelId, lastShownText);
     placeTuner();
     (tuner.rows.find((entry) => entry.id === channelId)?.row || tuner.rows[0]?.row || tuner.close).focus?.({ preventScroll: true });
   }
@@ -280,15 +276,12 @@ export function createBandHud(ctx, options = {}) {
       || isSwarmGlass(state)
       || hudAttention === 'fight' || hudAttention === 'teach';
 
-    // Strength is published at 5 Hz but renders in four threshold buckets — compare the
-    // scalar projection inputs before any of the string formatting runs at all.
+    // Strength is published at 5 Hz but renders in four threshold buckets: the formatted
+    // projection below is bucketed here (signalLabel) and the binder drops every write
+    // whose value held still, so within-bucket updates cost no DOM writes at all.
     const census = sourceId === 'landmark_quiessence' ? quiessenceCensusProgress(state) : null;
     const bandKeyLabel = (BINDINGS.band && BINDINGS.band.label) || 'Shift+O';
     const refusalLine = refusalReason ? bearingRefusalLine(refusalReason) : '';
-    const sig = `${channelId}|${effectiveId}|${sourceId}|${strength >= 0.72 ? 3 : strength >= 0.38 ? 2 : strength >= 0.08 ? 1 : 0}`
-      + `|${silence ? 1 : 0}|${hidden ? 1 : 0}|${census ? census.scanned + '/' + census.total : ''}|${bandKeyLabel}|${refusalLine}`;
-    if (sig === lastSig) return;
-    lastSig = sig;
 
     const channel = channelId && BAND_CHANNEL_BY_ID[channelId];
     const label = silence ? 'No signal here'
@@ -305,32 +298,24 @@ export function createBandHud(ctx, options = {}) {
       : 'Radio off. Choose a channel.';
     const effectiveChannel = effectiveId || 'off';
     const shownText = refusalLine || text;
-    const shownAria = refusalLine ? `${refusalLine}.` : ariaLabel;
-    const shownLive = refusalLine ? 'polite' : 'off';
-    // Signal strength is published at 5 Hz, but the chip renders four threshold buckets. Key the
-    // cache to the exact DOM projection so within-bucket strength changes do not repaint identical
-    // text and attributes while every visible/accessibility transition still invalidates it.
-    if (hidden === lastHidden && shownText === lastText && dataOff === lastDataOff
-      && dataSilence === lastDataSilence && shownAria === lastAriaLabel
-      && effectiveChannel === lastEffectiveChannel && shownLive === lastLive) return;
-    lastHidden = hidden;
-    lastText = shownText;
-    lastDataOff = dataOff;
-    lastDataSilence = dataSilence;
-    lastAriaLabel = shownAria;
-    lastEffectiveChannel = effectiveChannel;
-    lastLive = shownLive;
-    root.hidden = hidden;
-    button.setAttribute('data-off', dataOff);
-    button.setAttribute('data-silence', dataSilence);
-    button.setAttribute('title', `Choose a radio channel. ${bandKeyLabel} cycles channels.`);
-    button.setAttribute('data-effective-channel', effectiveChannel);
-    if (refusalLine) paintBearingRefusal(button, refusalReason);
-    else {
-      button.textContent = chipText;
-      button.removeAttribute('data-bearing-refusal');
-      button.setAttribute('aria-live', 'off');
-      button.setAttribute('aria-label', ariaLabel);
+    lastShownText = shownText;
+    setHidden(root, hidden);
+    setAttr(button, 'data-off', dataOff);
+    setAttr(button, 'data-silence', dataSilence);
+    setAttr(button, 'title', `Choose a radio channel. ${bandKeyLabel} cycles channels.`);
+    setAttr(button, 'data-effective-channel', effectiveChannel);
+    if (refusalLine) {
+      // The refusal paint (bearingRefusal.js) through the binder, so its text/aria writes
+      // share the one cache with the chip paint below and a cleared refusal repaints.
+      setText(button, refusalLine);
+      setAttr(button, 'aria-live', 'polite');
+      setAttr(button, 'data-bearing-refusal', refusalReason ? String(refusalReason) : 'unavailable');
+      setAttr(button, 'aria-label', `${refusalLine}.`);
+    } else {
+      setText(button, chipText);
+      clearAttr(button, 'data-bearing-refusal');
+      setAttr(button, 'aria-live', 'off');
+      setAttr(button, 'aria-label', ariaLabel);
     }
     if (hidden) closeTuner();
     else paintTuner(channelId, shownText);
