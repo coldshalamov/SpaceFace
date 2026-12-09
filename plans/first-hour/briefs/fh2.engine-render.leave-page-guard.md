@@ -34,6 +34,12 @@ Electron already blocks navigation (`electron/main.cjs:802-806`) and is unchange
 
 Tier 2. Tests: `test/leave-guard.test.mjs` (a fake window with real listeners; a real `state` carrying a live run via the run-state factory, not a hand-set flag; run live, run over, Adventure, Electron shell present). `check:sim` does not run. No still.
 
+## Lead correction (12-09, verified at HEAD)
+
+1. **The 10-second rule needs a source:** `createRunState()` (`src/core/runState.js:153-185`) has no start/elapsed field. Capture `state.simTime` when a run is first seen live, and compare against it. Factory defaults inactive/Adventure; activation happens via `runSession.begin()` (comment `runState.js:145-147`) — wire there, factory alone does nothing.
+2. Citations drifted: Electron nav block is `will-navigate` at `electron/main.cjs:858-862` (802-811 is the screen-awake blocker from the landed dependency); main `beforeunload` is `src/main.js:523-530`; there are five `beforeunload` listeners at HEAD (also `hitchRecorder.js:427`, `telemetry.js:781` — none prompts, conclusion stands; add no sixth effect beyond the prompt decision).
+3. `src/main.js` dirty hunks are an unrelated wallNowMs hoist outside these regions — own-commit begin first, commit only yours. Seat label `deepseek` in jobs.json is stale; this is lane plumbing per audit pattern.
+
 ## Done when
 
 - In the browser, pressing the mouse Back button mid-round leaves you in the round, and closing the tab shows the browser's leave prompt.
