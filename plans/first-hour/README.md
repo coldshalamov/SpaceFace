@@ -4,6 +4,29 @@ This folder is the one live plan for SpaceFace's first hour (Swarm and Adventure
 end of the first boss). It replaces every older queue and board as a source of orders; older planning
 files are history, read for facts about the code only.
 
+## How to run this plan (any agent, any brand; owner 2026-12-09)
+
+1. **The job list** is [`fh2-jobs.json`](fh2-jobs.json). Each job has an id, a brief under `briefs/`, a lane
+   (sim, render, screens, assets), a seat, the files it may touch, `dependsOn`, a budget, a wave, a player
+   value 1–5 and a **risk tier 1–3**.
+2. **Status comes from git.** A job is landed when a commit subject carries `[fh2:<id>]`. Run
+   `node plans/first-hour/fh2-status.mjs` for counts and open jobs by wave, and `--open` for one line per job.
+3. **Pick work** in wave order, highest player value first. Take only jobs whose `dependsOn` have all
+   landed. Hold one writer per lane at a time, and never two jobs that share a file. The owner's focus is
+   the experience: UX, stability and performance first, cosmetics after.
+4. **Build to the brief.** The design call is already made there; do not reopen it. Land it switched on,
+   on the ordinary route, with the code it replaces deleted. End the commit subject with `[fh2:<id>]`. In
+   this shared folder, commit only your own change (`bash scripts/fleet/own-commit.sh begin|commit`).
+5. **Check to the risk tier and stop.** See AGENTS.md, "How much checking a job gets":
+   - tier 1 ships on its own tests;
+   - tier 2 gets one reviewer and one fix round;
+   - tier 3 adds `check:sim` and save migrations.
+
+   Moved goldens are reported, not chased. Edge cases off the ordinary route get a note. Nits never
+   block. The budget is hard.
+6. **When a job fails twice,** stop. Write two lines in the brief under "Changed approach" and move to the
+   next job. Never loop on one job.
+
 ## What we are making (read this before any brief)
 
 **The game.** You fly one small ship into a room full of mass: rocks, freight, wrecks, machinery,
