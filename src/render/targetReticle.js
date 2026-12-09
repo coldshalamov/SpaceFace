@@ -347,6 +347,7 @@ export function createTargetReticle({
     const s = resolve(st);
     if (!s) return null;
     subject.id = s.id; subject.radius = s.radius; subject.klass = s.klass; subject.reach = s.reach || null;
+    subject.fKey = s.fKey === true; // the sigil lights the rope-prompt F only when F is the key the player can press
     localize(s.x, s.z, tl);
     subject.x = tl.x; subject.z = tl.z;
     return subject;
@@ -406,7 +407,7 @@ export function createTargetReticle({
         if (only.id !== lockId) { lockId = only.id; lockKlass = only.klass; lockRadius = only.radius; setLockColors(lockKlass); }
         mode = 'locked'; cx = only.x; cz = only.z; px = cx; pz = cz; hasPos = true; colorMix = 1;
         offX = offZ = 0; leanX = leanZ = 0;
-        sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass, reach: only.reach }, only.x, only.z, step, state.settings);
+        sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass, reach: only.reach, fKey: only.fKey }, only.x, only.z, step, state.settings);
         sigilOn = true;
         // Pad, touch and combat-stick play: no pointer to draw, but the lock still shows where the
         // guns meet the target and flashes landed hits, on the same glyph the mouse sees.
@@ -503,7 +504,7 @@ export function createTargetReticle({
 
     // ---- the sigil ----
     if (mode === 'locked') {
-      sigil.setSubject({ id: sub.id, radius: sub.radius, klass: sub.klass, reach: sub.reach }, sub.x, sub.z, step, state.settings);
+      sigil.setSubject({ id: sub.id, radius: sub.radius, klass: sub.klass, reach: sub.reach, fKey: sub.fKey }, sub.x, sub.z, step, state.settings);
       sigilOn = true;
     } else if (sigilOn) {
       dropSigil(state, droppedId != null ? droppedId : lockId, step);
