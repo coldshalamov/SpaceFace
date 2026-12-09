@@ -13,6 +13,7 @@ import { CSS } from './views/navigationStyles.js';
 import { bindMapMarkup, MAP_CONTROLS, mapControlAttrs, mapControlLabel } from './map/mapControlMap.js';
 import { MAP_WORKBENCH_CSS } from './map/mapWorkbenchCss.js';
 import { chartContactRead } from './map/contactVisibility.js';
+import { chartObjectiveLinePoints } from './map/chartObjectiveLine.js';
 import { createAtlasRelief } from './map/atlasRelief.js';
 import { createRockFieldPainter } from './map/rockFieldRegion.js';
 import { createHoloField } from './map/holoField.js';
@@ -10308,6 +10309,42 @@ _draw() {
 
     // The line being laid (or the course a focused target would take): the same beam, previewed.
     this._drawGalaxyPreview(g, state, screenOf, { reduced, animT });
+
+    // The way to a tracked off-sector objective when nothing is plotted to it: one straight
+    // dashed line from the ship to the goal sector. Static dashes (2 px, 6 on / 6 off —
+    // the routeBeam copy spec), so reduced motion needs no special case. A plotted course
+    // (the Hand beam above) or a line being laid already shows the way, and in-sector
+    // ship→waypoint beams live in the system/local draws, so none of those is doubled here.
+    {
+      const objectivePts = chartObjectiveLinePoints({
+        goal: activeMapGoal(state),
+        currentSectorId: currentSectorId(state),
+        route,
+        routeLayer: this._layers.route,
+        missionLayer: this._layers.mission,
+        layingLine: !!this._line,
+        shipPoint: model.player && model.player.drawPos
+          ? { x: sx(model.player.drawPos.x), y: sy(model.player.drawPos.z) } : null,
+        pointForSector: screenOf,
+      });
+      if (objectivePts && objectivePts.length > 1) {
+        for (let i = 1; i < objectivePts.length; i += 1) {
+          routeScreenSegs.push({ x1: objectivePts[i - 1].x, y1: objectivePts[i - 1].y, x2: objectivePts[i].x, y2: objectivePts[i].y });
+        }
+        g.save();
+        g.strokeStyle = INK.amberHot;
+        g.globalAlpha = 0.9;
+        g.lineWidth = 2;
+        g.lineCap = 'round';
+        if (typeof g.setLineDash === 'function') g.setLineDash([6, 6]);
+        g.beginPath();
+        g.moveTo(objectivePts[0].x, objectivePts[0].y);
+        for (let i = 1; i < objectivePts.length; i += 1) g.lineTo(objectivePts[i].x, objectivePts[i].y);
+        g.stroke();
+        if (typeof g.setLineDash === 'function') g.setLineDash([]);
+        g.restore();
+      }
+    }
 
     // Draw Nodes
     const labelCandidates = [];
