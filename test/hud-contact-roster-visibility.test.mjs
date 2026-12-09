@@ -529,7 +529,9 @@ test('a selected Wasp caption clears the 720p instrument island even when the ch
     const [, rawX, rawY] = /^translate3d\(([-.\d]+)px,([-.\d]+)px,0\)$/.exec(cue.style.transform) ?? [];
     const x = Number(rawX), y = Number(rawY);
     assert.equal(cue.dataset.edge, 'bottom');
-    assert.equal(cue.getAttribute('aria-label'), 'TARGET · Wasp · 2175 m');
+    // fh2-feel-frame-26: the arrow distance is the shared formatDistance reading, so 2175 wu
+    // prints as kilometres (2.2 km), never raw metres — the same grammar as every other surface.
+    assert.equal(cue.getAttribute('aria-label'), 'TARGET · Wasp · 2.2 km');
     assert.ok(x > island.right, 'the bare chevron already clears the island');
     assert.ok(x + 8 - 76 >= island.right || y + 26 < island.top, 'the whole label clears the island');
     const angle = Math.atan2(projection.y - 360, projection.x - 640);
