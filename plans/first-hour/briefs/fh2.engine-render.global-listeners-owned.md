@@ -21,6 +21,13 @@
 ## Risk tier and checks
 Tier 2. `node --test test/hud-listener-ledger.test.mjs test/reinit-listener-drain.test.mjs test/hud-g-lag.test.mjs test/hud-flight-helm.test.mjs test/hud-marker-canvas.test.mjs`. `check:sim` does not run. One still: `node scripts/ui-bench.mjs --shot=flight-hud` and `--walk` on one screen that extends `BaseScreen` (a station screen), to confirm resize still re-lays the HUD. One fresh reviewer, one fix round.
 
+## Lead correction (12-09, verified at HEAD)
+
+1. **Sibling listener the brief missed:** `publishClusterReserve` — add at `hud.js:2000`, hand-remove at `:7704`, same destroy block as `invalidateObjectiveEdgeBoxes` (add :6053/fn :6012, remove :7705). BOTH hand-written removes in that block move to the owned remover; the brief's ":7699-7700 delete" means both, explicitly.
+2. **`base.js` has no `unmount`** — lifecycle is `onHide()` (`base.js:1206`). Wire remover + clear `_orrBaseFieldResize` from `onHide`, and test mount/hide cycles (not mount/unmount). The add at `base.js:531` sits under the `_orrBaseFieldResize` guard (:528-530).
+3. Line refs drifted a few lines at HEAD (hudUnsubscribers :1884, destroy :7659, helm resize :2306, clip-cache :7235, cargoBag resize :688); functions named are exact. Paired sites (`capitalBossOverlayMount`, `flickerGrid`, `glyphMatrix`) stay untouched.
+4. Dirty hunks in hud.js/cargoBag.js are unrelated refactors outside the five sites — own-commit begin first, commit only yours.
+
 ## Done when
 - Resize the window in flight and on a station screen: the HUD, helm, cargo bag and screens re-lay out exactly as before.
 - Number: live window listeners after five HUD rebuilds, before (the new test on HEAD) -> equal to after the first build.
