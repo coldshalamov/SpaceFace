@@ -18,6 +18,10 @@
 - **Depends on:** none
 - **Wave:** 2
 
+## Lead correction (12-09, verified at HEAD)
+
+`disposeObjectNode` (`src/render/renderer.js:37934-37954`) disposes geometry+material only — no textures, no keep-set, no dedupe; delegating per-node would miss textures and double-dispose reused resources. So `disposeSubtree` must itself walk the subtree collecting geometries, materials and texture slots, dedupe them, honour the shared-asset keep-set (marker name at HEAD is `spacefaceSharedAsset`), and dispose each exactly once — that is what the spy test asserts. Keep the existing non-resource teardown beside it (foundry tint release; arena lights/movers/sliders/pulsers and `releaseArenaPropResidency`). Do not edit `src/render/renderer.js` (dirty with another agent's work); the new import edge `arenaSets -> disposeSubtree -> renderer.js` cycles, so verify the module loads in the existing foundry test rig, else mirror the shared checks standalone in the new helper. Line numbers in this brief have drifted a few lines at HEAD; functions named are exact.
+
 ## Risk tier and checks
 Tier 2 (render lifecycle, no look change). `node --test test/scene-leave-disposal.test.mjs test/foundry-render-set.test.mjs test/wsd-swarm-arena-stages-and-bosses.test.mjs test/asset-runtime-disposal.test.mjs test/asset-residency-refcounts.test.mjs`. `check:sim` does not run. One still: `node scripts/engine/world-stills.mjs` for the Foundry stage if the runner names it; open it and confirm the hall still draws (disposal must not touch a live set). One fresh reviewer, one fix round.
 
