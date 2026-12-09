@@ -1,0 +1,21 @@
+# fh2-engine-sim-55a: One target-lookup module over the core grid, first two callers moved
+
+- **Player gets:** Nothing new on screen; beams and blast effects find the same targets through the one core grid, with no per-tick copy of every ship.
+- **Feel / skill / environment:** Feel: unchanged hits, a lighter tick. Skill: unchanged. Environment: unchanged.
+- **Design call:**
+  - TARGET.md section 1: "`combatTable.js` (copy-in SoA) is deleted once the transform table exists: its columns are the table." After jobs 52, 53a and 53b ships, rocks, pickups and bullets are core rows with family columns and a radius query. This job writes the one query module and moves the two readers whose logic is the module itself; job 55b moves the rest; job 56b deletes the file.
+  - `src/core/coreQuery.js` (new, about 60 lines, no state): `queryEntities(state, x, z, radius, out, flagMask)` replaces `queryCombatTableEntities` (same signature, same flagMask bits, now `CORE_FLAGS` with the same four names SHIP, PROJECTILE, PLAYER, WRECK so a call site changes an import and nothing else), `queryRadiusIds(...)` replaces `queryCombatTableRadius`, `rowDistance(state, id, x, z)` replaces `combatTableRowDistance`. Results are resolved through `state.entities.get`, exactly as today. Order rule: quote job 52's order contract (rows enter in ascending entity id, stable counting sort, queries return ids merged by id); this job does not restate or change it.
+  - New test-kit helper `test/helpers/primeCoreRows.js` (in Files): `primeCoreRows(state)` registers core rows for a fixture's entities; it replaces `packCombatTable(state)` in test priming.
+  - At job start run `git grep -n "combatTable" -- src` and paste the importer list in the commit message; that list, not this brief's memory of it, is the work for 55a and 55b together.
+  - Replays: result sets and order identical (same flags, same distance test, ascending id); exact.
+- **Build:**
+1. Write coreQuery.js and primeCoreRows.js; port the flags.
+2. Move src/combat/physicalEffects.js and src/systems/combat.js to it.
+3. Test (test/core-query.test.mjs, new): a 300-entity fixture gives identical sets, order and flag filtering against `queryCombatTableEntities` run at HEAD, for 1,000 random queries.
+- **Files:** src/core/coreQuery.js (new), test/helpers/primeCoreRows.js (new), src/combat/physicalEffects.js, src/systems/combat.js, test/core-query.test.mjs (new). **Lane:** sim
+- **Deletes:** the combatTable imports in physicalEffects.js and combat.js.
+- **Done means on:** Always; the only target lookup for these callers.
+- **Check:** node --test test/core-query.test.mjs via own-tree; npm run -s check:sim exact; node scripts/engine/behaviour-lock.mjs check (private folder).
+- **Budget:** 60 minutes. **Seat:** lane
+- **Depends on:** fh2-engine-sim-53b, fh2-engine-sim-47
+- **Wave:** 3

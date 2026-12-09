@@ -1,0 +1,28 @@
+# fh2-engine-sim-52: The crowd core owns the one spatial grid and answers radius and lane queries from it (Rust side)
+
+- **Player gets:** Nothing visible yet; this is the floor under every crowd speed-up that follows. The ship, rock and pickup scans that cost the tick in a crowded fight become one grid lookup.
+- **Feel / skill / environment:** Feel: a crowd of sixty holds the frame. Skill: unchanged. Environment: unchanged.
+- **Design call:**
+  - TARGET.md section 2 binds this: "One uniform spatial grid rebuilt once per step (counting sort). It replaces every per-system entity scan"; section 5 step 3 orders it "pickups / debris -> rocks -> ships/AI motor". The core already has the grid (engine/crowd-core/src/lib.rs, 128 WU cells over the largest arena, rebuilt in `cc_step` for the bullet sweep, plus a second hash in the `near` test of the free-flight module that job 39 deletes) and the ship, rock and pickup rows (`cc_ship_add`, `cc_rock_add`, `cc_pickup_add`, which today have no caller outside the loader). JS has two more: src/core/spatialHash.js and, from job 16b/a1, src/core/csrGrid.js (counting sort over Float32 columns, 160 WU cells). The one-grid call: **the core's grid is the grid; `csrGrid.js` survives only as its JS reader** (job 53), so there is no second grid and no second build. Do not add a new grid structure.
+  - Cell size is one constant, 160 WU (the value jobs 36 and 16b already use; arena width 32 km gives 200 x 200 cells, under the existing cell-entry capacity). The bullet sweep is cell-size-independent in what it hits.
+  - Design (all in Rust, f64, no allocation per step, no random draws, counting sort as today):
+    1. The grid indexes every live transform row that has a family: ships, rocks, pickups, bullets, plus the player and stations as `family` tags on the transform row (the `xf` table already has `family u8`; add an `id u32` column holding the entity id, written at registration).
+    1a. Order contract (pinned here; jobs 53a, 53b, 55a and 57a quote this rule and never restate their own): rows enter the grid in ascending entity id (the spawn counter is monotonic; the build walks the per-family dense lane list kept in spawn order, never raw transform-slot order, because a slot is reused and is not an id). The counting sort is stable, so each cell keeps ascending id. `cc_query_radius` and `cc_query_nearest_k` return entity ids, merged by id with a k-way merge over the at most nine cell runs (each run already ascending), with no general sort and no string key. Ties on distance break by lower id. A Rust test fails if two rows that reuse a freed slot come back out of id order.
+    2. New exports: `cc_grid_cell() -> f64`, `cc_grid_build()` (called once from `cc_step`; also callable alone), `cc_query_radius(x, z, r, family_mask, out_ptr_cap) -> count` writing entity ids in ascending id order (rule 1a), `cc_query_lane(family, out)` for a whole family in spawn order, and `cc_query_nearest_k(x, z, k, family_mask, exclude_id, out)` for the neighbour jobs. The CSR arrays (`cell_start`, `cell_items`) are readable through `cc_ptr` table 10 so JS can hold typed views.
+    3. Ship, rock and pickup rows gain the family columns the later jobs read: `hull f64`, `team u8`, `flags u32` (the existing `COMBAT_TABLE_FLAGS` bits), `radius f64` (exists as `r`), `mass f64`. Writers stay the owning JS systems, through column views (one writer per field, I-law).
+    4. Delete the `near` grid and `Near` struct with the free-flight module when job 39 lands (this job must not re-add a dependency on them); `cc_ptr` table 9 is retired with it.
+  - The wasm is rebuilt and committed (`cargo build --target wasm32-unknown-unknown --release`, the toolchain is installed on this machine: `cargo` and `rustc` resolve). If the build cannot run, the job does not land.
+  - Serial Rust chain: only one job writes engine/crowd-core at a time, in this order: 52 -> 54 -> 57a -> 57b -> 58a -> 58b. The last Build step of every job in the chain is: update to the tip of master, rebuild the wasm from that tip (`cargo build --target wasm32-unknown-unknown --release`) and commit that binary; never carry a wasm built on a branch, because a binary cannot be merged.
+  - Replay-exact on the JS side (nothing is called yet beyond the bullet sweep); the Rust unit tests carry the proof.
+- **Build:**
+1. Cell constant, build over `xf` rows, CSR arrays, the five exports and `cc_ptr` table 10.
+2. Family columns on the ship, rock and pickup rows.
+3. Rust tests in tests.rs: 1,000 random radius queries against a brute-force reference (identical sets, ascending id order); a reuse test (add 20 rows, free the middle ones, add 20 more so slots are reused, query: ids come back ascending, and the test fails if the build walks raw slot order); nearest-k ties break by lower id; the build is zero-allocation (memory bytes equal before and after).
+4. Last step: update to the tip of master, rebuild and commit `src/core/crowdCore/crowd_core.wasm` from that tip.
+- **Files:** engine/crowd-core/src/lib.rs, engine/crowd-core/src/tests.rs, src/core/crowdCore/crowd_core.wasm. **Lane:** sim
+- **Deletes:** the core-internal duplicate grid for the `near` test (with job 39) and the single-purpose bullet-sweep cell layout, replaced by the shared one.
+- **Done means on:** The bullet sweep already runs through the grid on the ordinary route; the new exports are called by job 53 in the same wave.
+- **Check:** `cargo test` in engine/crowd-core; node --test test/crowd-core.test.mjs; npm run -s check:sim (must hold exact).
+- **Budget:** 90 minutes. **Seat:** lane
+- **Depends on:** fh2-engine-sim-a1-land-pr1365, fh2-engine-sim-36, fh2-engine-sim-39, fh2-engine-sim-41
+- **Wave:** 3

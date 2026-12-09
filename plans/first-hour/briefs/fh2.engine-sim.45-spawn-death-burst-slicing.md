@@ -12,6 +12,7 @@
   - Number (one run decides, no tuning loop): `node scripts/bench-sim-fight.mjs --scene=swarm6 --profile` through game-lock prints steps over 33 ms and p99; both fall against the same bench taken before the job at HEAD. A deterministic test proves the cap: no tick admits more than the unit budget or frees more than the removal budget, in a scripted 60-kill, 12-hull burst.
   - Files shared with other jobs: physics.js is also edited by `fh2-engine-render-sim-garbage` (it depends on this job) and sg02DynamicBodyOwner.js by the physics jobs 39-41 (this job lands first). Commit only your hunks.
 - **Build:**
+1. (Pin) Export `SPAWN_UNITS_PER_TICK`, record `diag.spawnUnitsThisTick`, and add a test line that fails if the constant is removed (job 51 reads the counter).
 1. Spawn ledger in coreSystem.js with unit costs and `pendingSpawns` in the census; survivalWave.js and hullFracture.js read it.
 2. Removal queue and `REMOVE_BODIES_PER_TICK` drain in the physics body owner.
 3. Chip body pool for chips, shards and chunks.
