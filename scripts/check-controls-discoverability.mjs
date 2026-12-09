@@ -19,7 +19,7 @@ assert.match(settingsSource, /_renderFixedShortcuts\(pane\)/,
   'Controls tab must render the fixed ship/system shortcut reference near rebinds');
 assert.match(settingsSource, /sf-controls-fixed-shortcuts/,
   'Fixed shortcut reference needs a stable style/test hook');
-assert.match(settingsSource, /Ship\/System Shortcuts/,
+assert.match(settingsSource, /Ship and system shortcuts/,
   'Fixed shortcut section needs a clear player-facing heading');
 
 for (const action of ['dock', 'missionLog', 'localmap', 'starmap', 'codex', 'techTree', 'cargo', 'comms', 'drill', 'claimBase']) {
@@ -29,13 +29,13 @@ for (const action of ['dock', 'missionLog', 'localmap', 'starmap', 'codex', 'tec
 
 const requiredRows = [
   ['Dock / interact', BINDINGS.dock.label],
-  ['Mission Log', BINDINGS.missionLog.label],
-  ['Local Map', BINDINGS.localmap.label],
-  ['Star Map', BINDINGS.starmap.label],
+  ['Mission log', BINDINGS.missionLog.label],
+  ['Local map', BINDINGS.localmap.label],
+  ['Star map', BINDINGS.starmap.label],
   ['Codex', BINDINGS.codex.label],
-  ['Tech Tree', BINDINGS.techTree.label],
-  ['Cargo Hold', BINDINGS.cargo.label],
-  ['Comms Log', BINDINGS.comms.label],
+  ['Pilot Tree', BINDINGS.techTree.label],
+  ['Cargo hold', BINDINGS.cargo.label],
+  ['Comms log', BINDINGS.comms.label],
 ];
 
 for (const [label] of requiredRows) {
@@ -47,10 +47,12 @@ assert.match(settingsSource, /Fixed shortcuts are listed below/,
   'Controls intro should explain why fixed shortcuts appear beside rebinds');
 assert.match(settingsSource, /Flight keys above can be rebound here\. These interface shortcuts are for reference\./,
   'Controls footer should distinguish rebindable flight keys from fixed interface keys');
-assert.match(settingsSource, /Massline: tap latch\/cut; hold line control/,
-  'Settings must name the live Massline tap/hold grammar');
-assert.match(settingsSource, /A\/Cross Massline, B dock when prompted/,
-  'Settings must disclose the gamepad Massline verb and the B dock verb');
+assert.match(settingsSource, /tether: 'Rope: tap to rope, hold to reel, release to throw'/,
+  'Settings must name the live Rope tap/hold grammar');
+assert.match(settingsSource, /massline: 'Rope: tap to rope, hold to reel, release to throw'/,
+  'Settings pad remap must teach the Rope verb');
+assert.match(settingsSource, /dock: 'Dock \(when prompted\)'/,
+  'Settings pad remap must disclose the Dock verb');
 assert.match(settingsSource, /masslineBindingProfile\s*=\s*MASSLINE_BINDING_PROFILE_SPACE/,
   'Reset to defaults must explicitly adopt the current Space-primary profile');
 assert.match(helpSource, /reel\/pay out\/orbit/,
@@ -58,14 +60,14 @@ assert.match(helpSource, /reel\/pay out\/orbit/,
 assert.match(helpSource, /resolveActionLabel/,
   'Help must resolve rebindable keys from src/systems/input.js');
 // TEACH-09 turned the pad sheet from a hand-typed table into a projection of the resolved map, so
-// the Massline cell no longer exists as a source literal. Assert what the sheet actually teaches
+// the Rope cell no longer exists as a source literal. Assert what the sheet actually teaches
 // instead: stronger than matching a string in the file, and it still fails if the projection ever
 // stops naming the verb.
 {
   const { gamepadControlRows } = await import('../src/ui/screens/help.js');
-  const massline = gamepadControlRows(null).find(row => row[0] === 'Massline');
-  assert.deepEqual(massline, ['Massline', null, 'A / Cross'],
-    'Help must teach the gamepad Massline key');
+  const rope = gamepadControlRows(null).find(row => row[0] === 'Rope');
+  assert.deepEqual(rope, ['Rope', null, 'LT / L2'],
+    'Help must teach the gamepad Rope seat');
 }
 assert.match(hudSource, /mountOrreryCluster\(/,
   'the active flight HUD must mount the shared ORRERY instrument');
@@ -75,7 +77,7 @@ const line = readOrdnanceModel({ settings: { gameplay: { controlScheme: 'pilot' 
   tether: ['KeyP'], forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: ['KeyL'], boost: ['KeyB'],
 } } }, player: { cargo: { items: {} }, tether: { active: true } }, entities: new Map() }, null)[String(POWER_SLOT.line)];
 assert.equal(line.key, 'P', 'the Line socket must name the actual rebound key');
-assert.match(line.tip, /Hold P.*I REEL.*K PAY OUT.*J\/L ORBIT.*B PUMP/,
+assert.match(line.tip, /Hold P to reel in.*K PAY OUT.*J\/L ORBIT.*B PUMP/,
   'the active tether HUD must teach the live line-control axes');
 assert.match(promptSource, /resolveActionLabel/,
   'Persistent keyboard hints must resolve flight keys from input.js');
