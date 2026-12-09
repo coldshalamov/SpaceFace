@@ -407,6 +407,19 @@ export const heat = {
       this._raise(FactionsAggroAdd, 'faction hostile', p && p.factionId != null ? { factionId: p.factionId } : null);
     });
 
+    // Heist plants name the physical theft; heat is the one writer that turns it into WANTED.
+    // The four producers emit heat:add { delta, reason }: heistVanesOwnHull.js:155 (3,
+    // vanes_hull_stolen), heistWarshipPourPlate.js:104 (2, warship_plate_heist),
+    // heistWholeString.js:112 (2, whole_string_heist), jobBorrowedAccordingToYou.js:78
+    // (1, line_cut_theft). The write routes through _raise like every other raise, so the run
+    // seal and the 0..1 clamp still hold and presentation hears one heat:changed. A malformed
+    // or non-positive delta is refused here rather than clamped into a free raise.
+    bus.on('heat:add', (p) => {
+      const d = Number(p && p.delta);
+      if (!Number.isFinite(d) || d <= 0) return;
+      this._raise(d, (p && typeof p.reason === 'string' && p.reason) || 'heat:add');
+    });
+
     // These boundaries may move simTime backwards while the system instance survives. Per-burst
     // clocks are transient and must not inherit a future timestamp into a new/restored run.
     bus.on('game:started', () => this._resetTransientTiming());
