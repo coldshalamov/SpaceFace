@@ -921,7 +921,7 @@ export const tetherGameplay = {
       sourceReceiptId,
       targetReceiptId: receiptId,
     });
-    this._tumbleBridledPair(state, source, target);
+    this._tumbleBridledPair(state, source, target, result.attachment);
     return true;
   },
 
@@ -929,7 +929,7 @@ export const tetherGameplay = {
   // Each end feels only the share the other mass can yank: dV = ΔV * m_partner / (m + m_p).
   // Two lights both lose the helm (B11). A heavy's share falls under the hitstun floor, so it
   // keeps the stick. This owner still never writes velocity.
-  _tumbleBridledPair(state, source, target) {
+  _tumbleBridledPair(state, source, target, attachment) {
     if (!combatFlag('weaponImpulseConsequences', state.runtime && state.runtime.features)) return;
     if (!isBridleTumbleHull(source) || !isBridleTumbleHull(target)) return;
     const relX = finite(source.vel && source.vel.x) - finite(target.vel && target.vel.x);
@@ -945,11 +945,11 @@ export const tetherGameplay = {
       finite(target.physicsBody && target.physicsBody.mass, finite(target.mass, 1)),
     );
     const sum = sourceMass + targetMass;
-    this._publishBridleCatchHitstun(state, source, target, deltaV * (targetMass / sum), relX, relZ);
-    this._publishBridleCatchHitstun(state, target, source, deltaV * (sourceMass / sum), -relX, -relZ);
+    this._publishBridleCatchHitstun(state, source, target, deltaV * (targetMass / sum), relX, relZ, attachment, source.id);
+    this._publishBridleCatchHitstun(state, target, source, deltaV * (sourceMass / sum), -relX, -relZ, attachment, source.id);
   },
 
-  _publishBridleCatchHitstun(state, victim, partner, deltaV, dirX, dirZ) {
+  _publishBridleCatchHitstun(state, victim, partner, deltaV, dirX, dirZ, attachment, sourceId) {
     if (!victim || victim.id === state.playerId) return;
     const victimMass = Math.max(
       0.1,
@@ -959,6 +959,11 @@ export const tetherGameplay = {
       0.1,
       finite(partner.physicsBody && partner.physicsBody.mass, finite(partner.mass, 1)),
     );
+    // The ship whose rope this is: a player-fired web or bridle is owned by an NPC but controlled
+    // by the player, so the controller wins; an NPC rope has no controller and stays its owner's.
+    const actorId = attachment
+      ? (attachment.controllerId ?? attachment.ownerId ?? sourceId)
+      : sourceId;
     publishHitstunImpulse(this.bus, {
       source: TETHER_SHARE_SOURCE,
       victimId: victim.id,
@@ -975,6 +980,7 @@ export const tetherGameplay = {
         source: 'twin_bridle',
         tag: 'twin_bridle_catch',
         partnerId: partner.id,
+        actorId,
       }),
       tick: state.tick,
     });
@@ -2595,6 +2601,9 @@ export const tetherGameplay = {
           source: 'share',
           tag: 'massline_share',
           attachmentId: attachment.id == null ? null : String(attachment.id),
+          // The ship whose rope this is: a player-fired web or bridle is owned by an NPC but
+          // controlled by the player, so the controller wins; an NPC rope stays its owner's.
+          actorId: attachment.controllerId ?? attachment.ownerId,
         }),
         tick: state.tick,
       });

@@ -4,8 +4,10 @@ import test from 'node:test';
 
 import { playAuthoredVerbCue } from '../src/audio/combatVerbCues.js';
 import { audio } from '../src/audio/audioSystem.js';
+import { HITSTUN_IMPULSE_EVENT } from '../src/combat/impulseKernel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { TABLE_HEARING_FAR_WU } from '../src/render/tabletopPolicy.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 function makeHost(victimPos = { x: 40, z: 0 }) {
   const played = [];
@@ -59,6 +61,71 @@ function makeSoundingHost(victimPos) {
   host._wallClockMs = () => 1000;
   return host;
 }
+
+// A real tetherGameplay share: entity 2 loses its helm and passes the tumble to entity 3 down
+// their active rope. The attachment's controllerId/ownerId decide whose rope it is.
+function shareTumble(controllerId) {
+  const player = { id: 1, alive: true, pos: { x: 0, z: 0 }, physicsBody: { mass: 20 } };
+  const victim = { id: 2, alive: true, pos: { x: 0, z: 0 }, physicsBody: { mass: 20 } };
+  const partner = { id: 3, alive: true, pos: { x: 10, z: 0 }, physicsBody: { mass: 20 } };
+  const state = {
+    mode: 'flight', tick: 9, simTime: 0.15, playerId: 1,
+    entities: new Map([[1, player], [2, victim], [3, partner]]),
+    entityList: [player, victim, partner],
+    combat: {
+      attachments: {
+        byId: {
+          att_share: {
+            id: 'att_share', state: 'active', ownerId: 2, targetId: 3,
+            ...(controllerId != null ? { controllerId } : {}),
+          },
+        },
+      },
+    },
+  };
+  const emitted = [];
+  const bus = { emit(name, payload) { emitted.push({ name, payload }); }, on() { return () => {}; } };
+  const system = Object.create(tetherGameplay);
+  system.state = state;
+  system.bus = bus;
+  system.helpers = {
+    combatPhysics: { getAttachmentTelemetry: () => ({ attachmentId: 'att_share', phase: 'loaded' }) },
+  };
+  system._shareHelmLoss({ victimId: 2, source: 'collision', deltaV: 40, dirX: 0, dirZ: 1 });
+  const published = emitted.find(
+    (event) => event.name === HITSTUN_IMPULSE_EVENT && event.payload.victimId === 3,
+  ) || null;
+  return published && published.payload;
+}
+
+test('a player-owned rope share whooshes', () => {
+  const published = shareTumble(1);
+  assert.ok(published, 'the share down the active rope is published');
+  assert.equal(published.provenance.actorId, 1, 'the player controls this rope');
+  const { host, played } = makeHost();
+  playAuthoredVerbCue(host, 'combat:tumbled', {
+    victimId: published.victimId,
+    attackerId: published.attackerId,
+    source: published.source,
+    provenance: published.provenance,
+  });
+  assert.equal(played.length, 1);
+  assert.equal(played[0].recipe, 'sfx_tumble_whoosh');
+});
+
+test('an NPC-owned rope share stays silent', () => {
+  const published = shareTumble();
+  assert.ok(published, 'the share down the active rope is published');
+  assert.equal(published.provenance.actorId, 2, 'the rope belongs to the NPC owner');
+  const { host, played } = makeHost();
+  playAuthoredVerbCue(host, 'combat:tumbled', {
+    victimId: published.victimId,
+    attackerId: published.attackerId,
+    source: published.source,
+    provenance: published.provenance,
+  });
+  assert.equal(played.length, 0);
+});
 
 test('an NPC-on-NPC tumble plays nothing', () => {
   const { host, played } = makeHost();
