@@ -531,13 +531,19 @@ function faultFlightActions(host, message) {
   host.releaseHeldControls?.('input-overflow');
 }
 
-function appendFlightEdge(host, edge) {
+function appendFlightEdge(host, edge, overflow = 'fault') {
   if (host._flightEdgeFault) return false;
   const queue = flightEdgeQueue(host);
   edge.actionSequence = issueFlightEdge(host, edge);
   if (queue.length === KEY_EDGE_CAP || edge.actionSequence === 0) {
     rejectFlightEdge(host, edge, 'input-overflow');
-    faultFlightActions(host, `Flight action capacity exceeded at ${edge.action}`);
+    // A burst of sampled touch taps is a queue, not an input fault: the first 64 play,
+    // the extra taps in that batch are rejected, and a fresh tap after the drain still works.
+    // Keyboard, gamepad, wheel and mouse callers still fault so a lost press is surfaced,
+    // and a ledger that cannot reserve any sequence (0) faults on every source.
+    if (overflow !== 'drop' || edge.actionSequence === 0) {
+      faultFlightActions(host, `Flight action capacity exceeded at ${edge.action}`);
+    }
     return false;
   }
   queue.push(edge);
@@ -1289,7 +1295,7 @@ export const input = {
               quarantine[action] = false;
             } else if (!wasHeld[action] && !quarantine[action]) {
               appendFlightEdge(this, { action, pressed: true, source: 'touch',
-                sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt });
+                sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt }, 'drop');
             }
           }
           if (d.frame?.active === false || d.frame?.cancelledRoles?.includes?.('tether')) {
@@ -1299,7 +1305,7 @@ export const input = {
             // fixed step. Keep both edges of a quick tap for the Line grammar.
             appendFlightEdge(this, { action: 'tether', pressed: tetherHeld, source: 'touch',
               attachment: d.tetherAttachment === undefined ? captureLineIdentity(this.state) : d.tetherAttachment,
-              sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt });
+              sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt }, 'drop');
           }
           if (d.frame?.active === false || d.frame?.cancelledRoles?.includes?.('stick')) {
             this._touchThrow = null;
