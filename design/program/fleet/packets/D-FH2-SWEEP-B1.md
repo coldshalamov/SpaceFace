@@ -7,6 +7,11 @@ Seat: deepseek. This is a batch packet: follow the "Batch packets" section of `d
 - Write the final receipt right after the last commit, then exit. Do not sit idle after the receipt.
 - Do not push. No game boots.
 - Never run `git add -A`, `git add .` or `git add -N`. Stage exact paths only.
+- **Shared files.** On 12-09 at 07:15, other agents had uncommitted edits in `src/ui/hud.js`, `src/systems/gamepad.js`,
+  `src/data/inputContexts.js` and `src/save/saveSystem.js`, and a live session was editing hud.js and gamepad.js. For
+  every file you touch, run `bash scripts/fleet/own-commit.sh begin <paths>` before your first edit. Commit with
+  `bash scripts/fleet/own-commit.sh commit "<message> [fh2:<id>]" <paths>`, which commits only your own change. Never
+  revert or restore another agent's hunks.
 
 **Source.** On 12-08 at 21:40, eight Muse Ember reviewers swept the show build (`f0ebf62cdcf`). Sonnet skeptics then
 confirmed each bug below against that build's code. Master has moved on since then, so **first check each bug at HEAD**.
