@@ -188,19 +188,6 @@ export const SURVIVAL_EVOLUTIONS = freezeDeep([
     price: 54,
     blurb: 'The pulse laser, the twin mount, and the piercing core become one herald fan. The gun stays bolted. The two rigs are spent.',
   },
-  {
-    // SWARM-08 — a second gun-gated path, after the pulse cadence: the bolted barrage rack
-    // turns the fire-control computer and the seeking bank into a third barrel on every
-    // shot. The rack is not spent. The product is medium, so the parts it spends are too.
-    id: 'triad_volley',
-    defId: 'mod_triad_mount',
-    name: 'Triad Mount',
-    verb: 'Evolve',
-    consumes: ['mod_targeting_computer_m', 'mod_smart_bank'],
-    requiresFittedGun: 'wpn_micro_barrage_m',
-    price: 58,
-    blurb: 'The barrage, the targeting computer, and the seeking bank become one triad mount. The rack stays bolted. The two rigs are spent.',
-  },
 ]);
 
 const EVOLUTION_BY_ID = new Map(SURVIVAL_EVOLUTIONS.map((evo) => [evo.id, evo]));

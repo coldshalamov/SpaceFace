@@ -84,7 +84,6 @@ import {
   swarmLegendaryById,
 } from '../data/swarmDraft.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
-import { swarmRunRank, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
 import {
   brokerMultiplier,
   consumeHangarReroll,
@@ -228,10 +227,6 @@ export const survivalDraft = {
     const run = liveSurvivalRun(this.state);
     const held = heldDefIds(this.state);
     const offers = (this._offers ? this._offers.slice() : [])
-      // Backstop for the deal-time exclusion in _openDraft: at the +1 Shot cap the Twin Mount row stays in
-      // the seeded stock but is hidden; forked_volley still needs a Twin bought before +1 Shot rank 2.
-      .filter((offer) => !(run && isSwarmRuleset(run.ruleset) && offer.defId === 'mod_twin_mount'
-        && swarmRunRank(run, SWARM_RANK_SHOT_ID) >= SWARM_RANK_SHOT_MAX))
       // A demoed row stays on the shelf though its defId now reads "held" — the trial copy is
       // not owned, and this card is the only way to buy it before the armory closes.
       .filter((offer) => !isNoOpDuplicateOffer(offer, held, run && run.ruleset)
@@ -564,10 +559,6 @@ export const survivalDraft = {
       // The ruleset selects the POOL. A swarm run also draws attack traits and support modules,
       // because a three-slot weapon pool has nothing left to say after three picks.
       ruleset: run.ruleset,
-      // At the +1 Shot cap a Twin Mount sale is dead, so it is kept out of the DEAL (a different card
-      // fills the slot) rather than hidden afterwards, which would leave a hand of two.
-      excludeDefIds: isSwarmRuleset(run.ruleset) && swarmRunRank(run, SWARM_RANK_SHOT_ID) >= SWARM_RANK_SHOT_MAX
-        ? ['mod_twin_mount'] : [],
     };
     this._rerolls = 0;
     this._pendingReroll = null;

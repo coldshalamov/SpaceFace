@@ -25,9 +25,10 @@ const NEW_EVOLUTIONS = [
   { id: 'serrated_sweep', defId: 'mod_serrated_sweep_s', consumes: ['mod_monofilament_sweep_m', 'mod_charge_rack'] },
 ];
 
-test('w-270: the synthesis shelf meets the authored 15–20 aim', () => {
-  assert.ok(SURVIVAL_EVOLUTIONS.length >= 15 && SURVIVAL_EVOLUTIONS.length <= 20,
-    `aim was 15–20 named trades, shelf holds ${SURVIVAL_EVOLUTIONS.length}`);
+test('w-270: the synthesis shelf meets the authored aim', () => {
+  // 09b retired the triad volley synthesis, so the shelf holds 14 of the authored 15.
+  assert.ok(SURVIVAL_EVOLUTIONS.length >= 14 && SURVIVAL_EVOLUTIONS.length <= 20,
+    `aim is 14–20 named trades, shelf holds ${SURVIVAL_EVOLUTIONS.length}`);
 });
 
 test('w-270: each new evolution consumes real parts and lands a real, wired module', () => {

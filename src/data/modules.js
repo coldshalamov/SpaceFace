@@ -800,77 +800,78 @@ const SHIPPED_MODULES = [
     variantBonuses: { cargoCapPct: 0.20 },
   },
 
-  // ===================== CRUCIBLE GRAMMAR RIGS (PQ-133.11) =====================
-  // Ids match landed attack traits so a fitted slot is the same grammar the compiler already knows.
+  // ===================== ADVENTURE TRAIT RIGS (PQ-133.11) =====================
+  // Ids match landed attack traits so a fitted slot is the same grammar the compiler already
+  // knows. They are Adventure station stock only (`adventureOnly`): the Swarm Bench never sells
+  // a trait — the level-up hand grants traits as ranked cards, and a bought row would stack on
+  // the same trait the hand already gave (fh2-feel-swarm-curve-09b). The Twin Mount rig carries
+  // rank 2: it replaces the retired Triad Mount, whose one rank threw two extra bolts, and a
+  // pilot who bought the M rig keeps that power (the v28 save migration swaps the fitting).
   {
     id: 'mod_twin_mount', name: 'Twin Mount', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 12000,
-    requiresTech: 'tech_attack_topology', energyDraw: 2,
-  },
-  {
-    id: 'mod_triad_mount', name: 'Triad Mount', slotType: 'utility', size: 'M', tier: 3, mass: 6, price: 38000,
-    requiresTech: 'tech_attack_topology', energyDraw: 6,
+    requiresTech: 'tech_attack_topology', energyDraw: 2, attackTraitRank: 2, adventureOnly: true,
   },
   {
     id: 'mod_piercing_core', name: 'Piercing Core', slotType: 'utility', size: 'S', tier: 2, mass: 2, price: 14000,
-    requiresTech: 'tech_attack_topology', energyDraw: 1,
+    requiresTech: 'tech_attack_topology', energyDraw: 1, adventureOnly: true,
   },
   {
     id: 'mod_forked_core', name: 'Forked Core', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 18000,
-    requiresTech: 'tech_attack_topology', energyDraw: 2,
+    requiresTech: 'tech_attack_topology', energyDraw: 2, adventureOnly: true,
   },
   {
     id: 'mod_bank_shot', name: 'Bank Shot', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 16000,
-    requiresTech: 'tech_ricochet_ballistics', energyDraw: 2,
+    requiresTech: 'tech_ricochet_ballistics', energyDraw: 2, adventureOnly: true,
   },
   {
     id: 'mod_smart_bank', name: 'Smart Bank', slotType: 'utility', size: 'M', tier: 3, mass: 5, price: 44000,
-    requiresTech: 'tech_ricochet_ballistics', energyDraw: 5, legality: 'contraband',
+    requiresTech: 'tech_ricochet_ballistics', energyDraw: 5, legality: 'contraband', adventureOnly: true,
   },
   {
     id: 'mod_ion_payload', name: 'Ion Payload', slotType: 'utility', size: 'S', tier: 2, mass: 2, price: 15000,
-    requiresTech: 'tech_payload_conduction', energyDraw: 2, legality: 'restricted',
+    requiresTech: 'tech_payload_conduction', energyDraw: 2, legality: 'restricted', adventureOnly: true,
   },
   {
     id: 'mod_incendiary_payload', name: 'Incendiary Payload', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 17000,
-    requiresTech: 'tech_payload_conduction', energyDraw: 2, legality: 'restricted',
+    requiresTech: 'tech_payload_conduction', energyDraw: 2, legality: 'restricted', adventureOnly: true,
   },
   {
     id: 'mod_gravity_tag', name: 'Gravity Tag', slotType: 'utility', size: 'S', tier: 2, mass: 2, price: 16000,
-    requiresTech: 'tech_payload_conduction', energyDraw: 2,
+    requiresTech: 'tech_payload_conduction', energyDraw: 2, adventureOnly: true,
   },
   {
     id: 'mod_relay_arc', name: 'Relay Arc', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 22000,
-    requiresTech: 'tech_payload_conduction', energyDraw: 3, legality: 'restricted',
+    requiresTech: 'tech_payload_conduction', energyDraw: 3, legality: 'restricted', adventureOnly: true,
   },
   {
     id: 'mod_bank_relay', name: 'Bank Relay', slotType: 'utility', size: 'M', tier: 3, mass: 5, price: 48000,
-    requiresTech: 'tech_ricochet_ballistics', energyDraw: 4, legality: 'restricted',
+    requiresTech: 'tech_ricochet_ballistics', energyDraw: 4, legality: 'restricted', adventureOnly: true,
   },
   {
     id: 'mod_tether_capacitor', name: 'Tether Capacitor', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 20000,
-    requiresTech: 'tech_tractor_systems', energyDraw: 3,
+    requiresTech: 'tech_tractor_systems', energyDraw: 3, adventureOnly: true,
   },
   {
     id: 'mod_conductive_path', name: 'Conductive Path', slotType: 'utility', size: 'M', tier: 3, mass: 4, price: 36000,
-    requiresTech: 'tech_payload_conduction', energyDraw: 3, legality: 'restricted',
+    requiresTech: 'tech_payload_conduction', energyDraw: 3, legality: 'restricted', adventureOnly: true,
   },
   {
     id: 'mod_cryo_payload', name: 'Cryo Payload', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 19000,
-    requiresTech: 'tech_payload_conduction', energyDraw: 2,
+    requiresTech: 'tech_payload_conduction', energyDraw: 2, adventureOnly: true,
   },
   {
     id: 'mod_cryo_gyros', name: 'Cryo Gyros', slotType: 'utility', size: 'M', tier: 3, mass: 7, price: 62000,
-    requiresTech: 'tech_orbit_cryo', energyDraw: 8,
+    requiresTech: 'tech_orbit_cryo', energyDraw: 8, adventureOnly: true,
   },
   {
     id: 'mod_herald_fan', name: 'Herald Fan', slotType: 'utility', size: 'S', tier: 2, mass: 2, price: 11000,
-    requiresTech: 'tech_attack_topology', energyDraw: 1,
+    requiresTech: 'tech_attack_topology', energyDraw: 1, adventureOnly: true,
   },
   {
     // CRU-038 named synthesis (src/data/survivalEvolutions.js): the armory conversion consumes
     // Bank Shot + Relay Arc + Ion Payload, so one S slot carries what used to need three.
     id: 'mod_storm_carom', name: 'Storm Carom', slotType: 'utility', size: 'S', tier: 4, mass: 6, price: 96000,
-    requiresTech: 'tech_ricochet_ballistics', energyDraw: 6, legality: 'restricted',
+    requiresTech: 'tech_ricochet_ballistics', energyDraw: 6, legality: 'restricted', adventureOnly: true,
   },
   // ── FACTION EXCLUSIVES — standing-gated hardware (`exclusivity: { factionId, minRep }`). The
   // owning faction fits these only at Allied standing (rep ≥ 400, the tier systems/factions.js

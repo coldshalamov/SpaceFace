@@ -130,16 +130,6 @@ test('multishot: extra roots cost heat and proc, first root is free', () => {
   assert.equal(funded.emitted.length * 1, spec.emitter.rootCount);
 });
 
-test('triad mount spends two sibling procs or suppresses what it cannot pay', () => {
-  const spec = compile('wpn_pulse_laser_s', [['mod_triad_mount', 1]]);
-  assert.equal(spec.emitter.rootCount, 3);
-  const runtime = lineageFor(spec);
-  runtime.budget.remaining = 1;
-  const volley = emitVolley(spec, runtime);
-  assert.equal(volley.emitted.length, 2);
-  assert.equal(volley.suppressed.length, 1);
-});
-
 test('pierce continues through a bounded target count with same-target cooldown', () => {
   const spec = compile('wpn_autocannon_s', [['mod_piercing_core', 1]]);
   const runtime = lineageFor(spec);

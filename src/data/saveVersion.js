@@ -31,4 +31,6 @@
 //      (absent before v26; the migration normalizes any stray record and leaves it absent otherwise).
 // v27: weapon levels are gone from Swarm — a legacy run blob drops its swarm_weapon_level
 //      receipts and resumes at stock gun rates (fh2-feel-swarm-curve-09).
-export const CURRENT_VERSION = 27;
+// v28: Triad Mount is retired — a saved Adventure fitting or spare swaps to the Twin Mount
+//      rig, whose attackTraitRank: 2 carries the same two extra bolts (fh2-feel-swarm-curve-09b).
+export const CURRENT_VERSION = 28;

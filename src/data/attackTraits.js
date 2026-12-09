@@ -119,32 +119,6 @@ export const ATTACK_TRAITS = freezeDeep([
     },
   },
   {
-    id: 'mod_triad_mount',
-    schemaVersion: 1,
-    name: 'Triad Mount',
-    tier: 'deepener',
-    family: 'volley',
-    maxRank: 1,
-    compatibility: {
-      emitters: ['bolt', 'missile', 'debris'],
-      trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],
-      forbids: ['hitscan', 'continuous'],
-    },
-    stack: [
-      { mode: 'add', target: 'emitter.rootCount', perRank: 2 },
-      { mode: 'add', target: 'emitter.spreadDeg', perRank: 14 },
-      { mode: 'mul', target: 'costs.payloadScale', perRank: 0.72 },
-      { mode: 'mul', target: 'costs.heatScale', perRank: 1.7 },
-    ],
-    inheritance: inheritBlock(true, false, false),
-    cost: { procBudgetPerRootSibling: 1 },
-    triggers: [],
-    text: {
-      summary: 'Add a third root sibling with wider spread and a stronger heat cost.',
-      detail: 'Three generation-0 bolts. Each extra sibling consumes one lineage proc.',
-    },
-  },
-  {
     id: 'mod_piercing_core',
     schemaVersion: 1,
     name: 'Piercing Core',

@@ -34,8 +34,8 @@ import { assertTraitMapComplete } from '../src/data/adventureTraitMap.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
-const GUN = 'wpn_micro_barrage_m';
-const TRIAD = SURVIVAL_EVOLUTIONS.find((row) => row.id === 'triad_volley');
+const GUN = 'wpn_pulse_laser_s';
+const PULSE = SURVIVAL_EVOLUTIONS.find((row) => row.id === 'pulse_cadence');
 const CYCLER = swarmPassiveById('gun_cycler');
 
 function shop({ cash = 400, wave = 5, ruleset = 'swarm' } = {}) {
@@ -63,19 +63,19 @@ test('every defId the synthesis shelf names is a real module, including the new 
     assert.ok(MODULE_BY_ID.has(defId), `${defId} resolves to a module def`);
   }
   assert.equal(assertTraitMapComplete().ok, true, 'the trait map still accounts for every trait');
-  assert.ok(TRIAD, 'the shelf names the triad volley synthesis');
-  assert.deepEqual(TRIAD.consumes.slice().sort(), ['mod_smart_bank', 'mod_targeting_computer_m']);
-  assert.equal(TRIAD.defId, 'mod_triad_mount');
-  assert.equal(TRIAD.requiresFittedGun, GUN);
-  assert.equal(TRIAD.consumes.includes(GUN), false, 'the gun is not spent');
-  assert.ok(MODULE_BY_ID.get(TRIAD.defId), 'the product is a fittable module');
+  assert.ok(PULSE, 'the shelf names the pulse cadence synthesis');
+  assert.deepEqual(PULSE.consumes.slice().sort(), ['mod_piercing_core', 'mod_twin_mount']);
+  assert.equal(PULSE.defId, 'mod_herald_fan');
+  assert.equal(PULSE.requiresFittedGun, GUN);
+  assert.equal(PULSE.consumes.includes(GUN), false, 'the gun is not spent');
+  assert.ok(MODULE_BY_ID.get(PULSE.defId), 'the product is a fittable module');
 });
 
-test('the triad trade exists exactly with the gun bolted and every rig held', () => {
+test('the gun-gated trade exists exactly with the gun bolted and every rig held', () => {
   const drifter = SHIP_BY_ID.get('ship_drifter');
   const slots = buildSlotList(drifter);
   const fittings = slots.map((slot, index) => (index === 0 ? GUN : null));
-  const parts = TRIAD.consumes.map((defId, i) => ({ instanceId: i + 1, defId }));
+  const parts = PULSE.consumes.map((defId, i) => ({ instanceId: i + 1, defId }));
   const noParts = evolutionOffersFor({
     hullId: 'ship_drifter', slots, fittings, moduleInventory: [],
   });
@@ -89,10 +89,10 @@ test('the triad trade exists exactly with the gun bolted and every rig held', ()
     hullId: 'ship_drifter', slots, fittings, moduleInventory: parts,
   });
   assert.equal(ready.length, 1);
-  assert.equal(ready[0].id, 'evo_triad_volley');
-  assert.equal(ready[0].defId, 'mod_triad_mount');
-  assert.equal(ready[0].price, TRIAD.price);
-  assert.ok(ready[0].slotIndex >= 0, 'the M fitting has somewhere to land');
+  assert.equal(ready[0].id, 'evo_pulse_cadence');
+  assert.equal(ready[0].defId, 'mod_herald_fan');
+  assert.equal(ready[0].price, PULSE.price);
+  assert.ok(ready[0].slotIndex >= 0, 'the S fitting has somewhere to land');
 });
 
 test('the cycler stacks on the shelf and the ledger sets the rate', () => {

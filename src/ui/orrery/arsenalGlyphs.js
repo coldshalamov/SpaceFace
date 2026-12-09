@@ -47,7 +47,7 @@ const equipment = {
   mod_afterburner_m: 'boost', mod_splitburner_m: 'boost', mod_loot_magnet_s: 'magnet', mod_deep_scoop_array_m: 'skim',
   mod_survey_suite: 'scan', unique_deepsurvey_suite: 'scan', mod_drill_amp: 'mining',
   mod_winch_hd: 'massline', mod_massline_spool_m: 'massline', mod_massline_spool_l: 'massline', mod_sanction_spool: 'massline',
-  mod_twin_mount: 'split', mod_triad_mount: 'fan', mod_piercing_core: 'pierce', mod_forked_core: 'fork',
+  mod_twin_mount: 'split', mod_piercing_core: 'pierce', mod_forked_core: 'fork',
   mod_bank_shot: 'bank', mod_smart_bank: 'bank', mod_ion_payload: 'emp', mod_incendiary_payload: 'plasma',
   mod_gravity_tag: 'marker', mod_relay_arc: 'chain', mod_bank_relay: 'chain', mod_tether_capacitor: 'capacitor',
   mod_conductive_path: 'primer', mod_cryo_payload: 'cryo', mod_cryo_gyros: 'gyros', mod_herald_fan: 'fan', mod_storm_carom: 'chain',

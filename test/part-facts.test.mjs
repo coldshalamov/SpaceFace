@@ -35,24 +35,25 @@ const CATALOG = [...MODULES, ...WEAPONS];
 const PURCHASABLE_MODULES = PURCHASABLE.filter((def) => def.slotType !== 'weapon');
 const PURCHASABLE_WEAPONS = PURCHASABLE.filter((def) => def.slotType === 'weapon');
 
-test('the catalogue counts are stated honestly: 212 modules+weapons, 161 purchasable, 169 with bombs', () => {
+test('the catalogue counts are stated honestly: 211 modules+weapons, 160 purchasable, 168 with bombs', () => {
   // Where the count came from, so the next catalogue change knows what moved:
   //   39fe906efaf added three non-purchasable Kinetic Catalyst relic modules;
   //   b740fa368c7 added the Tumbler weapon (wpn_tumbler_m);
   //   b28a36673ad added the Incinerator Twin Laser M (wpn_incinerator_m);
-  //   e8c819d1b3e added the Flamethrower S (wpn_flamethrower_s).
-  assert.equal(CATALOG.length, 212);
-  assert.equal(PURCHASABLE.length, 161);
-  assert.equal(PURCHASABLE_MODULES.length, 130);
+  //   e8c819d1b3e added the Flamethrower S (wpn_flamethrower_s);
+  //   fh2-feel-swarm-curve-09b deleted the Triad Mount rig (mod_triad_mount).
+  assert.equal(CATALOG.length, 211);
+  assert.equal(PURCHASABLE.length, 160);
+  assert.equal(PURCHASABLE_MODULES.length, 129);
   assert.equal(PURCHASABLE_WEAPONS.length, 31);
   // Bombs are a separate catalogue: eight more purchasable ids that the module/weapon count above
-  // does not contain. 161 + 8 = 169 purchasable ids overall.
+  // does not contain. 160 + 8 = 168 purchasable ids overall.
   assert.equal(BOMB_IDS.length, 8);
-  assert.equal(PURCHASABLE.length + BOMB_IDS.length, 169);
+  assert.equal(PURCHASABLE.length + BOMB_IDS.length, 168);
 });
 
 test('every purchasable part has role, sentence, tier, intent and an honest preview state', () => {
-  assert.equal(PURCHASABLE.length, 161);
+  assert.equal(PURCHASABLE.length, 160);
   for (const def of PURCHASABLE) {
     const facts = partFacts(def.id);
     assert.ok(facts, `${def.id} has facts`);
@@ -80,8 +81,8 @@ test('the duplicate detector uses exact authored signatures, not role+intent+tie
   assert.ok(largest / ids.length < 0.6, `largest group is ${largest}/${ids.length}`);
   assert.equal(partSignature('mod_claw_anchor_s') === partSignature('mod_cargo_scanner_s'), false,
     'a claw anchor is not a cargo scanner');
-  assert.equal(partSignature('mod_twin_mount') === partSignature('mod_triad_mount'), false,
-    'two different mounts with empty mods are not merged');
+  assert.equal(partSignature('mod_twin_mount') === partSignature('mod_forked_core'), false,
+    'two different rigs with empty mods are not merged');
 
   // A true duplicate exists in the catalogue: the pristine and scarred ram plates have the same
   // slot, size, mass, draw, tier and authored modifier, so the probe must find them.

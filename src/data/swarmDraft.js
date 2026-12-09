@@ -9,8 +9,11 @@
 //
 // The fix is not a percentage. It is fittings that change a verb's shape: a heavier line, a wider
 // well, a faster reel, a ram plate, a whip snap. Attack traits (src/data/attackTraits.js) change
-// what every shot DOES. Massline heads and the Hitch-legal winch change the line. A ram plate
-// makes the hull the weapon. Number cards stay in the minority — at most one in three.
+// what every shot DOES, but they are CARDS now — the level-up hand grants them as ranked picks,
+// never a shelf row (fh2-feel-swarm-curve-09b: a bought trait stacks on the same trait the hand
+// already gave). This pool offers guns and the physical gear only. Massline heads and the
+// Hitch-legal winch change the line. A ram plate makes the hull the weapon. Number cards stay in
+// the minority — at most one in three.
 //
 // Those live in UTILITY, SHIELD and ENGINE slots, which the weapon-only pool could never reach.
 // `fits` decides where a card can land. Hitch cannot take M concussion or M utility heads; those
@@ -41,61 +44,6 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'snarl', defId: 'wpn_snarl_s', verb: 'Web', kind: 'verb', shape: null,
     blurb: 'Hits stitch nearby enemies together. Their thrust fights their partners; a shove swings the knot.',
-  },
-  {
-    id: 'repulsion_trap', defId: 'mod_repulsion_trap_s', verb: 'Trap',
-    kind: 'verb', shape: null,
-    blurb: 'Brake and throw to drop a trap behind your flight path; a plain throw is still your sticky plate. Pursuers trigger a blast that throws the pack into the room.',
-  },
-  {
-    id: 'bank', defId: 'mod_bank_shot', verb: 'Bank',
-    kind: 'verb', shape: null,
-    blurb: 'Your shots bounce off rock. Every wall becomes a firing angle.',
-  },
-  {
-    id: 'pierce_core', defId: 'mod_piercing_core', verb: 'Punch',
-    kind: 'verb', shape: null,
-    blurb: 'Shots go through the first hull and hit the one behind it.',
-  },
-  {
-    id: 'fork', defId: 'mod_forked_core', verb: 'Fork',
-    kind: 'verb', shape: null,
-    blurb: 'Every shot splits. One trigger pull, two things to hit.',
-  },
-  {
-    id: 'twin', defId: 'mod_twin_mount', verb: 'Twin',
-    kind: 'verb', shape: null,
-    blurb: 'Every gun grows a second barrel.',
-  },
-  {
-    id: 'relay', defId: 'mod_relay_arc', verb: 'Arc',
-    kind: 'verb', shape: null,
-    blurb: 'A hit jumps to the next hull in reach. Tight packs kill themselves.',
-  },
-  {
-    id: 'gravity_payload', defId: 'mod_gravity_tag', verb: 'Weight',
-    kind: 'verb', shape: 'well',
-    blurb: 'Hits mark a hull so the well takes that one.',
-  },
-  {
-    id: 'ion', defId: 'mod_ion_payload', verb: 'Short',
-    kind: 'verb', shape: null,
-    blurb: 'Hits jam their guns and slow their engines.',
-  },
-  {
-    id: 'incendiary', defId: 'mod_incendiary_payload', verb: 'Burn',
-    kind: 'verb', shape: null,
-    blurb: 'Hits keep burning after the shot has gone.',
-  },
-  {
-    id: 'cryo', defId: 'mod_cryo_payload', verb: 'Freeze',
-    kind: 'verb', shape: null,
-    blurb: 'Hits freeze a hull stiff so the next blow lands on something that cannot yield.',
-  },
-  {
-    id: 'herald', defId: 'mod_herald_fan', verb: 'Fan',
-    kind: 'verb', shape: null,
-    blurb: 'Shots spread as they travel — worse on one, better on eight.',
   },
   {
     id: 'ram', defId: 'mod_ram_plate', verb: 'Ram',

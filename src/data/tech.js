@@ -83,7 +83,7 @@ export const TECH_NODES = [
   {
     id: 'tech_attack_topology', name: 'Attack angles', branch: 'combat', prereqs: ['tech_combat_basics'],
     cost: { credits: 3333, rp: 6 },
-    unlocks: { modules: ['mod_twin_mount', 'mod_triad_mount', 'mod_piercing_core', 'mod_forked_core', 'mod_herald_fan'] },
+    unlocks: { modules: ['mod_twin_mount', 'mod_piercing_core', 'mod_forked_core', 'mod_herald_fan'] },
   },
   {
     id: 'tech_ricochet_ballistics', name: 'Ricochet Ballistics', branch: 'combat', prereqs: ['tech_attack_topology'],

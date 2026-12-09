@@ -42,12 +42,21 @@ test('ten named trades each spend at least two held parts on one existing module
     assert.equal(evo.consumes.includes(evo.defId), false, `${evo.id} does not consume its own result`);
     const result = MODULE_BY_ID.get(evo.defId);
     assert.ok(result, `${evo.defId} is an existing module`);
-    assert.equal(isSwarmRelevantDef(result), true, `${evo.defId} is on the swarm shelf`);
+    // fh2-feel-swarm-curve-09b: trait rigs left the Swarm shelf (adventureOnly). A recipe that
+    // names one is reachable only for rigs carried in from Adventure, so the shelf-relevance law
+    // holds for the gear trades and is waived for those rows.
+    const traitCarried = [evo.defId, ...evo.consumes]
+      .some((id) => MODULE_BY_ID.get(id)?.adventureOnly === true);
+    if (!traitCarried) {
+      assert.equal(isSwarmRelevantDef(result), true, `${evo.defId} is on the swarm shelf`);
+    }
     let smallest = Infinity;
     for (const defId of evo.consumes) {
       const part = MODULE_BY_ID.get(defId);
       assert.ok(part, `${defId} is an existing module`);
-      assert.equal(isSwarmRelevantDef(part), true, `${defId} is on the swarm shelf`);
+      if (!traitCarried) {
+        assert.equal(isSwarmRelevantDef(part), true, `${defId} is on the swarm shelf`);
+      }
       assert.equal(part.slotType, result.slotType, `${evo.id} stays on the ${result.slotType} bay`);
       smallest = Math.min(smallest, SIZE_RANK[part.size]);
     }

@@ -117,7 +117,6 @@ function changesMultiplier(mods, key) {
  */
 const ATTACK_TRAIT_ROLES = Object.freeze({
   mod_twin_mount: 'Mount rig',
-  mod_triad_mount: 'Mount rig',
   mod_piercing_core: 'Piercing rig',
   mod_forked_core: 'Forked rig',
   mod_bank_shot: 'Bank rig',
@@ -250,7 +249,7 @@ export function roleForPart(def, kind) {
   // The remainder carry their identity in the authored name (claw anchor, twin mount, proof kit).
   const name = String(def.name || '');
   if (/anchor|claw/i.test(name)) return 'Anchor';
-  if (/twin mount|triad mount|multi.?mount/i.test(name)) return 'Mount rig';
+  if (/twin mount|multi.?mount/i.test(name)) return 'Mount rig';
   if (/proof|evidence|recorder/i.test(name)) return 'Evidence kit';
   if (/intrusion|mask/i.test(name)) return 'Intrusion rig';
   if (/quarantine|seal/i.test(name)) return 'Seal kit';

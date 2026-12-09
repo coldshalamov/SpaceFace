@@ -129,7 +129,7 @@ test('runModifiers validate the live v0 draft-pick record', () => {
   assert.equal(validateRunModifier(runModifierRecord(undefined)).ok, false);
 });
 
-test('every live draft verb validates, and no validator verb is orphaned', async () => {
+test('every live draft verb validates, and the validator keeps the record vocabulary legacy runs speak', async () => {
   const [{ SURVIVAL_DRAFT_OFFERS }, { SWARM_DRAFT_OFFERS }, { SURVIVAL_EVOLUTIONS }] = await Promise.all([
     import('../src/data/survivalDraft.js'),
     import('../src/data/swarmDraft.js'),
@@ -144,8 +144,13 @@ test('every live draft verb validates, and no validator verb is orphaned', async
       `catalog verb ${JSON.stringify(verb)} must validate`,
     );
   }
-  for (const verb of RUN_MODIFIER_VERBS) {
-    assert.ok(catalogVerbs.has(verb), `validator verb ${JSON.stringify(verb)} is orphaned`);
+  // fh2-feel-swarm-curve-09b took the trait rows off the Bench. The verbs below name run-modifier
+  // records that older saves still carry, so the validator keeps speaking them for those saves
+  // while no live card deals them any more.
+  const retired = ['Bank', 'Punch', 'Fork', 'Twin', 'Weight', 'Short', 'Freeze', 'Fan'];
+  for (const verb of retired) {
+    assert.ok(RUN_MODIFIER_VERBS.includes(verb), `legacy verb ${JSON.stringify(verb)} still validates`);
+    assert.equal(catalogVerbs.has(verb), false, `legacy verb ${JSON.stringify(verb)} is retired from the shelf`);
   }
 });
 
