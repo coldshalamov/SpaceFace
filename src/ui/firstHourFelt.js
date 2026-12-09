@@ -4,7 +4,6 @@
 export const FIRST_HOUR_FELT_EVENTS = Object.freeze([
   'onboarding:rangePrompt',
   'rescue:complete',
-  'firsthour:complete',
 ]);
 
 export function firstHourFeltLine(event, payload) {
@@ -14,9 +13,6 @@ export function firstHourFeltLine(event, payload) {
   }
   if (event === 'rescue:complete') {
     return 'Pod at the beacon. The lane will remember this pilot.';
-  }
-  if (event === 'firsthour:complete') {
-    return 'The three are yours. The lane is open.';
   }
   return null;
 }

@@ -93,11 +93,7 @@
     "rescue:complete",
     "combat:shove",
     "onboarding:rangePrompt",
-    "range:opened",
-    "firsthour:started",
-    "firsthour:verb",
-    "firsthour:beat",
-    "firsthour:complete"
+    "range:opened"
   ],
   "proofMetrics": [
     {
