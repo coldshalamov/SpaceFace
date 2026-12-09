@@ -7,7 +7,9 @@
 // line already shows the way:
 //   - no tracked goal, or the goal is in this sector (the system/local draws already beam
 //     ship→waypoint there);
-//   - a plotted `nav.route` already reaches the goal (the Hand beam draws it);
+//   - a plotted `nav.route` already reaches the goal AND the route layer is on (that is
+//     when the Hand beam actually draws it; with the route layer off the beam is hidden,
+//     so this line is the only way shown and must not defer to it);
 //   - the player is laying a line right now (the Hand beam previews that course);
 //   - the route/mission layers are both off (the same gate as the goal ring itself).
 // The line is straight ship→goal-sector: it shows the way even when no charted path to the
@@ -55,7 +57,7 @@ export function chartObjectiveLinePoints(input = {}) {
   if (!here || goal.sectorId === here) return null;
   const legs = route && Array.isArray(route.legs) ? route.legs : [];
   const routeDest = legs.length ? legs[legs.length - 1].to : null;
-  if (routeDest && routeDest === goal.sectorId) return null;
+  if (routeLayer && routeDest && routeDest === goal.sectorId) return null;
   const ship = finitePoint(shipPoint) || pointAt(pointForSector, here);
   const dest = pointAt(pointForSector, goal.sectorId);
   if (!ship || !dest) return null;
