@@ -27,7 +27,7 @@ import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { TARGET_LINE, TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from '../targetKeys.js';
-import { resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
+import { readCloakState, resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS, GAMEPAD_BUTTON_LABELS, gamepadButtonNames, gamepadButtonLabels } from '../../systems/gamepad.js';
 import { gamepadGlyphForAction } from '../bindings.js';
 import { SLICES } from '../contextWheel.js';
@@ -275,9 +275,12 @@ function unavailableNote(state, label, action) {
 // The Q wheel seats its Cloak slice only for a fitted shroud (contextWheel.js's cloakFitted reads
 // this same sim flag). The sheet's verb rows follow the wheel so a pilot with no cloak is not taught
 // a verb they cannot use; Settings keeps the key binding so it can be rebound before one is owned.
+// The sim refreshes `available` only on a flight tick and a station freezes the sim, so a pilot who
+// fits their first cloak at Outfitting still reads the owned-ship fittings until they launch.
 function cloakFitted(state) {
   const runtime = state && state.massline2 && state.massline2.cloak;
-  return !!(runtime && runtime.available === true);
+  if (runtime && runtime.available === true) return true;
+  return readCloakState(state).state !== 'unavailable';
 }
 
 export function controlSections(state) {

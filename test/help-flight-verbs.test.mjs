@@ -86,9 +86,28 @@ test('a fitted cloak brings exactly the Cloak rows back on both sheets', () => {
   assert.equal(cloakRow[0], 'Cloak toggle');
   const pad = sections.find((section) => section[0] === 'Gamepad (Xbox / PlayStation)')[1];
   assert.ok(pad.some((row) => row[0] === 'Cloak'), 'the gamepad sheet lists Cloak for a fitted cloak');
-  // The flag gates exactly the cloak rows: remove them from both sheets and the fitted pilot's
+  // The gate affects exactly the cloak rows: remove them from both sheets and the fitted pilot's
   // Help is identical to the unfitted pilot's, so no other verb changed with it.
   const withoutCloak = (list) => list.map(([heading, rows]) => [heading, rows.filter((row) =>
     !(heading === 'Flight' && row[1] === 'cloak') && !(heading.startsWith('Gamepad') && row[0] === 'Cloak'))]);
   assert.deepEqual(withoutCloak(sections), withoutCloak(controlSections(base)));
+});
+
+test('a cloak fitted at a station shows its row before the next flight tick', () => {
+  // The sim refreshes the cloak runtime only on a flight tick and a station freezes the sim, so
+  // the runtime flag is still false at Outfitting. The sheet reads the fittings so the pilot who
+  // just bought the cloak finds its verb on the same visit.
+  const docked = (fittings) => ({
+    settings: { controls: {}, gameplay: {} }, mode: 'station', ui: {},
+    runtime: { features: { massline2: { enabled: true, cloak: true } } },
+    player: { activeShipIndex: 0, ownedShips: [{ fittings }] },
+  });
+  const fitted = controlSections(docked(['mod_cloak_mk1']));
+  const flight = fitted.find((section) => section[0] === 'Flight')[1];
+  assert.ok(flight.some((row) => row[1] === 'cloak'), 'a docked first fit teaches the Cloak verb');
+  const pad = fitted.find((section) => section[0] === 'Gamepad (Xbox / PlayStation)')[1];
+  assert.ok(pad.some((row) => row[0] === 'Cloak'), 'the gamepad sheet names it too');
+  const bare = controlSections(docked([]));
+  assert.equal(bare.find((section) => section[0] === 'Flight')[1].some((row) => row[1] === 'cloak'), false,
+    'an unfitted docked pilot still sees no Cloak row');
 });
