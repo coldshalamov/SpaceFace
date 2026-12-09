@@ -72,12 +72,12 @@ import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
 import { textureGpuResident } from './startupGpuResidency.js';
-import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, paintDecalForPersonality } from '../data/palettes.js';
+import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
 import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
-import { wearClassFor, wearPayloadFor } from './illustratedWear.js';
+import { wearPayloadFor } from './illustratedWear.js';
 import { SHIPS } from '../data/ships.js';
 import { modelTruthMountFractions, modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
 import { factionBerthById } from '../data/factionBerths.js';
@@ -20001,18 +20001,24 @@ function installShipStencils(material, base, palette) {
   material.userData = { ...(material.userData || {}), spacefaceHullStencils: payload };
 }
 
-/** Directed wear (illustratedWear.js): the Hitch and raiders only; civil and friendly hulls stay clean. */
+/** Directed wear (illustratedWear.js): which placed-mark sheet a body class draws. The strength is never
+ * the sheet's own: it is palette.wear, the one WEAR_BY_CLASS number. Strength 0 (civil) gets no payload. */
+function wearSheetForBodyClass(bodyClass, palette, material) {
+  if (bodyClass === 'player') return 'hitch';
+  if (bodyClass === 'hostile_fodder') {
+    const weight = material?.userData?.sfHostileWeight;
+    return weight === 'light' || weight === 'heavy' ? `raider-${weight}` : 'raider-medium';
+  }
+  return 'raider-heavy';
+}
+
 function installShipWear(material, base, palette) {
-  const classId = wearClassFor({
-    hitch: kestrelWearsHitchGrin(palette),
-    hostile: !!material?.userData?.sfHostile,
-    hostileWeight: material?.userData?.sfHostileWeight,
-  });
-  if (!classId || !base?.userData?.spacefaceHullBounds) return;
+  const strength = Number(palette?.wear) || 0;
+  if (!(strength > 0) || !base?.userData?.spacefaceHullBounds) return;
   const semanticRole = String(base.userData.spacefaceMaterialRole || '').trim().toLowerCase();
   if (!STENCIL_SURFACE_ROLES.has(semanticRole)) return;
-  const payload = wearPayloadFor(classId, base.userData.spacefaceHullBounds);
-  if (payload) material.userData = { ...(material.userData || {}), spacefaceHullWear: payload };
+  const payload = wearPayloadFor(wearSheetForBodyClass(palette.wearClass, palette, material), base.userData.spacefaceHullBounds);
+  if (payload) material.userData = { ...(material.userData || {}), spacefaceHullWear: { ...payload, strength } };
 }
 
 export function sharedMaterialFor(base, tags, palette) {
@@ -20021,7 +20027,7 @@ export function sharedMaterialFor(base, tags, palette) {
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
   const finish = palette.finish || 'authored';
-  const wear = Number.isFinite(Number(palette.wear)) ? Number(palette.wear).toFixed(2) : '-';
+  const wear = Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
   const decalToken = hullStencilToken(palette);
   // Forge keeps native accent and mechanical colors unless the player explicitly paints them.
   // Avoid splitting identical shared materials and their instance pools by an unused faction tint.
@@ -20132,7 +20138,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
   const finish = palette.finish || 'authored';
-  const wear = Number.isFinite(Number(palette.wear)) ? Number(palette.wear).toFixed(2) : '-';
+  const wear = Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
   const decalToken = hullStencilToken(palette);
   const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
   let material = cache.get(key);
@@ -20830,6 +20836,14 @@ export function paletteFor(entity) {
   const resolved = swarmAccent
     ? { ...palette, accent: swarmAccent, thruster: swarmAccent }
     : palette;
+  // One wear number per body class (WEAR_BY_CLASS): the appearance record no longer sets it.
+  const trim = palette.trimEmissive;
+  const wearClass = wearClassFor(entity, {
+    weight: trim === HOSTILE_TRIM.heavy ? 'heavy' : trim === HOSTILE_TRIM.light ? 'light' : 'medium',
+    personality: entity.factionId ? FACTION_PERSONALITY_BY_ID.get(entity.factionId) : null,
+  });
+  resolved.wearClass = wearClass;
+  resolved.wear = WEAR_BY_CLASS[wearClass];
   const factionDecal = entity?.factionId
     ? paintDecalForPersonality(FACTION_PERSONALITY_BY_ID.get(entity.factionId)) : null;
   const decal = resolveShipDecal(entity, resolved.decalId, factionDecal);

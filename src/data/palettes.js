@@ -201,6 +201,54 @@ export function paintProfileFor(personality) {
   return Object.assign({}, PAINT_PROFILES[personality] || PAINT_PROFILES.default);
 }
 
+/** Wear is hardship, so the order is the design: ONE strength (0..1) per body class. `palette.wear`
+ * comes only from here (paletteFor, via wearClassFor); `grime` stays the paint-dirt colour channel. */
+export const WEAR_BY_CLASS = Object.freeze({
+  wreck: 0.90,
+  boss: 0.85,
+  outlaw_station: 0.80,
+  hostile_heavy: 0.75,
+  yard_station: 0.70,
+  hostile_fodder: 0.65,
+  foundry_prop: 0.55,
+  player: 0.45,
+  friendly_military: 0.20,
+  civil_trader: 0,
+  civil_station: 0,
+});
+
+const OUTLAW_PERSONALITIES = new Set(['pirate', 'smuggler', 'pitborn_patchwork', 'saprophyte']);
+const YARD_PERSONALITIES = new Set(['blue_collar', 'blue-collar', 'independent']);
+const MILITARY_PERSONALITIES = new Set(['lawful', 'xenophobic']);
+
+/** The WEAR_BY_CLASS key for a body. `weight` is the hostile weight tier ('light' | 'medium' | 'heavy' |
+ * 'capital' | 'boss'); `personality` is the owning faction's paint personality. Unmapped bodies fall
+ * to hostile fodder for hostiles and civil trader for everyone else. */
+export function wearClassFor(entity, { weight = null, personality = null } = {}) {
+  const e = entity || {};
+  const data = e.data || {};
+  const type = e.type;
+  const placeId = String(data.placeId || '');
+  if (type === 'wreck' || /wreck|hulk|derelict|aftermath|grave/.test(placeId) || data.derelict === true) return 'wreck';
+  if (e.isPlayer === true) return 'player';
+  if (type === 'station') {
+    if (OUTLAW_PERSONALITIES.has(personality)) return 'outlaw_station';
+    if (YARD_PERSONALITIES.has(personality)) return 'yard_station';
+    return 'civil_station';
+  }
+  if (type === 'place') {
+    if (/foundry/.test(placeId) || /foundry/.test(String(data.sectorId || data.sector || ''))) return 'foundry_prop';
+    return 'civil_station';
+  }
+  if (e.team === 1) {
+    const sheet = data.swarmCharacter;
+    if (weight === 'boss' || data.isBoss === true || data.boss === true || (sheet && sheet.tier === 'boss')) return 'boss';
+    return weight === 'heavy' || weight === 'capital' ? 'hostile_heavy' : 'hostile_fodder';
+  }
+  if (e.team === 0 && MILITARY_PERSONALITIES.has(personality)) return 'friendly_military';
+  return 'civil_trader';
+}
+
 /** The hull-stencil style a personality wears when no appearance record names one. Null = bare. */
 export function paintDecalForPersonality(personality) {
   return PAINT_PROFILES[personality]?.decal || null;
