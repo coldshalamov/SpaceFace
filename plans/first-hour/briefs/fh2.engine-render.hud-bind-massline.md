@@ -19,6 +19,10 @@
 - **Depends on:** fh2-engine-render-presented-reader
 - **Wave:** 2
 
+## Lead correction (12-09, verified at HEAD — narrows the build)
+
+Style/attr/class writes in `masslineHud.js` are ALREADY change-only via private copies (`:2618 setStyle, :2626 setCssVar, :2634 setAttr, :2642 setClass`) sharing the `_sfStyle/_sfAttr/_sfClass` caches with `src/ui/kit/bind.js` (landed). The real remainder, and this job's scope, is: (1) migrate every per-frame raw `textContent` write to bind.js `setText` — preview texts (:1503,1549,1595,1660,1723,1742,1788,1881), throw (:1958), ghost (`:2014`), label (`:2130`), strain (`:2249,2261`), bracket (`:285-295`), AND `applyCueState`'s label write (`:2601-2602`, called `:1928,2049` — the brief missed this one; without it the zero-writes test fails); (2) delete the four private binder copies and import `setText/setAttr/setStyle/setClass` (+ `setCssVar` equivalent if bind.js lacks it — check, do not duplicate silently) from `src/ui/kit/bind.js`. Build-time construction writes (`:2361+`) stay raw. Per-frame raw sites are ~17 lines, not 68. The new test must add its own write-counting (extend locally in the test file; `test/helpers/hud-fake-dom.mjs` has none and is not in Files). `masslineHud.js` carries a trivial unrelated dirty hunk (`ensureStyle` import +2/−6) — own-commit begin first, commit only yours.
+
 ## Risk tier and checks
 Tier 2 (a HUD behaviour in one file). `node --test test/hud-massline-bind.test.mjs test/massline-acquisition-preview.test.mjs test/massline-release-ghost.test.mjs test/line-release-receipt-life.test.mjs test/ui-kit-bind.test.mjs test/cv-throw-1-release-verdict.test.mjs`. `check:sim` does not run (no sim file). One still: `node scripts/ui-bench.mjs --shot=flight-hud`, open the PNG and confirm the rope readouts look as before. One fresh reviewer, one fix round.
 
