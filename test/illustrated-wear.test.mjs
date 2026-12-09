@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import {
   WEAR_CLASSES, WEAR_SHEET, WEAR_STREAKS, WEAR_SEAMS, WEAR_RASH_BITES, WEAR_SCORCH_U_MAX, WEAR_SCORCH_V,
-  WEAR_RASH_EDGE_V, WEAR_RASH_NOSE_U, wearClassFor, wearPayloadFor, wearPlanFor, wearSheetFor, wearSheetPixels,
+  WEAR_RASH_EDGE_V, WEAR_RASH_NOSE_U, wearPayloadFor, wearPlanFor, wearSheetFor, wearSheetPixels,
 } from '../src/render/illustratedWear.js';
 
 const N = WEAR_SHEET;
@@ -16,15 +16,11 @@ test('the same class gives the same sheet bytes and two classes differ', () => {
   assert.equal(wearSheetFor('hitch'), wearSheetFor('hitch'), 'one cached sheet per class');
 });
 
-test('only the Hitch and raiders wear; civil and friendly hulls have no class and no payload', () => {
-  assert.equal(wearClassFor({}), null);
-  assert.equal(wearClassFor({ hitch: true }), 'hitch');
-  assert.equal(wearClassFor({ hostile: true, hostileWeight: 'heavy' }), 'raider-heavy');
-  assert.equal(wearClassFor({ hostile: true }), 'raider-medium');
+test('a null class has no sheet and no payload', () => {
   assert.equal(wearSheetFor(null), null);
   assert.equal(wearPayloadFor(null, { center: [0, 0, 0], size: [1, 1, 1] }), null);
   const p = wearPayloadFor('hitch', { center: [1, 2, 3], size: [4, 5, 6] });
-  assert.ok(p.strength > 0 && p.texture);
+  assert.ok(p.texture, 'strength is the palette wear number, set by the caller');
 });
 
 test('strength 0 samples nothing: the hook gates the fetch on the strength uniform', () => {

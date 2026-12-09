@@ -16,11 +16,6 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBA
 
 export const WEAR_SHEET = 1024;
 export const WEAR_CLASSES = Object.freeze(['hitch', 'raider-light', 'raider-medium', 'raider-heavy']);
-// Wear strength by class: a raider's hull is hard used, heavier ones more so; the Hitch is lived in.
-export const WEAR_STRENGTH = Object.freeze({
-  hitch: 0.85, 'raider-light': 0.7, 'raider-medium': 0.85, 'raider-heavy': 1.0,
-});
-
 export const WEAR_STREAKS = 18;
 export const WEAR_SEAMS = 8;
 export const WEAR_RASH_BITES = 60;
@@ -43,16 +38,6 @@ function mulberry32(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** The class a hull's wear is drawn for, or null for a hull that stays clean (civil, friendly, props).
- * `hostileWeight` is the material's sfHostileWeight when it is a raider hull. */
-export function wearClassFor({ hitch = false, hostile = false, hostileWeight = 'medium' } = {}) {
-  if (hostile) {
-    const id = `raider-${hostileWeight === 'light' || hostileWeight === 'heavy' ? hostileWeight : 'medium'}`;
-    return id;
-  }
-  return hitch ? 'hitch' : null;
 }
 
 /** The placed marks of one class, in normalised sheet units. Seeded by class id only. */
@@ -159,7 +144,7 @@ export function wearSheetFor(classId) {
     texture.generateMipmaps = true;
     texture.anisotropy = 8;
     texture.needsUpdate = true;
-    sheet = { classId, texture, data, strength: WEAR_STRENGTH[classId] };
+    sheet = { classId, texture, data };
     sheets.set(classId, sheet);
   }
   return sheet;
@@ -172,7 +157,6 @@ export function wearPayloadFor(classId, bounds) {
   return {
     classId,
     texture: sheet.texture,
-    strength: sheet.strength,
     center: bounds.center.slice(0, 3),
     size: bounds.size.slice(0, 3),
   };
