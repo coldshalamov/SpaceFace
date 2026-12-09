@@ -745,8 +745,14 @@ export class FloorMarkRing {
     return true;
   }
 
-  /** Take the furthest-faded fading mark off the floor now (the one nearest gone). The slot, or -1 when none fades. */
-  cutShortMostFaded() {
+  /** How far a fading mark has faded, 0 to 1; 0 for a mark that is not fading. */
+  fadeFraction(i) {
+    if (!(i >= 0) || i >= this.capacity || this.active[i] !== 1 || this.retiring[i] !== 1) return 0;
+    return Math.min(1, this.retireElapsed[i] / (this.retireSpan[i] || 1));
+  }
+
+  /** Take the furthest-faded fading mark, if it has faded at least `minFrac`, off the floor now. The slot, or -1. */
+  cutShortMostFaded(minFrac = 0) {
     let best = -1;
     let bestFrac = -1;
     for (let i = 0; i < this.capacity; i++) {
@@ -754,7 +760,27 @@ export class FloorMarkRing {
       const frac = this.retireElapsed[i] / (this.retireSpan[i] || 1);
       if (frac > bestFrac) { bestFrac = frac; best = i; }
     }
-    return best >= 0 && this.cutShortSlot(best) ? best : -1;
+    return best >= 0 && bestFrac >= minFrac && this.cutShortSlot(best) ? best : -1;
+  }
+
+  /** How many marks are fading right now. */
+  fadingCount() {
+    let n = 0;
+    for (let i = 0; i < this.capacity; i++) if (this.active[i] === 1 && this.retiring[i] === 1) n++;
+    return n;
+  }
+
+  /** Start the oldest steady mark fading over `spanS`. The slot, or -1. */
+  retireOldest(spanS) {
+    let bestIdx = -1;
+    let bestOrder = 0xffffffff;
+    for (let i = 0; i < this.capacity; i++) {
+      if (this.active[i] === 1 && this.retiring[i] === 0 && this.birthOrder[i] < bestOrder) {
+        bestOrder = this.birthOrder[i];
+        bestIdx = i;
+      }
+    }
+    return bestIdx >= 0 && this.retireSlot(bestIdx, spanS) ? bestIdx : -1;
   }
 
   _beginRetireOldest() {
@@ -2460,21 +2486,19 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
       popTotemHead();
     }
-    // A full floor never queues a totem mark: it ends the oldest fading totem mark early, else the most-faded fading
-    // mark, else the oldest mark on the floor, so the brazier trail and coil scorches keep landing after the floor has filled.
+    // A full floor never queues a totem mark and never pops a visible one. A char may take the slot of a totem mark
+    // that is at least half faded, or (with nothing queued) of the most-faded other fade. Failing that it is skipped:
+    // the oldest marks keep a one second fade in flight so a slot opens within half a second, and the next char, which
+    // stretches over the ground towed, covers the gap. A fade a queued mark waits on is never taken.
     if (ring.activeCount >= ring.capacity) {
       let freed = false;
-      if (totemFading > 0 && totemEntryLive(totemHead)) {
+      if (totemFading > 0 && totemEntryLive(totemHead) && ring.fadeFraction(totemSlot[totemHead]) >= 0.5) {
         freed = ring.cutShortSlot(totemSlot[totemHead]);
         popTotemHead();
       }
-      // Prefer a mark that is already fading (the most-faded one, nearly gone anyway): the ring never pops a steady
-      // mark in one frame while a fade is under way. Only when nothing fades does the oldest start and end at once.
-      if (!freed) freed = ring.cutShortMostFaded() >= 0;
-      if (!freed) {
-        const oldest = ring._beginRetireOldest();
-        freed = oldest >= 0 && ring.cutShortSlot(oldest);
-      }
+      if (!freed && ring._pendCount === 0) freed = ring.cutShortMostFaded(0.5) >= 0;
+      // Keep two short fades of the oldest marks in flight, so the next char finds one that is half gone.
+      if (ring._pendCount === 0 && ring.fadingCount() < 2) ring.retireOldest(FLOOR_MARK_TOTEM_FADE_S);
       if (!freed) return -1;
     }
     const slot = ring.add(FLOOR_MARK_KIND.scorch, x, z, size, angle, 0, sizeAcross);

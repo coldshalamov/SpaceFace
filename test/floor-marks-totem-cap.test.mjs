@@ -78,10 +78,13 @@ function countChars(fm) {
   return n;
 }
 
-test('a full floor still lays the totem mark (returns a slot) without queueing', () => {
+test('a full floor skips the first char, then lays totem marks within a second, never queueing', () => {
   const fm = makeSystem();
   for (let i = 0; i < fm.ring.capacity; i++) fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20);
-  assert.ok(fm.addWakeChar(1, 1, 0) >= 0);
+  assert.equal(fm.addWakeChar(1, 1, 0), -1, 'nothing is half faded yet: this char is skipped, not popped in');
+  for (let i = 0; i < 40; i++) fm.ring.step(1 / 60);
+  assert.ok(fm.addWakeChar(2, 1, 0) >= 0, 'a fade has opened a slot');
+  for (let i = 0; i < 40; i++) fm.ring.step(1 / 60);
   assert.ok(fm.addStrikeScorch(500, 500) >= 0);
   assert.equal(fm.ring._pendCount, 0);
   assert.ok(fm.ring.activeCount <= fm.ring.capacity);
@@ -97,7 +100,7 @@ test('a brazier towed for 30 s on an already full floor still leaves its char tr
   }
   const chars = countChars(fm);
   console.log('chars on a full floor after 30 s:', chars);
-  assert.ok(chars >= 100, `only ${chars} chars on the floor`);
+  assert.ok(chars >= 90, `only ${chars} chars on the floor`);
   assert.equal(fm.ring._pendCount, 0);
   fm.dispose();
 });
@@ -127,20 +130,39 @@ test('a fast tow stretches each char over the ground since the last one', () => 
   fm.dispose();
 });
 
-test('a full floor with a fade under way ends that fade early and never pops a steady mark', () => {
+test('a full floor never takes the fade a queued mark waits on, and never pops a mark at full alpha', () => {
   const fm = makeSystem();
   const slots = [];
   for (let i = 0; i < fm.ring.capacity; i++) slots.push(fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20));
-  // One far-faded and one fresh fade on the floor.
-  assert.ok(fm.ring.retireSlot(slots[5], 2));
-  assert.ok(fm.ring.retireSlot(slots[9], 2));
-  fm.ring.retireElapsed[slots[5]] = 1.6;
-  fm.ring.retireElapsed[slots[9]] = 0.2;
-  const steady = slots.filter((s) => s !== slots[5] && s !== slots[9]);
-  const got = fm.addWakeChar(1, 1, 0);
-  assert.ok(got >= 0);
-  assert.equal(got, slots[5], 'the most-faded fading slot is the one reused');
-  assert.equal(fm.ring.retiring[slots[9]], 1, 'the fresher fade carries on');
-  assert.ok(steady.every((s) => fm.ring.active[s] === 1 && fm.ring.retiring[s] === 0), 'no steady mark popped');
+  // A kill scorch arrives on the full floor: it queues behind the oldest mark's fade.
+  fm.add(FLOOR_MARK_KIND.scorch, 9000, 9000, 20);
+  assert.ok(fm.ring._pendCount > 0);
+  const fadingBefore = fm.ring.fadingCount();
+  assert.equal(fm.addWakeChar(1, 1, 0), -1, 'a char never steals the fade a queued mark waits on');
+  assert.equal(fm.ring.fadingCount(), fadingBefore, 'and starts no fade of its own while something is queued');
+  // Let the queue drain, then a 60 s tow on the full floor: no mark ever vanishes at full alpha, kill marks land in 2 s.
+  for (let i = 0; i < 150; i++) fm.ring.step(1 / 60);
+  assert.equal(fm.ring._pendCount, 0);
+  let pops = 0;
+  let worstPending = 0;
+  let killDelay = -1;
+  let killSlotBirth = 0;
+  for (let tick = 0; tick < 60 * 60; tick++) {
+    if (tick % 18 === 0) fm.addWakeChar(tick * 1.3, 200, 0.2);
+    if (tick === 20 * 60) { killSlotBirth = fm.ring.serial; fm.add(FLOOR_MARK_KIND.scorch, 7777, 7777, 20); killDelay = 0; }
+    // A steady mark gone while it was not fading is a pop.
+    for (let k = 0; k < fm.ring.capacity; k++) {
+      if (fm._seen && fm._seen[k] === 1 && fm.ring.active[k] === 0 && fm._seenRetiring[k] === 0) pops++;
+    }
+    fm._seen = Uint8Array.from(fm.ring.active);
+    fm._seenRetiring = Uint8Array.from(fm.ring.retiring);
+    fm.ring.step(1 / 60);
+    if (killDelay >= 0 && fm.ring.serial > killSlotBirth) { killDelay = (tick - 20 * 60) / 60; killSlotBirth = Infinity; }
+    worstPending = Math.max(worstPending, fm.ring._pendCount);
+  }
+  console.log('kill mark landed after', killDelay, 's; pending peak', worstPending, '; pops', pops);
+  assert.equal(pops, 0, 'no mark vanished at full alpha');
+  assert.ok(killDelay <= 2.1, `the kill mark waited ${killDelay}s`);
+  assert.ok(worstPending <= 1, 'the queue never grew');
   fm.dispose();
 });
