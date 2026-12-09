@@ -133,7 +133,6 @@ export function captureKillReplay(state, victim) {
     durationS: KILL_REPLAY_S,
     hullLength: radius,
     samples,
-    body: samples[samples.length - 1],
   };
 }
 
