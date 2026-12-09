@@ -47,10 +47,6 @@ import {
   preferRoleCounterOffers,
   unbindSwarmRoleProblems,
 } from './survivalSwarm.js';
-import {
-  EVOLUTION_OFFER_KIND,
-  evolutionOffersFor,
-} from '../data/survivalEvolutions.js';
 import { CIRCUIT_EVENT, CIRCUIT_MYSTERY, CIRCUIT_SERVICES, CIRCUIT_STAGE_COUNT, circuitChoicesFor, circuitFor, circuitMysteryOffer, circuitStateError, parseCircuitChoiceId } from './survivalCircuit.js';
 import { compileChallenge, filterDraftOffers, normalizeMutators } from './survivalMutators.js';
 import {
@@ -148,7 +144,6 @@ function heldDefIds(state) {
 export function isNoOpDuplicateOffer(offer, held, ruleset) {
   if (!offer || typeof offer.defId !== 'string' || !held || !held.has(offer.defId)) return false;
   if (offer.kind === SWARM_HULL_OFFER_KIND || offer.kind === SWARM_SERVICE_OFFER_KIND) return false;
-  if (offer.kind === EVOLUTION_OFFER_KIND) return false;
   const def = MODULE_DEF_BY_ID.get(offer.defId);
   if (!def) return false;
   if (def.unique === true) return true;
@@ -241,11 +236,6 @@ export const survivalDraft = {
     const activeShip = player?.ownedShips?.[loadout.shipIndex];
     const legal = offerDraft({ ...this._draftInput, ...loadout, count: 100 }).offers || [];
     const legalById = new Map(legal.map((entry) => [entry.id, entry]));
-    // Evolutions are not seeded cards — they exist exactly when the build holds their parts, so
-    // they re-evaluate against the live loadout the same way slot legality does after a purchase.
-    // A part that arrives mid-armory (bought, then stripped at the refit) turns the row on
-    // without waiting for the next wave's snapshot.
-    for (const entry of this._evolutionOffers(loadout)) legalById.set(entry.id, entry);
     // Hull and service rows have no fitting legality — the extras loop prices and judges them
     // itself. Left through this map they would all read "No compatible slot" at a null price.
     const ships = this._ships();
@@ -262,9 +252,7 @@ export const survivalDraft = {
       // The live demo IS the legality — offerDraft drops a fitted support module, so the card
       // that seeded the trial would read "No compatible slot" while it is still wearing it.
       const def = MODULE_DEF_BY_ID.get(offer.defId);
-      // An evolution frees its ingredients' hardpoints before the ships owner judges it.
-      // A normal fitting can be quoted against the ship exactly as it stands.
-      const fitBlocker = current && !purchased && offer.kind !== EVOLUTION_OFFER_KIND
+      const fitBlocker = current && !purchased
         ? ships?.moduleFitBlocker?.({ slotIndex: current.slotIndex, def }) : null;
       const fitRefusal = saucerFittingRefusal(loadout.hullId, def)
         || (fitBlocker && (fitBlocker.text || 'Fitting unavailable'));
@@ -274,12 +262,10 @@ export const survivalDraft = {
       const trial = this._trials?.get(slotIndex);
       const replacesTrial = !!replaces && trial?.shipIndex === loadout.shipIndex && trial?.defId === replaces;
       const startingEquipment = openingChoice && legal && !purchased && !demoed && Number.isInteger(slotIndex)
-        && def?.slotType === 'weapon' && def.tier <= 1 && def.id.startsWith('wpn_')
-        && offer.kind !== EVOLUTION_OFFER_KIND;
-      const price = startingEquipment ? 0
-        : offer.kind === EVOLUTION_OFFER_KIND ? offer.price : swarmPurchasePrice(offer.defId);
+        && def?.slotType === 'weapon' && def.tier <= 1 && def.id.startsWith('wpn_');
+      const price = startingEquipment ? 0 : swarmPurchasePrice(offer.defId);
       let purchaseStatus = null;
-      if (purchased && def?.slotType === 'weapon' && offer.kind !== EVOLUTION_OFFER_KIND) {
+      if (purchased && def?.slotType === 'weapon') {
         const instanceId = this._purchasedWeaponInstances?.get(offer.id);
         const fitted = instanceId != null && loadout.fittings.some((id, index) =>
           id === offer.defId && activeShip?.fittedInstances?.[index]?.instanceId === instanceId);
@@ -301,16 +287,6 @@ export const survivalDraft = {
           run.credits < price ? `Save ${price - run.credits} more cr` : null) };
     });
     const shown = new Set(rows.map((row) => row.id));
-    for (const entry of this._evolutionOffers(loadout)) {
-      if (shown.has(entry.id)) continue;
-      const purchased = this._purchased?.has(entry.id) === true;
-      rows.push({ ...entry, purchased,
-        demoed: Number.isInteger(entry.slotIndex) && this._trials?.get(entry.slotIndex)?.defId === entry.defId,
-        held: !!(this._locked && this._locked.id === entry.id),
-        lockedIn: !!(this._lockedInto && this._lockedInto.has(entry.id)),
-        available: !purchased && run.credits >= entry.price,
-        unavailableReason: purchased ? 'Fitted' : run.credits < entry.price ? `Save ${entry.price - run.credits} more cr` : null });
-    }
     // Hull and service rows never come out of offerDraft's slot legality — each carries its own
     // live check, re-read on every refresh so a weld stops offering once the hull is sound and a
     // hull row goes quiet while you are standing in it.
@@ -590,12 +566,12 @@ export const survivalDraft = {
     this._offers = preferRoleCounterOffers(offers, this.state)
       .filter((offer) => !(this._dealtIds && this._dealtIds.has(offer.id)));
     this._offers = dealt.concat(this._offers);
-    // Named syntheses ride the armory list, gated to swarm: the gauntlet draft grants its pick
-    // outright and has no run wallet, so "explicit conversion and cost" cannot exist there.
-    // The extras are appended BEFORE the empty check: a bare hull stocks an empty fitting shelf
-    // but still has a cradle and a service counter, and that armory must open too.
+    // Armory extras ride the shelf, gated to swarm: the gauntlet draft grants its picks outright
+    // and has no run wallet. The extras are appended BEFORE the empty check: a bare hull stocks
+    // an empty fitting shelf but still has a cradle and a service counter, and that armory must
+    // open too.
     if (isSwarmRuleset(run.ruleset)) {
-      this._offers = this._offers.concat(this._evolutionOffers(loadout), this._armoryExtras(loadout, run));
+      this._offers = this._offers.concat(this._armoryExtras(loadout, run));
     }
     const held = heldDefIds(this.state);
     this._offers = this._offers.filter((offer) => !isNoOpDuplicateOffer(offer, held, run.ruleset));
@@ -613,7 +589,7 @@ export const survivalDraft = {
         this._offers.unshift({ ...carry, lockedIn: true });
       }
     }
-    // The contract's offer law judges the FINISHED shelf — evolutions, armory extras and a
+    // The contract's offer law judges the FINISHED shelf — armory extras and a
     // carried hold alike — through the same filter the compiler owns (physics_only).
     this._offers = filterDraftOffers(this._offers, challenge);
     if (this._offers.length === 0) {
@@ -628,22 +604,6 @@ export const survivalDraft = {
       wave: run.wave, offers: this._offers.map((o) => ({ ...o })), rerolls: 0,
     });
     this._openScreen(CRUCIBLE_DRAFT_SCREEN_ID);
-  },
-
-  /**
-   * The synthesis rows a build can take right now. Empty on non-swarm rulesets and on hulls that
-   * hold no complete part set — the absence is the offer state, never an error to report.
-   */
-  _evolutionOffers(loadout) {
-    const player = this.state && this.state.player;
-    const shipDef = loadout && loadout.hullId ? SHIP_DEF_BY_ID.get(loadout.hullId) : null;
-    if (!shipDef) return [];
-    return evolutionOffersFor({
-      hullId: loadout.hullId,
-      slots: buildSlotList(shipDef),
-      fittings: loadout.fittings,
-      moduleInventory: (player && player.moduleInventory) || [],
-    });
   },
 
   _openRefit() {
@@ -821,10 +781,6 @@ export const survivalDraft = {
           this._notice = 'The selected build changed. Inspect the current offer before preparing it.';
           return;
         }
-      }
-      if (pending.kind === EVOLUTION_OFFER_KIND) {
-        this._resolveEvolutionPurchase(pending);
-        return;
       }
       if (pending.kind === SWARM_HULL_OFFER_KIND) {
         this._resolveHullPurchase(pending);
@@ -1171,22 +1127,6 @@ export const survivalDraft = {
     if (offer.kind === SWARM_HULL_OFFER_KIND && Number.isInteger(offer._ownedIndex)) {
       return this._switchToOwnedHull(offer);
     }
-    if (offer.kind === EVOLUTION_OFFER_KIND) {
-      // Mounted parts come off BEFORE the blocker: the conversion frees their hardpoints, so the
-      // fitting authority must judge the build as it will look after the trade, not before it.
-      // A refused wallet then merely leaves the parts sitting in the hold — nothing is charged
-      // and nothing is consumed.
-      const fittings = this._activeLoadout().fittings;
-      for (const defId of offer.consumes || []) {
-        const slotIndex = fittings.indexOf(defId);
-        if (slotIndex < 0) continue;
-        if (!ships.unfitModule({ slotIndex })) {
-          this._notice = 'A synthesis part would not come off. Nothing was charged.';
-          return false;
-        }
-        if (!this._preparationCurrent(this._preparationPending)) return false;
-      }
-    }
     // Hulls and services never meet the hardpoint blocker — their legality was judged live in
     // currentOffers, and their own resolvers know why they might refuse.
     if (offer.kind !== SWARM_HULL_OFFER_KIND && offer.kind !== SWARM_SERVICE_OFFER_KIND) {
@@ -1246,8 +1186,8 @@ export const survivalDraft = {
   },
 
   /**
-   * One re-deal, whichever bench paid for it: the peeked round plus the swarm shelf's evolution
-   * and armory rows, and a held card riding the re-deal exactly like the hangar path taught it.
+   * One re-deal, whichever bench paid for it: the peeked round plus the swarm shelf's armory
+   * rows, and a held card riding the re-deal exactly like the hangar path taught it.
    */
   _redealOffers(nextCount) {
     let offers = this._peekOffers(nextCount);
@@ -1261,13 +1201,12 @@ export const survivalDraft = {
       const shelf = (this._offers || []).filter((offer) =>
         !(this._dealtIds && this._dealtIds.has(offer.id))
         && !newIds.has(offer.id)
-        && offer.kind !== EVOLUTION_OFFER_KIND
         && offer.kind !== SWARM_HULL_OFFER_KIND
         && offer.kind !== SWARM_SERVICE_OFFER_KIND
         && offer.lockedIn !== true);
       this._dealtIds = newIds;
       const loadout = this._activeLoadout();
-      offers = dealt.concat(shelf, this._evolutionOffers(loadout), this._armoryExtras(loadout, run));
+      offers = dealt.concat(shelf, this._armoryExtras(loadout, run));
       for (const [id, carry] of this._lockedInto || []) {
         if (!offers.some((offer) => offer.id === id)) offers.unshift({ ...carry });
       }
@@ -1521,68 +1460,6 @@ export const survivalDraft = {
     const state = this.state;
     if (!state || state.playerId == null || !state.entities) return null;
     return typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
-  },
-
-  /**
-   * The named synthesis, after the wallet has already said yes.
-   *
-   * Order is the whole contract, because the charge is real by the time this runs:
-   *   1. Unfit the consumed parts that are mounted — every failure aborts BEFORE anything is
-   *      consumed, with unfitted parts simply waiting in the run inventory;
-   *   2. the parts are removed from the run (conversion — they do not come back as spares);
-   *   3. the evolved item fits where the offer said it would;
-   *   4. on any post-consumption failure the parts are re-granted to the inventory and the wallet
-   *      is refunded — a refused fit can never eat both the money and the build.
-   */
-  _resolveEvolutionPurchase(pending) {
-    const ships = this._ships();
-    const player = this.state && this.state.player;
-    const inventory = (player && player.moduleInventory) || [];
-    const refund = (text) => {
-      for (const defId of pending.consumes) ships.grantModule({ defId, reason: 'crucible:evolutionRefund' });
-      this._emit('run:awardRequested', { credits: pending.price, reason: 'crucible:purchaseRefund' });
-      this._notice = text;
-    };
-    if (!ships || !player || !Array.isArray(inventory)) {
-      refund('The synthesis could not run. Your parts and credits are safe.');
-      return;
-    }
-    const fittings = this._activeLoadout().fittings;
-    const mounted = pending.consumes
-      .map((defId) => ({ defId, slotIndex: fittings.indexOf(defId) }))
-      .filter((entry) => entry.slotIndex >= 0);
-    for (const { slotIndex } of mounted) {
-      if (!ships.unfitModule({ slotIndex })) {
-        refund(`A part would not come off. ${pending.price} cr refunded — nothing was consumed.`);
-        return;
-      }
-    }
-    for (const defId of pending.consumes) {
-      const index = inventory.findIndex((item) => item && item.defId === defId);
-      if (index < 0) {
-        refund('A synthesis part went missing mid-conversion. The run has been made whole.');
-        return;
-      }
-      inventory.splice(index, 1);
-    }
-    const fitted = !!ships.fitModule({ slotIndex: pending.slotIndex, defId: pending.defId });
-    if (!fitted) {
-      refund(`${pending.name} could not be fitted. Parts returned and ${pending.price} cr refunded.`);
-      return;
-    }
-    this._purchased.add(pending.id);
-    const consumedNames = pending.consumes
-      .map((defId) => (MODULE_DEF_BY_ID.get(defId) || {}).name || defId)
-      .join(' + ');
-    this._notice = `${pending.name} synthesized — ${consumedNames} consumed. Buy again or launch the next round.`;
-    this._noteModifier({
-      kind: 'evolution', offerId: pending.id, verb: pending.verb, defId: pending.defId,
-      slotIndex: pending.slotIndex, replaced: null, consumes: pending.consumes.slice(),
-      wave: this._wave,
-    }, {
-      wave: this._wave, offered: (this._offers || []).map((o) => o.id), picked: pending.id,
-    });
-    this._emit('run:shopPurchased', { wave: this._wave, offerId: pending.id, price: pending.price });
   },
 
   /**

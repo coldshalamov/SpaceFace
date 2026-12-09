@@ -684,3 +684,27 @@ test('SWARM-06: the crossover catalog keeps its two-kind contract', () => {
     assert.ok(row.id && row.name && row.blurb, 'every row reads on the results screen');
   }
 });
+
+// fh2-feel-swarm-curve-09b part 2 — the Bench sells gear only. The CRU-038 named-synthesis
+// recipes left the armory with the trait rows; the only evolutions in the game are the five
+// pilot capstones in pilotTree.js, a different data set no recipe ever touched.
+test('fh2-09b: the pilot evolutions stand alone — no retired recipe id touched or collides', async () => {
+  const { PILOT_EVOLUTIONS } = await import('../src/data/pilotTree.js');
+  const gone = await import('../src/data/survivalEvolutions.js').then(() => false, () => true);
+  assert.equal(gone, true, 'survivalEvolutions.js is deleted — the Bench sells gear only');
+  assert.equal(PILOT_EVOLUTIONS.length, 5, 'the five pilot capstones remain');
+  // The 15 retired shelf-recipe ids (the set survivalEvolutions.js used to export).
+  const retiredRecipeIds = [
+    'storm_carom', 'long_gravity', 'long_lance', 'long_grip', 'kicked_charges', 'forked_volley',
+    'twin_bridle', 'fusion_drive', 'point_defense', 'snap_whip', 'battering_ram', 'greedy_tractor',
+    'serrated_sweep', 'pulse_cadence', 'triad_volley',
+  ];
+  const pilotIds = new Set(PILOT_EVOLUTIONS.map((row) => row.id));
+  for (const recipeId of retiredRecipeIds) {
+    assert.equal(pilotIds.has(recipeId), false, `recipe id ${recipeId} is not a pilot evolution`);
+    assert.equal(pilotIds.has(`evo_${recipeId}`), false, `offer id evo_${recipeId} is not a pilot evolution`);
+  }
+  for (const evo of PILOT_EVOLUTIONS) {
+    assert.match(evo.id, /^evolution_/, `${evo.id} keeps its pilot-tree namespace`);
+  }
+});

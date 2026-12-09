@@ -868,8 +868,9 @@ const SHIPPED_MODULES = [
     requiresTech: 'tech_attack_topology', energyDraw: 1, adventureOnly: true,
   },
   {
-    // CRU-038 named synthesis (src/data/survivalEvolutions.js): the armory conversion consumes
-    // Bank Shot + Relay Arc + Ion Payload, so one S slot carries what used to need three.
+    // A named attack trait (attackTraits.js, trait rank cards). Formerly the CRU-038 armory
+    // synthesis of Bank Shot + Relay Arc + Ion Payload; fh2-feel-swarm-curve-09b retired that
+    // shelf, and the trait now reaches Swarm runs as a card, never as Bench stock.
     id: 'mod_storm_carom', name: 'Storm Carom', slotType: 'utility', size: 'S', tier: 4, mass: 6, price: 96000,
     requiresTech: 'tech_ricochet_ballistics', energyDraw: 6, legality: 'restricted', adventureOnly: true,
   },
