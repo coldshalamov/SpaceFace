@@ -11,6 +11,10 @@
 - **Deletes:** The single low-resolution source.
 - **Done means on:** Title, loading, Run Over.
 - **Check:** `node scripts/ui-bench.mjs --shot=title,loading,crucible-results` at the three sizes (open the PNGs).
+- **Lead correction (12-09, verified at HEAD — overrides source/potrace text above):**
+  1. Current `punk-mark.webp` is already 512×512 (124 KB, VP8X) — there is no 256px source and no potrace fallback. The high-res source EXISTS: `assets/brand/punk-smiley-spray-white.png` 1254×1254. Export the 1024 webp directly from it (resize/re-encode only; do not hand-trace, do not use the untracked `punk-smiley-stencil.webp`).
+  2. Resolve the contradiction: current file stays as the 1x source (no deletion); `punk-mark-512.webp` either copies it byte-identical or the image-set's 1x entry points at the existing file — pick one, list exactly the files you create, and align the Deletes line in your report (nothing is deleted).
+  3. Exact check: `node scripts/ui-bench.mjs --shot=title,loading,crucible-results --viewports=1920x1080,1280x720` plus a `--phone` run; open/zoom PNGs. `image-set()` uses the existing `asset()`-relative URL form in brand-mark.css.
 - **Budget:** 40 minutes. **Seat:** lane
 - **Depends on:** none
 - **Wave:** 1
