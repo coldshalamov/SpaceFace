@@ -67,8 +67,8 @@ export const SWARM_RANK_STEPS = Object.freeze({
   ]),
   [SWARM_RANK_FLAME_ID]: Object.freeze([
     'Your shots set ships alight.',
-    'Burning ships burn twice as hard.',
-    'Burning ships burn three times as hard.',
+    'Burning ships burn twice as hard and light what they touch.',
+    'Burning ships burn three times as hard, light what they touch, and leave a trail of fire.',
   ]),
   [SWARM_RANK_KNOCK_ID]: Object.freeze([
     'Your shots knock a third harder.',

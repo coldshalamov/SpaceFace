@@ -3,11 +3,22 @@ import { cloneData, ensureCombatant } from './runtime.js';
 import { COMBAT_FLAMMABILITY, CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { SWARM_RANK_FLAME_ID, SWARM_RANK_MAX, swarmRunRank } from '../data/swarmRanks.js';
+import { FIRE_BRAZIER } from '../data/hazardTotems.js';
 
 const BURNING_ID = 'status_burning';
 const THROWN_FIRE_TICKS = 120;
 export const BURNING_SPREAD = Object.freeze({
   everyTicks: 6, hullEdgeWu: 30, sourceCooldownTicks: 60, windowTicks: 60, maxPerWindow: 6,
+});
+// Swarm Flame ranks (card: gunner_flame). Rank 1 only lights the hit hull. Rank 2 and up: a burning
+// hull lights what it touches twice as often. Rank 3: a moving burning hull also lays the hazard
+// fire wake (same points, same event the render already draws for a towed brazier) and the wake
+// lights whatever crosses it. The wake shape is the brazier's own, so one look serves both.
+export const FLAME_RANK = Object.freeze({
+  spreadRank: 2, trailRank: 3, spreadCooldownTicks: 30, trailMinSpeedWuPerS: 50, trailReachWu: 28,
+  trailCooldownTicks: 30,
 });
 
 // Pure eligibility shared by the status owner and towable fire hazards. A cold asteroid
@@ -37,6 +48,9 @@ export function createStatusService(context) {
   const spreadCandidates = [];
   const spreadQuery = [];
   const spreadSeen = new Set();
+  const trails = new Map();
+  const trailSeen = new Set();
+  const trailPseudo = { id: null, pos: { x: 0, z: 0 } };
   // Release/contact bookkeeping belongs to the status owner, not the saved body shape.
   // Both the runtime and occupant identity must survive; recycled ids inherit nothing.
   const thrownReleases = new WeakMap();
@@ -110,11 +124,11 @@ export function createStatusService(context) {
       spreadTick = -1;
       spreadCooldowns = new WeakMap();
       spreadHistory.length = 0;
+      trails.clear();
     }
     if (spreadTick === tick) return;
     spreadTick = tick;
     while (spreadHistory.length && spreadHistory[0] <= tick - BURNING_SPREAD.windowTicks) spreadHistory.shift();
-    if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) return;
     spreadSources.length = 0;
     spreadBurningRocks.length = 0;
     for (const id in table) {
@@ -127,22 +141,28 @@ export function createStatusService(context) {
       if (burn.appliedTick !== tick && !cryoBlocksBurn(runtime, tick)) spreadSources.push(body);
     }
     spreadSources.sort(compareEntityIds);
+    tendFlameTrails(tick, table);
     for (const source of spreadSources) {
       if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
       const sourceRuntime = table[source.id];
       const burning = sourceRuntime.statuses[BURNING_ID];
+      const flameRank = flameRankOf(burning.attackerId);
+      if (flameRank === 1) continue;
+      const cooldownTicks = flameRank >= FLAME_RANK.spreadRank
+        ? FLAME_RANK.spreadCooldownTicks : BURNING_SPREAD.sourceCooldownTicks;
       const reach = radiusOf(source) + BURNING_SPREAD.hullEdgeWu;
       collectSpreadCandidates(source, reach);
       let cooldowns = spreadCooldowns.get(sourceRuntime);
       if (!cooldowns) { cooldowns = new WeakMap(); spreadCooldowns.set(sourceRuntime, cooldowns); }
       for (const target of spreadCandidates) {
         if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
+        if (target.id === burning.attackerId) continue;
         const distance = reach + radiusOf(target);
         const dx = target.pos.x - source.pos.x, dz = target.pos.z - source.pos.z;
         if (dx * dx + dz * dz > distance * distance) continue;
         const runtime = ensureCombatant(state, target, catalog);
         const previous = cooldowns.get(runtime);
-        if (previous != null && tick - previous < BURNING_SPREAD.sourceCooldownTicks) continue;
+        if (previous != null && tick - previous < cooldownTicks) continue;
         const result = schedule(target, runtime, { id: BURNING_ID, stacks: 1 }, {
           attackerId: burning.attackerId, actionId: burning.actionId,
         });
@@ -156,6 +176,110 @@ export function createStatusService(context) {
       }
     }
     spreadSources.length = spreadBurningRocks.length = spreadCandidates.length = spreadQuery.length = 0;
+    spreadSeen.clear();
+  }
+
+  // Rank of the player's Flame card when this burn is the player's own shot (0 for every other
+  // source, which keeps the old always-spreading fire of bombs, braziers and hostile flamers).
+  function flameRankOf(attackerId) {
+    if (attackerId == null || attackerId !== state.playerId) return 0;
+    return Math.min(SWARM_RANK_MAX, swarmRunRank(state.run, SWARM_RANK_FLAME_ID));
+  }
+
+  function emitFireWake(id, tick, trail) {
+    if (!bus || typeof bus.emit !== 'function') return;
+    const points = [];
+    for (let i = 0; i < trail.count; i++) {
+      const p = trail.points[(trail.head + i) % trail.points.length];
+      points.push({ x: p.x, z: p.z, tick: p.tick });
+    }
+    bus.emit('hazard:fireWake', { entityId: id, kind: 'fire', tick, points });
+  }
+
+  // Rank 3 Flame: one ring of wake points per burning hull, sampled on the brazier's own cadence
+  // and lifetime, drawn by the brazier's own wake mesh, igniting whatever sits on a live point.
+  function tendFlameTrails(tick, table) {
+    const tune = FIRE_BRAZIER.charged;
+    trailSeen.clear();
+    for (const source of spreadSources) {
+      const burning = table[source.id].statuses[BURNING_ID];
+      if (flameRankOf(burning.attackerId) < FLAME_RANK.trailRank) continue;
+      trailSeen.add(source.id);
+      let trail = trails.get(source.id);
+      if (!trail) {
+        trail = { points: new Array(tune.pointLimit), head: 0, count: 0, cooldowns: new WeakMap() };
+        trails.set(source.id, trail);
+      }
+      trail.attackerId = burning.attackerId;
+      trail.actionId = burning.actionId;
+      const vel = source.vel;
+      const speedSq = vel ? vel.x * vel.x + (vel.z || 0) * (vel.z || 0) : 0;
+      if (speedSq >= FLAME_RANK.trailMinSpeedWuPerS * FLAME_RANK.trailMinSpeedWuPerS) {
+        const index = (trail.head + trail.count) % trail.points.length;
+        trail.points[index] = { x: source.pos.x, z: source.pos.z, tick };
+        if (trail.count < trail.points.length) trail.count++;
+        else trail.head = (trail.head + 1) % trail.points.length;
+        trail.changed = true;
+      }
+    }
+    const ids = Array.from(trails.keys()).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const id of ids) {
+      const trail = trails.get(id);
+      while (trail.count && tick - trail.points[trail.head].tick >= tune.pointLifetimeTicks) {
+        trail.points[trail.head] = undefined;
+        trail.head = (trail.head + 1) % trail.points.length;
+        trail.count--;
+        trail.changed = true;
+      }
+      if (trail.changed) { emitFireWake(id, tick, trail); trail.changed = false; }
+      if (!trail.count) { if (!trailSeen.has(id)) trails.delete(id); continue; }
+      if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) continue;
+      igniteAlongTrail(id, trail, tick);
+    }
+    trailSeen.clear();
+  }
+
+  function igniteAlongTrail(id, trail, tick) {
+    const owner = state.entities.get(id);
+    const attackerId = trail.attackerId;
+    if (attackerId == null) return;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < trail.count; i++) {
+      const p = trail.points[(trail.head + i) % trail.points.length];
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+    }
+    trailPseudo.id = id;
+    trailPseudo.pos.x = (minX + maxX) * 0.5;
+    trailPseudo.pos.z = (minZ + maxZ) * 0.5;
+    const reach = Math.hypot(maxX - minX, maxZ - minZ) * 0.5 + FLAME_RANK.trailReachWu + 40;
+    collectSpreadCandidates(trailPseudo, reach);
+    for (const target of spreadCandidates) {
+      if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
+      if (target.id === attackerId || target === owner) continue;
+      const runtime = ensureCombatant(state, target, catalog);
+      const previous = trail.cooldowns.get(runtime);
+      if (previous != null && tick - previous < FLAME_RANK.trailCooldownTicks) continue;
+      const limit = FLAME_RANK.trailReachWu + radiusOf(target);
+      let touched = false;
+      for (let i = 0; i < trail.count && !touched; i++) {
+        const p = trail.points[(trail.head + i) % trail.points.length];
+        const dx = target.pos.x - p.x, dz = target.pos.z - p.z;
+        touched = dx * dx + dz * dz <= limit * limit;
+      }
+      if (!touched) continue;
+      const result = schedule(target, runtime, { id: BURNING_ID, stacks: 1 }, {
+        attackerId, actionId: trail.actionId,
+      });
+      if (!result.ok) continue;
+      trail.cooldowns.set(runtime, tick);
+      spreadHistory.push(tick);
+      appendCombatTrace(state.combat, tick, 'status.trail', {
+        actorId: attackerId, sourceId: id, targetId: target.id,
+        statusId: BURNING_ID, stacks: 1, applyTick: tick + 1,
+      });
+    }
+    spreadCandidates.length = spreadQuery.length = 0;
     spreadSeen.clear();
   }
 
@@ -180,7 +304,7 @@ export function createStatusService(context) {
       const index = state.entityIndex;
       // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Reuse
       // their existing lanes, with the same bounded-domain fallback as physical effects.
-      if (index?.__spacefaceEntityIndexV1 && index.ready !== false) {
+      if (entityIndexMarked(index) && index.ready !== false) {
         for (const lane of ['pickups', 'payloads', 'wrecks', 'props']) {
           for (const entity of index[lane] || []) add(entity);
         }
