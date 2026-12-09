@@ -12,7 +12,7 @@ function host(beatKey, done = false) {
   const currentBeat = BEATS.findIndex(beat => beat.key === beatKey);
   state.onboarding = { active: true, finished: false, currentBeat,
     beatDoneAt: done ? { [beatKey]: 80 } : {}, firedFollowups: {}, trainingOre: 2, oreCollected: 2,
-    rescue: { completed: true }, missingThree: { completed: true } };
+    rescue: { completed: true } };
   owner.entered = [];
   owner.spoken = [];
   owner._enterBeat = beat => owner.entered.push(beat.key);
@@ -99,23 +99,14 @@ test('Continue restages every overlapping unfinished lesson and rewinds the lost
   };
   ob.raid = { active: true, ids: { raider: 20 }, gunKills: 1 };
   ob.claimed = { active: true, resolved: false, ids: { pickups: [21] }, taken: false };
-  ob.missingThree = {
-    active: true, completed: false, current: 'boost',
-    beats: { boost: { state: 'current' } },
-  };
   owner._resumeMainTutorial = true;
   const restaged = [];
   owner._spawnRescueCast = () => restaged.push('rescue');
   owner._spawnRaidCast = () => restaged.push('raid');
   owner._spawnClaimedCast = () => restaged.push('claimed');
-  owner._startMissingThreeBeat = key => {
-    restaged.push(`missingThree:${key}`);
-    ob.missingThree.current = key;
-    ob.missingThree.beats[key].state = 'current';
-  };
 
   assert.equal(owner._resumeSavedRail(), true);
-  assert.deepEqual(restaged, ['rescue', 'raid', 'claimed', 'missingThree:boost']);
+  assert.deepEqual(restaged, ['rescue', 'raid', 'claimed']);
   assert.equal(ob.active, true);
   assert.equal(ob.rescue.rockLatched, false);
   assert.equal(ob.rescue.rockReeled, false);
@@ -124,7 +115,6 @@ test('Continue restages every overlapping unfinished lesson and rewinds the lost
   assert.equal(ob.rescue.shoveShots, 0);
   assert.equal(ob.raid.active, true);
   assert.equal(ob.claimed.active, true);
-  assert.equal(ob.missingThree.beats.boost.state, 'current');
   assert.equal(owner.entered.includes('raid'), false,
     'the current beat must not rebuild over its already-restaged side-rail record');
 });
@@ -222,19 +212,11 @@ test('Continue mounts the panel even when only a side rail resumes', () => {
   const { state, owner } = host('thrust');
   const ob = state.onboarding;
   ob.currentBeat = -1; // saved before the main rail ever spoke
-  ob.missingThree = {
-    active: true, completed: false, current: 'well',
-    beats: { well: { state: 'current' } },
-  };
+  ob.rescue = { active: true, completed: false, current: 'shove', beats: { shove: { state: 'current' } } };
   let panelBuilds = 0;
   owner._buildPanel = () => { panelBuilds += 1; };
-  const restaged = [];
-  owner._startMissingThreeBeat = key => {
-    restaged.push(key);
-    ob.missingThree.current = key;
-  };
+  owner._spawnRescueCast = () => {};
   assert.equal(owner._resumeSavedRail(), true);
-  assert.deepEqual(restaged, ['well'], 'the current drill beat rewinds and re-stages');
   assert.equal(panelBuilds, 1);
   assert.equal(ob.active, true);
 });
@@ -354,42 +336,6 @@ test('a power situation whose props vanished requeues instead of blocking the la
   assert.equal(ob.powerSit.active, null);
   assert.equal(ob.powerSit.next, 0, 'the emptied setup requeues its power');
   assert.equal(ob.powerSit.nextAtS, 102, 'and waits the ordinary gap before re-placing');
-});
-
-test('the missing three advance when a scenario slice has no rescue rail', () => {
-  const { state, owner } = host('seam');
-  const ob = state.onboarding;
-  delete ob.rescue; // scenario slices keep no rescue — the spine gate must dissolve
-  ob.missingThree = {
-    active: true, completed: false, current: null,
-    beats: Object.fromEntries(
-      ['boost', 'well', 'repulsor', 'cone']
-        .map(k => [k, { state: 'pending', fails: 0, doneAt: null }])),
-    used: {}, ids: { scrap: null, clump: [], lane: [] },
-  };
-  owner.bus = { emit: () => {} };
-  owner._maybeAdvanceMissingThree();
-  assert.equal(ob.missingThree.current, 'boost', 'the drills still owe the pilot their lessons');
-});
-
-test('completing the missing three despawns the drill props', () => {
-  const { state, owner } = host('seam');
-  const ob = state.onboarding;
-  const removed = [];
-  owner.helpers = { removeEntity: id => removed.push(id) };
-  state.entities.set(31, { id: 31, alive: true });
-  ob.missingThree = {
-    active: true, completed: false, current: null,
-    beats: {},
-    ids: { scrap: 31, clump: [32], lane: [33] },
-  };
-  owner.bus = { emit: () => {} };
-  owner._missingThreeAllDone();
-  assert.equal(ob.missingThree.completed, true);
-  assert.equal(ob.missingThree.active, false);
-  assert.deepEqual(removed, [31, 32, 33], 'the drill props despawn with the rail');
-  assert.equal(ob.missingThree.ids.scrap, null);
-  assert.deepEqual(ob.missingThree.ids.clump, []);
 });
 
 test('a completed main beat waits for its successor rather than restaging its reward', () => {

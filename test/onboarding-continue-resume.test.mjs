@@ -15,7 +15,6 @@ import {
   RESCUE_PROOF_SEED,
   freshRescueState,
 } from '../src/onboarding/rescueOpening.js';
-import { freshMissingThreeState } from '../src/onboarding/missingThree.js';
 import { BEATS, onboarding } from '../src/systems/onboarding.js';
 
 function stubElement() {
@@ -152,7 +151,6 @@ function saveMidRail(mutator) {
     rescue: null,
     raid: null,
     claimed: null,
-    missingThree: null,
     pace: null,
     powerSit: null,
   };
@@ -297,7 +295,6 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
       strayKills: 0,
       wingDone: false,
     };
-    ob.missingThree = freshMissingThreeState();
   });
   // The saved record must carry empty actor slots — ids are session-local.
   assert.equal(record.raid.ids.raider, null);
@@ -356,7 +353,6 @@ test('Continue mid-claimed restages the spill and the witness — the decline ti
       clearSince: null,
       resolved: false,
     };
-    ob.missingThree = freshMissingThreeState();
   });
   assert.equal(record.claimed.ids.patrol, null);
   assert.deepEqual(record.claimed.ids.pickups, []);

@@ -7,7 +7,6 @@ import { hash32, mulberry32 } from '../src/core/rng.js';
 import { makeEntity, Masks } from '../src/core/entity.js';
 import { BEATS as ROUTE_BEATS, onboarding, taughtVerbLine } from '../src/systems/onboarding.js';
 import { rescueBeatLine, rescuePodAtBeacon, rescueRockHitDerelict } from '../src/onboarding/rescueOpening.js';
-import { missingThreeBeatLine } from '../src/onboarding/missingThree.js';
 import { RANGE_POINTER_LINE } from '../src/ui/hudAttention.js';
 import { resolveRescueEntryRung } from '../src/ui/screens/range.js';
 import * as pace from '../src/onboarding/firstHalfHourPace.js';
@@ -350,32 +349,6 @@ function launchToRaid(h) {
   assert.equal(ROUTE_BEATS[h.state.onboarding.currentBeat].key, 'raid');
 }
 
-function completeFiveVerbs(h) {
-  const st = h.state;
-  assert.equal(st.onboarding.missingThree.current, 'boost');
-  st.input.boost = true;
-  tick(h);
-  st.input.boost = false;
-  advanceTime(h); tick(h);
-  assert.equal(st.onboarding.missingThree.current, 'well');
-  h.bus.emit('fields:deployed', { kind: 'well', sourceId: st.playerId, fieldId: 'pace_well' });
-  tick(h);
-  advanceTime(h); tick(h);
-  assert.equal(st.onboarding.missingThree.current, 'repulsor');
-  h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: st.playerId, fieldId: 'pace_repulsor' });
-  tick(h);
-  advanceTime(h); tick(h);
-  assert.equal(st.onboarding.missingThree.current, 'cone');
-  h.bus.emit('fields:coneToggled', { active: true, fieldId: 'pace_cone' });
-  tick(h);
-  assert.equal(st.onboarding.missingThree.completed, true);
-  for (const key of ['boost', 'well', 'repulsor', 'cone']) {
-    assert.equal(st.onboarding.missingThree.beats[key].state, 'done');
-    assert.equal(tutorialLines(h).filter((line) => line === missingThreeBeatLine(key)).length, 1);
-  }
-  advanceTime(h); tick(h);
-}
-
 function rescueLines(h) {
   const lines = ['swing', 'shove', 'grab'].map(rescueBeatLine);
   return tutorialLines(h).filter((line) => lines.includes(line));
@@ -454,7 +427,6 @@ test('seed 4242 route: rope and throw, berth, raid, claimed, seam and dock in si
   tick(h); advanceTime(h); tick(h);
   driveDrillTo(h, 'disengage');
   completeGrab(h);
-  completeFiveVerbs(h);
   assert.equal(ob.rescue.completed, true);
   // The swing speaks as the throw cue on the held rock (its words follow the device), so the
   // log proves it by state; the shove and the grab speak their authored lines.
@@ -568,7 +540,7 @@ test('deterministic 60 Hz follower meets latch and raid budgets on seed 4242', (
 test('spoken lessons keep four seconds of silence while silently folded drills add no delay', () => {
   const h = boot(); launchDefaultRoute(h);
   const ob = h.state.onboarding;
-  ob.rescue = null; ob.missingThree = null;
+  ob.rescue = null;
   // The speed drills sit behind the sample dock; leaving the berth is where they fold.
   ob.currentBeat = ROUTE_BEATS.findIndex((b) => b.key === 'dock');
   ob.beatDoneAt.dock = 10;
@@ -695,7 +667,7 @@ test('flown-before folds exactly four drills at rest, preserves rescue, and roun
   assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done');
   assert.deepEqual(rescueLines(h), ['shove', 'grab'].map(rescueBeatLine));
   assert.ok(ob.beatDoneAt.burst != null && ob.beatDoneAt.disengage != null);
-  assert.equal(ob.missingThree.current, 'boost');
+  assert.equal(ob.missingThree, undefined, 'no verb lecture stands between the rescue and the job choice');
   const saved = JSON.parse(JSON.stringify(h.sys.serialize()));
   h.sys.deserialize(saved);
   assert.deepEqual(h.state.onboarding.pace, saved.pace);

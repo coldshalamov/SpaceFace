@@ -52,7 +52,6 @@ function harness({ notice = null } = {}) {
   sys.helpers = {};
   sys._setRescueWaypoint = () => {};
   sys._refreshBeatPanel = () => {};
-  sys._maybeAdvanceMissingThree = () => {};
   return { sys, state, log };
 }
 

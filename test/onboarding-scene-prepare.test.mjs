@@ -185,7 +185,7 @@ test('game:started adopts the prepared actors by exact reference', async () => {
   assert.equal(h.seen.rescueStarted, 1, 'exactly one rescue:started at real start');
   assert.equal(h.rngStats.draws, 2, 'adoption never draws the cast roll again');
   assert.equal(rescue.startedAt, h.state.simTime);
-  assert.ok(h.state.onboarding.missingThree);
+  assert.equal(h.state.onboarding.missingThree, undefined, 'the missing-three rail is gone');
   assert.ok(h.state.onboarding.storeSentence);
 });
 

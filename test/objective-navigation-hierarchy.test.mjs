@@ -239,13 +239,12 @@ test('tutorial panel yields to the current spatial objective and returns when it
     state, _panel: {}, _storyMode: false, _titleEl: title,
   });
   // Isolate the real update, waypoint and panel owners from unrelated teaching systems.
-  for (const method of ['_speakCombatStickHint', '_noteMissingThreeUses', '_teachFieldEscapes',
+  for (const method of ['_speakCombatStickHint', '_noteBoostEdge', '_teachFieldEscapes',
     '_teachCadencePump', '_teachReleaseWindow', '_tickShelfVerbs', '_tickFitFelt', '_drainHintQueue',
     '_notePaceFlight', '_tryAdvanceBeat', '_resolveProximityDone', '_resolveRescueDone',
-    '_resolveRaidDone', '_tickSwingClinic', '_tickClaimed', '_maybeAdvanceMissingThree',
-    '_tickPowerSituations', '_resolveMissingThreeDone']) owner[method] = () => {};
+    '_resolveRaidDone', '_tickSwingClinic', '_tickClaimed',
+    '_tickPowerSituations']) owner[method] = () => {};
   owner._setRescueWaypoint = () => false;
-  owner._setMissingThreeWaypoint = () => false;
   // The update loop now calls once-only teaching owners (the store sentence, OPENING-1) before the
   // waypoint pass; without a bus they throw and the catch-all swallows the whole pass, so the
   // fixture supplies the bus those owners write to.

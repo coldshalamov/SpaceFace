@@ -70,7 +70,6 @@ test('the seam marker retains the bound recovery site when the source id is recy
   owner.registry = { get: (name) => name === 'missions' ? missionOwner : null };
   owner._setObjectiveWaypoint = onboarding._setObjectiveWaypoint;
   owner._setRescueWaypoint = () => false;
-  owner._setMissingThreeWaypoint = () => false;
   owner._refreshBeatPanel = () => {};
   const reused = { id: 2, occupantGeneration: 11, type: 'asteroid', alive: true,
     pos: { x: 15002, z: 9435 }, data: { fieldId: 'f_tethys', scanHighlightUntil: 1 } };
@@ -145,7 +144,6 @@ test('first-pull cue yields to tracked work and stays at its home sector across 
   const { state, owner } = harness('tether');
   owner._setObjectiveWaypoint = onboarding._setObjectiveWaypoint;
   owner._setRescueWaypoint = () => false;
-  owner._setMissingThreeWaypoint = () => false;
   owner._refreshBeatPanel = () => {};
   state.world.currentSectorId = 'sector_helios_prime';
   owner._spawnDerelict();
@@ -198,7 +196,6 @@ test('the same live first-pull body can be worked after crossing a corridor boun
   const { state, owner } = harness('tether');
   owner._setObjectiveWaypoint = onboarding._setObjectiveWaypoint;
   owner._setRescueWaypoint = () => false;
-  owner._setMissingThreeWaypoint = () => false;
   owner._refreshBeatPanel = () => {};
   state.world.currentSectorId = 'sector_helios_prime';
   owner._spawnDerelict();

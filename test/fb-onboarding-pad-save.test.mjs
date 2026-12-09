@@ -13,10 +13,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { RESCUE_PROOF_SEED } from '../src/onboarding/rescueOpening.js';
-import {
-  freshMissingThreeState,
-  missingThreeBeatLine,
-} from '../src/onboarding/missingThree.js';
 import { freshRescueState } from '../src/onboarding/rescueOpening.js';
 import { freshStoreSentenceState } from '../src/onboarding/storeSentence.js';
 import { onboarding } from '../src/systems/onboarding.js';
@@ -122,17 +118,8 @@ function boot() {
   return { bus, state, sys, helpers, spawned, seen };
 }
 
-// A rail parked at `current`: earlier beats done, the named beat in flight, the
-// rescue opening complete (its 'grab' prereq satisfied), and the claimed gate stamped.
-function midRailState(current, doneKeys) {
-  const three = freshMissingThreeState();
-  three.startedAt = 40;
-  three.current = current;
-  for (const key of doneKeys) {
-    three.beats[key].state = 'done';
-    three.beats[key].doneAt = 50;
-  }
-  three.beats[current].state = 'current';
+// A mid-rail record: the rescue opening complete and the claimed gate stamped.
+function midRailState() {
   const rescue = freshRescueState();
   rescue.completed = true;
   rescue.completedAt = 35;
@@ -152,7 +139,6 @@ function midRailState(current, doneKeys) {
     tetherBreaks: 0,
     beatAction: '',
     rescue,
-    missingThree: three,
     storeSentence: { ...freshStoreSentenceState(), shown: true, shownAt: 12 },
   };
 }
@@ -163,56 +149,27 @@ function loadWith(h, record) {
   return h.state.onboarding;
 }
 
-test('a save at rail step N resumes at step N — line re-fired, props restaged, done beats kept', () => {
+test('a mid-rail save resumes the main rail and carries no missing-three record', () => {
   const a = boot();
-  a.state.onboarding = midRailState('well', ['boost']);
+  a.state.onboarding = midRailState();
   const record = a.sys.serialize();
-  assert.ok(record && record.missingThree, 'a mid-rail save serializes the rail');
-  assert.equal(record.missingThree.current, 'well');
-  assert.equal(record.missingThree.beats.boost.state, 'done');
-  // Staged props are transient: the saved record carries no actor ids.
-  assert.deepEqual(record.missingThree.ids, { scrap: null, clump: [], lane: [] });
+  assert.ok(record, 'a mid-rail save serializes');
+  assert.equal(record.missingThree, undefined, 'the deleted rail writes nothing');
 
   const b = boot();
   const ob = loadWith(b, record);
-  const three = ob.missingThree;
-  assert.equal(three.current, 'well', 'the rail resumes on the saved step');
-  assert.equal(three.beats.well.state, 'current');
-  assert.equal(three.beats.boost.state, 'done', 'completed beats stay done — no replay');
+  assert.equal(ob.missingThree, undefined);
   assert.equal(ob.active, true);
-  // The well lesson's scrap prop is restaged next to the restored player.
-  const scrap = b.spawned.find((e) => e.data && e.data.missingThreeRole === 'scrap');
-  assert.ok(scrap, 'the well prop is restaged on resume');
-  assert.equal(three.ids.scrap, scrap.id);
-  // The current beat's line re-presents through the tutorial voice.
-  const lines = (ob.tutorialLog || []).map((entry) => entry.text);
-  assert.ok(lines.includes(missingThreeBeatLine('well')), 'the saved step re-presents its line');
-  // firsthour:started belongs to a fresh rail — a resume never replays it.
+  assert.equal(b.spawned.some((e) => e.data && e.data.missingThree), false, 'no drill props are staged');
   assert.equal(b.seen.firsthour.length, 0);
-  // The returning-pilot story panel does not mount while a rail owns the resume.
-  assert.notEqual(b.sys._storyMode, true);
-});
-
-test('a rail between beats resumes without a line replay', () => {
-  const a = boot();
-  a.state.onboarding = midRailState('well', ['boost']);
-  a.state.onboarding.missingThree.current = null;
-  a.state.onboarding.missingThree.beats.well.state = 'pending';
-  const record = a.sys.serialize();
-  const b = boot();
-  const ob = loadWith(b, record);
-  assert.equal(ob.missingThree.current, null);
-  assert.equal(ob.missingThree.beats.well.state, 'pending');
-  assert.equal(ob.active, true, 'the rail stays armed — the advance check picks it up next tick');
   assert.notEqual(b.sys._storyMode, true);
 });
 
 test('a finished rail serializes nothing — the returning-pilot path owns the load', () => {
   const a = boot();
-  a.state.onboarding = midRailState('cone', ['boost', 'well', 'repulsor', 'cone']);
-  a.state.onboarding.missingThree.current = null;
-  a.state.onboarding.missingThree.completed = true;
+  a.state.onboarding = midRailState();
   a.state.onboarding.finished = true;
+  a.state.onboarding.active = false;
   assert.equal(a.sys.serialize(), null);
 
   const b = boot();
@@ -274,30 +231,23 @@ test('pad overrides and deadzone survive a settings restore — bindings map res
     'the pad override map restores atomically — a stale chord never unions in');
 });
 
-test('a save parked on the deleted draw-to-fly beat drops it and keeps flying the rail', () => {
+test('an old save parked on a missing-three verb drops the record, its line and its Range pointer', () => {
   const a = boot();
-  a.state.onboarding = midRailState('well', ['boost']);
+  a.state.onboarding = midRailState();
   const record = a.sys.serialize();
-  record.missingThree.current = 'stroke';
-  record.missingThree.beats.stroke = { state: 'current', fails: 0, doneAt: null };
-  record.missingThree.used.stroke = { count: 0, firstAt: null, prompted: false, unprompted: false };
-  record.missingThree.lastStroke = true;
-  record.beatAction = 'Draw a line. Fly it.';
+  record.missingThree = { active: true, completed: false, current: 'well',
+    beats: { well: { state: 'current', fails: 0, doneAt: null } } };
+  record.beatAction = 'Drop a well. Pull the scrap.';
   const b = boot();
-  // The live session still carries the old beat's Range pointer.
   b.state.onboarding = { ...(b.state.onboarding || {}), rangePromptActive: true, pointedAtRange: true,
-    rangePrompt: 'old pointer', rangePromptRungId: 'draw_the_stroke' };
+    rangePrompt: 'old pointer', rangePromptRungId: 'well_pulls_light' };
   // Deserialize alone (no save:loaded re-fire) so the restore itself is what is judged.
   b.sys.deserialize(JSON.parse(JSON.stringify(record)));
   const ob = b.state.onboarding;
-  assert.notEqual(ob.missingThree.current, 'stroke', 'the old beat is not resumed');
-  assert.equal(ob.beatAction, '', 'the stroke line is not shown');
+  assert.equal(ob.missingThree, undefined, 'the deleted rail is not carried forward');
+  assert.equal(ob.beatAction, '', 'the old verb line is not shown');
   assert.equal(ob.rangePromptActive, false);
   assert.equal(ob.pointedAtRange, false);
   assert.equal(ob.rangePrompt, null);
   assert.equal(ob.rangePromptRungId, null, 'no Range pointer to the deleted rung');
-  assert.equal(ob.missingThree.beats.stroke, undefined);
-  assert.equal(ob.missingThree.used.stroke, undefined);
-  assert.equal(ob.missingThree.lastStroke, undefined);
-  assert.equal(ob.active, true, 'the rail stays armed and moves on to the next verb');
 });

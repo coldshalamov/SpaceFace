@@ -251,7 +251,7 @@ function driveToChoiceOffered(h) {
 }
 
 // Walk the seam + the first dock + the post-dock drills + the remaining rescue verbs and the
-// missing three to the point where the job choice is the only beat left (OPENING-1 order).
+// rescue to the point where the job choice is the only beat left (OPENING-1 order).
 function driveToDock(h) {
   const player = playerOf(h);
   // Back inside the pocket after the wanted escape: the rescue verbs read distances from
@@ -347,33 +347,11 @@ function driveToDock(h) {
   assert.equal(h.state.onboarding.rescue.beats.grab.state, 'done', 'grab completes');
   h.mark('pod grabbed and run to the beacon');
 
-  // The missing three (boost, stroke, well — plus the repulsor and clearing cone the rail
-  // grew) ride the grab run's exit behind the first dock — the job choice waits while any of
-  // them is current, and through the between-verb silences too.
+  // No verb lecture stands between the grab run and the job choice: the missing-three rail is
+  // gone, so nothing holds the choice and the boost, well, repulsor and cone are learned by use.
   settle(h, 5);
-  h.state.input.boost = true;
-  tick(h);
-  h.state.input.boost = false;
-  assert.ok(h.state.onboarding.missingThree.beats.boost.state === 'done', 'boost completes');
-  settle(h, 5);
-  h.state.input.autoTargetPath = { points: [{ x: 0, z: 0 }, { x: 10, z: 0 }], drawing: true };
-  tick(h);
-  h.state.input.autoTargetPath = null;
-  assert.ok(h.state.onboarding.missingThree.beats.stroke.state === 'done', 'stroke completes');
-  settle(h, 5);
-  h.bus.emit('fields:deployed', { kind: 'well', sourceId: h.state.playerId });
-  tick(h);
-  assert.ok(h.state.onboarding.missingThree.beats.well.state === 'done', 'well completes');
-  settle(h, 5);
-  h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: h.state.playerId });
-  tick(h);
-  assert.ok(h.state.onboarding.missingThree.beats.repulsor.state === 'done', 'repulsor completes');
-  settle(h, 5);
-  h.bus.emit('fields:coneToggled', { active: true, sourceId: h.state.playerId });
-  tick(h);
-  assert.ok(h.state.onboarding.missingThree.beats.cone.state === 'done', 'cone completes');
-  assert.equal(h.state.onboarding.missingThree.completed, true, 'the verb rail completes');
-  h.mark('boost / draw-to-fly / well (+ plow, cone) taught by doing');
+  assert.equal(h.state.onboarding.missingThree, undefined, 'no missing-three rail exists');
+  h.mark('no verb lecture before the job choice');
 }
 
 // The job choice is the rail's last beat: it opens once the verb rail releases it, at the

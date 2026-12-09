@@ -25,7 +25,6 @@ import { createRouteBeam } from '../effects/index.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
 import { resolveDrillControlMap } from './drill.js';
 import { rescueRangeRungId, buildRangeOpenedFunnelEvent } from '../../onboarding/rescueOpening.js';
-import { missingThreeRangeRungId } from '../../onboarding/missingThree.js';
 import { canvasFont } from '../canvasFonts.js';
 import { el, words, rows, hero, settle, cue } from '../kit/index.js';
 import { drawTeachingOverlay, planTeachingOverlay, TEACHING_OVERLAY_SURFACES } from '../teachingOverlay.js';
@@ -2684,17 +2683,10 @@ function nowSupportsFlight(model) {
     && Number.isFinite(model.boostMaxSpeedMult);
 }
 
-// Rescue / missing-three fallback entry (PQ-163.00–.02): a beat with a dedicated rung opens the
-// Range on that rung. Opening from the first-latch prompt lands on SWING, DO NOT PULL. Boost,
-// draw-to-fly, and the well land on their own rungs while those verbs are current.
+// Rescue fallback entry (PQ-163.00–.01): a beat with a dedicated rung opens the Range on that
+// rung. Opening from the first-latch prompt lands on SWING, DO NOT PULL.
 export function resolveRescueEntryRung(state) {
   const ob = state && state.onboarding;
-  const threeCurrent = ob && ob.missingThree ? ob.missingThree.current : null;
-  if (threeCurrent) {
-    const rungId = missingThreeRangeRungId(threeCurrent);
-    const index = rungId ? RAIL_INDEX_BY_ID.get(rungId) : null;
-    if (Number.isInteger(index)) return index;
-  }
   const current = ob && ob.rescue
     ? ob.rescue.current
     : null;

@@ -173,7 +173,6 @@ test('starter-progression: a docked save on B5 keeps the berth and its three cho
   h.state.world.currentSectorId = 'sector_helios_prime';
   h.state.ui.dockedStationId = null;
   completePostDockDrills(h.state);
-  h.state.onboarding.missingThree = { completed: false };
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   h.missions.ensureOnboardingChoiceOffers('station_helios');
   const saved = JSON.parse(JSON.stringify(h.onboarding.serialize()));

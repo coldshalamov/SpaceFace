@@ -93,7 +93,6 @@ test('teardown discards contextual hints tied to the previous world', () => {
   owner.state.onboarding = {};
   owner._removeTrainingActors = () => {};
   owner._removeRescueActors = () => {};
-  owner._removeMissingThreeActors = () => {};
   owner._removeRaidActors = () => {};
   owner._removeClaimedActors = () => {};
   owner._clearObjectiveWaypoint = () => {};

@@ -142,25 +142,6 @@ import {
   rescueSlotRespawnTransform,
 } from '../onboarding/rescueOpening.js';
 import {
-  FIRST_HOUR_S,
-  MISSING_THREE_GATE,
-  MISSING_THREE_ORDER,
-  MISSING_THREE_PREREQ,
-  buildFirstHourBeatEvent,
-  buildFirstHourCompleteEvent,
-  buildFirstHourStartedEvent,
-  buildFirstHourVerbEvent,
-  freshMissingThreeState,
-  makeConeLaneSpec,
-  makeRepulsorClumpSpec,
-  makeWellScrapSpec,
-  missingThreeBeatLine,
-  missingThreeBoosting,
-  missingThreeRangeRungId,
-  missingThreeWithinHour,
-  normalizeMissingThreeState,
-} from '../onboarding/missingThree.js';
-import {
   STORE_SENTENCE,
   STORE_FLIGHT_SENTENCE,
   buildFirstHourSentenceEvent,
@@ -238,21 +219,6 @@ function restoreRescueRecord(d) {
   return out;
 }
 
-function restoreMissingThreeRecord(d) {
-  if (!d || typeof d !== 'object') return null;
-  const fresh = freshMissingThreeState();
-  const saved = plainClone(d);
-  const out = Object.assign(fresh, saved);
-  out.ids = fresh.ids;
-  for (const key of MISSING_THREE_ORDER) {
-    out.beats[key] = Object.assign({ state: 'pending', fails: 0, doneAt: null },
-      saved.beats && saved.beats[key]);
-    out.used[key] = Object.assign({ count: 0, firstAt: null, prompted: false, unprompted: false },
-      saved.used && saved.used[key]);
-  }
-  return normalizeMissingThreeState(out) || out;
-}
-
 // ── FIRST-HOUR PACING (spec2/03, reworked 2026-09-18: the thesis-first route) ────
 // The fix for "the open teaches five things at once" is PACING, not deletion: one beat → one verb
 // → ≥4 s of silence → next beat. This BEATS table is the single source of truth for the first 15
@@ -265,7 +231,7 @@ function restoreMissingThreeRecord(d) {
 // minutes follow the STORY, not the drill rail — twenty seconds of thrust and brake first, then
 // the signature latch, the swing, the raid tableau (the taught swing turns an enemy into a
 // projectile), the claimed-salvage consequence, the seam (which mines the bound 47-A sample),
-// the first dock, and the job choice. The firing drills, the missing-three verbs, and the power
+// the first dock, and the job choice. The firing drills and the power
 // situations sit behind the first dock in the 15–40 minute slot, one at a time on their existing
 // gates. The sandbox stays intact: every beat guides, none walls — a player who ignores the raid
 // or leaves the claimed salvage is never blocked, and the rail simply moves on.
@@ -538,16 +504,6 @@ const RESCUE_GATE_ROUTE = Object.freeze({
   shove: 'disengage',
   grab: 'choice',      // while the pod run is current, the job choice waits
 });
-// Same arrangement for the missing-three ladder: every verb rides the pod run's exit behind the
-// first dock, and the choice beat waits while one is current. missingThree.js's own gate table
-// (authored against the old order's 'seam') stays untouched for its audit consumers.
-const MISSING_THREE_GATE_ROUTE = Object.freeze({
-  boost: 'choice',
-  well: 'choice',
-  repulsor: 'choice',
-  cone: 'choice',
-});
-
 // Cold-open premise (spec2/03 B0 "no modal"): the tutorial voice frames the 47-A contract at the
 // opening beat rather than via a modal. This carries the 47-A intent that the intro card used to own.
 const COLD_OPEN_PREMISE = 'The contract says one weight. Your scale says another.';
@@ -876,9 +832,9 @@ export const onboarding = {
     // ── Range pointer & funnel (PQ-163.01 — "The Range is the door") ─────────────────────
     this._unsubs.push(bus.on('tether:latched', (p) => this._onLatchPointer(p || {})));
     this._unsubs.push(bus.on('range:opened', (p) => this._onRangeOpened(p || {})));
-    this._unsubs.push(bus.on('ship:boostStart', (p) => this._onMissingThreeBoostStart(p || {})));
-    this._unsubs.push(bus.on('fields:deployed', (p) => this._onMissingThreeFieldDeploy(p || {})));
-    this._unsubs.push(bus.on('fields:coneToggled', (p) => this._onMissingThreeCone(p || {})));
+    this._unsubs.push(bus.on('ship:boostStart', (p) => this._onBoostStart(p || {})));
+    this._unsubs.push(bus.on('fields:deployed', (p) => this._onFieldDeploy(p || {})));
+    this._unsubs.push(bus.on('fields:coneToggled', (p) => this._onConeToggle(p || {})));
 
     // ── Raid + claimed tableau (thesis-first route, 2026-09-18) ─────────────────────────
     // The momentum kill reads the production whip/tumble event stream; the wanted beat rides
@@ -1769,14 +1725,12 @@ export const onboarding = {
   serialize() {
     const ob = this.state && this.state.onboarding;
     if (!ob || typeof ob !== 'object') return null;
-    const rail = ob.missingThree && typeof ob.missingThree === 'object' ? ob.missingThree : null;
     const rescue = ob.rescue && typeof ob.rescue === 'object' ? ob.rescue : null;
-    const railDone = !rail || rail.completed === true || ob.finished === true;
     const rescueDone = !rescue || rescue.completed === true;
     const mainRailActive = (ob.active === true || this._awaitingRestoredBerthContract) && ob.finished !== true;
     // A finished or never-started first hour carries nothing durable; writing it would
     // risk a mature save re-firing the tutorial on load.
-    if (railDone && rescueDone && !mainRailActive) return null;
+    if (rescueDone && !mainRailActive) return null;
     return {
       version: 2,
       mainRailActive,
@@ -1794,7 +1748,6 @@ export const onboarding = {
       rescue: rescue ? railRecord(rescue) : null,
       raid: ob.raid && typeof ob.raid === 'object' ? railRecord(ob.raid) : null,
       claimed: ob.claimed && typeof ob.claimed === 'object' ? railRecord(ob.claimed) : null,
-      missingThree: rail ? railRecord(rail) : null,
       storeSentence: ob.storeSentence ? plainClone(ob.storeSentence) : null,
       pace: ob.pace ? normalizePaceState(ob.pace) : null,
       powerSit: ob.powerSit ? normalizePowerSit(ob.powerSit) : null,
@@ -1851,10 +1804,9 @@ export const onboarding = {
     ob.rescue = restoreRescueRecord(d.rescue);
     ob.raid = railRecord(d.raid);
     ob.claimed = plainClone(d.claimed);
-    ob.missingThree = restoreMissingThreeRecord(d.missingThree);
-    // Draw-to-fly was removed by the owner 12-07: a save parked on its beat must not keep the
-    // beat's line or its Range pointer while the rail waits for the next verb.
-    if (d.missingThree && d.missingThree.current === 'stroke') {
+    // The missing-three rail is gone: a save parked on one of its verbs must not keep that
+    // verb's line or its Range pointer. The record itself is not carried forward.
+    if (d.missingThree && d.missingThree.current) {
       ob.beatAction = '';
       ob.rangePromptActive = false;
       ob.pointedAtRange = false;
@@ -1870,11 +1822,10 @@ export const onboarding = {
     if (!this._resumeMainTutorial || st.settings?.gameplay?.tutorialHints === false || st.ui?.docked
       || BEATS[ob?.currentBeat]?.key !== 'dock' || ob.beatDoneAt?.dock == null) return false;
     // An already-started exercise keeps its saved verb and restages normally.
-    const { rescue, raid, claimed, missingThree, powerSit } = ob;
+    const { rescue, raid, claimed, powerSit } = ob;
     if ((rescue?.active && rescue.current && !rescue.completed)
       || (raid && ob.beatDoneAt.raid == null)
       || (claimed && !claimed.resolved && ob.beatDoneAt.claimed == null)
-      || (missingThree?.active && missingThree.current && !missingThree.completed)
       || powerSit?.active) return false;
     const missions = this.registry?.get('missions');
     const offer = missions?.pendingAlloyRunOffer?.();
@@ -1945,20 +1896,6 @@ export const onboarding = {
         claimed.active = false;
       }
     }
-    const three = ob.missingThree;
-    if (three && three.active === true && three.completed !== true) {
-      ob.active = true;
-      const cur = three.current;
-      if (cur && three.beats[cur] && three.beats[cur].state === 'current') {
-        // Rewind the current beat to pending so the normal start path re-fires the
-        // line, restages its props, and re-arms the waypoint — a saved-step resume,
-        // never a completed-beat replay.
-        three.current = null;
-        three.beats[cur].state = 'pending';
-        this._startMissingThreeBeat(cur);
-      }
-      resumed = true;
-    }
     // Side rails can finish while flight, mining or the first berth is still being taught.
     // save:loaded has cleared active; the saved marker retains the main rail's ownership.
     let speakMainBeat = false;
@@ -1999,8 +1936,6 @@ export const onboarding = {
       const line = this._rescueInstruction(rescueCurrent);
       ob.beatAction = line;
       this._sayTutorial(line);
-    } else if (three && three.current) {
-      // _startMissingThreeBeat already re-spoke the resumed verb's line.
     } else if (speakMainBeat && ob.beatAction) {
       this._sayTutorial(ob.beatAction);
     }
@@ -2032,7 +1967,6 @@ export const onboarding = {
     if (removeActors) {
       this._removeTrainingActors();
       this._removeRescueActors();
-      this._removeMissingThreeActors();
       this._removeRaidActors();
       this._removeClaimedActors();
       // Props only — the record keeps its active slot: save:loaded restores powerSit
@@ -2105,6 +2039,11 @@ export const onboarding = {
     // accessible HUD objective. Keep the canonical tutorial event (audio/audit/story cadence) but
     // do not repeat the exact imperative on the transient top-center visual floor.
     if (!visual) return;
+    // One instruction at a time: when the live tracker objective already says this exact line,
+    // the banner stays quiet (tracker if a step is live, else banner, never both).
+    const liveObjective = this.state.nav && this.state.nav.waypoint;
+    if (liveObjective && liveObjective.onboarding === true
+      && String(liveObjective.reason || '').trim() === String(text).trim()) return;
     // Route the tutorial voice through the one-voice arbiter (channel 'tutorial'): it preempts
     // objective nudges + chatter but yields to danger and story. A stable id means a beat's followup
     // lines replace the beat line in place (one tutorial voice at a time). Fall back to a toast only
@@ -2176,19 +2115,6 @@ export const onboarding = {
       : (rescueKey ? RESCUE_GATE[rescueKey] : null);
     if (rescueGate != null && (Array.isArray(rescueGate)
       ? rescueGate.includes(BEATS[nextIndex].key) : rescueGate === BEATS[nextIndex].key)) return;
-    // Missing-three gate (PQ-163.02): boost and the well ride the grab run's exit behind
-    // the first dock — the choice beat waits while one is current (MISSING_THREE_GATE_ROUTE).
-    // OPENING-1: under the old order the 'seam' default held the rail's last beat while the verb
-    // rail idled between lessons. The seam now runs pre-dock, and the verbs gate the job choice —
-    // an active, incomplete rail holds 'choice' through the between-verb silences too, or the
-    // choice could slip into a gap while no verb is current.
-    const three = this._missingThree();
-    if (three && !three.completed) {
-      const threeGate = three.current
-        ? (MISSING_THREE_GATE_ROUTE[three.current] || MISSING_THREE_GATE[three.current] || 'choice')
-        : 'choice';
-      if (threeGate === BEATS[nextIndex].key) return;
-    }
     // Row 458 — a drill the pilot already flew (or waived with "I've flown before") resolves silently.
     const credit = ob.pace ? paceCreditFor(ob.pace, BEATS[nextIndex].key) : null;
     if (credit) {
@@ -2680,12 +2606,10 @@ export const onboarding = {
     this._awaitingRestoredBerthContract = false;
     this._removeTrainingActors();
     this._removeRescueActors();
-    this._removeMissingThreeActors();
     this._removeRaidActors();
     this._removeClaimedActors();
     this._despawnPowerSituation(ob.powerSit);
     if (ob.rescue) ob.rescue.active = false;
-    if (ob.missingThree) ob.missingThree.active = false;
     if (ob.raid) ob.raid.active = false;
     if (ob.claimed) ob.claimed.active = false;
     // Read by isOpeningSettling: the first job keeps the harbour calm for a few minutes of flight.
@@ -2756,10 +2680,10 @@ export const onboarding = {
       if (this._accum < 0.2) return;
       const intervalS = this._accum;
       this._accum = 0;
-      this._noteMissingThreeUses();
       // W5/X3: the store sentence is glass-gated at the emit site; a refusal in flight defers
       // (not drops) delivery, so the once-only line lands on the first admitted surface — the
       // dock that owns the store page it hooks.
+      this._noteBoostEdge();
       this._offerStoreSentence();
       this._teachFieldEscapes();
       this._teachCadencePump();
@@ -2788,12 +2712,7 @@ export const onboarding = {
       this._resolveRaidDone();
       this._tickSwingClinic();
       this._tickClaimed();
-      // The authored rail (missing-three advance) takes the single tutorial voice before an
-      // authored situation may speak — a situation line must never push a rail beat's silence
-      // gate out from under it. Placement itself obeys the same ≥4 s gate below.
-      this._maybeAdvanceMissingThree();
       this._tickPowerSituations(state);
-      this._resolveMissingThreeDone();
       this._setObjectiveWaypoint(false);
       // Course selection can change independently of tutorial beats. Reuse this update's existing
       // cadence, and only rebuild the panel when its objective ownership actually changes.
@@ -3507,8 +3426,6 @@ export const onboarding = {
     if (prepared && !adopted) this._discardPreparedRescue(prepared);
     ob.rescue = adopted ? prepared.rescue : freshRescueState();
     ob.rescue.startedAt = st.simTime || 0;
-    ob.missingThree = freshMissingThreeState();
-    ob.missingThree.startedAt = st.simTime || 0;
     ob.storeSentence = freshStoreSentenceState();
     if (!adopted) this._spawnRescueCast();
     this.bus.emit('rescue:started', buildRescueStartedEvent(st.simTime || 0));
@@ -4090,7 +4007,6 @@ export const onboarding = {
     }
     this._setRescueWaypoint(true);
     this._refreshBeatPanel();
-    if (key === 'grab') this._maybeAdvanceMissingThree();
   },
 
   // The opening pod is a real rescue. INF-074 already turns recovery:completed
@@ -5130,214 +5046,6 @@ export const onboarding = {
     this._emitMilestone('wantedBeat', { how, beat: 'claimed' });
   },
 
-  // ── Missing three (PQ-163.02) — boost, well in the grab → seam gap ───────────────
-  _missingThreeRecord() {
-    const ob = this.state && this.state.onboarding;
-    const three = ob && ob.missingThree ? ob.missingThree : null;
-    return three ? normalizeMissingThreeState(three) : null;
-  },
-
-  _missingThree() {
-    const ob = this.state && this.state.onboarding;
-    return ob && ob.missingThree && ob.missingThree.active && !ob.finished ? ob.missingThree : null;
-  },
-
-  _missingThreeActor(slot) {
-    const three = this._missingThreeRecord();
-    if (!three) return null;
-    const id = three.ids && three.ids[slot];
-    if (id == null || !this.state.entities) return null;
-    const entity = this.state.entities.get(id);
-    return entity && entity.alive !== false ? entity : null;
-  },
-
-  _missingThreeActors(slot) {
-    const three = this._missingThreeRecord();
-    const ids = three && three.ids && Array.isArray(three.ids[slot]) ? three.ids[slot] : [];
-    const out = [];
-    for (const id of ids) {
-      if (id == null || !this.state.entities) continue;
-      const entity = this.state.entities.get(id);
-      if (entity && entity.alive !== false) out.push(entity);
-    }
-    return out;
-  },
-
-  _maybeAdvanceMissingThree() {
-    const three = this._missingThree();
-    if (!three || three.current || three.completed) return;
-    const next = MISSING_THREE_ORDER.find((key) => three.beats[key].state !== 'done');
-    if (!next) {
-      this._missingThreeAllDone();
-      return;
-    }
-    // The thesis-first route runs the raid + claimed beats between the rescue grab and the
-    // movement trio: the wanted consequence is the spine, the missing three follow it.
-    // A slice with no rescue rail has no spine either — the claimed-beat wait would hold
-    // forever on a tableau that can never enter, so both gates dissolve together.
-    const ob = this.state.onboarding;
-    const rescue = ob && ob.rescue;
-    if (rescue && ob.beatDoneAt.claimed == null) return;
-    const prereq = MISSING_THREE_PREREQ[next];
-    if (prereq === 'grab') {
-      // No rescue rail (scenario slices, stripped records): the grab prereq dissolves —
-      // an absent rail has no grab to wait on, and the drills downstream still owe
-      // the player their lessons.
-      if (rescue && rescue.beats && rescue.beats.grab && rescue.beats.grab.state !== 'done') return;
-    } else if (!three.beats[prereq] || three.beats[prereq].state !== 'done') {
-      return;
-    }
-    if (prereq !== 'grab') {
-      const now = this.state.simTime || 0;
-      if (now - this._lastTextAtS < SILENCE_S) return;
-    }
-    this._startMissingThreeBeat(next);
-  },
-
-  _startMissingThreeBeat(key) {
-    const three = this._missingThree();
-    const ob = this.state.onboarding;
-    if (!three || !ob || three.beats[key].state === 'done') return;
-    const first = !MISSING_THREE_ORDER.some((k) => three.beats[k].state === 'done' || three.beats[k].state === 'current');
-    three.current = key;
-    three.beats[key].state = 'current';
-    three.lastBoost = false;
-    if (three.startedAt == null) three.startedAt = this.state.simTime || 0;
-    const line = missingThreeBeatLine(key);
-    ob.beatAction = line;
-    this._sayTutorial(line);
-    // Only verbs with an authored Range rung point at the Range. Repulsor and cone rungs
-    // exist as drill assets but no live rung rows — pointing now would land the player on
-    // the wrong drill, so these two teach without the pointer.
-    const rungId = missingThreeRangeRungId(key);
-    ob.rangePromptActive = rungId != null;
-    ob.pointedAtRange = rungId != null;
-    ob.rangePrompt = rungId != null ? RANGE_POINTER_LINE : null;
-    ob.rangePromptRungId = rungId;
-    if (rungId != null) {
-      this.bus.emit('onboarding:rangePrompt', {
-        active: true,
-        text: RANGE_POINTER_LINE,
-        rungId,
-        atS: this.state.simTime || 0,
-        beat: key,
-      });
-    }
-    if (first) this.bus.emit('firsthour:started', buildFirstHourStartedEvent(this.state.simTime || 0));
-    if (key === 'well') this._spawnWellScrap();
-    else if (key === 'repulsor') this._spawnRepulsorClump();
-    else if (key === 'cone') this._spawnConeLane();
-    this._setMissingThreeWaypoint(true);
-    this._refreshBeatPanel();
-  },
-
-  _spawnWellScrap() {
-    const st = this.state;
-    const three = this._missingThree();
-    if (!three || !this.helpers || !this.helpers.spawnEntity) return;
-    const player = st.entities && st.entities.get(st.playerId);
-    if (!player || !player.pos) return;
-    const oldId = three.ids.scrap;
-    if (oldId != null && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(oldId);
-    }
-    const spawned = this.helpers.spawnEntity(makeWellScrapSpec(player.pos));
-    three.ids.scrap = spawned && spawned.id != null ? spawned.id : null;
-  },
-
-  _spawnRepulsorClump() {
-    const three = this._missingThree();
-    if (!three || !this.helpers || !this.helpers.spawnEntity) return;
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (!player || !player.pos) return;
-    for (const id of three.ids.clump || []) {
-      if (id != null && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-    }
-    three.ids.clump = [];
-    for (const spec of makeRepulsorClumpSpec(player.pos)) {
-      const spawned = this.helpers.spawnEntity(spec);
-      if (spawned && spawned.id != null) three.ids.clump.push(spawned.id);
-    }
-  },
-
-  _spawnConeLane() {
-    const three = this._missingThree();
-    if (!three || !this.helpers || !this.helpers.spawnEntity) return;
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (!player || !player.pos) return;
-    for (const id of three.ids.lane || []) {
-      if (id != null && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-    }
-    three.ids.lane = [];
-    for (const spec of makeConeLaneSpec(player.pos, player.rot)) {
-      const spawned = this.helpers.spawnEntity(spec);
-      if (spawned && spawned.id != null) three.ids.lane.push(spawned.id);
-    }
-  },
-
-  _removeMissingThreeActors() {
-    const three = this.state && this.state.onboarding && this.state.onboarding.missingThree;
-    if (!three || !three.ids) return;
-    const player = this.state && this.state.player;
-    const ids = [three.ids.scrap, ...(three.ids.clump || []), ...(three.ids.lane || [])];
-    for (const id of ids) {
-      if (id == null) continue;
-      if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-      if (player && player.targetId === id) player.targetId = null;
-    }
-    three.ids.scrap = null;
-    three.ids.clump = [];
-    three.ids.lane = [];
-  },
-
-  _setMissingThreeWaypoint(force) {
-    const st = this.state;
-    const ob = st.onboarding;
-    const three = this._missingThree();
-    if (!three || !three.current || !st.nav) return false;
-    // Keep an armed manual course authoritative across automatic lesson restaging.
-    if (hasPlayerSelectedNavWaypoint(st)) return true;
-    const key = three.current;
-    const line = missingThreeBeatLine(key);
-    let target = null;
-    if (key === 'boost') target = this._findBeacon();
-    else if (key === 'well') {
-      const scrap = this._missingThreeActor('scrap');
-      if (scrap) target = { pos: scrap.pos, label: 'Scrap' };
-    } else if (key === 'repulsor') {
-      const clump = this._missingThreeActors('clump');
-      if (clump.length) target = { pos: clump[0].pos, label: 'Scrap' };
-    } else if (key === 'cone') {
-      const lane = this._missingThreeActors('lane');
-      if (lane.length) {
-        const mid = lane[Math.floor(lane.length / 2)];
-        target = { pos: mid.pos, label: 'Lane' };
-      }
-    }
-    const existing = st.nav.waypoint;
-    if ((!target || !target.pos)) {
-      if (existing && existing.onboarding && String(existing.markerId || '').startsWith('missingThree:')) {
-        st.nav.waypoint = null;
-      }
-      return true;
-    }
-    if (existing && !existing.onboarding && !force) {
-      const foreignKind = existing.kind;
-      if (foreignKind !== 'mission' && foreignKind !== 'story') return true;
-    }
-    st.nav.waypoint = {
-      onboarding: true,
-      pos: { x: target.pos.x, z: target.pos.z },
-      label: target.label,
-      reason: line,
-      markerId: `missingThree:${key}`,
-      markerKind: ONBOARDING_OBJECTIVE_MARKER.markerKind,
-      mapLabel: ONBOARDING_OBJECTIVE_MARKER.mapLabel,
-    };
-    if (ob) ob.beatAction = line;
-    return true;
-  },
-
   // TEACH-06 — FIELD_ESCAPES had no consumer: the first time a field volume actually owns the
   // player hull, speak that power's authored escape once (player.hints keeps it once per kind per
   // profile). Player-deployed fields exclude their source hull in the kernel, so this can only
@@ -5469,50 +5177,34 @@ export const onboarding = {
     if (st.player && st.player.hints && st.player.hints.combatStickOrigin) this._combatStickHintOwed = false;
   },
 
-  _noteMissingThreeUses() {
-    const three = this._missingThreeRecord();
-    if (!three) return;
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    const boosting = missingThreeBoosting(this.state, player);
-    if (boosting && !three.lastBoost) this._noteVerbUse('boost');
-    three.lastBoost = boosting;
-  },
-
+  // First-use hints for the three powers the opening used to lecture. Each speaks once (the
+  // hint ledger keeps it once per profile) and never holds anything; the verb-use event feeds
+  // telemetry.
   _noteVerbUse(verb) {
-    const ob = this.state && this.state.onboarding;
-    const three = this._missingThreeRecord();
-    if (!ob || !three || !three.used[verb]) return;
     const atS = this.state.simTime || 0;
-    const startedAt = three.startedAt != null ? three.startedAt : (ob.startedAt || 0);
-    const withinHour = missingThreeWithinHour(atS, startedAt, FIRST_HOUR_S);
-    const current = three.current === verb;
-    const taught = three.beats[verb].state === 'done';
-    const rec = three.used[verb];
-    rec.count += 1;
-    if (rec.firstAt == null) rec.firstAt = atS;
-    if (current) rec.prompted = true;
-    else rec.unprompted = true;
-    this.bus.emit('firsthour:verb', buildFirstHourVerbEvent(verb, atS, {
-      prompted: current,
-      unprompted: !current,
-      taught,
-      withinHour,
-    }));
-    this.bus.emit('verb:used', { verb, atS, prompted: current });
-    if (current) this._missingThreeDone(verb);
+    this._stampStoreClause(verb);
+    this.bus.emit('verb:used', { verb, atS, prompted: false });
   },
 
-  _onMissingThreeBoostStart(payload) {
+  // Boost is noted once per press, from the sim event or the input edge, whichever lands first.
+  _noteBoostEdge() {
+    const st = this.state;
+    const player = st.entities && st.entities.get(st.playerId);
+    const boosting = !!((st.input && st.input.boost) || (player && player.flags && player.flags.boosting));
+    if (boosting && !this._boostWas) this._noteVerbUse('boost');
+    this._boostWas = boosting;
+  },
+
+  _onBoostStart(payload) {
     if (payload && this.state.playerId != null && payload.shipId != null && payload.shipId !== this.state.playerId) {
       return;
     }
-    const three = this._missingThreeRecord();
-    if (!three || three.lastBoost) return;
+    if (this._boostWas) return;
+    this._boostWas = true;
     this._noteVerbUse('boost');
-    three.lastBoost = true;
   },
 
-  _onMissingThreeFieldDeploy(payload) {
+  _onFieldDeploy(payload) {
     if (!payload || payload.npc) return;
     const kind = payload.kind;
     if (kind !== 'well' && kind !== 'repulsor') return;
@@ -5521,58 +5213,20 @@ export const onboarding = {
       || payload.sourceId === this.state?.playerId
       || (source && source.ownerId === this.state?.playerId)
       || (!payload.planted && (payload.sourceId == null || payload.sourceId === this.state?.playerId));
-    if (kind === 'well') {
-      if (!isPlayer) return;
-      this._noteVerbUse('well');
-      this._showHint('firstWellDrop', firstUseLine('firstWellDrop') || 'Well deployed. Pull the scrap.', payload);
-      return;
-    }
     if (!isPlayer) return;
-    this._noteVerbUse('repulsor');
-    this._showHint('firstRepulsorDrop', firstUseLine('firstRepulsorDrop') || 'Repulsor out.', payload);
+    this._noteVerbUse(kind);
+    if (kind === 'well') {
+      this._showHint('firstWellDrop', firstUseLine('firstWellDrop') || 'Well deployed. Pull the scrap.', payload);
+    } else {
+      this._showHint('firstRepulsorDrop', firstUseLine('firstRepulsorDrop') || 'Repulsor out.', payload);
+    }
   },
 
-  _onMissingThreeCone(payload) {
+  _onConeToggle(payload) {
     if (!payload || payload.active !== true || payload.npc) return;
     if (payload.sourceId != null && payload.sourceId !== this.state?.playerId) return;
     this._noteVerbUse('cone');
     this._showHint('firstConeOn', firstUseLine('firstConeOn') || 'Cone on.', payload);
-  },
-
-  _resolveMissingThreeDone() {
-    const three = this._missingThree();
-    const key = three && three.current;
-    if (!key) return;
-    if (key === 'well' && !this._missingThreeActor('scrap')) this._spawnWellScrap();
-    else if (key === 'repulsor' && this._missingThreeActors('clump').length === 0) this._spawnRepulsorClump();
-    else if (key === 'cone' && this._missingThreeActors('lane').length === 0) this._spawnConeLane();
-  },
-
-  _missingThreeDone(key) {
-    const three = this._missingThree();
-    if (!three || three.beats[key].state === 'done') return;
-    const atS = this.state.simTime || 0;
-    three.beats[key].state = 'done';
-    three.beats[key].doneAt = atS;
-    if (three.current === key) three.current = null;
-    this.bus.emit('firsthour:beat', { ...buildFirstHourBeatEvent(key, 'complete', atS), fails: three.beats[key].fails });
-    this._stampStoreClause(key);
-    if (MISSING_THREE_ORDER.every((k) => three.beats[k].state === 'done')) this._missingThreeAllDone();
-    this._setMissingThreeWaypoint(true);
-    this._refreshBeatPanel();
-  },
-
-  _missingThreeAllDone() {
-    const three = this._missingThree();
-    if (!three || three.completed) return;
-    three.completed = true;
-    three.completedAt = this.state.simTime || 0;
-    three.current = null;
-    three.active = false;
-    // The drill props were staged to be practiced on, not kept: whatever is still
-    // standing despawns with the rail instead of orbiting as unmarked debris forever.
-    this._removeMissingThreeActors();
-    this.bus.emit('firsthour:complete', buildFirstHourCompleteEvent(three.completedAt));
   },
 
   _setObjectiveWaypoint(force) {
@@ -5600,7 +5254,6 @@ export const onboarding = {
     if (ob.plottedSeam) ob.plottedSeam = null;
     // A current rescue verb owns the marker: one verb, one diamond, same beat-stable identity.
     if (this._setRescueWaypoint(force)) return;
-    if (this._setMissingThreeWaypoint(force)) return;
     const beat = BEATS[ob.currentBeat];
     const existing = st.nav.waypoint;
     // DEMO-ADV-2 (item 1, review): the seat wrote the first beat's objective before the first

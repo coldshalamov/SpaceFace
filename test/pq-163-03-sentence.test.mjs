@@ -488,7 +488,6 @@ test('leftover rescue + boost perform each clause before 600s; sentence stays on
   assert.equal(st.onboarding.rescue.beats.swing.state, 'done');
   assert.equal(st.onboarding.rescue.beats.shove.state, 'done');
   assert.equal(st.onboarding.rescue.completed, true);
-  assert.equal(st.onboarding.missingThree.beats.boost.state, 'done', 'leftover keep-the-speed boost');
   const rec = st.onboarding.storeSentence;
   // The whole drive ran on the flight glass, so the sentence is still deferred — the
   // clauses were learned by doing, and the hook still waits for the dock.
