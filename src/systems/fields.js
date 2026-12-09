@@ -3941,9 +3941,13 @@ export function readFieldFamily(input, shell) {
   if (diag) diag.familyMinesScanned = minesScanned;
   let mineCount = 0;
   for (const [id, entry] of slice.mineRows) {
-    if (!entry.entity || entry.entity.alive === false || tick - entry.seenTick > mineCycle) {
+    if (!entry.entity || entry.entity.alive === false) {
       slice.mineRows.delete(id);
       if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
+      continue;
+    }
+    if (tick - entry.seenTick > mineCycle) {
+      slice.mineRows.delete(id);
       continue;
     }
     if (mineCount < FIELD_FAMILY_READ.maxMines) {

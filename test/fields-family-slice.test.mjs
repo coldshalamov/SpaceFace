@@ -174,6 +174,46 @@ test('300 mines scan at most 64 a tick and every inside mine is read within one 
   });
 });
 
+test('mass death shrinking the mine cycle does not strip unvisited survivors of their left cue', () => {
+  withFields(() => {
+    const t = boot();
+    plantWell(t.sys, { id: 'shrink_well', radius: 500 });
+    const mines = [];
+    for (let i = 0; i < 300; i++) {
+      mines.push(spawnBody(t.sim, {
+        type: 'mine',
+        x: 10 + (i % 25) * 2,
+        z: ((i / 25) | 0) % 25 * 2 - 24,
+        mass: 8,
+        radius: 6,
+        data: { kind: 'mine', mine: true, ownerId: 11, armed: true, triggered: false },
+      }));
+    }
+    // One full cycle at 64/tick: every mine is inside the well and remembered.
+    for (let i = 0; i < 5; i++) t.sim.step(1 / 60);
+    assert.equal(t.sys._familySlice.mineRows.size, 300);
+    const survivors = mines.slice(200);
+    for (const mine of mines.slice(0, 200)) mine.alive = false;
+    for (const mine of survivors) mine.pos.x = 5000;
+    // Harvest left rows across the ticks the survivors are revisited in: the
+    // cycle shrank with the deaths, but unvisited survivors keep their was
+    // history until their own visit retires it.
+    const leftIds = new Set();
+    for (let i = 0; i < 4; i++) {
+      t.sim.step(1 / 60);
+      for (const entry of t.sys._familySlice.mineRows.values()) {
+        if (entry.row.left === true) leftIds.add(entry.row.id);
+      }
+      for (const row of t.state.fields.familyRead.breakout.mines) {
+        if (row.left === true) leftIds.add(row.id);
+      }
+    }
+    assert.equal(leftIds.size, survivors.length, 'every survivor earned its left row');
+    for (const mine of survivors) assert.ok(leftIds.has(mine.id), `survivor ${mine.id} kept its left cue`);
+    t.sim.dispose();
+  });
+});
+
 test('an ordinary small fight reads the same rows as the whole-bucket pass', () => {
   withFields(() => {
     const t = boot();
