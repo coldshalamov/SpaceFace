@@ -73,7 +73,6 @@ const FROZEN_BASELINE = [
   'EFFECTS_LEAN_DEFAULT',
   'DECAY_POSITIVE',
   'SWARM_PERKS_REACH_RUN',
-  'SWARM_WEAPON_LEVELS_ON_SALE',
   'telemetryDemand',
   'floorGravity',
 ];
