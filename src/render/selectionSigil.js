@@ -166,7 +166,7 @@ function resolveSubjectEntity(state) {
  */
 export function resolveSelectionSigil(state) {
   const r = resolveSelectionSigilSubject(state);
-  if (r) r.reach = r.klass === SIGIL_CLASS.CARGO ? selectionReach(state, r.id) : null;
+  if (r) r.reach = r.klass === SIGIL_CLASS.CARGO || r.klass === SIGIL_CLASS.HOSTILE ? selectionReach(state, r.id) : null;
   return r;
 }
 
@@ -217,14 +217,14 @@ export const REACH_IN = 'in-reach';
 export const REACH_OUT = 'out-of-reach';
 
 /**
- * Is the Shift-Tab object pick inside the Line's reach? Only an object pick (player.targetKind
- * 'object') has an answer; a hostile (Tab) or any other mark returns null. Same reach read and
+ * Is the locked pick inside the Line's reach? Only a lock (player.targetKind 'object' from Shift-Tab
+ * or 'hostile' from Tab) has an answer; any other mark returns null. Same reach read and
  * same test the sim's acquisition admission and the Line caption use (latchTargetWithinReach),
  * so the ring and the F refusal can never disagree, and it needs no F press or fresh receipt.
  */
 export function selectionReach(state, targetId) {
   const player = state && state.player;
-  if (!player || player.targetKind !== 'object' || targetId == null || player.targetId !== targetId) return null;
+  if (!player || (player.targetKind !== 'object' && player.targetKind !== 'hostile') || targetId == null || player.targetId !== targetId) return null;
   const entities = state.entities;
   const target = entities && typeof entities.get === 'function' ? entities.get(targetId) : null;
   if (!target || !target.pos || !player.pos) return null;
@@ -284,8 +284,8 @@ void main() {
 // The particles. position = (ring, u, v); aSeed = four fixed random numbers. Everything else is time.
 //   ring 0 outer gear outline   1 outer rail   2 inner gear outline   3 inner rail
 //        4 bezel ticks (u = tick, v = along the tick)   5 bezel rails   6 hub ratchet + hub ring
-//        7 hub spokes   8 idler gears   9 loose dust
-const RING_COUNTS = Object.freeze([1100, 360, 420, 240, 400, 360, 170, 36, 150, 50]);
+//        7 hub spokes   8 idler gears   9 loose dust   10 the stencilled F (the rope prompt)
+const RING_COUNTS = Object.freeze([1100, 360, 420, 240, 400, 360, 170, 36, 150, 50, 110]);
 export const SIGIL_PARTICLE_COUNT = RING_COUNTS.reduce((a, b) => a + b, 0);
 
 const PARTICLE_VERT = /* glsl */`
@@ -301,6 +301,7 @@ uniform float uInstant;
 uniform float uRetract;
 uniform float uCalm;     // 1 = reduced flash: no travelling packets, lit tick, ripple or twinkle
 uniform float uOut;      // 1 = an object pick past the Line's reach: sparse, grey, dim
+uniform float uRope;     // the rope prompt: 1 = the Line can latch this pick (stencilled F), 2 = past reach (dashed rim)
 uniform float uScale;    // marker radius in world units
 uniform float uParallax; // height of the bezel layer above the deck layer
 uniform float uViewH;    // render-target height in px (point sizes are screen-consistent)
@@ -439,7 +440,7 @@ void main() {
     p = 0.715 * vec2(cos(ca), sin(ca)) + rr * vec2(cos(gr), sin(gr));
     bright = 0.75;
     sz = 0.0105;
-  } else {
+  } else if (ring < 9.5) {
     // Loose dust: orbits between the rings in both directions, drifting in and out.
     alive = object ? step(0.5, fract(s4 * 7.3)) : 1.0;
     float dir = s4 > 0.5 ? 1.0 : -1.0;
@@ -448,6 +449,22 @@ void main() {
     p = r * vec2(cos(a), sin(a));
     bright = 0.22 + 0.3 * s3;
     sz = 0.0085;
+  } else {
+    // The rope prompt: a stencilled F, upright on screen, standing at the circle's 6 o'clock edge. It
+    // exists only while the Line can latch this pick (uRope 1); the verb word lives in text, not here.
+    alive = (uRope > 0.5 && uRope < 1.5) ? 1.0 : 0.0;
+    const float GH = 0.30;
+    const float GW = 0.21;
+    float L = GH + 1.75 * GW;
+    float sL = u * L;
+    vec2 g;   // glyph space: x right, y up, origin at the glyph centre
+    if (sL < GH) g = vec2(-0.5 * GW, -0.5 * GH + sL);
+    else if (sL < GH + GW) g = vec2(-0.5 * GW + (sL - GH), 0.5 * GH);
+    else g = vec2(-0.5 * GW + (sL - GH - GW), 0.08 * GH);
+    g += (s2 - 0.5) * 0.006;
+    p = vec2(g.x, 1.17 - g.y);
+    bright = 1.05;
+    sz = 0.0105;
   }
 
   // Out of the Line's reach: half the particles gone and the rest in dashes (sparse, broken, quiet).
@@ -456,6 +473,8 @@ void main() {
     alive *= step(0.3, fract(u * 16.0));
     bright *= 0.55;
   }
+  // Past reach the rim itself is the hint: ten clean dashes instead of the sparse scatter.
+  if (ring < 0.5 && uRope > 1.5) alive = step(fract(u * 10.0), 0.58);
 
   // Wander: every particle jitters on its own phases (frozen under reduced motion, where the clock is 0).
   p += 0.0030 * (0.6 + s3) * vec2(sin(uPhase * 3.1 + s1 * 37.0), cos(uPhase * 2.7 + s2 * 29.0));
@@ -568,6 +587,7 @@ export class SelectionSigil {
       uCalm: { value: 0 },
       uBreath: { value: 0.5 },
       uOut: { value: 0 },
+      uRope: { value: 0 },
       uScale: { value: 1 },
       uParallax: { value: SIGIL_PARALLAX_MIN },
       uViewH: { value: 800 },
@@ -754,6 +774,8 @@ export class SelectionSigil {
     }
     this._retract = 1;
     const out = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT;
+    // The rope prompt rides on the same verdict for every pick the Line could take.
+    const rope = subject && subject.reach === REACH_IN ? 1 : subject && subject.reach === REACH_OUT ? 2 : 0;
     const run = out ? step * SIGIL_OUT_CLOCK : step;
     if (!this._motionReduce) this._clock += run;
     this._age += step;
@@ -775,6 +797,7 @@ export class SelectionSigil {
     this._u.uParallax.value = heights.parallax;
     this._u.uGain.value = 1.0;
     this._u.uOut.value = out ? 1 : 0;
+    this._u.uRope.value = rope;
     this._tint(klass, step);
 
     this._u.uPhase.value = this._clock * 0.62;

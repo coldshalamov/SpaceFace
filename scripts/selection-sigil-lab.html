@@ -105,7 +105,7 @@ if (q.has('reticle')) {
     out.x = v.x; out.z = v.z; return out;
   };
   const mode = q.get('reticle');
-  const sel = { id: 7, x: 0, z: 0, radius: bodyRadius, klass: klassCode };
+  const sel = { id: 7, x: 0, z: 0, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null };
   const state = { player: { targetId: mode === 'free' ? null : 7 }, settings, render: {}, entities: new Map() };
   const reticle = createTargetReticle({ scene, raycast, resolve: (st) => (st.player.targetId != null ? sel : null) });
 
@@ -127,10 +127,10 @@ if (q.has('reticle')) {
   window.__reticle = reticle;
 } else {
   sigil = new SelectionSigil(scene);
-  sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode }, 0, 0, STEP, settings);
+  sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null }, 0, 0, STEP, settings);
   const t = num('t', 0);
   for (let i = 0; i < Math.round(t / STEP); i++) {
-    sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode }, 0, 0, STEP, settings);
+    sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null }, 0, 0, STEP, settings);
   }
 }
 
