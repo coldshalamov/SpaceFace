@@ -333,7 +333,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../systems/impoundGrudge.js",
   "../combat/hullScars.js",
   "../data/swarmCrossover.js",
-  "../data/swarmWeaponLevels.js",
   "../systems/shipControlTransfer.js",
   "../shipjack/ownedOperations.js",
   "../data/portraits.js",
