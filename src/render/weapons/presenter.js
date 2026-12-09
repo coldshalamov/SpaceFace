@@ -800,7 +800,11 @@ export class WeaponVfxPresenter {
       bolt.ax = ax; bolt.ay = 0; bolt.az = az;
       bolt.length = motor ? recipe.flight.dashLength * lodScale : 0;
       const playerBolt = !motor && entity.ownerId === (this.state && this.state.playerId);
-      bolt.width = boltWorldWidth(recipe.flight.width, playerBolt); bolt.intensity = recipe.flight.intensity;
+      // Folded shots (fh2-feel-swarm-curve-13): a row carrying folds draws fatter — +10% a
+      // fold, capped at +50% — so a capped volley reads as heavier bolts, not missing ones.
+      // Only folded player rows carry foldCount; every other row multiplies by 1.
+      const foldBoost = 1 + Math.min(0.5, 0.1 * ((entity.data && entity.data.foldCount) | 0));
+      bolt.width = boltWorldWidth(recipe.flight.width, playerBolt) * foldBoost; bolt.intensity = recipe.flight.intensity;
       bolt.variant = recipe.flight.boltVariant;
       bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
       bolt.sheathR = _color.r; bolt.sheathG = _color.g; bolt.sheathB = _color.b;
