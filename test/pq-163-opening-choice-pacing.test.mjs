@@ -220,6 +220,18 @@ function driveToChoiceOffered(h) {
   assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done', 'swing completes');
   h.mark('swing-release payoff (scrap shakes loose)');
 
+  // First berth: the swing is followed by the Helios dock, then the raid. Nothing else stands
+  // between the swing and the choice.
+  settle(h, 5);
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'berth', 'the berth follows the swing');
+  h.state.ui.dockedStationId = 'station_helios';
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  tick(h);
+  assert.ok(h.state.onboarding.beatDoneAt.berth != null, 'the first berth resolves on the dock');
+  h.bus.emit('dock:undocked', { stationId: 'station_helios' });
+  h.state.ui.dockedStationId = null;
+  h.mark('first berth: Helios dock');
+
   // First encounter: the raid tableau.
   settle(h, 5);
   assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'raid', 'the raid beat follows the swing');
