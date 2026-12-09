@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTitlePadPoller } from '../src/ui/titlePadPoller.js';
+import { installDom } from './helpers/mini-dom.mjs';
 
 function rig() {
   const log = [];
@@ -134,4 +135,121 @@ test('no gamepad API or a throwing one is silent', () => {
   const b = createTitlePadPoller({ document: r.doc, navigator: { getGamepads() { throw new Error('blocked'); } } });
   b.poll(0);
   assert.deepEqual(r.log, []);
+});
+
+// Real title markup through the real screen (same MiniDOM harness pattern as
+// test/title-door-ladder.test.mjs): the poller's first control must be the
+// title's lit primary, scoped to [data-screen="mainMenu"].
+function makeTitleCtx(registered) {
+  const listeners = new Map();
+  const manager = {
+    hasScreen: (id) => registered.has(id),
+    pushScreen: (id) => { manager.pushed.push(id); },
+    syncVisibility() {},
+    pushed: [],
+  };
+  return {
+    manager,
+    ctx: {
+      screenManager: manager,
+      state: { mode: 'menu', settings: {} },
+      registry: { get: () => null },
+      bus: {
+        emit(name, payload) { for (const fn of listeners.get(name) || []) fn(payload); },
+        on(name, fn) {
+          if (!listeners.has(name)) listeners.set(name, []);
+          listeners.get(name).push(fn);
+          return () => {};
+        },
+      },
+    },
+  };
+}
+
+function giveLayout(doc) {
+  const create = doc.createElement;
+  doc.createElement = (tag) => {
+    const node = create(tag);
+    node.dataset = new Proxy({}, {
+      set(target, prop, value) {
+        target[prop] = value;
+        node.attributes['data-' + String(prop).replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())] = String(value);
+        return true;
+      },
+    });
+    node.style.removeProperty = (name) => { delete node.style[name]; };
+    node.getClientRects = () => {
+      for (let n = node; n && n.nodeType === 1; n = n.parentNode) if (n.hasAttribute('hidden')) return [];
+      return [{}];
+    };
+    return node;
+  };
+}
+
+async function mountTitle(registered) {
+  const dom = installDom();
+  giveLayout(dom.document);
+  const savedWindow = globalThis.window;
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, innerWidth: 1600, innerHeight: 900, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  const { ctx, manager } = makeTitleCtx(registered);
+  mainMenuScreen.mount(root, ctx);
+  mainMenuScreen.onShow(ctx);
+  return {
+    dom, root, ctx, manager, screen: mainMenuScreen,
+    done() { mainMenuScreen.onHide(); mainMenuScreen.dispose(); dom.restore(); globalThis.window = savedWindow; },
+  };
+}
+
+const ALL_SCREENS = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'physicsVenues', 'crucible'];
+
+const realPad = (buttons = []) => ({ index: 0, connected: true, axes: [0, 0],
+  buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: buttons.includes(i) })) });
+
+test('real title: a d-pad edge with nothing focused lands on the lit primary inside the title, never a stray earlier button', async (t) => {
+  const h = await mountTitle(new Set(ALL_SCREENS));
+  t.after(() => h.done());
+  const doc = h.dom.document;
+  const swarm = doc.querySelector('[data-screen="mainMenu"] [data-action="swarm"]');
+  assert.ok(swarm, 'the real swarm door is mounted');
+  assert.ok(swarm.classList.contains('dp-lit__item--primary'), 'the live render stamped swarm as the lit primary (no save in this ctx)');
+  // A stray control earlier in the body, outside the title. The old global
+  // selector focused this one; the scoped poller must never.
+  const decoy = doc.createElement('button');
+  decoy.setAttribute('data-action', 'outside');
+  doc.body.insertBefore(decoy, h.root);
+  assert.ok(doc.querySelector('button[data-action]') === decoy, 'the decoy is document-first, so the old selector takes it');
+  doc.activeElement = null; // blurred: nothing focused
+  let pads = [realPad()];
+  const poller = createTitlePadPoller({ document: doc, navigator: { getGamepads: () => pads } });
+  poller.poll(0); // arm: records what is already held
+  pads = [realPad([13])]; // d-pad down edge
+  poller.poll(16);
+  // Boolean form, not assert.equal on the nodes: a failed node equality makes
+  // node format the whole circular MiniDOM graph and appears to hang.
+  assert.ok(doc.activeElement === swarm, 'focus lands on the title primary door, got data-action=' + doc.activeElement?.getAttribute?.('data-action'));
+  assert.ok(doc.activeElement !== decoy, 'focus never lands on the stray button outside the title');
+});
+
+test('with no title mounted a d-pad edge focuses nothing outside the title', () => {
+  const dom = installDom();
+  try {
+    const doc = dom.document;
+    const decoy = doc.createElement('button');
+    decoy.setAttribute('data-action', 'outside');
+    doc.body.appendChild(decoy);
+    doc.activeElement = null;
+    let pads = [realPad()];
+    const poller = createTitlePadPoller({ document: doc, navigator: { getGamepads: () => pads } });
+    poller.poll(0);
+    pads = [realPad([13])];
+    poller.poll(16);
+    assert.ok(doc.activeElement === null, 'no title mounted: nothing is focused, got data-action=' + doc.activeElement?.getAttribute?.('data-action'));
+  } finally {
+    dom.restore();
+  }
 });

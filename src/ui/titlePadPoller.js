@@ -46,7 +46,9 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
     return null;
   }
   function firstControl() {
-    return doc.querySelector('.sf-main-menu button[data-action], button[data-action]') || null;
+    return doc.querySelector('[data-screen="mainMenu"] .dp-lit__item--primary')
+      || doc.querySelector('[data-screen="mainMenu"] button[data-action]')
+      || null;
   }
   function focusFirst() {
     const first = firstControl();
