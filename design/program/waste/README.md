@@ -278,10 +278,11 @@ guard before trusting it as the only check.
 
 ## Status
 
-- **2026-12-08, sweep complete.** All 15 folder reports (01–15) and all 4 cross-cutting reports
-  (20–23) are written, plus the two historical audits (00a/00b). Every `src` folder is assigned to
+- **2026-12-08, sweep complete.** All 15 folder reports (01–15) and all 5 cross-cutting reports
+  (20–24) are written, plus the two historical audits (00a/00b). Every `src` folder is assigned to
   a folder report; the cross-cutting passes re-read the same code through duplicates, dead/unwired,
-  hot-path and context/docs lenses. Each report carries its own coverage ledger.
+  hot-path, context/docs and hitch/GC lenses — the last finds long steps are work bursts, not GC.
+  Each report carries its own coverage ledger.
 - **Not covered:** runtime GPU/GC/load measurements (boots are rationed), and semantic duplicates
   that are not textually identical beyond what the cross-cutting pass finds. The per-folder reports
   state their own coverage ledger.
