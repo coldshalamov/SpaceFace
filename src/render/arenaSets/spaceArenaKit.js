@@ -254,6 +254,8 @@ function swallowGhostMaterial() {
     opacity: 1,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    // The throat is narrower than the opaque core body: drawn after it, the swallow shows over the core.
+    depthTest: false,
     toneMapped: false,
     fog: false,
   });
@@ -357,7 +359,8 @@ function mountHungryCore(ctx, group, opts, radius) {
 
   // Swallow ghosts: a small pool of stand-in hulls stretched down the throat, ending in one flash.
   const ghostGeo = ctx.own(new THREE.BoxGeometry(1, 0.5, 0.7));
-  const flashGeo = ctx.own(new THREE.PlaneGeometry(1, 1));
+  // A round flash (radius 0.5 of its scale), so it lights the throat as a ring of heat, not four square tips.
+  const flashGeo = ctx.own(new THREE.CircleGeometry(0.5, 48));
   flashGeo.rotateX(-Math.PI / 2);
   const ghostMat = ctx.own(swallowGhostMaterial());
   const flashMat = ctx.own(swallowGhostMaterial());
