@@ -495,6 +495,39 @@ export function admitSurrenderVoice(book, groupId, nowMs, gapMs = 250) {
 export const TUMBLE_ADMIT_WINDOW_MS = 200;
 export const TUMBLE_ADMIT_MAX = 3;
 
+// The release whoosh is the player's verb and owns the moment: a hull that tumbles inside the
+// throw's own beat is the same motion arriving, not a second event. Keyed by body id in sim
+// seconds; expired windows are pruned as the cue path passes, so the map stays body-sized.
+export const THROW_TUMBLE_QUIET_S = 0.5;
+
+function cueSimSeconds(host, payload) {
+  if (payload && Number.isFinite(payload.time)) return payload.time;
+  const t = host && host.state && host.state.simTime;
+  return Number.isFinite(t) ? t : null;
+}
+
+function noteThrowRelease(book, bodyId, nowS) {
+  if (!book || bodyId == null || !Number.isFinite(nowS)) return;
+  for (const [id, at] of book) {
+    // A clock that jumped backwards is a new run or a save restore: every window from the
+    // outgoing session is stale, including entries stamped ahead of the new clock.
+    if (nowS < at || nowS - at >= THROW_TUMBLE_QUIET_S) book.delete(id);
+  }
+  book.set(String(bodyId), nowS);
+}
+
+function tumbleClearOfThrow(book, bodyId, nowS) {
+  if (!book || !book.size || bodyId == null || !Number.isFinite(nowS)) return true;
+  const key = String(bodyId);
+  const at = book.get(key);
+  if (at == null) return true;
+  if (nowS < at || nowS - at >= THROW_TUMBLE_QUIET_S) {
+    book.delete(key);
+    return true;
+  }
+  return false;
+}
+
 // A thrown body's landing steps up with its mass: the same light/heavy cut-offs the collision
 // cue uses (<= 32 light, >= 110 heavy). No mass on the payload keeps the table's recipe.
 export const THROW_IMPACT_LIGHT_MAX_MASS = 32;
@@ -510,6 +543,11 @@ export function throwImpactRecipe(mass, fallback) {
 export function playAuthoredVerbCue(host, id, payload) {
   const row = combatVerbCueRow(id);
   if (!host || !row || row.recipe === 'SILENT' || !row.recipe) return null;
+  if (id === 'massline:throw') {
+    const rt = host.rt || (host.rt = {});
+    const book = rt._throwQuietAt || (rt._throwQuietAt = new Map());
+    noteThrowRelease(book, payload && payload.payloadId, cueSimSeconds(host, payload));
+  }
   if (row.shape === REFUSAL_SHAPE) {
     const rt = host.rt || (host.rt = {});
     const book = rt._refusalAdmit || (rt._refusalAdmit = Object.create(null));
@@ -544,6 +582,17 @@ export function playAuthoredVerbCue(host, id, payload) {
   }
   let tumblePos = null;
   if (id === 'combat:tumbled') {
+    // The release's own helm loss is the throw itself. tumbleStates begins it synchronously from
+    // its 'massline:throw' listener, so on a bus that runs that listener first the nested tumble
+    // reaches the ear one dispatch ahead of the release; the release whoosh still owns the beat,
+    // whichever order the two events land.
+    if (payload && payload.source === 'rope_throw') return null;
+    const rt = host.rt || (host.rt = {});
+    // A hull the player threw this instant is still leaving their hands: the release whoosh
+    // already speaks the whole motion, so its tumble inside that beat stays silent.
+    if (!tumbleClearOfThrow(rt._throwQuietAt, payload && payload.victimId, cueSimSeconds(host, payload))) {
+      return null;
+    }
     // Only a tumble the player caused or suffered whooshes, and it whooshes from where the hull is
     // (the positional cull and pan apply). NPC-on-NPC tumbles stay silent; tumbleStates' own
     // positional 'massline.tumble' cue already speaks for the world.
@@ -561,7 +610,6 @@ export function playAuthoredVerbCue(host, id, payload) {
       ? host.state.entities.get(payload.victimId)?.pos : null;
     if (vpos && Number.isFinite(vpos.x) && Number.isFinite(vpos.z)) tumblePos = { x: vpos.x, z: vpos.z };
     // A pile-up tumbles several hulls on one tick: at most three whooshes per 200 ms.
-    const rt = host.rt || (host.rt = {});
     const book = rt._tumbleAdmit || (rt._tumbleAdmit = []);
     const now = typeof host._wallClockMs === 'function' ? host._wallClockMs() : 0;
     while (book.length && now - book[0] >= TUMBLE_ADMIT_WINDOW_MS) book.shift();
