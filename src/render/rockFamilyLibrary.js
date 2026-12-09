@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
 
 // Surface families for the asteroid types that used to be flat-tinted bare spheres: metallic,
@@ -43,7 +44,7 @@ function configure(texture, { color = false, role }) {
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = !texture.isCompressedTexture;
-  texture.anisotropy = 4;
+  texture.anisotropy = ANISOTROPY_MAX;
   texture.userData = { ...(texture.userData || {}), spacefaceSurfaceRole: role };
   texture.needsUpdate = true;
   return texture;

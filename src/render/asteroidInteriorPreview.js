@@ -10,6 +10,7 @@
 // environment are the SAME ones the flight world uses, and real geometry means real normals — so
 // lighting does the depth work that no amount of 2D hand-painting can fake.
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -66,7 +67,7 @@ export function makeRockBumpTexture(size = 256) {
   g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = ANISOTROPY_MAX;
   return tex;
 }
 

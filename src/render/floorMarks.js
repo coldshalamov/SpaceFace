@@ -19,6 +19,7 @@
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_SIDES } from '../data/foundryHall.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { FOUNDRY_LEVEL_PLAN } from './arenaSets/foundryLevelArchitecture.js';
@@ -1072,7 +1073,7 @@ export function createFloorMarkAtlasData(tilePx = ATLAS_TILE_PX) {
   return { data, width: size, height: size, tilePx };
 }
 
-export function createFloorMarkAtlasTexture(data = null, anisotropy = 1) {
+export function createFloorMarkAtlasTexture(data = null, anisotropy = ANISOTROPY_MAX) {
   const baked = data || createFloorMarkAtlasData().data;
   const side = FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX;
   const texture = new THREE.DataTexture(baked, side, side, THREE.RGBAFormat);
@@ -2071,7 +2072,7 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function publishAtlas() {
     if (marksUniforms.uAtlas.value !== blank || !atlasData || atlasKind < FLOOR_MARK_KIND_COUNT) return;
-    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(atlasData, options.anisotropy || 1);
+    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(atlasData, options.anisotropy || ANISOTROPY_MAX);
     // Marks that waited for it are drawn on the next frame.
     ring.dirty = true;
   }

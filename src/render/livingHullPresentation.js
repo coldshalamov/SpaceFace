@@ -2,6 +2,7 @@
 // lifetime and reparented across player mesh rebuilds, so rare history changes never construct a
 // material, geometry, shader program, or instance buffer during ordinary flight.
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
   LIVING_HULL_CYCLE_SECONDS,
   LIVING_HULL_GRIME_MAX,
@@ -94,7 +95,7 @@ function createGraffitiSurface() {
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8;
+  texture.anisotropy = ANISOTROPY_MAX;
   texture.needsUpdate = true;
   if ('colorSpace' in texture) texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.markWidth = GRAFFITI_WIDTH;
@@ -180,7 +181,7 @@ function createTallyMarkTexture() {
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8;
+  texture.anisotropy = ANISOTROPY_MAX;
   texture.needsUpdate = true;
   if ('colorSpace' in texture) texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.markWidth = width;

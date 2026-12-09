@@ -229,7 +229,7 @@ test('texture filtering, dirty-check redraw gating, input clamping and disposal 
   assert.equal(texture.generateMipmaps, true);
   assert.equal(texture.minFilter, THREE.LinearMipmapLinearFilter);
   assert.equal(texture.magFilter, THREE.LinearFilter);
-  assert.equal(texture.anisotropy, 4);
+  assert.equal(texture.anisotropy, 8, 'every world texture asks for ANISOTROPY_MAX; three.js clamps');
 
   // Initial mount draws once with dash and 0 lit lamps.
   assert.equal(canvas.draws.length, 1);

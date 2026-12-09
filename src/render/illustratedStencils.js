@@ -11,6 +11,7 @@ import {
   CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace,
 } from 'three';
 import { drawSmileyCell, smileyAtlasImage, whenSmileyAtlasReady } from './smileyMark.js';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 
 const SHEET = 1024;
 // The beam only spans size.z/spanMax of the sheet on a typical hull, so every mark stays inside
@@ -748,7 +749,7 @@ export function stencilSheetFor(decalId, { personal = null } = {}) {
     texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
     texture.magFilter = LinearFilter;
     texture.minFilter = LinearMipmapLinearFilter;
-    texture.anisotropy = 8;
+    texture.anisotropy = ANISOTROPY_MAX;
     texture.generateMipmaps = true;
     sheet = { texture, strength: personal ? 1 : spec.strength, id, baseId: base, ctx, spec, personal };
     paintSheet(sheet);

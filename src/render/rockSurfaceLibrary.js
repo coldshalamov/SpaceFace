@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
 
 export const ROCK_SURFACE_ASSETS = Object.freeze({
@@ -132,7 +133,7 @@ function configureSurfaceTexture(texture, { color = false, role = 'surface-data'
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = !texture.isCompressedTexture;
-  texture.anisotropy = 8;
+  texture.anisotropy = ANISOTROPY_MAX;
   texture.userData = {
     ...(texture.userData || {}),
     spacefaceSurfaceRole: role,

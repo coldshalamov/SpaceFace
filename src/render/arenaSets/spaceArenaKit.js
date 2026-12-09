@@ -9,6 +9,7 @@
 // gates and buoys are; `lagrangeSet.js` / `cryoSet.js` hand those numbers here.
 
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
 import { sharedSimpleBoxGeometry, buildInstancedBlocks } from './stageDeckUtils.js';
 
@@ -120,7 +121,7 @@ export function mountBelowPlanePlanet(ctx, opts = {}) {
       }
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = THREE.RepeatWrapping;
-      texture.anisotropy = 4;
+      texture.anisotropy = ANISOTROPY_MAX;
       texture.needsUpdate = true;
       material.uniforms.uMap.value = ctx.own(texture);
     }).catch(() => {

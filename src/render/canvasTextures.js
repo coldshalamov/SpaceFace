@@ -10,6 +10,7 @@
 //   makeHullPanelTexture(opts) – paneled metal albedo with seams, rivets and a faint wear pass
 //   makeStarTexture(opts)      – soft radial star/glow sprite (also used for halos & blinkers)
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 
 // ---- tiny seeded RNG (mulberry32) so textures are deterministic per seed -------------------
 function mulberry32(seed) {
@@ -28,7 +29,7 @@ function makeCanvas(size) {
   return c;
 }
 
-function finalize(canvas, { srgb = false, anisotropy = 4, repeat = null } = {}) {
+function finalize(canvas, { srgb = false, anisotropy = ANISOTROPY_MAX, repeat = null } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.anisotropy = anisotropy;

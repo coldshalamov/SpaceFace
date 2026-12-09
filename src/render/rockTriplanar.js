@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 
 // LOOK-05A — triplanar rock surfacing for UV-less rock bodies.
 //
@@ -113,7 +114,7 @@ function configure(texture, color) {
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8;
+  texture.anisotropy = ANISOTROPY_MAX;
   texture.needsUpdate = true;
   return texture;
 }

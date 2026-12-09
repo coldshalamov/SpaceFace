@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 
 // Generated, seamless surface maps for the two creature-like bodies that were flat-coloured primitives: the
 // alien fauna (faunaVisuals.js `tissueMat`, every species body) and the Verge-Layer machines
@@ -62,7 +63,7 @@ export function preloadCreatureSkinLibrary(renderer, options = {}) {
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.magFilter = THREE.LinearFilter;
       texture.generateMipmaps = true;
-      texture.anisotropy = 4;
+      texture.anisotropy = ANISOTROPY_MAX;
       texture.userData = { ...(texture.userData || {}), spacefaceSurfaceRole: `creature-skin-${job.skin}-${job.slot}` };
       texture.needsUpdate = true;
       (skins[job.skin] || (skins[job.skin] = {}))[job.slot] = texture;

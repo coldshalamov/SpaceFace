@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
 import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
 import {
@@ -1193,7 +1194,7 @@ function* createFoundrySetSteps(scene, {
     if (texture?.isTexture !== true) return;
     if (!active()) return texture.dispose();
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = ANISOTROPY_MAX;
     stencil.map = own(texture);
     stencil.needsUpdate = true;
     stencil.opacity = 1;

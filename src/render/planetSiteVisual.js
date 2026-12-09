@@ -20,6 +20,7 @@
 // The vfx planetSkim subsystem ticks userData.planetVisual.timeMats each frame (cosmetic scroll).
 
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { PLANET_COLORS } from './planetFactory.js';
 import { createMasslineRibbonMaterial, createEnergyMaterial } from './energy/energyMaterials.js';
 import { planetDetailFor, planetDetailParams, whenPlanetDetailReady } from './planetDetailLibrary.js';
@@ -123,7 +124,7 @@ function bakePlanetTexture(planetType, seed) {
   g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = ANISOTROPY_MAX;
   return tex;
 }
 

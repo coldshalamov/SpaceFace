@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE } from '../../data/foundryHall.js';
 
 export const FOUNDRY_TALLY_BOARD_LAYOUT = Object.freeze({
@@ -42,7 +43,7 @@ export function createFoundryTallyBoard(root, own) {
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = 4;
+  texture.anisotropy = ANISOTROPY_MAX;
   const material = own(new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
   const board = new THREE.Mesh(
     own(new THREE.PlaneGeometry(FOUNDRY_TALLY_BOARD_LAYOUT.widthWu, FOUNDRY_TALLY_BOARD_LAYOUT.depthWu)),

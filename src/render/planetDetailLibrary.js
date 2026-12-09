@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 
 // Terrain / cloud detail for the colossal planet-site bodies (planetSiteVisual.js). The body's colour still comes from
 // the authored PLANET_COLORS bake, which is a smooth 1024 x 512 map stretched over hundreds of world units and so reads
@@ -53,7 +54,7 @@ function configureTile(texture, name) {
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8; // the limb sweeps past at a grazing angle
+  texture.anisotropy = ANISOTROPY_MAX; // the limb sweeps past at a grazing angle
   texture.userData = { ...(texture.userData || {}), spacefaceSurfaceRole: `planet-detail-${name}` };
   texture.needsUpdate = true;
   return texture;

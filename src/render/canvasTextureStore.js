@@ -14,6 +14,9 @@ import * as THREE from 'three';
 
 export const CANVAS_TEXTURE_STORE_VERSION = 1;
 
+// three.js clamps texture.anisotropy to the device maximum at upload, so this needs no capability query.
+export const ANISOTROPY_MAX = 8;
+
 const IDB_DB = 'spaceface-canvas-textures';
 const IDB_STORE = 'textures';
 const IDB_MAX_BYTES = 96 * 1024 * 1024; // PNG payloads; the RGBA VRAM they spare is ~4x larger
@@ -120,7 +123,7 @@ export function persistCanvasTexture(key, texture) {
     blob: null, // filled by the drain's encode
     meta: {
       srgb: texture.colorSpace === THREE.SRGBColorSpace,
-      anisotropy: texture.anisotropy || 4,
+      anisotropy: texture.anisotropy || ANISOTROPY_MAX,
       repeat: [texture.repeat.x, texture.repeat.y],
     },
     texture,
@@ -187,7 +190,9 @@ function textureFromRecord(record) {
     const texture = new THREE.Texture(bitmap);
     texture.flipY = false;
     texture.colorSpace = record.meta.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    texture.anisotropy = record.meta.anisotropy;
+    // Stored records carry the number their build used (often the old 4): a returning player's
+    // cache must hydrate at the same one number as a fresh build, or the sharpening never reaches them.
+    texture.anisotropy = ANISOTROPY_MAX;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(record.meta.repeat[0] || 1, record.meta.repeat[1] || 1);
     texture.needsUpdate = true;
