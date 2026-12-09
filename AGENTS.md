@@ -187,3 +187,30 @@ reviewers failed work for missing evidence, which bought more captures; finished
   message. A test that pins a document's wording, a queue's shape or a process step may be deleted.
 - Report in this order: what a player now gets, what you checked and what it showed, and what is
   still wrong or unverified.
+
+## How much checking a job gets (owner, 2026-12-09)
+
+Agents spin on bugs that do not matter and edge cases nobody meets. Check what the player meets, to the depth the risk
+earns, then stop. Every brief and packet names its risk tier; if it does not, use the table.
+
+| Tier | What it covers | Checks | Review |
+|---|---|---|---|
+| **1 Low** | copy, comments, docs, tests, deleting unreachable code, a look tweak in one file | `node --check`, the job's own tests | none: commit and go |
+| **2 Normal** | a screen, HUD, menu, render or audio behaviour, one system's logic | focused tests **through the live route**, one still for anything visible | one fresh reviewer reads the diff; one fix round |
+| **3 High** | simulation behaviour or determinism, save shape, input reach, boot and loading, a change with many callers | tier 2, plus `check:sim` (and behaviour-lock for replays it can move) and a migration with an old-save fixture | the strongest reviewer; one fix round |
+
+Rules that stop the spinning. Each one comes from a real loss.
+- **Test through the live producer.** A test that sets the field by hand proves nothing. On 12-08 two features passed
+  their tests and never reached the game, because the tests fed the value the live path never sent.
+- **A moved golden you did not mean to move:** write down the hash and which replay moved, then stop. The lead
+  re-records. Spend at most 10 minutes on hash forensics (a seat ran 3x its budget on it on 12-09).
+- **One fix round.** If the reviewer still objects after it, commit the part that is right or revert, and write two
+  lines on why. Never loop.
+- **Edge cases off the ordinary route get a note, not a fix**, unless they crash, lose input or corrupt a save. Off
+  the ordinary route means: it needs a debug flag, a save from a build nobody has, a window under 1280x720, or an input
+  sequence no player makes.
+- **Nits never block.** "Fix soon" findings go to the next tidy batch; the job lands without them.
+- **A test that was red before you started is not yours.** Name it in the receipt and leave it to its owner.
+- **The budget is hard.** At the budget, commit what is green and wired in, or revert, and say what is left.
+- **Reviewers ask one question: what does the player see if this is wrong?** A finding with no player consequence is a
+  nit.
