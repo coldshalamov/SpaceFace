@@ -114,6 +114,119 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
   return true;
 }
 
+// Wreck burnt plate: the material language of a killed hull. A wreck draws deadened clones of the
+// victim's own authored materials (visualFactory.js deadenPackagedHulkSteps). This hook is installed
+// only on those per-wreck clones — never on the shared live blueprint, which a flying ship draws — so
+// the live body is untouched. Two things happen to the diffuse/albedo:
+//   * the plate is tinted WRECK_BURNT_MIX of the way toward the warm burnt grey WRECK_BURNT_TINT, so
+//     the hull reads scorched instead of a flat black void (the 45% of source left keeps panel detail);
+//   * procedural thresholded 3D value noise cuts a few thin ember seams; totalEmissiveRadiance is
+//     multiplied by that seam mask, so only the seams glow — not the whole hull as a lava field.
+// The glow colour and age-cooled intensity stay on the material (emissive + emissiveIntensity), so the
+// existing per-wreck ember clock drives the seams with no per-wreck uniform and no sim state.
+export const WRECK_BURNT_PLATE_KEY = 'spaceface-wreck-burnt-plate-v1';
+const WRECK_BURNT_PLATE_HOOK_TAG = 'spacefaceWreckBurntPlateHook';
+export const WRECK_BURNT_TINT = 0x2a2622;
+export const WRECK_BURNT_MIX = 0.55;
+// The ember hue the seams glow at, inside the hot-vein family (asteroidMotionPresentation VEIN_EMBER).
+export const WRECK_SEAM_EMISSIVE = 0xff6a2a;
+
+export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {}) {
+  if (!material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)) return false;
+  const installed = Object.hasOwn(material, 'onBeforeCompile')
+    && material.onBeforeCompile[WRECK_BURNT_PLATE_HOOK_TAG] === WRECK_BURNT_PLATE_KEY
+    && typeof material.customProgramCacheKey === 'function'
+    && String(material.customProgramCacheKey()).includes(WRECK_BURNT_PLATE_KEY);
+  if (installed) return true;
+
+  const originalOnBeforeCompile = material.onBeforeCompile;
+  const originalKey = typeof material.customProgramCacheKey === 'function'
+    ? material.customProgramCacheKey()
+    : '';
+  // Linear working-space components of the burnt tint (Color converts the sRGB hex once here, so the
+  // shader never has to know the colour space).
+  const tint = new THREE.Color(WRECK_BURNT_TINT);
+  const mixGlsl = Math.max(0, Math.min(1, Number(mix))).toFixed(4);
+
+  function wreckBurntPlateShader(shader, renderer) {
+    if (typeof originalOnBeforeCompile === 'function') {
+      originalOnBeforeCompile.call(this, shader, renderer);
+    }
+    const commonNeedle = '#include <common>';
+    if (!shader.fragmentShader.includes(commonNeedle)
+      || !shader.vertexShader.includes(commonNeedle)) {
+      throw new Error('[render] wreck burnt plate shader contract changed: missing common');
+    }
+    shader.vertexShader = shader.vertexShader
+      .replace(commonNeedle, `${commonNeedle}\nvarying vec3 sfWreckPos;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nsfWreckPos = position;');
+    shader.fragmentShader = shader.fragmentShader.replace(commonNeedle, [
+      commonNeedle,
+      'varying vec3 sfWreckPos;',
+      // Cheap 3D value noise over object space: independent of the authored UVs, so the seam pattern
+      // lands on every wrecks' parts (whole-ship hulls and generic aftermath pieces alike).
+      'float sfWreckHash( vec3 p ) {',
+      '\tp = fract( p * 0.3183099 + 0.1 );',
+      '\tp *= 17.0;',
+      '\treturn fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) );',
+      '}',
+      'float sfWreckNoise( vec3 x ) {',
+      '\tvec3 i = floor( x ); vec3 f = fract( x );',
+      '\tf = f * f * ( 3.0 - 2.0 * f );',
+      '\treturn mix(',
+      '\t\tmix( mix( sfWreckHash( i + vec3( 0.0, 0.0, 0.0 ) ), sfWreckHash( i + vec3( 1.0, 0.0, 0.0 ) ), f.x ),',
+      '\t\t\t mix( sfWreckHash( i + vec3( 0.0, 1.0, 0.0 ) ), sfWreckHash( i + vec3( 1.0, 1.0, 0.0 ) ), f.x ), f.y ),',
+      '\t\tmix( mix( sfWreckHash( i + vec3( 0.0, 0.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 0.0, 1.0 ) ), f.x ),',
+      '\t\t\t mix( sfWreckHash( i + vec3( 0.0, 1.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 1.0, 1.0 ) ), f.x ), f.y ), f.z );',
+      '}',
+      // A few thin warped ridges, only where the broad noise patch is hot enough: a handful of seams,
+      // not a lattice of veins.
+      'float sfWreckSeam( vec3 p ) {',
+      '\tfloat n = sfWreckNoise( p * 1.6 ) * 0.6 + sfWreckNoise( p * 3.9 + 7.0 ) * 0.4;',
+      '\tfloat warp = sfWreckNoise( p * 0.85 + 13.0 );',
+      '\tfloat band = abs( fract( ( p.x + p.y * 0.6 + p.z * 0.5 ) * 1.55 + warp * 2.1 ) - 0.5 );',
+      '\tfloat ridge = 1.0 - smoothstep( 0.015, 0.11, band );',
+      '\tfloat patchMask = smoothstep( 0.38, 0.56, n );',
+      '\treturn clamp( ridge * patchMask * 2.4, 0.0, 1.0 );',
+      '}',
+    ].join('\n'));
+
+    const colorNeedle = '#include <color_fragment>';
+    if (!shader.fragmentShader.includes(colorNeedle)) {
+      throw new Error('[render] wreck burnt plate shader contract changed: missing color_fragment');
+    }
+    shader.fragmentShader = shader.fragmentShader.replace(colorNeedle, [
+      colorNeedle,
+      `diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${tint.r.toFixed(5)}, ${tint.g.toFixed(5)}, ${tint.b.toFixed(5)} ), ${mixGlsl} );`,
+    ].join('\n'));
+
+    const emissiveNeedle = '#include <emissivemap_fragment>';
+    if (!shader.fragmentShader.includes(emissiveNeedle)) {
+      throw new Error('[render] wreck burnt plate shader contract changed: missing emissivemap_fragment');
+    }
+    // `emissive` (raw) already carries emissiveIntensity, so it cools to zero on its own when the
+    // per-wreck ember clock runs out. Hull panels sit at a tiny gain (0.04) so the panel detail does
+    // not wash orange; dividing the raw emissive back out by that gain gives the wreck-level ember
+    // brightness, which only the thin seam mask passes through. Drive/thermal hardware keeps its own
+    // brighter gain, so its seams read hotter without turning the plate into a lava field.
+    const seamGain = Math.max(0.02, Number(material.userData && material.userData.hulkEmberGain) || 0.04);
+    shader.fragmentShader = shader.fragmentShader.replace(emissiveNeedle, [
+      emissiveNeedle,
+      'totalEmissiveRadiance *= sfWreckSeam( sfWreckPos );',
+      `vec3 sfWreckEmber = emissive * ${(1 / seamGain).toFixed(4)};`,
+      'totalEmissiveRadiance += sfWreckSeam( sfWreckPos ) * sfWreckEmber * 1.05;',
+    ].join('\n'));
+  }
+  wreckBurntPlateShader[WRECK_BURNT_PLATE_HOOK_TAG] = WRECK_BURNT_PLATE_KEY;
+  registerGeometryPreservingShaderHook(wreckBurntPlateShader, originalOnBeforeCompile);
+  material.onBeforeCompile = wreckBurntPlateShader;
+  const familyKey = canonicalizeSurfaceProgramFamilyKey(originalKey, WRECK_BURNT_PLATE_KEY);
+  material.customProgramCacheKey = () => familyKey;
+  material.userData = { ...(material.userData || {}), spacefaceWreckBurntPlate: true };
+  material.needsUpdate = true;
+  return true;
+}
+
 // Station owner surface: who runs a station shows in its plate. Civil ports keep clean painted plate (a
 // brightness floor, a smooth coat, the authored livery band); yard and outlaw stations wear the Foundry's worn
 // dark steel: the SAME map and colour gain the Foundry walls draw (foundryStoredLightMaterial's

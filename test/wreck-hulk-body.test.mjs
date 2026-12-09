@@ -15,7 +15,9 @@ import {
   hulkExemplarSpecsForShips,
   updateHulkEmber,
   HULK_EMBER_COLOR,
+  HULK_EMBER_FLOOR,
   HULK_EMBER_PEAK,
+  HULK_EMBER_REDUCED_FLASH,
   HULK_EMBER_SECONDS,
 } from '../src/render/visualFactory.js';
 
@@ -190,7 +192,8 @@ test('dead hulk: lights out, darkened, roughened — and shared materials untouc
 test('dead-hulk clones keep the live material\'s program identity — no fresh link at the kill', () => {
   // Material.clone() drops own-property onBeforeCompile/customProgramCacheKey, so a naive
   // clone keys a NEW program and links it inside the fight (the +4 wreck_PackagedBody
-  // links). The dead state only moves uniforms; the clone must reuse the linked program.
+  // links). The dead state only moves uniforms; the clone must keep the linked program family
+  // (plus the burnt-plate dead-look token), so every clone of one hull shares one dead program.
   const shared = new THREE.MeshStandardMaterial({ color: 0x8899aa });
   const patch = function onBeforeCompile(shaderobject, renderer) { shaderobject.uniforms.uX = { value: 1 }; };
   shared.onBeforeCompile = patch;
@@ -198,18 +201,27 @@ test('dead-hulk clones keep the live material\'s program identity — no fresh l
   const group = new THREE.Group();
   group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), shared));
   const [clone] = deadenPackagedHulk(group);
-  assert.equal(clone.onBeforeCompile, patch, 'clone keeps the shader patch');
-  assert.equal(clone.customProgramCacheKey(), 'spaceface-test-hulk-family',
-    'clone keeps the program cache key — three reuses the live program');
+  // The dead clone's hook still chains the live patch, and adds the burnt-plate dead-look token.
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>',
+    fragmentShader: '#include <common>\n#include <color_fragment>\n#include <emissivemap_fragment>',
+  };
+  clone.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.uX?.value, 1, 'the live shader patch still runs through the dead-look hook');
+  assert.match(String(clone.customProgramCacheKey()), /spaceface-test-hulk-family/,
+    'clone keeps the live program family token — three reuses the linked family');
+  assert.match(String(clone.customProgramCacheKey()), /spaceface-wreck-burnt-plate-v1/,
+    'the dead-look seam shader joins the same family, not a per-instance program');
 });
 
-test('a fresh kill glows ember and cools to dead over six seconds of sim time', () => {
+test('a fresh kill glows ember and cools from HDR 1.8 to a faint 0.2 over six seconds of sim time', () => {
   const at0 = hulkEmberIntensityAt(0);
   const at3 = hulkEmberIntensityAt(3);
   const at6 = hulkEmberIntensityAt(6);
   assert.equal(at0, HULK_EMBER_PEAK, 'the kill frame is the hottest');
-  assert.ok(at0 > at3 && at3 > 0, `cooling: ${at0} > ${at3} > 0`);
-  assert.equal(at6, 0, 'six seconds dead is cold');
+  assert.ok(at0 > at3 && at3 > HULK_EMBER_FLOOR, `cooling: ${at0} > ${at3} > ${HULK_EMBER_FLOOR}`);
+  assert.equal(at6, HULK_EMBER_FLOOR, 'six seconds dead leaves only a faint ember');
   assert.equal(hulkEmberIntensityAt(30), 0, 'an old field spawns cold');
 
   const mat = new THREE.MeshStandardMaterial();
@@ -217,7 +229,17 @@ test('a fresh kill glows ember and cools to dead over six seconds of sim time', 
   updateHulkEmber(ember, 10);
   assert.equal(mat.emissiveIntensity, HULK_EMBER_PEAK);
   updateHulkEmber(ember, 10 + HULK_EMBER_SECONDS);
-  assert.equal(mat.emissiveIntensity, 0);
+  assert.equal(mat.emissiveIntensity, HULK_EMBER_FLOOR);
+});
+
+test('reducedFlash holds the ember steady instead of cooling it', () => {
+  const mat = new THREE.MeshStandardMaterial();
+  const ember = { mats: [mat], killedAt: 0 };
+  updateHulkEmber(ember, 0.5, true);
+  const early = mat.emissiveIntensity;
+  updateHulkEmber(ember, 5.5, true);
+  assert.equal(early, HULK_EMBER_REDUCED_FLASH);
+  assert.equal(mat.emissiveIntensity, HULK_EMBER_REDUCED_FLASH, 'no fade under reducedFlash');
 });
 
 test('fresh wreck heat follows authored hardware while hull panels retain their dark material', () => {
@@ -232,7 +254,9 @@ test('fresh wreck heat follows authored hardware while hull panels retain their 
   assert.equal(mats[1].emissiveIntensity, HULK_EMBER_PEAK);
   assert.equal(mats[2].emissiveIntensity, 0, 'dead glass does not become an orange light panel');
   updateHulkEmber({ mats, killedAt: 0 }, HULK_EMBER_SECONDS);
-  assert.ok(mats.every(mat => mat.emissiveIntensity === 0));
+  assert.ok(mats.every(mat => Math.abs(
+    mat.emissiveIntensity - HULK_EMBER_FLOOR * (mat.userData?.hulkEmberGain ?? 1),
+  ) < 1e-9));
 });
 
 test('hulk clone materials are ordinary materials — the root teardown disposes them', () => {

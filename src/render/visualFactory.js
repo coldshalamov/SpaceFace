@@ -75,6 +75,7 @@ import { buildMachineMesh } from './machineVisuals.js'; // Verge-Layer machines 
 import { buildFoldAberrantVisual, buildFoldPayloadVisual } from './foldAberrantVisual.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker } from './visualOverrides.js';
 import { cloneMaterialPreservingShaderHooks, cloneObjectPreservingUserData } from './materialClone.js';
+import { installWreckBurntPlate } from './authoredMaterialProfiles.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, updateMatrixWorldSteps } from './staticChildMatrices.js';
 import {
   makeNoiseTexture, makeGreebleTexture, makeHullPanelTexture,
@@ -5207,22 +5208,26 @@ function restorePackagedBodyFallback(root, reason) {
 // authored materials feed live ships, so each mesh gets a clone — killed emissive, darkened
 // and roughened body paint. Additive sheets are pure glow (engine throats, nav bloom): a dead
 // hull emits nothing, so those meshes hide outright instead of cloning dark.
-const HULK_COLOR_SCALE = 0.42;
+const HULK_COLOR_SCALE = 0.55;
 const HULK_ENVMAP_SCALE = 0.3;
 const HULK_MIN_ROUGHNESS = 0.92;
-// A fresh kill is still hot: the clones carry the same ember hue as the hot-vein language
-// (VEIN_EMBER in asteroidMotionPresentation.js) and cool to zero over a few seconds of sim
-// time. Emissive colour + intensity are uniforms — fading them never re-keys a program.
-export const HULK_EMBER_COLOR = 0xff9a3c;
+// A fresh kill is still hot: the clones carry the seam-ember hue (WRECK_SEAM_EMISSIVE,
+// asteroidMotionPresentation.js VEIN_EMBER family) and cool from HDR 1.8 to a faint 0.2 over six
+// seconds of presentation time, then go cold. Emissive colour + intensity are uniforms — fading
+// them never re-keys a program. Under reducedFlash the ember holds a steady 0.8 with no fade.
+export const HULK_EMBER_COLOR = 0xff6a2a;
 export const HULK_EMBER_SECONDS = 6;
-export const HULK_EMBER_PEAK = 1.5;
+export const HULK_EMBER_PEAK = 1.8;
+export const HULK_EMBER_FLOOR = 0.2;
+export const HULK_EMBER_REDUCED_FLASH = 0.8;
 
 export function hulkEmberIntensityAt(ageS) {
   const age = Number(ageS);
   if (!Number.isFinite(age) || age <= 0) return HULK_EMBER_PEAK;
-  if (age >= HULK_EMBER_SECONDS) return 0;
-  const left = 1 - age / HULK_EMBER_SECONDS;
-  return HULK_EMBER_PEAK * left * left;
+  if (age > HULK_EMBER_SECONDS) return 0;
+  if (age >= HULK_EMBER_SECONDS) return HULK_EMBER_FLOOR;
+  const u = age / HULK_EMBER_SECONDS;
+  return HULK_EMBER_PEAK + (HULK_EMBER_FLOOR - HULK_EMBER_PEAK) * u;
 }
 
 // COLD HULKS SHARE ONE DEAD MATERIAL SET. Each hulk clones its hull's materials so its own ember
@@ -5297,9 +5302,12 @@ export function settleColdHulk(root) {
   return moved;
 }
 
-export function updateHulkEmber(ember, simTime) {
+export function updateHulkEmber(ember, simTime, reducedFlash = false) {
   if (!ember || !ember.mats) return;
-  const intensity = hulkEmberIntensityAt((Number(simTime) || 0) - (Number(ember.killedAt) || 0));
+  // reducedFlash: a steady ember instead of a fade — no brightness ramp to trigger sensitivity.
+  const intensity = reducedFlash
+    ? HULK_EMBER_REDUCED_FLASH
+    : hulkEmberIntensityAt((Number(simTime) || 0) - (Number(ember.killedAt) || 0));
   for (const m of ember.mats) {
     if (m) m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
   }
@@ -5360,10 +5368,14 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
             const baseGain = /drivecore|drive_core|reactor/.test(heatName) ? 1
               : /engine|radiator|heat|coolant/.test(heatName) ? 0.55
               : /mechanical/.test(heatName) ? 0.18
-              : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.025;
+              : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.04;
             clone.userData.hulkEmberGain = residualLife && /emissive|glow|light|strobe|beacon|strip|nav/.test(heatName)
               ? Math.max(baseGain, 0.2)
               : baseGain;
+            // The scorched-plate + ember-seam surface rides only the per-wreck dead clone, never the
+            // shared live blueprint (a flying ship draws the same authored material). Installed here,
+            // before the hidden admission compile, so its program links while the picture is not shown.
+            if (baseGain > 0) installWreckBurntPlate(clone);
             if ('envMapIntensity' in clone) {
               clone.envMapIntensity = (Number.isFinite(clone.envMapIntensity) ? clone.envMapIntensity : 1) * HULK_ENVMAP_SCALE;
             }

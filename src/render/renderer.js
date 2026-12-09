@@ -31095,10 +31095,10 @@ export const render = {
         userData.sfHiddenFreezeLastShowSeq = this._viewSyncSeq || 0;
         // A fresh kill's hulk cools on sim time — uniform emissive fade on its own clones only.
         if (userData.hulkEmber) {
-          updateHulkEmber(userData.hulkEmber, simNow);
+          updateHulkEmber(userData.hulkEmber, simNow, _worldSiteA11y.reducedFlash);
           // Spent: the hulk joins the cold material set its kind shares, and its leaves join the
-          // cross-hulk instance pool.
-          if (hulkEmberSpent(userData.hulkEmber, simNow)) {
+          // cross-hulk instance pool. reducedFlash holds the steady ember instead of settling dark.
+          if (!_worldSiteA11y.reducedFlash && hulkEmberSpent(userData.hulkEmber, simNow)) {
             settleColdHulk(mesh, { keepPrivate: false });
             tryPresentedCall(this, 'cold-hulk-pool', () => poolColdHulkLeaves(this.scene, mesh));
           }
