@@ -87,8 +87,22 @@ test('the Quiet Ghost shimmers cold and keeps its authored trim', async () => {
   assert.notEqual(paletteFor(makeSwarmStockVisualSpec('reaver_pirate')).trimEmissive, undefined);
 });
 
-test('materials the warm trim leaves alone share one pool across trim colours', () => {
+test('hull materials split by weight class (each weight has its own rim strength) but share within one', () => {
   const plain = new THREE.MeshStandardMaterial({ color: 0x336699 });
   plain.userData.spacefaceMaterialRole = 'hull';
-  assert.equal(sharedMaterialFor(plain, tags, paletteFor(hostile(10))), sharedMaterialFor(plain, tags, paletteFor(hostile(120))));
+  assert.equal(sharedMaterialFor(plain, tags, paletteFor(hostile(10))), sharedMaterialFor(plain, tags, paletteFor(hostile(10))));
+  assert.notEqual(sharedMaterialFor(plain, tags, paletteFor(hostile(10))), sharedMaterialFor(plain, tags, paletteFor(hostile(120))));
+});
+
+test('hostile hull materials carry the rim and value flag; player and friend hulls never do', () => {
+  const hull = () => { const m = new THREE.MeshStandardMaterial({ color: 0x334455 }); m.name = 'Material_Hull'; m.userData.spacefaceMaterialRole = 'hull'; return m; };
+  for (const [mass, weight] of [[10, 'light'], [50, 'medium'], [120, 'heavy']]) {
+    const m = sharedMaterialFor(hull(), tags, paletteFor(hostile(mass)));
+    assert.equal(m.userData.sfHostile, true);
+    assert.equal(m.userData.sfHostileWeight, weight);
+  }
+  const base = hull();
+  const friend = sharedMaterialFor(base, tags, paletteFor({ team: 0, mass: 10, radius: 10 }));
+  assert.ok(!friend.userData.sfHostile);
+  assert.notEqual(friend, sharedMaterialFor(base, tags, paletteFor(hostile(10))));
 });

@@ -20032,6 +20032,7 @@ export function sharedMaterialFor(base, tags, palette) {
       material.color?.lerp?.(new THREE.Color(1.0, 0.52, 0.16), 0.35);
     }
     hostileWarmTrim(material, base, palette);
+    markHostileHull(material, palette);
     installShipStencils(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
@@ -20076,7 +20077,18 @@ function baseTakesWarmTrim(base) {
 // Share-key token: only materials that hostileWarmTrim will actually recolour split by trim colour.
 function warmTrimShareToken(base, palette) {
   const warm = palette && palette.trimEmissive;
-  return warm != null && baseTakesWarmTrim(base) ? warm : '';
+  return warm != null ? (baseTakesWarmTrim(base) ? warm : `h${warm}`) : '';
+}
+
+// Hostile hull clones carry the value floor and warm key-side rim flag the illustrated shader
+// reads live (illustratedSurface hostileRimParams). The share key already splits by trim colour,
+// so every hostile palette gets its own clone and the player's and friends' materials stay untouched.
+function markHostileHull(material, palette) {
+  const warm = palette && palette.trimEmissive;
+  if (warm == null || !material) return material;
+  const weight = warm === HOSTILE_TRIM.heavy ? 'heavy' : warm === HOSTILE_TRIM.light ? 'light' : 'medium';
+  material.userData = { ...(material.userData || {}), sfHostile: true, sfHostileWeight: weight };
+  return material;
 }
 
 export function hostileWarmTrim(material, base, palette) {
@@ -20115,6 +20127,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
       ), palette, role,
     );
     hostileWarmTrim(material, base, palette);
+    markHostileHull(material, palette);
     installShipStencils(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {
@@ -20377,6 +20390,7 @@ function findCanonicalTexturedHullMaterial(tint, decalToken) {
   const targetDecal = decalToken || 'none';
   for (const material of sharedMaterialVariants.values()) {
     if (!isTexturedSharedHullName(material.name)) continue;
+    if (material.userData && material.userData.sfHostile) continue;
     if (hullMaterialSuffix(material) !== targetTint) continue;
     // Two hulls wearing the same coat but different decals are different paint jobs; never
     // hand one the other's marks through the canonical alias.
@@ -20390,6 +20404,7 @@ function resolveCanonicalHullMaterial(material, tintToken, decalToken) {
   if (!material) return material;
   const name = String(material.name || '');
   if (!isMaplessSharedHullName(name)) return material;
+  if (material.userData && material.userData.sfHostile) return material;
   const tint = tintToken || hullMaterialSuffix(material);
   return findCanonicalTexturedHullMaterial(tint, decalToken) || material;
 }
