@@ -14,8 +14,10 @@ import {
   clampFocusOffsetToScreenFraction,
   groundScreenSpanAtFocus,
   projectGroundPointNdc,
+  requiredLineSwingZoom,
   stepCriticalSpring,
 } from '../src/render/cameraFraming.js';
+import { getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
 import {
   applyMasslineReleaseCameraCue,
   createChaseCamera,
@@ -911,4 +913,31 @@ test('the free pointer moved 600 px never changes the camera focus; the same mov
   for (let i = 0; i < 90; i++) { state.tick++; cam.follow(DT, 0.03); }
   const moved = Math.hypot(cam.obj.position.x - base.x, cam.obj.position.y - base.y, cam.obj.position.z - base.z);
   assert.ok(moved > 5, `telekinesis aim frames the pointer (${moved.toFixed(1)})`);
+});
+
+test('frame insets: default bottom 0.14, clamps per side and left+right together', () => {
+  const d = getFrameInsets();
+  assert.deepEqual({ ...d }, { top: 0, bottom: 0.14, left: 0, right: 0 });
+  setFrameInsets({ top: 0.9, bottom: 0.9, left: 0.3, right: 0.3 });
+  const r = getFrameInsets();
+  assert.equal(r.top, 0.30); assert.equal(r.bottom, 0.30);
+  assert.ok(r.left + r.right <= 0.45 + 1e-9);
+  setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
+});
+
+test('frame insets: a lock fit keeps the target above the inset line; zero insets reproduce the symmetric fit', () => {
+  const args = (ins) => requiredLineSwingZoom(
+    0, 0, 14, 0, -120, 40, 0, -60, 144, FOV, ASPECT, TILT_DEG, 0.82, 0, 330, null, ins,
+  );
+  const sym = args(null);
+  const zero = args({ top: 0, bottom: 0, left: 0, right: 0 });
+  assert.equal(zero.zoom, sym.zoom);
+  const inset = args({ top: 0, bottom: 0.14, left: 0, right: 0 });
+  assert.ok(inset.zoom > sym.zoom);
+  // target (z=-120) is toward screen bottom: its lower hull edge must sit above -(0.82-0.14)
+  const sinT = Math.sin(TILT_DEG * Math.PI / 180), cosT = Math.cos(TILT_DEG * Math.PI / 180);
+  const tanH = Math.tan(FOV * Math.PI / 360);
+  const dz = -120 + 60, depth = inset.zoom + cosT * dz;
+  const low = sinT * dz / depth / tanH - 40 / (depth * tanH);
+  assert.ok(low >= -(0.82 - 0.14) - 1e-6, `target lower edge ${low.toFixed(3)} stays above the inset line`);
 });

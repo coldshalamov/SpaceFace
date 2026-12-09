@@ -10,8 +10,10 @@ import {
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { presentedXZ } from './frameView.js';
 import { selectionSigilDrawn } from './selectionSigil.js';
+import { getFrameInsets } from './frameInsets.js';
 
 // Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
 // For a unit step from rest, (1 + w*t) * exp(-w*t) = 0.10 at w*t = 3.88972017 (90% settled).
@@ -224,7 +226,7 @@ export function requiredLineSwingZoom(
   playerX, playerZ, playerRadius, targetX, targetZ, targetRadius,
   focusX, focusZ, baseZoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT,
   tiltDeg = DEFAULT_TILT_DEG, safeNdc = 0.82, arcMarginFraction = 0.18,
-  maxZoom = CAMERA_ZOOM_CEILING, out = null,
+  maxZoom = CAMERA_ZOOM_CEILING, out = null, insets = null,
 ) {
   const dst = out || { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 };
   dst.fitsAtMax = true;
@@ -237,6 +239,15 @@ export function requiredLineSwingZoom(
   const base = Math.max(1, finiteOr(baseZoom, DEFAULT_ZOOM));
   const ceiling = Math.max(base, finiteOr(maxZoom, CAMERA_ZOOM_CEILING));
   const safe = clamp(finiteOr(safeNdc, 0.82), 0.35, 0.98);
+  // Asymmetric safe frame: the symmetric safe half-extent pulled in by the HUD insets per side.
+  const insTop = insets ? Math.max(0, finiteOr(insets.top, 0)) : 0;
+  const insBottom = insets ? Math.max(0, finiteOr(insets.bottom, 0)) : 0;
+  const insLeft = insets ? Math.max(0, finiteOr(insets.left, 0)) : 0;
+  const insRight = insets ? Math.max(0, finiteOr(insets.right, 0)) : 0;
+  const safeTop = Math.max(0.1, safe - insTop);
+  const safeBottom = Math.max(0.1, safe - insBottom);
+  const safeLeft = Math.max(0.1, safe - insLeft);
+  const safeRight = Math.max(0.1, safe - insRight);
   const span = Math.hypot(tx - px, tz - pz);
   const arcMargin = span * Math.max(0, finiteOr(arcMarginFraction, 0));
   const pr = Math.max(0, finiteOr(playerRadius, 0));
@@ -264,7 +275,8 @@ export function requiredLineSwingZoom(
       const ndcY = (sinTilt * dz / depth) / tanHalf;
       const rx = bodyR / (depth * tanHalf * asp);
       const ry = bodyR / (depth * tanHalf);
-      if (Math.abs(ndcX) + rx > safe || Math.abs(ndcY) + ry > safe) ok = false;
+      // ndcX is mirrored (-dx), so screen-left is negative ndcX; screen-up is positive ndcY.
+      if (ndcX - rx < -safeLeft || ndcX + rx > safeRight || ndcY - ry < -safeBottom || ndcY + ry > safeTop) ok = false;
     }
     return ok;
   };
@@ -512,9 +524,9 @@ export function reprojectCameraFramingState(framingState, dx, dz) {
 }
 
 function threatCandidates(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.shipLike)) {
-    return index.shipLike;
+  const shipLike = entityIndexLane(state, 'shipLike');
+  if (shipLike) {
+    return shipLike;
   }
   return state && state.entities && typeof state.entities.values === 'function'
     ? state.entities.values()
@@ -1017,6 +1029,7 @@ export function stepCameraFraming(
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc, lockFit ? 0 : cfg.lineFraming.arcMarginFraction,
       lockFit ? lockCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
+      lockFit ? getFrameInsets() : null,
     );
     if (lockFit) targetOffFrame = lineZoom.fitsAtMax === false;
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
