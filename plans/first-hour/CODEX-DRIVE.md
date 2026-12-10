@@ -6,6 +6,11 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 15:10: the golden re-record moves to ~16:50.** The tether fix and the sweep's bug fixes still land after
+  15:00 and will move replays, so re-recording now would just be redone. Until then, a sim fix's gate is
+  `check:sim:quick` twice with the same hash. The full check:sim and the behaviour-lock reds are known and expected
+  until the lead posts "check:sim green at <sha>".
+
 - **12-10 15:05: D and E pools = bug hunt over today's work.** Today landed ~150 commits, and the show needs them to
   work together.
   - **Manager D: sim, flight, combat, save, input.** Run read-only `codexro` hunts over today's commits in those
