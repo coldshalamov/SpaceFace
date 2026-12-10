@@ -896,6 +896,20 @@ export function createCameraDirector() {
     return -1;
   }
 
+  // Age out waiters past CAMERA_LOOK_WAIT_S (the active record is exempt). Called
+  // after promotion on the ordinary tick — so a look completing this tick promotes
+  // its waiter before expiry can race it (mutual-kill death) — and inside the
+  // suppressed branch below, so waiters queued behind a suppressed active still age
+  // out during a long lock instead of resurrecting stale on unlock.
+  function ageOutExpiredWaiters(now) {
+    for (let i = 0; i < lookSlots.length; i++) {
+      const rec = lookSlots[i];
+      if (rec.used && i !== lookActiveIdx && now - rec.enqueuedAtS > CAMERA_LOOK_WAIT_S) {
+        freeLookRecord(i);
+      }
+    }
+  }
+
   // The queue tick (step is its only caller): advances the active look's hold/return
   // clocks, promotes the strongest waiting look when the frame is free, and only then
   // ages the remaining waiters out after CAMERA_LOOK_WAIT_S — expiry judged after
@@ -932,6 +946,7 @@ export function createCameraDirector() {
         rec.wasSuppressed = true;
         rec.suppressedS += frameDt;
         if (rec.suppressedS > CAMERA_LOOK_WAIT_S) freeLookRecord(lookActiveIdx);
+        ageOutExpiredWaiters(now);
         return false;
       }
       rec.suppressedS = 0;
@@ -994,15 +1009,7 @@ export function createCameraDirector() {
         lookActiveIdx = bestIdx;
       }
     }
-    // Waiter expiry, judged after promotion (which skips the active record): a look
-    // freed this tick promotes its waiter first — the mutual-kill death must not be
-    // dropped by its own expiry on the very tick the boss break completes.
-    for (let i = 0; i < lookSlots.length; i++) {
-      const rec = lookSlots[i];
-      if (rec.used && i !== lookActiveIdx && now - rec.enqueuedAtS > CAMERA_LOOK_WAIT_S) {
-        freeLookRecord(i);
-      }
-    }
+    ageOutExpiredWaiters(now);
     return lookActiveIdx >= 0;
   }
 

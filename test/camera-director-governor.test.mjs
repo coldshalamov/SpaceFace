@@ -454,6 +454,39 @@ test('mutual kill: death queued behind a boss break promotes on the completion t
   assert.ok(Math.abs(frame.zoom - VIEW.followZoom) < 1, 'no fit change while death holds');
 });
 
+test('a waiter queued behind a suppressed active ages out during the suppression, no resurrection on unlock', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 });
+  stepN(director, 5, state, player);
+  assert.equal(director.lookState().active.kind, 'bossBreak');
+  director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+  stepN(director, 30, state, player); // 0.5 s unsuppressed: the waiter is 0.5 s old
+  assert.equal(director.lookState().waiting, 1);
+
+  // Lock holds the frame 1.17 s: the active break is suppressed (not yet aged out
+  // itself) while the waiter's 1.5 s budget expires behind it.
+  state.player.targetId = other.id;
+  stepN(director, 70, state, player);
+  assert.equal(director.lookState().active?.kind, 'bossBreak',
+    'the active look is still suppressed-alive behind the lock');
+  assert.equal(director.lookState().waiting, 0,
+    'the stale waiter aged out during suppression instead of ambushing the unlock');
+
+  state.player.targetId = null;
+  let frame = null;
+  let sawHeroBeat = false;
+  let sawFollow = false;
+  for (let i = 0; i < 240 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, VIEW);
+    if (director.lookState().active?.kind === 'heroBeat') sawHeroBeat = true;
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.equal(sawHeroBeat, false, 'the aged-out waiter never resurrects after unlock');
+  assert.ok(sawFollow, 'the resumed break still returns to follow');
+  assert.equal(director.lookState().active, null);
+});
+
 test('trip count sanity: the constants leave ordinary double-takes untouched', () => {
   assert.ok(CAMERA_DIRECTOR_FLAP_TRIP_ENTRIES >= 3,
     'a single re-latch must never trip the governor');
