@@ -13,8 +13,9 @@
 //   - depth-only draws (colorWrite false): the station depth prepass is prepended before its
 //     sources and must still precede them;
 //   - draws that skip or do not write depth, use a non-default depth function, or use stencil.
-// Within a segment: renderOrder (an author's "draw this big occluder first/last"), then program,
-// then program variant and material, then front-to-back distance (early depth rejection), with the original traversal
+// Within a segment: renderOrder (an author's "draw this big occluder first/last"), then wide
+// receivers last (see markWideReceiver), then program, then program variant and material, then
+// front-to-back distance (early depth rejection), with the original traversal
 // order as the final tie-break (stable).
 import { AdditiveBlending, LessEqualDepth, LessDepth } from 'three';
 
@@ -30,8 +31,25 @@ function isCommutativeAdditive(material) {
   return !!material && material.blending === AdditiveBlending && material.depthWrite === false;
 }
 
+/**
+ * Flag a wide lit receiver (a deck plate run, a grout plane, an apron, a planet disc) so the
+ * opaque sort draws it after every ordinary occluder in its segment. Such a surface lies under
+ * the whole screen and carries an expensive lit shader; drawn first, every covered fragment is
+ * shaded for nothing. Drawn last — still depth-tested LessEqual, so the picture is identical —
+ * early depth rejection skips all but the visible pixels. This replaces the old hand-set
+ * `renderOrder = 1` hacks on deck foundations. Barriers still never move, so a flagged surface
+ * never crosses one.
+ */
+export function markWideReceiver(material) {
+  if (material) {
+    material.userData = material.userData || {};
+    material.userData.sfWideReceiver = true;
+  }
+  return material;
+}
+
 function byState(a, b) {
-  return (a.renderOrder - b.renderOrder) || (a.__sfProgramKey - b.__sfProgramKey)
+  return (a.renderOrder - b.renderOrder) || (a.__sfWide - b.__sfWide) || (a.__sfProgramKey - b.__sfProgramKey)
     || (a.__sfMaterialKey - b.__sfMaterialKey) || (a.z - b.z) || (a.__sfOrder - b.__sfOrder);
 }
 
@@ -67,6 +85,7 @@ export function createOpaqueStateSort(renderer) {
     for (let i = 0; i < n; i++) {
       const item = list[start + i];
       item.__sfOrder = i;
+      item.__sfWide = item.material?.userData?.sfWideReceiver ? 1 : 0;
       // One material can draw as several program variants (instanced bucket and direct leaf):
       // keep each variant's draws together so they do not ping-pong between programs.
       item.__sfMaterialKey = (item.materialVariant | 0) * 0x1000000 + (item.material.id & 0xffffff);

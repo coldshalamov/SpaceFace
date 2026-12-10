@@ -39,6 +39,7 @@ import { bossOf } from '../../systems/capitalBossRecord.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
+import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
@@ -355,11 +356,9 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedS
   foundation.position.set((minX + maxX) / 2, FOUNDRY_DECK_Y - 1.25, (minZ + maxZ) / 2);
   foundation.castShadow = false;
   foundation.receiveShadow = true;
-  // The grout plane lies under the whole screen, beneath the steel plates. Drawn first it shaded
-  // every deck pixel twice; drawn after them, early depth rejects all but the visible joints. The
-  // opaque state sort (opaqueStateSort.js) orders by renderOrder first, and it is also mounted after
-  // the plates.
-  foundation.renderOrder = 1;
+  // The grout plane lies under the whole screen, beneath the steel plates. Its material is a
+  // wide receiver (see markWideReceiver in opaqueStateSort.js), so the opaque sort draws it after
+  // the plates and early depth rejects all but the visible joints.
   freezeStaticMatrix(foundation);
 
   const plate = [];
@@ -384,8 +383,8 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedS
 export async function createFoundryDeck(scene) {
   const root = new THREE.Group();
   root.name = 'Foundry industrial deck';
-  const floor = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 });
-  const grout = new THREE.MeshLambertMaterial({ color: foundryGroutColor() });
+  const floor = markWideReceiver(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 }));
+  const grout = markWideReceiver(new THREE.MeshLambertMaterial({ color: foundryGroutColor() }));
   useDeckShadowFilter(floor); useDeckShadowFilter(grout);
   const box = buildSimpleBoxGeometry(), plates = buildDeckPlateGeometry();
   const foundation = buildDeck(root, grout, floor, box, plates);
@@ -1145,7 +1144,11 @@ function* createFoundrySetSteps(scene, {
     : own(cheapMat
       ? new THREE.MeshLambertMaterial({ color: 0xffffff })
       : new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 }));
-  const grout = own(new THREE.MeshLambertMaterial({ color: foundryGroutColor() }));
+  const grout = markWideReceiver(own(new THREE.MeshLambertMaterial({ color: foundryGroutColor() })));
+  // The deck plates are a wide receiver; when the cheap path shares the steel material for the
+  // plates, the machinery must not be flagged with it — the stored-light deck material below is
+  // flagged in its own right once the bake lands.
+  if (floor !== steel) markWideReceiver(floor);
   if (!shareDeckProgram) {
     useDeckShadowFilter(floor);
     useDeckShadowFilter(grout);
@@ -1424,10 +1427,10 @@ function* createFoundrySetSteps(scene, {
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
-    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 1, lambert: cheapMat }));
+    const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 1, lambert: cheapMat })));
     const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
-    const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true }));
+    const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })));
     const stenciled = own(makeFoundryStoredLightMaterial(stencil, storedLight, { floor: true, floorLightResponse: 0.8, lambert: true }));
     stenciled.transparent = true;
     stenciled.opacity = stencil.opacity;

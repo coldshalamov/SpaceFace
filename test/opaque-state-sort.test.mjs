@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { createOpaqueStateSort, opaqueSortStats, resetOpaqueSortStats, __test } from '../src/render/opaqueStateSort.js';
+import { createOpaqueStateSort, markWideReceiver, opaqueSortStats, resetOpaqueSortStats, __test } from '../src/render/opaqueStateSort.js';
 
 // Fake renderer.properties: material -> { currentProgram: { id } }.
 function rendererWith(programs) {
@@ -41,6 +41,43 @@ test('renderOrder still orders inside a segment (big occluders first, under-laye
   const list = [item('grout', grout, 0, 1), item('plate', plate, 0, 0)];
   sort(list);
   assert.deepEqual(list.map((i) => i.name), ['plate', 'grout']);
+});
+
+test('wide receivers draw after the occluders in their segment, whatever their program', () => {
+  const receiver = markWideReceiver(mat());
+  const hullA = mat(); const hullB = mat(); const hullC = mat();
+  const prepass = mat({ colorWrite: false });
+  const sort = createOpaqueStateSort(rendererWith(new Map(
+    [[receiver, 1], [hullA, 9], [hullB, 3], [hullC, 7], [prepass, 2]])));
+  const list = [item('receiver', receiver), item('hull-a', hullA), item('hull-b', hullB),
+    item('hull-c', hullC), item('prepass', prepass), item('hull-b2', hullB)];
+  sort(list);
+  // Occluders first (by program), then the receiver even though its program sorts first;
+  // the barrier and everything after it stay put.
+  assert.deepEqual(list.map((i) => i.name),
+    ['hull-b', 'hull-c', 'hull-a', 'receiver', 'prepass', 'hull-b2']);
+  assert.equal(receiver.userData.sfWideReceiver, true);
+});
+
+test('a flagged material never crosses a barrier', () => {
+  const receiver = markWideReceiver(mat());
+  const hull = mat();
+  const barrier = mat({ depthTest: false });
+  const sort = createOpaqueStateSort(rendererWith(new Map([[receiver, 1], [hull, 9], [barrier, 5]])));
+  const before = [item('receiver', receiver), item('barrier', barrier), item('hull', hull)];
+  sort(before);
+  assert.deepEqual(before.map((i) => i.name), ['receiver', 'barrier', 'hull']);
+  const after = [item('hull', hull), item('barrier', barrier), item('receiver', receiver)];
+  sort(after);
+  assert.deepEqual(after.map((i) => i.name), ['hull', 'barrier', 'receiver']);
+});
+
+test('renderOrder still outranks the wide-receiver key', () => {
+  const receiver = markWideReceiver(mat()); const hull = mat();
+  const sort = createOpaqueStateSort(rendererWith(new Map([[receiver, 1], [hull, 1]])));
+  const list = [item('receiver-first', receiver, 0, -1), item('hull', hull, 0, 0)];
+  sort(list);
+  assert.deepEqual(list.map((i) => i.name), ['receiver-first', 'hull']);
 });
 
 test('bench counters count sorts, draws and adjacent program switches (fh2-perf-frame-bench)', () => {

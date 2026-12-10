@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
 import { sharedSimpleBoxGeometry, buildInstancedBlocks } from './stageDeckUtils.js';
+import { markWideReceiver } from '../opaqueStateSort.js';
 
 const TAU = Math.PI * 2;
 const PLANET_SURFACES = Object.freeze({
@@ -65,7 +66,9 @@ void main() {
 `;
 
 function planetSurfaceMaterial(atm) {
-  return new THREE.ShaderMaterial({
+  // The lit planet disc is a wide receiver: drawn after the hulls that cross it (see
+  // markWideReceiver in opaqueStateSort.js), so early depth rejects the hidden hemisphere.
+  return markWideReceiver(new THREE.ShaderMaterial({
     vertexShader: PLANET_VERT,
     fragmentShader: PLANET_FRAG,
     uniforms: {
@@ -74,7 +77,7 @@ function planetSurfaceMaterial(atm) {
       uSunDir: { value: new THREE.Vector3(60, 140, 40).normalize() },
     },
     fog: false,
-  });
+  }));
 }
 
 function hdrMaterial(hex, scalar) {

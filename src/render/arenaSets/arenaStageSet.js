@@ -25,6 +25,7 @@ import { createCryoSet, createCryoPrecompileNodes } from './cryoSet.js';
 import { createSpaceArenaPrecompileGroup } from './spaceArenaKit.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
 import { disposeSubtree } from '../disposeSubtree.js';
+import { markWideReceiver } from '../opaqueStateSort.js';
 
 export const ARENA_STAGE_DECK_Y = -62;
 
@@ -112,13 +113,15 @@ function makeFloorMaterial(cheapMat, own) {
     ? new THREE.MeshLambertMaterial({ color: 0xffffff, map: neutralDeckTexture() })
     : new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x262628, shininess: 20, map: neutralDeckTexture() });
   applyDeckShadowFilter(mat);
-  return own(mat);
+  // Deck plates are a wide receiver: the opaque sort draws them after the hulls and props that
+  // cover them (see markWideReceiver in opaqueStateSort.js).
+  return markWideReceiver(own(mat));
 }
 
 function makeGroutMaterial(hex, own) {
   const mat = new THREE.MeshLambertMaterial({ color: hex });
   applyDeckShadowFilter(mat);
-  return own(mat);
+  return markWideReceiver(own(mat));
 }
 
 function makeSteelMaterial(cheapMat, own) {
@@ -1271,7 +1274,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
     const hdrAuxRows = [];
     const propJobs = [];
 
-    // Sub-deck foundation slab (drawn after deck plates via renderOrder: 1 for early-Z rejection).
+    // Sub-deck foundation slab (a wide receiver: drawn after the deck plates for early-Z rejection).
     // `omitDeck` is the zero-g escape hatch: no floor bays, no foundation plane, no fill-rate.
     if (!omitDeck) {
       const foundationGeo = own(new THREE.PlaneGeometry(DECK_HALF_SPAN * 2.02, DECK_HALF_SPAN * 2.02));
@@ -1281,7 +1284,6 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
       foundation.position.y = -2.6;
       foundation.castShadow = false;
       foundation.receiveShadow = true;
-      foundation.renderOrder = 1;
       freezeStaticMatrix(foundation);
       deck.add(foundation);
     }
