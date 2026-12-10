@@ -11,29 +11,6 @@
 
 import { SHIPS } from './ships.js';
 
-/**
- * THE SHIP DECISION — made: the feature ships ON. `true` is the default, so the Arc Coil and the
- * Fire Brazier stand in the Foundry from the first frame with no setting touched. (Set it back to
- * `false` and nothing spawns, subscribes to a fight, draws rng or moves an entity id.)
- *
- * For captures without editing code: `state.settings.gameplay.hazardTotems = false` (written through
- * the lane's settings command, so it reaches the sim worker) or `SF_HAZARD_TOTEMS=0` in a Node harness
- * turns it off.
- */
-export const HAZARD_TOTEMS_DEFAULT_ON = true;
-
-/** The run-time switch. A settings override wins, then the Node environment, then the default. */
-export function hazardTotemsEnabled(state) {
-  const override = state && state.settings && state.settings.gameplay
-    ? state.settings.gameplay.hazardTotems : undefined;
-  if (typeof override === 'boolean') return override;
-  const proc = typeof process !== 'undefined' ? process : null;
-  const env = proc && proc.env ? proc.env.SF_HAZARD_TOTEMS : undefined;
-  if (env === '1' || env === 'true') return true;
-  if (env === '0' || env === 'false') return false;
-  return HAZARD_TOTEMS_DEFAULT_ON;
-}
-
 /** The entity data tag every hazard body carries (its value is the kind id). */
 export const HAZARD_TOTEM_TAG = 'hazardTotem';
 

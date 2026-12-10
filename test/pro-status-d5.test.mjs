@@ -197,7 +197,7 @@ test('D5: every charged Arc Coil strike schedules one ionized stack through the 
   t.after(() => sim.dispose());
   const { state, bus, helpers } = sim;
   helpers.combatPhysics = { createAttachment: () => ({ id: 'joint' }), cutAttachment: () => true };
-  state.mode = 'flight'; state.settings.gameplay.hazardTotems = true;
+  state.mode = 'flight';
   const player = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 }, radius: 14, mass: 36, hull: 300, hullMax: 300 });
   state.playerId = player.id;

@@ -2,8 +2,7 @@
 //
 // The owner's rule pinned here: the coil is real mass on the Line, a dormant trap that zaps one
 // hostile on a slow clock, and — on the pilot's line — a fast chain through the pack by the shared
-// hop rule (score, distance, id) on the shared proc budget. It never touches the pilot or an ally,
-// and with the flag off it is not there at all.
+// hop rule (score, distance, id) on the shared proc budget. It never touches the pilot or an ally.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -24,7 +23,7 @@ import {
   planFoundryHazardSpots,
   walkHazardBurst,
 } from '../src/systems/hazardTotems.js';
-import { ARC_COIL, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEM_TAG, hazardTotemKind, hazardTotemsEnabled } from '../src/data/hazardTotems.js';
+import { ARC_COIL, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEM_TAG, hazardTotemKind } from '../src/data/hazardTotems.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryHallFieldSpot } from '../src/data/foundryHall.js';
 
@@ -36,66 +35,53 @@ const fields = { name: 'fields', init() { this.rows = new Map(); },
   updateExternal(id, patch) { const row = this.rows.get(id); if (row) Object.assign(row, patch); return row; },
   unregisterExternal(id) { return this.rows.delete(id); }, hasExternal(id) { return this.rows.has(id); } };
 
-function withFlag(on, fn) {
-  const prev = process.env.SF_HAZARD_TOTEMS;
-  process.env.SF_HAZARD_TOTEMS = on ? '1' : '0';
-  try { return fn(); } finally {
-    if (prev === undefined) delete process.env.SF_HAZARD_TOTEMS; else process.env.SF_HAZARD_TOTEMS = prev;
-  }
-}
-
 /** A Foundry Swarm round on the real survivalArena + combat kernel (no physics). */
-function fixture(t, { flag = true, detach = false } = {}) {
-  return withFlag(flag, () => {
-    const sim = createSimulation({ seed: 11, systems: [fields, runSession, survivalArena] });
-    t.after(() => sim.dispose());
-    const { state, bus, helpers } = sim;
-    helpers.combatPhysics = { createAttachment: () => ({ id: 'joint' }), cutAttachment: () => true };
-    state.mode = 'flight';
-    const player = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
-      vel: { x: 0, z: 0 }, radius: 14, mass: 36, hull: 300, hullMax: 300 });
-    state.playerId = player.id;
-    state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 11 }),
-      arenaId: FOUNDRY, phase: 'wave_intro', wave: 1 };
-    const arena = sim.registry.get('survivalArena');
-    if (detach) arena._hazards = null;
-    const events = [];
-    for (const name of [HAZARD_DISCHARGE_EVENT, HAZARD_HUM_EVENT, 'hazard:totemMode', 'combat:damage', 'swarm:teach', 'audio:cue']) {
-      bus.on(name, (payload) => events.push({ name, payload: structuredClone(payload) }));
-    }
-    const plan = planWave({ seed: 11, arenaId: FOUNDRY, wave: 1 });
-    bus.emit('run:wavePlanned', { wave: 1, plan, tick: state.tick });
-    state.run.phase = 'active';
-    noteSwarmPilotAction(state);
-    const kernel = getCombatKernel(sim.registry.ctx);
-    const coils = () => [...state.entities.values()].filter((e) => e && e.alive !== false && e.data && e.data[HAZARD_TOTEM_TAG]);
-    const step = (n = 1) => {
-      for (let i = 0; i < n; i++) { state.tick++; state.simTime += SIM_DT; arena.update(SIM_DT, state); }
-    };
-    const hostile = (pos, extra = {}) => sim.spawn({ type: 'drone', team: 1, pos: { ...pos }, vel: { x: 0, z: 0 },
-      radius: 8, hull: extra.hull ?? 5000, hullMax: extra.hull ?? 5000, shield: 0, shieldMax: 0,
-      data: { runCohort: 'survival', runWave: 1, ai: { huntPlayer: true }, ...(extra.data || {}) } });
-    return { sim, state, bus, player, arena, kernel, events, coils, step, hostile };
-  });
+function fixture(t) {
+  const sim = createSimulation({ seed: 11, systems: [fields, runSession, survivalArena] });
+  t.after(() => sim.dispose());
+  const { state, bus, helpers } = sim;
+  helpers.combatPhysics = { createAttachment: () => ({ id: 'joint' }), cutAttachment: () => true };
+  state.mode = 'flight';
+  const player = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 }, radius: 14, mass: 36, hull: 300, hullMax: 300 });
+  state.playerId = player.id;
+  state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 11 }),
+    arenaId: FOUNDRY, phase: 'wave_intro', wave: 1 };
+  const arena = sim.registry.get('survivalArena');
+  const events = [];
+  for (const name of [HAZARD_DISCHARGE_EVENT, HAZARD_HUM_EVENT, 'hazard:totemMode', 'combat:damage', 'swarm:teach', 'audio:cue']) {
+    bus.on(name, (payload) => events.push({ name, payload: structuredClone(payload) }));
+  }
+  const plan = planWave({ seed: 11, arenaId: FOUNDRY, wave: 1 });
+  bus.emit('run:wavePlanned', { wave: 1, plan, tick: state.tick });
+  state.run.phase = 'active';
+  noteSwarmPilotAction(state);
+  const kernel = getCombatKernel(sim.registry.ctx);
+  const coils = () => [...state.entities.values()].filter((e) => e && e.alive !== false && e.data && e.data[HAZARD_TOTEM_TAG]);
+  const step = (n = 1) => {
+    for (let i = 0; i < n; i++) { state.tick++; state.simTime += SIM_DT; arena.update(SIM_DT, state); }
+  };
+  const hostile = (pos, extra = {}) => sim.spawn({ type: 'drone', team: 1, pos: { ...pos }, vel: { x: 0, z: 0 },
+    radius: 8, hull: extra.hull ?? 5000, hullMax: extra.hull ?? 5000, shield: 0, shieldMax: 0,
+    data: { runCohort: 'survival', runWave: 1, ai: { huntPlayer: true }, ...(extra.data || {}) } });
+  return { sim, state, bus, player, arena, kernel, events, coils, step, hostile };
 }
 
 function discharges(events, coilId) {
   return events.filter((e) => e.name === HAZARD_DISCHARGE_EVENT && (coilId == null || e.payload.coilId === coilId));
 }
 
-test('flag OFF: nothing spawns, no id shift, no rng draw — the round is the round without the owner', (t) => {
-  assert.equal(withFlag(false, () => hazardTotemsEnabled({ settings: { gameplay: {} } })), false);
-  const off = fixture(t, { flag: false });
-  const bare = fixture(t, { flag: false, detach: true });
-  assert.equal(off.coils().length, 0, 'no coil with the flag off');
-  const ids = (h) => [...h.state.entities.keys()].join(',');
-  assert.equal(ids(off), ids(bare), 'the same entity ids as a round with no hazard owner at all');
-  assert.equal(off.state.rng(), bare.state.rng(), 'the shared rng stream is untouched');
-  withFlag(false, () => off.step(240));
-  assert.equal(discharges(off.events).length, 0);
+test('totems are always on: a false setting cannot keep the coil out of the Foundry', (t) => {
+  const h = fixture(t);
+  assert.equal(h.coils().length, FOUNDRY_HAZARD_SPOTS.length, 'the hazards spawn with no switch touched on');
+  h.state.settings.gameplay.hazardTotems = false;
+  const ids = h.coils().map((c) => c.id).sort();
+  h.bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 2 }), tick: h.state.tick });
+  assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'a false setting does not remove or re-seat them');
+  h.step(240);
 });
 
-test('flag ON: the authored hazards stand on clear Foundry floor and persist across rounds', (t) => {
+test('totems are always on: the authored hazards stand on clear Foundry floor and persist across rounds', (t) => {
   const h = fixture(t);
   const coils = h.coils();
   assert.equal(coils.length, FOUNDRY_HAZARD_SPOTS.length);
@@ -114,7 +100,7 @@ test('flag ON: the authored hazards stand on clear Foundry floor and persist acr
   // A towed coil stays where the pilot left it when the next round is installed.
   start.pos.x += 90;
   const ids = coils.map((c) => c.id).sort();
-  withFlag(true, () => h.bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 2 }), tick: h.state.tick }));
+  h.bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 2 }), tick: h.state.tick });
   assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'round two keeps the same hazard bodies');
   assert.equal(start.alive, true);
   assert.deepEqual(planFoundryHazardSpots(hall).map((s) => s.id), FOUNDRY_HAZARD_SPOTS.map((s) => s.id));
@@ -187,7 +173,7 @@ test('it never targets the pilot or an ally, and a neutral hull is not a target'
   const foe = h.hostile({ x: coil.pos.x - 70, z: coil.pos.z });
   const line = h.kernel.attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: coil.id });
   assert.equal(line.ok, true, line.reason);
-  withFlag(true, () => h.step(180));
+  h.step(180);
   const struck = new Set(discharges(h.events, coil.id).flatMap((e) => e.payload.hits.map((x) => x.id)));
   assert.ok(struck.has(foe.id), 'the hostile is struck');
   for (const friend of [h.player, callIn, wingman, neutral]) {
@@ -205,7 +191,7 @@ test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 280 WU, every 0.
   const second = h.hostile({ x: coil.pos.x + 100, z: coil.pos.z + 130 });
   const third = h.hostile({ x: coil.pos.x + 100, z: coil.pos.z + 260 });
   const outside = h.hostile({ x: coil.pos.x - 180, z: coil.pos.z });
-  withFlag(true, () => h.step(Math.round(6 / SIM_DT)));
+  h.step(Math.round(6 / SIM_DT));
   const dormant = discharges(h.events, coil.id);
   assert.ok(dormant.length >= 4 && dormant.length <= 6, `~1.2 s cadence over 6 s (${dormant.length})`);
   for (const d of dormant) {
@@ -220,7 +206,7 @@ test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 280 WU, every 0.
   const line = h.kernel.attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: coil.id });
   assert.equal(line.ok, true, line.reason);
   const before = h.events.length;
-  withFlag(true, () => h.step(Math.round(3 / SIM_DT)));
+  h.step(Math.round(3 / SIM_DT));
   const charged = discharges(h.events.slice(before), coil.id);
   assert.ok(h.events.slice(before).some((e) => e.name === 'hazard:totemMode' && e.payload.mode === 'charged' && e.payload.reachWu === ARC_COIL.charged.reachWu));
   assert.ok(charged.length >= 5 && charged.length <= 7, `~0.5 s cadence over 3 s (${charged.length})`);
@@ -232,13 +218,13 @@ test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 280 WU, every 0.
   // The charged reach is 280: the one at 180 WU stays struck when the near hulls leave.
   for (const e of [inDormant, second, third]) e.pos.x += 2000;
   const mark = h.events.length;
-  withFlag(true, () => h.step(Math.round(0.6 / SIM_DT)));
+  h.step(Math.round(0.6 / SIM_DT));
   const far = discharges(h.events.slice(mark), coil.id);
   assert.ok(far.length >= 1 && far[0].payload.hits[0].id === outside.id, 'charged reach strikes at 180 WU');
   // Cut the line: hot for 2 s, then dormant again.
   h.kernel.attachments.cut(line.attachment.id, h.player.id, 'pilot');
   const cutAt = h.state.simTime;
-  withFlag(true, () => h.step(Math.round(3 / SIM_DT)));
+  h.step(Math.round(3 / SIM_DT));
   const mode = h.events.filter((e) => e.name === 'hazard:totemMode' && e.payload.coilId === coil.id).pop();
   assert.equal(mode.payload.mode, 'dormant');
   assert.ok(Math.abs(mode.payload.atSim - (cutAt + ARC_COIL.hotS)) < 0.1, 'stays hot ~2 s after release');
@@ -249,7 +235,7 @@ test('the hum starts on the latch, follows the 2 s afterglow, and stops on relea
   const coil = h.coils().find((c) => c.data.hazardTotemSpot === 'arc_start');
   const line = h.kernel.attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: coil.id });
   assert.equal(line.ok, true, line.reason);
-  withFlag(true, () => h.step(3));
+  h.step(3);
   const on = h.events.filter((e) => e.name === HAZARD_HUM_EVENT && e.payload.coilId === coil.id);
   assert.equal(on.length, 1, 'one start edge');
   assert.equal(on[0].payload.on, true);
@@ -257,9 +243,9 @@ test('the hum starts on the latch, follows the 2 s afterglow, and stops on relea
   assert.equal(on[0].payload.gain, ARC_COIL.audio.humGain);
   assert.ok(on[0].payload.position, 'positioned on the coil');
   h.kernel.attachments.cut(line.attachment.id, h.player.id, 'pilot');
-  withFlag(true, () => h.step(Math.round(1.9 / SIM_DT)));
+  h.step(Math.round(1.9 / SIM_DT));
   assert.equal(h.events.filter((e) => e.name === HAZARD_HUM_EVENT && e.payload.on === false).length, 0, 'still hot');
-  withFlag(true, () => h.step(Math.round(0.3 / SIM_DT)));
+  h.step(Math.round(0.3 / SIM_DT));
   const off = h.events.filter((e) => e.name === HAZARD_HUM_EVENT && e.payload.coilId === coil.id && e.payload.on === false);
   assert.equal(off.length, 1, 'one stop edge after the afterglow');
 });
@@ -269,13 +255,13 @@ test('a hit lands through the damage route with a shove, credited to the pilot o
   const coil = h.coils().find((c) => c.data.hazardTotemSpot === 'arc_start');
   h.player.pos.x = coil.pos.x + 900;
   const foe = h.hostile({ x: coil.pos.x + 80, z: coil.pos.z });
-  withFlag(true, () => h.step(Math.round(1.5 / SIM_DT)));
+  h.step(Math.round(1.5 / SIM_DT));
   const zap = h.events.find((e) => e.name === 'combat:damage' && e.payload.targetId === foe.id);
   assert.ok(zap, 'combat:damage receipt');
   assert.equal(zap.payload.attackerId, coil.id, 'a dormant trap is the coil\'s own hit');
   h.kernel.attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: coil.id });
   const before = h.events.length;
-  withFlag(true, () => h.step(Math.round(1 / SIM_DT)));
+  h.step(Math.round(1 / SIM_DT));
   const charged = h.events.slice(before).find((e) => e.name === 'combat:damage' && e.payload.targetId === foe.id);
   assert.equal(charged?.payload.attackerId, h.player.id, 'on the pilot\'s line the kill is the pilot\'s');
   // The discharge receipt is the audio owner's cue (its coil_strike voice, charged 0.55);
@@ -287,14 +273,14 @@ test('the first-time teaching card speaks once, when the pilot first comes withi
   const h = fixture(t);
   const coil = h.coils().find((c) => c.data.hazardTotemSpot === 'arc_start');
   h.player.pos.x = coil.pos.x + 900;
-  withFlag(true, () => h.step(30));
+  h.step(30);
   assert.equal(h.events.filter((e) => e.name === 'swarm:teach').length, 0);
   h.player.pos.x = coil.pos.x + 380;
-  withFlag(true, () => h.step(30));
+  h.step(30);
   h.player.pos.x = coil.pos.x + 900;
-  withFlag(true, () => h.step(30));
+  h.step(30);
   h.player.pos.x = coil.pos.x + 100;
-  withFlag(true, () => h.step(30));
+  h.step(30);
   const cards = h.events.filter((e) => e.name === 'swarm:teach');
   assert.equal(cards.length, 1);
   assert.equal(cards[0].payload.line, ARC_COIL.hint.line);
@@ -308,9 +294,6 @@ test('on the real runtime the pilot latches the coil with the Line, tows real ma
   const { applySwarmFeelSpec, levelForWave } = await import('../src/systems/waveMaterialization.js');
   const { swarmFeel } = await import('../src/data/swarmFeelProfile.js');
   const { scalarHitToDamagePacket } = await import('../src/combat/damage.js');
-  const prev = process.env.SF_HAZARD_TOTEMS;
-  process.env.SF_HAZARD_TOTEMS = '1';
-  t.after(() => { if (prev === undefined) delete process.env.SF_HAZARD_TOTEMS; else process.env.SF_HAZARD_TOTEMS = prev; });
   const { runtime, state, bus, player } = await bootFoundrySwarm({});
   const modes = [];
   bus.on('hazard:totemMode', (p) => modes.push(p));

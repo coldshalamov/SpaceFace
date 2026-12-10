@@ -6,7 +6,7 @@ import { ensureCombatant } from '../src/combat/runtime.js';
 import { createLineage, lineageMetrics, PROC_COSTS, tryConsumeProc } from '../src/combat/attackLineage.js';
 import { SHIPS } from '../src/data/ships.js';
 import {
-  ARC_COIL, FIRE_BRAZIER, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEMS_DEFAULT_ON,
+  ARC_COIL, FIRE_BRAZIER, FOUNDRY_HAZARD_SPOTS,
 } from '../src/data/hazardTotems.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import {
@@ -14,11 +14,10 @@ import {
   walkHazardFire,
 } from '../src/systems/hazardTotems.js';
 
-function fixture(t, { enabled = true, attached = true } = {}) {
+function fixture(t, { attached = true } = {}) {
   const sim = createSimulation({ seed: 4701, systems: [] });
   const { state, bus } = sim;
   state.mode = 'flight';
-  state.settings.gameplay.hazardTotems = enabled;
   const player = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
     radius: 14, mass: 18, hull: 10000, hullMax: 10000 });
   state.playerId = player.id;
@@ -63,8 +62,7 @@ function fixture(t, { enabled = true, attached = true } = {}) {
     hostile, step, toTick, latch, scheduled, wakes };
 }
 
-test('D7: the fire body uses 1.5 times the actual starter mass, radius 24, and the flag is on (owner 12-08: lands ON)', () => {
-  assert.equal(HAZARD_TOTEMS_DEFAULT_ON, true);
+test('D7: the fire body uses 1.5 times the actual starter mass, radius 24 (totems are always on)', () => {
   assert.equal(FIRE_BRAZIER.id, 'fire');
   assert.equal(FIRE_BRAZIER.mass, SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5);
   assert.equal(FIRE_BRAZIER.mass, 27);
@@ -72,19 +70,16 @@ test('D7: the fire body uses 1.5 times the actual starter mass, radius 24, and t
   assert.equal(FIRE_BRAZIER.procBudget, ARC_COIL.procBudget);
 });
 
-test('D7: flag OFF creates no hazard, consumes no entity id, and draws no random number', (t) => {
-  const off = fixture(t, { enabled: false });
-  const absent = fixture(t, { enabled: false, attached: false });
-  assert.deepEqual(off.hazards(), []);
-  off.step(240);
-  absent.step(240);
-  assert.deepEqual([...off.state.entities.keys()], [...absent.state.entities.keys()]);
-  assert.equal(off.state.rng(), absent.state.rng());
-  assert.equal(off.sim.spawn({ type: 'prop' }).id, absent.sim.spawn({ type: 'prop' }).id);
-  assert.deepEqual(off.events, []);
+test('D7: totems are always on: a false setting cannot keep the hazards out', (t) => {
+  const h = fixture(t);
+  assert.equal(h.hazards().length, FOUNDRY_HAZARD_SPOTS.length, 'the hazards spawn with no switch touched on');
+  h.state.settings.gameplay.hazardTotems = false;
+  const ids = h.hazards().map((body) => body.id);
+  h.bus.emit('survivalArena:installed', {});
+  assert.deepEqual(h.hazards().map((body) => body.id), ids, 'a false setting does not remove or re-seat them');
 });
 
-test('D7: flag ON adds one brazier 160 WU east of the second coil and retains all three coils', (t) => {
+test('D7: totems are always on: one brazier 160 WU east of the second coil and all three coils stand', (t) => {
   const h = fixture(t);
   const arcs = h.hazards().filter((body) => body.data.hazardTotem === 'arc');
   assert.deepEqual(arcs.map((body) => body.data.hazardTotemSpot), ['arc_start', 'arc_wing_west', 'arc_wing_east']);

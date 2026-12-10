@@ -19,8 +19,6 @@
 //     (the sustained loop's on/off edges). Render and audio never feed back.
 //
 // Determinism: state.simTime and state.tick only; no rng; ids and lineage ids are explicit.
-// Flag OFF (src/data/hazardTotems.js): the install hook returns before touching state, update()
-// returns on an empty roster, and nothing is spawned — no entity, no rng draw, no id shift.
 //
 // Hosting: survivalArena creates this director beside its other Foundry machinery (init/update/
 // destroy). Spawning happens on 'survivalArena:installed' — inside round planning, behind the
@@ -47,7 +45,6 @@ import {
   FOUNDRY_HAZARD_SPOTS,
   HAZARD_TOTEM_TAG,
   hazardTotemKind,
-  hazardTotemsEnabled,
 } from '../data/hazardTotems.js';
 
 export const HAZARD_TOTEM_OWNER = 'hazard-totems';
@@ -298,7 +295,7 @@ export function walkHazardFire(candidates, lineage, { tick = 0 } = {}) {
 
 /**
  * Hosted on survivalArena's slot: init() once, update() every fixed tick of a live Swarm run,
- * destroy() with the host. Spawns on 'survivalArena:installed' when the flag is on.
+ * destroy() with the host. Spawns on 'survivalArena:installed'.
  */
 export function createHazardTotemDirector(ctx) {
   const state = ctx && ctx.state;
@@ -356,7 +353,7 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function onInstalled() {
-    if (!state || !hazardTotemsEnabled(state)) return;
+    if (!state) return;
     const nextHall = activeFoundryHall(state);
     if (!nextHall) return;
     if (hall && hall !== nextHall) release();
@@ -637,7 +634,6 @@ export function createHazardTotemDirector(ctx) {
 
     diagnostics() {
       return {
-        enabled: hazardTotemsEnabled(state),
         serial,
         coils: coils.map((rec) => ({
           id: rec.entity && rec.entity.id,

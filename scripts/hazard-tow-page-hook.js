@@ -1,11 +1,9 @@
 // HAZARD-TOW-1 capture hook for scripts/probe-owner-baseline.mjs (--page-hook=scripts/hazard-tow-page-hook.js).
 //
 // Evaluated in the page at the title, right after the recorder. Measurement + capture only:
-//   1. Turns the Arc Coil ON for this boot through the lane's settings command
-//      (settings.gameplay.hazardTotems = true reaches the sim worker; nothing is saved).
-//   2. Makes the pilot's Line go for the nearest coil: the recorder's status() reports the nearest
+//   1. Makes the pilot's Line go for the nearest coil: the recorder's status() reports the nearest
 //      coil as the loose body to latch (the pilot aims, taps F, tows for --line-hold-s, lets go).
-//   3. Counts discharges and asks the probe for a frame on the first latch and on chained
+//   2. Counts discharges and asks the probe for a frame on the first latch and on chained
 //      discharges through a pack (window.__sfShotRequest), and keeps a summary on window.__blHazard.
 (async () => {
   const S = window.SF && window.SF.state;
@@ -20,9 +18,6 @@
     const row = data.hazardTotemKind('arc');
     if (row && row.charged && Number.isFinite(row.charged.reachWu)) coilReachWu = row.charged.reachWu;
   } catch (_) { /* keep the measured default */ }
-  if (!S.settings.gameplay) S.settings.gameplay = {};
-  lane.laneWriteSetting(S, 'settings.gameplay.hazardTotems', true);
-  S.settings.gameplay.hazardTotems = true;
   const H = window.__blHazard = {
     sinkBound, discharges: 0, charged: 0, maxHits: 0, hitsTotal: 0, latches: 0, modes: [],
     firstDischargeAt: null, firstChargedAt: null, firstChargedPerf: null, shots: 0, lastShotAt: 0,
@@ -194,5 +189,5 @@
     } catch (_) { /* read model busy */ }
     return out;
   };
-  return { ok: true, sinkBound, flag: S.settings.gameplay.hazardTotems === true };
+  return { ok: true, sinkBound };
 })()
