@@ -69,7 +69,12 @@ export const RENDER_ROW = Object.freeze({
   VX: 14, VZ: 15, ANG: 16,
   HULL: 17, SHIELD: 18,
   THROTTLE: 19, BOOST: 20, REVERSE: 21,
-  TEAM: 22, RESERVED: 23,
+  // ARCHETYPE (23) is a 1-based index into the archetype name table (src/data/archetypeKeys.js
+  // ARCHETYPE_NAMES: the sorted union of the cooked tables' record keys); 0 = unnamed. The worker
+  // writes it per row at publish from the body's spawn fields, so the renderer knows each body's
+  // look from the first frame it exists, before its record arrives. Publication-only: it never
+  // feeds back into the step that computed the pose.
+  TEAM: 22, ARCHETYPE: 23,
 });
 
 /**
@@ -214,6 +219,9 @@ function defaultIsDying(state, e) {
  * options:
  *   include(e) -> boolean        rows only for bodies this returns true for (default: every id > 0)
  *   generationOf(e) -> int       life token (default e.occupantGeneration; 0 = unstamped)
+ *   archetypeOf(state, e) -> int archetype id for column ARCHETYPE (default 0 = unnamed); recomputed
+ *     every tick, and a change against the previous row bumps membership like a roster change, so a
+ *     feed pairing rows by membership never carries a stale look across a visual change.
  *   isCloaked(state, e), isDying(state, e)   flag predicates (defaults mirror cloak.js / lifecycle.js)
  *   groups { beams, tether, projectiles }   the combat group fillers, each the same function the
  *     committed combat frame calls (fillCombatBeamRows, fillCommittedLine, a projectile draw
@@ -232,6 +240,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
   const { header, slots, capacity, slotCount, stride } = table;
   const include = typeof options.include === 'function' ? options.include : null;
   const generationOf = typeof options.generationOf === 'function' ? options.generationOf : null;
+  const archetypeOf = typeof options.archetypeOf === 'function' ? options.archetypeOf : null;
   const isCloaked = typeof options.isCloaked === 'function' ? options.isCloaked : defaultIsCloaked;
   const isDying = typeof options.isDying === 'function' ? options.isDying : defaultIsDying;
   const groupFill = options.groups && typeof options.groups === 'object' ? options.groups : null;
@@ -252,6 +261,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
   // Membership of the last published roster (ids + generations), private to the writer.
   let prevIds = new Float64Array(0);
   let prevGens = new Float64Array(0);
+  let prevArchetypes = new Float64Array(0);
   let prevCount = -1;
   let membership = 0;
   let epochPending = tableWasWritten(header, slots, slotCount, stride);
@@ -319,7 +329,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     prevCount = -1;
   }
 
-  function fillRow(rows, o, state, e, generation) {
+  function fillRow(rows, o, state, e, generation, archetype) {
     const pos = e.pos;
     const vel = e.vel;
     const quat = e.quat;
@@ -370,7 +380,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + 20] = e.flags && e.flags.boosting ? 1 : 0;
     rows[o + 21] = reverseActuator(state, e, frame);
     rows[o + 22] = finiteOr(e.team);
-    rows[o + 23] = 0;
+    rows[o + RENDER_ROW.ARCHETYPE] = archetype;
   }
 
   function writeTick(state, tick, simTime, wallMs) {
@@ -392,6 +402,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
       if (prevIds.length < capacity && prevCount < 0) {
         prevIds = new Float64Array(capacity);
         prevGens = new Float64Array(capacity);
+        prevArchetypes = new Float64Array(capacity);
       }
       for (const e of list) {
         if (!e || !Number.isSafeInteger(e.id) || e.id <= 0) continue;
@@ -399,10 +410,14 @@ export function createRenderTableWriter(descriptor, options = {}) {
         if (count >= capacity) { dropped++; continue; }
         const g = generationOf ? generationOf(e) : e.occupantGeneration;
         const generation = Number.isSafeInteger(g) && g > 0 ? g : 0;
-        fillRow(slots, rowBase + count * RENDER_ROW_STRIDE, state, e, generation);
-        if (!changed && (count >= prevCount || prevIds[count] !== e.id || prevGens[count] !== generation)) changed = true;
+        const a = archetypeOf ? archetypeOf(state, e) : 0;
+        const archetype = Number.isSafeInteger(a) && a > 0 ? a : 0;
+        fillRow(slots, rowBase + count * RENDER_ROW_STRIDE, state, e, generation, archetype);
+        if (!changed && (count >= prevCount || prevIds[count] !== e.id || prevGens[count] !== generation
+          || prevArchetypes[count] !== archetype)) changed = true;
         prevIds[count] = e.id;
         prevGens[count] = generation;
+        prevArchetypes[count] = archetype;
         count++;
       }
       if (count !== prevCount) changed = true;
@@ -830,6 +845,16 @@ export function createRenderTableReader(descriptor, options = {}) {
     /** Projectile rows published with this tick (COMBAT_DRAW_ROW columns). */
     readProjectiles: (slot, out = {}) => groupOf(slot, out, slot ? slot.projectileCount : 0,
       slot ? slot.projectiles : null, RENDER_PROJECTILE_STRIDE, RENDER_GROUP_OVERFLOW.PROJECTILES),
+    /**
+     * Archetype id of body `id` from the same tick as its pose (column ARCHETYPE; an index into
+     * archetypeKeys ARCHETYPE_NAMES), or 0 when the row is missing or the body is unnamed.
+     */
+    archetypeOf(slot, id, generation) {
+      const row = rowOf(slot, id, generation);
+      if (row < 0) return 0;
+      const value = slot.rows[row * RENDER_ROW_STRIDE + RENDER_ROW.ARCHETYPE];
+      return Number.isSafeInteger(value) && value > 0 ? value : 0;
+    },
     /** Vitals of body `id` from the same tick as its pose: out { hull, shield, throttle, boost, reverse }, or null. */
     readVitals(slot, id, generation, out = {}) {
       const row = rowOf(slot, id, generation);

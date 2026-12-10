@@ -42,6 +42,7 @@ import {
   createGameplayFactWriter, killFactClaimId, LEAN_DURABLE_KIND,
 } from './simGameplayFactChannel.js';
 import { createRenderTableWriter } from './renderTable.js';
+import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer } from './simEventRing.js';
 import { buildLeanDurable, writeLeanTurnRecords } from './leanTurnPublish.js';
 import {
@@ -195,6 +196,15 @@ function renderTableGenerationOf(e) {
   return e === renderTableLastEntity ? renderTableLastGeneration : renderTableGeneration(e);
 }
 
+// The worker names each body's look in the table at publish: a pure read of the fields stamped
+// at spawn (archetypeKeys.js), recomputed every tick. A visual change (what
+// ship:appearanceChanged announces) mutates those fields during the step, before this publish,
+// so the next row already carries the new id and the writer bumps membership for it; no event
+// subscription or journal record is needed for the feed to know what to draw.
+function renderTableArchetypeOf(state, e) {
+  return archetypeIndexOf(e);
+}
+
 function writeRenderTable(state, journal) {
   if (!renderTableWriter || localClock.stopped || !state || !journal
     || typeof journal.getActiveGeneration !== 'function') return;
@@ -263,6 +273,7 @@ function configureLeanTransport(msg, result = null) {
     try {
       renderTableWriter = createRenderTableWriter(msg.renderTable, {
         include: renderTableInclude, generationOf: renderTableGenerationOf,
+        archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
         groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
