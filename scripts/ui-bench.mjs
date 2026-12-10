@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Photograph the game's REAL screen modules over stills. Never boot the game to photograph a menu.
-import { existsSync, readFileSync } from 'node:fs';
+// --time=flight-hud-fight is the HUD frame bench (fh2-perf-fight-hud-tape): the real flight HUD
+// (crucibleHud mount) over a seeded 600-frame swarm6 fight tape, in real Chromium with the real
+// CSS — ui.frame (hud.frame) ms p50/p95, DOM writes and forced-layout reads per frame.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,10 +25,20 @@ import {
 if (gameBootRunning()) { try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ } }
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 function gameBootRunning() { const owner = readLock(); return !!owner && !stale(owner); }
-// --audit is this file's flag, not parseBenchArgs': parseOptions throws on an unknown flag.
+// --audit and --time are this file's flags, not parseBenchArgs': parseOptions throws on an unknown flag.
 const argv = process.argv.slice(2);
 const audit = argv.includes('--audit');
-const args = parseBenchArgs(audit ? argv.filter(a => a !== '--audit') : argv);
+const timeFlagIndex = argv.findIndex(a => a === '--time' || a.startsWith('--time='));
+let timeMode = null;
+if (timeFlagIndex >= 0) {
+  const flag = argv[timeFlagIndex];
+  timeMode = flag.startsWith('--time=') ? flag.slice('--time='.length) : argv[timeFlagIndex + 1];
+  if (timeMode !== 'flight-hud-fight') {
+    throw new Error(`Unknown --time ${timeMode || '(missing)'}; known: flight-hud-fight`);
+  }
+}
+const args = parseBenchArgs(argv.filter((a, i) => a !== '--audit' && i !== timeFlagIndex
+  && !(timeFlagIndex >= 0 && !argv[timeFlagIndex].includes('=') && i === timeFlagIndex + 1)));
 args.audit = audit;
 // The audit's default route: the six screens the bench prints as its examples, at desk, small and
 // phone sizes, in seconds with no game boot. An explicit --viewports or --shot keeps its choice.
@@ -38,7 +51,9 @@ if (audit) {
 }
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 
-if (args.list) {
+if (timeMode) {
+  await runFlightHudFightTime();
+} else if (args.list) {
   console.log('ui-bench screens (real DOM over a still — no game boot):\n');
   const groups = new Map();
   for (const id of listShotIds()) {
@@ -51,6 +66,7 @@ if (args.list) {
     console.log(`  ${ids.join(', ')}${extra ? `  (${extra})` : ''}`);
   }
   console.log('\n  node scripts/ui-bench.mjs --shot=pause,settings --viewports=960x540,1920x1080 --walk');
+  console.log('  node scripts/ui-bench.mjs --time=flight-hud-fight   (HUD frame bench: 600-frame swarm6 tape, ui.frame p50/p95)');
 } else {
   const unknown = args.shots.filter(id => !resolveShot(id));
   if (unknown.length) throw new Error(`Unknown screen ${unknown.join(', ')}; use --list`);
@@ -77,6 +93,255 @@ if (args.list) {
     console.log(`\nBatch report: ${path.join(args.out || '.devshots/ui-bench', 'report.json')}`);
     process.exitCode = summary.ok ? 0 : 1;
   }
+}
+
+// --time=flight-hud-fight (fh2-perf-fight-hud-tape): bench the REAL flight HUD's frame cost over
+// a recorded fight tape. The tape is generated deterministically in the page (seeded, same 600
+// frames every run) and applied to the bench's live GameState: the player flies a weaving line
+// through six hostiles and two rocks while hull, shield, heat, boost and target selection change
+// every frame, and real combat:damage / ai:telegraph bus events (the shapes src/combat and the
+// sim emit, as tools/ui-bench.js already does) wake the floating-text and damage-arc lanes the
+// way a fight does. Each measured frame times hud.frame(1/60) alone and counts the DOM mutations
+// it actually made (MutationObserver records drained after the call) plus every layout-reading
+// API call (getBoundingClientRect(s), getComputedStyle, offset/client/scroll geometry). 30 warmup
+// frames are discarded. The ms figure is the hud.frame() CPU segment alone (the lane the 11-07
+// ledger called UI p95 11-18 ms); DOM writes and layout reads are counted over the whole
+// presented-frame interval ending at that call, so HUD work the frame schedules onto rAF between
+// presents is counted too.
+async function runFlightHudFightTime() {
+  const { startBenchServer } = await import('./lib/benchServer.mjs');
+  const { loadPlaywright } = await import('./lib/load-playwright.mjs');
+  const server = await startBenchServer();
+  let browser;
+  try {
+    const { chromium } = await loadPlaywright();
+    const executablePath = args['executable-path'] || process.env.SF_CHROMIUM
+      || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+    browser = await chromium.launch({ headless: !args.headed, executablePath });
+    const context = await browser.newContext({ viewport: args.viewport });
+    const page = await context.newPage();
+    page.setDefaultTimeout(args.timeoutMs);
+    const pageErrors = [];
+    page.on('pageerror', (e) => pageErrors.push(e.message || String(e)));
+    await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=crucibleHud&chrome=0`, { timeout: args.timeoutMs });
+    await page.waitForFunction(
+      () => window.BENCH && window.BENCH.state && window.__benchHud && typeof window.__benchHud.frame === 'function',
+      null, { timeout: args.timeoutMs });
+    const started = Date.now();
+    const result = await page.evaluate(flightHudFightTapeMain);
+    if (pageErrors.length) throw new Error(`flight HUD bench page errors: ${pageErrors.join('; ')}`);
+    if (!result || result.frames !== 600 || result.ms.length !== 600) {
+      throw new Error(`flight HUD bench incomplete: ${JSON.stringify(result && { frames: result.frames, measured: result.ms?.length })}`);
+    }
+    const summary = {
+      ms: { p50: benchPercentile(result.ms, 0.5), p95: benchPercentile(result.ms, 0.95),
+        mean: round3(meanOf(result.ms)), max: round3(Math.max(...result.ms)) },
+      domWrites: { mean: round3(meanOf(result.domWrites)), p50: benchPercentile(result.domWrites, 0.5),
+        p95: benchPercentile(result.domWrites, 0.95), max: Math.max(...result.domWrites), total: result.domWrites.reduce((n, v) => n + v, 0) },
+      layoutReads: { mean: round3(meanOf(result.layoutReads)), p50: benchPercentile(result.layoutReads, 0.5),
+        p95: benchPercentile(result.layoutReads, 0.95), max: Math.max(...result.layoutReads), total: result.layoutReads.reduce((n, v) => n + v, 0) },
+    };
+    const report = {
+      schema: 'spaceface.flightHudFightTime.v1', bench: 'flight-hud-fight',
+      hud: 'createHud.frame over the bench crucibleHud mount (real DOM, real CSS, headless Chromium)',
+      tape: result.tape, frames: result.frames, warmup: result.warmup,
+      viewport: args.viewport, wallMs: Date.now() - started,
+      summary, layoutReadApis: result.layoutByApi, hostiles: result.hostiles,
+      ms: result.ms, domWrites: result.domWrites, layoutReads: result.layoutReads,
+    };
+    const outDir = path.resolve(ROOT, args.out || '.devshots/ui-bench');
+    mkdirSync(outDir, { recursive: true });
+    const file = path.join(outDir, 'time-flight-hud-fight.json');
+    writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
+    console.log(`flight-hud-fight ui.frame p50 ${summary.ms.p50} ms p95 ${summary.ms.p95} ms mean ${summary.ms.mean} ms max ${summary.ms.max} ms (${result.frames} frames, ${result.warmup} warmup discarded, ${args.viewport.width}x${args.viewport.height})`);
+    console.log(`flight-hud-fight DOM writes/frame mean ${summary.domWrites.mean} p95 ${summary.domWrites.p95} max ${summary.domWrites.max} | forced-layout reads/frame mean ${summary.layoutReads.mean} p95 ${summary.layoutReads.p95} max ${summary.layoutReads.max}`);
+    console.log(`flight-hud-fight report ${path.relative(ROOT, file)}`);
+  } finally {
+    if (browser) { try { await browser.close(); } catch { /* already gone */ } }
+    await server.close();
+  }
+}
+
+function benchPercentile(values, p) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : 0;
+}
+function meanOf(values) { return values.length ? values.reduce((n, v) => n + v, 0) / values.length : 0; }
+function round3(v) { return Math.round(v * 1000) / 1000; }
+
+// Runs INSIDE the bench page; serialized by Playwright, so it must not close over Node state.
+async function flightHudFightTapeMain() {
+  const state = window.BENCH.state;
+  const bus = window.BENCH.bus;
+  const hud = window.__benchHud;
+  if (!state || !bus || !hud || typeof hud.frame !== 'function') {
+    throw new Error('flight HUD bench: bench state, bus or hud.frame missing');
+  }
+  const FRAMES = 600, WARMUP = 30, DT = 1 / 60;
+  // The swarm6 fight shape on the bench's live state: a survival run at round 6 (the bench's own
+  // crucibleHud mount is already survival/swarm; this pins the wave the tape is named for).
+  state.mode = 'flight';
+  state.run = { ...(state.run || {}), kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 6, arenaId: 'helios_core' };
+  state.player = state.player || {};
+  state.input = state.input || {};
+  state.input.actions = state.input.actions || {};
+  const player = state.entities.get(state.playerId);
+  if (!player) throw new Error('flight HUD bench: player entity missing');
+  if (!Number.isFinite(player.hullMax)) player.hullMax = 100;
+  if (!Number.isFinite(player.shieldMax)) player.shieldMax = 80;
+  player.team = player.team ?? 1;
+  player.data = player.data || {};
+  player.data.weapons = player.data.weapons && player.data.weapons.length ? player.data.weapons : [{ range: 640, heatMax: 100 }];
+  const ensureShip = (id, callsign) => {
+    let e = state.entities.get(id);
+    if (!e) {
+      e = { id, type: 'ship', alive: true, team: 3, radius: 14, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+        rot: 0, mass: 60, hull: 80, hullMax: 100,
+        data: { defId: 'ship_kestrel', callsign, ai: { huntPlayer: true }, weapons: [{ range: 640, heatMax: 100 }] } };
+      state.entities.set(id, e);
+      if (Array.isArray(state.entityList) && !state.entityList.includes(e)) state.entityList.push(e);
+    }
+    e.alive = true; e.team = 3; e.type = 'ship';
+    e.data = { ...(e.data || {}), callsign, ai: { huntPlayer: true } };
+    if (!e.data.weapons?.length) e.data.weapons = [{ range: 640, heatMax: 100 }];
+    if (!Number.isFinite(e.hullMax)) e.hullMax = 100;
+    return e;
+  };
+  const hostiles = [11, 12, 13, 14, 15, 16].map((id, i) => ensureShip(id, `RAIDER ${id}`));
+  const rocks = [901, 902].map((id) => {
+    let e = state.entities.get(id);
+    if (!e) {
+      e = { id, type: 'asteroid', alive: true, team: 0, radius: 34, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+        rot: 0, data: { callsign: 'BOULDER' } };
+      state.entities.set(id, e);
+      if (Array.isArray(state.entityList) && !state.entityList.includes(e)) state.entityList.push(e);
+    }
+    e.alive = true;
+    return e;
+  });
+
+  // Counters: layout reads are the API calls that can force style/layout work when the tree is
+  // dirty; DOM writes are the mutations the HUD actually lands (a same-value write lands none).
+  const layout = { total: 0, byApi: Object.create(null) };
+  const restores = [];
+  const counted = (api) => { layout.total++; layout.byApi[api] = (layout.byApi[api] || 0) + 1; };
+  const wrapMethod = (obj, name) => {
+    const orig = obj[name];
+    if (typeof orig !== 'function') return;
+    obj[name] = function (...a) { counted(name); return orig.apply(this, a); };
+    restores.push(() => { obj[name] = orig; });
+  };
+  wrapMethod(Element.prototype, 'getBoundingClientRect');
+  wrapMethod(Element.prototype, 'getClientRects');
+  if (typeof Range !== 'undefined') { wrapMethod(Range.prototype, 'getBoundingClientRect'); wrapMethod(Range.prototype, 'getClientRects'); }
+  wrapMethod(Window.prototype, 'getComputedStyle');
+  for (const name of ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft', 'clientWidth', 'clientHeight',
+    'clientTop', 'clientLeft', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft']) {
+    let proto = Element.prototype, desc = null;
+    while (proto && !desc) { desc = Object.getOwnPropertyDescriptor(proto, name); if (!desc) proto = Object.getPrototypeOf(proto); }
+    if (!desc || typeof desc.get !== 'function') continue;
+    const original = desc;
+    Object.defineProperty(Element.prototype, name, { configurable: true, enumerable: original.enumerable,
+      get() { counted(name); return original.get.call(this); } });
+    restores.push(() => Object.defineProperty(Element.prototype, name, original));
+  }
+  const observerRoot = document.getElementById('ui-root') || document.getElementById('hud');
+  const observer = new MutationObserver(() => {});
+  observer.observe(observerRoot, { subtree: true, childList: true, attributes: true, characterData: true });
+
+  // Seeded tape maths (same every run): positions are pure functions of the frame index, so the
+  // velocity is the exact per-frame difference a sim step would publish.
+  let seed = 73311;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const playerAt = (t) => ({ x: Math.sin(t * 0.23) * 260 + Math.sin(t * 0.71) * 60, z: Math.cos(t * 0.19) * 190 + Math.cos(t * 0.53) * 50 });
+  const hostileAt = (i, t) => {
+    const a = i * 1.047 + t * (0.25 + 0.04 * i);
+    const r = 270 + 60 * Math.sin(t * 0.3 + i * 1.7);
+    return { x: Math.sin(t * 0.17 + i) * 200 + Math.cos(a) * r, z: Math.cos(t * 0.13 + i * 2) * 160 + Math.sin(a) * r * 0.7 };
+  };
+  const setKinematics = (e, at, prev) => {
+    e.pos = e.pos || { x: 0, y: 0, z: 0 };
+    e.pos.x = at.x; e.pos.z = at.z; e.pos.y = 0;
+    e.vel = e.vel || { x: 0, y: 0, z: 0 };
+    e.vel.x = (at.x - prev.x) / DT; e.vel.z = (at.z - prev.z) / DT; e.vel.y = 0;
+    e.rot = Math.atan2(e.vel.z, e.vel.x);
+  };
+  const applyTapeFrame = (f) => {
+    const t = f * DT;
+    setKinematics(player, playerAt(t), playerAt(t - DT));
+    const speed = Math.hypot(player.vel.x, player.vel.z);
+    player.hull = player.hullMax * (0.78 + 0.16 * Math.sin(t * 0.31));
+    player.shield = player.shieldMax * (0.55 + 0.4 * Math.sin(t * 0.43 + 1));
+    player.boost = player.boost || {};
+    player.boost.energy = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 0.8));
+    player.speed = speed;
+    state.input.actions.boost = (f % 240) < 120;
+    state.player.heat = 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.9 + 0.7));
+    const mount = player.data.weapons[0];
+    if (mount) { mount._heat = 10 + 70 * (0.5 + 0.5 * Math.sin(t * 1.3)); mount.heatMax = mount.heatMax || 100; }
+    hostiles.forEach((e, i) => {
+      setKinematics(e, hostileAt(i, t), hostileAt(i, t - DT));
+      e.hull = e.hullMax * (0.68 + 0.27 * Math.sin(t * 0.37 + i * 2.1));
+    });
+    rocks.forEach((e, i) => setKinematics(e,
+      { x: (i ? -1 : 1) * (520 + 30 * Math.sin(t * 0.05 + i)), z: (i ? 1 : -1) * (330 + 20 * Math.cos(t * 0.04 + i)) },
+      { x: (i ? -1 : 1) * (520 + 30 * Math.sin((t - DT) * 0.05 + i)), z: (i ? 1 : -1) * (330 + 20 * Math.cos((t - DT) * 0.04 + i)) }));
+    const target = hostiles[Math.floor(f / 75) % hostiles.length];
+    state.player.targetId = target.id;
+    state.player.aimLead = { targetId: target.id, dx: target.vel.x * 0.7, dz: target.vel.z * 0.7, valid: true };
+    state.simTime = t;
+    if (state.entityIndex) state.entityIndex.version = (state.entityIndex.version || 0) + 1;
+    // Real fight events, real emitter shapes (floatingText's combat:damage lane, the bench's own
+    // ai:telegraph shape): the player lands shots on the selection, hostiles hit the player.
+    if (f % 7 === 3) {
+      bus.emit('combat:damage', { targetId: target.id, attackerId: state.playerId,
+        applied: 8 + Math.round(rnd() * 22), pos: { x: target.pos.x, z: target.pos.z } });
+    }
+    if (f % 23 === 11) {
+      const shooter = hostiles[f % hostiles.length];
+      bus.emit('combat:damage', { targetId: state.playerId, attackerId: shooter.id, isPlayer: true,
+        applied: 6 + Math.round(rnd() * 10), pos: { x: player.pos.x, z: player.pos.z } });
+    }
+    if (f > 0 && f % 180 === 0) {
+      bus.emit('ai:telegraph', { kind: 'engine_flare', entityId: target.id, targetId: state.playerId, durationTicks: 600 });
+    }
+  };
+
+  const ms = [], domWrites = [], layoutReads = [];
+  // One tape frame per presented frame, like the live loop: pacing on rAF keeps the HUD's
+  // wall-clock cadence families (slow/overlay passes) firing at their real rates, instead of
+  // compressing 600 frames into one long task whose cadence count depends on machine load.
+  const nextPresentedFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  try {
+    if (typeof hud.forceRefresh === 'function') hud.forceRefresh();
+    for (let f = 0; f < WARMUP; f++) {
+      await nextPresentedFrame();
+      applyTapeFrame(f);
+      observer.takeRecords();
+      try { hud.frame(DT); } catch (error) { throw new Error(`warmup frame ${f}: ${error.message}`); }
+    }
+    // Warmup ended mid-interval; start the presented-frame accounting at a clean boundary.
+    observer.takeRecords();
+    let readsBefore = layout.total;
+    for (let f = WARMUP; f < WARMUP + FRAMES; f++) {
+      await nextPresentedFrame();
+      applyTapeFrame(f);
+      const t0 = performance.now();
+      try { hud.frame(DT); } catch (error) { throw new Error(`tape frame ${f - WARMUP}: ${error.message}`); }
+      ms.push(Math.round((performance.now() - t0) * 1000) / 1000);
+      domWrites.push(observer.takeRecords().length);
+      layoutReads.push(layout.total - readsBefore);
+      readsBefore = layout.total;
+    }
+  } finally {
+    observer.disconnect();
+    for (const restore of restores.reverse()) { try { restore(); } catch { /* page is discarded anyway */ } }
+  }
+  return {
+    tape: 'seeded swarm6 fight: player weave + 6 orbiting hostiles + 2 rocks, hull/shield/heat/boost/target cycling, combat:damage every 7f/23f, ai:telegraph every 180f (seed 73311)',
+    frames: FRAMES, warmup: WARMUP, ms, domWrites, layoutReads,
+    layoutByApi: { ...layout.byApi }, hostiles: hostiles.map((e) => e.id),
+  };
 }
 
 async function shoot(page, id, outDir, base) {

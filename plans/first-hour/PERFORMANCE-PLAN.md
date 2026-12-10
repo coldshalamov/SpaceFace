@@ -96,6 +96,31 @@ medians varied by 5.6–11.3% of the lowest reading in three rows and by 16.7% a
 Separate browser launches can admit different draws, and these readings do not establish a 720-to-1080
 cost ratio. At 1080, both p95 totals exceeded 11 ms.
 
+**Fight HUD tape baseline (fh2-perf-fight-hud-tape, 2026-12-10).**
+`node scripts/ui-bench.mjs --time=flight-hud-fight` (through the game lock, HEAD plus the bench
+change only) mounts the real flight HUD (the bench crucibleHud mount, real DOM and CSS, headless
+Chromium, 1920x1080) and drives `hud.frame(1/60)` over a seeded 600-frame swarm6 fight tape: the
+player weaves through six hostiles and two rocks while hull, shield, heat, boost and target
+selection change every frame, with real `combat:damage` and `ai:telegraph` bus events waking the
+floating-text and damage-arc lanes. Frames are paced on `requestAnimationFrame` like the live
+loop (30 warmup discarded), so the HUD's wall-clock cadence families fire at their real rates.
+The ms columns time `hud.frame()` alone; DOM writes and forced-layout reads are counted over the
+whole presented-frame interval ending at that call. Two runs back to back:
+
+| Run | ui.frame p50/p95 ms | ui.frame mean/max ms | DOM writes/frame mean (p95) | Forced-layout reads/frame mean (p95) |
+|---|---|---|---|---|
+| 1 | 1.755 / 2.990 | 1.802 / 5.855 | 20.803 (33) | 35.673 (52) |
+| 2 | 2.325 / 4.035 | 2.531 / 38.505 | 20.938 (33) | 35.677 (52) |
+
+The counters are exact between runs (DOM writes within 0.7%, layout reads identical); the
+millisecond spread is shared-machine load from other seats (run 2 carries a 38 ms spike), so
+judge the follow-up HUD job (`fh2-perf-fight-hud-bench`, target ui plus feel at most 3 ms p95)
+on the counters and on best-of ms, per section 6 rule 2. The layout reads are almost entirely
+`getBoundingClientRect` + `scrollHeight` pairs (about 18 elements per frame, 11,317 + 11,315
+calls over the run including warmup); `clientWidth`/`clientHeight` are rare (21 each). This
+replaces the stale 11-07 ledger figure (UI p95 11-18 ms) for the HUD lane. Raw report:
+`.devshots/ui-bench/time-flight-hud-fight.json` (last run).
+
 ## 3. Work stages
 
 The owner's frame is bound by the main thread (drawPreparedFrame 15.75 ms, prepare 8.19, a 100 ms task in round 12). A
