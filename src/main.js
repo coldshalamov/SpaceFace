@@ -166,6 +166,49 @@ function createUnloadHomeHolder(storage, autosaveKey) {
 }
 // unload-home holder end
 
+export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
+  const setup = startingSwarm?.survivalSetup;
+  if (setup) {
+    return {
+      swarmSeed: setup.seed,
+      arenaId: setup.arenaId,
+      hullId: setup.hullId,
+      stake: startingSwarm.swarmStake,
+      swarmThreats: startingSwarm.swarmThreats,
+      practice: startingSwarm.practice,
+      dailyDateKey: startingSwarm.dailyDateKey,
+      weeklyMutatorId: startingSwarm.weeklyMutatorId,
+      ghostHash: startingSwarm.ghostHash,
+    };
+  }
+  if (state.mode === 'menu') return null;
+  const run = state.run;
+  if (run?.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return slot ? { slot } : null;
+  return {
+    swarmSeed: run.seed,
+    arenaId: run.arenaId,
+    hullId: state.player.ownedShips?.[state.player.activeShipIndex]?.defId,
+    stake: run.telemetry?.swarmStake,
+    swarmThreats: run.telemetry?.threats,
+    practice: run.practice,
+    dailyDateKey: run.telemetry?.dailyDateKey,
+    ghostHash: run.telemetry?.ghostHash,
+  };
+}
+
+export async function requestSwarmWorkerRestart(bus, checkpoint, isCurrent) {
+  const { requestCrucibleRun, swarmPlaySetup } = await import('./ui/crucibleLaunch.js');
+  if (!isCurrent()) return false;
+  const { swarmSeed: seed, arenaId, hullId, stake, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash } = checkpoint;
+  const setup = swarmPlaySetup({ seed, arenaId, hullId, stake });
+  if (!setup) return false;
+  // Give the pilot a working armory before Round 1, even after a quick-start or Draftless run.
+  delete setup.retryOpeningEquipment;
+  return requestCrucibleRun(bus, {
+    ...setup, swarmThreats: swarmThreats?.filter((id) => id !== 'draftless'), practice, dailyDateKey, weeklyMutatorId, ghostHash,
+  }, SWARM_RULESET);
+}
+
 async function bootBody(handoff = null) {
   bootMark('main-boot-begin');
   if (handoff) bootFailurePresenterInstance = handoff.failurePresenter;
@@ -531,8 +574,10 @@ async function bootBody(handoff = null) {
       });
       return true;
     };
+    let swarmLaunchCheckpoint = null;
     const reserveLoadedGameTransition = () => {
       retryPreparedOpeningRoom = null;
+      swarmLaunchCheckpoint = null;
       // Reserve the load token BEFORE any reentrant lifecycle event. bus.emit is synchronous, so a
       // listener on game:loadingProgress that starts a new-game transition would otherwise take the
       // generation first and the save restore would proceed under a token it no longer owns.
@@ -696,8 +741,13 @@ async function bootBody(handoff = null) {
         });
       };
       const startWhenSimLaneReady = (preparedOpeningRoom = null) => {
-        if (!simLaneRuntime) { startNewGameTransition(preparedOpeningRoom); return; }
         if (simLaneStartWaiting) return;
+        const crucible = opts?.crucibleSetup;
+        // The intent can reach main before the worker publishes the new run.
+        swarmLaunchCheckpoint = crucible?.survivalRuleset === SWARM_RULESET
+          ? workerRecoveryCheckpoint(state, null, crucible)
+          : null;
+        if (!simLaneRuntime) { startNewGameTransition(preparedOpeningRoom); return; }
         simLaneStartWaiting = true;
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
@@ -736,6 +786,7 @@ async function bootBody(handoff = null) {
 
     bus.on('game:exitToMenu', () => {
       retryPreparedOpeningRoom = null;
+      swarmLaunchCheckpoint = null;
       state.render?.cancelOpeningPresentationHold?.();
       // Returning to the menu also owns outstanding readiness work. Without a new generation,
       // an old Launch/Continue can settle afterward and put the player straight back in flight.
@@ -760,17 +811,19 @@ async function bootBody(handoff = null) {
       failurePresenter.setReconnecting('worker', false);
     };
     const finishPresentedRecovery = () => {
-      if (resumingCheckpoint && state.mode === 'flight' && !getLoadSession(state.render)?.veil.holdsSim) finishWorkerRestart();
+      if (!resumingCheckpoint) return;
+      const veil = getLoadSession(state.render)?.veil;
+      if (state.mode === 'loading' && veil?.liftReason === 'opening-armory') {
+        // The reconnect modal traps input. Hand it over as soon as the armory is visible,
+        // but keep the retry budget until the replacement worker presents flight.
+        failurePresenter.setReconnecting('worker', false);
+      } else if (state.mode === 'flight' && !veil?.holdsSim) finishWorkerRestart();
     };
     bus.on('ui:loadingHidden', finishPresentedRecovery);
     const recoverWorkerFailure = (failure) => {
       if (workerFailureHandled || workerRestart.reloading) return;
       workerFailureHandled = true;
-      const slot = recoverySlot();
-      const checkpoint = workerRestart.pending?.checkpoint ?? (state.mode === 'menu' ? null
-        : state.run?.kind === 'survival' && state.run.ruleset === SWARM_RULESET
-          ? { swarmSeed: state.run.seed }
-          : slot ? { slot } : null);
+      const checkpoint = workerRestart.pending?.checkpoint ?? swarmLaunchCheckpoint ?? workerRecoveryCheckpoint(state, recoverySlot());
       failurePresenter.setReconnecting('worker', true);
       unloadHome.flush();
       closeFailedRuntime();
@@ -783,6 +836,7 @@ async function bootBody(handoff = null) {
     };
     bus.on('game:startFailed', (failure) => {
       if (resumingCheckpoint) queueMicrotask(() => recoverWorkerFailure(failure));
+      else if (!simLaneRuntime?.runner.isClosed()) swarmLaunchCheckpoint = null;
     });
     bus.on('save:error', (failure) => {
       if (resumingCheckpoint && failure?.slot === workerRestart.pending?.checkpoint?.slot) {
@@ -1123,7 +1177,7 @@ async function bootBody(handoff = null) {
     // 20+ without playing twenty rounds. `?swarmArena=<id or door name>` picks the room; the
     // run rides the real SWARM-04 checkpoint seam, so the opening armory is funded by the
     // checkpoint purse a player-earned mid-ladder start would pay. Absent: nothing happens.
-    SF_DEBUG_ONLY: if (SF_DEBUG && typeof location !== 'undefined'
+    SF_DEBUG_ONLY: if (SF_DEBUG && !recoveryBoot && typeof location !== 'undefined'
       && new URLSearchParams(location.search).has('swarmRound')) {
       const devSwarmQuery = new URLSearchParams(location.search);
       const { swarmStartAtRound, swarmArcadeSeedFor } = await import('./data/swarmLadder.js');
@@ -1204,19 +1258,14 @@ async function bootBody(handoff = null) {
         resumingCheckpoint = true;
         bus.emit('game:load', { slot: checkpoint.slot });
       } else if (Number.isFinite(checkpoint?.swarmSeed)) {
-        const [{ loadCrucibleMeta, swarmResumeFor }, { requestCrucibleRun, swarmResumeSetup }] = await Promise.all([
-          import('./systems/survivalRecords.js'), import('./ui/crucibleLaunch.js'),
-        ]);
+        // Unlike a title click, recovery can launch before the deferred armory registers.
+        if (!uiSys?.screenManager?.hasScreen('crucibleDraft')) await uiSys?._screenRegistrationPromise;
         if (workerFailureHandled) return;
-        const resume = swarmResumeFor(loadCrucibleMeta());
-        if (resume?.seed === checkpoint.swarmSeed) {
-          resumingCheckpoint = true;
-          const setup = swarmResumeSetup(resume);
-          // Automatic recovery flies the saved fit straight into its round.
-          if (!setup || !requestCrucibleRun(bus, { ...setup, openArmoryBeforeRound1: false }, SWARM_RULESET)) {
-            recoverWorkerFailure(new Error('The Swarm checkpoint could not load.'));
-          }
-        } else finishWorkerRestart();
+        resumingCheckpoint = true;
+        if (!uiSys?.screenManager?.hasScreen('crucibleDraft')
+          || !await requestSwarmWorkerRestart(bus, checkpoint, () => !workerFailureHandled)) {
+          recoverWorkerFailure(new Error('Swarm could not restart at the opening armory.'));
+        }
       } else finishWorkerRestart();
     } else if (handoff) handoff.replayIntents(handoff.takeIntents());
   } catch (err) {
