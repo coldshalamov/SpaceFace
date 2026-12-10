@@ -26,6 +26,7 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { createCameraGate, HULL_BLOW_MIN_FRACTION, playerBlowFraction } from './shakeAdmission.js';
+import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
 import {
   VL_WAKE_AT,
   VL_COLOR,
@@ -1352,6 +1353,51 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return ctrl.hold(Math.min(HS_CAMERA_HOLD_MAX, seconds), cause) !== false;
   },
 
+  /** The Swarm champion hull a boss-down receipt belongs to, if it is still in the entity graph. */
+  _bossBodyForWave(wave) {
+    const ents = this.state && this.state.entities;
+    if (!ents || typeof ents.values !== 'function' || wave == null) return null;
+    for (const e of ents.values()) {
+      if (e && e.alive !== false && e.data && e.data.boss
+        && e.data.boss.kind === 'swarm' && e.data.boss.wave === wave) return e;
+    }
+    return null;
+  },
+
+  /**
+   * Boss-break look (fh2-feel-frame-34, adapted to the landed seams): when a Swarm boss breaks,
+   * the shot gives the break a beat — a short widen that holds, reads, then returns to the player
+   * frame. The brief's request queue (requestLook) has not landed, so this asks the camera
+   * controller for it when it exists and otherwise uses the landed push-zoom widening; either way
+   * it never fires while the player is mid-throw (Line latched, telekinesis aiming, or a slung
+   * mass still being tracked), where the throw owns the frame.
+   */
+  _bossBreakLook(subject) {
+    const st = this.state;
+    if (!st || st.mode !== 'flight' || !this._modalClear()) return false;
+    const ps = st.player || {};
+    const midThrow = (ps.tether && ps.tether.active === true)
+      || (ps.telekinesis && ps.telekinesis.phase === 'aim')
+      || (ps.masslineImpacts && ps.masslineImpacts.tracking === true && ps.masslineImpacts.slung === true);
+    if (midThrow) return false;
+    const ctrl = st.render && st.render.cameraCtrl;
+    if (!ctrl) return false;
+    const cfg = CAMERA_FRAMING_CONFIG.bossFraming || {};
+    const holdS = Number.isFinite(cfg.breakHoldS) ? cfg.breakHoldS : 0.9;
+    const returnS = Number.isFinite(cfg.breakReturnS) ? cfg.breakReturnS : 0.6;
+    if (typeof ctrl.requestLook === 'function') {
+      ctrl.requestLook({ kind: 'bossBreak', subject: subject || null, priority: 3, holdS, returnS });
+      return true;
+    }
+    if (typeof ctrl.pushZoom !== 'function') return false;
+    const reduced = (st.settings && st.settings.video && st.settings.video.motionReduce)
+      || (st.settings && st.settings.accessibility && st.settings.accessibility.motionPreference === 'reduce');
+    if (reduced) return false;
+    const factor = Number.isFinite(cfg.breakZoomFactor) ? cfg.breakZoomFactor : 0.12;
+    ctrl.pushZoom(factor, holdS + returnS);
+    return true;
+  },
+
   /** HARMONY-FIX 5 (R23): every field-of-view change asks the camera gate; only the player's own
    *  acts (boost, jump) are admitted, one beat per 250 ms. Hits, kills, collisions, moments are not. */
   _postFov(deg, cause) {
@@ -1432,6 +1478,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         && !getLoadSession(st.render)?.holds.sectorShellAdmission && !photoModeFeelPresentation(st).silencePunch
         && arcadeEffectsLevel(st.settings) === 'full' && this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'bossBreak')) {
         this._swarmHeroHoldCooldownS = SWARM_HERO_HOLD_REARM_S;
+        this._bossBreakLook(this._bossBodyForWave(wave));
       }
     }
 

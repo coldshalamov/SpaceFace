@@ -110,6 +110,21 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     zoomOutSettleS: 0.30,     // the widening eases in over about 300 ms
   }),
 
+  // A boss-sized hull (fh2-feel-frame-34): a hull whose radius exceeds largeHullFraction of the
+  // fit's maximum visible half-span is a large subject. The fit then uses the hull point nearest
+  // the player with a radius capped at engagementRadiusFraction of that half-span, so the camera
+  // frames the engagement arc instead of trying (and failing) to fit the whole hull around the
+  // ship. The lock's min-hull ceiling and the central-70% law still apply on top. The break rows
+  // time the boss-break look in feel.js (hold, then return).
+  bossFraming: Object.freeze({
+    enabled: true,
+    largeHullFraction: 0.35,        // radius above this share of the max visible half-span is large
+    engagementRadiusFraction: 0.30, // fitted radius cap for a large subject, same half-span basis
+    breakHoldS: 0.9,                // boss-break look: seconds the shot gives the break
+    breakReturnS: 0.6,              // boss-break look: seconds to ease back to the player frame
+    breakZoomFactor: 0.12,          // landed fallback widening when no request queue answers (feel.js)
+  }),
+
   // Player containment law: player ship stays inside the central 70% of the view in 100% of frames.
   // Central 70% = NDC [-0.70, +0.70]; clamp inside 0.65 NDC so hull radius + tilt stay well inside.
   playerSafeZone: Object.freeze({

@@ -941,3 +941,113 @@ test('frame insets: a lock fit keeps the target above the inset line; zero inset
   const low = sinT * dz / depth / tanH - 40 / (depth * tanH);
   assert.ok(low >= -(0.82 - 0.14) - 1e-6, `target lower edge ${low.toFixed(3)} stays above the inset line`);
 });
+
+// fh2-feel-frame-34: a boss-sized hull is framed as a fight, not a wall. Locking a hull far
+// bigger than the fit's max half-span must frame the engagement edge (nearest hull point), keep
+// the ship in the central 70%, never slam past the zoom ceiling, and return on lock drop. The
+// boss centre stays out of frame — the fit no longer chases a centre it cannot hold.
+test('boss framing: locking an oversized hull frames the engagement edge, ship central, zoom under the ceiling', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  const boss = spawnRock(state, 77, 320, 0, 260);
+  for (let i = 0; i < 400; i++) { state.tick++; cam.follow(DT, 1); }
+  const zoomBefore = cam.obj.position.y;
+  assert.equal(cam.zoomDiagnostics().framing.largeSubject, false, 'no large subject before the lock');
+
+  state.player.targetId = boss.id;
+  state.player.targetKind = 'object';
+  let maxFramingZoom = 0;
+  for (let i = 0; i < 300; i++) {
+    state.tick++; cam.follow(DT, 1);
+    maxFramingZoom = Math.max(maxFramingZoom, cam.zoomDiagnostics().framing.zoom);
+  }
+  const diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.largeSubject, true, 'the oversized hull is a large subject');
+  assert.ok(maxFramingZoom <= 330 + 1e-6, `framing never zooms past the ceiling (max ${maxFramingZoom.toFixed(1)})`);
+  assert.ok(diag.zoom < 330 * 0.92, `the fit stops at the engagement edge instead of slamming the ceiling (zoom ${diag.zoom.toFixed(1)})`);
+
+  const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, `the ship stays in the central 70% (${pNdc.x.toFixed(2)}, ${pNdc.y.toFixed(2)})`);
+  // Nearest hull point toward the player: centre (320,0) pulled back by the 260 radius => (60,0).
+  const edgeNdc = projectNdc(cam.obj, 60, 0);
+  const safe = CAMERA_FRAMING_CONFIG.lineFraming.safeNdc + 0.03;
+  assert.ok(Math.abs(edgeNdc.x) <= safe && Math.abs(edgeNdc.y) <= safe,
+    `the engagement edge sits inside the safe frame (${edgeNdc.x.toFixed(2)}, ${edgeNdc.y.toFixed(2)})`);
+  const centreNdc = projectNdc(cam.obj, boss.pos.x, boss.pos.z);
+  assert.ok(Math.abs(centreNdc.x) > 1 || Math.abs(centreNdc.y) > 1,
+    `the boss centre is not chased into frame (${centreNdc.x.toFixed(2)}, ${centreNdc.y.toFixed(2)})`);
+
+  state.player.targetId = null;
+  for (let i = 0; i < 600; i++) { state.tick++; cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.largeSubject, false, 'dropping the lock ends the large-subject fit');
+  assert.ok(Math.abs(cam.obj.position.y - zoomBefore) < zoomBefore * 0.03,
+    `the frame returns when the boss lock drops (${cam.obj.position.y.toFixed(1)} vs ${zoomBefore.toFixed(1)})`);
+});
+
+// fh2-feel-frame-34 break beat, through the live feel route: swarm:bossDown -> feel.frame ->
+// one boss-break look that widens and returns; a second receipt inside the rearm window issues
+// nothing; mid-throw the look is refused; and when the camera controller offers requestLook
+// (the queued look the brief names) the break takes exactly that seam.
+test('boss framing: a boss break issues one look that returns, never mid-throw', () => {
+  const cfg = CAMERA_FRAMING_CONFIG.bossFraming;
+
+  // Landed fallback: one push-zoom widening, eased back to the pre-break frame.
+  {
+    const { state, cam, bus, feelHost } = makeRig({ zoom: 144 });
+    state.run = { kind: 'survival', ruleset: 'swarm', wave: 3 };
+    for (let i = 0; i < 120; i++) { state.tick++; cam.follow(DT, 1); }
+    const baseY = cam.obj.position.y;
+    const pushes = [];
+    const origPush = cam.pushZoom;
+    cam.pushZoom = (f, d, o) => { pushes.push([f, d, o]); return origPush(f, d, o); };
+
+    bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+    feelHost.frame(DT, state, DT);
+    assert.equal(pushes.length, 1, 'the break issues exactly one look');
+    assert.equal(pushes[0][0], cfg.breakZoomFactor, 'the look widens by the boss-break factor');
+    assert.equal(pushes[0][1], cfg.breakHoldS + cfg.breakReturnS, 'the look holds then returns');
+    bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+    feelHost.frame(DT, state, DT);
+    assert.equal(pushes.length, 1, 'a second break inside the rearm window issues no second look');
+
+    let maxY = 0;
+    for (let i = 0; i < 360; i++) { state.tick++; cam.follow(DT, 1); maxY = Math.max(maxY, cam.obj.position.y); }
+    assert.ok(maxY > baseY * 1.04, `the shot gave the break a beat (${baseY.toFixed(1)} -> ${maxY.toFixed(1)})`);
+    assert.ok(Math.abs(cam.obj.position.y - baseY) < baseY * 0.03,
+      `the shot returns to the player frame (${cam.obj.position.y.toFixed(1)} vs ${baseY.toFixed(1)})`);
+  }
+
+  // Mid-throw: the throw owns the frame, so the break look is refused.
+  {
+    const { state, cam, bus, feelHost } = makeRig({ zoom: 144 });
+    state.run = { kind: 'survival', ruleset: 'swarm', wave: 3 };
+    state.player.tether = { active: true, targetId: 4242 };
+    let pushes = 0;
+    const origPush = cam.pushZoom;
+    cam.pushZoom = (f, d, o) => { pushes++; return origPush(f, d, o); };
+    bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+    feelHost.frame(DT, state, DT);
+    assert.equal(pushes, 0, 'no boss-break look while the player is mid-throw');
+  }
+
+  // Request-queue seam: when the controller offers requestLook, the break takes it verbatim.
+  {
+    const { state, cam, bus, feelHost } = makeRig({ zoom: 144 });
+    state.run = { kind: 'survival', ruleset: 'swarm', wave: 3 };
+    const boss = spawnHostile(state, 88, 300, 0, 0, 0, { radius: 120 });
+    boss.data.boss = { kind: 'swarm', wave: 3 };
+    const looks = [];
+    cam.requestLook = (req) => { looks.push(req); };
+    let pushes = 0;
+    const origPush = cam.pushZoom;
+    cam.pushZoom = (f, d, o) => { pushes++; return origPush(f, d, o); };
+    bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+    feelHost.frame(DT, state, DT);
+    assert.equal(looks.length, 1, 'the break takes the requestLook seam exactly once');
+    assert.equal(looks[0].kind, 'bossBreak');
+    assert.equal(looks[0].subject, boss, 'the look is aimed at the boss hull');
+    assert.equal(looks[0].priority, 3);
+    assert.equal(looks[0].holdS, cfg.breakHoldS);
+    assert.equal(looks[0].returnS, cfg.breakReturnS);
+    assert.equal(pushes, 0, 'the queued look replaces the fallback widening');
+  }
+});

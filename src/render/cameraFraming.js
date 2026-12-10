@@ -445,7 +445,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _large: { x: 0, z: 0, radius: 0, large: false },
     _lineZoom: { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
     _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
@@ -471,6 +472,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       clampedToSafeZone: false,
       targetOffFrame: false,
       lockFit: false,
+      largeSubject: false,
     },
   };
 }
@@ -510,6 +512,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.clampedToSafeZone = false;
   framingState.output.targetOffFrame = false;
   framingState.output.lockFit = false;
+  framingState.output.largeSubject = false;
   return framingState;
 }
 
@@ -547,6 +550,48 @@ function resolveEntityById(state, id) {
 }
 
 /**
+ * Large-subject clamp (boss framing, fh2-feel-frame-34): when a fitted hull's radius exceeds
+ * largeHullFraction of the fit's maximum visible half-span, fitting the whole hull around the
+ * player is a lost cause — the camera would slam its ceiling and the hull would fill the screen.
+ * The fit instead uses the hull point nearest the player (the engagement edge the pilot is
+ * actually fighting at) with the radius capped at engagementRadiusFraction of the same half-span.
+ * Ordinary hulls pass through unchanged. Pure: writes the answer into `out` when given.
+ */
+export function resolveLargeSubjectAnchor(
+  playerX, playerZ, targetX, targetZ, targetRadius, maxHalfSpan,
+  config = CAMERA_FRAMING_CONFIG, out = null,
+) {
+  const dst = out || { x: 0, z: 0, radius: 0, large: false };
+  const px = finiteOr(playerX, 0);
+  const pz = finiteOr(playerZ, 0);
+  const tx = finiteOr(targetX, px);
+  const tz = finiteOr(targetZ, pz);
+  const tr = Math.max(0, finiteOr(targetRadius, 0));
+  const halfSpan = Math.max(0, finiteOr(maxHalfSpan, 0));
+  const cfg = config && config.bossFraming;
+  dst.x = tx;
+  dst.z = tz;
+  dst.radius = tr;
+  dst.large = false;
+  if (!cfg || cfg.enabled === false || !(halfSpan > 0) || !(tr > 0)) return dst;
+  const largeHull = Math.max(0, finiteOr(cfg.largeHullFraction, 0.35));
+  if (tr <= largeHull * halfSpan) return dst;
+  const dx = tx - px;
+  const dz = tz - pz;
+  const dist = Math.hypot(dx, dz);
+  // Nearest hull point toward the player along the centre line; at the player when the hull
+  // already covers the ship (no engagement edge to aim at).
+  const edgeDist = dist > 1e-6 ? Math.max(0, dist - tr) : 0;
+  const ux = dist > 1e-6 ? dx / dist : 1;
+  const uz = dist > 1e-6 ? dz / dist : 0;
+  dst.x = px + ux * edgeDist;
+  dst.z = pz + uz * edgeDist;
+  dst.radius = Math.min(tr, Math.max(0, finiteOr(cfg.engagementRadiusFraction, 0.30)) * halfSpan);
+  dst.large = true;
+  return dst;
+}
+
+/**
  * Resolve the active Line endpoint in frame-local coordinates so both ends of the Line
  * (player ship + latched rock/wreck/enemy/totem) stay cleanly in frame during hummingbird
  * orbits and wrecking-ball throws.
@@ -562,6 +607,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.targetId = null;
   out.selection = false;
   out.hailHold = false;
+  out.largeSubject = false;
   out.tk = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
@@ -746,14 +792,33 @@ export function stepCameraFraming(
   const lockFit = line.active && line.selection && !line.tk;
   // The lock's hull-size ceiling is known before the bias, so the bias can be capped by what the
   // ceiling frame can show: the ship never settles further out than lockShipNdcCap from centre.
-  let lockCeilingZoom = CAMERA_ZOOM_CEILING;
-  if (lockFit) {
+  const lockCeilingFor = (radius) => {
     // The ceiling is a minimum on-screen hull size: the smaller hull may not shrink below
     // minHullScreenFraction of the short screen side. Hull diameter / short side = r / (depth * tanHalf * min(1, aspect)).
     const tanHalfFov = Math.tan(clamp(fov, 10, 140) * Math.PI / 360);
-    const minR = Math.max(1, Math.min(playerRadius, line.radius));
+    const minR = Math.max(1, Math.min(playerRadius, radius));
     const floorZoom = minR / (Math.max(1e-4, cfg.selectionFraming.minHullScreenFraction) * tanHalfFov * Math.min(1, aspect));
-    lockCeilingZoom = clamp(floorZoom, baseZoom, CAMERA_ZOOM_CEILING);
+    return clamp(floorZoom, baseZoom, CAMERA_ZOOM_CEILING);
+  };
+  let lockCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (lockFit) lockCeilingZoom = lockCeilingFor(line.radius);
+  // Large subject (boss framing): a lock or latched Line on a boss-sized hull frames the
+  // engagement edge, never the whole hull. One clamp on the fitted anchor and radius, before the
+  // bias, extent and fit all read the same point — no second path. The telekinesis pointer and
+  // the release tail keep their existing anchors. The reference span is the fit's maximum visible
+  // half-span (at its zoom ceiling); ground span scales linearly with zoom.
+  if (line.active && !line.tk && (line.latched || lockFit)) {
+    const fitMaxZoom = lockFit ? lockCeilingZoom : baseZoom * Math.max(1, line.maxMult);
+    const maxHalfSpan = Math.max(screenW, screenH) * 0.5 * (fitMaxZoom / baseZoom);
+    const largeScratch = framingState._large || (framingState._large = { x: 0, z: 0, radius: 0, large: false });
+    const clamped = resolveLargeSubjectAnchor(px, pz, line.x, line.z, line.radius, maxHalfSpan, cfg, largeScratch);
+    if (clamped.large) {
+      line.x = clamped.x;
+      line.z = clamped.z;
+      line.radius = clamped.radius;
+      line.largeSubject = true;
+      if (lockFit) lockCeilingZoom = lockCeilingFor(line.radius);
+    }
   }
   let targetLineBiasX = 0;
   let targetLineBiasZ = 0;
@@ -1112,6 +1177,7 @@ export function stepCameraFraming(
   out.clampedToSafeZone = finalClamp.clamped;
   out.targetOffFrame = targetOffFrame;
   out.lockFit = lockFit;
+  out.largeSubject = line.largeSubject === true;
   out.hailHold = lockFit && line.hailHold === true;
 
   return out;
