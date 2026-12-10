@@ -9,8 +9,10 @@ const STARTUP_MS = 30_000;
 export function fleetMemoryPressure(memory, workers, now = Date.now()) {
   // Count children that have been admitted but may not yet show their startup peak in the sample.
   const starting = 1 + workers.filter(worker => now - (worker.startingAt ?? worker.at) < STARTUP_MS).length;
-  const ramNeeded = (4 + starting) * GiB;
-  const commitNeeded = (9 + 1.5 * starting) * GiB;
+  // Owner 12-10: builders queued on this gate most of the day while the machine had RAM to spare. A builder CLI is
+  // ~0.5 GiB; the big pagefile carries commit. Keep only a real floor so the machine never starves.
+  const ramNeeded = (2 + 0.5 * starting) * GiB;
+  const commitNeeded = (6 + starting) * GiB;
   if (memory.ram >= ramNeeded && memory.commit >= commitNeeded) return null;
   const gib = bytes => (bytes / GiB).toFixed(1);
   return `Windows memory headroom is ${gib(memory.ram)} GiB RAM and ${gib(memory.commit)} GiB commit`

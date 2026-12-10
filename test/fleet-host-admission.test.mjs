@@ -8,11 +8,11 @@ test('fleet admission leaves room for pending starts without limiting settled wo
   const starting = Array.from({ length: 9 }, () => ({ at: now - 8_000 }));
   const settled = [{ at: now - 30_000 }, { at: now - 60_000 }];
 
-  assert.equal(fleetMemoryPressure({ ram: 14 * GiB, commit: 24 * GiB }, [...starting, ...settled], now), null);
-  assert.match(fleetMemoryPressure({ ram: 13 * GiB, commit: 24 * GiB }, starting, now), /needs 14\.0 GiB RAM/);
-  assert.match(fleetMemoryPressure({ ram: 14 * GiB, commit: 23 * GiB }, starting, now), /24\.0 GiB commit/);
-  assert.equal(fleetMemoryPressure({ ram: 5 * GiB, commit: 10.5 * GiB }, settled, now), null);
-  assert.match(fleetMemoryPressure({ ram: 5 * GiB, commit: 10 * GiB }, settled, now), /10\.5 GiB commit/);
+  assert.equal(fleetMemoryPressure({ ram: 7 * GiB, commit: 16 * GiB }, [...starting, ...settled], now), null);
+  assert.match(fleetMemoryPressure({ ram: 6.9 * GiB, commit: 16 * GiB }, starting, now), /needs 7\.0 GiB RAM/);
+  assert.match(fleetMemoryPressure({ ram: 7 * GiB, commit: 15.9 * GiB }, starting, now), /16\.0 GiB commit/);
+  assert.equal(fleetMemoryPressure({ ram: 2.5 * GiB, commit: 7 * GiB }, settled, now), null);
+  assert.match(fleetMemoryPressure({ ram: 2.5 * GiB, commit: 6.9 * GiB }, settled, now), /7\.0 GiB commit/);
   const resumed = { at: now - 60_000, startingAt: now - 1_000 };
-  assert.match(fleetMemoryPressure({ ram: 5 * GiB, commit: 10.5 * GiB }, [resumed], now), /needs 6\.0 GiB RAM and 12\.0 GiB commit/);
+  assert.match(fleetMemoryPressure({ ram: 2.5 * GiB, commit: 7 * GiB }, [resumed], now), /needs 3\.0 GiB RAM and 8\.0 GiB commit/);
 });
