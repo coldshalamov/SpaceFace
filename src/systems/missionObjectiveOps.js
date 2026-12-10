@@ -2870,8 +2870,13 @@ export const missionObjectiveOps = {
         m.params.mawHandledAfterStun = true;
         this._sayStoryLine('Ceres traffic: receiving beacon east of the worksite. Within 80 m, below 18 m/s. Short pulls, early release. Keep clear of its drift.', 8);
       }
-      m.params.latchedRole = role;
-      m.params.latchedTargetId = p.targetId;
+      // A foreign latch never stamps a rope leg: _playerLatchedTo falls back to this stamp when
+      // the player tether is null, so stamping it would let a foreign latch deliver via dock.
+      const ropeForeignLatch = this._ropeDeliverStage(m) && !this._ropeLatchFromPlayer(p);
+      if (!ropeForeignLatch) {
+        m.params.latchedRole = role;
+        m.params.latchedTargetId = p.targetId;
+      }
       this._refreshTrackedMissionNav(m);
       this.bus.emit('mission:updated', { missionId: m.id, latchedRole: role });
       if (m.type === AUTHORED_SET_PIECE_TYPE) {

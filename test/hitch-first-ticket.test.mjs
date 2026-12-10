@@ -260,6 +260,35 @@ test('rope receipts carry provenance: foreign latch, actorless reel, foreign rel
   } finally { h.sim.dispose(); }
 });
 
+test('a foreign latch at the berth never stamps the rope leg, so dock:docked cannot deliver it', () => {
+  const h = boot();
+  try {
+    const { rope, core } = acceptRopeStep(h);
+    let station = [...h.state.entities.values()].find((entity) => (
+      entity && entity.type === 'station' && entity.data && entity.data.stationId === rope.destStationId
+    ));
+    if (!station) {
+      station = h.sim.spawn({
+        type: 'station', pos: { x: 80, z: 40 }, radius: 40,
+        data: { stationId: rope.destStationId, dockRadius: 120 },
+      });
+    }
+    core.pos.x = station.pos.x;
+    core.pos.z = station.pos.z;
+    h.sim.bus.emit('tether:latched', { targetId: core.id, sourceId: core.id + 999999 });
+    assert.equal(rope.params.latchedTargetId, undefined, 'the foreign latch left no stamp behind');
+    h.sim.bus.emit('dock:docked', { stationId: rope.destStationId });
+    assert.equal(stillActive(h, rope), true, 'foreign latch + dock does not complete the rope ticket');
+    assert.equal(h.ropeDelivered.length, 0);
+    h.sim.bus.emit('tether:latched', { targetId: core.id });
+    assert.equal(rope.params.latchedTargetId, core.id, "the player's own latch still stamps");
+    h.sim.bus.emit('dock:docked', { stationId: rope.destStationId });
+    assert.equal(stillActive(h, rope), false, 'player latch + dock completes as before');
+    assert.equal(h.ropeDelivered.length, 1);
+    assert.equal(h.ropeDelivered[0].via, 'dock');
+  } finally { h.sim.dispose(); }
+});
+
 test("the player's own clean release into the hopper delivers", () => {
   const h = boot();
   try {
