@@ -6,6 +6,14 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 12:45: THREE Ember routes now: `ember11`, `ember11b` and `muse11`.**
+  - `muse11` is Ember 1.1 through the Muse app subscription. The owner added usage, and the probe answered.
+  - Every manager runs up to **three Ember builders, one per route**, and rotates jobs across them. Codex takes 3D,
+    the tier 3 structural rebuilds, and anything Ember failed.
+  - A stalled route (15 minutes with no progress) hands its job to another Ember route before codex.
+  - `ember11m` (the API key) is still blocked on a billing check: do not use it.
+  - Total builders stay under the free-memory guard.
+
 - **12-10 12:35: lead calls on round-1 blockers.**
   - **Intended replay moves are fine today.** The lead re-records every golden (47-A and the 17 behaviour-lock
     replays) once, after the 15:00 sim freeze.

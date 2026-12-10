@@ -260,10 +260,11 @@ if (devin) {
   cmd = AGY;
   // 2026-12-06: agy retired Gemini 3.8 Flash; Gemini 4 Carbon High is its fast tier now.
   cmdArgs = ['--print', prompt, '--model', 'gemini-4-carbon-high', '--dangerously-skip-permissions', '--output-format', 'text'];
-} else if (backend === 'ember' || backend === 'wonder') {
+} else if (backend === 'ember' || backend === 'wonder' || backend === 'muse11') {
   // muse CLI (owner 2026-11-30): Ember = fast, heavily RL'd coder, large allowance — grunt work, exploration,
   // reviews; Wonder = the stronger muse model. Not for 3D look work. Max reasoning (owner rule).
-  const model = backend === 'ember' ? 'muse-ember-1.0' : 'muse-wonder-1.0-contributor';
+  // muse11 (12-10): Ember 1.1 through the muse CLI subscription, a third Ember route beside ember11/ember11b.
+  const model = backend === 'muse11' ? 'muse-ember-1.1' : backend === 'ember' ? 'muse-ember-1.0' : 'muse-wonder-1.0-contributor';
   cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
   const promptFile = join(runDir, 'PROMPT.txt');
   const contributor = backend === 'wonder' ? ' --contributor-mode on' : '';
@@ -388,7 +389,7 @@ function launch(resume) {
   log.write(`
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
 `);
-  const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' });
+  const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' || backend === 'muse11' });
   if (backend === 'codex' || backend === 'codexro' || backend === 'terra') child.stdin.end(prompt); else child.stdin.end();
   const onData = (d) => { log.write(d); tail = (tail + d.toString()).slice(-4000); };
   child.stdout.on('data', onData);
