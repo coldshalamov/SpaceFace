@@ -9,7 +9,7 @@
 //
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
 //   swarm:killPopup    { pos, word, cause, friendlyFire, score, credits, wave, atS }
-//   swarm:word         { pos, word, mult, kind, atS } — one multi or hero per impact tick
+//   swarm:word         { pos, word, mult, kind, atS } — one multi, hero or machine per impact tick
 //   swarm:announce     { kind, text, count } — COLLATERAL, REVENGE, CLOSE CALL, LAST ONE
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
 //   swarm:roundClear   { wave, tally } — the count-up rows (FLAWLESS / SPEED / KILLS / CHAIN)
@@ -292,7 +292,7 @@ export const swarmJuice = {
     this._cueQueue = [];            // { at, payload } sound cues due on the sim clock
     this._slamCueAt = -Infinity;    // last round-slam cue set, so one arrival is one moment
     this._recoveryCalls = new Set(); // `${wave}:${text}` — each recovery named once per round
-    this._crushPending = new Map();  // entityId -> { toyId, attackerId, tick } awaiting the kill
+    this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
   },
 
@@ -387,7 +387,12 @@ export const swarmJuice = {
     this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, mult, contact };
     this._recordKillWindow(popup, now, 1, mult, payload.id, contact);
     const crush = this._crushPending.get(payload.id);
-    if (crush && tick - crush.tick <= 1) this._nameMachineKill(payload.id, crush.toyId);
+    // A held bite qualifies only when this kill is the machine's own (combat stamps
+    // cause 'crusher' on a crusher_jaws lethal): a gun finisher on the next tick
+    // keeps its own word, never a stale PRESSED.
+    if (crush && tick - crush.tick <= 1 && payload.cause === 'crusher') {
+      this._queueMachineKillWord(payload.id, crush.toyId, pos, contact, payload.cause);
+    }
     this._crushPending.delete(payload.id);
   },
 
@@ -409,19 +414,41 @@ export const swarmJuice = {
     const st = this.state;
     if (!liveSwarmRun(st) || payload?.entityId == null || payload.attackerId !== st.playerId) return;
     const tick = st.tick;
-    if (this._nameMachineKill(payload.entityId, payload.toyId)) return;
+    const machineId = payload.machineId ?? payload.toyId ?? null;
+    if (this._nameMachineKill(payload.entityId, machineId, payload.cause ?? null)) return;
+    // A confirmed lethal bite qualifies for the word slot on its own — no multi-kill
+    // window required, so a clean first press kill still reads PRESSED x2.5.
+    if (payload.lethal === true) {
+      const contact = Number.isFinite(payload.t) ? payload.t : simTimeOf(st);
+      this._queueMachineKillWord(payload.entityId, machineId, payload.pos, contact, payload.cause ?? null);
+      return;
+    }
+    // Only a kernel-held hit may still land lethal; a confirmed non-lethal bite is
+    // spent here and can never crown a later kill (gun or machine) with its name.
+    if (payload.deferred !== true) return;
     for (const [id, rec] of this._crushPending) {
       if (tick - rec.tick > 1) this._crushPending.delete(id);
     }
-    this._crushPending.set(payload.entityId, { toyId: payload.toyId, tick });
+    this._crushPending.set(payload.entityId, { toyId: machineId, tick });
   },
 
-  _nameMachineKill(entityId, machineId) {
-    const word = swarmMachineKillWord({ machineId });
+  _nameMachineKill(entityId, machineId, cause = null) {
+    const word = swarmMachineKillWord({ machineId, cause });
     const pending = this._pendingWord;
     if (!word || pending?.entityId !== entityId || pending.tick !== this.state.tick
       || pending.payload.kind !== 'multi') return false;
     Object.assign(pending.payload, { word, cause: 'machine', machineId, mult: SWARM_ROOM_KILL_PAY });
+    return true;
+  },
+
+  /** Queue a confirmed machine kill on the one word slot, renaming a pending multi if one is queued. */
+  _queueMachineKillWord(entityId, machineId, pos, contact, cause = null) {
+    if (this._nameMachineKill(entityId, machineId, cause)) return true;
+    const word = swarmMachineKillWord({ machineId, cause });
+    if (!word) return false;
+    this._queueKillWord({
+      pos, word, cause: 'machine', machineId, mult: SWARM_ROOM_KILL_PAY, kind: 'multi',
+    }, contact, entityId);
     return true;
   },
 

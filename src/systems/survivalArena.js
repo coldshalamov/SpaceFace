@@ -2425,7 +2425,7 @@ export const survivalArena = {
       approach,
       source: { kind: 'crusher_jaws', hullId: toy && toy.id != null ? String(toy.id) : 'crusher' },
     });
-    routeDamage({
+    const routed = routeDamage({
       attackerId,
       targetId: entity.id,
       packet,
@@ -2434,6 +2434,13 @@ export const survivalArena = {
     this._emit('combat:crushed', {
       entityId: entity.id,
       toyId: toy && toy.id != null ? toy.id : null,
+      // The lethal receipt names its machine: `lethal` is read after routing, so only a
+      // bite that actually took the hull qualifies as a machine kill downstream — a
+      // wounding bite never does. A kernel-held hit has not landed yet (`deferred`).
+      machineId: toy && toy.id != null ? toy.id : null,
+      lethal: entity.alive === false,
+      deferred: routed?.deferred === true,
+      pos: { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0) },
       damage,
       speed: crush.speed,
       attackerId,
