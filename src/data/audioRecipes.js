@@ -4643,6 +4643,104 @@ export const RECIPES = [
     filterType: 'lowpass', filterFreq: 700, filterQ: 1.2,
     distortionAmount: 0.3, distortionCurve: 'tanh',
   },
+  // --- Environment machine voices (fh2-feel-environment-environment-verb-sounds) ---
+  // The room's machines are characters; no environment kill is silent. The designed body lives
+  // in assets/audio/feel/<id>.wav (SAMPLE_BINDINGS below); these synth voices are the live layer
+  // and the no-sample fallback. Handlers in audioSystem.js: a machine kill (combat:crushed, by
+  // toy), the crane warning/drop, and the Arc Coil discharge. Every row names its visual twin.
+  {
+    // A hull down the furnace throat: a low roar rising, then cut off.
+    id: 'furnace_swallow',
+    twin: 'lagrange:swallowed',
+    category: 'impact',
+    type: 'noise_filtered',
+    noiseColor: 'pink',
+    gainEnvelope: { attack: 0.18, sustain: 0.5, release: 0.25 },
+    filterType: 'bandpass', filterFreq: 300, filterQ: 0.7,
+    subBass: { startFreq: 58, endFreq: 34, dur: 0.8, gain: 0.7 },
+    pitchRange: [0.92, 1.08],
+  },
+  {
+    // The press bed lands on what the pilot put there: a sheet-metal thud, ~90 ms.
+    id: 'press_slam',
+    twin: 'combat:crushed',
+    category: 'impact',
+    type: 'oscillator',
+    wave: 'sine',
+    baseFreq: 95, freqSweep: [95, 48], sweepTimeS: 0.04,
+    gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.0, release: 0.06 },
+    distortionAmount: 0.5, distortionCurve: 'tanh',
+    subBass: { startFreq: 95, endFreq: 48, dur: 0.09, gain: 0.85 },
+    transientClick: { gain: 0.8 },
+    pitchRange: [0.96, 1.04],
+  },
+  {
+    // The crusher's jaws close: grind under a crack.
+    id: 'crusher_bite',
+    twin: 'combat:crushed',
+    category: 'impact',
+    type: 'noise_burst',
+    noiseColor: 'pink',
+    gainEnvelope: { attack: 0.008, sustain: 0.25, release: 0.35 },
+    filterType: 'bandpass', filterFreq: 620, filterQ: 0.9,
+    distortionAmount: 0.45, distortionCurve: 'tanh',
+    subBass: { startFreq: 84, endFreq: 40, dur: 0.5, gain: 0.8 },
+    transientClick: { gain: 0.7 },
+    pitchRange: [0.94, 1.06],
+  },
+  {
+    // The crane's billet meets the plate: a deep thud with the floor ringing under it.
+    id: 'billet_land',
+    twin: 'foundry:craneDrop',
+    category: 'impact',
+    type: 'oscillator',
+    wave: 'sine',
+    baseFreq: 64, freqSweep: [64, 26], sweepTimeS: 0.25,
+    gainEnvelope: { attack: 0.002, sustain: 0.15, release: 0.6 },
+    distortionAmount: 0.5, distortionCurve: 'tanh',
+    subBass: { startFreq: 60, endFreq: 24, dur: 0.7, gain: 0.9 },
+    transientClick: { gain: 0.4 },
+    pitchRange: [0.96, 1.03],
+  },
+  // Crane warning: two tones (720/960 Hz) alternating for the 4 s the amber drop-zone light
+  // burns. The sample carries the first 0.6 s cycle; the synth repeats it (7 cycles, ~4 s).
+  {
+    id: 'crane_siren',
+    twin: 'foundry:craneWarning',
+    category: 'ui',
+    type: 'layered',
+    layers: ['crane_siren_lo', 'crane_siren_hi'],
+    gainMult: 0.85,
+    repeatCount: 6, repeatIntervalS: 0.6,
+  },
+  {
+    id: 'crane_siren_lo',
+    category: 'ui', type: 'oscillator', wave: 'square', delayS: 0,
+    baseFreq: 720,
+    gainEnvelope: { attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.2 },
+    filterType: 'lowpass', filterFreq: 1600, filterQ: 1.0,
+  },
+  {
+    id: 'crane_siren_hi',
+    category: 'ui', type: 'oscillator', wave: 'square', delayS: 0.3,
+    baseFreq: 960,
+    gainEnvelope: { attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.2 },
+    filterType: 'lowpass', filterFreq: 1800, filterQ: 1.0,
+  },
+  {
+    // The Arc Coil's strike: an electric crack, once per discharge (never once per bolt).
+    id: 'coil_strike',
+    twin: 'hazard:arcDischarge',
+    category: 'impact',
+    type: 'oscillator',
+    wave: 'square',
+    baseFreq: 1400, freqSweep: [1400, 300], sweepTimeS: 0.1,
+    gainEnvelope: { attack: 0.001, sustain: 0.05, release: 0.18 },
+    filterType: 'bandpass', filterFreq: 2400, filterQ: 1.6,
+    distortionAmount: 0.5, distortionCurve: 'tanh',
+    transientClick: { gain: 0.7 },
+    pitchRange: [0.9, 1.12],
+  },
 ];
 
 // PQ-158.00 — the sample-library hybrid bindings.
@@ -4710,6 +4808,13 @@ export const SAMPLE_BINDINGS = {
   sfx_boss_down: { id: 'sfx_boss_down', share: 0.7 },
   sfx_round_clear: { id: 'sfx_round_clear', share: 0.7 },
   sfx_death_sting: { id: 'sfx_death_sting', share: 0.7 },
+  // environment machine voices (fh2-feel-environment-environment-verb-sounds)
+  furnace_swallow: { id: 'furnace_swallow', share: 0.7 },
+  press_slam: { id: 'press_slam', share: 0.7 },
+  crusher_bite: { id: 'crusher_bite', share: 0.7 },
+  billet_land: { id: 'billet_land', share: 0.7 },
+  crane_siren: { id: 'crane_siren', share: 0.6 },
+  coil_strike: { id: 'coil_strike', share: 0.7 },
 
   // explosions
   sfx_explosion_small: { id: 'exp_small', share: 0.65 },

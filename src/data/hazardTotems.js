@@ -119,10 +119,8 @@ export const ARC_COIL = Object.freeze({
   // How the hit is typed through combat's damage route.
   damageType: 'energy',
   audio: Object.freeze({
-    charged: 'sfx_shield_blowout_discharge',
-    dormant: 'sfx_shield_break_crack',
-    chargedGain: 0.55,
-    dormantGain: 0.4,
+    // The strike itself is the audio owner's coil_strike on hazard:arcDischarge (charged gain
+    // 0.55, dormant 0.4 there); the sim publishes the discharge receipt only.
     // A low electrical loop while the coil is on the line (and through its 2 s afterglow).
     humRecipe: 'sfx_hazard_coil_hum',
     humGain: 0.32,

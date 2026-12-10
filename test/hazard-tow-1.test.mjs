@@ -278,7 +278,9 @@ test('a hit lands through the damage route with a shove, credited to the pilot o
   withFlag(true, () => h.step(Math.round(1 / SIM_DT)));
   const charged = h.events.slice(before).find((e) => e.name === 'combat:damage' && e.payload.targetId === foe.id);
   assert.equal(charged?.payload.attackerId, h.player.id, 'on the pilot\'s line the kill is the pilot\'s');
-  assert.ok(h.events.some((e) => e.name === 'audio:cue' && e.payload.id === ARC_COIL.audio.charged && e.payload.position));
+  // The discharge receipt is the audio owner's cue (its coil_strike voice, charged 0.55);
+  // the sim no longer also emits a borrowed shield voice on audio:cue.
+  assert.ok(h.events.some((e) => e.name === HAZARD_DISCHARGE_EVENT && e.payload.charged === true && e.payload.origin));
 });
 
 test('the first-time teaching card speaks once, when the pilot first comes within 400 WU', (t) => {

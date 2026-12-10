@@ -613,6 +613,38 @@ const SAMPLES = [
       { f0: 440, f1: 55, decay: 0.6, amp: 0.3, sweepDur: 0.5, trem: 0.5, tremHz: 11, attack: 0.01, at: 0.04 }],
     noise: [{ f0: 500, f1: 120, decay: 0.4, amp: 0.2, q: 0.8, attack: 0.01, sweepDur: 0.6, color: 'pink' }] },
 
+  // ---- environment machine voices (fh2-feel-environment-environment-verb-sounds) ----
+  // The furnace, press, crusher, crane and coil each have a voice. Every sample stays under
+  // 60 KB at the library's 32 kHz mono rate, and short enough that the whole encoded library
+  // keeps its 12 MiB ceiling (test/pq-158-00); the crane siren's 4 s warning is one two-tone
+  // cycle here and seven cycles in the synth recipe (src/data/audioRecipes.js).
+  { id: 'furnace_swallow', family: 'feel', tier: 1, dur: 0.6, drive: 2.6,
+    noise: [{ f0: 240, f1: 90, swell: 0.6, skew: 2, amp: 0.9, q: 0.7, sweepDur: 0.55, color: 'pink' }],
+    tone: [{ f0: 52, f1: 84, decay: 0.6, amp: 0.55, sweepDur: 0.5, attack: 0.15, square: true },
+      { f0: 58, f1: 36, decay: 0.4, amp: 0.7, sweepDur: 0.25, attack: 0.25 }] },
+  { id: 'press_slam', family: 'feel', tier: 1, dur: 0.1, drive: 3.0,
+    tone: [{ f0: 95, f1: 48, decay: 0.05, amp: 0.9, sweepDur: 0.04, attack: 0.001 }],
+    noise: [{ f0: 2400, f1: 700, decay: 0.02, amp: 0.8, q: 1.4, attack: 0.0004 }],
+    modals: [{ base: 340, count: 3, ratios: [1, 1.5, 2.3], decay: 0.06, amp: 0.5, attack: 0.001 }] },
+  { id: 'crusher_bite', family: 'feel', tier: 1, dur: 0.55, drive: 2.8,
+    noise: [{ f0: 700, f1: 180, decay: 0.4, amp: 0.8, q: 0.9, color: 'pink', attack: 0.008 },
+      { f0: 3000, decay: 0.03, amp: 0.9, q: 1.0, type: 'hp', attack: 0.0005, at: 0.02 }],
+    tone: [{ f0: 88, f1: 44, decay: 0.35, amp: 0.6, sweepDur: 0.18, square: true, attack: 0.004 }],
+    modals: [{ base: 160, count: 5, stretch: 1.9, decay: 0.25, amp: 0.45 }] },
+  { id: 'billet_land', family: 'feel', tier: 1, dur: 0.6, drive: 3.0,
+    tone: [{ f0: 64, f1: 26, decay: 0.45, amp: 1.0, sweepDur: 0.22, attack: 0.002 }],
+    modals: [{ base: 110, count: 5, stretch: 2.0, decay: 0.5, amp: 0.45 }],
+    noise: [{ f0: 500, f1: 120, decay: 0.35, amp: 0.7, q: 0.8, color: 'pink', attack: 0.002 }],
+    echo: { delay: 0.09, gain: 0.3, mix: 0.3 } },
+  { id: 'crane_siren', family: 'feel', tier: 1, dur: 0.6,
+    tone: [{ f0: 720, decay: 0.25, amp: 0.5, square: true, attack: 0.01 },
+      { f0: 960, decay: 0.25, amp: 0.5, square: true, attack: 0.01, at: 0.3 }] },
+  { id: 'coil_strike', family: 'feel', tier: 1, dur: 0.3, drive: 2.2,
+    noise: [{ f0: 3600, f1: 1200, decay: 0.08, amp: 0.9, q: 1.2, type: 'hp', attack: 0.0004 },
+      { f0: 1800, decay: 0.2, amp: 0.4, q: 3.0, attack: 0.001, at: 0.01 }],
+    tone: [{ f0: 1400, f1: 300, decay: 0.14, amp: 0.45, sweepDur: 0.1, attack: 0.001 }],
+    modals: [{ base: 2200, count: 4, stretch: 1.5, decay: 0.18, amp: 0.3, at: 0.005 }] },
+
   // ---- kills / subsystems / countermeasures ----
   { id: 'kill_confirm_chime', family: 'combat', tier: 1, dur: 0.5,
     tone: [{ f0: 740, f1: 1110, decay: 0.3, amp: 0.55, sweepDur: 0.14 }] },

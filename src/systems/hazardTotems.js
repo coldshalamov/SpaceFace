@@ -547,12 +547,9 @@ export function createHazardTotemDirector(ctx) {
       origin, segments, hits, strikes: hits.filter((h) => h.hop === 0).length,
       suppressed: walk.suppressed.length,
     });
-    const audio = kind.audio;
-    emit('audio:cue', {
-      id: charged ? audio.charged : audio.dormant,
-      position: { x: origin.x, z: origin.z },
-      gain: charged ? audio.chargedGain : audio.dormantGain,
-    });
+    // No audio:cue here: the audio owner subscribes to hazard:arcDischarge itself for the
+    // coil's strike voice (fh2-feel-environment-environment-verb-sounds) — one voice, not a
+    // borrowed shield crack stacked under a second crack.
     return true;
   }
 

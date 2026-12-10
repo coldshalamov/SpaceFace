@@ -145,6 +145,15 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   ['sfx_boss_down', { file: 'assets/audio/combat/sfx_boss_down.wav', tier: 1, loop: false, seconds: 0.9 }],
   ['sfx_round_clear', { file: 'assets/audio/combat/sfx_round_clear.wav', tier: 1, loop: false, seconds: 0.5 }],
   ['sfx_death_sting', { file: 'assets/audio/combat/sfx_death_sting.wav', tier: 1, loop: false, seconds: 0.9 }],
+  // Environment machine voices (fh2-feel-environment-environment-verb-sounds): authored by
+  // generate-samples.mjs (family 'feel'). The siren sample is one two-tone cycle; its recipe
+  // repeats the cycle to the crane's 4 s warning.
+  ['furnace_swallow', { file: 'assets/audio/feel/furnace_swallow.wav', tier: 1, loop: false, seconds: 0.6 }],
+  ['press_slam', { file: 'assets/audio/feel/press_slam.wav', tier: 1, loop: false, seconds: 0.1 }],
+  ['crusher_bite', { file: 'assets/audio/feel/crusher_bite.wav', tier: 1, loop: false, seconds: 0.55 }],
+  ['billet_land', { file: 'assets/audio/feel/billet_land.wav', tier: 1, loop: false, seconds: 0.6 }],
+  ['crane_siren', { file: 'assets/audio/feel/crane_siren.wav', tier: 1, loop: false, seconds: 0.6 }],
+  ['coil_strike', { file: 'assets/audio/feel/coil_strike.wav', tier: 1, loop: false, seconds: 0.3 }],
   ['wanted_alert', { file: 'assets/audio/ui/wanted_alert.wav', tier: 1, loop: false, seconds: 1.3 }],
   ['wanted_clear', { file: 'assets/audio/ui/wanted_clear.wav', tier: 1, loop: false, seconds: 0.8 }],
   ['station_hum_loop', { file: 'assets/audio/station/station_hum_loop.wav', tier: 2, loop: true, seconds: 4.0 }],

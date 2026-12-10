@@ -263,6 +263,26 @@ const FOUNDRY_PRESS_CUES = Object.freeze({
   // impact sample (sampleLibrary ladder_station_heavy) rides it as the clang at its asset gain.
   surge: Object.freeze({ recipeId: 'sfx_kill_sine', gain: 1, ladderId: 'ladder_station_heavy' }),
 });
+// fh2-feel-environment-environment-verb-sounds: the machine that took the hull names its voice.
+// Keyed by the crushing toy's id on the combat:crushed receipt (survivalArena._crushBody) — the
+// same id vocabulary swarmJuice's machine-kill words read. Check order matters: the start-press
+// ram's id carries both words.
+function machineCrushRecipe(toyId) {
+  const id = String(toyId || '').toLowerCase();
+  if (!id) return null;
+  if (id.includes('billet')) return 'billet_land';
+  if (id.includes('press')) return 'press_slam';
+  if (id.includes('furnace') || id.includes('throat')) return 'furnace_swallow';
+  if (id.includes('crush')) return 'crusher_bite';
+  return null;
+}
+function machineEventPosition(p) {
+  if (!p) return null;
+  const at = p.position && Number.isFinite(p.position.x) && Number.isFinite(p.position.z) ? p.position
+    : p.origin && Number.isFinite(p.origin.x) && Number.isFinite(p.origin.z) ? p.origin
+      : Number.isFinite(p.x) && Number.isFinite(p.z) ? p : null;
+  return at ? { x: at.x, z: at.z } : null;
+}
 const POCKET_BEAT_MIN_GAP_S = 6;
 const POCKET_BEAT_GAIN = 0.45;
 const POCKET_BEAT_RATE_LO = 0.92;
@@ -3511,6 +3531,14 @@ export const audio = {
     // LOOK-6 — the presses are heard: a hydraulic hiss on the warning, a clang and thump on the
     // drop. The sim emits one `audio:foundryPress` edge per phase per press (foundryGate.js).
     bus.on('audio:foundryPress', (p) => this._onFoundryPress(p));
+    // fh2-feel-environment-environment-verb-sounds: a machine kill is never silent. The press,
+    // crusher and furnace throat publish combat:crushed with the crushing toy's id; the billet's
+    // footprint verdict (crane job) will publish the same receipt with a billet toy id.
+    bus.on('combat:crushed', (p) => this._onMachineCrushed(p));
+    // The bridge crane (fh2-feel-environment-foundry-bridge-crane) warns 4 s before the drop and
+    // publishes the drop itself; the siren and the landing thud sit on those two receipts.
+    bus.on('foundry:craneWarning', (p) => this._onCraneWarning(p));
+    bus.on('foundry:craneDrop', (p) => this._onCraneDrop(p));
     bus.on('ship:boostStart', (p) => {
       // Boost activation: a dedicated breathy whoosh, distinct from explosions.
       // Player-only (NPCs spam this).
@@ -3576,6 +3604,10 @@ export const audio = {
         busName: 'ambient',
       } : null);
     });
+    // The Arc Coil's strike cracks once per discharge (the receipt carries every bolt; the
+    // sound is one voice, capped by the discharge itself — a charged ring of six bolts is one
+    // crack, not six).
+    bus.on('hazard:arcDischarge', (p) => this._onCoilStrike(p));
     rt._trailerScoreDispose = bindTrailerScore(this);
     rt._ironKrakenAudioDispose = bindIronKrakenAudio(this);
     bus.on('tether:reel', (p) => this._onMasslineInstrument('reel', p));
@@ -6785,6 +6817,45 @@ export const audio = {
       }
     }
     return voice;
+  },
+
+  // fh2-feel-environment-environment-verb-sounds: the crushing machine speaks on the kill
+  // receipt, at the victim. combat:crushed (survivalArena._crushBody) carries the toy id and
+  // nothing else positional, so the voice sits on the victim's own point. A receipt from a toy
+  // that is no killing machine (a plate the player slammed) keeps the generic room-kill voice.
+  _onMachineCrushed(p) {
+    if (!p) return null;
+    const recipeId = machineCrushRecipe(p.toyId);
+    if (!recipeId) return null;
+    const entity = p.entityId != null && this.state && this.state.entities
+      && typeof this.state.entities.get === 'function' ? this.state.entities.get(p.entityId) : null;
+    const position = entity && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)
+      ? { x: entity.pos.x, z: entity.pos.z }
+      : machineEventPosition(p);
+    return this.play(recipeId, { position, gain: 0.9 });
+  },
+
+  // The crane siren warns for the 4 s the amber drop-zone light burns — the sound is the cue to
+  // time a throw (or leave the zone). Warning-class so it cuts the mix like the gate klaxon.
+  _onCraneWarning(p) {
+    return this.play('crane_siren', { position: machineEventPosition(p), gain: 0.8, warning: true });
+  },
+
+  // The billet lands: a deep thud with the floor ringing, at the drop point.
+  _onCraneDrop(p) {
+    return this.play('billet_land', { position: machineEventPosition(p), gain: 0.95 });
+  },
+
+  // One electric crack per Arc Coil discharge. Charged (on the pilot's line) is the full strike;
+  // dormant is the same crack pitched down and quieter, as the borrowed shield voices were.
+  _onCoilStrike(p) {
+    if (!p) return null;
+    const charged = p.charged === true;
+    return this.play('coil_strike', {
+      position: machineEventPosition(p),
+      gain: charged ? 0.55 : 0.4,
+      rate: charged ? 1 : 0.85,
+    });
   },
 
   // The rock calving's two audible beats, keyed off the chain's own receipts. One family: groan
