@@ -13,15 +13,7 @@
 //   reflectAxis        — a shot's reflection off the surface it struck (the spark spray axis);
 //   seed01 / seedSigned— deterministic presentation seeds from ids and ticks.
 
-// A/B switch for matched within-session measurement: `?ovh06b=off` restores the pre-OVH-06b
-// presentation (no struck-hull flash, no reflection spray, smoke from 40 %, no spark/fire tiers).
-try {
-  if (typeof location !== 'undefined' && /[?&]ovh06b=off/.test(location.search || '')) globalThis.__ovh06bOff = true;
-} catch (_) { /* no location: enabled */ }
-/** Dynamic so a probe can flip it mid-session (`globalThis.__ovh06bOff = true`). */
-export function bodyHitEnabled() {
-  return globalThis.__ovh06bOff !== true;
-}
+import { IMPACT_CHAIN } from '../../data/killBeat.js';
 
 export const BODY_TIER_CLEAN = 0;
 export const BODY_TIER_SMOKE = 1;   // <= 60 % hull: a smoke trail
@@ -87,19 +79,17 @@ export function seedSigned(id, tick = 0, salt = 0) {
 
 // ---- the two-frame flash -----------------------------------------------------------------------
 
-export const HIT_FLASH_FRAME_S = 1 / 60;
-export const HIT_FLASH_FRAMES = 2;
-export const HIT_FLASH_S = HIT_FLASH_FRAME_S * HIT_FLASH_FRAMES;
+export const HIT_FLASH_S = IMPACT_CHAIN.flashEndS;
 /** Reduced flashing keeps the hit readable (a dim, slightly longer glint) and never strobes. */
 export const HIT_FLASH_REDUCED_SCALE = 0.28;
-export const HIT_FLASH_REDUCED_S = 0.12;
+export const HIT_FLASH_REDUCED_S = IMPACT_CHAIN.reducedFlashEndS;
 
 /**
  * Emissive boost on the struck hull, 0..1, from the age of the last hit.
  * Normal: full on both frames, then gone. Reduced flash: a low, smooth, longer glint.
  */
 export function hitFlashLevel(ageS, strength = 1, reducedFlash = false) {
-  if (!(ageS >= 0)) return 0;
+  if (!(ageS >= IMPACT_CHAIN.contactS)) return 0;
   const k = strength < 0 ? 0 : strength > 1 ? 1 : strength;
   if (reducedFlash) {
     if (ageS >= HIT_FLASH_REDUCED_S) return 0;
@@ -150,7 +140,7 @@ export function createHitFlashBook(capacity = 64) {
       const age = now - born[slot];
       let out = hitFlashLevel(age, power[slot], reducedFlash);
       // A slow frame must still show the flash once: the first read after a hit never returns 0.
-      if (out === 0 && seen[slot] === 0) out = hitFlashLevel(0, power[slot], reducedFlash);
+      if (out === 0 && seen[slot] === 0) out = hitFlashLevel(IMPACT_CHAIN.contactS, power[slot], reducedFlash);
       if (out > 0) seen[slot] = 1;
       if (out === 0 && age > HIT_FLASH_REDUCED_S + 0.05) { ids[slot] = null; used -= 1; }
       return out;

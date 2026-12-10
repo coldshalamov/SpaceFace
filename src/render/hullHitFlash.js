@@ -1,8 +1,8 @@
 // OVH-06b — the two-frame emissive flash on the struck hull.
 //
 // The VFX owner (`vfx.js`, `combat:damage`) notes a hit into the shared flash book; the renderer's
-// per-entity pass calls `syncHullHitFlash` for the entity's mesh group. A struck body brightens
-// for two frames and is back to its authored look; a hull that is not hit costs one Map lookup.
+// per-entity pass calls `syncHullHitFlash` for the entity's mesh group. The book reads the
+// impact-chain timing and the authored look returns after the two-frame flash.
 //
 // Hull materials are shared across ships, so a shared material is never edited. The first time a
 // hull flashes, each of its opaque lit meshes is given a private clone, kept in a WeakMap and

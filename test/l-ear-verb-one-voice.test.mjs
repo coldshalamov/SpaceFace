@@ -133,12 +133,11 @@ test('L-EAR seed 4242: a mid-band player kill plays the signature once — no sp
   assert.ok(!ids.includes('sfx.killMedium'), 'the composite owns the blended body');
   assert.ok(!ids.includes('sfx_kill_confirm'), 'the confirm is a layer inside, not a second play');
 
-  // The graded split is still correct where the composite would mis-voice the mass.
+  // A light kill uses its own body voice, with no second confirm.
   played.length = 0;
   host._onKilled({ id: 'wasp-9', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
   const light = played.map((row) => row.id);
-  assert.ok(light.includes('sfx.killLight'), 'a light hull keeps its light body');
-  assert.ok(light.includes('sfx_kill_confirm'), 'a light hull still earns the confirm layer');
+  assert.deepEqual(light, ['sfx.killLight']);
 
   played.length = 0;
   host._onKilled({ id: 'npc-duel', killerId: 'other', mass: 64, type: 'ship', pos: { x: 0, z: 0 } });

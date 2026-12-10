@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {
   BODY_TIER_CLEAN, BODY_TIER_SMOKE, BODY_TIER_SPARKS, BODY_TIER_FIRE,
   HIT_FLASH_S, HIT_FLASH_REDUCED_SCALE, HIT_FLASH_REDUCED_S,
-  bodyDamageTier, bodyHitEnabled, corkscrewOffset, createHitFlashBook, hitFlashLevel,
+  bodyDamageTier, corkscrewOffset, createHitFlashBook, hitFlashLevel,
   lampFlicker, plumeStutter, reflectAxis, seed01, seedSigned, tierEmitRates,
 } from '../src/render/vfx/bodyHitRead.js';
 import { HULL_FLASH_INTENSITY, syncHullHitFlash, hullFlashMeshCount, warmHullHitFlash } from '../src/render/hullHitFlash.js';
@@ -109,13 +109,6 @@ test('the drive flickers at 30 percent, stutters at 10, and reduced flash remove
   assert.ok(sparksMin >= 0.55 && sparksMin < 0.9, `flicker never drops the drive out (${sparksMin})`);
   assert.ok(fireMin <= 0.15, `stutter cuts the drive out in bursts (${fireMin})`);
   assert.ok(reducedMin >= 0.8, `reduced flash breathes, it does not strobe (${reducedMin})`);
-});
-
-test('the A/B switch restores the old presentation', () => {
-  assert.equal(bodyHitEnabled(), true);
-  globalThis.__ovh06bOff = true;
-  try { assert.equal(bodyHitEnabled(), false); } finally { delete globalThis.__ovh06bOff; }
-  assert.equal(bodyHitEnabled(), true);
 });
 
 function makeHull() {

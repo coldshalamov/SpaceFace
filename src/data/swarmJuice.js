@@ -154,7 +154,7 @@ export function swarmKillCauseWord({
 // kill word names the MACHINE, not the cause family: the throw was the skill, the machine
 // was the weapon. Rows are keyed by machine kind; known machine ids resolve to their kind
 // first (the Foundry start press is a `crusher` toy that must say PRESSED, not CRUSHED).
-// The word rides the one `swarm:word` surface as a hero beat; the pay suffix is the room
+// The word rides the `swarm:word` surface when a machine kill completes a multi; the pay suffix is the room
 // multiplier the rewards already paid (SWARM_ROOM_KILL_PAY in survivalRewards.js).
 
 /** The stencilled word each room machine speaks when it takes a pilot-moved hull. */
@@ -200,7 +200,7 @@ export function swarmMachineKillWord({ cause = null, machineId = null, machineKi
 // --- The multi-kill announcer (§5.3) ----------------------------------------------
 
 /** Kills inside this sim-time window count toward one announcement. */
-export const SWARM_MULTI_WINDOW_S = 0.6;
+export const SWARM_MULTI_WINDOW_S = 1.5;
 /** Physics causes — the ones a PILE-UP is made of. */
 export const SWARM_PILEUP_CAUSES = Object.freeze(['collision', 'terrain']);
 

@@ -197,7 +197,6 @@ import { bindOutputDeviceFollow, planDeviceChange, planSinkRebind } from './outp
 import { heatLevelFor } from '../systems/heat.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { hash32 } from '../core/rng.js';
-import { resolveKillBeat } from '../data/killBeat.js';
 import { createWreckCoolingMemory, planWreckCooling } from './wreckCoolingVoice.js';
 import { GATE_THROAT_PEAK, admitGateThroatCaption, planGateThroat } from './gateThroatVoice.js';
 import {
@@ -3197,19 +3196,6 @@ export const audio = {
       const position = pos || (target ? { x: target.pos.x, z: target.pos.z } : null);
       this.play('sfx_shield_restore', { position, gain: isPlayer ? 0.8 : 0.4, isPlayer });
     });
-    bus.on('entity:killed', committedImpact((p) => this._onKilled(p)), { committedPresentation: true });
-    // WS5: the room answers — one massive resonant punctuation when the player kills with a
-    // thrown rock, a wall or a hazard. The 0.35 s cooldown collapses a bowling multi-kill into
-    // a single hit instead of clipped stacking.
-    bus.on('entity:killed', committedImpact((p) => {
-      if (!isEnvironmentalKillPayload(p, this.state && this.state.playerId)) return;
-      const rtK = this.rt;
-      if (!rtK) return;
-      const nowK = rtK.ctx ? rtK.ctx.currentTime : 0;
-      if (Number.isFinite(rtK._roomKillLastS) && nowK - rtK._roomKillLastS < 0.35) return;
-      rtK._roomKillLastS = nowK;
-      this.play('sfx_room_kill_punch', { position: p && p.pos, gain: 0.85 });
-    }), { committedPresentation: true });
     bus.on('entity:destroyed', (p) => this._onDestroyed(p), { presentation: true });
     // X4 boss read: a boss body's spawn/end is the music's own event, not a per-frame scan.
     // A capital boss or an arena boss (bossDressing) enters the boss stem; its death releases it.
@@ -6172,7 +6158,7 @@ export const audio = {
     this.play(OPTIC_REKINDLE_RECIPE, { position: p.pos || null, gain: 0.32 });
   },
 
-  _onKilled(p) {
+  _onKilled(p, mass) {
     if (!p) return;
     const rt = this.rt, ctx = rt.ctx;
     // player:death owns the player's defeat sound. entity:killed is also emitted for NPC-vs-NPC
@@ -6190,86 +6176,26 @@ export const audio = {
         playerRelevance: 1,
       });
     }
-    const isCapital = p.victimClass === 'capital' || p.victimClass === 'large' || p.type === 'station';
-    // One kill, one beat: the boom lands at the kill event's time plus the SAME per-class offset the
-    // picture uses (data/killBeat.js: small 0, medium 40 ms, large 80 ms, capital 120 ms), so
-    // sound and fireball cannot drift. No overload wait, no wait for the hull's rupture.
-    const killEntities = this.state && this.state.entities;
-    const killLive = killEntities && typeof killEntities.get === 'function' ? killEntities.get(p.id) : null;
-    const overloadDelayS = resolveKillBeat(p, killLive).recipe.offsetS;
-    if (ctx) {
-      this.play('sfx_reactor_overload', {
-        position: p.pos,
-        startTime: ctx.currentTime + 0.02,
-        gain: isCapital ? 1.0 : 0.62,
-        critical: killedByPlayer,
-      });
-    }
-    if (isCapital && ctx) {
+    // The presented fireball releases this voice. Web Audio does not count through a hero hold.
+    const body = resolveKillMassVoice({
+      mass: mass ?? p.mass, type: p.type, victimClass: p.victimClass, killedByPlayer,
+    });
+    const roomKill = body.band !== 'capital' && isEnvironmentalKillPayload(p, this.state.playerId);
+    const signatureBundle = !roomKill && killedByPlayer && body.recipeId === 'sfx.killMedium';
+    let recipeId = body.recipeId;
+    if (roomKill) recipeId = 'sfx_room_kill_punch';
+    else if (signatureBundle) recipeId = signature.recipeId;
+    if (body.hush && ctx) {
       this._duckMusic(undefined, { source: 'collision' });
-      // Breathless beat: the world goes quiet under the delayed explosion so its roar returns
-      // against silence — scale reads through the contrast, not the loudness.
-      this._triggerHush({ kind: 'capital', pos: p.pos });
-      if (p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)) {
-        const radius = p.victimRadius || p.radius || 120;
-        const span = radius * 0.7;
-        const pos1 = {
-          x: p.pos.x + capitalPredetonationOffset(p.id, 0) * span,
-          z: p.pos.z + capitalPredetonationOffset(p.id, 1) * span,
-        };
-        const pos2 = {
-          x: p.pos.x + capitalPredetonationOffset(p.id, 2) * span,
-          z: p.pos.z + capitalPredetonationOffset(p.id, 3) * span,
-        };
-        // Two short combat ticks, then the blast. Not menu hovers.
-        this.play(CAPITAL_PREDET_RECIPE, { position: pos1, startTime: ctx.currentTime + 0.05, gain: 0.55, rate: 1, critical: killedByPlayer });
-        this.play(CAPITAL_PREDET_RECIPE, { position: pos2, startTime: ctx.currentTime + 0.20, gain: 0.55, rate: 1.08, critical: killedByPlayer });
-      }
-      // Play the main capital explosion in 400ms
-      this.play('sfx.killCapital', { position: p.pos, startTime: ctx.currentTime + overloadDelayS, gain: 1.0, critical: killedByPlayer });
-      if (killedByPlayer) {
-        this.play('sfx_kill_confirm', {
-          position: p.pos, startTime: ctx.currentTime + overloadDelayS + 0.02, gain: 0.72, critical: true,
-          // SWARM-06: the kill chain lifts the confirm's pitch a step at a time — the run's
-          // climb is audible in the reward voice itself. Zero chain reads exactly 1.
-          rate: swarmKillPitch(rt && rt._swarmChain),
-        });
-      }
-    } else {
-      const entities = this.state && this.state.entities;
-      const victim = entities && typeof entities.get === 'function' ? entities.get(p.id) : null;
-      const mass = Number.isFinite(p.mass) ? p.mass
-        : Number.isFinite(p.victimMass) ? p.victimMass
-          : victim && Number(victim.mass);
-      const body = resolveKillMassVoice({
-        mass, type: p.type, victimClass: p.victimClass, killedByPlayer,
-      });
-      // The mid-band player kill is exactly the first-hour signature: sfx.killConfirmed's
-      // layers ARE sfx.killMedium's blended body plus the rising confirm. Schedule it as
-      // the single authored composite — at its authored tuning, lifted only by the swarm
-      // chain ladder — instead of two coincident recipes. Light and heavy bodies keep the
-      // graded split (the composite's fixed sine+noise body would mis-voice their mass),
-      // and capital keeps its own delayed beat above.
-      const signatureBundle = killedByPlayer && body.recipeId === 'sfx.killMedium';
-      this.play(signatureBundle ? signature.recipeId : body.recipeId, {
-        position: p.pos,
-        startTime: ctx ? ctx.currentTime + overloadDelayS : undefined,
-        gain: body.gain,
-        rate: signatureBundle ? swarmKillPitch(rt && rt._swarmChain) : body.rate,
-        critical: killedByPlayer,
-        primary: killedByPlayer,
-      });
-      if (body.confirmRecipeId && !signatureBundle) {
-        this.play(body.confirmRecipeId, {
-          position: p.pos,
-          startTime: ctx ? ctx.currentTime + overloadDelayS + 0.02 : undefined,
-          gain: 0.72,
-          critical: true,
-          primary: true,
-          rate: swarmKillPitch(rt && rt._swarmChain),
-        });
-      }
+      this._triggerHush({ kind: body.hush, pos: p.pos });
     }
+    this.play(recipeId, {
+      position: p.presentation?.position || p.pos,
+      gain: roomKill ? 0.85 : body.gain,
+      rate: signatureBundle ? swarmKillPitch(rt && rt._swarmChain) : body.rate,
+      critical: killedByPlayer,
+      primary: killedByPlayer,
+    });
   },
 
   _onDestroyed(p) {
@@ -9055,6 +8981,7 @@ export const audio = {
   _onCue(cue) {
     const id = typeof cue === 'string' ? cue : cue && cue.id;
     if (!id) return;
+    if (id === 'combat.damage.kill') return this._onKilled(cue.kill, cue.mass);
     if (id === 'massline.slingshotApex') this._maybeStuntHush({ apex: true, cueId: id });
     // Juice emits presentation:vfxCue then audio:cue with the same id. Unmapped juice ids used
     // to collapse to a UI click on top of the visual-event recipe; the visual-event path owns them.

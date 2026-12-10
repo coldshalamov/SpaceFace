@@ -15,7 +15,7 @@
 // clean (>60 %) operational, smoke (30–60 %) damaged, sparks+fire (<=30 %) critical, <=0 destruction.
 // The retired 'stressed' state (50–75 %, visually identical to operational) no longer exists.
 import * as THREE from 'three';
-import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, bodyHitEnabled, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
+import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
 
 // Named states this driver can present, boundary-keyed to the body ladder fractions. Frozen.
 export const DAMAGE_STATES = Object.freeze({
@@ -39,12 +39,6 @@ export function damageStateFor(hullFrac) {
 export function isAnimatedDamageState(entity) {
   if (!entity || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return false;
   return bodyDamageTier(entity.hull, entity.hullMax) >= BODY_TIER_SMOKE;
-}
-
-// Cache a cheap deterministic RNG per-mesh so flicker/shedding looks stable-ish, not white-noise.
-function makeShedRng(seed) {
-  let s = seed | 0 || 1;
-  return () => { s = (s * 1664525 + 1013904223) | 0; return ((s >>> 0) % 1000) / 1000; };
 }
 
 /**
@@ -81,37 +75,31 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
   const driveCore = parts.driveCore || null;
   const plume = parts.plume || null;
 
-  const rng = makeShedRng((root.uuid.charCodeAt(0) * 97 + 7) | 0);
   let lastState = 'operational';
   let lastVisualState = null;
 
   function setStateVisuals(stateId, frac, now, entityId = root.uuid, reducedFlash = false) {
     // ----- emissive light groups: failed lights are the most readable damage cue -----
-    const flicker = (period, depth) => 1 - depth * (0.5 + 0.5 * Math.sin(now * period)); // 1→(1-depth)
     if (stateId === 'operational') {
       for (let i = 0; i < navLights.length; i++) navLights[i].material.emissiveIntensity = navLightBase[i];
       for (let i = 0; i < sensorSlits.length; i++) sensorSlits[i].material.emissiveIntensity = sensorBase[i];
     } else if (stateId === 'damaged') {
-      // A nav-light group dims — the most readable non-HUD damage cue (§9.11 #3). With the
-      // body-hit read live, wounded lamps genuinely flicker instead of sitting at a flat dim.
+      // Wounded nav lights dim and flicker (§9.11 #3).
       const severity = 0.45;
       for (let i = 0; i < navLights.length; i++) {
-        navLights[i].material.emissiveIntensity = bodyHitEnabled()
-          ? navLightBase[i] * (0.15 + 0.35 * lampFlicker(`${entityId}:nav:${i}`, now, severity, reducedFlash))
-          : navLightBase[i] * 0.10;
+        navLights[i].material.emissiveIntensity = navLightBase[i]
+          * (0.15 + 0.35 * lampFlicker(`${entityId}:nav:${i}`, now, severity, reducedFlash));
       }
       for (let i = 0; i < sensorSlits.length; i++) sensorSlits[i].material.emissiveIntensity = sensorBase[i];
     } else { // critical
       const severity = 1;
       for (let i = 0; i < navLights.length; i++) {
-        navLights[i].material.emissiveIntensity = bodyHitEnabled()
-          ? navLightBase[i] * lampFlicker(`${entityId}:nav:${i}`, now, severity, reducedFlash)
-          : navLightBase[i] * flicker(11 + i * 3, 0.85);
+        navLights[i].material.emissiveIntensity = navLightBase[i]
+          * lampFlicker(`${entityId}:nav:${i}`, now, severity, reducedFlash);
       }
       for (let i = 0; i < sensorSlits.length; i++) {
-        sensorSlits[i].material.emissiveIntensity = bodyHitEnabled()
-          ? sensorBase[i] * lampFlicker(`${entityId}:sensor:${i}`, now, 0.85, reducedFlash)
-          : sensorBase[i] * flicker(7 + i * 2, 0.7);
+        sensorSlits[i].material.emissiveIntensity = sensorBase[i]
+          * lampFlicker(`${entityId}:sensor:${i}`, now, 0.85, reducedFlash);
       }
     }
 
@@ -133,11 +121,8 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
     if (driveCore) driveCore.visible = true;
     if (plume && plume.material) {
       if (stateId === 'critical') {
-        plume.material.opacity = bodyHitEnabled()
-          // Critical is the sparks+fire tiers (<=30 %): the whole band stutters at BODY_TIER_FIRE
-          // (3), matching the shed panels and dead lamps that open at the sparks tier.
-          ? plumeBaseOpacity * plumeStutter(entityId, now, 3, reducedFlash)
-          : plumeBaseOpacity * (0.5 + 0.4 * rng()) * flicker(13, 0.4);
+        // The whole critical band stutters, matching shed panels and dead lamps.
+        plume.material.opacity = plumeBaseOpacity * plumeStutter(entityId, now, 3, reducedFlash);
       }
       // For non-critical states the drive-fan onBeforeRender re-asserts plume opacity from speed each
       // frame, so we leave it to that path (don't fight it).

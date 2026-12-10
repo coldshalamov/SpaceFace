@@ -30,17 +30,15 @@ import {
   swarmStyleReadout,
 } from './survivalHud.js';
 import { getStage } from './stage.js';
-import { floatLedger, FT_PRIORITY, seatOutOfRects } from './floatingTextRules.js';
-import { createAvoidRects } from './hudAvoidRects.js';
+import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine } from '../data/swarmJuice.js';
+import { IMPACT_CHAIN } from '../data/killBeat.js';
+import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 
 const STYLE_ID = 'sf-sj-css';
 const POPUP_POOL = 40;
-/** Sim-second lifetimes — pause and slow-time hold the beat with the world. */
-const POPUP_TTL_S = 1.05;
-/** One kill word on screen; the next inside this window is dropped (a hero may replace a multi). */
-const WORD_GATE_S = 1.2;
+const IMPACT_POPUP_LIFE_S = IMPACT_CHAIN.wordEndS - IMPACT_CHAIN.wordS;
 const CALL_TTL_S = 1.25;
 const TIER_TTL_S = 1.4;
 const SLAM_LINGER_S = 0.75;
@@ -226,9 +224,8 @@ export const swarmJuiceHud = {
     this._resetModel();
     this._unsubs = [];
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    // The one word surface: `swarm:word` (multi-kills and hero beats only) paints a stencilled
-    // word at the kill point. Per-kill `swarm:killPopup` is the score ledger and paints nothing.
-    this._unsubs.push(this.bus.on('swarm:word', (p) => this._onWord(p)));
+    this._unsubs.push(this.bus.on('swarm:word', (p) => this._queueImpactPopup(p, p?.kind)));
+    this._unsubs.push(this.bus.on('swarm:killPopup', (p) => this._queueImpactPopup(p, 'score')));
     // fh2-feel-verbs-mastery-marks — the detector's stamp receipt for a once-ever first.
     this._unsubs.push(this.bus.on('swarm:masteryStamp', (p) => this._onMasteryStamp(p)));
     this._unsubs.push(this.bus.on('swarm:announce', (p) => this._onAnnounce(p)));
@@ -257,8 +254,7 @@ export const swarmJuiceHud = {
   },
 
   destroy() {
-    for (const p of this._popups || []) if (p.entry) floatLedger.release(p.entry);
-    this._popups = [];
+    this._clearImpactPopups();
     this._releaseStageBanner();
     if (swarmChainBridge.owner === 'juice') swarmChainBridge.owner = null;
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
@@ -296,9 +292,7 @@ export const swarmJuiceHud = {
     this._tierName = '';
     this._tierUntil = 0;
     this._calls = [];
-    this._popups = [];
-    this._lastWordAt = -Infinity;
-    this._wordKind = '';
+    this._clearImpactPopups();
     this._slam = null;
     this._fightUntil = 0;
     this._clear = null;
@@ -365,36 +359,30 @@ export const swarmJuiceHud = {
     const visible = live && st.mode === 'flight' && !(st.ui && st.ui.docked)
       && this._level !== 'off';
     if (!visible) {
-      // fh2-feel-verbs-mastery-marks — a first stamps in Adventure too: outside a Swarm run
-      // the stamp is the only piece this layer paints, alone, in flight, never docked, and
-      // never under Arcade effects Off. Deliberately NO phase term: Adventure flight rides
-      // the `inactive` envelope sentinel (createRunState default; runSession.begin only
-      // stamps non-adventure runs), so gating on phase hid every Adventure stamp unseen.
-      const stampNow = Number.isFinite(st.simTime) ? st.simTime : 0;
-      const stampLive = !!this._stamp && stampNow < this._stamp.until
-        && !!run && st.mode === 'flight'
-        && !(st.ui && st.ui.docked) && this._level !== 'off';
-      if (!stampLive) {
-        if (this._stamp && stampNow >= this._stamp.until) this._stamp = null;
+      const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
+      if (this._stamp && simNow >= this._stamp.until) this._stamp = null;
+      const flightEffects = !!run && st.mode === 'flight' && !st.ui?.docked && this._level !== 'off';
+      const showImpact = flightEffects && run.kind === 'adventure'
+        && (this._impactPending.length > 0 || this._popups.length > 0);
+      const showStamp = flightEffects && !!this._stamp;
+      if (!showImpact && !showStamp) {
+        this._clearImpactPopups();
         this._hide();
         return;
       }
-      const stampDom = this._ensureDom();
-      if (!stampDom) return;
-      this._show(stampDom);
+      const dom = this._ensureDom();
+      if (!dom) return;
+      this._show(dom);
+      for (const item of [dom.hero, dom.calls, dom.shatter, dom.slam, dom.tally, dom.card, dom.boss, dom.bossDown]) {
+        setHidden(item, true);
+      }
+      if (dom.root.dataset.level !== this._level) dom.root.dataset.level = this._level;
+      if (showStamp) this._text(dom.stamp, this._stamp.text);
+      setHidden(dom.stamp, !showStamp);
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
-      setHidden(stampDom.hero, true);
-      setHidden(stampDom.calls, true);
-      setHidden(stampDom.shatter, true);
-      setHidden(stampDom.slam, true);
-      setHidden(stampDom.tally, true);
-      setHidden(stampDom.card, true);
-      setHidden(stampDom.boss, true);
-      setHidden(stampDom.bossDown, true);
-      this._text(stampDom.stamp, this._stamp.text);
-      setHidden(stampDom.stamp, false);
+      this._paintImpactPopups(worldNowFor(st), this._level === 'reduced');
       return;
     }
     const dom = this._ensureDom();
@@ -659,42 +647,42 @@ export const swarmJuiceHud = {
     setHidden(dom.stamp, !this._stamp);
     if (this._stamp) this._text(dom.stamp, this._stamp.text);
 
-    // --- the kill word (one at a time; pool stays clean with zero layout reads) --
-    let write = 0;
-    for (let i = 0; i < this._popups.length; i++) {
-      const p = this._popups[i];
-      if (simNow - p.at <= POPUP_TTL_S) this._popups[write++] = p;
-      else { p.node.hidden = true; if (p.entry) { floatLedger.release(p.entry); p.entry = null; } }
+    if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
+    else this._paintImpactPopups(worldNowFor(st), reduced);
+  },
+
+  _paintImpactPopups(now, reduced) {
+    for (let i = this._popups.length - 1; i >= 0; i--) {
+      const popup = this._popups[i];
+      if (now >= popup.atS + IMPACT_POPUP_LIFE_S) this._removeImpactPopup(popup);
     }
-    this._popups.length = write;
-    const project = this._popups.length > 0 && this.helpers && typeof this.helpers.worldToScreen === 'function'
-      ? this.helpers.worldToScreen : null;
-    if (project) {
-      for (const p of this._popups) {
-        _world.x = p.wx; _world.z = p.wz;
-        const s = project(_world, _screen);
-        if (s && s.onScreen !== false && Number.isFinite(s.x) && Number.isFinite(s.y)) {
-          let px = s.x, py = s.y, fade = 1;
-          if (p.entry) { p.entry.x = px; p.entry.y = py; }
-          if (p.w > 0 && p.h > 0) {
-            const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280;
-            const vh = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720;
-            const seat = seatOutOfRects({ x: px, y: py, w: p.w, h: p.h }, this._avoid().get(), { w: vw, h: vh });
-            px = seat.x; py = seat.y; fade = seat.fade;
-          }
-          const tx = Math.round(px);
-          const ty = Math.round(py);
-          if (p.tx !== tx || p.ty !== ty) {
-            p.tx = tx;
-            p.ty = ty;
-            p.node.style.transform = `translate(${tx}px, ${ty}px)`;
-          }
-          const filter = fade < 1 ? `opacity(${fade})` : '';
-          if (p.filter !== filter) { p.filter = filter; p.node.style.filter = filter; }
-          if (p.nodeHidden !== false) { p.nodeHidden = false; p.node.hidden = false; }
-        } else {
-          if (p.nodeHidden !== true) { p.nodeHidden = true; p.node.hidden = true; }
-        }
+    let keep = 0;
+    for (const pending of this._impactPending) {
+      if (pending.atS > now + 1e-9) this._impactPending[keep++] = pending;
+      else if (now < pending.atS + IMPACT_POPUP_LIFE_S) this._showImpactPopup(pending);
+    }
+    this._impactPending.length = keep;
+    const project = this.helpers?.worldToScreen;
+    if (!project) return;
+    for (const p of this._popups) {
+      _world.x = p.pos.x; _world.z = p.pos.z;
+      const screen = project(_world, _screen);
+      const onScreen = screen && screen.onScreen !== false && Number.isFinite(screen.x) && Number.isFinite(screen.y);
+      setHidden(p.node, !onScreen);
+      if (!onScreen) continue;
+      p.entry.x = screen.x; p.entry.y = screen.y;
+      const age = Math.max(0, now - p.atS) / IMPACT_POPUP_LIFE_S;
+      const line = p.kind === 'score' ? -26 : 8;
+      const x = Math.round(screen.x);
+      const y = Math.round(screen.y + line - (reduced ? 0 : 22 * age));
+      if (p.x !== x || p.y !== y) {
+        p.x = x; p.y = y;
+        p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
+      }
+      const opacity = reduced ? 1 : Math.min(1, (1 - age) * 2.5);
+      if (p.opacity !== opacity) {
+        p.opacity = opacity;
+        p.node.style.opacity = String(opacity);
       }
     }
   },
@@ -738,70 +726,48 @@ export const swarmJuiceHud = {
     this._shatter = { text: `Chain ${ended} — broken`, until: now + SHATTER_TTL_S };
   },
 
-  _avoid() {
-    if (!this._avoidRects) this._avoidRects = createAvoidRects(typeof document !== 'undefined' ? document : null,
-      { exclude: (el) => !!(el.closest && el.closest('.sf-sj__pops')) });
-    return this._avoidRects;
+  _queueImpactPopup(p, kind) {
+    if (!Number.isFinite(p?.atS) || !Number.isFinite(p.pos?.x) || !Number.isFinite(p.pos?.z)) return;
+    let text = kind === 'score' ? swarmPopupText({ score: p.score, credits: p.wave == null ? p.credits : 0 }) : p.word;
+    if (!text) return;
+    if (kind !== 'score' && Number.isFinite(p.mult) && p.mult > 0) text += ` x${Math.round(p.mult * 10) / 10}`;
+    this._impactPending.push({ atS: p.atS, pos: p.pos, text, kind, cause: p.cause || '' });
   },
 
-  // One word at a time. A second word inside WORD_GATE_S of the last is dropped, unless it is a
-  // `hero` beat and the word up is a `multi`: then the hero replaces it.
-  _onWord(p) {
-    if (!p || !p.pos || !Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return;
-    const kind = p.kind === 'hero' ? 'hero' : 'multi';
-    let text = swarmPopupText(p);
-    if (Number.isFinite(p.mult) && p.mult > 0) text += ` x${Math.round(p.mult * 10) / 10}`;
-    if (!text || !this._dom) return; // transient — if the layer isn't mounted there is nothing to show
-    const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    if (now - this._lastWordAt < WORD_GATE_S) {
-      if (!(kind === 'hero' && this._wordKind === 'multi')) return;
-      for (const r of this._popups) { r.node.hidden = true; if (r.entry) { floatLedger.release(r.entry); r.entry = null; } }
-      this._popups.length = 0;
+  _showImpactPopup(popup) {
+    if (popup.kind !== 'score') {
+      const word = this._popups.find((p) => p.kind !== 'score');
+      if (word) {
+        if (popup.atS < word.atS || (word.kind === 'hero' && popup.kind !== 'hero')) return;
+        this._removeImpactPopup(word);
+      }
     }
-    this._lastWordAt = now;
-    this._wordKind = kind;
-    let sx = 0, sy = 0;
-    const project = this.helpers && typeof this.helpers.worldToScreen === 'function' ? this.helpers.worldToScreen : null;
-    if (project) {
-      _world.x = p.pos.x; _world.z = p.pos.z;
-      const s = project(_world, _screen);
-      if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) { sx = s.x; sy = s.y; }
+    const priority = popup.kind === 'score' ? FT_PRIORITY.status : FT_PRIORITY.earned;
+    const adm = floatLedger.admit({ text: popup.text, priority, mergeable: false });
+    if (adm.action !== 'new') return;
+    const node = this._popupPool.find((n) => !this._popups.some((p) => p.node === n));
+    if (!node) { floatLedger.release(adm.entry); return; }
+    node.textContent = popup.text;
+    node.dataset.cause = popup.cause;
+    node.dataset.kind = popup.kind;
+    const record = { ...popup, node, entry: adm.entry, x: NaN, y: NaN, opacity: NaN };
+    adm.entry.evict = () => this._removeImpactPopup(record);
+    this._popups.push(record);
+  },
+
+  _removeImpactPopup(popup) {
+    this._popups.splice(this._popups.indexOf(popup), 1);
+    setHidden(popup.node, true);
+    floatLedger.release(popup.entry);
+  },
+
+  _clearImpactPopups() {
+    for (const p of this._popups || []) {
+      setHidden(p.node, true);
+      floatLedger.release(p.entry);
     }
-    const adm = floatLedger.admit({ text, x: sx, y: sy, priority: FT_PRIORITY.earned });
-    if (adm.action === 'dropped') return;
-    if (adm.action === 'merged') return;
-    const entry = adm.entry;
-    let node = this._popupPool.find((n) => n.hidden) || null;
-    if (!node) {
-      // Pool pressure: the oldest live popup yields its seat — the newest kill always reads.
-      const oldest = this._popups.shift();
-      if (oldest) { node = oldest.node; if (oldest.entry) floatLedger.release(oldest.entry); }
-    }
-    if (!node) { floatLedger.release(entry); return; }
-    node.textContent = text;
-    node.dataset.cause = p.cause || '';
-    node.dataset.kind = kind;
-    node.style.filter = '';
-    node.hidden = false;
-    const rec = { node, wx: p.pos.x, wz: p.pos.z, at: now, text, entry, w: 0, h: 0, filter: '', tx: NaN, ty: NaN, nodeHidden: false };
-    entry.refresh = (t) => {
-      rec.text = t; node.textContent = t; rec.w = 0; rec.h = 0;
-      rec.at = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : rec.at;
-      // Restart the pop-in without `void offsetWidth` (forced sync layout mid-write): the
-      // 'none' state commits for one frame, then the restore replays the animation. The
-      // token keeps a stale restore from cancelling a newer refresh on the pooled node.
-      node.style.animation = 'none';
-      const token = (node._sfSJAnimToken = (node._sfSJAnimToken | 0) + 1);
-      const nextFrame = typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
-      nextFrame(() => { if (node._sfSJAnimToken === token) node.style.animation = ''; });
-    };
-    entry.evict = () => {
-      const i = this._popups.indexOf(rec);
-      if (i >= 0) this._popups.splice(i, 1);
-      rec.entry = null; node.hidden = true;
-    };
-    this._popups.push(rec);
+    this._popups = [];
+    this._impactPending = [];
   },
 
   /**
@@ -1342,7 +1308,10 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__pop { position:absolute; top:0; left:0; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:850; font-size:26px; letter-spacing:.14em; paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85); text-transform:uppercase; font-variant-numeric:tabular-nums;
   color:var(--dp-ink, var(--sf-paper)); text-shadow:var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8));
-  animation:sf-sj-float 1.05s ease-out both; will-change:transform; white-space:nowrap; }
+  will-change:transform, opacity; white-space:nowrap; }
+.sf-sj__pop[data-kind="multi"], .sf-sj__pop[data-kind="hero"] {
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); }
+.sf-sj__pop[data-kind="score"] { font-size:21px; letter-spacing:.06em; }
 .sf-sj__pop[data-kind="hero"] { font-size:34px; color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }
@@ -1362,20 +1331,17 @@ body.sf-swarm-hud .sf-sj__boss,
   .sf-sj__tallytitle { font-size:clamp(22px, 7vw, 34px); letter-spacing:.14em; }
   .sf-sj__herofig { font-size:44px; }
 }
-@keyframes sf-sj-float { from { opacity:1; margin-top:0; } to { opacity:0; margin-top:-34px; } }
 /* Reduced keeps every word and drops the motion; accessibility flags read as reduced
    through arcadeEffectsLevel, so the class alone governs. */
 .sf-sj[data-level="reduced"] .sf-sj__call, .sf-sj[data-level="reduced"] .sf-sj__slam,
 .sf-sj[data-level="reduced"] .sf-sj__tallyrow, .sf-sj[data-level="reduced"] .sf-sj__card,
 .sf-sj[data-level="reduced"] .sf-sj__shatter, .sf-sj[data-level="reduced"] .sf-sj__bossdown,
-.sf-sj[data-level="reduced"] .sf-sj__stamp,
-.sf-sj[data-level="reduced"] .sf-sj__pop { animation:none; }
+.sf-sj[data-level="reduced"] .sf-sj__stamp { animation:none; }
 .sf-sj[data-level="reduced"] .sf-sj__bossburn, .sf-sj[data-level="reduced"] .sf-sj__bossfill { transition:none; }
 html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam,
 html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card,
 html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown,
-html.sf-reduce-motion .sf-sj__stamp,
-html.sf-reduce-motion .sf-sj__pop { animation:none; }
+html.sf-reduce-motion .sf-sj__stamp { animation:none; }
 html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
 
   html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam, html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card, html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown, html.sf-reduce-motion .sf-sj__pop { animation:none; }

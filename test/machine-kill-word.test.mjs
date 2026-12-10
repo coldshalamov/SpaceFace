@@ -1,5 +1,5 @@
 // fh2-feel-environment-machine-kill-word: a machine kill with player provenance (R11)
-// stamps its word on the one `swarm:word` surface — kind hero, room-pay multiplier shown.
+// names a qualifying multi-kill on the one word surface, with the room-pay multiplier.
 // Live producer: the Foundry start press bites through survivalArena._crushBody
 // (combat:crushed { toyId, attackerId }) and the combat kernel's entity:killed; the
 // swarmJuice detector joins them. An unmoved hull is shoved, never bitten, and stays silent.
@@ -9,12 +9,11 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
-import { getCombatKernel } from '../src/combat/kernel.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { swarmMachineKillWord } from '../src/data/swarmJuice.js';
-import { buildKillPresentationReceipt } from '../src/systems/combat.js';
+import { combat } from '../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -49,13 +48,8 @@ function boot() {
   state.playerId = pilot.id;
   const rewards = Object.create(survivalRewards);
   rewards.init(ctx);
-  getCombatKernel(ctx).setKillHandler((victim, killerId, lethal) => {
-    victim.alive = false;
-    bus.emit('entity:killed', {
-      id: victim.id, killerId,
-      presentation: buildKillPresentationReceipt(state, victim, killerId, lethal),
-    });
-  });
+  const combatSystem = Object.create(combat);
+  combatSystem.init(ctx);
   const toys = planFoundryToys({
     phase: 'idle', at: hall.at, lane: { x: 1, z: 0 }, across: { x: 0, z: 1 }, spin: 0, wave: 1, seed: 4, hall,
   });
@@ -68,11 +62,10 @@ function boot() {
   const words = [];
   bus.on('swarm:word', (p) => words.push(p));
   swarmJuice.init(ctx);
-  swarmJuiceHud.init({ state, bus, helpers: {} });
-  if (!swarmJuiceHud._dom) swarmJuiceHud._dom = {};
+  swarmJuiceHud.init({ state, bus, helpers: { worldToScreen: () => ({ x: 600, y: 400, onScreen: true }) } });
   swarmJuiceHud._popupPool = Array.from({ length: 6 }, () => ({ hidden: true, dataset: {}, style: {} }));
   const cleanup = () => { swarmJuice.destroy(); swarmJuiceHud.destroy(); rewards.destroy(); };
-  return { hall, state, bus, pilot, room, ram, words, cleanup };
+  return { hall, state, bus, pilot, room, ram, words, combatSystem, cleanup };
 }
 
 function wasp(state, id, pos) {
@@ -88,24 +81,30 @@ function enterSurge(state, ram) {
   noteSwarmPilotAction(state);
 }
 
-test('a hull thrown into the start press dies PRESSED on the word surface, x2.5 shown', (t) => {
-  const { state, pilot, room, ram, words, cleanup } = boot();
+test('a press kill completing a triple reads PRESSED x2.5 on the body', (t) => {
+  const { state, pilot, room, ram, words, combatSystem, cleanup } = boot();
   t.after(cleanup);
   pilot.pos = { ...ram.anvil };
   const thrown = wasp(state, 2, ram.anvil);
   enterSurge(state, ram);
+  const away = { x: ram.anvil.x + 160, z: ram.anvil.z };
+  combatSystem.kill(wasp(state, 10, away), pilot.id, { origin: { kind: 'weapon' } });
+  combatSystem.kill(wasp(state, 11, away), pilot.id, { origin: { kind: 'weapon' } });
   recordImpulseProvenance(thrown, {
     actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900,
   });
   room._tickToys(DT, state);
   assert.equal(thrown.alive, false, 'the press took the thrown hull');
+  state.tick += 1;
+  state.simTime += DT;
+  swarmJuice.update(DT, state);
   assert.deepEqual(words.map((w) => [w.word, w.kind, w.mult, w.machineId]),
-    [['PRESSED', 'hero', 2.5, 'foundry_start_press_ram']],
-    'one hero machine word with the room-pay multiplier; the bitten pilot stays silent');
+    [['PRESSED', 'multi', 2.5, 'foundry_start_press_ram']]);
   assert.equal(words[0].pos.x, ram.anvil.x);
   assert.equal(words[0].pos.z, ram.anvil.z);
-  assert.deepEqual(swarmJuiceHud._popups.map((r) => r.node.textContent), ['PRESSED x2.5'],
-    'the stencilled word surface shows it at the machine');
+  swarmJuiceHud._paintImpactPopups(words[0].atS, false);
+  assert.deepEqual(swarmJuiceHud._popups.filter((r) => r.kind !== 'score').map((r) => r.node.textContent),
+    ['PRESSED x2.5']);
 });
 
 test('an idle hull nobody moved is shoved in the surge and gets no word', (t) => {
@@ -121,7 +120,7 @@ test('an idle hull nobody moved is shoved in the surge and gets no word', (t) =>
 });
 
 test('a heavy hull bitten but not killed, shot dead ticks later, gets no machine word', (t) => {
-  const { state, bus, pilot, room, ram, words, cleanup } = boot();
+  const { state, bus, pilot, room, ram, words, combatSystem, cleanup } = boot();
   t.after(cleanup);
   pilot.pos = { x: ram.anvil.x, z: ram.anvil.z - 200 };
   const heavy = { ...makeEnemySpawnSpec('bruiser_brawler', 1, ram.anvil), id: 4, alive: true };
@@ -148,11 +147,9 @@ test('a heavy hull bitten but not killed, shot dead ticks later, gets no machine
   // The pilot finishes it by hand half a second later.
   state.tick += 30;
   state.simTime += 0.5;
-  heavy.alive = false;
-  bus.emit('entity:killed', {
-    id: heavy.id, killerId: pilot.id, pos: { ...heavy.pos },
-    presentation: buildKillPresentationReceipt(state, heavy, pilot.id, null),
-  });
+  combatSystem.kill(heavy, pilot.id, { origin: { kind: 'weapon' } });
+  state.tick += 1;
+  swarmJuice.update(DT, state);
   assert.deepEqual(words.filter((word) => word.cause === 'machine'), [],
     'a stale bite receipt must not crown a later gun kill PRESSED x2.5');
 });

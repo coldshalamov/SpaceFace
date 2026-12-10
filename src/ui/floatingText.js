@@ -872,16 +872,6 @@ export function createFloatingText(ctx) {
       { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls,
         playerHit, playerCaused });
   }, { presentation: true });
-  // One DESTROYED voice: the player's own kills print the word over the wreck. Kills made by
-  // other ships (wingmen, enemies killing each other) and the player's own death print none.
-  // A thrown body, whip kill or collision kill the player caused carries killerId === playerId
-  // (systems/combat.js stamps it; stuntCallout.js reads the same field), so rope kills keep
-  // their word.
-  on('entity:killed', (p) => {
-    const me = state.playerId;
-    if (!p || !p.pos || me == null || p.killerId !== me || p.id === me) return;
-    spawn('DESTROYED', 'sf-ft--kill', p.pos.x, p.pos.z, null, { life: 1.3, vy: 26 });
-  }, { presentation: true });
   // Weak-point hit (BP-02): a player shot landed in the target's exposed subsystem arc. Callout at the
   // hit so the bonus reads as skill, not noise. targetId lets it ride the target's screen motion.
   // The callout rises faster than the damage numbers (42-58 px/s) so the two never stack on the
@@ -929,9 +919,7 @@ export function createFloatingText(ctx) {
   // ---- bounty / kill credits ----------------------------------------------------------------
   on('entity:killed', (p) => {
     if (!p || !p.pos || !p.bountyCr || p.killerId !== state.playerId) return;
-    // Gold "+800 CR" floating text at the kill site
-    spawn('+' + p.bountyCr + ' CR', 'sf-ft--bounty', p.pos.x, p.pos.z, null, { life: 1.6, vy: 30 });
-    // Toast: "Enemy Destroyed · +800 CR"
+    // The impact HUD owns the body-local bounty pop; this is the ledger toast.
     const label = (p.victimClass === 'capital' || p.victimClass === 'large') ? 'Capital Destroyed' : 'Enemy Destroyed';
     bus.emit('toast', { text: label + ' · +' + p.bountyCr + ' CR', kind: 'credits', ttl: 3.5 });
   }, { presentation: true });
@@ -1217,8 +1205,6 @@ function injectStyle() {
   .sf-ft--shield { color:var(--dp-ice, #8fcbff); font-size:14px; }
   .sf-ft--player { color:var(--dp-danger, #ff5038); font-size:18px; }
   .sf-ft--big { font-size:24px; }
-  .sf-ft--kill { color:var(--dp-lamp-hot, #ffd98c); font-size:15px; font-weight:700;
-    letter-spacing:.08em; text-shadow:0 0 6px rgb(0 0 0 / .92), var(--dp-text-legible, 0 1px 0 rgb(0 0 0 / .5)); }
   .sf-ft--weak { color:var(--dp-lamp, #f2b950); font-size:13px; font-weight:800; letter-spacing:.08em;
     text-shadow:0 0 6px rgb(0 0 0 / .92), var(--dp-text-legible, 0 1px 0 rgb(0 0 0 / .5)); }
   .sf-ft--critical { color:var(--dp-lamp-hot, #ffd98c); font-size:15px; font-weight:900;
@@ -1228,8 +1214,6 @@ function injectStyle() {
      exotic=phos, credits/bounty=lamp. */
   .sf-ft--ore { color:var(--dp-ink-dim, #b7b4a6); }
   .sf-ft--credits { color:var(--dp-lamp, #f2b950); font-size:15px; }
-  .sf-ft--bounty { color:var(--dp-lamp, #f2b950); font-size:18px; font-weight:800; letter-spacing:.06em;
-    text-shadow:0 0 6px rgb(0 0 0 / .92), var(--dp-text-legible, 0 1px 0 rgb(0 0 0 / .5)); }
   .sf-ft--exotic { color:var(--dp-phos, #dfeeff); font-size:15px; font-weight:700; }
   .sf-ft--module { color:var(--dp-ink-dim, #b7b4a6); font-size:15px; }
   .sf-ft--rights { color:var(--dp-lamp, #f2b950); font-size:14px; letter-spacing:.05em; }

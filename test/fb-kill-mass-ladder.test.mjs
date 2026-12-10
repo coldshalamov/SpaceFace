@@ -90,20 +90,17 @@ test('light leans sine, heavy leans noise, medium blends, and the confirm is an 
   assert.equal(capital.recipeId, 'sfx.killCapital');
 });
 
-test('the kill handler plays the mass-keyed body and adds the confirm on top', () => {
+test('the kill handler plays one mass-keyed death voice', () => {
   const { host, played, hushes } = killedHost();
   host._onKilled({ id: 'wasp-1', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
   const ids = played.map((row) => row.id);
-  assert.ok(ids.includes('sfx.killLight'), `a light hull must use the light thump+crackle voice, got ${ids}`);
-  assert.ok(ids.includes('sfx_kill_confirm'), `the player confirm is an added layer, got ${ids}`);
-  assert.ok(!ids.includes('sfx.killCapital'), 'a wasp is not a capital beat');
+  assert.deepEqual(ids, ['sfx.killLight']);
   assert.equal(hushes.length, 0, 'a small kill never hushes the room');
 
   played.length = 0;
   host._onKilled({ id: 'bruiser-1', killerId: 'player', mass: 240, type: 'ship', pos: { x: 0, z: 0 } });
   const heavyIds = played.map((row) => row.id);
-  assert.ok(heavyIds.includes('sfx.killHeavy'), `a heavy hull must use the heavy thump+crackle voice, got ${heavyIds}`);
-  assert.ok(heavyIds.includes('sfx_kill_confirm'));
+  assert.deepEqual(heavyIds, ['sfx.killHeavy']);
   assert.equal(hushes.length, 0, 'a non-capital bruiser still does not hush');
 
   // A mid-mass kill blends — and an NPC brawl keeps the body while dropping the confirm.
@@ -123,8 +120,7 @@ test('a capital kill still gets its hush and composed beat', () => {
   });
   const ids = played.map((row) => row.id);
   assert.deepEqual(hushes.map((h) => h.kind), ['capital']);
-  assert.ok(ids.includes('sfx.killCapital'));
-  assert.ok(ids.includes('sfx_kill_confirm'), 'the confirm layer survives the capital beat');
+  assert.deepEqual(ids, ['sfx.killCapital']);
 });
 
 test('per-target admission holds the 40 ms law', () => {

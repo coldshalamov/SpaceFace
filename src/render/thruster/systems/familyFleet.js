@@ -26,7 +26,7 @@
  * churns capacity every frame is still measurable.
  */
 
-import { bodyHitEnabled, bodyDamageTier, plumeStutter } from '../../vfx/bodyHitRead.js';
+import { bodyDamageTier, plumeStutter } from '../../vfx/bodyHitRead.js';
 import { ContinuousPlumeSystem } from './continuousPlume.js';
 import { RcsImpulseSystem } from './rcsImpulse.js';
 import {
@@ -560,7 +560,7 @@ export class FamilyProductionFleet {
       // ship carries cruise/reverse/throttle/faction RGB as driveSignals (no alloc).
       const reducedFlash = !!(a11y && a11y.reducedFlash);
       let effectiveDrive = ship.drive;
-      if (bodyHitEnabled() && Number.isFinite(ship.hullFrac) && ship.hullFrac < 1) {
+      if (Number.isFinite(ship.hullFrac) && ship.hullFrac < 1) {
         const dmgTier = bodyDamageTier(ship.hullFrac, 1);
         if (dmgTier >= 2) effectiveDrive *= plumeStutter(ship.entityId, ship.sputterPhase || 0, dmgTier, reducedFlash);
       }

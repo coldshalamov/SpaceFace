@@ -551,14 +551,9 @@ import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
-import { DAMAGE_EMIT_CAP, bodyHitEnabled, bodyDamageTier as bodyDamageTierRaw, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
+import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { hullHitFlashBook } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
-// With the A/B switch off the ladder is the old one: smoke from 40 % hull, nothing above it.
-function bodyDamageTier(hull, hullMax) {
-  if (bodyHitEnabled()) return bodyDamageTierRaw(hull, hullMax);
-  return hullMax > 0 && hull > 0 && hull / hullMax < 0.4 ? 1 : 0;
-}
 import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
@@ -4528,7 +4523,7 @@ export const vfx = {
     const tgt = collisionVisualEntity(this, p.targetId, p.targetGeneration);
     // OVH-06b: the struck hull flashes for two frames (a hit on bare hull or armor; a held shield
     // answers with its own ripple instead). One slot write, no allocation.
-    if (tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m' && bodyHitEnabled()) {
+    if (tgt && (p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m') {
       const maxHull = Number(tgt.hullMax) || 0;
       const share = maxHull > 0 ? Math.min(1, 0.45 + ((Number(p.amount) || 0) / maxHull) * 4) : 0.7;
       // One bolt on a hull the size of a building does not light the whole building: the flash
@@ -5941,14 +5936,14 @@ export const vfx = {
     }
     const recipe = killBeatRecipe(classId);
     if (!(recipe.offsetS > 0)) {
-      this._queueExplosion(p, classId, scaledRadius, cause, mass);
+      this._startKillFireball(p, classId, scaledRadius, cause, mass);
       return;
     }
     const list = this._pendingDetonations;
     let rec = null;
     for (let i = 0; i < list.length; i++) if (!list[i].active) { rec = list[i]; break; }
     if (!rec) {
-      if (list.length >= KILL_BEAT_POOL_MAX) { this._queueExplosion(p, classId, scaledRadius, cause, mass); return; }
+      if (list.length >= KILL_BEAT_POOL_MAX) { this._startKillFireball(p, classId, scaledRadius, cause, mass); return; }
       rec = { active: false, at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0 };
       list.push(rec);
     }
@@ -5960,6 +5955,11 @@ export const vfx = {
     rec.radius = scaledRadius;
     rec.cause = cause;
     rec.mass = mass;
+  },
+
+  _startKillFireball(kill, classId, radius, cause, mass) {
+    this._queueExplosion(kill, classId, radius, cause, mass);
+    this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill, mass });
   },
 
   /** Frame-one feedback: a hard white hull-shaped white-out plus a hot flash core. */
@@ -5987,7 +5987,7 @@ export const vfx = {
         rec.active = false;
         const payload = rec.p;
         rec.p = null;
-        this._queueExplosion(payload, rec.classId, rec.radius, rec.cause, rec.mass);
+        this._startKillFireball(payload, rec.classId, rec.radius, rec.cause, rec.mass);
       } else {
         anyActive = true;
       }
@@ -11597,11 +11597,9 @@ export const vfx = {
     const reduced = this._isReduced();
     const u = Number.isFinite(p.u) ? Math.max(0.14, Math.min(1.5, p.u)) : 0.45;
     // 1. HIT-FEEL-1 hull flash: warm metallic glint (even on collision/throw tumbles).
-    if (bodyHitEnabled()) {
-      const strength = Math.min(1, 0.55 + u * 0.4);
-      const sizeScale = r > 40 ? Math.max(0.25, 40 / r) : 1;
-      hullHitFlashBook.noteHit(tgt.id, now, strength * sizeScale);
-    }
+    const flashStrength = Math.min(1, 0.55 + u * 0.4);
+    const sizeScale = r > 40 ? Math.max(0.25, 40 / r) : 1;
+    hullHitFlashBook.noteHit(tgt.id, now, flashStrength * sizeScale);
     // 2. Directional hit spark burst off the struck flank (-dirX, -dirZ).
     let dx = Number(p.dirX);
     let dz = Number(p.dirZ);
@@ -15876,7 +15874,7 @@ export const vfx = {
       }
       // Corkscrewing damaged-drive wisp while tumbling (suppressed on thrown-trail tests and while
       // the new smoke/spark trail owns the capped hull).
-      if (!recovering && !thrownActive && !trailActive && bodyHitEnabled() && tsp > 8) {
+      if (!recovering && !thrownActive && !trailActive && tsp > 8) {
         const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r * 0.65);
         const px = -tvz / tsp; const pz = tvx / tsp;
         const cx = pos.x + px * off; const cz = pos.z + pz * off;
@@ -16932,7 +16930,7 @@ export const vfx = {
       const braking = !!(driveInfo.retroOnly || (driveInfo.reverse > 0.05));
       if (driveInfo.drive < 0.055 && !braking) {
         // OVH-06b: a wounded body smokes even at rest (the ladder is hull truth, not throttle).
-        if (bodyHitEnabled() && e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0
+        if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0
           && this._resolveTrailTier(e, ctx, screenChecks) !== TRAIL_TIER.SKIP) {
           this._emitDamageSmoke(e, e.hull / e.hullMax, step);
           anyBusy = true;
@@ -17361,8 +17359,7 @@ export const vfx = {
     // emits no smoke, sparks or fire (dying wrecks are exempt — see _damageEmitAllows).
     if (!this._damageEmitAllows(e)) return;
     // severity 0..1: 0 at the first damage state (60%, OVH-06b), 1 at death's door (0%)
-    const severe = bodyHitEnabled() ? Math.max(0, Math.min(1, (0.60 - frac) / 0.60))
-      : Math.max(0, Math.min(1, (0.40 - frac) / 0.40));
+    const severe = Math.max(0, Math.min(1, (0.60 - frac) / 0.60));
     const bodyTier = bodyDamageTier(e.hull, e.hullMax);
     // Wound-local smoke (inf-wound-smoke): the scar book already knows where this hull was
     // opened — hull-local wound seats with a severity, an age, and the striking weapon's own

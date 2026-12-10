@@ -84,7 +84,6 @@ export const CAMERA_CAUSE_CLASS = Object.freeze({
   // line, the gyre's hum, the jump drive - all on the player's own ship
   boost: 'own',
   redline: 'own',
-  combatPace: 'own',           // once on entering an opted-in dense fight
   strain: 'own',
   tether: 'own',
   gyre: 'own',

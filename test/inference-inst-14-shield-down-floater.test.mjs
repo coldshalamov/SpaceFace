@@ -81,7 +81,7 @@ test('INST-14: combat:damage with brokeShield does NOT spawn "SHIELD DOWN" float
   assert.equal(shieldDownClass, undefined, 'INST-14: sf-ft--shielddown class must not be assigned to any active element');
 });
 
-test('INST-14: ordinary combat floaters (damage numbers, destroyed) still spawn correctly', (t) => {
+test('INST-14: damage numbers survive and single kills stay clear of generic words', (t) => {
   const { bus, enemy, elements } = setupFloatingText(t);
 
   bus.emit('combat:damage', {
@@ -93,15 +93,13 @@ test('INST-14: ordinary combat floaters (damage numbers, destroyed) still spawn 
   const dmg = elements.find(el => el.textContent === '15');
   assert.ok(dmg, 'damage floater spawns');
 
-  // del-feel-zombie: the one DESTROYED voice belongs to floatingText and answers only the
-  // player's own kills — the real combat emitter always carries killerId on entity:killed.
   bus.emit('entity:killed', {
     id: enemy.id,
     killerId: 1,
     pos: { x: 20, z: 0 },
   });
   const killed = elements.find(el => el.textContent === 'DESTROYED');
-  assert.ok(killed, 'DESTROYED floater spawns for the player kill');
+  assert.equal(killed, undefined, 'the stencil is reserved for multi-kills and hero beats');
 
   bus.emit('entity:killed', {
     id: 3,
@@ -109,6 +107,6 @@ test('INST-14: ordinary combat floaters (damage numbers, destroyed) still spawn 
     pos: { x: 60, z: 0 },
   });
   const wingmanKill = elements.filter(el => el.textContent === 'DESTROYED');
-  assert.equal(wingmanKill.length, 1,
+  assert.equal(wingmanKill.length, 0,
     'a kill the player did not make prints no DESTROYED float');
 });

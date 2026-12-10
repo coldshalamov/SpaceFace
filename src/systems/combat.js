@@ -991,6 +991,8 @@ export const combat = {
     const shardsOwnKillBurst = massline2Flag('lootShards') && authoredRewardEligible && targetHostileToPlayer;
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
+      // Keep the death footprint when the worker retires the hull before presentation draws it.
+      mass: t.mass, radius: t.radius, capital: !!t.capital,
       // bountyCr is the CAMPAIGN payout figure and drives the "+N CR" kill toast. A Survival
       // body pays no campaign credits, so publishing its archetype bounty here would promise the
       // player money they never receive; the run chip is what they actually collect. A

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bodyDamageTier, plumeStutter, lampFlicker, bodyHitEnabled } from '../src/render/vfx/bodyHitRead.js';
+import { bodyDamageTier, plumeStutter, lampFlicker } from '../src/render/vfx/bodyHitRead.js';
 import { warmHullHitFlash, hullFlashMeshCount } from '../src/render/hullHitFlash.js';
 import { HullScorchPool, HULL_SCORCH_CAPACITY, ENEMY_HULL_SCORCH_MIN_LIFE_S, CONTACT_MARK_KINDS } from '../src/render/weapons/contactMarks.js';
 import { formatWeaponShopFigures, GUN_FAMILY_LABELS, weaponShopFigures } from '../src/data/gunFamilies.js';
@@ -42,7 +42,6 @@ test('lampFlicker is deterministic in (id, time) and severity-scaled', () => {
   const a = lampFlicker('e1:nav:0', 2.0, 1);
   assert.equal(a, lampFlicker('e1:nav:0', 2.0, 1), 'deterministic');
   assert.notEqual(a, lampFlicker('e1:nav:1', 2.0, 1), 'per-lamp salt differs');
-  assert.ok(bodyHitEnabled(), 'the body-hit read is on by default');
 });
 
 // ── 3: hit-flash pre-warm ────────────────────────────────────────────────────

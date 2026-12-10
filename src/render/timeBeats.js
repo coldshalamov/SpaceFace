@@ -17,6 +17,7 @@ export function beatEffectsAllowed(state) {
 export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(state) }) {
   const off = bus.on(HERO_BEAT_EVENT, (beat) => {
     if (!beatEffectsAllowed(state)) return;
+    // The hero receipt marks the impact chain's contact (t=0).
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
     state.render?.cameraCtrl?.kickForHeroBeat?.(beat);
   });

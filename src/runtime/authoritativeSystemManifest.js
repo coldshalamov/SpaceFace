@@ -881,7 +881,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   // The death camera is the same feature in both doors: gameOverScreen stages `adventure-killcam`
   // on an Adventure defeat, so the tape that feeds it must be read wherever the pilot flies.
   killcamRecorder: MODE_SCOPE_COMBAT_FLIGHT,
-  swarmJuice: MODE_SCOPE_SWARM_ONLY,
+  swarmJuice: MODE_SCOPE_COMBAT_FLIGHT,
   swarmElites: MODE_SCOPE_SWARM_ONLY,
   swarmDrops: MODE_SCOPE_SWARM_ONLY,
   swarmCourseTwists: MODE_SCOPE_SWARM_ONLY,
@@ -1161,9 +1161,12 @@ export function systemRunsInMode(id, mode) {
  * deliberately ABSENT so their listeners stay unscoped in every mode.
  */
 const EVENT_SCOPE_SWARM_SET = Object.freeze(new Set(MODE_SCOPE_SWARM_ONLY));
+const EVENT_SCOPE_COMBAT_FLIGHT_SET = Object.freeze(new Set(MODE_SCOPE_COMBAT_FLIGHT));
 const EVENT_SCOPE_ADVENTURE_SET = Object.freeze(new Set(MODE_SCOPE_ADVENTURE));
 
 const STRICT_EVENT_MODE_SCOPES = Object.freeze({
+  // Impact receipts belong to both flight routes.
+  swarmJuice: EVENT_SCOPE_COMBAT_FLIGHT_SET,
   // Strictly Swarm-only systems (never active in Adventure flight/yard)
   survivalWave: EVENT_SCOPE_SWARM_SET,
   survivalRewards: EVENT_SCOPE_SWARM_SET,
@@ -1174,7 +1177,6 @@ const STRICT_EVENT_MODE_SCOPES = Object.freeze({
   swarmSupply: EVENT_SCOPE_SWARM_SET,
   swarmDrops: EVENT_SCOPE_SWARM_SET,
   swarmChain: EVENT_SCOPE_SWARM_SET,
-  swarmJuice: EVENT_SCOPE_SWARM_SET,
   swarmElites: EVENT_SCOPE_SWARM_SET,
   swarmCourseTwists: EVENT_SCOPE_SWARM_SET,
   swarmBossTricks: EVENT_SCOPE_SWARM_SET,

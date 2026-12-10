@@ -6,6 +6,7 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { vfx, KILL_BEAT_RECIPES, killBeatRecipe } from '../src/render/vfx.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 const DT = 1 / 60;
 
@@ -66,13 +67,11 @@ const killAt = (id, x = 100) => Object.freeze({
 
 function tick(system, state, t) { state.simTime = t; system.update(DT); }
 
-test('recipe rows: small 0, medium 40 ms, large 80 ms, capital 120 ms; only capital is a hero beat', () => {
+test('recipe rows: small 0, medium 40 ms, large 80 ms, capital 120 ms', () => {
   assert.equal(KILL_BEAT_RECIPES.small.offsetS, 0);
   assert.equal(KILL_BEAT_RECIPES.ordinary.offsetS, 0.04);
   assert.equal(KILL_BEAT_RECIPES.heavy.offsetS, 0.08);
   assert.equal(KILL_BEAT_RECIPES.capital.offsetS, 0.12);
-  assert.equal(KILL_BEAT_RECIPES.capital.hero, true);
-  assert.equal(KILL_BEAT_RECIPES.small.hero || KILL_BEAT_RECIPES.ordinary.hero || KILL_BEAT_RECIPES.heavy.hero, false);
   assert.equal(killBeatRecipe('nonsense'), KILL_BEAT_RECIPES.ordinary);
 });
 
@@ -130,27 +129,39 @@ test('the entity:killed route runs one beat: small hull explodes on the event, n
   assert.equal(queued.length, 1, 'no second beat at the old 0.4 s mark or later');
 });
 
-test('sound and picture share one offset per class: the kill voice starts at event time + the recipe offset', async () => {
+test('the kill voice waits for the presenting fireball even while the audio clock advances', async (t) => {
   const { audio } = await import('../src/audio/audioSystem.js');
-  const { resolveKillBeat } = await import('../src/data/killBeat.js');
-  const cases = [[16, 'small'], [50, 'ordinary'], [120, 'heavy'], [300, 'capital']];
-  for (const [mass, classId] of cases) {
+  t.after(resetWorldFrame);
+  for (const [mass, classId] of [[16, 'small'], [50, 'ordinary'], [120, 'heavy'], [300, 'capital']]) {
+    resetWorldFrame();
+    const { system, state, bus, queued } = makeHarness();
     const played = [];
     const host = Object.create(audio);
     host.rt = { ctx: { currentTime: 10 } };
-    host.state = { playerId: 'player', simTime: 1, tick: 60, entities: new Map() };
-    host.play = (id, opts = {}) => { played.push({ id, ...opts }); return { id }; };
+    host.state = state;
+    host.play = (id, opts) => played.push({ id, at: host.rt.ctx.currentTime, ...opts });
     host._applyPriorityCue = () => {};
     host._duckMusic = () => {};
     host._triggerHush = () => {};
-    const payload = { id: 'k-' + classId, killerId: 'other', mass, type: 'ship', pos: { x: 0, z: 0 } };
-    assert.equal(resolveKillBeat(payload, null).death.classId, classId);
-    host._onKilled(payload);
+    bus.on('audio:cue', (cue) => {
+      if (cue.id === 'combat.damage.kill') host._onCue(cue);
+    });
+    beginWorldFrame({ presentedS: 1 });
+    const payload = { ...killAt(9), killerId: state.playerId, mass };
+    bus.emit('entity:killed', payload);
     const offset = KILL_BEAT_RECIPES[classId].offsetS;
-    const boom = played.find((q) => q.id !== 'sfx_reactor_overload' && Number.isFinite(q.startTime) && q.startTime >= 10 + offset - 1e-9);
-    assert.ok(boom, classId + ': a kill voice is scheduled');
-    const main = played.filter((q) => q.id === 'sfx.killCapital' || /^sfx\.?kill/i.test(q.id) || q.id.startsWith('sfx_kill'));
-    assert.ok(main.length > 0, classId + ': kill voice present');
-    for (const q of main) assert.ok(Math.abs(q.startTime - (10 + offset)) < 1e-9, classId + ': ' + q.id + ' at ' + q.startTime);
+    if (offset > 0) {
+      host.rt.ctx.currentTime += 0.5;
+      beginWorldFrame({ presentedS: 1 });
+      tick(system, state, 2);
+      assert.equal(queued.length, 0, classId + ': the world is still held');
+      assert.equal(played.length, 0, classId + ': the advanced audio clock cannot fire early');
+      beginWorldFrame({ presentedS: 1 + offset });
+      tick(system, state, 2);
+    }
+    assert.deepEqual(queued.map((beat) => beat.classId), [classId]);
+    assert.equal(played.length, 1, classId + ': one voice covers the kill');
+    assert.equal(played[0].at, host.rt.ctx.currentTime);
+    assert.deepEqual(played[0].position, payload.pos);
   }
 });

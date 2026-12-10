@@ -1,16 +1,20 @@
-// Kill presentation law shared by picture (render/vfx.js) and sound (audio/audioSystem.js), so the
-// two read one class and one offset and cannot drift. Pure data and pure functions.
-
-// One kill beat per size class. The first visible feedback (flash core + hull white-out) lands on
-// the kill event's own frame; the phased explosion (fireball, shock front, chips, smoke) starts at
-// event time + this fixed per-class offset, read from the event, never from a queue position.
-// `hero` is exposed for the feel owner (hitstop and hero beats are not decided here).
-export const KILL_BEAT_RECIPES = Object.freeze({
-  small: Object.freeze({ offsetS: 0, hero: false }),
-  ordinary: Object.freeze({ offsetS: 0.04, hero: false }),
-  heavy: Object.freeze({ offsetS: 0.08, hero: false }),
-  capital: Object.freeze({ offsetS: 0.12, hero: true }),
+// Offsets in seconds from contact. Flash, sparks, tumble and the hero stop answer the
+// contact itself. Picture and sound share the fireball's class offset.
+export const IMPACT_CHAIN = Object.freeze({
+  contactS: 0,
+  flashEndS: 2 / 60,
+  scorePopS: 0.04,
+  wordS: 0.06,
+  fireball: Object.freeze({
+    small: Object.freeze({ offsetS: 0 }),
+    ordinary: Object.freeze({ offsetS: 0.04 }),
+    heavy: Object.freeze({ offsetS: 0.08 }),
+    capital: Object.freeze({ offsetS: 0.12 }),
+  }),
+  reducedFlashEndS: 0.12,
+  wordEndS: 0.86,
 });
+export const KILL_BEAT_RECIPES = IMPACT_CHAIN.fireball;
 export function killBeatRecipe(classId) {
   return KILL_BEAT_RECIPES[classId] || KILL_BEAT_RECIPES.ordinary;
 }
@@ -123,9 +127,9 @@ export function scaleDeathExplosionRadius(radius, tier) {
  */
 export function resolveKillBeat(p, live, fallback = null) {
   const victim = {
-    mass: Number.isFinite(live && live.mass) ? live.mass : p?.mass ?? fallback?.mass,
-    radius: Number.isFinite(live && live.radius) ? live.radius : p?.radius ?? fallback?.radius,
-    capital: !!(live && live.capital) || !!(p && p.capital),
+    mass: Number.isFinite(p?.mass) ? p.mass : live?.mass ?? fallback?.mass,
+    radius: Number.isFinite(p?.radius) ? p.radius : live?.radius ?? fallback?.radius,
+    capital: p?.capital ?? !!live?.capital,
     victimClass: (p && p.victimClass)
       || (live && live.victimClass)
       || (live && live.data && live.data.shipClass)

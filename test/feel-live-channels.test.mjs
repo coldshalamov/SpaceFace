@@ -373,14 +373,14 @@ function floatHost(t) {
   return { state, bus, enemy, elements, destroyed };
 }
 
-test('DESTROYED spawns once for a player kill — a locked-target kill included, never a toast', (t) => {
+test('a single player kill has no generic DESTROYED text or toast', (t) => {
   const { bus, enemy, destroyed } = floatHost(t);
   const toasts = [];
   bus.on('toast', (p) => toasts.push(p));
   // The lock only decides which ship dies and by whose hand; floatingText sees the same
   // entity:killed receipt either way, so a locked-target player kill is this exact shape.
   bus.emit('entity:killed', { id: enemy.id, killerId: 1, pos: { x: 20, z: 0 } });
-  assert.equal(destroyed().length, 1, 'one DESTROYED over the wreck');
+  assert.equal(destroyed().length, 0, 'the body-local word waits for a multi-kill or hero beat');
   assert.equal(toasts.length, 0, 'no TARGET DESTROYED toast: the second voice is deleted');
 });
 
@@ -390,7 +390,7 @@ test('DESTROYED does not spawn for a wingman kill, an NPC-on-NPC kill, or the pl
   bus.emit('entity:killed', { id: enemy.id, killerId: 'npc9', pos: { x: 20, z: 0 } });
   bus.emit('entity:killed', { id: 1, killerId: 'npc9', pos: { x: 20, z: 0 } });
   bus.emit('entity:killed', { id: enemy.id, pos: { x: 20, z: 0 } });
-  assert.equal(destroyed().length, 0, 'the world word belongs to the player\'s kills only');
+  assert.equal(destroyed().length, 0);
 });
 
 // ---- 5. speed lines: one vocabulary everywhere.

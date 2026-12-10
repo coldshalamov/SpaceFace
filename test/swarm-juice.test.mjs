@@ -92,6 +92,7 @@ function kill(h, { cause = 'direct', surface = null, killer = null, alive = fals
 
 function advance(h, seconds) {
   h.state.simTime += seconds;
+  h.state.tick += Math.round(seconds * 60);
   swarmJuice.update(DT, h.state);
 }
 
@@ -188,20 +189,15 @@ test('every paid kill emits a popup at the kill point with its cause word', () =
   swarmJuice.destroy();
 });
 
-test('multi-kill announcer: DOUBLE, TRIPLE inside the window — and silence outside it', () => {
+test('the stencil needs three kills within 1.5 s', () => {
   const h = boot();
-  kill(h, { cause: 'direct' });
-  advance(h, 0.3);
-  kill(h, { cause: 'direct' });
-  advance(h, 0.3);
-  kill(h, { cause: 'explosive' });
-  const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'multikill');
-  assert.deepEqual(calls.map((c) => c.payload.text), ['DOUBLE', 'TRIPLE']);
-  const h2 = boot();
-  kill(h2, { cause: 'direct' });
-  advance(h2, 1.0); // the window is ~0.6 s — a slower pair is two singles
-  kill(h2, { cause: 'direct' });
-  assert.equal(named(h2, 'swarm:announce').filter((e) => e.payload.kind === 'multikill').length, 0);
+  kill(h);
+  advance(h, 0.75);
+  kill(h);
+  advance(h, 0.76);
+  kill(h);
+  advance(h, DT);
+  assert.equal(named(h, 'swarm:word').length, 0);
   swarmJuice.destroy();
 });
 
@@ -210,11 +206,8 @@ test('a pure physics burst is a Pile-up count, not a generic word', () => {
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
   kill(h, { cause: 'ship_collision', surface: 'craft' });
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
-  const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'pileup');
-  assert.equal(calls.length, 2, 'each new body in the pile re-says the count');
-  // Swarm stranger pass, owner demo 2026-11-23: '×3' is a multiplier; a count is 'Pile-up 3'.
-  assert.equal(calls[1].payload.text, 'Pile-up 3');
-  assert.equal(named(h, 'swarm:announce').filter((e) => e.payload.kind === 'multikill').length, 0);
+  advance(h, DT);
+  assert.deepEqual(named(h, 'swarm:word').map((e) => e.payload.word), ['Pile-up 3']);
   swarmJuice.destroy();
 });
 
@@ -361,7 +354,8 @@ test('a triple still gets its call without a simulation lease and without steali
   kill(h, { cause: 'direct' });
   kill(h, { cause: 'direct' });
   kill(h, { cause: 'direct' });
-  assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'TRIPLE'));
+  advance(h, DT);
+  assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'TRIPLE'));
   // 9a276345dd9 gave camera shake to the pilot's own hull blow and the four hero beats only:
   // the announcer speaks, it does not grab the camera.
   assert.equal(named(h, 'camera:shake').length, 0, 'the call does not shake the camera');
@@ -375,8 +369,9 @@ test('reduced arcade effects keep the call without leasing simulation time', () 
   kill(h, { cause: 'direct' });
   kill(h, { cause: 'direct' });
   assert.equal(h.state.timeScale, 1, 'no hit-stop under reduced effects');
-  assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'TRIPLE'),
-    'the announcer still speaks');
+  advance(h, DT);
+  assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'TRIPLE'),
+    'the stencil still speaks');
   swarmJuice.destroy();
 });
 
