@@ -3,7 +3,7 @@
 // corner panels. Read from the live DOM so a layout change is followed, never hard-coded; cached
 // for a short real-time window because the labels re-seat every frame and a rect read forces layout.
 
-import { setFrameInsets } from '../render/frameInsets.js';
+import { setFrameInsets } from '../core/frameInsets.js';
 
 const HUD_AVOID_SELECTORS = [
   '.sf-sj__col > *:not([hidden])',

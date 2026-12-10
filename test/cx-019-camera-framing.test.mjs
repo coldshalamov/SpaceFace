@@ -17,7 +17,7 @@ import {
   requiredLineSwingZoom,
   stepCriticalSpring,
 } from '../src/render/cameraFraming.js';
-import { getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
+import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 import {
   applyMasslineReleaseCameraCue,
   createChaseCamera,

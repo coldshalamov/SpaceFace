@@ -13,7 +13,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { presentedXZ } from './frameView.js';
 import { selectionSigilDrawn } from './selectionSigil.js';
-import { getFrameInsets } from './frameInsets.js';
+import { getFrameInsets } from '../core/frameInsets.js';
 // Group-fit solver (fh2-feel-frame-07): the pure pack-fit math is exported from
 // tabletopPolicy (the Three-free policy module the sim-lane projector shares) because a
 // static tabletopPolicy -> cameraFraming edge reorders module init and breaks contactHail

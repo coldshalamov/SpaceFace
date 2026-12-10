@@ -1,5 +1,5 @@
 // Presentation reads authoritative state; it never writes gameplay heat, dock or run state.
-import { THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js';
+import { WANTED_THRESHOLD } from '../../data/wantedThreshold.js';
 export const TEMPERATURES = Object.freeze(['flight', 'menu', 'docked', 'wanted', 'crucible', 'works']);
 const CRUCIBLE_SCREENS = new Set(['crucible', 'crucibleDraft', 'crucibleRefit', 'crucibleResults', 'crucibleLab']);
 const WORKS_SCREENS = new Set(['drill', 'asteroid']);

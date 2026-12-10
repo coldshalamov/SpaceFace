@@ -10,7 +10,7 @@ import {
   SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, BOX_ENTRY_S, BOX_RELEASE_S, BODY_FLASH_S,
   createTelekinesisVfx, slowTimeDepth,
 } from '../src/render/telekinesisVfx.js';
-import { frameInsetNdcRect, getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
+import { frameInsetNdcRect, getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 import { TELEKINESIS_SCALE, telekinesisCatches, telekinesisEligible } from '../src/data/telekinesis.js';
 
 // The one cream and its dark under-stroke, as authored in telekinesisVfx.js.

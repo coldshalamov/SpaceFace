@@ -52,7 +52,7 @@ function laneComp(state, player) {
   return { x: f.focusX, z: f.focusZ, minZoom: f.distance, framing: f };
 }
 function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
-import { setFrameInsets } from '../src/render/frameInsets.js';
+import { setFrameInsets } from '../src/core/frameInsets.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { flybyFocus, pickFlybyTarget } from '../src/systems/flybyFocus.js';

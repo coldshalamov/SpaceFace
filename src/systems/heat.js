@@ -49,7 +49,7 @@ const HIT_CAP_PER_S = 0.06;        // so a beam doesn't max heat in one burst
 const BUST_CONTRABAND = 0.16;      // smuggling scan bust
 const FactionsAggroAdd = 0.20;     // a faction flipping hostile (the law noticed)
 
-const WANTED_THRESHOLD = 0.15;     // above this, lawful patrols hunt you (playerWanted=true)
+import { WANTED_THRESHOLD } from '../data/wantedThreshold.js'; // above this, lawful patrols hunt you (playerWanted=true)
 // How long the convicting-incident explanation can still start a new response. Past this,
 // heat and reputation stay; only the actionable index goes quiet. Strictly greater than,
 // so the record still explains on the exact boundary.

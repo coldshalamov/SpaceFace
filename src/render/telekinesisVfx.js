@@ -29,7 +29,7 @@
 
 import * as timeEffects from '../core/timeEffects.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
-import { frameInsetNdcRect, getFrameInsets } from './frameInsets.js';
+import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
 import {
   TELEKINESIS_MAX_BOXES,
   TELEKINESIS_BASE_BOXES,

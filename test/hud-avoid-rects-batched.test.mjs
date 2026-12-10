@@ -13,7 +13,7 @@ import {
   AFTER_LAYOUT_BUDGET_MS, afterLayout, createAvoidRects, frameInsetsFromRects,
   invalidateAvoidRects, refreshDueAvoidRects,
 } from '../src/ui/hudAvoidRects.js';
-import { getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
+import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 
 class FakeResizeObserver {
   static all = [];
