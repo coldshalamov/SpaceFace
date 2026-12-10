@@ -1,22 +1,26 @@
-// Frame cap is a present gate, not a sim gate. rAF still runs leftover simulation at 60 Hz;
-// only registry.renderUpdate is skipped when the player asked for 30 fps.
+// Frame cap is a present gate, not a sim gate. On the worker lane rAF never
+// advances the sim (the worker clock owns it); every callback still services
+// the presentation boundary (prepareWithoutAdvance), and only
+// registry.renderUpdate is skipped when the player asked for 30 fps.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createPresentationRunner } from '../src/core/presentationRunner.js';
+import { createPresentationRunner } from '../src/core/loop.js';
 
-function stubSimulationRunner() {
-  let advances = 0;
+function stubWorkerClock() {
+  let serviced = 0;
   return {
-    advances: () => advances,
-    advance() {
-      advances += 1;
-      return { steps: 1, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+    clockOwner: 'worker-local',
+    serviced: () => serviced,
+    advance() { throw new Error('rAF must not advance a worker-owned clock'); },
+    prepareWithoutAdvance() {
+      serviced += 1;
+      return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
     },
-    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
-    consumeLatestCompletedTick() { return 1; },
+    consumeLatestCompletedTick() { return 0; },
     interpolationAlpha() { return 0; },
     setLifecycleGeneration() {},
+    setClockActive() {},
     close() { return true; },
     getDiagnostics() { return {}; },
     fixedDt: 1 / 60,
@@ -29,7 +33,7 @@ function startCappedLoop({
   const queued = [];
   let now = 0;
   let presents = 0;
-  const simulation = stubSimulationRunner();
+  const simulation = stubWorkerClock();
   const state = {
     accumulator: 0,
     timeScale: 1,
@@ -66,13 +70,13 @@ function startCappedLoop({
   return {
     pump,
     presents: () => presents,
-    advances: () => simulation.advances(),
+    serviced: () => simulation.serviced(),
     close: () => runner.close(),
     diagnostics: () => runner.getDiagnostics(),
   };
 }
 
-test('30 fps cap skips GPU presents and still advances leftover sim', () => {
+test('30 fps cap skips GPU presents and still services the worker clock every rAF', () => {
   const loop = startCappedLoop({ frameCap: 30, vsync: true });
   try {
     for (let i = 0; i < 12; i++) loop.pump(1000 / 60);
@@ -81,7 +85,7 @@ test('30 fps cap skips GPU presents and still advances leftover sim', () => {
     // on the first-frame debt reset. Bound it: fewer presents than rAFs, sim on every rAF.
     assert.ok(loop.presents() >= 6 && loop.presents() <= 7, `presents=${loop.presents()}`);
     assert.ok(loop.presents() < 12, 'cap must skip some presents');
-    assert.equal(loop.advances(), 12, 'leftover sim still runs every rAF');
+    assert.equal(loop.serviced(), 12, 'the presentation boundary still services every rAF; the worker sim itself is never gated by the cap');
     assert.ok(loop.diagnostics().frameCapSkips >= 5, 'skips are counted');
   } finally {
     loop.close();
@@ -93,7 +97,7 @@ test('uncapped vsync-off presents every rAF', () => {
   try {
     for (let i = 0; i < 8; i++) loop.pump(1000 / 60);
     assert.equal(loop.presents(), 8);
-    assert.equal(loop.advances(), 8);
+    assert.equal(loop.serviced(), 8);
     assert.equal(loop.diagnostics().frameCapSkips, 0);
   } finally {
     loop.close();
@@ -105,12 +109,15 @@ test('a 30 fps cap preserves callbacks already arriving at 30 fps', () => {
   try {
     for (let i = 0; i < 12; i++) loop.pump(1000 / 30);
     assert.equal(loop.presents(), 12, 'a slow renderer must not halve the requested cap again');
-    assert.equal(loop.advances(), 12);
+    assert.equal(loop.serviced(), 12);
     assert.equal(loop.diagnostics().frameCapSkips, 0);
   } finally { loop.close(); }
 });
 
-test('the explicit 60 fps cap takes precedence over the integrated Auto cap', () => {
+test('explicit and Auto caps both present at display rate (new rule: the retired integrated Auto 30 fps cap is gone; Auto + vsync resolves to display Hz)', () => {
+  // This test pinned the old integrated-Auto 30 fps cap and was already red
+  // at HEAD before this port (verified via own-tree serving HEAD): the Auto
+  // rule it pinned was retired, so it is rewritten with the new rule.
   const options = { gpu: { tier: 'integrated' }, qualityMode: 'auto' };
   const chosen = startCappedLoop({ ...options, frameCap: 60 });
   const automatic = startCappedLoop({ ...options, frameCap: 0 });
@@ -120,8 +127,8 @@ test('the explicit 60 fps cap takes precedence over the integrated Auto cap', ()
       automatic.pump(1000 / 60);
     }
     assert.equal(chosen.presents(), 12);
-    assert.equal(chosen.advances(), automatic.advances());
-    assert.ok(automatic.presents() >= 6 && automatic.presents() <= 7);
+    assert.equal(automatic.presents(), 12, 'Auto caps at display Hz, not at a retired integrated-GPU 30 fps floor');
+    assert.equal(chosen.serviced(), automatic.serviced());
   } finally { chosen.close(); automatic.close(); }
 });
 
@@ -133,7 +140,7 @@ test('callbacks below the requested cap all present while faster displays remain
     assert.equal(slow.presents(), 12, '40 Hz throughput is already below a 45 fps cap');
     for (let i = 0; i < 144; i++) fast.pump(1000 / 144);
     assert.ok(fast.presents() >= 30 && fast.presents() <= 31, `144 Hz presents=${fast.presents()}`);
-    assert.equal(fast.advances(), 144, 'the cap still gates presentation alone');
+    assert.equal(fast.serviced(), 144, 'the cap still gates presentation alone');
   } finally { slow.close(); fast.close(); }
 });
 
@@ -187,7 +194,7 @@ test('suspend time is discarded and restore presents immediately before the cap 
 function startCapableLoop(state) {
   const queued = [];
   let now = 0;
-  const simulation = stubSimulationRunner();
+  const simulation = stubWorkerClock();
   const runner = createPresentationRunner(
     state,
     { renderUpdate() {}, get() { return null; } },

@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { bindSabEnvelopeChannel } from '../scripts/lib/simSabEnvelope.mjs';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
 
 test('ordinary game startup uses the worker simulation authority', () => {
   assert.equal(resolveSimLaneFlags('').lane, 'worker');
@@ -221,6 +222,27 @@ test('a worker that boots but never answers ends in the "taking too long" pane, 
   const spec = describeBootFailure(new Error('sim worker took too long to start'));
   assert.equal(spec.headline, 'The simulation is taking too long to start');
   assert.equal(spec.verbLabel, 'Restart');
+});
+
+test('the sim test host steps the worker host by hand and injects live input (new rule: tests drive the shipping worker host, never a page-thread runner)', async (t) => {
+  const host = await createSimTestHost({ seed: 47 });
+  t.after(() => host.dispose());
+  assert.equal(host.state, host.lane.host.state, 'state is the worker host state');
+  assert.equal(host.bus, host.lane.host.bus, 'bus is the worker host bus');
+  assert.equal(host.input, host.registry.get('input'), 'input is the live input system');
+  const before = host.state.tick;
+  host.injectInput({
+    type: 'gamepadFrame', promptDevice: 'gamepad',
+    frame: { captureMode: false, pads: [{
+      id: 'simtesthost', index: 0, mapping: 'standard', connected: true,
+      axes: [0.5, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      timestamp: 0,
+    }] },
+  });
+  const reply = await host.advance(3);
+  assert.equal(reply.stepsExecuted, 3, 'one hand-stepped directive runs exactly three worker ticks');
+  assert.equal(host.state.tick, before + 3);
 });
 
 test('the in-process lane is never a silent fallback: main.js and the title assign no main lane', () => {

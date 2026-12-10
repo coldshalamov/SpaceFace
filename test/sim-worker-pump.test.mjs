@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPresentationRunner } from '../src/core/presentationRunner.js';
-import { LOOP_FIXED_DT, MAX_CATCHUP_STEPS } from '../src/core/simulationRunner.js';
+// Worker-lane shape only: the presentation loop is driven through the loop
+// facade with a worker-clock stub (clockOwner), never an in-process runner.
+import { createPresentationRunner, LOOP_FIXED_DT, MAX_CATCHUP_STEPS } from '../src/core/loop.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 
 test('presentation rAF consumes a worker snapshot without advancing the worker clock', () => {

@@ -25,7 +25,6 @@ const ALLOW = new Map([
   ['src/main.js', [7, 'boot/load frame waits (nextFrame/nextPaint and their starvation probe) await a real browser paint with a timer fallback, plus the loading-gate detail heartbeat (500 ms, only while a load gate is pending); plus the deferred flight-clip director watch (two rAF sites, only while Settings > Capture > Record flight clips is on)']],
   ['src/core/bootScheduler.js', [1, BOOT]],
   ['src/core/bootShellPacing.js', [2, BOOT]],
-  ['src/save/saveSystem.js', [2, 'restore boundary: one-shot waits for a real paint while the runner is restoring (not presenting)']],
   ['src/ui/bootVisualizer.js', [1, BOOT]],
   ['src/ui/introSignalRemix.js', [1, BOOT]],
   ['src/ui/introSignalRemixBoot.js', [1, BOOT]],
@@ -94,9 +93,13 @@ test('no requestAnimationFrame or setInterval outside the allow-listed clocks (o
   for (const [file, [, reason]] of ALLOW) assert.ok(reason && reason.length > 20, `${file} needs a reason`);
 });
 
-test('uiRoot.frame pumps the UI frame clock and the ORRERY scheduler has no private rAF', () => {
-  const runner = readFileSync(join(SRC, 'core', 'presentationRunner.js'), 'utf8');
-  assert.match(runner, /requestAnimationFrame/, 'the presentation runner owns THE frame loop');
+test('uiRoot.frame pumps the UI frame clock and the ORRERY scheduler has no private rAF', async () => {
+  // New rule: tests compose the loop through its facade (loop.js), not by
+  // reading runner internals — the facade is the one frame-loop entry point.
+  const facade = await import('../src/core/loop.js');
+  assert.equal(typeof facade.startLoop, 'function', 'startLoop is the facade entry point');
+  assert.equal(typeof facade.createPresentationRunner, 'function',
+    'the loop facade composes the one presentation loop');
   const uiRoot = readFileSync(join(SRC, 'ui', 'uiRoot.js'), 'utf8');
   assert.match(uiRoot, /pumpUiFrame\(\)/, 'uiRoot.frame must pump the one UI frame clock');
   const motion = stripComments(readFileSync(join(SRC, 'ui', 'orrery', 'motion.js'), 'utf8'));

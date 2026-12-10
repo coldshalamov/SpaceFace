@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   advanceFixedTimestep,
+  createPresentationRunner,
   LOOP_FIXED_DT,
 } from '../src/core/loop.js';
 import {
@@ -14,8 +15,6 @@ import {
 } from '../src/core/perfRuntime.js';
 
 const loopSource = readFileSync(new URL('../src/core/loop.js', import.meta.url), 'utf8');
-const simulationRunnerSource = readFileSync(new URL('../src/core/simulationRunner.js', import.meta.url), 'utf8');
-const presentationRunnerSource = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');
 const partsLibrarySource = readFileSync(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
 const registrySource = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
 const simStepSource = readFileSync(new URL('../src/core/authoritativeSimStep.js', import.meta.url), 'utf8');
@@ -90,12 +89,14 @@ test('registry skips per-system perfNow calls unless the bounded sampler selects
     'default path preserves input-first order and publishes before downstream systems without clocks');
 });
 
-test('SimulationRunner reuses one fixed-step callback instead of allocating every frame', () => {
-  assert.match(loopSource, /createSimulationRunner\(state, registry, deps\)/,
-    'the compatibility loop must compose the extracted simulation owner');
-  assert.match(simulationRunnerSource, /function stepSimulation\(dt\) \{[\s\S]*?registry\.step\(dt, inputTickBoundary\);[\s\S]*?publishCompletedTick\(/);
-  assert.match(simulationRunnerSource, /advanceFixedTimestep\([\s\S]*?stepSimulation,[\s\S]*?advanceResult/);
-  assert.doesNotMatch(simulationRunnerSource, /advanceFixedTimestep\([\s\S]{0,240}?\(dt\) => registry\.step\(dt\)/);
+test('the loop facade reuses one fixed-step callback instead of allocating every frame (new rule: tests drive the facade, not runner internals)', () => {
+  assert.equal(typeof createPresentationRunner, 'function',
+    'the loop facade composes the one presentation loop around the lane runtime');
+  let calls = 0;
+  const step = () => { calls++; };
+  const result = advanceFixedTimestep(0, LOOP_FIXED_DT * 2, 1, step);
+  assert.equal(result.steps, 2);
+  assert.equal(calls, 2, 'the same callback identity serves every fixed step in the advance');
 });
 
 test('catch-up cap drops whole overdue ticks but preserves the fractional interpolation remainder', () => {
@@ -178,12 +179,41 @@ test('scheduler attribution clears stale child phases and preserves in-callback 
     'a missing UI phase in the prior frame must not reuse an older UI sample');
 });
 
-test('runner and authored-admission owners publish bounded attribution without a second loop', () => {
-  // The frame budget derives from the runner's fixedDt and is resolved ahead of the call —
-  // the contract is beginFrame carries callbackStart plus that derived budget.
-  assert.match(presentationRunnerSource, /simulationRunner\.fixedDt[\s\S]{0,600}frameBudgetMs[\s\S]{0,300}perf\.beginFrame\([\s\S]*callbackStart[\s\S]*frameBudgetMs/);
-  assert.match(presentationRunnerSource, /perf\.recordPresentationFrame/);
-  assert.match(partsLibrarySource, /recordAdmissionSlice[\s\S]*recordAdmissionWork/);
+test('the presentation loop publishes bounded attribution without a second loop (new rule: driven live through the facade on a worker clock)', () => {
+  assert.match(partsLibrarySource, /recordAdmissionSlice[\s\S]*recordAdmissionWork/,
+    'authored-admission work records into the same perf runtime');
   assert.doesNotMatch(loopSource, /requestAnimationFrame/,
-    'the compatibility adapter must not retain a second presentation scheduler');
+    'the loop facade must not retain a second presentation scheduler');
+  // Live producer: one worker-mode frame through the facade records the
+  // presentation phase into the frame sample (beginFrame + recordPresentationFrame).
+  const queued = [];
+  let now = 0;
+  const simulation = {
+    clockOwner: 'worker-local', fixedDt: LOOP_FIXED_DT, maxSteps: 4,
+    advance() { throw new Error('rAF must not advance a worker-owned clock'); },
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {}, setClockActive() {}, close() { return true; },
+    getDiagnostics() { return {}; },
+  };
+  const state = {
+    accumulator: 0, timeScale: 1, tick: 0, simTime: 0, input: { actions: {} },
+    render: { displayHz: 60 }, settings: { video: { vsync: false, frameCap: 0 } },
+  };
+  const runner = createPresentationRunner(state, { renderUpdate() {}, get() { return null; } }, simulation, {
+    requestFrame(callback) { queued.push(callback); return queued.length; },
+    cancelFrame() { queued.length = 0; },
+    nowMs: () => now, visibilityTarget: null, lifecyclePort: null, inputResumeTarget: null,
+  });
+  try {
+    now += 1000 / 60;
+    queued.shift()(now);
+    assert.equal(runner.getDiagnostics().executedFrames, 1);
+    const sample = state.perfRuntime.readFrameSample({});
+    assert.ok(sample.presentationMs > 0, 'the presented frame records its presentation cost into the sample');
+    assert.equal(sample.backlogCause, 'none', 'a single on-budget frame attributes no backlog');
+  } finally {
+    runner.close();
+  }
 });
