@@ -1,30 +1,46 @@
-# Codex drive: how a driver agent runs Codex through the plan (live file; the lead edits it)
+# Codex drive: how manager agents run Ember and Codex through the plan (live file; the lead edits it)
 
-A **driver** is a Sonnet agent. It never writes game code itself. It picks jobs, hands each one to Codex (or to Ember
-for grunt work), reviews what comes back, and lands or reverts it. Re-read this file before every job: the lead edits
-it while drivers run, and the newest version wins.
+A **manager** is a Sonnet agent. It never writes game code itself. It keeps several builders working in parallel,
+reviews each result as it lands, and lands or reverts it. Re-read this file before every job you start: the lead
+edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
-- **12-10 08:30: THREE BUILDER SEATS; PICK BY JOB.**
-  - **Seats:**
-    - `codex` (GPT 6.2 Sol): every 3D or look job, every tier 3 job, and perf stages 2, 4 and 5 (the structural
-      rebuilds).
-    - `terra` (GPT 6.1 Terra, faster and cheaper): tier 1 and 2 code jobs, including perf stage 3, 6 and 7 slots.
-    - `ember11` (Muse Ember 1.1, very fast, near Sonnet-level at code, weak at 3D): tier 1 and 2 code jobs the
-      same as terra.
-  - **Seat trial (until the lead closes it).**
-    - Each driver alternates its tier 1-2 jobs between terra and ember11.
-    - Each sim and render-perf driver also runs **one** tier 3 non-3D job on ember11 as a trial. Its review must
-      include the codexro refutation.
-    - Mark every log line `seat=<seat>`, plus `fixes=<0|1>` and `reverted=<y|n>`. The lead reads these and widens
-      or narrows each seat.
-  - **A seat that fails a job (reverted, or a second fix round needed) loses that job.** The job goes to the next
-    seat up: ember11 or terra, then codex.
-- **12-10 08:10.** The OpenCode Ember run restarts beside you, at up to 4 agents, on screens and assets jobs and on
-  light (risk 1-2, no perfStage) sim and render jobs. It writes the same `.devshots/claims/` files: respect them.
-  - The screens driver keeps going until its current batch ends.
-  - Codex drivers favour `perfStage` jobs and tier 3 jobs, where Codex's care pays.
+- **12-10 08:45: THE CHECKPOINT DAY. Speed of execution first; 6 pm is the deadline.**
+  - **Any driver from the 08:00 round:** finish the job you are on, log it, and return. Start nothing new.
+  - **Three managers, each keeping several builders busy at once,** 8 builders in all:
+    - **Manager A** (engine speed and stability): 3 builders.
+    - **Manager B** (picture, looks and 3D): 2 builders.
+    - **Manager C** (the game, screens and clean-up): 3 builders.
+  - Each manager works its own ordered list in the **Checkpoint bank** at the end of this file.
+  - **Seats. Free first.**
+    - `ember11` (Muse Ember 1.1 on OpenCode Go: free, very fast, near Sonnet-level at code) is the default
+      builder for every job that is not 3D.
+    - `codex` (GPT 6.2 Sol) builds:
+      - every 3D model, material, shader or lighting look job;
+      - the structural rebuilds in perf stages 2, 4 and 5 that are tier 3;
+      - any job Ember failed once (reverted, or still wrong after its fix round).
+    - Never use `terra` while Ember is answering. It is a fallback only for the case where Ember is down.
+  - **Parallel, pipelined.**
+    - Start each builder in the background:
+      `node scripts/fleet/run.mjs CX-<id> <seat> --timeout-min=<budget+20> > .devshots/codex-drive/<id>.log 2>&1 &`.
+    - Keep your builder count full. While builders run, review whichever one finished first.
+    - Never wait on one builder while another slot is idle.
+    - Two builders never hold the same file: check claims and `git status --short` before you start each one.
+  - **Review stays to the tier** (the review step of the loop below), with these changes for speed:
+    - The manager reads every diff itself.
+    - Tier 3 also gets one refutation: `codexro` for code Ember wrote, or `ember11` for code Codex wrote (a
+      read-only packet asking it to refute the commit).
+    - Tier 1 gets no second reviewer.
+    - One fix round, then land or revert.
+  - **check:sim queues on the game lock.** Batch it: run it once after two or three sim commits land, not once
+    per job. If it goes red, the newest sim commit is the suspect.
+  - **No captures, no game boots.** The machine is too noisy for timing. A perf job lands on its tests, on its
+    counter or bench row where the brief has one (taken once), and on review. It is not judged on frame timings
+    from this machine.
+  - **Log** every job in `.devshots/codex-drive/log.md` with `seat=`, `fixes=` and `reverted=`.
+  - **Stop condition.** Start no new job after 17:00. At 17:15, land or revert whatever is open, release your
+    claims and return.
 - **12-10, after the machine crash.** Three jobs were mid-build when the machine went down:
   `fh2-engine-boot-save-input-40-first-run-graphics-preset`, `fh2-engine-sim-48b` and
   `fh2-look-world-helios-planet-read`. Their files hold that job's own unfinished Codex edits, so the dirty-file rule
@@ -32,10 +48,6 @@ it while drivers run, and the newest version wins.
   - The driver that picks one tells Codex the edits in the job's files (`git diff -- <files>`) are its own
     unfinished work from a crashed run: finish from them, or remove them hunk by hunk if they are wrong.
   - Never `git checkout` a whole file without first checking that `git diff` shows only this job's hunks.
-- **12-10.** The drive starts. Lanes and their owners:
-  - **sim** and **render**: Codex drivers. This includes 3D looks: Codex's 3D work is the strongest available.
-  - **screens** and **assets**: the Ember driver.
-  - The Ember OpenCode run has stopped. If it restarts, it takes only lanes screens and assets.
 
 ## The loop (one job at a time per driver)
 
@@ -117,3 +129,139 @@ it while drivers run, and the newest version wins.
 - **The budget is hard.** At the budget, commit what is green and wired in, or revert your own edits and report two
   lines on why. Never write the word "demo". House style is neon clockwork: never fantasy, never steam.
 - Finish with the receipt (design/program/fleet/PROTOCOL.md format).
+
+## Checkpoint bank, 12-10 (land by 17:30; the lead deploys at 18:00)
+
+Each manager takes jobs from the top of its own list (skipping any not yet ready or claimed). Jobs reached after 17:00 do not start. A job not on these lists does not start today. `fh2-engine-sim-a1-land-pr1365` is held for a lead design call (the port measured +25% AI cost).
+
+### Manager A: engine speed and stability (44 jobs)
+1. `fh2-perf-bench-rows` (sim, r1, 60 min, perf 1)
+2. `fh2-perf-p99-gate` (sim, r3, 80 min, perf 1)
+3. `fh2-engine-render-worker-single-publish` (sim, r3, 60 min, perf 2)
+4. `fh2-engine-sim-39` (sim, r3, 80 min, perf 2)
+5. `fh2-engine-sim-32` (sim, r3, 90 min, perf 2)
+6. `fh2-engine-sim-34` (sim, r3, 90 min, perf 2)
+7. `fh2-engine-sim-36` (sim, r3, 90 min, perf 2)
+8. `fh2-perf-classify` (sim, r3, 80 min, perf 2)
+9. `fh2-engine-sim-33` (sim, r3, 80 min, perf 2)
+10. `fh2-engine-sim-35` (sim, r3, 60 min, perf 2)
+11. `fh2-perf-body-passes-roster` (sim, r3, 60 min, perf 2)
+12. `fh2-perf-binary-vitals-columns` (sim, r3, 85 min, perf 2)
+13. `fh2-engine-sim-15` (sim, r3, 80 min, perf 2)
+14. `fh2-engine-sim-16` (sim, r3, 60 min, perf 2)
+15. `fh2-perf-body-passes-in-out` (sim, r3, 90 min, perf 2)
+16. `fh2-engine-render-in-flight-build-queue-delete` (render, r2, 90 min, perf 4)
+17. `fh2-engine-boot-save-input-31-save-index-patch-on-write` (sim, r3, 60 min, perf 4)
+18. `fh2-engine-boot-save-input-08-program-binary-cache-delete` (render, r2, 45 min, perf 4)
+19. `fh2-engine-boot-save-input-09-programs-one-compile-gate` (render, r3, 90 min, perf 4)
+20. `fh2-engine-render-fence-delete` (render, r3, 90 min, perf 4)
+21. `fh2-engine-boot-save-input-32-save-chain-fixture-ladder` (sim, r3, 90 min, perf 4)
+22. `fh2-gap-pool-caps-table` (sim, r3, 80 min, perf 4)
+23. `fh2-perf-program-table-veil-feed` (render, r3, 80 min, perf 4)
+24. `fh2-engine-render-residency-fold` (render, r3, 90 min, perf 4)
+25. `fh2-engine-boot-save-input-07-sim-init-at-title` (sim, r3, 90 min)
+26. `fh2-engine-boot-save-input-06a-worker-urls-to-core` (render, r3, 40 min)
+27. `fh2-engine-boot-save-input-36a-save-restore-staged-validate-swap` (sim, r3, 75 min)
+28. `fh2-engine-boot-save-input-33-save-crash-fuzz-gate` (sim, r3, 90 min)
+29. `fh2-engine-boot-save-input-43-load-card-required-ship-meshes` (render, r3, 75 min)
+30. `fh2-perf-fight-hud-bench` (screens, r2, 80 min, perf 5)
+31. `fh2-perf-closed-hull-merge` (render, r2, 90 min, perf 5)
+32. `fh2-engine-render-archetype-id-column` (sim, r3, 60 min, perf 5)
+33. `fh2-engine-render-readiness-dead-lines-delete` (render, r2, 40 min, perf 5)
+34. `fh2-engine-render-instance-table-feed` (render, r3, 90 min, perf 5)
+35. `fh2-engine-render-facade-copy-delete` (render, r3, 90 min, perf 5)
+36. `fh2-engine-render-instance-appearance-channels` (render, r3, 90 min, perf 5)
+37. `fh2-engine-render-micro-motion-offsets` (render, r3, 90 min, perf 5)
+38. `fh2-engine-sim-07` (sim, r3, 60 min, perf 6)
+39. `fh2-engine-sim-54` (sim, r3, 80 min, perf 6)
+40. `fh2-engine-sim-55a` (sim, r3, 60 min, perf 6)
+41. `fh2-perf-audio-pcm-check` (sim, r1, 50 min, perf 6)
+42. `fh2-perf-static-solids-query` (sim, r3, 80 min, perf 6)
+43. `fh2-engine-sim-55b` (sim, r3, 45 min, perf 6)
+44. `fh2-engine-sim-11` (sim, r3, 90 min, perf 6)
+
+### Manager B: picture, looks and 3D (28 jobs)
+1. `fh2-perf-edge-aa` (render, r2, 90 min, perf 3)
+2. `fh2-perf-bloom-size-table` (render, r2, 70 min, perf 3)
+3. `fh2-engine-render-wide-receivers-last` (render, r2, 45 min, perf 7)
+4. `fh2-perf-native-default` (render, r2, 60 min, perf 3)
+5. `fh2-perf-graph-no-normal-pass` (render, r2, 90 min, perf 7)
+6. `fh2-engine-render-particle-overdraw-budget` (render, r2, 60 min, perf 7)
+7. `fh2-engine-render-ship-lod-all-hulls` (render, r2, 80 min, perf 7)
+8. `fh2-feel-verbs-time-beats-presentation` (render, r3, 60 min)
+9. `fh2-feel-verbs-verb-stills` (render, r2, 75 min)
+10. `fh2-feel-swarm-curve-24` (assets, r2, 90 min)
+11. `fh2-feel-environment-totem-models-foundry` (assets, r2, 90 min)
+12. `fh2-look-world-lagrange-own-light` (render, r3, 80 min)
+13. `fh2-look-world-place-light-rig-from-sky` (render, r3, 70 min)
+14. `fh2-feel-verbs-tk-shatter-shards` (render, r2, 30 min)
+15. `fh2-feel-verbs-impact-chain-table` (render, r3, 70 min)
+16. `fh2-feel-swarm-curve-07` (render, r2, 60 min)
+17. `fh2-feel-swarm-curve-08` (render, r2, 80 min)
+18. `fh2-feel-frame-23-tk-colour-cutout-slow-time` (render, r3, 90 min)
+19. `fh2-look-world-particle-pool-callers-move` (render, r3, 60 min)
+20. `fh2-look-world-helios-arrival-frame` (render, r2, 45 min)
+21. `fh2-feel-verbs-big-throw-shake` (render, r2, 40 min)
+22. `fh2-feel-verbs-flight-never-ignores` (render, r2, 60 min)
+23. `fh2-feel-swarm-curve-24b` (assets, r2, 90 min)
+24. `fh2-look-world-helios-harbour-underlay` (render, r2, 90 min)
+25. `fh2-engine-render-one-hitstop-writer` (render, r2, 45 min)
+26. `fh2-engine-render-pace-assist-look` (render, r2, 45 min)
+27. `fh2-feel-swarm-curve-25` (render, r2, 75 min)
+28. `fh2-feel-verbs-rank-up-moment` (render, r2, 40 min)
+
+### Manager C: the game, screens and clean-up (54 jobs)
+1. `fh2-feel-swarm-curve-02` (sim, r3, 75 min)
+2. `fh2-feel-swarm-curve-04` (sim, r3, 80 min)
+3. `fh2-feel-swarm-curve-05` (screens, r3, 90 min)
+4. `fh2-feel-swarm-curve-19` (sim, r3, 70 min)
+5. `fh2-feel-environment-totems-on` (sim, r2, 40 min)
+6. `fh2-content-first-hour-adventure-five-beats` (sim, r3, 75 min)
+7. `fh2-feel-swarm-curve-12` (sim, r3, 70 min)
+8. `fh2-feel-swarm-curve-27b` (sim, r2, 60 min)
+9. `fh2-feel-environment-foundry-first-frame` (sim, r3, 60 min)
+10. `fh2-content-first-hour-first-hand` (sim, r3, 45 min)
+11. `fh2-feel-swarm-curve-34` (sim, r3, 40 min)
+12. `fh2-feel-swarm-curve-32` (sim, r3, 60 min)
+13. `fh2-feel-swarm-curve-16` (sim, r3, 75 min)
+14. `fh2-feel-verbs-rope-live-spring` (sim, r3, 60 min)
+15. `fh2-feel-swarm-curve-06` (sim, r3, 80 min)
+16. `fh2-feel-swarm-curve-27` (sim, r3, 75 min)
+17. `fh2-feel-environment-environment-verb-sounds` (assets, r2, 70 min)
+18. `fh2-feel-environment-lagrange-mass-and-rim` (sim, r3, 80 min)
+19. `fh2-engine-render-pace-assist` (sim, r3, 75 min)
+20. `fh2-converge-kill-words-sim-marker` (sim, r3, 45 min)
+21. `fh2-gap-comms-line` (screens, r3, 75 min)
+22. `fh2-feel-frame-30-teach-lock-first-hostile` (screens, r2, 60 min)
+23. `fh2-feel-swarm-curve-30` (screens, r2, 55 min)
+24. `fh2-feel-swarm-curve-31` (screens, r2, 60 min)
+25. `fh2-feel-swarm-curve-26` (sim, r2, 30 min)
+26. `fh2-feel-environment-lagrange-slingshot` (sim, r3, 70 min)
+27. `fh2-converge-tumbler-gun-in-the-hand` (sim, r3, 40 min)
+28. `fh2-feel-verbs-silent-verbs-wiring` (screens, r2, 55 min)
+29. `fh2-feel-swarm-curve-26b` (sim, r2, 30 min)
+30. `fh2-feel-environment-cryo-mass-and-rim` (sim, r3, 75 min)
+31. `fh2-feel-frame-16-delete-dom-reticle-and-pip` (screens, r2, 80 min)
+32. `fh2-feel-frame-25-touch-tap-select` (sim, r3, 75 min)
+33. `fh2-feel-environment-foundry-billet-prop` (sim, r3, 60 min)
+34. `fh2-content-first-hour-adventure-skill-marks` (sim, r3, 45 min)
+35. `fh2-content-first-hour-run-over-build-and-again` (screens, r2, 75 min)
+36. `fh2-feel-frame-18-rope-one-mark-and-word` (screens, r2, 75 min)
+37. `fh2-feel-swarm-curve-38` (sim, r1, 45 min)
+38. `fh2-feel-swarm-curve-10b` (sim, r3, 60 min)
+39. `fh2-content-first-hour-47a-towed-sample` (sim, r3, 90 min)
+40. `fh2-content-first-hour-hull-first-chains` (sim, r2, 45 min)
+41. `fh2-look-screens-run-over-best-moment` (screens, r2, 45 min)
+42. `fh2-feel-verbs-pad-hero-rumble` (sim, r3, 25 min)
+43. `fh2-converge-copied-helpers-one-export` (sim, r3, 45 min)
+44. `fh2-converge-dead-input-rope-branches-delete` (sim, r3, 45 min)
+45. `fh2-converge-dead-ui-modules-delete` (screens, r2, 60 min)
+46. `fh2-converge-det-math-delete` (sim, r3, 30 min)
+47. `fh2-converge-old-drill-screen-delete` (screens, r2, 60 min)
+48. `fh2-converge-standing-reds-fixed` (sim, r2, 45 min)
+49. `fh2-converge-title-attract-tape-delete` (sim, r3, 35 min)
+50. `fh2-feel-environment-switches-closeout` (sim, r3, 35 min)
+51. `fh2-feel-environment-floor-law-always-on` (sim, r3, 50 min)
+52. `fh2-converge-dead-sim-data-modules-delete` (sim, r3, 60 min)
+53. `fh2-converge-legacy-touch-delete` (screens, r3, 45 min)
+54. `fh2-converge-station-signs-and-small-ui-exports-delete` (screens, r2, 30 min)
