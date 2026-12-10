@@ -6,6 +6,18 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 12:35: lead calls on round-1 blockers.**
+  - **Intended replay moves are fine today.** The lead re-records every golden (47-A and the 17 behaviour-lock
+    replays) once, after the 15:00 sim freeze.
+    - A job whose brief demands "exact replays" may move them when the move is the job's intended behaviour and
+      `check:sim:quick` gives the same hash twice. Note the replay and the hash in the log.
+    - So **Manager B: commit the held `fh2-feel-verbs-time-beats-presentation` diff now**, if its own tests are
+      green. The 45 ms heavy-kill world stop is the design call.
+  - `fh2-perf-body-passes-roster` stays: it is the base the in/out passes need.
+  - Edge AA (FXAA) gets its first real look in the 16:00 sweep stills.
+  - A new seat, `ember11m` (Ember 1.1 through the owner's own Muse API key), exists but fails on a billing check.
+    Use it only after a lead note says it works.
+
 - **12-10 12:20: Ember has two accounts now: seats `ember11` and `ember11b`.** `ember11b` is the same Ember 1.1 model on
   the second OpenCode Go account, so the two seats carry separate rate limits.
   - Every manager may run **one builder on each** (up to two Ember builders per manager), alternating between them.

@@ -156,6 +156,9 @@ const OPENCODE_MODELS = {
   ember11: 'opencode-go/muse-ember-1.1-free',
   // The same model on the second OpenCode Go account (go2 profile), so Ember work spreads across two rate limits (12-10).
   ember11b: 'opencode-go/muse-ember-1.1-free',
+  // The same model through the owner's own Muse API key (provider "muse" in the global OpenCode config; key file outside
+  // the repo). Works once the Muse team billing is set up (12-10: billing_not_configured).
+  ember11m: 'muse/muse-ember-1.1',
 };
 // Seats that run on a private profile (own data + config dirs, own Go key) instead of the shared service.
 // deepseek and savant are NOT here: they use the shared background service, which holds the owner's own OpenCode Go
