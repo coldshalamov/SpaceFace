@@ -396,4 +396,44 @@ export function claimModuleUnlockStatus(mod, state) {
   };
 }
 
+// fh2-content-first-hour-hitch-iron-then-rope: the Hitch claim stage. The boulder is the largest
+// of the three authored heavy boulders pinned into the Helios starter claim
+// (`f_helios_starter.boulders` in sectors.js — the brief's "three pinned claim bodies", which live
+// there, not in this file). The hopper stands 400 WU from that boulder toward Helios Station
+// (anchored at 1280,-420 in sectorAnchors.js): the tow line from the claim runs at the station,
+// so the swing into the hopper is on the way home. Pure data; missionObjectiveOps converts these
+// sector-local points to the global frame. No save shape changes: an old save carries none of this.
+export const HITCH_CLAIM_SECTOR_ID = 'sector_helios_prime';
+export const HITCH_CLAIM_BODY_ID = 'helios_boulder_mass';
+export const HITCH_CLAIM_CENTRE_LOCAL = Object.freeze({ x: 600, z: -300 });
+export const HITCH_HOPPER_OFFSET_WU = 400;
+export const HITCH_HOPPER_RADIUS_WU = 90;
+
+function hitchHopperLocal() {
+  const station = { x: 1280, z: -420 };
+  const dx = station.x - HITCH_CLAIM_CENTRE_LOCAL.x;
+  const dz = station.z - HITCH_CLAIM_CENTRE_LOCAL.z;
+  const len = Math.hypot(dx, dz) || 1;
+  return {
+    x: HITCH_CLAIM_CENTRE_LOCAL.x + (dx / len) * HITCH_HOPPER_OFFSET_WU,
+    z: HITCH_CLAIM_CENTRE_LOCAL.z + (dz / len) * HITCH_HOPPER_OFFSET_WU,
+  };
+}
+
+export const HITCH_HOPPER_LOCAL = Object.freeze(hitchHopperLocal());
+
+export const HITCH_CLAIM_STAGE = Object.freeze({
+  sectorId: HITCH_CLAIM_SECTOR_ID,
+  claimBodyId: HITCH_CLAIM_BODY_ID,
+  massClass: 'heavy',
+  // Heavy against the starter tow scale (Pelican buoys mass 18-20u, a generic slag core ~40u):
+  // the claim boulder is the heavy lesson, still towable on the Hitch's line.
+  massU: 64,
+  radiusWu: 20,
+  centreLocal: HITCH_CLAIM_CENTRE_LOCAL,
+  hopperLocal: HITCH_HOPPER_LOCAL,
+  hopperOffsetWu: HITCH_HOPPER_OFFSET_WU,
+  hopperRadiusWu: HITCH_HOPPER_RADIUS_WU,
+});
+
 

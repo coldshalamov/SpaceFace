@@ -26,7 +26,8 @@ import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { BULK_HAUL_TYPE, CAPITAL_SUBSYSTEM_ORDER, CHOIR_RETURN_RADIUS_WU, CLEAN_PHYSICAL_RELEASE, CONTRACT_47A_B0_TAG, CONTRACT_47A_B2_CUSTODY_REEL_WU, CONTRACT_47A_B2_SCAN_RADIUS_WU, CONTRACT_47A_B2_TAG, CONTRACT_47A_SAMPLE_ID, LONG_READ_RUMOR_EVENT, MISSION_WRECK_COLLISION_MASK, PHYSICAL_BERTH_WU, PHYSICAL_ROLE, PHYSICAL_TYPE_SET, SECTOR_BY_ID, SET_PIECE_DISPOSITION_OBJECTIVES, SET_PIECE_RECOVERY_OBJECTIVES, STATION_INFO, STORY_LATCH_DOCK_SLACK_WU, THROWN_MASS_SUBSYSTEM_DAMAGE, ashfallBlockadeDoorPos, ashfallCacheApproachPos, authoredDefinitionOf, authoredEncounterOf, authoredMethodFor, b2RescueActorForRole, b2RescueActorIdentity, b2RescueActorIndexFromEntity, b6DeploymentPayload, bountyTargetLost, campaign47aOutcomeKey, campaign47aRouteKind, capitalBossAdjustedPlacement, capitalSubsystemWorldPos, completedMissionTargetSlots, convoyClientVoice, distSq, ensureB2RescueActorOutcomes, escortLossSite, externalTargetLoss, isCampaign47aB2Rescue, isCapitalBossMission, isMutationRecovery, missionHostileSpawnPos, missionObservesClauseEvent, mutationWreckRouting, outsideMissionPortSafety, physicalRoleOf, setPieceCauseOf } from './missionShared.js';
 import { findLivingWorldActorStation } from '../missions/corridorOpeningReadModel.js';
-import { activeOwnedShip, shipCarriesModule, starterRamKill } from '../data/starterJobs.js';
+import { activeOwnedShip, shipCarriesModule, starterJobForShip, starterRamKill } from '../data/starterJobs.js';
+import { HITCH_CLAIM_STAGE } from '../data/claimableBodies.js';
 import { AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS, ONE_LOAD_CARGO_TYPES, WRECK_BOUND_SET_PIECE_OBJECTIVES } from '../data/missions.js';
 import { heistMissionRuntime } from '../missions/heistMissionRuntime.js';
 import { authoredTenderHaul, onGraderDeclared } from '../missions/tenderHaul.js';
@@ -53,6 +54,19 @@ const IGNORED_SPINE_BREAK_REMOVAL_REASONS = new Set([
   'spine_break_stale_cast', 'spine_break_duplicate_cast',
 ]);
 
+
+// fh2-content-first-hour-hitch-iron-then-rope: `rope_deliver` stage derivation, module-level
+// so the spawn branch can read it without depending on the caller's method set. Returns null
+// for every mission that is not the Hitch rope leg (checked first, before any data import use).
+function ropeDeliverStageFor(m) {
+  if (!m || m.type !== 'tow_recovery' || !m.params) return null;
+  if (m.params.starterJobId !== 'starter_hitch' || Number(m.params.starterStep) !== 2) return null;
+  const job = starterJobForShip('ship_kestrel');
+  const step = job && job.steps.find((row) => row && row.step === 2);
+  if (!step || step.objectiveOp !== 'rope_deliver') return null;
+  if (!HITCH_CLAIM_STAGE || step.claimBodyId !== HITCH_CLAIM_STAGE.claimBodyId) return null;
+  return HITCH_CLAIM_STAGE;
+}
 
 export const missionObjectiveOps = {
   // =========================================================================================
@@ -1920,7 +1934,30 @@ export const missionObjectiveOps = {
       const bodyRadius = Math.max(8, Number(m.params && m.params.bodyRadius) || 16);
       const cachePos = ashfallCacheApproachPos(m, -200);
       const buoy = starterBuoySpec(m, sectorLocalToGlobalForSector);
-      if (buoy) {
+      const ropeStage = ropeDeliverStageFor(m);
+      if (ropeStage) {
+        spawnAt(durableSlot, {
+          type: 'asteroid',
+          team: 2,
+          pos: sectorLocalToGlobalForSector(ropeStage.centreLocal, ropeStage.sectorId),
+          vel: { x: 0, z: 0 },
+          rot: 0,
+          radius: ropeStage.radiusWu,
+          mass: ropeStage.massU,
+          hull: 220,
+          hullMax: 220,
+          collides: true,
+          physicsBody: { radius: asteroidColliderRadius(null, ropeStage.radiusWu), mass: ropeStage.massU },
+          data: {
+            missionTag: m.id,
+            physicalRole: PHYSICAL_ROLE.SLAG_CORE,
+            claimBodyId: ropeStage.claimBodyId,
+            name: 'Claim boulder',
+            scanLabel: 'CLAIM BOULDER',
+            tetherable: true,
+          },
+        });
+      } else if (buoy) {
         buoy.data.physicalRole = PHYSICAL_ROLE.SLAG_CORE;
         spawnAt(durableSlot, buoy);
       } else spawnAt(durableSlot, {
@@ -2701,6 +2738,39 @@ export const missionObjectiveOps = {
     return this._completePhysical(m, index, method);
   },
 
+  // fh2-content-first-hour-hitch-iron-then-rope: the `rope_deliver` objective op. The board
+  // injection copies only the starter ids onto the offer, so the op derives its stage from the
+  // landed chain row (starter_hitch step 2) against the claim data — one definition, no second
+  // copy on the mission. Complete when the stamped claim boulder (latched, in the reel/latch/
+  // release receipts below) enters the hopper radius; the landed tow dock settle stays as the
+  // fallback route home in _tryPhysicalDockComplete.
+  _ropeDeliverStage(m) {
+    return ropeDeliverStageFor(m);
+  },
+
+  _ropeBodyInHopper(m, stage, entity) {
+    if (!entity || !entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
+    if (this.state.world && this.state.world.currentSectorId !== stage.sectorId) return false;
+    if (m && m.destSectorId && stage.sectorId !== m.destSectorId) return false;
+    const hopper = sectorLocalToGlobalForSector(stage.hopperLocal, stage.sectorId);
+    return Math.hypot(entity.pos.x - hopper.x, entity.pos.z - hopper.z) <= stage.hopperRadiusWu;
+  },
+
+  _tryRopeDeliver(m, index, entity, via) {
+    const stage = this._ropeDeliverStage(m);
+    if (!stage || !entity || entity.alive === false) return false;
+    if (!entity.data || entity.data.claimBodyId !== stage.claimBodyId) return false;
+    if (!this._ropeBodyInHopper(m, stage, entity)) return false;
+    if (!this._completePhysical(m, index, 'rope_delivered')) return false;
+    this.bus.emit('objective:rope_delivered', {
+      missionId: m.id,
+      claimBodyId: stage.claimBodyId,
+      via: via || 'hopper',
+      at: this.state.simTime || 0,
+    });
+    return true;
+  },
+
   _tryPhysicalDockComplete(m, index) {
     if (m.type === AUTHORED_SET_PIECE_TYPE) {
       const definition = authoredDefinitionOf(m);
@@ -2709,6 +2779,25 @@ export const missionObjectiveOps = {
       return this._tryCompleteAuthored(m, index, 'latch_dock', role, this._playerLatchedTo(m, role));
     }
     if (m.type === 'tow_recovery') {
+      const ropeStage = this._ropeDeliverStage(m);
+      if (ropeStage) {
+        const latched = this._playerLatchedTo(m, PHYSICAL_ROLE.SLAG_CORE);
+        if (!latched) return false;
+        if (this._tryRopeDeliver(m, index, latched, 'hopper')) return true;
+        // Landed fallback: the tow settles at the Helios berth latched, as every tow_recovery
+        // does — the hopper check rides the reel/latch/release receipts for the field route.
+        if (this._entityNearDestBerth(latched, m)) {
+          if (!this._completePhysical(m, index, 'rope_delivered')) return false;
+          this.bus.emit('objective:rope_delivered', {
+            missionId: m.id,
+            claimBodyId: ropeStage.claimBodyId,
+            via: 'dock',
+            at: this.state.simTime || 0,
+          });
+          return true;
+        }
+        return false;
+      }
       if (m.params && m.params.requiredModule === 'mod_winch_hd') {
         if (!shipCarriesModule(activeOwnedShip(this.state), 'mod_winch_hd')) return false;
         const winched = this._playerLatchedTo(m, PHYSICAL_ROLE.SLAG_CORE);
@@ -2772,6 +2861,10 @@ export const missionObjectiveOps = {
         const index = this.state.missions.active.indexOf(m);
         if (index >= 0) this._tryCompleteAuthored(m, index, 'latch', role, target);
       }
+      if (this._ropeDeliverStage(m)) {
+        const index = this.state.missions.active.indexOf(m);
+        if (index >= 0) this._tryRopeDeliver(m, index, target, 'latched');
+      }
     }
   },
 
@@ -2795,6 +2888,11 @@ export const missionObjectiveOps = {
       if (m.type === AUTHORED_SET_PIECE_TYPE) {
         const target = this.state.entities.get(targetId);
         if (this._tryCompleteAuthored(m, i, 'release_berth', physicalRoleOf(target), target)) continue;
+      }
+      if (this._ropeDeliverStage(m)) {
+        const body = this.state.entities.get(targetId);
+        const clean = !p.classification || CLEAN_PHYSICAL_RELEASE.has(p.classification);
+        if (clean && body && this._tryRopeDeliver(m, i, body, 'release')) continue;
       }
       if (m.type !== 'tow_recovery') continue;
       if (!m.targetEntityIds || !m.targetEntityIds.includes(targetId)) continue;
@@ -2930,6 +3028,10 @@ export const missionObjectiveOps = {
       if (m.type === AUTHORED_SET_PIECE_TYPE) {
         const target = this.state.entities.get(p.targetId);
         if (this._tryCompleteAuthored(m, i, 'reel', physicalRoleOf(target), target)) continue;
+      }
+      if (this._ropeDeliverStage(m)) {
+        const body = this.state.entities.get(p.targetId);
+        if (body && this._tryRopeDeliver(m, i, body, 'reel')) continue;
       }
       if (m.type !== 'rescue_under_fire') continue;
       if (!m.targetEntityIds || !m.targetEntityIds.includes(p.targetId)) continue;

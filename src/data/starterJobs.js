@@ -8,10 +8,17 @@ export const STARTER_JOBS = Object.freeze([
     id: 'starter_hitch',
     shipId: 'ship_kestrel',
     requiredModule: 'mod_drill_amp',
+    // fh2-content-first-hour-hitch-iron-then-rope: ticket 1 is cut-then-rope. Step 2 is the rope
+    // leg (objectiveOp `rope_deliver`, owned by missionObjectiveOps on the landed tow_recovery
+    // seam); the three mining steps keep their pays 420/640/840 and iron qty 2, renumbered 1/3/4
+    // behind it. The rope leg pays 520 — the Pelican first-tow rate for the same verb — so the
+    // landed chain still pays once per step. Old saves (bag 2 or 3 from the pre-rope chain) load
+    // unchanged and simply repeat one mining ticket; no save shape changes.
     steps: Object.freeze([
       Object.freeze({ step: 1, type: 'mining_quota', title: 'Cut iron for the dock repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420 }),
-      Object.freeze({ step: 2, type: 'mining_quota', title: 'Cut replacement stock at the claim rim', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 640 }),
-      Object.freeze({ step: 3, type: 'mining_quota', title: 'Mine 2 iron at the outer seam', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 840 }),
+      Object.freeze({ step: 2, type: 'tow_recovery', title: 'Rope the claim boulder into the hopper', objectiveOp: 'rope_deliver', claimBodyId: 'helios_boulder_mass', rewardCr: 520 }),
+      Object.freeze({ step: 3, type: 'mining_quota', title: 'Cut replacement stock at the claim rim', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 640 }),
+      Object.freeze({ step: 4, type: 'mining_quota', title: 'Mine 2 iron at the outer seam', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 840 }),
     ]),
   }),
   Object.freeze({
