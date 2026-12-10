@@ -117,6 +117,16 @@ export const HUD_CSS = `
       .orr-visor__meter-fill, .sf-integrity__label, .sf-integrity__shield-label,
       .orr-visor__line .orr-label, .orr-speeddial .orr-label) { transition:none; }
 
+  /* Desktop audit (ui-bench --audit, 1536x864 + 1280x720): the speed numeral and the Heat label
+     sat at 4.23:1 / 4.21:1 composited contrast over the bright floor; pure paper white clears
+     4.5:1 at both sizes. The chart foot keys and the Q More pill carried only 3-5px of vertical
+     padding, so their text sat ~5px from the pill edge (floor 12px); 11px lifts every side past
+     it. The dock is bottom-anchored, so the taller keys push the chart up, never offscreen. */
+  #hud .orr-hud-cluster .orr-numeral { color:#ffffff; }
+  #hud .orr-visor__line .orr-label { color:#ffffff; }
+  #hud .sf-flight-chart__open, #hud .sf-flight-chart__range { padding:13px 12px; }
+  #hud .orr-visor__more { padding:12px 12px 13px; }
+
   /* Time-stop dim (data-sf-timestop on #hud, hudAttention.resolveHudTimeStop): while a
      Telekinesis cast holds timeScale <= .25, the radar, the objective line at the head of
      the left strip and the lower cluster fall to a third strength (120 ms down, 200 ms
