@@ -6,10 +6,6 @@ import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import {
   describeOutfittingPurchase,
-  missionFitGuide,
-  missionPickForOutfitting,
-  recommendOutfittingPurchase,
-  slotReadiness,
   statSnippet,
 } from '../src/ui/station/outfittingGuidance.js';
 import {
@@ -45,41 +41,6 @@ function eventPayload(events, name) {
   const event = events.find((entry) => entry.name === name);
   return event && event.payload;
 }
-
-const trackedPick = missionPickForOutfitting({
-  ui: { trackedMissionId: 'm_smuggle' },
-  missions: {
-    active: [
-      { id: 'm_haul', type: 'cargo_delivery', status: 'active' },
-      { id: 'm_smuggle', type: 'smuggling_run', status: 'active' },
-    ],
-  },
-});
-assert.equal(trackedPick.tracked, true, 'outfitting advisor should prefer the tracked mission');
-assert.equal(trackedPick.mission.id, 'm_smuggle');
-
-const fallbackPick = missionPickForOutfitting({
-  ui: { trackedMissionId: 'missing' },
-  missions: {
-    active: [
-      { id: 'm_failed', type: 'cargo_delivery', status: 'completed' },
-      { id: 'm_bounty', type: 'bounty_hunt', status: 'active' },
-    ],
-  },
-});
-assert.equal(fallbackPick.tracked, false, 'outfitting advisor should mark untracked active fallback honestly');
-assert.equal(fallbackPick.mission.id, 'm_bounty');
-
-assert.deepEqual(missionFitGuide({ type: 'bounty_hunt' }).wants, ['weapon', 'shield', 'engine'],
-  'combat contracts should guide the shop toward weapons, shields, and engines');
-assert.deepEqual(missionFitGuide({ type: 'mining_quota' }).wants, ['mining', 'cargo', 'shield'],
-  'mining contracts should guide the shop toward mining beams, cargo, and shields');
-assert.deepEqual(slotReadiness([{ type: 'weapon' }, { type: 'shield' }], { fittings: [null, 'mod_shield_booster_s'] }, 'shield'),
-  { kind: 'ok', text: 'SHIELD: 1 fitted' },
-  'slot readiness should show fitted mission-critical slots');
-assert.deepEqual(slotReadiness([{ type: 'weapon' }, { type: 'shield' }], { fittings: [null, null] }, 'engine'),
-  { kind: 'bad', text: 'ENGINE: no slot' },
-  'slot readiness should warn when this hull cannot satisfy a mission slot family');
 
 const shipDef = SHIPS.find((entry) => entry.id === 'ship_kestrel');
 const slots = buildSlotList(shipDef);
@@ -134,48 +95,6 @@ const secondGunPurchase = describeOutfittingPurchase(
 assert.equal(secondGunPurchase.state, 'inventory', 'an over-cap second gun is not promised as Buy & Fit');
 assert.equal(secondGunPurchase.fitBlocker?.reason, 'weapon_capacity');
 assert.match(secondGunPurchase.title, /Weapon capacity exceeded \(8\/7 t\)/);
-let nextBuy = recommendOutfittingPurchase({
-  credits: 10000,
-  researchedNodes: [],
-}, slots, [], {
-  wantedSlots: ['weapon', 'shield', 'engine'],
-  tier: 0,
-  items: [
-    weaponById('wpn_pulse_laser_s'),
-    moduleById('mod_shield_booster_s'),
-    moduleById('mod_engine_ion_m'),
-  ],
-});
-assert.equal(nextBuy.kind, 'ok', 'affordable mission-fit gear should be a positive recommendation');
-assert.equal(nextBuy.state, 'fit', 'next buy should prefer a module that can fit the active hull now');
-assert.equal(nextBuy.title, 'Next buy: Pulse Laser S');
-assert.match(nextBuy.detail, /Matches the tracked job fit/);
-
-nextBuy = recommendOutfittingPurchase({
-  credits: 1000,
-  researchedNodes: [],
-}, slots, [], {
-  wantedSlots: ['shield'],
-  tier: 0,
-  items: [moduleById('mod_shield_booster_s')],
-});
-assert.equal(nextBuy.kind, 'warn', 'unaffordable mission-fit gear should be a prep warning');
-assert.equal(nextBuy.state, 'funding');
-assert.match(nextBuy.title, /Need 5,000 cr: Shield Booster S/);
-assert.match(nextBuy.detail, /Run a contract or trade loop/);
-
-nextBuy = recommendOutfittingPurchase({
-  credits: 10000,
-  researchedNodes: [],
-}, slots, [], {
-  wantedSlots: ['cargo'],
-  tier: 0,
-  items: [moduleById('mod_cargo_pod_m')],
-});
-assert.equal(nextBuy.kind, 'warn', 'gear that cannot fit the current hull should not be pitched as ready');
-assert.equal(nextBuy.state, 'hull');
-assert.match(nextBuy.title, /Need compatible hull slot: Cargo Pod M/);
-
 let guidance = describeOutfittingPurchase(moduleById('mod_shield_capacitor_m'), {
   credits: 100000,
   researchedNodes: [],

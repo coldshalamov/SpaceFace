@@ -15,8 +15,8 @@ import {
   describeOutfittingPurchase,
   outfittingJobImpact,
   outfittingWorkDirection,
-  recommendOutfittingPurchase,
 } from '../src/ui/station/outfittingGuidance.js';
+import * as guidance from '../src/ui/station/outfittingGuidance.js';
 import { describeOutfittingSpendConfirm } from '../src/ui/outfittingSpendConfirm.js';
 
 const SWING_S = MODULES.find((d) => d.id === 'mod_swing_drive_s');
@@ -78,12 +78,13 @@ test('starter-progression: short of the price, the row names the shortfall and r
   state.missions.active.push({ id: 'm1', title: 'Haul Fuel Cells to Ceres', reward_cr: 900, status: 'active' });
   state.ui.trackedMissionId = 'm1';
   assert.match(outfittingWorkDirection(state, shortfall), /^Finish Haul Fuel Cells to Ceres \(\+900 cr\) to cover it\./);
+});
 
-  // The recommendation keeps one earning direction, not a second generic tail.
-  const rec = recommendOutfittingPurchase(state.player, SLOTS, STARTER_FIT,
-    { items: [SWING_S], shipDef: KESTREL, stationId: 'station_helios', state });
-  assert.match(rec.detail, /Finish Haul Fuel Cells/);
-  assert.doesNotMatch(rec.detail, /Run a contract or trade loop/);
+test('Shipworks guidance exports only what a screen or test reads; a new export needs a caller', () => {
+  assert.deepEqual(Object.keys(guidance).sort(), [
+    'describeOutfittingPurchase', 'masslineHeadOutcome', 'outfittingJobImpact',
+    'outfittingWorkDirection', 'statSnippet',
+  ], 'Shipworks guidance exports only what a screen or test reads; a new export needs a caller');
 });
 
 test('starter-progression: no runnable board work falls back to the Market and the board, still concrete', () => {
