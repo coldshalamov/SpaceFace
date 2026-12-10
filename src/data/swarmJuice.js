@@ -148,6 +148,55 @@ export function swarmKillCauseWord({
   return words.down;
 }
 
+// --- Machine kill words (fh2-feel-environment-machine-kill-word) ---------------------
+//
+// When a room machine takes a hull the pilot put under it (R11 player provenance), the
+// kill word names the MACHINE, not the cause family: the throw was the skill, the machine
+// was the weapon. Rows are keyed by machine kind; known machine ids resolve to their kind
+// first (the Foundry start press is a `crusher` toy that must say PRESSED, not CRUSHED).
+// The word rides the one `swarm:word` surface as a hero beat; the pay suffix is the room
+// multiplier the rewards already paid (SWARM_ROOM_KILL_PAY in survivalRewards.js).
+
+/** The stencilled word each room machine speaks when it takes a pilot-moved hull. */
+export const SWARM_MACHINE_KILL_WORDS = Object.freeze({
+  furnace: 'FURNACE',
+  press: 'PRESSED',
+  crusher: 'CRUSHED',
+  billet: 'FLATTENED',
+});
+
+/** Live machine ids whose kind row differs from their toy kind (evidence: foundryArenaPlan). */
+const SWARM_MACHINE_ID_KIND = Object.freeze({
+  foundry_start_press_ram: 'press',
+  foundry_crusher_press: 'press',
+  foundry_furnace: 'furnace',
+  foundry_crusher: 'crusher',
+});
+
+/**
+ * The machine word for a machine kill, or null when neither the machine id, the machine
+ * kind, nor the kill cause names a machine. Pure presentation: scoring never reads this.
+ */
+export function swarmMachineKillWord({ cause = null, machineId = null, machineKind = null } = {}) {
+  const kindRow = (kind) => (kind && Object.prototype.hasOwnProperty.call(SWARM_MACHINE_KILL_WORDS, kind)
+    ? SWARM_MACHINE_KILL_WORDS[kind] : null);
+  if (typeof machineId === 'string' && machineId.length > 0) {
+    const byId = kindRow(SWARM_MACHINE_ID_KIND[machineId]);
+    if (byId) return byId;
+  }
+  const byKind = kindRow(machineKind);
+  if (byKind) return byKind;
+  if (cause === 'crusher') return SWARM_MACHINE_KILL_WORDS.crusher;
+  if (typeof machineId === 'string' && machineId.length > 0) {
+    const id = machineId.toLowerCase();
+    if (id.includes('furnace')) return SWARM_MACHINE_KILL_WORDS.furnace;
+    if (id.includes('billet')) return SWARM_MACHINE_KILL_WORDS.billet;
+    if (id.includes('press')) return SWARM_MACHINE_KILL_WORDS.press;
+    if (id.includes('crush')) return SWARM_MACHINE_KILL_WORDS.crusher;
+  }
+  return null;
+}
+
 // --- The multi-kill announcer (§5.3) ----------------------------------------------
 
 /** Kills inside this sim-time window count toward one announcement. */

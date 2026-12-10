@@ -35,6 +35,7 @@
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
+import { SWARM_ROOM_KILL_PAY } from './survivalRewards.js';
 import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
@@ -55,6 +56,7 @@ import {
   SWARM_SCRAPE_WORDS,
   swarmChainTierCrossed,
   swarmKillCauseWord,
+  swarmMachineKillWord,
   swarmMultiKillWord,
   swarmPileUp,
   swarmRoundTally,
@@ -132,6 +134,7 @@ export const swarmJuice = {
     this._reset();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
+    this._unsubs.push(this.bus.on('combat:crushed', (p) => this._onCrushed(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     // SWARM-07 B1 — the Brood tier's room wipes ride the same announcer/popups as ship kills.
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
@@ -219,6 +222,8 @@ export const swarmJuice = {
     this._cueQueue = [];            // { at, payload } sound cues due on the sim clock
     this._slamCueAt = -Infinity;    // last round-slam cue set, so one arrival is one moment
     this._recoveryCalls = new Set(); // `${wave}:${text}` — each recovery named once per round
+    this._crushPending = new Map();  // entityId -> { toyId, attackerId, tick } awaiting the kill
+    this._crushSpoken = new Set();   // `${entityId}:${tick}` already given its machine word
   },
 
   _onKilled(payload) {
@@ -263,6 +268,7 @@ export const swarmJuice = {
         credits: Math.max(0, Math.round(threat && threat.credits || 0)),
         wave: run.wave,
       });
+      this._speakMachineWord(payload.id, payload.pos || (victim && victim.pos) || null);
       this._onPlayerKill(victim, payload, cause, now);
     } else if (friendlyFire) {
       // The room did our work — worth a word, never the chain.
@@ -282,6 +288,65 @@ export const swarmJuice = {
       this._collectChampions(st, run.wave);
     }
     if (this._boss.has(victim)) this._markBossDead(st, run.wave);
+  },
+
+  /**
+   * fh2-feel-environment-machine-kill-word — the room machine's bite receipt. survivalArena
+   * routes the bite through the combat kernel first (so `entity:killed` lands before this
+   * receipt on a lethal stamp) and stamps the bite with the machine id (`toyId`) and the
+   * credited attacker: the pilot only when R11 player provenance put the hull under the
+   * machine. Joining the two receipts here speaks the machine's word on the one
+   * `swarm:word` surface, as a hero beat carrying the room-pay multiplier it already paid.
+   */
+  _onCrushed(payload) {
+    if (!payload || payload.entityId == null) return;
+    const st = this.state;
+    if (!liveSwarmRun(st)) return;
+    const tick = Number.isFinite(payload.tick) ? payload.tick : ((st && st.tick) | 0);
+    if (!this._crushPending) this._crushPending = new Map();
+    if (!this._crushSpoken) this._crushSpoken = new Set();
+    for (const [id, rec] of this._crushPending) {
+      if (tick - rec.tick > 120) this._crushPending.delete(id);
+    }
+    if (this._crushSpoken.size > 512) this._crushSpoken.clear();
+    this._crushPending.set(payload.entityId, {
+      toyId: payload.toyId != null ? payload.toyId : null,
+      attackerId: payload.attackerId != null ? payload.attackerId : null,
+      tick,
+    });
+    const victim = st.entities && typeof st.entities.get === 'function'
+      ? st.entities.get(payload.entityId) : null;
+    if (victim && victim.alive === false) this._speakMachineWord(payload.entityId, victim.pos || null);
+  },
+
+  /** Speak the pending machine word for one crushed hull, once, if the pilot earned it. */
+  _speakMachineWord(entityId, pos) {
+    const rec = this._crushPending && this._crushPending.get(entityId);
+    if (!rec) return;
+    const st = this.state;
+    if (!st || !liveSwarmRun(st)) return;
+    if (entityId === st.playerId || rec.attackerId !== st.playerId) return;
+    const victim = st.entities && typeof st.entities.get === 'function'
+      ? st.entities.get(entityId) : null;
+    if (victim && !runOwnsReward(victim)) return;
+    const key = `${entityId}:${rec.tick}`;
+    if (this._crushSpoken.has(key)) return;
+    const word = swarmMachineKillWord({ machineId: rec.toyId });
+    if (!word) return;
+    const at = pos || (victim && victim.pos) || null;
+    if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return;
+    this._crushSpoken.add(key);
+    this._crushPending.delete(entityId);
+    this._emit('swarm:word', {
+      pos: { x: at.x, z: at.z },
+      word,
+      kind: 'hero',
+      cause: 'machine',
+      machineId: rec.toyId,
+      mult: SWARM_ROOM_KILL_PAY,
+      score: 0,
+      credits: 0,
+    });
   },
 
   _onPlayerKill(victim, payload, cause, now) {
