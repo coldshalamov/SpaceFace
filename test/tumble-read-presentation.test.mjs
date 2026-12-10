@@ -168,6 +168,55 @@ test('recovery burst helper does not re-fire for an already-recovering hull', ()
   assert.equal(seen.flashes.length, 4, 'second recovering frame does not burst again');
 });
 
+test('high-spin fast tumbling hull sheds only the new centre trail (no centrifugal/corkscrew doubling)', () => {
+  // A typical knocked hull: spin > 0.75 and speed > 14, so every legacy spin effect would fire.
+  const hull = makeHull(2, 0, 0, makeTumble({ visualSpinRate: 2.0, spin: 2.0 }));
+  hull.vel = { x: 40, z: 0 };
+  const { system } = makeHarness({ hulls: [hull] });
+  const seen = spySpawns(system);
+
+  for (let i = 0; i < 60; i++) system._updateTumbleBodyLanguageVfx(1 / 60);
+
+  // New trail only: ~11 sparks/s (90 ms). With legacy centrifugal sparks (2 per 12 Hz angular
+  // tick = ~24/s) plus the corkscrew wisp (~12/s) the count would be ~47/s.
+  assert.ok(seen.sparks.length >= 9 && seen.sparks.length <= 13,
+    `high-spin hull should emit only the new ~11/s spark cadence, got ${seen.sparks.length} (doubling means legacy effects leaked)`);
+  // The new trail spark fires from the hull centre. Legacy centrifugal sparks (r*0.62 edge) and the
+  // corkscrew wisp (perpendicular offset) would land off-centre, so this proves both were suppressed.
+  for (const spark of seen.sparks) {
+    assert.ok(Math.abs(spark.x - hull.pos.x) < 1e-9 && Math.abs(spark.z - hull.pos.z) < 1e-9,
+      `spark at ${spark.x},${spark.z} is off-centre: a legacy spin effect leaked through the dedupe`);
+  }
+});
+
+test('thrown hull under tumble keeps zero helper puffs/sparks (thrown streak stays clean)', () => {
+  const hull = makeHull(2, 0, 0, makeTumble({ visualSpinRate: 2.0, spin: 2.0 }));
+  hull.vel = { x: 40, z: 0 };
+  hull.presentation.thrownTrail = {
+    active: true,
+    cadenceHz: 8,
+    life: 0.22,
+    width: 0.5,
+    length: 6,
+    opacity: 0.8,
+    color: '#d8fbff',
+    axisX: 1,
+    axisZ: 0,
+    centerOffset: 0,
+    residentVelocityX: 40,
+    residentVelocityZ: 0,
+    admissionPriority: 0.7,
+  };
+  const { system } = makeHarness({ hulls: [hull] });
+  const seen = spySpawns(system);
+
+  for (let i = 0; i < 60; i++) system._updateTumbleBodyLanguageVfx(1 / 60);
+
+  assert.equal(seen.puffs.length, 0, 'thrown hull must not shed the tumble smoke trail');
+  assert.equal(seen.sparks.length, 0, 'thrown hull must not shed tumble sparks or legacy spin sparks');
+  assert.equal(seen.flashes.length, 0, 'thrown hull must not fire the tumble recovery burst');
+});
+
 test('plume stutter is a 14 Hz, 50 % duty square wave', () => {
   // One full 14 Hz cycle = 1/14 s. First half on, second half off.
   assert.equal(tumblePlumeStutterOn(0), true);

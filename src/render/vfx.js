@@ -15530,10 +15530,13 @@ export const vfx = {
       const thrownActive = !!(thrownTrail && thrownTrail.active);
       const recovering = !!(tumble && tumble.recovering);
       // Smoke/spark trail + one-shot recovery burst. Tumbling hulls are capped to the nearest 12;
-      // the recovery edge fires on every recovering hull. Single emitter, no sim write.
-      if (tumble && ((tumble.mode === 'tumbling' && trailNearSet.has(e))
+      // the recovery edge fires on every recovering hull. Single emitter, no sim write. The
+      // tumbling trail is skipped while the thrown-body streak owns the hull, exactly like every
+      // legacy spin effect below; the recovery burst path is unchanged.
+      let trailActive = false;
+      if (tumble && ((tumble.mode === 'tumbling' && !thrownActive && trailNearSet.has(e))
         || tumble.recovering === true)) {
-        emitTumbleTrail(this, e, frameDt, SHIP_MANEUVER_VFX_HELPERS);
+        trailActive = emitTumbleTrail(this, e, frameDt, SHIP_MANEUVER_VFX_HELPERS);
       }
       const angularActive = !!(plan.active
         && (plan.spawnThrash || plan.spawnMotionTrail || plan.tumblePhase === 'in'
@@ -15700,8 +15703,9 @@ export const vfx = {
         );
       }
       // Short tangential spin smear off the flipping nose/tail extremity + centrifugal sparks
-      // so end-over-end rotation reads immediately across consecutive gameplay frames.
-      if (!recovering && !thrownActive && visualSpin > 0.75) {
+      // so end-over-end rotation reads immediately across consecutive gameplay frames. Suppressed
+      // while the new smoke/spark trail is active: one trail per capped hull, no double emission.
+      if (!recovering && !thrownActive && !trailActive && visualSpin > 0.75) {
         const rot = Number(poseEnt.rot) || 0;
         const cf = Math.cos(rot);
         const sf = Math.sin(rot);
@@ -15806,8 +15810,9 @@ export const vfx = {
         spec.width0 = chipLen * 0.58; spec.width1 = chipLen * 0.58;
         this._arcadeStructural.shards.spawn(spec);
       }
-      // Corkscrewing damaged-drive wisp while tumbling (suppressed on thrown-trail tests).
-      if (!recovering && !thrownActive && bodyHitEnabled() && tsp > 8) {
+      // Corkscrewing damaged-drive wisp while tumbling (suppressed on thrown-trail tests and while
+      // the new smoke/spark trail owns the capped hull).
+      if (!recovering && !thrownActive && !trailActive && bodyHitEnabled() && tsp > 8) {
         const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r * 0.65);
         const px = -tvz / tsp; const pz = tvx / tsp;
         const cx = pos.x + px * off; const cz = pos.z + pz * off;
