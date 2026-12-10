@@ -110,6 +110,12 @@ const PRESETS = {
   // Rich-core vein events — the exposed seam and the payout release.
   vein: { color: '#8d66ff', peak: 2.8, decay: 8, distance: 150, priority: 0.6 },
   veinPayout: { color: '#d7e6ff', peak: 3.8, decay: 7, distance: 180, priority: 0.7 },
+
+  // Berth floodlight — a station fixture's real pooled light (stationBerthLights.js).
+  // Steady work light, not a flash: decay 0 because a sustained pool slot owns the envelope;
+  // priority 0.5 sits below every combat/impact row (0.8+), so a busy pool evicts the
+  // farthest berth light first. Reached as presetFor('berth', 'flood').
+  berthFlood: { color: '#ffc890', peak: 3.2, decay: 0, distance: 140, priority: 0.5 },
 };
 
 Object.freeze(PRESETS);

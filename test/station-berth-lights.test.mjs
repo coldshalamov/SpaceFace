@@ -1,0 +1,233 @@
+// Station berth floodlights — the modelled Light_Berth_<n> masts light the apron.
+//
+// One lamp, one light: each live fixture claims one sustained pool slot through the
+// berthFlood preset row (0xffc890, peak 3.2, distance 140, priority 0.5), at most 4
+// live nearest the player first, ramping in over 0.4 s and out over 0.25 s. Combat and
+// impact cues (0.8+) evict the farthest berth light first. Stations without fixtures
+// stay dark here and keep their apronFloodlights cards instead.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+import {
+  BERTH_FLOOD_MAX_LIVE,
+  BERTH_SPLAT_INDICES_PER_QUAD,
+  BERTH_SPLAT_VERTICES_PER_QUAD,
+  StationBerthLightLayer,
+  berthEvictionCandidate,
+  berthFixtureKey,
+  berthFixtureNumber,
+  berthFloodEnvelope,
+  berthFloodPreset,
+  createBerthSplatGeometry,
+  selectBerthFixtures,
+  writeBerthSplatGeometry,
+} from '../src/render/stationBerthLights.js';
+import { presetFor } from '../src/render/vfxColorLightDirector.js';
+import { vfx } from '../src/render/vfx.js';
+
+const RELEASE_GLB = new URL(
+  '../assets/ships/release/render-packages/helios-trade-hub/render.glb', import.meta.url);
+
+function readReleaseGlbNodeNames() {
+  const buf = readFileSync(RELEASE_GLB);
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  return new Set((json.nodes || []).map((n) => n.name));
+}
+
+function fixture(key, x, z) {
+  return { key, stationId: 'st_helios', berth: 1, x, z };
+}
+
+test('the release Helios GLB publishes the Light_Berth and Beacon_Lane fixture nodes', () => {
+  const names = readReleaseGlbNodeNames();
+  for (let n = 1; n <= 4; n += 1) {
+    assert.ok([...names].some((x) => x.startsWith(`LOD0_Light_Berth_${n}_`)),
+      `Light_Berth_${n} missing from the release GLB — a dark berth, not a silent pass`);
+    assert.ok([...names].some((x) => x.startsWith(`LOD0_Beacon_Lane_${n}_`)),
+      `Beacon_Lane_${n} missing from the release GLB`);
+  }
+});
+
+test('the berthFlood preset carries the authored row and sits below combat cues', () => {
+  const preset = berthFloodPreset();
+  assert.ok(preset, 'presetFor(berth, flood) must resolve');
+  assert.deepEqual({ ...preset }, {
+    color: '#ffc890', peak: 3.2, decay: 0, distance: 140, priority: 0.5,
+  });
+  for (const [kind, severity] of [['explosion', 'capital'], ['impact', null], ['collision', null], ['law', null]]) {
+    const row = presetFor(kind, severity);
+    assert.ok(row.priority > preset.priority, `${kind} (${row.priority}) must outrank berth light (0.5)`);
+  }
+});
+
+test('node names bind one fixture per berth, floodlamp lens first', () => {
+  assert.equal(berthFixtureNumber('LOD0_Light_Berth_3_Beacon_Amber_floodlamp'), 3);
+  assert.equal(berthFixtureNumber('LOD1_Light_Berth_4_Hull_graphite'), 4);
+  assert.equal(berthFixtureNumber('LOD0_Beacon_Lane_2_HOOK_NAV_STARBOARD_lens'), 0);
+  assert.equal(berthFixtureNumber('SOCKET_Dock_Approach'), 0);
+  assert.equal(berthFixtureKey('st_helios', 2), 'berth-flood:st_helios:2');
+});
+
+test('selection is nearest-first, capped at four live, and ranged', () => {
+  const fixtures = [
+    fixture('far', 500, 0), fixture('in-range-far', 590, 0), fixture('near', 10, 0),
+    fixture('mid', 100, 0), fixture('nearer', 3, 4), fixture('out-of-range', 900, 0),
+    fixture('also-near', 20, 0),
+  ];
+  const picked = selectBerthFixtures(fixtures, 0, 0);
+  assert.equal(picked.length, BERTH_FLOOD_MAX_LIVE, 'at most four live berth lights');
+  assert.deepEqual(picked.map((f) => f.key), ['nearer', 'near', 'also-near', 'mid']);
+  assert.ok(!picked.some((f) => f.key === 'out-of-range'), 'nothing lights from beyond range');
+  assert.deepEqual(selectBerthFixtures([], 0, 0), []);
+  assert.deepEqual(selectBerthFixtures(fixtures, NaN, 0), []);
+});
+
+test('the envelope ramps in over 0.4 s and out over 0.25 s, steady in between', () => {
+  assert.equal(berthFloodEnvelope(0, true, 0.2), 0.5);
+  assert.equal(berthFloodEnvelope(0.5, true, 0.2), 1);
+  assert.equal(berthFloodEnvelope(1, true, 5), 1, 'steady light holds at peak');
+  assert.equal(berthFloodEnvelope(1, false, 0.125), 0.5);
+  assert.equal(berthFloodEnvelope(0.5, false, 0.2), 0);
+  assert.equal(berthFloodEnvelope(0.4, true, 0), 0.4, 'zero dt holds the level');
+});
+
+test('combat priority evicts the farthest berth light; lesser cues do not', () => {
+  const live = [fixture('near', 10, 0), fixture('mid', 100, 0), fixture('far', 400, 0)];
+  assert.equal(berthEvictionCandidate(live, 0.9), 'far', 'an explosion-tier cue evicts the farthest berth light');
+  assert.equal(berthEvictionCandidate(live, 0.8), 'far');
+  assert.equal(berthEvictionCandidate(live, 0.5), null, 'a cue at the berth row itself does not evict');
+  assert.equal(berthEvictionCandidate(live, 0.3), null);
+  assert.equal(berthEvictionCandidate([], 0.9), null);
+});
+
+// A fake station view root shaped like the released GLB hierarchy: mast parts share the
+// Light_Berth_<n> prefix, the floodlamp lens is the lamp head the census must keep.
+function fakeStation(stationId, berthPositions) {
+  const nodes = [];
+  for (const [berth, pos] of Object.entries(berthPositions)) {
+    for (const suffix of ['Hull_graphite', 'Mechanical', 'Beacon_Amber_floodlamp']) {
+      nodes.push({
+        name: `LOD0_Light_Berth_${berth}_${suffix}`,
+        isMesh: true,
+        getWorldPosition(v) { v.set(pos.x, pos.y, pos.z); return v; },
+      });
+    }
+    nodes.push({ name: `LOD0_Beacon_Lane_${berth}_HOOK_NAV_STARBOARD_lens`, isMesh: true });
+  }
+  const root = { traverse(cb) { for (const n of nodes) cb(n); } };
+  return {
+    id: `entity_${stationId}`,
+    type: 'station',
+    alive: true,
+    data: { stationId },
+    view: { root },
+  };
+}
+
+test('the census binds floodlamp lenses per berth and reports frame-local reads', () => {
+  const layer = new StationBerthLightLayer();
+  const station = fakeStation('st_helios', {
+    1: { x: 40, y: 18, z: -30 }, 2: { x: -50, y: 18, z: 20 }, 3: { x: 10, y: 18, z: 80 },
+  });
+  const plain = {
+    id: 'entity_plain', type: 'station', alive: true, data: { stationId: 'st_plain' },
+    view: { root: { traverse(cb) { cb({ name: 'Hull', isMesh: true }); } } },
+  };
+  layer.census([station, plain], 10);
+  const reads = layer.readFixtures([]);
+  assert.equal(reads.length, 3, 'one fixture read per berth, not per mast part');
+  assert.deepEqual(reads.map((r) => r.berth).sort(), [1, 2, 3]);
+  const berth1 = reads.find((r) => r.berth === 1);
+  assert.equal(berth1.key, 'berth-flood:st_helios:1');
+  assert.deepEqual([berth1.x, berth1.y, berth1.z], [40, 18, -30]);
+  assert.equal(layer.hasBerthFixtures('st_helios'), true);
+  assert.equal(layer.hasBerthFixtures('st_plain'), false, 'no fixtures, no suppression claim');
+  // Second census inside the cadence holds the same nodes; after it, a fresh traverse.
+  layer.census([station, plain], 10.2);
+  assert.equal(layer.readFixtures([]).length, 3);
+  layer.census([station, plain], 11.5);
+  assert.equal(layer.readFixtures([]).length, 3);
+  // Station gone from the sector: fixtures leave with it.
+  layer.census([plain], 12);
+  assert.deepEqual(layer.readFixtures([]), []);
+  assert.equal(layer.hasBerthFixtures('st_helios'), false);
+});
+
+test('the deck splat pool is one soft ellipse per lit fixture, dark at the corners', () => {
+  const out = createBerthSplatGeometry();
+  writeBerthSplatGeometry(out, [
+    { x: 100, z: 50, level: 1 }, { x: -40, z: 20, level: 0.5 }, { x: 0, z: 0, level: 0 },
+  ], { gain: 1 });
+  assert.equal(out.indexCount, 2 * BERTH_SPLAT_INDICES_PER_QUAD, 'level-0 fixtures lay no pool');
+  // Fixture 0 centre vertex (vertex 4) carries the full tint; corners are dark.
+  const c = out.colors;
+  const centre = 4 * 3;
+  assert.ok(c[centre] > 0.7 && c[centre] > c[centre + 1] && c[centre + 1] > c[centre + 2],
+    'the pool centre is warm berth light, red dominant');
+  assert.deepEqual([c[0], c[1], c[2]], [0, 0, 0], 'corner vertex fades to zero');
+  const centrePos = [out.positions[12], out.positions[13], out.positions[14]];
+  assert.deepEqual(centrePos, [100, out.positions[13], 50], 'the pool centres under the mast');
+  const silent = createBerthSplatGeometry();
+  writeBerthSplatGeometry(silent, [{ x: 0, z: 0, level: 1 }], { gain: 0 });
+  assert.equal(silent.indexCount, 0, 'accessibility gain zero lays no pools');
+  assert.equal(BERTH_SPLAT_VERTICES_PER_QUAD, 5);
+});
+
+// Through the live producer: the real vfx owner, a fake station root carrying the
+// release GLB's fixture node names, and the real pooled-light claim path.
+test('the live owner lights the nearest berths through the pooled claim and retires them far away', () => {
+  const host = Object.create(vfx);
+  const mkLight = () => ({
+    position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    color: { hex: null, set(v) { this.hex = v; }, setHex(v) { this.hex = v; } },
+    distance: 0, intensity: 0, _nocturneSource: null,
+  });
+  host._lights = Array.from({ length: 6 }, (_, i) => ({
+    slot: i, obj: mkLight(), intensity: 0, peak: 0, decay: 0, t: 0, active: false,
+    admissionPriority: 0.5, admissionSerial: -1, sustainedKey: null, sustained: false,
+  }));
+  host._freeLights = new Int32Array([5, 4, 3, 2, 1, 0]);
+  host._freeLightCount = 6;
+  host._activeLightCount = 0;
+  host._lightCur = 0;
+  host._admissionSerial = 0;
+  host._frameMembrane = null;
+  host._scene = { add() {} };
+  const player = { id: 'p1', type: 'ship', alive: true, pos: { x: 0, z: 0 } };
+  const station = fakeStation('st_helios', {
+    1: { x: 40, y: 18, z: -30 }, 2: { x: -50, y: 18, z: 20 },
+    3: { x: 10, y: 18, z: 80 }, 4: { x: 0, y: 18, z: -120 },
+  });
+  const entities = new Map([['p1', player], [station.id, station]]);
+  host.state = {
+    playerId: 'p1', entities, entityList: [station, player],
+    settings: { video: {}, accessibility: {} },
+  };
+
+  assert.equal(host._syncStationBerthLights(100, 1), true);
+  for (let t = 100.1; t <= 100.41; t += 0.1) host._syncStationBerthLights(t, 1); // past the 0.4 s ramp-in
+  const held = host._lights.filter((s) => s.active && s.sustainedKey?.startsWith('berth-flood:'));
+  assert.equal(held.length, 4, 'four nearest berths hold pooled lights');
+  for (const slot of held) {
+    assert.equal(slot.obj.distance, 140);
+    assert.equal(slot.obj.color.hex, '#ffc890');
+    assert.ok(Math.abs(slot.intensity - 3.2) < 1e-9, `steady peak after ramp-in, got ${slot.intensity}`);
+    assert.equal(slot.admissionPriority, 0.5);
+  }
+  const berth1 = held.find((s) => s.sustainedKey === 'berth-flood:st_helios:1');
+  assert.deepEqual([berth1.obj.position.x, berth1.obj.position.z], [40, -30]);
+  assert.equal(host._berthSplat.scratch.indexCount, 4 * BERTH_SPLAT_INDICES_PER_QUAD,
+    'one deck pool per lit berth in the shared splat mesh');
+  assert.equal(host._berthLayer.hasBerthFixtures('st_helios'), true);
+
+  // Fly away: fixtures leave range, envelopes ramp out, slots retire.
+  player.pos.x = 5000;
+  host._syncStationBerthLights(100.6, 1);
+  host._syncStationBerthLights(100.7, 1);
+  host._syncStationBerthLights(100.8, 1);
+  assert.equal(host._lights.some((s) => s.sustainedKey?.startsWith('berth-flood:')), false,
+    'berth lights retire once out of range');
+  assert.equal(host._berthSplat.mesh.visible, false);
+});

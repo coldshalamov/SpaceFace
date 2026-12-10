@@ -508,6 +508,15 @@ import {
   writeApronFloodGeometry,
 } from './apronFloodlights.js';
 import {
+  BERTH_FLOOD_MAX_LIVE,
+  berthFloodEnvelope,
+  berthFloodPreset,
+  createBerthSplatGeometry,
+  selectBerthFixtures,
+  StationBerthLightLayer,
+  writeBerthSplatGeometry,
+} from './stationBerthLights.js';
+import {
   ENGINE_WASH_RANGE_WU,
   ENGINE_WASH_SURFACE_KINDS,
   engineWashEmitPayload,
@@ -2173,6 +2182,13 @@ export const vfx = {
     disposeVfxRoot(this._dockApproach && this._dockApproach.mesh, disposeState);
     disposeVfxRoot(this._freightLane && this._freightLane.mesh, disposeState);
     disposeVfxRoot(this._apronFlood && this._apronFlood.mesh, disposeState);
+    disposeVfxRoot(this._berthSplat && this._berthSplat.mesh, disposeState);
+    this._berthSplat = null;
+    this._berthLayer?.dispose?.();
+    this._berthLayer = null;
+    this._berthEnvelopes?.clear?.();
+    this._berthEnvelopes = null;
+    this._berthFixtureReads = null;
     disposeVfxRoot(this._salvageLamp && this._salvageLamp.mesh, disposeState);
 
     const planetSkim = this._planetSkim;
@@ -9471,6 +9487,9 @@ export const vfx = {
     const now = Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state) : 0;
     const reduced = !!(state && state.settings && state.settings.video && state.settings.video.motionReduce);
     const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
+    // Berth floodlights ride the apron wake: the modelled fixtures light their stations
+    // (and suppress the rig cards there) on exactly the frames the apron runs.
+    this._syncStationBerthLights(now, gain);
     if (rows !== af.lastRows) { af.layouts.clear(); af.lastRows = rows; }
     const player = state && state.entities && state.entities.get(state.playerId);
     const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
@@ -9503,7 +9522,10 @@ export const vfx = {
         }
         if (!layout.data.live) continue;
         const plan = resolveApronFloodPlan(row, readout, now, reduced, af.plan);
-        writeApronFloodGeometry(scratch, layout.data, plan, { gain, base });
+        writeApronFloodGeometry(scratch, layout.data, plan, {
+          gain, base,
+          hasBerthFixtures: !!this._berthLayer?.hasBerthFixtures(row.stationId),
+        });
         base = scratch.indexCount / APRON_FLOOD_INDICES_PER_QUAD;
         live += 1;
       }
@@ -9529,6 +9551,187 @@ export const vfx = {
     af.mesh.material.opacity = Math.min(0.85, gain);
     af.mesh.visible = true;
     return true;
+  },
+
+  // -------------------------------------------------------------------------
+  // Station berth floodlights (stationBerthLights.js): the modelled Light_Berth_<n>
+  // floodlamp masts on a station become real light. Each live fixture (at most
+  // BERTH_FLOOD_MAX_LIVE, nearest the player first) claims ONE sustained slot from the
+  // existing event-light pool through the berthFlood preset row — 0xffc890, peak 3.2,
+  // distance 140, priority 0.5, below every combat/impact row, so a busy pool evicts
+  // the farthest berth light first — and lays one soft deck pool under its mast in the
+  // single shared splat mesh. Ramps in over 0.4 s, out over 0.25 s; steady light, so
+  // reduced motion needs nothing special. Runs inside the apron wake (called from
+  // _updateApronFlood, which also suppresses the rig cards at fixture stations).
+  // -------------------------------------------------------------------------
+  _berthSplat: null,
+  _berthLayer: null,
+  _berthEnvelopes: null,
+  _berthFixtureReads: null,
+  _berthLastNow: 0,
+  _berthLocalScratch: null,
+
+  _initBerthSplat() {
+    if (!this._scene) return;
+    const scratch = createBerthSplatGeometry();
+    const geo = new THREE.BufferGeometry();
+    const position = new THREE.BufferAttribute(scratch.positions, 3);
+    const color = new THREE.BufferAttribute(scratch.colors, 3);
+    position.usage = THREE.DynamicDrawUsage;
+    color.usage = THREE.DynamicDrawUsage;
+    geo.setAttribute('position', position);
+    geo.setAttribute('color', color);
+    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.1, 1.1, 1.1),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'sf-berth-splat';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    mesh.visible = false;
+    this._scene.add(mesh);
+    this._berthSplat = { mesh, scratch };
+  },
+
+  _hideBerthSplat() {
+    const bs = this._berthSplat;
+    if (bs && bs.mesh.visible) {
+      bs.mesh.visible = false;
+      bs.mesh.material.opacity = 0;
+      bs.mesh.geometry.setDrawRange(0, 0);
+    }
+  },
+
+  _syncStationBerthLights(now, gain) {
+    if (!this.state) return false;
+    const layer = this._berthLayer || (this._berthLayer = new StationBerthLightLayer());
+    const t = Number.isFinite(now) ? now : 0;
+    const dt = Math.min(0.1, Math.max(0, t - this._berthLastNow));
+    this._berthLastNow = t;
+    layer.census(indexedTypeScan(this.state, 'stations'), t);
+    const fixtures = layer.readFixtures(this._berthFixtureReads || (this._berthFixtureReads = []));
+    const envelopes = this._berthEnvelopes || (this._berthEnvelopes = new Map());
+    const preset = berthFloodPreset();
+    if (!preset || !this._lights || !this._scene) {
+      this._hideBerthSplat();
+      return false;
+    }
+    // No fixtures anywhere (new sector, station left): retire at once — a boundary,
+    // not a selection exit, so no ramp-out frames are owed.
+    if (!fixtures.length) {
+      for (const key of envelopes.keys()) {
+        const slot = this._findSustainedEventLight(key);
+        if (slot) this._retireEventLightSlot(slot);
+      }
+      envelopes.clear();
+      this._hideBerthSplat();
+      return false;
+    }
+    const accessibility = resolveVfxAccessibilityProfile(this.state.settings);
+    const pp = this._playerPos();
+    const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
+    const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
+    const selected = selectBerthFixtures(fixtures, pl.x, pl.z, BERTH_FLOOD_MAX_LIVE);
+    const isSelected = (key) => {
+      for (let i = 0; i < selected.length; i++) if (selected[i].key === key) return true;
+      return false;
+    };
+
+    // Fixtures leaving the live set ramp out over 0.25 s, then retire their slot.
+    for (const [key, level] of envelopes) {
+      if (isSelected(key)) continue;
+      const next = berthFloodEnvelope(level, false, dt);
+      const slot = this._findSustainedEventLight(key);
+      if (next <= 0.001) {
+        if (slot) this._retireEventLightSlot(slot);
+        envelopes.delete(key);
+      } else {
+        envelopes.set(key, next);
+        if (slot) {
+          const peak = preset.peak * next * accessibility.eventLightPeakScale;
+          slot.intensity = slot.peak = peak;
+          slot.obj.intensity = peak * EVENT_LIGHT_GAIN;
+          slot.decay = slot.t = 0;
+          slot.sustained = true;
+          slot.admissionPriority = preset.priority;
+        }
+      }
+    }
+
+    const lit = this._berthLitScratch || (this._berthLitScratch = []);
+    lit.length = 0;
+    let live = 0;
+    for (let i = 0; i < selected.length; i++) {
+      const fixture = selected[i];
+      const level = berthFloodEnvelope(envelopes.get(fixture.key) || 0, true, dt);
+      envelopes.set(fixture.key, level);
+      let slot = this._findSustainedEventLight(fixture.key);
+      if (!slot) {
+        slot = this._claimEventLightSlot(preset.priority, fixture.key);
+        if (!slot) {
+          // Pool pressure: evict the farthest held berth light that is leaving the
+          // live set (lowest priority in the pool, farthest first), then retry once.
+          let victimKey = null;
+          let victimD2 = -1;
+          for (const key of envelopes.keys()) {
+            if (isSelected(key) || !this._findSustainedEventLight(key)) continue;
+            let d2 = 0;
+            for (let k = 0; k < fixtures.length; k++) {
+              if (fixtures[k].key === key) {
+                const dx = fixtures[k].x - pl.x, dz = fixtures[k].z - pl.z;
+                d2 = dx * dx + dz * dz;
+                break;
+              }
+            }
+            if (d2 > victimD2) { victimD2 = d2; victimKey = key; }
+          }
+          if (victimKey) {
+            this._retireEventLightSlot(this._findSustainedEventLight(victimKey));
+            envelopes.delete(victimKey);
+            slot = this._claimEventLightSlot(preset.priority, fixture.key);
+          }
+        }
+        if (!slot) continue;
+      }
+      const peak = preset.peak * level * accessibility.eventLightPeakScale;
+      const y = Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;
+      slot.obj.position.set(fixture.x, y, fixture.z);
+      slot.obj.color.set(preset.color);
+      slot.obj.distance = preset.distance;
+      slot.obj.intensity = peak * EVENT_LIGHT_GAIN;
+      slot.intensity = slot.peak = peak;
+      slot.decay = slot.t = 0;
+      slot.sustained = true;
+      slot.admissionPriority = preset.priority;
+      live += 1;
+      if (level > 0.02) lit.push({ x: fixture.x, z: fixture.z, level });
+    }
+
+    const bs = this._berthSplat || (this._initBerthSplat(), this._berthSplat);
+    if (bs) {
+      writeBerthSplatGeometry(bs.scratch, lit, { gain });
+      if (bs.scratch.indexCount > 0) {
+        bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
+        bs.mesh.geometry.attributes.position.needsUpdate = true;
+        bs.mesh.geometry.attributes.color.needsUpdate = true;
+        bs.mesh.material.opacity = Math.min(0.85, gain);
+        bs.mesh.visible = true;
+      } else {
+        this._hideBerthSplat();
+      }
+    }
+    return live > 0;
   },
 
   // -------------------------------------------------------------------------

@@ -137,3 +137,15 @@ test('the rig tint is warm sodium — a different language from the holo-green g
   assert.equal(out.colors.slice(APRON_FLOOD_VERTICES_PER_QUAD * 3).reduce((s, v) => s + v, 0) > 0, true,
     'the second rig card is drawn too');
 });
+
+test('cards are deleted where modelled berth fixtures carry the light', () => {
+  const out = createApronFloodGeometry();
+  const layout = buildApronFloodLayout(row());
+  const plan = resolveApronFloodPlan(row(), null, 100, false, {});
+  writeApronFloodGeometry(out, layout, plan, { gain: 1, base: 0, hasBerthFixtures: true });
+  assert.equal(out.indexCount, 0, 'no rig cards at a station with Light_Berth fixtures');
+  // A station without fixtures keeps its cards — the suppression is per-station.
+  const plain = createApronFloodGeometry();
+  writeApronFloodGeometry(plain, layout, plan, { gain: 1, base: 0 });
+  assert.equal(plain.indexCount, 2 * APRON_FLOOD_INDICES_PER_QUAD);
+});

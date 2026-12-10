@@ -154,6 +154,10 @@ export function writeApronFloodGeometry(out, layout, plan, opts = {}) {
   const base = Math.max(0, Math.trunc(finite(opts.base, 0)));
   if (base === 0) out.indexCount = 0;
   if (!out.quadCapacity || !layout || !plan || !layout.live || !plan.live) return out;
+  // Stations carrying modelled berth floodlight fixtures (stationBerthLights) get their
+  // light from the real pooled lamps; the sodium rig cards are deleted for them — one
+  // lamp, one light, never a card standing in for a modelled mast.
+  if (opts.hasBerthFixtures) return out;
   const gain = Math.min(1, Math.max(0, finite(opts.gain, 1)));
   if (!(gain > 0)) return out;
   let emitted = base;
