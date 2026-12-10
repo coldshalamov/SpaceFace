@@ -4647,7 +4647,7 @@ export const crucibleResultsScreen = {
     // the trophy — its sayable name, the ranked cards with pips (or, holding none ranked, the
     // run's draft picks as plain words), the feats this run earned, and the last hits as one
     // line. The hull-and-branches line stays inside it as the way into this run's Pilot Tree.
-    const gunId = result.openingEquipment?.gun?.defId || null;
+    const gunId = runOverFinalGunId(result, ship);
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
     const panelModel = runOverBuildPanelModel(result, {
       run: ctx?.state?.run || null,
@@ -5354,6 +5354,25 @@ export function runOverFigureDeltas(result, profile = null) {
     if (now !== best) deltas[word] = { dir: now > best ? 'up' : 'down', amount: Math.abs(now - best) };
   }
   return deltas;
+}
+
+/**
+ * The gun Run Over names on the build line: the weapon in the final fit, never the round-one
+ * snapshot alone. The opening mount keeps its slot — a gun swapped in the armory mid-run ends
+ * the run in that slot, and the owned ship's fittings say what is fitted there now. A final
+ * fit with no weapon fitted names no gun; only when there is no final fit to read does the
+ * starting gun stand in.
+ */
+export function runOverFinalGunId(result, ship) {
+  const opening = result?.openingEquipment?.gun;
+  const fittings = Array.isArray(ship?.fittings) ? ship.fittings : null;
+  if (fittings) {
+    const slot = opening && Number.isInteger(opening.slotIndex) ? opening.slotIndex : null;
+    const atSlot = slot != null ? fittings[slot] : null;
+    if (atSlot && WEAPON_NAME_BY_ID.has(atSlot)) return atSlot;
+    return fittings.find((defId) => defId && WEAPON_NAME_BY_ID.has(defId)) || null;
+  }
+  return (opening && opening.defId) || null;
 }
 
 /** The build in one line: an evolution if one was taken, the hull, then the branches by depth. */
