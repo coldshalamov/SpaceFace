@@ -27,7 +27,9 @@ import {
   ACHIEVEMENT_COUNTERS,
   CRUCIBLE_FACTS,
   HIDDEN_ACHIEVEMENT_COPY,
+  MASTERY_FEATS,
   achievementById,
+  masteryFeatById,
 } from '../data/achievements.js';
 import {
   isSharedPlayerStoreKey,
@@ -45,6 +47,7 @@ export const ACHIEVEMENTS_SCHEMA_VERSION = 1;
 export const ACHIEVEMENTS_STORAGE_KEY = STORAGE_KEYS.achievementsKey;
 export const ACHIEVEMENT_UNLOCKED_EVENT = 'achievement:unlocked';
 export const ACHIEVEMENT_NOTICE_ID = 'achievement:notice';
+export const MASTERY_FEAT_EARNED_EVENT = 'feat:earned';
 
 /** A live Swarm round in flight: its notice lane belongs to the fight it is fighting. */
 function inLiveSwarmFight(state) {
@@ -152,7 +155,7 @@ function liveStorage() {
 // against the record that existed before it settled. Both are max-merged, like counters.
 const KNOWN_BAG_KEYS = new Set([
   'schemaVersion', 'unlocked', 'counters', 'crucibleBestByKey', 'crucibleBestByRunKey', 'steam',
-  'trickFeats',
+  'trickFeats', 'feats',
 ]);
 
 function asObject(value) {
@@ -181,6 +184,10 @@ export function emptyAchievementBag() {
     crucibleBestByRunKey: {},
     steam: {},
     trickFeats: {},
+    // Mastery feats live in this same bag (fh2 lead correction 12-09: achievements store only, no
+    // firstHourProfileKeys row). Additive within schemaVersion 1: an older build reads `feats` as
+    // an unknown top-level key and preserves it on rewrite, and an older bag loads with `{}` here.
+    feats: {},
   };
 }
 
@@ -191,6 +198,24 @@ function migrateUnlockRow(row) {
   return {
     ...cloneJson(src),
     at: typeof src.at === 'string' ? src.at : null,
+    via: typeof src.via === 'string' ? src.via : null,
+  };
+}
+
+function cleanWave(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** One earned mastery-feat row: `{ at, wave, via }`. A bare `true` migrates to a null-stamped row. */
+function migrateFeatRow(row) {
+  if (row === true) return { at: null, wave: null, via: null };
+  const src = asObject(row);
+  if (!src) return null;
+  return {
+    ...cloneJson(src),
+    at: typeof src.at === 'string' ? src.at : null,
+    wave: cleanWave(src.wave),
     via: typeof src.via === 'string' ? src.via : null,
   };
 }
@@ -228,12 +253,20 @@ function migrateBag(raw) {
   for (const id of Object.keys(steam)) {
     if (steam[id] === true) bag.steam[id] = true;
   }
-  const feats = asObject(src.trickFeats) || {};
-  for (const id of Object.keys(feats)) {
+  // trickFeats and feats are neighbours, not the same map: trickFeats keys are ACHIEVEMENT ids
+  // holding an episodeId; feats keys are MASTERY_FEAT ids holding a stamp row. Read both, keep both.
+  const trickFeats = asObject(src.trickFeats) || {};
+  for (const id of Object.keys(trickFeats)) {
     if (!achievementById(id)) continue;
-    const episodeId = feats[id];
+    const episodeId = trickFeats[id];
     if (typeof episodeId !== 'string' || episodeId.length === 0 || episodeId.length > 512) continue;
     bag.trickFeats[id] = episodeId;
+  }
+  const feats = asObject(src.feats) || {};
+  for (const id of Object.keys(feats)) {
+    if (!masteryFeatById(id)) continue;
+    const row = migrateFeatRow(feats[id]);
+    if (row) bag.feats[id] = row;
   }
   for (const key of Object.keys(src)) {
     if (KNOWN_BAG_KEYS.has(key)) continue;
@@ -304,6 +337,18 @@ export function mergeAchievementBags(primary, secondary) {
   }
   for (const id of new Set([...Object.keys(a.trickFeats), ...Object.keys(b.trickFeats)])) {
     out.trickFeats[id] = a.trickFeats[id] || b.trickFeats[id];
+  }
+  // Mastery feats merge like unlocks: union of ids, earliest stamp wins.
+  for (const id of new Set([...Object.keys(a.feats), ...Object.keys(b.feats)])) {
+    const ra = a.feats[id];
+    const rb = b.feats[id];
+    if (ra && rb) {
+      const at = earlierIso(ra.at, rb.at);
+      const base = at === rb.at && at !== ra.at ? { ...ra, ...rb } : { ...rb, ...ra };
+      out.feats[id] = { ...base, at };
+    } else {
+      out.feats[id] = { ...(ra || rb) };
+    }
   }
   return out;
 }
@@ -583,6 +628,88 @@ export function applyTrickFeat(bag, payload, context = {}) {
     moved.push(def.id);
   }
   return moved.length ? moved : NONE;
+}
+
+/** A receipt naming another actor is not the player's deed; a receipt naming none is the raw event. */
+function sourceIsPlayer(payload, context, fields) {
+  if (!payload) return false;
+  const playerId = playerIdOf(context);
+  if (playerId == null) return true;
+  for (const field of fields) {
+    if (payload[field] != null) return payload[field] === playerId;
+  }
+  return true;
+}
+
+/**
+ * Raw bus event -> mastery feat id (fh2-content-first-hour-mastery-feats). RAW events only, never
+ * `hero:beat`: its 0.8 s rearm would swallow a first feat that lands inside a beat window. Payload
+ * shapes are the live emitters': tetherGameplay `tether:latched`/`tether:releaseRated`
+ * (sourceId = playerId, classification 'razor'), masslineThrow `massline:throw`, collisionConsequences
+ * `combat:throwKillHeavy` and ploughFlight `combat:ploughKill` ({pos, impactNormal, mass}),
+ * telekinesis `telekinesis:cast` ({thrown, tick, dir} — `thrown` is a COUNT there, an array is
+ * tolerated for forward shapes), swarmChain `swarm:chain` ({chain, best, cause, step, at, wave}).
+ * `clean_round` has no single-event row: it is the damage tracker below, earned at `run:waveCleared`.
+ */
+export const MASTERY_FEAT_EVENT_HANDLERS = Object.freeze({
+  'tether:latched': (p, context) => (sourceIsPlayer(p, context, ['sourceId', 'actorId']) ? 'first_rope' : null),
+  'massline:throw': (p, context) => (sourceIsPlayer(p, context, ['sourceId', 'actorId']) ? 'first_throw' : null),
+  'tether:releaseRated': (p, context) => (
+    p && p.classification === 'razor' && sourceIsPlayer(p, context, ['sourceId', 'actorId'])
+      ? 'razor_release' : null),
+  'combat:throwKillHeavy': () => 'throw_kill_heavy',
+  'combat:ploughKill': () => 'plough_kill',
+  'telekinesis:cast': (p) => {
+    const thrown = Array.isArray(p && p.thrown) ? p.thrown.length : Number(p && p.thrown);
+    return Number.isFinite(thrown) && thrown >= 3 ? 'tk_box_3' : null;
+  },
+  'swarm:chain': (p) => (Number(p && p.chain) >= 25 ? 'chain_25' : null),
+});
+
+/** The mastery feat one raw event just earned, or null. Read-only; never writes sim state. */
+export function masteryFeatForEvent(event, payload, context = {}) {
+  const handler = MASTERY_FEAT_EVENT_HANDLERS[event];
+  if (!handler) return null;
+  let id = null;
+  try {
+    id = handler(payload || EMPTY_PAYLOAD, context);
+  } catch {
+    return null;
+  }
+  return masteryFeatById(id) ? id : null;
+}
+
+/**
+ * Latch one mastery feat in the META bag. Returns true only when this call earned it (dedupe by id:
+ * an already-latched feat is never re-stamped, re-emitted or overwritten).
+ */
+export function applyMasteryFeat(bag, id, { at = null, wave = null, via = null } = {}) {
+  if (!bag || !masteryFeatById(id)) return false;
+  if (!asObject(bag.feats)) bag.feats = {};
+  if (bag.feats[id] != null) return false;
+  bag.feats[id] = {
+    at: typeof at === 'string' ? at : null,
+    wave: cleanWave(wave),
+    via: typeof via === 'string' ? via : null,
+  };
+  return true;
+}
+
+/**
+ * Player HULL damage in one `combat:damage` receipt (damage.js): `hullDamage` is the amount that
+ * reached the hull — shield/armour-only hits carry hullDamage 0 and do not dirty a clean round.
+ * The player is named by `isPlayer` or by targetId === playerId. Receipts without a hullDamage
+ * field fall back to `applied`/`amount` so older shapes still count. Returns 0 for NPC/not-player.
+ */
+export function playerHullDamageAmount(payload, context = {}) {
+  if (!payload) return 0;
+  const playerId = playerIdOf(context);
+  const isPlayer = payload.isPlayer === true
+    || (playerId != null && payload.targetId === playerId);
+  if (!isPlayer) return 0;
+  if (Number.isFinite(payload.hullDamage)) return Math.max(0, payload.hullDamage);
+  const applied = Number.isFinite(payload.applied) ? payload.applied : Number(payload.amount);
+  return Number.isFinite(applied) && applied > 0 ? applied : 0;
 }
 
 export function crucibleFactsFromProfile(profile) {
@@ -865,6 +992,10 @@ export function installAchievements({
   let disposed = false;
   let preparedForQuit = false;
   const pendingMirrors = new Set();
+  // Clean-round tracker: player hull damage taken since the last `run:waveCleared` (the wave stats
+  // carry no per-wave damage, so the ledger keeps its own interval). Reset at every clear and at
+  // every run start; a clear arriving with this still at zero earns `clean_round` once.
+  let hullDamageSinceWaveCleared = 0;
   let bag = loadAchievementBag(store);
   let crucible = crucibleFactsFromProfile(null);
   // Until the save system's first shared-store sync lands, the store may still hold the other
@@ -1162,6 +1293,48 @@ export function installAchievements({
     flushPendingNotice();
   }
 
+  function waveForFeat(payload) {
+    if (payload && Number.isInteger(payload.wave) && payload.wave > 0) return payload.wave;
+    if (payload && Number.isInteger(payload.runWave) && payload.runWave > 0) return payload.runWave;
+    const runWave = state && state.run && state.run.wave;
+    return Number.isInteger(runWave) && runWave > 0 ? runWave : null;
+  }
+
+  /** Earn one mastery feat: latch + persist first, then announce `feat:earned { id, wave }` once. */
+  function earnMasteryFeat(id, wave, via) {
+    if (disposed) return false;
+    if (!applyMasteryFeat(bag, id, { at: nowIso(), wave, via })) return false;
+    saveNow();
+    const stamp = bag.feats[id] || {};
+    try {
+      bus.emit(MASTERY_FEAT_EARNED_EVENT, { id, wave: stamp.wave ?? null });
+    } catch {
+      // a presenter fault must never lose the feat, which is already saved
+    }
+    return true;
+  }
+
+  function onMasteryEvent(event, payload) {
+    if (disposed) return;
+    const id = masteryFeatForEvent(event, payload, eventContext);
+    if (id) earnMasteryFeat(id, waveForFeat(payload), event);
+  }
+
+  function onPlayerDamage(payload) {
+    if (disposed) return;
+    hullDamageSinceWaveCleared += playerHullDamageAmount(payload, eventContext);
+  }
+
+  function onWaveClearedForMastery(payload) {
+    if (disposed) return;
+    // A starved wave "resolves rather than reads as cleared" (survivalWave) — it earns nothing,
+    // but it is still a wave boundary, so the tracker resets either way.
+    const clean = hullDamageSinceWaveCleared === 0 && !(payload && payload.starved === true);
+    const wave = waveForFeat(payload);
+    hullDamageSinceWaveCleared = 0;
+    if (clean) earnMasteryFeat('clean_round', wave, 'run:waveCleared');
+  }
+
   function onRunResults(result) {
     if (disposed) return;
     // survivalResults settles the run synchronously BEFORE it emits run:resultsReady, so the
@@ -1223,6 +1396,16 @@ export function installAchievements({
     const off = bus.on(event, (payload) => onCounterEvent(event, payload));
     if (typeof off === 'function') unsubs.push(off);
   }
+  // Mastery feats: raw events only (never hero:beat — see MASTERY_FEAT_EVENT_HANDLERS), read-only
+  // listeners that write nothing but the profile bag. `clean_round` rides its two tracker events.
+  for (const event of Object.keys(MASTERY_FEAT_EVENT_HANDLERS)) {
+    const off = bus.on(event, (payload) => onMasteryEvent(event, payload));
+    if (typeof off === 'function') unsubs.push(off);
+  }
+  const offPlayerDamage = bus.on('combat:damage', (payload) => onPlayerDamage(payload));
+  if (typeof offPlayerDamage === 'function') unsubs.push(offPlayerDamage);
+  const offWaveCleared = bus.on('run:waveCleared', (payload) => onWaveClearedForMastery(payload));
+  if (typeof offWaveCleared === 'function') unsubs.push(offWaveCleared);
   // FB-102 samplers: odometer on economy:tick (the near clock the market already beats on),
   // sector residence on world's enter/exit pair, and a teleport reset at every dock and arrival
   // so repositioning never reads as flown distance.
@@ -1245,7 +1428,10 @@ export function installAchievements({
   const offResults = bus.on('run:resultsReady', onRunResults);
   if (typeof offResults === 'function') unsubs.push(offResults);
   // A fresh run supersedes a deferred lifetime deed from a run the player left without results.
-  const offRunStarted = bus.on('run:started', () => { deferredNotices.length = 0; });
+  const offRunStarted = bus.on('run:started', () => {
+    deferredNotices.length = 0;
+    hullDamageSinceWaveCleared = 0;
+  });
   if (typeof offRunStarted === 'function') unsubs.push(offRunStarted);
   const offSynced = bus.on('save:store-synced', onStoreSynced);
   if (typeof offSynced === 'function') unsubs.push(offSynced);
@@ -1274,6 +1460,7 @@ export function installAchievements({
       if (!disposed) checkpointSectorStamp();
       return {
         unlocked: cloneJson(bag.unlocked) || {},
+        feats: cloneJson(bag.feats) || {},
         counters: { ...bag.counters },
         crucible: { ...crucible },
         unlockedCount: ACHIEVEMENTS.filter((def) => bag.unlocked[def.id]).length,
@@ -1281,6 +1468,7 @@ export function installAchievements({
       };
     },
     isUnlocked: (id) => !!(bag && bag.unlocked[id]),
+    isMasteryFeatEarned: (id) => !!(bag && bag.feats && bag.feats[id]),
     pendingNoticeCount: () => pendingNotice.length,
     flush: () => { if (!disposed) saveNow(); },
     async prepareForQuit() {
@@ -1329,4 +1517,4 @@ export function installAchievements({
   return api;
 }
 
-export { CRUCIBLE_FACTS, ACHIEVEMENT_COUNTERS };
+export { CRUCIBLE_FACTS, ACHIEVEMENT_COUNTERS, MASTERY_FEATS };

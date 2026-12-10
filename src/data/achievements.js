@@ -422,6 +422,70 @@ export const ACHIEVEMENTS = Object.freeze([
   }),
 ]);
 
+// Mastery feats (fh2-content-first-hour-mastery-feats) — one-time hard deeds remembered on the
+// profile in the achievements bag's own `feats` map, NOT achievements: no Steam name, no counter
+// target, no retroactive seeding from lifetime counters. The ledger (src/systems/achievements.js)
+// subscribes to the raw `event` on the live bus (never `hero:beat`, whose rearm can swallow a
+// first), earns each id once, persists it, and emits `feat:earned { id, wave }` for presentation.
+// `clean_round`'s earning trigger is `run:waveCleared`; its guard (no player hull damage since the
+// previous clear) is a tracker inside the ledger, not a payload field any emitter carries.
+function masteryFeat(spec) {
+  return Object.freeze({
+    id: spec.id,
+    name: spec.name,
+    description: spec.description,
+    event: spec.event,
+    threshold: spec.threshold ?? 1,
+    ...(spec.classification ? { classification: spec.classification } : {}),
+  });
+}
+
+export const MASTERY_FEATS = Object.freeze([
+  masteryFeat({
+    id: 'first_rope', name: 'First Rope', event: 'tether:latched',
+    description: 'Latch a body with the Rope.',
+  }),
+  masteryFeat({
+    id: 'first_throw', name: 'First Throw', event: 'massline:throw',
+    description: 'Throw a body with the Rope.',
+  }),
+  masteryFeat({
+    id: 'razor_release', name: 'First Razor Release', event: 'tether:releaseRated',
+    classification: 'razor',
+    description: 'Let go of a swing at the exact moment: a razor-rated release.',
+  }),
+  masteryFeat({
+    id: 'throw_kill_heavy', name: 'Heavy Goes Down', event: 'combat:throwKillHeavy',
+    description: 'Kill a heavy hull with a thrown body.',
+  }),
+  masteryFeat({
+    id: 'plough_kill', name: 'Plough Kill', event: 'combat:ploughKill',
+    description: 'A ploughing body takes a hull down.',
+  }),
+  masteryFeat({
+    id: 'tk_box_3', name: 'Big Box', event: 'telekinesis:cast', threshold: 3,
+    description: 'Telekinesis throws three or more bodies in one cast.',
+  }),
+  masteryFeat({
+    id: 'chain_25', name: 'Chain of 25', event: 'swarm:chain', threshold: 25,
+    description: 'Reach a chain of 25 in Swarm.',
+  }),
+  masteryFeat({
+    id: 'clean_round', name: 'Clean Round', event: 'run:waveCleared',
+    description: 'Clear a Swarm wave without taking hull damage.',
+  }),
+]);
+
+const MASTERY_FEAT_BY_ID = new Map(MASTERY_FEATS.map((def) => [def.id, def]));
+
+export function masteryFeatById(id) {
+  return typeof id === 'string' ? MASTERY_FEAT_BY_ID.get(id) || null : null;
+}
+
+export function isKnownMasteryFeatId(id) {
+  return typeof id === 'string' && MASTERY_FEAT_BY_ID.has(id);
+}
+
 const BY_ID = new Map(ACHIEVEMENTS.map((def) => [def.id, def]));
 
 export function achievementById(id) {
