@@ -10,7 +10,7 @@
 2. Test: the reason fires once after the opening, not mid-fight; an empty dirty journal writes nothing.
 - **Files:** src/save/saveSystem.js, test/save-first-autosave.test.mjs (new). **Lane:** sim
 - **Deletes:** Nothing.
-- **Done means on:** Every Adventure start and every cleared Swarm round.
+- **Done means on:** Every Adventure start: one opening autosave as the tutorial ends (latch also reset on restore so a second loaded campaign gets its own). Swarm pilot banking (points/nodes/banked, unlocks) persists via survivalRecords' existing crucible store (`writeSwarmResume` at draft-open after a wave clear, `saveCrucibleMeta` on the record path) — not via campaign autosave (PQ-133 suppression stands; dead Swarm subscriptions deleted in fix ec325dc6421).
 - **Check:** `node --test test/save-first-autosave.test.mjs test/save-autosave-policy.test.mjs`.
 - **Budget:** 45 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-boot-save-input-31-save-index-patch-on-write
