@@ -624,6 +624,53 @@ export function unlockLadderRows(profile) {
   });
 }
 
+/**
+ * The door's reason for one more run, as quiet lines (max two): your best round and the next
+ * thing you unlock, then a banked checkpoint. Pure over the landed seams only — the ladder
+ * record's `bestWave`/`checkpoint` and the unlock catalog's open flags. The next unlock is the
+ * lowest round threshold (`earn.min`) still shut; when several rows open at that round, the mode
+ * names the chase. Rows with no round threshold follow, worded by `unlockConditionText`.
+ */
+export function doorGoalLines(profile, ladder) {
+  const lad = ladder && typeof ladder === 'object' && !Array.isArray(ladder) ? ladder
+    : (profile && profile.ladder && typeof profile.ladder === 'object' && !Array.isArray(profile.ladder)
+      ? profile.ladder : null);
+  const arenas = lad && lad.arenas && typeof lad.arenas === 'object' && !Array.isArray(lad.arenas)
+    ? lad.arenas : {};
+  let bestWave = 0;
+  let checkpoint = 0;
+  for (const rec of Object.values(arenas)) {
+    if (!rec || typeof rec !== 'object') continue;
+    if (Number.isInteger(rec.bestWave) && rec.bestWave > bestWave) bestWave = rec.bestWave;
+    if (Number.isInteger(rec.checkpoint) && rec.checkpoint > checkpoint) checkpoint = rec.checkpoint;
+  }
+  const openById = new Map(unlockLadderRows(profile).map((row) => [row.id, row.open]));
+  let next = null;
+  SURVIVAL_UNLOCK_CATALOG.forEach((entry) => {
+    if (openById.get(entry.id)) return;
+    const earn = entry.earn && typeof entry.earn === 'object' ? entry.earn : {};
+    const threshold = Number.isInteger(earn.min) ? earn.min : Number.POSITIVE_INFINITY;
+    const rank = entry.kind === 'mode' ? 0 : 1;
+    if (!next || threshold < next.threshold
+      || (threshold === next.threshold && rank < next.rank)) {
+      next = { entry, threshold, rank };
+    }
+  });
+  const lines = [];
+  if (next) {
+    const chase = Number.isFinite(next.threshold)
+      ? `Round ${next.threshold} opens ${next.entry.label}`
+      : `${next.entry.label} opens — ${unlockConditionText(next.entry)}`;
+    lines.push(bestWave > 0 ? `Best round ${bestWave} — ${chase}` : chase);
+  } else if (bestWave > 0) {
+    lines.push(`Best round ${bestWave}`);
+  }
+  if (checkpoint > 0) {
+    lines.push(`Checkpoint banked — Round ${swarmCheckpointStartWave(checkpoint)} is open`);
+  }
+  return lines.slice(0, 2);
+}
+
 /** The lifetime figures, each keeping its own word. */
 export function lifetimeFigures(profile) {
   const life = (profile && profile.records && profile.records.lifetime) || {};
@@ -2787,6 +2834,21 @@ export const crucibleScreen = {
       if (front) {
         this._front = front;
         this._playSwarm = playSwarm;
+        // The goal line under the Play key: best round, next unlock, banked checkpoint —
+        // read fresh from the profile on every arrival at the front.
+        const doorGoal = el('div', 'sf-door-goal');
+        const paintDoorGoal = () => {
+          try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
+          const lines = doorGoalLines(doorProfile, doorProfile && doorProfile.ladder);
+          doorGoal.textContent = '';
+          doorGoal.hidden = !lines.length;
+          for (const line of lines) doorGoal.appendChild(el('p', 'sf-door-goal__line', line));
+        };
+        if (front.play && front.play.parentNode) {
+          front.play.parentNode.insertBefore(doorGoal, front.play.nextSibling);
+        }
+        paintDoorGoal();
+        this._paintDoorGoal = paintDoorGoal;
         const setView = (view) => {
           door._doorView = view;
           rootEl.dataset.doorView = view;
@@ -2797,6 +2859,7 @@ export const crucibleScreen = {
         this._showFront = () => {
           // The front always plays Swarm: coming back from More drops any other mode's pick.
           setView('play');
+          paintDoorGoal();
           front.update();
           front.focus();
         };

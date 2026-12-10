@@ -165,6 +165,12 @@ ${PF} .sf-play__go { margin:20px 0 0; height:52px; width:100%; display:flex; ali
 ${PF} .sf-play__go:hover { background:var(--dp-fin-lit), #ffcf5c; transform:translateY(-1px); }
 ${PF} .sf-play__go:focus-visible { outline:2px solid #f2b950; outline-offset:3px; }
 ${PF} .sf-play__go:active { transform:translateY(1px); background:var(--dp-fin-lit), #e6ad42; box-shadow:var(--dp-fin-key-down); }
+/* the goal line under the Play key: a quiet sentence each, never a panel or a chip */
+${PF} .sf-door-goal { margin:10px 2px 0; }
+${PF} .sf-door-goal[hidden] { display:none !important; }
+${PF} .sf-door-goal__line { margin:0; font:400 13px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif);
+  letter-spacing:0; text-transform:none; color:#9a9da4; }
+${PF} .sf-door-goal__line + .sf-door-goal__line { margin-top:2px; }
 ${PF} .sf-play__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
   border:0; background:rgb(0 0 0 / .12); font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   letter-spacing:0; text-transform:none; }

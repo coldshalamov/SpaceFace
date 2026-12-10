@@ -1,0 +1,148 @@
+// The Swarm door says what the next run is chasing: best round, the next unlock and what
+// earns it, and a banked checkpoint — read from the landed ladder record and unlock catalog.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createGameState } from '../src/core/gameState.js';
+import { SURVIVAL_UNLOCK_CATALOG } from '../src/data/survivalUnlocks.js';
+import { doorGoalLines, crucibleScreen } from '../src/ui/screens/crucible.js';
+import {
+  emptyCrucibleProfile,
+  loadCrucibleMeta,
+  saveCrucibleMeta,
+  useCrucibleMetaStorage,
+} from '../src/systems/survivalRecords.js';
+import { installDom } from './helpers/mini-dom.mjs';
+
+function memoryStorage() {
+  const rows = new Map();
+  return { getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => rows.set(key, String(value)), removeItem: (key) => rows.delete(key) };
+}
+
+test('a fresh profile shows only the next unlock', () => {
+  assert.deepEqual(doorGoalLines(emptyCrucibleProfile(), null), ['Round 10 opens Boss Circuit']);
+  assert.deepEqual(doorGoalLines(null, null), ['Round 10 opens Boss Circuit'],
+    'an absent profile still names the first chase and never throws');
+});
+
+test('best round rides the unlock line; a banked checkpoint adds the second line', () => {
+  const profile = emptyCrucibleProfile();
+  const ladder = { arenas: { helios_core: { zones: {}, bestWave: 9, checkpoint: 0 } } };
+  assert.deepEqual(doorGoalLines(profile, ladder), ['Best round 9 — Round 10 opens Boss Circuit']);
+  ladder.arenas.helios_core.checkpoint = 1;
+  assert.deepEqual(doorGoalLines(profile, ladder), [
+    'Best round 9 — Round 10 opens Boss Circuit',
+    'Checkpoint banked — Round 11 is open',
+  ]);
+});
+
+test('the best round and checkpoint are the deepest the ladder record holds', () => {
+  const ladder = {
+    arenas: {
+      helios_core: { zones: {}, bestWave: 7, checkpoint: 1 },
+      cryo_drift: { zones: {}, bestWave: 14, checkpoint: 2 },
+      bogus: 'not a record',
+    },
+  };
+  const lines = doorGoalLines(emptyCrucibleProfile(), ladder);
+  assert.match(lines[0], /^Best round 14 — /);
+  assert.equal(lines[1], 'Checkpoint banked — Round 21 is open');
+  assert.ok(lines.length <= 2, 'never more than two lines');
+});
+
+test('earned rows stop being the chase; threshold-less rows are worded by their condition', () => {
+  const profile = emptyCrucibleProfile();
+  profile.unlocks.unlock_boss_circuit = true;
+  assert.deepEqual(doorGoalLines(profile, null), ['Round 10 opens Bolt'],
+    'at the same round the mode named the chase first; with it earned, the next row at Round 10 is named');
+
+  const veteran = emptyCrucibleProfile();
+  for (const entry of SURVIVAL_UNLOCK_CATALOG) {
+    if (entry.earn && Number.isInteger(entry.earn.min)) veteran.unlocks[entry.id] = true;
+  }
+  assert.deepEqual(doorGoalLines(veteran, null), ['Web Weaver opens — run Web to wave 5']);
+});
+
+function mountDoor(mutate) {
+  useCrucibleMetaStorage(memoryStorage());
+  const profile = loadCrucibleMeta();
+  if (mutate) mutate(profile);
+  saveCrucibleMeta(profile);
+  const { document, restore } = installDom();
+  document.addEventListener = (...args) => document.body.addEventListener(...args);
+  document.removeEventListener = (...args) => document.body.removeEventListener(...args);
+  const createElement = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const node = createElement(tag);
+    node.append = (...children) => {
+      for (const child of children) {
+        node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+      }
+    };
+    node.prepend = (child) => node.insertBefore(child, node.firstChild);
+    node.removeChild = (child) => {
+      node.childNodes.splice(node.childNodes.indexOf(child), 1);
+      child.parentNode = null;
+      return child;
+    };
+    node.replaceChild = (child, previous) => { previous.replaceWith(child); return previous; };
+    node.replaceChildren = (...children) => {
+      for (const child of [...node.childNodes]) node.removeChild(child);
+      node.append(...children);
+    };
+    return node;
+  };
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const screen = Object.create(crucibleScreen);
+  const bus = { emit() {}, on() {}, off() {}, once() {} };
+  try {
+    screen.mount(root, { state: createGameState(4242), bus, registry: { get: () => null } });
+    return { root, screen, restore };
+  } catch (err) {
+    screen.dispose?.();
+    restore();
+    useCrucibleMetaStorage(null);
+    throw err;
+  }
+}
+
+test('the mounted Swarm door renders the goal line under the Play key', () => {
+  const ranked = mountDoor((profile) => {
+    profile.ladder.arenas.helios_core = { zones: { 0: { stars: 2 } }, checkpoint: 1, bestWave: 9 };
+  });
+  try {
+    const goal = ranked.root.querySelector('.sf-door-goal');
+    assert.ok(goal, 'the goal line is on the mounted door');
+    assert.equal(goal.hidden, false);
+    const panel = ranked.root.querySelector('.sf-play__panel');
+    const go = ranked.root.querySelector('.sf-play__go');
+    assert.ok(panel && go, 'the Play front mounted');
+    assert.equal(goal.parentNode, panel, 'the goal line sits in the Play panel');
+    const panelChildren = [...panel.childNodes];
+    assert.ok(panelChildren.indexOf(goal) > panelChildren.indexOf(go),
+      'the goal line renders under the Play plate');
+    const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
+    assert.deepEqual(lines, [
+      'Best round 9 — Round 10 opens Boss Circuit',
+      'Checkpoint banked — Round 11 is open',
+    ]);
+  } finally {
+    ranked.screen.dispose();
+    ranked.restore();
+    useCrucibleMetaStorage(null);
+  }
+
+  const fresh = mountDoor(null);
+  try {
+    const goal = fresh.root.querySelector('.sf-door-goal');
+    assert.ok(goal, 'a fresh profile still gets its one line');
+    const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
+    assert.deepEqual(lines, ['Round 10 opens Boss Circuit'],
+      'a fresh profile shows only the next unlock');
+  } finally {
+    fresh.screen.dispose();
+    fresh.restore();
+    useCrucibleMetaStorage(null);
+  }
+});
