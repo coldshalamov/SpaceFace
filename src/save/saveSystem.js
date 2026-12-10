@@ -9773,6 +9773,8 @@ function serializePlayerRecord(state, capturedCollections = null) {
   delete out.telekinesis;
   // The sim's published lead (combat/aimPoint.js publishAimLead) is rebuilt every tick, never saved.
   delete out.aimLead;
+  // The scanner's hail mirror is rebuilt null on init/load (scanner.js _contactHail setter), never saved.
+  delete out.hailTargetId;
   // The salvage bay is saved once, as an optional key of the cargo record (_serializeCargo), never twice.
   delete out.salvageBay;
   // stationContacts owns these durable station stories; the player envelope carries their

@@ -1077,6 +1077,23 @@ function normalizeSignalState(data) {
 export const scanner = {
   name: 'scanner',
 
+  // The one hail-offer store, with its mirror beside it: every `_contactHail = ...`
+  // write (request, resident refresh, choice, cancel, TTL expiry, lifecycle reset)
+  // publishes the hailed ship's id on `state.player.hailTargetId` here, so no write
+  // site can forget it and readers (sigil, camera) never touch this private field.
+  // Derived presentation data only: omitted from the snapshot hash (simSnapshot
+  // OMIT_KEYS, like aimLead) and never saved (saveSystem deletes it; rebuilt null
+  // on init/load).
+  get _contactHail() { return this._contactHailOffer ?? null; },
+  set _contactHail(next) {
+    this._contactHailOffer = next || null;
+    const player = this.state && this.state.player;
+    if (player) {
+      const id = this._contactHailOffer ? (this._contactHailOffer.targetId ?? null) : null;
+      if (player.hailTargetId !== id) player.hailTargetId = id;
+    }
+  },
+
   init(ctx) {
     this.state = ctx.state;
     this.bus = ctx.bus;

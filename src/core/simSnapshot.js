@@ -34,6 +34,9 @@ const OMIT_KEYS = new Set([
   // The mirrored lead (combat/aimPoint.js publishAimLead) is derived from the lock and positions
   // every tick and never saved: a cache for the readers, not authoritative state.
   'aimLead',
+  // The scanner's hail mirror (state.player.hailTargetId) is likewise derived from the live
+  // hail offer and rebuilt null on load: a reader cache, never in the replay hash.
+  'hailTargetId',
   'maxBoxes',
 ]);
 
