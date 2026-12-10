@@ -2099,6 +2099,14 @@ export const crucibleScreen = {
         for (const id of res.swarmThreats) threatPicks.add(id);
         selectedModifiers.clear();
         for (const button of rootEl.querySelectorAll('.sf-crd-modifier')) syncChoice(button, false);
+      } else {
+        // A finished-run code may carry the wager/lesson without the zero-Scrap opening;
+        // pasting it still restores the rules the run flew under.
+        if (Array.isArray(res.swarmThreats)) {
+          threatPicks.clear();
+          for (const id of res.swarmThreats) threatPicks.add(id);
+        }
+        if (res.openingLesson) trainingOpening = true;
       }
       if (typeof res.stake === 'string' && res.stake) stake = normalizeSwarmStake(res.stake);
       if (COMBAT_LAB_ARENAS.some((a) => a.id === res.arenaId)) arenaId = res.arenaId;
@@ -3951,8 +3959,8 @@ function leaveCrucibleResults(ctx, openHangar = false) {
  * DEMO-RUNOVER-1 — one Again press, guaranteed. Enter, Space or R is owned at the document
  * in capture so no focus state (an autofocus race, focus dropped to the body) and no root-path
  * dependency can silently drop the first Enter or Space. A focused quiet word (Hangar, Menu,
- * Same seed, Take the win) keeps its own native activation; anything else the key lands on is
- * Again. A screen pushed above the plate re-owns the keys (the stack check). An empty or missing
+ * Same seed, Take the win) or download link keeps its own native activation; anything else the
+ * key lands on is Again. A screen pushed above the plate re-owns the keys (the stack check). An empty or missing
  * stack still counts as top — that is the first-frame race that swallowed the demo's first
  * Enter. dispose/mount tear the listener down.
  */
@@ -4005,6 +4013,9 @@ export function mountRunOverKeys(screenDef, doc, isTop, confirm) {
       // A focused word on the plate answers its own key natively; a text field never happens
       // on this plate, but the rule costs nothing and keeps the handler honest elsewhere.
       if (isTextEntryTarget(target)) return;
+      // A focused download link (Save run card / Save run code) keeps its native Enter
+      // activation, exactly as a focused quiet word does — Enter downloads, never Play again.
+      if (tag === 'A' || (typeof target.closest === 'function' && target.closest('a'))) return;
       if (tag === 'BUTTON' && !confirm.owns(target)) return;
     }
     if (typeof event.preventDefault === 'function') event.preventDefault();
