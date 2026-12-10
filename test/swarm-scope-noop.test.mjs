@@ -92,7 +92,7 @@ test('every DOM HUD row is domGuarded and keeps its ALWAYS mode scope (not ADVEN
 });
 
 for (const [id, hud] of DOM_HUDS) {
-  test(`${id}: 120 SWARM ticks with no document change no state and emit nothing`, () => {
+  test(`${id}: init + 120 SWARM ticks with no document change no state and emit nothing`, () => {
     assert.equal(typeof document, 'undefined', 'proof runs in the worker/Node realm');
     assert.equal(typeof hud.update, 'function', `${id} has an update`);
     const state = {
@@ -108,12 +108,29 @@ for (const [id, hud] of DOM_HUDS) {
       massSeed: {},
       planet: null,
     };
+    const bus = createBus();
+    const emitted = [];
+    const emit0 = bus.emit.bind(bus);
+    bus.emit = (...args) => { emitted.push(args[0]); return emit0(...args); };
     const before = snapshot(state);
-    for (let i = 0; i < TICKS; i++) {
-      state.tick += 1;
-      state.simTime += DT;
-      hud.update(DT, state);
-      assert.equal(snapshot(state), before, `${id} wrote state on tick ${i}`);
+    try {
+      // Headless init must not subscribe mirrors that write state (masslineHud's
+      // tether:latchDenied denial is the reproduced case) or emit anything.
+      hud.init({ state, bus, helpers: {} });
+      bus.emit('tether:latchDenied', { reason: 'tooFar', targetId: 9 });
+      assert.equal(snapshot(state), before, `${id} init/latchDenied wrote state headless`);
+      for (let i = 0; i < TICKS; i++) {
+        state.tick += 1;
+        state.simTime += DT;
+        hud.update(DT, state);
+        assert.equal(snapshot(state), before, `${id} wrote state on tick ${i}`);
+      }
+      assert.deepEqual(
+        emitted.filter((name) => name !== 'tether:latchDenied'), [],
+        `${id} originated bus events headless: ${emitted.join(', ')}`,
+      );
+    } finally {
+      if (typeof hud.destroy === 'function') hud.destroy();
     }
   });
 }

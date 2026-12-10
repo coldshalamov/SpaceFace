@@ -1013,7 +1013,10 @@ export const masslineHud = {
     // The denial lands on a state field so it joins the HUD signature and redraws on arrival/expiry.
     // INF-015: a held latch input must not re-announce the same denial every tick, and a
     // successful latch clears a stale pill immediately instead of letting it linger its floor.
-    if (ctx.bus && typeof ctx.bus.on === 'function') {
+    // fh2-engine-sim-31: headless (no document) the HUD never subscribes — its
+    // denial/verdict mirrors write state.masslineDenial/masslineReleaseVerdict,
+    // and a DOM-less lane must stay a pure no-op. Browser presentation is unchanged.
+    if (typeof document !== 'undefined' && ctx.bus && typeof ctx.bus.on === 'function') {
       ctx.bus.on('tether:latchDenied', (p) => {
         if (!this.state) return;
         this._clearLinePress();
