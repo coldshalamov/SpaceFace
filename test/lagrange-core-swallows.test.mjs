@@ -153,3 +153,16 @@ test('a hull in the shelf lip takes the reentry burn from the furnace toy', (t) 
   assert.ok(runtime, 'the hull is a combatant now');
   assert.ok(runtime.statuses?.status_burning || (runtime.pendingStatuses || []).some(st => st?.id === 'status_burning'), 'burning status applied');
 });
+
+test('the pilot drain pulses four times a second, not every tick, at the same hull per second', (t) => {
+  const { state, pilot, room, throat, rewards, } = boot();
+  t.after(() => rewards.destroy());
+  pilot.pos = { x: throat.center.x + 50, y: 0, z: throat.center.z };
+  let hits = 0;
+  room.bus.on('combat:damage', () => { hits += 1; });
+  const before = pilot.hull + (pilot.shield || 0) + (pilot.armorHp || 0);
+  run(room, state, 1);
+  const after = pilot.hull + (pilot.shield || 0) + (pilot.armorHp || 0);
+  assert.ok(hits >= 3 && hits <= 5, `damage events in one second: ${hits}`);
+  assert.ok(Math.abs((before - after) - pilot.hullMax * 0.2) <= pilot.hullMax * 0.2 * 0.3, `drained ${before - after}`);
+});
