@@ -18,6 +18,7 @@ const KERNELS = new WeakMap();
 
 export const COMBAT_ENSURE_PER_TICK = 8;
 export const COMBAT_RESCAN_SLICES = 30;
+export const COMBAT_ACTION_STARTS_PER_TICK = 16;
 
 function publishCombatPrePhysicsQuiet(state, latched) {
   const rt = state.combatRuntime || (state.combatRuntime = {});
@@ -137,11 +138,12 @@ export function createCombatKernel(ctx, options = {}) {
         && (isCombatantType(target.type) || pendingInitialization.has(target))
         && (heldHits.some(hit => hit.target === target)
           || (!combatantRuntimeForEntity(state, target) && !admitCombatant(target)))) {
-      const held = { ...cloneData(payload), hitTick: payload.packet?.source?.collisionPresentation?.tick ?? state.tick,
-        hitSimTime: state.simTime };
+      const contactTick = payload.packet?.source?.collisionPresentation?.tick ?? state.tick;
+      const held = { ...cloneData(payload), hitTick: payload.hitTick ?? contactTick,
+        hitSimTime: payload.hitSimTime ?? state.simTime };
       const hit = { target, payload: held, queuedTick: state.tick, onApplied: null };
       heldHits.push(hit);
-      held.impactPresented = presentHeldHit(target, held);
+      held.impactPresented = presentHeldHit(target, held, contactTick);
       return {
         ok: true, deferred: true, targetId: target.id, attackerId: payload.attackerId ?? null,
         onApplied(callback) { hit.onApplied = callback; },
@@ -150,12 +152,13 @@ export function createCombatKernel(ctx, options = {}) {
     return routeDamageNow(payload);
   };
   const actionsRaw = createActionService(context, attachments, routeDamage);
+  const actionStartBudget = { remaining: COMBAT_ACTION_STARTS_PER_TICK };
   const actions = {
     requestAction(request) {
       noteCombatPrePhysicsWake();
       return actionsRaw.requestAction(request);
     },
-    advance() { return actionsRaw.advance(canStartAction); },
+    advance() { return actionsRaw.advance(canStartAction, actionStartBudget, ensureBudget()); },
     inspect(actorId) { return actionsRaw.inspect(actorId); },
     cancelActive(actorId, reason) { return actionsRaw.cancelActive(actorId, reason); },
     phaseAt(actionId, tick) { return actionsRaw.phaseAt(actionId, tick); },
@@ -231,7 +234,7 @@ export function createCombatKernel(ctx, options = {}) {
 
   Object.assign(helpers, {
     requestCombatAction: (request) => actions.requestAction(request || {}),
-    canStartCombatAction: canStartAction,
+    canStartCombatAction: (actor) => canStartAction(actor) && actionsRaw.canFireMountedBurst(actor),
     routeCombatDamage: (request) => routeDamage(request || {}),
     inspectCombat: (request) => inspect(request || {}),
     repairCombatSubsystem: (request) => repair(request && request.entityId, request && request.subsystemId, request && request.amount, request && request.reason),
@@ -347,6 +350,8 @@ export function createCombatKernel(ctx, options = {}) {
     if (budgetTick !== state.tick || diag.ensuredThisTick == null) {
       budgetTick = state.tick;
       diag.ensuredThisTick = 0;
+      diag.actionStartsThisTick = 0;
+      actionStartBudget.remaining = COMBAT_ACTION_STARTS_PER_TICK;
     }
     return diag;
   }
@@ -408,13 +413,13 @@ export function createCombatKernel(ctx, options = {}) {
     heldHits.length = kept;
   }
 
-  function presentHeldHit(target, payload) {
+  function presentHeldHit(target, payload, contactTick) {
     if (!bus) return false;
     const position = payload.packet?.hit?.pos || { x: target.pos.x, z: target.pos.z };
     const id = 'combat.impact.generic';
     bus.emit('presentation:vfxCue', { id, position, sourceId: payload.attackerId, targetId: target.id,
-      tick: payload.hitTick, material: 'metal', particles: 4, lights: 1 });
-    bus.emit('audio:cue', { id, position, tick: payload.hitTick, gain: 0.5 });
+      tick: contactTick, material: 'metal', particles: 4, lights: 1 });
+    bus.emit('audio:cue', { id, position, tick: contactTick, gain: 0.5 });
     return true;
   }
 

@@ -22,6 +22,7 @@ export function createActionService(context, attachments, routeDamage) {
       source: normalizeSource(request.source),
       target: normalizeTarget(request, actionDef.target),
       requestedTick: state.tick >>> 0,
+      requestedSimTime: state.simTime,
       notBeforeTick: Number.isInteger(request.notBeforeTick) ? Math.max(state.tick, request.notBeforeTick) : state.tick,
       metadata: sanitizeMetadata(request.metadata),
     };
@@ -56,13 +57,15 @@ export function createActionService(context, attachments, routeDamage) {
   // listeners may call it again (these scratches are shared between calls).
   const dueScratch = [];
   const futureScratch = [];
+  const deferredMountedBursts = new Set();
 
-  function advance(canStart) {
+  function advance(canStart, budget, diag) {
+    deferredMountedBursts.clear();
     const requests = state.combat.actions.requests;
     const active = state.combat.actions.activeByActor;
     // Quiet empty path: no queued requests and no active instances → return.
     if ((!requests || requests.length === 0) && !hasActiveActionKeys(active)) return;
-    if (requests && requests.length > 0) processRequests(canStart);
+    if (requests && requests.length > 0) processRequests(canStart, budget, diag);
     // processRequests may have started instances; re-check before Object.keys.sort.
     if (!hasActiveActionKeys(active)) return;
     for (const key of Object.keys(active).sort(compareEntityKeys)) {
@@ -71,29 +74,49 @@ export function createActionService(context, attachments, routeDamage) {
     }
   }
 
-  function processRequests(canStart) {
+  function processRequests(canStart, budget, diag) {
     const requests = state.combat.actions.requests;
     const due = dueScratch;
     const future = futureScratch;
     due.length = 0;
     future.length = 0;
+    const playerId = state.playerId;
     for (let i = 0; i < requests.length; i++) {
       const request = requests[i];
-      if (request.notBeforeTick <= state.tick && (!canStart || canStart(entity(request.actorId)))) due.push(request);
-      else future.push(request);
-    }
-    // Prefer in-place retain when every request is still future (common notBefore defer).
-    if (future.length === requests.length) {
-      // nothing due — keep the same array identity
-    } else if (future.length === 0) {
-      requests.length = 0;
-    } else {
-      requests.length = 0;
-      for (let i = 0; i < future.length; i++) requests.push(future[i]);
+      if (request.notBeforeTick <= state.tick && canStart(entity(request.actorId))) {
+        due.push(request);
+      } else {
+        future.push(request);
+      }
     }
     if (due.length === 0) return;
-    due.sort((a, b) => a.seq - b.seq);
-    for (let i = 0; i < due.length; i++) processRequest(due[i]);
+    // Restored queues may be ordered by notBeforeTick. Use request sequence within each group.
+    due.sort((a, b) => (b.actorId === playerId) - (a.actorId === playerId) || a.seq - b.seq);
+    // Remove due requests before running them so requests submitted during a start survive.
+    requests.length = 0;
+    for (let i = 0; i < future.length; i++) requests.push(future[i]);
+    for (let i = 0; i < due.length; i++) {
+      const request = due[i];
+      const isPlayer = request.actorId === playerId;
+      if (!isPlayer && budget.remaining === 0) {
+        request.deferredByStartCap = true;
+        requests.push(request);
+        const actor = entity(request.actorId);
+        if (usesMountedBurst(actor, request.actionId, playerId) && !occupantMismatch(actor, request.actorGeneration)) {
+          deferredMountedBursts.add(actor);
+        }
+        continue;
+      }
+      if (!processRequest(request).ok) continue;
+      if (!isPlayer) budget.remaining--;
+      diag.actionStartsThisTick++;
+    }
+  }
+
+  function canFireMountedBurst(actor) {
+    // AI can raise firing intent as soon as it queues a burst. Keep an already active burst live.
+    return !deferredMountedBursts.has(actor)
+      || state.combat.actions.activeByActor[entityKey(actor.id)]?.actionId === 'action_burst';
   }
 
   function processRequest(request) {
@@ -155,7 +178,8 @@ export function createActionService(context, attachments, routeDamage) {
 
     actor.cap = Math.max(0, cap - capacitorCost);
     runtime.heat = Math.min(runtime.heatMax, runtime.heat + heatCost);
-    cooldowns[def.id] = Math.max(readyTick, state.tick + Math.max(0, Math.floor(def.cooldownTicks || 0)));
+    const cooldownStartTick = request.deferredByStartCap ? request.requestedTick : state.tick;
+    cooldowns[def.id] = Math.max(readyTick, cooldownStartTick + Math.max(0, Math.floor(def.cooldownTicks || 0)));
     const seq = state.combat.actions.nextInstanceSeq++;
     const instance = {
       id: `act_${String(seq).padStart(8, '0')}`,
@@ -168,6 +192,10 @@ export function createActionService(context, attachments, routeDamage) {
       target: request.target,
       metadata: request.metadata,
       startedTick: state.tick,
+      ...(request.deferredByStartCap ? {
+        requestedTick: request.requestedTick,
+        requestedSimTime: request.requestedSimTime,
+      } : null),
       lastProcessedTick: -1,
       lastPhase: null,
       lastPhaseTick: -1,
@@ -320,12 +348,17 @@ export function createActionService(context, attachments, routeDamage) {
         } else {
           const packet = clonePacket(effect.packet);
           if (!packet.hit) packet.hit = { pos: { x: target.pos.x, z: target.pos.z } };
-          result = routeDamage({
+          const damage = {
             attackerId: actor.id,
             targetId,
             packet,
             origin: { kind: 'action', id: instance.actionId, instanceId: instance.id },
-          });
+          };
+          if (instance.requestedTick != null) {
+            damage.hitTick = instance.requestedTick;
+            damage.hitSimTime = instance.requestedSimTime;
+          }
+          result = routeDamage(damage);
         }
         break;
       }
@@ -430,6 +463,7 @@ export function createActionService(context, attachments, routeDamage) {
   return Object.freeze({
     requestAction,
     advance,
+    canFireMountedBurst,
     inspect,
     cancelActive,
     phaseAt: (actionId, tick) => phaseAt(catalog.actions.get(actionId), tick),
