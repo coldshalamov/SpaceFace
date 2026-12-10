@@ -12,6 +12,16 @@ import { registerProjectileBodyOwner } from '../projectileBodyProvenance.js';
 
 export const ENERGY_BOLT_CAPACITY = 256;
 
+/**
+ * Bolt width and muzzle-flare growth from the run's total held ranks
+ * (fh2-feel-swarm-curve-08): +10% per rank, capped at +60%. Rank 0 is exactly 1,
+ * so an unranked volley keeps its authored picture byte-for-byte.
+ */
+export function boltRankWidthScale(totalRanks) {
+  const ranks = Number.isFinite(totalRanks) ? Math.max(0, Math.floor(totalRanks)) : 0;
+  return 1 + Math.min(0.6, ranks * 0.1);
+}
+
 const BOLT_POS = 0;
 const BOLT_PREV = 1;
 const BOLT_AXIS = 2;
@@ -49,6 +59,7 @@ const VERTEX_SHADER = /* glsl */`
   uniform float uMinPixels;
   uniform float uMinLengthPixels;
   uniform float uBoltTime;
+  uniform float uRankWidthScale;
 
   varying vec2 vUv;
   varying vec3 vColor;
@@ -95,7 +106,12 @@ const VERTEX_SHADER = /* glsl */`
     // floor. Scaling geometry after max() made distant rail shots subpixel.
     float ballisticWidth = aBoltSize.w >= 1.5 && aBoltSize.w < 3.5
       ? (aBoltSize.w < 2.5 ? 0.32 : 0.22) : 1.0;
-    float width = max(aBoltSize.y * ballisticWidth, worldPerPx * minPixels);
+    // Rank growth (fh2-feel-swarm-curve-08): the player's own volley fattens with the run's
+    // total held ranks; hostile fire keeps its authored width, so the cool/warm read never blurs.
+    // Player ownership rides in aBoltVariation.y's integer part (2+ = player, fraction = the
+    // authored seed): the ANGLE attribute budget is already full, so no new attribute is spent.
+    float width = max(aBoltSize.y * ballisticWidth, worldPerPx * minPixels)
+      * (aBoltVariation.y > 1.5 ? uRankWidthScale : 1.0);
     // Drawn extent is a readability envelope around a moving object, never a hazard boundary:
     // the dash is a one-sided smear along the velocity axis whose length is dominated by the
     // distance travelled this frame, and the authoritative collision radius stays with the
@@ -113,7 +129,7 @@ const VERTEX_SHADER = /* glsl */`
     float t = uv.x;
     float side = uv.y * 2.0 - 1.0;
     float bow = sin(t * 3.14159265);
-    float evolution = uBoltTime * (0.88 + aBoltVariation.y * 0.24) + aBoltVariation.x;
+    float evolution = uBoltTime * (0.88 + fract(aBoltVariation.y) * 0.24) + aBoltVariation.x;
     vec3 shaped = position;
     if (aBoltSize.w < 0.5) {
       shaped.x += (1.0 - side * side) * bow * 0.19;
@@ -242,7 +258,7 @@ const FRAGMENT_SHADER = /* glsl */`
   }
 
   void main() {
-    float boltClock = uBoltTime * (0.88 + vVariation.y * 0.24) + vVariation.x;
+    float boltClock = uBoltTime * (0.88 + fract(vVariation.y) * 0.24) + vVariation.x;
     bool thermal=vVariant>.5&&vVariant<1.5;
     bool induction=vVariant>3.5&&vVariant<4.5;
     bool pressure=vVariant>4.5&&vVariant<5.5;
@@ -341,7 +357,7 @@ const FRAGMENT_SHADER = /* glsl */`
     // Variant 1: Plasma - superheated incandescent convection with boiling edges
     float plasma = step(0.5, vVariant) * (1.0 - step(1.5, vVariant));
     float plasmaBulb = sin(clamp(vAlong, 0.0, 1.0) * 3.14159);
-    float plasmaBoil = 0.5 + 0.5 * boltWave(vAlong * (10.0 + vVariation.y * 2.0) - boltClock * 14.0);
+    float plasmaBoil = 0.5 + 0.5 * boltWave(vAlong * (10.0 + fract(vVariation.y) * 2.0) - boltClock * 14.0);
     float plasmaCore = pow(max(0.0, 1.0 - across), 3.2);
     body = mix(body, (plasmaCore * 1.1 + sheath * 0.7)
       * (0.52 + plasmaBulb * 0.42 + plasmaBoil * 0.16), plasma);
@@ -463,6 +479,7 @@ export class EnergyBoltPool {
         uSoftDistance: { value: 1.4 },
         uBoltTime: { value: 0 },
         uBoltFlicker: { value: 1 },
+        uRankWidthScale: { value: 1 },
       },
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
@@ -506,6 +523,7 @@ export class EnergyBoltPool {
     this._color = new THREE.Color();
     this._camera = null;
     this._time = 0;
+    this.totalRanks = 0;
     this._instanceAttributes = [
       this.pos, this.prev, this.axis, this.size, this.color, this.sheath, this.minPixels, this.variation,
     ];
@@ -532,6 +550,18 @@ export class EnergyBoltPool {
       ],
     }) : null;
     if (scene) scene.add(this.mesh);
+  }
+
+  /**
+   * The run's total held ranks (fh2-feel-swarm-curve-08). Sets the one width uniform the
+   * shader applies to player-owned bolts only; hostile bolts are untouched. Rank 0 restores 1.
+   */
+  setTotalRanks(totalRanks) {
+    const ranks = Number.isFinite(totalRanks) ? Math.max(0, Math.floor(totalRanks)) : 0;
+    const scale = boltRankWidthScale(ranks);
+    this.totalRanks = ranks;
+    this.material.uniforms.uRankWidthScale.value = scale;
+    return scale;
   }
 
   setCamera(camera, viewportHeight) {
@@ -587,6 +617,7 @@ export class EnergyBoltPool {
     coreR, coreG, coreB,
     sheathR, sheathG, sheathB,
     minPixels,
+    playerOwned = false,
   }) {
     this._publishedReady = false;
     if (this._deferredBegin) {
@@ -606,7 +637,9 @@ export class EnergyBoltPool {
     if (this.byEntity.has(entityId)) this._duplicateEntities.add(entityId);
     if (entityId != null) this.byEntity.set(entityId, index);
     const seed = weaponEffectSeed(entityId == null ? index : entityId);
-    this.variation.setXY(index, seed * Math.PI * 2, (seed * 37.719) % 1);
+    // Player ownership (rank width): integer part 2 on the variation seed fraction; the
+    // shader reads fract() everywhere the authored fraction was used, so timing is unchanged.
+    this.variation.setXY(index, seed * Math.PI * 2, (seed * 37.719) % 1 + (playerOwned ? 2 : 0));
     this.pos.setXYZ(index, x, y, z);
     this.prev.setXYZ(index, prevX, prevY, prevZ);
     this.axis.setXYZ(index, ax, ay, az);

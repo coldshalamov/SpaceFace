@@ -5,7 +5,8 @@ import {
   WeaponDischargePool,
 } from '../forceLanguage/weaponDischargePool.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
-import { EnergyBoltPool } from './energyBoltPool.js';
+import { EnergyBoltPool, boltRankWidthScale } from './energyBoltPool.js';
+import { swarmRankTotal } from '../../data/swarmRanks.js';
 import { HeavyImpactVfx } from './heavyImpactVfx.js';
 import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
@@ -19,6 +20,7 @@ import { planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
 import { QuarksVfxSystem } from '../vfx/quarksSystem.js';
 import { isVfxBudgetActive } from '../vfx/vfxBudget.js';
 import { addShieldContact, ageShieldContacts, clearShieldContacts, shieldContactsActiveCount } from './shieldContacts.js';
+import { entityIndexMarked, entityIndexVersion } from '../../core/entityIndexRead.js';
 import {
   shouldDrawTableVfx,
   tableLookAtDelta,
@@ -209,7 +211,7 @@ export class WeaponVfxPresenter {
     this._boltSpec = {
       entityId: -1, occupantGeneration: null, x: 0, y: 0, z: 0, prevX: 0, prevY: 0, prevZ: 0,
       ax: 1, ay: 0, az: 0, length: 0, width: 0, intensity: 0, variant: 0,
-      coreR: 1, coreG: 1, coreB: 1, sheathR: 1, sheathG: 1, sheathB: 1, minPixels: 0,
+      coreR: 1, coreG: 1, coreB: 1, sheathR: 1, sheathG: 1, sheathB: 1, minPixels: 0, playerOwned: false,
     };
     this._ribbonSpec = {
       entityId: -1, x: 0, y: 0, z: 0, width: 0, colorHead: '#ffffff', colorTail: '#ffffff', linger: 0,
@@ -275,7 +277,11 @@ export class WeaponVfxPresenter {
     const ownerId = payload && payload.ownerId;
     const pose = this._socketPose(useLiveSocket ? ownerId : null, origin, angle);
     const muzzle = recipe.muzzle;
-    const flash = this._flashSpec(muzzle.life, muzzle.width, muzzle.height, 1.35);
+    // Muzzle flare by rank (fh2-feel-swarm-curve-08): the player's own flare grows with the
+    // run's total held ranks, on the same +10%/rank cap as bolt width; hostile muzzles keep theirs.
+    const rankScale = ownerId != null && ownerId === this.state?.playerId
+      ? boltRankWidthScale(this._rankTotal()) : 1;
+    const flash = this._flashSpec(muzzle.life, muzzle.width * rankScale, muzzle.height * rankScale, 1.35);
     flash.pxw = this._pixelWorldAt(pose.x, pose.y, pose.z);
     hexColor(muzzle.coreColor, _color);
     // Muzzle and bore are one ignition beat in the source geometry; there is no second
@@ -486,6 +492,35 @@ export class WeaponVfxPresenter {
     return true;
   }
 
+  /**
+   * Bounce flash (fh2-feel-swarm-curve-08): a bounced bolt survives, so this is not a damage
+   * contact — one short impact-coloured fan at the surface point, oriented by the event normal,
+   * through the same discharge pool that owns every muzzle/contact strip (no second pool, and
+   * the additive budget stays the pool's bounded slots). The sim event spells the surface
+   * normal {nx, ny} where ny is the z component (src/systems/weapons.js projectile:bounced).
+   */
+  handleBounce(payload) {
+    if (this._disposed || !payload || !this.discharges) return false;
+    const x = Number(payload.x), z = Number(payload.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    let nx = Number(payload.nx), nz = Number(payload.ny);
+    const nLen = Math.hypot(nx, nz);
+    if (!(nLen > 1e-6)) { nx = 1; nz = 0; } else { nx /= nLen; nz /= nLen; }
+    const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
+    const world = this.toLocalXZ(x, z, _local);
+    const pose = this._impactPoseScratch;
+    pose.x = world.x; pose.y = 0.35; pose.z = world.z;
+    pose.ax = nx; pose.ay = 0; pose.az = nz;
+    pose.targetId = null; pose.attached = false;
+    pose.approachX = NaN; pose.approachZ = NaN; pose.slant = 0;
+    const flash = this._flashSpec(0.14, 1.7, 2.3, 1.15);
+    flash.pxw = this._pixelWorldAt(pose.x, pose.y, pose.z);
+    hexColor(recipe.muzzle.coreColor, _color);
+    flash.r = _color.r; flash.g = _color.g; flash.b = _color.b;
+    const priority = payload.ownerId != null && payload.ownerId === this.state?.playerId ? 0.72 : 0.4;
+    return this.discharges.spawnImpact(pose, IMPACT_KIND.HULL, recipe.variant, flash, priority) !== false;
+  }
+
   /** World units covered by one screen pixel at (x, y, z); 0 until a camera has been seen. */
   _pixelWorldAt(x, y, z) {
     const camera = this._pxCamera;
@@ -543,7 +578,7 @@ export class WeaponVfxPresenter {
     const index = this.state && this.state.entityIndex;
     const entities = Array.isArray(this.state && this.state.weaponVfxProjectiles)
       ? this.state.weaponVfxProjectiles
-      : (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles))
+      : (entityIndexMarked(index) && Array.isArray(index.projectiles))
       ? index.projectiles
       : ((this.state && this.state.entityList) || []);
     ageShieldContacts(dt);
@@ -588,15 +623,10 @@ export class WeaponVfxPresenter {
       return this.state.weaponVfxProjectiles;
     }
     const index = this.state && this.state.entityIndex;
-    if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)) {
+    if (entityIndexMarked(index) && Array.isArray(index.projectiles)) {
       return index.projectiles;
     }
     return (this.state && this.state.entityList) || [];
-  }
-
-  _presenterEntityIndexVersion() {
-    const index = this.state && this.state.entityIndex;
-    return index && Number.isFinite(index.version) ? index.version : null;
   }
 
   _presenterAllQuiet(entities = this._presenterProjectileEntities()) {
@@ -617,7 +647,7 @@ export class WeaponVfxPresenter {
     if (entities && entities.length > 0) {
       // Typed projectiles lane may be empty while entityList fallback still holds ships.
       const index = this.state && this.state.entityIndex;
-      if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)) {
+      if (entityIndexMarked(index) && Array.isArray(index.projectiles)) {
         if (index.projectiles.length > 0) return false;
       } else {
         for (let i = 0; i < entities.length; i++) {
@@ -632,7 +662,7 @@ export class WeaponVfxPresenter {
   _presenterQuietLatch() {
     const active = this.state && this.state.fields && this.state.fields.active;
     this._presenterQuietEmpty = true;
-    this._presenterQuietIndexVersion = this._presenterEntityIndexVersion();
+    this._presenterQuietIndexVersion = entityIndexVersion(this.state);
     this._presenterQuietFieldsRef = active || null;
     this._presenterQuietFieldsLen = active ? active.length : 0;
   }
@@ -651,7 +681,7 @@ export class WeaponVfxPresenter {
     if (this.quarks && !this.quarks._quietEmpty) return true;
     if (this.wellDistortion.live > 0) return true;
     if (shieldContactsActiveCount() > 0) return true;
-    const version = this._presenterEntityIndexVersion();
+    const version = entityIndexVersion(this.state);
     if (version !== this._presenterQuietIndexVersion) return true;
     const active = this.state && this.state.fields && this.state.fields.active;
     const activeLen = active ? active.length : 0;
@@ -663,7 +693,7 @@ export class WeaponVfxPresenter {
       && this.state.weaponVfxProjectiles.length > 0) {
       return true;
     }
-    if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)
+    if (entityIndexMarked(index) && Array.isArray(index.projectiles)
       && index.projectiles.length > 0) {
       return true;
     }
@@ -671,6 +701,9 @@ export class WeaponVfxPresenter {
   }
 
   _syncBolts(entities, alpha, camera, dt = 0, accessibilityProfile = this._a11y()) {
+    // Rank width (fh2-feel-swarm-curve-08): one uniform, set from the live run record each
+    // sync so the first shot after a rank-up already draws fatter. Hostile bolts ignore it.
+    this.bolts.setTotalRanks(this._rankTotal());
     this.bolts.beginFrame(dt, accessibilityProfile);
     _seen.clear();
     const camPos = camera && camera.position;
@@ -802,6 +835,7 @@ export class WeaponVfxPresenter {
       bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
       bolt.sheathR = _color.r; bolt.sheathG = _color.g; bolt.sheathB = _color.b;
       bolt.minPixels = boltPixelFloor(recipe.flight.pixelFloor, playerBolt);
+      bolt.playerOwned = playerBolt;
       if (motor) {
         // No smear for a powered nozzle: put the fixed hot end at the actual missile rear.
         const rear = Math.max(.35, finiteOr(entity.radius, .7));
@@ -1107,6 +1141,11 @@ export class WeaponVfxPresenter {
 
   _a11y() {
     return resolveVfxAccessibilityProfile(this.state && this.state.settings);
+  }
+
+  /** Total held Swarm ranks in the presented run (0 outside a ranked run); read once per sync. */
+  _rankTotal(state = this.state) {
+    return swarmRankTotal(state && state.run);
   }
 
   // Early light cull: the 2-slot weapon pool is precious, so a light nobody can see is

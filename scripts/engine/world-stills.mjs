@@ -60,6 +60,12 @@ export const STILLS = [
   { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
   { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
   { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
+  // Rank bolt strip (fh2-feel-swarm-curve-08): the same bolt storm at 0, 3 and 12 total held
+  // ranks, plus one staged bounce flash ahead of the pilot — player bolts fatten +10% a rank
+  // (cap +60%), hostile bolts stay authored width, and the muzzle/bounce scales read in game.
+  { id: 'verb-bolts-rank0', replay: 'boss-iron_maw', tick: 800, stage: 'bolts-rank0', covers: 'Bolt strip at 0 total ranks: authored player bolt width, one bounce flash' },
+  { id: 'verb-bolts-rank3', replay: 'boss-iron_maw', tick: 800, stage: 'bolts-rank3', covers: 'Bolt strip at 3 total ranks: player bolts 30% wider, one bounce flash' },
+  { id: 'verb-bolts-rank12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts-rank12', covers: 'Bolt strip at 12 total ranks: player bolts 60% wider (cap), one bounce flash' },
   // Place stills (fh2-look-world-place-stills): every place at play zoom, so each look job shoots a named stage.
   // `look.follow` is a host camera flag: 'boss' | 'station' (nearest station entity) | 'scene:<object name>'.
   { id: 'foundry-r1-t000', replay: 'swarm-r1', tick: 1, covers: 'Foundry round 1 reveal frame (start pocket)' },

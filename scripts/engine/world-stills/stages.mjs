@@ -128,6 +128,9 @@ function bolts(ctx) {
     const x = pl.pos.x + Math.cos(a) * d, z = pl.pos.z + Math.sin(a) * d;
     const e = spawn({
       type: 'projectile', team, pos: { x, z }, vel: { x: Math.cos(a) * speed, z: Math.sin(a) * speed }, rot: a,
+      // Top-level ownerId is what the presenter flags player-owned bolts by (fh2-feel-swarm-curve-08
+      // rank width); the data copy stays for the readers that historically used it.
+      ownerId: team === (pl.team | 0) ? pl.id : null,
       radius: 0.65, mass: 0.1, ttl: 5, collides: false,
       data: { weaponId, damageType: 'energy', kind: 'bullet', ownerId: team === (pl.team | 0) ? pl.id : null, spawnPos: { x, z } },
     });
@@ -139,7 +142,70 @@ function bolts(ctx) {
   return { events: [], holdFrames: 3, spawned: n };
 }
 
-export const STAGES = Object.freeze({ slowtime, tumble, herobeat, shatter, bolts });
+// Rank bolt strips (fh2-feel-swarm-curve-08): the bolts storm staged at a total held-rank
+// count. The stage writes the real rank record (run.pilot.nodes) the presenter reads through
+// swarmRankTotal — after the digests, like every stage, and display-only bolts follow.
+// Groups mirror the caps in src/data/swarmRanks.js (Bounce/Pierce/Flame/Knockback, 3 each = 12).
+const RANK_STRIP_GROUPS = Object.freeze([
+  ['gunner_bounce', 3], ['gunner_pierce', 3], ['gunner_flame', 3], ['bruiser_knockback', 3],
+]);
+
+function setStripRankNodes(state, total) {
+  const run = state && state.run;
+  if (!run || !run.pilot || typeof run.pilot !== 'object') return;
+  const wanted = [];
+  let remaining = Math.max(0, Math.floor(Number(total) || 0));
+  for (const [id, cap] of RANK_STRIP_GROUPS) {
+    const n = Math.min(cap, remaining);
+    for (let i = 0; i < n; i++) wanted.push(id);
+    remaining -= n;
+    if (!remaining) break;
+  }
+  const ranked = new Set(RANK_STRIP_GROUPS.map(([id]) => id));
+  const kept = (Array.isArray(run.pilot.nodes) ? run.pilot.nodes : []).filter((id) => !ranked.has(id));
+  run.pilot.nodes = [...kept, ...wanted];
+}
+
+function boltsAtRanks(ctx, total) {
+  const { state, consts } = ctx;
+  setStripRankNodes(state, total);
+  const out = bolts(ctx);
+  const pl = state.entities.get(state.playerId);
+  if (pl && pl.pos) {
+    // One real projectile:bounced receipt (the sim event's exact fields, ny carrying the z
+    // normal), so the strip also shows the bounce flash on its surface point: the nearest
+    // rock's player-facing surface when one is in reach, else the point ahead of the pilot.
+    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+    let bx = pl.pos.x + Math.cos(heading) * 55;
+    let bz = pl.pos.z + Math.sin(heading) * 55;
+    let bnx = -Math.cos(heading), bnz = -Math.sin(heading);
+    const [rock] = nearestBodies(state, ['asteroid', 'chunk'], 1);
+    if (rock && rock.pos) {
+      const dx = pl.pos.x - rock.pos.x, dz = pl.pos.z - rock.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1 && d < 500) {
+        bnx = dx / d; bnz = dz / d;
+        const r = (Number(rock.radius) || 8) + 0.5;
+        bx = rock.pos.x + bnx * r; bz = rock.pos.z + bnz * r;
+      }
+    }
+    out.events = [[ 'projectile:bounced', {
+      x: bx, z: bz, nx: bnx, ny: bnz,
+      weaponId: consts.weaponId, rank: 1, projectileId: 'still-bounce', ownerId: pl.id, targetId: null,
+    } ]];
+    out.holdFrames = 4;
+  }
+  return out;
+}
+
+function boltsRank0(ctx) { return boltsAtRanks(ctx, 0); }
+function boltsRank3(ctx) { return boltsAtRanks(ctx, 3); }
+function boltsRank12(ctx) { return boltsAtRanks(ctx, 12); }
+
+export const STAGES = Object.freeze({
+  slowtime, tumble, herobeat, shatter, bolts,
+  'bolts-rank0': boltsRank0, 'bolts-rank3': boltsRank3, 'bolts-rank12': boltsRank12,
+});
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */
 export function applyStage(name, ctx) {
