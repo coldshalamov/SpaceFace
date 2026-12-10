@@ -82,6 +82,10 @@ export function settleLanternWard(owner, receiptId) {
   try { owner._logCompletion?.(STORY_ID, journal.credited, true); } catch { /* Presentation cannot reopen the journal. */ }
   try {
     owner.bus.emit('mission:completed', { missionId: STORY_ID, type: STORY_ID, reward: journal.credited, factionId: null, repMult: 0 });
+    owner.bus.emit('toast', {
+      text: 'The family lamp is back in its seat.', kind: 'success', silent: true,
+      commsOutcome: 'complete', speaker: 'Nessa Venn',
+    });
   } catch { /* The economy mutation has already completed. */ }
   return { ok: true, duplicate: false, journal: { ...journal } };
 }

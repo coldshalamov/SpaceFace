@@ -2278,8 +2278,9 @@ export const ui = {
           && (typeof this.promptDeck.size !== 'number' || this.promptDeck.size > 0)) this.promptDeck.tick();
       if (this.toasts && this.toasts.tick) this.toasts.tick();
       if (this.discoveryPlate && this.discoveryPlate.tick) this.discoveryPlate.tick();
-      // Comms fade is a flight overlay. Toasts/prompts stay alive on menus.
-      if (hudVisible && this.comms && this.comms.tick) this.comms.tick();
+      // The feed is flight-only. The speaker strip also handles settlement at the dock.
+      if (hudVisible) this.comms?.tick();
+      else this.comms?.tickLines();
       // Coalesce this paint's receipt, prompt, alert and caption mutations after their owners tick.
       if (hudVisible) (this.hud?.flushReceiptLaneAfterLayout || this.hud?.flushReceiptLane)?.();
       // refresh the active modal screen at a low cadence (event-driven screens also self-update)

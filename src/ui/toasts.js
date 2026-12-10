@@ -705,7 +705,9 @@ export function createToasts(ctx) {
     }
   }
 
-  const offToast = bus.on('toast', push);
+  const offToast = bus.on('toast', (payload) => {
+    if (!payload?.commsOutcome) push(payload);
+  });
   // Notices the wall clock raises (the retail error line, the slow-frame offer, the physics stall)
   // come in here, not over the bus: sim listeners hear every bus toast (core/receiptPresenter.js).
   // The audio system gives every bus toast a UI click; a presented one keeps it through `audio:cue`

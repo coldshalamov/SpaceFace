@@ -25,7 +25,7 @@ import {
 } from './bindings.js';
 import { selectedWorldSiteTarget } from '../core/inputCapture.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
-import { resolveGamepadBindings } from '../systems/gamepad.js';
+import { captureCommsReplayPad, resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
 import { targetDisplayName } from './targetPanel.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
@@ -1905,6 +1905,10 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       || !!(state.ui && state.ui.docked);
     if (gp && (menusLive || ctx.simLane === 'worker')) {
       gp.tick(dt);
+    }
+    // The local flight sampler stops while docked. The station still has a comms strip.
+    if (ctx.simLane !== 'worker' && state.ui?.docked) {
+      captureCommsReplayPad(getRawPad()?.buttons, !!gp?.captureMode);
     }
     // The worker presentation pad samples hardware without emitting connection events. The
     // main lane instead latches the loss broadcast by its simulation-side input sampler.

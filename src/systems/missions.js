@@ -4925,6 +4925,7 @@ export const missions = {
       text,
       category: success ? 'personal' : 'trap',
       ttl: success ? 8 : 7,
+      logOnly: outcome !== 'expired',
       note: success ? (this._missionStandingClause(settlement)
         + (zeroPayLandmark
           ? 'Field record filed; no credits issued.'
@@ -5123,19 +5124,11 @@ export const missions = {
       { id: episodeId, type: 'episode', title: name, reward_cr: rewardCr },
       'completed', null, { rewardCr, repDelta: 0 },
     );
-    if (rewardCr > 0) {
-      this.bus.emit('toast', {
-        text: `Episode clear: ${name} ${formatCredits(rewardCr, this.state, { sign: true })}`,
-        kind: 'success', ttl: 4,
-      });
-    }
-    const kilnLine = typeof payload.kilnLine === 'string' ? payload.kilnLine : '';
-    if (kilnLine) {
-      const voice = this.helpers && this.helpers.voice;
-      const said = voice && typeof voice.say === 'function'
-        && voice.say({ channel: 'comms', text: kilnLine, kind: 'info', ttl: 6, id: `episode-kiln:${episodeId}` });
-      if (!said) this.bus.emit('toast', { text: kilnLine, kind: 'info', ttl: 6 });
-    }
+    const payout = rewardCr > 0 ? ` ${formatCredits(rewardCr, this.state, { sign: true })}` : '';
+    this.bus.emit('toast', {
+      text: `Episode clear: ${name}${payout}`, kind: 'success', silent: true,
+      commsOutcome: 'complete', speaker: 'Mission Control', kilnLine: payload.kilnLine,
+    });
     // A taken episode's job ends with its fight (fh2-content-first-hour-episode-take): the
     // settle above already paid and receipted it, so the active row simply comes off YOURS.
     // An episode cleared untaken has no active row here and changes nothing more.
@@ -5168,7 +5161,7 @@ export const missions = {
     this._logCompletion('red_kite_relay', journal.creditedCr, true);
     this.bus.emit('mission:completed', { missionId: 'red-kite:first-completion', type: 'red_kite_relay',
       source: 'redKite', sourceReceiptId: receipt.id, factionId: null, repMult: 0, rewardCr: journal.creditedCr });
-    this.bus.emit('toast', { text: `First relay filed — ${journal.creditedCr} cr. Later runs record your time without another payment.`, kind: 'good', ttl: 5 });
+    this.bus.emit('toast', { text: `First relay filed — ${journal.creditedCr} cr. Later runs record your time without another payment.`, kind: 'good', silent: true, commsOutcome: 'complete', speaker: 'Mission Control' });
     return { ok: true, duplicate: false, ...journal };
   },
   // SF20-04: physical custody supplies the immutable arrived bitmap; this ordinary mission
@@ -5189,7 +5182,7 @@ export const missions = {
     this.bus.emit('mission:completed', { missionId: 'ilex:seed-ark:v1', type: 'ilex_seed_ark', source: 'ilexArk',
       sourceReceiptId: receipt.id, factionId: null, repMult: 0, rewardCr: journal.creditedCr,
       deliveredVaultIds: [...receipt.deliveredVaultIds] });
-    this.bus.emit('toast', { text: `Seed Ark filed — ${journal.deliveredVaultIds.length}/6 vaults · ${journal.creditedCr} cr.`, kind: 'info', ttl: 5 });
+    this.bus.emit('toast', { text: `Seed Ark filed — ${journal.deliveredVaultIds.length}/6 vaults · ${journal.creditedCr} cr.`, kind: 'info', silent: true, commsOutcome: 'complete', speaker: 'Mission Control' });
     return { ok: true, duplicate: false, ...journal };
   },
   /**
@@ -5503,9 +5496,10 @@ export const missions = {
       : m.storyTag === CONTRACT_47A_B0_TAG
         ? `Mission complete: ${m.title} — contract pay withheld; +${displayRewardCr} cr posted for balance${rpSuffix}${standingSuffix}`
         : `Mission complete: ${m.title} +${displayRewardCr} cr${rpSuffix}${standingSuffix}`;
-    this.bus.emit('toast', { text: completionText, kind: 'success', ttl: 4 });
+    this.bus.emit('toast', { text: completionText, kind: 'success', silent: true,
+      commsOutcome: 'complete', speaker: this._missionClientName(m) });
     // GF-4: a bigger celebratory ring + light burst at the player on completion (the triumphant
-    // chord + music duck fire from audioSystem's mission:completed subscription). 'branch' lane
+    // chord + music duck fire when comms shows the line). 'branch' lane
     // resolves to a gold echo-ring in vfx._presentationStyle — reads as a resolved/rewarded beat.
     // The tender's own cue carries the house flashReduced two-gate read (vfx renders its variant).
     const _cp = this.state.entities && this.state.playerId != null ? this.state.entities.get(this.state.playerId) : null;
@@ -5941,8 +5935,9 @@ export const missions = {
     // A mutated failure is not a scolding: the toast says what the situation turned INTO.
     // A voided contract is not a scolding: the job is gone. Name the deposit only
     // when one was charged and is being returned.
+    const comms = { silent: true, commsOutcome: 'failed', speaker: this._missionClientName(m) };
     if (mutation) {
-      this.bus.emit('toast', { text: mutation.toastText, kind: 'warn', ttl: 5 });
+      this.bus.emit('toast', { text: mutation.toastText, kind: 'warn', ...comms });
     } else if (voided) {
       const causeLabel = m.params && m.params.externalCauseLabel;
       const depositBack = m.collateral_cr > 0;
@@ -5956,17 +5951,13 @@ export const missions = {
           ? `Contract void: the mark for ${m.title} was destroyed — deposit refunded.`
           : `Contract void: the mark for ${m.title} was destroyed.`;
       }
-      this.bus.emit('toast', {
-        text,
-        kind: 'warn',
-        ttl: 5,
-      });
+      this.bus.emit('toast', { text, kind: 'warn', ...comms });
     } else {
       const why = failReasonWord(reason);
       this.bus.emit('toast', {
         text: `Mission FAILED: ${m.title}${why ? ` — ${why}` : ''}`,
         kind: 'error',
-        ttl: 4,
+        ...comms,
       });
     }
   },

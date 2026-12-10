@@ -282,10 +282,10 @@ check('active objective owns attention without suppressing combat/mining targeti
   assert.match(commsSrc, /state && state\.nav && state\.nav\.waypoint/,
     'active navigation route must hold noncritical chatter');
   assert.match(commsSrc, /!GATE_BYPASS\.test/, 'danger/critical comms must bypass the quiet gate');
-  assert.match(commsSrc, /!bypassAttentionGate\s*&&\s*attentionGateActive\(\)/,
-    'ordinary ambient comms must remain held while actionable onboarding owns attention');
-  assert.match(commsSrc, /scenario:dialogueLine[\s\S]*pushComms\(comms,\s*\{\s*bypassAttentionGate:\s*true\s*\}\)/,
-    'authored scenario dialogue must bypass the onboarding gate without globally promoting story chatter');
+  assert.match(commsSrc, /!fromQueue && attentionGateActive\(\)/,
+    'ordinary ambient comms stays held while actionable onboarding owns attention');
+  assert.match(commsSrc, /listen\('scenario:dialogueLine', \(payload\) => queueLine\(scenarioDialogueCommsPayload\(payload\)\)\)/,
+    'authored scenario dialogue uses the shared speaker strip queue');
   assert.match(onboardingSrc, /_retireTutorialPanel\(\)/,
     'story transition must retire the tutorial/lore panel');
   // The yield rule lives in _beatPanelYields(): the panel demotes its copy whenever an onboarding

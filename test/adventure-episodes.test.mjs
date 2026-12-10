@@ -465,7 +465,6 @@ test('clearing the yard raid pays the posted purse, files the receipt, and Kiln 
 
   const bus = createBus();
   const grants = [];
-  const spoken = [];
   const toasts = [];
   const cleared = [];
   bus.on('economy:grantCredits', (p) => grants.push({ ...p }));
@@ -477,7 +476,7 @@ test('clearing the yard raid pays the posted purse, files the receipt, and Kiln 
   const host = Object.create(missions);
   host.init({
     state, bus,
-    helpers: { voice: { say(p) { spoken.push(p); return true; } } },
+    helpers: {},
     registry: { get: () => null },
   });
   state.player.credits = 500;
@@ -487,7 +486,7 @@ test('clearing the yard raid pays the posted purse, files the receipt, and Kiln 
   updateAdventureArenaSites(state, bus, 1 / 60, helpers);
   assert.equal(castOf(state, row.id).length, 6, 'crossing in fields the cast');
   assert.equal(state.player.credits, 500, 'no purse before the clear');
-  assert.equal(spoken.length, 0, 'Kiln says nothing before the clear');
+  assert.equal(toasts.filter((p) => p.commsOutcome).length, 0, 'nothing reaches comms before the clear');
 
   // The last hull goes down: the purse the card posted lands, Kiln names the episode.
   killAll(state, row.id);
@@ -506,13 +505,10 @@ test('clearing the yard raid pays the posted purse, files the receipt, and Kiln 
   assert.equal(receipt.outcome, 'completed');
   assert.equal(receipt.rewardCr, row.rewardCr);
   assert.equal(receipt.title, row.name);
-  assert.ok(
-    toasts.some((t) => t && typeof t.text === 'string' && t.text.includes('1,400 cr')),
-    'the receipt toast names the purse',
-  );
-  assert.equal(spoken.length, 1, 'Kiln speaks once');
-  assert.equal(spoken[0].text, row.kilnLine);
-  assert.equal(spoken[0].channel, 'comms');
+  const [line] = toasts.filter((p) => p.commsOutcome);
+  assert.equal(line.commsOutcome, 'complete');
+  assert.match(line.text, /1,400 cr/, 'the speaker strip names the purse');
+  assert.equal(line.kilnLine, row.kilnLine);
 
   // Exactly once: standing in the worked ring re-fires nothing, and a replayed clear event
   // pays nothing and speaks nothing a second time.
@@ -520,5 +516,5 @@ test('clearing the yard raid pays the posted purse, files the receipt, and Kiln 
   bus.emit('episode:cleared', cleared[0]);
   assert.equal(state.player.credits, 500 + row.rewardCr, 'no second purse');
   assert.equal(grants.length, 1);
-  assert.equal(spoken.length, 1, 'no second Kiln line');
+  assert.equal(toasts.filter((p) => p.commsOutcome).length, 1, 'no second outcome line');
 });

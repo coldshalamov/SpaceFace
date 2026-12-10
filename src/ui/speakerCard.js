@@ -3,14 +3,12 @@
 // carries their portrait, their name and their one line, then leaves. Generic channel noise
 // (traffic, barks, machine chatter) has no portrait and keeps the plain comms treatment.
 //
-// The sender -> portrait map is the existing registry (src/data/portraits.js); this file invents
-// no second table. The Stage's `speaker` slot (maxVisible 1) is the queue: a second cast line
-// waits until the first card has left.
+// The sender -> portrait map is the existing registry (src/data/portraits.js).
+// Comms schedules the lines. This card owns the Stage seat and its controls.
 import { CANONICAL_PORTRAITS, NAMED_CONTACT_PORTRAITS, PORTRAIT_ASSET_ROOT } from '../data/portraits.js';
 import { getStage } from './stage.js';
+import { drawProceduralAvatar } from './portraitArt.js';
 
-export const SPEAKER_HOLD_MS = 6000;
-export const SPEAKER_FADE_MS = 320;
 export const SPEAKER_SLOT = 'speaker';
 // Cast speak in these channels; ambient/machine/ecology/alert traffic never wears a face.
 const CAST_CATEGORIES = new Set(['story', 'personal', 'late']);
@@ -60,83 +58,91 @@ export function castPortraitFor(payload) {
   return speakerPortrait(payload.sender);
 }
 
-export function createSpeakerCard(ctx = {}, { holdMs = SPEAKER_HOLD_MS, fadeMs = SPEAKER_FADE_MS } = {}) {
-  const doc = ctx.document || (typeof document !== 'undefined' ? document : null);
-  const timers = new Set();
-  let seq = 0;
-  let destroyed = false;
-  const later = (fn, ms) => {
-    const t = setTimeout(() => { timers.delete(t); fn(); }, ms);
-    timers.add(t);
-    return t;
-  };
-  const stageNow = () => ctx.stage || getStage();
+export function createSpeakerCard(ctx = {}) {
+  const doc = ctx.document || globalThis.document;
+  let handle = null;
 
-  function build(payload, src) {
+  function clear() {
+    handle?.clear();
+    handle = null;
+  }
+
+  function show({ speaker, text, note }, { skip, replay, docked = false }) {
+    const stage = ctx.stage || getStage();
+    if (!doc || !stage || stage.has(SPEAKER_SLOT)) return false;
+    const host = stage.slotEl(SPEAKER_SLOT);
+    if (!host) return false;
+    host.classList.toggle('sf-stage-speaker--docked', docked);
+    if (!docked) {
+      const column = doc.querySelector?.('.sf-leftcontext');
+      const bottom = column?.getBoundingClientRect().bottom || 0;
+      host.style.setProperty('--sf-speaker-top', `${Math.max(218, Math.round(bottom + 12))}px`);
+    }
+
     const card = doc.createElement('div');
     card.className = 'sf-speaker';
-    card.setAttribute('role', 'status');
-    card.setAttribute('aria-live', 'polite');
-    const face = doc.createElement('img');
-    face.className = 'sf-speaker__face';
-    face.setAttribute('src', src);
-    face.setAttribute('alt', '');
-    face.setAttribute('width', '60');
-    face.setAttribute('height', '60');
-    face.setAttribute('draggable', 'false');
-    face.addEventListener('error', () => { card.classList.add('sf-speaker--faceless'); });
-    const text = doc.createElement('div');
-    text.className = 'sf-speaker__text';
-    const name = doc.createElement('span');
+    const identity = doc.createElement('div');
+    identity.className = 'sf-speaker__portrait';
+    identity.setAttribute('aria-hidden', 'true');
+    const src = speakerPortrait(speaker);
+    function drawFallback() {
+      const canvas = doc.createElement('canvas');
+      canvas.className = 'sf-speaker__face';
+      canvas.width = canvas.height = 60;
+      if (typeof canvas.getContext === 'function') drawProceduralAvatar(canvas, { name: speaker });
+      identity.replaceChildren(canvas);
+    }
+    if (src) {
+      const face = doc.createElement('img');
+      face.className = 'sf-speaker__face';
+      face.setAttribute('src', src);
+      face.setAttribute('alt', '');
+      face.draggable = false;
+      face.addEventListener('error', drawFallback, { once: true });
+      identity.appendChild(face);
+    } else drawFallback();
+
+    const body = doc.createElement('div');
+    body.className = 'sf-speaker__text';
+    const message = doc.createElement('div');
+    message.setAttribute('role', 'status');
+    const name = doc.createElement('div');
     name.className = 'sf-speaker__name';
-    name.textContent = String(payload.sender || '');
-    const line = doc.createElement('span');
+    name.textContent = speaker;
+    const line = doc.createElement('div');
     line.className = 'sf-speaker__line';
-    line.textContent = String(payload.text);
-    text.append(name, line);
-    card.append(face, text);
-    return card;
+    line.textContent = text;
+    message.append(name, line);
+    if (note) {
+      const detail = doc.createElement('div');
+      detail.className = 'sf-speaker__note';
+      detail.textContent = note;
+      message.appendChild(detail);
+    }
+
+    const controls = doc.createElement('div');
+    controls.className = 'sf-speaker__controls';
+    for (const [label, shortcut, act] of [['Skip', 'Space', skip], ['Replay', 'R · Y / △', replay]]) {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-keyshortcuts', label === 'Skip' ? 'Space' : 'R');
+      const hint = doc.createElement('kbd');
+      hint.textContent = shortcut;
+      hint.setAttribute('aria-hidden', 'true');
+      button.appendChild(hint);
+      button.addEventListener('click', act);
+      controls.appendChild(button);
+    }
+    body.append(message, controls);
+    card.append(identity, body);
+    handle = stage.show(SPEAKER_SLOT, card, { id: 'sf-speaker-line', bare: true });
+    if (!handle?.visible) {
+      clear();
+      return false;
+    }
+    return true;
   }
 
-  /** Show a cast line as a face card. Returns false (caller keeps the plain treatment) when it is not one. */
-  function show(payload) {
-    if (destroyed || !doc) return false;
-    const src = castPortraitFor(payload);
-    const stage = stageNow();
-    if (!src || !stage) return false;
-    const id = `sf-speaker-${++seq}`;
-    const card = build(payload, src);
-    // The lane sits below the tracker column, which grew when the COMMS/HAIL chips joined it
-    // (bench flight-speaker 2026-11-14): measure the column at show time instead of trusting a
-    // fixed stylesheet offset, so the card never lands on the radio lines it sits beside.
-    try {
-      const host = doc.getElementById('sf-stage-speaker');
-      const column = doc.querySelector('.sf-leftcontext');
-      if (host) {
-        const columnBottom = column ? column.getBoundingClientRect().bottom : 0;
-        host.style.setProperty('--sf-speaker-top', `${Math.max(218, Math.round(columnBottom + 12))}px`);
-      }
-    } catch (_) { /* a host without layout keeps the stylesheet default */ }
-    const leave = () => {
-      card.classList.add('sf-speaker--out');
-      later(() => { stage.clear(SPEAKER_SLOT, id); }, fadeMs);
-    };
-    // The hold starts when the seat is taken, so a queued line gets its full time on screen.
-    const handle = stage.show(SPEAKER_SLOT, card, {
-      id, severity: 'info', bare: true,
-      onMount: () => { card.classList.add('sf-speaker--in'); later(leave, holdMs); },
-    });
-    return !!handle;
-  }
-
-  return {
-    show,
-    destroy() {
-      destroyed = true;
-      for (const t of timers) clearTimeout(t);
-      timers.clear();
-      const stage = stageNow();
-      try { while (stage && stage.has(SPEAKER_SLOT) && stage.clear(SPEAKER_SLOT)) { /* drain */ } } catch (_) { /* gone */ }
-    },
-  };
+  return { show, clear };
 }

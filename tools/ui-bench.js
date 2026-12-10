@@ -1556,7 +1556,15 @@ async function goto(rawId) {
       // flight. A flight shot must carry the same mark or it photographs an empty frame.
       document.body.dataset.gameMode = 'flight';
       if (id === 'crucibleHud') await mountCrucibleHud();
-      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', leadPip: rawId === 'flight-lead-pip', contactMarks: rawId === 'flight-contacts', tk: shot.tk, timestop: shot.timestop });
+      else await mountFlightHud({
+        lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked',
+        blockedLine: rawId === 'flight-line-blocked',
+        leadPip: rawId === 'flight-lead-pip',
+        contactMarks: rawId === 'flight-contacts',
+        tk: shot.tk,
+        timestop: shot.timestop,
+        hudState: shot.overlay === 'speaker' ? 'calm' : null,
+      });
       if (id === 'mobileFlight') await mountMobileDeck(shot);
       current = id;
       currentScreen = null;
@@ -1705,24 +1713,21 @@ async function openOverlay(kind) {
     return;
   }
   if (kind === 'speaker') {
-    // OPENING-3: Kessler's first line (comms.47a.b0.primary) through the real comms listener and the
-    // Stage's speaker slot, over the flight HUD; a second cast line queues behind it.
+    // An authored line through the comms listener and the Stage seat during a flight lull.
     const { createStage } = await import('../src/ui/stage.js');
     const { createComms } = await import('../src/ui/comms.js');
     ctx.stage = createStage(ctx);
     if (!state.ui) state.ui = {};
-    // Kessler's line lands at ~6:30, after the opening's one-instruction window has closed.
     state.simTime = 400;
-    // ...and ten seconds after the fight frame's FLYBY tell has burned out (a live tell outranks
-    // a speaker card on the one-voice seat, so a still holding both would photograph the tell).
     state.tick = (Number.isInteger(state.tick) ? state.tick : 0) + 601;
-    bus.emit('voice:clear', { id: 'alert:shield-down' });
-    if (state.onboarding) state.onboarding = { ...state.onboarding, active: false, finished: true };
-    createComms(ctx);
-    bus.emit('comms:popup', { sender: 'KESSLER', category: 'story', ttl: 8,
-      text: 'Sample the variance. Run the lane home. Dock Helios.' });
-    bus.emit('comms:popup', { sender: 'ROOK', category: 'story', ttl: 8, text: 'Cinder board first. Compost, the Nest, the register after.' });
-    bus.emit('comms:popup', { sender: 'TRAFFIC', category: 'ambient', text: 'Lane 4 is clear.' });
+    const comms = window.__benchAuxHud?.comms || createComms(ctx);
+    releaseFlightPopup = () => comms.destroy();
+    bus.emit('scenario:dialogueLine', {
+      scenarioId: '47a', beatId: 'first_sample', lineId: 'variance',
+      speakerActorId: 'kessler', speaker: 'Kessler', channel: 'comms',
+      text: 'Sample the variance. Run the lane home. Dock Helios.', source: 'scenario-dialogue',
+    });
+    comms.tickLines();
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const card = document.querySelector('.sf-speaker');
     window.__BENCH_OVERLAY = card ? 'speaker card up' : 'speaker card did not mount';
@@ -2128,7 +2133,7 @@ async function mountFlightHud(opts = {}) {
   // HUD-POWER-BAR & MAPS-1 bench state selector:
   //   `?hudState=idle|cooldown|armed|plow|caption|calm|fight|teach|minimap-calm|minimap-fight|minimap-objective`
   //   `?minimap=calm|fight|objective` (alias so both `flight` and `crucibleHud` can shoot each minimap state)
-  const hudState = params.get('hudState') || '';
+  const hudState = params.get('hudState') || opts.hudState || '';
   const minimapPreset = params.get('minimap')
     || (hudState.startsWith('minimap-') ? hudState.slice('minimap-'.length) : '');
   const playerEnt = state.entities.get(state.playerId);

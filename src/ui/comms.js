@@ -17,6 +17,11 @@
 // CSS lives in styles/ui.css (G16-02 retired the injected sheet there).
 
 import { BINDINGS } from './bindings.js';
+import { isTextEntryTarget } from '../input/textEntry.js';
+import { setCommsReplayPadHandler } from '../systems/gamepad.js';
+import { isUiInteractionFenced } from './input.js';
+import { isConfirmOpen } from './confirm.js';
+import { playCommsLine } from './calloutVoice.js';
 import { createPirateParleyPrompt } from './pirateParleyPrompt.js';
 import { createSpecial500InvoicePrompt } from './special500InvoicePrompt.js';
 import { createSpecial500ConfessionalPrompt } from './special500ConfessionalPrompt.js';
@@ -28,7 +33,7 @@ import { createCommsRadial } from './commsRadial.js';
 import { createContextWheel } from './contextWheel.js';
 import { createEndingEpilogue } from './endingEpilogue.js';
 import { createCommsTrace } from './effects/commsTrace.js';
-import { openingInstructionSolo } from './hudAttention.js';
+import { VOICE_SEAT_ORDER } from './hudAttention.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { createSpeakerCard, castPortraitFor } from './speakerCard.js';
@@ -268,7 +273,22 @@ const CATEGORY_STYLE = {
 
 const MAX_LIVE = 4;          // max simultaneous live comms entries on the feed
 const MAX_BACKLOG = 80;      // retained history for the comms backlog view
-const SCENARIO_DIALOGUE_TTL = 18; // authored mission comms need to survive cold-open/load stalls.
+const MAX_PENDING_LINES = 3;
+const MAX_LINE_WAIT_MS = 8000;
+const REPLAY_TAP_MS = 250;
+const SPEAKER_SEAT_RANK = VOICE_SEAT_ORDER.indexOf('speaker');
+
+function commsLine(speaker, text, priority, stinger = null, note = null) {
+  const words = cleanLifecycleText(text);
+  return {
+    speaker: cleanLifecycleText(speaker) || 'Unknown sender',
+    text: words,
+    holdSec: Math.max(2.5, 0.045 * words.length),
+    priority,
+    stinger,
+    note,
+  };
+}
 
 export function discoveryCommsPayload(payload) {
   const category = payload?.kind || payload?.channel;
@@ -297,14 +317,7 @@ export function branchLifecycleCommsPayload(payload) {
 export function scenarioDialogueCommsPayload(payload) {
   const text = cleanLifecycleText(payload && payload.text);
   if (!text) return null;
-  const sender = cleanLifecycleText(payload && (payload.speaker || payload.speakerActorId)) || 'UNKNOWN';
-  return {
-    sender,
-    category: 'story',
-    text,
-    ttl: SCENARIO_DIALOGUE_TTL,
-    persist: false,
-  };
+  return commsLine(payload.speaker || payload.speakerActorId, text, 2);
 }
 
 /** Open-world radio never draws in an arena (doc 20): any live survival run, whatever its ruleset.
@@ -383,7 +396,125 @@ export function createComms(ctx) {
   // noise, not information.
   const held = [];
   const speakerCard = createSpeakerCard(ctx);
+  const pendingLines = [];
+  let activeLine = null;
+  let lastLine = null;
+  let padHeld = false;
+  let padReplayAt = null;
   let nextDripAt = 0;
+
+  function lineSurfaceOpen() {
+    const docked = state.ui?.docked === true && ctx.screenManager?.top?.() === 'station';
+    return !arenaGatesComms(state) && !isSwarmGlass(state)
+      && !isUiInteractionFenced(state) && !isConfirmOpen() && !isModalOpen()
+      && (docked || (isAdventureFlight(state) && !ctx.screenManager?.isOpen?.()
+        && state.timeScale !== 0 && state.entities?.get?.(state.playerId)?.alive !== false));
+  }
+
+  function lineLull() {
+    if (!lineSurfaceOpen()) return false;
+    if (state.ui?.docked) return true;
+    const audio = ctx.registry?.get?.('audio');
+    const seatRank = VOICE_SEAT_ORDER.indexOf(document.body.getAttribute?.('data-sf-voice-seat'));
+    return !audio?.rt?._bossActive && document.body.getAttribute?.('data-hud-attention') !== 'fight'
+      && (seatRank < 0 || seatRank >= SPEAKER_SEAT_RANK);
+  }
+
+  function clearLine() {
+    if (!activeLine) return;
+    activeLine.stopSpeech();
+    activeLine = null;
+    speakerCard.clear();
+  }
+
+  function showLine(line, now, replaying = false) {
+    if (!speakerCard.show(line, { skip: skipLine, replay: replayLine, docked: state.ui?.docked })) return false;
+    lastLine = line;
+    activeLine = {
+      until: now + line.holdSec * 1000,
+      stopSpeech: playCommsLine(ctx, line, replaying),
+    };
+    return true;
+  }
+
+  function discardStaleLines(now) {
+    for (let i = pendingLines.length - 1; i >= 0; i--) {
+      if (now >= pendingLines[i].expiresAt) pendingLines.splice(i, 1);
+    }
+  }
+
+  function tickLines() {
+    if (backlogOpen && lastLine) backlogReplayBtn.disabled = !lineLull();
+    if (!activeLine && !pendingLines.length) return;
+    const now = nowMs();
+    discardStaleLines(now);
+    if (!activeLine && !pendingLines.length) return;
+    const lull = lineLull();
+    if (activeLine && (now >= activeLine.until || !lull)) clearLine();
+    if (!activeLine && lull && !backlogOpen && pendingLines.length
+      && showLine(pendingLines[0].line, now)) pendingLines.shift();
+  }
+
+  function queueLine(line) {
+    if (!line?.text || arenaGatesComms(state) || isSwarmGlass(state)) return;
+    appendBacklog({ sender: line.speaker, text: line.text, note: line.note }, 'story');
+    const now = nowMs();
+    discardStaleLines(now);
+    const index = pendingLines.findIndex((entry) => entry.line.priority < line.priority);
+    if (index < 0 && pendingLines.length >= MAX_PENDING_LINES) return;
+    const expiresAt = line.stinger ? Infinity : now + MAX_LINE_WAIT_MS;
+    pendingLines.splice(index < 0 ? pendingLines.length : index, 0, { line, expiresAt });
+    if (pendingLines.length > MAX_PENDING_LINES) pendingLines.pop();
+  }
+
+  function skipLine() {
+    clearLine();
+    tickLines();
+  }
+
+  function replayLine() {
+    if (!lastLine || !lineLull()) return false;
+    if (backlogOpen) closeBacklog();
+    clearLine();
+    return showLine(lastLine, nowMs(), true);
+  }
+
+  function onLineKey(event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
+      || isTextEntryTarget(event.target) || !lineSurfaceOpen()) return;
+    const skip = event.code === 'Space' && !!activeLine && !backlogOpen
+      && !event.target?.closest?.('button, a, [role="button"]');
+    const replay = event.code === 'KeyR' && !!lastLine && lineLull();
+    if (!skip && !replay) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) {
+      if (skip) skipLine();
+      else replayLine();
+    }
+  }
+
+  // Tap Y/Triangle to replay during a lull. A hold stays available for Bomb and a press
+  // that begins in combat keeps its ordinary flight meaning. Let bumper chords pass through.
+  const offReplayPad = setCommsReplayPadHandler((buttons, capture) => {
+    const down = buttons?.[3]?.pressed === true;
+    if (capture || !buttons || state.settings?.controls?.gamepad?.enabled === false) {
+      padHeld = down;
+      padReplayAt = null;
+      return false;
+    }
+    const now = nowMs();
+    if (down && !padHeld && lastLine && !buttons[4]?.pressed && !buttons[5]?.pressed && lineLull()) {
+      padReplayAt = now + REPLAY_TAP_MS;
+    }
+    padHeld = down;
+    if (padReplayAt == null) return false;
+    if (down && now < padReplayAt) return true;
+    padReplayAt = null;
+    if (!down && !buttons[4]?.pressed && !buttons[5]?.pressed) replayLine();
+    return false;
+  });
+  document.addEventListener('keydown', onLineKey, true);
   const GATE_BYPASS = /alert|danger|critical|warning/i;
   function attentionGateActive() {
     const ob = state && state.onboarding;
@@ -396,11 +527,8 @@ export function createComms(ctx) {
     if (!held.length) return;
     const now = performance.now();
     if (now < nextDripAt) return;
-    const attentionHeld = attentionGateActive();
-    const openingHeld = openingInstructionSolo(state);
-    const index = held.findIndex((q) => !attentionHeld || (q.bypassAttentionGate && !openingHeld));
-    if (index < 0) return;
-    const q = held.splice(index, 1)[0];
+    if (attentionGateActive()) return;
+    const q = held.shift();
     if ((now - q.heldAt) > 60000 && (q.payload.category || 'ambient') === 'ambient') return;
     nextDripAt = now + 3500;
     pushComms(q.payload, true);
@@ -447,17 +575,11 @@ export function createComms(ctx) {
     if (commNodeFree.length < COMM_NODE_POOL_MAX) commNodeFree.push(node);
   }
 
-  function pushComms(p, delivery = null) {
+  function pushComms(p, fromQueue = false) {
     if (!p || !p.text) return;
-    // OPENING-3: a named cast member speaks from a face card, not the plain feed line. The card is
-    // the story's window, so it survives the flight glass; it still waits out the opening's one
-    // instruction, and a live Swarm round never shows it. The line is kept in the log either way.
-    if (!p._viaVoice && p.logOnly !== true && !isSwarmGlass(state) && !arenaGatesComms(state, p) && castPortraitFor(p)) {
-      if (openingInstructionSolo(state)) {
-        held.push({ payload: p, heldAt: performance.now(), bypassAttentionGate: true });
-        return;
-      }
-      if (speakerCard.show(p)) { appendBacklog(p, 'story'); return; }
+    if (!p._viaVoice && p.logOnly !== true && !arenaGatesComms(state, p) && castPortraitFor(p)) {
+      queueLine(commsLine(p.sender, p.text, p.category === 'story' ? 2 : 1));
+      return;
     }
     const durableStory = isDurableStoryReceipt(p);
     const arenaLive = !!(state && state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
@@ -475,12 +597,6 @@ export function createComms(ctx) {
     }
     traceHoldUntilMs = Math.max(traceHoldUntilMs, nowMs() + 320);
     traceFactionId = resolveCommsFactionId(p, state, traceFactionId);
-    const fromQueue = delivery === true || !!(delivery && delivery.fromQueue);
-    // Opening one-instruction rule (hudAttention): authored lines may bypass the ordinary
-    // attention gate so cold-open comms survive load stalls — but inside the first two minutes
-    // the objective is the only instruction on screen, so the bypass itself retires and the
-    // line is held like any other until the player has done the thing.
-    const bypassAttentionGate = !!(delivery && delivery.bypassAttentionGate) && !openingInstructionSolo(state);
     // One-voice (spec2/06): a player-addressed line already surfaced by the arbiter as the top-center
     // floor pill is logged to the BACKLOG only — re-stacking it on the live left-edge feed would show
     // the same voice twice. Explicit log-only atmosphere also lands immediately in that same history.
@@ -489,11 +605,8 @@ export function createComms(ctx) {
       appendBacklog(p, 'ambient');
       return;
     }
-    if (!durableStory && !fromQueue && !bypassAttentionGate && attentionGateActive() && !GATE_BYPASS.test(p.category || '')) {
-      // Keep the authored delivery permission while the opening instruction owns
-      // attention. A continuously tracked job must not silence this story line forever.
-      held.push({ payload: p, heldAt: performance.now(),
-        bypassAttentionGate: !!(delivery && delivery.bypassAttentionGate) });
+    if (!durableStory && !fromQueue && attentionGateActive() && !GATE_BYPASS.test(p.category || '')) {
+      held.push({ payload: p, heldAt: performance.now() });
       return;
     }
     const cat = CATEGORY_STYLE[p.category] || CATEGORY_STYLE.ambient;
@@ -627,10 +740,19 @@ export function createComms(ctx) {
     const comms = discoveryCommsPayload(payload);
     if (comms) pushComms(comms);
   });
-  listen('scenario:dialogueLine', (payload) => {
-    const comms = scenarioDialogueCommsPayload(payload || {});
-    if (comms) pushComms(comms, { bypassAttentionGate: true });
+  listen('scenario:dialogueLine', (payload) => queueLine(scenarioDialogueCommsPayload(payload)));
+  listen('toast', (payload) => {
+    if (!payload?.commsOutcome) return;
+    if (payload.kilnLine) queueLine(commsLine('Kiln', payload.kilnLine, 3, payload.commsOutcome, payload.text));
+    else queueLine(commsLine(payload.speaker, payload.text, 3, payload.commsOutcome));
   });
+  for (const event of ['game:started', 'save:restoreCommitted']) {
+    listen(event, () => {
+      clearLine();
+      pendingLines.length = 0;
+      lastLine = null;
+    });
+  }
   listen('scenario:branchResolved', (payload) => {
     const comms = branchLifecycleCommsPayload(payload || {});
     if (comms) pushComms(comms);
@@ -670,7 +792,8 @@ export function createComms(ctx) {
   backlogView.setAttribute('aria-hidden', 'true');
   backlogView.innerHTML =
     '<div class="sf-comm-backlog__head"><h2 id="sf-comm-backlog-title" class="sf-comm-backlog__title">Radio log</h2>' +
-    '<button class="sf-comm-backlog__close" type="button" aria-label="Close radio log">Close <kbd>Esc</kbd></button></div>' +
+    '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" aria-keyshortcuts="R" hidden>Replay last line <kbd>R</kbd></button>' +
+    '<button class="sf-comm-backlog__close sf-comm-backlog__dismiss" type="button" aria-label="Close radio log">Close <kbd>Esc</kbd></button></div>' +
     '<div class="sf-comm-backlog__list"></div>';
   dialogHost(ctx).appendChild(backlogView);
   const backlogList = backlogView.querySelector('.sf-comm-backlog__list');
@@ -692,8 +815,11 @@ export function createComms(ctx) {
   function openBacklog() {
     backlogOpener = document.activeElement;
     backlogOpen = true;
+    clearLine();
     if (state.ui) state.ui.commsBacklogOpen = true;
     backlogBtn.classList.remove('sf-comm-backlog-btn--pulse');
+    backlogReplayBtn.hidden = !lastLine;
+    backlogReplayBtn.disabled = !lineLull();
     rebuildBacklog();
     backlogView.classList.add('open');
     backlogView.setAttribute('aria-hidden', 'false');
@@ -755,9 +881,11 @@ export function createComms(ctx) {
     backlogList.replaceChildren(...backlog.map(renderBacklogEntry));
   }
 
-  const backlogCloseBtn = backlogView.querySelector('.sf-comm-backlog__close');
+  const backlogCloseBtn = backlogView.querySelector('.sf-comm-backlog__dismiss');
+  const backlogReplayBtn = backlogView.querySelector('.sf-comm-backlog__replay');
   backlogBtn.addEventListener('click', toggleBacklog);
   backlogCloseBtn.addEventListener('click', closeBacklog);
+  backlogReplayBtn.addEventListener('click', replayLine);
   // Route L/ESC through the central UI input bus so overlays close before Pause can open.
   listen('ui:toggleComms', toggleBacklog);
   listen('ui:closeComms', closeBacklog);
@@ -897,6 +1025,7 @@ export function createComms(ctx) {
 
   function tick() {
     syncBacklogSwarmVisibility();
+    tickLines();
     // Dormant children don't get a call: each live presenter exposes isActive — the same
     // condition its own tick() early-return checks — so an idle surface costs a flag read.
     // The choice adapters (pirateParleyPrompt, signalInvestigationPrompt,
@@ -944,12 +1073,17 @@ export function createComms(ctx) {
     if (destroyed) return;
     destroyed = true;
     clearTimeout(initialVisibilityTimer);
-    try { speakerCard.destroy(); } catch (_) {}
+    clearLine();
+    pendingLines.length = 0;
+    lastLine = null;
+    offReplayPad();
+    document.removeEventListener('keydown', onLineKey, true);
     for (const unsubscribe of unsubscribers.splice(0)) {
       try { unsubscribe(); } catch (_) {}
     }
     backlogBtn.removeEventListener('click', toggleBacklog);
     backlogCloseBtn.removeEventListener('click', closeBacklog);
+    backlogReplayBtn.removeEventListener('click', replayLine);
     for (const child of [
       endingEpilogue,
       pirateParleyPrompt,
@@ -977,7 +1111,7 @@ export function createComms(ctx) {
     placeGraffiti.destroy();
   }
 
-  return { tick, pushComms, openBacklog, closeBacklog, isModalOpen, destroy, endingEpilogue, pirateParleyPrompt, sectorLawPresenter, signalInvestigationPrompt, recoveryEncounterPrompt, contactHailPrompt, commsRadial, contextWheel };
+  return { tick, tickLines, pushComms, openBacklog, closeBacklog, isModalOpen, destroy, endingEpilogue, pirateParleyPrompt, sectorLawPresenter, signalInvestigationPrompt, recoveryEncounterPrompt, contactHailPrompt, commsRadial, contextWheel };
 }
 
 function normalizeTtlMs(ttl) {

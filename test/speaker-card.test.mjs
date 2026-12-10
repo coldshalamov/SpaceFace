@@ -1,5 +1,5 @@
-// OPENING-3: named cast get a face card; channel noise keeps the plain treatment; a second cast
-// line queues behind the first through the Stage's speaker slot.
+// The card uses the authored portrait and releases its Stage seat on clear.
+// Comms owns when the next line may take the seat.
 // Run: node --test test/speaker-card.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +23,7 @@ function makeNode(tag = 'div') {
     add(...n) { node.className = [...new Set([...node.className.split(/\s+/), ...n])].filter(Boolean).join(' '); },
     remove(...n) { node.className = node.className.split(/\s+/).filter((x) => x && !n.includes(x)).join(' '); },
     contains(n) { return node.className.split(/\s+/).includes(n); },
+    toggle(n, force) { if (force) this.add(n); else this.remove(n); },
   };
   return node;
 }
@@ -49,36 +50,21 @@ test('sender names map to the existing portrait registry', () => {
   assert.equal(speakerPortrait('THE BOOK'), null);
 });
 
-test('cast line makes a card with the portrait; noise makes none', () => {
+test('a cast line shows the authored portrait, speaker and text in the Stage seat', () => {
   const doc = makeDoc();
   const stage = createStage({ document: doc });
-  const card = createSpeakerCard({ document: doc, stage }, { holdMs: 5, fadeMs: 1 });
-  assert.equal(card.show({ sender: 'TRAFFIC', category: 'ambient', text: 'Lane 4 is clear.' }), false);
-  assert.equal(card.show({ sender: 'KESSLER', category: 'ambient', text: 'chatter' }), false);
-  assert.equal(stage.has(SPEAKER_SLOT), false);
-  assert.equal(card.show({ sender: 'KESSLER', category: 'story', text: 'Sample the variance.' }), true);
+  const card = createSpeakerCard({ document: doc, stage });
+  const controls = { skip() {}, replay() {} };
+  assert.equal(castPortraitFor({ sender: 'TRAFFIC', category: 'ambient', text: 'Lane 4 is clear.' }), null);
+  assert.equal(castPortraitFor({ sender: 'KESSLER', category: 'story', text: '' }), null);
+  assert.equal(card.show({ speaker: 'KESSLER', text: 'Sample the variance.' }, controls), true);
   const el = find(doc.getElementById('ui-root'), 'sf-speaker');
   const face = find(el, 'sf-speaker__face');
   assert.equal(face.attributes.src, 'assets/portraits/portrait_kessler.jpg');
   assert.equal(find(el, 'sf-speaker__name').textContent, 'KESSLER');
   assert.equal(find(el, 'sf-speaker__line').textContent, 'Sample the variance.');
-  card.destroy();
-});
-
-test('a second cast line waits for the first, then takes the seat', async () => {
-  const doc = makeDoc();
-  const stage = createStage({ document: doc });
-  const card = createSpeakerCard({ document: doc, stage }, { holdMs: 150, fadeMs: 20 });
-  card.show({ sender: 'KESSLER', category: 'story', text: 'One.' });
-  card.show({ sender: 'ROOK', category: 'story', text: 'Two.' });
-  assert.equal(stage.visible(SPEAKER_SLOT).length, 1);
-  assert.equal(stage.queued(SPEAKER_SLOT).length, 1);
-  await new Promise((r) => setTimeout(r, 220));
-  assert.equal(stage.queued(SPEAKER_SLOT).length, 0);
-  const visibleLine = find(doc.getElementById('ui-root'), 'sf-speaker__line');
-  assert.equal(visibleLine?.textContent, 'Two.');
-  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(card.show({ speaker: 'ROOK', text: 'Next line.' }, controls), false);
+  assert.deepEqual(stage.queued(SPEAKER_SLOT), []);
+  card.clear();
   assert.equal(stage.has(SPEAKER_SLOT), false);
-  assert.equal(castPortraitFor({ sender: 'KESSLER', category: 'story', text: '' }), null);
-  card.destroy();
 });

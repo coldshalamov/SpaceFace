@@ -25,11 +25,10 @@ for (const branch of scenario.branches || []) {
 for (const line of scenario.dialogue || []) {
   const payload = scenarioDialogueCommsPayload(line);
   assert(payload, `${line.id} should produce a UI dialogue comms payload`);
-  assert.equal(payload.sender, line.speaker, `${line.id} should render the authored speaker`);
-  assert.equal(payload.category, 'story', `${line.id} should use the story comms channel`);
+  assert.equal(payload.speaker, line.speaker, `${line.id} should render the authored speaker`);
   assert.equal(payload.text, line.text, `${line.id} should render authored dialogue text`);
-  assert.equal(payload.persist, false, `${line.id} should not pin live comms permanently`);
-  assert(payload.ttl > 0, `${line.id} should include a finite live comms TTL`);
+  assert.equal(payload.holdSec, Math.max(2.5, 0.045 * line.text.length), `${line.id} gets a reading hold`);
+  assert.equal(payload.priority, 2, `${line.id} uses the authored dialogue priority`);
 }
 
 assert.equal(

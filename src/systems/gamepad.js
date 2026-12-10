@@ -1024,6 +1024,17 @@ function gamepadSampleWallMs() {
     ? clock.timeOrigin + clock.now() : null;
 }
 
+// The comms presenter may own a tap of Y before the physical sample reaches flight.
+let commsReplayPadHandler = null;
+export function setCommsReplayPadHandler(handler) {
+  commsReplayPadHandler = handler;
+  return () => { if (commsReplayPadHandler === handler) commsReplayPadHandler = null; };
+}
+
+export function captureCommsReplayPad(buttons, captureMode) {
+  return commsReplayPadHandler?.(buttons, captureMode) === true;
+}
+
 // The Gamepad API belongs to the main realm. Ship only cloneable physical samples;
 // both realms keep the existing reducer for deadzones, remaps and device generations.
 export function sampleGamepadFrame(captureMode = false, { nativeHaptics = false } = {}) {
@@ -1041,6 +1052,12 @@ export function sampleGamepadFrame(captureMode = false, { nativeHaptics = false 
         value: typeof button.value === 'number' ? button.value : (button.pressed ? 1 : 0),
       })),
     } : null);
+  }
+  if (commsReplayPadHandler) {
+    const pad = pads.find(Boolean);
+    if (captureCommsReplayPad(pad?.buttons, captureMode) && pad?.buttons[STD.alt]) {
+      pad.buttons[STD.alt] = { pressed: false, value: 0 };
+    }
   }
   return { pads, captureMode: captureMode === true, sampledAtMs: gamepadSampleWallMs() };
 }

@@ -5393,6 +5393,7 @@ export function createHud(ctx, alerts) {
   let voiceStageCards = null;
   let voiceToastCards = null;
   let lastVoiceYields = '';
+  let lastVoiceSeat = null;
   function seatFlightVoice() {
     if (alertsEl === null) alertsEl = document.getElementById('alerts');
     if (toastsLaneEl === null) toastsLaneEl = document.getElementById('toasts');
@@ -5431,7 +5432,14 @@ export function createHud(ctx, alerts) {
     const stage = getStage();
     voicePresent.speaker = !!(stage && stage.visible('speaker').length);
     const dialogOpen = !!((stage && stage.visible('dialog').length) || body?.classList.contains('ui-modal-open'));
-    const { yields } = resolveVoiceSeat(voicePresent, { dialogOpen });
+    const { seat, yields } = resolveVoiceSeat(voicePresent, { dialogOpen });
+    if (seat !== lastVoiceSeat) {
+      lastVoiceSeat = seat;
+      if (body) {
+        if (seat) body.setAttribute('data-sf-voice-seat', seat);
+        else body.removeAttribute('data-sf-voice-seat');
+      }
+    }
     let list = '';
     for (const name of yields) list = list ? `${list} ${name}` : name;
     if (list !== lastVoiceYields) {
@@ -5857,8 +5865,10 @@ export function createHud(ctx, alerts) {
     // The seat is only recomputed while the flight HUD ticks. A yield left on <body> after
     // dock, pause, a menu or Run Over kept hiding receipts and speaker cards that arrive there.
     lastVoiceYields = '';
+    lastVoiceSeat = null;
     const body = typeof document !== 'undefined' ? document.body : null;
-    if (body && typeof body.removeAttribute === 'function') body.removeAttribute('data-sf-voice-yields');
+    body?.removeAttribute('data-sf-voice-yields');
+    body?.removeAttribute('data-sf-voice-seat');
   }
 
   function resolveNavStation(nw) {

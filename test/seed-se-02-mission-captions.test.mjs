@@ -1,5 +1,5 @@
-// SEED-SE-02 — every mission moment (accept/complete/fail/expire) speaks exactly one caption:
-// the named moment line, with no generated recipe caption stacked on top.
+// Accept and expiry have one audio caption. Comms takes over complete and fail together
+// so the stinger and text arrive on the same strip.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { audio, missionMomentCaption } from '../src/audio/audioSystem.js';
@@ -33,18 +33,16 @@ function ear() {
   return { host, bus, captions, state };
 }
 
-test('missionMomentCaption names all four moments', () => {
+test('missionMomentCaption leaves completion and failure to comms', () => {
   assert.equal(missionMomentCaption('mission:accepted'), 'The job is yours.');
-  assert.equal(missionMomentCaption('mission:completed'), 'Mission complete.');
-  assert.equal(missionMomentCaption('mission:failed'), 'Mission failed.');
+  assert.equal(missionMomentCaption('mission:completed'), null);
+  assert.equal(missionMomentCaption('mission:failed'), null);
   assert.equal(missionMomentCaption('mission:expired'), 'Mission expired.');
 });
 
-test('each mission event emits exactly one caption on the live bus', () => {
+test('accept and expiry emit one caption and voice on the live bus', () => {
   const cases = [
     ['mission:accepted', 'The job is yours.'],
-    ['mission:completed', 'Mission complete.'],
-    ['mission:failed', 'Mission failed.'],
     ['mission:expired', 'Mission expired.'],
   ];
   for (const [event, expected] of cases) {

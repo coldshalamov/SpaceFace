@@ -17,6 +17,7 @@
 // loop/alarm state and (re)started once audio resumes.
 
 import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
+import { castPortraitFor } from '../ui/speakerCard.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
 import { swarmForgeRecord } from '../systems/playerModifiers.js';
@@ -1237,8 +1238,6 @@ const OPENING_PAYOFF_HOLD_CAP = 4;
 
 export function missionMomentCaption(event) {
   if (event === 'mission:accepted') return 'The job is yours.';
-  if (event === 'mission:completed') return 'Mission complete.';
-  if (event === 'mission:failed') return 'Mission failed.';
   if (event === 'mission:expired') return 'Mission expired.';
   return null;
 }
@@ -3393,23 +3392,11 @@ export const audio = {
     bus.on('planet:harvestDenied', (p) => this._onPlanetVerb('planet:harvestDenied', p));
     bus.on('planet:plungeStage', (p) => this._onPlanetVerb('planet:plungeStage', p));
     bus.on('planet:recoveryBurn', (p) => this._onPlanetVerb('planet:recoveryBurn', p));
-    // Mission accept/complete: previously TOTAL silence on the core progression loop. Accept gets a
-    // bright rising stinger; complete gets a triumphant two-note chord + a brief music duck so the
-    // payoff lands above the bed.
+    // Acceptance and expiry keep their short cues. Comms owns the complete and fail stingers
+    // so each plays with its outcome line.
     bus.on('mission:accepted', () => {
       this.play('sfx_mission_accept', { gain: 0.7, captionOwned: true });
       this._emitNamedCaption(missionMomentCaption('mission:accepted'));
-    });
-    bus.on('mission:completed', () => {
-      this._duckMusic(undefined, { source: 'mission' });
-      this.play('sfx_mission_complete', { gain: 0.8, captionOwned: true });
-      this._emitNamedCaption(missionMomentCaption('mission:completed'));
-    });
-    // Mission failure/expiry: previously silent on the negative outcome (only accept/complete had
-    // sound). A short low deny cue signals the setback without celebration.
-    bus.on('mission:failed', () => {
-      this._onCue({ id: 'deny', captionOwned: true });
-      this._emitNamedCaption(missionMomentCaption('mission:failed'));
     });
     bus.on('mission:expired', () => {
       this._onCue({ id: 'deny', captionOwned: true });
@@ -3574,7 +3561,9 @@ export const audio = {
     });
     // Scanner one-shots are presentation-owned so pulse, return and classification form one family.
     // One-voice comms squelch (never overlaps; queue by gate).
-    bus.on('comms:popup', (p) => this._onCommsPopup(p));
+    bus.on('comms:popup', (p) => {
+      if (!p?.logOnly && !castPortraitFor(p)) this._onCommsPopup(p);
+    });
     // Live priority duck from presentation importance (Destiny hierarchy).
     bus.on('presentation:cue', (p) => {
       if (p && isPriorityCue(p)) this._applyPriorityCue(p);
