@@ -2893,9 +2893,9 @@ function createDeferredSg02CombatPhysicsPort(host) {
       const runtime = owner();
       return runtime ? runtime.applyTorqueImpulse(input) : false;
     },
-    createAttachment(input) {
+    createAttachment(input, targetToAdmit) {
       const runtime = owner();
-      return runtime ? runtime.createAttachment(input) : false;
+      return runtime ? runtime.createAttachment(input, targetToAdmit) : false;
     },
     setAttachmentReel(input) {
       const runtime = owner();

@@ -13,7 +13,9 @@ import {
 import { DEFAULT_MASSLINE_DEF } from '../core/constraints/masslineController.js';
 import { REACTIVE_DT } from '../data/reactiveMatter/budgets.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { liveSpringOptions } from '../combat/attachments.js';
 import { noteAttachmentRosterChanged } from '../combat/runtime.js';
+import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { reactiveHabitatFor } from '../data/reactiveMatter/habitats.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { ADHESIVE, ADHESIVE_LINES } from '../data/reactiveMatter/adhesive.js';
@@ -421,6 +423,7 @@ function commitRetargets(state, world, result, owner, attachments) {
     if (attachments && attachment && next) {
       const rebound = attachments.rebind(attachment.id, attachment.ownerId, {
         targetId: next.id, targetAnchorLocal: { x: hitch?.lugLocalX || 0, y: 0, z: hitch?.lugLocalZ || 0 },
+        restLength: attachment.restLength,
       });
       if (!rebound.ok) attachments.breakAttachment(attachment, 'fracture', attachment.ownerId);
       continue;
@@ -440,16 +443,18 @@ function commitRetargets(state, world, result, owner, attachments) {
       const target = liveByKey(state, retarget.toId);
       const ship = state.entities.get(attachment.ownerId);
       if (target && ship) {
+        const def = ATTACHMENT_DEFS.find((row) => row.id === attachment.defId)
+          || ATTACHMENT_DEFS.find((row) => row.id === 'attachment_massline');
         owner.createAttachment({
           attachmentId: attachment.id,
-          defId: 'attachment_massline_s',
+          defId: def.id,
           ownerId: attachment.ownerId,
           targetId: target.id,
           sourceWorld: ship.pos,
           targetWorld: target.pos,
           targetAnchorLocal: { x: attachment.lugLocalX || 0, y: 0, z: attachment.lugLocalZ || 0 },
           restLength: attachment.restLength,
-          spring: { mode: 'legacy_rope' },
+          spring: liveSpringOptions(def, attachment.tetherPolicy),
           tick: world.tick,
         });
       }

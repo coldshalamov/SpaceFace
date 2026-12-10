@@ -315,7 +315,7 @@ test('one contact episode gets one budget: the event bridge is the measured flic
     `${VISION}: a re-contact inside 1.5 s continues the SAME event and draws on its remaining budget`);
 });
 
-test('pose repair consults attached joints only for a solver jump outside the safe bound', async () => {
+test('pose repair keeps a live spring attached while correcting an impossible solver jump', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
   try {
     const player = makeCraft(1, { isPlayer: true, x: 12, z: 5 });
@@ -324,25 +324,16 @@ test('pose repair consults attached joints only for a solver jump outside the sa
     const record = owner.records.get(player.id);
     const expected = { x: 12, z: 5 };
     owner._readPostStepKinematics(record);
-    const values = owner.attachments.values.bind(owner.attachments);
-    let jointWalks = 0;
-    owner.attachments.values = () => { jointWalks += 1; return values(); };
-    owner.attachments.set('test-joint', { owner: record, target: owner.records.get(rock.id), contactJoint: {} });
-
-    owner._repairSolverPoseJump(record, expected);
-    assert.equal(jointWalks, 0, 'normally posed bodies never walk live attachments');
+    assert.ok(owner.createAttachment({ attachmentId: 'line', defId: 'attachment_massline',
+      ownerId: player.id, targetId: rock.id }));
+    const line = owner.attachments.get('line');
 
     record.body.setTranslation({ x: 100000, y: 0, z: 5 }, true);
     owner._readPostStepKinematics(record);
     owner._repairSolverPoseJump(record, expected);
-    assert.equal(jointWalks, 1);
-    assert.equal(record.body.translation().x, 100000, 'the in-step joint still owns its correction');
-
-    owner.attachments.delete('test-joint');
-    owner._repairSolverPoseJump(record, expected);
-    assert.equal(record.body.translation().x, expected.x, 'an unbound solver jump is still repaired');
+    assert.equal(record.body.translation().x, expected.x);
+    assert.equal(owner.attachments.get('line'), line);
   } finally {
-    owner.attachments.delete('test-joint');
     owner.dispose();
   }
 });

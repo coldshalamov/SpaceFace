@@ -1504,6 +1504,19 @@ export const input = {
     const offDeath = bus.on('player:death', () => releaseHullControls('player-death'));
     const offRespawn = bus.on('player:respawn', () => releaseHullControls('player-respawn'));
     const offMode = bus.on('mode:changed', () => { this._combatStickPilotRun = null; });
+    const offRebound = bus.on('tether:rebound', (receipt) => {
+      if (receipt.previousOwnerId !== receipt.ownerId || receipt.ownerId !== this.state?.playerId) return;
+      const attachment = this.state.combat?.attachments?.byId?.[receipt.attachmentId];
+      if (attachment?.state !== 'active' || attachment.targetId !== receipt.targetId) return;
+      const followRebound = (line) => (
+        line?.attachmentId === receipt.attachmentId && line.sourceId === receipt.ownerId
+        && line.sourceGeneration === attachment.ownerGeneration && line.targetId === receipt.previousTargetId
+          ? { ...line, targetId: attachment.targetId, targetGeneration: attachment.targetGeneration }
+          : line
+      );
+      this._keyReelLine = followRebound(this._keyReelLine);
+      this._padReelLine = followRebound(this._padReelLine);
+    });
     // The main-thread pointer leash (src/ui/pointerLeash.js) stretched past its break distance.
     const offBreak = bus.on('ui:selectBreak', () => {
       if (this._initialized && !telekinesisAiming(this)) pushSelectEdge(this, 'break');
@@ -1545,6 +1558,7 @@ export const input = {
     if (typeof offDeath === 'function') offs.push(offDeath);
     if (typeof offRespawn === 'function') offs.push(offRespawn);
     if (typeof offMode === 'function') offs.push(offMode);
+    if (typeof offRebound === 'function') offs.push(offRebound);
     if (typeof offPause === 'function') offs.push(offPause);
     if (typeof offBreak === 'function') offs.push(offBreak);
     this._interruptControlOffs = offs;

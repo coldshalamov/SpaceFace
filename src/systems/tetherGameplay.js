@@ -1460,7 +1460,10 @@ export const tetherGameplay = {
   _reconcileActive(attachments, state, options = null) {
     if (!this._active) return;
     const attachment = attachments.get(this._active.attachmentId);
-    if (attachment && attachment.state === 'active') return;
+    if (attachment && attachment.state === 'active') {
+      if (attachment.ownerId === state.playerId) this._active.targetId = attachment.targetId;
+      return;
+    }
     const targetId = this._active.targetId;
     const reason = attachment && attachment.breakReason;
     const receiptOptions = { targetGeneration: attachment?.targetGeneration ?? null, breakReason: reason ?? null,

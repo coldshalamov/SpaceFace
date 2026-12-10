@@ -9,6 +9,10 @@ import { createFieldKernel } from '../../core/fields/fieldKernel.js';
 import { REACTIVE_DT } from '../../data/reactiveMatter/budgets.js';
 import { configurationById, REACTIVE_CONFIGURATION_IDS } from '../../data/reactiveMatter/configurations.js';
 import { installReactiveEntity, reactiveMatter } from '../../systems/reactiveMatter.js';
+import { liveSpringOptions } from '../../combat/attachments.js';
+import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
+
+const MASSLINE_DEF = ATTACHMENT_DEFS.find((row) => row.id === 'attachment_massline');
 
 function attachmentRecord(hitch) {
   return {
@@ -19,7 +23,7 @@ function attachmentRecord(hitch) {
     lugLocalX: hitch.lugLocalX || 0,
     lugLocalZ: hitch.lugLocalZ || 0,
     state: 'active',
-    defId: 'attachment_massline_s',
+    defId: MASSLINE_DEF.id,
   };
 }
 
@@ -93,14 +97,14 @@ async function openOwner(state, dt) {
     if (!ship || !target) continue;
     owner.createAttachment({
       attachmentId: attachment.id,
-      defId: 'attachment_massline_s',
+      defId: attachment.defId,
       ownerId: attachment.ownerId,
       targetId: attachment.targetId,
       sourceWorld: ship.pos,
       targetWorld: target.pos,
       targetAnchorLocal: { x: attachment.lugLocalX || 0, y: 0, z: attachment.lugLocalZ || 0 },
       restLength: attachment.restLength,
-      spring: { mode: 'legacy_rope' },
+      spring: liveSpringOptions(MASSLINE_DEF),
       tick: 0,
     });
   }

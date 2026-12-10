@@ -442,7 +442,7 @@ export function createSg02CombatPhysicsPort(owner) {
     applyImpulse(input) { return owner.applyImpulse(input); },
     settlePassiveBody(input) { return typeof owner.settlePassiveBody === 'function' ? owner.settlePassiveBody(input) : false; },
     applyTorqueImpulse(input) { return owner.applyTorqueImpulse(input); },
-    createAttachment(input) { return owner.createAttachment(input); },
+    createAttachment(input, targetToAdmit) { return owner.createAttachment(input, targetToAdmit); },
     setAttachmentReel(input) { return owner.setAttachmentReel(input); },
     cutAttachment(input) { return owner.cutAttachment(input); },
     getAttachmentTelemetry(input) { return owner.getAttachmentTelemetry(input); },
@@ -1676,7 +1676,6 @@ export class Sg02DynamicBodyOwner {
   dispose() {
     ORCHARD_OWNER_TAILS.delete(this);
     retireOrchardOwner(this, ORCHARD_OWNER_CAPABILITIES.get(this));
-    for (const attachment of this.attachments.values()) this._removeAttachmentJoints(attachment);
     this.attachments.clear();
     this._suspendedAttachments.clear();
     for (const pending of this._pendingNativeRebuilds.values()) clearPhysicsBodyNativeFailure(pending.entity,this,pending.failureReceipt);
@@ -1878,13 +1877,21 @@ export class Sg02DynamicBodyOwner {
     return rows;
   }
 
-  createAttachment(input = {}) {
+  createAttachment(input = {}, targetToAdmit = null) {
     if(!orchardNativeMutationReady(this))return false;
     const attachmentId = String(input.attachmentId || '');
     if (!attachmentId || this.attachments.has(attachmentId) || this._suspendedAttachments.has(attachmentId)) return false;
     const owner = this.records.get(input.ownerId);
-    const target = this.records.get(input.targetId);
-    if (!owner || !target || owner === target || owner.entity.physicsBody === false || target.entity.physicsBody === false) return false;
+    if (!owner || owner.entity.physicsBody === false || input.ownerId === input.targetId) return false;
+    let target = this.records.get(input.targetId);
+    if (targetToAdmit && targetToAdmit.id === input.targetId
+        && (!target || recordBelongsToPriorLife(target, targetToAdmit))) {
+      // A fracture can rebind to a shard born after this tick's ordinary body sync.
+      if (targetToAdmit.alive === false || targetToAdmit.physicsBody === false) return false;
+      const spec = resolvePhysicsBodySpec(targetToAdmit);
+      target = spec?.radius > 0 ? this._syncRecord(targetToAdmit, spec, input.targetId, true) : null;
+    }
+    if (!target || target.entity.physicsBody === false) return false;
     const sourceWorld = this._globalPointToFrameLocal(input.sourceWorld, bodyTranslation(owner.body));
     const targetWorld = this._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
     const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
@@ -1911,9 +1918,7 @@ export class Sg02DynamicBodyOwner {
       springState: normalizeSpringState(input.springState),
       springScratch: createSpringScratch(),
       createdTick: Math.max(0, Math.trunc(finite(input.tick))),
-      contactJoint: null,
     };
-    this._createAttachmentJoints(attachment);
     this.attachments.set(attachment.id, attachment);
     this._wakeSleepingBody(owner);
     this._wakeSleepingBody(target);
@@ -1925,18 +1930,6 @@ export class Sg02DynamicBodyOwner {
     const attachment = this._findAttachment(input);
     if (!attachment) return false;
     const requested = positive(input.restLength, attachment.restLength);
-    if (usesLegacyRopeSpring(attachment.spring)) {
-      attachment.restLength = requested;
-      attachment.reelRevision = Math.max(
-        Math.max(0, Math.trunc(finite(attachment.reelRevision))) + 1,
-        Math.max(0, Math.trunc(finite(input.reelRevision))),
-      );
-      attachment.spring = normalizeSpring({ canonicalizeReplay: true }, attachment.defId, attachment.break);
-      attachment.springState = normalizeSpringState(input.springState);
-      this._removeAttachmentJoints(attachment);
-      this._createAttachmentJoints(attachment);
-      return { restLength: attachment.restLength };
-    }
     if (requested < attachment.restLength && attachment.springState) attachment.springState.reelSlip = true;
     attachment.restLength = safeReelRestLength(attachment, requested, this.fixedDt);
     attachment.reelRevision = Math.max(
@@ -1968,7 +1961,6 @@ export class Sg02DynamicBodyOwner {
       }
     }
     observeRelease(attachment.id, input.tick ?? this.tick, loadBreak ? 'break' : reason);
-    this._removeAttachmentJoints(attachment);
     this.attachments.delete(attachment.id);
     if (this._floorLaw) {
       // FLOOR-GRAVITY-1: a body let go off a line leaves with a low loft, like any throw under
@@ -1997,18 +1989,13 @@ export class Sg02DynamicBodyOwner {
     const stretch = Math.max(0, distance - attachment.restLength);
     const springState = attachment.springState || createSpringState();
     const yank = finite(springState.lastYank || 0, 0);
-    const legacyRope = usesLegacyRopeSpring(attachment.spring);
-    const spring = legacyRope ? null : (attachment.spring || normalizeSpring(null, attachment.defId, attachment.break));
+    const spring = attachment.spring || normalizeSpring(null, attachment.defId, attachment.break);
     const frameCoupler = usesFrameCoupler(spring);
-    const damping = legacyRope
-      ? positive(attachment.break.damping, 0)
-      : frameCoupler ? 0
-        : dampingForSpring(spring, reducedMass(attachment.owner, attachment.target));
-    const fallbackTension = legacyRope
-      ? stretch * positive(attachment.break.stiffness, 10) + relativeSpeed * damping
-      : frameCoupler
-        ? 0
-        : Math.min(spring.maxForce, stretch * spring.K + damping * Math.max(0, relativeSpeed));
+    const damping = frameCoupler ? 0
+      : dampingForSpring(spring, reducedMass(attachment.owner, attachment.target));
+    const fallbackTension = frameCoupler
+      ? 0
+      : Math.min(spring.maxForce, stretch * spring.K + damping * Math.max(0, relativeSpeed));
     // Coupler state is initialized at creation, so zero is a measured zero (capture ramp, matched
     // frames, or slack), not a missing sample to replace with a hypothetical full-gain force.
     const telemetryTension = frameCoupler
@@ -2035,24 +2022,24 @@ export class Sg02DynamicBodyOwner {
       yank,
       tension: telemetryTension,
       impulse: telemetryImpulse,
-      phase: legacyRope ? (stretch > STRETCH_EPSILON ? 'loaded' : 'slack') : (springState.phase || 'slack'),
+      phase: springState.phase || 'slack',
       captureT: Math.max(0, finite(springState.captureT)),
-      springK: legacyRope ? positive(attachment.break.stiffness, 10) : frameCoupler ? 0 : spring.K,
+      springK: frameCoupler ? 0 : spring.K,
       springDamping: damping,
       // The stiffness the line actually carried this tick (authored K or the load-scaled value,
       // whichever held), the load-scaled value itself, and the worse of the geometric edge and
       // the load rating. B7's instrument reads these; the HUD reads phase.
-      stiffness: legacyRope || frameCoupler ? null : Math.max(0, finite(springState.lastStiffness, spring.K)),
-      loadStiffness: legacyRope || frameCoupler ? null : Math.max(0, finite(springState.lastLoadStiffness, 0)),
-      overloadRatio: legacyRope || frameCoupler ? null : Math.max(0, finite(springState.lastOverloadRatio, 0)),
-      storedEnergy: legacyRope || frameCoupler
+      stiffness: frameCoupler ? null : Math.max(0, finite(springState.lastStiffness, spring.K)),
+      loadStiffness: frameCoupler ? null : Math.max(0, finite(springState.lastLoadStiffness, 0)),
+      overloadRatio: frameCoupler ? null : Math.max(0, finite(springState.lastOverloadRatio, 0)),
+      storedEnergy: frameCoupler
         ? 0
-        : Math.max(0, finite(springState.lastStoredEnergy, 0.5 * (spring && spring.K ? spring.K : 0) * stretch * stretch)),
-      spentEnergy: legacyRope || frameCoupler
+        : Math.max(0, finite(springState.lastStoredEnergy, 0.5 * spring.K * stretch * stretch)),
+      spentEnergy: frameCoupler
         ? 0
         : Math.max(0, finite(springState.lastSpentEnergy, 0)),
-      breakRequested: legacyRope ? false : !!springState.breakRequested,
-      springState: legacyRope ? null : Object.freeze(cloneSpringState(springState)),
+      breakRequested: !!springState.breakRequested,
+      springState: Object.freeze(cloneSpringState(springState)),
       sourceWorld: Object.freeze(source),
       targetWorld: Object.freeze(target),
       tick: this.tick,
@@ -2400,16 +2387,6 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  // Historical name: this identifies the explicit legacy replay-canonicalization policy.
-  _hasManualSpringAttachment(rec) {
-    for (const attachment of this.attachments.values()) {
-      const reeled = Math.max(0, Math.trunc(finite(attachment.reelRevision))) > 0;
-      if (reeled && attachment.spring?.canonicalizeReplay === true && !usesLegacyRopeSpring(attachment.spring)
-        && (attachment.owner === rec || attachment.target === rec)) return true;
-    }
-    return false;
-  }
-
   // Row and mask scratch for the post-step batches, grown to the dynamic record count.
   _postStepBatch(size) {
     let batch = this._postStepBatchScratch;
@@ -2466,7 +2443,7 @@ export class Sg02DynamicBodyOwner {
       if (attachment.owner) held.add(attachment.owner);
       if (attachment.target) held.add(attachment.target);
       const isReeled = Math.max(0, Math.trunc(finite(attachment.reelRevision))) > 0;
-      if (isReeled && attachment.spring?.canonicalizeReplay === true && !usesLegacyRopeSpring(attachment.spring)) {
+      if (isReeled && attachment.spring?.canonicalizeReplay === true) {
         if (attachment.owner) reeled.add(attachment.owner);
         if (attachment.target) reeled.add(attachment.target);
       }
@@ -3200,9 +3177,6 @@ export class Sg02DynamicBodyOwner {
   // teleported by the degenerate narrow phase kept the fling pose while its velocity was
   // clamped — stranding it megameters out on a slow drive home. The repair restores the pose
   // only; the ordinary dv clamps below still bound whatever velocity the detonation left.
-  // Endpoints of a live ImpulseJoint are exempt: a legacy rope's joint corrects inside
-  // world.step — real in-step work the prediction never claimed — and rewinding it every tick
-  // would hold a stretched pair in place while its velocity stays.
   _repairSolverPoseJump(rec, e) {
     if (!rec.body || typeof rec.body.translation !== 'function') return;
     const row = this._ensureRow(rec);
@@ -3213,25 +3187,12 @@ export class Sg02DynamicBodyOwner {
     const jx = Number.isFinite(px) ? px - e.x : SANE_MAX_SOLVER_POSE_JUMP * 2;
     const jz = Number.isFinite(pz) ? pz - e.z : SANE_MAX_SOLVER_POSE_JUMP * 2;
     if (jx * jx + jz * jz <= SANE_MAX_SOLVER_POSE_JUMP * SANE_MAX_SOLVER_POSE_JUMP) return;
-    // A normal pose needs no repair or joint lookup, even while a Line is active.
-    if (this.attachments && this.attachments.size > 0 && this._endpointOfStepJoint(rec)) return;
     _vecWriteScratch.x = e.x;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = e.z;
     setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, e.x, e.z);
     this._bodyTable.markPostDirty(row, POST_P_DIRTY);
-  }
-
-  // True when a live impulse joint solves this record inside world.step — the one motion source
-  // the pre-step expected capture cannot own. Manual springs and frame couplers land before the
-  // capture; a legacy rope's ImpulseJoint is the only in-step solver the game runs.
-  _endpointOfStepJoint(rec) {
-    for (const attachment of this.attachments.values()) {
-      if (!attachment.contactJoint) continue;
-      if (attachment.owner === rec || attachment.target === rec) return true;
-    }
-    return false;
   }
 
   _applyStructuralGive(rec) {
@@ -3967,7 +3928,6 @@ export class Sg02DynamicBodyOwner {
         owner: attachment.ownerEntity, ownerLife: attachment.ownerLife,
         target: attachment.targetEntity, targetLife: attachment.targetLife,
       });
-      this._removeAttachmentJoints(attachment);
       this.attachments.delete(attachment.id);
     }
   }
@@ -4056,7 +4016,6 @@ export class Sg02DynamicBodyOwner {
       const old = parked.attachment;
       if (parked.preserveSpring) {
         old.owner=owner;old.target=target;
-        try {this._createAttachmentJoints(old);} catch {continue;}
         this.attachments.set(id,old);this._suspendedAttachments.delete(id);continue;
       }
       this._suspendedAttachments.delete(id);
@@ -4256,7 +4215,6 @@ export class Sg02DynamicBodyOwner {
             return null;
           }
           for (const attachment of held) {
-            this._removeAttachmentJoints(attachment);
             this.attachments.delete(attachment.id);
           }
           this._removeRecord(entity.id, rec);
@@ -4271,7 +4229,6 @@ export class Sg02DynamicBodyOwner {
               if (attachment.owner.entity!==attachment.ownerEntity || attachment.target.entity!==attachment.targetEntity
                 || attachment.ownerEntity.occupantGeneration!==attachment.ownerLife
                 || attachment.targetEntity.occupantGeneration!==attachment.targetLife) throw new Error('attachment life changed');
-              this._createAttachmentJoints(attachment);
               this.attachments.set(attachment.id, attachment);
             } catch {
               this._suspendedAttachments.set(attachment.id, {
@@ -5458,7 +5415,6 @@ export class Sg02DynamicBodyOwner {
 
   _applyAttachmentSprings() {
     for (const attachment of this.attachments.values()) {
-      if (usesLegacyRopeSpring(attachment.spring)) continue;
       const before = journalFor() ? bodyLinvel(attachment.target.body) : null;
       this._applyAttachmentSpring(attachment);
       if (before) observeConstraint(attachment, before, bodyLinvel(attachment.target.body), this.tick);
@@ -5739,32 +5695,6 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  _createAttachmentJoints(attachment) {
-    attachment.contactJoint = null;
-    if (usesLegacyRopeSpring(attachment.spring)) {
-      if (!this.RAPIER.JointData.rope) return;
-      attachment.contactJoint = this.world.createImpulseJoint(
-        this.RAPIER.JointData.rope(attachment.restLength, attachment.anchorA, attachment.anchorB),
-        attachment.owner.body,
-        attachment.target.body,
-        true,
-      );
-      if (attachment.contactJoint && typeof attachment.contactJoint.setContactsEnabled === 'function') {
-        attachment.contactJoint.setContactsEnabled(false);
-      }
-      return;
-    }
-    // Spring-mode masslines are integrated manually above. Do not also create a hard Rapier
-    // impulse joint: that turns the soft line edge into a solver snap and can inject huge yaw.
-  }
-
-  _removeAttachmentJoints(attachment) {
-    if (attachment.contactJoint && (!attachment.contactJoint.isValid || attachment.contactJoint.isValid())) {
-      this.world.removeImpulseJoint(attachment.contactJoint, true);
-    }
-    attachment.contactJoint = null;
-  }
-
   // Remaining ½ k s² is spent as a closing impulse along the line. Magnitude is the stored
   // energy, not a separate weapon table. Load-break zeroes the quantity without this dump.
   _spendElasticWhipStoredEnergy(attachment) {
@@ -5884,11 +5814,9 @@ function normalizeSpring(value = {}, defId = '', breakValue = {}) {
     ? Math.min(requestedMaxForce, tensionRating * TWIN_BRIDLE_TENSION_OVERSHOOT)
     : requestedMaxForce;
   return {
-    // Replay canonicalization is an explicit legacy-transition policy, not reel bookkeeping.
+    // The 47-A replay policy canonicalizes reeled bodies while the spring stays live throughout.
     canonicalizeReplay: value?.canonicalizeReplay === true,
-    mode: requestedMode === 'legacy_rope' ? 'legacy_rope'
-      : requestedMode === 'frame_coupler' ? 'frame_coupler'
-        : 'spring',
+    mode: requestedMode === 'frame_coupler' ? 'frame_coupler' : 'spring',
     K: positive(value && value.K, positive(value && value.k, positive(tune && tune.K, positive(breakValue && breakValue.stiffness, 140)))),
     zeta: positive(value && value.zeta, positive(tune && tune.zeta, 0.95)),
     captureS: positive(value && value.captureS, positive(tune && tune.captureS, 0.35)),
@@ -5898,10 +5826,6 @@ function normalizeSpring(value = {}, defId = '', breakValue = {}) {
     reelSafeStretchRatio: positive(value && value.reelSafeStretchRatio,
       positive(tune && tune.reelSafeStretchRatio, Math.min(REEL_SAFE_STRETCH_RATIO, Math.max(0.05, maxStretchRatio - 0.04)))),
   };
-}
-
-function usesLegacyRopeSpring(spring) {
-  return spring && spring.mode === 'legacy_rope';
 }
 
 function usesFrameCoupler(spring) {

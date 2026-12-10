@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { physics } from '../src/core/physics.js';
@@ -23,12 +24,6 @@ async function ownerFor(entities, options = {}) {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, ...options });
   owner.syncFromEntities(entities);
   return owner;
-}
-function rope(owner, id, z) {
-  assert.ok(owner.createAttachment({ attachmentId: id, defId: 'test_legacy_rope', ownerId: 1, targetId: 2,
-    sourceSocketId: `source_${id}`, targetSocketId: `target_${id}`,
-    sourceAnchorLocal: { x: 0, y: 0, z }, targetAnchorLocal: { x: 0, y: 0, z: -z },
-    restLength: 50, spring: { mode: 'legacy_rope' } }));
 }
 function adapter(owner, entities) {
   const state = createGameState(44);
@@ -74,6 +69,26 @@ test('a reload after a kill wave carries no retired pooled body and the pool sti
     const incoming = clone(projectile); incoming.alive = true; incoming.id = 3;
     target.syncFromEntities([current, incoming]); target.step(DT);
     assert.equal(target.records.get(3).body.isValid(), true);
+  } finally { source.dispose(); target.dispose(); }
+});
+
+test('a saved hard-rope attachment reloads as a working spring at the same endpoints', async () => {
+  const historical = JSON.parse(readFileSync(new URL('./fixtures/physics-save-schema3.json', import.meta.url)));
+  const { spring } = historical.planarSmall.payload.attachments.tether_a;
+  const entities = [actor(1), actor(2, 80)];
+  const source = await ownerFor(entities), target = await ownerFor([]);
+  try {
+    assert.ok(source.createAttachment({ attachmentId: 'tow', defId: 'attachment_massline',
+      ownerId: 1, targetId: 2, restLength: 50 }));
+    const payload = clone(source.exportBodyRecords());
+    payload.attachments.tow.spring = spring;
+    reload(target, clone(entities), payload);
+    const line = target.attachments.get('tow');
+    assert.deepEqual([line.ownerId, line.targetId, line.restLength], [1, 2, 50]);
+    assert.equal(line.spring.mode, 'spring');
+    assert.equal(target.world.impulseJoints.len(), 0);
+    for (let i = 0; i < 8; i++) target.step(DT);
+    assert.ok(target.getAttachmentTelemetry({ attachmentId: 'tow' }).tension > 0);
   } finally { source.dispose(); target.dispose(); }
 });
 

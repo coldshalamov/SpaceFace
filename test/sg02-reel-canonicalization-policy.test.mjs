@@ -25,6 +25,7 @@ function actor(id, x) {
 function context(entities, semantic, def) {
   const state = createGameState(47);
   state.mode = 'flight'; 
+  if (def.id === 'attachment_massline') state.settings.gameplay.runtimeProfile = 'legacy47a';
   state.entityList = entities; state.entities = new Map(entities.map(e => [e.id, e])); state.playerId = 1;
   state.combat.attachments = { nextId: 2, byId: { line: semantic } };
   const helpers={};
@@ -87,26 +88,31 @@ for (const mode of ['spring', 'frame_coupler']) {
   });
 }
 
-test('a legacy-spring rope keeps its replay canonicalization through a body-record reload', async () => {
+test('a 47-A rope starts with the live spring and canonicalizes its bodies after reeling and reload', async () => {
   const f = await fixture(); let r;
   try {
-    assert.equal(f.source.attachments.get('line').spring.canonicalizeReplay, false);
-    assert.equal(f.service.reel('line', -20).ok, true);
-    assert.equal(f.source.attachments.get('line').spring.canonicalizeReplay, true);
-    assert.equal(f.service.physicsContract('line').spring.canonicalizeReplay, true);
+    const line = f.source.attachments.get('line');
+    const spring = { ...line.spring };
+    assert.equal(spring.mode, 'spring');
+    assert.equal(spring.canonicalizeReplay, true);
     let calls = 0; const original = f.source._canonicalizeManualSpringBody;
     f.source._canonicalizeManualSpringBody = function(...args) { calls++; return original.apply(this, args); };
+    f.source.step(1 / 60);
+    assert.equal(calls, 0);
+    assert.equal(f.service.reel('line', -20).ok, true);
+    assert.deepEqual(line.spring, spring);
+    assert.equal(f.service.physicsContract('line').spring.canonicalizeReplay, true);
     for (let i = 0; i < 18; i++) f.source.step(1 / 60);
     assert.ok(calls >= 36);
     const springState = f.source.attachments.get('line').springState;
     assert.ok(springState.lastTension > 0, 'legacy replay is under real earned spring tension');
     assert.ok(Math.hypot(f.entities[0].vel.x, f.entities[0].vel.z) > 0, 'legacy endpoints are moving');
     refresh(f);
-    // One load path: rebuild from entities with the saved body records; combat re-creates the rope.
+    // The body-record rebuild restores the Line and its accumulated spring state together.
     const target = await createSg02DynamicBodyOwner({ publishTelemetry: false }); r = { target };
-    const contract = { ...f.semantic, attachmentId: 'line', ...f.service.physicsContract('line') };
-    target.rebuildWorldFromEntities(clone(f.entities), { bodyRecords: f.payload, bodyRecordsTick: 0, entityIdRemap: new Map([['1', 1], ['2', 2]]) });
-    assert.ok(target.createAttachment(clone(contract)));
+    target.rebuildWorldFromEntities(clone(f.entities), {
+      bodyRecords: f.payload, bodyRecordsTick: f.payload.tick, entityIdRemap: new Map([['1', 1], ['2', 2]]),
+    });
     assert.equal(r.target.attachments.get('line').spring.canonicalizeReplay, true);
     for (let i = 0; i < 12; i++) { f.source.step(1 / 60); r.target.step(1 / 60); }
     assert.deepEqual(r.target.quantizedSnapshot(), f.source.quantizedSnapshot());

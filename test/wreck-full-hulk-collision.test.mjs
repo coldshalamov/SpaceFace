@@ -110,9 +110,9 @@ test('owner fresh/adopted body upgrade is idempotent and retains real body ident
   const tow = sim.spawn({ type: 'ship', radius: 3, mass: 24, pos: { x: e.pos.x-60, z: e.pos.z },
     physicsBody: { shape: 'ball', mass: 24 }, data: {} });
   native.syncFromEntities([e, tow]);
-  assert.ok(native.createAttachment({ attachmentId: 'full-hulk-line', defId: 'test_legacy_rope',
+  assert.ok(native.createAttachment({ attachmentId: 'full-hulk-line', defId: 'attachment_massline',
     ownerId: tow.id, targetId: e.id, sourceAnchorLocal: { x: 1, z: 0 }, targetAnchorLocal: { x: -2, z: 0 },
-    restLength: 60, spring: { mode: 'legacy_rope' } }));
+    restLength: 60 }));
   const line = native.attachments.get('full-hulk-line');
   assert.equal(owner.bindImmediateWreck(value.markerId, e), e);
   assert.equal(e.physicsBody.revision, 8);

@@ -299,8 +299,8 @@ test('the layered roster retains unchanged solid bodies and reconciles hull iden
     const originalTow = owner.records.get(tow.id);
     assert.match(first.proxyId, /^skin:ship_kestrel:/);
     assert.ok(owner.createAttachment({
-      attachmentId: 'line', defId: 'test_legacy_rope', ownerId: pilot.id, targetId: tow.id,
-      restLength: 50, spring: { mode: 'legacy_rope' },
+      attachmentId: 'line', defId: 'attachment_massline', ownerId: pilot.id, targetId: tow.id,
+      restLength: 50,
     }));
     const line = owner.attachments.get('line');
     const syncRecord = owner._syncRecord;

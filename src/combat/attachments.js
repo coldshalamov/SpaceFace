@@ -351,6 +351,13 @@ export function rebasePersistedTetherPolicy(def, policy) {
   return rebased;
 }
 
+/** A fitted head's snapshotted spring takes precedence over the base Line. */
+export function liveSpringOptions(def, policy, canonicalizeReplay = false) {
+  const spring = policy?.headId && policy.spring && typeof policy.spring === 'object'
+    ? policy.spring : def?.spring;
+  return { ...spring, canonicalizeReplay };
+}
+
 /** Automatic load breakage is fail-closed for every controller-backed Massline. Ordinary ships,
  * asteroids, payloads, and structures cannot turn a piloting mistake into a severed line. Both the
  * definition and a future station/singularity-scale endpoint must opt in explicitly; manual pilot
@@ -936,7 +943,10 @@ export function createAttachmentService(context) {
         && activeOwned >= nextDef.limits.maxPerOwner) return fail('owner_attachment_limit');
 
     const sourceWorld = validWorldPoint(spec.sourceWorld) || socketWorldPosition(nextOwner, sourceSocket);
-    const targetWorld = validWorldPoint(spec.targetWorld) || socketWorldPosition(nextTarget, targetSocket);
+    const targetAnchorLocal = validLocalPoint(spec.targetAnchorLocal);
+    const targetWorld = validWorldPoint(spec.targetWorld) || (targetAnchorLocal
+      ? entityLocalPointToWorld(nextTarget, targetAnchorLocal)
+      : socketWorldPosition(nextTarget, targetSocket));
     const previous = attachmentRebindSnapshot(attachment);
     try {
       const released = physics.cutAttachment({
@@ -966,8 +976,9 @@ export function createAttachmentService(context) {
       : socketLocalPosition(nextOwner, sourceSocket);
     attachment.targetAnchorLocal = validWorldPoint(spec.targetWorld)
       ? worldPointToEntityLocal(nextTarget, targetWorld)
-      : socketLocalPosition(nextTarget, targetSocket);
-    attachment.restLength = Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z);
+      : targetAnchorLocal || socketLocalPosition(nextTarget, targetSocket);
+    attachment.restLength = Number.isFinite(spec.restLength) && spec.restLength >= 0
+      ? spec.restLength : Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z);
     attachment.physicsHandle = null;
     attachment.reelRevision = 0;
     attachment.lastReelTick = null;
@@ -980,14 +991,17 @@ export function createAttachmentService(context) {
     attachment.physicsSpringState = null;
     attachment.masslineRuntime = null;
     attachment.masslineTelemetry = null;
-    attachment.tetherPolicy = effectiveTetherPolicy(
-      nextDef,
-      nextController || nextOwner,
-      state.runtime && state.runtime.features,
-      state,
-    );
+    if (nextDef.id !== previous.defId || nextOwner.id !== previous.ownerId
+        || (nextController?.id ?? null) !== previous.controllerId) {
+      attachment.tetherPolicy = effectiveTetherPolicy(
+        nextDef,
+        nextController || nextOwner,
+        state.runtime && state.runtime.features,
+        state,
+      );
+    }
 
-    const rebound = createPhysicsAttachment(attachment, nextDef);
+    const rebound = createPhysicsAttachment(attachment, nextDef, nextTarget);
     if (!rebound.ok) {
       restoreAttachmentRebindSnapshot(attachment, previous);
       const previousDef = catalog.attachments.get(previous.defId);
@@ -1268,7 +1282,7 @@ export function createAttachmentService(context) {
     return helpers && helpers.combatPhysics;
   }
 
-  function createPhysicsAttachment(attachment, def) {
+  function createPhysicsAttachment(attachment, def, targetToAdmit = null) {
     const physics = combatPhysics();
     if (!physics || typeof physics.createAttachment !== 'function') return { ok: false, reason: 'physics_port_unavailable' };
     const owner = entity(attachment.ownerId);
@@ -1309,7 +1323,7 @@ export function createAttachmentService(context) {
         targetWorld,
         ...policy,
         tick: state.tick,
-      });
+      }, targetToAdmit);
       if (physicsHandle === false || physicsHandle == null) return { ok: false, reason: 'physics_create_rejected' };
       attachment.sourceSocketId = sourceSocket.id;
       attachment.targetSocketId = targetSocket.id;
@@ -1334,7 +1348,7 @@ export function createAttachmentService(context) {
     return {
       restLength: Math.min(maxLength, Math.max(minLength, requestedRestLength)),
       break: breakForAttachment(def, owner, target, attachment) || {},
-      spring: springForAttachment(def, owner, target, attachment),
+      spring: liveSpringOptions(def, tetherPolicy, uses47aLegacyMassline(def, target, state)),
       forceScale: masslineForceScale(attachment),
       reelRevision: attachment.reelRevision,
       springState: attachment.physicsSpringState,
@@ -1375,23 +1389,8 @@ export function createAttachmentService(context) {
     return Math.min(ownerScale, targetScale);
   }
 
-  function springForAttachment(def, owner, target, attachment = null) {
-    const legacyMassline = uses47aLegacyMassline(def, owner, target, state);
-    const canonicalizeReplay = legacyMassline
-      && Math.max(0, Math.trunc(Number(attachment && attachment.reelRevision) || 0)) > 0;
-    if (legacyMassline) {
-      const reelRevision = Math.max(0, Math.trunc(Number(attachment && attachment.reelRevision) || 0));
-      if (reelRevision <= 0) return { mode: 'legacy_rope' };
-    }
-    const policy = policyForAttachment(def, owner, attachment);
-    if (policy && policy.headId && policy.spring && typeof policy.spring === 'object') {
-      return { ...policy.spring, canonicalizeReplay };
-    }
-    return { ...((def && def.spring) || {}), canonicalizeReplay };
-  }
-
   function breakForAttachment(def, owner, target, attachment = null) {
-    if (uses47aLegacyMassline(def, owner, target, state)) {
+    if (uses47aLegacyMassline(def, target, state)) {
       const reelRevision = Math.max(0, Math.trunc(Number(attachment && attachment.reelRevision) || 0));
       if (reelRevision <= 0) return { ...LEGACY_47A_MASSLINE_BREAK };
     }
@@ -1570,9 +1569,9 @@ function validLocalPoint(value) {
   return { x: value.x, z: value.z };
 }
 
-function uses47aLegacyMassline(def, owner, target, state = null) {
+function uses47aLegacyMassline(def, target, state) {
   if (!def || def.id !== 'attachment_massline') return false;
-  // Only the frozen 47-A lane keeps the legacy massline; every other profile runs the live one.
+  // Only the frozen 47-A profile uses the spindle's special break and replay policy.
   if (state && state.settings && state.settings.gameplay && state.settings.gameplay.runtimeProfile !== 'legacy47a') return false;
   const targetData = target && target.data;
   return !!targetData && targetData.scenarioActorId === 'evidence_spindle_47a';
