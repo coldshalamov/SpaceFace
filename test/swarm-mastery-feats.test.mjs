@@ -193,6 +193,35 @@ test('clean_round: a starved wave earns nothing and bounds the tracker; run:star
   fresh.ledger.dispose();
 });
 
+test('clean_round: a lost defend objective earns nothing, resets, and the next clean wave earns', () => {
+  const h = harness({ wave: 1 });
+  // Hull damage before the lost wave: if this clear did not reset the tracker, the damage would
+  // carry into wave 2 and block its earn below.
+  h.bus.emit('combat:damage', {
+    targetId: PLAYER, attackerId: 99, amount: 15, applied: 15, hullDamage: 15, isPlayer: true,
+  });
+  // Live defend-loss shape (survivalWave.js:2492): the wave resolves with found 0 / Beacon lost.
+  h.bus.emit('run:waveCleared', {
+    wave: 1, runWave: 1, completionKind: 'defend', objectiveName: null, killWord: 'Beacon lost',
+    found: 0, total: 1, durationTicks: 3600, requested: 10, admitted: 10, killed: 3,
+    survivors: 7, disabledSurvivors: 0, starved: false, tick: 3600,
+  });
+  assert.deepEqual(h.feats, [], 'a lost defend objective is not a clean clear');
+  h.bus.emit('run:waveCleared', { wave: 2, runWave: 2, killed: 10, survivors: 0, tick: 7200 });
+  assert.deepEqual(h.feats, [{ id: 'clean_round', wave: 2 }],
+    'the lost wave still bounded the tracker, so the next undamaged wave earns');
+  h.ledger.dispose();
+
+  const admitted = harness({ wave: 1 });
+  admitted.bus.emit('run:waveCleared', {
+    wave: 1, runWave: 1, completionKind: 'cohort', admitted: 0, requested: 10, killed: 0, tick: 10,
+  });
+  assert.deepEqual(admitted.feats, [], 'a wave that admitted nothing earns nothing');
+  admitted.bus.emit('run:waveCleared', { wave: 2, runWave: 2, killed: 10, tick: 20 });
+  assert.deepEqual(admitted.feats, [{ id: 'clean_round', wave: 2 }]);
+  admitted.ledger.dispose();
+});
+
 test('old profile (previous bag shape, no feats key) loads feats:{} and keeps trickFeats', () => {
   const storage = mapStorage();
   // Previous shape, captured from the HEAD bag writer: schemaVersion 1 envelope whose data has

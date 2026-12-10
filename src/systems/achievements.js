@@ -1328,8 +1328,17 @@ export function installAchievements({
   function onWaveClearedForMastery(payload) {
     if (disposed) return;
     // A starved wave "resolves rather than reads as cleared" (survivalWave) — it earns nothing,
-    // but it is still a wave boundary, so the tracker resets either way.
-    const clean = hullDamageSinceWaveCleared === 0 && !(payload && payload.starved === true);
+    // but it is still a wave boundary, so the tracker resets either way. Same for a failed
+    // defend/escort objective (found: 0 — the beacon/freighter was lost) and a wave that admitted
+    // nothing: those clears resolve the wave without the objective being won, so a zero-damage
+    // loss must never burn the once-only clean_round stamp. Undefined fields affect nothing.
+    const failedObjective = !!(payload
+      && (payload.completionKind === 'defend' || payload.completionKind === 'escort')
+      && payload.found === 0);
+    const clean = hullDamageSinceWaveCleared === 0
+      && !(payload && payload.starved === true)
+      && !failedObjective
+      && !(payload && payload.admitted === 0);
     const wave = waveForFeat(payload);
     hullDamageSinceWaveCleared = 0;
     if (clean) earnMasteryFeat('clean_round', wave, 'run:waveCleared');
