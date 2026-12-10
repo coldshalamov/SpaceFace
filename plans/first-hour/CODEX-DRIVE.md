@@ -6,6 +6,15 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 12:45: Ember fails over by itself.** A run on `ember11`, `ember11b` or `muse11` that hits 3 rate-limit errors
+  hands the packet to the next untried Ember route.
+  - The handover is a fresh start that keeps the working-tree diff. The first run's process waits for the new run
+    and exits with its code, so a manager waiting on it sees one run.
+  - **Launch Ember jobs on `ember11b` or `muse11` first.** `ember11` (the owner's account) is the most throttled.
+    Never leave a builder sitting in a retry loop.
+  - The lead relaunched `fh2-show-reload-deadline` and `fh2-show-legacy-cpu-trail` (they died on the `ember11` limit).
+    The lead reviews them; managers leave them alone.
+
 - **12-10 12:45: THREE Ember routes now: `ember11`, `ember11b` and `muse11`.**
   - `muse11` is Ember 1.1 through the Muse app subscription. The owner added usage, and the probe answered.
   - Every manager runs up to **three Ember builders, one per route**, and rotates jobs across them. Codex takes 3D,

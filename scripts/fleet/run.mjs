@@ -64,6 +64,12 @@ if (args[0] === '--list') {
 }
 const [packetId, backend] = args;
 // zcode lines get hours: a 5-hour usage window must not eat the packet's budget (owner 2026-12-08).
+// Ember failover (12-10): the free Ember 1.1 routes each carry their own rate limit. When one throttles, the run hands
+// the packet to the next untried route (fresh start that keeps the working-tree diff) instead of retrying in place.
+const EMBER_ROUTES = ['ember11', 'ember11b', 'muse11'];
+const failoverFrom = (args.find((a) => a.startsWith('--failover-from=')) || '').split('=')[1] || '';
+const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || '').split('=')[1] || '').split(',').filter(Boolean), backend]);
+const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
 const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), backend === 'zcode' ? 600 : 0);
 if (!packetId || !backend) {
   console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
@@ -176,6 +182,7 @@ const prompt = [
   `MACHINE SAFETY: anything that starts the game, a browser or Electron (check:playable, player-truth, probes, ui-bench, the gate) must run through the lock: node scripts/fleet/game-lock.mjs run -- <command>. The lock goes outside own-tree (game-lock run -- node scripts/test-kit/own-tree.mjs --own=<files> -- <check>), so the dirty-file snapshot is taken after the wait. Seats run npm run -s check:sim:quick, not the full check:sim. So must every heavy check (npm run check:sim, scripts/sf-sim.mjs, bench-sim-fight, behaviour-lock): each takes ~1.5 GB and four at once starved the machine on 12-07. Never run two at once. Never run the whole test suite. Never search git history with -S/-G/--all or git grep over old revisions (the history holds ~5 GB of binary assets; it exhausts the machine's memory) — read the working tree and recent 'git log -n 20' instead.`,
   `WONKINESS CHECKLIST (owner 12-07): while you work, note anything in the game that looks, reads, feels or behaves weird OUTSIDE your packet (a wrong word, a mark in the wrong place, a dead control, a stutter, two systems doing one job, a leftover from a deleted feature). Do not fix it (another agent may own that file). Append one JSON line per item to .devshots/codex/deep-review/sweep-0107/rows/wonky.jsonl: {"by":"${packetId}","where":"<file:line, screen or frame path>","playerSees":"<what a player meets>","why":"<why it is wrong>","severity":"A|B|C"}. Also list them under a "Wonky" heading in your receipt. The lead and the advisor turn that list into one plan.`,
   `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
+  ...(failoverFrom ? [`TAKEOVER: a previous builder on seat ${failoverFrom} started this packet and was stopped by a rate limit. Before anything else run \`git status --short\` and \`git diff\` on the files this packet names, keep what is right, and finish the packet.`] : []),
   ...(backend === 'deepseek' ? [`PARALLEL SUBAGENTS: you have a \`subagent\` tool and the account handles heavy concurrency. After reading the packet, split it into independent pieces and run them as parallel subagents in one step. Give each subagent its exact files and exact instructions, and never let two touch the same file. Do not spawn more than 6 at once, and do not run game boots in subagents. Then integrate their work yourself, run the packet's checks, commit by exact path if the packet says to, and write the receipt. Tiny packets need no split.`] : []),
 ].join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
@@ -391,7 +398,19 @@ function launch(resume) {
 `);
   const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' || backend === 'muse11' });
   if (backend === 'codex' || backend === 'codexro' || backend === 'terra') child.stdin.end(prompt); else child.stdin.end();
-  const onData = (d) => { log.write(d); tail = (tail + d.toString()).slice(-4000); };
+  let limitHits = 0;
+  const onData = (d) => {
+    log.write(d); const t = d.toString(); tail = (tail + t).slice(-4000);
+    if (!closed && nextEmberRoute()) {
+      limitHits += (t.match(/rate_limit_error|Rate limit exceeded|quota exhausted|API error 429/gi) || []).length;
+      if (limitHits >= 3 && !receiptFinished()) {
+        closed = true; clearTimeout(timer); clearInterval(idleWatch);
+        log.write(`\n[fleet] ${backend} is rate limited (${limitHits} hits); handing the packet to ${nextEmberRoute()}\n`);
+        killWorkerTree(child);
+        finish(75, { failover: nextEmberRoute() });
+      }
+    }
+  };
   child.stdout.on('data', onData);
   child.stderr.on('data', onData);
   // Flash and Devin sometimes sit "waiting" forever after writing their receipt. Once the receipt
@@ -456,6 +475,11 @@ function launch(resume) {
 `); finish(c.code, { outOfCredits: true }); return; }
       if (c.code !== code) { finish(c.code); return; }
     }
+    if (nextEmberRoute() && /rate limit|429|quota exhausted|overloaded/i.test(tail) && !receiptFinished()) {
+      log.write(`\n[fleet] ${backend} ended rate limited; handing the packet to ${nextEmberRoute()}\n`);
+      finish(75, { failover: nextEmberRoute() });
+      return;
+    }
     const q = classifyQuotaOut({ tail, now: Date.now() });
     if (q.quotaOut) {
       log.write(`\n[fleet] seat quota exhausted until ${q.until}; ending the run, not retrying\n`);
@@ -500,6 +524,19 @@ function finish(code, extra = {}) {
   log.end();
   console.log(`[fleet] done ${JSON.stringify(exit)}`);
   if (existsSync(receipt)) console.log(readFileSync(receipt, 'utf8').split('\n').slice(0, 6).join('\n'));
+  if (extra.failover) {
+    try { if (readClaim(activeFile)?.owner?.pid === process.pid) unlinkSync(activeFile); } catch { /* gone */ }
+    const left = Math.max(5, Math.floor((deadline - Date.now()) / 60000));
+    const nextArgs = [fileURLToPath(import.meta.url), packetId, extra.failover, `--timeout-min=${left}`, `--failover-from=${backend}`, `--tried=${[...triedRoutes].join(',')}`];
+    let tries = 0;
+    const go = () => {
+      tries += 1;
+      const c = spawn(process.execPath, nextArgs, { cwd: REPO, stdio: 'inherit', windowsHide: true });
+      c.on('close', (code2) => { if (code2 === 4 && tries < 10) setTimeout(go, 60_000); else process.exit(code2 ?? 1); });
+    };
+    setTimeout(go, 3000);
+    return;
+  }
   // An orphaned grandchild can hold stdout/stderr open forever; the run is over, so exit (frees the slot).
   setTimeout(() => process.exit(code === 0 ? 0 : (code === 3 || code === 5) ? code : 1), 2000);
 }
