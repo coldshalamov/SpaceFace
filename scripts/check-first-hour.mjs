@@ -26,8 +26,9 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
 const onboardingSrc = read('src/systems/onboarding.js');
-const flightDrillSrc = read('src/onboarding/flightDrill.js');
-const authoredOnboardingSrc = `${onboardingSrc}\n${flightDrillSrc}`;
+// The flight drills are folded into the rope beat (fh2 five-beats): the drill module is
+// deleted and every authored line lives in the one BEATS table in onboarding.js.
+const authoredOnboardingSrc = onboardingSrc;
 const storySrc = read('src/systems/story.js');
 const missionsSrc = ['missions', 'missionBoardOps', 'missionObjectiveOps', 'missionSpawningOps', 'missionStoryOps']
   .map((f) => read(`src/systems/${f}.js`)).join('\n');
@@ -39,19 +40,17 @@ const contractsScreenSrc = read('src/ui/station/screens/contracts.js');
 // ── B1 control truth: massline verb + production tether:reel ─────────────────────────────────
 assert.doesNotMatch(authoredOnboardingSrc, /Latch it\. G\./, 'B1 must not teach Latch it. G. (G is combat computer)');
 assert.doesNotMatch(authoredOnboardingSrc, /tether:reelMax/, 'B1 must not listen for dead tether:reelMax');
-assert.match(flightDrillSrc, /Latch it\. Massline\./, 'B1 entry must teach massline (control prompt authority)');
-assert.match(flightDrillSrc, /on:\s*'tether:reel'/, 'B1 cut follow-up must use production tether:reel');
+assert.match(onboardingSrc, /'Rope it\.'/, 'B1 entry must teach the rope verb on target acquire');
+assert.match(onboardingSrc, /on:\s*'tether:reel'/, 'rope cut follow-up must use production tether:reel');
 assert.match(onboardingSrc, /_onTetherReel/, 'B1 must gate reel follow-up on tether:reel payload');
 
-// Demo route (2026-11-23): rope the loose rock and throw it, then dock at Helios (the first job
-// lives there), then the story (raid, claimed salvage, seam, the sample delivery), then the
-// optional flight drills and the job choice.
-const EXPECTED_KEYS = ['tether', 'berth', 'raid', 'claimed', 'seam', 'dock',
-  'thrust', 'brake', 'marker', 'focus', 'burst', 'disengage', 'choice'];
+// Five-beat route (fh2-content-first-hour-adventure-five-beats): rope the loose rock, face a
+// raider, dock at Helios, take the hull's ticket, free. Flight drills are folded into rope.
+const EXPECTED_KEYS = ['rope', 'raider', 'dock', 'ticket', 'free'];
 assert.deepEqual(
   BEATS.map((b) => b.key),
   EXPECTED_KEYS,
-  'the opening must rope and throw first, then dock, before the story beats and the optional drills',
+  'the opening is five named beats: rope, raider, dock, ticket, free',
 );
 
 // ── Assertion 3: tutorial copy is authored and safe for an inline localized UI surface ──
@@ -63,7 +62,7 @@ for (const b of BEATS) {
 assert.ok(allLines.length >= 8, 'beats must author entry lines + in-beat followups');
 for (const { beat, line } of allLines) {
   assert.equal(typeof line, 'string', `tutorial line must be a string — beat "${beat}"`);
-  assert.ok(line.trim(), `tutorial line must contain player-facing copy — beat "${beat}"`);
+  if (beat !== 'free') assert.ok(line.trim(), `tutorial line must contain player-facing copy — beat "${beat}"`);
   assert.doesNotMatch(line, /[\r\n\u2028\u2029]/u, `tutorial line must fit the inline surface — beat "${beat}"`);
   assert.doesNotMatch(line, /[\u0000-\u001f\u007f\ufffd]/u, `tutorial line contains an unsafe control/replacement character — beat "${beat}"`);
 }
@@ -95,8 +94,13 @@ for (const [index, previous] of BEATS.slice(0, -1).entries()) {
   state.simTime = 15;
   owner._tryAdvanceBeat();
   owner._tryAdvanceBeat();
-  assert.deepEqual(lines, [{ text: taughtVerbLine(state, next.key, next.line), at: 15 }],
-    `${next.key} speaks once at entry`);
+  if (next.key === 'free') {
+    assert.deepEqual(lines, [], 'free speaks no line — entering it finishes the rail');
+    assert.equal(BEATS[state.onboarding.currentBeat].key, 'free');
+  } else {
+    assert.deepEqual(lines, [{ text: taughtVerbLine(state, next.key, next.line), at: 15 }],
+      `${next.key} speaks once at entry`);
+  }
 }
 
 {
@@ -104,22 +108,19 @@ for (const [index, previous] of BEATS.slice(0, -1).entries()) {
   state.onboarding.beatDoneAt.dock = 10;
   state.simTime = 15;
   owner._tryAdvanceBeat({ atBerth: true });
-  assert.deepEqual(lines, [], 'the station cannot start a flight drill even after the silence window');
-  state.simTime = 14.99;
-  owner._tryAdvanceBeat();
-  assert.deepEqual(lines, [], 'the departure waits for silence after the last tutorial line');
-  state.simTime = 15;
-  owner._tryAdvanceBeat();
-  // The flight drills wait behind the sample delivery; a pilot who already flew folds them.
-  assert.equal(BEATS[state.onboarding.currentBeat].key, 'thrust');
+  assert.equal(BEATS[state.onboarding.currentBeat].key, 'ticket',
+    'docking opens the ticket beat at the berth at once — no rail-end wait');
+  assert.deepEqual(lines, [{ text: BEATS[3].line, at: 15 }], 'the ticket line speaks at the berth');
 }
 
 {
   const { state, owner, lines } = openingClock('dock');
-  state.onboarding.beatDoneAt = { dock: 10, thrust: 1, brake: 1, marker: 1, focus: 2, burst: 3, disengage: 4 };
+  state.onboarding.beatDoneAt = { dock: 10, ticket: 11 };
+  state.simTime = 15;
   owner._tryAdvanceBeat({ atBerth: true });
-  assert.equal(BEATS[state.onboarding.currentBeat].key, 'choice', 'a pilot who already drilled can choose at the berth');
-  assert.deepEqual(lines, [{ text: BEATS.at(-1).line, at: 10 }]);
+  owner._tryAdvanceBeat();
+  assert.equal(BEATS[state.onboarding.currentBeat].key, 'free', 'a ticket already taken frees the ship');
+  assert.deepEqual(lines, [], 'free speaks no line');
 }
 
 // ── Assertion 2: the tutorial speaks through one arbiter slot ─────────────────────────────────
@@ -147,32 +148,21 @@ assert.match(missionsSrc, /tutorial:finished.*_releaseStoryNavigationAfterTutori
   'missions.js must release the story waypoint only after the tutorial finishes');
 assert.match(missionsSrc, /_onboardingOwnsOpeningNav\(\)/,
   'missions.js must not force story waypoint/toast over the tutorial opening');
-assert.match(onboardingSrc, /beat\.key === 'marker'[\s\S]*_setObjectiveWaypoint\(true\)/,
-  'marker lesson must force its distinctive onboarding waypoint on beat entry');
+assert.match(onboardingSrc, /beat\.key === 'rope'[\s\S]*_setObjectiveWaypoint\(true\)/,
+  'rope lesson must force its distinctive onboarding waypoint on beat entry');
 
-// ── First-flight safety: training actors can teach Focus/fire without harming or ramming ─────
-assert.match(onboardingSrc, /onboardingTraining = true/, 'trainer must carry an explicit onboarding identity');
-assert.match(onboardingSrc, /trainingFocusEligible = true/, 'only the trainer opts into friendly Focus');
-assert.match(onboardingSrc, /passive:\s*true/, 'trainer must be excluded from tactical AI');
-assert.match(onboardingSrc, /roe:\s*'hold_fire'/, 'trainer rules of engagement must forbid fire');
-assert.match(onboardingSrc, /spec\.data\.weapons = \[\]/, 'trainer must be physically unarmed');
-assert.match(onboardingSrc, /invuln:\s*true/, 'trainer must survive the gunnery lesson');
-assert.match(onboardingSrc, /spec\.type = 'drone'/, 'trainer uses a non-ship collision identity');
-assert.match(onboardingSrc, /collisionMask = Masks\.PROJECTILE/, 'trainer collides with projectiles only');
-assert.match(onboardingSrc, /material: 'projectile'/, 'trainer uses zero-contact Rapier material');
+// ── Flight drills deleted: no trainer, no drill constants in the five-beat rail ───────────────
+assert.doesNotMatch(onboardingSrc, /_spawnTrainer|onboardingTraining|FLIGHT_DRILL/,
+  'the flight-drill trainer and drill constants are deleted; the rock teaches flight');
 assert.doesNotMatch(onboardingSrc, /_spawnPirate|tutorial_pirate|PIRATE_HULL_FLEE_FRAC/,
-  'the first-session drill must not spawn an armed tutorial pirate');
-assert.match(onboardingSrc, /maxWeaponHeatFraction/, 'burst lesson must read live per-weapon heat');
-assert.match(onboardingSrc, /FLIGHT_DRILL_DISENGAGE_RANGE_WU/, 'disengagement must require physical separation');
+  'the first-session rail must not spawn an armed tutorial pirate');
 
-// ── B1 derelict + B5 choice must be wired ─────────────────────────────────────────────────────
-assert.match(onboardingSrc, /_spawnDerelict/, 'B1 must spawn a derelict wreck for the tether trio');
-assert.match(onboardingSrc, /_spawnTrainer/, 'flight drill must spawn an inert trainer');
-assert.match(onboardingSrc, /_openChoice/, 'B5 must surface three side-by-side offers');
-assert.match(onboardingSrc, /choiceStationId/, 'B4 resolves at the berth: the choice opens at the station the pilot is standing in, not after Ceres');
-assert.match(missionsSrc, /ensureOnboardingChoiceOffers/, 'missions authority must post the B5 choice offers');
-assert.match(missionsSrc, /choiceOfferTypes/, 'B5 must persist the three loop types on tutorial state');
-assert.match(missionsSrc, /bulk_trade.*bounty_hunt.*recon_scan/s, 'B5 must offer haul (trade) / bounty / survey');
+// ── B1 derelict + ticket offer must be wired ───────────────────────────────────────────────────
+assert.match(onboardingSrc, /_spawnDerelict/, 'rope must spawn the loose rock for the tether trio');
+assert.match(onboardingSrc, /_offerTicket/, 'the dock beat must offer the hull ticket at once');
+assert.match(onboardingSrc, /STARTER_TICKET_OFFERED/, 'dock completion must stamp starter_ticket_offered');
+assert.match(onboardingSrc, /choiceStationId/, 'dock resolves at the berth: the ticket opens at the station the pilot is standing in');
+assert.match(missionsSrc, /_injectStarterJob/, 'the board sync must post the hull starter step behind the ticket offer');
 assert.match(contractsScreenSrc, /FIRST FLIGHT \/ PICK ONE · HAUL \/ BOUNTY \/ SURVEY/,
   'the live Station OS rail must label the three B5 choices');
 
@@ -330,4 +320,4 @@ for (const desc of diffDescs) {
 }
 
 console.log(`First-hour OK — ${BEATS.length} beats in order, ${allLines.length} authored inline-safe tutorial lines, ` +
-  'entry timing, one-voice routing, nonlethal trainers and funnel milestones checked.');
+  'entry timing, one-voice routing, ticket-at-dock and funnel milestones checked.');

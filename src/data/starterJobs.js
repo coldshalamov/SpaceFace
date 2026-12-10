@@ -188,9 +188,9 @@ export function starterEpisodeOfferIdsReady(state) {
 // until three starter tickets are settled (the landed starterJobStep bag — no new save shape);
 // a save at three or more, or with no starter hull active, reads the ordinary rolled board.
 // The ram row follows the landed starter-ram convention: readable by any hull, refused at
-// accept without the plate. The five-beats onboarding sequence this brief was written against
-// has not landed in HEAD (its rewrite is uncommitted working-tree work in onboarding files this
-// job does not touch), so "after the ticket" here reads the landed starter-step state instead.
+// accept without the plate. The five-beats onboarding sequence lands the ticket offer at the
+// first dock (dock beat completion stamps STARTER_TICKET_OFFERED and builds the board), so
+// "after the ticket" here reads that same landed starter-step state.
 export const FIRST_BOARD_DONE_TICKETS = 3;
 
 export const FIRST_BOARD_TICKETS = Object.freeze([

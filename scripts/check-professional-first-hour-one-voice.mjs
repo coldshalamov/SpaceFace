@@ -28,7 +28,7 @@ import {
   VoiceQueue,
   voiceArbiter,
 } from '../src/ui/voiceArbiter.js';
-import { FLIGHT_DRILL_BEATS } from '../src/onboarding/flightDrill.js';
+import { BEATS } from '../src/systems/onboarding.js';
 import {
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
@@ -331,18 +331,16 @@ check('inter-beat silence gate is ≥4s and preserves the authored thesis-first 
   assert.match(onboardingSrc,
     /now - gateFromS < SILENCE_S/,
     'advance must require ≥SILENCE_S of text silence since the gate baseline');
-  // The full first-hour table is authored as literals in onboarding.js. Demo route (2026-11-23):
-  // rope the loose rock and throw it, dock at Helios, then the story (raid, claimed, seam, the
-  // sample dock), then the flight and gun drills and the job choice.
+  // The full first-hour table is authored as literals in onboarding.js. Five-beat route:
+  // rope the loose rock, face a raider, dock at Helios, take the ticket, free. The flight
+  // drills folded into rope and their module is deleted.
   const beatsBlock = onboardingSrc.match(/const BEATS = \[([\s\S]*?)\r?\n\];/);
   assert.ok(beatsBlock, 'BEATS table must exist');
   assert.doesNotMatch(beatsBlock[1], /\.\.\.FLIGHT_DRILL_BEATS/,
     'the route table is authored inline, not spread from the drill module');
   const keys = [...beatsBlock[1].matchAll(/key:\s*'([a-z_]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(keys, [
-    'tether', 'berth', 'raid', 'claimed', 'seam', 'dock', 'thrust', 'brake', 'marker', 'focus',
-    'burst', 'disengage', 'choice',
-  ], 'the thirteen first-hour beats must stay in the authored order: rope, berth, story, drills, choice');
+  assert.deepEqual(keys, ['rope', 'raider', 'dock', 'ticket', 'free'],
+    'the five first-hour beats must stay in the authored order: rope, raider, dock, ticket, free');
 });
 
 check('story/missions yield the opening channel to the tutorial (no parallel cold-start voice)', 'SOURCE', () => {
@@ -380,8 +378,8 @@ check('first dock keeps the attention channel quiet: one firstHub path, arbiter-
 
 check('B4 dock beat speaks only through the tutorial chokepoint (no parallel dock modal)', 'SOURCE', () => {
   assert.match(onboardingSrc, /key:\s*'dock'/, 'B4 dock beat must exist');
-  assert.match(onboardingSrc, /line:\s*'Helios\. Dock when close\.'/,
-    'B4 entry must stay the single dock approach verb');
+  assert.match(onboardingSrc, /line:\s*'Dock at Helios Station\.'/,
+    'dock entry must stay the single dock approach verb');
   assert.doesNotMatch(onboardingSrc, /pushScreen\(\s*['"]missionLog['"]\s*\)/,
     'onboarding must not force-open Mission Log (optional context only)');
   assert.doesNotMatch(onboardingSrc, /_showIntro|sf-ob-intro/,
@@ -427,7 +425,7 @@ check('onboarding yields first-dock persistence to the station handoff rail', 'S
     'firstHub must be a terse pointer, not a duplicate sell-job-undock checklist');
   assert.match(onboardingSrc, /_tutorialRailOwnsVoice\(\)/,
     'contextual firstHub must be suppressed while B0-B5 owns teaching');
-  assert.match(departureModelSrc, /beatDoneAt\.dock/,
+  assert.match(departureModelSrc, /beatDoneAt\.ticket/,
     'handoff sell completion must read the live onboarding beat receipt');
   assert.doesNotMatch(departureModelSrc, /ob\.done|done\.sell|done\.next/,
     'handoff must not read the obsolete onboarding.done shape');
@@ -440,20 +438,18 @@ check('onboarding yields first-dock persistence to the station handoff rail', 'S
 // ═══════════════════════════════════════════════════════════════════════════════
 // 7. TRUTHFUL CONTROLS
 // ═══════════════════════════════════════════════════════════════════════════════
-check('the tether drill teaches massline + production tether:reel (never G / dead reelMax)', 'SOURCE', () => {
+check('the rope beat teaches the rope verb + production tether:reel (never G / dead reelMax)', 'SOURCE', () => {
   assert.doesNotMatch(onboardingSrc, /Latch it\. G\./,
     'B1 must not teach Latch it. G. (G is combat computer)');
   assert.doesNotMatch(onboardingSrc, /tether:reelMax/,
     'B1 must not listen for dead tether:reelMax');
-  const drillLines = FLIGHT_DRILL_BEATS.flatMap((beat) => [
-    beat.line,
-    ...(beat.followups || []).map((followup) => followup.line),
-  ]);
-  assert.ok(drillLines.includes('Latch it. Massline.'),
-    'the tether drill must teach massline');
-  assert.ok(FLIGHT_DRILL_BEATS.some((beat) =>
+  const ropeBeat = BEATS.find((beat) => beat.key === 'rope');
+  const drillLines = [ropeBeat.line, ...(ropeBeat.followups || []).map((followup) => followup.line)];
+  assert.ok(drillLines.includes('Rope it.'),
+    'the rope beat must teach the rope verb');
+  assert.ok(BEATS.some((beat) =>
     (beat.followups || []).some((followup) => followup.on === 'tether:reel')),
-  'the tether drill cut follow-up must use production tether:reel');
+  'the rope beat cut follow-up must use production tether:reel');
   assert.match(onboardingSrc, /_onTetherReel/,
     'B1 must gate reel follow-up on tether:reel payload');
   assert.match(attachmentsSrc, /bus\.emit\('tether:reel'/,

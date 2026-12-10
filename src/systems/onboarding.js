@@ -21,7 +21,7 @@
 // without opening a menu.
 
 import { drawSeeded, hash32 } from '../core/rng.js';
-import { isFullHoldRefusal, successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { isFullHoldRefusal } from '../core/pickupAcceptance.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLine } from '../ui/hudAttention.js';
 import { BINDINGS, getPromptDevice } from '../ui/bindings.js';
@@ -31,7 +31,7 @@ import { deboxCss, INK_SHADOW } from '../ui/hudBrackets.js';
 import { continueRecap } from '../ui/sim/missionRecap.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { activeFieldSnapshot } from './fields.js';
-import { ONBOARDING_CHOICE_SOURCE } from './missions.js';
+import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { isThrowableRock, releaseAssistMode } from './masslineThrow.js';
@@ -53,11 +53,6 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmArrival } from './swarmSafety.js';
 import { MASS_ANCHOR_RATIO } from './tetherGameplay.js';
-import {
-  ONBOARDING_TRACKER_STEPS, RAID_WINGMAN_NAME, SWING_CLINIC_LINE, SWING_CLINIC_RUNG_ID,
-  freshPaceState, normalizePaceState, notePaceFlight, notePendingSwing, onboardingTrackerStep,
-  paceCreditFor, settlePendingSwing, swingClinicDue, trackerStepDone,
-} from '../onboarding/firstHalfHourPace.js';
 import {
   POWER_SITUATIONS, POWER_SITUATION_FIRST_S, POWER_SITUATION_GAP_S, POWER_SITUATION_TTL_S,
   POWER_SITUATION_WINDOW_S, normalizePowerSit, propWorldPos, propWorldVel, situationFor,
@@ -88,16 +83,53 @@ import {
 import { gateTollFor } from '../data/travelChoices.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { CORRIDOR_SECTOR_IDS, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
-import {
-  FLIGHT_DRILL_BRAKE_WU,
-  FLIGHT_DRILL_BURST_SHOTS,
-  FLIGHT_DRILL_DISENGAGE_RANGE_WU,
-  FLIGHT_DRILL_HEAT_RECOVER_FRAC,
-  FLIGHT_DRILL_MARKER_RANGE_WU,
-  FLIGHT_DRILL_SPEED_WU,
-  isTrainingActor,
-  maxWeaponHeatFraction,
-} from '../onboarding/flightDrill.js';
+
+// The swing clinic: three missed throws in a row open one short coaching rung. (Folded in from the
+// retired firstHalfHourPace.js; the flight and gun drills it also paced are gone.)
+const SWING_MISS_WINDOW_S = 6;
+const SWING_CLINIC_AFTER_MISSES = 3;
+const SWING_CLINIC_RUNG_ID = 'swing_do_not_pull';
+const SWING_CLINIC_LINE = 'Swing Clinic: circle once, let go facing the rock.';
+
+function freshPaceState({ flownBefore = false } = {}) {
+  return { version: 1, flownBefore: flownBefore === true,
+    swing: { misses: 0, pendingAtS: null, pendingLesson: null, clinicOpenedAtS: null, clinicLesson: null } };
+}
+
+function normalizePaceState(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const pace = freshPaceState({ flownBefore: raw.flownBefore });
+  const finite = (n) => Number.isFinite(n) ? n : null;
+  const lesson = (v) => v === 'rescue' || v === 'raid' ? v : null;
+  const swing = raw.swing || {};
+  pace.swing.misses = Number.isFinite(swing.misses) ? Math.max(0, Math.floor(swing.misses)) : 0;
+  pace.swing.pendingAtS = finite(swing.pendingAtS);
+  pace.swing.pendingLesson = lesson(swing.pendingLesson);
+  pace.swing.clinicOpenedAtS = finite(swing.clinicOpenedAtS);
+  pace.swing.clinicLesson = lesson(swing.clinicLesson);
+  return pace;
+}
+
+function notePendingSwing(pace, lesson, atS) {
+  if (pace.swing.pendingAtS != null) return;
+  pace.swing.pendingAtS = atS;
+  pace.swing.pendingLesson = lesson;
+}
+
+function settlePendingSwing(pace, { paidOff, atS }) {
+  const swing = pace.swing;
+  if (swing.pendingAtS == null) return null;
+  const outcome = paidOff ? 'hit' : atS - swing.pendingAtS >= SWING_MISS_WINDOW_S ? 'miss' : null;
+  if (!outcome) return null;
+  if (outcome === 'miss') swing.misses++;
+  swing.pendingAtS = null;
+  swing.pendingLesson = null;
+  return outcome;
+}
+
+function swingClinicDue(pace) {
+  return pace.swing.misses >= SWING_CLINIC_AFTER_MISSES && pace.swing.clinicOpenedAtS == null;
+}
 
 // Keep the next first-use hint queued until the current seven-second HUD/toast window ends.
 const FIRST_USE_HINT_DISPLAY_S = 7;
@@ -120,7 +152,6 @@ export function damageIsHostileFire(state, p) {
 import {
   RESCUE_GATE,
   RESCUE_ORDER,
-  RESCUE_PREREQ,
   RESCUE_REEL_TIGHT_WU,
   RESCUE_ROCK_HIT_MIN_SPEED_WU,
   RESCUE_RUN_MIN_SPEED_WU,
@@ -221,34 +252,22 @@ function restoreRescueRecord(d) {
 
 // ── FIRST-HOUR PACING (spec2/03, reworked 2026-09-18: the thesis-first route) ────
 // The fix for "the open teaches five things at once" is PACING, not deletion: one beat → one verb
-// → ≥4 s of silence → next beat. This BEATS table is the single source of truth for the first 15
-// minutes (the runtime order is authored HERE; flightDrill.js remains the shared drill contract
-// for its constants and audit consumers). All tutorial lines are imperative, name ONE verb, and
-// are ≤12 words (spec2/00 §5). Each beat fires only when the previous beat's DONE fired AND
-// ≥SILENCE_S of text silence passed.
-//
-// THE DIRECTOR'S ORDER (OPENING-1; design/program/fleet/drafts/G10-recon.md): the first ten
-// minutes follow the STORY, not the drill rail — twenty seconds of thrust and brake first, then
-// the signature latch, the swing, the raid tableau (the taught swing turns an enemy into a
-// projectile), the claimed-salvage consequence, the seam (which mines the bound 47-A sample),
-// the first dock, and the job choice. The firing drills and the power
-// situations sit behind the first dock in the 15–40 minute slot, one at a time on their existing
-// gates. The sandbox stays intact: every beat guides, none walls — a player who ignores the raid
-// or leaves the claimed salvage is never blocked, and the rail simply moves on.
+// → ≥4 s of silence → next beat. This BEATS table is the single source of truth for the Adventure
+// opening: five named beats (rope, raider, dock, ticket, free). Flight needs no drill — the rock
+// teaches thrust and brake by being roped, reeled and thrown — and the raider beat teaches the
+// throw against a real hostile hull. All tutorial lines are imperative, name ONE verb, and are
+// ≤12 words. Each beat fires only when the previous beat's DONE fired AND ≥SILENCE_S of text
+// silence passed. The sandbox stays intact: every beat guides, none walls (R16: the pilot
+// chooses the first fight), and the rail simply moves on.
 //
 // `line`  : the verb bark shown at beat entry (the single tutorial voice in its window).
-// `followups` : extra barks gated on in-beat events (latch/reel/cut, scan/seam/vent, sell/board).
+// `followups` : extra barks gated on in-beat events (latch/reel/cut, sold).
 // `done`  : the kind of DONE condition this beat resolves on (handled in _resolveBeatDone and,
-//           for raid/claimed, the dedicated _onRaid*/_onClaimed* handlers).
-// Handoff: completing B5 (accepting any of three offers) calls _finish() → story-mode panel.
+//           for raider, the dedicated _onRaid* handlers).
+// Handoff: the dock beat offers the hull's starter ticket; accepting it ends the rail (_finish()).
 const SILENCE_S = 4;          // ≥4 s of text silence between a beat's DONE and the next beat's text
 const TETHER_REEL_MAX_WU = 60;// B1: reel target distance
-const SEAM_ORE_TARGET = 3;    // B2 DONE: ore collected
 const B1_DERELICT_OFFSET_WU = 80;   // tether lesson starts inside the stronger live latch envelope
-const TRAINER_MARKER_OFFSET_WU = 620;
-const TRAINER_BURST_OFFSET_WU = 260;
-const TRAINER_FLYBY_SPEED_WU = 118;
-const TRAINER_FLYBY_OFFSET_WU = 52;
 
 // Raid tableau (the momentum kill). The raider is a real, hostile pirate hull — the taught swing
 // turns it into a projectile against the rescue asteroid wall. Hull sits above a starter-gun
@@ -286,20 +305,6 @@ function latchDenialHintLine(reason) {
   return 'Roping needs a target in range.';
 }
 const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this window after a whip
-// Claimed-salvage tableau (the wanted beat). Spilled cargo from the raid is lawfully claimed; a
-// law cutter stands witness. Taking it reports the theft through the real law owner entry
-// (lawSecurity.reportIncident → heat.applyIncidentReceipt), so the player EXPERIENCES the search
-// ring instead of reading a warning. Leaving the area advances the rail. The authored
-// timeout also keeps the route moving for a pilot who stays nearby.
-// A pilot who never takes the cargo is declined after CLAIMED_DECLINE_S; a taken cargo keeps the long
-// window so the law has time to answer (the take stays an optional law consequence).
-export const CLAIMED_WINDOW_S = 25;
-const CLAIMED_DECLINE_S = 12;
-const CLAIMED_OFFER_READ_S = 4;
-const CLAIMED_LEAVE_RADIUS_WU = 480;
-const CLAIMED_PICKUP_COUNT = 3;
-const CLAIMED_WITNESS_OFFSET_WU = 380; // inside LAW_INCIDENT_WITNESS_RADIUS (450)
-const CLAIMED_CLEAR_GRACE_S = 2;       // level-0 heat must hold this long before DONE resolves
 
 // B0 one-verb hierarchy (UIUX-B0-ONE-VERB):
 //   1. HUD mission tracker (.sf-mission-tracker) is the sole persistent actionable objective
@@ -312,12 +317,10 @@ const CLAIMED_CLEAR_GRACE_S = 2;       // level-0 heat must hold this long befor
 // the static pacing/one-voice checks still read this literal from source so the audit sees the
 // authored copy, not the imported object.
 export const BEATS = [
-  { // FIRST TETHER — the signature verb, first (demo route 2026-11-23: rope a rock and throw it,
-    // then dock, then take a job). The game opens in sight of Helios with the light loose rock
-    // already on screen beside the seat; the first latch is the lesson and hands to the swing.
-    key: 'tether',
-    // OPENING-1b: the first latch is the light rescue rock 90 wu out (the derelict sits just
-    // beyond it), and the first latch IS the lesson — the swing verb takes the held line.
+  { // 1. ROPE — the signature verb, first. The game opens in sight of Helios with the light loose
+    // rock already on screen beside the seat; the first latch is the lesson and hands to the swing.
+    // Flight needs no drill: the rock teaches thrust and brake by being roped, reeled and thrown.
+    key: 'rope',
     line: 'Rope the loose rock.',
     followups: [
       { on: 'target:acquired', line: 'Rope it.' },
@@ -327,90 +330,51 @@ export const BEATS = [
     ],
     done: 'tether:released',
   },
-  { // FIRST BERTH — after the throw. The game opens in sight of Helios; the arrival page, the
-    // first job and the shops all live at the berth. The line names the live fly-to-berth key; the
-    // berth autopilot flies the approach from any distance. A pilot who docks before being asked
-    // has done it (see dock:docked). The later B4 'dock' beat is the sample delivery, unchanged.
-    key: 'berth',
-    line: 'Dock at Helios Station.',
-    done: 'docked',
-  },
-  { // THE RAID — enemy becomes a projectile: rope, reel, throw into the rock.
-    key: 'raid',
+  { // 2. RAIDER — a real hostile hull: rope it and throw it into the rock, or fly away. The beat
+    // ends the moment the rope latches the raider or the raider is out of range (R16: the pilot
+    // chooses the fight; nothing waits for a kill).
+    key: 'raider',
     line: 'Rope the raider or fly away.',
     followups: [
       { on: 'raid:latched', line: 'Build speed. Aim at the rock, then throw.' },
     ],
     done: 'raidKill',
   },
-  { // THE CONSEQUENCE — claimed salvage, a law witness, a real search ring to outrun.
-    key: 'claimed',
-    line: 'Helios claims this cargo. Fly through it to steal it, or fly away.',
-    followups: [
-      { on: 'claimed:taken', line: "You're marked. Outrun the search ring." },
-    ],
-    done: 'wantedCleared',
-  },
-  { // B2 FIRST SEAM — scan + mine the bound 47-A sample: the tutorial's yield is B0's live
-    // mining:yield, so the contract resolves inside the rail (OPENING-1 item 5).
-    key: 'seam',
-    line: 'Scan the rock.',
-    followups: [
-      { on: 'scan:hit', line: 'Scan the bright spots.' },
-    ],
-    done: 'oreCollected',
-  },
-  { // B4 DOCK — the berth itself: selling, fitting and the next job all happen here
+  { // 3. DOCK — Helios: the arrival page, the shops and the board all live at the berth. The line
+    // names the live fly-to-berth key. A pilot who docks before being asked has done it.
     key: 'dock',
-    line: 'Helios. Dock when close.',
+    line: 'Dock at Helios Station.',
     done: 'docked',
   },
-  { // THRUST/BRAKE — OPENING-1b: no speed drill before the first throw; the rock is on screen at
-    // spawn and the situation teaches flying. These wait behind the first dock with the drills.
-    key: 'thrust',
-    line: 'Thrust until the speed shows 40 m/s.',
-    done: 'speedUp',
-  },
-  {
-    key: 'brake',
-    line: 'Brake until the speed shows 10 m/s.',
-    done: 'speedDown',
-  },
-  { // Behind the first dock (the 15–40 minute slot): the firing drills resume one at a time.
-    key: 'marker',
-    line: 'Follow the diamond to the raider.',
-    done: 'trainerRange',
-  },
-  {
-    key: 'focus',
-    line: 'Fly straight. Let the raider cross in front of you.',
-    done: 'flybyFocus:start',
-  },
-  {
-    key: 'burst',
-    line: 'Fire a short burst into the raider.',
-    followups: [
-      { on: 'burst:ready', line: 'Release. Let the heat bar clear.' },
-    ],
-    done: 'burstCooled',
-  },
-  {
-    key: 'disengage',
-    line: 'Thrust away until the raider leaves scope.',
-    done: 'disengaged',
-  },
-  { // B5 CHOICE — back at the berth: the authored Tethys run plus three side-by-side offers.
-    // Accepting any real work ends the tutorial; undocking without one hands the player the ship.
-    key: 'choice',
-    line: 'Pick the work that fits.',
+  { // 4. TICKET — the hull's own starter job, offered the moment the dock beat completes
+    // (starter step `starter_ticket_offered`). Accepting any real work ends the rail.
+    key: 'ticket',
+    line: 'Take your ticket.',
     followups: [
       { on: 'sold', line: "The board's holding work that fits." },
     ],
     done: 'mission:accepted',
   },
+  { // 5. FREE — the rail is over; the ship is the pilot's. Entering this beat finishes the tutorial.
+    key: 'free',
+    line: '',
+    done: 'finished',
+  },
 ];
-// Beat index for the choice beat (B5) — accepting its offer ends tutorial mode permanently.
-const CHOICE_BEAT_INDEX = BEATS.length - 1;
+// The ticket beat is the last one the pilot acts on: accepting its offer hands them the ship.
+const TICKET_BEAT_INDEX = BEATS.findIndex((beat) => beat.key === 'ticket');
+
+// The step strip shows the four beats the pilot acts on; 'free' is the end of the strip.
+const TRACKER_BEAT_KEYS = Object.freeze(['rope', 'raider', 'dock', 'ticket']);
+
+// The five beat ids, in order. Saves written by older builds name beats this table no longer has.
+export const BEAT_IDS = Object.freeze(BEATS.map((beat) => beat.key));
+const LEGACY_BEAT_KEYS = Object.freeze({
+  tether: 'rope', raid: 'raider', claimed: 'raider', berth: 'dock', seam: 'dock',
+  thrust: 'dock', brake: 'dock', marker: 'dock', focus: 'dock', burst: 'dock', disengage: 'dock',
+  choice: 'ticket',
+});
+const LEGACY_DONE_KEYS = Object.freeze({ tether: 'rope', raid: 'raider', berth: 'dock', choice: 'ticket' });
 
 // Version 1 wrote an index into the original route. Keep this order independent of BEATS.
 const V1_BEAT_KEYS = Object.freeze([
@@ -422,61 +386,33 @@ const V1_BEAT_KEYS = Object.freeze([
 // that control's LIVE bound key once, resolved when the line is spoken or bound to the
 // objective, never at table-authoring time (a rebind is honored on the next beat; touch
 // resolves to no label and leaves the line exactly as authored).
-function contract47aSampleAboard(state) {
-  const list = state && state.missions && state.missions.active;
-  return Array.isArray(list) && list.some((m) => m && m.storyTag === CONTRACT_47A_B0_TAG
-    && m.params && m.params.sampleRecovered === true);
-}
-
 const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   // Beat lines, keyed by beat.key; followups, keyed by the firedFollowups id (beat.key + ':' + fu.on).
   // A string value appends that action's key; a function composes the whole line (SEED-ST-05).
   // Dock at Helios Station. — names the key that flies the approach to the berth.
-  berth: (state, line) => {
+  dock: (state, line) => {
     const key = verbBindingLabel(state, 'dock');
     return key ? `${line} Press ${key} to fly to Helios Station.` : line;
   },
-  // B4: the return to Helios is the 47-A delivery. The story's "Sample secured. Dock at Helios." cannot take
-  // the floor while the rail teaches (voiceArbiter tutorialProtect), so the rail line names the errand.
-  dock: (state, line) => (contract47aSampleAboard(state)
-    ? 'Bring the 47-A sample to Helios. Dock when close.' : line),
-  thrust: 'forward',            // Thrust until speed passes forty.
-  tether: (state, line) => latchTaughtLine(state, line),
-  'tether:target:acquired': (state, line) => latchTaughtLine(state, line),
+  rope: (state, line) => latchTaughtLine(state, line),
+  'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
   // Holding the Line reels in. Reverse with the Line held pays it out.
-  'tether:tether:latched': (state) => {
+  'rope:tether:latched': (state) => {
     const hold = verbBindingLabel(state, 'tether');
     if (!hold) return null;
     const reelOut = verbBindingLabel(state, 'reverse', undefined, { keyboardFallback: false });
     return `Hold ${hold} to reel in${reelOut ? ` or hold ${reelOut} with it to pay out` : ''}.`;
   },
-  raid: (state) => {
+  raider: (state) => {
     const latch = taughtLatchKey(state);
     return latch ? `Rope the raider (${latch}) or fly away.` : null;
   },
-  'raid:raid:latched': (state, line) => {
+  'raider:raid:latched': (state, line) => {
     const device = state?.input?.promptDevice || getPromptDevice();
     const action = device === 'touch' ? 'Flick' : taughtLatchKey(state, device);
     return action ? `${line} (${action})` : line;
   },
-  burst: 'fire',                // Fire a short burst into the raider.
-  seam: (state, line) => seamControlLine(state, line, false),
-  'seam:scan:hit': (state, line) => seamControlLine(state, line, true),
 });
-
-function seamControlLine(state, line, mining) {
-  const device = state?.input?.promptDevice || getPromptDevice();
-  if (device === 'touch') return mining ? `${line} Hold Mine.` : `${line} Tap Powers → Flight → Scan.`;
-
-  const options = { keyboardFallback: false };
-  const direct = !mining || device === 'gamepad'
-    ? verbBindingLabel(state, mining ? 'mine' : 'scanPulse', device, options)
-    : '';
-  if (direct) return `${line} (${direct})`;
-
-  const wheel = verbBindingLabel(state, 'contextWheel', device, options);
-  return wheel ? `${line} Hold ${wheel} and choose ${mining ? 'Mine Beam' : 'Scan'}.` : line;
-}
 
 function latchTaughtLine(state, line) {
   const key = taughtLatchKey(state);
@@ -498,19 +434,17 @@ export function taughtVerbLine(state, id, line) {
 // fills the gap before the job choice. Composed here — rescueOpening.js's own map stays
 // untouched for its audit consumers; the onboarding route owns which drill beat each verb gates.
 const RESCUE_GATE_ROUTE = Object.freeze({
-  // While the rock swing is current, the berth and the raid wait their turn: the throw lands
+  // While the rock swing is current, the raider and the dock wait their turn: the throw lands
   // before the next instruction (one voice), whichever of the two is next.
-  swing: Object.freeze(['berth', 'raid']),
-  shove: 'disengage',
-  grab: 'choice',      // while the pod run is current, the job choice waits
+  swing: Object.freeze(['raider', 'dock']),
 });
+// The swing opens the moment the rope beat is done. The shove and grab-and-run verbs were paced
+// behind the retired gun and flight drills; the raider beat teaches the same throw, so the
+// opening rescue is the swing alone.
+const RESCUE_PREREQ_ROUTE = Object.freeze({ swing: 'rope' });
 // Cold-open premise (spec2/03 B0 "no modal"): the tutorial voice frames the 47-A contract at the
 // opening beat rather than via a modal. This carries the 47-A intent that the intro card used to own.
 const COLD_OPEN_PREMISE = 'The contract says one weight. Your scale says another.';
-// Surfaced when the firing lesson first hands the player a trigger, so the starter weapon is named,
-// not just felt. Pulled from NEW_GAME's fitted starter loadout (see check:phase0-slice-contract).
-// The hull is Hitch — the callsign the opening already uses; the market copy keeps the class name.
-const STARTER_WEAPON_HINT = 'Hitch is armed: fire the Pulse Laser S, then let the heat clear.';
 // A captioned opening: the one-line hook and the weapon hint also live briefly in the existing
 // objective tracker, because a muted pilot must still be able to read the premise. Captions are
 // queued in simulation time and never replace the actionable objective.
@@ -535,11 +469,6 @@ function sanitizeTrackerCaptions(raw) {
   return out;
 }
 
-const ORE_PREFIXES = [
-  'cmdty_ore', 'cmdty_silicate', 'cmdty_ice', 'cmdty_volatiles',
-  'cmdty_crystal', 'cmdty_gas', 'cmdty_scrap', 'cmdty_salvage',
-];
-
 export const ONBOARDING_OBJECTIVE_MARKER = Object.freeze({
   markerKind: 'mission-objective',
   mapLabel: '◆ Objective',
@@ -547,15 +476,18 @@ export const ONBOARDING_OBJECTIVE_MARKER = Object.freeze({
 
 // Canonical live waypoint builder shared with headless first-ten-minute acceptance. Marker identity
 // is beat-stable and independent of ephemeral entity ids, so UI/radar/map surfaces agree after load.
+const ONBOARDING_MARKER_KEYS = Object.freeze({ rope: 'tether', raider: 'raid', dock: 'berth', ticket: 'choice' });
 export function buildOnboardingObjectiveWaypoint(beat, target) {
   if (!target || !target.pos) return null;
   const beatKey = String(beat && beat.key || 'objective').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
+  // Marker ids are the radar/camera/map vocabulary and outlive beat renames.
+  const markerKey = ONBOARDING_MARKER_KEYS[beatKey] || beatKey;
   const waypoint = {
     onboarding: true,
     pos: { x: target.pos.x, z: target.pos.z },
     label: target.label || 'Beacon',
     reason: (beat && beat.line) || target.label || 'Objective',
-    markerId: `onboarding:${beatKey}`,
+    markerId: `onboarding:${markerKey}`,
     markerKind: ONBOARDING_OBJECTIVE_MARKER.markerKind,
     mapLabel: ONBOARDING_OBJECTIVE_MARKER.mapLabel,
   };
@@ -564,11 +496,6 @@ export function buildOnboardingObjectiveWaypoint(beat, target) {
   // station outranked the hostile and tow contexts the lesson is actually about. berthOffer
   // matches the chip by stationId, which survives a re-materialized hull.
   if (target.stationId) waypoint.stationId = target.stationId;
-  const rock = beatKey === 'seam' ? target.entity : null;
-  if (rock?.id != null && rock.occupantGeneration != null) {
-    waypoint.presentationEntityId = rock.id;
-    waypoint.presentationEntityGeneration = rock.occupantGeneration;
-  }
   return waypoint;
 }
 
@@ -649,8 +576,6 @@ export const onboarding = {
     this._derelictId = null;
     this._derelictBody = null;
     this._derelictGeneration = null;
-    this._miningRockId = null;
-    this._trainerId = null;
     this._firstRunSplashPending = false;
     this._preparedRescue = null;
     // The system object is a module singleton every runtime re-inits. Session-local ids and
@@ -746,8 +671,6 @@ export const onboarding = {
     }));
     this._unsubs.push(bus.on('economy:grantCredits', () => this._maybeSpeakFitOffer()));
     this._unsubs.push(bus.on('mining:start', (p) => this._onBeatEvent('mining:start', p || {})));
-    this._unsubs.push(bus.on('mining:yield', (p) => this._recordTrainingOreYield(p || {})));
-    this._unsubs.push(bus.on('pickup:collected', (p) => this._recordOreCollected(p || {})));
     this._unsubs.push(bus.on('mission:accepted', (p) => this._onMissionAccepted(p || {})));
     this._unsubs.push(bus.on('mission:completed', (p) => this._onMissionCompleted(p || {})));
     this._unsubs.push(bus.on('encounter:telegraph', (p) => {
@@ -768,11 +691,6 @@ export const onboarding = {
     this._unsubs.push(bus.on('tether:released', (p) => this._onBeatEvent('tether:released', p || {})));
     this._unsubs.push(bus.on('tether:broke', (p) => this._onTetherBroken(p || {})));
     this._unsubs.push(bus.on('tether:nearBreak', (p) => this._onBeatEvent('tether:nearBreak', p || {})));
-    this._unsubs.push(bus.on('scan:completed', (p) => this._onTrainingScanComplete(p || {})));
-    this._unsubs.push(bus.on('flybyFocus:start', (p) => {
-      if (p && p.targetId === this._trainerId) this._onBeatEvent('flybyFocus:start', p);
-    }));
-    this._unsubs.push(bus.on('combat:fire', (p) => this._onTrainingFire(p || {})));
 
     // ── Rescue-opening rail (PQ-163.00) ─────────────────────────────────────────────────
     // The three rescue verbs ride the production event stream next to the drill handlers.
@@ -836,7 +754,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('fields:deployed', (p) => this._onFieldDeploy(p || {})));
     this._unsubs.push(bus.on('fields:coneToggled', (p) => this._onConeToggle(p || {})));
 
-    // ── Raid + claimed tableau (thesis-first route, 2026-09-18) ─────────────────────────
+    // ── Raider tableau (thesis-first route, 2026-09-18) ─────────────────────────
     // The momentum kill reads the production whip/tumble event stream; the wanted beat rides
     // the real heat owner (lawSecurity.reportIncident → heat.applyIncidentReceipt → heat:changed).
     this._unsubs.push(bus.on('tether:latched', (p) => this._onRaidLatched(p || {})));
@@ -845,10 +763,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('tether:whipImpact', (p) => this._onRaidWhipImpact(p || {})));
     this._unsubs.push(bus.on('entity:killed', (p) => this._onRaidKilled(p || {})));
     this._unsubs.push(bus.on('player:death', () => this._onRaidPlayerDeath()));
-    this._unsubs.push(bus.on('pickup:collected', (p) => this._onClaimedPickup(p || {})));
-    this._unsubs.push(bus.on('heat:changed', (p) => this._onClaimedHeat(p || {})));
-    // TEACH-10 — the first wanted escalation teaches the stand-down path (own listener;
-    // the claimed-beat heat listener above is untouched).
+    // TEACH-10 — the first wanted escalation teaches the stand-down path.
     this._unsubs.push(bus.on('heat:changed', (p) => this._onWantedStandDownLesson(p || {})));
     this._unsubs.push(bus.on('tether:released', (p) => this._onSwingRelease(p || {})));
     this._unsubs.push(bus.on('tether:cut', (p) => this._onSwingRelease(p || {})));
@@ -1406,8 +1321,8 @@ export const onboarding = {
     // decline: never let the choice beat open in flight with nothing to pick from.
     const nextBeat = BEATS[ob.currentBeat + 1];
     const choicePending = beat.key === 'dock' && ob.beatDoneAt && ob.beatDoneAt.dock != null
-      && (!nextBeat || nextBeat.key === 'choice');
-    if (beat.key !== 'choice' && !choicePending) return;
+      && (!nextBeat || nextBeat.key === 'ticket');
+    if (beat.key !== 'ticket' && !choicePending) return;
     this._finish();
   },
 
@@ -1527,14 +1442,13 @@ export const onboarding = {
     // The earned line supersedes B5's generic board followup whichever berth event spoke it
     // (a contract payout's grantCredits fires inside the same sale, before tradeCompleted
     // reaches this system).
-    if (ob.firedFollowups) ob.firedFollowups['choice:sold'] = true;
+    if (ob.firedFollowups) ob.firedFollowups['ticket:sold'] = true;
     const line = `Your credits cover the yard's ${def.name}.`;
     if (this._tutorialRailOwnsVoice()) ob.beatAction = line;
     this._sayTutorial(line);
     return line;
   },
 
-  _isOre(id) { return !!id && ORE_PREFIXES.some((p) => String(id).startsWith(p)); },
 
   _begin(payload) {
     const flownBefore = this._pendingFlownBefore === true; this._pendingFlownBefore = false;
@@ -1581,9 +1495,6 @@ export const onboarding = {
       tetherSectorId: null,
       tetherBreaks: 0,
       beatAction: '',
-      burstShots: 0,
-      burstPeakHeat: 0,
-      burstCooling: false,
       firstLatchDone: false,
       firstLatchAt: null,
       rangePromptActive: false,
@@ -1604,7 +1515,6 @@ export const onboarding = {
     // Thesis-first tableau state (raid + claimed). Only staged on the default route — see
     // _beginRescue for the scenario-payload carve-out the 47-A slice harness depends on.
     st.onboarding.raid = null;
-    st.onboarding.claimed = null;
     // A fresh new game starts in tutorial mode (not story mode).
     this._storyMode = false;
     this._lastTextAtS = -Infinity;
@@ -1664,7 +1574,7 @@ export const onboarding = {
     // names no scenario slice, so the slice case never reaches here.)
     const beat = BEATS[0];
     if (!beat) return false;
-    if (beat.key === 'tether') {
+    if (beat.key === 'rope') {
       // Adopts the staged rescue tableau's loose rock as the lesson body — the first instruction's
       // mark — and names the same verb line _enterBeat will name on the first tick.
       if (!ob.beatAction) ob.beatAction = taughtVerbLine(st, beat.key, beat.line);
@@ -1738,6 +1648,7 @@ export const onboarding = {
       finished: ob.finished === true,
       currentBeatKey: BEATS[ob.currentBeat]?.key ?? null,
       beatDoneAt: plainClone(ob.beatDoneAt),
+      starterStep: typeof ob.starterStep === 'string' ? ob.starterStep : null,
       firedFollowups: plainClone(ob.firedFollowups),
       oreCollected: ob.oreCollected | 0,
       trainingOre: ob.trainingOre | 0,
@@ -1747,7 +1658,6 @@ export const onboarding = {
       beatAction: typeof ob.beatAction === 'string' ? ob.beatAction : '',
       rescue: rescue ? railRecord(rescue) : null,
       raid: ob.raid && typeof ob.raid === 'object' ? railRecord(ob.raid) : null,
-      claimed: ob.claimed && typeof ob.claimed === 'object' ? railRecord(ob.claimed) : null,
       storeSentence: ob.storeSentence ? plainClone(ob.storeSentence) : null,
       pace: ob.pace ? normalizePaceState(ob.pace) : null,
       powerSit: ob.powerSit ? normalizePowerSit(ob.powerSit) : null,
@@ -1773,21 +1683,28 @@ export const onboarding = {
     }
     ob.active = d.active === true;
     ob.finished = d.finished === true;
-    const savedBeatKey = d.version >= 2 ? d.currentBeatKey : V1_BEAT_KEYS[d.currentBeat];
+    const rawBeatKey = d.version >= 2 ? d.currentBeatKey : V1_BEAT_KEYS[d.currentBeat];
+    // Older builds named ten or more beats; every one of them lands on a beat this table has.
+    const savedBeatKey = LEGACY_BEAT_KEYS[rawBeatKey] || rawBeatKey;
     ob.currentBeat = BEATS.findIndex((beat) => beat.key === savedBeatKey);
-    ob.beatDoneAt = plainClone(d.beatDoneAt) || {};
-    // A save from the berth-first build (2026-11-21) can stand on 'berth' with the rope never
-    // thrown. The rope now comes first and the swing it starts gates the rest of the rail, so that
-    // save resumes on the rope; the berth follows it as usual (or is skipped once docked).
-    const savedBerthBeforeRope = BEATS[ob.currentBeat]?.key === 'berth' && ob.beatDoneAt.tether == null;
-    if (savedBerthBeforeRope) ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'tether');
+    ob.beatDoneAt = {};
+    for (const [key, at] of Object.entries(plainClone(d.beatDoneAt) || {})) {
+      const mapped = LEGACY_DONE_KEYS[key] || (BEAT_IDS.includes(key) ? key : null);
+      if (mapped && ob.beatDoneAt[mapped] == null) ob.beatDoneAt[mapped] = at;
+    }
+    // A save from the berth-first build (2026-11-21) can stand on the dock with the rope never
+    // thrown. The rope comes first and the swing it starts gates the rest of the rail, so that
+    // save resumes on the rope.
+    const savedBerthBeforeRope = BEATS[ob.currentBeat]?.key === 'dock' && ob.beatDoneAt.rope == null;
+    if (savedBerthBeforeRope) ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
+    if (typeof d.starterStep === 'string') ob.starterStep = d.starterStep; else delete ob.starterStep;
     ob.firedFollowups = plainClone(d.firedFollowups) || {};
     ob.oreCollected = d.oreCollected | 0;
     ob.trainingOre = d.trainingOre | 0;
     ob.tetherReeled = d.tetherReeled === true;
     // Older ordinary saves did not retain the first-pull site; that opening began in Helios.
     ob.tetherSectorId = typeof d.tetherSectorId === 'string' ? d.tetherSectorId
-      : (d.tetherSectorId === undefined && BEATS[ob.currentBeat]?.key === 'tether' && st.world?.currentSectorId
+      : (d.tetherSectorId === undefined && BEATS[ob.currentBeat]?.key === 'rope' && st.world?.currentSectorId
         ? 'sector_helios_prime' : null);
     ob.tetherBreaks = d.tetherBreaks | 0;
     ob.beatAction = savedBerthBeforeRope ? '' : (typeof d.beatAction === 'string' ? d.beatAction : '');
@@ -1803,7 +1720,6 @@ export const onboarding = {
     ob.trackerCaptions = sanitizeTrackerCaptions(d.trackerCaptions);
     ob.rescue = restoreRescueRecord(d.rescue);
     ob.raid = railRecord(d.raid);
-    ob.claimed = plainClone(d.claimed);
     // The missing-three rail is gone: a save parked on one of its verbs must not keep that
     // verb's line or its Range pointer. The record itself is not carried forward.
     if (d.missingThree && d.missingThree.current) {
@@ -1822,10 +1738,9 @@ export const onboarding = {
     if (!this._resumeMainTutorial || st.settings?.gameplay?.tutorialHints === false || st.ui?.docked
       || BEATS[ob?.currentBeat]?.key !== 'dock' || ob.beatDoneAt?.dock == null) return false;
     // An already-started exercise keeps its saved verb and restages normally.
-    const { rescue, raid, claimed, powerSit } = ob;
+    const { rescue, raid, powerSit } = ob;
     if ((rescue?.active && rescue.current && !rescue.completed)
-      || (raid && ob.beatDoneAt.raid == null)
-      || (claimed && !claimed.resolved && ob.beatDoneAt.claimed == null)
+      || (raid && ob.beatDoneAt.raider == null)
       || powerSit?.active) return false;
     const missions = this.registry?.get('missions');
     const offer = missions?.pendingAlloyRunOffer?.();
@@ -1873,28 +1788,12 @@ export const onboarding = {
     }
     const raid = ob.raid;
     let raidRestaged = false;
-    if (raid && ob.beatDoneAt.raid == null) {
+    if (raid && ob.beatDoneAt.raider == null) {
       ob.active = true;
       raid.active = true;
       if (!this._adoptRestoredRaidCast()) this._spawnRaidCast({ wing: 'keep' });
       raidRestaged = true;
       resumed = true;
-    }
-    const claimed = ob.claimed;
-    let claimedRestaged = false;
-    if (claimed && claimed.resolved !== true) {
-      if (ob.beatDoneAt.claimed == null) {
-        ob.active = true;
-        claimed.active = true;
-        this._spawnClaimedCast();
-        claimedRestaged = true;
-        resumed = true;
-      } else {
-        // The beat already resolved without closing the record — seal it instead of
-        // spawning a tableau for a lesson that is done.
-        claimed.resolved = true;
-        claimed.active = false;
-      }
     }
     // Side rails can finish while flight, mining or the first berth is still being taught.
     // save:loaded has cleared active; the saved marker retains the main rail's ownership.
@@ -1904,17 +1803,15 @@ export const onboarding = {
       ob.active = true;
       this._storyMode = false;
       const beat = BEATS[ob.currentBeat];
-      if (beat?.key === 'seam' && this._contract47aSampleRecovered()) this._beatDone(beat);
       if (beat && ob.beatDoneAt[beat.key] == null) {
-        // Raid/claimed stage through their restored records above; _enterBeat would
+        // Raider stages through their restored records above; _enterBeat would
         // rebuild (and reset) the record the restore just preserved.
-        const subrailStaged = (beat.key === 'raid' && raidRestaged)
-          || (beat.key === 'claimed' && claimedRestaged);
-        const tetherAway = beat.key === 'tether' && !tetherLessonIsLocal(this.state, this);
+        const subrailStaged = beat.key === 'raider' && raidRestaged;
+        const tetherAway = beat.key === 'rope' && !tetherLessonIsLocal(this.state, this);
         if (!subrailStaged && !tetherAway) {
           // The restaged derelict is a fresh body — a saved reel flag described a
           // wreck the restore could not keep, so the lesson asks for the reel again.
-          if (beat.key === 'tether') ob.tetherReeled = false;
+          if (beat.key === 'rope') ob.tetherReeled = false;
           this._enterBeat(beat);
         }
         if (!ob.beatAction) ob.beatAction = taughtVerbLine(this.state, beat.key, beat.line);
@@ -1968,7 +1865,6 @@ export const onboarding = {
       this._removeTrainingActors();
       this._removeRescueActors();
       this._removeRaidActors();
-      this._removeClaimedActors();
       // Props only — the record keeps its active slot: save:loaded restores powerSit
       // BEFORE this teardown, and the ghost check in _tickPowerSituations requeues a
       // prop-less setup for the next window (the Continue path must re-stage, not skip).
@@ -1978,8 +1874,7 @@ export const onboarding = {
     // fresh ids may already collide) must forget them so the situation requeues cleanly.
     this._powerSitIds = null;
     if (ob && ob.raid) ob.raid.active = false;
-    if (ob && ob.claimed) ob.claimed.active = false;
-    this._trainerId = this._derelictId = this._miningRockId = null;
+    this._derelictId = null;
     this._derelictBody = this._derelictGeneration = null;
     this._latchDenialStreak = 0;
     if (this._panel) { this._panel.remove(); this._panel = null; }
@@ -2094,15 +1989,15 @@ export const onboarding = {
       if (prevDoneAt == null) return;                 // predecessor not DONE yet
       const now = this.state.simTime || 0;
       // The station screen pauses sim time, so a beat DONE'd by docking opens at the berth.
-      const gateFromS = ob.pace && ob.pace.folded && ob.pace.folded[prev.key] ? this._lastTextAtS : Math.max(prevDoneAt, this._lastTextAtS);
+      const gateFromS = Math.max(prevDoneAt, this._lastTextAtS);
       if (!opts.atBerth && now - gateFromS < SILENCE_S) return;
     }
     // A reordered route can put lessons this pilot already completed ahead of the current beat.
     while (nextIndex < BEATS.length && ob.beatDoneAt[BEATS[nextIndex].key] != null) nextIndex += 1;
     if (nextIndex >= BEATS.length) return;
-    // A paused berth may open the job board immediately. A flight exercise needs the
-    // undocked rail and its ordinary silence gate, even when it follows this dock beat.
-    if (opts.atBerth && nextIndex !== CHOICE_BEAT_INDEX) return;
+    // A paused berth may offer the ticket immediately; every other beat needs the undocked rail
+    // and its ordinary silence gate.
+    if (opts.atBerth && nextIndex !== TICKET_BEAT_INDEX) return;
     // Rescue-opening gate (PQ-163.00): while a rescue verb is current, the drill beat it gates
     // waits. The rescue speaks through the same one-voice chokepoint, so the ≥4 s cadence the
     // silence gate enforces below already covers the rescue line — no second timer needed.
@@ -2115,17 +2010,6 @@ export const onboarding = {
       : (rescueKey ? RESCUE_GATE[rescueKey] : null);
     if (rescueGate != null && (Array.isArray(rescueGate)
       ? rescueGate.includes(BEATS[nextIndex].key) : rescueGate === BEATS[nextIndex].key)) return;
-    // Row 458 — a drill the pilot already flew (or waived with "I've flown before") resolves silently.
-    const credit = ob.pace ? paceCreditFor(ob.pace, BEATS[nextIndex].key) : null;
-    if (credit) {
-      const folded = BEATS[nextIndex];
-      ob.currentBeat = nextIndex;
-      ob.pace.folded[folded.key] = credit;
-      this._beatDone(folded);
-      this.bus.emit('onboarding:drillFolded', { beat: folded.key, cause: credit, atS: this.state.simTime || 0 });
-      this._refreshBeatPanel();
-      return this._tryAdvanceBeat(opts);
-    }
     ob.currentBeat = nextIndex;
     const beat = BEATS[nextIndex];
     ob.beatAction = taughtVerbLine(this.state, beat.key, beat.line);
@@ -2135,49 +2019,23 @@ export const onboarding = {
     // first latch still recognizes its own waypoint when the beat speaks the taught key.
     const persistentObjectiveOwnsLine = !!(waypoint && waypoint.onboarding
       && (String(waypoint.reason || '').trim() === String(ob.beatAction || '').trim()
-        || (beat.key === 'tether'
+        || (beat.key === 'rope'
           && String(waypoint.reason || '').trim() === String(beat.line || '').trim())));
-    this._sayTutorial(ob.beatAction, { visual: !persistentObjectiveOwnsLine });
+    if (ob.beatAction) this._sayTutorial(ob.beatAction, { visual: !persistentObjectiveOwnsLine });
     this._refreshBeatPanel();
   },
 
-  // Spawn only inert, invulnerable training content during the flight drill.
+  // Stage the world content a beat needs as it is entered.
   _enterBeat(beat) {
     if (!beat) return;
-    if (beat.key === 'thrust') {
-      this._setObjectiveWaypoint(true);
-    }
-    else if (beat.key === 'brake') this._setObjectiveWaypoint(true);
-    else if (beat.key === 'marker') {
-      this._spawnTrainer('marker');
-      this._setObjectiveWaypoint(true);
-    }
-    else if (beat.key === 'focus') this._beginTrainerFlyby();
-    else if (beat.key === 'tether') {
+    if (beat.key === 'rope') {
       this._spawnDerelict();
       this._setObjectiveWaypoint(true);
     }
-    else if (beat.key === 'burst') {
-      this._spawnTrainer('burst');
-      const ob = this.state.onboarding;
-      if (ob) {
-        ob.burstShots = 0;
-        ob.burstPeakHeat = 0;
-        ob.burstCooling = false;
-      }
-      this._setObjectiveWaypoint(true);
-      // Name the starter weapon at the firing lesson so the loadout is surfaced, not just felt.
-      this._sayTutorial(STARTER_WEAPON_HINT, { visual: false, trackerCaptionId: 'weapon' });
-    }
-    else if (beat.key === 'disengage') this._setObjectiveWaypoint(true);
-    else if (beat.key === 'raid') this._enterRaidBeat();
-    else if (beat.key === 'claimed') this._enterClaimedBeat();
-    else if (beat.key === 'seam') {
-      this._bindSeamMiningTarget();
-      this._setObjectiveWaypoint(true);
-    }
-    else if (beat.key === 'dock' || beat.key === 'berth') this._setObjectiveWaypoint(true);
-    else if (beat.key === 'choice') this._openChoice();
+    else if (beat.key === 'raider') this._enterRaidBeat();
+    else if (beat.key === 'dock') this._setObjectiveWaypoint(true);
+    else if (beat.key === 'ticket') this._offerTicket();
+    else if (beat.key === 'free') this._finish();
   },
 
   // B1 reel follow-up: only when the production tether:reel payload shows a tight winch.
@@ -2195,26 +2053,16 @@ export const onboarding = {
   _onTetherBroken(payload) {
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (!ob || !beat || beat.key !== 'tether' || payload.targetId !== this._derelictId) return;
+    if (!ob || !beat || beat.key !== 'rope' || payload.targetId !== this._derelictId) return;
     ob.tetherBreaks = (ob.tetherBreaks || 0) + 1;
     ob.tetherReeled = false;
-    delete ob.firedFollowups['tether:tether:latched'];
-    delete ob.firedFollowups['tether:tether:nearBreak'];
-    delete ob.firedFollowups['tether:tether:reel'];
+    delete ob.firedFollowups['rope:tether:latched'];
+    delete ob.firedFollowups['rope:tether:nearBreak'];
+    delete ob.firedFollowups['rope:tether:reel'];
     ob.beatAction = 'Close distance. Rope the wreck again.';
     this._sayTutorial(ob.beatAction);
     this._setObjectiveWaypoint(true);
     this._refreshBeatPanel();
-  },
-
-  _onTrainingScanComplete(payload) {
-    const ob = this.state.onboarding;
-    const beat = ob && BEATS[ob.currentBeat];
-    if (!ob || !beat || beat.key !== 'seam') return;
-    const rock = this._seamMiningRock();
-    if (!rock || !rock.data || !(rock.data.scanHighlightUntil >= (this.state.simTime || 0))) return;
-    if (!payload.found || !(payload.found.asteroids > 0)) return;
-    this._onBeatEvent('scan:hit', { ...payload, targetId: rock.id });
   },
 
   _onMissionAccepted(payload) {
@@ -2230,17 +2078,17 @@ export const onboarding = {
     }
     const beat = ob && BEATS[ob.currentBeat];
     const railWasLive = !!(ob.active && !ob.finished);
-    if (payload.source === FIRST_TRADE_CONTRACT_SOURCE && beat && (beat.key === 'dock' || beat.key === 'choice')) {
+    if (payload.source === FIRST_TRADE_CONTRACT_SOURCE && beat && (beat.key === 'dock' || beat.key === 'ticket')) {
       ob.recommendedMissionId = payload.missionId || null;
     }
     // A choice-beat accept supersedes any first-dock job waiting for the rail. Clear it before
     // either the beat's own DONE resolution or the explicit finish below can hand nav backwards.
-    if (railWasLive && beat && beat.key === 'choice' && payload.missionId != null) ob.deferredMissionId = null;
+    if (railWasLive && beat && beat.key === 'ticket' && payload.missionId != null) ob.deferredMissionId = null;
     if (beat) this._onBeatEvent('mission:accepted', payload);
     // The rail yields to real work only at the choice beat. A job taken while earlier beats still
     // have teaching to do waits in deferredMissionId; the rail keeps the objective marker until
     // _finish releases navigation to that job.
-    if (railWasLive && (!beat || beat.key !== 'choice') && payload.missionId != null) {
+    if (railWasLive && (!beat || beat.key !== 'ticket') && payload.missionId != null) {
       ob.deferredMissionId = payload.missionId;
       const wp = this.state.nav && this.state.nav.waypoint;
       if (wp && wp.kind === 'mission' && !wp.onboarding) {
@@ -2346,49 +2194,6 @@ export const onboarding = {
     this._onBeatEvent('recommended:completed', payload);
   },
 
-  _recordTrainingOreYield(payload) {
-    const ob = this.state.onboarding;
-    const beat = ob && BEATS[ob.currentBeat];
-    if (!ob || !beat || beat.key !== 'seam' || payload.minerId !== this.state.playerId) return;
-    const rock = this._seamMiningRock();
-    if (!rock || !rock.pos || !payload.pos) return;
-    if (Math.hypot(payload.pos.x - rock.pos.x, payload.pos.z - rock.pos.z) > Math.max(6, rock.radius || 0)) return;
-    const qty = Math.max(1, Number(payload.qty) || 1);
-    ob.trainingOre = (ob.trainingOre || 0) + qty;
-    ob.oreCollected = Math.max(ob.oreCollected || 0, ob.trainingOre);
-    if (rock.data?.trainingMining === true && ob.trainingOre >= SEAM_ORE_TARGET) this._beatDone(beat);
-    this._refreshBeatPanel();
-  },
-
-  _seamMiningRock() {
-    const sample = this.registry?.get?.('missions')?.contract47aSampleEntity?.();
-    if (sample) return sample;
-    const rock = this.state.entities?.get(this._miningRockId);
-    return rock?.alive !== false && rock?.type === 'asteroid' && rock.data?.trainingMining === true ? rock : null;
-  },
-
-  // OPENING-1 (item 5): the seam lesson works the contract's own bound sample rock. Read-only —
-  // Missions owns the binding. A legacy or away lesson without a bound site can still use its
-  // synthetic training rock.
-  _bindSeamMiningTarget() {
-    if (this._contract47aSampleRecovered()) return null;
-    const missions = this.registry && this.registry.get && this.registry.get('missions');
-    let sample = missions && typeof missions.contract47aSampleEntity === 'function'
-      ? missions.contract47aSampleEntity() : null;
-    // A shelved bound body re-materializes through the field's own promote seam rather than
-    // being substituted by a staged rock.
-    if (!sample && missions && typeof missions.promoteContract47aSample === 'function') {
-      sample = missions.promoteContract47aSample();
-    }
-    if (sample && sample.id != null) {
-      this._miningRockId = sample.id;
-      if (this.state.onboarding) this.state.onboarding._miningRockId = sample.id;
-      return sample;
-    }
-    if (missions?.contract47aSampleSite?.()) return null;
-    return this._spawnMiningRock();
-  },
-
   _contract47aSampleTarget() {
     const missions = this.registry && this.registry.get && this.registry.get('missions');
     // OPENING-1: the mark survives the far-actor regime — a shelved bound body still owns its
@@ -2402,22 +2207,18 @@ export const onboarding = {
     return sample && sample.pos ? { pos: sample.pos, label: '47-A sample' } : null;
   },
 
-  _contract47aSampleRecovered() {
-    return contract47aSampleAboard(this.state);
-  },
-
   // Route a gameplay event to the current beat's followups + DONE resolution.
   _onBeatEvent(eventName, payload) {
     const ob = this.state.onboarding;
     if (!ob || !ob.active || ob.finished) return;
     const beat = BEATS[ob.currentBeat];
     if (!beat) return;
-    if (beat.key === 'tether' && eventName !== 'target:acquired') {
+    if (beat.key === 'rope' && eventName !== 'target:acquired') {
       if (!payload || payload.targetId !== this._derelictId) return;
       if (!this._liveTrainingDerelict()) return;
     }
     // Followup barks (fire once per beat). The loose-rock latch hands straight to the swing verb.
-    const rockTableau = beat.key === 'tether' && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
+    const rockTableau = beat.key === 'rope' && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
     const spent = rockTableau && ob.beatDoneAt[beat.key] != null;
     const rockLatch = rockTableau && eventName === 'tether:latched';
     for (const fu of (rockLatch || spent ? [] : (beat.followups || []))) {
@@ -2438,19 +2239,17 @@ export const onboarding = {
     if (!ob || ob.beatDoneAt[beat.key] != null) return; // already DONE
     const done = beat.done;
     let resolved = false;
-    const tetherBody = beat.key === 'tether' ? this._liveTrainingDerelict() : null;
+    const tetherBody = beat.key === 'rope' ? this._liveTrainingDerelict() : null;
     const onTableauRock = !!(tetherBody && tetherBody.data && tetherBody.data.rescueRole === 'rock');
     if (onTableauRock && eventName === 'tether:latched' && payload && payload.targetId === this._derelictId) {
       resolved = true; // OPENING-1b: the first latch on the loose rock is the lesson
     } else if (done === 'tether:released' && eventName === 'tether:released' && ob.tetherReeled === true) {
       resolved = true;
       this._dropDerelictSalvage();
-    } else if (done === 'flybyFocus:start' && eventName === 'flybyFocus:start') {
-      resolved = true;
+    } else if (done === 'raidKill' && eventName === 'raid:latched') {
+      resolved = true; // R16: roped is the answer; flying away resolves in _resolveRaidDone
     } else if (done === 'mission:accepted' && eventName === 'mission:accepted') {
-      const choiceIds = Array.isArray(ob.choiceOfferIds) ? ob.choiceOfferIds : [];
-      resolved = payload && payload.source === ONBOARDING_CHOICE_SOURCE
-        && choiceIds.includes(payload.sourceOfferId);
+      resolved = !!(payload && payload.missionId != null);
     } else if (done === 'docked' && (eventName === 'dock:docked' || eventName === 'recommended:completed')) {
       // B4 resolves at the berth: selling, fitting and choosing the next job are local. The
       // choice beat opens its offers at this station, beside the authored Tethys run.
@@ -2458,11 +2257,15 @@ export const onboarding = {
       const stationId = (payload && payload.stationId) || (this.state.ui && this.state.ui.dockedStationId);
       if (stationId) ob.choiceStationId = stationId;
       resolved = eventName === 'recommended:completed' || !!stationId;
+      if (resolved) ob.starterStep = STARTER_TICKET_OFFERED;
     }
     // Movement, heat recovery, distance, and ore collection resolve from deterministic state reads.
     if (resolved) {
       this._beatDone(beat);
-      if (done === 'docked' && eventName === 'dock:docked') this._tryAdvanceBeat({ atBerth: true });
+      if (done === 'docked' && eventName === 'dock:docked') {
+        this._offerTicket();
+        this._tryAdvanceBeat({ atBerth: true });
+      }
     }
   },
 
@@ -2471,10 +2274,11 @@ export const onboarding = {
   // passes over beats with a DONE stamp). The current beat resolves through its own DONE path.
   _creditEarlyBerth() {
     const ob = this.state && this.state.onboarding;
-    if (!ob || !ob.active || ob.finished || !ob.beatDoneAt || ob.beatDoneAt.berth != null) return;
-    const berthIndex = BEATS.findIndex((beat) => beat.key === 'berth');
+    if (!ob || !ob.active || ob.finished || !ob.beatDoneAt || ob.beatDoneAt.dock != null) return;
+    const berthIndex = BEATS.findIndex((beat) => beat.key === 'dock');
     if (berthIndex < 0 || ob.currentBeat >= berthIndex) return;
-    ob.beatDoneAt.berth = this.state.simTime || 0;
+    ob.beatDoneAt.dock = this.state.simTime || 0;
+    ob.starterStep = STARTER_TICKET_OFFERED;
   },
 
   // "[E] Fly to berth" lays a course to the station. Once the ship has docked there the course is
@@ -2555,50 +2359,9 @@ export const onboarding = {
     if (!ob || ob.beatDoneAt[beat.key] != null) return;
     ob.beatDoneAt[beat.key] = this.state.simTime || 0;
     // X-02: the lesson landing releases the wing — it runs rather than fading out.
-    if (beat.key === 'raid') this._stepRaidWing();
+    if (beat.key === 'raider') this._stepRaidWing();
     this._maybeStartRescueBeat(beat.key);
-    if (beat.key === 'choice' || BEATS.indexOf(beat) === CHOICE_BEAT_INDEX) {
-      this._finish();
-    }
-  },
-
-  _recordOreCollected(p) {
-    const ob = this.state.onboarding;
-    if (!ob || !ob.active || ob.finished) return;
-    const beat = BEATS[ob.currentBeat];
-    // The authored seam lesson advances only from ore physically cut from its marked rock. Generic
-    // pickup counting remains as a fallback for old saves that entered B2 without the training rock.
-    if (beat && beat.key === 'seam' && this._miningRockId != null) return;
-    // Count any ore the player collects while on/after the seam beat (B2). Salvage pods
-    // ride the same event but are 'cargo' kind — the SAMPLE card shows this count, so a
-    // tableau drop can never pre-fill it.
-    if (p.collectorId != null && p.collectorId !== this.state.playerId) return;
-    // Only the ore kind feeds the seam readout: the tether/rescue/claimed tableaus
-    // drop 'cargo'-kind salvage pods, which must not pre-fill SAMPLE before the
-    // marked rock is cut.
-    if (p.kind != null && p.kind !== 'ore') return;
-    if (!this._isOre(p.commodityId)) return;
-    const accepted = successfulPickupAmount(p);
-    if (accepted <= 0) return;
-    ob.oreCollected = (ob.oreCollected || 0) + accepted;
-    if (beat && beat.done === 'oreCollected' && ob.oreCollected >= SEAM_ORE_TARGET) {
-      this._beatDone(beat);
-    }
-    this._refreshBeatPanel();
-  },
-
-  _onTrainingFire(p) {
-    const ob = this.state.onboarding;
-    if (!ob || !ob.active || ob.finished) return;
-    const beat = BEATS[ob.currentBeat];
-    if (!beat || beat.key !== 'burst' || p.ownerId !== this.state.playerId) return;
-    ob.burstShots = (ob.burstShots || 0) + 1;
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    ob.burstPeakHeat = Math.max(ob.burstPeakHeat || 0, maxWeaponHeatFraction(player));
-    if (ob.burstShots >= FLIGHT_DRILL_BURST_SHOTS && !ob.burstCooling) {
-      ob.burstCooling = true;
-      this._onBeatEvent('burst:ready', { shots: ob.burstShots, peakHeat: ob.burstPeakHeat });
-    }
+    if (beat.key === 'ticket') this._finish();
   },
 
   _finish() {
@@ -2607,11 +2370,9 @@ export const onboarding = {
     this._removeTrainingActors();
     this._removeRescueActors();
     this._removeRaidActors();
-    this._removeClaimedActors();
     this._despawnPowerSituation(ob.powerSit);
     if (ob.rescue) ob.rescue.active = false;
     if (ob.raid) ob.raid.active = false;
-    if (ob.claimed) ob.claimed.active = false;
     // Read by isOpeningSettling: the first job keeps the harbour calm for a few minutes of flight.
     if (ob.finished !== true && ob.active === true) ob.finishedAt = this.state.simTime || 0;
     ob.finished = true;
@@ -2705,13 +2466,11 @@ export const onboarding = {
         }
         return;
       }
-      this._notePaceFlight();
       this._tryAdvanceBeat();
       this._resolveProximityDone();
       this._resolveRescueDone();
       this._resolveRaidDone();
       this._tickSwingClinic();
-      this._tickClaimed();
       this._tickPowerSituations(state);
       this._setObjectiveWaypoint(false);
       // Course selection can change independently of tutorial beats. Reuse this update's existing
@@ -2721,13 +2480,6 @@ export const onboarding = {
         this._refreshBeatPanel();
       }
       } catch (_) { /* never let onboarding break the loop */ }
-  },
-
-  _notePaceFlight() {
-    const ob = this.state.onboarding;
-    if (!ob.pace || ob.currentBeat < 0 || ob.beatDoneAt.brake != null) return;
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (player && player.vel) notePaceFlight(ob.pace, Math.hypot(player.vel.x, player.vel.z), this.state.simTime || 0);
   },
 
   _onSwingRelease(p) {
@@ -2742,7 +2494,7 @@ export const onboarding = {
     }
     const raid = this._raid();
     const raider = this._raidActor('raider');
-    if (BEATS[ob.currentBeat]?.key === 'raid' && ob.beatDoneAt.raid == null
+    if (BEATS[ob.currentBeat]?.key === 'raider' && ob.beatDoneAt.raider == null
       && raid && p.targetId === raid.ids.raider && raider && raider.vel
       && Math.hypot(raider.vel.x, raider.vel.z) >= RAID_THROW_MIN_SPEED_WU) {
       notePendingSwing(ob.pace, 'raid', now);
@@ -2754,7 +2506,7 @@ export const onboarding = {
     if (!ob.pace) return;
     const lesson = ob.pace.swing.pendingLesson;
     const paidOff = lesson === 'rescue' ? ob.rescue?.beats.swing.state === 'done'
-      : lesson === 'raid' && ob.beatDoneAt.raid != null;
+      : lesson === 'raid' && ob.beatDoneAt.raider != null;
     settlePendingSwing(ob.pace, { paidOff, atS: this.state.simTime || 0 });
     if (swingClinicDue(ob.pace)) this._openSwingClinic(lesson);
   },
@@ -2791,127 +2543,32 @@ export const onboarding = {
     this._refreshBeatPanel();
   },
 
-  _wingmanBreakOff() {
-    const actor = this._trainingActor();
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (!actor || !actor.pos || !player || !player.pos) return;
-    const dx = actor.pos.x - player.pos.x;
-    const dz = actor.pos.z - player.pos.z;
-    const length = Math.hypot(dx, dz);
-    const heading = Number.isFinite(player.rot) ? player.rot : 0;
-    actor.vel = {
-      x: (length ? dx / length : Math.cos(heading)) * TRAINER_FLYBY_SPEED_WU,
-      z: (length ? dz / length : Math.sin(heading)) * TRAINER_FLYBY_SPEED_WU,
-    };
-  },
-
-  // Resolve drill conditions from canonical sim state. No key assumptions and no wall clock.
+  // The rope beat re-stages its rock if the body is lost, and notices the first target lock so the
+  // "Rope it." bark lands. Everything else resolves from events.
   _resolveProximityDone() {
     const ob = this.state.onboarding;
     if (!ob || !ob.active || ob.finished) return;
     const beat = BEATS[ob.currentBeat];
-    if (!beat || ob.beatDoneAt[beat.key] != null) return;
-    if (beat.key === 'tether' && !tetherLessonIsLocal(this.state, this)) return;
+    if (!beat || ob.beatDoneAt[beat.key] != null || beat.key !== 'rope') return;
+    if (!tetherLessonIsLocal(this.state, this)) return;
     const player = this.state.entities.get(this.state.playerId);
     if (!player || !player.pos) return;
-    const miningRock = this._miningRockId != null && this.state.entities.get(this._miningRockId);
-    if (beat.key === 'seam') {
-      // Missions settles the assay before this lesson sees the same mining receipt. The
-      // recovered contract has no live source to resolve, so read the earned result first.
-      if (this._contract47aSampleRecovered()) {
-        this._beatDone(beat);
-        this._refreshBeatPanel();
-        return;
-      }
-      // OPENING-1: while the bound 47-A source lives, the lesson's rock IS that body — rebind if
-      // the id went stale (id recycle, sector re-materialize). The synthetic training rock only
-      // restages when no bound source exists (legacy save, wrong sector).
-      const missions = this.registry && this.registry.get && this.registry.get('missions');
-      let sample = missions && typeof missions.contract47aSampleEntity === 'function'
-        ? missions.contract47aSampleEntity() : null;
-      if (!sample && missions && typeof missions.promoteContract47aSample === 'function') {
-        sample = missions.promoteContract47aSample();
-      }
-      if (sample && sample.id != null) {
-        if (this._miningRockId !== sample.id) {
-          this._miningRockId = sample.id;
-          ob._miningRockId = sample.id;
-          this._setObjectiveWaypoint(true);
-        }
-      } else if (!miningRock || miningRock.alive === false || !miningRock.data?.trainingMining) {
-        // A shelved bound body keeps its durable id and re-materializes on approach; the
-        // synthetic rock restages only when no bound site remains.
-        const boundSite = missions && typeof missions.contract47aSampleSite === 'function'
-          ? missions.contract47aSampleSite() : null;
-        if (!boundSite) {
-          this._spawnMiningRock();
-          this._setObjectiveWaypoint(true);
-        }
-      }
-    }
-    if (beat.key === 'tether' && !this._liveTrainingDerelict()) {
+    if (!this._liveTrainingDerelict()) {
       const oldId = this._derelictId;
       this._spawnDerelict();
       if (this._liveTrainingDerelict()) {
         ob.tetherReeled = false;
         for (const key of Object.keys(ob.firedFollowups || {})) {
-          if (key.startsWith('tether:')) delete ob.firedFollowups[key];
+          if (key.startsWith('rope:')) delete ob.firedFollowups[key];
         }
         if (this.state.player.targetId === oldId) this.state.player.targetId = this._derelictId;
         this._setObjectiveWaypoint(true);
       }
       return;
     }
-    const speed = Math.hypot(Number(player.vel && player.vel.x) || 0, Number(player.vel && player.vel.z) || 0);
-    let trainer = this._trainingActor();
-    if (!trainer && ['marker', 'focus', 'burst', 'disengage'].includes(beat.key)) {
-      trainer = this._spawnTrainer(beat.key === 'burst' || beat.key === 'disengage' ? 'burst' : 'marker');
-      if (beat.key === 'focus') this._beginTrainerFlyby();
-      this._setObjectiveWaypoint(true);
-      return; // automatic retry starts from a clean, readable placement next tick
-    }
-    const trainerDistance = trainer && trainer.pos
-      ? Math.hypot(trainer.pos.x - player.pos.x, trainer.pos.z - player.pos.z)
-      : Infinity;
-    // A flyby pass spent without leasing — the player dodged, fired, or held boost through the
-    // crossing window and the census refuses the arm while the stick is hot — leaves the
-    // wingman alive but inert, and the respawn path above only fires on a lost actor. Restage
-    // the authored pass once it stops closing or slows below arming speed: retry, never a wall,
-    // same contract as the seam rock above. A live approach is left alone, so a player's own
-    // fast closing can still arm the pair on its way in.
-    if (beat.key === 'focus' && trainer && trainer.pos) {
-      const rvx = (trainer.vel ? trainer.vel.x : 0) - (player.vel ? player.vel.x : 0);
-      const rvz = (trainer.vel ? trainer.vel.z : 0) - (player.vel ? player.vel.z : 0);
-      const relSpeed = Math.hypot(rvx, rvz);
-      const dxT = trainer.pos.x - player.pos.x;
-      const dzT = trainer.pos.z - player.pos.z;
-      if (dxT * rvx + dzT * rvz > 0 || relSpeed < TRAINER_FLYBY_SPEED_WU * 0.5) {
-        this._beginTrainerFlyby();
-        this._setObjectiveWaypoint(true);
-        return;
-      }
-    }
-    if (beat.key === 'tether' && this._derelictId != null
-      && this.state.player.targetId === this._derelictId
-      && !ob.firedFollowups['tether:target:acquired']) {
+    if (this._derelictId != null && this.state.player.targetId === this._derelictId
+      && !ob.firedFollowups['rope:target:acquired']) {
       this._onBeatEvent('target:acquired', { targetId: this._derelictId });
-    }
-    if (beat.done === 'speedUp' && speed >= FLIGHT_DRILL_SPEED_WU) this._beatDone(beat);
-    else if (beat.done === 'speedDown' && speed <= FLIGHT_DRILL_BRAKE_WU) this._beatDone(beat);
-    else if (beat.done === 'trainerRange' && trainerDistance <= FLIGHT_DRILL_MARKER_RANGE_WU) this._beatDone(beat);
-    else if (beat.done === 'burstCooled') {
-      const heat = maxWeaponHeatFraction(player);
-      ob.burstPeakHeat = Math.max(ob.burstPeakHeat || 0, heat);
-      if (ob.burstCooling && ob.burstShots >= FLIGHT_DRILL_BURST_SHOTS
-        && heat <= Math.max(0.02, (ob.burstPeakHeat || 0) * FLIGHT_DRILL_HEAT_RECOVER_FRAC)) {
-        this._beatDone(beat);
-        if (ob.pace) this._wingmanBreakOff();
-      }
-    } else if (beat.done === 'disengaged') {
-      if (trainerDistance >= FLIGHT_DRILL_DISENGAGE_RANGE_WU) {
-        this._removeTrainingActors();
-        this._beatDone(beat);
-      }
     }
   },
 
@@ -2986,147 +2643,14 @@ export const onboarding = {
     }
   },
 
-  _spawnTrainer(mode) {
-    const st = this.state;
-    const player = st.entities && st.entities.get(st.playerId);
-    if (!player || !player.pos || !this.helpers || !this.helpers.spawnEntity) return null;
-    this._removeTrainingActors();
-    const heading = Number.isFinite(player.rot) ? player.rot : 0;
-    const range = mode === 'burst' ? TRAINER_BURST_OFFSET_WU : TRAINER_MARKER_OFFSET_WU;
-    const pos = {
-      x: player.pos.x + Math.cos(heading) * range,
-      z: player.pos.z + Math.sin(heading) * range,
-    };
-    const spec = makeEnemySpawnSpec('reaver_pirate', 1, pos, { startedTick: st.tick });
-    if (spec) {
-      spec.name = mode === 'burst' ? 'SCN Gunnery Buoy' : 'SCN Flight Trainer';
-      if (st.onboarding && st.onboarding.rescue) spec.name = RAID_WINGMAN_NAME;
-      spec.type = 'drone';
-      spec.team = 0;
-      if (!(st.onboarding && st.onboarding.rescue)) spec.factionId = 'faction_scn';
-      // Projectile-only custom mask gives the gunnery burst a real hit receipt; the ghost Rapier
-      // material guarantees the trainer can never ram the player.
-      spec.collides = true;
-      spec.collisionMask = Masks.PROJECTILE;
-      spec.physicsBody = { ...(spec.physicsBody || {}), material: 'projectile' };
-      spec.mass = 90;
-      spec.vel = { x: 0, z: 0 };
-      spec.flags = { ...(spec.flags || {}), invuln: true };
-      spec._invulnUntil = Infinity;
-      spec.data = spec.data || {};
-      spec.data.weapons = [];
-      spec.data.ai = {
-        ...(spec.data.ai || {}),
-        passive: true,
-        roe: 'hold_fire',
-        spawnContext: 'tutorial_training',
-        motive: 'training',
-      };
-      spec.data.intent = { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: heading };
-      spec.data.onboarding = true;
-      spec.data.onboardingTraining = true;
-      // The marker beat uses this same actor, but Focus is a distinct lesson.  A fast player
-      // must not spend the trainer's Focus cooldown before the authored flyby begins.
-      spec.data.trainingFocusEligible = false;
-      spec.data.trainingMode = mode;
-      // The entity's raw `name` stays the pinned 'SCN Flight Trainer' registration, but player
-      // surfaces (hover readout, local/galaxy map, the lock panel) read data.name first — bill
-      // the fleeing-raider fiction the tracker already speaks (RC-11), never a "trainer".
-      if (spec.name === 'SCN Flight Trainer') spec.data.name = 'Fleeing Raider';
-      spec.shieldRegenRate = 0;
-      spec.hull = spec.hullMax = Math.max(100, spec.hullMax || 100);
-      const trainer = this.helpers.spawnEntity(spec);
-      if (trainer) {
-        trainer._invulnUntil = Infinity;
-        this._trainerId = trainer.id;
-        if (st.onboarding) st.onboarding._trainerId = trainer.id;
-        st.player.targetId = trainer.id;
-        return trainer;
-      }
-    }
-    return null;
-  },
-
-  _spawnMiningRock() {
-    const st = this.state;
-    const player = st.entities && st.entities.get(st.playerId);
-    if (!player || !player.pos || !this.helpers || !this.helpers.spawnEntity) return null;
-    const existing = this._miningRockId != null && st.entities.get(this._miningRockId);
-    if (existing && existing.alive !== false && existing.data?.trainingMining) return existing;
-    const angle = onboardingRandom(st) * TAU;
-    const rock = this.helpers.spawnEntity({
-      type: 'asteroid',
-      pos: { x: player.pos.x + Math.cos(angle) * 118, z: player.pos.z + Math.sin(angle) * 118 },
-      vel: { x: 0, z: 0 },
-      radius: 18,
-      mass: 180,
-      hull: 60,
-      hullMax: 60,
-      // The tutorial finish line must not be punt-able (same defect class as the rescue
-      // beacon's mass-1 body): a field-lesson shove into a dynamic rock makes it drift,
-      // and the shelved world record then advances it ballistically — the seam waypoint
-      // chases a body that rematerializes kilometres away forever (stranger run 39:
-      // rock exiled 129wu → 41 416wu while the ship trailed at 15wu/s).
-      physicsBody: { radius: asteroidColliderRadius('ast_common_rock', 18), dynamic: false },
-      data: {
-        typeId: 'ast_common_rock', oreHP: 60, oreHPMax: 60, yieldU: SEAM_ORE_TARGET,
-        onboarding: true, onboardingTraining: true, trainingMining: true,
-      },
-    });
-    if (rock) {
-      this._miningRockId = rock.id;
-      if (st.onboarding) st.onboarding._miningRockId = rock.id;
-    }
-    return rock;
-  },
-
-  _beginTrainerFlyby() {
-    const trainer = this._trainingActor() || this._spawnTrainer('marker');
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
-    if (!trainer || !player || !player.pos) return;
-    trainer.data = trainer.data || {};
-    trainer.data.trainingFocusEligible = true;
-    const heading = Number.isFinite(player.rot) ? player.rot : 0;
-    const rightX = -Math.sin(heading);
-    const rightZ = Math.cos(heading);
-    trainer.pos.x = player.pos.x + Math.cos(heading) * 138 + rightX * TRAINER_FLYBY_OFFSET_WU;
-    trainer.pos.z = player.pos.z + Math.sin(heading) * 138 + rightZ * TRAINER_FLYBY_OFFSET_WU;
-    trainer.vel.x = -Math.cos(heading) * TRAINER_FLYBY_SPEED_WU;
-    trainer.vel.z = -Math.sin(heading) * TRAINER_FLYBY_SPEED_WU;
-    trainer.prevPos.copy(trainer.pos);
-  },
-
-  _trainingActor() {
-    if (this._trainerId == null || !this.state.entities) return null;
-    const actor = this.state.entities.get(this._trainerId);
-    return actor && actor.alive !== false && isTrainingActor(actor) ? actor : null;
-  },
-
   _removeTrainingActors() {
-    if (this._trainerId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(this._trainerId);
-    }
-    const player = this.state && this.state.player;
-    if (player && player.targetId === this._trainerId) player.targetId = null;
-    this._trainerId = null;
-    // OPENING-1: the seam rock may be the bound 47-A sample — a real world body the contract
-    // still needs. Only a rock the tutorial itself spawned (trainingMining) is removed here.
-    const miningRock = this._miningRockId != null && this.state && this.state.entities
-      ? this.state.entities.get(this._miningRockId) : null;
-    const ownedRockId = miningRock && miningRock.data && miningRock.data.trainingMining === true
-      ? this._miningRockId : null;
     const tetherBody = this._liveTrainingDerelict();
     const tetherIsTableau = !!(tetherBody && tetherBody.data && tetherBody.data.rescueRole === 'rock');
-    for (const id of [tetherBody && !tetherIsTableau ? this._derelictId : null, ownedRockId]) {
+    for (const id of [tetherBody && !tetherIsTableau ? this._derelictId : null]) {
       if (id != null && this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
     }
     this._derelictId = null;
     this._derelictBody = this._derelictGeneration = null;
-    this._miningRockId = null;
-    if (this.state && this.state.onboarding) {
-      this.state.onboarding._trainerId = null;
-      this.state.onboarding._miningRockId = null;
-    }
     // Power-situation props are not training actors: a trainer restage must leave the
     // staged setup standing. Their record self-heals in _tickPowerSituations if the
     // props genuinely vanished; only _teardown/_finish despawn them.
@@ -3292,21 +2816,17 @@ export const onboarding = {
 
   // B5: surface three side-by-side offers (HAUL/BOUNTY/SURVEY) through the ordinary mission
   // authority. No parallel tutorial jobs: these offers accept, track, pay, and receipt normally.
-  _openChoice() {
+  // The dock beat puts the hull's starter ticket on the Helios board at once: the board build
+  // posts the active hull's chain step 1 at the head of the board.
+  _offerTicket() {
     const st = this.state;
     const ob = st.onboarding;
-    const stationId = ob && ob.choiceStationId || st.ui && st.ui.dockedStationId;
-    if (!stationId) return;
+    if (!ob) return;
+    ob.starterStep = STARTER_TICKET_OFFERED;
+    const stationId = ob.choiceStationId || st.ui && st.ui.dockedStationId || 'station_helios';
     const missions = this.registry && this.registry.get && this.registry.get('missions');
-    if (!missions || typeof missions.ensureOnboardingChoiceOffers !== 'function') return;
-    missions.ensureOnboardingChoiceOffers(stationId);
+    if (missions && typeof missions.ensureBoard === 'function') missions.ensureBoard(stationId);
   },
-
-  // ── Rescue opening (PQ-163.00) ────────────────────────────────────────────────────────
-  // Three verbs in the drill's silence gaps: swing (after tether), shove (after burst),
-  // grab-and-run (after disengage). Each is taught by doing through production events, then
-  // silence; the funnel records complete/fail per beat. Fails reset the beat's actors and
-  // retry — never a wall, never a second voice.
 
   _rescue() {
     const ob = this.state && this.state.onboarding;
@@ -3544,7 +3064,7 @@ export const onboarding = {
     const rescue = this._rescue();
     if (!rescue || rescue.current || rescue.completed) return;
     const next = RESCUE_ORDER.find((key) =>
-      rescue.beats[key].state !== 'done' && RESCUE_PREREQ[key] === drillKey);
+      rescue.beats[key].state !== 'done' && RESCUE_PREREQ_ROUTE[key] === drillKey);
     if (!next) return;
     const idx = RESCUE_ORDER.indexOf(next);
     if (rescue.beats[next].state === 'done') return;
@@ -3995,10 +3515,7 @@ export const onboarding = {
     this._stampStoreClause(key);
     // The drill's silence gate already keys off the tutorial voice clock, which the rescue
     // line moved — the next drill verb waits its ≥4 s without any extra timer.
-    if (rescue.beats.swing.state === 'done'
-      && rescue.beats.shove.state === 'done'
-      && rescue.beats.grab.state === 'done'
-      && !rescue.completed) {
+    if (rescue.beats.swing.state === 'done' && !rescue.completed) {
       rescue.completed = true;
       rescue.completedAt = atS;
       const fails = RESCUE_ORDER.reduce((n, k) => n + (rescue.beats[k].fails || 0), 0);
@@ -4250,7 +3767,7 @@ export const onboarding = {
     // Scenario slices (47-A harness, lab boots) keep their own cast: resolve the beat silently
     // so the drill advances without staging anything.
     if (!ob.rescue) {
-      ob.beatDoneAt.raid = st.simTime || 0;
+      ob.beatDoneAt.raider = st.simTime || 0;
       return;
     }
     ob.raid = {
@@ -4524,7 +4041,7 @@ export const onboarding = {
     const raid = this._raid();
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (!raid || !ob || !beat || beat.key !== 'raid') return;
+    if (!raid || !ob || !beat || beat.key !== 'raider') return;
     if (payload.targetId !== raid.ids.raider) return;
     // X-02: the wing holds its fire until the tow actually starts — the first latch on the
     // raider is the trigger it answers for. Re-latching an armed wing stays quiet.
@@ -4573,11 +4090,11 @@ export const onboarding = {
     // hit the marked rock free of the line or was still being swung on it.
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (!ob || !beat || beat.key !== 'raid') return;
+    if (!ob || !beat || beat.key !== 'raider') return;
     const wallId = this._raidActor('throwRock')?.id ?? (raid.ids.throwRock == null ? ob.rescue?.ids?.asteroid : null);
     if (payload.victimId !== wallId) return;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return;
-    if (ob.beatDoneAt.raid == null) {
+    if (ob.beatDoneAt.raider == null) {
       this._beatDone(beat);
       const cause = payload.slung === false ? 'towSlam' : 'throwImpact';
       this._emitMilestone('momentumKill', { cause, rating: payload.rating, beat: 'raid' });
@@ -4603,7 +4120,7 @@ export const onboarding = {
     const raid = this._raid();
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (!raid || !ob || !beat || beat.key !== 'raid' || !payload) return;
+    if (!raid || !ob || !beat || beat.key !== 'raider' || !payload) return;
     // X-02 review round 9: entity ids recycle through freeIds, and the wing keeps its slot
     // after it leaves (wingDone guards the respawn), so a bare raid.ids.wing match is not
     // proof. A live occupant of that id without the stamp is a foreign hull — its death is
@@ -4670,7 +4187,7 @@ export const onboarding = {
     const raid = this._raid();
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (!raid || !beat || beat.key !== 'raid') return;
+    if (!raid || !beat || beat.key !== 'raider') return;
     // The wing survives the restage but stands down until the next first latch.
     this._respawnRaidRaider('Back in one piece. Latch the raider. Swing him into the rock.',
       { wing: 'disarm' });
@@ -4690,8 +4207,8 @@ export const onboarding = {
     if (this._adoptRaidWingExit(raid, wing)) return;
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    const beatDone = !!(ob && ob.beatDoneAt && ob.beatDoneAt.raid != null)
-      || (beat && beat.key !== 'raid');
+    const beatDone = !!(ob && ob.beatDoneAt && ob.beatDoneAt.raider != null)
+      || (beat && beat.key !== 'raider');
     const lowHull = wing.hullMax > 0 && (wing.hull / wing.hullMax) <= 0.30;
     if (!beatDone && !lowHull) return;
     raid.wingDone = true;
@@ -4734,9 +4251,9 @@ export const onboarding = {
     const raid = this._raid();
     const ob = this.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (!raid || !beat || beat.key !== 'raid') return;
+    if (!raid || !beat || beat.key !== 'raider') return;
     this._stepRaidWing();
-    if (ob.beatDoneAt.raid != null) return;
+    if (ob.beatDoneAt.raider != null) return;
     const raider = this._raidActor('raider');
     if (!raider) {
       // Kill handling stays event-driven (_onRaidKilled) and its emits are synchronous:
@@ -4765,8 +4282,6 @@ export const onboarding = {
           && dx * player.vel.x + dz * player.vel.z >= range * RAID_WITHDRAW_SPEED_WU) {
         raid.pilotWithdrew = true;
         this._beatDone(beat);
-        // This pilot left the fight. There is no wreck here to offer as claimed salvage.
-        ob.beatDoneAt.claimed ??= this.state.simTime || 0;
         const swing = ob.pace?.swing;
         if (swing?.pendingLesson === 'raid') {
           swing.pendingAtS = null;
@@ -4792,258 +4307,13 @@ export const onboarding = {
     }
   },
 
-  // ── Claimed beat (thesis-first route) — the wanted consequence, experienced ──────────
-  // The wreck's spill is lawfully claimed; a law cutter stands witness. Taking it reports a
-  // payload_theft through the real law owner entry; heat (the only heat writer) raises the
-  // search ring and the player outruns it. Leaving it is a first-class choice: after
-  // CLAIMED_WINDOW_S the tableau stands down and the rail moves on. No walls either way.
-
-  _claimed() {
-    const ob = this.state && this.state.onboarding;
-    return ob && ob.claimed && ob.claimed.active && !ob.finished ? ob.claimed : null;
-  },
-
-  _claimedEntity(id) {
-    const life = this._claimedCast?.get(id);
-    if (!life) return null;
-    const entity = this.state.entities.get(id);
-    return entity === life.entity && entity.alive !== false
-      && occupantGenerationOf(entity) === life.generation ? entity : null;
-  },
-
-  _enterClaimedBeat() {
-    const st = this.state;
-    const ob = st.onboarding;
-    if (!ob) return;
-    if (!ob.rescue) {
-      ob.beatDoneAt.claimed = st.simTime || 0;
-      return;
-    }
-    ob.claimed = {
-      active: true,
-      enteredAt: st.simTime || 0,
-      ids: { patrol: null, pickups: [] },
-      taken: false,
-      wantedFired: false,
-      clearSince: null,
-      resolved: false,
-    };
-    this._spawnClaimedCast();
-  },
-
-  _nearestClaimedPickup(claimed, pilot) {
-    if (!pilot?.pos) return null;
-    let nearest = null;
-    let nearestDistance2 = Infinity;
-    for (const id of claimed?.ids?.pickups || []) {
-      const pickup = this._claimedEntity(id);
-      if (pickup?.type !== 'pickup' || pickup.alive === false
-        || pickup.data?.claimedCargo !== true || pickup.data?.onboarding !== true || !pickup.pos) continue;
-      const distance2 = (pilot.pos.x - pickup.pos.x) ** 2 + (pilot.pos.z - pickup.pos.z) ** 2;
-      if (distance2 < nearestDistance2) {
-        nearest = pickup;
-        nearestDistance2 = distance2;
-      }
-    }
-    return nearest;
-  },
-
-  _spawnClaimedCast() {
-    const st = this.state;
-    const claimed = this._claimed();
-    if (!claimed || !this.helpers || !this.helpers.spawnEntity) return;
-    const player = st.entities && st.entities.get(st.playerId);
-    if (!player || !player.pos) return;
-    this._removeClaimedActors();
-    // Actor IDs are stripped by the rail save; each staged cast proves its own lives.
-    this._claimedCast = new Map();
-    const remember = (entity) => {
-      if (entity?.id != null) this._claimedCast.set(entity.id, { entity, generation: occupantGenerationOf(entity) });
-    };
-    // Spill site: ahead of the player, on the raid bearing — the wreck the player just made.
-    const raid = st.onboarding.raid;
-    const raider = raid && raid.ids && raid.ids.raider != null && st.entities.get(raid.ids.raider);
-    const wall = st.onboarding.rescue && st.onboarding.rescue.ids
-      ? st.entities.get(st.onboarding.rescue.ids.asteroid)
-      : null;
-    const anchor = raider && raider.pos ? raider
-      : (wall && wall.pos ? wall : player);
-    const ang = Math.atan2(anchor.pos.z - player.pos.z, anchor.pos.x - player.pos.x);
-    const at = (range, bearing) => ({
-      x: player.pos.x + Math.cos(ang + bearing) * range,
-      z: player.pos.z + Math.sin(ang + bearing) * range,
-    });
-    const despawnAt = (st.simTime || 0) + CLAIMED_WINDOW_S + 90;
-    // A restage (fail recovery or a Continue) re-dresses the witness but never re-spills
-    // cargo the pilot already took — taken pickups stay aboard, not duplicated in space.
-    for (let i = 0; !claimed.taken && i < CLAIMED_PICKUP_COUNT; i++) {
-      const ang2 = onboardingRandom(st) * TAU;
-      const pos = at(150 + i * 14, (i - 1) * 0.12);
-      const pickup = this.helpers.spawnEntity({
-        type: 'pickup',
-        pos,
-        vel: { x: Math.cos(ang2) * 3, z: Math.sin(ang2) * 3 },
-        radius: 3,
-        data: {
-          kind: 'cargo', commodityId: 'cmdty_salvage_electronics', amount: 4,
-          onboarding: true, claimedCargo: true, despawnAt,
-        },
-      });
-      if (pickup?.id != null) claimed.ids.pickups.push(pickup.id);
-      remember(pickup);
-    }
-    const patrolSpec = makeEnemySpawnSpec('patrol_lawman', 1, at(CLAIMED_WITNESS_OFFSET_WU, 0.35),
-      { startedTick: st.tick });
-    if (patrolSpec) {
-      patrolSpec.name = 'Helios Claims Cutter';
-      patrolSpec.team = 1;
-      patrolSpec.data = patrolSpec.data || {};
-      patrolSpec.data.ai = {
-        ...(patrolSpec.data.ai || {}),
-        passive: true, roe: 'hold_fire', spawnContext: 'onboarding_claims', lawful: true,
-      };
-      patrolSpec.data.lawWitness = true;
-      patrolSpec.data.onboarding = true;
-      patrolSpec.data.claimsCutter = true;
-      const patrol = this.helpers.spawnEntity(patrolSpec);
-      claimed.ids.patrol = patrol && patrol.id != null ? patrol.id : null;
-      remember(patrol);
-    }
-  },
-
-  _removeClaimedActors() {
-    const claimed = this.state && this.state.onboarding && this.state.onboarding.claimed;
-    if (!claimed || !claimed.ids) return;
-    const player = this.state && this.state.player;
-    const patrolId = claimed.ids.patrol;
-    if (player?.targetId === patrolId && this._claimedEntity(patrolId)) player.targetId = null;
-    for (const id of this._claimedCast?.keys() || []) {
-      if (this._claimedEntity(id)) this.helpers?.removeEntity?.(id);
-    }
-    this._claimedCast?.clear();
-    claimed.ids.patrol = null;
-    claimed.ids.pickups = [];
-  },
-
-  _onClaimedPickup(payload) {
-    const claimed = this._claimed();
-    const ob = this.state.onboarding;
-    const beat = ob && BEATS[ob.currentBeat];
-    if (!claimed || !ob || !beat || beat.key !== 'claimed' || claimed.taken) return;
-    if (!payload || payload.collectorId !== this.state.playerId) return;
-    if (!claimed.ids.pickups.includes(payload.pickupId) || !this._claimedEntity(payload.pickupId)) return;
-    if (successfulPickupAmount(payload) <= 0) return;
-    claimed.taken = true;
-    claimed.takenAt = this.state.simTime || 0;
-    this._onBeatEvent('claimed:taken', payload);
-    // Report through the real law owner entry. Law alone decides jurisdiction and witnesses;
-    // heat alone consumes an accepted receipt (heat:changed drives the rest of this beat).
-    const law = this.registry && this.registry.get && this.registry.get('lawSecurity');
-    const reportId = `onboarding:${hash32(String(payload.pickupId), 'claimed')}:payload_theft`;
-    const receipt = law && typeof law.reportIncident === 'function'
-      ? law.reportIncident({
-        reportId,
-        kind: 'payload_theft',
-        offenderStableId: 'player',
-        offenderEntityId: this.state.playerId,
-        payloadStableId: `onboarding_claimed:${payload.pickupId}`,
-        causalTick: Number.isInteger(this.state.tick) ? Math.max(0, this.state.tick) : 0,
-        pos: payload.pos && Number.isFinite(payload.pos.x)
-          ? { x: payload.pos.x, z: payload.pos.z }
-          : { x: 0, z: 0 },
-      })
-      : null;
-    if (receipt && receipt.accepted === true) return; // heat:changed completes the experience
-    // Law declined (witness lost, jurisdiction gone): no crime recognized, no wall — move on.
-    this._finishClaimed('reportDenied');
-  },
-
-  _onClaimedHeat(payload) {
-    const claimed = this._claimed();
-    const ob = this.state.onboarding;
-    const beat = ob && BEATS[ob.currentBeat];
-    if (!claimed || !ob || !beat || beat.key !== 'claimed') return;
-    const level = Number(payload && (payload.level ?? payload.heat ?? payload.wanted));
-    if (!Number.isFinite(level)) return;
-    if (level > 0) {
-      if (!claimed.wantedFired) claimed.wantedFired = true;
-      // A flicker back INTO wanted un-arms the clear clock — the grace exists to prove
-      // the escape held, and a re-escalation proves it did not.
-      claimed.clearSince = null;
-      return;
-    }
-    // Level 0: the search ring cleared. Hold a short grace so a flicker cannot fake the escape.
-    if (!claimed.wantedFired) return;
-    if (claimed.clearSince == null) claimed.clearSince = this.state.simTime || 0;
-  },
-
-  // TEACH-10 — the first wanted escalation teaches the stand-down path. A UI/onboarding
-  // read of the law transition: heat:changed crossing INTO wanted (wantedCrossed with
-  // wanted true) while a lawful patrol is on glass (lawSecurity.lawfulPatrolOnGlass)
-  // earns one hint naming the surrender verb. Every later heat gain, every patrol-absent
-  // escalation, and every repeat stays silent; player.hints keeps it once per profile.
-  // No heat, rep, credit, cargo, or ship write — the law still owns the escalation.
+  // TEACH-10 — the first wanted escalation teaches the stand-down path.
   _onWantedStandDownLesson(payload) {
     if (!payload || payload.wanted !== true || payload.wantedCrossed !== true) return;
     if (!lawfulPatrolOnGlass(this.state)) return;
     this._showHint('firstWantedStandDown',
       'WANTED — cut engines inside a patrol cone to surrender.',
       payload);
-  },
-
-  _tickClaimed() {
-    const claimed = this._claimed();
-    const ob = this.state.onboarding;
-    const beat = ob && BEATS[ob.currentBeat];
-    if (!claimed || !ob || !beat || beat.key !== 'claimed' || claimed.resolved) return;
-    const now = this.state.simTime || 0;
-    if (!claimed.wantedFired) {
-      // Decline path: the player left the claimed cargo. Stand the tableau down, move on.
-      // A TAKEN cargo whose receipt never raised heat (the law answered "not wanted", or a
-      // Continue restored mid-report) resolves on the same clock from the take — the cargo
-      // is already aboard, so the scene stands down rather than waiting out a ring that
-      // can never come.
-      // Old saves can lack the offer time. Start that clock once when flight resumes.
-      if (!Number.isFinite(claimed.enteredAt)) claimed.enteredAt = now;
-      const idleSince = claimed.taken && Number.isFinite(claimed.takenAt)
-        ? claimed.takenAt : claimed.enteredAt;
-      if (now - idleSince >= (claimed.taken ? CLAIMED_WINDOW_S : CLAIMED_DECLINE_S)) {
-        this._finishClaimed(claimed.taken ? 'noEscalation' : 'declined');
-      } else if (!claimed.taken && now - idleSince >= CLAIMED_OFFER_READ_S) {
-        const pilot = this.state.entities.get(this.state.playerId);
-        const pickup = this._nearestClaimedPickup(claimed, pilot);
-        if (pickup) {
-          const dx = pilot.pos.x - pickup.pos.x;
-          const dz = pilot.pos.z - pickup.pos.z;
-          const leaving = dx * (pilot.vel?.x || 0) + dz * (pilot.vel?.z || 0) > 0;
-          if (leaving && dx * dx + dz * dz >= CLAIMED_LEAVE_RADIUS_WU ** 2) {
-            this._finishClaimed('declined');
-          }
-        }
-      }
-      return;
-    }
-    // The level-0 edge is event-driven, but a restored record can outlive the event that
-    // would close it: if the sim already reads clear, re-arm the grace clock from the
-    // live wanted state rather than waiting on an emit that may never come.
-    if (claimed.clearSince == null && !isPlayerWanted(this.state)) {
-      claimed.clearSince = now;
-    }
-    if (claimed.clearSince != null && now - claimed.clearSince >= CLAIMED_CLEAR_GRACE_S) {
-      this._finishClaimed('cleared');
-    }
-  },
-
-  _finishClaimed(how) {
-    const claimed = this._claimed();
-    const ob = this.state.onboarding;
-    if (!claimed || !ob || claimed.resolved) return;
-    claimed.resolved = true;
-    claimed.active = false;
-    const beat = BEATS[ob.currentBeat];
-    this._removeClaimedActors();
-    if (beat && beat.key === 'claimed') this._beatDone(beat);
-    this._emitMilestone('wantedBeat', { how, beat: 'claimed' });
   },
 
   // TEACH-06 — FIELD_ESCAPES had no consumer: the first time a field volume actually owns the
@@ -5238,12 +4508,7 @@ export const onboarding = {
     // while its own autopilot/ribbon is still active; explicit map course actions can retarget it.
     if (hasPlayerSelectedNavWaypoint(st)) {
       const current = BEATS[ob.currentBeat];
-      if (current?.key === 'seam' && ob.beatDoneAt?.seam == null) {
-        ob.plottedSeam = this._seamWorkpoint(current, st.nav.waypoint);
-      } else if (ob.plottedSeam) {
-        ob.plottedSeam = null;
-      }
-      if (current?.key === 'tether') {
+      if (current?.key === 'rope') {
         const context = !tetherLessonIsLocal(st, this) ? 'away' : trackedActiveMission(st) ? 'tracked' : 'lesson';
         if (this._tetherCueContext !== context) {
           this._tetherCueContext = context;
@@ -5252,7 +4517,6 @@ export const onboarding = {
       }
       return;
     }
-    if (ob.plottedSeam) ob.plottedSeam = null;
     // A current rescue verb owns the marker: one verb, one diamond, same beat-stable identity.
     if (this._setRescueWaypoint(force)) return;
     const beat = BEATS[ob.currentBeat];
@@ -5264,14 +4528,14 @@ export const onboarding = {
     // write the first unblocked tick makes, so leave it standing; the beat's own entry replaces it.
     if (ob.currentBeat < 0) {
       const firstKey = BEATS[0] && BEATS[0].key;
-      if (firstKey && existing?.onboarding === true && existing.markerId === `onboarding:${firstKey}`) return;
+      if (firstKey && existing?.onboarding === true && existing.markerId === `onboarding:${ONBOARDING_MARKER_KEYS[firstKey] || firstKey}`) return;
     }
-    if (beat?.key === 'tether') {
+    if (beat?.key === 'rope') {
       const away = !tetherLessonIsLocal(st, this);
       const tracked = trackedActiveMission(st);
       // Cold Start is tracked automatically. Give the local learner rock the single
       // objective slot until the first latch; the mission itself stays pinned.
-      const teachingLatch = ob.beatDoneAt.tether == null
+      const teachingLatch = ob.beatDoneAt.rope == null
         && tracked?.storyTag === CONTRACT_47A_B0_TAG && tracked.params?.sampleRecovered !== true
         && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
       // A job taken mid-rail waits in deferredMissionId and its arrow is cleared on accept
@@ -5291,9 +4555,8 @@ export const onboarding = {
         this._refreshBeatPanel();
       }
       if (yielding) {
-        // OPENING-1 (item 4): the yield used to leave the marker slot empty while mission nav was
-        // suppressed — the 47-A mark vanished until the lesson ended. While the tracked job is
-        // the 47-A recovery, the diamond stays on its bound rock with the contract's own line.
+        // While the tracked job is the 47-A recovery, the diamond stays on its bound rock with the
+        // contract's own line instead of leaving the marker slot empty.
         const sampleTarget = tracked?.storyTag === CONTRACT_47A_B0_TAG ? this._contract47aSampleTarget() : null;
         if (sampleTarget) {
           st.nav.waypoint = {
@@ -5304,14 +4567,10 @@ export const onboarding = {
         return;
       }
     }
-    if (beat && ob.pace && ob.pace.folded && ob.pace.folded[beat.key]) {
-      if (existing && existing.onboarding) st.nav.waypoint = null;
-      return;
-    }
     // The raid diamond marks the next physical action. The latch bark is history.
-    if (beat && beat.key === 'raid') {
+    if (beat && beat.key === 'raider') {
       const raider = this._raidActor('raider');
-      if (!raider || ob.beatDoneAt.raid != null) {
+      if (!raider || ob.beatDoneAt.raider != null) {
         // Any onboarding mark still up here is spent (the raid's own, or the berth just reached).
         if (existing?.onboarding) {
           st.nav.waypoint = null;
@@ -5363,30 +4622,8 @@ export const onboarding = {
       }
       return;
     }
-    if (beat && beat.key === 'claimed') {
-      const claimed = this._claimed();
-      const wantedFired = claimed && claimed.wantedFired;
-      const pickup = wantedFired ? null : this._nearestClaimedPickup(claimed, st.entities?.get(st.playerId));
-      const target = pickup && { pos: pickup.pos, label: 'Claimed Cargo' };
-      if (!target) {
-        if (existing && existing.onboarding && String(existing.markerId || '').startsWith('onboarding:claimed')) {
-          st.nav.waypoint = null;
-        }
-        return;
-      }
-      st.nav.waypoint = {
-        onboarding: true,
-        pos: { x: target.pos.x, z: target.pos.z },
-        label: target.label,
-        reason: ob.beatAction || beat.line,
-        markerId: 'onboarding:claimed',
-        markerKind: ONBOARDING_OBJECTIVE_MARKER.markerKind,
-        mapLabel: ONBOARDING_OBJECTIVE_MARKER.mapLabel,
-      };
-      return;
-    }
-    // The B4 flight lesson ends at acceptance. Keep the tutorial state alive for completion/B5,
-    // but never reclaim the real delivery's route with the old Helios docking marker.
+    // A first-trade accept ends the dock beat's marker: never reclaim the real delivery's route
+    // with the old Helios docking marker.
     if (beat && beat.key === 'dock' && ob.recommendedMissionId) {
       if (st.nav.waypoint && st.nav.waypoint.onboarding) st.nav.waypoint = null;
       return;
@@ -5400,35 +4637,13 @@ export const onboarding = {
     }
     // Only the current physical lesson owns a waypoint; the marker identity stays beat-stable.
     let target = null;
-    // OPENING-1 (item 4): the flight drill flies toward the bound 47-A sample — the contract's
-    // mark is up from the first frame instead of arriving at tutorial:finished.
-    if (beat && (beat.key === 'thrust' || beat.key === 'brake')) {
-      target = this._contract47aSampleTarget() || this._findBeacon();
-    }
-    else if (beat && (beat.key === 'marker' || beat.key === 'focus'
-      || beat.key === 'burst' || beat.key === 'disengage')) {
-      const trainer = this._trainingActor();
-      // The drill actor plays the fiction's fleeing raider; the tracker names the fiction,
-      // never the training rig (the legacy route still bills the entity "SCN Flight Trainer").
-      if (trainer) target = { pos: trainer.pos, label: trainer.name && !/trainer/i.test(trainer.name) ? trainer.name : 'Fleeing Raider' };
-    }
-    else if (beat && beat.key === 'tether') {
+    if (beat && beat.key === 'rope') {
       const derelict = this._liveTrainingDerelict();
       if (derelict) target = { pos: derelict.pos, label: derelict.data && derelict.data.rescueRole === 'rock' ? 'Loose rock' : 'Derelict' };
     }
-    else if (beat && beat.key === 'seam') {
-      const workpoint = this._seamWorkpoint(beat);
-      if (workpoint) {
-        ob.beatAction = workpoint.reason;
-        st.nav.waypoint = workpoint;
-      } else if (existing?.onboarding) {
-        st.nav.waypoint = null;
-      }
-      return;
-    }
-    else if (beat && (beat.key === 'dock' || beat.key === 'berth')) target = this._findHelios();
-    // The drills land the player back in open space; the job pick waits at the same berth.
-    else if (beat && beat.key === 'choice') target = this._findHelios();
+    else if (beat && beat.key === 'dock') target = this._findHelios();
+    // The job pick waits at the same berth.
+    else if (beat && beat.key === 'ticket') target = this._findHelios();
     if (!target || !target.pos) {
       if (existing && existing.onboarding) st.nav.waypoint = null;
       return;
@@ -5443,72 +4658,9 @@ export const onboarding = {
     }, target);
   },
 
-  _seamWorkpoint(beat, course = null) {
-    const st = this.state;
-    const rock = this._seamMiningRock();
-    const target = rock
-      ? { pos: rock.pos, label: rock.data?.trainingMining ? 'Bright Seam' : '47-A sample', entity: rock }
-      : this._contract47aSampleTarget();
-    if (!target?.pos) return null;
-    const pilotPos = st.entities?.get(st.playerId)?.pos;
-    const is47a = target.label === '47-A sample';
-    const longApproach = is47a && pilotPos
-      && Math.hypot(target.pos.x - pilotPos.x, target.pos.z - pilotPos.z) > scannerProfileForState(st).nearRadius;
-    if (course) {
-      // Validate the chart fix when it is chosen. After that the same course still owns the
-      // approach, even if the bound rock drifts or materializes on a later simulation tick.
-      if (!is47a || course.label !== target.label || !course.pos) return null;
-      const previous = st.onboarding.plottedSeam?.coursePos;
-      const sameCourse = previous?.x === course.pos.x && previous?.z === course.pos.z;
-      const site = this._contract47aSampleTarget()?.pos || target.pos;
-      if (!sameCourse && !(Math.hypot(course.pos.x - site.x, course.pos.z - site.z) <= 6)) return null;
-    }
-    const beamLine = st.onboarding.firedFollowups?.['seam:scan:hit'] ? beat.followups[0] : null;
-    let line = taughtVerbLine(st, beamLine ? `seam:${beamLine.on}` : beat.key, beamLine?.line || beat.line);
-    if (longApproach && course) {
-      line = target.label;
-    } else if (longApproach) {
-      const device = st.input?.promptDevice || getPromptDevice();
-      const chart = device === 'kbm' ? BINDINGS.localmap.label
-        : verbBindingLabel(st, 'map', device, { keyboardFallback: false });
-      line = `Open the Chart${chart ? ` (${chart})` : ''} and track 47-A.`;
-    }
-    const workpoint = buildOnboardingObjectiveWaypoint({ ...beat, line }, target);
-    if (course) workpoint.coursePos = { x: course.pos.x, z: course.pos.z };
-    return workpoint;
-  },
-
   _clearObjectiveWaypoint() {
     const nav = this.state && this.state.nav;
     if (nav && nav.waypoint && nav.waypoint.onboarding) nav.waypoint = null;
-  },
-
-  // Find the beacon entity (B0/B1 waypoint target). Falls back to the nearest asteroid if no beacon
-  // type exists in the live scene (the 47a opening spawns a kessler_handoff_beacon).
-  _findBeacon() {
-    const index = this.state.entityIndex;
-    const list = (index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.radarContacts))
-      ? index.radarContacts
-      : (this.state.entityList || []);
-    let beacon = null;
-    for (const e of list) {
-      if (!e || !e.alive || !e.pos) continue;
-      if (e.type === 'beacon') { beacon = e; break; }
-    }
-    if (beacon) return { pos: beacon.pos, label: 'Beacon' };
-    // Fallback: nearest non-respawning asteroid (the "mass signal").
-    const p = this.state.entities.get(this.state.playerId);
-    if (!p) return null;
-    const mineables = indexedTypeScan(this.state, 'mineables');
-    let best = null, bestD = Infinity;
-    for (const e of mineables) {
-      if (!e || !e.alive || e.type !== 'asteroid' || (e.data && e.data.respawnAt != null)) continue;
-      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z;
-      const d = dx * dx + dz * dz;
-      if (d < bestD) { bestD = d; best = e; }
-    }
-    return best ? { pos: best.pos, label: 'Beacon' } : null;
   },
 
   _findHelios() {
@@ -5639,7 +4791,7 @@ export const onboarding = {
   _beatPanelYields() {
     const beat = BEATS[this.state.onboarding?.currentBeat];
     const waypoint = this.state.nav?.waypoint;
-    return (beat?.key === 'tether' && !tetherLessonIsLocal(this.state, this))
+    return (beat?.key === 'rope' && !tetherLessonIsLocal(this.state, this))
       || !!waypoint?.onboarding || hasPlayerSelectedNavWaypoint(this.state);
   },
 
@@ -5651,10 +4803,11 @@ export const onboarding = {
     if (!this._panel || this._storyMode) return;
     const ob = this.state.onboarding; if (!ob) return;
     const beat = BEATS[ob.currentBeat];
-    const step = onboardingTrackerStep(ob, BEATS);
+    const stepIndex = TRACKER_BEAT_KEYS.indexOf(beat?.key);
+    const step = { index: stepIndex, number: stepIndex + 1, total: TRACKER_BEAT_KEYS.length };
     // Exactly one persistent command surface: spatial lessons use the HUD waypoint; non-spatial
     // lessons (thrust/brake/heat) use this compact panel title.
-    const tetherYields = beat?.key === 'tether' && this._tetherCueContext === 'tracked';
+    const tetherYields = beat?.key === 'rope' && this._tetherCueContext === 'tracked';
     const demoteObjectiveCopy = this._beatPanelYields();
 
     if (this._kickerLabelEl) {
@@ -5687,25 +4840,11 @@ export const onboarding = {
       }
     }
 
-    // B2 shows 47-A sample collection progress.
-    if (beat && beat.key === 'seam') {
-      if (!this._progressEl) {
-        this._progressEl = document.createElement('div');
-        this._progressEl.className = 'sf-ob-progress';
-        this._bodyEl.appendChild(this._progressEl);
-      }
-      const progText = 'SAMPLE: ' + Math.min(ob.oreCollected || 0, SEAM_ORE_TARGET) + ' / ' + SEAM_ORE_TARGET;
-      if (this._progressEl.textContent !== progText) this._progressEl.textContent = progText;
-    } else if (this._progressEl) {
-      this._progressEl.remove();
-      this._progressEl = null;
-    }
-
     if (this._stepsEl) {
       this._stepsEl.innerHTML = '';
-      ONBOARDING_TRACKER_STEPS.forEach((b, i) => {
+      TRACKER_BEAT_KEYS.forEach((key, i) => {
         const d = document.createElement('div');
-        const isDone = trackerStepDone(ob, i);
+        const isDone = ob.beatDoneAt?.[key] != null;
         d.className = 'sf-ob-dot' + (isDone ? ' done' : (i === step.index ? ' curr' : ''));
         this._stepsEl.appendChild(d);
       });

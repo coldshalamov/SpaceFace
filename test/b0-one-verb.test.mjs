@@ -25,7 +25,6 @@ import { BEAT_CONTENT } from '../src/data/narrative.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { CONTROL_PROMPTS, controlPrompt } from '../src/ui/controlPrompts.js';
 import { onboarding } from '../src/systems/onboarding.js';
-import { FLIGHT_DRILL_BEATS } from '../src/onboarding/flightDrill.js';
 import { missionLogScreen } from '../src/ui/screens/missionLog.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -39,7 +38,7 @@ const STORY_SRC = read('../src/systems/story.js');
 const MISSIONS_SYS_SRC = read('../src/systems/missions.js');
 const MISSION_STORY_OPS_SRC = read('../src/systems/missionStoryOps.js');
 
-const B0_VERB_CLASS = /thrust|speed/i;
+const B0_VERB_CLASS = /rope/i;
 
 const failures = [];
 const passes = [];
@@ -206,18 +205,19 @@ check('Mission Log binding is a discrete on-demand control', () => {
 
 // ── 1. One concise actionable B0 verb ─────────────────────────────────────────
 
-const BEATS = [...FLIGHT_DRILL_BEATS, ...extractBeats(ONBOARDING_SRC)];
+const BEATS = extractBeats(ONBOARDING_SRC);
 const b0 = BEATS[0];
 
-check('B0 is the thrust beat with one authored entry line', () => {
-  assert.ok(b0, 'thrust beat must exist');
-  assert.equal(b0.key, 'thrust');
+check('B0 is the rope beat with one authored entry line', () => {
+  assert.ok(b0, 'rope beat must exist');
+  assert.equal(b0.key, 'rope');
   assert.ok(b0.line && b0.line.trim().length > 0, 'B0 entry line must be authored');
-  assert.equal((b0.followups || []).length, 0, 'B0 has no followup wall — one concise tutorial beat only');
+  assert.ok((b0.followups || []).every((fu) => fu.on),
+    'B0 followups are event-gated one at a time — never a simultaneous wall');
 });
 
-check('B0 line is an authored actionable thrust-class instruction', () => {
-  assert.match(b0.line, B0_VERB_CLASS, `B0 line must teach thrust/beacon class: "${b0.line}"`);
+check('B0 line is an authored actionable rope-class instruction', () => {
+  assert.match(b0.line, B0_VERB_CLASS, `B0 line must teach the rope verb: "${b0.line}"`);
   assert.doesNotMatch(b0.line, /[\r\n\u2028\u2029]/u, 'B0 line must fit the inline tutorial surface');
   assert.doesNotMatch(b0.line, /[\u0000-\u001f\u007f\ufffd]/u,
     'B0 line contains no unsafe control/replacement characters');
@@ -242,11 +242,11 @@ check('HUD mission tracker is the persistent Tutorial Objective surface for onbo
   );
 });
 
-check('marker lesson forces an onboarding waypoint that feeds the HUD tracker', () => {
+check('rope lesson forces an onboarding waypoint that feeds the HUD tracker', () => {
   assert.match(
     ONBOARDING_SRC,
-    /beat\.key\s*===\s*'marker'[\s\S]{0,160}_setObjectiveWaypoint\(true\)/,
-    'marker lesson must stamp the onboarding waypoint',
+    /beat\.key\s*===\s*'rope'[\s\S]{0,160}_setObjectiveWaypoint\(true\)/,
+    'rope lesson must stamp the onboarding waypoint',
   );
   assert.match(ONBOARDING_SRC, /onboarding:\s*true/, 'waypoint is marked onboarding for the HUD branch');
 });
