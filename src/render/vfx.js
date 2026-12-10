@@ -5938,6 +5938,13 @@ export const vfx = {
     const now = Number.isFinite(this.state && worldNowFor(this.state))
       ? worldNowFor(this.state) : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
+    // A frozen hull that shattered dies by ice only: combat:shattered owns the burst (and its
+    // flash), so no warm kill flash, fireball or kill voice stacks over it. The handoff note
+    // still lands — attribution of the throw does not depend on the explosion.
+    if (p && p.shattered === true) {
+      if (pos && this._scene) this._noteKillHandoff(p, pos);
+      return;
+    }
     if (pos && this._scene) {
       this._emitKillFlash(pos, p && Number.isFinite(p.radius) ? p.radius : scaledRadius);
       this._noteKillHandoff(p, pos);
