@@ -116,6 +116,7 @@ const PRESETS = {
   // priority 0.5 sits below every combat/impact row (0.8+), so a busy pool evicts the
   // farthest berth light first. Reached as presetFor('berth', 'flood').
   berthFlood: { color: '#ffc890', peak: 3.2, decay: 0, distance: 140, priority: 0.5 },
+  yardSodium: { color: '#ff9a3c', peak: 2.6, decay: 0, distance: 120, priority: 0.5 },
 };
 
 Object.freeze(PRESETS);

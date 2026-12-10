@@ -5,6 +5,7 @@ import { createAuthoritativeRuntime } from '/src/runtime/createAuthoritativeRunt
 import { runNewGameSimBoot } from '/src/core/newGameBoot.js';
 import { applySandboxSetup } from '/src/ui/sandbox/sandboxSetup.js';
 import { loadModelTruthCensus } from '/src/data/modelTruth.js';
+import { resolveBerthWorld, resolveCollisionProxyManifest, resolveCorridorAxisWorld } from '/src/data/collisionProxyManifests.js';
 import { createPresentationJournal } from '/src/core/presentationJournal.js';
 import { entityIsJournaled } from '/src/world/presentationSources.js';
 import { snapshotSimState, canonicalStringify } from '/src/core/simSnapshot.js';
@@ -126,7 +127,15 @@ function poseMaw() {
   // A posed still advances no game time, so the fades would never run: show the jaw fully open and the throat at full glow.
   if (render._ironMawFirebox) { render._ironMawFirebox.alpha = 1; render._ironMawFirebox.jaw = 1; }
 }
-const drawFollowed = () => { poseMaw(); followShift(); render.drawPreparedFrame(); };
+const drawFollowed = () => {
+  poseMaw();
+  if (S.apronVfx?._scene) {
+    S.apronVfx._syncFrameMembrane();
+    S.apronVfx._updateApronFlood();
+  }
+  followShift();
+  render.drawPreparedFrame();
+};
 
 /** Where the live Swarm Iron Maw and its jaw are (WS_VERBOSE diag): fight, boss row, visual root, mouth, and the driver's
  *  state: fire and jaw openings, the throat material's glow, the pool light, the two mandible angles (degrees off their
@@ -283,7 +292,7 @@ export const api = {
   },
 
   /** Attach the real renderer to the run's state as it stands now. */
-  attach() {
+  async attach() {
     const { rt, replay } = S;
     const journal = createPresentationJournal(undefined, { isEntityJournaled: entityIsJournaled });
     S.journal = journal;
@@ -301,7 +310,23 @@ export const api = {
     const wsDecal = window.__wsFlags && window.__wsFlags.decal;
     const wsPlayer = wsDecal && rt.state.entities.get(rt.state.playerId);
     if (wsPlayer && wsPlayer.data) wsPlayer.data.appearance = { ...(wsPlayer.data.appearance || {}), decalId: wsDecal };
-    render.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), presentationJournal: journal });
+    const apronStationId = window.__wsFlags?.apronStationId;
+    if (apronStationId) {
+      // Pose the frozen capture at the named dock, inside the live berth-light range.
+      const pilot = rt.state.entities.get(rt.state.playerId);
+      const station = rt.state.entityList.find((e) => e.alive !== false && e.data?.stationId === apronStationId);
+      const manifest = station && resolveCollisionProxyManifest(station);
+      if (!pilot || !manifest?.docking) throw new Error(`Missing apron stage dock: ${apronStationId}`);
+      const berth = resolveBerthWorld(station, manifest);
+      const axis = resolveCorridorAxisWorld(station, manifest);
+      pilot.pos.x = berth.x + axis.x * 84;
+      pilot.pos.z = berth.z + axis.z * 84;
+      if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
+      S.apronVfx = (await import('/src/render/vfx.js')).vfx;
+    }
+    const ctx = { state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), presentationJournal: journal };
+    render.init(ctx);
+    S.apronVfx?.init(ctx);
     for (const [event, payload] of replay) rt.bus.emit(event, payload);
     clock.frozen = false; clock.t = performance.now(); clock.on = true;
     return true;

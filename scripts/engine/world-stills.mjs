@@ -57,7 +57,7 @@ export const STILLS = [
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
-  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station' } },
+  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
   { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },
 ];

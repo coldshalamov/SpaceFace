@@ -11,6 +11,7 @@ import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
 import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
 import { createFloorMarksSystem } from './floorMarks.js';
+import { stationApronWear } from './stationBerthLights.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
 import { noteLaneFault, serviceFaultEpoch } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
@@ -31958,21 +31959,34 @@ export const render = {
     const lawFloorY = arenaFloorShadowY(this.state);
     const hasDeck = !!foundry || (!!stageDeck && Number.isFinite(lawFloorY));
     const ctx = this._floorMarksCtx || (this._floorMarksCtx = {});
+    const apron = hasDeck ? null : (this.state.render?.stationApron ?? null);
+    if (apron !== (ctx.apron ?? null)) {
+      fm.clear();
+      if (apron) {
+        // Open space has no floor for the room's combat marks or body shadows.
+        if (!ctx.apron) fm.unbindBus();
+        stationApronWear(apron.stationId, apron.ownerClass, apron, fm.ring);
+      } else {
+        fm.bindBus(this.bus, this.state);
+      }
+      fm.setLamps(apron?.lamps);
+      ctx.apron = apron;
+    }
     const lightDirectionField = foundry?.lightDirectionField ?? null;
     if (lightDirectionField !== ctx.lightDirectionField) {
       fm.setLightDirectionField(lightDirectionField);
       ctx.lightDirectionField = lightDirectionField;
     }
-    ctx.active = hasDeck;
-    if (hasDeck) {
-      ctx.floorY = Number.isFinite(lawFloorY) ? lawFloorY : -24;
-      ctx.hallCenter = (foundry && foundry.center) || (stageDeck && stageDeck.center) || null;
+    ctx.active = hasDeck || !!apron;
+    if (ctx.active) {
+      ctx.floorY = apron ? apron.y : (Number.isFinite(lawFloorY) ? lawFloorY : -24);
+      ctx.hallCenter = apron || foundry?.center || stageDeck?.center || null;
       ctx.frameOrigin = this._frameMembrane ? this._frameMembrane.origin : null;
       ctx.keyLightOffset = this._keyLightOffset || null;
       ctx.keyLight = this._keyLight || null;
-      ctx.state = this.state;
-      ctx.entityFrame = this._entityFrame;
-      ctx.asteroidPool = this._asteroidInstancePool;
+      ctx.state = apron ? apron : this.state;
+      ctx.entityFrame = apron ? null : this._entityFrame;
+      ctx.asteroidPool = apron ? null : this._asteroidInstancePool;
     }
     fm.update(dt, ctx);
   },

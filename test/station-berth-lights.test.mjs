@@ -8,7 +8,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as THREE from 'three';
 
+import { STATION_BY_ID } from '../src/data/sectors.js';
+import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
+import { createFloorMarksSystem, FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL } from '../src/render/floorMarks.js';
+import { render } from '../src/render/renderer.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import {
   BERTH_FLOOD_MAX_LIVE,
   BERTH_SPLAT_INDICES_PER_QUAD,
@@ -175,9 +181,7 @@ test('the deck splat pool is one soft ellipse per lit fixture, dark at the corne
   assert.equal(BERTH_SPLAT_VERTICES_PER_QUAD, 5);
 });
 
-// Through the live producer: the real vfx owner, a fake station root carrying the
-// release GLB's fixture node names, and the real pooled-light claim path.
-test('the live owner lights the nearest berths through the pooled claim and retires them far away', () => {
+function berthLightHost(station) {
   const host = Object.create(vfx);
   const mkLight = () => ({
     position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
@@ -196,15 +200,21 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   host._frameMembrane = null;
   host._scene = { add() {} };
   const player = { id: 'p1', type: 'ship', alive: true, pos: { x: 0, z: 0 } };
-  const station = fakeStation('st_helios', {
-    1: { x: 40, y: 18, z: -30 }, 2: { x: -50, y: 18, z: 20 },
-    3: { x: 10, y: 18, z: 80 }, 4: { x: 0, y: 18, z: -120 },
-  });
   const entities = new Map([['p1', player], [station.id, station]]);
   host.state = {
     playerId: 'p1', entities, entityList: [station, player],
-    settings: { video: {}, accessibility: {} },
+    settings: { video: {}, accessibility: {} }, render: {},
   };
+  return { host, player };
+}
+
+// Through the real pooled-light owner with the release GLB's fixture node names.
+test('the live owner lights the nearest berths through the pooled claim and retires them far away', () => {
+  const station = fakeStation('station_helios', {
+    1: { x: 40, y: 18, z: -30 }, 2: { x: -50, y: 18, z: 20 },
+    3: { x: 10, y: 18, z: 80 }, 4: { x: 0, y: 18, z: -120 },
+  });
+  const { host, player } = berthLightHost(station);
 
   assert.equal(host._syncStationBerthLights(100, 1), true);
   for (let t = 100.1; t <= 100.41; t += 0.1) host._syncStationBerthLights(t, 1); // past the 0.4 s ramp-in
@@ -216,11 +226,12 @@ test('the live owner lights the nearest berths through the pooled claim and reti
     assert.ok(Math.abs(slot.intensity - 3.2) < 1e-9, `steady peak after ramp-in, got ${slot.intensity}`);
     assert.equal(slot.admissionPriority, 0.5);
   }
-  const berth1 = held.find((s) => s.sustainedKey === 'berth-flood:st_helios:1');
+  const berth1 = held.find((s) => s.sustainedKey === 'berth-flood:station_helios:1');
   assert.deepEqual([berth1.obj.position.x, berth1.obj.position.z], [40, -30]);
   assert.equal(host._berthSplat.scratch.indexCount, 4 * BERTH_SPLAT_INDICES_PER_QUAD,
     'one deck pool per lit berth in the shared splat mesh');
-  assert.equal(host._berthLayer.hasBerthFixtures('st_helios'), true);
+  assert.equal(host._berthLayer.hasBerthFixtures('station_helios'), true);
+  assert.equal(host.state.render.stationApron, null, 'civil docks get no apron wear');
 
   // Fly away: fixtures leave range, envelopes ramp out, slots retire.
   player.pos.x = 5000;
@@ -230,4 +241,87 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   assert.equal(host._lights.some((s) => s.sustainedKey?.startsWith('berth-flood:')), false,
     'berth lights retire once out of range');
   assert.equal(host._berthSplat.mesh.visible, false);
+});
+
+function mountCatalogApron(stationId) {
+  const stationRow = STATION_BY_ID.get(stationId);
+  const station = makeCatalogStationSpawnSpec(stationRow, { id: 'test-sector' },
+    { x: 0, z: 0 }, { x: 100, z: 0 });
+  station.id = stationId;
+  const root = new THREE.Group();
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(150, 2, 150), new THREE.MeshBasicMaterial());
+  root.add(deck);
+  station.view = { root };
+  return { station, deck };
+}
+
+test('yard and outlaw docks light sodium masts and pools while the sim pose is held', (t) => {
+  resetWorldFrame();
+  t.after(resetWorldFrame);
+  for (const stationId of ['station_ceres', 'station_sker']) {
+    const { station, deck } = mountCatalogApron(stationId);
+    const { host, player } = berthLightHost(station);
+    for (let frame = 0; frame <= 6; frame++) {
+      beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
+      host._updateApronFlood();
+    }
+    const slots = host._lights.filter((slot) => slot.active);
+    assert.equal(slots.length, 2);
+    for (const slot of slots) {
+      assert.equal(slot.obj.color.hex, '#ff9a3c');
+      assert.equal(slot.obj.distance, 120);
+      assert.equal(slot.intensity, 2.6);
+      assert.equal(slot.admissionPriority, 0.5);
+      assert.ok(slot.obj.position.y > host.state.render.stationApron.y);
+    }
+    const { scratch } = host._berthSplat;
+    assert.equal(scratch.indexCount, 2 * BERTH_SPLAT_INDICES_PER_QUAD);
+    assert.ok(Math.abs(scratch.colors[13] / scratch.colors[12] - 0x9a / 255) < 1e-6);
+    assert.ok(scratch.positions[13] > 1, 'the orange pool sits above the apron plate');
+    player.pos.x = 5000;
+    beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
+    host._updateApronFlood();
+    assert.ok(Math.abs(slots[0].intensity - 2.6 * 0.6) < 1e-8, 'sodium retains its peak during ramp-out');
+    assert.equal(host.state.render.stationApron, null);
+    host._berthLayer.dispose();
+    deck.geometry.dispose();
+    deck.material.dispose();
+  }
+});
+
+test('the live apron mounts ten deterministic soot marks and six scrapes once in the floor ring', () => {
+  const capture = () => {
+    const { station, deck } = mountCatalogApron('station_ceres');
+    const { host, player } = berthLightHost(station);
+    const floor = createFloorMarksSystem(new THREE.Scene());
+    const renderer = { state: host.state, _floorMarks: floor };
+    host._syncStationBerthLights(1, 1);
+    render._syncFloorMarks.call(renderer, 0);
+    const { ring } = floor;
+    assert.equal(ring.activeCount, 16);
+    assert.equal(ring.kind.slice(0, 10).every((kind) => kind === FLOOR_MARK_KIND.scorch), true);
+    assert.equal(ring.kind.slice(10, 16).every((kind) => kind === FLOOR_MARK_KIND.scrape), true);
+    assert.ok(ring.sizeX.slice(0, 10).every((size) => size * FLOOR_MARK_SCORCH_FILL >= 6
+      && size * FLOOR_MARK_SCORCH_FILL <= 14));
+    host._syncStationBerthLights(2.2, 1);
+    render._syncFloorMarks.call(renderer, 0);
+    assert.equal(ring.serial, 16, 'another fixture census leaves the mounted marks alone');
+    const layout = () => [ring.worldX, ring.worldZ, ring.sizeX, ring.angle, ring.shape]
+      .map((values) => Array.from(values.slice(0, 16)));
+    const firstVisit = layout();
+    player.pos.x = 5000;
+    host._syncStationBerthLights(2.3, 1);
+    render._syncFloorMarks.call(renderer, 0);
+    assert.equal(ring.activeCount, 0, 'the apron ring clears when the player leaves');
+    player.pos.x = 0;
+    host._syncStationBerthLights(2.4, 1);
+    render._syncFloorMarks.call(renderer, 0);
+    assert.deepEqual(layout(), firstVisit, 'returning to the yard restores the same layout and shapes');
+    floor.dispose();
+    host._berthLayer.dispose();
+    deck.geometry.dispose();
+    deck.material.dispose();
+    return firstVisit;
+  };
+  assert.deepEqual(capture(), capture());
 });

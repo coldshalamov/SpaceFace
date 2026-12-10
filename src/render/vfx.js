@@ -3051,7 +3051,18 @@ export const vfx = {
       // KINETIC CATALYSTS: captured orbits/links die with the sector or run;
       // clear() empties the batch without throwing the adapter away.
       add(name, () => { this._kineticCatalystsFx?.clear(); });
-      add(name, () => { this._actionVfx?.clear(); this._stationOperationVfx?.clear(); this._bombDetonationVfx?.clear(); this._statusMatterVfx?.clear(); this._combatContactVfx?.clear(); this._emergentPayloads?.clear(); this._retireEventLightSlot(this._findSustainedEventLight('gyre-payload')); this._releaseTransientEventLights(); });
+      add(name, () => {
+        this._actionVfx?.clear();
+        this._stationOperationVfx?.clear();
+        this._bombDetonationVfx?.clear();
+        this._statusMatterVfx?.clear();
+        this._combatContactVfx?.clear();
+        this._emergentPayloads?.clear();
+        this._berthLayer?.clear();
+        if (this.state?.render) this.state.render.stationApron = null;
+        this._retireEventLightSlot(this._findSustainedEventLight('gyre-payload'));
+        this._releaseTransientEventLights();
+      });
       add(name, () => this._clearWorldTransientMatter());
       add(name, () => { this._freightLaneState = null; });
       add(name, () => this._resetDamagedPortVfx());
@@ -9483,7 +9494,8 @@ export const vfx = {
     const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
     // Berth floodlights ride the apron wake: the modelled fixtures light their stations
     // (and suppress the rig cards there) on exactly the frames the apron runs.
-    this._syncStationBerthLights(now, gain);
+    // Steady work lamps can come up while the pose is held at a berth.
+    const berthsLive = this._syncStationBerthLights(frameClock(state).wallT, gain);
     if (rows !== af.lastRows) { af.layouts.clear(); af.lastRows = rows; }
     const player = state && state.entities && state.entities.get(state.playerId);
     const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
@@ -9530,7 +9542,7 @@ export const vfx = {
         af.mesh.material.opacity = 0;
         af.mesh.geometry.setDrawRange(0, 0);
       }
-      return false;
+      return berthsLive;
     }
     const positions = scratch.positions;
     for (let vertex = 0; vertex < base * APRON_FLOOD_VERTICES_PER_QUAD; vertex += 1) {
@@ -9548,12 +9560,8 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Station berth floodlights (stationBerthLights.js): the modelled Light_Berth_<n>
-  // floodlamp masts on a station become real light. Each live fixture (at most
-  // BERTH_FLOOD_MAX_LIVE, nearest the player first) claims ONE sustained slot from the
-  // existing event-light pool through the berthFlood preset row — 0xffc890, peak 3.2,
-  // distance 140, priority 0.5, below every combat/impact row, so a busy pool evicts
-  // the farthest berth light first — and lays one soft deck pool under its mast in the
+  // Each live berth fixture claims one sustained slot from the existing event-light pool.
+  // The nearest BERTH_FLOOD_MAX_LIVE fixtures share the civil and sodium presets and the
   // single shared splat mesh. Ramps in over 0.4 s, out over 0.25 s; steady light, so
   // reduced motion needs nothing special. Runs inside the apron wake (called from
   // _updateApronFlood, which also suppresses the rig cards at fixture stations).
@@ -9613,11 +9621,12 @@ export const vfx = {
     const t = Number.isFinite(now) ? now : 0;
     const dt = Math.min(0.1, Math.max(0, t - this._berthLastNow));
     this._berthLastNow = t;
-    layer.census(indexedTypeScan(this.state, 'stations'), t);
+    const pp = this._playerPos();
+    layer.census(indexedTypeScan(this.state, 'stations'), t, pp);
+    if (this.state.render) this.state.render.stationApron = layer.nearestApron(pp);
     const fixtures = layer.readFixtures(this._berthFixtureReads || (this._berthFixtureReads = []));
     const envelopes = this._berthEnvelopes || (this._berthEnvelopes = new Map());
-    const preset = berthFloodPreset();
-    if (!preset || !this._lights || !this._scene) {
+    if (!this._lights || !this._scene) {
       this._hideBerthSplat();
       return false;
     }
@@ -9633,7 +9642,6 @@ export const vfx = {
       return false;
     }
     const accessibility = resolveVfxAccessibilityProfile(this.state.settings);
-    const pp = this._playerPos();
     const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
     const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
     const selected = selectBerthFixtures(fixtures, pl.x, pl.z, BERTH_FLOOD_MAX_LIVE);
@@ -9643,22 +9651,26 @@ export const vfx = {
     };
 
     // Fixtures leaving the live set ramp out over 0.25 s, then retire their slot.
+    let held = 0;
     for (const [key, level] of envelopes) {
-      if (isSelected(key)) continue;
-      const next = berthFloodEnvelope(level, false, dt);
       const slot = this._findSustainedEventLight(key);
+      if (isSelected(key)) {
+        if (slot) held++;
+        continue;
+      }
+      const next = berthFloodEnvelope(level, false, dt);
       if (next <= 0.001) {
         if (slot) this._retireEventLightSlot(slot);
         envelopes.delete(key);
       } else {
         envelopes.set(key, next);
         if (slot) {
-          const peak = preset.peak * next * accessibility.eventLightPeakScale;
+          const peak = level > 0 ? slot.peak * next / level : 0;
           slot.intensity = slot.peak = peak;
           slot.obj.intensity = peak * EVENT_LIGHT_GAIN;
           slot.decay = slot.t = 0;
           slot.sustained = true;
-          slot.admissionPriority = preset.priority;
+          held++;
         }
       }
     }
@@ -9668,11 +9680,12 @@ export const vfx = {
     let live = 0;
     for (let i = 0; i < selected.length; i++) {
       const fixture = selected[i];
+      const preset = berthFloodPreset(fixture.ownerClass);
       const level = berthFloodEnvelope(envelopes.get(fixture.key) || 0, true, dt);
       envelopes.set(fixture.key, level);
       let slot = this._findSustainedEventLight(fixture.key);
       if (!slot) {
-        slot = this._claimEventLightSlot(preset.priority, fixture.key);
+        slot = held < BERTH_FLOOD_MAX_LIVE ? this._claimEventLightSlot(preset.priority, fixture.key) : null;
         if (!slot) {
           // Pool pressure: evict the farthest held berth light that is leaving the
           // live set (lowest priority in the pool, farthest first), then retry once.
@@ -9693,13 +9706,16 @@ export const vfx = {
           if (victimKey) {
             this._retireEventLightSlot(this._findSustainedEventLight(victimKey));
             envelopes.delete(victimKey);
+            held--;
             slot = this._claimEventLightSlot(preset.priority, fixture.key);
           }
         }
         if (!slot) continue;
+        held++;
       }
       const peak = preset.peak * level * accessibility.eventLightPeakScale;
-      const y = Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;
+      const y = fixture.deckY != null ? fixture.y
+        : Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;
       slot.obj.position.set(fixture.x, y, fixture.z);
       slot.obj.color.set(preset.color);
       slot.obj.distance = preset.distance;
@@ -9709,7 +9725,10 @@ export const vfx = {
       slot.sustained = true;
       slot.admissionPriority = preset.priority;
       live += 1;
-      if (level > 0.02) lit.push({ x: fixture.x, z: fixture.z, level });
+      if (level > 0.02) {
+        fixture.level = level;
+        lit.push(fixture);
+      }
     }
 
     const bs = this._berthSplat || (this._initBerthSplat(), this._berthSplat);
@@ -9725,7 +9744,7 @@ export const vfx = {
         this._hideBerthSplat();
       }
     }
-    return live > 0;
+    return live > 0 || envelopes.size > 0;
   },
 
   // -------------------------------------------------------------------------
