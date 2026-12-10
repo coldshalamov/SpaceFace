@@ -445,7 +445,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, selection: false, tk: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
     _lineZoom: { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
     _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
@@ -561,6 +561,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.blend = 0;
   out.targetId = null;
   out.selection = false;
+  out.hailHold = false;
   out.tk = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
@@ -652,6 +653,11 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       out.active = true;
       out.latched = false;
       out.selection = true;
+      // A hail holds the conversation, not just the lock: while the contact answers (the sigil's
+      // own hail verdict) or the hail radial is open on this lock, the frame balances ship and
+      // contact instead of weighting the ship (see the lock bias in stepCameraFraming).
+      out.hailHold = sel.hailGlyph === true
+        || !!(state.ui && state.ui.commsRadialOpen === true);
       out.maxMult = 1; // unused: a lock's ceiling is a minimum hull size, solved in the main step
       out.x = sel.x - frameOriginX;
       out.z = sel.z - frameOriginZ;
@@ -761,7 +767,10 @@ export function stepCameraFraming(
       if (rd > reach && rd > 1e-6) { ldx *= reach / rd; ldz *= reach / rd; }
     }
     // A lock holds a ship-weighted two-fighter frame; the Line keeps its midpoint weights.
-    const lockScale = lockFit ? (1 - cfg.selectionFraming.shipWeight) / cfg.lineFraming.midpointWeight : 1;
+    // A hail hold is a conversation: ship and contact share the frame on the Line's midpoint
+    // weights (the hail verdict and the open radial arrive through resolveLineTargetLocal).
+    const lockScale = lockFit && line.hailHold ? 1
+      : lockFit ? (1 - cfg.selectionFraming.shipWeight) / cfg.lineFraming.midpointWeight : 1;
     const wx = cfg.lineFraming.midpointWeight * lockScale * line.blend;
     const wzBase = ldz < 0 ? cfg.lineFraming.southZWeight : cfg.lineFraming.northZWeight;
     const wz = wzBase * lockScale * line.blend;
@@ -1103,6 +1112,7 @@ export function stepCameraFraming(
   out.clampedToSafeZone = finalClamp.clamped;
   out.targetOffFrame = targetOffFrame;
   out.lockFit = lockFit;
+  out.hailHold = lockFit && line.hailHold === true;
 
   return out;
 }

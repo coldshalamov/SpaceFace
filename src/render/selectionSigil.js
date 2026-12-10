@@ -33,6 +33,7 @@
 import * as THREE from 'three';
 
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { contactHailAvailability } from '../data/contactHail.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
 import { presentedXZ } from './frameView.js';
@@ -201,6 +202,35 @@ export function selectionSigilDrawn(state) {
   return resolveSelectionSigilSubject(state);
 }
 
+// The hail glyph's one verdict: the LOCKED contact answers a hail (contactHail.js owns that
+// call, through player.targetId) and is not hostile to the player. Hostile contacts keep the red
+// class glyph-free even when a toll/parley channel answers; a lock nobody answers stays cargo.
+// The verdict is read once per sim tick per state: resolveSelectionSigil and the camera both ask
+// every frame, and contactHailAvailability walks contact classifications. Fail-closed: any throw
+// or missing live route reads as "nobody answers", never as a glyph over the wrong hull.
+const _hailVerdict = { state: null, tick: null, targetId: null, glyph: false };
+export function lockedHailGlyph(state, subject) {
+  const player = state && state.player;
+  if (!player || !subject || subject.id == null || subject.id !== player.targetId) return false;
+  const tick = Number.isInteger(state.tick) ? state.tick
+    : Number.isFinite(state.simTime) ? Math.floor(state.simTime * 60) : 0;
+  if (_hailVerdict.state === state && _hailVerdict.tick === tick
+    && _hailVerdict.targetId === subject.id) return _hailVerdict.glyph;
+  let glyph = false;
+  try {
+    const hostile = player.targetKind === 'hostile'
+      || isHostileToPlayer(subject, player.team, state);
+    if (!hostile) {
+      const availability = contactHailAvailability(state);
+      glyph = !!(availability && availability.enabled === true
+        && availability.targetId === subject.id);
+    }
+  } catch (e) { glyph = false; }
+  _hailVerdict.state = state; _hailVerdict.tick = tick;
+  _hailVerdict.targetId = subject.id; _hailVerdict.glyph = glyph;
+  return glyph;
+}
+
 function resolveSelectionSigilSubject(state) {
   const player = (state && state.player) || null;
   // Blue: the game's own pointing. The one owner today is the authored onboarding trainer that the
@@ -217,20 +247,28 @@ function resolveSelectionSigilSubject(state) {
         id: body.id, x: _drawn.x, z: _drawn.z,
         radius: Math.max(2, Number(body.radius) || 6),
         klass: SIGIL_CLASS.FRIENDLY,
+        hailGlyph: false,
       };
     }
   }
   const subject = resolveSubjectEntity(state);
   if (!subject || !subject.pos || !presentedXZ(state, subject, _drawn)) return null;
+  // A locked hailable contact wears the blue friendly class and its hail glyph: the Tab/Shift-Tab
+  // chooser only ever stamps hostile/object, so without this the first-dock cutter — a friendly
+  // ship somebody can talk to — wore the grey cargo circle and said nothing about the channel.
+  const hailGlyph = lockedHailGlyph(state, subject);
+  const locked = !!(player && subject.id === player.targetId);
   return {
     id: subject.id,
     x: _drawn.x,
     z: _drawn.z,
     radius: Math.max(2, Number(subject.radius) || 6),
+    hailGlyph,
     // A Tab lock carries the sim's own verdict (player.targetKind: the same chooser that picked it),
     // so the colour never depends on a second hostility guess made here from partial mirror data.
-    klass: player && subject.id === player.targetId && (player.targetKind === 'hostile' || player.targetKind === 'object')
-      ? (player.targetKind === 'hostile' ? SIGIL_CLASS.HOSTILE : SIGIL_CLASS.CARGO)
+    klass: locked && player.targetKind === 'hostile' ? SIGIL_CLASS.HOSTILE
+      : hailGlyph ? SIGIL_CLASS.FRIENDLY
+      : locked && player.targetKind === 'object' ? SIGIL_CLASS.CARGO
       : classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
   };
 }
@@ -311,7 +349,8 @@ void main() {
 //   ring 0 outer gear outline   1 outer rail   2 inner gear outline   3 inner rail
 //        4 bezel ticks (u = tick, v = along the tick)   5 bezel rails   6 hub ratchet + hub ring
 //        7 hub spokes   8 idler gears   9 loose dust   10 the stencilled F (the rope prompt)
-const RING_COUNTS = Object.freeze([1100, 360, 420, 240, 400, 360, 170, 36, 150, 50, 110]);
+//        11 the hail broadcast glyph (dot + three arcs) inside the blue friendly circle
+const RING_COUNTS = Object.freeze([1100, 360, 420, 240, 400, 360, 170, 36, 150, 50, 110, 96]);
 export const SIGIL_PARTICLE_COUNT = RING_COUNTS.reduce((a, b) => a + b, 0);
 
 const PARTICLE_VERT = /* glsl */`
@@ -328,6 +367,7 @@ uniform float uRetract;
 uniform float uCalm;     // 1 = reduced flash: no travelling packets, lit tick, ripple or twinkle
 uniform float uOut;      // 1 = an object pick past the Line's reach: sparse, grey, dim
 uniform float uRope;     // the rope prompt: 1 = the Line can latch this pick (stencilled F), 2 = past reach (dashed rim)
+uniform float uHail;     // 1 = the locked contact answers a hail: the broadcast glyph stands inside the blue circle
 uniform float uScale;    // marker radius in world units
 uniform float uParallax; // height of the bezel layer above the deck layer
 uniform float uViewH;    // render-target height in px (point sizes are screen-consistent)
@@ -475,7 +515,7 @@ void main() {
     p = r * vec2(cos(a), sin(a));
     bright = 0.22 + 0.3 * s3;
     sz = 0.0085;
-  } else {
+  } else if (ring < 10.5) {
     // The rope prompt: a stencilled F, upright on screen, standing at the circle's screen-bottom (6 o'clock) edge as the chase camera sees it (screen right = world -x,
     // screen up = world +z). It
     // exists only while the Line can latch this pick (uRope 1); the verb word lives in text, not here.
@@ -492,6 +532,25 @@ void main() {
     p = vec2(-g.x, g.y - 1.17);
     bright = 1.05;
     sz = 0.0105;
+  } else {
+    // The hail glyph: a broadcast dot throwing three arcs screen-up, standing inside the blue
+    // circle above its hub (screen right = world -x, screen up = world +z, as the F reads).
+    // It exists only on the friendly class while the locked contact answers (uHail 1); the
+    // verb word (HAIL) lives in text, not here.
+    alive = (uHail > 0.5 && focus) ? 1.0 : 0.0;
+    float seg = floor(u * 4.0);
+    float t = fract(u * 4.0);
+    vec2 g;
+    if (seg < 0.5) {
+      g = vec2((s2 - 0.5) * 0.04, (s3 - 0.5) * 0.04);
+    } else {
+      float R = seg < 1.5 ? 0.055 : (seg < 2.5 ? 0.095 : 0.135);
+      float a = (t * 2.0 - 1.0) * 1.05;
+      g = vec2(R * sin(a), R * cos(a)) + (s2 - 0.5) * 0.005;
+    }
+    p = vec2(-g.x, g.y + 0.30);
+    bright = 1.15;
+    sz = 0.011;
   }
 
   // Out of the Line's reach: half the particles gone and the rest in dashes (sparse, broken, quiet).
@@ -616,6 +675,7 @@ export class SelectionSigil {
       uBreath: { value: 0.5 },
       uOut: { value: 0 },
       uRope: { value: 0 },
+      uHail: { value: 0 },
       uScale: { value: 1 },
       uParallax: { value: SIGIL_PARALLAX_MIN },
       uViewH: { value: 800 },
@@ -694,6 +754,7 @@ export class SelectionSigil {
     this._radius = 0;
     this._id = null;
     this._klass = SIGIL_CLASS.FRIENDLY;
+    this._hailGlyph = false;
     this._tintTarget = null;
     this._tintSettled = false;
     this._clock = 0;
@@ -807,6 +868,9 @@ export class SelectionSigil {
     const out = klass === SIGIL_CLASS.CARGO && subject && subject.reach === REACH_OUT;
     // The rope prompt rides on the same verdict for every pick the Line could take.
     const rope = subject && subject.reach === REACH_OUT ? 2 : subject && subject.reach === REACH_IN && subject.fKey === true ? 1 : 0;
+    // The hail glyph rides only on the blue class: a hostile or cargo subject handed a stray
+    // hailGlyph flag by a caller still draws no broadcast mark.
+    this._hailGlyph = klass === SIGIL_CLASS.FRIENDLY && !!subject && subject.hailGlyph === true;
     const run = out ? step * SIGIL_OUT_CLOCK : step;
     if (!this._motionReduce) this._clock += run;
     this._age += step;
@@ -829,6 +893,7 @@ export class SelectionSigil {
     this._u.uGain.value = 1.0;
     this._u.uOut.value = out ? 1 : 0;
     this._u.uRope.value = rope;
+    this._u.uHail.value = this._hailGlyph ? 1 : 0;
     this._tint(klass, step);
 
     this._u.uPhase.value = this._clock * 0.62;
@@ -904,6 +969,7 @@ export class SelectionSigil {
       visible: !!(this.mesh && this.mesh.visible),
       renderOrder: this._points ? this._points.renderOrder : null,
       klass: this._klass,
+      hailGlyph: this._hailGlyph === true,
       fade: this._u ? this._u.uFade.value : 1,
       radius: this._radius,
       x: this._x,

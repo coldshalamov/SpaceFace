@@ -53,6 +53,16 @@ const COLOR_GUN_RING = 'rgba(246, 206, 122, 0.36)';
 const COLOR_LINE_RING = 'rgba(154, 236, 248, 0.42)';
 const COLOR_REF_RING = 'rgba(170, 212, 228, 0.14)';
 
+// The one legend line on the flight chart: the SELECTION SIGIL's three class colours (PALETTE in
+// src/render/selectionSigil.js — hostile red, friendly blue, cargo grey), so the colours a locked
+// contact wears in the world are named on the scope. This is not the tactical job palette:
+// CONTACT_JOB_PALETTE's eight job hues still carry enemy jobs on the scope itself.
+export const MINIMAP_SIGIL_LEGEND = Object.freeze([
+  Object.freeze({ key: 'hostile', label: 'HOSTILE', color: '#ff2a3d' }),
+  Object.freeze({ key: 'friendly', label: 'FRIENDLY', color: '#2eaaff' }),
+  Object.freeze({ key: 'cargo', label: 'CARGO', color: '#c6d6ea' }),
+]);
+
 export { isRockRecord };
 
 
@@ -1075,6 +1085,28 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       g.textBaseline = 'bottom';
       g.fillStyle = 'rgba(196, 228, 238, 0.88)';
       g.fillText(rangeLabel, width - 14, height - 8);
+    }
+
+    // Sigil legend, one line at bottom-left opposite the range figure: three swatches naming the
+    // lock colours the scope's own contacts are judged by. Only where the line fits beside the
+    // range label; the small chart stays icons-and-rings only.
+    if (width >= 260) {
+      g.font = canvasFont(600, textPx, 'data');
+      g.textAlign = 'left';
+      g.textBaseline = 'bottom';
+      let legendX = 14;
+      const legendY = height - 8;
+      for (let i = 0; i < MINIMAP_SIGIL_LEGEND.length; i += 1) {
+        const swatch = MINIMAP_SIGIL_LEGEND[i];
+        g.fillStyle = swatch.color;
+        g.fillRect(legendX, legendY - 9, 9, 9);
+        g.strokeStyle = 'rgba(6, 16, 24, 0.85)';
+        g.lineWidth = 1;
+        g.strokeRect(legendX + 0.5, legendY - 8.5, 8, 8);
+        g.fillStyle = 'rgba(196, 228, 238, 0.88)';
+        g.fillText(swatch.label, legendX + 13, legendY);
+        legendX += 13 + g.measureText(swatch.label).width + 12;
+      }
     }
 
     if (blind) {
