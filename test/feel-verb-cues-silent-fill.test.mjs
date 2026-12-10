@@ -13,8 +13,7 @@ import {
   HERO_BOSS_BREAK_SILENT_REASON,
   HERO_IMPACT_GAIN,
   HERO_PRIORITY_CLASS,
-  HERO_SNAP_GAIN,
-  HERO_SNAP_RECIPE,
+  HERO_RAZOR_RELEASE_SILENT_REASON,
   HERO_THROW_IMPACT_BY_CLASS,
   HERO_WALLOP_DUCK_GAIN,
   HERO_WALLOP_DUCK_S,
@@ -65,16 +64,20 @@ function harness() {
 
 const recipesOf = (h) => h.played.map((play) => play.recipe);
 
-test('razor release snaps like a rope and never wallops', () => {
+test('razor release is silent here: the graded instrument owns its voice', () => {
   const h = harness();
+  const beats = [];
+  h.bus.on('hero:beat', (p) => beats.push(p));
   // The production receipt carries the target's site (tetherGameplay targetX/targetZ).
-  h.bus.emit('tether:releaseRated', { classification: 'razor', targetId: 2, sourceId: 1, targetX: 100, targetZ: 0 });
-  assert.deepEqual(recipesOf(h), [HERO_SNAP_RECIPE]);
-  assert.equal(h.played[0].opts.gain, HERO_SNAP_GAIN);
-  assert.equal(h.played[0].opts.priorityClass, HERO_PRIORITY_CLASS);
-  assert.equal(h.played[0].opts.critical, true, 'the snap cuts through the kill-confirm squelch');
-  assert.deepEqual(h.played[0].opts.position, { x: 100, z: 0 });
-  assert.equal(h.ducks.length, 0, 'a snap ducks nothing');
+  h.bus.emit('tether:releaseRated', { classification: 'razor', deliberate: true, targetId: 2, sourceId: 1, targetX: 100, targetZ: 0 });
+  assert.deepEqual(h.played, [], 'no hero-beat snap doubles the instrument release');
+  assert.deepEqual(h.ducks, [], 'a silent razor beat ducks nothing');
+  assert.equal(beats.length, 1, 'the beat still fires for the visual stop');
+  assert.equal(beats[0].cause, 'razorRelease');
+  assert.deepEqual(beats[0].pos, { x: 100, z: 0 });
+  assert.equal(heroBeatVoice({ cause: 'razorRelease', pos: { x: 0, z: 0 }, massClass: 'heavy' }).silentReason,
+    HERO_RAZOR_RELEASE_SILENT_REASON);
+  assert.match(HERO_RAZOR_RELEASE_SILENT_REASON, /masslineInstrument release/);
   heroBeat.destroy();
 });
 
@@ -177,7 +180,7 @@ test('every silent verb names its voice or its reason, dispatched exactly once',
 
 test('every named recipe exists in the catalog', () => {
   for (const recipe of [
-    HERO_WALLOP_RECIPE, HERO_SNAP_RECIPE, ...Object.values(HERO_THROW_IMPACT_BY_CLASS),
+    HERO_WALLOP_RECIPE, ...Object.values(HERO_THROW_IMPACT_BY_CLASS),
     WRECK_SPLIT_RECIPE, 'sfx_rope_throw_whoosh', 'sfx_tumble_whoosh',
     'sfx_round_clear', 'sfx_champion_arrive', 'sfx_death_sting', 'sfx_boss_down', 'sfx.killConfirmed',
   ]) {

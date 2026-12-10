@@ -306,7 +306,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // without duplicating that direct cue.
   'bombs:detonated': 'sfx_bomb_concussion_shove',
   // hull:fractured is a brittle rock/hull split: the mining fracture break (sub + noise) reads
-  // as breakage, not combustion, and stays distinct from sfx_explosion_small.
+  // as breakage, not combustion, and stays distinct from sfx_explosion_small. Playback rides
+  // the fracture audio:cue the emitter sends next (owner entry below); this row names the
+  // recipe for the audit so the verb route never plays a second copy beside the cue.
   'hull:fractured': 'sfx_mining_fracture_break',
   // cargo:hotDockSpill announces through cargo's own undock receipt (toast + audio:cue 'alert'):
   // the spill lands under the dock clunk with the station hub up, so a verb-route sting here
@@ -350,10 +352,10 @@ export const PLAYER_ACTION_CUES = Object.freeze({
 
   // ── Silent-verb fill (fh2-feel-verbs-silent-verbs-wiring): every remaining beat names
   // its one voice here, or its documented silence. No second voice on any beat.
-  // hero:beat is voiced per cause by feelVerbCues (razorRelease -> the rope snap only,
-  // throwKillHeavy/ploughKill -> the wallop with its mass-graded impact, bossBreak ->
-  // SILENT here, owned by boss-kill-moment). The row names the wallop head; the owner
-  // entry below keeps the table from dispatching a second copy.
+  // hero:beat is voiced per cause by feelVerbCues (razorRelease -> silent here, owned by
+  // the graded masslineInstrument release; throwKillHeavy/ploughKill -> the wallop with
+  // its mass-graded impact, bossBreak -> SILENT here, owned by boss-kill-moment). The row
+  // names the wallop head; the owner entry below keeps the table from dispatching a second copy.
   'hero:beat': 'sfx_hero_wallop',
   // wreck:split is voiced by feelVerbCues as one class-graded layer under the kill's
   // fracture break. (The brief named a `sfx_wreck_split` recipe; no such recipe exists —
@@ -445,6 +447,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'dock:docked': 'audioSystem._onDocked',
   'dock:undocked': 'audioSystem._onUndocked',
   'bombs:detonated': 'bombs detonation audio cue',
+  'hull:fractured': 'audioSystem audio:cue fracture_break',
   'player:respawn': 'audioSystem._onPlayerRespawn',
   'telekinesis:cast': 'feelVerbCues',
   'telekinesis:refused': 'feelVerbCues',

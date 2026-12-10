@@ -13,9 +13,10 @@
 // the hull break the kill already plays — class-graded, never a second explosion.
 //
 // And `hero:beat` ({ cause, pos, impactNormal, massClass }): each cause has its own voice —
-// a razor release snaps like a rope (never the wallop), a heavy throw kill and a plough kill
-// wallop with their mass-graded impact under it, and a boss break stays silent here because
-// the boss-kill moment already owns that fall.
+// a razor release stays silent here because the graded Massline instrument owns its voice
+// (this beat drives only the visual stop), a heavy throw kill and a plough kill wallop with
+// their mass-graded impact under it, and a boss break stays silent here because the
+// boss-kill moment already owns that fall.
 //
 // The verb table marks these rows owned by 'feelVerbCues' so the generic dispatcher never adds a
 // second copy of the same voice. This module is the cast's one receipt: the mass-weighted body and
@@ -48,10 +49,9 @@ export const FEEL_CANCEL_RECIPE = 'sfx_undock_release';
 export const FEEL_CANCEL_GAIN = 0.35; // -9 dB
 
 // The `wreck:split` voice: a medium or larger hull breaking along its seam plays the authored
-// low tearing sub under the existing kill/rupture cue. It is never a second explosion — the
-// hull break already speaks through `presentation.mining.fracture_break` (the layered break
-// containing this same sub); this is the body of that break, one class-graded layer at the
-// split site. No new recipe and no new sample.
+// low tearing sub. It is never a second explosion — on the split path the fracture cue
+// contributes only its noise layer (audioSystem routes it in `_onCue`), so this class-graded
+// sub is the break's one low body at the split site. No new recipe and no new sample.
 export const WRECK_SPLIT_RECIPE = 'sfx_mining_fracture_sub';
 export const WRECK_SPLIT_GAIN = Object.freeze({ medium: 0.34, heavy: 0.46, capital: 0.60 });
 export const WRECK_SPLIT_RATE = Object.freeze({ medium: 1, heavy: 0.94, capital: 0.86 });
@@ -59,13 +59,16 @@ export const WRECK_SPLIT_PIECES_STEP = 0.02; // per piece above the two-piece mi
 export const WRECK_SPLIT_PIECES_CAP = 0.06; // a many-piece break never outgrows the rupture
 export const WRECK_SPLIT_MIN_PIECES = 2;
 
-// The `hero:beat` voices, by cause. A release is a rope, not a cannon: `razorRelease` plays
-// only the release snap. The two collision kills play the wallop with the thrown body's
-// impact graded by the hull class the beat already names. `bossBreak` is SILENT here with
-// its reason: the boss-kill moment owns that fall (`sfx_boss_down` through its moment gate),
-// and a second voice on the same beat would speak over it.
-export const HERO_SNAP_RECIPE = 'sfx_rope_release_snap';
-export const HERO_SNAP_GAIN = 0.7;
+// The `hero:beat` voices, by cause. `razorRelease` is SILENT here with its reason: the
+// graded Massline instrument already owns the razor release voice (its pitched
+// `sfx_massline_release` plus the razor overtone), so the hero beat drives only the
+// visual stop for a razor — a second rope snap would double the cut. The two collision
+// kills play the wallop with the thrown body's impact graded by the hull class the beat
+// already names. `bossBreak` is SILENT here with its reason: the boss-kill moment owns
+// that fall (`sfx_boss_down` through its moment gate), and a second voice on the same
+// beat would speak over it.
+export const HERO_RAZOR_RELEASE_SILENT_REASON =
+  'Owned by masslineInstrument release (graded sfx_massline_release); the hero beat drives only the visual stop for a razor release.';
 export const HERO_WALLOP_RECIPE = 'sfx_hero_wallop';
 export const HERO_WALLOP_GAIN = 0.9;
 export const HERO_IMPACT_GAIN = 0.55; // the same body gain the verb table gives an impact
@@ -147,7 +150,7 @@ export function heroBeatVoice(payload) {
     return { layers: [], silentReason: HERO_BOSS_BREAK_SILENT_REASON };
   }
   if (payload.cause === 'razorRelease') {
-    return { layers: [{ recipe: HERO_SNAP_RECIPE, gain: HERO_SNAP_GAIN }] };
+    return { layers: [], silentReason: HERO_RAZOR_RELEASE_SILENT_REASON };
   }
   if (payload.cause === 'throwKillHeavy') {
     const impact = HERO_THROW_IMPACT_BY_CLASS[payload.massClass] || HERO_THROW_IMPACT_BY_CLASS.medium;
