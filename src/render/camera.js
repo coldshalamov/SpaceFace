@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
+import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { damp } from '../core/math.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
@@ -400,13 +401,6 @@ function clamp01(value) {
 function cameraGateOf(state) {
   const gate = state && state.render && state.render.cameraGate;
   return gate && typeof gate.motion === 'function' ? gate : null;
-}
-
-function isMotionReduced(state) {
-  return !!(state && state.settings && (
-    state.settings.video && state.settings.video.motionReduce
-    || state.settings.accessibility && state.settings.accessibility.motionPreference === 'reduce'
-  ));
 }
 
 export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
@@ -857,7 +851,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // PQ-159.02: freeze chase composition for `durationS` so a rated moment reads. Reduce-motion
     // skips the hold (a freeze is not vestibular motion).
     hold(durationS, cause) {
-      if (isMotionReduced(state)) return;
+      if (motionReducedFromSettings(state?.settings)) return;
       let d = Math.max(0, finiteOr(durationS, CAMERA_HOLD_S));
       // OVH-06a / R10: hitstop belongs to hero beats only (40-60 ms, once per 0.8 s). A camera
       // hold is presentation-only - the simulation never pauses.
@@ -873,7 +867,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const accepted = cameraDirector.requestLook(req);
       if (req && req.kind === 'death') {
         _deathCam = true;
-        if (!isMotionReduced(state)) {
+        if (!motionReducedFromSettings(state?.settings)) {
           _holdT = Math.max(_holdT, DEATH_CAM_HOLD_S); // the player's death picture is not collision hitstop
         }
       }
@@ -888,7 +882,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     deathCam() {
       // The picture goes overhead even when reduced motion skips the hold.
       _deathCam = true;
-      if (!isMotionReduced(state)) {
+      if (!motionReducedFromSettings(state?.settings)) {
         _holdT = Math.max(_holdT, DEATH_CAM_HOLD_S); // the player's death picture is not collision hitstop
       }
       cameraDirector.requestLook({ kind: 'death', subject: null, priority: 3, holdS: DEATH_CAM_HOLD_S, returnS: 0 });
@@ -906,7 +900,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // motionReduce (shortened). Cruise-drop settle stays owned by its own spec2/02 §1 path.
     easeRecenter(durS) {
       const base = Math.max(0.05, Number.isFinite(durS) ? durS : 0.4);
-      _recenterDur = isMotionReduced(state) ? base * 0.25 : base;
+      _recenterDur = motionReducedFromSettings(state?.settings) ? base * 0.25 : base;
       _recenterT = _recenterDur;
     },
     // clearanceAt(x, z, y): optional renderer callback returning the lowest world-space Y the
@@ -1071,7 +1065,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.fov = baseFov;
         _framingView.aspect = cam.aspect;
         _framingView.tiltDeg = c.tilt || 60;
-        _framingView.motionReduced = isMotionReduced(state);
+        _framingView.motionReduced = motionReducedFromSettings(state?.settings);
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
         // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX.
         _framingView.groupFitZoomCap = resolveCombatCompositionZoomCap(p, {
@@ -1142,7 +1136,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           1 / SPEED_ZOOM_SPEED_SMOOTHING_S,
           frameDt,
         );
-        const rawExceptional = isMotionReduced(state) ? 0 : readOwnedExceptionalSpeed(state);
+        const rawExceptional = motionReducedFromSettings(state?.settings) ? 0 : readOwnedExceptionalSpeed(state);
         if (rawExceptional > 0) {
           _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
         } else {
@@ -1154,7 +1148,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           _boostZoomFactor,
           !!(p.flags && p.flags.boosting),
           frameDt,
-          isMotionReduced(state),
+          motionReducedFromSettings(state?.settings),
         );
 
         _directorView.followX = framingOut.focusX;
@@ -1403,7 +1397,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (!directorOwnsComposition) {
         _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);
       }
-      const reduced = isMotionReduced(state);
+      const reduced = motionReducedFromSettings(state?.settings);
       const stern = !!p && !_deathCam && resolveSteeringView(state, { death: _deathCam }) === 'racing';
       const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,
         !reduced && !state.settings?.accessibility?.motionReduce && !stern && !_deathCam

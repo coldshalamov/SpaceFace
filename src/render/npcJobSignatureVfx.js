@@ -1,5 +1,6 @@
 import { FIELD_JOB_SIGNATURE_CRAFT } from '../data/occupationalTrafficCraft.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from './tabletopPolicy.js';
+import { motionReducedFromSettings } from './vfxAccessibility.js';
 
 // Pure presentation grammar for the NPC job seam — "The Working Light" made visible.
 //
@@ -714,13 +715,6 @@ export function bindNpcJobThreatReaction(bus, records) {
   };
 }
 
-function reducedMotionOf(state) {
-  const settings = state && state.settings || null;
-  const video = settings && settings.video || null;
-  const accessibility = settings && settings.accessibility || null;
-  return !!((video && video.motionReduce) || (accessibility && accessibility.motionPreference === 'reduce'));
-}
-
 function ensureLiveCueState(host) {
   if (!host._npcIntakePending) host._npcIntakePending = new Map();
   if (!host._npcIntakeSeen) host._npcIntakeSeen = new Set();
@@ -833,7 +827,7 @@ function drawPendingIntakes(host) {
   if (!pending || pending.size === 0 || typeof host._emitNpcJobSignature !== 'function') return 0;
   const profile = NPC_JOB_SIGNATURE_PROFILES[ORE_INTAKE_PROFILE_ID];
   if (!profile) return 0;
-  const reduced = reducedMotionOf(host.state);
+  const reduced = motionReducedFromSettings(host.state?.settings);
   const slot = intakeScratch(host);
   let extra = 0;
   for (const [key, rec] of pending) {
@@ -862,7 +856,7 @@ function drawPendingThreats(host) {
   const pending = host && host._npcThreatPending;
   if (!pending || pending.size === 0) return 0;
   const close = resolveNpcJobReaction('miner', 0, 'work');
-  const reduced = reducedMotionOf(host.state);
+  const reduced = motionReducedFromSettings(host.state?.settings);
   let extra = 0;
   for (const [jobId] of pending) {
     const located = locateMinerJob(host, jobId);

@@ -36,7 +36,7 @@ import {
   velocityBandDrive,
 } from './velocityLanguage.js';
 import { resolveMasslineFeelPunch } from './masslinePresentation.js';
-import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
+import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { shouldRedrawAfterLatePresent } from './admissionSliceBudget.js';
 import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeCache.js';
 import {
@@ -1092,8 +1092,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     // lives (the sim never sees state.render.cameraCtrl). Reduced motion skips it.
     bus.on('telekinesis:enter', () => {
       const st = this.state;
-      const reduced = (st && st.settings && st.settings.video && st.settings.video.motionReduce)
-        || (st && st.settings && st.settings.accessibility && st.settings.accessibility.motionPreference === 'reduce');
+      const reduced = motionReducedFromSettings(st?.settings);
       const ctrl = st && st.render && st.render.cameraCtrl;
       if (!reduced && ctrl && typeof ctrl.pushZoom === 'function') ctrl.pushZoom(-0.05, 0.3);
     });
@@ -1196,8 +1195,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const state = this.state;
     if (!state || state.mode !== 'flight' || !this._modalClear()) return false;
     if (photoModeFeelPresentation(state).silencePunch) return false;
-    const mr = !!(state.settings && (state.settings.video?.motionReduce
-      || state.settings.accessibility?.motionPreference === 'reduce'));
+    const mr = motionReducedFromSettings(state.settings);
     return this._bodyImpactCompression.record(entityId, rating, normal, state, mr, pos);
   },
 
@@ -1407,8 +1405,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       return true;
     }
     if (typeof ctrl.pushZoom !== 'function') return false;
-    const reduced = (st.settings && st.settings.video && st.settings.video.motionReduce)
-      || (st.settings && st.settings.accessibility && st.settings.accessibility.motionPreference === 'reduce');
+    const reduced = motionReducedFromSettings(st.settings);
     if (reduced) return false;
     const factor = Number.isFinite(cfg.breakZoomFactor) ? cfg.breakZoomFactor : 0.12;
     ctrl.pushZoom(factor, holdS + returnS);
@@ -1515,8 +1512,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (photoFeel.silencePunch) {
         this._bodyImpactCompression.clear();
       } else {
-        const mr = !!(this.state && this.state.settings && (this.state.settings.video?.motionReduce
-          || this.state.settings.accessibility?.motionPreference === 'reduce'));
+        const mr = motionReducedFromSettings(this.state?.settings);
         this._bodyImpactCompression.step(frameDt, mr);
       }
     }

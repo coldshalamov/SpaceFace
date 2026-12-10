@@ -151,7 +151,7 @@ import {
 } from './tabletopPolicy.js';
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
-import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap } from './vfxAccessibility.js';
+import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, motionReducedFromSettings } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
 import { createSceneLight, nocturneForScene, eventPriorityClass } from './nocturne/bridge.js';
@@ -6931,13 +6931,7 @@ export const vfx = {
   _updateStationSideEvents(step) {
     const slots = this._stationSideEventSlots;
     if (!slots || !slots.length) return 0;
-    const settings = this.state && this.state.settings || null;
-    const video = settings && settings.video || null;
-    const accessibility = settings && settings.accessibility || null;
-    const reducedMotion = !!(
-      (video && video.motionReduce)
-      || (accessibility && accessibility.motionPreference === 'reduce')
-    );
+    const reducedMotion = motionReducedFromSettings(this.state?.settings);
     const player = this.helpers && this.helpers.player
       ? this.helpers.player()
       : this._ent(this.state.playerId);
@@ -8249,7 +8243,7 @@ export const vfx = {
     input.active = postActive || preActive || heldActive;
     input.held = heldActive;
     input.timeS = this._t;
-    input.reducedMotion = masslineReleaseMotionReduced(state && state.settings);
+    input.reducedMotion = motionReducedFromSettings(state && state.settings);
     input.reducedFlash = masslineReleaseFlashReduced(state && state.settings);
     input.classification = postActive ? arc.ratingClassification : null;
     input.releaseScore = postActive ? arc.ratingScore : 0;
@@ -10083,7 +10077,7 @@ export const vfx = {
     const f = this._apexFlare;
     if (!f?.active) return false;
     return f.updateRelease(this._t, this._ent(f.targetId),
-      masslineReleaseMotionReduced(this.state?.settings),
+      motionReducedFromSettings(this.state?.settings),
       masslineReleaseFlashReduced(this.state?.settings));
   },
 
@@ -19007,13 +19001,6 @@ function releaseClassificationColor(classification) {
   if (classification === 'clean') return '#d7f7ff';
   if (classification === 'good') return '#7ce4ff';
   return '#6f91a0';
-}
-
-function masslineReleaseMotionReduced(settings) {
-  const video = settings && settings.video;
-  const accessibility = settings && settings.accessibility;
-  return !!((video && video.motionReduce)
-    || (accessibility && accessibility.motionPreference === 'reduce'));
 }
 
 function masslineReleaseFlashReduced(settings) {

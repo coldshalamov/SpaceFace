@@ -29,6 +29,14 @@ test('no module or stylesheet reads the OS reduced-motion flag except the one Mo
   assert.deepEqual(bad, [], 'read the Motion setting (html.sf-reduce-motion), never the OS media query');
 });
 
+test('render code reads the Motion preference through vfxAccessibility', () => {
+  const owner = join('src', 'render', 'vfxAccessibility.js');
+  const duplicates = walk(join('src', 'render')).filter((file) =>
+    file !== owner && /\bmotionPreference\s*===\s*['"]reduce['"]/.test(readFileSync(file, 'utf8'))
+  );
+  assert.deepEqual(duplicates, [], 'read the Motion preference through motionReducedFromSettings');
+});
+
 test('with the OS flag on reduce and Motion = Full, menu motion still runs', async () => {
   const prevMatch = globalThis.matchMedia;
   const prevDoc = globalThis.document;

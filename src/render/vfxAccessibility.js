@@ -32,6 +32,10 @@ const REDUCED_BOTH = Object.freeze({
   eventLightPeakScale: 0.1,
 });
 
+export function motionReducedFromSettings(settings) {
+  return !!(settings?.video?.motionReduce || settings?.accessibility?.motionPreference === 'reduce');
+}
+
 /** Resolve shared immutable policy so hot VFX paths do not allocate per effect. */
 export function resolveVfxAccessibilityProfile(settings) {
   const video = settings && settings.video || {};

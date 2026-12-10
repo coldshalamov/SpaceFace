@@ -8,6 +8,7 @@ import {
   writeNpcJobSignatureFrame,
 } from '../npcJobSignatureVfx.js';
 import { worldNowFor } from '../worldFrame.js';
+import { motionReducedFromSettings } from '../vfxAccessibility.js';
 
 // The fallback remains local when the persisted route cannot resolve a live asteroid.
 const NPC_JOB_CUT_BEAM_FALLBACK = 26;
@@ -94,13 +95,7 @@ export function createNpcJobSignatureMethods({
       const byId = this.state && this.state.npcJobs && this.state.npcJobs.byId;
       if (!slots || !slots.length || !byId) return 0;
 
-      const settings = this.state && this.state.settings || null;
-      const video = settings && settings.video || null;
-      const accessibility = settings && settings.accessibility || null;
-      const reducedMotion = !!(
-        (video && video.motionReduce)
-        || (accessibility && accessibility.motionPreference === 'reduce')
-      );
+      const reducedMotion = motionReducedFromSettings(this.state?.settings);
       const player = this.helpers && this.helpers.player
         ? this.helpers.player()
         : this._ent(this.state.playerId);

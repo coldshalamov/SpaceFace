@@ -10,6 +10,7 @@ import { readFrameOrigin } from '../frameCoordinates.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
 import { machineryPicture } from './effectsCause.js';
 import { worldNowFor } from '../worldFrame.js';
+import { motionReducedFromSettings } from '../vfxAccessibility.js';
 
 const STATIONS=6,JOBS=8,TAU=Math.PI*2;
 const JOB_PROFILES=[CERES_JOB_ACTION_VFX_PROFILES.oreCut,CERES_JOB_ACTION_VFX_PROFILES.transfer,
@@ -219,7 +220,7 @@ export class StationOperationVfx {
     if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce||a11y?.motionPreference==='reduce');
+    const reduced=motionReducedFromSettings(state.settings)||!!(a11y?.reducedMotion||a11y?.motionReduce);
     const flash=!!(video?.flashReduce||a11y?.reducedFlash||a11y?.flashReduce);
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.particleOptions);

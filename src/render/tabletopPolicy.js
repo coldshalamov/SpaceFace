@@ -9,6 +9,7 @@
 // drive the same policy the live path uses.
 
 import { viewHalfExtents } from './entityViewSyncBand.js';
+import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
 import { damp } from '../core/math.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
@@ -1085,14 +1086,6 @@ function cameraThreatCandidates(state) {
 // written in place, returns `out` (or a fresh record when out is absent);
 // ndcX/ndcY ride along for tests and diagnostics.
 
-function chaseLaneMotionReduced(state) {
-  const settings = state && state.settings;
-  return !!(settings && (
-    settings.video && settings.video.motionReduce
-    || settings.accessibility && settings.accessibility.motionPreference === 'reduce'
-  ));
-}
-
 const _laneFocusSeed = { x: 0, z: 0 };
 const _laneSafeInput = { x: 0, z: 0 };
 const _laneSafeOpts = { zoom: 0, fov: 50, aspect: 16 / 9 };
@@ -1137,7 +1130,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   // that every hull reads as a ship, wide enough for the horde; the 28 px hull floor is untouched.
   const swarmFrame = isSwarmControls(state) ? Math.sqrt(SWARM_FRAME_AREA) : 1;
   const baseZoom = resolveChaseBaseZoom(camera.zoom, video.chaseClose) * swarmFrame;
-  const motionReduced = chaseLaneMotionReduced(state);
+  const motionReduced = motionReducedFromSettings(state?.settings);
 
   // The sim's own floating origin belongs to the DERIVED path below — entity
   // positions are galactic-global and convert against the live record. The
