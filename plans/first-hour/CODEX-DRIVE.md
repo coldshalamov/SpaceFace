@@ -6,6 +6,27 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 09:40: TODAY IS BOUNDED (overrides the 09:25 "every open job" pool).** The owner does not want the
+  game left half-built tonight.
+  - **Managers D and E** take only the **Show list** at the end of this file. A scout is writing it now and will
+    finish by about 10:30. Until it appears, D takes these first:
+    - `fh2-content-first-hour-episode-take`;
+    - `fh2-content-first-hour-episode-settle`;
+    - `fh2-look-screens-sizes-draft-and-results`;
+    - `fh2-feel-environment-delete-law-only-rooms-door`.
+
+    E takes these first:
+    - `fh2-feel-frame-camera-look-callers`;
+    - `fh2-look-bodies-foundry-body-contact-shadow`.
+  - **A, B and C:** when your list has nothing startable, take from the Show list. Never take anything else.
+  - **Nothing outside the bank and the Show list starts today.**
+  - **A chain that cannot finish today does not start.** If a job's later pieces (its dependents in the bank)
+    cannot all land by 15:00, leave the whole chain for tomorrow. Every landing must leave the game whole on its own.
+  - **New cutoffs (replace the 15:30 and 17:00 ones):**
+    - no tier 3 or sim-lane job starts after 15:00;
+    - no job at all starts after 16:00.
+    - 16:00-17:15 is the **Wrap-up sweep** (section at the end): managers return by 16:00, and the sweep runs as
+      its own round.
 - **12-10 09:25: MORE LANES, WHOLE PLAN.** Two more managers join, each keeping 3 builders busy (Ember first):
   - **Manager D (the rest of the game):** every open job in lanes `sim`, `screens` and `assets` that is not on
     lists A or C.
@@ -316,3 +337,22 @@ Each manager takes jobs from the top of its own list (skipping any not yet ready
 52. `fh2-converge-dead-sim-data-modules-delete` (sim, r3, 60 min)
 53. `fh2-converge-legacy-touch-delete` (screens, r3, 45 min)
 54. `fh2-converge-station-signs-and-small-ui-exports-delete` (screens, r2, 30 min)
+
+## Wrap-up sweep, 16:00-17:15 (run by the lead as its own round)
+
+The goal is a first hour with no weird surprises when the owner shows it. One round, with fixes landing as found:
+1. **One played route.** `npm run check:play-route` (both title doors), then `npm run gate:show`, each run once
+   through `game-lock`. These are the only full boots of the day.
+2. **Stills.** A `ui-bench --shot` of every screen on the first-hour route (title, both doors, HUD in a fight, level-up
+   hand, Run Over, station, pause, settings, save), plus `world-stills` of Foundry, Helios and Lagrange. Each
+   PNG is opened and looked at, for broken glyphs, overlaps, unreadable text, missing models and pink or black
+   materials.
+3. **Today's diffs.** One `codexro` batch review of every commit landed today. It asks only one question: what
+   does the player see if this is wrong? Crash, lost input, broken save, a stuck screen, a visual glitch.
+4. **Fix forward.** Every finding becomes a small fix packet on ember11 (codex for 3D), landed or reverted by
+   17:15. A commit that cannot be fixed by then is reverted. Edge cases off the ordinary route get a note, not a
+   fix.
+
+## Show list (bounded; written by the show scout; Managers D and E build these)
+
+(The scout appends jobs here.)
