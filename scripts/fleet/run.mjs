@@ -170,7 +170,9 @@ const OPENCODE_MODELS = {
 // deepseek and savant are NOT here: they use the shared background service, which holds the owner's own OpenCode Go
 // account (verified 2026-12-07 with the 2.x CLI: `opencode run -m opencode-go/<model>` with no --standalone).
 const OPENCODE_PROFILE = { hungerg2: 'go2', ember11b: 'go2' };
-function opencodeProfileArgs() { return OPENCODE_PROFILE[backend] ? ['--standalone'] : []; }
+// Ember runs always get their own private server (12-10): on the shared desktop service a killed or failed-over run
+// left its session retrying server-side, burning the rate limit and showing as stalled in the OpenCode app.
+function opencodeProfileArgs() { return (OPENCODE_PROFILE[backend] || EMBER_ROUTES.includes(backend)) ? ['--standalone'] : []; }
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
 
