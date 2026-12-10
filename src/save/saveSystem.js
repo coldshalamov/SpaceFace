@@ -5,8 +5,10 @@ import {
   bumpSaveStoreGeneration,
   beginSaveStoreApply,
   endSaveStoreApply,
+  invalidateSaveStoreSignature,
   setSaveStoreBumpCallback,
   saveStoreSignature,
+  saveStoreSignatureAfterWrite,
 } from './saveStoreGeneration.js';
 import { validateCinderglassJob } from '../features/cinderglassJob/persistence.js';
 import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
@@ -651,7 +653,16 @@ export const save = {
     // checkout lazily rewarms. Guarded like the listener above: a convenience/test context that
     // mounts init without the system's methods must still boot (its saves spawn lazily instead).
     this._warmSaveWorker = typeof this._createSaveWorker === 'function' ? this._createSaveWorker() : null;
-    this._syncSharedPlayerStore();
+    // The worker's title facade reads the persisted index, so it never primes the owner
+    // by calling listSlotsIndexCards. Validate the initial store once, after staging and
+    // reconcile, so its first ordinary autosave also has a cache to patch.
+    const indexOwner = this._sharedStoreMirrorGeneration;
+    Promise.resolve(this._syncSharedPlayerStore()).then(() => {
+      if (this._sharedStoreMirrorGeneration === indexOwner
+        && typeof this._scheduleSlotIndexValidation === 'function') {
+        this._scheduleSlotIndexValidation(saveStoreSignature());
+      }
+    });
   }, 
 
   // Chunked variant of collectLocalSharedStoreKeys: the getItem materialization yields the task
@@ -722,6 +733,7 @@ export const save = {
     for (const key of fallbackDeletes) delete localWithFallback[key];
     let merged = mergeSharedStoreKeys(localWithFallback, remote || {});
     const genAtApply = _saveStoreGeneration;
+    let appliedWrites = false;
     // The apply's own setItem/removeItem calls ride the wrapped store and would bump the
     // generation — silence them behind this facade so a bump inside the window can only
     // come from a foreign write, which then voids the cache stamp below instead of being
@@ -734,6 +746,8 @@ export const save = {
         beginSaveStoreApply();
         try {
           globalThis.localStorage.setItem(key, value);
+          appliedWrites = true;
+          this._slotIndexCache = null;
           if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
         } catch (err) {
           if (isSharedPlayerStoreKey(key)) unavailable.set(key, value);
@@ -744,6 +758,8 @@ export const save = {
         beginSaveStoreApply();
         try {
           globalThis.localStorage.removeItem(key);
+          appliedWrites = true;
+          this._slotIndexCache = null;
           if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
         } catch (err) {
           if (isSharedPlayerStoreKey(key)) unavailable.set(key, null);
@@ -751,10 +767,16 @@ export const save = {
         } finally { endSaveStoreApply(); }
       },
     };
-    await applySharedStoreKeysChunked(merged, silencedStore, {
-      yieldQueue: () => this._restoreFrameYield(),
-      baseKeys: localNow,
-    });
+    let foreignWriteDuringApply;
+    try {
+      await applySharedStoreKeysChunked(merged, silencedStore, {
+        yieldQueue: () => this._restoreFrameYield(),
+        baseKeys: localNow,
+      });
+    } finally {
+      foreignWriteDuringApply = _saveStoreGeneration !== genAtApply;
+      if (appliedWrites) invalidateSaveStoreSignature();
+    }
     // A remote save is durable even when this browser's localStorage quota cannot hold its
     // large primary. Keep only validated shared-store values that failed local application.
     for (const [key, value] of unavailable) {
@@ -774,7 +796,7 @@ export const save = {
     // Hand the materialized merged map to the slot signature so the first menu scan doesn't
     // getItem the same megabytes a second time. Only stamp when no foreign write landed inside
     // the apply's yield windows, since merged predates such a write.
-    if (_saveStoreGeneration === genAtApply) {
+    if (!foreignWriteDuringApply) {
       this._sharedStoreCollectCache = {
         gen: _saveStoreGeneration,
         raws: new Map(Object.entries(merged)),
@@ -2284,6 +2306,9 @@ export const save = {
     if (typeof localStorage === 'undefined') {
       return { ok: false, reason: 'no_storage', bytes: 0, stringifyMs: 0, storageMs: 0, indexMs: 0 };
     }
+    installSaveStoreWriteTracking();
+    const generationBefore = _saveStoreGeneration;
+    const indexCache = this._slotIndexCache;
     let json = typeof options.json === 'string' ? options.json : null;
     let stringifyMs = Number(options.stringifyMs) || 0;
     let storageMs = 0;
@@ -2495,9 +2520,9 @@ export const save = {
       };
     }
     const t = nowMs();
-    const indexJson = this._updateIndex(slot, envelope, json,
+    const index = this._updateIndex(slot, envelope, json,
       backupCreated && previousPrepared && previousPrepared.env
-        ? { raw: previousRaw, env: previousPrepared.env } : null);
+        ? { raw: previousRaw, env: previousPrepared.env, blobHash: previousPrepared.blobHash } : null);
     indexMs = nowMs() - t;
     // The bytes just stored are proven — a later write whose previousRaw is this string answers
     // its rotate-over-good check O(1) instead of re-preparing a generation we already verified.
@@ -2507,6 +2532,7 @@ export const save = {
         env: envelope,
         data: envelope.data,
         version: readSaveVersion(envelope.version).version,
+        blobHash: index?.blobHash,
       });
     }
     // The shared-store mirror ships the delta this write just landed — the primary bytes, the
@@ -2516,7 +2542,7 @@ export const save = {
     if (backupCreated && !recoveryGone) mirrorPatch[recoveryKey] = previousRaw;
     else if (recoveryGone) mirrorPatch[recoveryKey] = null;
     if (oldestWritten && this._readOlderAutosave() === oldestWritten) mirrorPatch[OLDER_AUTOSAVE_KEY] = oldestWritten;
-    if (typeof indexJson === 'string') mirrorPatch[INDEX_KEY] = indexJson;
+    if (index?.json != null) mirrorPatch[INDEX_KEY] = index.json;
     return {
       ok: true,
       bytes: json.length,
@@ -2525,6 +2551,9 @@ export const save = {
       indexMs,
       backupCreated,
       backupSavedAt: backupCreated && previousPrepared.ok ? previousPrepared.env.savedAt || null : null,
+      generationBefore,
+      indexCache,
+      indexCard: index?.card,
       mirrorPatch,
     };
   },
@@ -2608,6 +2637,7 @@ export const save = {
   _publishSaveResult(slot, envelope, write, timing) {
     this._recordSaveTiming(timing);
     if (write && write.ok) {
+      this._patchSlotIndexAfterWrite(slot, envelope, write);
       this.state.save.currentSlot = slot;
       if (write.backupCreated) {
         this.bus.emit('save:backup', {
@@ -2815,20 +2845,41 @@ export const save = {
       // trust this card after one cheap blob hash — any post-write byte change (corruption,
       // foreign writer) fails the hash and falls back to the full validate walk, so the
       // corruption-hiding contract is unchanged for every blob the hash does not cover.
-      if (card && typeof raw === 'string') card._blobHash = fnv1a(raw);
+      const persisted = { ...card };
+      if (typeof raw === 'string') persisted._blobHash = fnv1a(raw);
       // Same fingerprint for the recovery copy this write just rotated in: its bytes are already
       // prepared here, so the scan can advertise the backup after one hash instead of a re-parse.
-      if (card && recoveryMeta && typeof recoveryMeta.raw === 'string') {
-        card._recoveryBlobHash = fnv1a(recoveryMeta.raw);
+      if (typeof recoveryMeta?.raw === 'string') {
+        const hash = recoveryMeta.blobHash ?? fnv1a(recoveryMeta.raw);
         const recoveryCard = slotCardFromEnvelopeData(slot, recoveryMeta.env, sectorNameOf);
-        if (recoveryCard) card._recoveryCard = recoveryCard;
+        if (recoveryCard) persisted._recoveryCard = recoveryCard;
+        else if (idx[slot]?._blobHash === hash) {
+          const { _blobHash, _recoveryBlobHash, _recoveryCard, ...previousCard } = idx[slot];
+          persisted._recoveryCard = previousCard;
+        }
+        if (persisted._recoveryCard) persisted._recoveryBlobHash = hash;
       }
-      idx[slot] = card;
-      const indexJson = JSON.stringify(idx);
-      localStorage.setItem(INDEX_KEY, indexJson);
-      return indexJson;
+      idx[slot] = persisted;
+      const json = JSON.stringify(idx);
+      try { localStorage.setItem(INDEX_KEY, json); }
+      catch (err) { return { card, json: null, blobHash: persisted._blobHash }; } // The persisted index is best-effort.
+      return { card, json, blobHash: persisted._blobHash };
     } catch (err) { /* index is best-effort; never fail a save over it */ }
     return null;
+  },
+
+  _patchSlotIndexAfterWrite(slot, envelope, { generationBefore, indexCache: cache, indexCard, mirrorPatch }) {
+    if (!indexCard || !isSaveSlotId(slot) || cache?.sig !== 'gen:' + generationBefore) return;
+    const sig = saveStoreSignatureAfterWrite(generationBefore, mirrorPatch);
+    if (sig == null) return;
+    // The recovery and older autosave keys are copies of this same slot. Their writes
+    // are included in the generation check, and the primary supplies the visible card.
+    this._slotIndexCache = {
+      ...cache,
+      sig,
+      merged: { ...cache.merged, [slot]: indexCard },
+      cardDatas: { ...cache.cardDatas, [slot]: cardDataFromEnvelope(envelope) },
+    };
   },
 
   _readIndex() {
@@ -2986,6 +3037,14 @@ export const save = {
     const indexed = normalizeSlotIndex(this._readIndex());
     const scanned = await this._scanStoredSlotsAsync(indexed, raws);
     const recovered = await this._scanRecoverySlotsAsync(indexed, scanned, raws);
+    // A save can patch the cache while this older scan is yielded. Keep its newer
+    // cards (and ensure the caller doesn't reuse the old scan's blob materialization).
+    const liveSig = saveStoreSignature();
+    const current = this._slotIndexCache;
+    if (current?.sig === liveSig) {
+      if (burst && sig !== liveSig) Object.assign(burst, { sig: liveSig, raws: null });
+      return { ...current.merged };
+    }
     const merged = mergeSlotIndexes(indexed, scanned);
     for (const slot in recovered) {
       merged[slot] = Object.assign({}, merged[slot] || {}, recovered[slot], {
@@ -3073,9 +3132,11 @@ export const save = {
         // paint. Yield first; on a generation match the shared-store collect's raws
         // already hold the same bytes.
         await this._restoreFrameYield();
+        if (saveStoreSignature() !== sig) return;
         const indexed = normalizeSlotIndex(this._readIndex());
         const verdicts = {};
         const cardEnvs = {};
+        const recoveryEnvs = {};
         const cardDatas = {};
         const primaryRaws = new Map();
         const collected = this._sharedStoreCollectCache;
@@ -3085,7 +3146,10 @@ export const save = {
         for (let i = 0; i < localStorage.length; i++) {
           // The getItem + fnv1a walk is one synchronous task per write generation — slice it
           // like the shared-store collect so a multi-MB store can't hitch a menu paint.
-          if (i > 0 && i % 16 === 0) await this._restoreFrameYield();
+          if (i > 0 && i % 16 === 0) {
+            await this._restoreFrameYield();
+            if (saveStoreSignature() !== sig) return;
+          }
           const key = localStorage.key(i);
           if (!key || key === INDEX_KEY) continue;
           const isRecovery = key.startsWith(RECOVERY_PREFIX);
@@ -3111,6 +3175,10 @@ export const save = {
           jobs.push(Promise.resolve(this._prepareEnvelopeMetaAsync(raw)).then((v) => {
             verdicts[slot] = Object.assign(verdicts[slot] || {}, { [kind]: !!(v && v.ok) });
             if (v && v.cardEnv) {
+              if (isRecovery) {
+                recoveryEnvs[slot] = v.cardEnv;
+                return;
+              }
               cardEnvs[slot] = v.cardEnv;
               // Retain the small card projection alongside the verdicts — the slot fill's
               // lazy tail consults it instead of re-posting the same multi-MB blob to the
@@ -3151,16 +3219,11 @@ export const save = {
             const env = cardEnvs[slot] || this._prepareEnvelopeMeta(primaryRaws.get(LS_PREFIX + slot));
             const meta = env && slotCardFromEnvelopeData(slot, env, null);
             if (meta) merged[slot] = meta;
-          } else if (v.primary === false) {
-            if (v.recovery && card && card._recoveryCard) {
-              merged[slot] = Object.assign({}, card._recoveryCard, {
-                slot, recoveryAvailable: true, integrity: 'recovery',
-              });
-            }
-          } else if (v.recovery && card && card._recoveryCard) {
-            merged[slot] = Object.assign({}, card._recoveryCard, {
-              slot, recoveryAvailable: true, integrity: 'recovery',
-            });
+          } else if (v.recovery) {
+            const env = recoveryEnvs[slot];
+            const recoveryCard = slotCardFromEnvelopeData(slot, env, null) || card?._recoveryCard;
+            if (recoveryCard) merged[slot] = { ...recoveryCard, slot, recoveryAvailable: true, integrity: 'recovery' };
+            if (env) cardDatas[slot] = cardDataFromEnvelope(env);
           }
         }
         if (!merged[AUTOSAVE_SLOT] && !verdicts[AUTOSAVE_SLOT]?.primary && !verdicts[AUTOSAVE_SLOT]?.recovery) {
@@ -3792,6 +3855,8 @@ export const save = {
 
   deleteSlot(slot) {
     try {
+      installSaveStoreWriteTracking();
+      const generationBefore = _saveStoreGeneration;
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(LS_PREFIX + slot);
         localStorage.removeItem(RECOVERY_PREFIX + slot);
@@ -3805,23 +3870,23 @@ export const save = {
       // bare-storage fallback produces.
       const idx = normalizeSlotIndex(this._readIndex());
       delete idx[slot];
-      if (typeof localStorage !== 'undefined') localStorage.setItem(INDEX_KEY, JSON.stringify(idx));
-      const cache = this._slotIndexCache;
-      if (cache && typeof cache.merged === 'object' && cache.merged) {
-        const merged = { ...cache.merged };
-        delete merged[slot];
-        this._slotIndexCache = {
-          sig: 'gen:' + _saveStoreGeneration,
-          merged,
-          authoritative: cache.authoritative,
-        };
-      }
-      this._queueSharedStoreMirror({
+      const patch = {
         [LS_PREFIX + slot]: null,
         [RECOVERY_PREFIX + slot]: null,
         ...(slot === AUTOSAVE_SLOT ? { [OLDER_AUTOSAVE_KEY]: null } : null),
         [INDEX_KEY]: JSON.stringify(idx),
-      });
+      };
+      if (typeof localStorage !== 'undefined') localStorage.setItem(INDEX_KEY, patch[INDEX_KEY]);
+      const cache = this._slotIndexCache;
+      const sig = saveStoreSignatureAfterWrite(generationBefore, patch);
+      if (sig && cache?.sig === 'gen:' + generationBefore) {
+        const merged = { ...cache.merged };
+        delete merged[slot];
+        const cardDatas = { ...cache.cardDatas };
+        delete cardDatas[slot];
+        this._slotIndexCache = { ...cache, sig, merged, cardDatas };
+      }
+      this._queueSharedStoreMirror(patch);
       // The main-thread unload-home holder must learn a deleted autosave is gone, or its
       // unload flush would resurrect the deleted save from held bytes.
       this.bus?.emit?.('save:deleted', { slot });
@@ -5081,7 +5146,10 @@ export const save = {
 
   _beginAutosaveTransaction(job, snapshot) {
     if (!this._autosaveJobCurrent(job)) return false;
+    installSaveStoreWriteTracking();
     const tx = {
+      generationBefore: _saveStoreGeneration,
+      indexCache: this._slotIndexCache,
       runEpoch: job.runEpoch,
       slices: [...(snapshot.blockingSlices || [])],
       blockingSamples: [...(snapshot.blockingSamples || [])],
@@ -5441,7 +5509,9 @@ export const save = {
       this._pushAutosaveSlice(tx, 'storage_write_index_conceded', concedeMs);
       return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
     }
-    const indexJson = this._updateIndex(AUTOSAVE_SLOT, snapshot.envelope, snapshot.json);
+    const recoveryMeta = tx.recoveryWritten && !tx.recoveryGone
+      ? { ...this._cachedPreparedEnvelope(tx.previousRaw), raw: tx.previousRaw } : null;
+    const index = this._updateIndex(AUTOSAVE_SLOT, snapshot.envelope, snapshot.json, recoveryMeta);
     // The bytes just stored are proven — leave the same verdict _writeSlot caches so the next
     // writer's rotate-over-good check answers O(1) instead of re-preparing this generation.
     if (snapshot.envelope && typeof snapshot.envelope === 'object') {
@@ -5450,6 +5520,7 @@ export const save = {
         env: snapshot.envelope,
         data: snapshot.envelope.data,
         version: readSaveVersion(snapshot.envelope.version).version,
+        blobHash: index?.blobHash,
       });
     }
     const sliceMs = workNowMs() - started;
@@ -5457,7 +5528,7 @@ export const save = {
     this._pushAutosaveSlice(tx, 'storage_write_index', sliceMs);
     return this._finishAutosaveTransaction(job, snapshot, tx, {
       ok: true,
-      indexJson,
+      index,
       backupCreated: !!(tx.previousRaw && tx.previousValid),
       backupSavedAt: tx.previousSavedAt,
     });
@@ -5507,7 +5578,10 @@ export const save = {
         mirrorPatch[RECOVERY_PREFIX + AUTOSAVE_SLOT] = null;
       }
       if (tx.oldestWritten && this._readOlderAutosave() === tx.oldestWritten) mirrorPatch[OLDER_AUTOSAVE_KEY] = tx.oldestWritten;
-      if (typeof result.indexJson === 'string') mirrorPatch[INDEX_KEY] = result.indexJson;
+      if (result.index?.json != null) mirrorPatch[INDEX_KEY] = result.index.json;
+      write.generationBefore = tx.generationBefore;
+      write.indexCache = tx.indexCache;
+      write.indexCard = result.index?.card;
       write.mirrorPatch = mirrorPatch;
     }
     const timing = this._saveTiming({
@@ -5606,10 +5680,10 @@ export const save = {
       localStorage.setItem(LS_PREFIX + slot, backupRaw);
       promoted = localStorage.getItem(LS_PREFIX + slot) === backupRaw;
       if (promoted) {
-        const indexJson = this._updateIndex(slot, backup.env, backupRaw);
+        const index = this._updateIndex(slot, backup.env, backupRaw);
         const key = LS_PREFIX + slot;
-        this._queueSharedStoreMirror(typeof indexJson === 'string'
-          ? { [key]: backupRaw, [INDEX_KEY]: indexJson }
+        this._queueSharedStoreMirror(index?.json != null
+          ? { [key]: backupRaw, [INDEX_KEY]: index.json }
           : { [key]: backupRaw }, { [key]: primaryRaw == null ? null : sha256Hex(primaryRaw) });
       }
     } catch (err) { /* recovery remains playable even if self-heal cannot persist */ }
@@ -6056,8 +6130,7 @@ export const save = {
   // worker peek (W139-G2).
   slotCardData(slot) {
     const cache = this._slotIndexCache;
-    const data = cache && cache.cardDatas ? cache.cardDatas[slot] : null;
-    return data || null;
+    return cache?.sig === saveStoreSignature() ? cache.cardDatas?.[slot] || null : null;
   },
 
   // The slot fill's card payload — canonical gzip decode + small projection only (no

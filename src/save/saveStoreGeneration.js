@@ -90,6 +90,12 @@ export function endSaveStoreApply() {
   _saveStoreApplySilenced--;
 }
 
+// Reconcile publishes its own completion event. Invalidate older readers once its
+// silent writes are visible, without firing the per-key write subscribers again.
+export function invalidateSaveStoreSignature() {
+  saveStoreGeneration++;
+}
+
 export function setSaveStoreBumpCallback(callback) {
   _onSaveStoreBump = callback;
 }
@@ -97,4 +103,11 @@ export function setSaveStoreBumpCallback(callback) {
 export function saveStoreSignature() {
   installSaveStoreWriteTracking();
   return 'gen:' + saveStoreGeneration;
+}
+
+// A writer reports one successful mutation per key. An extra bump (another writer,
+// a replaced store, or quota cleanup outside the patch) requires the normal rescan.
+export function saveStoreSignatureAfterWrite(generationBefore, patch) {
+  const sig = saveStoreSignature();
+  return saveStoreGeneration - generationBefore === Object.keys(patch).length ? sig : null;
 }
