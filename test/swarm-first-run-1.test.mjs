@@ -204,12 +204,11 @@ function announceBoot({ ruleset = null } = {}) {
   };
 }
 
-test('the clear line speaks the word the tally speaks: Round', () => {
+test('the round-one tally is the only clear surface in Swarm', () => {
   const h = announceBoot({ ruleset: 'swarm' });
   h.bus.emit('run:waveCleared', { wave: 1, killed: 10, admitted: 10, completionKind: 'cohort' });
   const texts = h.texts();
-  assert.ok(texts.some((t) => /^Round 1 clear\./.test(t)), `Swarm clear line reads Round: ${texts.join(' | ')}`);
-  assert.ok(!texts.some((t) => /Wave 1 (clear|survived)/.test(t)), 'Swarm never says "Wave 1 clear"');
+  assert.deepEqual(texts, [], 'the neutral announcer leaves the clear to Kiln');
 });
 
 // ------------------------------------------------------- item 4: briefs true to the room ----
@@ -383,8 +382,8 @@ test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', ()
       assert.ok(line.split(/\s+/).length <= 8, `${kind} r${wave} is eight words or fewer: ${line}`);
     }
   }
-  assert.ok(kilnMomentLine('start', { wave: 1 }), 'round one opens with one Kiln line (advisor call 2)');
-  assert.equal(kilnMomentLine('clear', { wave: 1 }), null, 'round one clears without a Kiln line');
+  assert.equal(kilnMomentLine('start', { wave: 1 }), null, 'Kiln saves her round-one line for the clear');
+  assert.equal(kilnMomentLine('clear', { wave: 1 }), 'Pick a card, darling.');
   assert.ok(kilnMomentLine('clear', { wave: 2 }), 'later rounds keep their clear line');
   assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round speaks on the boss card');
   assert.equal(kilnMomentLine('boss', { wave: 5 }), 'Somebody feed it.');

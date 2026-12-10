@@ -159,18 +159,13 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaI
 /**
  * The round-slam card's words. The persistent Round Plate already reads `ROUND N · <Name> · N
  * left`, so the card below it must not repeat the kicker or the name; it carries the round's one
- * subtitle and her host line. Round one always carries her opening line above the ladder question
- * (the neutral announcer no longer takes the floor); later cards add her start line only when the
- * subtitle is not already Madame Kiln's own authored question. Two near-identical Kiln sentences
- * in a row (round 2) read as a stutter.
+ * subtitle and any host line. Round one's host line belongs to its clear. Later cards add her
+ * start line only when the subtitle is not already Madame Kiln's authored question.
  */
 export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const sub = swarmSlamSub({ wave, boss, newcomer, arenaId });
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
   const answer = Number.isInteger(wave) ? swarmRoundAnswer(wave, arenaId) : null;
-  // On rounds 2+ a ladder card is the question and its key; her start quote would be a third line
-  // over the fight. Round one is the exception: the neutral announcer no longer takes the floor, so
-  // her one opening line rides the card above the question.
   const subIsKiln = !!answer || !!(course && typeof course.question === 'string'
     && sub === course.question.trim());
   return Object.freeze({
@@ -178,7 +173,7 @@ export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, are
     title: '',
     sub,
     answer,
-    kiln: (subIsKiln && wave !== 1) ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
+    kiln: subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
   });
 }
 
@@ -363,7 +358,10 @@ export const swarmJuiceHud = {
     const run = st.run;
     const live = !!(run && run.kind === 'survival' && run.phase !== 'inactive'
       && isSwarmRuleset(run.ruleset));
-    this._level = arcadeEffectsLevel(st.settings);
+    const firstClear = this._clear?.wave === 1;
+    const level = arcadeEffectsLevel(st.settings);
+    // The first clear hands off to a required pick. Its words stay readable with effects off.
+    this._level = firstClear && level === 'off' ? 'reduced' : level;
     const visible = live && st.mode === 'flight' && !(st.ui && st.ui.docked)
       && this._level !== 'off';
     if (!visible) {
@@ -445,7 +443,8 @@ export const swarmJuiceHud = {
     if (this._shatter && simNow >= this._shatter.until) this._shatter = null;
 
     let beat = '';
-    if (simNow < this._bossDownUntil) beat = 'bossDown';
+    if (firstClear && this._clear) beat = 'clear';
+    else if (simNow < this._bossDownUntil) beat = 'bossDown';
     else if (this._slam || (simNow < this._fightUntil && this._fightWord)) beat = 'slam';
     else if (this._card && (this._card.shownAt == null || simNow < this._card.until)) beat = 'card';
     else if (this._clear) beat = 'clear';
@@ -517,9 +516,12 @@ export const swarmJuiceHud = {
       const hold = Math.min(2.0, this._clear.rows.length * TALLY_ROW_STAGGER_S + TALLY_HOLD_S);
       if (age > hold) {
         this._clear = null;
+        swarmChainBridge.clearActive = false;
         setHidden(dom.tally, true);
       } else {
         setHidden(dom.tally, false);
+        const first = firstClear ? '1' : '0';
+        if (dom.tally.dataset.firstClear !== first) dom.tally.dataset.firstClear = first;
         this._text(dom.tallyTitle, `Round ${this._clear.wave} clear`);
         this._clear.rows.forEach((row, i) => {
           const node = dom.tallyRows[i];
@@ -533,13 +535,16 @@ export const swarmJuiceHud = {
         for (let i = this._clear.rows.length; i < dom.tallyRows.length; i++) {
           setHidden(dom.tallyRows[i], true);
         }
-        const kiln = this._clear.kiln || '';
+        const lineReady = !firstClear || age >= Math.max(1, this._clear.rows.length) * TALLY_ROW_STAGGER_S;
+        const kiln = lineReady && this._clear.kiln;
         this._text(dom.tallyKiln.line, kiln ? `"${kiln}"` : '');
         setHidden(dom.tallyKiln.root, !kiln);
       }
     } else if (beat === 'board') {
       // S5: Tab holds the scoreboard — the live round's honest numbers on the tally card.
       setHidden(dom.tally, false);
+      setHidden(dom.tallyKiln.root, true);
+      if (dom.tally.dataset.firstClear) delete dom.tally.dataset.firstClear;
       this._text(dom.tallyTitle, `Round ${run.wave || 1}`);
       // The title already names the round; a repeated row was a second 'Round N', and a chain is
       // a count, not a multiplier (DEMO-SWARM-UX-2).
@@ -859,9 +864,7 @@ export const swarmJuiceHud = {
     const wave = Math.max(1, p.wave);
     const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
     // The Round Plate owns `ROUND N · <Name>`; the event line below carries only what the plate
-    // cannot say. SWARM-FIRST-RUN-1 — the host keeps the moment: her one line rides the card when
-    // the subtitle is not already her authored question (the boss card carries hers on a boss
-    // round). One Kiln line per round start.
+    // cannot say. Kiln speaks at the first clear; later rounds can use her line on the slam.
     this._slam = {
       wave: p.wave,
       ...swarmSlamBanner({ ...p, wave, arenaId }),
@@ -898,6 +901,12 @@ export const swarmJuiceHud = {
   _onClear(p) {
     if (!p || !Array.isArray(p.tally)) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    if (p.wave === 1) {
+      this._slam = null;
+      this._fightUntil = 0;
+      // Hold the hand even if the draft snapshot arrives before the tally is first painted.
+      swarmChainBridge.clearActive = true;
+    }
     this._clear = {
       wave: p.wave || 0,
       rows: p.tally,
@@ -966,7 +975,7 @@ export const swarmJuiceHud = {
     this._releaseStageBanner();
     swarmChainBridge.bannerActive = false;
     swarmChainBridge.subCallActive = false;
-    swarmChainBridge.clearActive = false;
+    swarmChainBridge.clearActive = this._clear?.wave === 1;
   },
 
   _show(dom) {
@@ -1271,6 +1280,8 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__tallytitle { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:800; font-size:20px; letter-spacing:.04em;
   color:var(--dp-lamp-hot, #ffd98c); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); }
+.sf-sj__tally[data-first-clear="1"] .sf-sj__tallytitle {
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); letter-spacing:.12em; text-transform:uppercase; }
 .sf-sj__tallyrow { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:600; font-size:13px; letter-spacing:.04em;
   font-variant-numeric:tabular-nums; color:var(--dp-ink, var(--sf-paper));

@@ -1936,8 +1936,8 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
   function installBridgeCapture(bus, captureAll) {
     host.missionBoardMirrorUnsubscribe?.();
     host.runShopMirrorUnsubscribe?.();
-    // Shop receipts are bounded owner events, not a wallet polling channel. A
-    // refit/draft event can be replayed during a frozen (steps:0) reply, so make
+    // Shop and hand receipts are bounded owner events. A refit, draft, or pilot
+    // pick event can be replayed during a frozen (steps:0) reply, so make
     // the complete current run snapshot urgent before that reply's domain diff.
     // Generic run awards are intentionally excluded: combat emits those often.
     const runShopResultEvents = [
@@ -1946,6 +1946,8 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       'run:shopPurchased',      // successful armory purchase
       'run:draftRerolled',      // paid or Hangar/Gambler re-deal
       'run:draftResolved',      // completed modifier choice
+      'run:pilotOffered',       // first or replacement hand
+      'run:pilotCardChosen',    // taken rank and banked count for the confirmation
       'run:partialBanked',      // successful extraction bank from the refit panel
       'run:draftPickRejected',
       'run:draftRerollRejected',

@@ -346,7 +346,6 @@ export function kilnHostsArena(arenaId) {
 
 /** Round-start lines for rounds 2–10 (boss rounds speak on the boss card instead). */
 export const KILN_START_LINES = Object.freeze({
-  1: 'Doors open, darling. Do try.',
   2: 'Second helping. Mind both doors.',
   3: 'Pointy little dart. Lovely.',
   4: 'Both sides. How romantic.',
@@ -399,8 +398,8 @@ export const KILN_CLEAR_LINES = Object.freeze([
  */
 export function kilnMomentLine(kind, { wave = 0 } = {}) {
   const w = Number.isInteger(wave) && wave > 0 ? wave : 0;
-  // Round one clears without a line; her one opening line is the only Kiln beat before the first throw.
-  if (w === 1 && kind !== 'start') return null;
+  // Round one has one host line. It introduces the pick after the clear.
+  if (w === 1) return kind === 'clear' ? 'Pick a card, darling.' : null;
   if (kind === 'start') {
     if (w > 0 && w % 5 === 0) return null;
     if (KILN_START_LINES[w]) return KILN_START_LINES[w];

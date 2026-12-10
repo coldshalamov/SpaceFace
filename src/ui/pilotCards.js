@@ -39,6 +39,8 @@ export const PILOT_BREATH_STEP_S = 2;
 export const PILOT_BREATH_MAX_S = 10;
 /** How long an intent may go unanswered before the card says it did not register. */
 const PENDING_GIVE_UP_MS = 1500;
+const PICK_CONFIRM_MS = 300;
+const PICK_PIP_FILL_MS = 180;
 
 export function pilotBreathSeconds(banked) {
   const waiting = Number.isInteger(banked) && banked > 1 ? banked - 1 : 0;
@@ -237,7 +239,7 @@ function scrapWord(n) { return `${Number(n).toLocaleString('en-US')} Scrap`; }
  * `host` receives the root. `onClose(reason)` fires once when the view has nothing left to show
  * ('done') or the player sent it away ('later').
  */
-export function createPilotCardsView({ state, bus, host, doc = globalThis.document, onClose, now = () => Date.now() }) {
+export function createPilotCardsView({ state, bus, host, doc = globalThis.document, onClose, now = () => performance.now() }) {
   injectPilotCardsCss(doc);
   const root = make(doc, 'section', 'pc pc--screen');
   root.dataset.pilotCards = 'screen';
@@ -288,7 +290,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   let current = null;       // the hand last drawn
   let cards = [];           // the card buttons, in the hand's order
   let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
-  let pending = null;       // { signature, at, kind }
+  let nextPips = [];        // each card's outlined pip, if it has one
+  let pending = null;       // { at, kind, index }
   let deadline = 0;
   let breathMs = 0;
   let closed = false;
@@ -341,7 +344,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       for (let i = 0; i < pipCount; i += 1) {
         const pip = make(doc, 'span', 'pc__pip');
         if (i < held) pip.dataset.held = '1';
-        else if (i === held) pip.dataset.next = '1';
+        else if (i === held) {
+          pip.dataset.next = '1';
+          nextPips[index] = pip;
+        }
         pips.appendChild(pip);
       }
       pipsNode = pips;
@@ -412,16 +418,24 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     return true;
   }
 
-  function render() {
+  function render(nowMs = now()) {
     if (closed) return false;
+    const accepted = pending?.kind === 'card' && state.run?.pilot?.banked < current.banked;
+    if (accepted) {
+      const elapsed = nowMs - pending.at;
+      const pip = nextPips[pending.index];
+      if (elapsed >= PICK_PIP_FILL_MS && pip?.dataset.next) {
+        delete pip.dataset.next;
+        pip.dataset.held = '1';
+      }
+      if (elapsed < PICK_CONFIRM_MS) return true;
+    }
     const next = readPilotHand(state);
     if (!next) {
-      // The worker can acknowledge a choice before the replacement hand reaches the HUD.
-      if (pending?.kind === 'card' && state.run?.pilot?.banked > 0) return true;
       close('done');
       return false;
     }
-    const fresh = !current || next.signature !== current.signature;
+    const fresh = !current || accepted || next.signature !== current.signature;
     if (fresh) {
       // Rebuilding the hand removes the card that held focus, which drops focus to the page: after
       // taking the first of two banked picks, the pad's accept and Enter had nothing to press. A
@@ -434,6 +448,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       generation += 1;
       hand.replaceChildren();
       cardTakes = [];
+      nextPips = [];
       cards = next.faces.map((face, index) => buildCard(face, index));
       for (const card of cards) hand.appendChild(card);
       hand.dataset.count = String(cards.length);
@@ -463,15 +478,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     return true;
   }
 
-  function sendPending(kind) {
-    pending = { signature: current.signature, at: now(), kind };
-  }
-
   function choose(index) {
     if (closed || !current || !Number.isInteger(index) || index < 0 || index >= current.faces.length) return false;
     if (pending) return false;
-    sendPending('card');
-    // Answer the press right away: chosen card locks in while siblings step back.
+    pending = { kind: 'card', at: now(), index };
+    // Answer the press immediately. The owner's accepted pick fills the pip during the hold.
     for (let i = 0; i < cards.length; i += 1) {
       if (i === index) {
         cards[i].dataset.chosen = '1';
@@ -482,7 +493,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         cards[i].dataset.dimmed = '1';
       }
     }
-    cue('confirm');
+    // Swarm's committed rank / node receipt already plays the pick sound.
+    if (state.run?.ruleset !== 'swarm') cue('confirm');
     emit(PILOT_CARD_INTENT, { index });
     return true;
   }
@@ -494,14 +506,14 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       cue('deny');
       return false;
     }
-    sendPending('reroll');
+    pending = { kind: 'reroll', at: now() };
     cue('move');
     emit(PILOT_REROLL_INTENT, {});
     return true;
   }
 
   function dismiss(reason = 'later') {
-    if (!firstSwarmBreak) close(reason);
+    if (!firstSwarmBreak && pending?.kind !== 'card') close(reason);
   }
 
   reroll.addEventListener('click', () => { doReroll(); });
@@ -551,7 +563,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   /** Drive: poll the run for a changed hand, and time the breath. Returns false once closed. */
   function tick(nowMs = now()) {
     if (closed) return false;
-    if (!render()) return false;
+    if (!render(nowMs)) return false;
     if (pending && nowMs - pending.at > PENDING_GIVE_UP_MS) {
       status.textContent = pending.kind === 'card'
         ? 'That pick did not register — press it again.'
@@ -627,9 +639,9 @@ export const pilotCardsScreen = {
       state: ctx.state, bus: ctx.bus, host: rootEl, doc,
       onClose: () => {
         if (ctx.bus && typeof ctx.bus.emit === 'function') {
-          ctx.bus.emit('ui:closeScreen', { id: PILOT_CARDS_SCREEN_ID });
           // Between rounds with no armory under the cards, the next round waits on this breath.
           ctx.bus.emit(PILOT_BREATH_END_INTENT, {});
+          ctx.bus.emit('ui:closeScreen', { id: PILOT_CARDS_SCREEN_ID });
         }
       },
     });
@@ -643,11 +655,10 @@ export const pilotCardsScreen = {
     if (s.view && s.view.closed) this._build();
     else if (s.view) { s.view.render(); s.view.restartBreath(); }
     cue('open');
-    // The breath's countdown rides the one UI frame clock while this screen is shown (no private
-    // interval); its writes are change-only (whole seconds, whole percent).
+    // The pick confirmation rides the UI frame clock while the modal holds the fight.
     if (s.timer) s.timer();
-    s.timer = onUiFrame(() => { if (s.view) s.view.tick(Date.now()); });
-    if (s.view) s.view.tick(Date.now());
+    s.timer = onUiFrame((nowMs) => s.view?.tick(nowMs));
+    s.view?.tick();
   },
 
   onHide() {
@@ -724,7 +735,7 @@ export function breathStop(run, stack) {
  * Cards never rise over a live fight: that path (and its setting) is deleted, so a legacy
  * `pilotPickAtOnce` value in an old profile does nothing.
  */
-export function createPilotBreathController({ state, bus }) {
+export function createPilotBreathController({ state, bus, clearActive }) {
   let breathKey = null;       // the draft this breath was already pushed for
   let latest = state;         // the state the run HUD last ticked with
   let breathPoll = null;
@@ -738,6 +749,7 @@ export function createPilotBreathController({ state, bus }) {
   function tryBreath(st = latest) {
     const run = liveSurvival(st);
     if (run?.phase !== 'draft') return false;
+    if (run.ruleset === 'swarm' && run.wave === 1 && clearActive?.()) return false;
     const stack = screenStackOf(st);
     if (stack.includes(PILOT_CARDS_SCREEN_ID)) return true;
     if (!breathStop(run, stack)) return false;

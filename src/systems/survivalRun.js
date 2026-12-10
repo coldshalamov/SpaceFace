@@ -933,7 +933,9 @@ export const survivalRun = {
   _breathHolds(run) {
     if (!isSwarmRuleset(run.ruleset)) return false;
     const firstBreak = run.wave === 1;
-    if (firstBreak && this._phaseTicks + this._cleanupTicks < SWARM_BREATH_TICKS) return true;
+    // The modal pauses sim time. Its completed confirmation releases the first break directly;
+    // the tick floor covers headless callers that choose a card without opening the modal.
+    if (firstBreak && !this._breathEnded && this._phaseTicks + this._cleanupTicks < SWARM_BREATH_TICKS) return true;
     // RunSession deals the next banked hand synchronously after a choice. Once the offer is
     // empty, every hand for this break is resolved and surplus picks carry to the next one.
     return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
@@ -942,6 +944,7 @@ export const survivalRun = {
   _onBreathEnd() {
     const run = liveSurvivalRun(this.state);
     if (!run || run.phase !== 'draft') return;
+    if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.pilot?.offer) return;
     this._breathEnded = true;
   },
 

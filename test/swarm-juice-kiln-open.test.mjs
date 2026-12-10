@@ -1,6 +1,5 @@
-// GATE9-KILN-LINE — Madame Kiln's round-one line reaches the player on the round card, and the
-// presenter stops suppressing survival openers only in Swarm: the Gauntlet ('scored') keeps its
-// opener. Headless fake DOM; no game boot.
+// Swarm's opener keeps the ladder question and answering verb. Kiln speaks at the clear, and
+// the Gauntlet ('scored') keeps its opener. Headless fake DOM; no game boot.
 //
 // Run: node --test test/swarm-juice-kiln-open.test.mjs
 import assert from 'node:assert/strict';
@@ -69,16 +68,16 @@ function floorPills(alerts) {
   return alerts.children.filter((child) => String(child.className).includes('sf-alert--floor'));
 }
 
-test('round one carries Kiln’s opening line above the ladder question', () => {
+test('round one saves Kiln’s line for the clear while keeping the ladder question', () => {
   const banner = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
-  assert.equal(banner.kiln, 'Doors open, darling. Do try.');
+  assert.equal(banner.kiln, null);
   assert.equal(banner.sub, swarmRoundAnswer(1, 'helios_core').question);
   assert.equal(banner.answer.verb, 'telekinesis');
   assert.equal(swarmSlamBanner({ wave: 2, arenaId: 'helios_core' }).kiln, null,
     'a later ladder card stays the question and its key');
 });
 
-test('the round-one card draws her line, the question and the answering verb', () => {
+test('the round-one card draws the ladder question and the answering verb', () => {
   installDom();
   const handlers = new Map();
   const bus = { on: (event, fn) => { handlers.set(event, fn); return () => handlers.delete(event); } };
@@ -96,8 +95,7 @@ test('the round-one card draws her line, the question and the answering verb', (
     const dom = swarmJuiceHud._dom;
     const question = swarmRoundAnswer(1, 'helios_core');
     assert.equal(dom.slam.hidden, false, 'the round card owns the lane');
-    assert.equal(dom.slamKiln.root.hidden, false, 'her plate rides the round-one card');
-    assert.match(dom.slamKiln.line.textContent, /Doors open, darling\. Do try\./);
+    assert.equal(dom.slamKiln.root.hidden, true, 'her line belongs to the clear');
     assert.equal(dom.slamSub.textContent, question.question);
     assert.equal(dom.slamAnswer.hidden, false, 'the answering verb still sits under the question');
   } finally {

@@ -211,11 +211,13 @@ test('1/2/3 and a click ask the owner through run:pilotCardRequested; the view n
   // The answer is pending until the run changes: a second press does not double-send.
   assert.equal(view.key(key('1')), true);
   assert.equal(bus.of(PILOT_CARD_INTENT).length, 1);
-  // The owner commits; the screen follows state and closes when no hand remains.
+  // The owner commits; the screen waits through the confirmation before it closes.
   state.run.pilot.nodes.push('bruiser_billiards');
   state.run.pilot.banked = 0;
   state.run.pilot.offer = null;
   view.tick(1100);
+  assert.equal(view.closed, false);
+  view.tick(1300);
   assert.equal(view.closed, true);
 
   const second = mountView(runState());
@@ -249,7 +251,7 @@ test('the second banked hand gives the pad and Enter a focused card again; a foc
   view.key(key('1'));
   state.run.pilot.banked = 1;
   state.run.pilot.offer = { cards: ['gunner_drum', 'ghost_cloak'], rerolls: 0 };
-  clock.t += 100;
+  clock.t += 300;
   view.tick(clock.t);
   assert.deepEqual(view.cards.map((c) => c.dataset.nodeId), ['gunner_drum', 'ghost_cloak']);
   assert.equal(doc.activeElement, view.cards[0],
@@ -309,11 +311,11 @@ test('Esc and Later send the breath away and leave the pick banked', () => {
   assert.equal(bus.of(PILOT_CARD_INTENT).length, 0);
 });
 
-test('reduced motion has no rise animation', () => {
+test('reduced motion skips the deal and confirmation animations', () => {
   assert.match(PILOT_CARDS_CSS, /html\.sf-reduce-motion \.pc__card[^{]*\{\s*animation:none/);
   assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/, 'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query');
   // Without the setting the card animates; with it, the shipped class turns the animation off.
-  assert.match(PILOT_CARDS_CSS, /\.pc__card \{[^}]*animation:pc-rise/s);
+  assert.match(PILOT_CARDS_CSS, /\.pc__card \{[^}]*animation:pc-deal/s);
   const doc = fakeDoc();
   assert.equal(reducedMotionOn(doc), false);
   doc.documentElement.classList.add('sf-reduce-motion');
@@ -334,6 +336,9 @@ test('the cards screen is not locked: Esc through the real input route dismisses
   assert.equal(pilotCardsScreen.onKey(key('x')), false);
   pilotCardsScreen.onPadButton('x', { pressed: true });
   assert.equal(bus.of(PILOT_REROLL_INTENT).length, 0, 'a pick is pending, so the pad re-roll waits');
+  assert.equal(pilotCardsScreen.onEscape(), true);
+  assert.equal(bus.of('ui:closeScreen').length, 0, 'Escape waits for an in-flight pick');
+  bus.emit('run:pilotCardRejected', { index: 2, reason: 'not_eligible' });
 
   // The real modal route, in src/ui/input.js order: a modal is open, Escape is intercepted
   // before onKey, and an unlocked screen's onEscape gets first refusal (line 562-577).

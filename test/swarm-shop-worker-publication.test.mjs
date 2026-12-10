@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   DOMAIN_COLD_BYTES,
   DOMAIN_COLD_TICKS,
+  DOMAIN_ENUM_TICKS,
   DOMAIN_WARM_BYTES,
   DOMAIN_WARM_TICKS,
   applyDomainPathUpdate,
@@ -12,6 +13,8 @@ import {
 } from '../scripts/lib/simReadModel.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createGameState } from '../src/core/gameState.js';
+import { createPilotProgress, createRunState } from '../src/core/runState.js';
+import { SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
 
 const RUN_SHOP_PATHS = Object.freeze([
   'run.kind', 'run.ruleset', 'run.arenaId', 'run.phase', 'run.wave',
@@ -300,6 +303,29 @@ test('paused native worker replies publish draft/refit receipts with coherent ru
     assert.deepEqual(both.domainUpdates.filter(row => row.segs.join('.') === 'run.credits').map(row => row.v), [628]);
     assert.equal(mainDomains.get('run').credits, 628);
     assert.equal(updatePaths(both.domainUpdates).has('run.telemetry'), false);
+
+    const pickRun = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+    pickRun.arenaId = 'helios_core';
+    pickRun.phase = 'cleanup';
+    pickRun.wave = 1;
+    pickRun.pilot = createPilotProgress();
+    pickRun.pilot.banked = 1;
+    lane.host.state.run = pickRun;
+    await advancePausedTo(lane.host.domainDiffSeq + DOMAIN_ENUM_TICKS);
+    const pilotNode = lane.host.domainDiffer.paths.get('run.pilot');
+    assert.ok(pilotNode?.leaf, 'the worker mirrors the pilot record together');
+    await advancePausedTo(nextThreeOffTicks(lane.host.domainDiffSeq, [pilotNode]));
+    bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'draft', reason: 'wave_clear', tick: 0 });
+    const deal = await pausedReply();
+    assert.ok(deal.events.some(({ t }) => t === 'run:pilotOffered'));
+    const index = mainDomains.get('run').pilot.offer?.cards.indexOf(SWARM_RANK_SHOT_ID);
+    assert.ok(index >= 0, 'the dealt hand is visible on its paused reply');
+    bus.emit('run:pilotCardRequested', { index });
+    const pick = await pausedReply();
+    assert.ok(pick.events.some(({ t, p }) => t === 'run:pilotCardChosen' && p.nodeId === SWARM_RANK_SHOT_ID));
+    assert.equal(mainDomains.get('run').pilot.banked, 0, 'the accepted pick is visible on its paused reply');
+    assert.equal(mainDomains.get('run').pilot.offer, null);
+    assert.ok(mainDomains.get('run').pilot.nodes.includes(SWARM_RANK_SHOT_ID));
 
     const busEvents = [
       'run:draftOffered', 'run:refitOffered', 'run:shopPurchased', 'run:draftRerolled',

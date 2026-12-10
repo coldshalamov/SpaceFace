@@ -35,7 +35,7 @@ export const PILOT_CARDS_CSS = `
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 9%, #1d2028) 0%, #14161c 42%, #0f1116 100%);
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .1), 0 0 0 1px var(--dp-fin-edge, rgb(0 0 0 / .45)), 0 18px 44px rgb(0 0 0 / .62), 0 4px 12px rgb(0 0 0 / .42);
   transition:transform 140ms cubic-bezier(.16, 1, .3, 1), border-color 140ms ease-out, opacity 160ms ease-out;
-  animation:pc-rise 260ms cubic-bezier(.16, 1, .3, 1) both; animation-delay:calc(var(--pc-i, 0) * 55ms); }
+  animation:pc-deal 260ms cubic-bezier(.16, 1, .3, 1) backwards; animation-delay:calc(var(--pc-i, 0) * 55ms); }
 .pc__card::before { content:""; position:absolute; inset:0 0 auto 0; height:3px; background:var(--pc-bar); pointer-events:none; }
 
 .pc__card:hover { transform:translateY(-4px); border-color:var(--pc);
@@ -51,12 +51,13 @@ html body .pc__card:focus-visible {
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px var(--pc), 0 10px 24px rgb(0 0 0 / .55); }
 .pc__card[aria-disabled="true"] { cursor:default; }
 
-/* Card press response: chosen card locks upward with its rail lit; siblings step back cleanly. */
+/* The chosen card holds on its lit rail while the rest of the hand falls away. */
 .pc__card[data-chosen="1"] {
   transform:translateY(-6px) scale(1.014); border-color:var(--pc) !important;
   box-shadow:0 0 0 1px var(--pc), 0 22px 48px rgb(0 0 0 / .72);
-  animation:pc-lock 180ms cubic-bezier(.16, 1, .3, 1) both; }
-.pc__card[data-dimmed="1"] { opacity:.34; transform:scale(.98); pointer-events:none; }
+  animation:pc-lock 180ms cubic-bezier(.16, 1, .3, 1) both; transition:none; }
+.pc__card[data-dimmed="1"] { opacity:.34; pointer-events:none;
+  animation:pc-fall 240ms cubic-bezier(.4, 0, .7, 1) both; transition:none; }
 
 /* Capstone & Evolution: stronger branch crown, richer header wash and distinct frame hierarchy. */
 .pc__card[data-frame="capstone"], .pc__card[data-final="1"] {
@@ -171,6 +172,7 @@ html body .pc__card:focus-visible {
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(16 18 22 / .35); }
 .pc__card:is(:hover, :focus-visible, [data-chosen="1"]) .pc__take { color:#101216; }
 .pc__card:is(:hover, :focus-visible, [data-chosen="1"]) .pc__arrow { color:#101216; transform:translateX(3px); }
+.pc__card[data-chosen="1"] :is(.pc__foot, .pc__arrow) { transition:none; }
 
 /* Footer bar: normal-width reading face, tactile hardware keycaps, clear short-purse state. */
 .pc__bar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px 20px; width:100%; max-width:1090px; }
@@ -201,8 +203,9 @@ html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outlin
 .pc__status { min-height:20px; margin:0; font-size:14px; font-weight:500; color:var(--dp-danger-hot, #ff8670); text-align:center; }
 
 @keyframes pc-head-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
-@keyframes pc-rise { from { opacity:0; transform:translateY(18px) scale(.975); } to { opacity:1; transform:none; } }
+@keyframes pc-deal { from { opacity:0; transform:translateY(-18px) scale(.975); } to { opacity:1; transform:none; } }
 @keyframes pc-lock { 0% { transform:translateY(-4px) scale(1); } 45% { transform:translateY(-8px) scale(1.022); } 100% { transform:translateY(-6px) scale(1.014); } }
+@keyframes pc-fall { from { opacity:1; transform:none; } to { opacity:0; transform:translateY(32px) scale(.97); } }
 html.sf-reduce-motion .pc__card, .sf-reduce-motion .pc__card { animation:none; transition:none; }
 html.sf-reduce-motion .pc__head, .sf-reduce-motion .pc__head { animation:none; }
 html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]),

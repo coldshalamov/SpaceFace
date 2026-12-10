@@ -7,6 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
+import { entityIndexLane } from '../src/core/entityIndexRead.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -75,6 +76,7 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
     ENEMY_TYPES: [WASP], ENEMY_BY_ID: new Map([[WASP.id, WASP]]), SURVIVAL_TEMPLATE_BLOCK: 30,
     physicalProblemFromPackages: () => null, shippedQuestionFor: () => null,
     SWARM_CHAMPION_LEAD_WAVES: 3, swarmNextBossFor: () => null, SWARM_AFFIX_BY_ID: {},
+    liveSurvivalRun: (fixture) => fixture.run,
     validateRunState: () => ({ ok: true }), validateRunStateForTick: () => ({ ok: true }), SURVIVAL_ARENA_INTRO_TICKS: 60,
     SURVIVAL_WAVE_INTRO_TICKS: 60, playerBearingName: () => 'east',
     CRYO_ARENA_ID: 'cryo', GATE_BEARINGS: { east: { x: 1, z: 0 } },
@@ -94,6 +96,7 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
   bus.emit('run:waveStarted', { wave: 1, tick: 0 });
 
   const impacts = evaluate(impactsSource, 'masslineImpacts', {
+    entityIndexLane,
     massline2Flag: () => false,
     isIntactMawWorksiteBody: () => false,
     queryNearbyEntities: (_state, _center, _radius, _scratch, candidates) => candidates,
@@ -260,15 +263,15 @@ test('recycled player/rock identities and absent body generations fail closed', 
   assert.equal(unstamped.voices().filter(line => line.id.includes('court-impact')).length, 0);
 });
 
-test('the low-priority cue leaves a final line for the existing round result and does not exceed five', () => {
+test('the low-priority cue stays capped and the first clear belongs to Kiln', () => {
   const h = harness();
   h.announce._linesThisWave = 3;
   latchCourtRock(h); makeContact(h);
   assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1);
   assert.equal(h.announce._linesThisWave, 4);
   h.bus.emit('run:waveCleared', { wave: 1, killed: 1, admitted: 1 });
-  assert.ok(h.voices().some(line => line.id === 'survival:w1:clear'));
-  assert.equal(h.announce._linesThisWave, 5);
+  assert.ok(h.voices().every(line => line.id !== 'survival:w1:clear'));
+  assert.equal(h.announce._linesThisWave, 4);
 
   const full = harness();
   full.announce._linesThisWave = 4;

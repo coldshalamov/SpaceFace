@@ -1311,6 +1311,9 @@ export const survivalAnnounce = {
       this._say('objective', `survival:w${wave}:down`, namedDown, 12, { force: true });
       return;
     }
+    const run = this.state && this.state.run;
+    // Kiln owns the first Swarm clear on the tally, before the cards open.
+    if (wave === 1 && run?.ruleset === 'swarm') return;
     const killed = Number.isInteger(rec.killed) && rec.killed >= 0 ? rec.killed : null;
     const admitted = Number.isInteger(rec.admitted) && rec.admitted > 0 ? rec.admitted : 0;
     const tallyCount = killed != null ? killed : admitted;
@@ -1319,7 +1322,6 @@ export const survivalAnnounce = {
     const tally = tallyCount > 0 ? ` ${capitalize(countWord(tallyCount))} down.` : '';
     // SWARM-FIRST-RUN-1 — Swarm plays rounds: "Wave 1 clear" beside the tally's "Round 1
     // clear" reads as two counters. One word: Round. (The Gauntlet still plays waves.)
-    const run = this.state && this.state.run;
     const text = `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} ${verb}.${tally}`;
     const plate = this._plateSuffix();
     this._lastClearLine = { wave, id: `survival:w${wave}:clear`, text, suffixed: !!plate };
