@@ -442,10 +442,16 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     lineLastRadius: 0,
     lineLastTargetId: null,
     tkReturnRemainS: 0,
+    // Throw-release tail (fh2-feel-frame-11): the lead thrown body is the frame's second point
+    // until impact, slow flight or the duration cap. Armed by noteThrowRelease (the camera
+    // controller's release receipts), ended by noteThrowImpact or the stepper's own clocks.
+    throwTargetId: null,
+    throwRemainS: 0,
+    throwImpacted: false,
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, throwTail: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
     _large: { x: 0, z: 0, radius: 0, large: false },
     _lineZoom: { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
@@ -473,6 +479,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       targetOffFrame: false,
       lockFit: false,
       largeSubject: false,
+      throwTailActive: false,
+      throwTargetId: null,
     },
   };
 }
@@ -493,6 +501,9 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.lineLastRelZ = 0;
   framingState.lineLastRadius = 0;
   framingState.lineLastTargetId = null;
+  framingState.throwTargetId = null;
+  framingState.throwRemainS = 0;
+  framingState.throwImpacted = false;
   framingState.output.focusX = fx;
   framingState.output.focusZ = fz;
   framingState.output.zoom = z;
@@ -513,6 +524,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.targetOffFrame = false;
   framingState.output.lockFit = false;
   framingState.output.largeSubject = false;
+  framingState.output.throwTailActive = false;
+  framingState.output.throwTargetId = null;
   return framingState;
 }
 
@@ -591,6 +604,78 @@ export function resolveLargeSubjectAnchor(
   return dst;
 }
 
+/** A body's mass for lead-body ranking: its physics mass when it has one, else a radius proxy. */
+function throwBodyMass(ent) {
+  const phys = ent && ent.physicsBody && ent.physicsBody.mass;
+  if (Number.isFinite(phys) && phys > 0) return phys;
+  if (ent && Number.isFinite(ent.mass) && ent.mass > 0) return ent.mass;
+  const dataMass = ent && ent.data && ent.data.mass;
+  if (Number.isFinite(dataMass) && dataMass > 0) return dataMass;
+  const r = Math.max(0, finiteOr(ent && ent.radius, 6));
+  return r * r * r;
+}
+
+function throwBodySpeed(ent) {
+  if (!ent || !ent.vel) return 0;
+  return Math.hypot(finiteOr(ent.vel.x, 0), finiteOr(ent.vel.z, 0));
+}
+
+/**
+ * The lead thrown body among `candidateIds`: the largest mass x speed at release (the body the
+ * player actually authored the hit with). Returns the live entity, or null when no candidate
+ * resolves to a body in the graph.
+ */
+export function pickThrowLeadBody(state, candidateIds) {
+  if (!state || !state.entities || typeof state.entities.get !== 'function' || !candidateIds) return null;
+  const ids = Array.isArray(candidateIds) ? candidateIds : [candidateIds];
+  let lead = null;
+  let leadScore = -1;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (id == null) continue;
+    const ent = state.entities.get(id);
+    if (!ent || ent.alive === false || !ent.pos) continue;
+    const score = throwBodyMass(ent) * throwBodySpeed(ent);
+    if (score > leadScore) {
+      leadScore = score;
+      lead = ent;
+    }
+  }
+  return lead;
+}
+
+/**
+ * Arm the throw tail from a release receipt (telekinesis:cast's lastCast ids, a massline:throw
+ * payloadId, a tether:released targetId). The lead body becomes the frame's second point until
+ * impact, slow flight or the duration cap. Re-arming the body already tracked (a massline throw
+ * and its tether:released echo) keeps the running clock instead of restarting it.
+ */
+export function noteThrowRelease(framingState, state, candidateIds, config = CAMERA_FRAMING_CONFIG) {
+  if (!framingState || !state) return null;
+  const cfg = config && config.throwFraming;
+  if (!cfg || cfg.enabled === false) return null;
+  const lead = pickThrowLeadBody(state, candidateIds);
+  if (!lead) return null;
+  if (framingState.throwTargetId === lead.id && framingState.throwRemainS > 0) return lead;
+  framingState.throwTargetId = lead.id;
+  framingState.throwRemainS = Math.max(0, finiteOr(cfg.durationS, 1.6));
+  framingState.throwImpacted = false;
+  return lead;
+}
+
+/**
+ * End the throw tail on its landing: true when this combat:damage receipt names the lead body as
+ * its impactor (damage.js sets impactorId from the collision presentation). The stepper clears
+ * the tail on the next frame it reads the flag.
+ */
+export function noteThrowImpact(framingState, payload) {
+  if (!framingState || !payload) return false;
+  if (framingState.throwTargetId == null || payload.impactorId == null) return false;
+  if (payload.impactorId !== framingState.throwTargetId) return false;
+  framingState.throwImpacted = true;
+  return true;
+}
+
 /**
  * Resolve the active Line endpoint in frame-local coordinates so both ends of the Line
  * (player ship + latched rock/wreck/enemy/totem) stay cleanly in frame during hummingbird
@@ -609,6 +694,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.hailHold = false;
   out.largeSubject = false;
   out.tk = false;
+  out.throwTail = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
 
@@ -722,6 +808,32 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
     }
   }
 
+  // 1c. Throw release (fh2-feel-frame-11): the lead thrown body is the frame's second point
+  //     through the Line fit until it lands. A lock above already took the frame (the throw is
+  //     aimed at it), so the throw clock only runs here, with no latch, aim or lock held; when
+  //     a lock drops mid-flight the tail resumes. Ends at impact (noteThrowImpact), slow flight
+  //     or the duration cap, then the ordinary springs settle the frame home.
+  const throwCfg = config.throwFraming;
+  if (!targetEntity && throwCfg && throwCfg.enabled !== false && framingState.throwTargetId != null) {
+    framingState.throwRemainS = Math.max(0, finiteOr(framingState.throwRemainS, 0) - dt);
+    const thrown = framingState.throwImpacted ? null : resolveEntityById(state, framingState.throwTargetId);
+    if (thrown && framingState.throwRemainS > 0
+      && throwBodySpeed(thrown) >= Math.max(0, finiteOr(throwCfg.minSpeedWu, 40))) {
+      out.active = true;
+      out.latched = false;
+      out.throwTail = true;
+      out.x = _presented.x - frameOriginX;
+      out.z = _presented.z - frameOriginZ;
+      out.radius = Math.max(0, finiteOr(thrown.radius, 6));
+      out.blend = 1;
+      out.targetId = thrown.id;
+      return out;
+    }
+    framingState.throwTargetId = null;
+    framingState.throwRemainS = 0;
+    framingState.throwImpacted = false;
+  }
+
   // 2. Brief smooth release tail so wrecking-ball throws glide off the swing instead of snapping.
   if (framingState.lineTailRemainS > 0 && lineCfg.releaseTailS > 0) {
     framingState.lineTailRemainS = Math.max(0, framingState.lineTailRemainS - dt);
@@ -810,6 +922,10 @@ export function stepCameraFraming(
   };
   let lockCeilingZoom = CAMERA_ZOOM_CEILING;
   if (lockFit) lockCeilingZoom = lockCeilingFor(line.radius);
+  // The throw tail's ceiling is the same minimum-hull ceiling (frame-02): the smaller of the
+  // ship and the thrown body may not shrink below the readable size while the shot follows it.
+  let throwCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (line.throwTail) throwCeilingZoom = lockCeilingFor(line.radius);
   // Large subject (boss framing): a lock or latched Line on a boss-sized hull frames the
   // engagement edge, never the whole hull. One clamp on the fitted anchor and radius, before the
   // bias, extent and fit all read the same point — no second path. The telekinesis pointer and
@@ -1110,7 +1226,7 @@ export function stepCameraFraming(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc, lockFit ? 0 : cfg.lineFraming.arcMarginFraction,
-      lockFit ? lockCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
+      lockFit ? lockCeilingZoom : line.throwTail ? throwCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
       lockFit ? getFrameInsets() : null,
     );
     if (lockFit) targetOffFrame = lineZoom.fitsAtMax === false;
@@ -1118,6 +1234,8 @@ export function stepCameraFraming(
   }
   const zoomMaxBound = lockFit
     ? Math.max(lockCeilingZoom, baseZoom * (1 + zoomBand))
+    : line.throwTail
+    ? Math.max(throwCeilingZoom, baseZoom * (1 + zoomBand))
     : line.active
     ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult)
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
@@ -1187,6 +1305,8 @@ export function stepCameraFraming(
   out.lockFit = lockFit;
   out.largeSubject = line.largeSubject === true;
   out.hailHold = lockFit && line.hailHold === true;
+  out.throwTailActive = line.throwTail === true;
+  out.throwTargetId = line.throwTail ? line.targetId : null;
 
   return out;
 }

@@ -31,7 +31,7 @@ const VIEWPORT = { innerWidth: 1600, innerHeight: 900 };
 const ASPECT = VIEWPORT.innerWidth / VIEWPORT.innerHeight;
 const TILT_DEG = 60;
 
-function makeRig({ zoom = 144, options = null, motionReduce = false } = {}) {
+function makeRig({ zoom = 144, options = null, motionReduce = false, withBus = false } = {}) {
   const player = {
     id: 1,
     type: 'ship',
@@ -81,11 +81,10 @@ function makeRig({ zoom = 144, options = null, motionReduce = false } = {}) {
     render: {},
   };
   state.render.cameraGate = createCameraGate();
-  const cam = createChaseCamera(state, VIEWPORT);
+  const bus = createBus();
+  const cam = createChaseCamera(state, VIEWPORT, null, withBus ? bus : null);
   state.render.cameraCtrl = cam;
   state.render.camera = cam.obj;
-
-  const bus = createBus();
   const timeEffects = createTimeEffects(state);
   const feelHost = Object.create(feel);
   feelHost._injectStyle = () => {};
@@ -1103,6 +1102,9 @@ test('boss framing: a boss break issues one look that returns, never mid-throw',
     const pushes = [];
     const origPush = cam.pushZoom;
     cam.pushZoom = (f, d, o) => { pushes.push([f, d, o]); return origPush(f, d, o); };
+    // Fallback case: the frame-10 queue has landed on the controller, so stub it away to
+    // pin the pre-queue push-zoom widening this block exists for.
+    cam.requestLook = undefined;
 
     bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
     feelHost.frame(DT, state, DT);
@@ -1158,4 +1160,171 @@ test('boss framing: a boss break issues one look that returns, never mid-throw',
     assert.equal(looks[0].returnS, cfg.breakReturnS);
     assert.equal(pushes, 0, 'the queued look replaces the fallback widening');
   }
+});
+
+// fh2-feel-frame-11: a throw release makes the lead body (largest mass x speed) the frame's
+// second point through the live bus route — telekinesis:cast reads the lastCast ids the TK
+// system wrote, massline:throw carries its payloadId — until impact, slow flight or the cap.
+function flyBody(ent, frames) {
+  for (let i = 0; i < frames; i++) {
+    ent.prevPos.x = ent.pos.x;
+    ent.prevPos.z = ent.pos.z;
+    ent.pos.x += ent.vel.x * DT;
+    ent.pos.z += ent.vel.z * DT;
+  }
+}
+
+test('throw release: a telekinesis cast frames ship and lead body until the impact receipt', () => {
+  const { state, player, cam, bus } = makeRig({ zoom: 144, withBus: true });
+  // Isolate the two-point throw fit: the landed queue also answers the throwRelease notify
+  // with its own pair fit, steep enough to move the ship off centre on its own terms.
+  cam.requestLook = undefined;
+  const light = spawnRock(state, 31, 120, 40, 8);
+  light.mass = 10;
+  light.vel = { x: 200, z: 0 };
+  const heavy = spawnRock(state, 32, 260, -60, 16);
+  heavy.mass = 500;
+  heavy.vel = { x: 120, z: 30 };
+  // The live producer shape: the TK system writes lastCast, then emits the cast.
+  state.player.telekinesis = {
+    phase: 'idle',
+    lastCast: { tick: state.tick, ids: [light.id, heavy.id], dir: { x: 1, z: 0 } },
+  };
+  bus.emit('telekinesis:cast', { thrown: 2, tick: state.tick, dir: { x: 1, z: 0 } });
+
+  for (let i = 0; i < 60; i++) { state.tick++; flyBody(heavy, 1); flyBody(light, 1); cam.follow(DT, 1); }
+  let diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.throwTailActive, true, 'the thrown body owns the second point');
+  assert.equal(diag.throwTargetId, heavy.id, 'the lead body is the largest mass x speed, not the fastest');
+  const focus = cam.zoomDiagnostics();
+  assert.ok(focus.focusX > heavy.pos.x * 0.25, `the frame leans toward the flying body (focusX ${focus.focusX.toFixed(1)})`);
+  const hNdc = projectNdc(cam.obj, heavy.pos.x, heavy.pos.z);
+  assert.ok(Math.abs(hNdc.x) <= 1 && Math.abs(hNdc.y) <= 1,
+    `the flying body stays in the shot (${hNdc.x.toFixed(2)}, ${hNdc.y.toFixed(2)})`);
+  const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'the ship stays in the central view');
+
+  // A hit by another body does not end the tail; the lead body's own impact does.
+  bus.emit('combat:damage', { impactorId: light.id, targetId: 999 });
+  for (let i = 0; i < 10; i++) { state.tick++; flyBody(heavy, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, true, 'another body\'s impact leaves the tail flying');
+  bus.emit('combat:damage', { impactorId: heavy.id, targetId: 999, hullHit: true });
+  for (let i = 0; i < 120; i++) { state.tick++; flyBody(heavy, 1); cam.follow(DT, 1); }
+  diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.throwTailActive, false, 'the tail ends on the lead body\'s impact');
+  assert.equal(diag.throwTargetId, null);
+  const settled = cam.zoomDiagnostics();
+  assert.ok(Math.abs(settled.focusX - player.pos.x) < 15, `the frame returns to the ship (focusX ${settled.focusX.toFixed(1)})`);
+});
+
+test('throw release: slow flight and the 1.6 s cap both end the tail', () => {
+  const { state, cam } = makeRig({ zoom: 144, withBus: true });
+  const rock = spawnRock(state, 33, 180, 0, 14);
+  rock.vel = { x: 150, z: 0 };
+  assert.ok(cam.noteThrowRelease(rock.id), 'a flying body arms the tail');
+  for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, true);
+  rock.vel = { x: 20, z: 0 };
+  for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, false, 'below 40 WU/s the body no longer owns the frame');
+
+  const fast = spawnRock(state, 34, 180, 20, 14);
+  fast.vel = { x: 220, z: 0 };
+  cam.noteThrowRelease(fast.id);
+  let endedEarly = false;
+  for (let i = 0; i < 130; i++) {
+    state.tick++; flyBody(fast, 1); cam.follow(DT, 1);
+    if (i > 80 && i < 95 && !cam.zoomDiagnostics().framing.throwTailActive) endedEarly = true;
+  }
+  assert.equal(endedEarly, false, 'a fast body keeps the tail for the full window');
+  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, false, 'the 1.6 s cap ends it');
+});
+
+test('throw release: a held lock (boss included) keeps the frame; dropping it resumes the tail', () => {
+  const { state, cam, bus } = makeRig({ zoom: 144, withBus: true });
+  const thrown = spawnRock(state, 35, 200, 0, 14);
+  thrown.vel = { x: 160, z: 0 };
+  const boss = spawnRock(state, 36, 320, 120, 260);
+  state.player.telekinesis = {
+    phase: 'idle',
+    lastCast: { tick: state.tick, ids: [thrown.id], dir: { x: 1, z: 0 } },
+  };
+  bus.emit('telekinesis:cast', { thrown: 1, tick: state.tick, dir: { x: 1, z: 0 } });
+  state.player.targetId = boss.id;
+  state.player.targetKind = 'object';
+  for (let i = 0; i < 120; i++) { state.tick++; flyBody(thrown, 1); cam.follow(DT, 1); }
+  let diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.lockFit, true, 'the boss lock holds the frame while it exists');
+  assert.equal(diag.largeSubject, true, 'boss framing is unchanged under a throw');
+  assert.equal(diag.throwTailActive, false, 'the throw does not steal a held lock\'s frame');
+  state.player.targetId = null;
+  for (let i = 0; i < 60; i++) { state.tick++; flyBody(thrown, 1); cam.follow(DT, 1); }
+  diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.throwTailActive, true, 'dropping the lock returns the frame to the flying body');
+  assert.equal(diag.throwTargetId, thrown.id);
+});
+
+test('throw release: a massline throw arms the tail, its tether echo does not restart it, and the queue seam is defensive', () => {
+  const { state, cam, bus } = makeRig({ zoom: 144, withBus: true });
+  const rock = spawnRock(state, 37, 200, 0, 14);
+  rock.vel = { x: 180, z: 20 };
+  // No-queue fallback: with requestLook stubbed away, the landed two-point fit is the whole
+  // path and the tail still flies (the frame-10 queue has since landed on the controller).
+  const landedRequestLook = cam.requestLook;
+  cam.requestLook = undefined;
+  assert.equal(typeof cam.requestLook, 'undefined', 'fallback case runs with no queue seam');
+  bus.emit('massline:throw', {
+    releaseId: 'rel-1', source: 'massline', physicsEarned: true, payloadId: rock.id,
+    payloadSpeed: 180, exitSpeed: 180, tick: state.tick,
+  });
+  for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTargetId, rock.id, 'the massline payload body owns the frame with no queue');
+  cam.requestLook = landedRequestLook;
+
+  // The queue seam, when a later job lands it: notified once with the lead body, and a
+  // throwing queue can never lose the throw — the two-point fit still flies.
+  const looks = [];
+  cam.requestLook = (req) => { looks.push(req); throw new Error('queue down'); };
+  const rock2 = spawnRock(state, 38, 220, 30, 14);
+  rock2.vel = { x: 170, z: 0 };
+  bus.emit('tether:released', { targetId: rock2.id });
+  assert.equal(looks.length, 1, 'the queue is notified once when it exists');
+  assert.equal(looks[0].kind, 'throwRelease');
+  assert.equal(looks[0].subject, rock2, 'the look subject is the lead body');
+  for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock2, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTargetId, rock2.id,
+    'a rope let-go frames its body even when the queue seam throws');
+});
+
+test('throw release: the Adventure earned zoom is deleted — both doors arm the same tail, a self-sling moves nothing', () => {
+  const { state, cam } = makeRig({ zoom: 144, withBus: true });
+  state.run = { kind: 'adventure', ruleset: 'adventure' };
+  const rock = spawnRock(state, 39, 240, 0, 14);
+  rock.vel = { x: 190, z: 0 };
+  let pushes = 0;
+  let recenters = 0;
+  const origPush = cam.pushZoom;
+  const origRecenter = cam.easeRecenter;
+  cam.pushZoom = (...args) => { pushes++; return origPush(...args); };
+  cam.easeRecenter = (...args) => { recenters++; return origRecenter(...args); };
+
+  const receipt = applyMasslineReleaseCameraCue(cam, state, {
+    releaseId: 'rel-adv', source: 'massline', physicsEarned: true, payloadId: rock.id,
+    payloadSpeed: 190, exitSpeed: 190, tick: state.tick,
+  });
+  assert.equal(receipt.zoomFactor, 0, 'no earned-release zoom in Adventure any more');
+  assert.equal(receipt.throwTargetId, rock.id, 'the thrown body is recorded as the tail subject');
+  assert.equal(pushes, 0, 'no push-zoom fires');
+  assert.equal(recenters, 0, 'no recenter fires');
+  for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, true, 'Adventure flies the same tail as Swarm');
+
+  const sling = applyMasslineReleaseCameraCue(cam, state, {
+    releaseId: 'rel-sling', source: 'massline', physicsEarned: true, targetId: null,
+    selfSlingBonusDv: 110, exitSpeed: 210, tick: state.tick,
+  });
+  assert.equal(sling.zoomFactor, 0, 'a self-sling (no thrown body) applies no zoom');
+  assert.equal(sling.throwTargetId, null, 'a self-sling arms no new body');
+  assert.equal(pushes, 0);
+  assert.equal(recenters, 0);
 });

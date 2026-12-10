@@ -405,7 +405,7 @@ test('PQ-006/CADENCE self-sling keeps earned-speed provenance with an EMPTY impu
   });
 });
 
-test('PQ-006 earned Massline release adds a bounded camera push with a reduced-motion static path', () => {
+test('PQ-006 earned Massline release applies no camera push (fh2-feel-frame-11: the throw tail owns the frame)', () => {
   assert.equal(typeof cameraModule.applyMasslineReleaseCameraCue, 'function');
   const calls = [];
   const cam = {
@@ -424,11 +424,14 @@ test('PQ-006 earned Massline release adds a bounded camera push with a reduced-m
     bonusDv: 110,
     exitSpeed: 210,
   };
+  // fh2-feel-frame-11 deletes the Adventure earned-release zoom: a thrown body becomes the
+  // framing second point through the camera's throw tail instead (pinned live in cx-019);
+  // a self-sling throws no body and moves nothing, reduced motion or not.
   const cue = cameraModule.applyMasslineReleaseCameraCue(cam, state, payload);
   assert.equal(cue.source, 'massline');
-  assert.ok(cue.zoomFactor >= 0.06 && cue.zoomFactor <= 0.14);
-  assert.equal(calls.filter((call) => call.type === 'push').length, 1);
-  assert.equal(calls.filter((call) => call.type === 'recenter').length, 1);
+  assert.equal(cue.zoomFactor, 0, 'the earned-release zoom is deleted (fh2-feel-frame-11)');
+  assert.equal(calls.filter((call) => call.type === 'push').length, 0);
+  assert.equal(calls.filter((call) => call.type === 'recenter').length, 0);
   assert.equal(state.render.lastMasslineReleaseCue.releaseId, payload.releaseId);
 
   const reducedCalls = [];
@@ -443,7 +446,7 @@ test('PQ-006 earned Massline release adds a bounded camera push with a reduced-m
   }, reducedState, payload);
   assert.equal(reducedCue.zoomFactor, 0);
   assert.equal(reducedCalls.some(([type]) => type === 'push'), false);
-  assert.equal(reducedCalls.some(([type]) => type === 'recenter'), true);
+  assert.equal(reducedCalls.some(([type]) => type === 'recenter'), false);
 
   const unearnedCalls = [];
   const unearnedCue = cameraModule.applyMasslineReleaseCameraCue({
@@ -454,16 +457,16 @@ test('PQ-006 earned Massline release adds a bounded camera push with a reduced-m
   assert.deepEqual(unearnedCalls, [], 'correction-only releases do not borrow earned-speed camera language');
 
   // The real self-sling receipt spends its earned Δv on `selfSlingBonusDv` — `bonusDv: 0` is
-  // authored (the free-release bonus is zero by decision), so the cue must read the channel
-  // that actually carries the kick or the slingshot never gets its camera punch.
+  // authored (the free-release bonus is zero by decision), so the receipt must still read the
+  // channel that actually carries the kick as earned, even though it applies no zoom.
   const selfCalls = [];
   const selfCue = cameraModule.applyMasslineReleaseCameraCue({
     pushZoom(...args) { selfCalls.push(['push', ...args]); },
     easeRecenter(...args) { selfCalls.push(['recenter', ...args]); },
   }, state, { ...payload, bonusDv: 0, selfSlingBonusDv: 110 });
   assert.equal(selfCue.physicsEarned, true);
-  assert.ok(selfCue.zoomFactor > 0, 'the self-sling fires the earned-release zoom');
-  assert.equal(selfCalls.filter((call) => call[0] === 'push').length, 1);
+  assert.equal(selfCue.zoomFactor, 0, 'the self-sling fires no earned-release zoom (fh2-feel-frame-11)');
+  assert.equal(selfCalls.filter((call) => call[0] === 'push').length, 0);
 
   const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   // Pin repair (predates the Cadence overlay): renderer.js renamed its bus handle `bus` -> `onBus`

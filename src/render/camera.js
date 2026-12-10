@@ -39,6 +39,8 @@ import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
   createCameraFramingState,
+  noteThrowImpact,
+  noteThrowRelease,
   resetCameraFramingState,
   reprojectCameraFramingState,
   stepCameraFraming,
@@ -220,9 +222,6 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
   }
   return true;
 }
-export const MASSLINE_RELEASE_ZOOM_MIN = 0.06;
-export const MASSLINE_RELEASE_ZOOM_MAX = 0.14;
-export const MASSLINE_RELEASE_ZOOM_DURATION_S = 0.65;
 // PQ-159.02 camera hold / death cam. Presentation-only: follow pose freezes, sim state is untouched.
 export const CAMERA_HOLD_S = 0.15;
 export const DEATH_CAM_HOLD_S = 1.2;
@@ -431,58 +430,37 @@ function isMotionReduced(state) {
   ));
 }
 
-export function resolveMasslineReleaseCameraCue(payload, motionReduced = false) {
+export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
+  // fh2-feel-frame-11: the Adventure-only earned-release zoom (0.06..0.14 plus recenter) is
+  // deleted. A massline throw arms the throw tail on the controller when it offers
+  // noteThrowRelease: the lead thrown body becomes the frame's second point until impact, in
+  // Swarm and Adventure alike (cameraFraming throwFraming). A self-sling carries no thrown
+  // body (payloadId absent) and moves nothing. The receipt stays for probes, always still.
   let exitSpeed = 0;
   if (payload) {
-    if (Number.isFinite(payload.exitSpeed)) {
-      exitSpeed = Math.max(0, payload.exitSpeed);
-    } else if (Number.isFinite(payload.payloadSpeed)) {
-      exitSpeed = Math.max(0, payload.payloadSpeed);
-    } else if (payload.velocity && Number.isFinite(payload.velocity.x) && Number.isFinite(payload.velocity.z)) {
+    if (Number.isFinite(payload.exitSpeed)) exitSpeed = Math.max(0, payload.exitSpeed);
+    else if (Number.isFinite(payload.payloadSpeed)) exitSpeed = Math.max(0, payload.payloadSpeed);
+    else if (payload.velocity && Number.isFinite(payload.velocity.x) && Number.isFinite(payload.velocity.z)) {
       exitSpeed = Math.hypot(payload.velocity.x, payload.velocity.z);
-    } else if (Number.isFinite(payload.bonusDv)) {
-      exitSpeed = Math.max(0, payload.bonusDv);
-    } else if (Number.isFinite(payload.selfSlingBonusDv)) {
-      exitSpeed = Math.max(0, payload.selfSlingBonusDv);
-    }
+    } else if (Number.isFinite(payload.bonusDv)) exitSpeed = Math.max(0, payload.bonusDv);
+    else if (Number.isFinite(payload.selfSlingBonusDv)) exitSpeed = Math.max(0, payload.selfSlingBonusDv);
   }
-  const earned = !!(payload && payload.source === 'massline' && payload.physicsEarned && exitSpeed > 60);
-  const strength = clamp01(exitSpeed / 165);
-  return {
-    source: 'massline',
-    physicsEarned: earned,
-    zoomFactor: motionReduced || !earned
-      ? 0
-      : MASSLINE_RELEASE_ZOOM_MIN
-        + (MASSLINE_RELEASE_ZOOM_MAX - MASSLINE_RELEASE_ZOOM_MIN) * strength,
-    durationS: motionReduced ? 0 : MASSLINE_RELEASE_ZOOM_DURATION_S,
-  };
-}
-
-export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
-  // CX-019 hard laws: zero impact offsets and zero punch zoom on hits. The Line's smooth release
-  // tail in cameraFraming.js carries the throw visually without jostling the frame. Adventure keeps
-  // the shipped earned-release zoom (0.06..0.14) and recenter; Swarm does not.
-  const cue = resolveMasslineReleaseCameraCue(payload, isMotionReduced(state));
-  const survival = !!(state && state.run
-    && (state.run.kind === 'survival' || state.run.ruleset === 'swarm' || state.run.ruleset === 'scored'));
-  const applyCue = cue.physicsEarned && !survival;
+  const bodyId = payload && payload.payloadId != null ? payload.payloadId : null;
+  let lead = null;
+  if (bodyId != null && cameraController && typeof cameraController.noteThrowRelease === 'function') {
+    lead = cameraController.noteThrowRelease(bodyId) || null;
+  }
   const receipt = {
     schema: 'spaceface.masslineReleaseCameraCue.v1',
     releaseId: payload.releaseId || null,
-    source: cue.source,
-    physicsEarned: cue.physicsEarned,
-    zoomFactor: applyCue ? cue.zoomFactor : 0,
-    durationS: applyCue ? cue.durationS : 0,
+    source: 'massline',
+    physicsEarned: !!(payload && payload.source === 'massline' && payload.physicsEarned && exitSpeed > 60),
+    throwTargetId: lead && lead.id != null ? lead.id : null,
+    zoomFactor: 0,
+    durationS: 0,
     pullWu: 0,
     tick: Math.max(0, Math.trunc(finiteOr(state && state.tick, 0))),
   };
-  if (applyCue && cameraController && typeof cameraController.easeRecenter === 'function') {
-    cameraController.easeRecenter(0.4);
-  }
-  if (applyCue && cue.zoomFactor > 0 && cameraController && typeof cameraController.pushZoom === 'function') {
-    cameraController.pushZoom(cue.zoomFactor, cue.durationS);
-  }
   if (state) {
     if (!state.render) state.render = {};
     state.render.lastMasslineReleaseCue = receipt;
@@ -726,6 +704,51 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
 
   let lastOpeningZoomRequest = c.zoom;
 
+  // Throw-release framing (fh2-feel-frame-11): release receipts arm the throw tail in the
+  // framing state — telekinesis:cast reads the live lastCast ids the TK system just wrote,
+  // massline:throw carries its payloadId, a rope let-go carries its tether:released targetId.
+  // combat:damage ends the tail when its impactorId is the lead body (the presentation feed,
+  // the same one uiRoot reads hit ticks from). The request-queue seam (a later job) is used
+  // only when the controller actually offers requestLook at runtime; until then the landed
+  // two-point Line fit in cameraFraming is the path, and a queue error can never lose the throw.
+  function notifyThrowLook(subject) {
+    const ctrl = state && state.render && state.render.cameraCtrl;
+    if (!ctrl || typeof ctrl.requestLook !== 'function') return;
+    const cfg = CAMERA_FRAMING_CONFIG.throwFraming || {};
+    try {
+      ctrl.requestLook({
+        kind: 'throwRelease',
+        subject: subject || null,
+        priority: 2,
+        holdS: Number.isFinite(cfg.durationS) ? cfg.durationS : 1.6,
+        returnS: 0.35,
+      });
+    } catch {
+      // The queue seam is absent or refused the look; the throw tail below still flies.
+    }
+  }
+  function armThrowTail(candidates) {
+    const lead = noteThrowRelease(_framing, state, candidates);
+    if (lead) notifyThrowLook(lead);
+    return lead;
+  }
+  if (eventBus && typeof eventBus.on === 'function') {
+    eventBus.on('telekinesis:cast', () => {
+      const tk = state.player && state.player.telekinesis;
+      const lastCast = tk && tk.lastCast;
+      if (lastCast && Array.isArray(lastCast.ids) && lastCast.ids.length) armThrowTail(lastCast.ids);
+    });
+    eventBus.on('massline:throw', (payload) => {
+      if (payload && payload.payloadId != null) armThrowTail(payload.payloadId);
+    });
+    eventBus.on('tether:released', (payload) => {
+      if (payload && payload.targetId != null) armThrowTail(payload.targetId);
+    });
+    eventBus.on('combat:damage', (payload) => {
+      noteThrowImpact(_framing, payload);
+    }, { presentation: true });
+  }
+
   return {
     obj: cam,
     setFramingOptions(opts) {
@@ -886,6 +909,19 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _pushZoomPeak = f;
       _pushZoomRise = 12.0 / d;
       _pushZoomDecay = 4.0 / d;
+    },
+    // Throw tail (fh2-feel-frame-11): arm/end the second-point throw framing from a release
+    // receipt. Candidates are body ids (a single id, an id array, or an entity). Returns the
+    // lead body armed, or null. The bus subscriptions above call the same arming path.
+    noteThrowRelease(candidates) {
+      const ids = candidates && !Array.isArray(candidates) && typeof candidates === 'object'
+        && candidates.id != null && candidates.pos
+        ? [candidates.id]
+        : candidates;
+      return armThrowTail(ids);
+    },
+    noteThrowImpact(payload) {
+      return noteThrowImpact(_framing, payload);
     },
     // R10: camera shake is gone — there is no killCam: a kill reads through wreckage, fire,
     // light and audio, never through a camera beat.

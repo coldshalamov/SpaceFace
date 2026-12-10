@@ -155,12 +155,9 @@ for (const door of ['adventure', 'swarm']) {
     });
     assert.equal(receipt.physicsEarned, true);
     assert.equal(receipt.pullWu, 0, `${door}: CX-019 forbids the release pull`);
-    if (door === 'adventure') {
-      assert.ok(receipt.zoomFactor >= 0.06 && receipt.zoomFactor <= 0.14,
-        'Adventure keeps the shipped earned-release zoom');
-    } else {
-      assert.equal(receipt.zoomFactor, 0, 'Swarm keeps its frame still on a release');
-    }
+    // fh2-feel-frame-11 supersedes the shipped Adventure zoom: both doors apply no zoom here;
+    // a thrown body becomes the framing second point instead (pinned live in cx-019).
+    assert.equal(receipt.zoomFactor, 0, `${door}: no earned-release zoom in either door (fh2-feel-frame-11)`);
   });
 }
 

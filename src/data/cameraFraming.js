@@ -125,6 +125,19 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     breakZoomFactor: 0.12,          // landed fallback widening when no request queue answers (feel.js)
   }),
 
+  // Throw release (fh2-feel-frame-11): on a rope or telekinesis release the lead thrown body
+  // (largest mass x speed at release) becomes the frame's second point through the Line fit, so
+  // the shot follows the hit the player authored. It ends at the first of: a combat:damage receipt
+  // whose impactorId is the lead body, the body's speed falling below minSpeedWu, or durationS.
+  // A held lock stays the second point while it exists (the throw is aimed at it); the throw clock
+  // pauses under the lock and the tail resumes when the lock drops. The zoom ceiling is the lock's
+  // minimum-hull ceiling (frame-02). One path for Swarm and Adventure.
+  throwFraming: Object.freeze({
+    enabled: true,
+    durationS: 1.6,       // hard cap on the throw tail, impact or slow body ends it sooner
+    minSpeedWu: 40,       // below this speed the thrown body no longer owns the frame
+  }),
+
   // Player containment law: player ship stays inside the central 70% of the view in 100% of frames.
   // Central 70% = NDC [-0.70, +0.70]; clamp inside 0.65 NDC so hull radius + tilt stay well inside.
   playerSafeZone: Object.freeze({
