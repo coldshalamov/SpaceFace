@@ -16,6 +16,12 @@
 - **Deletes:** Nothing.
 - **Done means on:** Always on.
 - **Check:** node --test test/damage-stages.test.mjs through own-tree; world-stills foundry-r12-t700 opened.
+- **Lead amendment (12-09, verified at HEAD — rescopes to genuinely missing work; the 60/30/10 ladder already shipped):**
+  1. **No new driver, no duplicate emitters.** `bodyDamageTier` + `BODY_TIER_FRACTIONS=[0.6,0.3,0.1]` already live in `src/render/vfx/bodyHitRead.js:26-42`, wired into vfx.js (_emitDamageSmoke :17221 off wound seats, smoke/sparks/fire rates :218), tested ovh-06b. Stage 4 dying ramp also exists (dyingHull.js + vfx _updateDyingHulls :6164-6230 reusing _emitDamageSmoke). Building the brief's hullDamageStage.js/emitters as written would double-emit. DO NOT create hullDamageStage.js.
+  2. **This job's real scope:** (a) ONE driver: fold competing tier tables (`src/render/ships/shipDamage.js:30-38` 75/50/25/5, `kestrelDamage.js:33-38`) onto bodyDamageTier — delete/merge replaced tiers, move their callers, keep each caller's visual rates via tierEmitRates reconciliation (report per-caller mapping); (b) 12-nearest-camera cap on damage emissions in _emitDamageSmoke gating (genuinely unbuilt; existing TRAIL_REDUCED_EMIT_CAP=18 is trail-tier, not this cap) — hulls beyond 12 emit nothing, still read via existing static directed wear; (c) hull-fraction input stays the live code's `e.hull/e.hullMax` presented read (vfx.js:15349,16867) — brief's "presented only, never sim" claim is void, name the real input.
+  3. **Stage-1 surface scorch delta DROPPED:** directed-wear scorch is a static texture G-channel on SHARED cached materials (illustratedWear.js:12, partsLibrary installs sfWearStrength per class) — a per-hull dynamic uniform would need clone/instancing surgery in partsLibrary+illustratedWear. Not in this job's value; static wear remains the stage-1 read. If stills show no readable change at ≤60%, report honestly — do not smuggle clone surgery in.
+  4. Rates: keep existing tierEmitRates (smoke 9/14/18, sparks 7/9, fire 12) — brief's 4/s and 8/s are superseded. Dying stage-4 seam stays as-is (downstream ramp-read job reads existing behaviour, note in report).
+  5. Files: src/render/vfx.js, src/render/vfx/bodyHitRead.js (if cap/driver merge touches it), src/render/ships/shipDamage.js, src/render/ships/kestrelDamage.js (path verify), test/damage-stages.test.mjs (new). illustratedSurface.js drops out unless your grep proves a needed hook (report).
 - **Budget:** 70 minutes. **Seat:** lane
 - **Depends on:** fh2-look-bodies-directed-wear-sheet
 - **Wave:** 3
