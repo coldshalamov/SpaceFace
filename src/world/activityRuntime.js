@@ -40,9 +40,6 @@ import { registerEntityWorldRecordId } from './livingWorldViews.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
 
 const RUNTIMES = new WeakMap();
-// entityIndex -> state, so core's type-lane sync (which holds only the index) can
-// reach the state whose runtime owns the bucket being reclassified.
-const STATES_BY_INDEX = new WeakMap();
 const PRESENTATION_MIRRORS = new WeakSet();
 const RECENT_DAMAGE_TICKS = 120;
 const DAMAGE_PIN_S = 2;
@@ -258,7 +255,6 @@ function ensureRuntime(state) {
     };
     RUNTIMES.set(state, runtime);
   }
-  if (state && state.entityIndex) STATES_BY_INDEX.set(state.entityIndex, state);
   return runtime;
 }
 
@@ -802,21 +798,19 @@ function rebuildPinFacts(state, player, facts, simTime) {
   }
 }
 
-function countTier(counts, tier, d = 1) {
-  const dec = (key) => { counts[key] = d > 0 ? counts[key] + d : Math.max(0, counts[key] + d); };
-  if (tier === SIM_TIER.S0_EXACT) dec('s0');
-  else if (tier === SIM_TIER.S1_NEAR) dec('s1');
-  else if (tier === SIM_TIER.S2_ABSTRACT) dec('s2');
-  else if (tier === SIM_TIER.S4_AGGREGATE) dec('s4');
-  else dec('s3');
+function countTier(counts, tier) {
+  if (tier === SIM_TIER.S0_EXACT) counts.s0++;
+  else if (tier === SIM_TIER.S1_NEAR) counts.s1++;
+  else if (tier === SIM_TIER.S2_ABSTRACT) counts.s2++;
+  else if (tier === SIM_TIER.S4_AGGREGATE) counts.s4++;
+  else counts.s3++;
 }
 
-function countPresentation(counts, tier, d = 1) {
-  const dec = (key) => { counts[key] = d > 0 ? counts[key] + d : Math.max(0, counts[key] + d); };
-  if (tier === PRESENTATION_TIER.R0_GLASS) dec('r0');
-  else if (tier === PRESENTATION_TIER.R1_RUNWAY) dec('r1');
-  else if (tier === PRESENTATION_TIER.R2_METADATA) dec('r2');
-  else dec('r3');
+function countPresentation(counts, tier) {
+  if (tier === PRESENTATION_TIER.R0_GLASS) counts.r0++;
+  else if (tier === PRESENTATION_TIER.R1_RUNWAY) counts.r1++;
+  else if (tier === PRESENTATION_TIER.R2_METADATA) counts.r2++;
+  else counts.r3++;
 }
 
 // SIM-WASTE-1: a dormant body that cannot move under its own power because it has no dynamic
@@ -832,133 +826,24 @@ function dormantBodyCanMove(entity) {
   return !body || body.dynamic !== false;
 }
 
-// Tier lists are maintained incrementally, never rebuilt: each record carries the bucket it
-// was last published into (_bucket), and publishing again touches only the delta. Lists stay
-// in ascending-id order (binary-insert), so a recycled low id lands in place instead of at
-// the tail. Spawn, retirement and type change publish/unpublish one entity through the same
-// helpers (noteActivityEntitySpawned/Retired/TypeChanged below), so the per-tick pass does
-// not clear and repush every list when membership moves.
-function tierListFor(runtime, tier) {
-  if (tier === SIM_TIER.S0_EXACT) return runtime.exactIds;
-  if (tier === SIM_TIER.S1_NEAR) return runtime.nearIds;
-  if (tier === SIM_TIER.S2_ABSTRACT) return runtime.abstractIds;
-  return runtime.dormantIds;
-}
-
-function insertTierId(list, id) {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (list[mid] < id) lo = mid + 1;
-    else hi = mid;
-  }
-  if (list[lo] === id) return false;
-  list.splice(lo, 0, id);
-  return true;
-}
-
-function removeTierId(list, id) {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (list[mid] < id) lo = mid + 1;
-    else hi = mid;
-  }
-  if (list[lo] !== id) return false;
-  list.splice(lo, 1);
-  return true;
-}
-
-// Same test pushActivityIds always made for the dormant bucket: a body there that can move
-// itself (not a station, not a projectile sweep body) blocks the Swarm stride reuse.
-function bucketS3Mobile(entity, tier) {
-  if (tier === SIM_TIER.S0_EXACT || tier === SIM_TIER.S1_NEAR || tier === SIM_TIER.S2_ABSTRACT) return false;
-  const type = entity.type;
-  return type !== 'station' && type !== 'projectile' && dormantBodyCanMove(entity);
-}
-
-function publishTierMembership(runtime, entity, stamp) {
+function pushActivityIds(runtime, entity, stamp) {
   const id = entity.id;
-  if (id == null) return;
-  let record = runtime.activityRecordsById.get(id);
-  if (!record) {
-    record = {
-      pins: [], simTier: null, presentationTier: null,
-      nextEventAtT: null, pinnedExact: null, signature: null,
-    };
-    runtime.activityRecordsById.set(id, record);
-  }
-  const tier = stamp.simTier;
-  const presentation = stamp.presentationTier;
-  const s3Mobile = bucketS3Mobile(entity, tier);
-  const counts = runtime.counts;
-  const prev = record._bucket || null;
-  if (!prev) {
-    insertTierId(tierListFor(runtime, tier), id);
-    countTier(counts, tier, 1);
-    countPresentation(counts, presentation, 1);
-    if (s3Mobile) runtime.s3MobileCount = (runtime.s3MobileCount | 0) + 1;
-  } else {
-    if (prev.tier !== tier) {
-      removeTierId(tierListFor(runtime, prev.tier), id);
-      insertTierId(tierListFor(runtime, tier), id);
-      countTier(counts, prev.tier, -1);
-      countTier(counts, tier, 1);
-    } else {
-      insertTierId(tierListFor(runtime, tier), id);
-    }
-    if (prev.presentation !== presentation) {
-      countPresentation(counts, prev.presentation, -1);
-      countPresentation(counts, presentation, 1);
-    }
-    if (prev.s3Mobile !== s3Mobile) {
-      runtime.s3MobileCount = Math.max(0, (runtime.s3MobileCount | 0) + (s3Mobile ? 1 : -1));
+  if (stamp.simTier === SIM_TIER.S0_EXACT) runtime.exactIds.push(id);
+  else if (stamp.simTier === SIM_TIER.S1_NEAR) runtime.nearIds.push(id);
+  else if (stamp.simTier === SIM_TIER.S2_ABSTRACT) runtime.abstractIds.push(id);
+  else {
+    runtime.dormantIds.push(id);
+    // Dormant is only allowed inside the Swarm stride when its tier cannot move the body:
+    // stations are always physics-resident (entityNeedsPhysics) and a projectile's body is
+    // owned by the sweep, so neither can be stranded by a two-tick stale tier. Everything
+    // else (a rock, a pod, a wreck) must keep the per-pass classification.
+    const type = entity.type;
+    if (type !== 'station' && type !== 'projectile' && dormantBodyCanMove(entity)) {
+      runtime.s3MobileCount = (runtime.s3MobileCount | 0) + 1;
     }
   }
-  if (presentation === PRESENTATION_TIER.R0_GLASS) {
-    runtime.glassIds.add(id);
-    runtime.runwayIds.delete(id);
-  } else if (presentation === PRESENTATION_TIER.R1_RUNWAY) {
-    runtime.runwayIds.add(id);
-    runtime.glassIds.delete(id);
-  } else {
-    runtime.glassIds.delete(id);
-    runtime.runwayIds.delete(id);
-  }
-  if (prev) {
-    prev.tier = tier;
-    prev.presentation = presentation;
-    prev.s3Mobile = s3Mobile;
-    prev.entity = entity;
-  } else {
-    record._bucket = { tier, presentation, s3Mobile, entity };
-  }
-}
-
-/** Withdraw one id's published bucket (counts included). Presence with no bucket record — a
- * list entry written outside publish (same-tick projectile admission era, lean fill) — is
- * dropped from every list without touching counts it never took. */
-function unpublishTierBucket(runtime, id) {
-  if (id == null) return false;
-  const record = runtime.activityRecordsById.get(id);
-  const bucket = record && record._bucket;
-  if (bucket) {
-    removeTierId(tierListFor(runtime, bucket.tier), id);
-    countTier(runtime.counts, bucket.tier, -1);
-    countPresentation(runtime.counts, bucket.presentation, -1);
-    if (bucket.s3Mobile) runtime.s3MobileCount = Math.max(0, (runtime.s3MobileCount | 0) - 1);
-    record._bucket = null;
-  } else {
-    removeTierId(runtime.exactIds, id);
-    removeTierId(runtime.nearIds, id);
-    removeTierId(runtime.abstractIds, id);
-    removeTierId(runtime.dormantIds, id);
-  }
-  runtime.glassIds.delete(id);
-  runtime.runwayIds.delete(id);
-  return !!bucket;
+  if (stamp.presentationTier === PRESENTATION_TIER.R0_GLASS) runtime.glassIds.add(id);
+  else if (stamp.presentationTier === PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.add(id);
 }
 
 /**
@@ -1107,9 +992,7 @@ export function admitSameTickProjectiles(state, runtime, membership, allowStride
     if (partitionBefore !== 2) PHYSICS_PARTITION_EPOCH += 1;
     runtime.physicsDynamics.push(entity);
     runtime.physicsDynamicsVersion++;
-    publishTierMembership(runtime, entity, entity.activity && entity.activity.simTier
-      ? entity.activity
-      : { simTier: SIM_TIER.S0_EXACT, presentationTier: PRESENTATION_TIER.R3_METADATA });
+    runtime.exactIds.push(entity.id);
     runtime.counts.physics += 1;
   }
   runtime.classifiedMembership = membership;
@@ -1612,7 +1495,9 @@ function armRockVisitRetain(runtime, origin, glass, submit, prefetchR, facts) {
 // Callers only republish a body whose id is already in seenEntityIds, so it is not re-added.
 function publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds) {
   currentEntityIds?.add(entity.id);
-  publishTierMembership(runtime, entity, stamp);
+  pushActivityIds(runtime, entity, stamp);
+  countTier(counts, stamp.simTier);
+  countPresentation(counts, stamp.presentationTier);
   let partition = entity._physicsPartition;
   if (partition !== 0 && partition !== 1 && partition !== 2) {
     partition = refreshPhysicsPartition(entity);
@@ -2452,9 +2337,10 @@ function classifyWorld(state, runtime) {
   if (!frameRetained) {
   statics.length = 0;
   dynamics.length = 0;
-  // Tier lists, glass/runway sets and their counts are NOT cleared: they are maintained
-  // incrementally (publishTierMembership deltas per visited body, unpublish on retire/prune),
-  // so a membership move this pass touches only the bodies that moved.
+  runtime.exactIds.length = 0;
+  runtime.nearIds.length = 0;
+  runtime.abstractIds.length = 0;
+  runtime.dormantIds.length = 0;
   runtime.activeAiEntities.length = 0;
   runtime.activeTrafficEntities.length = 0;
   runtime.activityTransitionAiEntities.length = 0;
@@ -2468,6 +2354,19 @@ function classifyWorld(state, runtime) {
   // passes prune against the entity index, so avoid rebuilding a second id set.
   const currentEntityIds = selection.mode === 'full' ? runtime.currentEntityIds : null;
   currentEntityIds?.clear();
+  runtime.glassIds.clear();
+  runtime.runwayIds.clear();
+  counts.s0 = 0;
+  counts.s1 = 0;
+  counts.s2 = 0;
+  counts.s3 = 0;
+  counts.s4 = 0;
+  runtime.s3MobileCount = 0;
+  counts.physics = 0;
+  counts.r0 = 0;
+  counts.r1 = 0;
+  counts.r2 = 0;
+  counts.r3 = 0;
 
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
 
@@ -2543,7 +2442,9 @@ function classifyWorld(state, runtime) {
     const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
     const scheduledWakeDue = pass.scheduledWakeDue;
     const activityRecord = runtime.activityRecordsById.get(eid);
-    publishTierMembership(runtime, entity, stamp);
+    countTier(counts, stamp.simTier);
+    countPresentation(counts, stamp.presentationTier);
+    pushActivityIds(runtime, entity, stamp);
     // Owner systems consume these live views instead of walking entityList and then filtering
     // aggregate/dormant actors. Keep all S0/S1 owners resident in the view so a skipped near
     // cadence tick cannot make a tactical roster disappear; owner systems apply the cadence at
@@ -2602,8 +2503,10 @@ function classifyWorld(state, runtime) {
   }
   } // end !frameRetained visit path
 
-  // No s3 remainder patch: counts are the sum of the maintained buckets, so an unvisited
-  // abstract/dormant body keeps its own tier count instead of being folded into s3.
+  if (runtime.classifyMode === 'incremental') {
+    const liveN = (state.entityList || []).length;
+    counts.s3 = Math.max(0, liveN - counts.s0 - counts.s1 - counts.s2 - counts.s4);
+  }
 
   // frame-retain keeps the prior incremental lists — same prune gate as incremental.
   const pruneLikeIncremental = runtime.classifyMode === 'incremental'
@@ -2634,7 +2537,6 @@ function classifyWorld(state, runtime) {
         stillLive = runtime.currentEntityIds.has(id);
       }
       if (stillLive) continue;
-      unpublishTierBucket(runtime, id);
       runtime.activityRecordsById.delete(id);
       runtime.reasonsById.delete(id);
       runtime.seenEntityIds.delete(id);
@@ -2764,198 +2666,6 @@ export function ensureActivityClassified(state) {
   return runtime;
 }
 
-/**
- * True when this tick's frame is already classified at the current membership/static
- * versions — the compare ensureActivityClassified itself makes before returning its
- * cached runtime. Callers that only need stamps fresh (tacticalAI) test this first
- * instead of paying ensure's prune/tally refresh on every repeated call.
- */
-export function activityClassificationCurrent(state) {
-  if (!state || typeof state !== 'object') return false;
-  const runtime = RUNTIMES.get(state);
-  if (!runtime || !runtime.ready) return false;
-  if (runtime.classifiedTick !== (state.tick | 0)) return false;
-  const membership = entityIndexVersion(state);
-  if (membership != null && runtime.classifiedMembership !== membership) return false;
-  if (membership == null && runtime.lastLiveCount !== (state.entityList || []).length) return false;
-  return runtime.classifiedStaticAuthority === entityIndexPhysicsStaticVersion(state);
-}
-
-function advanceClassifiedVersion(state, runtime) {
-  runtime.classifiedMembership = entityIndexVersion(state);
-  runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);
-  runtime.classifiedStaticAuthority = entityIndexPhysicsStaticVersion(state);
-  const list = state.entityList || [];
-  runtime.lastEntityList = list;
-  runtime.lastLiveCount = list.length;
-  runtime.ready = true;
-}
-
-/**
- * One full evaluation of one body outside a pass, on the last pass's pin facts (rebuilt at
- * the next pass). Used by the spawn/retire/type-change feed so a mid-tick membership move
- * updates that body's stamp, bucket and physics lane in place instead of forcing the next
- * ensure call to re-run the whole pass to admit it. Per-pass output lists the evaluation
- * pushes to (wake candidates, transitions) are truncated back: the next pass re-derives
- * them from the visit set, and a stale entry must not leak into a frame-retained pass.
- */
-function classifyOneActivityEntity(state, runtime, entity) {
-  const player = state.playerId != null && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId)
-    : null;
-  const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
-  const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
-  const cam = simCamera(state, runtime.cameraScratch);
-  const glass = glassHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
-  const speed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed));
-  const submit = submitCullHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, speed, cam.tilt);
-  const prefetchR = residencyPrefetchRadius(speed, cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
-  const reach = physicsReachWuFromState(state, player);
-  const facts = runtime.pinFacts;
-  const inputs = runtime._classifyInputs || (runtime._classifyInputs = {
-    glass: null, submit: null, prefetchR: 0, reach: 0, facts: null,
-  });
-  inputs.glass = glass;
-  inputs.submit = submit;
-  inputs.prefetchR = prefetchR;
-  inputs.reach = reach;
-  inputs.facts = facts;
-  const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, authoritativeCollisionIds(state));
-  const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
-  const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
-  const data = entity.data || EMPTY_FACT_BAG;
-  const entityType = entity.type;
-  const isCraft = entityType === 'ship' || entityType === 'drone';
-  const ai = isCraft ? ownerAiRecord(entity) : null;
-  const wakeLen = runtime.wakeCandidates.length;
-  const transitionLen = runtime.activityTransitionAiEntities.length;
-  const inactiveLen = runtime.initialInactiveAiEntities.length;
-  let stamp;
-  try {
-    stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
-  } finally {
-    runtime.wakeCandidates.length = wakeLen;
-    runtime.activityTransitionAiEntities.length = transitionLen;
-    runtime.initialInactiveAiEntities.length = inactiveLen;
-  }
-  publishTierMembership(runtime, entity, stamp);
-  let partition = entity._physicsPartition;
-  if (partition !== 0 && partition !== 1 && partition !== 2) partition = refreshPhysicsPartition(entity);
-  if (partition === 2) {
-    if (!runtime.physicsDynamics.includes(entity)) {
-      runtime.physicsDynamics.push(entity);
-      runtime.physicsDynamicsVersion++;
-    }
-  } else {
-    const dynIndex = runtime.physicsDynamics.indexOf(entity);
-    if (dynIndex >= 0) {
-      runtime.physicsDynamics.splice(dynIndex, 1);
-      runtime.physicsDynamicsVersion++;
-    }
-  }
-  if (partition === 1) {
-    if (!runtime.physicsStatics.includes(entity)) {
-      runtime.physicsStatics.push(entity);
-      runtime.physicsStaticVersion++;
-      runtime._staticMembershipDirty = true;
-    }
-  } else {
-    const staticIndex = runtime.physicsStatics.indexOf(entity);
-    if (staticIndex >= 0) {
-      runtime.physicsStatics.splice(staticIndex, 1);
-      runtime.physicsStaticVersion++;
-      runtime._staticMembershipDirty = true;
-    }
-  }
-  runtime.counts.physics = runtime.physicsStatics.length + runtime.physicsDynamics.length;
-  return stamp;
-}
-
-function activityEventRuntime(state) {
-  if (!state || typeof state !== 'object') return null;
-  const runtime = RUNTIMES.get(state);
-  if (!runtime || !runtime.ready) return null;
-  // Presentation mirrors are owned by the lean pass; authoritative buckets never apply there.
-  if (state.entities && PRESENTATION_MIRRORS.has(state.entities)) return null;
-  return runtime;
-}
-
-/**
- * Spawn feed (core spawnEntity / staged-spawn commit). A body spawned after this tick's
- * classify is stamped and bucketed in place and the classified membership version advances
- * with it, so the next ensure call this tick reuses the frame instead of re-running the
- * pass. A body spawned before this tick's classify needs no event work: the pass visits it
- * (unstamped scan / full visit) and publishes its bucket then. Projectiles take the cheap
- * exact-bucket publish only (admitSameTickProjectiles owns their version advance); fx churn
- * is left to the pass, exactly as before.
- */
-export function noteActivityEntitySpawned(state, entity) {
-  if (!entity || entity.alive === false || entity.id == null) return false;
-  const runtime = activityEventRuntime(state);
-  if (!runtime) return false;
-  if (entity.type === 'projectile') {
-    publishTierMembership(runtime, entity, entity.activity && entity.activity.simTier
-      ? entity.activity
-      : { simTier: SIM_TIER.S0_EXACT, presentationTier: PRESENTATION_TIER.R3_METADATA });
-    return true;
-  }
-  if (entity.type === 'fx') return false;
-  if (runtime.classifiedTick !== (state.tick | 0)) return false;
-  classifyOneActivityEntity(state, runtime, entity);
-  advanceClassifiedVersion(state, runtime);
-  publishScalars(state, runtime);
-  return true;
-}
-
-/**
- * Retirement feed (core remove paths, entity:kill). Drops the body's bucket, record,
- * reasons and first-sight mark immediately — counts and published scalars follow — instead
- * of leaving the id in a tier list until a prune sweep. Identity-guarded: when the id has
- * already been recycled to a new occupant, that occupant's bucket is not touched.
- */
-export function noteActivityEntityRetired(state, entity) {
-  if (!entity || entity.id == null) return false;
-  if (!state || typeof state !== 'object') return false;
-  const runtime = RUNTIMES.get(state);
-  if (!runtime) return false;
-  if (state.entities && PRESENTATION_MIRRORS.has(state.entities)) return false;
-  const record = runtime.activityRecordsById.get(entity.id);
-  if (record && record._bucket && record._bucket.entity !== entity) return false;
-  unpublishTierBucket(runtime, entity.id);
-  runtime.activityRecordsById.delete(entity.id);
-  runtime.reasonsById.delete(entity.id);
-  runtime.seenEntityIds.delete(entity.id);
-  if (runtime.ready && runtime.classifiedTick === (state.tick | 0)) {
-    advanceClassifiedVersion(state, runtime);
-  }
-  publishScalars(state, runtime);
-  return true;
-}
-
-/**
- * Type-change feed (core's type-lane sync, reached through setEntityType). Re-stamps the
- * one body whose class inputs just changed (map/aggregate/dormant rules key on type) and
- * republishes its bucket delta — e.g. a hull flipped to a station leaves the s3Mobile set.
- * Before this tick's classify the pass publishes the new class itself, so no event work.
- */
-export function noteActivityEntityTypeChanged(state, entity) {
-  if (!entity || entity.alive === false || entity.id == null) return false;
-  const runtime = activityEventRuntime(state);
-  if (!runtime) return false;
-  if (runtime.classifiedTick !== (state.tick | 0)) return false;
-  classifyOneActivityEntity(state, runtime, entity);
-  advanceClassifiedVersion(state, runtime);
-  publishScalars(state, runtime);
-  return true;
-}
-
-/** Index-keyed entry for core's type-lane sync, which holds the index but not the state. */
-export function noteActivityEntityTypeChangedForIndex(index, entity) {
-  if (!index || !entity) return false;
-  const state = STATES_BY_INDEX.get(index);
-  return state ? noteActivityEntityTypeChanged(state, entity) : false;
-}
-
 // ------------------------------------------------------------------------------------------------
 // Lean presentation activity (Track D step D2, SF_RENDER_PATH). The render lane's activity frame is
 // MAINTAINED, not rescanned. Under the lean path the main lane's mirrored state (a registered
@@ -3077,8 +2787,6 @@ function leanUnpublish(lean, runtime, rec) {
     lean.statics.delete(rec.entity);
     lean.staticsDirty = true;
   }
-  const activityRecord = runtime.activityRecordsById.get(id);
-  if (activityRecord) activityRecord._bucket = null;
   lean.listsDirty = true;
 }
 
@@ -3115,8 +2823,6 @@ function leanPublish(lean, runtime, rec, entity, stamp, partition) {
     lean.statics.add(entity);
     lean.staticsDirty = true;
   }
-  const activityRecord = runtime.activityRecordsById.get(id);
-  if (activityRecord) activityRecord._bucket = { tier: simTier, presentation: presentationTier, s3Mobile, entity };
   lean.listsDirty = true;
 }
 
@@ -3135,7 +2841,6 @@ function leanRetire(lean, runtime, rec, idReused) {
 }
 
 function leanResetMembership(lean, runtime) {
-  for (const record of runtime.activityRecordsById.values()) record._bucket = null;
   lean.records.clear();
   lean.owners.clear();
   lean.exact.clear();
@@ -3586,27 +3291,6 @@ export function resetActivityRuntimeForRestore(state) {
     runtime.physicsInterests.clear();
     for (const [id, target] of targets) refreshPhysicalInterestTarget(state, runtime, target, id);
   }
-  // Restored bodies are new objects under (possibly) recycled ids: drop every maintained
-  // bucket so the next full pass republishes membership from the restored world instead
-  // of delta-publishing against a pre-restore occupant.
-  for (const id of [...runtime.activityRecordsById.keys()]) unpublishTierBucket(runtime, id);
-  runtime.exactIds.length = 0;
-  runtime.nearIds.length = 0;
-  runtime.abstractIds.length = 0;
-  runtime.dormantIds.length = 0;
-  runtime.glassIds.clear();
-  runtime.runwayIds.clear();
-  runtime.s3MobileCount = 0;
-  const restoredCounts = runtime.counts;
-  restoredCounts.s0 = 0; restoredCounts.s1 = 0; restoredCounts.s2 = 0;
-  restoredCounts.s3 = 0; restoredCounts.s4 = 0; restoredCounts.physics = 0;
-  restoredCounts.r0 = 0; restoredCounts.r1 = 0; restoredCounts.r2 = 0; restoredCounts.r3 = 0;
-  // Retains keyed to the pre-restore frame must not fire against the cleared lists.
-  if (runtime._rockVisitRetain) {
-    runtime._rockVisitRetain.primed = false;
-    runtime._rockVisitRetain.framePrimed = false;
-  }
-  runtime._earlyQuietLatch = null;
   runtime.ready = false;
   runtime.classifiedTick = -1;
   runtime.classifiedStaticAuthority = null;

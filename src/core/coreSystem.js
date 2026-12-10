@@ -16,9 +16,6 @@ import { handoffAfterKill, forgetSelection } from '../combat/targetSelect.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
-  noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
-} from '../world/activityRuntime.js';
-import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
   syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync,
@@ -474,7 +471,6 @@ export const core = {
       markDirty(state, e.id, DIRTY.MEMBERSHIP | DIRTY.POSE);
       publishPresentation('recordSpawn', e);
       bus.emit('entity:spawned', { id, type: e.type, entity: e });
-      noteActivityEntitySpawned(state, e);
       return e;
     };
     // The normal allocator/constructor is shared; only publication is staged.
@@ -517,7 +513,6 @@ export const core = {
           noteEntityMapAdd(entities,entity,false);
           publishPresentation('recordSpawn',entity);
           if(current())bus.emit('entity:spawned',{id,type:entity.type,entity});
-          if(current())noteActivityEntitySpawned(state,entity);
           return true;
         } catch(error){if(phase!=='committed' && !abortAttempted)abort();throw error;}
       };
@@ -531,7 +526,6 @@ export const core = {
         deferredRemovalReasons.set(e, opts.reason);
       }
       e.alive = false;
-      noteActivityEntityRetired(state, e);
       if (opts && opts.immediate === true) {
         const hintedIndex = Number.isInteger(opts.index) ? opts.index : -1;
         const index = state.entityList[hintedIndex] === e
@@ -714,7 +708,7 @@ export const core = {
       // Force-kill command (missions/console).
       bus.on('entity:kill', ({ id, killerId }) => {
         const e = state.entities.get(id);
-        if (e && e.alive) { e.alive = false; e._killerId = killerId; noteActivityEntityRetired(state, e); }
+        if (e && e.alive) { e.alive = false; e._killerId = killerId; }
       }),
       bus.on('entity:spawnRequest', ({ spec }) => spawnEntity(spec)),
       bus.on('ship:appearanceChanged', ({ id }) => markEntityVisualChanged(id)),
@@ -822,7 +816,6 @@ export const core = {
     clearEntityRuntime(e);
     this._publishPresentation?.('recordDestroy', e);
     markDirty(state, e.id, DIRTY.MEMBERSHIP);
-    noteActivityEntityRetired(state, e);
     removeEntityIndex(state.entityIndex, e);
     // The entity ref rides the receipt because ids recycle — a queued receipt can flush
     // after a different occupant took the id, and identity subscribers (spawnBudget's slot
@@ -869,7 +862,6 @@ export const core = {
       clearEntityRuntime(e);
       this._publishPresentation?.('recordDestroy', e);
       markDirty(state, e.id, DIRTY.MEMBERSHIP);
-      noteActivityEntityRetired(state, e);
       // Same literal receipt (and same generation ref) as the single path: ids recycle, and a
       // queued receipt that flushes after a new occupant took the id must not release that
       // occupant's binding.
@@ -1902,7 +1894,6 @@ export function syncEntityTypeLaneMembership(index, e) {
   syncEntityTagsInIndex(index, e);
   index.version++;
   index.classifiableVersion++;
-  noteActivityEntityTypeChangedForIndex(index, e);
 }
 bindTypeLaneSync(syncEntityTypeLaneMembership);
 
