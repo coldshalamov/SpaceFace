@@ -175,7 +175,7 @@ function tilePixel(data, kind, variant, fx, fy) {
   return [data[o] / 255, data[o + 1] / 255, data[o + 2] / 255, data[o + 3] / 255];
 }
 
-test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it is', () => {
+test('the floor-mark atlas bakes deterministically, and each kind reads as what it is', () => {
   const a = createFloorMarkAtlasData();
   const b = createFloorMarkAtlasData();
   assert.equal(a.width, TILE * FLOOR_MARK_SHAPES_PER_KIND);
@@ -913,9 +913,10 @@ test('stored light preserves the mark state buffer and skips all lamp visits', (
   const fm = createFloorMarksSystem(new THREE.Scene());
   t.after(() => fm.dispose());
   const hallCenter = { x: 900, z: -450 };
+  const settledKinds = Object.values(FLOOR_MARK_KIND).filter((kind) => kind !== FLOOR_MARK_KIND.frost);
   for (let i = 0; i < FLOOR_MARK_CAPACITY; i++) {
     const x = hallCenter.x + (i % 2 === 0 ? -60 : 60);
-    fm.add(i % FLOOR_MARK_KIND_COUNT, x, hallCenter.z + i % 14, 30, 0, 0.65);
+    fm.add(settledKinds[i % settledKinds.length], x, hallCenter.z + i % 14, 30, 0, 0.65);
   }
   const bounds = { minX: -80, maxX: 80, minZ: -80, maxZ: 80 };
   const direction = new Uint8Array([128, 255, 128, 0, 127, 255, 64, 255]);
@@ -1324,6 +1325,7 @@ test('a bake never spends the last of a frame\u2019s idle time: the slice ends w
   const scene = new THREE.Scene();
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
   t.after(() => fm.dispose());
+  fm.ensureAtlas();
   fm.setActive(true);
   const mesh = makeShipMesh('big');
   const hull = mesh.userData.hull;
@@ -1632,5 +1634,5 @@ test('cooling constants are the decided ones', () => {
   assert.equal(FLOOR_MARK_GLOW_TRAIL_S, 1.2);
   assert.equal(FLOOR_MARK_RETIRE_FADE_S, 2.0);
   assert.equal(FLOOR_MARK_CAPACITY, 512);
-  assert.equal(FLOOR_MARK_KIND_COUNT, 6);
+  assert.equal(FLOOR_MARK_KIND_COUNT, 7);
 });

@@ -5,8 +5,7 @@
 // fragment in the game was one hand-shaped rock silhouette reused at three sizes: an asteroid
 // chip, a ship's torn armour and a mined mineral were literally the same object.
 //
-// This library authors four families, each built from its own construction logic and given its
-// own surface response:
+// Each family has its own construction. The two cryogenic families share ice's surface bands:
 //
 //   metal  — torn hull plate: real thickness, a crease that breaks the top into two facets,
 //            knife-edged tear teeth against clean manufactured edges, a weld seam, and a paint
@@ -15,6 +14,7 @@
 //            staircase down one flank, and a mineral vein standing proud of the weathered face.
 //   ice    — shear wedge: one mirror-flat shear plane against a terraced fracture underside,
 //            a feather edge that tapers to nothing, and a deep interior end cap.
+//   crystal — pointed cryo splinter: two asymmetric points and a sharp cleavage ridge.
 //   cargo  — torn container panel: stamped ribs, a hemmed manufactured edge, a corner bracket,
 //            a marked centre bay — and one ripped end, so a fragment can never be mistaken for
 //            the collectible it fell off.
@@ -39,6 +39,7 @@ export const FRAGMENT_FAMILY = Object.freeze({
   METAL: 'metal',
   STONE: 'stone',
   ICE: 'ice',
+  CRYSTAL: 'crystal',
   CARGO: 'cargo',
 });
 
@@ -51,11 +52,12 @@ export const FRAGMENT_FAMILY_LIST = Object.freeze([
   FRAGMENT_FAMILY.METAL,
   FRAGMENT_FAMILY.STONE,
   FRAGMENT_FAMILY.ICE,
+  FRAGMENT_FAMILY.CRYSTAL,
   FRAGMENT_FAMILY.CARGO,
 ]);
 
 // Atlas geometry. One 256x256 albedo page and one 256x256 surface page (green = roughness,
-// blue = metalness) serve every family, so all four materials share two resident textures and
+// blue = metalness) serve every family, so the materials share two resident textures and
 // one shader program family. 2x2 regions of 128, each region holding three horizontal bands.
 export const FRAGMENT_ATLAS_SIZE = 256;
 const REGION = 128;
@@ -68,6 +70,7 @@ const REGION_ORIGIN = Object.freeze({
   [FRAGMENT_FAMILY.METAL]: [0, REGION],
   [FRAGMENT_FAMILY.STONE]: [REGION, REGION],
   [FRAGMENT_FAMILY.ICE]: [0, 0],
+  [FRAGMENT_FAMILY.CRYSTAL]: [0, 0],
   [FRAGMENT_FAMILY.CARGO]: [REGION, 0],
 });
 
@@ -76,6 +79,7 @@ export const FRAGMENT_BAND = Object.freeze({
   [FRAGMENT_FAMILY.METAL]: Object.freeze({ coat: 0, bare: 1, weld: 2 }),
   [FRAGMENT_FAMILY.STONE]: Object.freeze({ face: 0, fresh: 1, vein: 2 }),
   [FRAGMENT_FAMILY.ICE]: Object.freeze({ clear: 0, frost: 1, deep: 2 }),
+  [FRAGMENT_FAMILY.CRYSTAL]: Object.freeze({ clear: 0, frost: 1, deep: 2 }),
   [FRAGMENT_FAMILY.CARGO]: Object.freeze({ panel: 0, mark: 1, bare: 2 }),
 });
 
@@ -609,6 +613,29 @@ function buildIceWedge(detail) {
   return sink.build();
 }
 
+// --- crystal: pointed cryo splinter ----------------------------------------------------------
+
+function buildCrystalSplinter(detail) {
+  const sink = createSink(FRAGMENT_FAMILY.CRYSTAL, { x: 0.62, y: 0.5, z: 1.24 });
+  const edge = [[0.29, 0, -0.14], [0.04, 0.25, -0.21], [-0.23, 0.03, 0.04], [-0.06, -0.12, -0.03]];
+  const tip = [0.06, 0.01, 0.63];
+  const heel = [-0.1, -0.035, -0.48];
+  for (let i = 0; i < edge.length; i++) {
+    const a = edge[i];
+    const b = edge[(i + 1) % edge.length];
+    if (i === 0 && detail !== FRAGMENT_DETAIL.FAR) {
+      const ridge = [0.18, 0.15, 0.08];
+      sink.tri(a, b, ridge, 'clear');
+      sink.tri(b, tip, ridge, 'frost');
+      sink.tri(tip, a, ridge, 'clear');
+    } else {
+      sink.tri(a, b, tip, i < 2 ? 'clear' : 'deep');
+    }
+    sink.tri(b, a, heel, i < 2 ? 'frost' : 'deep');
+  }
+  return sink.build();
+}
+
 // --- cargo: torn container panel -------------------------------------------------------------
 
 function buildCargoPanel(detail) {
@@ -690,6 +717,7 @@ const BUILDERS = Object.freeze({
   [FRAGMENT_FAMILY.METAL]: buildMetalPlate,
   [FRAGMENT_FAMILY.STONE]: buildStoneBlock,
   [FRAGMENT_FAMILY.ICE]: buildIceWedge,
+  [FRAGMENT_FAMILY.CRYSTAL]: buildCrystalSplinter,
   [FRAGMENT_FAMILY.CARGO]: buildCargoPanel,
 });
 
@@ -734,7 +762,7 @@ export function buildFragmentGeometry(family, options = {}) {
 
 // ---------------------------------------------------------------------------------------------
 // Materials. Every family is an opaque, scene-lit MeshStandardMaterial with emission disabled and
-// the two shared atlas pages bound, so all four share one shader program and two textures. The
+// the two shared atlas pages bound, so they share one shader program and two textures. The
 // base colour stays near white where the atlas already carries the hue, so the per-particle heat
 // track can warm a fresh edge without inventing a second palette.
 // ---------------------------------------------------------------------------------------------
@@ -749,6 +777,7 @@ const MATERIAL_SPEC = Object.freeze({
   [FRAGMENT_FAMILY.METAL]: { color: 0xffffff, roughness: 1, metalness: 1, role: SHARED_MATERIAL_ROLE.HULL },
   [FRAGMENT_FAMILY.STONE]: { color: 0xffffff, roughness: 1, metalness: 1, role: SHARED_MATERIAL_ROLE.ROCK },
   [FRAGMENT_FAMILY.ICE]: { color: 0xffffff, roughness: 1, metalness: 1, role: SHARED_MATERIAL_ROLE.ROCK },
+  [FRAGMENT_FAMILY.CRYSTAL]: { color: 0xffffff, roughness: 1, metalness: 1, role: SHARED_MATERIAL_ROLE.ROCK },
   [FRAGMENT_FAMILY.CARGO]: { color: 0xffffff, roughness: 1, metalness: 1, role: SHARED_MATERIAL_ROLE.HULL },
 });
 
@@ -857,6 +886,7 @@ export const FRAGMENT_POOL_CEILING = Object.freeze({
   [FRAGMENT_FAMILY.METAL]: 72,
   [FRAGMENT_FAMILY.STONE]: 112,
   [FRAGMENT_FAMILY.ICE]: 80,
+  [FRAGMENT_FAMILY.CRYSTAL]: 48,
   [FRAGMENT_FAMILY.CARGO]: 56,
 });
 

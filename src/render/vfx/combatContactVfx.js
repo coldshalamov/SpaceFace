@@ -36,6 +36,18 @@ export function reflectedContactExtent(radius,speed){
   return clamp(Math.max(1,finite(radius,6))*.22+1.5+Math.sqrt(clamp(finite(speed)/150))*2,4,10);
 }
 
+// The receipt names the breakup position and how many bodies broke off.
+export function emitCombatShatter(receipt, fragments, toLocal, flash) {
+  const pos = receipt?.pos;
+  const count = receipt?.count;
+  if (!point(pos) || !Number.isInteger(count) || count <= 0) return;
+  if (fragments) {
+    const local = toLocal(pos.x, pos.z, { x: 0, z: 0 });
+    fragments.spawnCrystalShards(local.x, 1.2, local.z, count);
+  }
+  flash(pos.x, 1.2, pos.z, 0.08, 4, 5.8, 0.95, 0, 0xe2f5ff, 0, 0);
+}
+
 export class CombatContactVfx {
   constructor(scene,{toLocal=null,capacity=24}={}){
     this.capacity=clamp(Math.floor(capacity),1,48);

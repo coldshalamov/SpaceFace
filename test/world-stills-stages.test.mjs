@@ -128,7 +128,7 @@ test('verb stills are in the table with their stage, replay and tick', () => {
 });
 
 test('every stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
-  const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 10, bolts: 3 };
+  const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 3, bolts: 3 };
   for (const name of Object.keys(STAGES)) {
     const state = stageWorld();
     const ctx = stageCtx(state);
@@ -179,26 +179,12 @@ test('herobeat carries the gates the collision handler reads: tumble control, re
   assert.equal(hb.holdFrames, 8);
 });
 
-test('shatter targets the nearest rock with a crystal payload sized to read', () => {
-  const sh = applyStage('shatter', stageCtx(stageWorld()));
-  assert.equal(sh.events[0][0], 'asteroid:destroyed');
-  const p = sh.events[0][1];
-  assert.equal(p.id, 4);
-  assert.equal(p.material, 'crystal');
-  assert.ok(p.radius >= 14, 'radius at least 14');
-  assert.equal(sh.holdFrames, 10);
-});
-
-test('shatter spawns a display-only rock 60 units ahead when no rock is near the player', () => {
-  const ctx = stageCtx(stageWorld({ rocks: false }));
+test('shatter stages the live event over clear deck between the player and nearest enemy', () => {
+  const ctx = stageCtx(stageWorld());
   const sh = applyStage('shatter', ctx);
-  assert.equal(ctx.spawned.length, 1);
-  const rock = ctx.spawned[0];
-  assert.equal(rock.type, 'asteroid');
-  assert.equal(rock.collides, false);
-  assert.deepEqual(rock.pos, { x: 60, z: 0 }); // player at the origin facing rot 0
-  assert.equal(sh.events[0][1].id, rock.id);
-  assert.deepEqual(sh.focus, { x: 60, z: 0 });
+  assert.deepEqual(sh.events, [['combat:shattered', { pos: { x: 30, z: 10 }, count: 6 }]]);
+  assert.deepEqual(sh.focus, { x: 30, z: 10 });
+  assert.equal(ctx.spawned.length, 0);
 });
 
 test('bolts spawn 400 player and 60 enemy projectiles through the entity feed', () => {

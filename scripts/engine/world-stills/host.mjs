@@ -335,7 +335,6 @@ export const api = {
     });
     S.stageName = name;
     S.stageEvents = out.events || [];
-    S.stageVictimId = out.victimId ?? null;
     S.stageHoldFrames = out.holdFrames ?? 0;
     S.vfxOn = true;
     S.stageFocus = out.focus || null;
@@ -608,12 +607,6 @@ export const api = {
           if (S.stageName === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
           for (const [event, payload] of deferred) {
             try { S.rt.bus.emit(event, payload); } catch (e) { console.log('[ws] staged event ' + event + ' failed ' + String(e).slice(0, 200)); }
-          }
-          // The shattered rock is gone in the live game the tick its burst fires; retire its mesh
-          // presentation-side for this draw so the cleavage, flash and dust are not hidden inside it.
-          if (S.stageName === 'shatter' && S.stageVictimId != null && render._meshes && typeof render._meshes.get === 'function') {
-            const rockMesh = render._meshes.get(S.stageVictimId);
-            if (rockMesh) rockMesh.visible = false;
           }
           render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
           info.autoReset = false; info.reset();

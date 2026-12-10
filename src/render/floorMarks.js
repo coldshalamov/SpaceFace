@@ -46,6 +46,7 @@ export const FLOOR_MARK_TOTEM_FADE_RESERVE = 8;
 export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
 export const FLOOR_MARK_SLAG_COOL_S = 4.0;
 export const FLOOR_MARK_PRESS_GLOW_S = 2.0;
+const FROST_LIFE_S = 1.0;
 
 export const FLOOR_MARK_DENT_MIN_MOMENTUM = 6000;
 export const FLOOR_MARK_DENT_MASSIVE_MOMENTUM = 20000;
@@ -107,11 +108,12 @@ export const FLOOR_MARK_KIND = Object.freeze({
   glowTrail: 3,
   slagSplash: 4,
   pressPrint: 5,
+  frost: 6,
 });
 export const FLOOR_MARK_KIND_NAMES = Object.freeze([
-  'scorch', 'scrape', 'dent', 'glowTrail', 'slagSplash', 'pressPrint',
+  'scorch', 'scrape', 'dent', 'glowTrail', 'slagSplash', 'pressPrint', 'frost',
 ]);
-export const FLOOR_MARK_KIND_COUNT = 6;
+export const FLOOR_MARK_KIND_COUNT = FLOOR_MARK_KIND_NAMES.length;
 export const FLOOR_MARK_SHAPES_PER_KIND = 6;
 
 const MARK_Y_OFFSET = 0.10;
@@ -587,6 +589,8 @@ export class FloorMarkRing {
       }
     }
 
+    // Frost must start with the burst, so it skips the retirement queue.
+    if (k === FLOOR_MARK_KIND.frost) return -1;
     const finished = this._findFinishedRetiringSlot();
     if (finished >= 0) {
       this._writeSlot(finished, k, x, z, w, across, ang, h0);
@@ -642,7 +646,8 @@ export class FloorMarkRing {
       const k = this.kind[i];
       if ((k === FLOOR_MARK_KIND.slagSplash && prevAge < FLOOR_MARK_SLAG_COOL_S)
         || (k === FLOOR_MARK_KIND.pressPrint && prevAge < FLOOR_MARK_PRESS_GLOW_S)
-        || (k === FLOOR_MARK_KIND.glowTrail && prevAge < FLOOR_MARK_GLOW_TRAIL_S)) {
+        || (k === FLOOR_MARK_KIND.glowTrail && prevAge < FLOOR_MARK_GLOW_TRAIL_S)
+        || k === FLOOR_MARK_KIND.frost) {
         // Cooling: its instance changes every step until it is cold.
         this._touch(i);
         changed = true;
@@ -654,12 +659,12 @@ export class FloorMarkRing {
         this._touch(i);
         changed = true;
       }
-      if (this.retiring[i] === 1) {
-        const span = this.retireSpan[i];
+      const frostExpired = k === FLOOR_MARK_KIND.frost && age >= FROST_LIFE_S;
+      if (this.retiring[i] === 1 || frostExpired) {
         this.retireElapsed[i] += stepDt;
         this._touch(i);
         changed = true;
-        if (this.retireElapsed[i] >= this.retireSpan[i]) {
+        if (frostExpired || this.retireElapsed[i] >= this.retireSpan[i]) {
           if (this._pendCount > 0) {
             const pi = this._pendHead;
             this._pendHead = (this._pendHead + 1) % this._pendCap;
@@ -748,6 +753,10 @@ export class FloorMarkRing {
         heat = h0 * rem * Math.sqrt(rem);
       }
       steelMix = 1.0;
+    }
+
+    if (k === FLOOR_MARK_KIND.frost) {
+      alpha *= smoothstep(0, 0.10, age) * (1 - smoothstep(0.4, FROST_LIFE_S, age));
     }
 
     target.active = true;
@@ -1106,6 +1115,26 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
       continue;
     }
 
+    if (kind === FLOOR_MARK_KIND.frost) {
+      // Feathery cleavage at the rim, fine rime in the body of the patch.
+      const rays = 8 + (variant % 3);
+      for (let py = 0; py < N; py++) {
+        const z = (py + 0.5) * inv - 1;
+        for (let px = 0; px < N; px++) {
+          const x = (px + 0.5) * inv - 1;
+          const u = (px + 0.5) / N;
+          const v = (py + 0.5) / N;
+          const angle = Math.atan2(z, x);
+          const edge = 0.57 + 0.12 * Math.cos(angle * 3 + phase)
+            + 0.2 * Math.pow(0.5 + 0.5 * Math.cos(angle * rays + phase), 5) + 0.13 * (n1(u, v) - 0.5);
+          const frost = (1 - smoothstep(edge - 0.28, edge, Math.hypot(x, z))) * (0.48 + 0.52 * n2(u, v));
+          const o = ((oy + py) * size + ox + px) * 4;
+          data[o] = data[o + 3] = frost * 255;
+        }
+      }
+      continue;
+    }
+
     // Press print: the throat's rectangle, flat and dull, one thin rim, faint ribs across.
     for (let py = 0; py < N; py++) {
       const dy = (py + 0.5) * inv - 1;
@@ -1131,16 +1160,18 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
 
 /** The whole atlas in one call (tests and tools). The game bakes it a kind at a time between frames. */
 export function createFloorMarkAtlasData(tilePx = ATLAS_TILE_PX) {
-  const size = tilePx * FLOOR_MARK_SHAPES_PER_KIND;
-  const data = new Uint8Array(size * size * 4);
+  const width = tilePx * FLOOR_MARK_SHAPES_PER_KIND;
+  const height = tilePx * FLOOR_MARK_KIND_COUNT;
+  const data = new Uint8Array(width * height * 4);
   for (let kind = 0; kind < FLOOR_MARK_KIND_COUNT; kind++) paintFloorMarkKind(kind, data, tilePx);
-  return { data, width: size, height: size, tilePx };
+  return { data, width, height, tilePx };
 }
 
 export function createFloorMarkAtlasTexture(data = null, anisotropy = ANISOTROPY_MAX) {
   const baked = data || createFloorMarkAtlasData().data;
-  const side = FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX;
-  const texture = new THREE.DataTexture(baked, side, side, THREE.RGBAFormat);
+  const width = FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX;
+  const height = FLOOR_MARK_KIND_COUNT * ATLAS_TILE_PX;
+  const texture = new THREE.DataTexture(baked, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
@@ -1173,6 +1204,7 @@ export const FLOOR_MARK_COLORS = Object.freeze({
   dentDish: displayColor(0x09090a),
   slagStain: displayColor(0x050505),
   pressPlate: displayColor(0x0b0b0c),
+  frost: displayColor(0xa6cde1),
   // Bare steel is a reflectance about three times a painted plate's, never a light: at full
   // lamplight it shows near 120 of 255, about a lamp pool, and the shader scales it by the light.
   steel: Object.freeze([0.18, 0.165, 0.144]),
@@ -1244,7 +1276,7 @@ export const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
 
   void main() {
     if (vAlpha <= 0.002) discard;
-    vec4 tex = texture2D(uAtlas, (vCell + vTileUv) / 6.0);
+    vec4 tex = texture2D(uAtlas, (vCell + vTileUv) / vec2(${FLOOR_MARK_SHAPES_PER_KIND}.0, ${FLOOR_MARK_KIND_COUNT}.0));
     float dark = tex.r;
     float steel = tex.g * vSteel;
     vec3 glow = heatRamp(clamp(vHeat * tex.b, 0.0, 1.0));
@@ -1285,13 +1317,16 @@ export const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
       // Slag splash: molten, then a true black stain.
       alpha = dark * 0.88;
       rgb = ${glslVec3(FLOOR_MARK_COLORS.slagStain)} * alpha + glow * 1.9;
-    } else {
+    } else if (vKind < 5.5) {
       // Press print: a flat dark plate, the throat's own rectangle, with one thin rim that is
       // briefly hot. The plate is the mark; the rim only edges it.
       float plate = dark * 0.80;
       float rim = steel * (0.26 + 0.45 * vHeat);
       rgb = ${glslVec3(FLOOR_MARK_COLORS.pressPlate)} * shade * plate + steelCol * rim + glow * 1.2;
       alpha = plate + rim * 0.7;
+    } else {
+      alpha = dark * 0.34;
+      rgb = ${glslVec3(FLOOR_MARK_COLORS.frost)} * (0.22 + 0.45 * lit) * alpha;
     }
 
     alpha = min(alpha, 0.9) * vAlpha;
@@ -2986,6 +3021,12 @@ export function createFloorMarksSystem(scene, options = {}) {
     sub('physics:floorLanding', onFloorLanding);
     sub('physics:impact', onPhysicsImpact, { presentation: true });
     sub('combat:collisionConsequence', onCollisionConsequence);
+    sub('combat:shattered', (p) => {
+      const pos = p?.pos;
+      if (active && inFoundry() && p.count > 0 && pos && insideHall(pos.x, pos.z)) {
+        ring.add(FLOOR_MARK_KIND.frost, pos.x, pos.z, 46, deterministicAngle(pos.x, pos.z), 0, 38);
+      }
+    });
     sub('tether:whipImpact', onWhipImpact);
     sub('emergent:contact', onEmergentContact);
     // Line throws & releases: a release only scrapes when the body leaves fast enough to be a throw.

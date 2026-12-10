@@ -33,6 +33,7 @@ import { ForceParticleFlow } from './forceParticleFlow.js';
 import { impactOutwardNormal, impactTangentFraction } from '../combat/impactEventRecord.js';
 import {
   FRAGMENT_FAMILY,
+  FRAGMENT_FAMILY_LIST,
   FRAGMENT_DETAIL,
   FRAGMENT_POOL_CEILING,
   buildFragmentGeometry,
@@ -161,15 +162,14 @@ export class QuarksVfxSystem {
     this._scratchNormal = { x: 0, y: 0, z: 0 };
 
     // ---- authored solid-fragment resources -------------------------------------------------
-    // Two atlas pages and four materials serve every solid family, so the debris class is one
+    // Two atlas pages serve every solid family, so the debris class is one
     // texture residency and one shader program family however many events are in flight.
     this._fragmentDetail = options.fragmentDetail === FRAGMENT_DETAIL.FAR
       ? FRAGMENT_DETAIL.FAR : FRAGMENT_DETAIL.NEAR;
     this.fragmentAtlas = createFragmentAtlas();
     this._fragmentGeo = {};
     this._fragmentMat = {};
-    for (const family of [FRAGMENT_FAMILY.METAL, FRAGMENT_FAMILY.STONE,
-      FRAGMENT_FAMILY.ICE, FRAGMENT_FAMILY.CARGO]) {
+    for (const family of FRAGMENT_FAMILY_LIST) {
       this._fragmentGeo[family] = buildFragmentGeometry(family, { detail: this._fragmentDetail });
       this._fragmentMat[family] = createFragmentMaterial(family, this.fragmentAtlas);
     }
@@ -477,6 +477,29 @@ export class QuarksVfxSystem {
     });
 
     // -------------------------------------------------------------
+    // Cryo shatter: sharp splinters with a white break face and a pale-blue finish.
+    this.crystalShards = new ParticleSystem({
+      duration: 1,
+      looping: false,
+      startLife: new ConstantValue(0.5),
+      startSpeed: new IntervalValue(47, 68),
+      startSize: new IntervalValue(4, 6),
+      startRotation: new RandomQuatGenerator(),
+      worldSpace: true,
+      emissionOverTime: new ConstantValue(0),
+      shape: new ConeEmitter({ radius: 0.15, angle: 0.13 }),
+      material: this._fragmentMat[FRAGMENT_FAMILY.CRYSTAL],
+      renderMode: RenderMode.Mesh,
+      instancingGeometry: this._fragmentGeo[FRAGMENT_FAMILY.CRYSTAL],
+      behaviors: [
+        new ColorOverLife(heatGradient([[1.22, 1.29, 1.42, 0], [0.71, 0.88, 1.06, 0.55], [0.59, 0.78, 0.96, 1]], SOLID_ALPHA)),
+        solidRetirement(),
+        new SpeedOverLife(lifeCurve(1.0, 0.78, 0.58, 0.42)),
+        new Rotation3DOverLife(new AxisAngleGenerator(_vUp, new IntervalValue(3, 7))),
+      ],
+    });
+
+    // -------------------------------------------------------------
     // 11. Cargo Debris — authored CARGO.
     // Freight that came apart. Ribs, hem and the marked centre bay keep the manufactured
     // ancestry; the ripped end keeps it from ever being read as a collectible. This is cosmetic
@@ -516,6 +539,7 @@ export class QuarksVfxSystem {
       this.damageVenting,
       this.shrapnel,
       this.iceSpall,
+      this.crystalShards,
       this.cargoDebris,
     ];
 
@@ -554,12 +578,14 @@ export class QuarksVfxSystem {
       [this.collisionSpall, Math.ceil(FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.STONE] / 2)],
       [this.shrapnel, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.METAL]],
       [this.iceSpall, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.ICE]],
+      [this.crystalShards, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CRYSTAL]],
       [this.cargoDebris, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CARGO]],
       [this.casingEjection, 48],
     ]);
     this._boundBatch(this.miningEjecta, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.STONE]);
     this._boundBatch(this.shrapnel, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.METAL]);
     this._boundBatch(this.iceSpall, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.ICE]);
+    this._boundBatch(this.crystalShards, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CRYSTAL]);
     this._boundBatch(this.cargoDebris, FRAGMENT_POOL_CEILING[FRAGMENT_FAMILY.CARGO]);
     this._boundBatch(this.casingEjection, 48);
 
@@ -573,6 +599,7 @@ export class QuarksVfxSystem {
       [FRAGMENT_FAMILY.METAL]: [this.shrapnel],
       [FRAGMENT_FAMILY.STONE]: [this.miningEjecta, this.collisionSpall],
       [FRAGMENT_FAMILY.ICE]: [this.iceSpall],
+      [FRAGMENT_FAMILY.CRYSTAL]: [this.crystalShards],
       [FRAGMENT_FAMILY.CARGO]: [this.cargoDebris],
     };
 
@@ -880,6 +907,18 @@ export class QuarksVfxSystem {
     return this._spawnCapped(this.collisionSpall, count, matrix);
   }
 
+  /** Shatter fans out from the breakup point, one solid per direction. */
+  spawnCrystalShards(x, y, z, count) {
+    if (!this.scene) return;
+    const phase = this.crystalShards.particleNum * 0.24;
+    for (let i = 0; i < count; i++) {
+      const angle = phase + i * Math.PI * 2 / count;
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      this._spawnCapped(this.crystalShards, 1, this._poseFrom(x + dx * 6, y, z + dz * 6, dx, 0.16, dz));
+    }
+  }
+
   /** Cleaved ice: a separate family, never a tinted rock. */
   spawnIceSpall(x, y, z, nx, ny, nz, count = 10) {
     if (!this.scene) return 0;
@@ -1003,6 +1042,7 @@ export class QuarksVfxSystem {
     this.damageVenting.particleNum = 0;
     this.shrapnel.particleNum = 0;
     this.iceSpall.particleNum = 0;
+    this.crystalShards.particleNum = 0;
     this.cargoDebris.particleNum = 0;
     this._quietEmpty = true;
     // Publish the empty draw immediately: a paused/reset owner may never receive a positive dt
@@ -1024,7 +1064,7 @@ export class QuarksVfxSystem {
     for (const sys of [
       this.impactSpall, this.shieldShards, this.muzzleSparks, this.casingEjection,
       this.retroVenting, this.miningEjecta, this.collisionSpall, this.damageVenting,
-      this.shrapnel, this.iceSpall, this.cargoDebris,
+      this.shrapnel, this.iceSpall, this.crystalShards, this.cargoDebris,
     ]) {
       if (sys && typeof sys.dispose === 'function') sys.dispose();
     }

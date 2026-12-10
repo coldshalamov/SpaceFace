@@ -100,28 +100,18 @@ function herobeat(ctx) {
   ], holdFrames: 8, victimId: victim.id, focus: { x: victim.pos.x, z: victim.pos.z } };
 }
 
-function shatter(ctx) {
-  const { state, spawn } = ctx;
-  const pl = state.entities.get(state.playerId);
-  const [rock] = nearestBodies(state, ['asteroid', 'chunk'], 1);
-  // A rock near the player is the subject; with none in reach, spawn a display-only one 60 units ahead.
-  let body = rock && pl && dist2(rock, pl) <= 250 * 250 ? rock : null;
-  if (!body && pl && typeof spawn === 'function') {
-    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
-    body = spawn({
-      type: 'asteroid', collides: false, ttl: 2,
-      pos: { x: pl.pos.x + Math.cos(heading) * 60, z: pl.pos.z + Math.sin(heading) * 60 },
-      vel: { x: 0, z: 0 }, rot: 0, radius: 18, mass: 500, hull: 240, hullMax: 240,
-      data: { typeId: 'ast_rock', material: 'crystal' },
-    });
-  }
-  if (!body) return { events: [], holdFrames: 10 };
-  // The shatter handler reads the source body and the payload material/radius: force the crystal read
-  // (cleavage planes, flash and fracture dust at a size that reads at 1280x720) whatever rock this is.
-  return { events: [['asteroid:destroyed', {
-    id: body.id, pos: { x: body.pos.x, z: body.pos.z }, material: 'crystal',
-    typeId: (body.data && body.data.typeId) || 'crystal', radius: Math.max(14, Number(body.radius) || 14),
-  }]], holdFrames: 10, victimId: body.id, focus: { x: body.pos.x, z: body.pos.z } };
+function shatter({ state }) {
+  const [body] = nearestBodies(state, ['ship', 'drone'], 1, { enemy: true });
+  const holdFrames = 3;
+  if (!body) return { events: [], holdFrames };
+  const player = state.entities.get(state.playerId);
+  // Stage the point where the hull was destroyed, clear of the live bodies in the replay.
+  const offset = Math.min(0.5, 32 / Math.sqrt(dist2(body, player)));
+  const pos = {
+    x: body.pos.x + (player.pos.x - body.pos.x) * offset,
+    z: body.pos.z + (player.pos.z - body.pos.z) * offset,
+  };
+  return { events: [['combat:shattered', { pos, count: 6 }]], holdFrames, focus: pos };
 }
 
 /** 400 player bolts and 60 enemy bolts through the entity feed the projectile draw reads. Display-only: short life,

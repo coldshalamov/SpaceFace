@@ -54,7 +54,7 @@ import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
-import { CombatContactVfx } from './vfx/combatContactVfx.js';
+import { CombatContactVfx, emitCombatShatter } from './vfx/combatContactVfx.js';
 import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
 import {
@@ -3118,6 +3118,11 @@ export const vfx = {
     // emits no juice cue so cue-count contracts stay frozen.
     add('combat:collisionConsequence', (p) => this._onCollisionConsequence(p));
     add('combat:collisionDebris', (p) => this._onCollisionDebris(p));
+    add('combat:shattered', (p) => {
+      if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
+      emitCombatShatter(p, this._weaponPresenter?.quarks, this._weaponPresenterLocalizer,
+        (...args) => this._spawnSprite(SPR_FLASH, ...args));
+    });
     add('collision:tearOff', (p) => this._onCollisionTearOff(p));
     add('combat:statusApplied', (p) => {
       this._onArcadeCausalReceipt('combat:statusApplied', p);
