@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createSimulation } from '../src/core/sim.js';
-import { ships } from '../src/systems/ships.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createDockIntent } from '../src/core/dockIntent.js';
+import { buildSlotList, ships } from '../src/systems/ships.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { MODULES } from '../src/data/modules.js';
@@ -13,7 +14,6 @@ import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { FIT_FEEL, fitFeelRowFor, pickFitFelt } from '../src/onboarding/fitFeel.js';
 import { describeOutfittingPurchase } from '../src/ui/station/outfittingGuidance.js';
-import { buildSlotList } from '../src/systems/ships.js';
 
 class FakeClassList {
   constructor() { this.values = new Set(); }
@@ -64,8 +64,20 @@ function boot({ hintsOn = true } = {}) {
   bus.on('hud:firstUse', (p) => felt.push(p));
   const ctx = {
     sim, state, bus, shipsSys, felt,
-    dock() { state.ui.docked = true; state.ui.dockedStationId = 'station_helios'; bus.emit('dock:docked', { stationId: 'station_helios' }); },
-    undock() { state.ui.docked = false; state.ui.dockedStationId = null; bus.emit('dock:undocked', {}); },
+    dock() {
+      const stationId = 'station_helios';
+      const intent = createDockIntent(state, { stationId });
+      state.ui.docked = true;
+      state.ui.dockedStationId = stationId;
+      bus.emit('dock:docked', intent);
+    },
+    undock() {
+      state.ui.docked = false;
+      state.ui.dockedStationId = null;
+      bus.emit('dock:undocked', { committed: true, intent: 'explicit', source: 'sx-dock' });
+    },
+    // Eight seconds leaves one update after the first-use HUD's seven-second window.
+    fly(seconds = 8) { sim.runTicks(Math.ceil(seconds / SIM_DT)); },
     fit(defId) {
       const owned = state.player.ownedShips[state.player.activeShipIndex || 0];
       const slots = buildSlotList(SHIPS.find((s) => s.id === owned.defId));
@@ -127,21 +139,25 @@ test('a line is never false for the live fit: Veil Step replaces boost, so boost
   assert.equal(pickFitFelt([veil], blinking, { 'fitFelt:veilStep': true }), null, 'a spent verb stays spent');
 });
 
-test('buy and fit Veil Step at Helios with starting credits: the first undock speaks once, naming the live key', () => {
+test('buy and fit Veil Step at Helios with starting credits: the first departure names the live key after the dock hint', () => {
   const t = boot();
   try {
     t.dock();
     t.fit('mod_veil_step');
-    assert.equal(fitFelt(t.felt).length, 0, 'nothing is said at the counter');
+    assert.equal(fitFelt(t.felt).length, 0, 'nothing about the fit is said at the counter');
+    assert.ok(t.felt.some((hint) => hint.verbId === 'firstHub'), 'the first-dock hint owns the HUD');
     t.undock();
+    assert.equal(fitFelt(t.felt).length, 0, 'the fit hint waits its turn');
+    t.fly();
     const shown = fitFelt(t.felt);
-    assert.equal(shown.length, 1, 'exactly one felt line at the first undock');
+    assert.equal(shown.length, 1, 'exactly one felt line on the first departure');
     const key = resolveActionLabel(t.state, 'boost', { empty: 'BOOST' });
     assert.equal(shown[0].verbId, 'fitFelt:veilStep');
     assert.equal(shown[0].text, `Veil Step fitted \u2014 ${key} now blinks you: hold to aim, release to arrive.`);
     t.dock();
     t.undock();
-    assert.equal(fitFelt(t.felt).length, 1, 'the second undock is silent');
+    t.fly();
+    assert.equal(fitFelt(t.felt).length, 1, 'the second departure is silent');
   } finally { t.restore(); }
 });
 
@@ -151,6 +167,7 @@ test('tutorial hints off keeps it silent and spends nothing', () => {
     t.dock();
     t.fit('mod_veil_step');
     t.undock();
+    t.fly();
     assert.equal(fitFelt(t.felt).length, 0);
     assert.equal(t.state.player.hints['fitFelt:veilStep'], undefined);
   } finally { t.restore(); }
@@ -162,12 +179,13 @@ test('a refit of the same module later is silent', () => {
     t.dock();
     const slot = t.fit('mod_veil_step');
     t.undock();
+    t.fly();
     assert.equal(fitFelt(t.felt).length, 1);
     t.dock();
-    t.shipsSys.unfitModule && t.shipsSys.unfitModule({ slotIndex: slot });
-    t.state.player.ownedShips[0].fittings[slot] = null;
+    assert.equal(t.shipsSys.unfitModule({ slotIndex: slot }), true, 'Veil Step is removed');
     t.fit('mod_veil_step');
     t.undock();
+    t.fly();
     assert.equal(fitFelt(t.felt).length, 1, 'once per module per profile');
   } finally { t.restore(); }
 });
@@ -180,12 +198,15 @@ test('two verb-changers in one dock: the most verb-changing speaks now, the othe
     t.fit('wpn_autocannon_s');
     t.fit('mod_veil_step');
     t.undock();
+    t.fly();
     assert.deepEqual(fitFelt(t.felt).map((p) => p.verbId), ['fitFelt:veilStep']);
     t.dock();
     t.undock();
+    t.fly();
     assert.deepEqual(fitFelt(t.felt).map((p) => p.verbId), ['fitFelt:veilStep', 'fitFelt:autocannon']);
     t.dock();
     t.undock();
+    t.fly();
     assert.equal(fitFelt(t.felt).length, 2, 'then nothing is left to say');
   } finally { t.restore(); }
 });
@@ -199,6 +220,7 @@ test('a module with no felt line, and the snare/trap that already speak at the f
     t.dock();
     t.fit(plain.id);
     t.undock();
+    t.fly();
     assert.equal(fitFelt(t.felt).length, 0);
   } finally { t.restore(); }
 });
@@ -228,14 +250,12 @@ test('a line the tutorial rail deferred drains when the rail releases the voice,
     t.state.onboarding = { active: true, finished: false };
     t.undock();
     assert.equal(fitFelt(t.felt).length, 0, 'the rail owns the voice at the undock');
-    const sys = t.sim.registry.get('onboarding');
-    t.state.mode = 'flight';
-    sys._tickFitFelt(t.state);
+    t.fly();
     assert.equal(fitFelt(t.felt).length, 0, 'still deferred while the rail holds the voice');
     t.state.onboarding = { active: true, finished: true };
-    sys._tickFitFelt(t.state);
+    t.fly(0.25);
     assert.deepEqual(fitFelt(t.felt).map((p) => p.verbId), ['fitFelt:veilStep'], 'it speaks the moment the rail lets go');
-    sys._tickFitFelt(t.state);
+    t.fly(0.25);
     assert.equal(fitFelt(t.felt).length, 1, 'and only once');
   } finally { t.restore(); }
 });

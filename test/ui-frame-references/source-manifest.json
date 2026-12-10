@@ -373,7 +373,7 @@
   "src/ui/station/launderService.js": "fdcd4fd5b31c165ec210db11b31e481c81bf8a0883994b621f660fd6be76015e",
   "src/ui/station/massSlipConversation.js": "869917b482b0aeac49db70c703dcacd3ca2df028cede883fe50c9f537b508ba8",
   "src/ui/station/missionDockAttention.js": "6a189bb2156c7b836aeff5631e26552c9a449a6446bd86bda880009d58e6259f",
-  "src/ui/station/outfittingGuidance.js": "da1634942280dcac557699d2acc5c040d66bbe03ee3fbd9e83a70da8c42fe439",
+  "src/ui/station/outfittingGuidance.js": "7ee0de6f5f572934e4f33f8cbbe2b47e9ce7fe8972ddf072b3df1f301cecb925",
   "src/ui/station/screens/bar.js": "cdd49d263a7791d9424c3a411509cf3b1ba6736c81ae4d8faa6b52be52626af1",
   "src/ui/station/screens/comms.js": "d98cc5dc6206e9faefb4eee1359276e5fbbfb79e4383984aa4cbeb78b2d08bb2",
   "src/ui/station/screens/contracts.js": "ffd59172144d042d913a2c5707a169c631d38c3bd00e7ae8e41c5adde11cc4a3",
