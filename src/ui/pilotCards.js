@@ -233,9 +233,9 @@ function scrapWord(n) { return `${Number(n).toLocaleString('en-US')} Scrap`; }
 
 /**
  * The card layout of the breath screen: the hand dealt at the round's end, resolved before the
- * next round starts; Esc / "Later" closes it and leaves the pick banked.
+ * next round starts. After Swarm's first break, Esc / "Later" can leave the pick banked.
  * `host` receives the root. `onClose(reason)` fires once when the view has nothing left to show
- * ('done') or the player sent it away ('later' / 'timeout').
+ * ('done') or the player sent it away ('later').
  */
 export function createPilotCardsView({ state, bus, host, doc = globalThis.document, onClose, now = () => Date.now() }) {
   injectPilotCardsCss(doc);
@@ -275,7 +275,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   later.type = 'button';
   later.dataset.action = 'later';
   later.append(make(doc, 'kbd', '', 'Esc'), make(doc, 'span', '', 'Later'));
-  bar.append(reroll, purse, timer, later);
+  const run = state.run;
+  const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
+  bar.append(reroll, purse, timer);
+  if (!firstSwarmBreak) bar.appendChild(later);
   root.append(head, hand, status, bar);
   // No clock (director, 2026-11-20): the player reads until they take a card or
   // press Later, which leaves the pick banked. A card that closes itself mid-sentence is a lost pick.
@@ -497,7 +500,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     return true;
   }
 
-  function dismiss(reason = 'later') { close(reason); }
+  function dismiss(reason = 'later') {
+    if (!firstSwarmBreak) close(reason);
+  }
 
   reroll.addEventListener('click', () => { doReroll(); });
   later.addEventListener('click', () => dismiss('later'));

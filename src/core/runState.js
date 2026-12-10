@@ -134,6 +134,9 @@ export function runXpForLevel(level) {
   return last + n * RUN_XP_BEYOND_BASE_STEP + RUN_XP_BEYOND_GROWTH * (n * (n + 1) / 2);
 }
 
+/** Clearing Swarm round one always pays enough XP for the first pick. */
+export const ROUND1_CLEAR_FLOOR_XP = runXpForLevel(2);
+
 /** Level earned by a total XP figure. Monotone, starts at 1, never returns 0 or a fraction. */
 export function runLevelForXp(xp) {
   const total = Number.isFinite(xp) && xp > 0 ? Math.floor(xp) : 0;

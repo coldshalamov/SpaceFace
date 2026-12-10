@@ -370,24 +370,6 @@ test('a fast round clear starts the next round after a short breath, not a shop 
   assert.ok(waited <= 600, `the breath took ${waited} ticks`);
 });
 
-test('a waiting level-up hand holds the next round until the cards close', () => {
-  const h = boot(); beginSwarm(h);
-  for (let i = 0; i < 4000 && h.state.run.phase === 'active'; i++) {
-    if (i % 6 === 0) killOne(h); tick(h);
-  }
-  assert.equal(h.state.run.phase, 'cleanup');
-  // A pick is banked and a hand is dealt, as the run owner does on a level-up.
-  h.state.run.pilot = { ...(h.state.run.pilot || {}), nodes: h.state.run.pilot?.nodes || [], banked: 1, offer: { cards: ['gunner_drum'], rerolls: 0 } };
-  for (let i = 0; i < 400 && h.state.run.phase !== 'draft'; i++) tick(h, 1);
-  assert.equal(h.state.run.phase, 'draft', 'the round stops in the breath');
-  tick(h, 60);
-  assert.equal(h.state.run.phase, 'draft', 'and waits there while the cards are up');
-  assert.equal(h.state.run.wave, 1);
-  h.bus.emit('run:breathEndRequested', {});
-  tick(h, 200);
-  assert.equal(h.state.run.wave, 2, 'Later (or the last card) lets round 2 begin');
-});
-
 test('launching after shopping begins round two without leaking spawn slots', () => {
   const h = boot(); beginSwarm(h);
   for (let i = 0; i < 4000 && h.state.run.phase !== 'draft'; i++) {

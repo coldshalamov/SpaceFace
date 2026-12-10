@@ -724,6 +724,8 @@ export function createScreenManager(ctx) {
   function dismissTopFromBackdrop() {
     if (!isOpen() || locked()) return;
     const d = activeDef();
+    // Pilot cards own dismissal so the sim hears about a deferred pick.
+    if (d?.id === 'pilotCards' && d.onEscape()) return;
     if (d && d.id === 'station') {
       // Implicit station Back: route through the station-exit owner (clean → confirm →
       // committed undock). Nested screens above still pop via the branch below.

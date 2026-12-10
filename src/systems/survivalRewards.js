@@ -5,7 +5,7 @@ import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { bodyLife } from '../combat/stuntEvidence.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { ROUND1_CLEAR_FLOOR_XP, validateRunStateForTick } from '../core/runState.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
 import { runHasPerk } from '../data/swarmPerks.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
@@ -451,8 +451,7 @@ export const survivalRewards = {
     let xp = baseXp;
     let credits = baseCredits;
     if (isSwarmRuleset(run.ruleset)) {
-      // SWARM-TRUTH-1: scale wave_cleared XP (and clear Scrap) by the credited share of kills so
-      // passive idling or unattributed deaths can never level the pilot for doing nothing.
+      // Scale clear XP and Scrap by credited kills. The first hand's XP floor applies below.
       const objectiveClear = payload && (payload.completionKind === 'defend' || payload.completionKind === 'escort'
         || payload.completionKind === 'nodes' || payload.completionKind === 'hold'
         || payload.completionKind === 'collect' || payload.completionKind === 'reach')
@@ -464,6 +463,7 @@ export const survivalRewards = {
         xp = Math.round(baseXp * creditShare);
         credits = Math.round(baseCredits * creditShare);
       }
+      if (planned && wave === 1) xp = Math.max(xp, ROUND1_CLEAR_FLOOR_XP);
       if (xp <= 0 && credits <= 0) return;
     }
     this._emit('run:awardRequested', { xp, reason: 'wave_cleared', wave, ...(credits > 0 ? { credits } : {}) });

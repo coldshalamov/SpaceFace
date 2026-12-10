@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { ROUND1_CLEAR_FLOOR_XP, runLevelForXp } from '../src/core/runState.js';
+import { SWARM_BREATH_TICKS, SWARM_CLEANUP_TICKS, SWARM_RULESET } from '../src/data/swarmMode.js';
+import { SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
+import { runSession } from '../src/systems/runSession.js';
+import { makeBudgetApi } from '../src/systems/spawnBudget.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
+import { createPilotBreathController, pilotCardsScreen } from '../src/ui/pilotCards.js';
+import { createScreenManager } from '../src/ui/screenManager.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
+import { fakeDom, findButtons } from './helpers/fake-dom.mjs';
+
+const DT = 1 / 60;
+
+function playRoundOne(t, { credited }) {
+  const seed = 4242;
+  const state = createGameState(seed);
+  const bus = createBus();
+  const spawnBudget = makeBudgetApi(state);
+  const spawned = [];
+  const planned = [];
+  const awards = [];
+  bus.on('run:wavePlanned', ({ wave }) => planned.push(wave));
+  bus.on('run:awarded', (receipt) => awards.push(receipt));
+  const ctx = {
+    state, bus,
+    helpers: {
+      spawnBudget,
+      spawnEntity(spec) {
+        const entity = { ...spec, id: state.nextEntityId++, alive: true };
+        state.entities.set(entity.id, entity);
+        state.entityList.push(entity);
+        if (entity.data?.runCohort === 'survival') spawned.push(entity);
+        bus.emit('entity:spawned', { id: entity.id, entity });
+        return entity;
+      },
+    },
+  };
+  const player = ctx.helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const systems = [runSession, survivalWave, survivalRewards, survivalRun];
+  for (const system of systems) system.init(ctx);
+  t.after(() => { for (const system of systems) system.destroy(); });
+  bus.on('entity:destroyed', ({ id, entity }) => spawnBudget.releaseEntity(id, entity));
+
+  function tick(count = 1) {
+    for (let i = 0; i < count; i++) {
+      state.tick += 1;
+      state.simTime += DT;
+      survivalWave.update(DT);
+      survivalRun.update(DT);
+    }
+  }
+
+  state.mode = 'loading';
+  bus.emit('run:beginRequested', {
+    kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId: 'helios_core', zeroScrapOpening: true,
+  });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  state.mode = 'flight';
+  assert.equal(state.run.phase, 'active');
+  assert.equal(state.run.wave, 1);
+
+  let resolved = 0;
+  for (let i = 0; i < 4000 && state.run.phase === 'active'; i++) {
+    // Feed the live cohort owner the same death receipt combat emits for a ship.
+    const victim = spawned[resolved];
+    if (victim) {
+      resolved += 1;
+      victim.alive = false;
+      bus.emit('entity:killed', {
+        id: victim.id, killerId: credited ? player.id : null, type: victim.type, pos: victim.pos,
+        ...(credited ? {} : { cause: 'terrain_collision' }),
+      });
+      state.entities.delete(victim.id);
+      bus.emit('entity:destroyed', { id: victim.id, entity: victim });
+    }
+    tick();
+  }
+  assert.equal(state.run.phase, 'cleanup', 'the live wave owner cleared round one');
+  assert.equal(state.run.pilot.offer, null, 'the clear beat precedes the hand');
+  tick(SWARM_CLEANUP_TICKS);
+  assert.equal(state.run.phase, 'draft');
+  return { state, bus, tick, planned, awards };
+}
+
+test('a clear with zero credited kills deals +1 Shot and gives the break its full minimum', (t) => {
+  const { state, bus, tick, planned, awards } = playRoundOne(t, { credited: false });
+  assert.ok(runLevelForXp(ROUND1_CLEAR_FLOOR_XP) >= 2);
+  assert.ok(state.run.level >= 2);
+  assert.deepEqual(awards.map(({ reason, xp, credits }) => ({ reason, xp, credits })), [
+    { reason: 'wave_cleared', xp: ROUND1_CLEAR_FLOOR_XP, credits: 0 },
+  ]);
+  assert.equal(state.run.pilot.banked, 1);
+  const shotIndex = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
+  assert.ok(shotIndex >= 0, 'the first hand contains +1 Shot');
+  bus.emit('run:pilotCardRequested', { index: shotIndex });
+  assert.equal(state.run.pilot.banked, 0);
+
+  tick(SWARM_BREATH_TICKS - SWARM_CLEANUP_TICKS - 1);
+  assert.deepEqual(planned, [1], 'an early pick still gets the full break');
+  tick();
+  assert.deepEqual(planned, [1, 2]);
+});
+
+test('round two waits indefinitely for both hands when two picks are banked', (t) => {
+  const { state, bus, tick, planned } = playRoundOne(t, { credited: true });
+  assert.equal(state.run.pilot.banked, 2);
+  const first = state.run.pilot.offer;
+  assert.ok(first.cards.includes(SWARM_RANK_SHOT_ID));
+
+  const doc = fakeDom();
+  doc.addEventListener = doc.removeEventListener = () => {};
+  const createElement = doc.createElement;
+  doc.createElement = (tag) => {
+    const element = createElement(tag);
+    element.append = (...children) => {
+      for (const child of children) {
+        if (typeof child !== 'string') element.appendChild(child);
+      }
+    };
+    element.replaceChildren = () => { element.children.length = 0; };
+    element.removeChild = (child) => {
+      element.children.splice(element.children.indexOf(child), 1);
+      child.parentNode = null;
+    };
+    element.removeEventListener = () => {};
+    return element;
+  };
+  doc.body = doc.createElement('body');
+  const screens = doc.createElement('div');
+  const backdrop = doc.createElement('div');
+  const findById = doc.getElementById;
+  doc.getElementById = (id) => {
+    if (id === 'screens') return screens;
+    if (id === 'modal-backdrop') return backdrop;
+    return findById(id);
+  };
+  const oldDocument = globalThis.document;
+  globalThis.document = doc;
+  const manager = createScreenManager({ state, bus });
+  const breath = createPilotBreathController({ state, bus });
+  t.after(() => {
+    breath.destroy();
+    manager.destroy();
+    globalThis.document = oldDocument;
+  });
+  bus.on('ui:pushScreen', ({ id }) => manager.pushScreen(id));
+  bus.on('ui:closeScreen', ({ id }) => { if (manager.top() === id) manager.popScreen(); });
+  manager.register(pilotCardsScreen);
+  breath.tick();
+  assert.equal(manager.top(), pilotCardsScreen.id);
+  assert.ok(!findButtons(screens).some((button) => button.dataset.action === 'later'));
+  assert.equal(pilotCardsScreen.onEscape(), true);
+  backdrop.click();
+  assert.equal(manager.top(), pilotCardsScreen.id, 'the first hand stays visible after a dismissal attempt');
+
+  bus.emit('run:breathEndRequested', {});
+  tick(2 * SWARM_BREATH_TICKS);
+  assert.deepEqual(planned, [1], 'the first hand stays open past the old timeout');
+  assert.equal(state.run.pilot.offer, first);
+
+  const shot = findButtons(screens).find((button) => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
+  assert.ok(shot, '+1 Shot appears as a playable card');
+  shot.click();
+  assert.equal(state.run.pilot.banked, 1);
+  assert.ok(state.run.pilot.offer, 'the second pick is dealt immediately');
+  assert.notEqual(state.run.pilot.offer, first);
+  tick(2 * SWARM_BREATH_TICKS);
+  assert.deepEqual(planned, [1], 'the second hand also holds the break');
+
+  pumpUiFrame();
+  assert.equal(pilotCardsScreen.onKey({ key: '1' }), true);
+  assert.equal(state.run.pilot.offer, null);
+  assert.equal(state.run.pilot.banked, 0);
+  pumpUiFrame();
+  assert.equal(manager.isOpen(), false);
+  tick();
+  assert.deepEqual(planned, [1, 2]);
+});

@@ -29,6 +29,7 @@ import {
   SURVIVAL_BOSS_CIRCUIT_LENGTH,
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
+import { SWARM_BREATH_TICKS } from '../data/swarmMode.js';
 import {
   SWARM_DEEP_WAVE_MAX,
   SWARM_REFIT_EVERY,
@@ -75,9 +76,6 @@ export function swarmShopsThisWave(run) {
 export const SURVIVAL_ARENA_INTRO_TICKS = 120;
 export const SURVIVAL_WAVE_INTRO_TICKS = 90;
 export const SURVIVAL_CLEANUP_TICKS = 180;
-/** How long a Swarm round waits for the level-up cards to land before going on without them. */
-export const SWARM_BREATH_GRACE_TICKS = 120;
-
 // PQ-133.04 R4 — the bounded public block (CRU-030/027). One authored ten-wave block — the
 // template the thirty-wave arc reuses — ending in wave-ten victory. Same planner owner, same
 // recipes, same drafts: `resolvePlanMode` reads ruleset 'block' as the arc path, so waves 1-10
@@ -932,19 +930,13 @@ export const survivalRun = {
     this._draftResolved = true;
   },
 
-  /**
-   * THE BREATH (04_SWARM.md §2, R3). A Swarm round with no armory passes straight through
-   * `draft` — unless a level-up hand waits. Then the next round holds for the cards: the screen
-   * pauses the world once it is up, and `run:breathEndRequested` (a card taken to the last pick,
-   * or Later) lets the round begin. The grace is only for the moment before the screen lands;
-   * a run with no screen at all (a headless soak) waits that long and goes on.
-   */
   _breathHolds(run) {
-    if (!isSwarmRuleset(run && run.ruleset) || this._breathEnded) return false;
-    if (swarmShopsThisWave(run) || this._isRefitWave(run)) return false;
-    const pilot = run.pilot;
-    if (!pilot || !(pilot.banked > 0) || !pilot.offer) return false;
-    return this._phaseTicks < SWARM_BREATH_GRACE_TICKS;
+    if (!isSwarmRuleset(run.ruleset)) return false;
+    const firstBreak = run.wave === 1;
+    if (firstBreak && this._phaseTicks + this._cleanupTicks < SWARM_BREATH_TICKS) return true;
+    // RunSession deals the next banked hand synchronously after a choice. Once the offer is
+    // empty, every hand for this break is resolved and surplus picks carry to the next one.
+    return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
   },
 
   _onBreathEnd() {
