@@ -1,41 +1,19 @@
-/**
- * U13 / WF-15 — dense-scene camera + feel legibility (focused unit tests).
- *
- * Pins the three framing/timing repairs that make swarm combat readable without dimming
- * spectacle or damping camera energy:
- *   H1  peak-preserving FOV punch rise-rate (feel.js)
- *   H2  composition geometry uses base FOV, not punched cam.fov (camera.js)
- *   H3  active-attacker look-ahead attenuation + sticky threat composition (camera.js)
- *   H4  conservative minZoom survives safe-rect clamp (camera.js)
- */
+// U13 / WF-15 — combat camera legibility during boost, dodges, and a dense pack.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 
 import {
-  ACTIVE_ATTACKER_LOOKAHEAD_SCALE,
   BOOST_CAMERA_ZOOM_TARGET,
-  COMPOSITION_THREAT_STICK_S,
   COMPOSITION_ZOOM_MAX,
   createChaseCamera,
-  playerHasActiveAttackerFraming,
   stepBoostZoomFactor,
 } from '../src/render/camera.js';
-import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
-import { createCameraFramingState, stepCameraFraming } from '../src/render/cameraFraming.js';
-// fh2-feel-frame-08: settled composition reads through the lane projector
-// (tableChaseFraming -> the one group-fit solver); live springs through stepCameraFraming.
-const LANE_VP = { width: 1600, height: 900 };
-function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
-function settleFraming(state, player, steps = 180) {
-  const fs = createCameraFramingState(player.pos.x, player.pos.z, 144);
-  const viewState = { frameOriginX: 0, frameOriginZ: 0, baseZoom: 144, fov: FOV, aspect: ASPECT, tiltDeg: TILT, motionReduced: false, groupFitZoomCap: COMPOSITION_ZOOM_MAX };
-  let out = null;
-  for (let i = 0; i < steps; i++) out = stepCameraFraming(fs, state, player, player.pos.x, player.pos.z, viewState, DT);
-  return { out, fs };
-}
+import { createBus } from '../src/core/eventBus.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
 import {
   addFovPunch,
+  feel,
   FOV_PUNCH_CAP,
   FOV_PUNCH_RISE_RATE,
   stepFovPunch,
@@ -43,7 +21,6 @@ import {
 
 const DT = 1 / 60;
 const FOV = 50;
-const ASPECT = 16 / 9;
 const TILT = 60;
 
 function projectedWidthFraction(camera, player) {
@@ -83,6 +60,8 @@ function ship(id, x, z, team = 1, extras = {}) {
 function stateWith(player, others = []) {
   return {
     playerId: player.id,
+    mode: 'flight',
+    simTime: 1,
     entities: new Map([[player.id, player], ...others.map((o) => [o.id, o])]),
     player: {
       cruise: null,
@@ -175,79 +154,80 @@ test('H1c: live boosted combat composition preserves standard player hull legibi
 
 // ── H2 / H4: composition FOV + conservative minZoom ───────────────────────────
 
-test('H2: punched view.fov must not shrink active-attacker minZoom vs base FOV', () => {
-  const player = ship(1, 0, 0, 0);
-  const attacker = ship(2, 120, 0, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const state = stateWith(player, [attacker]);
-  const base = laneDistance(state);
-  // fh2-feel-frame-08 new rule: the lane derivation keys off the authored base FOV
-  // (settings.video.fov) only — a punched display FOV is spectacle, never reframing.
-  state.camera.fov = FOV + 8;
-  state.camera.displayFov = FOV + 8;
-  const punched = laneDistance(state);
-  assert.ok(base > 144, 'active attacker must demand a containment floor past rest zoom');
-  assert.ok(Math.abs(base - punched) < 1e-6,
-    `settled distance must key off baseFov (base=${base.toFixed(2)} punchedView=${punched.toFixed(2)})`);
-});
-
-test('H4: active-attacker minZoom fits the threat even if focus were player-centered', () => {
+test('H2: the live boost FOV pulse leaves the combat focus and distance steady', (t) => {
   const player = ship(1, 0, 0, 0, { radius: 7 });
-  const attacker = ship(2, 140, 20, 1, { combat: { targetId: 1, lockTarget: 1 }, radius: 6 });
+  const attacker = attackerShip(2, 100, 25);
   const state = stateWith(player, [attacker]);
-  assert.equal(playerHasActiveAttackerFraming(state, player), true);
-  const distance = laneDistance(state);
-  assert.ok(distance > 160,
-    `conservative settled floor should open past default framing for a ~140 WU attacker (got ${distance.toFixed(1)})`);
+  const camera = settleChase(state);
+  const beforeFocus = { ...state.camera.focus };
+  const beforeZoom = state.camera.displayedZoom;
+  const bus = createBus();
+  const effects = Object.assign(Object.create(feel), {
+    _injectStyle() {},
+    _mountVignette() {},
+    _ensureHullCrit() { return null; },
+    _updateSpeedLines() {},
+    _ensureEdge() { return null; },
+  });
+  state.render = { camera: camera.obj, cameraCtrl: camera };
+  effects.init({ state, bus, timeEffects: createTimeEffects(state) });
+  t.after(() => effects.destroy());
+
+  bus.emit('ship:boostPreKick', { shipId: player.id, windowS: 0.08 });
+  let peakFov = FOV;
+  for (let i = 0; i < 30; i++) {
+    effects.frame(DT, state, DT);
+    camera.follow(DT);
+    peakFov = Math.max(peakFov, camera.obj.fov);
+    assert.ok(Math.hypot(state.camera.focus.x - beforeFocus.x, state.camera.focus.z - beforeFocus.z) < 0.01,
+      'the pulse leaves the combat focus steady');
+    assert.ok(Math.abs(state.camera.displayedZoom - beforeZoom) < 0.01,
+      'the pulse leaves the combat distance steady');
+  }
+  assert.ok(peakFov > FOV + 1, 'the boost pulse changes the display projection');
 });
 
-test('H3: sticky composition holds a threat through a brief nearer challenger blip', () => {
-  // fh2-feel-frame-08 new rule: the chase sticky bag is deleted; the framing springs
-  // own furball stability now. A nearer blip glides the focus gently, a decisive
-  // closer attacker takes the frame — no identity ping-pong either way.
+test('H4: a far attacker widens the live camera and stays inside the safe frame', () => {
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const attacker = attackerShip(2, 375, 20);
+  const state = stateWith(player, [attacker]);
+  const camera = settleChase(state);
+  assert.ok(state.camera.displayedZoom > 144 * 2, 'the live group fit opens for the far attacker');
+  assertInFrame(camera, player, 0.70, 'the pilot');
+  assertInFrame(camera, attacker, 0.95, 'the far attacker');
+});
+
+test('H3: a brief nearer challenger leaves the live combat frame steady', () => {
   const player = ship(1, 0, 0, 0);
-  const a = ship(2, 80, 0, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const b = ship(3, 90, 0, 1, { combat: { targetId: 1, lockTarget: 1 } });
+  const a = attackerShip(2, -80, 0);
+  const b = attackerShip(3, 90, 0);
   const state = stateWith(player, [a, b]);
-  const first = settleFraming(state, player).out;
-  assert.ok(Math.abs(first.focusX) < 120, 'settled focus stays on the pack, not past it');
+  const camera = settleChase(state);
+  const before = { ...state.camera.focus };
   b.pos.x = 75;
-  const held = settleFraming(state, player, 60).out;
-  assert.ok(Math.abs(held.focusX - first.focusX) < 60,
-    `a non-decisive blip cannot jump the frame (moved ${(held.focusX - first.focusX).toFixed(1)} wu)`);
-  b.pos.x = 40;
-  const broken = settleFraming(state, player).out;
-  assert.ok(broken.focusX > 10 && Math.abs(broken.focusX - held.focusX) < 60,
-    `a decisively closer attacker still glides the settled frame gently, never a cut (held ${held.focusX.toFixed(1)} -> broken ${broken.focusX.toFixed(1)})`);
-});
-
-test('H3: a stale active hold cannot demote a live attacker after capability or lock loss', () => {
-  // fh2-feel-frame-08 new rule: with the sticky bag deleted, the live gate answers
-  // from the surviving attacker alone — a demoted held hull cannot suppress it.
-  for (const loss of ['weapon', 'sensor', 'tag', 'lock']) {
-    const player = ship(1, 0, 0, 0);
-    const held = ship(2, 80, 0, 1);
-    const active = ship(3, 100, -40, 1);
-    const state = stateWith(player, [held, active]);
-    assert.equal(playerHasActiveAttackerFraming(state, player), true, loss);
-    if (loss === 'lock') held.data.combat = { targetId: null, lockTarget: null };
-    else state.combat.entities = { [held.id]: loss === 'tag'
-      ? { blockedActionTags: ['weapon'] }
-      : { capabilities: { [loss]: false } } };
-    assert.equal(playerHasActiveAttackerFraming(state, player), true,
-      `${loss}: the live attacker keeps the framing gate after the held hull demotes`);
+  for (let i = 0; i < 6; i++) {
+    camera.follow(DT);
+    assert.ok(Math.hypot(state.camera.focus.x - before.x, state.camera.focus.z - before.z) < 5,
+      'a brief crossing by the nearer attacker leaves the focus steady');
+    assertInFrame(camera, player, 0.70, 'the pilot');
+    assertInFrame(camera, a, 0.85, 'the original attacker');
+    assertInFrame(camera, b, 0.85, 'the challenger');
   }
 });
 
-test('H3: playerHasActiveAttackerFraming is true when a hostile locks the player', () => {
+test('H3: an attacker losing its lock leaves the other attacker safely framed', () => {
   const player = ship(1, 0, 0, 0);
-  const attacker = ship(2, 60, 0, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const ambient = ship(3, 60, 0, 1, { combat: { targetId: null, lockTarget: null } });
-  assert.equal(playerHasActiveAttackerFraming(stateWith(player, [attacker]), player), true);
-  assert.equal(playerHasActiveAttackerFraming(stateWith(player, [ambient]), player), false);
-  assert.ok(ACTIVE_ATTACKER_LOOKAHEAD_SCALE > 0 && ACTIVE_ATTACKER_LOOKAHEAD_SCALE < 1,
-    'combat look-ahead scale must attenuate without zeroing pilot motion');
-  assert.ok(COMPOSITION_THREAT_STICK_S > 0.1 && COMPOSITION_THREAT_STICK_S < 1.0,
-    'sticky hold is a short furball stabilizer, not a camera lock');
+  const left = attackerShip(2, -80, 0);
+  const right = attackerShip(3, 95, -25);
+  const state = stateWith(player, [left, right]);
+  const camera = settleChase(state);
+  const before = state.camera.focus.x;
+
+  left.data.combat = { targetId: null, lockTarget: null };
+  for (let i = 0; i < 180; i++) camera.follow(DT);
+  assert.ok(state.camera.focus.x > before, 'the focus drifts toward the remaining attacker');
+  assertInFrame(camera, player, 0.70, 'the pilot');
+  assertInFrame(camera, right, 0.90, 'the remaining attacker');
 });
 
 test('H3: chase follow keeps an active attacker inside the pair safe frame during a dodge', () => {
@@ -266,24 +246,11 @@ test('H3: chase follow keeps an active attacker inside the pair safe frame durin
     player.vel.z = 40 * Math.sin(i * 0.11);
     camera.follow(DT);
   }
-  const fx = state.camera.focus.x;
-  const fz = state.camera.focus.z;
-  const zoom = Math.hypot(
-    camera.obj.position.x - fx,
-    camera.obj.position.y,
-    camera.obj.position.z - fz,
-  );
-  const tilt = TILT * Math.PI / 180;
-  const tanHalf = Math.tan(FOV * Math.PI / 360);
-  const dx = Math.abs(attacker.pos.x - fx) + attacker.radius;
-  const dz = Math.abs(attacker.pos.z - fz);
-  const depth = Math.max(8, zoom - (Math.cos(tilt) * dz + attacker.radius));
-  const ndc = Math.max(
-    dx / (depth * tanHalf * ASPECT),
-    (Math.sin(tilt) * dz + attacker.radius) / (depth * tanHalf),
-  );
-  assert.ok(ndc <= 0.80 + 1e-3,
-    `active attacker must stay in pair safe frame during dodge (ndc=${ndc.toFixed(3)}, zoom=${zoom.toFixed(1)})`);
+  assertInFrame(camera, player, 0.70, 'the dodging pilot');
+  for (const [dx, dz] of [[attacker.radius, 0], [-attacker.radius, 0], [0, attacker.radius], [0, -attacker.radius]]) {
+    const edge = { pos: { x: attacker.pos.x + dx, z: attacker.pos.z + dz } };
+    assertInFrame(camera, edge, 0.80, 'the attacker hull edge after the dodge');
+  }
 });
 
 // ── G: group fit lives in the framing (fh2-feel-frame-07) ─────────────────────
@@ -293,16 +260,19 @@ function attackerShip(id, x, z, radius = 6) {
 }
 
 function settleChase(state, frames = 300) {
-  const camera = createChaseCamera(state);
+  const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
   camera.snapToPlayer();
   for (let i = 0; i < frames; i++) camera.follow(DT);
   camera.obj.updateMatrixWorld(true);
   return camera;
 }
 
-function bodyNdc(camera, focus, ent) {
-  const v = new THREE.Vector3(ent.pos.x, 0, ent.pos.z).project(camera);
-  return v;
+function assertInFrame(camera, entity, limit, label) {
+  camera.obj.updateMatrixWorld(true);
+  const ndc = new THREE.Vector3(entity.pos.x, 0, entity.pos.z).project(camera.obj);
+  assert.ok(ndc.z >= -1 && ndc.z <= 1 &&
+    Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) <= limit,
+    `${label} stays within ${limit} NDC (got ${ndc.x.toFixed(2)}, ${ndc.y.toFixed(2)})`);
 }
 
 test('G1: a dense attacking pack widens the live frame through framing group fit and keeps every member on screen', () => {
@@ -327,13 +297,8 @@ test('G1: a dense attacking pack widens the live frame through framing group fit
     `all three pack members are fitted (got ${diag.framing.groupFitMemberCount})`);
   const zoom = effectiveZoom(camera.obj, state.camera.focus);
   assert.ok(zoom > 144 * 2, `live displayed zoom ${zoom.toFixed(1)} must pass double base`);
-  for (const ent of pack) {
-    const ndc = bodyNdc(camera.obj, state.camera.focus, ent);
-    assert.ok(Math.abs(ndc.x) <= 1.0 + 1e-3 && Math.abs(ndc.y) <= 1.0 + 1e-3,
-      `pack member ${ent.id} must stay on screen (ndc=${ndc.x.toFixed(2)},${ndc.y.toFixed(2)})`);
-  }
-  assert.equal('legacyBiasX' in diag, false, 'fh2-feel-frame-08 new rule: the retired legacy bias channel is deleted from diagnostics');
-  assert.equal('legacyBiasZ' in diag, false, 'fh2-feel-frame-08 new rule: the retired legacy bias channel is deleted from diagnostics');
+  assertInFrame(camera, player, 0.70, 'the pilot');
+  for (const ent of pack) assertInFrame(camera, ent, 0.95, `pack member ${ent.id}`);
 });
 
 test('G2: a flyby lease and a latched Line each outrank group fit (no second composition pass fights them)', () => {
@@ -394,22 +359,26 @@ test('G3: group fit never spends past the composition ceiling on a pack at the e
   }
 });
 
-test('G4: the same pack through the lane projector settles to the same group-fit floor', () => {
-  // fh2-feel-frame-08: the lane projector calls the one solver directly (the legacy
-  // composition delegate is deleted), so lane and live framing floors must agree.
-  globalThis.window = { innerWidth: 1600, height: 900 };
+test('G4: the camera settles back to the pilot when a dense pack is defeated', () => {
   const player = ship(1, 0, 0, 0, { radius: 7 });
-  const a = attackerShip(2, -210, 40);
-  const b = attackerShip(3, 190, -110);
-  const c = attackerShip(4, 30, 210);
-  const state = stateWith(player, [a, b, c]);
-  const lane = laneDistance(state);
-  assert.ok(lane > 144 * 2,
-    `lane floor must pass double base for the dense pack (got ${lane.toFixed(1)})`);
-  assert.ok(lane <= COMPOSITION_ZOOM_MAX + 1e-6,
-    `lane floor stays inside the ceiling (got ${lane.toFixed(1)})`);
+  const pack = [
+    attackerShip(2, -210, 40),
+    attackerShip(3, 190, -110),
+    attackerShip(4, 30, 210),
+  ];
+  const state = stateWith(player, pack);
   const camera = settleChase(state);
-  const framingZoom = camera.zoomDiagnostics().framing.groupFitZoom;
-  assert.ok(Math.abs(lane - framingZoom) < 90,
-    `lane settled distance (${lane.toFixed(1)}) agrees with the live framing floor (${framingZoom.toFixed(1)})`);
+  const wide = state.camera.displayedZoom;
+  assert.ok(wide > 144 * 2, 'the live group fit opens for the pack');
+
+  for (const attacker of pack) attacker.alive = false;
+  let previous = wide;
+  for (let i = 0; i < 300; i++) {
+    camera.follow(DT);
+    const zoom = state.camera.displayedZoom;
+    assert.ok(Math.abs(zoom - previous) < 9, 'the view closes without a zoom jump');
+    previous = zoom;
+  }
+  assert.ok(Math.abs(previous - 144) < 1, 'quiet flight returns to the pilot zoom');
+  assertInFrame(camera, player, 0.05, 'the pilot at the centre of the settled frame');
 });

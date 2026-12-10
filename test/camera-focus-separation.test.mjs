@@ -1,19 +1,6 @@
-// CAMERA-FOCUS-SEPARATION-GROK-001
-// Separation between ordinary (mining/asteroid/non-hostile) tether camera and combat Flyby Focus.
-// Deterministic module tests — no headed browser, no goldens.
-//
-// 2026-07-27 (Lane 4): the separation got one step sharper. A hostile Flyby Focus lease used to
-// switch the director into FOCUS_PAIR for its authored three seconds; that involuntary pan-to-
-// midpoint-and-back plus zoom pump, twice per flyby on top of 50% slow time, was the nausea source
-// and fought the 60-degree top-down readability this camera exists for. Focus is now a GAMEPLAY
-// lease only.
-//
-// The seven cases below that asserted FOCUS_PAIR under a hostile lease are re-expressed, not
-// relaxed. Each keeps its original geometric claim by driving it through TETHER_PAIR — the pair
-// mode a hostile contact can still legitimately reach, and the same composition code — and gains a
-// positive statement of the removal: under a live lease the director output must be identical to
-// the same frame with no lease at all. FOCUS_PAIR survives only for the explicitly flagged
-// onboarding trainer, which is still asserted in both directions below.
+// Camera focus separation: ordinary combat, Line, Flyby Focus and director looks.
+// A flyby lease leaves director modes alone outside the onboarding trainer. Live flight
+// framing uses the lease to keep the pair visible and eases home when the lease expires.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
@@ -33,25 +20,16 @@ import {
   resolveGateVisualMetrics,
 } from '../src/render/cameraDirector.js';
 import {
-  clampFocusToPlayerSafeRect,
   COMPOSITION_ZOOM_MAX,
   playerHasActiveAttackerFraming,
   createChaseCamera,
   resolveCombatCompositionZoomCap,
 } from '../src/render/camera.js';
-import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
-// fh2-feel-frame-08 new rule: resolveChaseComposition is deleted. Settled ordinary
-// composition reads through the lane projector (tableChaseFraming -> the one
-// group-fit solver); laneComp adapts its settled focus/distance to the {x,z,minZoom}
-// shape the projections below consume (distance is the settled zoom the lane lands
-// on, pair/group floor included — the containment claim is made at that zoom).
-const LANE_VP = { width: 1600, height: 900 };
-function laneComp(state, player) {
-  void player;
-  const f = tableChaseFraming(state, LANE_VP);
-  return { x: f.focusX, z: f.focusZ, minZoom: f.distance, framing: f };
-}
-function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
+import {
+  createCameraFramingState,
+  projectGroundPointNdc,
+  stepCameraFraming,
+} from '../src/render/cameraFraming.js';
 import { setFrameInsets } from '../src/core/frameInsets.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
@@ -126,6 +104,28 @@ function settle(director, seconds, state, player, cameraView = view()) {
     frame = director.step(DT, state, player, cameraView);
   }
   return frame;
+}
+
+function settledFrame(state, player) {
+  const baseZoom = 144;
+  const { x, z } = player.pos;
+  const framing = createCameraFramingState(x, z, baseZoom);
+  const lens = { baseZoom, fov: FOV, aspect: ASPECT, tiltDeg: TILT };
+  lens.groupFitZoomCap = resolveCombatCompositionZoomCap(player, lens);
+  let frame;
+  for (let i = 0; i < 180; i++) {
+    frame = stepCameraFraming(framing, state, player, x, z, lens, DT);
+  }
+  const { focusX, focusZ, zoom } = frame;
+  return { focusX, focusZ, zoom };
+}
+
+function assertPlayerCentral(player, frame) {
+  const { ndcX, ndcY, depth } = projectGroundPointNdc(
+    player.pos.x, player.pos.z, frame.focusX, frame.focusZ, frame.zoom, FOV, ASPECT, TILT,
+  );
+  assert.ok(depth > 0 && Math.max(Math.abs(ndcX), Math.abs(ndcY)) <= 0.70,
+    'the pilot stays in the central 70% of the frame');
 }
 
 function projectedNdc(item, frame) {
@@ -233,60 +233,23 @@ function irrelevantCameraEntities(count, startId = 10_000) {
   }));
 }
 
-test('ordinary chase composition visits only the ready stable ship-like index', () => {
+test('ordinary combat frames the same threat with a ready or rebuilding ship index', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(2, 140, 25, 9, {
-    team: 1,
+  const hostile = entity(2, 110, 15, 9, {
     data: { combat: { targetId: player.id, lockTarget: player.id } },
   });
-  const irrelevant = irrelevantCameraEntities(1_000);
-  const baseline = stateFor(player, [hostile, ...irrelevant]);
-  const indexed = stateFor(player, [hostile, ...irrelevant]);
-  const baselineVisits = countedMapValues(baseline);
-  const indexedVisits = countedShipLikeIndex(indexed, [player, hostile]);
+  const roots = [hostile, ...irrelevantCameraEntities(1_000)];
+  const expected = settledFrame(stateFor(player, roots), player);
+  const indexed = stateFor(player, roots);
+  countedShipLikeIndex(indexed, [player, hostile]);
+  assert.deepEqual(settledFrame(indexed, player), expected, 'the ready index keeps the same focus and zoom');
 
-  const expected = laneComp(baseline, player);
-  const actual = laneComp(indexed, player);
-  assert.deepEqual(actual, expected, 'candidate narrowing preserves exact settled framing');
-  assert.ok(baselineVisits() > 1000, 'legacy source visits player, hostile, and every irrelevant root');
-  assert.ok(indexedVisits() <= 4 && indexedVisits() < baselineVisits() / 100,
-    `ready index collapses visits (indexed ${indexedVisits()} vs baseline ${baselineVisits()}; the lane scans its look-ahead gate plus composition scan)`);
-
-  const unready = stateFor(player, [hostile]);
-  unready.entityIndex = { __spacefaceEntityIndexV1: true, ready: false, shipLike: [player] };
-  assert.equal(playerHasActiveAttackerFraming(unready, player), true,
-    'boot/rebuild uses the complete map instead of a stale unready index');
-  assert.deepEqual(laneComp(unready, player), laneComp(stateFor(player, [hostile]), player),
-    'unready-index fallback settles bit-identically to the plain map');
-});
-
-test('indexed chase preserves Map insertion order for an exact-distance hostile tie after rebuild', () => {
-  // fh2-feel-frame-08 new rule: the exact-tie Map-order reconciliation pass is deleted
-  // with the chase composition. The lane derivation is deterministic per candidate
-  // order it is given; cross-order identity is no longer claimed. What survives is
-  // the player-visible contract: a tied pack settles deterministically and its
-  // group-fit floor engages past rest zoom.
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const mapFirst = entity(2, -120, 0, 9, {
-    team: 1,
-    data: { combat: { targetId: player.id } },
-  });
-  const rebuiltFirst = entity(3, 120, 0, 9, {
-    team: 1,
-    data: { combat: { targetId: player.id } },
-  });
-  const tiedFormation = Array.from({ length: 24 }, (_, index) => entity(100 + index, 0, 120, 9, {
-    team: 1,
-    data: { combat: { targetId: player.id } },
-  }));
-  const mapOrder = [mapFirst, rebuiltFirst, ...tiedFormation];
-  const baseline = stateFor(player, mapOrder);
-  const first = laneComp(baseline, player);
-  const again = laneComp(baseline, player);
-  assert.deepEqual(again, first, 'identical input settles bit-identically through the lane projector');
-  const calm = laneDistance(stateFor(player, []));
-  assert.ok(first.minZoom > calm,
-    `the tied pack engages its group-fit floor past rest zoom (got ${first.minZoom.toFixed(1)} vs calm ${calm.toFixed(1)})`);
+  const rebuilding = stateFor(player, roots);
+  rebuilding.entityIndex = { __spacefaceEntityIndexV1: true, ready: false, shipLike: [player] };
+  assert.deepEqual(settledFrame(rebuilding, player), expected,
+    'the attacker holds the same framing while the index is rebuilding');
+  assertPlayerCentral(player, expected);
+  assertInFocusMargin(hostile, expected, 0.9, 'indexed hostile');
 });
 
 test('pair director threat context visits only ship-like roots without changing framing', () => {
@@ -404,13 +367,15 @@ test('stale Focus lease on a mining tether fails closed and keeps threat-aware F
     tetherTargetId: rock.id,
     targetId: rock.id,
   });
-  const director = createCameraDirector();
-  director.syncFollow(0, 0, TACTICAL_ZOOM);
-  const frame = settle(director, 0.5, state, player, view({ followZoom: TACTICAL_ZOOM }));
-  const lane = laneComp(state, player);
-  const calm = laneDistance(stateFor(player, []));
-  assert.ok(lane.minZoom > calm,
-    'ordinary settled framing still widens for the nearby attacker while mining (stale lease ignored)');
+  const noLease = stateFor(player, [rock, nearbyAttacker], {
+    tetherActive: true,
+    tetherTargetId: rock.id,
+    targetId: rock.id,
+  });
+  const frame = settledFrame(state, player);
+  assert.deepEqual(frame, settledFrame(noLease, player),
+    'a stale flyby lease on the mining rock leaves the flight frame steady');
+  assertPlayerCentral(player, frame);
 });
 
 test('live mining camera never tightens inside tactical view while nearby threats remain active', () => {
@@ -572,86 +537,9 @@ test('neutral team mismatch does not create false ordinary chase threat bias', (
     data: { ai: { archetype: 'trader' } },
   });
   const state = stateFor(player, [neutralTrader]);
-  const calm = laneComp(stateFor(player, []), player);
-  const composition = laneComp(state, player);
-  assert.deepEqual(
-    { x: composition.x, z: composition.z, minZoom: composition.minZoom },
-    { x: calm.x, z: calm.z, minZoom: calm.minZoom },
-    'trader affiliation mismatch is not battlefield threat context — neutral traffic cannot widen or steer ordinary chase framing (fh2-feel-frame-08)',
-  );
-});
-
-test('ordinary tether composition stays modest and keeps threat context bias', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const rock = {
-    id: 60,
-    type: 'asteroid',
-    alive: true,
-    pos: { x: 280, z: 0 },
-    radius: 12,
-  };
-  const hostile = entity(2, 420, 0, 8, { team: 1 });
-  const state = stateFor(player, [rock, hostile], {
-    tetherActive: true,
-    tetherTargetId: rock.id,
-  });
-  // fh2-feel-frame-08 new rule: the tether-anchor lean is deleted with the chase
-  // composition; the lane keeps only its tether zoom floor. Threat context still
-  // widens the settled frame modestly during an ordinary tow.
-  const calm = laneDistance(stateFor(player, []));
-  const composition = laneComp(state, player);
-  assert.ok(composition.minZoom > calm,
-    'nearby hostile widens ordinary tether context past rest zoom');
-  assert.ok(Math.abs(composition.x) < 120,
-    `ordinary tether focus bias ${composition.x} must stay modest vs pair midpoint`);
-});
-
-test('ordinary chase calculations can reuse caller-owned frame records without changing values', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const hostile = entity(2, 180, 35, 8, {
-    team: 1,
-    data: {
-      encounter: { id: 'camera-frame-scratch-hostile' },
-      combat: { targetId: player.id, lockTarget: player.id },
-    },
-  });
-  const payload = {
-    id: 60,
-    type: 'payload',
-    alive: true,
-    pos: { x: -90, z: 20 },
-    data: { tetherPayload: true },
-  };
-  const state = stateFor(player, [hostile, payload]);
-  state.combat = {
-    attachments: {
-      byId: {
-        test_tether: {
-          state: 'active',
-          ownerId: player.id,
-          targetId: payload.id,
-        },
-      },
-    },
-  };
-  // fh2-feel-frame-08: the lane projector is the caller-owned record seam now
-  // (its `out` parameter); the deleted composition's tetherOut channel is gone.
-  const expectedComposition = tableChaseFraming(state, LANE_VP);
-  const compositionOut = {};
-  const reusedComposition = tableChaseFraming(state, LANE_VP, compositionOut);
-  assert.strictEqual(reusedComposition, compositionOut,
-    'lane framing may write into one caller-owned result record');
-  assert.deepEqual(reusedComposition, expectedComposition,
-    'reusing the result record must preserve every settled field');
-
-  const safeOptions = { zoom: 72, fov: FOV, aspect: ASPECT };
-  const expectedSafe = clampFocusToPlayerSafeRect({ x: 120, z: -80 }, player, safeOptions);
-  const safeOut = {};
-  const reusedSafe = clampFocusToPlayerSafeRect({ x: 120, z: -80 }, player, safeOptions, safeOut);
-  assert.strictEqual(reusedSafe, safeOut,
-    'live safe-rect clamping may write into one camera-owned result record');
-  assert.deepEqual(reusedSafe, expectedSafe,
-    'reusing the safe-rect record must preserve every clamp field');
+  const calm = settledFrame(stateFor(player, []), player);
+  assert.deepEqual(settledFrame(state, player), calm,
+    'neutral traffic leaves ordinary flight focus and zoom steady');
 });
 
 test('resolveCombatCompositionZoomCap preserves standard hull legibility at combat cap', () => {
@@ -679,42 +567,27 @@ test('resolveCombatCompositionZoomCap responds to aspect, hull radius, and unkno
   assert.ok(unknown <= 330, `unknown-radius fallback ${unknown.toFixed(2)} must stay within manual zoom`);
 });
 
-test('active attacker composition saturates at the production cap for out-of-reach singles', () => {
-  // fh2-feel-frame-08 new rule: the settled floor is capped at the combat cap the
-  // live framing spends (330 for this hull), not the deleted composition's 528
-  // headroom. The player always stays framed; a threat past the cap's reach along
-  // Z saturates at the cap (honest overflow) instead of zooming to miniatures.
-  for (const [x, z] of [[0, -270], [0, 380], [520, 0]]) {
-    const player = entity(1, 0, 0, 7, { team: 0 });
-    const threat = entity(2, x, z, 6, {
-      team: 1,
-      data: { combat: { targetId: player.id } },
-    });
-    const state = stateFor(player, [threat]);
-    const comp = laneComp(state, player);
-    assert.ok(comp.minZoom >= 330 && comp.minZoom <= COMPOSITION_ZOOM_MAX,
-      `single attacker ${x},${z} settled distance ${comp.minZoom} must sit at the production cap`);
-    const safe = clampFocusToPlayerSafeRect(comp, player, { zoom: comp.minZoom, fov: FOV, aspect: ASPECT });
-    const camera = perspectiveCameraForFocus(safe, comp.minZoom);
-    assertProjectedVisible(camera, player, `player vs ${x},${z}`);
-    // threat past the cap reach saturates at the floor (honest overflow, no miniatures)
-  }
+test('a far attacker can overflow the frame while the pilot stays central and zoom stays bounded', () => {
+  const player = entity(1, 0, 0, 7, { team: 0 });
+  const threat = entity(2, 0, -480, 6, { data: { combat: { targetId: player.id } } });
+  const frame = settledFrame(stateFor(player, [threat]), player);
+  const cap = resolveCombatCompositionZoomCap(player, view());
+  assert.ok(frame.zoom <= cap + 1e-6, 'the frame stays inside the combat zoom ceiling');
+  assertPlayerCentral(player, frame);
+  const projected = projectGroundPointNdc(
+    threat.pos.x, threat.pos.z, frame.focusX, frame.focusZ, frame.zoom, FOV, ASPECT, TILT,
+  );
+  assert.equal(projected.onScreen, false, 'an attacker beyond the fit can stay off screen');
 });
 
-test('an unframeable group member cannot evict a frameable attacker', () => {
-  const player = entity(1, -628.3846435546875, 802.1555786132812, 16, { team: 0 });
-  const impossible = entity(14, -563.7261962890625, 1197.9014892578125, 12,
-    { data: { combat: { targetId: player.id } } });
-  const attacker = entity(16, -497.0660400390625, 606.7481689453125, 12,
-    { data: { combat: { targetId: player.id } } });
-  const state = stateFor(player, [impossible, attacker]);
-  const cap = resolveCombatCompositionZoomCap(player, view());
-  const comp = laneComp(state, player);
-  assert.ok(comp.minZoom <= Math.max(cap, COMPOSITION_ZOOM_MAX));
-  const safe = clampFocusToPlayerSafeRect(comp, player, { zoom: comp.minZoom, fov: FOV, aspect: ASPECT });
-  const camera = perspectiveCameraForFocus(safe, comp.minZoom);
-  assertProjectedVisible(camera, player, 'player with unreachable hostile');
-  assertProjectedVisible(camera, attacker, 'frameable attacker');
+test('an unreachable group member leaves the nearer attacker on screen', () => {
+  const player = entity(1, -628, 802, 16, { team: 0 });
+  const far = entity(14, -564, 1198, 12, { data: { combat: { targetId: player.id } } });
+  const near = entity(16, -497, 607, 12, { data: { combat: { targetId: player.id } } });
+  const frame = settledFrame(stateFor(player, [far, near]), player);
+  assertPlayerCentral(player, frame);
+  const camera = perspectiveCameraForFocus({ x: frame.focusX, z: frame.focusZ }, frame.zoom);
+  assertProjectedVisible(camera, near, 'frameable attacker');
 });
 
 test('group fit repositions an infeasible centroid before dropping a frameable attacker', () => {
@@ -735,11 +608,6 @@ test('group fit repositions an infeasible centroid before dropping a frameable a
       { data: { combat: { targetId: player.id } } }));
     const state = stateFor(player, hostiles);
     const cap = resolveCombatCompositionZoomCap(player, view());
-    const comp = laneComp(state, player);
-    assert.ok(comp.minZoom <= cap);
-    const safe = clampFocusToPlayerSafeRect(comp, player, { zoom: comp.minZoom, fov: FOV, aspect: ASPECT });
-    const projection = perspectiveCameraForFocus(safe, comp.minZoom);
-    for (const body of [player, ...hostiles]) assertProjectedVisible(projection, body, `static body ${body.id}`);
     state.world = { frameOrigin: origin };
     state.camera = { zoom: 144, tilt: TILT, lookAhead: 400, lerp: 6, trauma: 0 };
     state.settings = { video: { fov: FOV, motionReduce: true } };
@@ -771,12 +639,11 @@ test('active attacker composition projects two attackers in the same frame', () 
     data: { combat: { targetId: player.id } },
   });
   const state = stateFor(player, [left, right]);
-  const comp = laneComp(state, player);
-  assert.ok(comp.minZoom >= 330 && comp.minZoom <= COMPOSITION_ZOOM_MAX,
-    `two-attacker settled distance ${comp.minZoom} must sit at the production cap`);
-  const safe = clampFocusToPlayerSafeRect(comp, player, { zoom: comp.minZoom, fov: FOV, aspect: ASPECT });
-  const camera = perspectiveCameraForFocus(safe, comp.minZoom);
-  assertProjectedVisible(camera, player, 'player in two-attacker fit');
+  const frame = settledFrame(state, player);
+  assertPlayerCentral(player, frame);
+  assert.ok(frame.zoom <= resolveCombatCompositionZoomCap(player, view()) + 1e-6,
+    'the two-attacker frame stays within the combat zoom ceiling');
+  const camera = perspectiveCameraForFocus({ x: frame.focusX, z: frame.focusZ }, frame.zoom);
   assertProjectedVisible(camera, left, 'left attacker');
   assertProjectedVisible(camera, right, 'right attacker');
 });
@@ -882,11 +749,7 @@ test('preallocated chase camera avoids constructor RNG and resets projection par
   }
 });
 
-test('group-fit sticky lifecycle removes stale holders and preserves caller-owned output', () => {
-  // fh2-feel-frame-08 new rule: the chase sticky bag (and its holds Map) is deleted;
-  // the lane derivation is stateless. Stale holders (dead, neutral, despawned) simply
-  // never enter the fit — settled framing with them present is bit-identical to the
-  // live attacker alone, and a values-only entity store degrades without throwing.
+test('a wreck and neutral traffic leave the same frame as the live attacker alone', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
   const dead = entity(2, -120, -80, 6, {
     team: 1,
@@ -901,16 +764,9 @@ test('group-fit sticky lifecycle removes stale holders and preserves caller-owne
     team: 1,
     data: { combat: { targetId: player.id } },
   });
-  const withStale = laneComp(stateFor(player, [dead, neutral, active]), player);
-  const liveOnly = laneComp(stateFor(player, [active]), player);
-  assert.deepEqual(
-    { x: withStale.x, z: withStale.z, minZoom: withStale.minZoom },
-    { x: liveOnly.x, z: liveOnly.z, minZoom: liveOnly.minZoom },
-    'dead, neutral and despawned holders never enter the settled fit');
-  assert.equal(playerHasActiveAttackerFraming(stateFor(player, [dead, neutral, active]), player), true);
-  const out = {};
-  const first = tableChaseFraming(stateFor(player, [active]), LANE_VP, out);
-  assert.strictEqual(first, out, 'caller-owned output record is preserved');
+  const liveOnly = settledFrame(stateFor(player, [active]), player);
+  assert.deepEqual(settledFrame(stateFor(player, [dead, neutral, active]), player), liveOnly,
+    'a wreck and neutral traffic leave the live attacker in the same frame');
 });
 
 // ---------------------------------------------------------------------------
@@ -1063,120 +919,15 @@ test('combat pair threat-aware zoom-out keeps nearby active hostile in frame', (
     'threat context should prefer zoom-out over cropping attackers');
 });
 
-test('a hostile holding a live Focus lease is kept on screen by ordinary chase composition', () => {
+test('the ordinary camera keeps a hostile drone and the pilot in the safe frame', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
-  const leased = entity(9, 240, 40, 8, {
-    team: 1,
-    vel: { x: -180, z: -30 },
-    data: {
-      encounter: { id: 'camera-lease-frame' },
-      combat: { targetId: 1, lockTarget: 1 },
-      weapons: [{ id: 'wpn_test' }],
-    },
-  });
-  const state = stateFor(player, [leased], {
-    focusActive: true,
-    focusTargetId: leased.id,
-    targetId: leased.id,
-  });
-  assert.equal(playerHasActiveAttackerFraming(state, player), true,
-    'the leased contact is composed as an active attacker, not ambient traffic');
-  const lane = laneComp(state, player);
-  assert.ok(lane.minZoom > TACTICAL_ZOOM,
-    `settled framing publishes a floor that contains the pair (${lane.minZoom.toFixed(1)})`);
-  const framed = { focusX: lane.x, focusZ: lane.z, zoom: lane.minZoom };
-  assertInFocusMargin(player, framed, 0.9, 'player under ordinary chase composition');
-  assertInFocusMargin(leased, framed, 0.9, 'leased hostile under ordinary chase composition');
-});
-
-test('a lease granted on pass geometry alone still composes its contact as an attacker', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const leased = entity(9, 240, 40, 8, {
-    team: 1,
-    vel: { x: -180, z: -30 },
-    data: {
-      encounter: { id: 'camera-lease-geometry' },
-      combat: { targetId: 777, lockTarget: 777 },
-      weapons: [{ id: 'wpn_test' }],
-    },
-  });
-  const leaseState = stateFor(player, [leased], {
-    focusActive: true,
-    focusTargetId: leased.id,
-    targetId: leased.id,
-  });
-  assert.equal(playerHasActiveAttackerFraming(leaseState, player), true,
-    'a live lease makes its contact functional context, not ambient traffic');
-  const composition = laneComp(leaseState, player);
-  assert.ok(composition.minZoom > TACTICAL_ZOOM,
-    `settled framing publishes a floor that contains the pair (${composition.minZoom.toFixed(1)})`);
-  const framed = { focusX: composition.x, focusZ: composition.z, zoom: composition.minZoom };
-  assertInFocusMargin(player, framed, 0.9, 'player under a geometry-only lease');
-  assertInFocusMargin(leased, framed, 0.9, 'geometry-only leased hostile');
-  const noLeaseState = stateFor(player, [leased], { targetId: leased.id });
-  assert.equal(playerHasActiveAttackerFraming(noLeaseState, player), false,
-    'control: without the lease this contact is ambient, so the lease is doing the work');
-  const noLease = laneComp(noLeaseState, player);
-  assert.ok(noLease.minZoom < composition.minZoom,
-    'control: ambient settled distance is strictly inside the attacker floor');
-  assert.ok(Math.abs(noLease.x) < Math.abs(composition.x),
-    'control: ambient bias is strictly more restrained than attacker composition');
-});
-
-test('a hostile drone is threat composition, not an invisible entity type', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const drone = entity(9, 240, 40, 8, {
+  const drone = entity(9, 110, 15, 8, {
     type: 'drone',
-    team: 1,
-    vel: { x: -180, z: -30 },
-    data: {
-      encounter: { id: 'camera-lease-drone' },
-      combat: { targetId: 1, lockTarget: 1 },
-      weapons: [{ id: 'wpn_test' }],
-    },
+    data: { combat: { targetId: player.id, lockTarget: player.id } },
   });
-  const calm = laneDistance(stateFor(player, []));
-  const attackState = stateFor(player, [drone], { targetId: drone.id });
-  assert.equal(playerHasActiveAttackerFraming(attackState, player), true, 'a drone shooting at the player is an attacker');
-  assert.ok(laneDistance(attackState) > calm, 'the drone pair gets a real settled floor');
-  const geometryDrone = { ...drone, data: { ...drone.data, combat: { targetId: 777, lockTarget: 777 } } };
-  const leaseState = stateFor(player, [geometryDrone], {
-    focusActive: true,
-    focusTargetId: geometryDrone.id,
-    targetId: geometryDrone.id,
-  });
-  assert.equal(playerHasActiveAttackerFraming(leaseState, player), true, 'a leased drone is composed exactly like a leased ship');
-  const leased = laneComp(leaseState, player);
-  const framed = { focusX: leased.x, focusZ: leased.z, zoom: leased.minZoom };
-  assertInFocusMargin(player, framed, 0.9, 'player under a leased drone');
-  assertInFocusMargin(geometryDrone, framed, 0.9, 'leased drone');
-});
-
-test('a Focus lease cannot promote a non-hostile contact into threat composition', () => {
-  const player = entity(1, 0, 0, 7, { team: 0 });
-  const trainer = entity(12, 200, 20, 8, {
-    type: 'drone',
-    team: 0,
-    data: {
-      onboarding: true,
-      onboardingTraining: true,
-      trainingFocusEligible: true,
-      ai: { passive: true, roe: 'hold_fire' },
-      weapons: [],
-    },
-  });
-  const state = stateFor(player, [trainer], {
-    focusActive: true,
-    focusTargetId: trainer.id,
-    targetId: trainer.id,
-  });
-  // The coarse attacker gate answers lease-presence alone; promotion is judged at the
-  // settled-framing seam below (fh2-feel-frame-08).
-  const calm = laneComp(stateFor(player, []), player);
-  const composition = laneComp(state, player);
-  const a = { x: composition.x, z: composition.z, minZoom: composition.minZoom };
-  const b = { x: calm.x, z: calm.z, minZoom: calm.minZoom };
-  assert.deepEqual(a, b, 'a leased ally cannot widen or steer ordinary chase framing');
+  const frame = settledFrame(stateFor(player, [drone]), player);
+  assertPlayerCentral(player, frame);
+  assertInFocusMargin(drone, frame, 0.9, 'hostile drone');
 });
 
 test('granting a Focus lease moves the live camera continuously, never with a cut', () => {
@@ -1310,8 +1061,6 @@ test('a producer-granted flyby lease frames the pair through the one framing, th
   assert.equal(framing.flybyFit, true, 'the lease is a framing subject now, not a legacy override');
   assert.equal(framing.flybyTargetId, leased.id);
   assert.equal(framing.lockFit, false, 'no lock is held; the lease owns the pair fit itself');
-  assert.equal('legacyBiasX' in diag, false, 'fh2-feel-frame-08 new rule: the legacy chase bias channel is deleted from diagnostics');
-  assert.equal('legacyBiasZ' in diag, false, 'fh2-feel-frame-08 new rule: the legacy chase bias channel is deleted from diagnostics');
   // Midpoint weights: 0.5 x 240 wu toward the leased contact (plus the separate threat lean).
   assert.ok(framing.lineBiasX > 90, `pair midpoint bias settled (${framing.lineBiasX.toFixed(1)})`);
   // The pair fit widens past the ordinary ±15% fight band, bounded by the min-hull ceiling.

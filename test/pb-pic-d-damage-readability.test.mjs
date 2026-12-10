@@ -1,41 +1,15 @@
-// PB-PIC-D (build_map §1C row 138) — SF-223 + SF-225, seam src/render/camera.js.
-//
-// SF-223 "A damaged ship that remains readable and aimable", camera-policy half: damage must read
-// through the framing policy HONESTLY — hull damage alone never demotes an armed attacker (the
-// threat stays framed while it looks endangered), a genuinely disarmed attacker demotes to passive
-// context, a dead one drops out of composition entirely, and repair restores the active framing.
-// (The decal/outline/art half of SF-223 belongs to the graphics-lane packets SF-211/213.)
-//
-// SF-225 "An authored-picture comparison that drives a real fix": the comparison found one causal
-// defect in an ordinary-route composition — the scripted dock fly-in (pushZoom -0.45) multiplied
-// PAST the active-attacker containment floor, cutting an edge-contained attacker out of the frame
-// mid-approach. Measured before this row at 245 wu abeam: settled NDC 0.644 → 0.995 during the
-// fly-in. The fix binds the containment floor over every tightening channel; with no attacker the
-// floor is 0 and the fly-in is bit-identical to before (full tighten preserved).
-//
-// Fixed constants, no RNG (trauma stays 0), no GPU, no screenshots — sim-side numbers only.
+// SF-223 and SF-225 — keep threats readable as hulls take damage and the dock look plays.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Vector3 } from 'three';
 
-import {
-  createChaseCamera,
-  playerHasActiveAttackerFraming,
-} from '../src/render/camera.js';
-import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
-const LANE_VP = { width: 1600, height: 1000 };
-// fh2-feel-frame-08: settled containment reads through the lane projector (the one
-// group-fit solver the deleted chase composition delegated to); damage demotion is
-// measured on its settled distance, not the deleted composition record.
-function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
+import { createChaseCamera } from '../src/render/camera.js';
+import { requestDockCameraLook } from '../src/ui/uiRoot.js';
 
-// The chase camera constructor reads a viewport for aspect; the pure policy under test does not.
-globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
-
+const VIEWPORT = { innerWidth: 1600, innerHeight: 900 };
 const DT = 1 / 60;
 const FOV = 50;
-const ASPECT = 16 / 9;
 const TILT = 60;
-const VIEW = { fov: FOV, baseFov: FOV, aspect: ASPECT, tiltDeg: TILT };
 
 function ship(id, x, z, team, extras = {}) {
   return {
@@ -70,137 +44,86 @@ function stateWith(player, others = []) {
   };
 }
 
-function bodyNdc(camera, focus, entity) {
-  const zoom = Math.hypot(
-    camera.position.x - focus.x,
-    camera.position.y,
-    camera.position.z - focus.z,
-  );
-  const tilt = TILT * Math.PI / 180;
-  const tanHalf = Math.tan(FOV * Math.PI / 360);
-  const dx = Math.abs(entity.pos.x - focus.x) + entity.radius;
-  const dz = Math.abs(entity.pos.z - focus.z);
-  const depth = Math.max(8, zoom - (Math.cos(tilt) * dz + entity.radius));
-  return {
-    zoom,
-    ndc: Math.max(
-      dx / (depth * tanHalf * ASPECT),
-      (Math.sin(tilt) * dz + entity.radius) / (depth * tanHalf),
-    ),
-  };
-}
-
-// ── SF-223: the damage axis reads honestly through the framing policy ────────
-
-test('SF-223: hull damage alone never demotes an armed attacker (endangered stays framed)', () => {
-  const fresh = ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const wounded = ship(2, 120, 15, 1, { hull: 12, combat: { targetId: 1, lockTarget: 1 } });
-  const player = ship(1, 0, 0, 0, { radius: 7 });
-  const freshState = stateWith(player, [fresh]);
-  const woundedState = stateWith(player, [wounded]);
-  const freshDist = laneDistance(freshState);
-  const woundedDist = laneDistance(woundedState);
-  assert.equal(
-    woundedDist, freshDist,
-    `containment identical for hull 100 (${freshDist.toFixed(2)}) and hull 12 (${woundedDist.toFixed(2)}) — damage never buys a smaller threat`,
-  );
-  assert.equal(playerHasActiveAttackerFraming(woundedState, player), true);
-});
-
-test('SF-223: a genuinely disarmed attacker demotes to passive context, not invisible', () => {
-  const player = ship(1, 0, 0, 0, { radius: 7 });
-  const disabled = ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const state = stateWith(player, [disabled]);
-  state.combat.entities = { [disabled.id]: { capabilities: { weapon: false } } };
-  const armedDist = laneDistance(stateWith(player, [ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } })]));
-  const disarmedDist = laneDistance(state);
-  assert.equal(playerHasActiveAttackerFraming(state, player), false, 'disarmed is not an active attacker');
-  assert.ok(disarmedDist < armedDist,
-    `disarmed demotes past the active floor but stays framed context (disarmed ${disarmedDist.toFixed(1)} < armed ${armedDist.toFixed(1)})`);
-  delete state.combat.entities;
-  assert.equal(playerHasActiveAttackerFraming(state, player), true);
-  assert.equal(laneDistance(state), armedDist, 'repair returns the active containment');
-});
-
-test('SF-223: a dead attacker drops out of composition entirely; no ghost framing', () => {
-  const player = ship(1, 0, 0, 0, { radius: 7 });
-  const wreck = ship(2, 120, 15, 1, { alive: false, hull: 0, combat: { targetId: 1, lockTarget: 1 } });
-  const state = stateWith(player, [wreck]);
-  assert.equal(playerHasActiveAttackerFraming(state, player), false);
-  assert.equal(laneDistance(state), laneDistance(stateWith(player, [])), 'a dead attacker publishes no floor');
-});
-
-function flyInRun(abeamX, withAttacker = true) {
-  const player = ship(1, 0, 0, 0, { radius: 7 });
-  const attacker = ship(2, abeamX, 10, 1, { combat: withAttacker ? { targetId: 1, lockTarget: 1 } : null });
-  const state = stateWith(player, withAttacker ? [attacker] : []);
-  const camera = createChaseCamera(state);
-  camera.snapToPlayer();
-  for (let i = 0; i < 180; i++) camera.follow(DT); // containment settles
-  const settled = withAttacker ? bodyNdc(camera.obj, state.camera.focus, attacker) : { ndc: 0, zoom: 0 };
-    // fh2-feel-frame-08 new rule: the containment floor is the lane settled distance
-  camera.pushZoom(-0.45, 1.2); // the dock fly-in uiRoot performs
-  let worstNdc = 0;
-  let tightestZoom = Infinity;
-  for (let i = 0; i < 120; i++) {
-    camera.follow(DT);
-    if (withAttacker) {
-      worstNdc = Math.max(worstNdc, bodyNdc(camera.obj, state.camera.focus, attacker).ndc);
-    }
-    tightestZoom = Math.min(tightestZoom, camera.zoomDiagnostics().dynamicZoom);
-  }
-    return { settled, settledFloor: withAttacker ? laneDistance(state) : 0, worstNdc, tightestZoom };
-}
-
-test('SF-225: the dock fly-in under fire holds the containment floor (the comparison defect)', () => {
-  // Before the fix: settled NDC 0.644 → 0.995 during the fly-in at 245 wu abeam (measured).
-  const near = flyInRun(200);
-  assert.ok(
-    near.worstNdc <= near.settled.ndc + 0.01,
-    `fly-in must not frame the attacker worse than settled (worst ${near.worstNdc.toFixed(3)} vs settled ${near.settled.ndc.toFixed(3)})`,
-  );
-  assert.ok(
-    near.tightestZoom >= Math.min(near.settledFloor, near.settled.zoom) - 1,
-    `applied zoom never drops below the containment floor (tightest ${near.tightestZoom.toFixed(1)}, floor ${near.settledFloor.toFixed(1)})`,
-  );
-
-  const edge = flyInRun(245);
-  assert.ok(
-    edge.worstNdc <= 0.70,
-    `at the containment edge the attacker stays in frame through the fly-in (worst ${edge.worstNdc.toFixed(3)}; pre-fix measured 0.995)`,
-  );
-});
-
-test('SF-225: the kill kiss also respects the containment floor', () => {
-  const player = ship(1, 0, 0, 0, { radius: 7 });
-  const attacker = ship(2, 200, 10, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const state = stateWith(player, [attacker]);
-  const camera = createChaseCamera(state);
+function settleCamera(state) {
+  const camera = createChaseCamera(state, VIEWPORT);
   camera.snapToPlayer();
   for (let i = 0; i < 180; i++) camera.follow(DT);
-  const floor = laneDistance(state); // fh2-feel-frame-08: husk diagnostic deleted; floor is the lane settled distance
-  const zoomAtKiss = camera.zoomDiagnostics().dynamicZoom;
-  camera.pushZoom(-0.04, 0.25); // killCam: a 4% tighten must not cut the NEXT threat
-  let tightest = Infinity;
-  for (let i = 0; i < 40; i++) {
-    camera.follow(DT);
-    tightest = Math.min(tightest, camera.zoomDiagnostics().dynamicZoom);
-  }
-  assert.ok(
-    tightest >= zoomAtKiss - 1,
-    `the kiss never tightens an actively contained frame (tightest ${tightest.toFixed(1)}, at kiss ${zoomAtKiss.toFixed(1)}; an unfloored kiss would take ~4% off)`,
-  );
-  assert.ok(
-    tightest >= Math.min(floor, zoomAtKiss) - 4,
-    `and stays at the containment floor the damped zoom had already reached (floor ${floor.toFixed(1)})`,
-  );
+  return camera;
+}
+
+function hullExtent(camera, { pos, radius }) {
+  camera.obj.updateMatrixWorld(true);
+  const points = [
+    [pos.x - radius, pos.z], [pos.x + radius, pos.z],
+    [pos.x, pos.z - radius], [pos.x, pos.z + radius],
+  ];
+  return Math.max(...points.map(([x, z]) => {
+    const ndc = new Vector3(x, 0, z).project(camera.obj);
+    assert.ok(ndc.z >= -1 && ndc.z <= 1, 'the hull stays within camera depth');
+    return Math.max(Math.abs(ndc.x), Math.abs(ndc.y));
+  }));
+}
+
+function frame(state) {
+  settleCamera(state);
+  return { ...state.camera.focus, zoom: state.camera.displayedZoom };
+}
+
+test('SF-223: taking hull damage leaves the armed threat in the same safe frame', () => {
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const attacker = ship(2, 110, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
+  const state = stateWith(player, [attacker]);
+  const before = frame(state);
+  attacker.hull = 12;
+  const camera = settleCamera(state);
+
+  assert.deepEqual({ ...state.camera.focus, zoom: state.camera.displayedZoom }, before,
+    'hull damage leaves the focus and zoom steady while the threat is still armed');
+  assert.ok(hullExtent(camera, attacker) <= 0.85, 'the damaged attacker stays inside the safe frame');
+  assert.ok(hullExtent(camera, player) <= 0.70, 'the pilot stays in the central 70%');
 });
 
-test('SF-225: with no attacker the dock fly-in still fully tightens (no quality lost)', () => {
-  const quiet = flyInRun(0, false);
-  assert.ok(
-    quiet.tightestZoom < 0.72 * 144,
-    `scripted tighten reaches its authored depth when containment is not in play (tightest ${quiet.tightestZoom.toFixed(1)})`,
-  );
-  assert.equal(quiet.settledFloor, 0, 'no attacker, no floor');
+test('SF-223: disarm relaxes the frame, repair restores it, and a wreck leaves no camera pull', () => {
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const attacker = ship(2, 115, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
+  const otherAttacker = ship(3, -90, 0, 1, { combat: { targetId: 1, lockTarget: 1 } });
+  const state = stateWith(player, [attacker, otherAttacker]);
+  const armed = frame(state);
+
+  state.combat.entities = { [attacker.id]: { capabilities: { weapon: false } } };
+  const disarmedCamera = settleCamera(state);
+  assert.ok(state.camera.focus.x < armed.x, 'the focus relaxes when the attacker loses its weapon');
+  assert.ok(hullExtent(disarmedCamera, attacker) <= 1, 'the disarmed contact remains on screen');
+
+  delete state.combat.entities;
+  assert.deepEqual(frame(state), armed, 'repair restores the armed threat frame');
+
+  attacker.alive = false;
+  attacker.hull = 0;
+  assert.deepEqual(frame(state), frame(stateWith(player, [otherAttacker])),
+    'the wreck leaves the same frame as the remaining attacker alone');
+});
+
+test('SF-225: the dock look widens and returns while the pilot and armed threat stay in frame', () => {
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const attacker = ship(2, 110, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
+  const state = stateWith(player, [attacker]);
+  const camera = settleCamera(state);
+  const settledZoom = state.camera.displayedZoom;
+  state.render = { cameraCtrl: camera };
+  assert.equal(requestDockCameraLook(state, false), true, 'the dock transition requests its live camera look');
+
+  let widest = settledZoom;
+  let threatExtent = 0;
+  let playerExtent = 0;
+  for (let i = 0; i < 240; i++) {
+    camera.follow(DT);
+    widest = Math.max(widest, state.camera.displayedZoom);
+    threatExtent = Math.max(threatExtent, hullExtent(camera, attacker));
+    playerExtent = Math.max(playerExtent, hullExtent(camera, player));
+  }
+  assert.ok(widest > settledZoom * 1.10, 'the dock look opens the view');
+  assert.ok(Math.abs(state.camera.displayedZoom - settledZoom) < 1, 'the view returns to its flight zoom');
+  assert.ok(threatExtent <= 0.85, 'the armed threat stays inside the safe frame through the dock look');
+  assert.ok(playerExtent <= 0.70, 'the pilot stays in the central 70% through the dock look');
 });

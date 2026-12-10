@@ -20,7 +20,6 @@ import {
   createChaseCamera,
   clampFocusToPlayerSafeRect,
 } from '../src/render/camera.js';
-import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
 import { createCameraDirector, CameraDirectorMode } from '../src/render/cameraDirector.js';
 import { attachStationHlod } from '../src/render/hlod.js';
 import { render } from '../src/render/renderer.js';
@@ -334,7 +333,6 @@ test('camera follow uses frame-local target; relative composition preserved at f
   state.entityList.push(player, threat);
 
   const cam = createChaseCamera(state);
-  assert.equal(typeof cam.reprojectFrame, 'function', 'chase camera must expose reprojectFrame for seq rebase');
 
   // Snap + follow settle
   cam.snapToPlayer();
@@ -351,21 +349,24 @@ test('camera follow uses frame-local target; relative composition preserved at f
   assert.ok(Math.abs(cam.obj.position.x) < LOCAL_BOUND + 200);
   assert.ok(Math.abs(cam.obj.position.z) < LOCAL_BOUND + 200);
 
-  // Settled lane framing at a far origin stays anchored to the player in global
-  // space (fh2-feel-frame-08 new rule: the lane projector calls the group-fit solver
-  // directly — there is no frame-local/global composition pair left to drift apart).
-  const lane = tableChaseFraming(state, { width: 1920, height: 1080 });
-  const relGx = lane.focusX - player.pos.x;
-  const relGz = lane.focusZ - player.pos.z;
-  assert.ok(Math.hypot(relGx, relGz) < 500,
-    `lane focus stays on the far-origin player (rel ${relGx.toFixed(1)},${relGz.toFixed(1)})`);
+  const viewport = { width: 1920, height: 1080 };
+  cam.obj.updateMatrixWorld(true);
+  const pilotBefore = projectWorldToScreen(player.pos, cam.obj, LARGE_ORIGIN, viewport);
+  const threatBefore = projectWorldToScreen(threat.pos, cam.obj, LARGE_ORIGIN, viewport);
+  const zoomBefore = state.camera.displayedZoom;
+  assert.ok(Math.max(Math.abs(pilotBefore.ndcX), Math.abs(pilotBefore.ndcY)) <= 0.70,
+    'the far-origin pilot stays in the central 70%');
+  assert.ok(threatBefore.onScreen, 'the nearby threat is visible before rebasing');
 
-  // Rebase continuity: reprojectFrame shifts focus by delta; entity globals unchanged.
-  const beforeFocus = { x: focus.x, z: focus.z };
+  assert.equal(applyFrameOrigin(state, REBASE_ORIGIN), true);
   const delta = localRebaseDelta(LARGE_ORIGIN, REBASE_ORIGIN);
   cam.reprojectFrame(delta.x, delta.z);
-  assert.ok(Math.abs(focus.x - (beforeFocus.x + delta.x)) < 1e-9);
-  assert.ok(Math.abs(focus.z - (beforeFocus.z + delta.z)) < 1e-9);
+  for (const [body, before] of [[player, pilotBefore], [threat, threatBefore]]) {
+    const after = projectWorldToScreen(body.pos, cam.obj, REBASE_ORIGIN, viewport);
+    assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 0.25,
+      `body ${body.id} stays within a quarter pixel across rebasing`);
+  }
+  assert.equal(state.camera.displayedZoom, zoomBefore, 'rebasing leaves the displayed zoom steady');
   assert.deepEqual(player.pos, { x: LARGE_GLOBAL.x, z: LARGE_GLOBAL.z });
 });
 

@@ -5,14 +5,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // --- INF-006: bounded combat framing -------------------------------------------------
+import { resolveCombatCompositionZoomCap } from '../src/render/camera.js';
 import {
-  COMPOSITION_ZOOM_MAX,
-  CONTEXT_ZOOM_MAX,
-  playerHasActiveAttackerFraming,
-  resolveThreatZoomBias,
-} from '../src/render/camera.js';
-import { tableChaseFraming, tableWorldToScreen } from '../src/render/tabletopPolicy.js';
-import { createCameraFramingState, stepCameraFraming } from '../src/render/cameraFraming.js';
+  createCameraFramingState,
+  projectGroundPointNdc,
+  stepCameraFraming,
+} from '../src/render/cameraFraming.js';
 
 const FOV = 50;
 const ASPECT = 16 / 9;
@@ -51,74 +49,80 @@ function combatState(player, others = []) {
   };
 }
 
-function chaseView(overrides = {}) {
-  return { dt: 1 / 60, fov: FOV, aspect: ASPECT, tiltDeg: TILT, maxZoom: COMPOSITION_ZOOM_MAX, ...overrides };
-}
-
-// fh2-feel-frame-08 new rule: resolveChaseComposition is deleted. Ordinary combat
-// framing reads through the lane projector (tableChaseFraming -> the one group-fit
-// solver) for settled floors and through stepCameraFraming for live springs; the
-// deleted sticky-bag identity assertions are gone with the bag.
-const LANE_VP = { width: 1600, height: 900 };
-function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
-function settleFraming(state, player, steps = 180) {
-  const fs = createCameraFramingState(player.pos.x, player.pos.z, 144);
-  const viewState = { frameOriginX: 0, frameOriginZ: 0, baseZoom: 144, fov: FOV, aspect: ASPECT, tiltDeg: TILT, motionReduced: false, groupFitZoomCap: COMPOSITION_ZOOM_MAX };
-  let out = null;
-  const trail = [];
-  for (let i = 0; i < steps; i++) {
-    out = stepCameraFraming(fs, state, player, player.pos.x, player.pos.z, viewState, 1 / 60);
-    if (i >= steps - 30) trail.push({ x: out.focusX, z: out.focusZ });
-  }
-  return { out, trail, fs };
-}
-
-test('INF-006: relevant hostile is framed with the player', () => {
-  const player = playerShip();
-  const attacker = ship(2, 200, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
-  const state = combatState(player, [attacker]);
-  assert.equal(playerHasActiveAttackerFraming(state, player), true);
-  const calm = laneDistance(combatState(player, []));
-  const framed = tableChaseFraming(state, LANE_VP);
-  assert.ok(framed.distance > calm, `active attacker widens the settled frame past rest (${framed.distance.toFixed(1)} vs ${calm.toFixed(1)})`);
-  assert.ok(framed.distance <= COMPOSITION_ZOOM_MAX, 'settled frame stays inside the composition ceiling');
-  assert.equal(tableWorldToScreen(state, LANE_VP, attacker.pos).onScreen, true, 'the attacker stays inside the settled frame');
-  assert.equal(tableWorldToScreen(state, LANE_VP, player.pos).onScreen, true, 'the player stays inside the settled frame');
-  assert.ok(resolveThreatZoomBias(200, true) <= CONTEXT_ZOOM_MAX, 'zoom bias stays bounded');
-});
-
-test('INF-006: reacquisition does not ping-pong between equidistant attackers', () => {
-  const player = playerShip();
-  const a = ship(2, 200, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
-  const b = ship(3, -200, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
-  const state = combatState(player, [a, b]);
-  const { trail } = settleFraming(state, player);
+function settleFraming(state, player, baseZoom = 144) {
+  const { x, z } = player.pos;
+  const framing = createCameraFramingState(x, z, baseZoom);
+  const lens = { baseZoom, fov: FOV, aspect: ASPECT, tiltDeg: TILT };
+  lens.groupFitZoomCap = resolveCombatCompositionZoomCap(player, lens);
+  let frame;
   let maxStep = 0;
-  for (let i = 1; i < trail.length; i++) maxStep = Math.max(maxStep, Math.hypot(trail[i].x - trail[i-1].x, trail[i].z - trail[i-1].z));
-  assert.ok(maxStep < 2, `settled framing holds still between equidistant attackers (max step ${maxStep.toFixed(3)} wu)`);
+  for (let i = 0; i < 180; i++) {
+    const previousX = frame?.focusX;
+    const previousZ = frame?.focusZ;
+    frame = stepCameraFraming(framing, state, player, x, z, lens, 1 / 60);
+    if (i >= 150) {
+      maxStep = Math.max(maxStep, Math.hypot(frame.focusX - previousX, frame.focusZ - previousZ));
+    }
+  }
+  return { frame, maxStep };
+}
+
+function assertSafeFrame(frame, entity, limit) {
+  const { ndcX, ndcY, onScreen } = projectGroundPointNdc(
+    entity.pos.x, entity.pos.z, frame.focusX, frame.focusZ, frame.zoom, FOV, ASPECT, TILT,
+  );
+  assert.ok(onScreen && Math.max(Math.abs(ndcX), Math.abs(ndcY)) <= limit,
+    `ship ${entity.id} stays within ${limit} NDC (got ${ndcX.toFixed(2)}, ${ndcY.toFixed(2)})`);
+}
+
+function attackerAt(id, x, z, player) {
+  return ship(id, x, z, { data: { combat: { targetId: player.id } } });
+}
+
+test('INF-006: an attacker widens the live frame with the pilot still central', () => {
+  const player = playerShip();
+  const attacker = attackerAt(2, 110, 0, player);
+  const calm = settleFraming(combatState(player), player).frame;
+  const { frame } = settleFraming(combatState(player, [attacker]), player);
+  assert.ok(frame.zoom > calm.zoom, 'an armed threat opens the view');
+  assertSafeFrame(frame, player, 0.70);
+  assertSafeFrame(frame, attacker, 0.85);
 });
 
-test('INF-006: dead or distant contacts drop immediately instead of staying sticky', () => {
+test('INF-006: the view holds steady between equidistant attackers', () => {
   const player = playerShip();
-  const calm = laneDistance(combatState(player, []));
-  // Passive contact far beyond any composition range: no floor, frame stays at rest.
-  const far = ship(9, 5000, 0);
-  assert.equal(laneDistance(combatState(player, [far])), calm, 'a distant contact never widens the settled frame');
-  // A live attacker close in earns the floor at once (no sticky carry-over to wait out).
-  const near = ship(2, 120, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
-  const mid = ship(4, 400, 0);
-  assert.ok(laneDistance(combatState(player, [near, mid])) > calm, 'a close attacker widens the settled frame at once');
+  const a = attackerAt(2, 115, 0, player);
+  const b = attackerAt(3, -115, 0, player);
+  const { frame, maxStep } = settleFraming(combatState(player, [a, b]), player);
+  assert.ok(maxStep < 2, `the view settles between both attackers (max step ${maxStep.toFixed(3)} wu)`);
+  assertSafeFrame(frame, player, 0.70);
+  assertSafeFrame(frame, a, 0.95);
+  assertSafeFrame(frame, b, 0.95);
 });
 
-test('INF-006: manual zoom intent and established constraints are preserved', () => {
+test('INF-006: a wreck or a contact beyond combat range leaves the quiet frame alone', () => {
   const player = playerShip();
-  const attacker = ship(2, 350, 120, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
+  const far = attackerAt(9, 5000, 0, player);
+  const wreck = attackerAt(2, 120, 0, player);
+  wreck.alive = false;
+  const calm = settleFraming(combatState(player), player).frame;
+  const { frame } = settleFraming(combatState(player, [far, wreck]), player);
+  assert.deepEqual(
+    [frame.focusX, frame.focusZ, frame.zoom],
+    [calm.focusX, calm.focusZ, calm.zoom],
+    'a far contact and a wreck leave the quiet focus and zoom steady',
+  );
+});
+
+test('INF-006: the selected zoom changes the flight frame while keeping the pilot central', () => {
+  const player = playerShip();
+  const attacker = attackerAt(2, 105, 20, player);
   const state = combatState(player, [attacker]);
-  const distance = laneDistance(state);
-  assert.ok(distance <= COMPOSITION_ZOOM_MAX, `settled frame never exceeds its headroom (got ${distance.toFixed(1)})`);
-  assert.ok(resolveThreatZoomBias(100000, true) <= CONTEXT_ZOOM_MAX, 'threat bias is capped');
-  // fh2-feel-frame-08 new rule: the chase sticky-capture constants are deleted with the
-  // composition; hysteresis now lives in the framing springs and group holds.
+  const { frame: close } = settleFraming(state, player, 144);
+  const { frame: wide } = settleFraming(state, player, 180);
+  assert.ok(wide.zoom > close.zoom, 'the pilot can widen the view while under threat');
+  assertSafeFrame(wide, player, 0.70);
+  assertSafeFrame(wide, attacker, 0.85);
 });
 
 // --- INF-007: first-boot motion choice -----------------------------------------------

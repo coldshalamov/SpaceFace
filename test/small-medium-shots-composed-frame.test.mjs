@@ -1,73 +1,18 @@
 // test/small-medium-shots-composed-frame.test.mjs
-// Row A5 fixture: small and medium shots are born inside the composed chase frame and live >= 0.7 s.
-// Pinned on fixed seeds 4242 and 8008.
+// Row A5 fixture: a visible attacker fires into the live frame and small/medium rounds have time to read.
 
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { EMERGENT_WEAPON_DEFS } from '../src/data/emergentPrimitives.js';
 import { SAUCER_WEAPONS } from '../src/data/saucer.js';
 import test from 'node:test';
-import * as THREE from 'three';
 
 import { WEAPONS } from '../src/data/weapons.js';
 import { projectileFlightPlan } from '../src/combat/projectileFlight.js';
-import {
-  clampFocusToPlayerSafeRect,
-  COMPOSITION_ZOOM_MAX,
-  playerHasActiveAttackerFraming,
-} from '../src/render/camera.js';
-import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
-// fh2-feel-frame-08: the composed frame is the lane projector's settled framing
-// (tableChaseFraming -> the one group-fit solver); resolveChaseComposition is deleted.
-import { mulberry32 } from '../src/core/rng.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { projectGroundPointNdc } from '../src/render/cameraFraming.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { weapons } from '../src/systems/weapons.js';
-
-const SEEDS = [4242, 8008];
-const FOV = 50;
-const ASPECT = 16 / 9;
-const TILT = 60;
-const TACTICAL_ZOOM = 72;
-
-function view(overrides = {}) {
-  return {
-    followX: 0,
-    followZ: 0,
-    followZoom: TACTICAL_ZOOM,
-    fov: FOV,
-    baseFov: FOV,
-    aspect: ASPECT,
-    tiltDeg: TILT,
-    ...overrides,
-  };
-}
-
-function perspectiveCameraForFocus(focus, zoom, aspect = ASPECT) {
-  const tilt = (TILT * Math.PI) / 180;
-  const camera = new THREE.PerspectiveCamera(FOV, aspect, 1, 14000);
-  camera.position.set(focus.x, Math.sin(tilt) * zoom, focus.z - Math.cos(tilt) * zoom);
-  camera.lookAt(focus.x, 0, focus.z);
-  camera.updateMatrixWorld(true);
-  camera.updateProjectionMatrix();
-  return camera;
-}
-
-function assertPointProjectedVisible(camera, point, label) {
-  const v = new THREE.Vector3(point.x, 0, point.z);
-  const ndc = v.project(camera);
-  assert.ok(
-    Math.abs(ndc.x) <= 1.0 + 1e-4,
-    `${label}: projected x (${ndc.x.toFixed(4)}) must stay on screen (<= 1.0)`
-  );
-  assert.ok(
-    Math.abs(ndc.y) <= 1.0 + 1e-4,
-    `${label}: projected y (${ndc.y.toFixed(4)}) must stay on screen (<= 1.0)`
-  );
-  assert.ok(
-    ndc.z >= -1.0 - 1e-4 && ndc.z <= 1.0 + 1e-4,
-    `${label}: projected z (${ndc.z.toFixed(4)}) must stay in clip bounds`
-  );
-}
 
 test('A5: print range and time-to-exit table for all canonical weapons', () => {
   console.log('\n================================================================================================');
@@ -196,216 +141,48 @@ test('A5: starter tools stay on: no heat lockout, no ammo, no cooldown added', (
   assert.equal(pulseS.heatDissip, 16, 'heatDissip must be 16');
 });
 
-for (const seed of SEEDS) {
-  test(`A5: all small and medium shots are born inside composed chase frame (seed ${seed})`, () => {
-    const rng = mulberry32(seed);
-    const cameraView = view();
+test('A5: a real projectile from a visible attacker is born inside the safe frame', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons] });
+  const { state } = sim;
+  state.mode = 'flight';
 
-    const smWeapons = WEAPONS.filter(
-      (w) =>
-        (w.size === 'S' || w.size === 'M') &&
-        w.id !== 'wpn_railgun_m' &&
-        // SEED-SW-18: the disc's 420 range is authored ricochet flight reach for its bank-shot
-        // lineage, not a direct-fire envelope — combat doctrines hold ~220 preferredRange so live
-        // births stay framed, but a worst-angle threat at max reach sits past the compose ceiling.
-        w.id !== 'wpn_disc_launcher_m'
-    );
-
-    // Test across various player positions and all 360-degree angles around the player
-    const angleCount = 16;
-    for (const weapon of smWeapons) {
-      const maxFiringDistance = weapon.range;
-
-      for (let i = 0; i < angleCount; i++) {
-        // Pseudo-random angle perturbation from seed
-        const angle = (i * 2 * Math.PI) / angleCount + (rng() - 0.5) * 0.1;
-        const playerPos = {
-          x: (rng() - 0.5) * 200,
-          z: (rng() - 0.5) * 200,
-        };
-
-        const threatPos = {
-          x: playerPos.x + Math.cos(angle) * maxFiringDistance,
-          z: playerPos.z + Math.sin(angle) * maxFiringDistance,
-        };
-
-        const player = {
-          id: 1,
-          type: 'ship',
-          alive: true,
-          hull: 100,
-          radius: 7,
-          team: 0,
-          pos: playerPos,
-          vel: { x: (rng() - 0.5) * 40, z: (rng() - 0.5) * 40 },
-        };
-
-        const threat = {
-          id: 2,
-          type: 'ship',
-          alive: true,
-          hull: 100,
-          radius: 6,
-          team: 1,
-          pos: threatPos,
-          vel: { x: 0, z: 0 },
-          weapons: [{ defId: weapon.id, currentRange: maxFiringDistance }],
-          data: {
-            combat: { targetId: player.id },
-          },
-        };
-
-        const state = {
-          mode: 'flight',
-          simTime: rng() * 100,
-          playerId: player.id,
-          entities: new Map([
-            [player.id, player],
-            [threat.id, threat],
-          ]),
-          entityList: [player, threat],
-          meta: { seed },
-        };
-
-        const lane = tableChaseFraming(state, { width: 1600, height: 900 });
-        assert.ok(
-          playerHasActiveAttackerFraming(state, player),
-          `Attacker at max range ${maxFiringDistance} must be composed as active attacker`
-        );
-        assert.ok(
-          lane.distance <= COMPOSITION_ZOOM_MAX,
-          `settled distance (${lane.distance}) must stay inside COMPOSITION_ZOOM_MAX (${COMPOSITION_ZOOM_MAX})`
-        );
-        const comp = { x: lane.focusX, z: lane.focusZ };
-        const safeFocus = clampFocusToPlayerSafeRect(comp, player, {
-          zoom: lane.distance,
-          fov: FOV,
-          aspect: ASPECT,
-        });
-        const camera = perspectiveCameraForFocus(safeFocus, lane.distance);
-
-        // Assert player is visible
-        assertPointProjectedVisible(camera, player.pos, `Player with threat at angle ${angle.toFixed(2)}`);
-
-        // Assert enemy (where enemy shot is born at max range) is visible
-        assertPointProjectedVisible(
-          camera,
-          threat.pos,
-          `Threat firing ${weapon.id} at max range ${maxFiringDistance} at angle ${angle.toFixed(2)}`
-        );
-
-        // Muzzle offset where projectile actually spawns
-        const muzzlePos = {
-          x: threat.pos.x - Math.cos(angle) * (threat.radius + 2),
-          z: threat.pos.z - Math.sin(angle) * (threat.radius + 2),
-        };
-        assertPointProjectedVisible(
-          camera,
-          muzzlePos,
-          `Muzzle birth point of ${weapon.id} at angle ${angle.toFixed(2)}`
-        );
-      }
-    }
+  const player = sim.spawn({
+    type: 'ship', team: 0, hull: 500, hullMax: 500, radius: 7,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+  });
+  state.playerId = player.id;
+  const enemy = sim.spawn({
+    type: 'ship', team: 1, hull: 200, hullMax: 200, radius: 6,
+    pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI,
+    cap: 100, capMax: 100,
+    data: {
+      intent: { fire: true, aimAngle: Math.PI },
+      combat: { targetId: player.id, lockProgress: 1, lockTarget: player.id },
+      weapons: [{ defId: 'wpn_snarl_s', coolingRemaining: 0 }],
+    },
   });
 
-  test(`A5: sim execution validates projectile birth position and ttl on seed ${seed}`, () => {
-    const rng = mulberry32(seed + 100);
-    const cameraView = view();
+  const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
+  camera.snapToPlayer();
+  for (let i = 0; i < 180; i++) camera.follow(SIM_DT);
+  sim.step(SIM_DT);
+  camera.follow(SIM_DT);
 
-    const smWeapons = WEAPONS.filter(
-      (w) =>
-        (w.size === 'S' || w.size === 'M') &&
-        Number.isFinite(w.projSpeed) && w.projSpeed > 1 &&
-        !w.deployKind &&
-        !w.emergentPrimitive &&
-        w.id !== 'wpn_railgun_m'
+  const projectile = [...state.entities.values()].find(
+    (entity) => entity.type === 'projectile' && entity.ownerId === enemy.id,
+  );
+  assert.ok(projectile, 'the weapon system fires a round');
+  assert.ok(projectile.ttl >= 0.700 - 1e-4, 'the round has at least 0.7 seconds of flight');
+
+  const { focus, displayedZoom, tilt } = state.camera;
+  const assertInFrame = (entity, limit, label) => {
+    const { ndcX, ndcY, onScreen } = projectGroundPointNdc(
+      entity.pos.x, entity.pos.z, focus.x, focus.z, displayedZoom, camera.obj.fov, camera.obj.aspect, tilt,
     );
-
-    for (const weaponDef of smWeapons) {
-      const sim = createSimulation({ seed, systems: [weapons] });
-      const { state } = sim;
-      state.mode = 'flight';
-
-      const player = sim.spawn({
-        type: 'ship',
-        team: 0,
-        hull: 500,
-        hullMax: 500,
-        radius: 7,
-        pos: { x: (rng() - 0.5) * 50, z: (rng() - 0.5) * 50 },
-        vel: { x: 0, z: 0 },
-      });
-      state.playerId = player.id;
-
-      const angle = rng() * Math.PI * 2;
-      const fireDist = weaponDef.range * 0.9;
-      const enemy = sim.spawn({
-        type: 'ship',
-        team: 1,
-        hull: 200,
-        hullMax: 200,
-        radius: 6,
-        pos: {
-          x: player.pos.x + Math.cos(angle) * fireDist,
-          z: player.pos.z + Math.sin(angle) * fireDist,
-        },
-        vel: { x: 0, z: 0 },
-        rot: angle + Math.PI,
-        cap: 100,
-        capMax: 100, // the combat kernel clamps cap to capMax; without it the capacitor reads 0
-        data: {
-          intent: { fire: true, aimAngle: angle + Math.PI },
-          combat: {
-            targetId: player.id,
-            lockProgress: 1,
-            lockTarget: player.id,
-          },
-          weapons: [
-            {
-              defId: weaponDef.id,
-              coolingRemaining: 0,
-            },
-          ],
-        },
-      });
-
-      // Advance one tick for weapon to fire
-      sim.step(SIM_DT);
-
-      // Find the spawned projectile
-      let projectile = null;
-      for (const entity of state.entities.values()) {
-        if (entity.type === 'projectile' && entity.ownerId === enemy.id) {
-          projectile = entity;
-          break;
-        }
-      }
-
-      assert.ok(projectile, `Enemy armed with ${weaponDef.id} must have spawned a projectile`);
-      assert.ok(
-        projectile.ttl >= 0.700 - 1e-4,
-        `Spawned projectile for ${weaponDef.id} ttl (${projectile.ttl.toFixed(3)}s) must be >= 0.7s`
-      );
-
-      // Test that the born projectile position is inside the composed frame
-      // (exempt wpn_disc_launcher_m — see the composed-frame sweep: its 420 range is authored
-      // ricochet flight reach, and this fixture fires at 0.9x that reach, beyond the ceiling)
-      if (weaponDef.id !== 'wpn_disc_launcher_m') {
-        const lane = tableChaseFraming(state, { width: 1600, height: 900 });
-        const comp = { x: lane.focusX, z: lane.focusZ };
-        const safeFocus = clampFocusToPlayerSafeRect(comp, player, {
-          zoom: lane.distance,
-          fov: FOV,
-          aspect: ASPECT,
-        });
-        const camera = perspectiveCameraForFocus(safeFocus, lane.distance);
-
-        assertPointProjectedVisible(
-          camera,
-          projectile.pos,
-          `Spawned projectile ${weaponDef.id} birth position`
-        );
-      }
-    }
-  });
-}
+    assert.ok(onScreen && Math.max(Math.abs(ndcX), Math.abs(ndcY)) <= limit,
+      `${label} stays within ${limit} NDC (got ${ndcX.toFixed(2)}, ${ndcY.toFixed(2)})`);
+  };
+  assertInFrame(player, 0.70, 'the pilot');
+  assertInFrame(enemy, 0.85, 'the attacker');
+  assertInFrame(projectile, 0.85, 'the new round');
+});

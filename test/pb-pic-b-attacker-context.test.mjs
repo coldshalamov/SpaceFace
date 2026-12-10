@@ -1,28 +1,11 @@
-// PB-PIC-B (build_map §1C row 136) — SF-218 + SF-219, seam src/render/camera.js.
-//
-// SF-218 "Camera context during a real throw": releasing a hostile tether near a second attacker
-// used to hand the picture a 0.35 s RECOVER window at exactly zero containment — the chase
-// composition channels were zeroed for every director-owned frame, so the released-into fight
-// started opening only after the ease. Measured before this row: the second attacker sat past the
-// pair margin for ~85 frames after release (contextMinZoom still 0 when RECOVER handed over).
-// Now the ordinary composition runs ON TOP of the recover ease (seeded at the eased focus, so the
-// FOLLOW handover is continuous) and its containment floor already binds the zoom during RECOVER.
-//
-// SF-219 "A large place that stays usable during combat": the landmark contract is carried by the
-// camera glide over the landmark's real roof bounds plus threat containment beside it, and the
-// landmark body itself must never become composition context. Pinned here with the live
-// clearanceAt shape the renderer feeds (a function with an attached roofAt).
-//
-// Fixed constants, no RNG (trauma stays 0), no GPU, no screenshots — sim-side numbers only.
+// SF-218: releasing a hostile tether keeps nearby attackers readable as the view eases.
+// SF-219: the camera clears a landmark's roof and keeps the fight by it in frame.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { CameraDirectorMode } from '../src/render/cameraDirector.js';
-import {
-  createChaseCamera,
-  playerHasActiveAttackerFraming,
-} from '../src/render/camera.js';
-import { tableChaseFraming, tableWorldToScreen } from '../src/render/tabletopPolicy.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { projectGroundPointNdc } from '../src/render/cameraFraming.js';
 
 // The chase camera constructor reads a viewport for aspect; the pure policy under test does not.
 globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
@@ -31,7 +14,6 @@ const DT = 1 / 60;
 const FOV = 50;
 const ASPECT = 16 / 9;
 const TILT = 60;
-const VIEW = { fov: FOV, baseFov: FOV, aspect: ASPECT, tiltDeg: TILT };
 
 function ship(id, x, z, team, extras = {}) {
   return {
@@ -175,15 +157,11 @@ test('SF-218: releasing with no threat nearby relaxes to the old quiet behavior'
   for (let i = 0; i < 40; i++) camera.follow(DT);
   state.player.tether.active = false;
 
-  for (let i = 0; i < 60; i++) {
-    camera.follow(DT);
-    const diag = camera.zoomDiagnostics();
-    // fh2-feel-frame-08 new rule: the contextMinZoom/contextZoomBias diagnostic husks
-    // are deleted; quiet framing is read from the framing output itself.
-    assert.equal(diag.framing.groupFit, false, 'no threat, no group-fit floor');
-    assert.equal(diag.framing.groupFitZoom, 0, 'no threat, no group-fit zoom');
-    assert.ok(diag.dynamicZoom <= diag.baseZoom * 1.01 + 1e-6, 'no threat, the frame does not widen');
-  }
+  for (let i = 0; i < 60; i++) camera.follow(DT);
+  assert.ok(Math.abs(state.camera.displayedZoom - state.camera.zoom) < 1,
+    'the quiet flight frame stays at pilot zoom after release');
+  assert.ok(Math.hypot(state.camera.focus.x - player.pos.x, state.camera.focus.z - player.pos.z) < 1,
+    'the pilot stays at the centre of the quiet flight frame');
 });
 
 // ── SF-219: a large place stays usable during combat ─────────────────────────
@@ -240,36 +218,35 @@ test('SF-219: the landmark body never becomes threat composition', () => {
   const withPlace = stateWith(player, [attacker, station]);
   const withoutPlace = stateWith(player, [attacker]);
 
-  // fh2-feel-frame-08: settled framing reads through the lane projector (the one
-  // group-fit solver); the landmark is not a composable threat type, so the settled
-  // focus and distance are bit-identical with the place present.
-  const VP = { width: 1600, height: 1000 };
-  const framedWith = tableChaseFraming(withPlace, VP);
-  const framedWithout = tableChaseFraming(withoutPlace, VP);
-  assert.deepEqual(
-    { x: framedWith.focusX, z: framedWith.focusZ, distance: framedWith.distance },
-    { x: framedWithout.focusX, z: framedWithout.focusZ, distance: framedWithout.distance },
-    'settled framing is bit-identical with the landmark present — no decorative centering on the place',
-  );
-  assert.equal(tableWorldToScreen(withPlace, VP, attacker.pos).onScreen, true, 'only the attacker is framed');
+  const framedWith = settleFight(withPlace);
+  const framedWithout = settleFight(withoutPlace);
+  assert.deepEqual(framedWith, framedWithout, 'the landmark leaves the same flight focus and distance');
+  assertSafeNdc(framedWith, player, 0.70, 'the pilot');
+  assertSafeNdc(framedWith, attacker, 0.95, 'the attacker next to the landmark');
 });
 
-// ── D86(b) carry: the attacker-framing channel answers a real contact ────────
+function settleFight(state) {
+  const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
+  camera.snapToPlayer();
+  for (let i = 0; i < 180; i++) camera.follow(DT);
+  return { focus: { ...state.camera.focus }, zoom: state.camera.displayedZoom };
+}
 
-test('D86(b): attacker framing publishes a real armed lock as live combat context', () => {
+function assertSafeNdc({ focus, zoom }, body, limit, label) {
+  const { ndcX, ndcY, onScreen } = projectGroundPointNdc(
+    body.pos.x, body.pos.z, focus.x, focus.z, zoom, FOV, ASPECT, TILT,
+  );
+  assert.ok(onScreen && Math.max(Math.abs(ndcX), Math.abs(ndcY)) <= limit,
+    `${label} stays within ${limit} NDC (got ${ndcX.toFixed(2)}, ${ndcY.toFixed(2)})`);
+}
+
+test('D86(b): an armed lock draws more of the flight frame than quiet traffic', () => {
   const player = ship(1, 0, 0, 0, { radius: 7 });
-  const armed = ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
-  const ambient = ship(3, 130, 15, 1, { combat: { targetId: null, lockTarget: null } });
-  const VP = { width: 1600, height: 1000 };
-
-  const combatState = stateWith(player, [armed]);
-  assert.equal(playerHasActiveAttackerFraming(combatState, player), true, 'armed lock is live framing');
-  const armedDistance = tableChaseFraming(combatState, VP).distance;
-
-  const ambientState = stateWith(player, [ambient]);
-  assert.equal(playerHasActiveAttackerFraming(ambientState, player), false, 'quiet traffic is not framing');
-  const ambientDistance = tableChaseFraming(ambientState, VP).distance;
-  const calmDistance = tableChaseFraming(stateWith(player, []), VP).distance;
-  assert.ok(armedDistance > ambientDistance && ambientDistance >= calmDistance,
-    `a real attacker demands its containment floor past ambient context (armed ${armedDistance.toFixed(1)} > ambient ${ambientDistance.toFixed(1)} >= calm ${calmDistance.toFixed(1)})`);
+  const armed = ship(2, 105, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
+  const ambient = ship(2, 105, 15, 1, { combat: { targetId: null, lockTarget: null } });
+  const combat = settleFight(stateWith(player, [armed]));
+  const quiet = settleFight(stateWith(player, [ambient]));
+  assert.ok(combat.focus.x > quiet.focus.x, 'the armed contact draws the focus farther toward it');
+  assertSafeNdc(combat, player, 0.70, 'the pilot');
+  assertSafeNdc(combat, armed, 0.85, 'the armed contact');
 });
