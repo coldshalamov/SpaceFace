@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 
@@ -8,6 +7,7 @@ import {
   presentUiStage, releaseUiStage, resumeUiStageAfterContextRestore, retireUiStageForContextLoss,
   setUiStagePartLoaderForTest,
 } from '../src/render/uiStage.js';
+import { SWARM_CABINET_ATTRACT_TAPE } from '../src/ui/swarmCabinetAttractTape.js';
 
 function deferred() {
   let resolve;
@@ -142,7 +142,7 @@ test('an armed environment drain survives a real startup deferral and context lo
 });
 
 test('replay stages demand world lighting before their first draw', { timeout: 5000 }, async (t) => {
-  const tape = JSON.parse(readFileSync(new URL('../src/sim/titleAttractTapeData.json', import.meta.url), 'utf8'));
+  const tape = SWARM_CABINET_ATTRACT_TAPE;
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => tape }));
   setUiStagePartLoaderForTest(async () => null);
   t.after(() => {

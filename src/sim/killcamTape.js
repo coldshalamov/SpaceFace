@@ -4,7 +4,7 @@
 // hostiles, their rounds. Round end hands the tail to the results screen, where a
 // replay stage (src/render/killcamStage.js) plays the fight back once behind the plate.
 //
-// The same discipline as the live title tape (titleAttractTape.js), without the bake:
+// The same discipline as the live cabinet tape (src/ui/swarmCabinetAttractTape.js), without the bake:
 // the schema keeps the encode/decode split — the recorder writes only what the sim
 // produced (read-only: it never writes state, velocity, credits, or the run), and
 // `encodeKillcamTape` seals a self-contained tape the stage consumes through
