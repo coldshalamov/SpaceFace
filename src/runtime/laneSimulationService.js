@@ -1930,7 +1930,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.pendingEvents.push(event);
     // Paused saves and restores finish on later task turns, after the command's tick reply.
     // Their real bytes and terminal events need a transport wake even when no sim timer is running.
-    if (type === 'save:completed' || type === 'save:loaded' || type === 'save:restoreCommitted' || type === 'save:error' || type === 'save:durabilitySettled') onAsyncSaveReady?.();
+    if (type === 'save:completed' || type === 'save:loaded' || type === 'save:restoreCommitted' || type === 'save:error' || type === 'save:durabilitySettled' || type === 'save:store-synced' || type === 'save:slotsValidated') onAsyncSaveReady?.();
   }
 
   function installBridgeCapture(bus, captureAll) {
