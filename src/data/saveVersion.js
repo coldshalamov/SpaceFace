@@ -33,4 +33,7 @@
 //      receipts and resumes at stock gun rates (fh2-feel-swarm-curve-09).
 // v28: Triad Mount is retired — a saved Adventure fitting or spare swaps to the Twin Mount
 //      rig, whose attackTraitRank: 2 carries the same two extra bolts (fh2-feel-swarm-curve-09b).
-export const CURRENT_VERSION = 28;
+// v29: the Pilot Tree rebuilds against the live node table — a saved node id that no longer
+//      exists is removed and its paid point is refunded (banked rises), never lost
+//      (fh2-engine-boot-save-input-38).
+export const CURRENT_VERSION = 29;
