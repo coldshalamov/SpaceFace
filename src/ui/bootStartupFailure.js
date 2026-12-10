@@ -87,6 +87,30 @@ export function presentStartupFailure({
   return 'failed';
 }
 
+/** The recovery boot and the live worker share one retry budget and one terminal screen. */
+export function presentWorkerRestartFailure({ presenter, session, failure, checkpoint = session.pending?.checkpoint ?? null }) {
+  if (session.reloading) return;
+  presenter.setReconnecting('worker', true);
+  const showTerminal = (cause) => {
+    session.clear();
+    presenter.show({
+      code: 'SIM_WORKER_RESTART_FAILED',
+      headline: 'The flight simulation could not reconnect',
+      fills: 'SpaceFace could not restore the flight simulation.',
+      detail: 'Your saved games are available when you reopen SpaceFace.',
+      verbLabel: 'Reload',
+      copyLabel: 'Copy report',
+      hideVerb: true,
+      offerQuit: true,
+      message: summarizeStartupError(cause?.message ?? cause?.error ?? cause?.reason ?? cause),
+      site: cause?.site,
+      tick: cause?.tick,
+      simTime: cause?.simTime,
+    });
+  };
+  if (!session.restart(checkpoint, showTerminal)) showTerminal(failure);
+}
+
 // ---- Dead-end diagnosis -----------------------------------------------------
 //
 // The rejected import's SyntaxError names a token but never the file, so "Unexpected token ':'"

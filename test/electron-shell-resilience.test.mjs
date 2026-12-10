@@ -832,7 +832,8 @@ test('recovery unit: a renderer death behind an open hang dialog is handled once
     assert.equal(waited.loads.length, 1, 'Wait after a crash still restarts the game');
     assert.equal(waited.state.kills, 0);
     assert.equal(waited.boxes.length, 1, 'the first death in the window reloads quietly');
-    assert.equal(waited.timers.length, armedBefore, 'no hang timer is re-armed against a restarted window');
+    assert.deepEqual(waited.timers.slice(armedBefore).map(({ ms, cleared }) => ({ ms, cleared })),
+      [{ ms: 90_000, cleared: true }], 'the replacement deadline clears without re-arming the hang timer');
 
     // Reload: the dead renderer is not killed again, and the held death is not reloaded twice.
     const reloaded = make();

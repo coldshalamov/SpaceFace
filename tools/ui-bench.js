@@ -36,6 +36,7 @@ import { injectHudCss } from '../src/ui/views/hudStyles.js';
 import { ensureStylesheet as ensureStationStylesheet } from '../src/ui/station/stationStyles.js';
 import { BACKDROPS, resolveShot, UI_BENCH_SHOTS } from '../scripts/lib/uiBenchCatalog.mjs';
 import { isOverlayKind, mountOverlay } from './ui-bench-overlays.js';
+import { setRuntimeReconnecting } from '../src/ui/runtimeFailurePresenter.js';
 import { createBenchSaveSystem } from './ui-bench-saves.js';
 import {
   measureControlReachability, resolveBenchControl, snapshotBenchControls,
@@ -1107,6 +1108,10 @@ function hideBenchLoading() {
 }
 
 async function mountLoadingShot(shot = {}) {
+  if (shot.loading === 'reconnecting') {
+    setRuntimeReconnecting(document, 'graphics', true);
+    return;
+  }
   const overlay = ensureBenchLoadingDom();
   overlay.classList.remove('hidden');
   overlay.style.display = 'flex';
@@ -1461,6 +1466,7 @@ function releaseCurrentBenchScreen() {
 }
 
 async function goto(rawId) {
+  setRuntimeReconnecting(document, 'graphics', false);
   releaseFlightPopup?.();
   releaseFlightPopup = null;
   window.__BENCH_READY = false;
@@ -1506,7 +1512,7 @@ async function goto(rawId) {
   // (the run's path, lit). Cleared on every other shot.
   seedPilotTreeShot(shot);
   clearOverlayHost();
-  if (id !== 'bootOverlay') hideBenchLoading();
+  if (id !== 'bootOverlay' || shot.loading === 'reconnecting') hideBenchLoading();
   try {
     if (id === 'bootOverlay') {
       restoreBaseline();

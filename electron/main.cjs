@@ -44,6 +44,7 @@ const {
 const { publicBuildInfo, resolveReleaseIdentity } = require('./releaseIdentity.cjs');
 const {
   WINDOW_STATE_FILE,
+  defaultWindowState,
   readWindowStateFile,
   sanitizeWindowState,
   applyWindowMode,
@@ -114,7 +115,7 @@ const offscreenEvidenceWindow = hideEvidenceWindow
 const inactiveEvidenceWindow = launchConfig.isolatedEvidence === true
   && process.env.SPACEFACE_EVIDENCE_SHOW_INACTIVE === '1';
 const backgroundThrottling = !allowEvidenceBackgroundExecution;
-// The player's game is fullscreen; an isolated probe window is a framed 1480x920 that the work
+// An isolated probe window is a framed 1480x920 that the work
 // area clamps smaller. SPACEFACE_EVIDENCE_CONTENT_SIZE=1536x864 (isolated evidence only) opens a
 // frameless window whose CONTENT is exactly that many CSS pixels at the display's top-left, so a
 // probe draws the same number of pixels the player's fullscreen does. Never applies to a player launch.
@@ -146,6 +147,7 @@ const windowTitleProbe = new WeakMap();
 // The screen manager stamps the top screen's name on body.dataset.kScreen; 'mainMenu' only while the title is on top.
 const TITLE_PROBE_SOURCE = "(() => !!document.body && document.body.dataset.kScreen === 'mainMenu' && !document.hidden)()";
 let stopUpdateOffer = null;
+let desktopUpdatesStarted = false;
 const windowFocusOnRelaunch = new WeakMap();
 // The one live display-sleep blocker id, or null. Held here so no window path can
 // ever leave two blockers alive at once.
@@ -1235,6 +1237,8 @@ function writeStartupFailureReport(error) {
 function createRendererRecovery({
   win,
   gameUrl,
+  appApi = null,
+  onStartupGpuGone = null,
   dialogApi = null,
   quitApp = () => {},
   onReceipt = () => {},
@@ -1255,6 +1259,7 @@ function createRendererRecovery({
   let unresponsive = false;
   let unresponsiveTimer = null;
   let ignoreGoneUntil = 0;
+  let autoReloading = null;
 
   function live() {
     try {
@@ -1277,29 +1282,50 @@ function createRendererRecovery({
     if (unresponsiveTimer && typeof unresponsiveTimer.unref === 'function') unresponsiveTimer.unref();
   }
 
+  function finishAutoReload(attempt) {
+    if (autoReloading !== attempt) return false;
+    autoReloading = null;
+    if (attempt.timer !== null) clearTimer?.(attempt.timer);
+    return true;
+  }
+
   // The canonical game URL, not a history reload: it always lands on the one origin the saves live
   // under. After a hang the stuck process is ended first so the load gets a fresh one.
-  function reloadGame({ fromHang = false } = {}) {
+  function reloadGame({ fromHang = false, source = null } = {}) {
     if (!live()) return false;
     const contents = win.webContents;
     if (fromHang && typeof contents.forcefullyCrashRenderer === 'function') {
       ignoreGoneUntil = now() + INTENTIONAL_KILL_GRACE_MS;
       try { contents.forcefullyCrashRenderer(); } catch (_) { ignoreGoneUntil = 0; }
     }
+    if (autoReloading) finishAutoReload(autoReloading);
+    const attempt = source ? { source, pairedLoss: false, timer: null } : null;
+    autoReloading = attempt;
+    if (attempt && setTimer) {
+      attempt.timer = setTimer(() => {
+        if (!finishAutoReload(attempt)) return;
+        onReloadFailed(new Error('The replacement game window did not finish opening in time.'));
+      }, ELECTRON_STARTUP_TIMEOUT_MS);
+      attempt.timer?.unref?.();
+    }
     let pending;
     try { pending = contents.loadURL(gameUrl); } catch (error) { pending = Promise.reject(error); }
-    Promise.resolve(pending).catch(onReloadFailed);
+    Promise.resolve(pending).then(() => {
+      if (attempt) finishAutoReload(attempt);
+    }, (error) => {
+      if (!attempt || finishAutoReload(attempt)) onReloadFailed(error, attempt?.pairedLoss);
+    });
     return true;
   }
 
-  function onReloadFailed(error) {
+  function onReloadFailed(error, pairedLoss = false) {
     const code = error && error.code;
     onReceipt('renderer-reload-failed', {
       code: code === undefined ? null : code,
       message: receiptText(error && error.message ? error.message : error),
     });
-    // ERR_ABORTED means a newer navigation superseded this one; it is not a failed recovery.
-    if (code === 'ERR_ABORTED' || code === -3) return;
+    // A newer navigation can supersede this one. A paired process death can also abort it.
+    if (!pairedLoss && (code === 'ERR_ABORTED' || code === -3)) return;
     if (!live() || isQuitting()) return;
     void offerGoneChoice('The game window could not be restarted.');
   }
@@ -1369,32 +1395,45 @@ function createRendererRecovery({
     }
   }
 
-  function onGone(_event, details) {
+  function onGone(_event, details, source = 'renderer') {
     const reason = details && details.reason;
     unresponsive = false;
     clearUnresponsiveTimer();
     if (!armed || !live() || isQuitting() || reason === 'clean-exit') return;
     // The process we just ended on purpose (Reload after a hang) reports in as gone; that is the
     // reload already under way, not a new crash to spend the budget on.
-    if (ignoreGoneUntil > 0 && now() < ignoreGoneUntil) {
+    if (source === 'renderer' && ignoreGoneUntil > 0 && now() < ignoreGoneUntil) {
       ignoreGoneUntil = 0;
       return;
     }
-    if (dialogOpen) {
-      pendingGone = { reason };
+    // One GPU failure can take the renderer down with it. The canonical navigation already
+    // under way owns that recovery and will report a failed replacement if it cannot load.
+    if (autoReloading && autoReloading.source !== source) {
+      autoReloading.pairedLoss = true;
       return;
     }
-    recoverFromGone(reason);
+    if (dialogOpen) {
+      pendingGone = { reason, source };
+      return;
+    }
+    recoverFromGone(reason, source);
+  }
+
+  function onGpuGone(event, details) {
+    if (details?.type?.toLowerCase() !== 'gpu' || !live() || isQuitting()
+        || details.reason === 'clean-exit' || details.reason === 'killed') return;
+    if (armed) onGone(event, details, 'gpu');
+    else onStartupGpuGone?.(details);
   }
 
   // The recovery proper: one automatic reload per window, then ask. It also runs for a death held
   // behind a dialog (settlePendingGone), once the answer is in and the window state is rechecked.
-  function recoverFromGone(reason) {
+  function recoverFromGone(reason, source) {
     const at = now();
     if (lastAutoReloadAt === null || at - lastAutoReloadAt >= RENDERER_AUTO_RELOAD_WINDOW_MS) {
       lastAutoReloadAt = at;
-      onReceipt('renderer-auto-reload', { reason: receiptText(reason) });
-      reloadGame();
+      onReceipt('renderer-auto-reload', { reason: receiptText(reason), source });
+      reloadGame({ source });
       return;
     }
     void offerGoneChoice('The game window stopped working again.');
@@ -1404,7 +1443,7 @@ function createRendererRecovery({
     const held = pendingGone;
     pendingGone = null;
     if (held === null || !armed || !live() || isQuitting()) return;
-    recoverFromGone(held.reason);
+    recoverFromGone(held.reason, held.source);
   }
 
   function onUnresponsive() {
@@ -1431,6 +1470,8 @@ function createRendererRecovery({
   }
 
   function dispose() {
+    appApi?.removeListener?.('child-process-gone', onGpuGone);
+    if (autoReloading) finishAutoReload(autoReloading);
     disposed = true;
     pendingGone = null;
     clearUnresponsiveTimer();
@@ -1447,6 +1488,7 @@ function createRendererRecovery({
       contents.on('render-process-gone', onGone);
       contents.on('unresponsive', onUnresponsive);
       contents.on('responsive', onResponsive);
+      appApi?.on('child-process-gone', onGpuGone);
       if (typeof win.once === 'function') win.once('closed', dispose);
       return api;
     },
@@ -1458,8 +1500,7 @@ function createRendererRecovery({
 // One window-state.json under userData: bounds + mode, written on resize/move/mode changes
 // (debounced) and flushed on close. Restored on the next create and validated against the
 // CURRENT displays, so a monitor that went away can never strand the window off-screen.
-// Isolated evidence keeps its launch contract: a throwaway profile, no persistence, and the
-// default fullscreen exactly as before — the launch must not change shape because a probe ran.
+// Isolated evidence keeps its throwaway profile and never persists window state.
 const WINDOW_STATE_SAVE_DEBOUNCE_MS = 600;
 
 function collectDisplayAreas() {
@@ -1512,6 +1553,33 @@ function bindWindowStatePersistence(win, windowStatePath) {
   win.on('close', flush);
 }
 
+function startDesktopUpdates() {
+  if (desktopUpdatesStarted || appQuitting || !app.isPackaged || launchConfig.isolatedEvidence
+      || steamDistribution === steamworks.DISTRIBUTION_STEAM) return;
+  desktopUpdatesStarted = true;
+  try {
+    const update = configureAutoUpdate({
+      appApi: app,
+      receipt,
+      dialogApi: dialog,
+      browserWindowApi: BrowserWindow,
+      requestRestart(win, install) {
+        if (win) windowQuitPreparation.get(win)?.(install);
+        else if (!appQuitting && BrowserWindow.getAllWindows().length === 0) install();
+      },
+      isAtTitle: async () => {
+        const win = BrowserWindow.getAllWindows()[0];
+        const probe = win && windowTitleProbe.get(win);
+        return probe ? probe() : false;
+      },
+    });
+    stopUpdateOffer = update && typeof update.stop === 'function' ? update.stop : null;
+    if (update && update.enabled === false) receipt('update-skipped', { reason: update.reason });
+  } catch (error) {
+    receipt('update-check-failed', { message: receiptText(error?.message || error) });
+  }
+}
+
 async function createWindow() {
   installPowerLifecycleListeners();
   // macOS keeps the application process alive after the last window closes. Reuse the one
@@ -1523,12 +1591,12 @@ async function createWindow() {
   const windowStatePath = launchConfig.isolatedEvidence
     ? null
     : path.join(app.getPath('userData'), WINDOW_STATE_FILE);
-  const rememberedWindow = windowStatePath
-    ? sanitizeWindowState(readWindowStateFile(windowStatePath), collectDisplayAreas())
-    : null;
+  const displays = windowStatePath ? collectDisplayAreas() : [];
+  const rememberedWindow = windowStatePath ? sanitizeWindowState(readWindowStateFile(windowStatePath), displays) : null;
+  const windowState = rememberedWindow ?? defaultWindowState(displays);
   const win = new BrowserWindow({
-    width: evidenceContentSize ? evidenceContentSize.width : rememberedWindow ? rememberedWindow.width : 1480,
-    height: evidenceContentSize ? evidenceContentSize.height : rememberedWindow ? rememberedWindow.height : 920,
+    width: evidenceContentSize?.width ?? windowState.width,
+    height: evidenceContentSize?.height ?? windowState.height,
     x: evidenceContentSize ? 0 : rememberedWindow && rememberedWindow.mode === 'windowed' ? rememberedWindow.x : undefined,
     y: evidenceContentSize ? 0 : rememberedWindow && rememberedWindow.mode === 'windowed' ? rememberedWindow.y : undefined,
     // A fixed evidence client can be shorter than the resizable player window.
@@ -1536,9 +1604,7 @@ async function createWindow() {
       ? { useContentSize: true, frame: false, resizable: false }
       : { minWidth: 1024, minHeight: 640 }),
     backgroundColor: '#05070d', title: 'SpaceFace', show: false, icon: APP_ICON,
-    fullscreen: rememberedWindow
-      ? rememberedWindow.mode === 'fullscreen'
-      : !launchConfig.isolatedEvidence,
+    fullscreen: windowState.mode === 'fullscreen',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -1732,12 +1798,22 @@ async function createWindow() {
     if (isCanonicalGameUrl(win.webContents.getURL(), gameUrl)) canonicalLoadCommitted = true;
   });
   bindWindowLifecycle(win);
+  function onStartupProcessGone(details, source) {
+    if (!onInitialRendererGone || details?.reason === 'clean-exit') return;
+    const error = new Error('The game picture stopped while opening SpaceFace.');
+    error.code = 'SPACEFACE_INITIAL_RENDERER_GONE';
+    error.reason = receiptText(details?.reason);
+    error.source = source;
+    onInitialRendererGone(error);
+  }
   // A renderer that dies or hangs after the page loaded must not strand a blank window. Armed below
   // once the first load has settled; until then startup failure owns the outcome. Evidence probes
   // keep a crash visible instead of reloading past it.
   const recovery = launchConfig.isolatedEvidence ? null : createRendererRecovery({
     win,
     gameUrl,
+    appApi: app,
+    onStartupGpuGone: (details) => onStartupProcessGone(details, 'gpu'),
     dialogApi: dialog,
     quitApp: () => app.quit(),
     onReceipt: receipt,
@@ -1762,7 +1838,7 @@ async function createWindow() {
       port,
       backgroundThrottling,
       evidenceBackgroundOverride: allowEvidenceBackgroundExecution,
-      fullscreen: !launchConfig.isolatedEvidence,
+      fullscreen: win.isFullScreen(),
     });
     if (inactiveEvidenceWindow) win.showInactive();
     else if (!hideEvidenceWindow) win.show();
@@ -1773,19 +1849,15 @@ async function createWindow() {
     // The load receipt can describe a still-hidden window. Resample after
     // opening it so presentation can start even if a native event is omitted.
     publishWindowLifecycle(win, 'show');
+    // The packaged window has already opened over loopback. A failed external feed is only logged.
+    startDesktopUpdates();
   }
   win.on('ready-to-show', () => {
     if (firstPaintReady || startupAbandoned) return;
     firstPaintReady = true;
     showReadyWindow();
   });
-  win.webContents.on('render-process-gone', (_event, details) => {
-    if (!onInitialRendererGone || details?.reason === 'clean-exit') return;
-    const error = new Error('The game renderer stopped while opening SpaceFace.');
-    error.code = 'SPACEFACE_INITIAL_RENDERER_GONE';
-    error.reason = receiptText(details?.reason);
-    onInitialRendererGone(error);
-  });
+  win.webContents.on('render-process-gone', (_event, details) => onStartupProcessGone(details, 'renderer'));
   win.webContents.on('did-fail-load', (_event, code, message, url, isMainFrame) => {
     if (!isMainFrame) return;
     if (isCommittedCanonicalLoadAbort(
@@ -1924,7 +1996,7 @@ async function createWindow() {
           canonicalLoadCommitted = false;
           firstPaintReady = false;
           retryableNavigationFailure = null;
-          receipt('canonical-navigation-retry', { code: error.code, reason: error.reason, url: gameUrl });
+          receipt('canonical-navigation-retry', { code: error.code, reason: error.reason, source: error.source, url: gameUrl });
           continue;
         }
         if (isCommittedCanonicalLoadAbort(
@@ -2068,34 +2140,10 @@ if (!app.requestSingleInstanceLock()) {
     .then(() => {
       void requestGameWindow();
       startPlayerPresenceHeartbeat();
-      // Auto-update is a packaged-route citizen: check once after boot, download quietly, and
-      // offer Restart-or-Later when a build lands. Fail-closed everywhere else, and isolated
-      // evidence launches (including packaged-startup probes) never touch the feed at all.
-      if (!launchConfig.isolatedEvidence) {
-        if (steamDistribution === steamworks.DISTRIBUTION_STEAM) {
-          // PQ-033.03: Steam delivers Steam builds, so a Steam depot never self-updates from the
-          // GitHub feed. Steam initializes eagerly instead, so achievements are live at the title.
-          receipt('update-skipped', { reason: 'steam-distribution' });
-          steamAdapter.init();
-        } else {
-          const update = configureAutoUpdate({
-            appApi: app,
-            receipt,
-            dialogApi: dialog,
-            browserWindowApi: BrowserWindow,
-            requestRestart(win, install) {
-              if (win) windowQuitPreparation.get(win)?.(install);
-              else if (!appQuitting && BrowserWindow.getAllWindows().length === 0) install();
-            },
-            isAtTitle: async () => {
-              const win = BrowserWindow.getAllWindows()[0];
-              const probe = win && windowTitleProbe.get(win);
-              return probe ? probe() : false;
-            },
-          });
-          stopUpdateOffer = update && typeof update.stop === 'function' ? update.stop : null;
-          if (update && update.enabled === false) receipt('update-skipped', { reason: update.reason });
-        }
+      // Steam delivers its own updates. Initialize the local achievement bridge at the title.
+      if (!launchConfig.isolatedEvidence && steamDistribution === steamworks.DISTRIBUTION_STEAM) {
+        receipt('update-skipped', { reason: 'steam-distribution' });
+        steamAdapter.init();
       }
     })
     .catch(handleWindowCreationFailure);

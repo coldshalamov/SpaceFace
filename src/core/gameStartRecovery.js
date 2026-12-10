@@ -26,3 +26,56 @@ export function installGameStartRecovery(bus, { retryPreparedRun } = {}) {
   ];
   return () => { for (const unsub of unsubs) unsub(); intent = null; failed = false; };
 }
+
+const WORKER_RESTART_KEY = 'spaceface.worker-restart';
+const WORKER_RESTART_LIMIT = 2;
+
+// The lane, render journal and presenters all belong to one document. Re-enter the normal boot
+// and Continue path with a fresh lane. Keep only the retry budget and checkpoint in this tab.
+export function createWorkerRestartSession(view) {
+  let storage;
+  let pending = null;
+  let reloading = false;
+  try {
+    storage = view?.sessionStorage;
+    const record = JSON.parse(storage?.getItem(WORKER_RESTART_KEY) ?? 'null');
+    if (Number.isInteger(record?.attempts) && record.attempts >= 1 && record.attempts <= WORKER_RESTART_LIMIT) {
+      pending = record;
+    }
+  } catch { /* Without tab storage an automatic reload cannot be bounded. */ }
+
+  return {
+    get pending() { return pending; },
+    get reloading() { return reloading; },
+    restart(checkpoint, onReloadError) {
+      if (reloading) return true;
+      const attempts = (pending?.attempts ?? 0) + 1;
+      if (!storage || attempts > WORKER_RESTART_LIMIT) return false;
+      try { storage.setItem(WORKER_RESTART_KEY, JSON.stringify({ attempts, checkpoint })); }
+      catch { return false; }
+      reloading = true;
+      // Leave the reconnecting plate a paint before the old document goes away.
+      view.setTimeout(() => {
+        try { view.location.reload(); }
+        catch (error) { reloading = false; onReloadError(error); }
+      }, 100);
+      return true;
+    },
+    clear() {
+      pending = null;
+      try { storage?.removeItem(WORKER_RESTART_KEY); } catch { /* best effort */ }
+    },
+  };
+}
+
+// A previous campaign's autosave must never open when a new pilot or a Swarm run loses its lane.
+export function trackWorkerRecoverySlot(bus) {
+  let slot = null;
+  const clear = () => { slot = null; };
+  bus.on('game:new', clear);
+  bus.on('game:exitToMenu', clear);
+  bus.on('save:restoreCommitted', (receipt) => { if (receipt?.slot) slot = receipt.slot; });
+  bus.on('save:completed', (receipt) => { if (receipt?.slot === 'auto') slot = 'auto'; });
+  bus.on('save:deleted', (receipt) => { if (receipt?.slot === slot) clear(); });
+  return () => slot;
+}

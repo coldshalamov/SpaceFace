@@ -8,6 +8,44 @@ const BACKGROUND_IDS = ['hud', 'modal-backdrop', 'screens', 'toasts', 'alerts', 
 const REPORT_BOX_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 const COPIED_TEXT = 'Copied — paste it into your report.';
 const COPY_FAILED_TEXT = 'Could not copy — select the text below.';
+const RECONNECT_ID = 'runtime-reconnecting';
+
+// One modal covers both outages, including a GPU loss during a worker restart. The native modal
+// keeps the title and flight controls inert while the renderer and worker settle their own holds.
+export function setRuntimeReconnecting(document, source, active) {
+  if (!document?.body) return;
+  let plate = document.getElementById(RECONNECT_ID);
+  if (!plate && active) {
+    plate = document.createElement('dialog');
+    plate.id = RECONNECT_ID;
+    plate.setAttribute('aria-label', 'Reconnecting the ship');
+    Object.assign(plate.style, {
+      position: 'fixed', inset: '0', margin: '0', width: '100%', height: '100%',
+      maxWidth: 'none', maxHeight: 'none', boxSizing: 'border-box', border: '0',
+      display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center',
+      background: '#080c14', color: '#dfe8f2', font: '600 24px/1.4 system-ui, sans-serif',
+    });
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Reconnecting the ship';
+    plate.appendChild(status);
+    plate.addEventListener('cancel', (event) => event.preventDefault());
+    const blockKey = (event) => { event.preventDefault(); event.stopImmediatePropagation(); };
+    document.defaultView?.addEventListener('keydown', blockKey, true);
+    plate.addEventListener('close', () => document.defaultView?.removeEventListener('keydown', blockKey, true), { once: true });
+    document.body.appendChild(plate);
+    plate.showModal?.();
+  }
+  if (!plate) return;
+  if (active) plate.setAttribute(`data-${source}`, '');
+  else {
+    plate.removeAttribute(`data-${source}`);
+    if (!plate.hasAttribute('data-graphics') && !plate.hasAttribute('data-worker')) {
+      plate.close?.();
+      plate.remove();
+    }
+  }
+}
 
 // The one recovery pane owner, shared by both dead-end classes:
 //  - a quarantined simulation step mid-flight (loop.js onSimulationFailure), and
@@ -214,7 +252,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
   // "Copy details": a second control beside Retry that puts the diagnostics report + the failure's
   // code and wording on the clipboard, and answers in words. If the clipboard refuses, the report
   // appears in a read-only box so it can still be selected by hand.
-  function mountCopyControls(node, failureRecord) {
+  function mountCopyControls(node, failureRecord, copyLabel = 'Copy details') {
     const verb = node.sfStateVerb;
     const body = verb && verb.parentNode;
     if (!body || typeof document.createElement !== 'function') return;
@@ -223,7 +261,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
     copyBtn.setAttribute('type', 'button');
     copyBtn.setAttribute('data-sf-verb', 'copy-details');
     const label = document.createElement('span');
-    label.textContent = 'Copy details';
+    label.textContent = copyLabel;
     copyBtn.appendChild(label);
     const status = document.createElement('p');
     status.className = 'sf-state__copy-status';
@@ -298,6 +336,8 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
   function show(failure) {
     if (destroyed || !overlay) return false;
     if (pane) return true;
+    setRuntimeReconnecting(document, 'graphics', false);
+    setRuntimeReconnecting(document, 'worker', false);
 
     overlaySnapshot = {
       hadHidden: overlay.classList.contains('hidden'),
@@ -364,7 +404,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       site: spec.site,
       tick: spec.tick,
       simTime: spec.simTime,
-    });
+    }, spec.copyLabel);
     // A dead worker leaves nothing to retry into on some machines: the desktop shell also offers Quit.
     const quitOffered = spec.offerQuit === true && canQuit();
     if (quitOffered) {
@@ -450,5 +490,9 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
     }
   }
 
-  return { show, destroy };
+  return {
+    show,
+    destroy,
+    setReconnecting(source, active) { setRuntimeReconnecting(document, source, active); },
+  };
 }

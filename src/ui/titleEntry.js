@@ -36,6 +36,7 @@ import { mainMenuScreen } from './screens/mainMenu.js';
 import { createLoadingPresenter } from './loadingPresenter.js';
 import { mountStartupReportControl } from './startupReportControl.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from './runtimeFailurePresenter.js';
+import { presentWorkerRestartFailure } from './bootStartupFailure.js';
 import { pumpUiFrame } from './uiFrameClock.js';
 import { createTitlePadPoller } from './titlePadPoller.js';
 import { createGameGraphWaves, createEarlyPressCapture, fetchGameGraphAhead, OPENING_SCREEN_ID } from './gameGraphWaves.js';
@@ -93,7 +94,7 @@ function createTitleState() {
  * `gameReady` settles when the game has booted under it (rejects on a load failure, which the
  * failure pane has already presented).
  */
-export async function mountTitle({ document: doc = document, window: win = window } = {}) {
+export async function mountTitle({ document: doc = document, window: win = window, workerRestart } = {}) {
   bootMark('title-entry-begin');
   installGlobalErrorBoundary();
   // The shell's quit hook: until main.js registers the real one (save flush) a Quit from the title
@@ -184,7 +185,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const handoff = {
     state, ctx, bus, runner, waves, timeEffects,
     stage: adoption.stage, screenManager: adoption.screenManager,
-    loadingPresenter, failurePresenter, startupReportControl,
+    loadingPresenter, failurePresenter, startupReportControl, workerRestart,
     adoption,
     stopTitleClock,
     // May boot progress paint the loading veil? Only when the player raised it for a game start. A veil raised
@@ -223,7 +224,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   runner.start();
 
   const gameReady = (async () => {
-    if (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || '')) early.press('dev-route');
+    if (workerRestart?.pending || (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || ''))) early.press('recovery-or-dev-route');
     await waves.ready;
     bootMark('game-graph-streamed');
     const { bootGameRuntime } = await import('../main.js');
@@ -233,7 +234,10 @@ export async function mountTitle({ document: doc = document, window: win = windo
   gameReady.catch((error) => {
     console.error('[SpaceFace] game graph failed to load', error);
     early.release();
-    try { failurePresenter.show(describeBootFailure(error)); } catch (paneError) { console.error('[title] failure pane unavailable', paneError); }
+    try {
+      if (workerRestart?.pending) presentWorkerRestartFailure({ presenter: failurePresenter, session: workerRestart, failure: error });
+      else failurePresenter.show(describeBootFailure(error));
+    } catch (paneError) { console.error('[title] failure pane unavailable', paneError); }
   });
 
   return { handoff, gameReady };

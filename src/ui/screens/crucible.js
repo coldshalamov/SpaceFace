@@ -37,6 +37,7 @@ import {
   swarmDoorGunFor,
   swarmOpeningGuns,
   swarmPlaySetup,
+  swarmResumeSetup,
   SWARM_DEFAULT_HULL_ID,
 } from '../crucibleLaunch.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -2674,22 +2675,14 @@ export const crucibleScreen = {
       try { return swarmResumeFor(loadCrucibleMeta()); } catch { return null; }
     })();
     const launchResume = () => {
-      const setup = crucibleHullSetupFor({
-        hullId: resumeRec.ship.defId,
-        loadout: resumeRec.ship.loadout,
-        seed: resumeRec.seed,
-        arenaId: resumeRec.arenaId || CRUCIBLE_ARENA_ID,
-        ruleset: SWARM_RULESET,
-        startWave: resumeRec.wave,
-      });
-      if (!setup.ok || !setup.value) {
+      const setup = swarmResumeSetup(resumeRec);
+      if (!setup) {
         cue('deny');
         ctx.bus.emit('toast', { text: 'The interrupted run cannot be rebuilt — start fresh.', kind: 'error', ttl: 5 });
         return;
       }
       cue('confirm');
-      const payload = { ...setup.value, resume: resumeRec };
-      requestSharedCrucibleRun(ctx.bus, payload, SWARM_RULESET);
+      requestSharedCrucibleRun(ctx.bus, setup, SWARM_RULESET);
     };
     if (resumeRec && ruleset === SWARM_RULESET) {
       const resumeWord = word(`Resume run — Round ${resumeRec.wave}`, 'k-word--emph k-word--primary');

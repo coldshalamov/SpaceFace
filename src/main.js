@@ -31,7 +31,7 @@ import { createTimeEffects } from './core/timeEffects.js';
 import { readBootCapability, probeBootEnvironment } from './core/bootCapability.js';
 
 import { createRunTransitionGuard } from './core/runTransitionGuard.js';
-import { installGameStartRecovery } from './core/gameStartRecovery.js';
+import { createWorkerRestartSession, installGameStartRecovery, trackWorkerRecoverySlot } from './core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from './runtime/workerContinueTransition.js';
 import { acquireSaveTabLock } from './runtime/tabLock.js';
 import { installStartupJournal } from './core/startupJournal.js';
@@ -69,6 +69,7 @@ import { mountStartupReportControl } from './ui/startupReportControl.js';
 import { registerToastAction } from './ui/toastAction.js';
 import { installSlowFrameOffer, SLOW_OFFER_ACTION_ID } from './render/slowFrameOffer.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from './ui/runtimeFailurePresenter.js';
+import { presentWorkerRestartFailure } from './ui/bootStartupFailure.js';
 import { installGlobalErrorBoundary, attachErrorBoundary, recordRuntimeError } from './core/errorBoundary.js';
 import { authoredCriticalVisualReadiness, describeAuthoredUpgradeQueue, isAuthoredPartLibraryUsable } from './render/partsLibrary.js';
 import { bootMark, bootMarkOnce } from './core/bootTimeline.js';
@@ -166,6 +167,10 @@ function createUnloadHomeHolder(storage, autosaveKey) {
 
 async function bootBody(handoff = null) {
   bootMark('main-boot-begin');
+  if (handoff) bootFailurePresenterInstance = handoff.failurePresenter;
+  const workerRestart = handoff?.workerRestart ?? createWorkerRestartSession(globalThis.window);
+  const recoveryBoot = workerRestart.pending;
+  if (recoveryBoot) bootRecoveryPresenter().setReconnecting('worker', true);
   // The title chunk imports no render code, so the loading presenter reads its readiness module
   // (gates, stall watch) from here, where the render graph is already loaded.
   installLoadingReadiness(pipelineReadiness);
@@ -236,6 +241,7 @@ async function bootBody(handoff = null) {
     const emitBootProgress = (payload) => { if (!handoff || handoff.veilUp()) bus.emit('game:loadingProgress', payload); };
     let retryPreparedOpeningRoom = null;
     installGameStartRecovery(bus, { retryPreparedRun: () => retryPreparedOpeningRoom?.() === true });
+    const recoverySlot = trackWorkerRecoverySlot(bus);
     const trackWorkerContinue = installWorkerContinueTransition(bus, {
       workerActive: () => !!laneCommandSink(),
       isCurrent: runTransitionGuard.isCurrent,
@@ -308,7 +314,6 @@ async function bootBody(handoff = null) {
     const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
     const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
     // SFQ-B228: the same instance showBootError uses — one pane owner over #boot-overlay.
-    if (handoff) bootFailurePresenterInstance = handoff.failurePresenter;
     const failurePresenter = bootRecoveryPresenter();
     emitBootProgress({ id: 'boot-contract', progress: .18, ceiling: .20,
       label: 'Preparing flight systems', detail: 'Reading the opening scenario' });
@@ -392,7 +397,7 @@ async function bootBody(handoff = null) {
         clearTimeout(simWorkerCeilingTimer);
         loadingPresenter.setWorkerWait(null);
         bootMark('sim-worker-ready', 'failed');
-        showBootError(error);
+        showBootError(error, workerRestart);
         return { ok: false, error };
       },
     );
@@ -728,13 +733,49 @@ async function bootBody(handoff = null) {
       if (previousMode !== 'menu') bus.emit('mode:changed', { mode: 'menu', previousMode });
     });
 
-    const recoverRuntimeFailure = (failure) => {
+    const closeFailedRuntime = () => {
       const receipt = closeRuntime();
       if (receipt.errorCount > 0) {
         console.error('[SpaceFace] runtime teardown completed with errors:', receipt.errors);
       }
+    };
+    let workerFailureHandled = false;
+    let resumingCheckpoint = false;
+    const finishWorkerRestart = () => {
+      resumingCheckpoint = false;
+      workerRestart.clear();
+      failurePresenter.setReconnecting('worker', false);
+    };
+    const finishPresentedRecovery = () => {
+      if (resumingCheckpoint && state.mode === 'flight' && !getLoadSession(state.render)?.veil.holdsSim) finishWorkerRestart();
+    };
+    bus.on('ui:loadingHidden', finishPresentedRecovery);
+    const recoverWorkerFailure = (failure) => {
+      if (workerFailureHandled || workerRestart.reloading) return;
+      workerFailureHandled = true;
+      const slot = recoverySlot();
+      const checkpoint = workerRestart.pending?.checkpoint ?? (state.mode === 'menu' ? null
+        : state.run?.kind === 'survival' && state.run.ruleset === SWARM_RULESET
+          ? { swarmSeed: state.run.seed }
+          : slot ? { slot } : null);
+      failurePresenter.setReconnecting('worker', true);
+      unloadHome.flush();
+      closeFailedRuntime();
+      presentWorkerRestartFailure({ presenter: failurePresenter, session: workerRestart, failure, checkpoint });
+    };
+    const recoverRuntimeFailure = (failure) => {
+      if (workerRestart.pending) { recoverWorkerFailure(failure); return; }
+      closeFailedRuntime();
       failurePresenter.show(failure);
     };
+    bus.on('game:startFailed', (failure) => {
+      if (resumingCheckpoint) queueMicrotask(() => recoverWorkerFailure(failure));
+    });
+    bus.on('save:error', (failure) => {
+      if (resumingCheckpoint && failure?.slot === workerRestart.pending?.checkpoint?.slot) {
+        queueMicrotask(() => recoverWorkerFailure(failure));
+      }
+    });
     const slowFrameOffer = installSlowFrameOffer({ state, bus });
     if (slowFrameOffer) registerToastAction(SLOW_OFFER_ACTION_ID, () => slowFrameOffer.accept());
     // Route through the presenter, not a direct DOM toggle: it owns the overlay's lifecycle —
@@ -775,8 +816,10 @@ async function bootBody(handoff = null) {
     // A click at any moment of boot is legal, but no admission gate may wait on a dead lane:
     // when the sim lane fails, every pending hard gate rejects at once and the veil shows the
     // existing load-error screen with the reason instead of hanging behind the dead source.
-    bus.on('sim:laneFailed', ({ error } = {}) => {
-      failPendingHardAdmissionGates(state.render, new Error('simulation lane failed: ' + (error || 'unknown')));
+    bus.on('sim:laneFailed', ({ error, site } = {}) => {
+      const message = error || 'The flight simulation stopped responding.';
+      if (simLaneReadyOk) queueMicrotask(() => recoverWorkerFailure({ message, site, tick: state.tick, simTime: state.simTime }));
+      failPendingHardAdmissionGates(state.render, new Error('simulation lane failed: ' + message));
     });
     setTitleHandOverSink((items) => {
       for (const item of items) {
@@ -813,8 +856,17 @@ async function bootBody(handoff = null) {
       // Gates that pay a paint boundary only need one when nothing has drawn
       // recently — the runner's accepted presents are exactly that evidence,
       // while its suspended/restoring window correctly stops stamping.
-      onPresented() { lastPaintAt = nowMs(); slowFrameOffer?.onPresented(); noteFlightFrameMarks(state); },
-      onSimulationFailure: recoverRuntimeFailure,
+      onPresented() {
+        lastPaintAt = nowMs();
+        slowFrameOffer?.onPresented();
+        noteFlightFrameMarks(state);
+        finishPresentedRecovery();
+      },
+      onGraphicsRecoveryChanged: (held) => failurePresenter.setReconnecting('graphics', held),
+      onSimulationFailure: (failure) => {
+        if (simLaneReadyOk && simLaneRuntime?.runner.isClosed()) recoverWorkerFailure(failure);
+        else if (!recoveryBoot) recoverRuntimeFailure(failure);
+      },
       onPresentationFailure: recoverRuntimeFailure,
     });
     ctx.simStep = () => loopController.stepOnce();
@@ -1138,9 +1190,32 @@ async function bootBody(handoff = null) {
         }
       },
     });
-    if (handoff) handoff.replayIntents(handoff.takeIntents());
+    if (recoveryBoot) {
+      handoff?.takeIntents();
+      const { ok } = await simLaneReadyPromise;
+      if (!ok || workerFailureHandled) return;
+      const checkpoint = recoveryBoot.checkpoint;
+      if (checkpoint?.slot) {
+        resumingCheckpoint = true;
+        bus.emit('game:load', { slot: checkpoint.slot });
+      } else if (Number.isFinite(checkpoint?.swarmSeed)) {
+        const [{ loadCrucibleMeta, swarmResumeFor }, { requestCrucibleRun, swarmResumeSetup }] = await Promise.all([
+          import('./systems/survivalRecords.js'), import('./ui/crucibleLaunch.js'),
+        ]);
+        if (workerFailureHandled) return;
+        const resume = swarmResumeFor(loadCrucibleMeta());
+        if (resume?.seed === checkpoint.swarmSeed) {
+          resumingCheckpoint = true;
+          const setup = swarmResumeSetup(resume);
+          // Automatic recovery flies the saved fit straight into its round.
+          if (!setup || !requestCrucibleRun(bus, { ...setup, openArmoryBeforeRound1: false }, SWARM_RULESET)) {
+            recoverWorkerFailure(new Error('The Swarm checkpoint could not load.'));
+          }
+        } else finishWorkerRestart();
+      } else finishWorkerRestart();
+    } else if (handoff) handoff.replayIntents(handoff.takeIntents());
   } catch (err) {
-    showBootError(err);
+    showBootError(err, workerRestart);
   }
 }
 
@@ -2001,10 +2076,15 @@ function bootRecoveryPresenter() {
   }
   return bootFailurePresenterInstance;
 }
-function showBootError(err) {
+function showBootError(err, workerRestart) {
   console.error('[boot]', err);
   try { recordRuntimeError('boot failure', err, { silent: true }); } catch (_) { /* the ring is best-effort */ }
   try {
+    if (workerRestart?.pending && err?.name !== 'SecondTabError') {
+      presentWorkerRestartFailure({ presenter: bootRecoveryPresenter(), session: workerRestart, failure: err });
+      return;
+    }
+    if (workerRestart?.pending) workerRestart.clear();
     const spec = describeBootFailure(err);
     if (bootRecoveryPresenter().show(spec)) return;
   } catch (paneError) {

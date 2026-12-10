@@ -21,6 +21,8 @@ const path = require('path');
 const WINDOW_STATE_FILE = 'window-state.json';
 const MIN_WIDTH = 1024;
 const MIN_HEIGHT = 640;
+const DEFAULT_WIDTH = 1480;
+const DEFAULT_HEIGHT = 920;
 const MODES = Object.freeze(['windowed', 'maximized', 'fullscreen']);
 const MIN_VISIBLE_PX = 80;
 
@@ -54,6 +56,15 @@ function normalizeDisplays(displays) {
     rows.push({ bounds, workArea });
   }
   return rows;
+}
+
+function defaultWindowState(displays) {
+  const area = normalizeDisplays(displays)[0]?.workArea;
+  return {
+    width: clamp(area?.width ?? DEFAULT_WIDTH, MIN_WIDTH, DEFAULT_WIDTH),
+    height: clamp(area?.height ?? DEFAULT_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT),
+    mode: 'windowed',
+  };
 }
 
 /** The rect keeps a usable slice of itself on this work area (not a one-pixel sliver). */
@@ -158,6 +169,7 @@ module.exports = {
   WINDOW_MODE_LABELS,
   WINDOW_STATE_FILE,
   applyWindowMode,
+  defaultWindowState,
   readWindowStateFile,
   sanitizeWindowState,
   writeWindowStateFile,

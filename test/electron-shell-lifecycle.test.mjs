@@ -54,6 +54,7 @@ async function settle() {
 }
 
 async function loadMain({
+  shellDir = SHELL_TMP,
   isolatedEvidence = false,
   allowBackgroundExecution = false,
   platform = 'win32',
@@ -63,6 +64,7 @@ async function loadMain({
   paintBeforeFirstLoadSettles = false,
   allowStartupFailure = false,
   updateDialogResponse = null,
+  updateCheckError = null,
   updaterWillQuit = true,
   deferFirstPaint = false,
   hangInitialNavigation = false,
@@ -76,7 +78,11 @@ async function loadMain({
   const nativeUpdater = emitter();
   const updater = emitter({
     installs: 0,
-    checkForUpdates() {},
+    checks: 0,
+    checkForUpdates() {
+      this.checks++;
+      if (updateCheckError) throw updateCheckError;
+    },
     quitAndInstall() {
       this.installs += 1;
       if (!updaterWillQuit) return;
@@ -131,7 +137,7 @@ async function loadMain({
     isPackaged: updateDialogResponse !== null,
     commandLine: { appendSwitch() {} },
     disableHardwareAcceleration() {},
-    getPath(name) { return path.join(SHELL_TMP, `.electron-${name}`); },
+    getPath(name) { return path.join(shellDir, `.electron-${name}`); },
     setPath(name, value) { this.pathSets.push([name, value]); },
     getVersion() { return '0.0.0-test'; },
     pathSets: [],
@@ -332,6 +338,7 @@ async function loadMain({
         // null, so the sandbox exercises the launch-default path (nothing remembered).
         return windowStateModule;
       }
+      if (specifier === './cacheSwitches.cjs') return createRequire(MAIN_PATH)(specifier);
       if (specifier === './steamworks.cjs') {
         return {
           ACHIEVEMENT_UNLOCK_CHANNEL: 'spaceface:achievement-unlock',
@@ -476,9 +483,9 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-test('normal player window restores Chromium background throttling and starts in fullscreen', async () => {
+test('normal player window restores Chromium background throttling and starts windowed', async () => {
   const h = await loadMain({ allowBackgroundExecution: true });
-  assert.equal(h.win.options.fullscreen, true, 'player desktop window should start in fullscreen');
+  assert.equal(h.win.options.fullscreen, false, 'the first launch should start windowed');
   assert.equal(h.win.options.webPreferences.contextIsolation, true);
   assert.equal(h.win.options.webPreferences.nodeIntegration, false);
   assert.equal(h.win.options.webPreferences.sandbox, true);
@@ -493,18 +500,58 @@ test('normal player window restores Chromium background throttling and starts in
   let defaultPrevented = false;
   const preventDefault = () => { defaultPrevented = true; };
   h.win.webContents.emit('before-input-event', { preventDefault }, { type: 'keyDown', key: 'F11' });
-  assert.equal(h.win.isFullScreen(), false);
+  assert.equal(h.win.isFullScreen(), true);
   assert.equal(defaultPrevented, true);
 
   defaultPrevented = false;
   h.win.webContents.emit('before-input-event', { preventDefault }, { type: 'keyDown', key: 'Enter', alt: true });
-  assert.equal(h.win.isFullScreen(), true);
+  assert.equal(h.win.isFullScreen(), false);
   assert.equal(defaultPrevented, true);
 });
 
 test('isolated evidence window does not force fullscreen', async () => {
   const h = await loadMain({ isolatedEvidence: true });
   assert.equal(h.win.options.fullscreen, false, 'isolated evidence window should not force fullscreen');
+});
+
+test('a packaged window opens offline and a GPU crash reloads the canonical route once', async () => {
+  const h = await loadMain({
+    shellDir: fs.mkdtempSync(path.join(SHELL_TMP, 'gpu-')),
+    deferFirstPaint: true,
+    updateDialogResponse: 1,
+    updateCheckError: new Error('offline'),
+  });
+  assert.equal(h.win.isVisible(), false);
+  assert.equal(h.updater.checks, 0);
+  h.win.emit('ready-to-show');
+  await settle();
+  assert.equal(h.win.isVisible(), true);
+  assert.equal(h.updater.checks, 1);
+  assert.equal(h.dialog.messageCalls.length, 0);
+  assert.ok(h.receipts.some(({ status }) => status === 'update-check-failed'));
+
+  h.app.emit('child-process-gone', {}, { type: 'Utility', reason: 'crashed' });
+  assert.equal(h.win.loadRequests.length, 1);
+  h.app.emit('child-process-gone', {}, { type: 'GPU', reason: 'crashed' });
+  h.win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  await settle();
+  assert.deepEqual(h.win.loadRequests, ['http://127.0.0.1:41788/', 'http://127.0.0.1:41788/']);
+  assert.equal(h.dialog.messageCalls.length, 0);
+  assert.ok(h.timers.filter((timer) => timer.delay === 90_000).every((timer) => timer.cleared));
+
+  const stalled = await loadMain({ shellDir: fs.mkdtempSync(path.join(SHELL_TMP, 'gpu-stalled-')) });
+  stalled.win.webContents.loadURL = (url) => {
+    stalled.win.loadRequests.push(url);
+    return new Promise(() => {});
+  };
+  stalled.app.emit('child-process-gone', {}, { type: 'GPU', reason: 'crashed' });
+  stalled.win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  assert.equal(stalled.win.loadRequests.length, 2);
+  const deadline = stalled.timers.find((timer) => timer.delay === 90_000 && !timer.cleared);
+  assert.ok(deadline);
+  deadline.callback();
+  await settle();
+  assert.deepEqual(plain(stalled.dialog.messageCalls[0].options.buttons), ['Reload', 'Quit']);
 });
 
 test('desktop shell denies popups, foreign navigation, and every permission except owned pointer lock', async () => {

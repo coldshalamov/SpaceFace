@@ -126,6 +126,8 @@ export function applyKineticTurretShotPresentation(entities, shot) {
 // a chance to dispatch a queued reply after a cold-start GL/DOM task.
 const LANE_STALL_MS = 5000;
 const LANE_WATCHDOG_SAMPLE_MS = 100;
+const LANE_HEARTBEAT_SAMPLE_MS = 500;
+const LANE_HEARTBEAT_MISS_MS = 3000;
 // close() waits this long for the worker's 'bye' reply — the last carrier of
 // drainStorageOps() durable writes — before terminating the channel anyway.
 // terminate() on a real Worker discards its queued outbound messages, so the
@@ -1780,6 +1782,10 @@ export function createSimLaneRuntime({
       return;
     }
     if (msg.kind === 'laneHeartbeatSample') {
+      if (livenessHeartbeat && msg.motionSampleId === livenessHeartbeat.id) {
+        livenessHeartbeat = null;
+        return;
+      }
       if (openFreeze?.motionSampleId === msg.motionSampleId) {
         const { kind, ...sample } = msg;
         openFreeze.workerLive = { ...sample, receivedAtMs: nowMs() };
@@ -2884,6 +2890,10 @@ export function createSimLaneRuntime({
   let openReplyLag = null;
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') window.__SF_FREEZE_LOG__ = freezeEpisodes;
   let motionSampleId = 0;
+  let livenessSampleId = 0;
+  let livenessHeartbeat = null;
+  let nextLivenessSampleAt = -Infinity;
+  let lastHeartbeatFrameAt = null;
   // -1 is "no reply applied yet": 0 is a valid early timestamp (page boot, or a
   // mocked clock) and must not read as "never applied".
   let lastAppliedAtMs = -1;
@@ -3613,10 +3623,28 @@ export function createSimLaneRuntime({
     },
     /** presentationRunner: one call per animation-frame callback, presented or not. */
     noteAnimationFrame() { animationFrameAtMs = nowMs(); },
-    heartbeat() {
+    heartbeat(frameAt = nowMs()) {
       if (workerClockMode !== 'worker-local' || laneClosed || !ready) return;
+      const frameGap = lastHeartbeatFrameAt === null ? 0 : frameAt - lastHeartbeatFrameAt;
+      lastHeartbeatFrameAt = frameAt;
+      if (livenessHeartbeat) {
+        // A sleeping tab or a stalled main thread could not receive the echo. Only
+        // charge the worker for time in which presentation has been servicing replies.
+        livenessHeartbeat.waitMs += Math.max(0, Math.min(frameGap, LANE_WATCHDOG_SAMPLE_MS));
+        if (livenessHeartbeat.waitMs >= LANE_HEARTBEAT_MISS_MS) {
+          failLane(`sim worker heartbeat missed for ${LANE_HEARTBEAT_MISS_MS}ms`, 'heartbeat');
+          return;
+        }
+      }
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
+      // The worker already echoes these out of band. Negative ids are liveness
+      // samples and positive ids still belong to the freeze recorder.
+      const sampleLiveness = sampleId === null && !livenessHeartbeat && frameAt >= nextLivenessSampleAt;
+      if (sampleLiveness) {
+        livenessHeartbeat = { id: --livenessSampleId, waitMs: 0 };
+        nextLivenessSampleAt = frameAt + LANE_HEARTBEAT_SAMPLE_MS;
+      }
       const beat = {
         kind: 'laneHeartbeat',
         sentAtMs: heartbeatStampClock
@@ -3625,10 +3653,13 @@ export function createSimLaneRuntime({
         clockKind: heartbeatStampClock ? 'performance' : heartbeatClockKind(),
       };
       if (sampleId != null) beat.motionSampleId = sampleId;
+      else if (sampleLiveness) beat.motionSampleId = livenessHeartbeat.id;
       try {
         channel.post(beat);
         if (sampleId != null) episode.sampleRequested = true;
-      } catch (_) { /* best-effort beat */ }
+      } catch (error) {
+        if (sampleLiveness) failLane(`sim worker heartbeat could not be sent: ${error?.message || error}`, 'heartbeat');
+      }
     },
     stepOnce() {
       assertLaneOpen();

@@ -592,6 +592,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     releaseHeldControls(reason);
     last = nowMs();
     applyWorkerClock(reason);
+    deps.onGraphicsRecoveryChanged?.(held);
   }
   function bindFlightHoldHooks() {
     const render = state.render;
@@ -1574,7 +1575,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
     diagnostics.executedFrames++;
     // Report presentation liveness and reply progress. Explicit lifecycle transitions own pause.
-    try { simulationRunner.heartbeat?.(); } catch (_) { /* heartbeat is best-effort */ }
+    try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
     // The worker lane applies replies from the frame while these callbacks keep arriving.
     try { simulationRunner.noteAnimationFrame?.(); } catch (_) { /* optional */ }
     const restoring = lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING;

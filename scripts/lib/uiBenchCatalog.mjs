@@ -242,6 +242,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // `loading` is Continue (the Helios harbour); -swarm is the Swarm door's Foundry room; -adventure a
   // New Game; -boot the cold boot's film and ring (LOADING-02: launches show their place).
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
+  { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
   { id: 'loading-adventure', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure' },
   // The late load's counted pass: `Warming the lights` with the texture upload complete, where the

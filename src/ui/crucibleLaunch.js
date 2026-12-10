@@ -426,6 +426,20 @@ export function launchSwarmDoor(bus, { threats = null } = {}) {
   return requestCrucibleRun(bus, setup, SWARM_RULESET);
 }
 
+/** Launch setup for the round named by the live Swarm checkpoint. */
+export function swarmResumeSetup(resume) {
+  if (!resume) return null;
+  const setup = crucibleHullSetupFor({
+    hullId: resume.ship.defId,
+    loadout: resume.ship.loadout,
+    seed: resume.seed,
+    arenaId: resume.arenaId || CRUCIBLE_ARENA_ID,
+    ruleset: SWARM_RULESET,
+    startWave: resume.wave,
+  });
+  return setup.ok && setup.value ? { ...setup.value, resume } : null;
+}
+
 /**
  * PQ-146 Best Line practice: map a stored causal line back to the run it was earned on. Same
  * seed, the recorded ruleset's underlying mode ('practice' lines relaunch under their parent

@@ -3,9 +3,10 @@ import { bootMark } from '../core/bootTimeline.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { yieldForBootPaint } from '../core/bootScheduler.js';
 import { getBootVisualizer } from './bootVisualizer.js';
+import { createWorkerRestartSession } from '../core/gameStartRecovery.js';
 import {
   annotateStartupFailure, clearStartupRetry,
-  findBrokenModules, presentStartupFailure, startupProbeHrefs, summarizeStartupError,
+  findBrokenModules, presentStartupFailure, presentWorkerRestartFailure, startupProbeHrefs, summarizeStartupError,
 } from './bootStartupFailure.js';
 
 bootMark('boot-entry-evaluated');
@@ -132,6 +133,9 @@ async function awaitBootFonts({ doc, timeoutMs = 1500 } = {}) {
 async function start() {
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
+  const workerRestart = createWorkerRestartSession(window);
+  const recoveryUi = workerRestart.pending ? await import('./runtimeFailurePresenter.js') : null;
+  recoveryUi?.setRuntimeReconnecting(document, 'worker', true);
   let ring = null, artwork = null;
   try {
     // FIRST-PICTURE-1: the shared linear bar (no ring). The loading
@@ -167,7 +171,7 @@ async function start() {
     bootMark('title-module-evaluated');
     await bootFonts;
     bootMark('boot-fonts-settled');
-    const title = await mountTitle({ document, window });
+    const title = await mountTitle({ document, window, workerRestart });
     bootMark('main-module-pending');
     // The retry guard only clears once the game itself has booted under the title.
     title.gameReady.then(() => {
@@ -180,6 +184,10 @@ async function start() {
       .catch(() => { /* Decoration cannot block boot. */ });
   } catch (error) {
     ring?.stop(); artwork?.stop();
+    if (workerRestart.pending) {
+      presentWorkerRestartFailure({ presenter: recoveryUi.createRuntimeFailurePresenter({ document }), session: workerRestart, failure: error });
+      return;
+    }
     // A failed dynamic import is cached for the document's life, so the one recovery that works
     // is a fresh load: reload once on our own, then stop and say what failed rather than loop.
     const outcome = presentStartupFailure({
