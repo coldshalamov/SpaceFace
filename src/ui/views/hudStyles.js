@@ -1644,7 +1644,6 @@ export const HUD_CSS = `
      by JS when the cooldown starts. This is deliberate: check:ui-frame-sleep asserts the UI stops
      doing frame work at rest, and nine slots repainting a radial every frame is precisely what
      that check exists to prevent. Nothing here needs a rAF.  */
-  @keyframes sf-pslot-sweep { from { stroke-dashoffset:0; } to { stroke-dashoffset:81.68; } }
 
   /* The rail is the permanent floor of the HUD, so it owns the bottom strip and .sf-command-deck
      sits above it (see the bottom:88px override below). padding-bottom reserves room for the slot

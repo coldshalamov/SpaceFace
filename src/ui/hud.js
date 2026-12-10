@@ -6140,7 +6140,7 @@ export function createHud(ctx, alerts) {
     objectiveEdgeBoxes.right = plateBox(rightDock);
     // Caption/receipt placement shares this geometry snapshot. The rail and dock only need to be
     // read when the HUD layout changes, not on every slow presentation frame.
-    const railEl = root.querySelector('.orr-hud-cluster .orr-cluster, .sf-prail');
+    const railEl = root.querySelector('.orr-hud-cluster .orr-cluster');
     objectiveEdgeBoxes.railEl = railEl;
     const orreryEl = orreryCluster ? orreryCluster.host.querySelector('.orr-cluster') : null;
     objectiveEdgeBoxes.orreryEl = orreryEl;
@@ -6227,7 +6227,7 @@ export function createHud(ctx, alerts) {
     const rootGroups = [
       ['objective-text', '.sf-mt-obj, .sf-nav-label, .sf-commtape'],
       ['vitals', '.sf-vitals, .sf-status'],
-      ['flight-control', '.sf-command-deck, .sf-prail, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card'],
+      ['flight-control', '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card'],
       ['caption', '.sf-caption.show'],
     ];
     const canCacheSnap = typeof receiptGeometryRects === 'object' && receiptGeometryRects
@@ -6326,7 +6326,7 @@ export function createHud(ctx, alerts) {
         invalidateTransientOverlayGeometry();
       } else invalidateAndPlaceHudOverlays();
     });
-    const railEl = root.querySelector('.orr-hud-cluster .orr-cluster, .sf-prail');
+    const railEl = root.querySelector('.orr-hud-cluster .orr-cluster');
     if (railEl) overlayLayoutObserver.observe(railEl);
     if (rightDock) overlayLayoutObserver.observe(rightDock);
     if (leftContext) overlayLayoutObserver.observe(leftContext);
@@ -6692,8 +6692,8 @@ export function createHud(ctx, alerts) {
         }
         return out;
       }
-      case '.sf-command-deck, .sf-prail, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card':
-        return keptQueryList(scope, '.sf-command-deck, .sf-prail, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card')
+      case '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card':
+        return keptQueryList(scope, '.sf-command-deck, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card')
           .concat(keptQueryList(scope, '.sf-tell').filter((el) => el.classList.contains('is-on')));
       default:
         return keptQueryList(scope, selector);
@@ -6766,7 +6766,7 @@ export function createHud(ctx, alerts) {
       }
       if (canCacheBands) freeOverlayBands._swarmCache = { at: cacheNowMs, els: swarmCallouts };
     }
-    const staticSelector = '.orr-hud-cluster .orr-cluster, .sf-prail, .sf-rightdock, .sf-command-deck, .sf-nav-label, .sf-mt-obj, .sf-commtape, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card';
+    const staticSelector = '.orr-hud-cluster .orr-cluster, .sf-rightdock, .sf-command-deck, .sf-nav-label, .sf-mt-obj, .sf-commtape, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card';
     let staticEls;
     let hasOrrCluster;
     if (typeof performance !== 'undefined' && typeof receiptGeometryRects === 'object' && receiptGeometryRects) {

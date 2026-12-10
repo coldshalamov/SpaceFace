@@ -26,27 +26,10 @@
 //    render the label their action actually resolves to, and an unbound action renders as an empty
 //    socket rather than a phantom key.
 //
-// ── The slot-claim contract ─────────────────────────────────────────────────────────────────────
-// Modal prompts need the number row (`Digit1`–`3` are already prompt answers). Rather than have
-// prompts and the rail race for the same keys, a prompt CLAIMS the slots it needs:
-//
-//   hud:slotClaim  { claimId, slots:[1..9], answers:[label], expiresAt, mode:'SINGLE'|'PARTIAL'|'FULL' }
-//   hud:slotRelease{ claimId }
-//
-//   SINGLE  — one slot is borrowed; the rest stay live.
-//   PARTIAL — the listed slots are borrowed; unlisted slots stay live.
-//   FULL    — the whole rail is borrowed; every slot shows the prompt's answers or goes inert.
-//
-// Claims stack; the most recent claim owns a contested slot, and releasing it restores whatever was
-// underneath. A claim with a past `expiresAt` is dropped on the next render rather than trusted, so
-// a prompt that dies without releasing cannot wedge the rail permanently.
-
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
 import { FIELD_DEFS } from '../data/fields.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
-import { fhGlyph } from './views/fhGlyphs.js';
-import { arsenalIcon } from './orrery/arsenalGlyphs.js';
 import { repulsionTrapFitted, resolveImpulseChargeCapacity } from '../data/impulseChargeReadModel.js';
 import { cruiseChargeProgress, isCharging, isCruising } from '../systems/cruise.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
@@ -62,7 +45,7 @@ import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
 // src/ui/orrery/power-railLayouts.js.
 injectPowerRailLayouts();
 import { armedOrdnanceCounts, resolveBombAction } from '../data/arsenalPresentation.js';
-import { LINE_BANK, lineWords, pinWords, pullWords, shoveWords, staticVerbSentence } from '../data/arsenalWords.js';
+import { staticVerbSentence } from '../data/arsenalWords.js';
 import { collectorRailSlot } from '../data/collectorKnot.js';
 import { collectorFitted } from '../core/fields/fieldReadModel.js';
 import { pluralWord } from './numberFormat.js';
@@ -81,13 +64,6 @@ export const BAND_TK = 'TELEKINESIS';
 // Retired band ids (the eight-verb rank). Kept exported so an old import resolves; no slot uses them.
 export const BAND_ORDNANCE = 'ORDNANCE';
 export const BAND_FIELDWORK = 'FIELDS';
-
-export const CLAIM_SINGLE = 'SINGLE';
-export const CLAIM_PARTIAL = 'PARTIAL';
-export const CLAIM_FULL = 'FULL';
-
-/** Slot states, most severe last — `worstState` uses this order to resolve conflicts. */
-export const SLOT_STATES = ['ready', 'armed', 'cooling', 'unaffordable', 'locked', 'empty'];
 
 // The rank. `action` names an entry in the input binding table; `null` is an authored empty socket
 // (a slot the design reserves but nothing fills yet) — deliberately visible, because a gap the
@@ -147,19 +123,8 @@ export function powerStripEntries(state) {
   return POWER_STRIP.map((p) => ({ id: p.id, name: p.name, key: powerKeyLabel(state, p.id), icon: p.icon, line: p.line }));
 }
 
-/**
- * The verb of the teaching card on the glass right now ('' when none). swarmTeaching.js writes it once
- * each time a card mounts, changes or retires (same pattern as threatHalo's teachLaneRect, and for the
- * same reason: this module is imported BY the lane, so the lane cannot import it back). While a card
- * teaches a power, that power's socket drops its own hover hint: ONE instruction on screen, not two.
- */
+/** The verb of the teaching card on the glass right now ('' when none); swarmTeaching.js writes it. */
 export const liveTeachVerb = { mechanic: '' };
-
-function slotTeachMechanic(index) {
-  const power = FLIGHT_POWER_COPY[index] && FLIGHT_POWER_COPY[index].power;
-  if (!power) return '';
-  return power === 'line' ? 'rope' : `power:${power}`;
-}
 
 export const RAIL_SLOTS = Object.freeze([
   // FB-002 slot 0 — the travel-drive latch. It owns no digit (Num Lock/F8 is the verb, never a
@@ -216,17 +181,6 @@ export function slotDescription(index) {
   const slot = ALL_SLOTS.find((s) => s.index === index);
   return (slot && slot.description) || '';
 }
-
-const BANDS = [BAND_TK, BAND_DRIVE, BAND_PULL, BAND_SHOVE, BAND_PIN, BAND_BAY, BAND_RIG, BAND_LINE];
-
-// Sweep ring geometry. r=13 in a 32-box leaves room for the 1.6 stroke without clipping.
-//
-// SWEEP_CIRCUMFERENCE is duplicated in the `@keyframes sf-pslot-sweep` rule in uiRoot.js, because
-// CSS keyframes cannot read a JS constant. If the two drift apart the sweep silently stops at the
-// wrong angle — a cooldown that looks finished while the slot is still cooling. `power-rail.test`
-// reads the stylesheet and pins them together rather than trusting the comment.
-export const SWEEP_R = 13;
-export const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_R;
 
 /**
  * Turn a KeyboardEvent `code` into the label a player recognises. `Digit4` is "4", not "Digit4",
@@ -343,52 +297,6 @@ export function railSlotTip({ name, keys = '', description = '', why = '' } = {}
   const what = [name, description].filter(Boolean).join(' — ');
   const head = keys ? `${what} (${keys})` : what;
   return [head, why].filter(Boolean).join('\n');
-}
-
-/** Most severe of two states, per SLOT_STATES order. */
-export function worstState(a, b) {
-  const ia = SLOT_STATES.indexOf(a);
-  const ib = SLOT_STATES.indexOf(b);
-  if (ia < 0) return b;
-  if (ib < 0) return a;
-  return ia >= ib ? a : b;
-}
-
-/**
- * Fold the active claims over the base slot model.
- *
- * Exported and pure so the contract can be tested without a DOM: claim precedence is the part most
- * likely to break subtly, and a headless test beats driving nine buttons through a browser.
- */
-export function applyClaims(slotState, claims, now) {
-  const live = (claims || [])
-    .filter((c) => c && c.claimId)
-    // A claim whose deadline has passed is dropped rather than honoured: a prompt that dies without
-    // releasing must not be able to hold the rail hostage.
-    .filter((c) => !(Number.isFinite(c.expiresAt) && c.expiresAt <= now));
-  if (!live.length) return { slots: slotState, claimed: false, mode: null };
-
-  const out = slotState.map((s) => ({ ...s }));
-  let mode = null;
-  // Later claims win a contested slot, so a prompt opened on top of a prompt owns the keys.
-  for (const claim of live) {
-    mode = claim.mode || CLAIM_PARTIAL;
-    const answers = Array.isArray(claim.answers) ? claim.answers : [];
-    const targets = claim.mode === CLAIM_FULL
-      // Slot 0 is the drive's state lamp — it owns no answer key and no prompt may borrow it.
-      ? out.map((s) => s.index).filter((i) => i !== 0)
-      : (Array.isArray(claim.slots) ? claim.slots : []).filter((i) => i !== 0);
-    targets.forEach((slotIndex, i) => {
-      const slot = out.find((s) => s.index === slotIndex);
-      if (!slot) return;
-      slot.claimedBy = claim.claimId;
-      slot.answer = answers[i] != null ? answers[i] : null;
-      // A FULL claim blanks anything it has no answer for, so the rail cannot show a live power
-      // beside a prompt answer and imply both keys do something.
-      slot.state = slot.answer != null ? 'ready' : (claim.mode === CLAIM_FULL ? 'empty' : slot.state);
-    });
-  }
-  return { slots: out, claimed: true, mode };
 }
 
 /**
@@ -744,227 +652,4 @@ function rigSlotState(state) {
     };
   }
   return { state: 'ready', running: false, plowRocks: 0, name: 'Plow', glyph: 'cone', why: 'Ready' };
-}
-
-function sweepSvg() {
-  return `<svg class="sf-pslot__sweep" viewBox="0 0 32 32" aria-hidden="true" focusable="false">`
-    + `<circle cx="16" cy="16" r="${SWEEP_R}" `
-    + `stroke-dasharray="${SWEEP_CIRCUMFERENCE.toFixed(2)}" `
-    + `stroke-dashoffset="0"/></svg>`;
-}
-
-function escapeRailText(value) {
-  return String(value).replaceAll('&', '&amp;').replaceAll('\"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
-/** A key cap is two or three characters wide: long key names print short (the accessible name keeps
- *  the full one). SPACE touched the socket's glyph. */
-const KEY_CAP_SHORT = Object.freeze({ SPACE: 'SPC', SHIFT: 'SHF', 'L-SHIFT': 'LSH', 'R-SHIFT': 'RSH', CTRL: 'CTL', 'L-CTRL': 'LCT', 'R-CTRL': 'RCT', ENTER: 'ENT', ESCAPE: 'ESC', BACKSPACE: 'BSP', BKSP: 'BSP', DELETE: 'DEL', CAPSLOCK: 'CAP', 'NUM LOCK': 'NLK', 'CAPS LOCK': 'CAP', 'L-META': 'LMT', 'R-META': 'RMT', 'PG UP': 'PGU', 'PG DN': 'PGD', 'NUM ENTER': 'NEN', 'PRINT SCREEN': 'PRT', 'CONTEXT MENU': 'MENU', 'SCR LK': 'SLK', TAB: 'TAB' });
-function capLabel(label) {
-  const text = String(label || '');
-  if (text.length <= 3) return text;
-  const upper = text.toUpperCase();
-  if (KEY_CAP_SHORT[upper]) return KEY_CAP_SHORT[upper];
-  // Numpad rebinds print `Num4` (4 chars): keeping the digit beats truncating every pad key to NUM.
-  const numpad = /^NUM(\d)$/.exec(upper);
-  if (numpad) return 'N' + numpad[1];
-  return upper.slice(0, 3);
-}
-
-/**
- * The socket's printed words — the plain-English verb the press fires, never the tool's code
- * noun ("Draws in", not "well"; owner 2026-10-28). The band label above already names the
- * power, so the socket says what the press DOES. Static verbs come from the same word bank
- * the arsenal presentation reads; the bay's and the rig's live model records already name
- * the next press, so here they are only rephrased verb-first ("throw Charge ×3").
- */
-function socketVerb(slot, given) {
-  switch (slot.index) {
-    case POWER_SLOT.pull: return given.name || pullWords().verb;   // a fitted Collector Maw names itself
-    case POWER_SLOT.shove: return shoveWords().verb;
-    case POWER_SLOT.pin: return pinWords().verb;
-    case POWER_SLOT.bomb: {
-      const n = String(given.name || '');
-      if (!n) return slot.name;                                     // a model with no words keeps the power name
-      if (n === 'Bay') return 'Rack empty';
-      if (given.state !== 'ready' && given.state !== 'cooling') return n;  // empty/locked names its payload
-      if (given.callin) return `call in ${n}`;
-      if (given.charge) return `throw ${n}`;
-      return `drop ${n}`;
-    }
-    case POWER_SLOT.rig: {
-      // Two different verbs live on this socket: the fitted Skim Collector (Scoop) in a planet
-      // band, and the Plow's clearing wedge everywhere else. Only the plow branch is renamed.
-      const skim = given.glyph === 'skim';
-      const on = given.state === 'armed';
-      return `${skim ? 'Scoop' : 'Plow'} ${on ? 'ON' : 'OFF'}`;
-    }
-    case POWER_SLOT.line: return lineWords().verb;
-    default: return given.name || slot.name;
-  }
-}
-
-function slotMarkup(slot, label) {
-  // The card on the glass already teaches this power: no second hint on the socket (hover or screen reader).
-  const taught = liveTeachVerb.mechanic !== '' && liveTeachVerb.mechanic === slotTeachMechanic(slot.index);
-  const hint = taught ? '' : slot.description;
-  const name = slot.answer != null ? slot.answer : slot.name;
-  // A claimed socket is answering a prompt, so it shows the answer word and no verb mark: a glyph
-  // under a borrowed key would advertise a power the press will not fire.
-  const art = slot.answer != null ? '' : arsenalIcon(slot.glyph, 24) || fhGlyph(slot.glyph, 24);
-  // The spoken name keeps the power word the print dropped ("Pull · Draws in, key 1") so the
-  // socket does not read as a bare verb to a screen reader.
-  const spoken = slot.answer != null || name === slot.power ? name : `${slot.power} · ${name}`;
-  const described = spoken
-    ? `${spoken}${label ? `, key ${label}` : ''}, ${slot.state}`
-    : `${label ? `key ${label}` : 'no key set'}, ${slot.state}`;
-  // The lead entry's readiness is the tile's own fill (R17: state lives on the power's tile).
-  const fill = slot.lead
-    ? `<span class="sf-pslot__fill" aria-hidden="true" style="position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;overflow:hidden;background:rgb(255 255 255 / .16)">`
-      + `<i style="display:block;height:100%;width:${Math.round(slot.ready * 100)}%;background:var(--dp-hand, #f2b950)"></i></span>`
-    : '';
-  return `<button type="button" class="sf-pslot" data-slot="${slot.index}" data-state="${slot.state}"${slot.lead ? ' data-rail-lead="1"' : ''}`
-    + ` data-live="${slot.live === true ? 'true' : 'false'}"`
-    + ` data-band="${slot.band}" tabindex="-1" aria-label="${escapeRailText(described + (hint ? '. ' + hint : ''))}" title="${escapeRailText(hint || described)}">`
-    + `<span class="sf-pslot__key" aria-hidden="true">${capLabel(label) || '·'}</span>`
-    + `<span class="sf-pslot__art" aria-hidden="true">${art}</span>`
-    + sweepSvg()
-    + (name ? `<span class="sf-pslot__name">${name}</span>` : '')
-    + fill
-    + `</button>`;
-}
-
-/**
- * Build the rail. Returns a controller; the caller owns mounting `el` and calling `update`.
- *
- * `update` is idempotent and does no work when nothing changed, so parking the game on a menu costs
- * nothing. It is safe to call every frame, but it does not need to be called every frame.
- */
-export function createPowerRail(options = {}) {
-  const doc = options.document || (typeof document !== 'undefined' ? document : null);
-  if (!doc) throw new Error('createPowerRail needs a document');
-
-  const el = doc.createElement('div');
-  el.className = 'sf-prail';
-  el.setAttribute('role', 'group');
-  el.setAttribute('aria-label', 'Power rail');
-
-  let labels = resolveSlotLabels(options.bindings);
-  // R17: a key the player has not bound is simply not named — never the word 'unbound'.
-  let cycleLabel = codeToLabel(options.bindings?.cycleBomb?.[0]) || '';
-  let claims = [];
-  let lastSignature = '';
-  const slotNodes = new Map();
-
-  function baseSlots(model) {
-    const byIndex = model || {};
-    return RAIL_SLOTS.map((slot) => {
-      const given = byIndex[slot.index] || {};
-      // No binding means no key to press, so the socket is empty regardless of what the sim thinks.
-      const bound = Boolean(slot.action) && Boolean(labels[slot.index]);
-      return {
-        index: slot.index,
-        band: slot.band,
-        power: slot.name,
-        name: socketVerb(slot, given),
-        glyph: given.glyph || slot.glyph,
-        badge: given.badge || '',
-        description: (given.description || slot.description || '')
-          + (slot.index === BOMB_SLOT_INDEX
-            ? (cycleLabel ? ` Cycle: ${cycleLabel}.` : '')
-            : ''),
-        why: given.why || '',
-        live: given.live === true,
-        state: bound ? (given.state || 'ready') : 'empty',
-        cooldownMs: Number(given.cooldownMs) || 0,
-        answer: null,
-        claimedBy: null,
-      };
-    });
-  }
-
-  // The lead entry sits outside the rank, so a prompt's claim (which hands answers out by rank
-  // position) can never borrow it or shift the rank's answers by one.
-  function leadSlots(model) {
-    return LEAD_SLOTS.map((slot) => {
-      const given = (model || {})[slot.index] || {};
-      const hidden = given.hidden === true;
-      const ready = Number.isFinite(given.ready) ? Math.max(0, Math.min(1, given.ready)) : 1;
-      return {
-        index: slot.index, band: slot.band, power: slot.name, name: slot.name, glyph: slot.glyph, badge: '',
-        description: slot.description, why: given.why || '', live: given.live === true,
-        state: hidden || !labels[slot.index] ? 'empty' : (given.state || 'ready'), hidden, ready,
-        cooldownMs: Number(given.cooldownMs) || 0, answer: null, claimedBy: null, lead: true,
-      };
-    });
-  }
-
-  function render(model, now) {
-    const resolved = applyClaims(baseSlots(model), claims, now);
-    const lead = leadSlots(model);
-    resolved.slots = [...lead, ...resolved.slots];
-    // Signature covers everything that changes pixels EXCEPT cooldown remaining — that animates in
-    // CSS, so letting it into the signature would rebuild the DOM every frame and defeat the point.
-    const signature = resolved.slots
-      .map((s) => `${s.index}:${s.lead ? `${s.hidden ? 'H' : ''}${Math.round(s.ready * 20)}:` : ''}${s.state}:${s.answer == null ? s.name : `=${s.answer}`}:${labels[s.index]}:${s.glyph}:${s.badge}:${s.description}:${s.why}:${s.live === true ? 'L' : ''}`)
-      .join('|') + `|teach:${liveTeachVerb.mechanic}`;
-    if (signature === lastSignature) return;
-    lastSignature = signature;
-
-    // REMOVE the attribute when nothing is claimed. Setting it to '' still leaves `data-claimed=""`
-    // in the DOM, which matches the `[data-claimed]` selector — so every slot name rendered in the
-    // "prompt is borrowing this key" amber even on an idle rail.
-    if (resolved.claimed) el.dataset.claimed = String(resolved.mode);
-    else delete el.dataset.claimed;
-    el.innerHTML = BANDS.map((band) => {
-      const inBand = resolved.slots.filter((s) => s.band === band);
-      if (inBand.length && inBand.every((s) => s.hidden)) return '';
-      return `<div class="sf-prail__band" data-band="${band}">`
-        + `<span class="sf-prail__label">${band === BAND_BAY ? escapeRailText(inBand[0]?.badge || 'BAY') : band}</span>`
-        + `<div class="sf-prail__slots">${inBand.map((s) => slotMarkup(s, labels[s.index])).join('')}</div>`
-        + `</div>`;
-    }).join('');
-
-    slotNodes.clear();
-    for (const node of el.querySelectorAll('[data-slot]')) {
-      slotNodes.set(Number(node.getAttribute('data-slot')), node);
-    }
-    for (const slot of resolved.slots) startSweep(slot);
-  }
-
-  // Hand the cooldown to CSS. Writing `animation-duration` once and letting the compositor run the
-  // dash sweep is what keeps this module off the frame loop entirely.
-  function startSweep(slot) {
-    const node = slotNodes.get(slot.index);
-    if (!node) return;
-    const ring = node.querySelector('.sf-pslot__sweep circle');
-    if (!ring) return;
-    if (slot.state === 'cooling' && slot.cooldownMs > 0) {
-      // The rail's innerHTML was rebuilt just above, so this ring is a fresh node and its animation
-      // starts from zero on its own: no restart trick, and no forced layout to flush one.
-      ring.style.animation = `sf-pslot-sweep ${slot.cooldownMs}ms linear forwards`;
-    } else {
-      ring.style.animation = 'none';
-    }
-  }
-
-  return {
-    el,
-    /** Refresh key labels after a rebind. */
-    setBindings(bindings) { labels = resolveSlotLabels(bindings); cycleLabel = codeToLabel(bindings?.cycleBomb?.[0]) || ''; lastSignature = ''; },
-    /** `model` is `{ [slotIndex]: { state, name, glyph, cooldownMs } }`. */
-    update(model, now = 0) { render(model, now); },
-    claim(payload) {
-      if (!payload || !payload.claimId) return;
-      claims = claims.filter((c) => c.claimId !== payload.claimId).concat([payload]);
-      lastSignature = '';
-    },
-    release(claimId) {
-      claims = claims.filter((c) => c.claimId !== claimId);
-      lastSignature = '';
-    },
-    /** Test seam: the claims the rail currently believes are live. */
-    activeClaims() { return claims.slice(); },
-    destroy() { claims = []; slotNodes.clear(); el.remove(); },
-  };
 }

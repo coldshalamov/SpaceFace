@@ -14,7 +14,7 @@ import {
   liveTeachingVerb,
   repeatsLiveTeachingVerb,
 } from '../src/ui/swarmTeaching.js';
-import { createPowerRail, liveTeachVerb } from '../src/ui/powerRail.js';
+import { liveTeachVerb } from '../src/ui/powerRail.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
@@ -281,24 +281,6 @@ test('the live verb leaves with its card, and unrelated lines are never dropped'
     assert.equal(liveTeachVerb.mechanic, '', 'retired card releases the rail');
     assert.equal(repeatsLiveTeachingVerb('Anything you can throw is ammunition.'), false);
   });
-});
-
-test('the power rail drops a socket hint only while its own verb card is up', () => {
-  const env = installDom();
-  try {
-    const rail = createPowerRail({ document: env.doc });
-    liveTeachVerb.mechanic = 'rope';
-    rail.update({}, 0);
-    const html = JSON.stringify(rail.el.innerHTML ?? '');
-    assert.doesNotMatch(html, /Hook anything/, 'Rope hint is held while the Rope card teaches it');
-    assert.match(html, /Drags everything near the cursor together|Pull/, 'other sockets keep their hints');
-    liveTeachVerb.mechanic = '';
-    rail.update({}, 0);
-    assert.match(JSON.stringify(rail.el.innerHTML ?? ''), /Hook anything/, 'the hint returns when the card is gone');
-  } finally {
-    liveTeachVerb.mechanic = '';
-    env.restore();
-  }
 });
 
 test('TOO FAR: an asked denial keeps its words for the full pill; a passive one shows no box', async () => {

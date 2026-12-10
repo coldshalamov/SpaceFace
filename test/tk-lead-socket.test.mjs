@@ -2,9 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOrdnanceGroups, readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
-import { createPowerRail, RAIL_SLOTS, TK_SLOT_INDEX, telekinesisFill } from '../src/ui/powerRail.js';
+import { RAIL_SLOTS, TK_SLOT_INDEX, telekinesisFill } from '../src/ui/powerRail.js';
 import { telekinesisRechargeFor } from '../src/data/telekinesis.js';
-import { installDom } from './helpers/mini-dom.mjs';
 
 function stateWith({ readyAt, device, simTime = 100 } = {}) {
   const entities = new Map();
@@ -66,13 +65,13 @@ test('not owned (Adventure before the Powers node) hides the tile', () => {
   assert.equal(readOrdnanceModel(st, null, {})[String(TK_SLOT_INDEX)].hidden, true);
 });
 
-test('the rail draws the lead tile first, with a fill bound to ready and the lead marker', () => {
-  const dom = installDom();
-  const rail = createPowerRail({ bindings: {} });
-  rail.update({ [TK_SLOT_INDEX]: { state: 'cooldown', ready: 0.5 } }, 0);
-  const html = rail.el.innerHTML;
-  assert.ok(html.indexOf('data-slot="9"') >= 0 && html.indexOf('data-slot="9"') < html.indexOf('data-slot="1"'), 'lead first');
-  assert.match(html, /data-rail-lead="1"/);
-  assert.match(html, /width:50%/);
-  if (dom && typeof dom.restore === 'function') dom.restore();
+test('the lead tile rides the live cluster model first, its fill bound to ready', () => {
+  const st = stateWith({ readyAt: 100 });
+  const total = telekinesisRechargeFor(st, 1);
+  st.player.telekinesis.readyAt = 100 + total / 2;
+  const groups = buildOrdnanceGroups(null);
+  assert.equal(groups[0].slots[0].id, String(TK_SLOT_INDEX), 'lead first on the live bar');
+  const e = readOrdnanceModel(st, null, {})[String(TK_SLOT_INDEX)];
+  assert.equal(e.lead, true);
+  assert.ok(Math.abs(e.ready - 0.5) < 1e-9, 'half recharged reads half full');
 });

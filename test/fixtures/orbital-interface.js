@@ -5,7 +5,6 @@ import { CSS as navigationCss } from '../../src/ui/views/navigationStyles.js';
 import { injectHudCss } from '../../src/ui/views/hudStyles.js';
 import { shipConditionMarkup, updateShipCondition, hudBarMarkup } from '../../src/ui/views/flightInstruments.js';
 import { targetFrameHtml } from '../../src/ui/views/targetFrame.js';
-import { createPowerRail, RAIL_SLOTS } from '../../src/ui/powerRail.js';
 import { techTreeScreen } from '../../src/ui/screens/techTree.js';
 import { TACTICAL_MAP_PALETTE as palette, drawPlayerHull, drawStationGlyph, drawHostileGlyph, drawGateGlyph, drawObjectiveBracket, drawObjectiveCorridor } from '../../src/ui/map/tacticalMapGrammar.js';
 import { iconHtml } from '../../src/ui/views/identity.js';
@@ -140,8 +139,7 @@ function flight() {
   }
   const radar=el('canvas');radar.width=240;radar.height=240;radar.setAttribute('aria-label','Radar glyph fixture');radar.style.cssText='width:220px;height:220px;border:1px solid #63765b;background:#101916';right.appendChild(radar);hud.appendChild(right);
   const g=radar.getContext('2d');g.strokeStyle='#526047';[45,80,110].forEach(radius=>{g.beginPath();g.arc(120,120,radius,0,Math.PI*2);g.stroke();});drawPlayerHull(g,120,120,0);drawStationGlyph(g,177,70);drawObjectiveBracket(g,177,70);if(edge==='danger')drawHostileGlyph(g,70,80,1.2);
-  const bindings=Object.fromEntries(RAIL_SLOTS.filter(s=>s.action).map(s=>[s.action,['Digit'+s.index]])), rail=createPowerRail({bindings});rail.update({4:{state:'cooling',cooldownMs:4000},7:{state:'armed'},8:{state:'locked'}});hud.appendChild(rail.el);window.ORBITAL_QA.powerRail=rail;
   const note=el('div','qa-world-omitted','World renderer not mounted · production flight instruments only');note.style.cssText='position:fixed;top:45%;left:50%;transform:translateX(-50%);font:13px "Instrument Sans",sans-serif;color:#7a887d;max-width:40vw;text-align:center';document.body.appendChild(note);
-  window.ORBITAL_QA.scope='Native instruments/target markup/power-rail/glyph code; synthetic read models; no live flight, targeting or simulation.';
+  window.ORBITAL_QA.scope='Native instruments/target markup/glyph code; synthetic read models; no live flight, targeting or simulation.';
 }
 try{if(screen==='title')title();else if(screen==='pause')pause();else if(screen==='settings')settings();else if(screen==='gameover')gameover();else if(screen==='saves')saves();else if(screen==='research')research();else if(screen==='navigation')navigation();else if(screen==='flight')flight();else station(screen==='station'?'market':screen);window.ORBITAL_QA.ready=true;}catch(error){document.body.textContent='FIXTURE ERROR: '+error.stack;window.ORBITAL_QA.error=error.stack;throw error;}
