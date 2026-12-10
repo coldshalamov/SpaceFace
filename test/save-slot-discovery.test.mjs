@@ -29,7 +29,7 @@ function currentEnvelope() {
 function compressedEnvelope() {
   const raw = currentEnvelope();
   return JSON.stringify({ fmt: 'spaceface-save-gz', gz: 1, version: CURRENT_VERSION,
-    savedAt: WHEN, payload: gzipSync(raw).toString('base64') });
+    savedAt: WHEN, playtimeS: 3600, payload: gzipSync(raw).toString('base64') });
 }
 
 function storageFor(t, entries = {}) {
@@ -103,7 +103,7 @@ for (const [name, raw] of [['current', currentEnvelope()], ['legacy v1', LEGACY]
 test('title index and facade metadata cannot advertise reserved profile names as slots', t => {
   const polluted = { achievements: { savedAt: '2099-01-01', playtimeS: 99999 },
     crucible_meta: { savedAt: '2099-01-01', playtimeS: 99999 },
-    'custom-route': { savedAt: WHEN, playtimeS: 1 } };
+    'custom-route': { savedAt: WHEN, playtimeS: 60 } };
   storageFor(t, { 'sf.save.index': JSON.stringify(polluted) });
   const expected = [{ name: 'fade' },
     { name: 'game:load', payload: { slot: 'custom-route' } }];
@@ -123,7 +123,7 @@ test('pure slot identity matches the registered save API for valid, reserved and
   const polluted = {
     achievements: { savedAt: '2099-01-01', playtimeS: 99999 },
     crucible_meta: { savedAt: '2099-01-01', playtimeS: 99999 },
-    'custom-route': { savedAt: WHEN, playtimeS: 1 },
+    'custom-route': { savedAt: WHEN, playtimeS: 60 },
   };
   assert.equal(selectLatestOccupiedSlotReadModel(polluted, isSaveSlotIdReadModel), 'custom-route');
   assert.equal(selectLatestOccupiedSlotReadModel(polluted, isSaveSlotIdFromOwner), 'custom-route');
