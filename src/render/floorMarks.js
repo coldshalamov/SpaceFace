@@ -20,7 +20,11 @@
 
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
-import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_SIDES } from '../data/foundryHall.js';
+import {
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_PORTALS, FOUNDRY_HALL_SIDES,
+  FOUNDRY_PARTITION_GAPS, FOUNDRY_PORTAL_HALF_WIDTH, FOUNDRY_WALL_HALF_DEPTH,
+} from '../data/foundryHall.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { FOUNDRY_LEVEL_PLAN } from './arenaSets/foundryLevelArchitecture.js';
 import { buildFoundryLightBakeSpec } from './arenaSets/foundryLightBake.js';
@@ -47,6 +51,18 @@ export const FLOOR_MARK_DENT_MIN_MOMENTUM = 6000;
 export const FLOOR_MARK_DENT_MASSIVE_MOMENTUM = 20000;
 export const FLOOR_MARK_DENT_MIN_SIZE_WU = 20;
 export const FLOOR_MARK_DENT_MAX_SIZE_WU = 50;
+
+// Kill scorch sizes (visible decal diameter, WU) by what died: a wasp-class hull leaves a small
+// soot mark, a heavy a larger one, a capital or boss a big one. A hard hit on a wall leaves a
+// half-moon at its base at 0.7 of the mover's table size. Long-term, a settled scorch fades to
+// 55% by 40 s and stays there (only a retiring mark ever reaches zero: a totem mark still fades out).
+export const FLOOR_MARK_SCORCH_SMALL_WU = 6;
+export const FLOOR_MARK_SCORCH_HEAVY_WU = 14;
+export const FLOOR_MARK_SCORCH_BOSS_WU = 28;
+export const FLOOR_MARK_SCORCH_FADE_S = 40;
+export const FLOOR_MARK_SCORCH_AGED_ALPHA = 0.55;
+export const FLOOR_MARK_WALL_SCORCH_RANGE_WU = 14;
+export const FLOOR_MARK_WALL_SCORCH_SHARE = 0.7;
 
 export const FLOOR_MARK_SCRAPE_MIN_SPEED_WU = 60;
 export const FLOOR_MARK_SCRAPE_WIDTH_WU = 8;
@@ -186,6 +202,43 @@ export function resolveFloorMarkKind(kind) {
   }
   if (typeof kind === 'string' && FLOOR_MARK_KIND[kind] !== undefined) return FLOOR_MARK_KIND[kind];
   return FLOOR_MARK_KIND.scorch;
+}
+
+/**
+ * The table size for a ship class, or null when the class is not on the table. The class strings
+ * are the ones live kill payloads carry (`victimClass` = data.shipClass, src/data): fighter and
+ * drone hulls are the wasp-class smalls; gunship, frigate, guardian and freighter are the heavies;
+ * capital is the boss tier ('boss'/'large' are victimClass aliases other readers already treat
+ * as capital, and 'military' marks a heavy hull).
+ */
+export function knownScorchClassSize(shipClass) {
+  switch (String(shipClass || '').toLowerCase()) {
+    case 'fighter':
+    case 'drone':
+      return FLOOR_MARK_SCORCH_SMALL_WU;
+    case 'gunship':
+    case 'frigate':
+    case 'guardian':
+    case 'freighter':
+    case 'military':
+      return FLOOR_MARK_SCORCH_HEAVY_WU;
+    case 'capital':
+    case 'boss':
+    case 'large':
+      return FLOOR_MARK_SCORCH_BOSS_WU;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Visible kill-scorch diameter (WU) for what died. A known class reads the table above; a body
+ * with no class on record defaults by its radius, as wide as the body itself.
+ */
+export function scorchSizeForMass(shipClass, radius) {
+  const known = knownScorchClassSize(shipClass);
+  if (known !== null) return known;
+  return clamp(finite(radius, 14) * 1.55, 8, 90) * 0.8 * 2;
 }
 
 /** Dent diameter (20..50 WU) mapped linearly from Heavy (6,000) to Massive (20,000+) momentum. */
@@ -594,6 +647,13 @@ export class FloorMarkRing {
         this._touch(i);
         changed = true;
       }
+      // A settling scorch's alpha eases over 40 s: refresh it a few times a second while it
+      // settles (the steps are far too small to see), then leave it settled at its floor.
+      if (k === FLOOR_MARK_KIND.scorch && this.retiring[i] !== 1 && prevAge < FLOOR_MARK_SCORCH_FADE_S
+        && Math.floor(prevAge / 2) !== Math.floor(age / 2)) {
+        this._touch(i);
+        changed = true;
+      }
       if (this.retiring[i] === 1) {
         const span = this.retireSpan[i];
         this.retireElapsed[i] += stepDt;
@@ -659,6 +719,11 @@ export class FloorMarkRing {
     // press rim carry heat.
     if (k === FLOOR_MARK_KIND.scorch) {
       steelMix = 0;
+      // The room keeps the story: a settled scorch eases to 55% by 40 s and never below it.
+      // A retiring mark is exempt — it fades to zero above (totem marks must still vanish).
+      if (this.retiring[i] !== 1) {
+        alpha *= 1 - (1 - FLOOR_MARK_SCORCH_AGED_ALPHA) * clamp01(age / FLOOR_MARK_SCORCH_FADE_S);
+      }
     } else if (k === FLOOR_MARK_KIND.scrape) {
       steelMix = 1.0;
     } else if (k === FLOOR_MARK_KIND.dent) {
@@ -2534,9 +2599,94 @@ export function createFloorMarksSystem(scene, options = {}) {
     return addTotemMark(x, z, length, heading, base * 0.62);
   }
 
+  /** A scorch of a decided visible size (the table, or a wall half-moon's share of it). */
+  function addSizedScorch(x, z, visibleSize, angle) {
+    const visible = finite(visibleSize, FLOOR_MARK_SCORCH_HEAVY_WU);
+    if (!(visible > 0)) return -1;
+    const ang = angle === undefined ? deterministicAngle(x, z) : finite(angle, 0);
+    return ring.add(FLOOR_MARK_KIND.scorch, x, z, visible / FLOOR_MARK_SCORCH_FILL, ang, 0);
+  }
+
+  // Explosions keep their blast-radius sizing: a detonation has no victim class to read.
   function addScorch(x, z, blastRadius) {
-    const size = clamp(finite(blastRadius, 24), 8, 90) * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL;
-    return ring.add(FLOOR_MARK_KIND.scorch, x, z, size, deterministicAngle(x, z), 0);
+    const visible = clamp(finite(blastRadius, 24), 8, 90) * 0.8 * 2;
+    return addSizedScorch(x, z, visible);
+  }
+
+  function inFoundry() {
+    return !!(boundState && boundState.run && boundState.run.arenaId === FOUNDRY_ARENA_ID);
+  }
+
+  function insideHall(x, z) {
+    return Math.abs(x - hallCenterX) <= FOUNDRY_HALL_HALF_X && Math.abs(z - hallCenterZ) <= FOUNDRY_HALL_HALF_Z;
+  }
+
+  /**
+   * The nearest wall base to a hall-local point: the point on the wall's inner face (where the
+   * floor meets the wall) nearest to (x, z), in world coordinates, with the distance to it.
+   * Doors, portals and partition gaps are not wall: the solid intervals skip them.
+   */
+  function nearestWallBase(x, z) {
+    const lx = x - hallCenterX;
+    const lz = z - hallCenterZ;
+    let best = null;
+    for (const name in FOUNDRY_HALL_SIDES) {
+      const side = FOUNDRY_HALL_SIDES[name];
+      if (!side) continue;
+      const openings = [];
+      if (name === 'partition_w' || name === 'partition_e') {
+        for (let i = 0; i < FOUNDRY_PARTITION_GAPS.length; i++) {
+          const gap = FOUNDRY_PARTITION_GAPS[i];
+          openings.push([gap.c - gap.h, gap.c + gap.h]);
+        }
+      } else {
+        for (let i = 0; i < FOUNDRY_HALL_PORTALS.length; i++) {
+          const portal = FOUNDRY_HALL_PORTALS[i];
+          if (portal.side !== name) continue;
+          openings.push([portal.along - FOUNDRY_PORTAL_HALF_WIDTH, portal.along + FOUNDRY_PORTAL_HALF_WIDTH]);
+        }
+      }
+      openings.sort((p, q) => p[0] - q[0]);
+      let cursor = side.from;
+      for (let o = 0; o <= openings.length; o++) {
+        const segTo = o < openings.length ? openings[o][0] : side.to;
+        if (segTo > cursor) {
+          const along = clamp(side.axis === 'x' ? lx : lz, cursor, segTo);
+          let bx;
+          let bz;
+          if (side.axis === 'x') {
+            bx = along;
+            bz = side.line + side.normal.z * FOUNDRY_WALL_HALF_DEPTH;
+          } else {
+            bz = along;
+            // A partition has two faces: the base on the side the blow came from.
+            const onWest = name === 'partition_w' || name === 'partition_e' ? lx < side.line : false;
+            bx = side.line + (onWest ? -FOUNDRY_WALL_HALF_DEPTH : side.normal.x * FOUNDRY_WALL_HALF_DEPTH);
+          }
+          const dx = bx - lx;
+          const dz = bz - lz;
+          const dist = Math.hypot(dx, dz);
+          if (!best || dist < best.dist) best = { x: bx + hallCenterX, z: bz + hallCenterZ, dist };
+        }
+        if (o < openings.length && openings[o][1] > cursor) cursor = openings[o][1];
+      }
+    }
+    return best;
+  }
+
+  /**
+   * A hard hit on a wall leaves a half-moon at its base: the scorch centre sits on the wall's
+   * inner face, so the wall clips the far half and the room keeps a crescent. Sized at 0.7 of
+   * the mover's table size, angled facing the wall.
+   */
+  function addWallBaseScorch(x, z, mover) {
+    if (!inFoundry()) return -1;
+    const wall = nearestWallBase(x, z);
+    if (!wall || wall.dist > FLOOR_MARK_WALL_SCORCH_RANGE_WU) return -1;
+    const moverClass = mover && mover.data ? (mover.data.shipClass || mover.data.class) : null;
+    const table = scorchSizeForMass(moverClass || (mover && mover.type), mover && mover.radius);
+    const ang = Math.atan2(wall.z - z, wall.x - x);
+    return addSizedScorch(wall.x, wall.z, table * FLOOR_MARK_WALL_SCORCH_SHARE, ang);
   }
 
   /** A room kill by fire: 60 WU of molten slag where the body burned, cooling to a black stain. */
@@ -2632,10 +2782,25 @@ export function createFloorMarksSystem(scene, options = {}) {
     // machine kill, and its own event raises the press print or the slag. Nothing burned.
     const arenaId = boundState && boundState.run && boundState.run.arenaId;
     if (arenaId && (p.killerId === arenaId || p.cause === arenaId)) return;
-    // The burn is as wide as the body's own blast radius (the sim's kill event carries none, but
-    // the body is still in the state at the instant it dies).
+    // No mark outside the hall: in the Foundry a death past the walls leaves nothing on the deck.
+    if (inFoundry() && !insideHall(pos.x, pos.z)) return;
+    // Sized by what died: the kill payload carries victimClass (the victim's shipClass), and the
+    // body is still in the state at the instant it dies for its class and radius. A class on the
+    // table decides the size; an unclassed body defaults by its radius (its blast radius, when
+    // the event carries one, as wide as the body itself).
     const victim = entityAt(boundState, p.id);
-    const slot = addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, finite(victim && victim.radius, 14)) * 1.55));
+    const victimClass = p.victimClass || p.shipClass
+      || (victim && victim.data && (victim.data.shipClass || victim.data.class)) || p.type;
+    const classSize = knownScorchClassSize(victimClass);
+    let visibleSize;
+    if (classSize !== null) {
+      visibleSize = classSize;
+    } else if (Number.isFinite(p.blastRadius)) {
+      visibleSize = clamp(p.blastRadius, 8, 90) * 0.8 * 2;
+    } else {
+      visibleSize = scorchSizeForMass(victimClass, finite(p.radius, finite(victim && victim.radius, 14)));
+    }
+    const slot = addSizedScorch(pos.x, pos.z, visibleSize);
     // Kept for this instant only: a crush event that follows at once takes it back.
     if (deathScorchFrame !== frameStamp) {
       deathScorch.clear();
@@ -2716,7 +2881,12 @@ export function createFloorMarksSystem(scene, options = {}) {
       const effMass = (ma > 0 && mb > 0) ? (ma * mb) / (ma + mb) : Math.max(ma, mb);
       if (effMass > 0) momentum = Math.max(momentum, effMass * p.preSolveClosingSpeed);
     }
-    if (momentum >= FLOOR_MARK_DENT_MIN_MOMENTUM) recordImpactDent(p.pos.x, p.pos.z, momentum);
+    if (momentum >= FLOOR_MARK_DENT_MIN_MOMENTUM) {
+      recordImpactDent(p.pos.x, p.pos.z, momentum);
+      // A heavy blow near a wall also crescents its base (the mover is the non-solid body).
+      const mover = isSolidSupportEntity(a) ? b : (isSolidSupportEntity(b) ? a : (a || b));
+      addWallBaseScorch(p.pos.x, p.pos.z, mover);
+    }
   }
 
   function onCollisionConsequence(p) {

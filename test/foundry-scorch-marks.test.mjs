@@ -1,0 +1,241 @@
+// Foundry scorch decals: a kill leaves soot sized by what died (wasp-class 6 WU, heavy 14 WU,
+// capital/boss 28 WU), a hard hit on a wall leaves a half-moon at its base, and an old scorch
+// settles at 55% (never zero, unless it is retiring — totem marks still fade out). Driven through
+// the live producers: entity:killed (victimClass = the victim's shipClass) and physics:impact.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {
+  FLOOR_MARK_DENT_MIN_MOMENTUM,
+  FLOOR_MARK_KIND,
+  FLOOR_MARK_SCORCH_AGED_ALPHA,
+  FLOOR_MARK_SCORCH_BOSS_WU,
+  FLOOR_MARK_SCORCH_FADE_S,
+  FLOOR_MARK_SCORCH_FILL,
+  FLOOR_MARK_SCORCH_HEAVY_WU,
+  FLOOR_MARK_SCORCH_SMALL_WU,
+  FLOOR_MARK_WALL_SCORCH_RANGE_WU,
+  FLOOR_MARK_WALL_SCORCH_SHARE,
+  createFloorMarksSystem,
+  knownScorchClassSize,
+  scorchSizeForMass,
+} from '../src/render/floorMarks.js';
+import {
+  FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_WALL_HALF_DEPTH,
+} from '../src/data/foundryHall.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+
+function createMiniBus() {
+  const listeners = new Map();
+  return {
+    on(event, fn) {
+      let arr = listeners.get(event);
+      if (!arr) { arr = []; listeners.set(event, arr); }
+      arr.push(fn);
+      return () => {
+        const idx = arr.indexOf(fn);
+        if (idx >= 0) arr.splice(idx, 1);
+      };
+    },
+    emit(event, payload) {
+      const arr = listeners.get(event);
+      if (!arr) return;
+      for (const fn of arr.slice()) fn(payload);
+    },
+  };
+}
+
+function makeSystem(entities = []) {
+  const fm = createFloorMarksSystem(new THREE.Scene());
+  const bus = createMiniBus();
+  const state = {
+    entities: new Map(entities.map((e) => [e.id, e])),
+    run: { arenaId: FOUNDRY_ARENA_ID },
+  };
+  fm.bindBus(bus, state);
+  fm.update(0, { active: true, hallCenter: { x: 0, z: 0 }, lamps: [] });
+  return { fm, bus, state };
+}
+
+const ship = (id, shipClass, radius) => ({
+  id, alive: true, type: 'ship', radius, pos: { x: 0, z: 0 }, data: { shipClass },
+});
+const wallEntity = (id) => ({
+  id, alive: true, type: 'wall', radius: 24, pos: { x: 0, z: 0 }, data: { foundryHallPiece: 'wall' },
+});
+
+/** Active slots of one kind, oldest first. */
+function slotsOf(fm, kind) {
+  const out = [];
+  for (let i = 0; i < fm.ring.capacity; i++) {
+    if (fm.ring.active[i] === 1 && fm.ring.kind[i] === kind) out.push(i);
+  }
+  return out.sort((a, b) => fm.ring.birthOrder[a] - fm.ring.birthOrder[b]);
+}
+const visibleOf = (fm, slot) => fm.ring.sizeX[slot] * FLOOR_MARK_SCORCH_FILL;
+
+test('scorchSizeForMass reads the enumerated ship classes, and defaults by radius', () => {
+  // The shipClass strings live kills carry (src/data), wasp-class first.
+  assert.equal(scorchSizeForMass('fighter', 12), FLOOR_MARK_SCORCH_SMALL_WU);
+  assert.equal(scorchSizeForMass('drone', 10), FLOOR_MARK_SCORCH_SMALL_WU);
+  assert.equal(scorchSizeForMass('gunship', 20), FLOOR_MARK_SCORCH_HEAVY_WU);
+  assert.equal(scorchSizeForMass('frigate', 18), FLOOR_MARK_SCORCH_HEAVY_WU);
+  assert.equal(scorchSizeForMass('guardian', 21), FLOOR_MARK_SCORCH_HEAVY_WU);
+  assert.equal(scorchSizeForMass('freighter', 23), FLOOR_MARK_SCORCH_HEAVY_WU);
+  assert.equal(scorchSizeForMass('capital', 60), FLOOR_MARK_SCORCH_BOSS_WU);
+  assert.equal(knownScorchClassSize('capital'), FLOOR_MARK_SCORCH_BOSS_WU);
+  // No class on record: as wide as the body itself (radius x 1.55 blast, x 0.8 across).
+  assert.ok(Math.abs(scorchSizeForMass('ship', 12) - 12 * 1.55 * 0.8 * 2) < 1e-9);
+  assert.ok(Math.abs(scorchSizeForMass(null, 14) - 14 * 1.55 * 0.8 * 2) < 1e-9);
+});
+
+test('kills through entity:killed lay scorches sized by the victim class, cold soot', () => {
+  const { fm, bus } = makeSystem([
+    ship(1, 'fighter', 12),
+    ship(2, 'gunship', 20),
+    ship(3, 'capital', 60),
+    ship(4, 'drone', 10),
+    ship(5, 'freighter', 23),
+    ship(6, 'ship', 12),
+  ]);
+  // Live payload shapes: damage.js sends victimClass; one kill reads the class off the body.
+  bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, cause: 'kinetic', pos: { x: 100, z: 100 } });
+  bus.emit('entity:killed', { id: 2, type: 'ship', killerId: 99, cause: 'kinetic', pos: { x: 200, z: 100 } });
+  bus.emit('entity:killed', { id: 3, type: 'ship', victimClass: 'capital', killerId: 99, cause: 'kinetic', pos: { x: 300, z: 100 } });
+  bus.emit('entity:killed', { id: 4, type: 'drone', victimClass: 'drone', killerId: 99, cause: 'kinetic', pos: { x: 400, z: 100 } });
+  bus.emit('entity:killed', { id: 5, type: 'ship', victimClass: 'freighter', killerId: 99, cause: 'kinetic', pos: { x: 500, z: 100 } });
+  bus.emit('entity:killed', { id: 6, type: 'ship', radius: 12, killerId: 99, cause: 'kinetic', pos: { x: 600, z: 100 } });
+
+  const scorches = slotsOf(fm, FLOOR_MARK_KIND.scorch);
+  assert.equal(scorches.length, 6, 'one scorch per kill');
+  const sizes = scorches.map((s) => Math.round(visibleOf(fm, s) * 100) / 100);
+  assert.deepEqual(sizes, [6, 14, 28, 6, 14, 29.76],
+    'fighter 6, gunship(body class) 14, capital 28, drone 6, freighter 14, unclassed by radius');
+  for (const slot of scorches) {
+    assert.equal(fm.ring.heat0[slot], 0, 'laid cold: scorch is soot and never glows');
+    const vis = {};
+    fm.ring.computeSlotVisual(slot, vis);
+    assert.equal(vis.heat, 0);
+    assert.equal(vis.steelMix, 0);
+    assert.equal(vis.alpha, 1);
+  }
+  fm.dispose();
+});
+
+test('a hard physics:impact near a wall crescents its base; below the gate or far from a wall it does not', () => {
+  const { fm, bus } = makeSystem([ship(1, 'fighter', 12), ship(2, 'gunship', 20), wallEntity(99)]);
+  const southFace = FOUNDRY_HALL_HALF_Z;
+  const near = { x: 100, z: southFace - 10 };
+
+  // 8,500 momentum (>= 6,000 heavy gate, under massive): dent at the blow, half-moon at the base.
+  bus.emit('physics:impact', { aId: 1, bId: 99, dp: 8500, pos: near });
+  let scorches = slotsOf(fm, FLOOR_MARK_KIND.scorch);
+  assert.equal(scorches.length, 1, 'the wall blow lays one half-moon');
+  const moon = scorches[0];
+  assert.equal(fm.ring.worldX[moon], 100);
+  assert.equal(fm.ring.worldZ[moon], southFace, 'centred on the wall base line, so the wall clips its far half');
+  assert.ok(Math.abs(visibleOf(fm, moon) - FLOOR_MARK_SCORCH_SMALL_WU * FLOOR_MARK_WALL_SCORCH_SHARE) < 1e-3,
+    '0.7 of the fighter table size');
+  assert.ok(Math.abs(fm.ring.angle[moon] - Math.PI / 2) < 1e-3, 'angled facing the wall');
+  assert.equal(slotsOf(fm, FLOOR_MARK_KIND.dent).length, 1, 'the dent is still recorded at the blow');
+
+  // Below the heavy gate: nothing new.
+  bus.emit('physics:impact', { aId: 1, bId: 99, dp: FLOOR_MARK_DENT_MIN_MOMENTUM - 1, pos: near });
+  assert.equal(slotsOf(fm, FLOOR_MARK_KIND.scorch).length, 1, 'no half-moon under 6,000 momentum');
+
+  // Hard, but far from any wall: dent only, no crescent.
+  bus.emit('physics:impact', { aId: 2, bId: 99, dp: 8500, pos: { x: 100, z: 1000 } });
+  assert.equal(slotsOf(fm, FLOOR_MARK_KIND.scorch).length, 1, 'no half-moon away from a wall');
+
+  // A gunship mover against the west wall base: 0.7 of the heavy size, facing -x.
+  const westFace = -FOUNDRY_HALL_HALF_X;
+  bus.emit('physics:impact', { aId: 2, bId: 99, dp: 9000, pos: { x: westFace + 8, z: -500 } });
+  scorches = slotsOf(fm, FLOOR_MARK_KIND.scorch);
+  assert.equal(scorches.length, 2);
+  const westMoon = scorches[1];
+  assert.equal(fm.ring.worldX[westMoon], westFace);
+  assert.equal(fm.ring.worldZ[westMoon], -500);
+  assert.ok(Math.abs(visibleOf(fm, westMoon) - FLOOR_MARK_SCORCH_HEAVY_WU * FLOOR_MARK_WALL_SCORCH_SHARE) < 1e-3);
+  assert.ok(Math.abs(Math.abs(fm.ring.angle[westMoon]) - Math.PI) < 1e-3, 'angled facing the west wall');
+
+  // A partition face works the same way, on the side the blow came from.
+  bus.emit('physics:impact', { aId: 1, bId: 99, dp: 9000, pos: { x: FOUNDRY_PARTITION_X - FOUNDRY_WALL_HALF_DEPTH - 10, z: 500 } });
+  scorches = slotsOf(fm, FLOOR_MARK_KIND.scorch);
+  assert.equal(scorches.length, 3, 'a partition blow crescents the partition base');
+  assert.equal(fm.ring.worldX[scorches[2]], FOUNDRY_PARTITION_X - FOUNDRY_WALL_HALF_DEPTH);
+  assert.equal(fm.ring.worldZ[scorches[2]], 500);
+  fm.dispose();
+});
+
+test('no mark lands outside the hall', () => {
+  const { fm, bus } = makeSystem([ship(1, 'fighter', 12), ship(3, 'capital', 60)]);
+  bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, pos: { x: FOUNDRY_HALL_HALF_X + 500, z: 0 } });
+  bus.emit('entity:killed', { id: 3, type: 'ship', victimClass: 'capital', killerId: 99, pos: { x: 0, z: -FOUNDRY_HALL_HALF_Z - 500 } });
+  assert.equal(fm.ring.activeCount, 0, 'deaths past the walls lay nothing on the deck');
+
+  bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, pos: { x: 10, z: 10 } });
+  for (let i = 0; i < fm.ring.capacity; i++) {
+    if (fm.ring.active[i] !== 1) continue;
+    assert.ok(Math.abs(fm.ring.worldX[i]) <= FOUNDRY_HALL_HALF_X && Math.abs(fm.ring.worldZ[i]) <= FOUNDRY_HALL_HALF_Z,
+      `mark ${i} stays inside the hall`);
+  }
+  fm.dispose();
+});
+
+test('a settled scorch fades to 55% by 40 s and stays; a retiring totem mark still reaches zero', () => {
+  const { fm, bus } = makeSystem([ship(1, 'fighter', 12)]);
+  bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, pos: { x: 0, z: 0 } });
+  const slot = slotsOf(fm, FLOOR_MARK_KIND.scorch)[0];
+  const vis = {};
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.equal(vis.alpha, 1, 'fresh soot is full strength');
+
+  fm.ring.step(FLOOR_MARK_SCORCH_FADE_S / 2);
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.ok(Math.abs(vis.alpha - (1 - (1 - FLOOR_MARK_SCORCH_AGED_ALPHA) * 0.5)) < 1e-6, 'halfway to the floor at 20 s');
+
+  fm.ring.step(FLOOR_MARK_SCORCH_FADE_S / 2);
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.equal(vis.alpha, FLOOR_MARK_SCORCH_AGED_ALPHA, 'settled at 55% by 40 s');
+
+  fm.ring.step(600);
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.equal(fm.ring.active[slot], 1, 'ten minutes on, the mark is still there');
+  assert.equal(vis.alpha, FLOOR_MARK_SCORCH_AGED_ALPHA, 'never below the floor, never zero');
+
+  // The totem path shares KIND.scorch but retires to zero: the floor must not spare it.
+  const totem = fm.addStrikeScorch(300, 300);
+  assert.ok(totem >= 0);
+  assert.equal(fm.ring.retireSlot(totem, 1), true);
+  fm.ring.step(0.5);
+  fm.ring.computeSlotVisual(totem, vis);
+  assert.ok(Math.abs(vis.alpha - 0.5) < 1e-6, 'a retiring mark fades through the floor line to zero');
+  fm.ring.step(0.6);
+  assert.equal(fm.ring.active[totem], 0, 'gone once its fade finishes');
+  fm.dispose();
+});
+
+function scriptedStream() {
+  const { fm, bus } = makeSystem([ship(1, 'fighter', 12), ship(2, 'gunship', 20), ship(3, 'capital', 60), wallEntity(99)]);
+  bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, pos: { x: 120, z: -240 } });
+  bus.emit('entity:killed', { id: 2, type: 'ship', victimClass: 'gunship', killerId: 99, pos: { x: -480, z: 360 } });
+  bus.emit('physics:impact', { aId: 2, bId: 99, dp: 8500, pos: { x: 200, z: FOUNDRY_HALL_HALF_Z - 10 } });
+  bus.emit('entity:killed', { id: 3, type: 'ship', victimClass: 'capital', killerId: 99, pos: { x: 0, z: 0 } });
+  const marks = [];
+  for (let i = 0; i < fm.ring.capacity; i++) {
+    if (fm.ring.active[i] !== 1) continue;
+    marks.push([
+      fm.ring.kind[i], fm.ring.shape[i], fm.ring.worldX[i], fm.ring.worldZ[i],
+      fm.ring.sizeX[i], fm.ring.sizeZ[i], fm.ring.angle[i], fm.ring.heat0[i],
+    ]);
+  }
+  fm.dispose();
+  return marks;
+}
+
+test('a fixed event stream lays identical marks on a fresh floor', () => {
+  const first = scriptedStream();
+  const second = scriptedStream();
+  assert.ok(first.length >= 5, 'the stream laid kills, a dent and a half-moon');
+  assert.deepEqual(second, first, 'same stream, same marks: sizes, places, angles and shapes');
+});
