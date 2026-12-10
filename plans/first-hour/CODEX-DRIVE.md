@@ -6,6 +6,7 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 17:24: check:sim green at be4f3f094f1.** Goldens re-recorded.
 - **12-10 16:00: CUTOFF.** No new jobs start.
   - Fixes from the bug hunts and the wrap-up boots (the lead's sweep agent) continue until 17:15. Each must be small:
     one cause, one file or two, under 30 minutes.
