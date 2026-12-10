@@ -288,6 +288,11 @@ export function decodeShareBlock(text, expectedPrefix = null) {
  *
  *   v=2 describes a bare Round 1 Swarm launch funded at zero. It adds q (Threat IDs) and
  *   o (optional one-enemy opening), and carries no prefit, dated challenge, ghost or wreck.
+ *   v=2 also carries the build's sayable name (optional `buildName`, a plain string) when the
+ *   writer knew one; the checksum covers it like every other field. Cosmetic only: a missing,
+ *   blank or non-string name reads as no name and never changes comparability. v1 codes carry
+ *   no name and are byte-unchanged. An old build meeting a named v2 code refuses it (its strict
+ *   v2 key set has no `buildName`) — accepted, since the name is cosmetic.
  * ------------------------------------------------------------------------- */
 
 function asId(value) {
@@ -310,7 +315,12 @@ function asDateKey(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
-const ORDINARY_SWARM_SHARE_KEYS = new Set(['v', 's', 'r', 'a', 'k', 'h', 't', 'm', 'q', 'o']);
+/** The build's sayable name, or null: a non-string or blank name is no name, never a refusal. */
+function asBuildName(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+const ORDINARY_SWARM_SHARE_KEYS = new Set(['v', 's', 'r', 'a', 'k', 'h', 't', 'm', 'q', 'o', 'buildName']);
 
 function normalizeOrdinarySwarmShare(src) {
   const seed = src.s ?? src.seed;
@@ -330,17 +340,22 @@ function normalizeOrdinarySwarmShare(src) {
     || typeof lesson !== 'boolean' || (lesson && mutators.length > 0)
     || (src.loadout != null && (!Array.isArray(src.loadout) || src.loadout.length))
     || src.dailyDateKey != null || src.weeklyMutatorId != null || src.ghostHash != null || src.wreck != null) return null;
+  const buildName = asBuildName(src.buildName);
   return { v: ORDINARY_SWARM_SHARE_VERSION, s: seed, r: ruleset, a: arenaId, k: starterId, h: hullId, t: stake,
     ...(mutators.length ? { m: [...new Set(mutators)].sort() } : {}),
     ...(threats.length ? { q: threats.slice() } : {}),
-    ...(lesson ? { o: true } : {}) };
+    ...(lesson ? { o: true } : {}),
+    ...(buildName ? { buildName } : {}) };
 }
 
 /** Normalize a loose spec into the canonical share payload. Null when no usable seed. */
 export function normalizeRunShareSpec(input) {
   const src = input && typeof input === 'object' ? input : {};
   if (src.v === ORDINARY_SWARM_SHARE_VERSION) {
-    return Object.keys(src).every(key => ORDINARY_SWARM_SHARE_KEYS.has(key) && src[key] != null)
+    // buildName is exempt from the non-null rule: a corrupt one reads as absent
+    // inside normalizeOrdinarySwarmShare and never refuses the whole code.
+    return Object.keys(src).every(key => ORDINARY_SWARM_SHARE_KEYS.has(key)
+      && (key === 'buildName' || src[key] != null))
       ? normalizeOrdinarySwarmShare(src) : null;
   }
   if (src.v == null && src.zeroScrapOpening === true) return normalizeOrdinarySwarmShare(src);
@@ -482,6 +497,7 @@ export function runShareSpecFields(spec) {
     stake: asId(s.t),
     ...(s.v === ORDINARY_SWARM_SHARE_VERSION ? {
       zeroScrapOpening: true, swarmThreats: s.q?.slice() ?? [], openingLesson: s.o === true,
+      ...(asBuildName(s.buildName) ? { buildName: asBuildName(s.buildName) } : {}),
     } : {}),
     ...(s.e != null ? { wreck: normalizeRunShareWreck(s.e) } : {}),
   };

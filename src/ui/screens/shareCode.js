@@ -24,6 +24,7 @@ import {
   saveCrucibleMeta,
   roundProgress,
 } from '../../systems/survivalRecords.js';
+import { isSwarmRankCardId, pickBuildName } from '../../data/swarmRanks.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { survivalArenaById } from '../../data/survivalArenas.js';
 import { SHIPS } from '../../data/ships.js';
@@ -48,17 +49,45 @@ function starterKnown(starterId) {
 }
 
 /**
+ * The build's sayable name for a share code, from a run or pilot rank record when the caller
+ * has one. Null when it does not — a missing record must never stamp 'Bare Hull' on a run
+ * whose ranks were simply not handed over.
+ */
+function buildNameForShareRecord({ run = null, pilot = null } = {}) {
+  if (run && typeof run === 'object') return pickBuildName(run);
+  if (pilot && typeof pilot === 'object') return pickBuildName({ pilot });
+  return null;
+}
+
+/**
+ * The same name read from a finished run's recorded picks, when those picks actually carry
+ * ranked card ids. Picks without ranked ids say nothing about the ranked commitment, so
+ * they yield no name rather than a bare one.
+ */
+function buildNameFromPicks(result) {
+  const picks = result && Array.isArray(result.picks) ? result.picks : [];
+  const nodes = picks
+    .map((pick) => (pick && typeof pick.defId === 'string' ? pick.defId : null))
+    .filter((defId) => defId && isSwarmRankCardId(defId));
+  return nodes.length ? pickBuildName({ pilot: { nodes } }) : null;
+}
+
+/**
  * The code for a finished (or remembered) run. `setup` is a lastCrucibleSetup()-shaped launch
  * record; `result` is a survivalResults summary. Either may be missing — the code keeps whatever
  * is real. Returns null without a remembered launch — a seed-only code cannot promise the build.
+ * The build's sayable name rides along from an explicit `run`/`pilot` rank record or from
+ * ranked picks on the result; the v1 finished-run envelope drops it (v1 codes are unchanged),
+ * v2 codes carry it.
  */
-export function runShareCodeForRun(setup, result, { ghostHash = null } = {}) {
+export function runShareCodeForRun(setup, result, { ghostHash = null, run = null, pilot = null } = {}) {
   const hasSetup = setup && typeof setup === 'object' && Number.isInteger(setup.seed);
   if (!hasSetup) return null;
   const src = setup;
   const res = result && typeof result === 'object' ? result : {};
   const rawSeed = Number.isInteger(res.seed) ? res.seed : src.seed;
   if (!Number.isInteger(rawSeed)) return null;
+  const buildName = buildNameForShareRecord({ run, pilot }) ?? buildNameFromPicks(res);
   return encodeRunShareCode({
     seed: normalizeSeed(rawSeed),
     ruleset: normalizeCrucibleRuleset(res.ruleset || src.ruleset),
@@ -74,6 +103,7 @@ export function runShareCodeForRun(setup, result, { ghostHash = null } = {}) {
     weeklyMutatorId: typeof src.weeklyMutatorId === 'string' ? src.weeklyMutatorId : null,
     ghostHash: Number.isInteger(ghostHash) ? ghostHash : null,
     stake: typeof src.swarmStake === 'string' && src.swarmStake ? src.swarmStake : null,
+    ...(buildName ? { buildName } : {}),
     ...(res.wreck ? { wreck: res.wreck } : {}),
   });
 }
@@ -87,6 +117,7 @@ export function runShareCodeForRun(setup, result, { ghostHash = null } = {}) {
 export function doorRunShareCode({
   starterId, seed, arenaId, ruleset, mutators = [], dailyDateKey = null, weeklyMutatorId = null,
   stake = null, zeroScrapOpening = false, swarmThreats = [], openingLesson = false,
+  run = null, pilot = null,
 } = {}) {
   const setup = typeof starterId === 'string' && starterId.startsWith('hull:')
     ? crucibleHullSetupFor({ hullId: starterId.slice(5), seed, arenaId, ruleset, swarmStake: stake })
@@ -97,9 +128,11 @@ export function doorRunShareCode({
       : 'Swarm setup invalid';
     return { ok: false, error: reason };
   }
+  const buildName = buildNameForShareRecord({ run, pilot });
   const code = zeroScrapOpening ? encodeRunShareCode({
     zeroScrapOpening: true, seed: setup.value.seed, ruleset, arenaId, starterId, hullId: setup.value.hullId,
     loadout: setup.value.loadout, stake, mutators, dailyDateKey, weeklyMutatorId, swarmThreats, openingLesson,
+    ...(buildName ? { buildName } : {}),
   }) : runShareCodeForRun(
     {
       ...setup.value,
@@ -111,6 +144,7 @@ export function doorRunShareCode({
       ruleset,
       mutators: Array.isArray(mutators) ? mutators : [],
     },
+    { run, pilot },
   );
   if (typeof code !== 'string' || !code) return { ok: false, error: 'Code could not be written for this setup' };
   return { ok: true, code };
@@ -162,6 +196,7 @@ export function applyRunShareCode(code) {
     ...(fields.zeroScrapOpening ? {
       zeroScrapOpening: true, swarmThreats: fields.swarmThreats, openingLesson: fields.openingLesson,
     } : {}),
+    ...(fields.buildName ? { buildName: fields.buildName } : {}),
     ...(fields.wreck ? { wreck: fields.wreck } : {}),
   };
 }

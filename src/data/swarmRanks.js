@@ -207,3 +207,55 @@ export function canRank(run, id) {
   const cap = id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX;
   return swarmRunRank(run, id) < cap;
 }
+
+/* ------------------------------------------------------------------------- *
+ * The build's sayable name (fh2-content-first-hour-build-name): skill made
+ * identity. Families are the landed ranked families only (gun, mind, body);
+ * the rope family joins when its cards land ranked (curve-06). The picker
+ * reads the live rank record — capped per card (Shot 2, the rest 3) — sums
+ * each family, and names the top two families held. Ties settle
+ * gun > mind > body, stated here so every caller agrees.
+ * ------------------------------------------------------------------------- */
+
+/** Family order for build-name ties: gun beats mind beats body. */
+export const SWARM_BUILD_FAMILY_ORDER = Object.freeze(['gun', 'mind', 'body']);
+
+/** The sayable names: pair rows keyed `family+family` in tie order, singles, and the bare case. */
+export const SWARM_BUILD_NAMES = Object.freeze({
+  pair: Object.freeze({
+    'gun+mind': 'Hail of Knives',
+    'gun+body': 'Iron Rain',
+    'mind+body': 'Calm Hull',
+  }),
+  single: Object.freeze({ gun: 'Gunline', mind: 'Mindful', body: 'Bulwark' }),
+  bare: 'Bare Hull',
+});
+
+/** Capped rank of one ranked card in a run record, or in a bare pilot record. */
+function buildNameRankOf(runOrPilot, id) {
+  if (!runOrPilot || typeof runOrPilot !== 'object') return 0;
+  if (runOrPilot.pilot && typeof runOrPilot.pilot === 'object') return swarmRunRank(runOrPilot, id);
+  return pilotRankIn(runOrPilot, id);
+}
+
+/**
+ * The name of the build in a run (or pilot) record: the top two ranked
+ * families by capped rank total, ties gun > mind > body. No ranked card
+ * held is 'Bare Hull'. Distinct from survivalResults' buildNameFor, which
+ * names a run from its draft verbs — this one names the ranked commitment.
+ */
+export function pickBuildName(runOrPilot) {
+  const totals = { gun: 0, mind: 0, body: 0 };
+  for (const [id, meta] of Object.entries(SWARM_RANK_META)) {
+    const cap = id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX;
+    totals[meta.family] += Math.min(cap, buildNameRankOf(runOrPilot, id));
+  }
+  const tie = (a, b) => SWARM_BUILD_FAMILY_ORDER.indexOf(a) - SWARM_BUILD_FAMILY_ORDER.indexOf(b);
+  const held = SWARM_BUILD_FAMILY_ORDER
+    .filter((family) => totals[family] > 0)
+    .sort((a, b) => (totals[b] - totals[a]) || tie(a, b));
+  if (!held.length) return SWARM_BUILD_NAMES.bare;
+  if (held.length === 1) return SWARM_BUILD_NAMES.single[held[0]];
+  const [first, second] = [held[0], held[1]].sort(tie);
+  return SWARM_BUILD_NAMES.pair[`${first}+${second}`];
+}
