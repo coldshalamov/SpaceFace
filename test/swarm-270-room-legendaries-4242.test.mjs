@@ -1,9 +1,10 @@
 // SWARM-07 B7 (build-map row 270) — the Domino + Graviton Heart room legendaries, end to end.
 //
-// Covers the whole slice: the armory's legendary rows (price, gate, ownership/refusal text), the
-// run-record purchase through the real wallet receipt chain, the Domino enqueue→fixed-tick shove
-// through both the real Rapier owner and the Brood engine's typed buffers, the Heart's external
-// moving well through the real field kernel, lifecycle release, and deterministic replay.
+// Covers the whole slice: the Bench carries no legendary rows any more (fh2-feel-swarm-curve-12
+// deals them as rare hand cards; swarm-hand.test.mjs pins that deal), ownership as a run record,
+// the Domino enqueue→fixed-tick shove through both the real Rapier owner and the Brood engine's
+// typed buffers, the Heart's external moving well through the real field kernel, lifecycle
+// release, and deterministic replay.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -11,7 +12,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
-import { SWARM_LEGENDARY_RECORD_KIND, SWARM_ROOM_LEGENDARIES, ownedSwarmLegendaryIds } from '../src/data/swarmDraft.js';
+import { SWARM_LEGENDARY_RECORD_KIND, SWARM_ROOM_LEGENDARIES, ownedSwarmLegendaryIds, swarmLegendaryByOfferId } from '../src/data/swarmDraft.js';
 import { fields, fieldBodyProfile, fieldVelocityTermApplies } from '../src/systems/fields.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
@@ -29,7 +30,6 @@ import {
   HEART_RADIUS_WU,
   dominoDeltaVelocity,
 } from '../src/systems/swarmLegendaries.js';
-import { offerCardLines } from '../src/ui/screens/crucibleDraft.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -132,8 +132,20 @@ function openArmory(h, wave = 0, credits = 500) {
   return h.state.run;
 }
 
-function pick(h, offerId) {
-  h.bus.emit('run:draftPickRequested', { offerId });
+/** Own a legendary the way the hand pick records it: one `swarm_legendary` run record, no Bench. */
+function ownLegendary(h, offerId) {
+  const row = swarmLegendaryByOfferId(offerId);
+  assert.ok(row, `${offerId} is a catalogued legendary`);
+  const wave = Number.isInteger(h.state.run.wave) ? h.state.run.wave : 0;
+  h.bus.emit('run:modifierRecordRequested', {
+    record: {
+      kind: SWARM_LEGENDARY_RECORD_KIND, offerId: row.offerId,
+      legendaryId: row.id, name: row.name, wave: Math.max(1, wave),
+    },
+    draft: { wave, offered: [row.offerId], picked: row.offerId },
+    wave,
+  });
+  assert.ok(ownedSwarmLegendaryIds(h.state.run).includes(row.id), `${row.name} is owned after the record`);
 }
 
 function goActive(h, wave = null) {
@@ -158,95 +170,30 @@ function spawnEnemy(h, pos, extra = {}) {
   });
 }
 
-// ── armory surface ────────────────────────────────────────────────────────────
+// ── the Bench no longer sells legendaries ─────────────────────────────────────
 
-test('both legendaries ride the service counter at their gated waves with names, prices and effects', () => {
-  const h = makeHarness();
-  openArmory(h, 3);
-  let offers = survivalDraft.currentOffers();
-  const domino = offers.find((o) => o.id === 'legendary_domino');
-  assert.ok(domino, 'Domino is on the shelf from wave 3');
-  assert.equal(domino.name, 'Domino');
-  assert.equal(domino.price, SWARM_ROOM_LEGENDARIES[0].price);
-  assert.equal(domino.price, 76);
-  assert.equal(domino.category, 'Service');
-  assert.equal(domino.slotLabel, 'Legendary · lasts this run · uses no hardpoint');
-  assert.equal(domino.blurb, 'Every credited kill shoves nearby bodies outward.');
-  assert.equal(domino.available, true);
-  assert.equal(offers.some((o) => o.id === 'legendary_graviton_heart'), false,
-    'the Heart is gated to wave 5');
-
-  h.state.run.wave = 5;
-  offers = survivalDraft.currentOffers();
-  const heart = offers.find((o) => o.id === 'legendary_graviton_heart');
-  assert.ok(heart, 'the Heart is on the shelf from wave 5');
-  assert.equal(heart.name, 'Graviton Heart');
-  assert.equal(heart.price, 112);
-  assert.equal(heart.blurb, 'A weak gravity well follows your ship and pulls nearby bodies inward.');
-
-  const lines = offerCardLines(heart, h.state);
-  assert.equal(lines.verb, 'Graviton Heart');
-  assert.equal(lines.name, 'Graviton Heart');
-  assert.match(lines.slot, /Legendary/);
-  assert.match(lines.blurb, /gravity well/);
-});
-
-test('insufficient credit rows refuse with a priced reason and no charge', () => {
-  const h = makeHarness();
-  const run = openArmory(h, 3, 10);
-  const offer = survivalDraft.currentOffers().find((o) => o.id === 'legendary_domino');
-  assert.equal(offer.available, false);
-  assert.equal(offer.unavailableReason, 'Save 66 more cr');
-  const spentBefore = named(h.emitted, 'run:spent').length;
-  pick(h, 'legendary_domino');
-  assert.equal(named(h.emitted, 'run:spent').length, spentBefore, 'the wallet never charged');
-  assert.equal(named(h.emitted, 'run:spendRejected').length, 0,
-    'the row is refused at the shelf — the request never reaches the wallet');
-  assert.equal(run.credits, 10);
-  assert.deepEqual(ownedSwarmLegendaryIds(h.state.run), []);
-  assert.equal(survivalDraft.lastNotice(), 'Save 66 more cr');
-});
-
-// ── purchase path ─────────────────────────────────────────────────────────────
-
-test('a purchase charges exactly once, records the run record, and can never re-buy', () => {
+test('no legendary rides the service counter at any wave (the hand deals them now)', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  const specsBefore = JSON.stringify(h.state.player.ownedShips);
-
-  pick(h, 'legendary_domino');
-  assert.equal(h.state.run.credits, 424, 'exactly the listed price leaves the wallet');
-  assert.equal(named(h.emitted, 'run:spent').filter((e) => e.payload.credits === 76).length, 1);
-  assert.equal(named(h.emitted, 'run:shopPurchased').filter((e) => e.payload.offerId === 'legendary_domino').length, 1);
-  const records = h.state.run.modifiers.filter((r) => r.kind === SWARM_LEGENDARY_RECORD_KIND);
-  assert.equal(records.length, 1);
-  assert.equal(records[0].legendaryId, 'domino');
-  assert.equal(records[0].offerId, 'legendary_domino');
-  assert.deepEqual(ownedSwarmLegendaryIds(h.state.run), ['domino']);
-  assert.equal(JSON.stringify(h.state.player.ownedShips), specsBefore,
-    'the purchase leaves compiled fittings untouched');
-
-  // The row stays on the shelf but is marked owned, never purchasable again.
-  const after = survivalDraft.currentOffers().find((o) => o.id === 'legendary_domino');
-  assert.equal(after.available, false);
-  assert.equal(after.unavailableReason, 'Owned for this run');
-  pick(h, 'legendary_domino');
-  assert.equal(h.state.run.credits, 424, 'a second buy cannot charge');
-  assert.equal(h.state.run.modifiers.filter((r) => r.kind === SWARM_LEGENDARY_RECORD_KIND).length, 1);
+  const offers = survivalDraft.currentOffers();
+  assert.equal(SWARM_ROOM_LEGENDARIES.length, 7, 'the seven catalog rows stay for the hand and the Circuit');
+  assert.equal(offers.some((o) => SWARM_ROOM_LEGENDARIES.some((row) => row.offerId === o.id)), false,
+    'no legendary row on the shelf, whatever the wave');
+  assert.deepEqual(ownedSwarmLegendaryIds(h.state.run), [], 'nothing was bought or granted');
+  assert.equal(h.state.run.credits, 500, 'the wallet is untouched');
 });
 
 test('ownership survives a re-opened armory and a hull switch, and expires with the run', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  pick(h, 'legendary_domino');
-  pick(h, 'legendary_graviton_heart');
+  ownLegendary(h, 'legendary_domino');
+  ownLegendary(h, 'legendary_graviton_heart');
   assert.deepEqual(ownedSwarmLegendaryIds(h.state.run), ['domino', 'graviton_heart']);
 
-  // A second armory opening re-reads the ledger — the rows are still owned.
+  // A second armory opening re-reads the ledger — still no legendary rows to buy again.
   h.bus.emit('run:transitioned', { phase: 'draft' });
   const offers = survivalDraft.currentOffers();
-  assert.equal(offers.find((o) => o.id === 'legendary_domino').unavailableReason, 'Owned for this run');
-  assert.equal(offers.find((o) => o.id === 'legendary_graviton_heart').unavailableReason, 'Owned for this run');
+  assert.equal(offers.some((o) => SWARM_ROOM_LEGENDARIES.some((row) => row.offerId === o.id)), false);
 
   // A hull switch is profile-side; the run record still owns the legendaries.
   h.state.player.activeShipIndex = 1;
@@ -282,7 +229,7 @@ test('a credited kill moves an eligible neighbor outward through real Rapier sol
   const h = makeHarness({ port: createSg02CombatPhysicsPort(physics) });
   try {
     openArmory(h, 3, 500);
-    pick(h, 'legendary_domino');
+    ownLegendary(h, 'legendary_domino');
     goActive(h);
     const victim = spawnEnemy(h, { x: 400, z: 0 });
     const neighbor = spawnEnemy(h, { x: 460, z: 0 });
@@ -329,7 +276,7 @@ test('a credited kill moves an eligible neighbor outward through real Rapier sol
 test('death callbacks only enqueue — the shove lands on the fixed tick, in kill order', () => {
   const h = makeHarness();
   openArmory(h, 3, 500);
-  pick(h, 'legendary_domino');
+  ownLegendary(h, 'legendary_domino');
   goActive(h);
   const v1 = spawnEnemy(h, { x: 100, z: 0 });
   const v2 = spawnEnemy(h, { x: 500, z: 0 });
@@ -369,7 +316,7 @@ function broodHarness(h, wave = 5) {
 test('credited Brood deaths report their own positions and shove cells and chain segments', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  pick(h, 'legendary_domino');
+  ownLegendary(h, 'legendary_domino');
   goActive(h);
   const brood = broodHarness(h);
   assert(brood.census().alive > 2, 'the wave actually materialized');
@@ -419,7 +366,7 @@ test('credited Brood deaths report their own positions and shove cells and chain
 test('environmental Brood deaths never reach the Domino ledger', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  pick(h, 'legendary_domino');
+  ownLegendary(h, 'legendary_domino');
   goActive(h);
   const brood = broodHarness(h);
   const bodies = brood.census().body;
@@ -437,7 +384,7 @@ test('environmental Brood deaths never reach the Domino ledger', () => {
 test('the Heart keeps exactly one external well on the hull, follows it, and pulls inward', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  pick(h, 'legendary_graviton_heart');
+  ownLegendary(h, 'legendary_graviton_heart');
   goActive(h);
   h.player.pos = { x: 1000, z: -250 };
   const body = spawnEnemy(h, { x: 1080, z: -250 });
@@ -480,7 +427,7 @@ test('the Heart keeps exactly one external well on the hull, follows it, and pul
 test('the Heart gathers the Brood inward relative to an identical unequipped control', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  pick(h, 'legendary_graviton_heart');
+  ownLegendary(h, 'legendary_graviton_heart');
   goActive(h);
   const brood = broodHarness(h);
   const bodies = brood.census().body;
@@ -544,11 +491,11 @@ test('the Heart gathers the Brood inward relative to an identical unequipped con
 
 // ── lifecycle ─────────────────────────────────────────────────────────────────
 
-test('wave clear releases runtime effects, keeps the purchase, and the next wave re-arms', () => {
+test('wave clear releases runtime effects, keeps the record, and the next wave re-arms', () => {
   const h = makeHarness();
   openArmory(h, 5, 500);
-  pick(h, 'legendary_graviton_heart');
-  pick(h, 'legendary_domino');
+  ownLegendary(h, 'legendary_graviton_heart');
+  ownLegendary(h, 'legendary_domino');
   goActive(h);
   const victim = spawnEnemy(h, { x: 600, z: 0 });
   h.bus.emit('entity:killed', { id: victim.id, killerId: h.player.id, pos: { x: 600, z: 0 } });
@@ -559,7 +506,7 @@ test('wave clear releases runtime effects, keeps the purchase, and the next wave
   assert.equal(fields.hasExternal(HEART_FIELD_ID), false, 'the well leaves with the room');
   assert.equal(survivalArena._legendaries.legendaryState().pending, 0);
   assert.deepEqual(ownedSwarmLegendaryIds(h.state.run), ['graviton_heart', 'domino'],
-    'purchases survive the wave boundary');
+    'records survive the wave boundary');
 
   goActive(h, 6);
   tickArena(h);
@@ -570,7 +517,7 @@ test('run end, New Game, and save restore drop the field, the queue and stale ow
   for (const event of ['run:ended', 'game:new', 'save:loaded']) {
     const h = makeHarness();
     openArmory(h, 5, 500);
-    pick(h, 'legendary_graviton_heart');
+    ownLegendary(h, 'legendary_graviton_heart');
     goActive(h);
     const victim = spawnEnemy(h, { x: 700, z: 0 });
     h.state.run.modifiers.push({
@@ -600,12 +547,12 @@ test('run end, New Game, and save restore drop the field, the queue and stale ow
 
 // ── determinism ───────────────────────────────────────────────────────────────
 
-test('the same purchase/death/tick sequence replays byte-identically', () => {
+test('the same record/death/tick sequence replays byte-identically', () => {
   function run() {
     const h = makeHarness();
     openArmory(h, 5, 500);
-    pick(h, 'legendary_domino');
-    pick(h, 'legendary_graviton_heart');
+    ownLegendary(h, 'legendary_domino');
+    ownLegendary(h, 'legendary_graviton_heart');
     goActive(h);
     const v = spawnEnemy(h, { x: 300, z: 0 });
     const n = spawnEnemy(h, { x: 360, z: 0 });

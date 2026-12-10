@@ -3,7 +3,8 @@
 // back, per-body cooldown, the player's own contacts unchanged) and Second Sun (every credited
 // death ignites what stood close, routed through the combat seam).
 //
-// Harness: the row-270 rig. The legendaries are purchased through the real armory service path.
+// Harness: the row-270 rig. The legendaries are owned through the `swarm_legendary` run record
+// the hand pick writes (the Bench sale is deleted, fh2-feel-swarm-curve-12).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -20,6 +21,7 @@ import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
+import { SWARM_LEGENDARY_RECORD_KIND, ownedSwarmLegendaryIds, swarmLegendaryByOfferId } from '../src/data/swarmDraft.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
 import * as phys from '../src/core/physicsAuthority.js';
@@ -83,12 +85,20 @@ function makeHarness() {
 }
 
 function ownLegendary(h, offerId, wave) {
+  const row = swarmLegendaryByOfferId(offerId);
+  assert.ok(row, `${offerId} is a catalogued legendary`);
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
   h.state.run.wave = wave;
-  h.state.run.credits = 500;
-  assert.ok(survivalDraft.currentOffers().some((r) => r.id === offerId), `${offerId} is on the shelf at wave ${wave}`);
-  h.bus.emit('run:draftPickRequested', { offerId });
+  h.bus.emit('run:modifierRecordRequested', {
+    record: {
+      kind: SWARM_LEGENDARY_RECORD_KIND, offerId: row.offerId,
+      legendaryId: row.id, name: row.name, wave: Math.max(1, wave),
+    },
+    draft: { wave, offered: [row.offerId], picked: row.offerId },
+    wave,
+  });
+  assert.ok(ownedSwarmLegendaryIds(h.state.run).includes(row.id), `${row.name} is owned after the record`);
   h.state.run.phase = 'active';
   h.state.mode = 'flight';
 }

@@ -196,13 +196,11 @@ export const SWARM_BOMB_OFFERS = Object.freeze([
 // ── the room-control legendaries (build-map row 270) ───────────────────────────────────────────
 //
 // A LEGENDARY IS NOT A FITTING. It takes no hardpoint, it is not a module, and it never joins the
-// scored draft pool above. A legendary is a run-long change to the ROOM: the armory sells it from
-// the service counter, the run remembers it as a `swarm_legendary` record, and the runtime reads
-// that record to know the room has changed.
-//
-// `fromWave` counts CLEARED waves: the opening armory sits at wave 0, so a legendary gated at 3
-// reaches the shelf from the armory that follows the third cleared wave. Prices are run credits,
-// spent through the run wallet like every other armory row.
+// scored draft pool above. A legendary is a run-long change to the ROOM: from round 6 the
+// level-up hand can deal one into the wild slot as a rare card (fh2-feel-swarm-curve-12), the
+// run remembers a picked one as a `swarm_legendary` record, and the runtime reads that record
+// to know the room has changed. The Bench no longer sells them. The Circuit's Treasure node
+// still buys one for its purse, so the rows keep their price and wave gate for that sale.
 
 export const SWARM_LEGENDARY_RECORD_KIND = 'swarm_legendary';
 
@@ -299,6 +297,13 @@ export function swarmLegendaryById(id) {
   return typeof id === 'string' ? (LEGENDARY_BY_ID.get(id) || null) : null;
 }
 
+/** The catalog row by bare id (`domino`) or hand offer id (`legendary_domino`), else null. */
+export function swarmLegendaryByOfferId(idOrOfferId) {
+  if (typeof idOrOfferId !== 'string') return null;
+  return swarmLegendaryById(idOrOfferId)
+    || swarmLegendaryById(idOrOfferId.replace(/^legendary_/, ''));
+}
+
 /**
  * The legendaries THIS run owns.
  *
@@ -323,6 +328,36 @@ export function ownedSwarmLegendaryIds(run) {
     ids.push(id);
   }
   return ids;
+}
+
+// ── the legendary hand card (fh2-feel-swarm-curve-12) ──────────────────────────────────────────
+//
+// From the break after round 6 (`run.wave` at the deal is the round just cleared), each hand
+// dealt by the run owner rolls once on state.rng: a 1-in-3 replaces the wild slot with a random
+// legendary this run does not hold. Rounds 1–5 never roll (the round-5 boss hand is job 34's
+// forced deal), an ineligible roll consumes no rng, and at most one legendary rides a hand.
+
+/** The first cleared round whose break can deal a legendary into the wild slot. */
+export const SWARM_LEGENDARY_DEAL_FROM_ROUND = 6;
+/** Per-hand chance the wild slot becomes a legendary, once the deal is open. */
+export const SWARM_LEGENDARY_DEAL_CHANCE = 1 / 3;
+
+/**
+ * The wild slot's legendary offer id for one hand, or null. Pure on (run, rng): the caller
+ * passes state.rng, so the same seed deals the same hands.
+ */
+export function drawSwarmLegendaryForHand(run, rng) {
+  if (typeof rng !== 'function') return null;
+  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
+  if (run.ruleset !== SWARM_RULESET) return null;
+  const round = Number.isInteger(run.wave) ? run.wave : 0;
+  if (round < SWARM_LEGENDARY_DEAL_FROM_ROUND) return null;
+  const owned = new Set(ownedSwarmLegendaryIds(run));
+  const pool = SWARM_ROOM_LEGENDARIES.filter((entry) => !owned.has(entry.id));
+  if (pool.length === 0) return null;
+  if (rng() >= SWARM_LEGENDARY_DEAL_CHANCE) return null;
+  const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+  return pool[index].offerId;
 }
 
 // ── the call-in charges (SEED-SW-01..07) ────────────────────────────────────────────────────────

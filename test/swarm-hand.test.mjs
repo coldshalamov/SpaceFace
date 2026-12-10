@@ -11,6 +11,12 @@ import { createBus } from '../src/core/eventBus.js';
 import { runXpForLevel } from '../src/core/runState.js';
 import { getPilotCard, isPilotCardEligible } from '../src/data/pilotTree.js';
 import { partnersOf, SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
+import {
+  SWARM_LEGENDARY_RECORD_KIND,
+  SWARM_ROOM_LEGENDARIES,
+  ownedSwarmLegendaryIds,
+  swarmLegendaryByOfferId,
+} from '../src/data/swarmDraft.js';
 import { runSession } from '../src/systems/runSession.js';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -65,6 +71,9 @@ function take(harness, id) {
   assert.equal(harness.state.run.pilot.nodes.length, before + 1, 'the pick landed');
   return harness.state.run.pilot.nodes.at(-1);
 }
+
+const legendaryOfferIds = new Set(SWARM_ROOM_LEGENDARIES.map((row) => row.offerId));
+const legendariesIn = (cards) => cards.filter((id) => legendaryOfferIds.has(id));
 
 function assertDealtEligible(harness) {
   for (const { cards, pilot } of harness.dealt) {
@@ -171,4 +180,76 @@ test('banked picks deal two hands a break, surplus carries, and the same seed de
   const second = play(41);
   assert.deepEqual(second.hands, first.hands, 'the same seed and picks deal identical hands on state.rng');
   assert.deepEqual(second.pilot, first.pilot, 'and land on the identical pilot record');
+});
+
+test('from round 6 the wild slot can carry one rare legendary; picking it records the run legendary once', () => {
+  // Rounds 1-5 never offer one: the wave at the deal is the round just cleared, so wave 1 and
+  // wave 5 breaks across several seeds must deal a full hand with no legendary in it. (The
+  // forced round-5 boss hand is job 34, which builds on this deal.)
+  for (let seed = 101; seed <= 108; seed += 1) {
+    for (const round of [1, 5]) {
+      const harness = boot(seed);
+      beginSwarm(harness, seed);
+      awardToLevel(harness, 2);
+      harness.state.run.wave = round;
+      roundBreak(harness);
+      const cards = harness.state.run.pilot.offer.cards;
+      assert.equal(cards.length, 3, `round ${round} still deals three`);
+      assert.equal(legendariesIn(cards).length, 0, `no legendary at the round-${round} break (seed ${seed})`);
+    }
+  }
+
+  // From round 6 a hand sometimes carries exactly one, in the wild (last) slot. Seeds differ in
+  // their rng stream, so walk them until the 1-in-3 lands.
+  let found = null;
+  for (let seed = 101; seed <= 240 && !found; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    awardToLevel(harness, 2);
+    harness.state.run.wave = 6;
+    roundBreak(harness);
+    const cards = harness.state.run.pilot.offer.cards;
+    if (legendariesIn(cards).length > 0) found = { harness, cards };
+  }
+  assert.ok(found, 'some seed deals a legendary from round 6');
+  assert.equal(legendariesIn(found.cards).length, 1, 'at most one legendary per hand');
+  assert.ok(legendaryOfferIds.has(found.cards[2]), 'the legendary rides the wild slot');
+
+  // Picking it spends the banked pick (no pilot node, no points) and writes the run record the
+  // legendary runtime reads — the same record the old Bench sale wrote.
+  const { harness } = found;
+  const offerId = legendariesIn(found.cards)[0];
+  const row = swarmLegendaryByOfferId(offerId);
+  assert.ok(row, `${offerId} is a catalogued legendary`);
+  const nodesBefore = harness.state.run.pilot.nodes.length;
+  harness.bus.emit('run:pilotCardRequested', { index: found.cards.indexOf(offerId) });
+  assert.equal(harness.state.run.pilot.offer, null, 'the pick was taken');
+  assert.equal(harness.state.run.pilot.banked, 0, 'the banked pick was spent');
+  assert.equal(harness.state.run.pilot.nodes.length, nodesBefore, 'a legendary is not a pilot node');
+  assert.deepEqual(ownedSwarmLegendaryIds(harness.state.run), [row.id], 'the run now holds it');
+  const records = harness.state.run.modifiers.filter((r) => r.kind === SWARM_LEGENDARY_RECORD_KIND);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].legendaryId, row.id);
+  assert.equal(records[0].offerId, row.offerId);
+
+  // Held once per run: later round-6+ hands may deal a different legendary, never this one again.
+  let level = 2;
+  let extraHands = 0;
+  for (let i = 0; i < 40 && extraHands < 12; i += 1) {
+    level += 1;
+    awardToLevel(harness, level);
+    if (harness.state.run.pilot.banked <= 0) break;
+    roundBreak(harness);
+    const offer = harness.state.run.pilot.offer;
+    if (!offer) break;
+    extraHands += 1;
+    assert.ok(legendariesIn(offer.cards).length <= 1, 'still at most one per hand');
+    assert.ok(!legendariesIn(offer.cards).includes(row.offerId), 'the held legendary is never dealt again');
+    const pilotIndex = offer.cards.findIndex((id) => !legendaryOfferIds.has(id));
+    assert.ok(pilotIndex >= 0, 'a pilot card is there to take instead');
+    harness.bus.emit('run:pilotCardRequested', { index: pilotIndex });
+  }
+  assert.ok(extraHands >= 8, `later hands kept dealing to prove the exclusion (${extraHands} dealt)`);
+  assert.deepEqual(ownedSwarmLegendaryIds(harness.state.run).filter((id) => id === row.id), [row.id],
+    'still held exactly once');
 });

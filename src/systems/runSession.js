@@ -50,6 +50,12 @@ import { isSwarmRuleset } from './survivalSwarm.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
+import {
+  SWARM_LEGENDARY_RECORD_KIND,
+  drawSwarmLegendaryForHand,
+  ownedSwarmLegendaryIds,
+  swarmLegendaryByOfferId,
+} from '../data/swarmDraft.js';
 
 /** At most this many hands are dealt per round break; surplus level-ups carry to the next break. */
 const PILOT_HANDS_PER_BREAK = 2;
@@ -800,6 +806,46 @@ export const runSession = {
       this._emit('run:pilotCardRejected', { index, reason: 'invalid_index' });
       return false;
     }
+    // A rare legendary card (fh2-feel-swarm-curve-12) is not a Pilot node: picking it spends the
+    // banked pick and writes the same `swarm_legendary` run record the Bench sale used to write,
+    // so every runtime effect reads one ledger. Held once per run, re-judged live like any card.
+    const legendary = swarmLegendaryByOfferId(cards[index]);
+    if (legendary) {
+      if (!isSwarmRuleset(run.ruleset) || ownedSwarmLegendaryIds(run).includes(legendary.id)) {
+        this._emit('run:pilotCardRejected', { index, nodeId: cards[index], reason: 'not_eligible' });
+        return false;
+      }
+      const next = forkRun(run, 'pilot', 'modifiers');
+      if (!next) return false;
+      next.pilot.banked = Math.max(0, next.pilot.banked - 1);
+      next.pilot.offer = null;
+      const wave = Number.isInteger(run.wave) ? run.wave : 0;
+      next.modifiers = (Array.isArray(next.modifiers) ? next.modifiers : []).concat([{
+        kind: SWARM_LEGENDARY_RECORD_KIND,
+        legendaryId: legendary.id,
+        offerId: legendary.offerId,
+        name: legendary.name,
+        wave: Math.max(1, wave),
+      }]);
+      const committed = this._commitRun(next, 'run:pilotCardChosen', {
+        nodeId: legendary.offerId,
+        branch: null,
+        legendaryId: legendary.id,
+        banked: next.pilot.banked,
+      }, ['pilot', 'modifiers']);
+      if (committed) {
+        this._emit('pilot:nodeTaken', {
+          door: 'swarm',
+          nodeId: legendary.offerId,
+          name: legendary.name,
+          branch: null,
+          kind: 'legendary',
+          entityId: this.state ? this.state.playerId : null,
+        });
+      }
+      if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
+      return committed;
+    }
     const card = getPilotCard(cards[index]);
     // The offer may be stale — a bend taken mid-offer locks its siblings, and the live set may
     // have changed under a frozen hand — so the choose re-runs the same pure eligibility gate
@@ -1006,7 +1052,8 @@ export const runSession = {
    *     as used for the wild slot too, so the three cards spread rather than repeat one direction.
    * Fewer than three come back when eligibility runs short; [] when nothing is eligible; null
    * only when the state carries no seeded rng stream (deterministic runs draw deterministically
-   * or not at all). No card is ever duplicated or drawn outside `eligiblePilotCards`.
+   * or not at all). No card is ever duplicated or drawn outside `eligiblePilotCards` — with one
+   * named exception from round 6: the wild slot can carry a rare legendary instead (job 12).
    */
   _drawPilotCards(state, run) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
@@ -1106,7 +1153,13 @@ export const runSession = {
         usedForWild.add(card.branch);
       }
     }
-    while (pickedIds.length < 3) {
+    // fh2-feel-swarm-curve-12 — from the round-6 break the wild slot can instead carry a rare
+    // legendary (1-in-3, never one the run holds). `run.wave` here is the round just cleared:
+    // the hand is dealt entering `draft`, before the next wave is planned. The legendary takes
+    // the last slot, so the weighted wild fills only the slots before it.
+    const legendaryOfferId = drawSwarmLegendaryForHand(run, rng);
+    const pilotCardsWanted = legendaryOfferId ? 2 : 3;
+    while (pickedIds.length < pilotCardsWanted) {
       const rest = eligible.filter((card) => !pickedIds.includes(card.id));
       if (rest.length === 0) break;
       const total = rest.reduce((sum, card) => sum + pilotWildCardWeight(card, usedForWild), 0);
@@ -1118,6 +1171,7 @@ export const runSession = {
       }
       pickedIds.push(choice.id);
     }
+    if (legendaryOfferId && pickedIds.length < 3) pickedIds.push(legendaryOfferId);
     return pickedIds;
   },
 

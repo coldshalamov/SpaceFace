@@ -5,7 +5,8 @@
 //
 // ONE DIRECTOR, TWO EFFECTS
 // -------------------------
-// The armory owns the purchase; this file owns the runtime. The director is hosted by
+// The hand owns the pick (a rare wild-slot card from round 6, fh2-feel-swarm-curve-12 —
+// `drawSwarmLegendaryForHand` in swarmDraft, re-exported below); this file owns the runtime. The director is hosted by
 // survivalArena, whose registered fixed-step slot runs BEFORE fields and physics: a Heart well
 // registered on this tick is felt by the field pass on this tick, and a Domino impulse queued on
 // this tick is solved by the physics pass on this tick.
@@ -19,7 +20,7 @@
 // ---------
 // The run's own modifier ledger says which legendaries are live (`ownedSwarmLegendaryIds`).
 // Nothing here writes that ledger and nothing here reads a save: a legendary lives exactly as long
-// as the run that bought it. The Brood engine does not know what a legendary is — it reports where
+// as the run that picked it. The Brood engine does not know what a legendary is — it reports where
 // bodies died and takes a shove request; the director decides whether the room has earned one.
 //
 // The field is EXTERNAL, not environmental: `fields.serialize` drops external fields, so a Continue
@@ -31,6 +32,8 @@ import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibil
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { ownedSwarmLegendaryIds } from '../data/swarmDraft.js';
+
+export { drawSwarmLegendaryForHand, swarmLegendaryByOfferId } from '../data/swarmDraft.js';
 import { runLifetime } from './runSession.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 
