@@ -59,6 +59,22 @@ export function createLaneSystemFacade(ctx) {
     }
   }
 
+  // The worker's validated slot-card map crosses on the 'save:slotsValidated'
+  // receipt ({slots}); cache it here so the title and Load screens can prefer
+  // the validated map over the persisted index cards they repaint from. Null
+  // until the first receipt lands — and again after a completed write or a
+  // delete moves the store past what was validated, until the next receipt.
+  let validatedCards = null;
+  const _saveBus = ctx && ctx.bus;
+  if (_saveBus && typeof _saveBus.on === 'function') {
+    _saveBus.on('save:slotsValidated', (payload) => {
+      const slots = payload && payload.slots;
+      validatedCards = (slots && typeof slots === 'object' && !Array.isArray(slots)) ? slots : null;
+    });
+    _saveBus.on('save:completed', () => { validatedCards = null; });
+    _saveBus.on('save:deleted', () => { validatedCards = null; });
+  }
+
   function laneSystemFacade(name) {
     const st = ctx && ctx.state;
     switch (name) {
@@ -115,6 +131,7 @@ export function createLaneSystemFacade(ctx) {
         return {
           name: 'save',
           saveStoreSignature,
+          validatedSlotCards: () => (validatedCards ? cloneReadValue(validatedCards) : null),
           peekSaveCardData: (raw) => laneRpc('savePeekCardData', { raw }).then(
             (ack) => ack?.ok === true && ack.result?.ok === true
               ? ack.result.cardData || null : null,

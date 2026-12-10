@@ -241,6 +241,15 @@ function readSlots(ctx) {
   // repaints on 'save:slotsValidated' (listener below) and every load click re-validates
   // real bytes through _prepareEnvelopeStringAsync anyway.
   if (sys) {
+    // After validation the validated card map wins over the persisted index (see
+    // mainMenu.readSaveIndex); before it lands this stays null and the persisted
+    // cards below supply the first paint.
+    if (typeof sys.validatedSlotCards === 'function') {
+      try {
+        const validated = sys.validatedSlotCards();
+        if (validated && typeof validated === 'object') return normalize(validated);
+      } catch (e) {}
+    }
     if (typeof sys.listSlotsIndexCards === 'function') { try { return normalize(sys.listSlotsIndexCards()); } catch (e) {} }
     if (typeof sys.listSlots === 'function') { try { return normalize(sys.listSlots()); } catch (e) {} }
     if (sys.index && typeof sys.index === 'object') { try { return normalize(sys.index); } catch (e) {} }
@@ -1194,6 +1203,7 @@ export const saveLoadScreen = {
     const unsubSynced = ctx.bus.on('save:store-synced', () => { if (refs) this._render(ctx); });
     const unsubValidated = ctx.bus.on('save:slotsValidated', () => { if (refs) this._render(ctx); });
     const unsubCompleted = ctx.bus.on('save:completed', () => { if (refs) this._render(ctx); });
+    const unsubDeleted = ctx.bus.on('save:deleted', () => { if (refs) this._render(ctx); });
     this._notices = this._notices || {};
     const noteAndRender = (note) => {
       if (!note || note.slot == null || note.slot === '') return;
@@ -1260,7 +1270,7 @@ export const saveLoadScreen = {
       objective, credits, fine, actions, facts,
       selected: null, shownShipId: null, ids: [], slots: {},
       saveSys: ctx && ctx.registry && ctx.registry.get ? ctx.registry.get('save') : null,
-      cancelHullRelease, unsubLoading, unsubStartFailed, unsubLoadFailed, unsubSynced, unsubValidated, unsubCompleted,
+      cancelHullRelease, unsubLoading, unsubStartFailed, unsubLoadFailed, unsubSynced, unsubValidated, unsubCompleted, unsubDeleted,
       unsubRecovered, unsubBackup, unsubRecoveryFailed, unsubProfile, unsubSpecPrepared,
       markLoadRequested: () => { loadRequested = true; },
       clearLoadRequest: () => { loadRequested = false; },
@@ -1936,6 +1946,7 @@ export const saveLoadScreen = {
       try { refs.unsubSynced(); } catch (e) { /* bus already gone */ }
       try { refs.unsubValidated(); } catch (e) { /* bus already gone */ }
       try { refs.unsubCompleted(); } catch (e) { /* bus already gone */ }
+      try { refs.unsubDeleted?.(); } catch (e) { /* bus already gone */ }
       for (const key of ['unsubRecovered', 'unsubBackup', 'unsubRecoveryFailed', 'unsubProfile', 'unsubSpecPrepared']) {
         if (typeof refs[key] === 'function') refs[key]();
       }

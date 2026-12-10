@@ -3234,7 +3234,10 @@ export const save = {
         if (cache && cache.sig === sig && cache.authoritative) return;
         this._slotIndexCache = { sig, merged, authoritative: false, cardDatas };
         this._maybeSpeculateContinuePrepare(sig, merged, primaryRaws);
-        if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('save:slotsValidated', {});
+        if (this.bus && typeof this.bus.emit === 'function') {
+          const cards = typeof this.validatedSlotCards === 'function' ? this.validatedSlotCards() : null;
+          this.bus.emit('save:slotsValidated', { slots: cards || {} });
+        }
       } catch (err) { /* validation is best-effort */ } finally {
         if (this._slotIndexValidationInFlight && this._slotIndexValidationInFlight.sig === sig) {
           this._slotIndexValidationInFlight = null;
@@ -6121,6 +6124,28 @@ export const save = {
       if (!prepared.ok) return { ok: false, reason: prepared.reason || 'load_failed' };
       return { ok: true, cardEnv: prepared.cardEnv || null };
     });
+  },
+
+  // The validated merged card map for the current write generation, detached and
+  // stripped of scan-internal bookkeeping. Null until a validation/authoritative
+  // scan has published this generation — callers (title, Load) keep painting the
+  // persisted index cards until then, and trust this map over them afterwards:
+  // it names every readable slot (even one the persisted index omits) and no
+  // slot whose bytes failed validation (even one the index calls newest).
+  validatedSlotCards() {
+    const cache = this._slotIndexCache;
+    if (!cache || cache.sig !== saveStoreSignature() || !cache.merged) return null;
+    const out = {};
+    for (const slot in cache.merged) {
+      const card = cache.merged[slot];
+      if (!card || typeof card !== 'object') continue;
+      const clean = { ...card };
+      delete clean._blobHash;
+      delete clean._recoveryBlobHash;
+      delete clean._recoveryCard;
+      out[slot] = clean;
+    }
+    return out;
   },
 
   // The card projection a validated scan already produced for this slot — lives and dies
