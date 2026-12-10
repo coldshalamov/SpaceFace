@@ -456,6 +456,26 @@ test('entry beat on the real right-press drag: a moving rubber band finishes its
   r.vfx.dispose();
 });
 
+test('entry beat: a settled box whose coords shift slightly at the same slot (sim mirror after a flick release) does not re-stencil', () => {
+  const r = rig();
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
+  r.tick(100); // entry beat complete: full strength
+  assert.ok(near(r.mesh(GLOW).geometry.attributes.color.array[3], 0.06), 'settled at full fill');
+  // The sim mirror lands the same box with slightly different floats (cursor/camera moved at release).
+  tk.boxes = [{ x0: 3, z0: 2, x1: 103, z1: 102 }];
+  r.tick(16);
+  assert.ok(r.vfx._debug.entryAge[0] > BOX_ENTRY_S, `entry age carried over the shift (${r.vfx._debug.entryAge[0]})`);
+  assert.ok(near(r.mesh(GLOW).geometry.attributes.color.array[3], 0.06), 'no strength dip on the shifted handoff');
+  const mpos = r.mesh(MARKS).geometry.attributes.position.array;
+  const mn = r.quads(r.mesh(MARKS));
+  let minX = Infinity;
+  for (let i = 0; i < mn * 12; i += 3) if (mpos[i] < minX) minX = mpos[i];
+  assert.ok(minX > 2, `brackets stay settled on the shifted corners, no 1.6x jump (minX ${minX})`);
+  r.vfx.dispose();
+});
+
 test('release beat: the box collapses onto its caught body bracket square, hides at 120 ms, and the body flashes 1.3x for 60 ms', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;

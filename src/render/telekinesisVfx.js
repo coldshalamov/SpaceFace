@@ -801,9 +801,14 @@ export function createTelekinesisVfx({
         }
         if (extra) boxes.push(extra);
 
-        // Entry beat: age each box from its first sighting (inherited across sources when the
-        // coords match last frame's, or from the drag for the moving rubber band), ease-out over
-        // 80 ms wall time. Strength carries the alpha stencil-in; bracket scale the 1.6x settle.
+        // Entry beat: age each box from its first sighting, ease-out over 80 ms wall time (strength
+        // carries the alpha stencil-in; bracket scale the 1.6x settle). Age is inherited across
+        // sources three ways, in order: bit-exact coords against last frame's boxes (the common
+        // drag -> record -> sim-mirror handoff), then the same slot index last frame (the handoff
+        // crosses two float sets when the cursor/camera moved during the release, so coords shift
+        // slightly — a settled box must not re-stencil), then the drag's age for the moving
+        // rubber band. Slot stability is fenced: a cancel empties the frame and cast/idle reset
+        // `entryPrevN`, so a genuinely new box never inherits a dead slot's age.
         const extraIdx = extra ? boxes.indexOf(extra) : -1;
         for (let i = 0; i < boxes.length; i++) {
           const b = boxes[i];
@@ -814,6 +819,7 @@ export function createTelekinesisVfx({
               age = entryPrevAge[j]; matched = true; break;
             }
           }
+          if (!matched && i < entryPrevN) { age = entryPrevAge[i]; matched = true; }
           if (!matched && i === extraIdx && entryPrevExtra >= 0) age = entryPrevAge[entryPrevExtra];
           age += wallDt;
           entryCurAge[Math.min(i, ENTRY_SLOTS - 1)] = age;
