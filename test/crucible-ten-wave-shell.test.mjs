@@ -9,6 +9,8 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { SURVIVAL_DRAFT_OFFERS } from '../src/data/survivalDraft.js';
+import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
 import { runSession } from '../src/systems/runSession.js';
 import { SURVIVAL_ARENA_PHASES as ARENA_PHASES_FROM_SYSTEM } from '../src/systems/survivalArena.js';
 import {
@@ -129,14 +131,9 @@ test('runModifiers validate the live v0 draft-pick record', () => {
   assert.equal(validateRunModifier(runModifierRecord(undefined)).ok, false);
 });
 
-test('every live draft verb validates, and the validator keeps the record vocabulary legacy runs speak', async () => {
-  const [{ SURVIVAL_DRAFT_OFFERS }, { SWARM_DRAFT_OFFERS }, { SURVIVAL_EVOLUTIONS }] = await Promise.all([
-    import('../src/data/survivalDraft.js'),
-    import('../src/data/swarmDraft.js'),
-    import('../src/data/survivalEvolutions.js'),
-  ]);
+test('live gear draft verbs validate, and retired trait verbs like Twin validate for legacy records only', () => {
   const catalogVerbs = new Set(
-    [...SURVIVAL_DRAFT_OFFERS, ...SWARM_DRAFT_OFFERS, ...SURVIVAL_EVOLUTIONS].map((offer) => offer.verb),
+    [...SURVIVAL_DRAFT_OFFERS, ...SWARM_DRAFT_OFFERS].map((offer) => offer.verb),
   );
   for (const verb of catalogVerbs) {
     assert.ok(

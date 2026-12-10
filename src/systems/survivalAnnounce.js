@@ -1287,7 +1287,8 @@ export const survivalAnnounce = {
 
   _onWaveCleared(payload) {
     if (this._muted) return;
-    if (!liveSurvivalRun(this.state)) return;
+    const run = liveSurvivalRun(this.state);
+    if (!run) return;
     const rec = payload || {};
     const wave = rec.wave;
     if (!Number.isInteger(wave) || wave !== this._wave) return;
@@ -1298,31 +1299,25 @@ export const survivalAnnounce = {
     if (rec.starved === true) {
       // The cap admitted nothing, so the wave resolved without a fight. Saying "clear" here would
       // be a lie the player has no way to catch.
-      const run = this.state && this.state.run;
-      this._say('alert', `survival:w${wave}:starved`, `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} closed empty. Nothing came in.`, 6);
+      this._say('alert', `survival:w${wave}:starved`, `${run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} closed empty. Nothing came in.`, 6);
       return;
     }
-    // Swarm waves end on the clock: "survived", not "clear". Prefer actual kills when the
-    // receipt names them — admissions count bodies the stream fielded, not bodies the player
-    // put down.
     // The commander round already wrote the named kill line. Say that, not a generic clear.
     const namedDown = typeof rec.killWord === 'string' ? rec.killWord.trim() : '';
     if (namedDown) {
       this._say('objective', `survival:w${wave}:down`, namedDown, 12, { force: true });
       return;
     }
-    const run = this.state && this.state.run;
-    // Kiln owns the first Swarm clear on the tally, before the cards open.
-    if (wave === 1 && run?.ruleset === 'swarm') return;
+    // The stencilled tally owns every Swarm round-clear announcement.
+    if (run.ruleset === 'swarm') return;
+    // Prefer actual kills when the receipt names them. Admissions count bodies fielded.
     const killed = Number.isInteger(rec.killed) && rec.killed >= 0 ? rec.killed : null;
     const admitted = Number.isInteger(rec.admitted) && rec.admitted > 0 ? rec.admitted : 0;
     const tallyCount = killed != null ? killed : admitted;
     const survived = rec.completionKind === 'duration';
     const verb = survived ? 'survived' : 'clear';
     const tally = tallyCount > 0 ? ` ${capitalize(countWord(tallyCount))} down.` : '';
-    // SWARM-FIRST-RUN-1 — Swarm plays rounds: "Wave 1 clear" beside the tally's "Round 1
-    // clear" reads as two counters. One word: Round. (The Gauntlet still plays waves.)
-    const text = `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} ${verb}.${tally}`;
+    const text = `Wave ${wave} ${verb}.${tally}`;
     const plate = this._plateSuffix();
     this._lastClearLine = { wave, id: `survival:w${wave}:clear`, text, suffixed: !!plate };
     this._say('objective', `survival:w${wave}:clear`, `${text}${plate}`, 4);

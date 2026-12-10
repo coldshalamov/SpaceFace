@@ -10,6 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { runSession } from '../src/systems/runSession.js';
+import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
@@ -17,6 +18,7 @@ import {
   survivalRun,
 } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SURVIVAL_COHORT_TAG, levelForWave } from '../src/systems/waveMaterialization.js';
 import {
@@ -369,6 +371,30 @@ test('a fast round clear starts the next round after a short breath, not a shop 
   assert.equal(h.state.run.wave, 2, 'round 2 began on its own');
   assert.equal(h.state.run.phase, 'active');
   assert.ok(waited <= 600, `the breath took ${waited} ticks`);
+});
+
+test('clearing a later Swarm round publishes exactly one clear announcement, the tally', (t) => {
+  const h = boot();
+  const wave = 6;
+  survivalAnnounce.init(h.ctx);
+  swarmJuice.init(h.ctx);
+  t.after(() => {
+    survivalAnnounce.destroy();
+    swarmJuice.destroy();
+  });
+  beginSwarm(h, { startWave: wave });
+  assert.equal(h.state.run.phase, 'active');
+
+  for (let i = 0; i < 4000 && h.state.run.phase === 'active'; i++) {
+    if (i % 6 === 0) killOne(h);
+    tick(h);
+  }
+
+  assert.equal(named(h.emitted, 'run:waveCleared')[0]?.payload.wave, wave);
+  const announcements = h.emitted.filter(({ event, payload }) =>
+    (event === 'swarm:roundClear' && payload.wave === wave)
+    || (event === 'voice:say' && payload.id === `survival:w${wave}:clear`));
+  assert.deepEqual(announcements.map(({ event }) => event), ['swarm:roundClear']);
 });
 
 test('launching after shopping begins round two without leaking spawn slots', () => {

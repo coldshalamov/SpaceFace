@@ -354,8 +354,8 @@ export const swarmJuiceHud = {
       && isSwarmRuleset(run.ruleset));
     const firstClear = this._clear?.wave === 1;
     const level = arcadeEffectsLevel(st.settings);
-    // The first clear hands off to a required pick. Its words stay readable with effects off.
-    this._level = firstClear && level === 'off' ? 'reduced' : level;
+    // The tally is the round result, so keep it readable with arcade effects off.
+    this._level = this._clear && level === 'off' ? 'reduced' : level;
     const visible = live && st.mode === 'flight' && !(st.ui && st.ui.docked)
       && this._level !== 'off';
     if (!visible) {
@@ -431,7 +431,7 @@ export const swarmJuiceHud = {
     if (this._shatter && simNow >= this._shatter.until) this._shatter = null;
 
     let beat = '';
-    if (firstClear && this._clear) beat = 'clear';
+    if (this._clear && (firstClear || level === 'off')) beat = 'clear';
     else if (simNow < this._bossDownUntil) beat = 'bossDown';
     else if (this._slam || (simNow < this._fightUntil && this._fightWord)) beat = 'slam';
     else if (this._card && (this._card.shownAt == null || simNow < this._card.until)) beat = 'card';
@@ -508,8 +508,6 @@ export const swarmJuiceHud = {
         setHidden(dom.tally, true);
       } else {
         setHidden(dom.tally, false);
-        const first = firstClear ? '1' : '0';
-        if (dom.tally.dataset.firstClear !== first) dom.tally.dataset.firstClear = first;
         this._text(dom.tallyTitle, `Round ${this._clear.wave} clear`);
         this._clear.rows.forEach((row, i) => {
           const node = dom.tallyRows[i];
@@ -532,7 +530,6 @@ export const swarmJuiceHud = {
       // S5: Tab holds the scoreboard — the live round's honest numbers on the tally card.
       setHidden(dom.tally, false);
       setHidden(dom.tallyKiln.root, true);
-      if (dom.tally.dataset.firstClear) delete dom.tally.dataset.firstClear;
       this._text(dom.tallyTitle, `Round ${run.wave || 1}`);
       // The title already names the round; a repeated row was a second 'Round N', and a chain is
       // a count, not a multiplier (DEMO-SWARM-UX-2).
@@ -644,8 +641,9 @@ export const swarmJuiceHud = {
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
     if (this._stamp && simNow >= this._stamp.until) this._stamp = null;
-    setHidden(dom.stamp, !this._stamp);
-    if (this._stamp) this._text(dom.stamp, this._stamp.text);
+    const showStamp = level !== 'off' && !!this._stamp;
+    setHidden(dom.stamp, !showStamp);
+    if (showStamp) this._text(dom.stamp, this._stamp.text);
 
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
@@ -840,9 +838,11 @@ export const swarmJuiceHud = {
     };
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
-    // A new round retires the last one's clear card.
-    this._clear = null;
-    if (this._dom) this._dom.tally.hidden = true;
+    // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
+    if (this._clear?.shownAt != null) {
+      this._clear = null;
+      if (this._dom) this._dom.tally.hidden = true;
+    }
   },
 
   /** Whether this round's card carries an answering verb (its card then holds ~3 s). */
@@ -1246,7 +1246,7 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__tallytitle { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:800; font-size:20px; letter-spacing:.04em;
   color:var(--dp-lamp-hot, #ffd98c); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); }
-.sf-sj__tally[data-first-clear="1"] .sf-sj__tallytitle {
+.sf-sj__col[data-beat="clear"] .sf-sj__tallytitle {
   font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); letter-spacing:.12em; text-transform:uppercase; }
 .sf-sj__tallyrow { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:600; font-size:13px; letter-spacing:.04em;

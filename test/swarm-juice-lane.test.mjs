@@ -137,12 +137,13 @@ test('a round plate holds its authored beat, then the waiting boss card takes th
   swarmJuiceHud.destroy();
 });
 
-test('a clear tally held behind BOSS DOWN is not spent while it waits', () => {
+test('a clear tally held behind BOSS DOWN still shows after the next round is planned', () => {
   const h = boot();
   h.emit('swarm:bossDown', { name: 'Iron Maw' });
   h.emit('swarm:roundClear', { wave: 5, tally: [{ label: 'KILLS', value: '9' }, { label: 'TIME', value: '1:00' }] });
   h.tick();
   assert.deepEqual(h.shown(), ['bossDown']);
+  h.emit('swarm:roundSlam', { wave: 6 });
   h.tick(2.3);
   assert.deepEqual(h.shown(), ['tally'], 'the tally appears after BOSS DOWN, whole');
   // Swarm arcade HUD, owner 2026-11-23: sentence case, no ALL-CAPS label soup.

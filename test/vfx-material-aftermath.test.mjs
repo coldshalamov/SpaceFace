@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { createBus } from '../src/core/eventBus.js';
+import { mining } from '../src/systems/mining.js';
 import { vfx } from '../src/render/vfx.js';
 import { createShardStreakCloud, resizeShardStreakCloud } from '../src/render/particleShards.js';
 import { createGpuParticlePool, GPU_PARTICLE_RECORD_STRIDE } from '../src/render/vfx/gpuParticlePool.js';
@@ -60,12 +62,34 @@ test('yield and asteroid fracture carry solid matter without duplicating it as l
   assert.ok(surfaces.length >= 4, 'fracture contact and dust still articulate both events');
 });
 
-test('collection resolves into the collector without a surrounding particle celebration', (t) => {
+test('collection resolves through one native transfer from the pickup to the collector hull', (t) => {
   const { system, pool, surfaces } = fixture();
-  t.after(() => pool.dispose());
-  system._onPickup({ pos: { x: 8, z: 0 }, amount: 2, qty: 2, kind: 'credits' });
-  assert.equal(pool.liveCount('spark'), 0);
-  assert.ok(surfaces.length > 1, 'the actual approach and intake still receive feedback');
+  const collector = { id: 1, alive: true, radius: 6, pos: { x: -20, z: 0 } };
+  const pickup = { id: 2, alive: true, pos: { x: 8, z: 0 }, data: { kind: 'credits', amount: 2 } };
+  system.state.entities = new Map([[collector.id, collector], [pickup.id, pickup]]);
+  system.bus = createBus();
+  system._subs = [];
+  system._subscribe();
+  t.after(() => {
+    for (const off of system._subs) off();
+    system._actionVfx?.dispose();
+    pool.dispose();
+  });
+
+  const collectorSystem = Object.assign(Object.create(mining), { state: system.state, bus: system.bus });
+  assert.equal(collectorSystem._collectPickupViaEvent(pickup, collector).accepted, 2);
+  system.state.simTime += 0.12;
+  system._actionVfx?.update(system.state);
+  const action = system._actionVfx?.inspect();
+  assert.equal(action?.instances.length, 1, 'the pickup produces one transfer effect');
+  const [transfer] = action.instances;
+  assert.equal(transfer.primitive, 'connection');
+  assert.equal(transfer.id, collector.id);
+  assert.deepEqual([transfer.sx, transfer.sz], [pickup.pos.x, pickup.pos.z]);
+  assert.deepEqual([transfer.x, transfer.z], [collector.pos.x + collector.radius, collector.pos.z]);
+  assert.ok(action.surfaces > 0, 'the approach and intake draw native transfer geometry');
+  assert.equal(pool.liveCount('spark'), 0, 'collection does not emit a legacy spark burst');
+  assert.equal(surfaces.length, 0, 'collection does not paint a second legacy flash or trail');
 });
 
 test('shared contact slivers have tapered folded depth and preserve the pooled buffer contract on resize', () => {
