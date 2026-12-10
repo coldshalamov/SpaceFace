@@ -200,6 +200,19 @@ function isPadFocusable(el, root) {
     if (typeof p.getAttribute === 'function' && p.getAttribute('aria-hidden') === 'true') return false;
     p = p.parentNode;
   }
+  // A folded disclosure hides everything inside it except its <summary>: the summary is the
+  // visible word that opens the fold, so it stays a pad stop while its folded descendants
+  // (invisible until the details opens) do not. Nested folds are judged per ancestor.
+  for (let a = el.parentNode; a; a = a.parentNode) {
+    if (a.tagName && String(a.tagName).toUpperCase() === 'DETAILS' && !a.open) {
+      let inSummary = false;
+      for (let n = el; n && n !== a; n = n.parentNode) {
+        if (n.tagName && String(n.tagName).toUpperCase() === 'SUMMARY') { inSummary = true; break; }
+      }
+      if (!inSummary) return false;
+    }
+    if (a === root) break;
+  }
   return true;
 }
 
@@ -207,7 +220,7 @@ function isPadFocusable(el, root) {
 export function listGamepadFocusables(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return [];
   return Array.from(root.querySelectorAll(
-    'button, [href], input, select, textarea, [role="tab"], [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])'
+    'summary, button, [href], input, select, textarea, [role="tab"], [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])'
   )).filter((el) => isPadFocusable(el, root));
 }
 
