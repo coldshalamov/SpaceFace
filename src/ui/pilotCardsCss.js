@@ -12,8 +12,7 @@ export const PILOT_CARDS_CSS = `
   color:var(--pc-ink); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-synthesis:none; font-variant-numeric:tabular-nums; }
 .pc-screen { flex:1 1 auto; align-self:stretch; width:100%; height:100%; }
-.pc--screen, .pc--overlay { background:rgb(5 6 9 / .84); }
-.pc--overlay { position:fixed; inset:0; z-index:60; height:auto; }
+.pc--screen { background:rgb(5 6 9 / .84); }
 
 .pc__head { display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center;
   animation:pc-head-in 200ms cubic-bezier(.16, 1, .3, 1) both; }
@@ -70,6 +69,14 @@ html body .pc__card:focus-visible {
   background:linear-gradient(135deg, color-mix(in srgb, var(--pc) 14%, #1d2028) 0%, color-mix(in srgb, var(--pc2, var(--pc)) 11%, #151820) 44%, #101218 100%); }
 .pc__card[data-frame="evolution"]::before { height:4px; }
 
+/* Legendary: the rare frame — a run-bending card, gold-crowned and lit against the standard
+   plates, still machined deckplate (no glow: a hard gold edge and a lit crown bar). */
+.pc__card[data-frame="legendary"] {
+  border-color:#ffd77a;
+  background:linear-gradient(180deg, color-mix(in srgb, #ffd77a 16%, #23202a) 0%, #17151d 46%, #100f14 100%);
+  box-shadow:inset 0 1px 0 rgb(255 243 196 / .35), 0 0 0 1px #ffd77a, 0 0 24px rgb(255 215 122 / .28), 0 18px 44px rgb(0 0 0 / .62); }
+.pc__card[data-frame="legendary"]::before { height:5px; background:linear-gradient(90deg, #c99a2e, #ffd77a 45%, #fff3c4 55%, #ffd77a); }
+
 /* Band 1: branch emblem, rank pips and tier chip — one fixed row so card titles always align. */
 .pc__top { display:flex; align-items:center; gap:10px; width:100%; min-height:54px;
   padding:14px 16px 10px; box-sizing:border-box; }
@@ -86,6 +93,9 @@ html body .pc__card:focus-visible {
 .pc__pips + .pc__tag { margin-left:8px; }
 .pc__pip { width:11px; height:7px; box-sizing:border-box; border-radius:2px; background:var(--dp-fin-well-bg); border:1px solid rgb(242 240 234 / .34); }
 .pc__pips[data-rank] .pc__pip { width:18px; }
+/* A deeper ladder (cap 4, cap 5) keeps the same row width: the pips narrow, never clip. */
+.pc__pips[data-rank$="/4"] .pc__pip { width:14px; }
+.pc__pips[data-rank$="/5"] .pc__pip { width:12px; }
 .pc__pip[data-held="1"] { background:var(--dp-fin-lit), var(--pc); border-color:var(--pc); }
 .pc__pip[data-next="1"] { background:color-mix(in srgb, var(--pc) 30%, transparent); border:2px solid var(--pc);
   box-shadow:0 0 0 1px rgb(0 0 0 / .5); }
@@ -96,7 +106,8 @@ html body .pc__card:focus-visible {
   box-shadow:var(--dp-fin-bevel); white-space:nowrap; }
 .pc__card[data-final="1"] .pc__tag:not(.pc__tag--bend),
 .pc__card[data-frame="capstone"] .pc__tag:not(.pc__tag--bend),
-.pc__card[data-frame="evolution"] .pc__tag:not(.pc__tag--bend) {
+.pc__card[data-frame="evolution"] .pc__tag:not(.pc__tag--bend),
+.pc__card[data-frame="legendary"] .pc__tag:not(.pc__tag--bend) {
   color:#101216; background:var(--dp-fin-lit), var(--pc-bar); border-color:transparent;
   box-shadow:var(--dp-fin-bevel); padding:4px 9px; }
 
@@ -112,6 +123,9 @@ html body .pc__card:focus-visible {
 .pc__card[data-frame="evolution"] .pc__art {
   border-color:color-mix(in srgb, var(--pc) 42%, var(--pc2, var(--pc)));
   background:linear-gradient(135deg, color-mix(in srgb, var(--pc) 12%, #0c0e13) 0%, color-mix(in srgb, var(--pc2, var(--pc)) 11%, #090b0f) 100%); }
+.pc__card[data-frame="legendary"] .pc__art {
+  border-color:rgb(255 215 122 / .55);
+  background:linear-gradient(180deg, color-mix(in srgb, #ffd77a 14%, #0c0e13) 0%, #090b0f 100%); }
 .pc__art-svg { display:block; width:100%; height:100%; }
 
 /* Band 3: card title, plain description and optional power-bend callout — cleanly aligned. */
@@ -119,6 +133,8 @@ html body .pc__card:focus-visible {
 .pc__name { font-family:var(--dp-face-display, "Archivo", sans-serif);
   font-weight:800; font-size:clamp(21px, 3vh, 27px); line-height:1.08; letter-spacing:-.015em; text-transform:none; color:var(--pc-ink); }
 .pc__text { font-size:16px; line-height:1.45; letter-spacing:0; text-transform:none; font-weight:500; color:var(--pc-ink); }
+/* The composes line: what this card does with a partner already held, in the branch colour. */
+.pc__composes { font-size:13.5px; line-height:1.35; letter-spacing:0; text-transform:none; font-weight:600; color:var(--pc); }
 /* Power-bend note sits inside the body below the description so it never breaks the header row or clips into siblings. */
 /* The power this card bends: its icon, its name and the key it is on. */
 .pc__power { display:inline-flex; align-items:center; gap:8px; margin:2px 0 0; padding:3px 4px 3px 8px; border-radius:5px;
@@ -209,6 +225,8 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__art { height:68px; }
   .pc__name { font-size:21px; }
   .pc__text { font-size:15px; }
+  /* the composes line keeps its two lines on a phone: read whole, never cut mid-word by the card edge */
+  .pc__composes { font-size:13px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .pc__bar { position:relative; z-index:1; gap:8px 12px; width:calc(100% + 28px); max-width:none; margin:0 -14px;
     padding:12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;
     background:rgb(5 6 9); box-shadow:0 -1px 0 rgb(232 226 212 / .12), 0 -14px 18px rgb(3 4 7 / .78); }
@@ -247,6 +265,7 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__body { padding:8px 10px 10px; gap:4px; }
   .pc__name { font-size:18px; }
   .pc__text { font-size:14px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .pc__composes { font-size:12.5px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .pc__foot { padding:8px 10px; }
   .pc__take, .pc__arrow { font-size:14px; }
   .pc__bar { flex:0 0 auto; flex-wrap:nowrap; gap:8px; width:calc(100% + 28px); max-width:none; margin:0 -14px;

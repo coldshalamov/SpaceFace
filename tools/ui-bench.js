@@ -466,7 +466,9 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
  * without the live node list (src/data/pilotLive.js is empty until effects ship). A second banked
  * pick deals a second hand after the first choice, as the owner does.
  *   pilot: 'full' (capstone + evolution + a tier card) | 'short' (purse under the re-roll price) |
- *          'two' (a hand of two) | 'capstone' (the longest sentence in the tree)
+ *          'two' (a hand of two) | 'capstone' (the longest sentence in the tree) |
+ *          'ranked' (fh2-feel-swarm-curve-05: three rank-2 picks that compose with each other) |
+ *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it)
  */
 function seedPilotCardsShot(shot) {
   const variant = shot.pilot || 'full';
@@ -480,14 +482,27 @@ function seedPilotCardsShot(shot) {
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
     two: [['gunner_gold_thread', 'rigger_whip_snap'], ['ghost_cloak']],
     capstone: [['rigger_hurricane', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
+    // Every card here is held once, so each pick buys rank 2 and each composes with a held partner.
+    ranked: [['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'],
+      ['gunner_flame', 'bruiser_knockback', 'juggernaut_plating']],
+    legendary: [['legendary_domino', 'gunner_bounce', 'juggernaut_plating'],
+      ['legendary_second_sun', 'gunner_pierce', 'conjurer_strong_mind']],
   };
   const sequence = (hands[variant] || hands.full).map((cards) => cards.slice());
   run.level = 4;
   run.pilot = {
-    nodes: ['gunner_steady_hands', 'bruiser_heavy_slugs', 'gunner_plus_shot', 'conjurer_strong_mind', 'conjurer_strong_mind'],
-    points: variant === 'two'
-      ? { gunner: 5, rigger: 3, bruiser: 1 }
-      : { gunner: 5, bruiser: 5, rigger: 5, conjurer: 1 },
+    nodes: variant === 'ranked'
+      ? ['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce']
+      : variant === 'legendary'
+        ? ['gunner_steady_hands', 'gunner_bounce', 'juggernaut_plating']
+        : ['gunner_steady_hands', 'bruiser_heavy_slugs', 'gunner_plus_shot', 'conjurer_strong_mind', 'conjurer_strong_mind'],
+    points: variant === 'ranked'
+      ? { gunner: 6, bruiser: 2, rigger: 2 }
+      : variant === 'legendary'
+        ? { gunner: 5, bruiser: 2, juggernaut: 3 }
+        : variant === 'two'
+          ? { gunner: 5, rigger: 3, bruiser: 1 }
+          : { gunner: 5, bruiser: 5, rigger: 5, conjurer: 1 },
     banked: 2,
     offer: { cards: sequence.shift(), rerolls: 0 },
   };

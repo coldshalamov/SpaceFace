@@ -8,12 +8,11 @@ import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createUiInput } from '../src/ui/input.js';
 import { PILOT_REROLL_SCRAP, getPilotCard } from '../src/data/pilotTree.js';
+import * as pilotCards from '../src/ui/pilotCards.js';
 import {
   PILOT_BREATH_MAX_S,
   PILOT_CARD_INTENT,
   PILOT_CARDS_SCREEN_ID,
-  PILOT_PICK_TIME_SCALE,
-  PILOT_PICK_TIME_SOURCE,
   PILOT_REROLL_INTENT,
   createPilotBreathController,
   createPilotCardsView,
@@ -26,7 +25,6 @@ import {
 } from '../src/ui/pilotCards.js';
 import { PILOT_CARDS_CSS } from '../src/ui/pilotCardsCss.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
-import { createTimeEffects } from '../src/core/timeEffects.js';
 
 // --- the smallest DOM the view needs ---------------------------------------------------------
 class FakeEl {
@@ -293,10 +291,6 @@ test('the cards never close themselves: the player reads until a pick or Later',
     assert.deepEqual(view.closes, []);
     assert.equal(view.view.elements.timer.hidden, true, 'no countdown is drawn');
   }
-  const overlay = mountView(runState({ banked: 1 }), { mode: 'overlay' });
-  overlay.clock.t += 60000;
-  assert.equal(overlay.view.tick(overlay.clock.t), true);
-  assert.equal(overlay.view.elements.timer.hidden, true);
 });
 
 test('the breath stops over the room on a Swarm round with no shop, and over the shop at the Bench', () => {
@@ -439,96 +433,28 @@ test('the breath rises over a PAUSED draft: no HUD tick needed, once per draft',
   ctl.destroy();
 });
 
-test('Pick at once raises the cards over the fight and slows the presented clock to 15 % until a choice', () => {
+test('a legacy pilotPickAtOnce setting never raises cards over the fight (the path is deleted)', () => {
+  // fh2-feel-swarm-curve-05 deleted the over-the-fight overlay, its slow clock and its setting.
+  // An old profile still carrying pilotPickAtOnce=true must change nothing mid-fight: no cards,
+  // no capture keys, no slowed clock. The hand waits for the round's end breath instead.
+  assert.equal(pilotCards.pilotPickAtOnceOn, undefined, 'the setting read is gone');
+  assert.equal(pilotCards.PILOT_PICK_TIME_SCALE, undefined, 'the slow-clock scale is gone');
   const state = runState();
   state.settings.gameplay.pilotPickAtOnce = true;
-  const effects = createTimeEffects(state);
   const bus = fakeBus();
   const doc = fakeDoc();
-  const ctl = createPilotBreathController({ state, bus, doc, timeEffects: effects });
+  const ctl = createPilotBreathController({ state, bus, doc });
   ctl.tick(state);
-  assert.equal(ctl.overlayOpen, true);
-  assert.equal(ctl.slowed, true);
-  assert.deepEqual(effects.describeRequests()[PILOT_PICK_TIME_SOURCE], { scale: PILOT_PICK_TIME_SCALE });
-  assert.equal(state.timeScale, 0.15);
-  assert.equal(doc.body.children.length, 1);
-  // 1/2/3 are the overlay's while it is up, caught before flight's ordnance keys.
-  const handler = doc.listeners.keydown[0];
-  const ev = { ...key('1'), preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
-  handler(ev);
-  assert.equal(ev.prevented && ev.stopped, true);
-  assert.deepEqual(bus.of(PILOT_CARD_INTENT), [{ index: 0 }]);
-  // The owner commits the choice: the cards go, the clock returns.
-  state.run.pilot.banked = 0;
-  state.run.pilot.offer = null;
+  assert.equal(bus.of('ui:pushScreen').length, 0, 'mid-fight: nothing is pushed over the fight');
+  assert.equal(doc.body.children.length, 0, 'no overlay DOM is mounted');
+  assert.equal((doc.listeners.keydown || []).length, 0, 'no capture key handler is installed');
+  assert.notEqual(state.timeScale, 0.15, 'the presented clock is never slowed for a pick');
+  // A victory run raises no breath either, draft-shaped stack or not.
+  state.run.phase = 'victory';
+  state.ui.screenStack = ['crucibleDraft'];
   ctl.tick(state);
-  assert.equal(ctl.overlayOpen, false);
-  assert.equal(state.timeScale, 1);
-  assert.equal(doc.body.children.length, 0);
-
-  // The setting off: a hand is never raised over the fight.
-  const off = runState();
-  const ctl2 = createPilotBreathController({ state: off, bus: fakeBus(), doc: fakeDoc(), timeEffects: createTimeEffects(off) });
-  ctl2.tick(off);
-  assert.equal(ctl2.overlayOpen, false);
-});
-
-test('Pick at once closes on pause, a pushed screen, the draft and run end — no key handler or slow clock leaks', () => {
-  const mk = () => {
-    const state = runState();
-    state.settings.gameplay.pilotPickAtOnce = true;
-    const effects = createTimeEffects(state);
-    const bus = fakeBus();
-    const doc = fakeDoc();
-    const ctl = createPilotBreathController({ state, bus, doc, timeEffects: effects });
-    ctl.tick(state);
-    assert.equal(ctl.overlayOpen, true, 'sanity: the fight overlay is up');
-    assert.equal(ctl.slowed, true);
-    return { state, bus, doc, ctl };
-  };
-  const closedClean = (c, why) => {
-    assert.equal(c.ctl.overlayOpen, false, why);
-    assert.equal(c.ctl.slowed, false, `${why}: the 15 % clock is released`);
-    assert.equal(c.state.timeScale, 1, `${why}: the presented clock is back to 1`);
-    assert.equal((c.doc.listeners.keydown || []).length, 0, `${why}: the capture key handler is gone`);
-    assert.equal(c.doc.body.children.length, 0, `${why}: the overlay DOM is gone`);
-    c.ctl.destroy();
-  };
-  {
-    const c = mk();
-    c.bus.emit('sim:pause', {});
-    closedClean(c, 'a pausing screen');
-  }
-  {
-    const c = mk();
-    c.bus.emit('ui:pushScreen', { id: 'map' });
-    closedClean(c, 'another screen pushed');
-  }
-  {
-    const c = mk();
-    c.state.ui.screenStack = ['crucibleDraft'];
-    c.bus.emit('run:draftOffered', { wave: c.state.run.wave });
-    closedClean(c, 'the round ended into the draft');
-  }
-  {
-    const c = mk();
-    c.bus.emit('run:ended', {});
-    closedClean(c, 'the run ended');
-  }
-  // Victory is terminal: no hand is live even if the old offer/bank is still on the run.
-  {
-    const state = runState();
-    state.settings.gameplay.pilotPickAtOnce = true;
-    state.run.phase = 'victory';
-    const bus = fakeBus();
-    const ctl = createPilotBreathController({ state, bus, doc: fakeDoc() });
-    ctl.tick(state);
-    assert.equal(ctl.overlayOpen, false, 'a victory run raises no pick overlay');
-    state.ui.screenStack = ['crucibleDraft'];
-    ctl.tick(state);
-    assert.equal(bus.of('ui:pushScreen').length, 0, 'and no breath over the draft');
-    ctl.destroy();
-  }
+  assert.equal(bus.of('ui:pushScreen').length, 0, 'a victory run raises no breath over the draft');
+  ctl.destroy();
 });
 
 test('a re-shown breath resets its deadline instead of closing on the first frame', () => {

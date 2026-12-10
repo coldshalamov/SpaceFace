@@ -13,12 +13,12 @@
 //   * pilotCardsScreen     — the breath: a modal pushed over the between-round draft, so the hand is
 //                            resolved first and the draft is revealed when the cards close;
 //   * createPilotBreathController — owned by survivalHud's tick: pushes the breath at the round's
-//                            end and, for the "Pick at once" setting, raises the same cards over
-//                            the fight with the presented clock at 15 %.
+//                            end. Picks are only ever dealt at the break (fh2-feel-swarm-curve-05
+//                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
 import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord } from '../data/pilotTree.js';
-import { isSwarmRankCardId, pilotRankIn, swarmRankStep } from '../data/swarmRanks.js';
-import { createTimeEffects } from '../core/timeEffects.js';
+import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep } from '../data/swarmRanks.js';
+import { swarmLegendaryById } from '../data/swarmDraft.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
@@ -32,9 +32,6 @@ export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
 export const PILOT_REROLL_INTENT = 'run:pilotRerollRequested';
 /** The breath is over (a card taken to the last pick, or Later): the run may start the next round. */
 export const PILOT_BREATH_END_INTENT = 'run:breathEndRequested';
-/** Time-effects source the "Pick at once" slowdown owns. */
-export const PILOT_PICK_TIME_SOURCE = 'ui:pilot-pick';
-export const PILOT_PICK_TIME_SCALE = 0.15;
 /** Retired timing (kept for callers that still read it): the breath used to close itself after
  *  4 s, stretching 2 s per extra waiting pick up to 10 s. Since 2026-11-20 it never auto-closes. */
 export const PILOT_BREATH_BASE_S = 4;
@@ -100,41 +97,87 @@ export function pilotCardPower(state, card) {
   return power ? { id, name: power.name, key: powerKeyLabel(state, id), icon: power.icon } : null;
 }
 
+/**
+ * A Swarm room legendary as a hand card (job 12 deals them into the wild slot). The catalog row
+ * is the face's source either way it is dealt: by its offer id (`legendary_domino`) or bare
+ * (`domino`). Returns the catalog row or null.
+ */
+function swarmLegendaryRowOf(id) {
+  if (typeof id !== 'string') return null;
+  return swarmLegendaryById(id) || swarmLegendaryById(id.replace(/^legendary_/, ''));
+}
+
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
 export function pilotCardFace(state, id) {
   const card = getPilotCard(id);
-  if (!card) return null;
+  const legendaryRow = card ? null : swarmLegendaryRowOf(id);
+  if (!card && !legendaryRow) return null;
+  // A legendary may arrive as a catalog row (above) or as a Pilot card marked legendary; both
+  // print with the rare frame and no rank pips, held once per run.
+  const legendary = !!legendaryRow || !!(card && (card.kind === 'legendary' || card.rarity === 'legendary' || card.legendary === true));
+  if (legendaryRow) {
+    return {
+      id: legendaryRow.offerId,
+      name: legendaryRow.name,
+      text: legendaryRow.blurb,
+      rank: null,
+      composes: null,
+      kind: 'legendary',
+      tier: null,
+      frame: 'legendary',
+      final: false,
+      tag: 'Legendary',
+      bend: null,
+      power: null,
+      color: EVOLUTION_LOOK.color,
+      color2: null,
+      icon: EVOLUTION_LOOK.icon,
+      branches: [{ id: 'legendary', name: 'Legendary', points: 0 }],
+      branchLine: 'Legendary · lasts this run',
+    };
+  }
   const evolution = card.kind === 'evolution';
-  const branches = evolution
-    ? card.requires.map((branchId) => branchRead(state, branchId))
-    : [branchRead(state, card.branch)];
+  const record = activePilotRecord(state);
+  const branches = legendary
+    ? [{ id: 'legendary', name: 'Legendary', points: 0 }]
+    : evolution
+      ? card.requires.map((branchId) => branchRead(state, branchId))
+      : [branchRead(state, card.branch)];
   const look = evolution ? EVOLUTION_LOOK : (BRANCH_LOOK[card.branch] || BRANCH_LOOK.gunner);
   const second = evolution ? (BRANCH_LOOK[card.requires[1]] || look) : null;
   // A ranked primitive prints the NEXT rank's one line and how far along the ladder it stands:
-  // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag.
-  const ranked = !evolution && isSwarmRankCardId(card.id) && card.maxRank > 1;
+  // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag. The
+  // max is the card's own cap (Shot stops at its smaller number), never a global 3.
+  const ranked = !evolution && !legendary && isSwarmRankCardId(card.id) && card.maxRank > 1;
   const rank = ranked
-    ? { held: Math.min(card.maxRank - 1, pilotRankIn(activePilotRecord(state), card.id)), max: card.maxRank }
+    ? { held: Math.min(card.maxRank - 1, pilotRankIn(record, card.id)), max: card.maxRank }
+    : null;
+  // The composes line (job 01's partner pairs): the first partner this card pairs with that the
+  // player already holds in the record, said in the pair's own plain line. Null when none held.
+  const partner = legendary ? null : partnersOf(card.id).find((row) => pilotRankIn(record, row.id) > 0);
+  const composes = partner
+    ? { id: partner.id, name: (getPilotCard(partner.id) || {}).name || partner.id, line: partner.composes }
     : null;
   return {
     id: card.id,
     name: card.name,
     text: rank ? swarmRankStep(card.id, rank.held + 1) || card.text : card.text,
     rank,
-    kind: evolution ? 'evolution' : 'node',
-    tier: evolution ? null : card.tier,
-    frame: evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
+    composes,
+    kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
+    tier: evolution || legendary ? null : card.tier,
+    frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     // The god-mode moments: +1 Shot always, and any pick that buys a card's last rank.
     final: !!rank && (card.id === 'gunner_plus_shot' || rank.held + 1 === rank.max),
-    tag: evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
-    bend: !evolution && pilotBendGroupFor(card.id) ? true : null,
-    power: pilotCardPower(state, card),
-    color: evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
+    tag: legendary ? 'Legendary' : evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
+    bend: !evolution && !legendary && pilotBendGroupFor(card.id) ? true : null,
+    power: legendary ? null : pilotCardPower(state, card),
+    color: legendary ? EVOLUTION_LOOK.color : evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
     color2: second ? second.color : null,
-    icon: look.icon,
+    icon: legendary ? EVOLUTION_LOOK.icon : look.icon,
     branches,
     // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Line 5".
-    branchLine: branches.map((b) => `${b.name} ${b.points}`).join(' · '),
+    branchLine: legendary ? 'Legendary · lasts this run' : branches.map((b) => `${b.name} ${b.points}`).join(' · '),
   };
 }
 
@@ -189,18 +232,17 @@ function make(doc, tag, className, text) {
 function scrapWord(n) { return `${Number(n).toLocaleString('en-US')} Scrap`; }
 
 /**
- * The card layout, shared by the breath screen and the "Pick at once" overlay.
- *   mode 'screen'  — a timed breath (4 s, up to 10 s while picks wait); Esc / "Later" closes it.
- *   mode 'overlay' — no timer; the fight runs slowed until a card is taken or "Later" is pressed.
+ * The card layout of the breath screen: the hand dealt at the round's end, resolved before the
+ * next round starts; Esc / "Later" closes it and leaves the pick banked.
  * `host` receives the root. `onClose(reason)` fires once when the view has nothing left to show
  * ('done') or the player sent it away ('later' / 'timeout').
  */
-export function createPilotCardsView({ state, bus, host, doc = globalThis.document, mode = 'screen', onClose, now = () => Date.now() }) {
+export function createPilotCardsView({ state, bus, host, doc = globalThis.document, onClose, now = () => Date.now() }) {
   injectPilotCardsCss(doc);
-  const root = make(doc, 'section', `pc pc--${mode}`);
-  root.dataset.pilotCards = mode;
+  const root = make(doc, 'section', 'pc pc--screen');
+  root.dataset.pilotCards = 'screen';
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', mode === 'screen' ? 'true' : 'false');
+  root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', 'pc-title');
   const head = make(doc, 'header', 'pc__head');
   const kicker = make(doc, 'span', 'pc__kicker');
@@ -235,7 +277,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   later.append(make(doc, 'kbd', '', 'Esc'), make(doc, 'span', '', 'Later'));
   bar.append(reroll, purse, timer, later);
   root.append(head, hand, status, bar);
-  // No clock in either mode (director, 2026-11-20): the player reads until they take a card or
+  // No clock (director, 2026-11-20): the player reads until they take a card or
   // press Later, which leaves the pick banked. A card that closes itself mid-sentence is a lost pick.
   timer.hidden = true;
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
@@ -272,14 +314,14 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
     card.style.setProperty('--pc-i', String(index));
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.power ? ` Bends ${face.power.name}, on ${face.power.key}.` : ''}`);
+    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${face.rank ? ` Rank ${face.rank.held + 1} of ${face.rank.max}.` : ''} ${face.branchLine}. ${face.text}${face.composes ? ` Combines with ${face.composes.name}: ${face.composes.line}` : ''}${face.power ? ` Bends ${face.power.name}, on ${face.power.key}.` : ''}`);
 
     const top = make(doc, 'span', 'pc__top');
     const icon = make(doc, 'span', 'pc__icon');
     icon.innerHTML = dpIcon(face.icon, 24);
     const where = make(doc, 'span', 'pc__where');
     const branchLine = make(doc, 'span', 'pc__branch');
-    if (face.kind === 'evolution') {
+    if (face.kind === 'evolution' || face.kind === 'legendary') {
       branchLine.textContent = face.branchLine;
     } else {
       const b = face.branches[0];
@@ -287,7 +329,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     where.appendChild(branchLine);
     let pipsNode = null;
-    if (face.kind !== 'evolution') {
+    if (face.kind !== 'evolution' && face.kind !== 'legendary') {
       const pips = make(doc, 'span', 'pc__pips');
       // A ranked card counts its own ladder (●●○); every other card counts its branch's points.
       const held = face.rank ? face.rank.held : face.branches[0].points;
@@ -313,6 +355,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const name = make(doc, 'strong', 'pc__name', face.name);
     const text = make(doc, 'span', 'pc__text', face.text);
     body.append(name, text);
+    if (face.composes) {
+      body.appendChild(make(doc, 'span', 'pc__composes', `Combines with ${face.composes.name} — ${face.composes.line}`));
+    }
     if (face.power) {
       const chip = make(doc, 'span', 'pc__power');
       chip.dataset.power = face.power.id;
@@ -359,7 +404,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
    * past; re-showing must not then close the cards on their first tick.
    */
   function restartBreath(hand0 = current) {
-    if (mode !== 'screen' || closed || !hand0) return false;
+    if (closed || !hand0) return false;
     startBreath(hand0);
     return true;
   }
@@ -379,10 +424,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       // taking the first of two banked picks, the pad's accept and Enter had nothing to press. A
       // focus that was on a card moves to the new hand's first card, and so does a focus already
       // lost to the page on the modal screen; a focus on Re-roll or Later stays where the player
-      // put it, and the in-flight overlay never pulls a lost focus back off the ship.
+      // put it.
       const active = doc && doc.activeElement;
       const focusInHand = !current || cards.includes(active)
-        || (mode === 'screen' && (!active || active === doc.body));
+        || (!active || active === doc.body);
       generation += 1;
       hand.replaceChildren();
       cardTakes = [];
@@ -509,7 +554,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       if (pending.kind === 'card') clearChosenState();
       pending = null;
     }
-    if (mode === 'screen' && deadline) {
+    if (deadline) {
       // A transient UI hold (the bench and the tests set it) keeps the breath open for a still.
       if (state.ui && state.ui.pilotBreathHold === true) deadline = nowMs + breathMs;
       const left = Math.max(0, deadline - nowMs);
@@ -574,7 +619,7 @@ export const pilotCardsScreen = {
     if (s.view) { s.view.destroy(); s.view = null; }
     const { ctx, rootEl, doc } = s;
     s.view = createPilotCardsView({
-      state: ctx.state, bus: ctx.bus, host: rootEl, doc, mode: 'screen',
+      state: ctx.state, bus: ctx.bus, host: rootEl, doc,
       onClose: () => {
         if (ctx.bus && typeof ctx.bus.emit === 'function') {
           ctx.bus.emit('ui:closeScreen', { id: PILOT_CARDS_SCREEN_ID });
@@ -667,24 +712,15 @@ export function breathStop(run, stack) {
     || (run.ruleset === 'swarm' && stack.length === 0);
 }
 
-export function pilotPickAtOnceOn(state) {
-  return !!(state && state.settings && state.settings.gameplay && state.settings.gameplay.pilotPickAtOnce === true);
-}
-
 /**
- * `tick(state)` is called by the run HUD every presented frame. Two jobs:
- *   1. THE BREATH — when the between-round draft screen is up and a hand waits, push the cards on
- *      top of it (once per draft), so the player resolves the hand first and the draft is
- *      revealed when the cards close.
- *   2. PICK AT ONCE — with the setting on, raise the cards over the fight the moment a hand
- *      exists, and hold the presented clock at 15 % until a card is taken (or "Later").
+ * `tick(state)` is called by the run HUD every presented frame. One job: THE BREATH — when the
+ * between-round draft screen is up and a hand waits, push the cards on top of it (once per
+ * draft), so the player resolves the hand first and the draft is revealed when the cards close.
+ * Cards never rise over a live fight: that path (and its setting) is deleted, so a legacy
+ * `pilotPickAtOnce` value in an old profile does nothing.
  */
-export function createPilotBreathController({ state, bus, doc = globalThis.document, timeEffects = null, host = null }) {
-  const effects = timeEffects || (state ? createTimeEffects(state) : null);
+export function createPilotBreathController({ state, bus }) {
   let breathKey = null;       // the draft this breath was already pushed for
-  let overlay = null;         // { view, timer }
-  let dismissedSignature = null;
-  let slowed = false;
   let latest = state;         // the state the run HUD last ticked with
   let breathPoll = null;
   const offs = [];
@@ -704,9 +740,6 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
     if (breathKey === key) return true;
     if (!readPilotHand(st)) return false;
     breathKey = key;
-    // "Pick at once" must not leave its document-capture keys and 15 % clock over a screen the
-    // breath is about to push (or hand its keys to the breath's own cards).
-    closeOverlay();
     if (bus && typeof bus.emit === 'function') bus.emit('ui:pushScreen', { id: PILOT_CARDS_SCREEN_ID });
     return true;
   }
@@ -723,105 +756,24 @@ export function createPilotBreathController({ state, bus, doc = globalThis.docum
   }
   if (bus && typeof bus.on === 'function') {
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') offs.push(off); };
-    // A pausing screen, a round end or any pushed screen ends the slowed fight overlay at
-    // once: its tick stops with the simulation, so a tick-only check would leave the capture
-    // key handler, the timer and the 15 % clock pinned over the next screen.
-    listen('sim:pause', () => closeOverlay());
-    listen('run:started', () => { breathKey = null; dismissedSignature = null; });
-    listen('run:ended', () => { closeOverlay(); stopBreathPoll(); });
-    listen('run:draftOffered', () => { closeOverlay(); startBreathPoll(); });
+    listen('run:started', () => { breathKey = null; });
+    listen('run:ended', () => { stopBreathPoll(); });
+    listen('run:draftOffered', () => { startBreathPoll(); });
     listen('ui:pushScreen', (p) => {
-      closeOverlay();
       if (p && p.id === 'crucibleDraft') startBreathPoll();
     });
   }
 
-  function setSlow(on) {
-    if (!effects || slowed === on) return;
-    slowed = on;
-    if (on) effects.set(PILOT_PICK_TIME_SOURCE, { scale: PILOT_PICK_TIME_SCALE });
-    else effects.clear(PILOT_PICK_TIME_SOURCE);
-  }
-
-  function closeOverlay() {
-    setSlow(false);
-    if (!overlay) return;
-    if (overlay.timer) overlay.timer();
-    // The capture-phase key listener goes with the overlay; a fresh one is added on the next open.
-    if (overlay.keyHandler && doc && typeof doc.removeEventListener === 'function') {
-      doc.removeEventListener('keydown', overlay.keyHandler, true);
-    }
-    overlay.view.destroy();
-    overlay = null;
-  }
-
-  function openOverlay(hand) {
-    const target = host || (doc && doc.body);
-    if (!target) return;
-    const view = createPilotCardsView({
-      state, bus, host: target, doc, mode: 'overlay',
-      onClose: (reason) => {
-        if (reason === 'later') dismissedSignature = readPilotHand(state)?.signature || null;
-        // Defer teardown out of the view's own call stack.
-        queueMicrotask(closeOverlay);
-      },
-    });
-    overlay = { view, timer: null, padHeld: [false, false, false] };
-    overlay.keyHandler = (ev) => { if (overlay && overlay.view.key(ev)) { ev.preventDefault(); ev.stopPropagation(); } };
-    if (doc && typeof doc.addEventListener === 'function') doc.addEventListener('keydown', overlay.keyHandler, true);
-    // Gamepad reach rides the UI frame clock while the overlay is up (the same frame the UI input
-    // layer reads pads in), not a private 50 ms interval.
-    overlay.timer = onUiFrame(() => { padPoll(); return !!overlay; });
-    setSlow(true);
-    cue('open');
-    void hand;
-  }
-
-  // Overlay gamepad reach: the D-pad moves between cards, A takes the focused one, X re-rolls, Y
-  // sends it away — the same raw standard-mapping buttons the screen layer reads for modals.
-  function padPoll() {
-    if (!overlay) return;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = Array.from(pads || []).find((p) => p && p.connected);
-    if (!pad) return;
-    const down = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
-    const edges = overlay.pad || (overlay.pad = {});
-    const edge = (name, now) => { const was = edges[name]; edges[name] = now; return now && !was; };
-    if (edge('left', down(14))) overlay.view.focusIndex(-1);
-    if (edge('right', down(15))) overlay.view.focusIndex(1);
-    if (edge('a', down(0))) {
-      const at = overlay.view.cards.indexOf(doc.activeElement);
-      overlay.view.choose(at < 0 ? 0 : at);
-    }
-    if (edge('x', down(2))) overlay.view.reroll();
-    if (edge('y', down(3))) overlay.view.dismiss('later');
-  }
-
   function tick(st = state) {
     if (st) latest = st;
-    if (tryBreath(st)) return;
-
-    const run = liveSurvival(st);
-    if (run?.phase !== 'active' || !pilotPickAtOnceOn(st)
-      || st.mode !== 'flight' || screenStackOf(st).length > 0) {
-      closeOverlay();
-      return;
-    }
-    if (overlay) {
-      if (!overlay.view.tick()) closeOverlay();
-      return;
-    }
-    const hand = readPilotHand(st);
-    if (!hand) dismissedSignature = null;
-    else if (hand.signature !== dismissedSignature) openOverlay(hand);
+    tryBreath(st);
   }
 
   function destroy() {
-    closeOverlay();
     stopBreathPoll();
     while (offs.length) { try { offs.pop()(); } catch { /* bus already gone */ } }
     breathKey = null;
   }
 
-  return { tick, destroy, get overlayOpen() { return !!overlay; }, get slowed() { return slowed; } };
+  return { tick, destroy };
 }
