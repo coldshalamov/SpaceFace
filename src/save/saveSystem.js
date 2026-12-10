@@ -375,6 +375,7 @@ export const save = {
     this._sharedStoreCollectPromise = null;
     this._profileMirrorDirty = null;
     this._dirtyJournal = createSaveDirtyJournal();
+    this._openingAutosaveRequested = false;
     this._lastSaveSnapshotBoundary = null;
     this._playerCollectionRevision = 0;
 
@@ -592,6 +593,18 @@ export const save = {
       if ((Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
     });
     bus.on('story:beatAdvanced', () => this.requestAutosave('story'));
+    // First-autosave opening: the opening beat ends (Adventure tutorial finished, or the Swarm
+    // opening beat) — one autosave, once per run, through the ordinary writer so the existing
+    // calm gate holds it until the room is quiet and the existing receipt says Progress saved.
+    // Quitting in the first minutes then costs nothing. In a campaign-suppressed run
+    // (survival/lab, PQ-133) requestAutosave still refuses: no Swarm envelope reaches a slot.
+    bus.on('tutorial:finished', () => this._requestOpeningAutosave());
+    bus.on('swarm:openingBeatEnded', () => this._requestOpeningAutosave());
+    // A cleared wave banks durable facts only when the dirty journal actually holds some;
+    // an empty journal writes nothing. Same writer, same suppression gates.
+    bus.on('run:waveCleared', () => {
+      if (this._dirtyJournalPending() > 0) this.requestAutosave('wave_cleared', { force: true });
+    });
     // HUD placement is a setting (the settings store writes it); it records its journal entry for
     // the next save but never triggers one by itself.
     bus.on('hud:layoutChanged', (payload) => {
@@ -3951,6 +3964,24 @@ export const save = {
    * Retry (jump/pause busy) still backs off so we do not spin while the gate is closed; a calm-gate
    * retry passes its own delay (AUTOSAVE_CALM_RETRY_MS) so the hostile scan runs once per second.
    */
+  /** Once-per-run opening autosave; the guard latches only on an accepted request. */
+  _requestOpeningAutosave() {
+    if (this._openingAutosaveRequested) return false;
+    if (!this.requestAutosave('opening', { force: true })) return false;
+    this._openingAutosaveRequested = true;
+    return true;
+  },
+
+  _dirtyJournalPending() {
+    const journal = this._dirtyJournal;
+    if (!journal) return 0;
+    if (Number.isFinite(journal.pending)) return journal.pending;
+    try {
+      const boundary = typeof journal.peek === 'function' ? journal.peek() : null;
+      return boundary && Array.isArray(boundary.entries) ? boundary.entries.length : 0;
+    } catch { return 0; }
+  },
+
   _scheduleAutosaveWork(callback, retry = false, delayMs = undefined) {
     return setTimeout(callback, Number.isFinite(delayMs) ? delayMs : (retry ? 120 : 0));
   },
@@ -4367,6 +4398,7 @@ export const save = {
     this._runEpoch = current + 1;
     this._autosaveGeneration = (Number.isSafeInteger(this._autosaveGeneration)
       ? this._autosaveGeneration : 0) + 1;
+    this._openingAutosaveRequested = false;
     this._autosavePending = null;
     if (this._dirtyJournal) {
       if (typeof this._dirtyJournal.reset === 'function') this._dirtyJournal.reset();
