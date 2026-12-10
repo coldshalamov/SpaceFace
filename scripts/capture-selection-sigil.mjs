@@ -31,6 +31,8 @@ const SWEEP = [
   { name: 'hostile-isolated', klass: 'hostile', t: 6.0, tilt: 6, noHull: true },
   { name: 'friendly-chase', klass: 'friendly', t: 6.0, tilt: 52 },
   { name: 'friendly-top', klass: 'friendly', t: 6.0, tilt: 6 },
+  { name: 'hail-unlocked-chase', klass: 'friendly', t: 6.0, tilt: 52, extra: { hail: 1 } },
+  { name: 'hail-unlocked-top', klass: 'friendly', t: 6.0, tilt: 6, extra: { hail: 1 } },
   { name: 'cargo-chase', klass: 'cargo', t: 6.0, tilt: 52 },
   { name: 'cargo-top', klass: 'cargo', t: 6.0, tilt: 6 },
   { name: 'rope-hostile-in', klass: 'hostile', t: 6.0, tilt: 52, hull: 9, extra: { reach: 'in-reach' } },
@@ -149,7 +151,7 @@ try {
     if (report.reticle) console.log('   reticle', JSON.stringify(report.reticle));
     const bad = report.programs.filter((p) => p.diagnostics);
     console.log(
-      `${frame.name.padEnd(26)} glError=${report.glError} klass=${report.inspect.klass} ` +
+      `${frame.name.padEnd(26)} glError=${report.glError} klass=${report.inspect.klass} hail=${report.inspect.hailGlyph} ` +
       `uKlass=${report.u.klass} primary=#${report.u.primary} hull=${report.u.hull} ` +
       `radius=${report.inspect.radius.toFixed(1)} visible=${report.u.visible} linkDiagnostics=${bad.length}`,
     );

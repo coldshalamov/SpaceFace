@@ -17,7 +17,7 @@
 <script type="module">
 // Look at the ORRERY selection sigil on its own, at the camera the game actually uses.
 // Query params drive what is on screen so a capture run can sweep classes and phases.
-//   ?klass=hostile|friendly|cargo  ?t=<seconds>  ?tilt=<deg>  ?reduced=1  ?flash=1  ?noHull=1
+//   ?klass=hostile|friendly|cargo  ?t=<seconds>  ?tilt=<deg>  ?reduced=1  ?flash=1  ?noHull=1  ?hail=1 (broadcast glyph lit)
 //   ?fixed=1 keeps the game camera distance whatever the body size (the game does not pull back for a big hull)
 //   ?zoom=<multiplier> widens that distance (1.7 is the camera's selection clamp)  ?floor=foundry the orange deck
 //   ?body=fighter|big|rock|trainer picks the stand-in body  ?mask=<bitmask>  renders one layer group only (1 bed, 2 emblem, 4 cage, 8 vernier, 16 rail, 32 brackets)
@@ -105,7 +105,7 @@ if (q.has('reticle')) {
     out.x = v.x; out.z = v.z; return out;
   };
   const mode = q.get('reticle');
-  const sel = { id: 7, x: 0, z: 0, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true };
+  const sel = { id: 7, x: 0, z: 0, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true, hailGlyph: q.has('hail') };
   const state = { player: { targetId: mode === 'free' ? null : 7 }, settings, render: {}, entities: new Map() };
   const reticle = createTargetReticle({ scene, raycast, resolve: (st) => (st.player.targetId != null ? sel : null) });
 
@@ -127,10 +127,10 @@ if (q.has('reticle')) {
   window.__reticle = reticle;
 } else {
   sigil = new SelectionSigil(scene);
-  sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true }, 0, 0, STEP, settings);
+  sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true, hailGlyph: q.has('hail') }, 0, 0, STEP, settings);
   const t = num('t', 0);
   for (let i = 0; i < Math.round(t / STEP); i++) {
-    sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true }, 0, 0, STEP, settings);
+    sigil.setSubject({ id: 7, radius: bodyRadius, klass: klassCode, reach: q.get('reach') || null, fKey: true, hailGlyph: q.has('hail') }, 0, 0, STEP, settings);
   }
 }
 

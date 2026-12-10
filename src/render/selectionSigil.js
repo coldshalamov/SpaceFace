@@ -233,6 +233,27 @@ export function lockedHailGlyph(state, subject) {
 
 function resolveSelectionSigilSubject(state) {
   const player = (state && state.player) || null;
+  // A hailed ship with no lock held wears the same blue circle and hail glyph as the locked
+  // hailable above: the scanner's published mirror (player.hailTargetId, job 32) names the
+  // contact while the offer is live, and the glyph verdict rides the identical uHail path.
+  // A real lock keeps priority (this branch only runs with no lock), and a hostile hailed
+  // hull keeps its red verdict — fail-closed, like lockedHailGlyph, when hostility is unsure.
+  if (player && player.targetId == null && player.hailTargetId != null
+    && player.hailTargetId !== (state && state.playerId)) {
+    const hailBody = resolveWorldPresentationEntity(state, player.hailTargetId);
+    if (hailBody && hailBody.alive !== false && hailBody.pos && presentedXZ(state, hailBody, _drawn)) {
+      let hostile = true;
+      try { hostile = isHostileToPlayer(hailBody, player.team, state); } catch (e) { hostile = true; }
+      if (!hostile) {
+        return {
+          id: hailBody.id, x: _drawn.x, z: _drawn.z,
+          radius: Math.max(2, Number(hailBody.radius) || 6),
+          klass: SIGIL_CLASS.FRIENDLY,
+          hailGlyph: true,
+        };
+      }
+    }
+  }
   // Blue: the game's own pointing. The one owner today is the authored onboarding trainer that the
   // flyby focus lease holds (player.flybyFocus {active, targetId}; the body carries
   // data.onboardingTraining and data.trainingFocusEligible). A Tab lock always wins over it.

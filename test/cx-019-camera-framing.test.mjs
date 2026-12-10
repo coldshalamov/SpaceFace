@@ -845,6 +845,110 @@ test('S5d roping a near rock while a 2000 WU lock is held never zooms past the c
   assert.ok(maxJump < 8, `the focus never whips (max per-frame move ${maxJump.toFixed(2)} WU)`);
 });
 
+// fh2-feel-frame-33: a hailed ship with no lock held takes the SAME selection branch as a
+// lock (lockId ?? hailTargetId): the scanner-published hail mirror (player.hailTargetId; the
+// real scanner route that publishes it is proven in selection-circle-follows-frame and
+// contact-hail-mirror) names the second subject, the two-point fit holds ship and contact in
+// one shot, and clearing the mirror returns the frame over the ordinary zoom-in settle.
+function spawnHailTrader(state, id, x, z, radius = 14) {
+  const ent = {
+    id, type: 'ship', alive: true, team: 2, hull: 100, hullMax: 100, radius,
+    pos: { x, z }, prevPos: { x, z }, vel: { x: 0, z: 0 },
+    data: { trafficRole: 'hauler', ai: { passive: true } },
+  };
+  state.entities.set(id, ent);
+  return ent;
+}
+
+test('hail framing: a hailed ship with no lock held puts ship and contact in one shot, and clearing the hail returns', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  const trader = spawnHailTrader(state, 30, 20, 180, 14);
+  for (let i = 0; i < 400; i++) { state.tick++; cam.follow(DT, 1); }
+  const zoomBefore = cam.obj.position.y;
+  assert.equal(state.player.targetId ?? null, null, 'no lock held for this shot');
+
+  state.player.hailTargetId = trader.id;
+  const heights = [];
+  for (let i = 0; i < 160; i++) { state.tick++; cam.follow(DT, 1); heights.push(cam.obj.position.y); }
+  const diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.lockFit, true, 'the hail takes the lock fit branch');
+  assert.equal(diag.hailHold, true, 'the hail hold balances the frame');
+  assert.equal(diag.targetOffFrame, false, 'the fit fits under the hull-size ceiling');
+  const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  const tNdc = projectNdc(cam.obj, trader.pos.x, trader.pos.z);
+  assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'the ship stays in the central view');
+  const safe = CAMERA_FRAMING_CONFIG.lineFraming.safeNdc + 0.02;
+  assert.ok(Math.abs(tNdc.x) <= safe && Math.abs(tNdc.y) <= safe, `the hailed ship sits inside the safe frame (${tNdc.x.toFixed(2)}, ${tNdc.y.toFixed(2)})`);
+  assert.ok(Math.abs(pNdc.x) <= safe && Math.abs(pNdc.y) <= safe, 'so does the ship');
+  assert.ok(heights[heights.length - 1] > zoomBefore, 'the frame widened for the conversation');
+  for (let i = 1; i < heights.length; i++) assert.ok(Math.abs(heights[i] - heights[i - 1]) < zoomBefore * 0.06, `eased frame ${i}`);
+
+  const widened = heights[heights.length - 1];
+  state.player.hailTargetId = null;
+  const back = [];
+  for (let i = 0; i < 600; i++) { state.tick++; cam.follow(DT, 1); back.push(cam.obj.position.y); }
+  const atQuarter = back[Math.round(0.25 / DT) - 1];
+  assert.ok(atQuarter > zoomBefore + (widened - zoomBefore) * 0.35,
+    `the return eases over the zoom-in settle, not a snap (${atQuarter.toFixed(1)} of ${zoomBefore.toFixed(1)}..${widened.toFixed(1)})`);
+  assert.ok(Math.abs(back[back.length - 1] - zoomBefore) < zoomBefore * 0.03, `the frame returns when the hail clears (${back[back.length - 1]} vs ${zoomBefore})`);
+  const cleared = cam.zoomDiagnostics().framing;
+  assert.equal(cleared.lockFit, false, 'no lock fit with neither lock nor hail');
+  assert.equal(cleared.hailHold, false, 'the hail hold drops with the mirror');
+});
+
+test('hail framing: the unlocked hail balances ship and contact more than an ordinary lock', () => {
+  // The subject is live from the first settle frame; 400 frames is past every spring settle.
+  const biasFor = (activate) => {
+    const rig = makeRig({ zoom: 144 });
+    const subject = activate(rig);
+    for (let i = 0; i < 400; i++) { rig.state.tick++; rig.cam.follow(DT, 1); }
+    return { ...rig, subject };
+  };
+  const hailRig = biasFor(({ state }) => {
+    const trader = spawnHailTrader(state, 31, 120, 40, 14);
+    state.player.hailTargetId = trader.id;
+    return trader;
+  });
+  const hailDiag = hailRig.cam.zoomDiagnostics().framing;
+  assert.equal(hailDiag.hailHold, true, 'unlocked hail reads as a hail hold');
+  const hailBias = Math.hypot(hailDiag.lineBiasX, hailDiag.lineBiasZ);
+
+  const plainRig = biasFor(({ state }) => {
+    const rock = spawnRock(state, 32, 120, 40, 14);
+    state.player.targetId = rock.id;
+    state.player.targetKind = 'object';
+    return rock;
+  });
+  const plainDiag = plainRig.cam.zoomDiagnostics().framing;
+  assert.equal(plainDiag.lockFit, true, 'the ordinary lock also fits');
+  assert.equal(plainDiag.hailHold, false, 'an ordinary lock keeps the ship-weighted frame');
+  const plainBias = Math.hypot(plainDiag.lineBiasX, plainDiag.lineBiasZ);
+  assert.ok(hailBias > plainBias * 1.15,
+    `the hail frame sits closer to the midpoint (${hailBias.toFixed(1)} vs ordinary lock ${plainBias.toFixed(1)})`);
+});
+
+test('hail framing: a real lock held keeps priority over the hailed ship', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  const trader = spawnHailTrader(state, 33, 230, 0, 14);
+  const rock = spawnRock(state, 34, 20, 230, 14);
+  for (let i = 0; i < 400; i++) { state.tick++; cam.follow(DT, 1); }
+
+  state.player.hailTargetId = trader.id;
+  state.player.targetId = rock.id;
+  state.player.targetKind = 'object';
+  for (let i = 0; i < 240; i++) { state.tick++; cam.follow(DT, 1); }
+  const diag = cam.zoomDiagnostics().framing;
+  assert.equal(diag.lockFit, true, 'the lock fit is active');
+  assert.equal(diag.hailHold, false, 'the hail hold does not steal the frame from the lock');
+  assert.ok(Math.abs(diag.lineBiasZ) > Math.abs(diag.lineBiasX),
+    `the bias pulls toward the locked rock (north), not the hailed trader (east): (${diag.lineBiasX.toFixed(1)}, ${diag.lineBiasZ.toFixed(1)})`);
+  const safe = CAMERA_FRAMING_CONFIG.lineFraming.safeNdc + 0.02;
+  const rNdc = projectNdc(cam.obj, rock.pos.x, rock.pos.z);
+  assert.ok(Math.abs(rNdc.x) <= safe && Math.abs(rNdc.y) <= safe, `the locked rock sits inside the safe frame (${rNdc.x.toFixed(2)}, ${rNdc.y.toFixed(2)})`);
+  const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'the ship stays in the central view');
+});
+
 test('telekinesis aim entry kisses the zoom from the main thread (the sim cannot reach the camera)', () => {
   const { state, cam, bus } = makeRig({ zoom: 144 });
   let pushed = null;

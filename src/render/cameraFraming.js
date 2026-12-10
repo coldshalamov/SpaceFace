@@ -690,12 +690,20 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   }
 
   // 1b. A held selection (Tab lock) is framed like the Line's far end, within a tighter clamp.
+  // No lock held but a hail is live: the hailed contact (player.hailTargetId, the scanner's
+  // published mirror) takes the same selection branch — same two-point fit, same hull-size
+  // ceiling, same insets — so the conversation holds ship and contact in one shot. A real
+  // lock present always wins (lockId ?? hailTargetId); the sigil subject must agree, so the
+  // frame releases on the frame the circle does, and clearing the hail falls back through
+  // the ordinary zoom-in settle on its own.
   const selCfg = config.selectionFraming;
-  if (!targetEntity && selCfg && selCfg.enabled !== false && state.player && state.player.targetId != null
-    && state.player.targetId !== player.id) {
+  const lockId = state.player ? state.player.targetId : null;
+  const subjectId = lockId ?? (state.player ? state.player.hailTargetId : null);
+  if (!targetEntity && selCfg && selCfg.enabled !== false && state.player && subjectId != null
+    && subjectId !== player.id) {
     // Same drop rule as the sigil: the pull releases on the frame the mark does.
     const sel = selectionSigilDrawn(state);
-    if (sel && sel.id === state.player.targetId) {
+    if (sel && sel.id === subjectId) {
       out.active = true;
       out.latched = false;
       out.selection = true;
