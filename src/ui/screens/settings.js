@@ -72,14 +72,8 @@ const TOUCH_LAYOUT_LABELS = Object.freeze({
 
 const SETTINGS_SHEET_ID = 'of-settings-css';
 
-// FH1-COPY-LINES: one plain sentence per picture and per frame cap, so each choice says what the player gets.
-const QUALITY_MODE_NOTE = 'High performance: smooth on laptops. Balanced: the usual look. High quality: the best look — it needs a strong graphics card.';
-const FRAME_CAP_OPTION_TEXT = Object.freeze({
-  0: 'Match your screen',
-  30: '30 frames per second — saves battery',
-  60: '60 frames per second — smooth motion',
-  120: '120 frames per second — for very fast screens',
-});
+const QUALITY_MODE_NOTE = 'High performance caps at 30 fps. Balanced caps at 60 fps. High quality adds effects.';
+const FRAME_CAP_CHOICES = [30, 45, 60, 0].map((cap) => [String(cap), cap ? frameCapLabel(cap) : 'Uncapped']);
 
 function ensureSettingsStyles() {
   if (typeof document === 'undefined') return;
@@ -1003,12 +997,21 @@ export const settingsScreen = {
         value => this._applyPreset(ctx, value));
       build.note(QUALITY_MODE_NOTE);
       rowToggle('VSync', () => vd.vsync, (v) => { this._set(ctx, 'video', 'vsync', v); publishFrameCap(ctx); });
-      rowSelect('Frame cap', () => String(normalizeFrameCap(vd.frameCap)), [0, 30, 60, 120].map((cap) => [String(cap), FRAME_CAP_OPTION_TEXT[cap]]),
+      const frameCap = normalizeFrameCap(vd.frameCap);
+      const frameCapRow = rowSelect('Frame cap', () => String(frameCap), FRAME_CAP_CHOICES,
         (value) => {
-          vd.frameCap = normalizeFrameCap(value);
-          this._set(ctx, 'video', 'frameCap', vd.frameCap);
+          this._set(ctx, 'video', 'frameCap', normalizeFrameCap(value));
           publishFrameCap(ctx);
         });
+      // Show a saved 120 fps cap until the player chooses a new cap.
+      if (frameCap === 120) {
+        const select = frameCapRow.querySelector('select');
+        const saved = el('option', '', frameCapLabel(frameCap));
+        saved.value = String(frameCap);
+        saved.disabled = true;
+        select.appendChild(saved);
+        saved.selected = true;
+      }
       build.choice('Camera', [['standard', 'Standard'], ['close', 'Close']],
         () => vd.chaseClose === true ? 'close' : 'standard',
         (value) => this._set(ctx, 'video', 'chaseClose', value === 'close'));
@@ -1028,10 +1031,8 @@ export const settingsScreen = {
         } else {
           build.note('Modified — the video rows differ from every preset. Pick a quality mode to re-pin them.');
         }
-        // DEMO-SWARM-UX-2: the integrated-GPU fact lives here, once, in Settings — never as a toast
-        // over the first fight beat. It names the picture policy and the row that changes it.
         if (ctx.state && ctx.state.render && ctx.state.render.gpu && ctx.state.render.gpu.tier === 'integrated') {
-          build.note('Integrated graphics: this machine runs best on the High performance picture. Change it with Quality mode.');
+          build.note('On integrated graphics, the first launch uses Balanced at 60 fps. If motion stutters, try a 45 fps cap or High performance.');
         }
         // The hardware bundles keep their own row: named pictures for a known machine class,
         // applied by the same applyQualityPreset contract. To leave one, pick a quality mode.
