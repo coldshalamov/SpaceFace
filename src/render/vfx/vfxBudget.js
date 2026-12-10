@@ -59,6 +59,36 @@ export const VFX_BUDGET = Object.freeze({
   quarksSolidCapScale: 0.6,
 });
 
+// Contact-spark priority (fh2-feel-verbs-godmode-readability). When the retained
+// contact pool in combatContactVfx.js is full, seats are won by player consequence
+// if the seat is dropped: a collision consequence (stagger/tumble/damage, the
+// thrown-body read) first, then subsystem loss, subsystem restore, an ordinary
+// contact graze, and last the bolt bank/mirror bounce legs. Low seats at or below
+// CONTACT_VFX_MERGE_MAX_PRIORITY merge per screen cell instead of taking a slot.
+export const CONTACT_VFX_PRIORITY = Object.freeze({
+  consequence: 4,
+  'subsystem.disabled': 3,
+  'subsystem.restored': 2,
+  contact: 1,
+  bank: 0,
+  mirror: 0,
+});
+export const CONTACT_VFX_MERGE_MAX_PRIORITY = 1;
+export const SPARK_MERGE_CELL_PIXELS = 20;
+
+export function contactVfxPriority(kind) {
+  const priority = CONTACT_VFX_PRIORITY[kind];
+  return Number.isFinite(priority) ? priority : 1;
+}
+
+/** Screen-cell key for a world point: two sparks in one cell fold into one seat. */
+export function sparkMergeCellKey(x, z, cellWu) {
+  const cell = Number.isFinite(cellWu) && cellWu > 0 ? cellWu : 1;
+  const finiteX = Number.isFinite(x) ? x : 0;
+  const finiteZ = Number.isFinite(z) ? z : 0;
+  return `${Math.floor(finiteX / cell)}:${Math.floor(finiteZ / cell)}`;
+}
+
 export function isLowOrIntegratedVfxTarget(state) {
   if (!state) return false;
   const gpuTier = state.render && state.render.gpu && state.render.gpu.tier;

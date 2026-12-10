@@ -7,6 +7,10 @@ import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
+import {
+  CONTACT_VFX_MERGE_MAX_PRIORITY, SPARK_MERGE_CELL_PIXELS, contactVfxPriority, sparkMergeCellKey,
+} from './vfxBudget.js';
+import { CHASE_CAMERA_DISTANCE, CHASE_CAMERA_FOV_DEG, worldSizeForPixels } from '../weapons/pixelFloor.js';
 
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
@@ -71,7 +75,18 @@ export class CombatContactVfx {
     const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const key=`${kind}:${id}:${p.otherId??p.bId??p.projectileId??p.subsystemId??''}:${p.tick??state.tick??now}`;
     for(const s of this.slots)if(s.key===key&&now-s.born<.12)return true;
-    let s=null;for(const item of this.slots)if(!item.alive){s=item;break;}if(!s)return true;
+    let s=null;for(const item of this.slots)if(!item.alive){s=item;break;}
+    const priority=contactVfxPriority(kind);
+    if(!s){
+      // Full budget (fh2-feel-verbs-godmode-readability): a low spark folds into a
+      // live low neighbour in the same screen cell; otherwise only a strictly
+      // higher-priority seat may evict the lowest (then oldest) live seat, so a
+      // thrown-body consequence always wins over graze and bolt-bounce sparks.
+      // A refused seat returns false so the caller's fallback matter can draw.
+      s=this._admitOverFullPool(priority,pos,now,key,state);
+      if(s==='merged')return true;
+      if(!s)return false;
+    }
     const radius=Math.max(1,finite(body?.radius,6)),normal=p.receipt?.normal||p.normal;
     let nx=finite(normal?.x,1),nz=finite(normal?.z);const nl=Math.hypot(nx,nz)||1;nx/=nl;nz/=nl;
     if((kind==='contact'||kind==='consequence')&&(nx<0||nx===0&&nz<0)){nx=-nx;nz=-nz;}
@@ -93,7 +108,7 @@ export class CombatContactVfx {
       // warning, centered on the receiver, never an invented component location.
       ox=volume?.center?volume.center[0]*radius:0;oz=volume?.center?volume.center[1]*radius:0;
     }
-    Object.assign(s,{alive:true,key,kind,recipe:RECIPES[kind],born:now,seed:seedOf(key),
+    Object.assign(s,{alive:true,key,kind,priority,recipe:RECIPES[kind],born:now,seed:seedOf(key),
       x:pos.x,z:pos.z,y:kind==='consequence'?finite(pos.y,.15):Math.max(finite(pos.y,.15),top-.65),
       angle,body:subsystem?body:null,
       id,ox,oz,rotation,normalAngle:angle-rotation,
@@ -104,6 +119,33 @@ export class CombatContactVfx {
       strength:clamp(Math.sqrt(speed/150),.12,1),
     });
     this.live++;this.dirty=true;return true;
+  }
+  _mergeCellWu(pos,state){
+    const cam=state?.render?.camera?.position;
+    const dist=cam&&Number.isFinite(cam.x)&&Number.isFinite(cam.z)
+      ? Math.hypot(cam.x-pos.x,cam.z-pos.z,finite(cam.y)-finite(pos.y,.15)):0;
+    return worldSizeForPixels(dist>0?dist:CHASE_CAMERA_DISTANCE,SPARK_MERGE_CELL_PIXELS,
+      finite(cam?.fov,CHASE_CAMERA_FOV_DEG));
+  }
+  _admitOverFullPool(priority,pos,now,key,state){
+    if(priority<=CONTACT_VFX_MERGE_MAX_PRIORITY){
+      const cellWu=this._mergeCellWu(pos,state),cell=sparkMergeCellKey(pos.x,pos.z,cellWu);
+      for(const s of this.slots){
+        if(!s.alive||contactVfxPriority(s.kind)>CONTACT_VFX_MERGE_MAX_PRIORITY)continue;
+        if(sparkMergeCellKey(s.x,s.z,cellWu)!==cell)continue;
+        // Fold into the live neighbour: latest seat, fresh life, no new slot.
+        s.born=now;s.x=pos.x;s.z=pos.z;s.key=key;this.dirty=true;return 'merged';
+      }
+    }
+    let victim=null;
+    for(const s of this.slots){
+      if(!s.alive)continue;
+      const p=contactVfxPriority(s.kind);
+      if(!victim||p<victim.p||p===victim.p&&s.born<victim.slot.born)victim={slot:s,p};
+    }
+    if(!victim||priority<=victim.p)return null;
+    victim.slot.alive=false;this.live--;this.dirty=true;
+    return victim.slot;
   }
   update(state){
     if(this.disposed)return;const now=finite(worldNowFor(state),this.time);
