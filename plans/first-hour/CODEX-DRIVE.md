@@ -6,6 +6,12 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 12:10: Ember is rate-limited.** The free tier throttles when the whole fleet uses it at once.
+  - **At most one ember11 builder per manager;** every other slot runs codex.
+  - An Ember builder with no progress in 15 minutes is killed (by PID) and rerun on codex.
+  - `fh2-show-first-light-answerer` landed as a deletion of the First Light prompt, which matches the 11:10
+    call. `fh2-converge-first-light-offer-delete` is covered by it: skip that job.
+
 - **12-10 11:10: Show list overlaps, settled by the lead.**
   - `fh2-show-first-light-answerer`: **do not build.** `fh2-converge-first-light-offer-delete` wins (one path, the
     prompt goes away).
