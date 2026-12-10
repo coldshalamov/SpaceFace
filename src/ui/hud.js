@@ -906,7 +906,20 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     const tracked = command.mission;
     const waypoint = command.waypoint;
     const action = mtObjectiveAction(waypoint && waypoint.reason || mtObjectiveText(tracked), waypoint);
-    const travel = objectiveTravelReadout(state, waypoint);
+    let travel = objectiveTravelReadout(state, waypoint);
+    let travelWaypoint = waypoint;
+    // A taken episode arms no ordinary waypoint, so in its own sector the travel
+    // readout would sit at ROUTE PENDING while the GOAL diamond already flies the
+    // ring's authored centre. Feed that same resolved centre into the tracked
+    // readout: only the in-sector site fix becomes a distance (a cross-sector
+    // episode-gate keeps the gate presentation below).
+    if (travel.distanceText === 'ROUTE PENDING') {
+      const episodeGoal = episodeObjectiveSource(state);
+      if (episodeGoal && episodeGoal.kind === 'episode-site' && episodeGoal.pos) {
+        travelWaypoint = { pos: episodeGoal.pos };
+        travel = objectiveTravelReadout(state, travelWaypoint);
+      }
+    }
     let deadline = '';
     let urgent = false;
     if (tracked && tracked.deadline_s != null && Number.isFinite(tracked.deadline_s)) {
@@ -932,7 +945,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     // A cross-sector objective has no local fix — the honest answer is the gate that starts the
     // trip, with the plot step named, never a bare "ROUTE PENDING" the pilot cannot act on.
     let readings = mtReadingsLine(
-      objectiveBearingGlyph(state, waypoint),
+      objectiveBearingGlyph(state, travelWaypoint),
       travel.distanceText,
       // An unknown ETA is left out, not printed as a placeholder dash.
       travel.etaS == null ? '' : travel.etaText,
