@@ -46,7 +46,8 @@ import { starterRamHail } from '../data/starterJobs.js';
 import { QUIET_BERTH_TYPE, SPLIT_MANIFEST_TYPE } from '../data/yardContracts.js';
 import { AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS_TYPE } from '../data/missions.js';
 import { QUIET_APPROACH_RANGE_WU } from '../data/missionConditions.js';
-import { syncEntityCollisionIndexMembership, syncEntitySectorMembership, syncEntityTypeLaneMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { setEntityType } from '../core/entityQuery.js';
 import { registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { CONTRACT_47A_B2_TAG, missionTargetSlotOf } from './missionShared.js';
 import { authoredTenderHaul, isTenderRivalHull, spawnTenderRivals } from '../missions/tenderHaul.js';
@@ -712,15 +713,12 @@ export const missionSpawningOps = {
     if (!ent || !follow) return false;
     ent.team = 2;
     ent.factionId = null;
-    ent.type = follow.targetType;
+    setEntityType(this.state, ent, follow.targetType);
     if (ent.collides !== false) bumpCollidesFlipEpoch();
     ent.collides = false;
     // The flip leaves a permanent stale member otherwise: the entity stays alive as the scan
     // objective, so the collidables/spatial buckets it was appended under carry it forever.
     syncEntityCollisionIndexMembership(this.state && this.state.entityIndex, ent);
-    // Same hazard on the type lanes: the rebadged anomaly/wreck keeps shipLike/damageables
-    // membership and never joins wrecks/mineables readers without this re-key.
-    syncEntityTypeLaneMembership(this.state && this.state.entityIndex, ent);
     ent.data = ent.data || {};
     ent.data.poiType = follow.targetType;
     ent.data.kind = follow.targetType;

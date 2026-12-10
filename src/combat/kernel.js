@@ -1,10 +1,9 @@
-import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { createActionService } from './actions.js';
 import { attachmentBindsOccupant, createAttachmentService } from './attachments.js';
 import { createDamageRouter } from './damage.js';
-import { createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
+import { createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, markCombatEnvironment, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { idKey, queryVersion } from '../core/entityQuery.js';
+import { activeCombatants, bindEntityTypeChange, entityIndexFresh, idKey, isFixedRoomSolid, tagVersionKey, COMBAT_ACTIVE_TAG } from '../core/entityQuery.js';
 import { createStatusService } from './statuses.js';
 import { applyMomentumSink } from './momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_DEF } from '../data/combatDefs.js';
@@ -134,7 +133,11 @@ export function createCombatKernel(ctx, options = {}) {
   });
   const routeDamage = (payload) => {
     noteCombatPrePhysicsWake();
-    return routeDamageRaw(payload);
+    const result = routeDamageRaw(payload);
+    if ((result.heatApplied > 0 || result.subsystemResult) && isFixedRoomSolid(getEntity(result.targetId))) {
+      markCombatEnvironment(state, result.targetId);
+    }
+    return result;
   };
   const actionsRaw = createActionService(context, attachments, routeDamage);
   const actions = {
@@ -152,28 +155,19 @@ export function createCombatKernel(ctx, options = {}) {
   let sortedCacheRevision = 0;
   let sortedCacheSeenRevision = -1;
   let sortedCacheIndexVersion = -2;
-  let sortedCacheLength = -1;
+  let sortedCacheMarked = false;
   let sortedCache = null;
   const momentumSinkImpulse = { x: 0, y: 0, z: 0 };
   // Retained source scratch: sortedEntitiesFromSource always copies (slice or sorted spread), so
   // the kernel-owned fill array never escapes to callers. Saves a fresh array per tick per pass.
   const sourceScratch = [];
-  const pushSourceEntity = (entity) => { sourceScratch.push(entity); };
   let quietLatch = null;
-  // Station census latch: the fixed room solids (301 of 407 mean entities at swarm12) are typed
-  // station and have no status, heat, response or action once their runtime exists. A full roster
-  // scan that found every station idle arms this; later scans skip stations while the stations
-  // lane is unchanged, nothing woke the kernel and the 0.5 s rescan has not come due. Same wake
-  // set as quietLatch, so ship churn no longer drags the walls through ensure/advance/cool.
-  let stationQuiet = null;
 
   function noteCombatPrePhysicsWake() {
-    stationQuiet = null;
     clearQuietLatch();
   }
 
-  // Roster churn (a ship spawning or dying) breaks the roster latch but not the wall latch:
-  // walls are re-armed by the stations lane version, and a spawn never gives a wall a status.
+  // Roster churn (a ship spawning or dying) breaks the roster latch.
   function clearQuietLatch() {
     if (!quietLatch) {
       publishCombatPrePhysicsQuiet(state, false);
@@ -185,7 +179,15 @@ export function createCombatKernel(ctx, options = {}) {
     publishCombatPostPhysicsQuiet(state, false);
   }
 
-  for (const entity of sortedEntitiesForTick()) initializeEntity(entity);
+  // Kernel birth books every body already in the world once, fixed room solids included; the
+  // per-tick roster below follows only the active set.
+  forEachLivingWorldActor(state, (entity) => { sourceScratch.push(entity); });
+  for (const entity of sortedEntitiesFromSource(sourceScratch)) initializeEntity(entity);
+  sourceScratch.length = 0;
+  bindEntityTypeChange(state, (entity, joinsRoster) => {
+    invalidateSortedCache();
+    if (joinsRoster) ensureCombatant(state, entity, catalog);
+  });
   if (bus && typeof bus.on === 'function') {
     subscriptions.push(bus.on('entity:spawned', (payload) => {
       // The sorted roster only holds living-world actors — a projectile volley or pickup
@@ -283,14 +285,7 @@ export function createCombatKernel(ctx, options = {}) {
     }
 
     let sawBusy = false;
-    let stationBusy = false;
-    const stationsVersion = queryVersion(state, 'stations');
-    const skipStations = !!(stationQuiet
-      && stationsVersion >= 0
-      && stationQuiet.version === stationsVersion
-      && now < stationQuiet.rescanAt);
-    for (const entity of sortedEntitiesForTick()) {
-      if (skipStations && entity.type === 'station') continue;
+    for (const entity of sortedEntitiesForTick(indexVersion)) {
       if (!entity.alive || !participatesInCombat(state, entity)) continue;
       const runtime = ensureCombatant(state, entity, catalog);
       applyPendingSubsystemTransitions(attachmentContext, entity, runtime);
@@ -316,14 +311,6 @@ export function createCombatKernel(ctx, options = {}) {
       // Re-sync only when statuses may have rewritten vitals this tick. Profile is on runtime.
       if (statusChanged) syncCombatantBounds(entity, runtime);
       if (!sawBusy && (statusChanged || combatRuntimeBusy(runtime))) sawBusy = true;
-      if (!skipStations && !stationBusy && entity.type === 'station'
-        && (statusChanged || scaledResponse || sinkActive || combatRuntimeBusy(runtime))) stationBusy = true;
-    }
-    if (!skipStations) {
-      stationQuiet = stationBusy || stationsVersion < 0 ? null : {
-        version: stationsVersion,
-        rescanAt: now + COMBAT_PREPHYSICS_QUIET_RESCAN_S,
-      };
     }
     actions.advance();
     const combatActions = state.combat && state.combat.actions;
@@ -334,7 +321,7 @@ export function createCombatKernel(ctx, options = {}) {
       sawBusy = true;
     }
 
-    if (!sawBusy) {
+    if (!sawBusy && !state.combat.markedEnvironment?.length) {
       quietLatch = {
         membership: combatTickIndexVersion(state),
         cacheRevision: sortedCacheRevision,
@@ -381,7 +368,7 @@ export function createCombatKernel(ctx, options = {}) {
     // prePhysics already did both. Physics does not mutate vitals/heat; first-seen combatants
     // still get ensureCombatant.
     const table = state.combat && state.combat.entities;
-    for (const entity of sortedEntitiesForTick()) {
+    for (const entity of sortedEntitiesForTick(indexVersion)) {
       if (!entity.alive || !isCombatantType(entity.type)) continue;
       if (table && table[entityKey(entity.id)]) continue;
       ensureCombatant(state, entity, catalog);
@@ -726,40 +713,23 @@ export function createCombatKernel(ctx, options = {}) {
     return state.entities && state.entities.get ? state.entities.get(id) || null : null;
   }
 
-  function sortedEntitiesForTick() {
-    const indexVersion = combatTickIndexVersion(state);
-    // With the V1 index live, the tick + revision + version triple already pins the living
-    // set — every membership mutation bumps index.version and spawn/destroy emits bump the
-    // revision — so a hit can return before the O(living actors) walk that only feeds the
-    // length check and the sort input.
-    if (
-      indexVersion >= 0 &&
-      sortedCache &&
-      sortedCacheTick === state.tick &&
-      sortedCacheSeenRevision === sortedCacheRevision &&
-      sortedCacheIndexVersion === indexVersion
-    ) {
+  function sortedEntitiesForTick(indexVersion) {
+    const hasMarked = !!state.combat?.markedEnvironment?.length;
+    if (indexVersion >= 0 && sortedCache
+      && sortedCacheSeenRevision === sortedCacheRevision
+      && sortedCacheIndexVersion === indexVersion
+      && (sortedCacheTick === state.tick || (!hasMarked && !sortedCacheMarked))) {
+      sortedCacheTick = state.tick;
       return sortedCache;
     }
     sourceScratch.length = 0;
-    forEachLivingWorldActor(state, pushSourceEntity);
+    activeCombatants(state, sourceScratch);
     appendMarkedEnvironment(state, sourceScratch);
-    const source = sourceScratch;
-    const length = source.length;
-    if (
-      sortedCache &&
-      sortedCacheTick === state.tick &&
-      sortedCacheSeenRevision === sortedCacheRevision &&
-      sortedCacheIndexVersion === indexVersion &&
-      sortedCacheLength === length
-    ) {
-      return sortedCache;
-    }
-    sortedCache = sortedEntitiesFromSource(source);
+    sortedCache = sortedEntitiesFromSource(sourceScratch);
     sortedCacheTick = state.tick;
     sortedCacheSeenRevision = sortedCacheRevision;
     sortedCacheIndexVersion = indexVersion;
-    sortedCacheLength = length;
+    sortedCacheMarked = !!state.combat?.markedEnvironment?.length;
     return sortedCache;
   }
 
@@ -772,29 +742,24 @@ export function createCombatKernel(ctx, options = {}) {
 
   function dispose() {
     for (const unsubscribe of subscriptions) if (typeof unsubscribe === 'function') unsubscribe();
+    bindEntityTypeChange(state, null);
     KERNELS.delete(state);
   }
 }
 
-// The tick roster walks shipLike + stations + wrecks, so its latches only need those lane
-// versions — projectile/pickup/fx churn outside them no longer starves the sorted cache.
-const ROSTER_LANES = ['shipLike', 'stations', 'wrecks'];
+const ROSTER_LANES = [tagVersionKey(COMBAT_ACTIVE_TAG)];
 
 function combatTickIndexVersion(state) {
   // -1 reports the index unusable (mid-rebuild, unready, or lane counters absent) — readers
   // then skip the index-version leg rather than scan a partial domain entityList covers.
-  return entityIndexLaneVersion(state, ROSTER_LANES);
+  return entityIndexFresh(state) ? entityIndexLaneVersion(state, ROSTER_LANES) : -1;
 }
 
 /**
- * Combat pre/post physics candidates: living-world actors (ship/drone/station/wreck) via
- * entityIndex when present. Never asteroids or dressing FX.
+ * Combat pre/post physics candidates from the census and status-marked environment.
  */
 export function combatTickEntitySource(state) {
-  const out = [];
-  forEachLivingWorldActor(state, (entity) => {
-    out.push(entity);
-  });
+  const out = activeCombatants(state);
   appendMarkedEnvironment(state, out);
   return out;
 }
@@ -809,24 +774,18 @@ function appendMarkedEnvironment(state, out) {
   let have = null;
   for (let i = marked.length - 1; i >= 0; i--) {
     const runtime = table && table[marked[i]];
-    let live = !!(runtime && runtime.pendingStatuses && runtime.pendingStatuses.length);
+    const entity = state.entities.get(marked[i]);
+    if (!entity || entity.alive === false) { marked.splice(i, 1); continue; }
+    let live = isFixedRoomSolid(entity)
+      ? combatRuntimeBusy(runtime)
+      : !!runtime?.pendingStatuses?.length;
     if (!live && runtime && runtime.statuses) {
       for (const key in runtime.statuses) { live = true; break; }
     }
-    const entity = live ? state.entities.get(marked[i]) : null;
-    if (!entity || entity.alive === false) { marked.splice(i, 1); continue; }
+    if (!live) { marked.splice(i, 1); continue; }
     if (!have) have = new Set(out.map(entity => entity.id));
     if (!have.has(entity.id)) out.push(entity);
   }
-}
-
-export function combatTickEntitySourceKind(state) {
-  if (!state) return 'none';
-  if (entityIndexMarked(state.entityIndex)) return 'index';
-  if (Array.isArray(state.entityList) || (state.entities && typeof state.entities.values === 'function')) {
-    return 'filter';
-  }
-  return 'none';
 }
 
 function sortedEntitiesFromSource(list) {

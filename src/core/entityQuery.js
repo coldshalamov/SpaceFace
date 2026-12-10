@@ -41,7 +41,7 @@
 // upkeep hooks without a cycle, and the data layout can move into the crowd core later: positions
 // and sequences are integer columns keyed by entity id, lanes are flat member sets.
 
-import { entityIndexLaneVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { entityIndexMarked, entityIndexReady, setEntityIndexReadVerify } from './entityIndexRead.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -750,35 +750,39 @@ export function auditEntityQueries(state) {
 // follows the entity's CURRENT type: a type flip goes through setEntityType, which re-keys the
 // type lanes and re-evaluates this tag in one place.
 
-function isFixedRoomSolid(e) {
-  const d = e.data;
-  return !!(d && d.roomOwner && d.roomDynamic !== true);
+export function isFixedRoomSolid(e) {
+  const d = e?.data;
+  return e?.type === 'station' && !!(d && d.roomOwner && d.roomDynamic !== true);
 }
 
-export const COMBAT_ACTIVE_TAG = registerEntityTag('combatActive', (e) => {
+function isCombatRosterMember(e) {
   const type = e.type;
-  if (type === 'ship' || type === 'drone' || type === 'wreck') return true;
-  return type === 'station' && !isFixedRoomSolid(e);
-});
+  return type === 'ship' || type === 'drone' || type === 'wreck'
+    || (type === 'station' && !isFixedRoomSolid(e));
+}
+
+export const COMBAT_ACTIVE_TAG = registerEntityTag('combatActive', isCombatRosterMember);
 
 /**
- * Combatants that need per-tick combat work, appended to `out` (insertion order; the kernel sorts
- * by id). Answers from the tag lane when the index is fresh, otherwise from the living-world lanes
- * through the same predicate, so it never reads a stale lane.
+ * Combatants that need per-tick combat work, in insertion order for the kernel to sort by id.
+ * A stale index falls back to the same predicate over the live list.
  */
 export function activeCombatants(state, out = []) {
-  if (!entityIndexFresh(state)) {
-    // No fresh census (a hand-built or mid-rebuild index): the living-world lanes, filtered by the
-    // same predicate, answer without repairing anything mid-tick.
-    const accepts = TAGS.get(COMBAT_ACTIVE_TAG).predicate;
-    forEachLivingWorldActor(state, (e) => { if (accepts(e)) out.push(e); });
-    return out;
-  }
+  if (!entityIndexFresh(state)) return walkInto(state, ORDER_LIST, isCombatRosterMember, out);
+  out.length = 0;
   const set = ensureTagSet(state, state.entityIndex, TAGS.get(COMBAT_ACTIVE_TAG));
   for (const e of set) {
     if (e.alive !== false) out.push(e);
   }
   return out;
+}
+
+const typeChangeListeners = new WeakMap();
+
+/** Combat rebuilds its runtime using the catalog that owns this simulation. */
+export function bindEntityTypeChange(state, listener) {
+  if (listener) typeChangeListeners.set(state, listener);
+  else typeChangeListeners.delete(state);
 }
 
 let typeLaneSync = null;
@@ -792,9 +796,13 @@ export function bindTypeLaneSync(fn) { typeLaneSync = fn; }
  */
 export function setEntityType(state, e, type) {
   if (!e) return e;
+  const previousType = e.type;
   e.type = type;
-  const index = state && state.entityIndex;
-  if (typeLaneSync) typeLaneSync(index, e);
-  syncEntityTagsInIndex(index, e);
+  // Far encounter rows can share a numeric id with a different live body.
+  if (e.alive === false || state?.entities?.get?.(e.id) !== e) return e;
+  const index = state.entityIndex;
+  if (typeLaneSync && e._indexType !== type) typeLaneSync(index, e);
+  else syncEntityTagsInIndex(index, e);
+  if (previousType !== type) typeChangeListeners.get(state)?.(e, isCombatRosterMember(e));
   return e;
 }

@@ -1,7 +1,7 @@
 import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 import { heldBodyGripFactor } from './heldBodyGrip.js';
 import { selectHitSubsystem } from './geometry.js';
-import { ensureCombatant, syncCombatantBounds } from './runtime.js';
+import { ensureCombatant, markCombatEnvironment, syncCombatantBounds } from './runtime.js';
 import { damageSubsystem } from './subsystems.js';
 import { appendCombatTrace } from './trace.js';
 import { difficultyDamageScale } from '../data/difficulty.js';
@@ -386,10 +386,7 @@ export function createDamageRouter(context, statusService, options = {}) {
         statusService.schedule(target, marksRuntime, status, { attackerId: input && input.attackerId });
         markedTarget = true;
       }
-      if (markedTarget) {
-        const marked = state.combat.markedEnvironment || (state.combat.markedEnvironment = []);
-        if (!marked.includes(target.id)) marked.push(target.id);
-      }
+      if (markedTarget) markCombatEnvironment(state, target.id);
       const rejectedResult = rejected('target_not_damageable', input, packet);
       rejectedResult.impulseApplied = impulseResult.applied;
       return rejectedResult;

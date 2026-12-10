@@ -63,6 +63,11 @@ export function noteAttachmentRosterChanged(attachments) {
   attachments.revision = (attachments.revision || 0) + 1;
 }
 
+export function markCombatEnvironment(state, id) {
+  const marked = state.combat.markedEnvironment || (state.combat.markedEnvironment = []);
+  if (!marked.includes(id)) marked.push(id);
+}
+
 export function ensureCombatant(state, entity, catalog) {
   if (!entity || entity.id == null) return null;
   // Quiet hit: warm combat table + stable profile id skips ensureCombatState's

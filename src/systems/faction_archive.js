@@ -684,8 +684,7 @@ export const archiveRedaction = {
   _scanDesks(state) {
     const out = [];
     const player = this._player(state);
-    // Every body _deskKind can name is in the tag lane (a station by type, or a desk marker);
-    // the lane answers in list order, so the stable sort breaks distance ties as before.
+    // The tag includes every archive station and desk marker. List order breaks distance ties.
     const rows = queryTagged(state, ARCHIVE_TAG, deskRows);
     for (let i = 0; i < rows.length; i++) {
       const e = rows[i];

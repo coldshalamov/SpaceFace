@@ -198,7 +198,8 @@ import {
   upsertRecord,
 } from '../world/worldRecords.js';
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion, forEachLivingWorldActor, isLivingWorldActor, indexedShipLikeScan, indexedTypeScan, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
-import { syncEntityCollisionIndexMembership, syncEntitySectorMembership, syncEntityTypeLaneMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { setEntityType } from '../core/entityQuery.js';
 import { presentationEntityIdForCourseTarget, resolveContract47aRecoveryTarget } from '../ui/navigationWaypoint.js';
 import { captureEntitySelection, liveEntityById, resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import {
@@ -4447,15 +4448,12 @@ export const world = {
   _decoratePhysicalOneOff(ent, oneOff, sector, recordId, identityKey) {
     if (!ent) return ent;
     const mass = oneOff.physicalBody.mass;
-    ent.type = 'wreck';
+    setEntityType(this.state, ent, 'wreck');
     if (ent.collides !== true) bumpCollidesFlipEpoch();
     ent.collides = true;
     // The reuse path can revive an entity appended collides:false — re-key the collision
     // slice or its hull physically collides while broadphase/splinter lanes see nothing.
     syncEntityCollisionIndexMembership(this.state && this.state.entityIndex, ent);
-    // Same hazard on the type lanes: the reused body was appended under a different type,
-    // so without this re-key it never reaches wrecks/mineables readers (or vice versa).
-    syncEntityTypeLaneMembership(this.state && this.state.entityIndex, ent);
     ent.radius = oneOff.radius;
     ent.mass = mass;
     ent.physicsBody = { ...(ent.physicsBody && typeof ent.physicsBody === 'object' ? ent.physicsBody : {}),
@@ -4799,15 +4797,12 @@ export const world = {
     const hulk = berth.hulk;
     const radius = Math.max(1, Number(hulk.radius) || 1);
     const mass = Math.max(1, Number(hulk.mass) || 1);
-    ent.type = 'wreck';
+    setEntityType(this.state, ent, 'wreck');
     if (ent.collides !== true) bumpCollidesFlipEpoch();
     ent.collides = true;
     // The reuse path can revive an entity appended collides:false — re-key the collision
     // slice or its hull physically collides while broadphase/splinter lanes see nothing.
     syncEntityCollisionIndexMembership(this.state && this.state.entityIndex, ent);
-    // Same hazard on the type lanes: the reused body was appended under a different type,
-    // so without this re-key it never reaches wrecks/mineables readers (or vice versa).
-    syncEntityTypeLaneMembership(this.state && this.state.entityIndex, ent);
     ent.radius = radius;
     ent.mass = mass;
     ent.physicsBody = { ...(ent.physicsBody && typeof ent.physicsBody === 'object' ? ent.physicsBody : {}),

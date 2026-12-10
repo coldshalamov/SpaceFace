@@ -2,6 +2,7 @@
 // Deterministic from seed + ids + simTime. Does not promote either body.
 // Motion uses the farActorTable catch-up path; identity uses encounterCausality fingerprints.
 
+import { setEntityType } from '../core/entityQuery.js';
 import { hash32 } from '../core/rng.js';
 import { catchUpFarRecord, FAR_ACTOR_CELL } from './farActorTable.js';
 import { encounterFingerprint, resolvedEncounterFingerprint } from './encounterCausality.js';
@@ -203,7 +204,7 @@ export function resolveFarEncounters(state, simTime) {
       const winner = aWins ? a : b;
       const loser = aWins ? b : a;
       loser.hull = 0;
-      loser.type = 'wreck';
+      setEntityType(state, loser, 'wreck');
       loser.vel = { x: 0, z: 0 };
       loser.nextEventAtT = -1;
       loser.encounterFingerprint = causality.fingerprint;

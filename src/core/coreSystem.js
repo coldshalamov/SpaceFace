@@ -18,7 +18,7 @@ import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
   syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
-  entityQueryVerifyEnabled, auditEntityQueries,
+  entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync,
 } from './entityQuery.js';
 
 // Tag lanes live on the entity index (index.byTag); the registry and query API are entityQuery.js.
@@ -1895,6 +1895,7 @@ export function syncEntityTypeLaneMembership(index, e) {
   index.version++;
   index.classifiableVersion++;
 }
+bindTypeLaneSync(syncEntityTypeLaneMembership);
 
 /**
  * Post-spawn activity slot-id writes. data.activityObjectSlotId / data.activityActorSlotId

@@ -1,8 +1,9 @@
 import { appendCombatTrace } from './trace.js';
-import { cloneData, ensureCombatant } from './runtime.js';
+import { cloneData, ensureCombatant, markCombatEnvironment } from './runtime.js';
 import { COMBAT_FLAMMABILITY, CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { isFixedRoomSolid } from '../core/entityQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { SWARM_RANK_FLAME_ID, SWARM_RANK_MAX, swarmRunRank } from '../data/swarmRanks.js';
 import { FIRE_BRAZIER } from '../data/hazardTotems.js';
@@ -364,11 +365,9 @@ export function createStatusService(context) {
     if (hasOwn(application, 'data') && application.data !== undefined) pending.data = cloneData(application.data);
     runtime.pendingStatuses.push(pending);
     runtime.pendingStatuses.sort((a, b) => a.applyTick - b.applyTick || a.seq - b.seq);
-    if (def.id === BURNING_ID && !['ship', 'station', 'drone', 'wreck'].includes(targetEntity.type)) {
-      // Reuse the existing marked-matter combat roster so a burning rock or cargo pod
-      // keeps its periodic/expiry clock while travelling outside the ship tick lanes.
-      const marked = state.combat.markedEnvironment || (state.combat.markedEnvironment = []);
-      if (!marked.includes(targetEntity.id)) marked.push(targetEntity.id);
+    if (isFixedRoomSolid(targetEntity)
+      || (def.id === BURNING_ID && !['ship', 'station', 'drone', 'wreck'].includes(targetEntity.type))) {
+      markCombatEnvironment(state, targetEntity.id);
     }
     appendCombatTrace(state.combat, state.tick, 'status.scheduled', {
       actorId: source.attackerId == null ? null : source.attackerId,

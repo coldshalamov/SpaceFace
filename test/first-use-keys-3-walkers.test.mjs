@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { core } from '../src/core/coreSystem.js';
 import { createBus } from '../src/core/eventBus.js';
-import {
-  combatTickEntitySource,
-  combatTickEntitySourceKind,
-  createCombatKernel,
-} from '../src/combat/kernel.js';
+import { createGameState } from '../src/core/gameState.js';
+import { combatTickEntitySource, createCombatKernel } from '../src/combat/kernel.js';
 import {
   JETTISONED_CARGO_PAYLOAD_TYPE,
   OUTLAW_CATCH_NET_TYPE,
@@ -111,42 +109,35 @@ function trapMasterList(state) {
   return hits;
 }
 
-test('combat tick source uses the living-world index and never yields rocks or FX', () => {
-  const state = fatBelt();
-  assert.equal(combatTickEntitySourceKind(state), 'index');
-  const types = combatTickEntitySource(state).map((entity) => entity.type).sort();
-  assert.deepEqual(types, ['ship', 'ship', 'station', 'wreck']);
-  assert.ok(!types.includes('asteroid'));
-  assert.ok(!types.includes('fx'));
-  assert.ok(!types.includes('payload'));
-
-  delete state.entityIndex;
-  assert.equal(combatTickEntitySourceKind(state), 'filter');
-  const filtered = combatTickEntitySource(state).map((entity) => entity.type);
-  assert.ok(!filtered.includes('asteroid'));
-  assert.ok(!filtered.includes('fx'));
-});
-
-test('combat prePhysics visits living actors only and still cools a ship', () => {
-  const state = fatBelt();
-  state.hostile.cap = 10;
+test('combat uses the live census to cool ships without walking rocks, FX or fixed walls', () => {
+  const state = createGameState(31);
+  const ctx = { state, bus: createBus(), helpers: {}, registry: null };
   const hits = trapMasterList(state);
-  const kernel = createCombatKernel({
-    state,
-    bus: createBus(),
-    helpers: {},
-    registry: { get: () => null },
-  });
-  assert.deepEqual(hits, []);
-  assert.ok(state.combat.entities[String(state.hostile.id)], 'hostile ship is a combatant');
-  assert.equal(state.combat.entities[String(state.rock.id)], undefined, 'rocks never enter combat runtime');
-  assert.equal(state.combat.entities[String(state.fx.id)], undefined);
+  core.init(ctx);
+  const bodies = fatBelt();
+  const { spawnEntity } = ctx.helpers;
+  state.playerId = spawnEntity(bodies.player).id;
+  const hostile = spawnEntity(bodies.hostile);
+  spawnEntity(bodies.station);
+  spawnEntity(bodies.wreck);
+  spawnEntity(bodies.pod);
+  const rock = spawnEntity(bodies.rock);
+  const fx = spawnEntity(bodies.fx);
+  const wall = spawnEntity({ ...bodies.station, id: undefined, data: { roomOwner: 'survival-arena', roomDynamic: false } });
+  const kernel = createCombatKernel(ctx);
+  hits.length = 0;
+  assert.deepEqual(combatTickEntitySource(state).map((entity) => entity.type).sort(), ['ship', 'ship', 'station', 'wreck']);
+  assert.equal(state.combat.entities[rock.id], undefined);
+  assert.equal(state.combat.entities[fx.id], undefined);
+  assert.ok(!combatTickEntitySource(state).includes(wall));
 
-  const runtime = state.combat.entities[String(state.hostile.id)];
-  runtime.heat = 12;
+  const hit = kernel.routeDamage({ attackerId: state.playerId, targetId: hostile.id, packet: { heat: 12 } });
+  assert.ok(hit.ok && hit.heatApplied > 0);
+  const runtime = state.combat.entities[hostile.id];
+  assert.equal(runtime.heat, hit.heatApplied);
   state.tick += 1;
   kernel.prePhysics(1 / 60);
-  assert.ok(runtime.heat < 12, 'weapon-cadence status/heat still advances every tick');
+  assert.ok(runtime.heat < hit.heatApplied, 'weapon-cadence status/heat still advances every tick');
   assert.deepEqual(hits, []);
   kernel.dispose();
 });
