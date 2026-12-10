@@ -34,6 +34,7 @@ import { injectPauseLayouts, PAUSE_COLUMN_QUERY } from '../orrery/pauseLayouts.j
 import { requestCodexTab } from '../codexRequests.js';
 import { writtenEndingArchive } from '../../story/endings/index.js';
 import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/presentationImpact.js';
+import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 
 export const ACHIEVEMENTS_LABEL = 'Achievements';
 export const ENDING_ARCHIVE_LABEL = 'Ending Archive';
@@ -324,8 +325,9 @@ let pauseRail = null;
 
 // Dirty-checked brief writes: periodic refresh passes recompute the lines but only touch the DOM
 // when a value actually changed.
-const briefLast = { save: undefined, hit: undefined };
+const briefLast = { save: undefined, hit: undefined, held: undefined };
 let briefStrip = null;
+let briefHeldStrip = null;
 
 function ensurePauseHitLine() {
   if (!els || els.briefHit || !els.briefObjective) return els && els.briefHit;
@@ -338,6 +340,23 @@ function ensurePauseHitLine() {
   if (els.briefNext && els.briefNext.parentElement === parent && typeof parent.insertBefore === 'function') parent.insertBefore(node, els.briefNext);
   else parent.appendChild(node);
   els.briefHit = node;
+  return node;
+}
+
+// The held-ranks strip (fh2-feel-swarm-curve-31): one line below the brief's stats naming the
+// ranked build held in this Swarm run. Created lazily on the first line worth showing (the sheet
+// is warm-mounted outside any run), then repainted dirty-checked like the save line above.
+function ensurePauseHeldRanks() {
+  if (briefHeldStrip) return briefHeldStrip;
+  if (!els || !els.briefSave) return null;
+  const parent = els.briefSave.parentElement;
+  if (!parent) return null;
+  const doc = els.briefSave.ownerDocument || globalThis.document;
+  const node = createHeldRanksStrip(doc, null);
+  if (typeof parent.insertBefore === 'function') parent.insertBefore(node, els.briefSave.nextSibling || null);
+  else parent.appendChild(node);
+  briefHeldStrip = node;
+  els.briefHeld = node;
   return node;
 }
 
@@ -361,6 +380,19 @@ function renderFlightBrief(ctx) {
     briefLast.save = lines.save;
     // the quick keys are printed in the foot already; the brief keeps the save fact only
     els.briefSave.textContent = String(lines.save).replace(/\s*F5 quick-saves; F9 loads quick\.?$/, '');
+  }
+  // Below the stats, in a Swarm run only: what the run's ranked picks add up to, sayable in one
+  // line. Adventure holds its pilot tree outright (the Pilot Tree verb is right there), so no strip.
+  const run = ctx && ctx.state ? ctx.state.run : null;
+  const heldLine = pauseSurvivalRunActive(ctx && ctx.state) ? heldRanksLine(run) : '';
+  if (heldLine !== briefLast.held) {
+    briefLast.held = heldLine;
+    if (heldLine) {
+      const strip = ensurePauseHeldRanks();
+      if (strip) paintHeldRanksStrip(strip, run);
+    } else if (briefHeldStrip) {
+      paintHeldRanksStrip(briefHeldStrip, null);
+    }
   }
 }
 
@@ -678,10 +710,12 @@ export const pauseScreen = {
     if (pauseTabLadder) pauseTabLadder.dispose();
     pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops });
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
-    els = { bResume, title, stage, briefObjective, briefNext, briefSave, versionText, seedText };
+    els = { bResume, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText };
     briefStrip = null;
+    briefHeldStrip = null;
     briefLast.save = undefined;
     briefLast.hit = undefined;
+    briefLast.held = undefined;
     renderFlightBrief(ctx);
     this._loadVersion();
   },

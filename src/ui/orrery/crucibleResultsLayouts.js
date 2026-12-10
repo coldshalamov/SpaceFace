@@ -489,6 +489,9 @@ ${RO} .sf-runover__build { margin:0; padding:0; background:none; border:0; borde
 ${RO} .sf-runover__build:hover { color:var(--dp-lamp-hot, #ffd98c); border-color:var(--dp-lamp, #f2b950); }
 ${RO} .sf-runover__build:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:4px; }
 ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
+/* fh2-feel-swarm-curve-31: the held-ranks strip (base face in pilotCards.js) sits under the
+   build row, left with the plate's column — never over the dial or the play area. */
+${RO} .sf-held-ranks { justify-content:flex-start; margin-top:14px; }
 /* The first-tap action stays in view while the report scrolls in its original reading order. */
 ${RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0; margin-top:24px; padding:8px;
   display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
@@ -556,7 +559,7 @@ ${RO} .sf-runover__share { margin-top:20px; padding:12px 16px; box-sizing:border
   border-radius:8px; background:var(--dp-fin-sheen), rgb(14 15 18 / .9); border:1px solid rgb(255 255 255 / .1);
   border-top:2px solid var(--dp-lamp, #f2b950); box-shadow:var(--dp-fin-plate); }
 ${RO} .sf-runover__share[hidden] { display:none !important; }
-${RO} .sf-runover__plate.is-sharing :is(.sf-runover__rows, .sf-runover__figures, .sf-runover__row--build, .sf-runover__take) {
+${RO} .sf-runover__plate.is-sharing :is(.sf-runover__rows, .sf-runover__figures, .sf-runover__row--build, .sf-runover__take, .sf-held-ranks) {
   display:none !important; }
 ${RO} .sf-runover__share .sf-crres__band-title { margin:0 0 8px; font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:var(--dp-ink-dim, #b4b5ba); }

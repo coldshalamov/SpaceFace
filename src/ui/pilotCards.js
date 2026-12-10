@@ -17,7 +17,7 @@
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
 import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord } from '../data/pilotTree.js';
-import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep } from '../data/swarmRanks.js';
+import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { swarmLegendaryById } from '../data/swarmDraft.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
@@ -208,6 +208,147 @@ export function readPilotHand(state) {
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// The held-ranks strip (fh2-feel-swarm-curve-31): ONE line of what you hold — "Shot 3  Bounce 2
+// Pierce 1  Flame 2" — under the hand at the break, below the stats in pause, and on Run Over.
+// One reader (swarmRunRank counts each ranked id in the run's pilot record; swarmRankCapFor gives
+// each card's pip total — Shot stops at SWARM_RANK_SHOT_MAX, the rest at SWARM_RANK_MAX), ordered
+// by family (gun, line, mind, body — the build-name tie order), then hand order within a family.
+
+const HELD_RANK_LABELS = Object.freeze({
+  gunner_plus_shot: 'Shot',
+  gunner_bounce: 'Bounce',
+  gunner_pierce: 'Pierce',
+  gunner_flame: 'Flame',
+  bruiser_knockback: 'Knockback',
+  gunner_rapid_fire: 'Rapid Fire',
+  rigger_long_reel_rank: 'Long Reel',
+  conjurer_strong_mind: 'Strong Mind',
+  conjurer_wide_mind_rank: 'Wide Mind',
+  juggernaut_plating: 'Plating',
+  juggernaut_shield: 'Shield',
+});
+const HELD_RANK_ORDER = Object.freeze(
+  swarmRankCardIds()
+    .map((id, i) => ({ id, i, family: (SWARM_RANK_META[id] || {}).family || 'gun' }))
+    .sort((a, b) => (SWARM_BUILD_FAMILY_ORDER.indexOf(a.family) - SWARM_BUILD_FAMILY_ORDER.indexOf(b.family)) || (a.i - b.i))
+    .map((row) => row.id),
+);
+
+/** Held ranked cards, capped at each card's own max: `[{ id, label, rank, max, family }]`, family order. */
+export function heldRankEntries(run) {
+  const out = [];
+  for (const id of HELD_RANK_ORDER) {
+    const max = swarmRankCapFor(id);
+    const rank = Math.min(max, swarmRunRank(run, id));
+    if (rank <= 0) continue;
+    out.push({
+      id,
+      label: HELD_RANK_LABELS[id] || (getPilotCard(id) || {}).name || id,
+      rank,
+      max,
+      family: (SWARM_RANK_META[id] || {}).family || 'gun',
+    });
+  }
+  return out;
+}
+
+/** The strip as one sayable line ("Shot 3  Bounce 2 …"), or '' when no ranked card is held. */
+export function heldRanksLine(run) {
+  return heldRankEntries(run).map((e) => `${e.label} ${e.rank}`).join('  ');
+}
+
+export const HELD_RANKS_STYLE_ID = 'sf-held-ranks-css';
+export const HELD_RANKS_CSS = `
+.sf-held-ranks { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 18px;
+  font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
+  font-synthesis:none; font-variant-numeric:tabular-nums; }
+.sf-held-ranks[hidden] { display:none !important; }
+.sf-held-ranks__item { display:inline-flex; align-items:center; gap:7px; }
+.sf-held-ranks__name { font-size:14px; font-weight:700; letter-spacing:.03em; text-transform:none;
+  color:var(--dp-ink, #f6f4ee); white-space:nowrap; }
+.sf-held-ranks__pips { display:inline-flex; gap:3px; }
+.sf-held-ranks__pip { width:11px; height:7px; box-sizing:border-box; border-radius:2px;
+  background:var(--dp-fin-well-bg, rgb(255 255 255 / .04)); border:1px solid rgb(242 240 234 / .34); }
+.sf-held-ranks__pip[data-held="1"] { background:var(--dp-fin-lit), var(--dp-lamp, #f2b950); border-color:var(--dp-lamp, #f2b950); }
+.sf-held-ranks__rank { font-size:14px; font-weight:700; letter-spacing:.02em; color:var(--dp-lamp-hot, #ffd98c); }
+/* In the pause brief the strip is one line below the stats, left with the column it belongs to.
+   The brief plate is narrow, so the line sets tighter there and stays one line. */
+.sf-pause-brief .sf-held-ranks { justify-content:flex-start; gap:4px 10px; }
+.sf-pause-brief .sf-held-ranks__name, .sf-pause-brief .sf-held-ranks__rank { font-size:12px; }
+.sf-pause-brief .sf-held-ranks__item { gap:5px; }
+.sf-pause-brief .sf-held-ranks__pip { width:7px; height:6px; }
+@media (forced-colors: active) { .sf-held-ranks__pip[data-held="1"] { background:Highlight; border-color:Highlight; } }
+`;
+
+export function injectHeldRanksCss(doc) {
+  if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
+  if (typeof doc.getElementById === 'function' && doc.getElementById(HELD_RANKS_STYLE_ID)) return;
+  const style = doc.createElement('style');
+  style.id = HELD_RANKS_STYLE_ID;
+  style.textContent = HELD_RANKS_CSS;
+  doc.head.appendChild(style);
+}
+
+/** One pip row (held filled, the next pip outlined when `next` is kept): the cards' `.pc__pips`
+ *  and the strip's `.sf-held-ranks__pips` are the same row at two sizes. */
+function buildPips(doc, { held, total, wrapClass, pipClass, keepNext = false }) {
+  const wrap = make(doc, 'span', wrapClass);
+  let next = null;
+  for (let i = 0; i < total; i += 1) {
+    const pip = make(doc, 'span', pipClass);
+    if (i < held) pip.dataset.held = '1';
+    else if (keepNext && i === held) { pip.dataset.next = '1'; next = pip; }
+    wrap.appendChild(pip);
+  }
+  return { wrap, next };
+}
+
+function clearChildren(el) {
+  if (typeof el.replaceChildren === 'function') { el.replaceChildren(); return; }
+  while (el.firstChild && typeof el.removeChild === 'function') el.removeChild(el.firstChild);
+  if (el.firstChild) el.textContent = '';
+}
+
+/** Repaint a strip element from the run; hidden while nothing ranked is held. Returns visibility. */
+export function paintHeldRanksStrip(el, run) {
+  if (!el) return false;
+  const entries = heldRankEntries(run);
+  const line = entries.map((e) => `${e.label} ${e.rank}`).join('  ');
+  el.hidden = entries.length === 0;
+  if (el._heldRanksLine === line) return entries.length > 0;
+  el._heldRanksLine = line;
+  if (typeof el.setAttribute === 'function') el.setAttribute('aria-label', line);
+  clearChildren(el);
+  for (const entry of entries) {
+    const item = make(el.ownerDocument || globalThis.document, 'span', 'sf-held-ranks__item');
+    item.dataset.rankId = entry.id;
+    item.dataset.family = entry.family;
+    item.setAttribute('aria-hidden', 'true');
+    item.appendChild(make(item.ownerDocument, 'span', 'sf-held-ranks__name', entry.label));
+    const pips = buildPips(item.ownerDocument, { held: entry.rank, total: entry.max, wrapClass: 'sf-held-ranks__pips', pipClass: 'sf-held-ranks__pip' });
+    pips.wrap.setAttribute('aria-hidden', 'true');
+    item.appendChild(pips.wrap);
+    item.appendChild(make(item.ownerDocument, 'span', 'sf-held-ranks__rank', String(entry.rank)));
+    el.appendChild(item);
+  }
+  return entries.length > 0;
+}
+
+/**
+ * The strip element for one surface. Painted from `run` now; a surface that stays mounted
+ * (the break view, the warm pause sheet) repaints with paintHeldRanksStrip. Empty runs get a
+ * hidden element so the same node can appear from the first pick on.
+ */
+export function createHeldRanksStrip(doc, run, className = '') {
+  injectHeldRanksCss(doc);
+  const el = make(doc, 'div', className ? `sf-held-ranks ${className}` : 'sf-held-ranks');
+  el.dataset.heldRanks = 'strip';
+  el.setAttribute('role', 'group');
+  paintHeldRanksStrip(el, run);
+  return el;
+}
+
 export function reducedMotionOn(doc) {
   const root = doc && doc.documentElement;
   return !!(root && root.classList && typeof root.classList.contains === 'function'
@@ -255,6 +396,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const hand = make(doc, 'div', 'pc__hand');
   hand.setAttribute('role', 'group');
   hand.setAttribute('aria-label', 'Pilot cards');
+  // What you already hold, one line under the hand (fh2-feel-swarm-curve-31): hidden until the
+  // first ranked pick lands, repainted on every render from the run's own rank counts.
+  const heldStrip = createHeldRanksStrip(doc, state.run);
   const status = make(doc, 'p', 'pc__status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
@@ -281,7 +425,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
   bar.append(reroll, purse, timer);
   if (!firstSwarmBreak) bar.appendChild(later);
-  root.append(head, hand, status, bar);
+  root.append(head, hand, heldStrip, status, bar);
   // No clock (director, 2026-11-20): the player reads until they take a card or
   // press Later, which leaves the pick banked. A card that closes itself mid-sentence is a lost pick.
   timer.hidden = true;
@@ -336,21 +480,19 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     where.appendChild(branchLine);
     let pipsNode = null;
     if (face.kind !== 'evolution' && face.kind !== 'legendary') {
-      const pips = make(doc, 'span', 'pc__pips');
       // A ranked card counts its own ladder (●●○); every other card counts its branch's points.
+      // The held-ranks strip builds its pip rows with the same buildPips.
       const held = face.rank ? face.rank.held : face.branches[0].points;
-      if (face.rank) pips.dataset.rank = `${face.rank.held + 1}/${face.rank.max}`;
-      const pipCount = face.rank ? face.rank.max : PIP_COUNT;
-      for (let i = 0; i < pipCount; i += 1) {
-        const pip = make(doc, 'span', 'pc__pip');
-        if (i < held) pip.dataset.held = '1';
-        else if (i === held) {
-          pip.dataset.next = '1';
-          nextPips[index] = pip;
-        }
-        pips.appendChild(pip);
-      }
-      pipsNode = pips;
+      const built = buildPips(doc, {
+        held,
+        total: face.rank ? face.rank.max : PIP_COUNT,
+        wrapClass: 'pc__pips',
+        pipClass: 'pc__pip',
+        keepNext: true,
+      });
+      if (face.rank) built.wrap.dataset.rank = `${face.rank.held + 1}/${face.rank.max}`;
+      if (built.next) nextPips[index] = built.next;
+      pipsNode = built.wrap;
     }
     top.append(icon, where);
     if (pipsNode) top.appendChild(pipsNode);
@@ -475,6 +617,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     // itself; if the player presses it short, the status line says so then.
     purse.textContent = `${scrapWord(next.credits)} in the purse`;
     purse.className = 'pc__purse';
+    paintHeldRanksStrip(heldStrip, state.run);
     return true;
   }
 
@@ -604,7 +747,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     get cards() { return cards; },
     get hand() { return current; },
     get closed() { return closed; },
-    elements: { kicker, title, sub, hand, status, reroll, rerollPrice, purse, timer, timerWord, fill, later },
+    elements: { kicker, title, sub, hand, heldStrip, status, reroll, rerollPrice, purse, timer, timerWord, fill, later },
   };
 }
 
