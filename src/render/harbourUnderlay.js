@@ -13,8 +13,10 @@
 // the only filled row today — a second harbour sector adds a row, not code.
 import * as THREE from 'three';
 
+import { globalToFrame } from '../core/coordinates.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
+import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 
 /** Fade to the background colour linearly across this camera-distance band (WU). */
@@ -100,8 +102,11 @@ function stationCentreFor(sectorId, row) {
   const station = anchors && Array.isArray(anchors.stations)
     ? anchors.stations.find((s) => s && s.id === row.stationAnchorId) : null;
   const pos = station && station.pos;
+  // Anchor pos is sector-local; compose the sector origin so the centre is
+  // the station's galactic-global position the sim spawns it at (Helios's
+  // origin is zero today, so its centre is unchanged).
   return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)
-    ? { x: pos.x, z: pos.z } : { x: 0, z: 0 };
+    ? sectorLocalToGlobalForSector(pos, sectorId) : { x: 0, z: 0 };
 }
 
 /**
@@ -383,9 +388,31 @@ function writeTugPositions(handle) {
 }
 
 /**
+ * Project the harbour root into the current render frame. The plan centre is
+ * the station's galactic-global position (Helios sector origin is zero), but
+ * Three.js scene space is frame-local: the station mesh lands at
+ * globalToFrame(station.pos, world.frameOrigin) via the renderer's frame
+ * membrane, so the root must go through that same transform or a rebase
+ * (e.g. arriving from Ceres with the origin snapped to x=-4096) leaves the
+ * gantries and tug lights 4096 WU away from the station. Copies the origin
+ * onto the handle so later in-place mutation of world.frameOrigin cannot
+ * move the root until the next placement.
+ */
+function placeHarbourGroupInFrame(handle, frameOrigin) {
+  const origin = handle.frameOrigin;
+  origin.x = frameOrigin && Number.isFinite(frameOrigin.x) ? frameOrigin.x : 0;
+  origin.z = frameOrigin && Number.isFinite(frameOrigin.z) ? frameOrigin.z : 0;
+  const local = globalToFrame(handle.plan.centre, origin, handle._frameScratch);
+  handle.group.position.set(local.x, 0, local.z);
+  return handle;
+}
+
+/**
  * Build the underlay group for a sector (stand-in geometry unless
  * options.geometries supplies authored merged geometry per part — ownership
- * transfers to the handle). Returns null when the sector has no row.
+ * transfers to the handle). options.frameOrigin (world.frameOrigin shape)
+ * projects the root into the current render frame. Returns null when the
+ * sector has no row.
  */
 export function buildHarbourUnderlay(sectorId, options = {}) {
   const plan = options.plan && options.plan.sectorId === sectorId
@@ -395,7 +422,8 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   const group = new THREE.Group();
   group.name = `HarbourUnderlay_${sectorId}`;
   group.userData = { harbourUnderlay: true, sectorId };
-  group.position.set(plan.centre.x, 0, plan.centre.z);
+  // Frame-local root placement happens in placeHarbourGroupInFrame once the
+  // handle exists; never mount the group at global coordinates.
   const scratch = {
     matrix: new THREE.Matrix4(), quaternion: new THREE.Quaternion(),
     euler: new THREE.Euler(), position: new THREE.Vector3(), scale: new THREE.Vector3(),
@@ -438,19 +466,30 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
     sectorId, plan, group, meshes, material, fadeUniform,
     tugGeometry, tugMaterial, tugLights,
     elapsed: 0, disposed: false, authoredParts: new Set(),
+    frameOrigin: { x: 0, z: 0 }, _frameScratch: { x: 0, z: 0 },
     _scratch: scratch, gantryRows: Object.freeze(gantryRows),
-    update(dtSeconds, backgroundColor) { updateHarbourUnderlay(this, dtSeconds, backgroundColor); },
+    update(dtSeconds, backgroundColor, frameOrigin) {
+      updateHarbourUnderlay(this, dtSeconds, backgroundColor, frameOrigin);
+    },
     dispose() { disposeHarbourUnderlay(this); },
   };
+  placeHarbourGroupInFrame(handle, options.frameOrigin || null);
   writeTugPositions(handle);
   return handle;
 }
 
-/** Advance gantry sweep and tug loops; refresh the fade background if given. */
-export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null) {
+/**
+ * Advance gantry sweep and tug loops; refresh the fade background if given.
+ * When frameOrigin is supplied (the live background passes
+ * state.world.frameOrigin every frame) the root is reprojected through
+ * globalToFrame, so a frame-origin rebase lands it on the station in the
+ * same presented frame instead of a frame displaced by the rebase delta.
+ */
+export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null, frameOrigin = null) {
   if (!handle || handle.disposed) return handle;
   const dt = Number.isFinite(dtSeconds) ? Math.min(0.25, Math.max(0, dtSeconds)) : 0;
   handle.elapsed += dt;
+  if (frameOrigin) placeHarbourGroupInFrame(handle, frameOrigin);
   if (backgroundColor) setUnderlayBackground(handle.fadeUniform, backgroundColor);
   if (dt > 0 && handle.gantryRows.length) {
     const mesh = handle.meshes.get('place_maintenance_gantry');
@@ -498,12 +537,15 @@ export async function loadHarbourUnderlayTemplates(sectorId, loadPart) {
 /**
  * Mount the underlay for a sector in a scene, disposing the previous handle
  * when the sector changed. Stand-ins mount immediately; authored geometry
- * swaps in when loadPart settles. Returns the live handle or null.
+ * swaps in when loadPart settles. options.frameOrigin projects the root
+ * into the current render frame on mount and on reuse. Returns the live
+ * handle or null.
  */
 export function syncHarbourUnderlay(scene, sectorId, options = {}) {
   const previous = options.previous || null;
   if (previous && !previous.disposed && previous.sectorId === sectorId
       && scene && previous.group.parent === scene) {
+    if (options.frameOrigin) placeHarbourGroupInFrame(previous, options.frameOrigin);
     return previous;
   }
   if (previous) disposeHarbourUnderlay(previous);

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { applyFrameOrigin, globalToFrame } from '../src/core/coordinates.js';
 import {
   HARBOUR_UNDERLAY_BY_SECTOR, HARBOUR_UNDERLAY_PARTS,
   authoredGeometryForPart, buildHarbourUnderlay, harbourFadeAt, harbourUnderlayRow,
@@ -104,6 +105,58 @@ test('mounted Helios scene pays four draws, moves its tugs and sweeps its gantri
   assert.equal(gone, null, 'no underlay mounts outside Helios');
   assert.equal(handle.disposed, true);
   assert.equal(scene.getObjectByName('HarbourUnderlay_sector_helios_prime'), undefined);
+});
+
+test('harbour root lands at the station frame-local position after a rebase to x=-4096', t => {
+  const scene = new THREE.Scene();
+  // Live shape: the background passes state.world.frameOrigin on mount and
+  // on every per-frame update; world.js rebases it in place via
+  // applyFrameOrigin, which bumps frameOriginSeq.
+  const state = { world: { frameOrigin: { x: 0, z: 0 }, frameOriginSeq: 0 } };
+  const handle = syncHarbourUnderlay(scene, 'sector_helios_prime', {
+    frameOrigin: state.world.frameOrigin,
+  });
+  t.after(() => handle.dispose());
+  const stationGlobal = planHarbourUnderlay('sector_helios_prime').centre;
+  const atOrigin = (origin) => globalToFrame(stationGlobal, origin);
+  assert.deepEqual(
+    { x: handle.group.position.x, z: handle.group.position.z },
+    atOrigin(state.world.frameOrigin),
+    'mount at a zero origin sits on the station',
+  );
+
+  // The Ceres-arrival rebase: origin snaps to x=-4096 in place.
+  assert.equal(applyFrameOrigin(state, { x: -4096, z: 0 }), true);
+  updateHarbourUnderlay(handle, 1 / 60, null, state.world.frameOrigin);
+  assert.deepEqual(
+    { x: handle.group.position.x, z: handle.group.position.z },
+    atOrigin(state.world.frameOrigin),
+    'the per-frame update reprojects the root onto the station in the rebased frame',
+  );
+  assert.equal(handle.group.position.x, 5376, '1280 - (-4096): not left 4096 WU behind the station');
+  assert.deepEqual(handle.frameOrigin, { x: -4096, z: 0 });
+
+  // The copied origin insulates the mounted root from later in-place shifts.
+  state.world.frameOrigin.x = 9999;
+  assert.equal(handle.group.position.x, 5376);
+
+  // Mounting (and re-syncing a live handle) after the rebase lands frame-local too.
+  const reused = syncHarbourUnderlay(scene, 'sector_helios_prime', {
+    previous: handle, frameOrigin: { x: -4096, z: 0 },
+  });
+  assert.equal(reused, handle);
+  assert.equal(handle.group.position.x, 5376);
+
+  const freshScene = new THREE.Scene();
+  const fresh = syncHarbourUnderlay(freshScene, 'sector_helios_prime', {
+    frameOrigin: { x: -4096, z: 2048 },
+  });
+  t.after(() => fresh.dispose());
+  assert.deepEqual(
+    { x: fresh.group.position.x, z: fresh.group.position.z },
+    atOrigin({ x: -4096, z: 2048 }),
+    'a harbour mounted after the rebase sits on the station, not at global coordinates',
+  );
 });
 
 test('landmark recipe carries the row and authored templates swap in when decoded', async t => {

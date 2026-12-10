@@ -3563,7 +3563,8 @@ export class SpaceBackground {
     if (backdropHidden) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
     if (this._harbourUnderlay) updateHarbourUnderlay(this._harbourUnderlay, dt,
-      this.scene && this.scene.fog ? this.scene.fog.color : null);
+      this.scene && this.scene.fog ? this.scene.fog.color : null,
+      this.state && this.state.world ? this.state.world.frameOrigin : null);
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;
     const cz = Number.isFinite(camPos.z) ? camPos.z : 0;
@@ -3977,6 +3978,7 @@ export class SpaceBackground {
     // underlay row when it has one, disposes it when the sector moves on.
     this._harbourUnderlay = syncHarbourUnderlay(this.scene, id, {
       previous: this._harbourUnderlay,
+      frameOrigin: this.state && this.state.world ? this.state.world.frameOrigin : null,
       backgroundColor: this.scene && this.scene.fog ? this.scene.fog.color : null,
       loadPart: this.renderer ? (part) => loadAuthoredPart(
         `${HARBOUR_UNDERLAY_RELEASE_ROOT}${part.file}`, {
