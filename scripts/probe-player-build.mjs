@@ -272,7 +272,8 @@ const failedRequests = [];
 const httpErrors = [];
 
 async function capture(name, canvasOnly = false) {
-  const options = { path: path.join(OUT, name), type: 'png', timeout: T(12000) };
+  // 45 s: software-rendered Helios frames can take >12 s to encode on a loaded host (12-10 release smoke).
+  const options = { path: path.join(OUT, name), type: 'png', timeout: T(45000) };
   // The game canvas fills the viewport. Page capture avoids Playwright's element-stability
   // wait, which can time out while the live canvas is already visibly drawing.
   if (canvasOnly) options.style = '#hud { opacity: 0 !important; }';
