@@ -1,6 +1,6 @@
 // fh2-content-first-hour-episode-frame-data: an Adventure episode is one frozen record
-// shape in src/data/adventureEpisodes.js, the table ships with zero rows (the yard-raid and
-// sluice jobs add theirs, the episode-frame runner consumes later — no live consumer yet),
+// shape in src/data/adventureEpisodes.js, the table's first shipped row is the yard raid
+// (fh2-content-first-hour-yard-raid-round; the episode-frame runner consumes later),
 // the recipe shape is the live composeEncounter contract, and an older mission save loads
 // with `episodes` empty through the real mission load path while saved clears survive.
 import assert from 'node:assert/strict';
@@ -47,10 +47,11 @@ function preChangeMissionBag(extra = {}) {
   };
 }
 
-test('the shipped table has zero rows and holds no site', () => {
-  assert.deepEqual([...ADVENTURE_EPISODES], []);
+test('the shipped table holds only the yard raid at the Forge site', () => {
+  // fh2-content-first-hour-yard-raid-round landed its row; this premise test follows it.
+  assert.deepEqual(ADVENTURE_EPISODES.map((row) => row.id), ['episode_yard_raid']);
   assert.ok(Object.isFrozen(ADVENTURE_EPISODES));
-  assert.equal(episodeForSite('zone_vesta_forge'), undefined);
+  assert.equal(episodeForSite('zone_vesta_forge')?.id, 'episode_yard_raid');
   for (const bad of ['', null, undefined, 42]) {
     assert.equal(episodeForSite(bad), undefined, `site ${String(bad)} finds nothing`);
   }

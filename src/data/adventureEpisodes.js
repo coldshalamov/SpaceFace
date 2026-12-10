@@ -13,15 +13,51 @@
 //   champion — { affixId, ...extra hull fields } | null.
 //   requires — episode ids that must already be cleared to arm this one.
 //
-// The table ships with zero rows; yard-raid-round and sluice-run-episode add theirs. Freeze
-// every nested part of a row you add (row, ring, recipe and its groups/cast, champion, requires).
+// The table ships its first row here (episode_yard_raid, fh2-content-first-hour-yard-raid-round);
+// sluice-run-episode adds the next. Freeze every nested part of a row you add (row, ring, recipe
+// and its groups/cast, champion, requires) — the deep freeze below owns that.
 // Clearing an episode is save progress, not table state: `mission_save.episodes` starts as {}
 // (registered in src/data/firstHourProfileKeys.js) and gains `{ clearedAt: simTime }` per id.
 
 import { enemyJobFor } from './enemyJobs.js';
 import { ENCOUNTER_FORMATIONS } from '../systems/encounterComposer.js';
 
-export const ADVENTURE_EPISODES = Object.freeze([]);
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object') return value;
+  for (const key of Object.keys(value)) deepFreeze(value[key]);
+  return Object.freeze(value);
+}
+
+// Episode one (fh2-content-first-hour-yard-raid-round): a raiders' scrap yard in Vesta Forge,
+// reached after the hull's first starter ticket is settled. Site `zone_vesta_forge` ("The Forge",
+// centre -480, 720 — src/data/adventureArenaSites.js, standing phase `loose_plate`). Cast through
+// composeEncounter: four rushers (the Wasp-class rusher, formation `river`), one strafing raider,
+// and the champion — one wall-job hull (bruiser_brawler) carrying the `shielded` affix from
+// swarmThreats.js, nameplate "Yard Foreman". Six hulls in all. Pay 1,400 cr, above the Hitch
+// chain's 840 top step (a fight outranks a haul). `rewardItemId` stays null for now: the rank-1
+// item grant on `episode:cleared` belongs to god-build-bridge, whose item ids are not landed yet,
+// so this row claims no item it cannot name.
+export const ADVENTURE_EPISODES = deepFreeze([
+  {
+    id: 'episode_yard_raid',
+    name: 'The Forge yard raid',
+    sectorId: 'sector_vesta_forge',
+    siteId: 'zone_vesta_forge',
+    ring: { radiusWu: 900 },
+    recipe: {
+      id: 'episode_yard_raid',
+      groups: [
+        { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], formation: 'river' },
+        { cast: [{ enemyId: 'corsair_raider', count: 1 }], formation: 'arc' },
+      ],
+    },
+    champion: { enemyId: 'bruiser_brawler', affixId: 'shielded', name: 'Yard Foreman' },
+    kilnLine: 'Raiders in my scrap. Keep the plate, ruin the rest.',
+    rewardItemId: null,
+    rewardCr: 1400,
+    requires: [],
+  },
+]);
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

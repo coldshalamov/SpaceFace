@@ -181,11 +181,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // FIRST-DOCK-BOARD-1: a New Game Hitch's first Helios dock (race, Ice Volatiles and the starter job
   // posted by the game's own owner): the board leads with the pilot's own starter job.
   { id: 'station-contracts-first-dock', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'firstDock' },
-  // fh2-content-first-hour-episode-board-card: the Helios board with an episode row posted. The
-  // bench seeder (tools/ui-bench.js seedRiskScaleShot) has no 'episode' kind yet — that file is
-  // outside this job's files — so until it seeds a synthetic episode offer this shot photographs
-  // the ordinary board (the shipped episode table is empty). The card itself is proven headless
-  // in test/episode-board-card.test.mjs through the real table/validator seams.
+  // fh2-content-first-hour-episode-board-card + fh2-content-first-hour-yard-raid-round: the
+  // Helios board with the yard-raid episode posted by the game's own starter sync from the
+  // shipped episode table (the bench seeder's 'episode' kind settles the Hitch's first ticket
+  // step, then runs the real sync — no synthetic offer).
   { id: 'station-contracts-episode', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'episode' },
   { id: 'station-hub-first-dock', screen: 'station', tab: 'concourse', backdrop: 'shell', risk: 'firstDock' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },

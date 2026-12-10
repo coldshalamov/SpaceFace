@@ -190,6 +190,29 @@ function seedRiskScaleShot(state, kind) {
   board.slots = slots;
   if (kind === 'firstDock') seedFirstDockBoard(state, board);
   else unseedFirstDockBoard(state);
+  if (kind === 'episode') seedEpisodeBoard(state, board);
+  else unseedEpisodeBoard(state);
+}
+
+/** fh2-content-first-hour-yard-raid-round: the Helios board after the Hitch's first ticket is
+ *  settled — the game's own starter sync posts the yard-raid episode row from the shipped
+ *  episode table, exactly as the ordinary route does. Nothing hand-shaped is added. */
+let benchEpisodeSaved = null;
+function seedEpisodeBoard(state, board) {
+  if (!benchEpisodeSaved) {
+    benchEpisodeSaved = { starterJobStep: structuredClone(state.missions.starterJobStep ?? null) };
+  }
+  state.missions.starterJobStep = { starter_hitch: 1 };
+  const owner = benchMissionOwner;
+  const info = owner && stationInfoFor(state, 'station_helios');
+  if (!owner || !info) return;
+  owner._syncStarterJobOffer(info, board);
+}
+function unseedEpisodeBoard(state) {
+  if (!benchEpisodeSaved) return;
+  if (benchEpisodeSaved.starterJobStep == null) delete state.missions.starterJobStep;
+  else state.missions.starterJobStep = benchEpisodeSaved.starterJobStep;
+  benchEpisodeSaved = null;
 }
 
 /** FIRST-DOCK-BOARD-1: a New Game Hitch's first Helios dock. The onboarding is live, the hull wears

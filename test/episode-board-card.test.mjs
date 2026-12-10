@@ -1,10 +1,9 @@
 // fh2-content-first-hour-episode-board-card: an episode is one more row kind on the Helios
 // contracts board — place, cast, plain answer, pay and item, from the episode record only.
-// The shipped episode table is empty today (episode-frame-data landed the frozen shape;
-// yard-raid-round, which adds its row to that table, is unlanded), so the live producer here is
-// the real table API seam the downstream row jobs use — `episodeForSite(siteId, rows)` +
-// `validateEpisode` — with a synthetic valid row passed as `rows`, exactly as a landed table
-// row would arrive. No yard-raid episode data is invented into production anywhere.
+// The shipped episode table now holds the yard-raid row (proven end-to-end in
+// test/adventure-episode-yard-raid.test.mjs); these cases still drive the real table API seam
+// — `episodeForSite(siteId, rows)` + `validateEpisode` — with a synthetic valid row passed as
+// `rows`, exactly as a landed table row arrives.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -57,8 +56,11 @@ function stateWith({ active = [], episodes = {} } = {}) {
   return { missions: { active, episodes } };
 }
 
-test('the shipped table is empty and the empty table renders no card, no marker, no crash', () => {
-  assert.deepEqual([...ADVENTURE_EPISODES], [], 'premise: episode-frame-data ships an empty table');
+test('a synthetic offer with no row in the shipped table renders no card, no marker, no crash', () => {
+  // fh2-content-first-hour-yard-raid-round landed its row: the shipped table now holds exactly
+  // that episode, so a synthetic id still resolves nothing by default (the yard-raid card
+  // itself is proven in test/adventure-episode-yard-raid.test.mjs).
+  assert.deepEqual(ADVENTURE_EPISODES.map((row) => row.id), ['episode_yard_raid']);
   const offer = episodeOffer();
   assert.equal(episodeBoardPresentation(offer), null, 'no row in the shipped table, no card');
   assert.equal(episodeBoardPresentation(offer, { state: stateWith() }), null);

@@ -124,3 +124,23 @@ export function starterRamKill(payload) {
 
 /** The starter step the dock beat stamps: the active hull chain step 1 is on the Helios board. */
 export const STARTER_TICKET_OFFERED = 'starter_ticket_offered';
+
+// Episode one (fh2-content-first-hour-yard-raid-round) joins the starter board once the active
+// hull's first ticket step is settled — the yard raid is the first real fight, offered after the
+// opening ticket, never before. The episode row itself lives in src/data/adventureEpisodes.js;
+// this file owns only the gate and the id the board sync posts. No objective op: completion is
+// the `episode:cleared` event the episode-frame runner emits (unlanded); a cleared episode is
+// no longer offered. The hitch-iron-then-rope and first-board dep payloads are unlanded, so the
+// gate reads the landed chain directly: step 1 settled for whichever hull is active.
+export const STARTER_EPISODE_ID = 'episode_yard_raid';
+
+/** True when the yard-raid episode may be posted on the Helios starter board for this save. */
+export function starterEpisodeOfferReady(state) {
+  const ship = activeOwnedShip(state);
+  if (!ship) return false;
+  const job = starterJobForShip(ship.defId);
+  if (!job || starterJobStepsDone(state, job.id) < 1) return false;
+  const cleared = state && state.missions && state.missions.episodes
+    && state.missions.episodes[STARTER_EPISODE_ID];
+  return !(cleared && cleared.clearedAt != null);
+}
