@@ -410,6 +410,25 @@ function applyForgeFinish(material, role, options = {}) {
 export function applyAuthoredMaterialProfile(material, explicitRole = null, options = {}) {
   if (!material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)) return false;
   let role = explicitRole || authoredMaterialRole(material.name);
+  // Solid rock, never glass: a hero rock asset's canopy/ceramic chunk is stone. helios-rock-b
+  // ships a whole rock facet as a glossy dark-blue "Material_Canopy" (LOD*_CANOPY nodes), which
+  // the name-based canopy classification built as transparent glass — a see-through icy chunk
+  // in the middle of the rock. On a triplanar rock asset those chunks take the geology role:
+  // opaque, depth-writing, the family's triplanar diffuse, and the Look's rock rim on top.
+  // Signal lamps embedded in a rock keep their role (they are not glass/ceramic).
+  const rockFamily = rockTriplanarFamilyForAsset(options.assetId);
+  if (rockFamily && (role === 'glass' || role === 'ceramic')
+    && !(material.emissive && material.emissive.getHex() !== 0)) {
+    role = 'geology';
+    material.transparent = false;
+    material.opacity = 1;
+    material.depthWrite = true;
+    if ('transmission' in material) material.transmission = 0;
+    material.userData = { ...(material.userData || {}), spacefaceMaterialRole: 'geology' };
+    delete material.userData.spacefaceCanopy;
+    delete material.userData.spacefaceCanopyOptics;
+    installTriplanarRock(material, rockFamily);
+  }
   if (isForgeMaterial(material)) {
     const authored = String(material.userData.spacefaceMaterialRole || '').trim().toLowerCase();
     let forgeRole = authored || role || 'hull';

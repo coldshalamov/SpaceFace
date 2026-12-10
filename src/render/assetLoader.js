@@ -7,6 +7,7 @@
 // ready; a temporary procedural body must never impersonate the final ship, station, or place.
 import * as THREE from 'three';
 import { applyAuthoredMaterialProfile, configureAuthoredMaterialProfiles } from './authoredMaterialProfiles.js';
+import { rockTriplanarFamilyForAsset } from './rockTriplanar.js';
 import { calibrateWaspTrimEmission } from './waspTrimEmission.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { installAuthoredPackedOrmOnPrimitives } from './packedOrmShader.js';
@@ -1967,7 +1968,8 @@ function compileBlueprint(url, gltf, expectedSlot, residencyRegistration = null)
       if (Array.isArray(node.material)) errors.push(`${label(node)} uses a material array; split it into one primitive per material for deterministic instancing`);
       if (!node.geometry || !node.material || Array.isArray(node.material)) return;
 
-      const canopy = tags.canopy || isCanopy(node, metadata.slot);
+      const canopy = !rockTriplanarFamilyForAsset(metadata.assetId)
+        && (tags.canopy || isCanopy(node, metadata.slot, metadata.assetId));
       const material = canopy ? makeCanopyMaterial(node.material) : node.material;
       if (canopy) node.material = material;
       validatePrimitive(node, material, canopy, gltf, metadata, errors, warnings);
@@ -2214,13 +2216,19 @@ export function bindAuthoredRuntimeTable(url, gltf, expectedSlot, table, plan) {
     if (planEntry) planEntry.source.visible = false;
   }
 
+  // A rock asset's CANOPY-named facet is stone (see isCanopy): a package compiled before that
+  // exclusion still declares canopy:true for it, so the declared flag loses to the asset here.
+  const rockAsset = !!rockTriplanarFamilyForAsset(assetId);
   const primitives = (table.primitives || []).map((entry) => {
     const node = nodeAt(entry, 'primitive');
     const matrix = new THREE.Matrix4().fromArray(entry.matrix);
     node.geometry = prepareHullLayoutGeometry(node.geometry, matrix, assetId);
-    const material = entry.canopy ? makeCanopyMaterial(node.material) : node.material;
-    if (entry.canopy) node.material = material;
-    const tags = Object.freeze(reviveRuntimeTags(entry.tags));
+    const canopy = entry.canopy && !rockAsset;
+    const material = canopy ? makeCanopyMaterial(node.material) : node.material;
+    if (canopy) node.material = material;
+    const revivedTags = reviveRuntimeTags(entry.tags);
+    if (rockAsset) delete revivedTags.canopy;
+    const tags = Object.freeze(revivedTags);
     node.userData = { ...(node.userData || {}), spacefacePartUrl: url, spacefaceTags: tags };
     return Object.freeze({
       key: `${url}#${node.uuid}`,
@@ -2351,7 +2359,8 @@ export function deriveAuthoredRuntimeTable(scene, options = {}) {
 
     if (node.isMesh) {
       if (!node.geometry || !node.material || Array.isArray(node.material)) return;
-      const canopy = !!(tags.canopy || isCanopy(node, slot));
+      const canopy = !rockTriplanarFamilyForAsset(options.assetId)
+        && !!(tags.canopy || isCanopy(node, slot, options.assetId));
       primitives.push({
         planIndex,
         name: node.name || `Primitive_${primitives.length}`,
@@ -3243,7 +3252,11 @@ function isContractMarker(node, tags) {
     || /^(HOOK|MOUNT|MOTION)_/i.test(node.name || ''));
 }
 
-function isCanopy(node, slot) {
+function isCanopy(node, slot, assetId) {
+  // A rock asset's CANOPY-named facet is stone, never cockpit glass: helios-rock-b's
+  // LOD*_CANOPY chunk is part of the rock body (authoredMaterialProfiles rebuilds it as
+  // opaque geology). Judging by node name alone shipped it transparent and icy.
+  if (assetId && rockTriplanarFamilyForAsset(assetId)) return false;
   const nodeName = String(node.name || '');
   if (/(canopy|cockpit[_ -]?glass|windscreen)/i.test(nodeName)) return true;
   const materialName = node.material && !Array.isArray(node.material) ? String(node.material.name || '') : '';
