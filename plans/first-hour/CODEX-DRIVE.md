@@ -355,6 +355,8 @@ The goal is a first hour with no weird surprises when the owner shows it. One ro
 
 ## Show list (bounded; written by the show scout; Managers D and E build these)
 
+0. `fh2-perf-hybrid-cpu-qos`: being built by the lead now; skip it.
+
 (Scouted 12-10 from today's Noticed lines. ui-bench stills timed out on the busy machine, so the wrap-up sweep still owes a look.)
 
 1. `fh2-show-contact-glyphs` (screens, r2, 40 min) — The HUD contact roster prints empty squares (missing glyph) after ALLY/HOSTILE tags → Every tag uses glyphs the HUD font draws, or plain text. Files: src/ui/hud.js, src/ui/contactCensus.js, src/ui/galaxyMap.js, test/hud-contact-glyphs.test.mjs. Check: ui-bench --shot=flight-contacts opened and read, plus a test that every roster string is in the font range.

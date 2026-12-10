@@ -13723,5 +13723,23 @@
     "wave": 1,
     "playerValue": 3,
     "risk": 1
+  },
+  {
+    "id": "fh2-perf-hybrid-cpu-qos",
+    "title": "The desktop game keeps full priority and its fast cores while played",
+    "lane": "sim",
+    "kind": "fix",
+    "risk": 3,
+    "budgetMin": 45,
+    "files": [
+      "electron/main.cjs",
+      "test/electron-hybrid-cpu-qos.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [],
+    "wave": 1,
+    "perfStage": 6,
+    "perfSlot": "6g",
+    "brief": "design/program/fleet/packets/CX-fh2-perf-hybrid-cpu-qos.md"
   }
 ]
