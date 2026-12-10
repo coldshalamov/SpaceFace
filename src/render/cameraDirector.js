@@ -755,7 +755,7 @@ export function createCameraDirector() {
     return {
       used: false, kind: '', subjectRef: null, subjectId: null,
       priority: 1, holdS: 0, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0, sticky: false,
-      enqueuedAtS: 0, phase: 'waiting', elapsedS: 0, suppressedS: 0, blend: 0,
+      enqueuedAtS: 0, phase: 'waiting', elapsedS: 0, suppressedS: 0, wasSuppressed: false, blend: 0,
       entryX: 0, entryZ: 0, entryZoom: DEFAULT_ZOOM,
       retX: 0, retZ: 0, retZoom: DEFAULT_ZOOM,
       lastX: 0, lastZ: 0, lastZoom: DEFAULT_ZOOM,
@@ -769,7 +769,7 @@ export function createCameraDirector() {
   function freeLookRecord(index) {
     const rec = lookSlots[index];
     rec.used = false; rec.kind = ''; rec.subjectRef = null; rec.subjectId = null;
-    rec.phase = 'waiting'; rec.elapsedS = 0; rec.suppressedS = 0; rec.blend = 0;
+    rec.phase = 'waiting'; rec.elapsedS = 0; rec.suppressedS = 0; rec.wasSuppressed = false; rec.blend = 0;
     if (lookActiveIdx === index) lookActiveIdx = -1;
   }
 
@@ -795,6 +795,7 @@ export function createCameraDirector() {
     rec.phase = 'waiting';
     rec.elapsedS = 0;
     rec.suppressedS = 0;
+    rec.wasSuppressed = false;
     rec.blend = 0;
     return rec;
   }
@@ -895,9 +896,11 @@ export function createCameraDirector() {
     return -1;
   }
 
-  // The queue tick (step is its only caller): ages waiting looks out after
-  // CAMERA_LOOK_WAIT_S, advances the active look's hold/return clocks, promotes the
-  // strongest waiting look when the frame is free. Returns true when an active look
+  // The queue tick (step is its only caller): advances the active look's hold/return
+  // clocks, promotes the strongest waiting look when the frame is free, and only then
+  // ages the remaining waiters out after CAMERA_LOOK_WAIT_S — expiry judged after
+  // promotion, so a look completing this tick hands the frame to its waiter instead of
+  // the waiter's expiry racing it (mutual-kill death). Returns true when an active look
   // may render this frame. The rest kind is raised/cleared by the one live signal —
   // the hand of 3 open is state.run.phase === 'draft' — through the same records.
   function advanceLookQueue(frameDt, wallDt, state, pairModeOwns) {
@@ -922,21 +925,32 @@ export function createCameraDirector() {
         freeLookRecord(restIdx);
       }
     }
-    for (let i = 0; i < lookSlots.length; i++) {
-      const rec = lookSlots[i];
-      if (rec.used && i !== lookActiveIdx && now - rec.enqueuedAtS > CAMERA_LOOK_WAIT_S) {
-        freeLookRecord(i);
-      }
-    }
     if (lookActiveIdx >= 0) {
       const rec = lookSlots[lookActiveIdx];
       const suppressed = pairModeOwns || lookFightSuppressed(state, rec);
       if (suppressed) {
+        rec.wasSuppressed = true;
         rec.suppressedS += frameDt;
         if (rec.suppressedS > CAMERA_LOOK_WAIT_S) freeLookRecord(lookActiveIdx);
         return false;
       }
       rec.suppressedS = 0;
+      if (rec.wasSuppressed) {
+        // Resume after a lock/pair took the frame: the stale blend origin (entry/ret
+        // pose from before suppression) would teleport the shot back to it. Recapture
+        // the origin from the pose actually on screen now and re-ease from there.
+        // Death is exempt — its entry pose IS the held composition.
+        rec.wasSuppressed = false;
+        if (rec.kind !== 'death') {
+          rec.elapsedS = 0;
+          if (rec.phase === 'return') {
+            rec.retX = output.focusX; rec.retZ = output.focusZ; rec.retZoom = output.zoom;
+          } else {
+            rec.entryX = output.focusX; rec.entryZ = output.focusZ; rec.entryZoom = output.zoom;
+          }
+          rec.lastX = output.focusX; rec.lastZ = output.focusZ; rec.lastZoom = output.zoom;
+        }
+      }
       const advDt = rec.kind === 'rest' && Number.isFinite(wallDt) && wallDt >= 0 ? wallDt : frameDt;
       if (rec.sticky && rec.phase === 'hold') {
         rec.elapsedS += advDt;
@@ -973,10 +987,20 @@ export function createCameraDirector() {
         rec.phase = 'hold';
         rec.elapsedS = 0;
         rec.suppressedS = 0;
+        rec.wasSuppressed = false;
         rec.blend = 0;
         rec.entryX = output.focusX; rec.entryZ = output.focusZ; rec.entryZoom = output.zoom;
         rec.lastX = rec.entryX; rec.lastZ = rec.entryZ; rec.lastZoom = rec.entryZoom;
         lookActiveIdx = bestIdx;
+      }
+    }
+    // Waiter expiry, judged after promotion (which skips the active record): a look
+    // freed this tick promotes its waiter first — the mutual-kill death must not be
+    // dropped by its own expiry on the very tick the boss break completes.
+    for (let i = 0; i < lookSlots.length; i++) {
+      const rec = lookSlots[i];
+      if (rec.used && i !== lookActiveIdx && now - rec.enqueuedAtS > CAMERA_LOOK_WAIT_S) {
+        freeLookRecord(i);
       }
     }
     return lookActiveIdx >= 0;

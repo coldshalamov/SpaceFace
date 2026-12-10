@@ -390,6 +390,70 @@ test('with an empty queue a held lock frames exactly as before (follow pose unto
   }
 });
 
+test('a look suppressed mid-ease by a lock resumes from the lock pose, never the stale entry', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 });
+  let frame = stepN(director, 12, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  const midBlend = director.lookState().active.blend;
+  assert.ok(midBlend > 0.2 && midBlend < 0.85, `mid-ease before the lock (blend ${midBlend.toFixed(2)})`);
+  assert.ok(frame.focusX > 5 && frame.focusX < 60, `mid-ease pose (focusX ${frame.focusX.toFixed(1)})`);
+
+  // The lock takes the frame at its own pose; the look freezes behind it.
+  const lockView = { ...VIEW, followX: 200, followZ: 0 };
+  state.player.targetId = other.id;
+  frame = stepN(director, 6, state, player, lockView);
+  assert.equal(frame.mode, CameraDirectorMode.FOLLOW, 'the lock framing owns the frame');
+  assert.equal(frame.focusX, 200);
+  assert.equal(director.lookState().active.kind, 'bossBreak', 'the look waits behind the lock, not dropped');
+
+  // Unlock: the first resumed frame eases from the lock pose (200), it must not
+  // teleport back toward the stale pre-lock interpolation (~30 WU one frame).
+  state.player.targetId = null;
+  frame = director.step(DT, state, player, lockView);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.ok(frame.focusX > 150,
+    `no snap back to the stale entry on resume (focusX ${frame.focusX.toFixed(1)} vs lock pose 200)`);
+
+  let sawFollow = false;
+  for (let i = 0; i < 220 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, lockView);
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.ok(sawFollow, 'the resumed look still holds and returns normally');
+  assert.equal(frame.focusX, 200);
+});
+
+test('mutual kill: death queued behind a boss break promotes on the completion tick, not expiry', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  // Both looks are queued at t=0: the boss break (hold 0.9 + return 0.6 = 1.5 s)
+  // completes on the very step (91 at 60 Hz) where the death waiter's 1.5 s expiry
+  // first trips — expiry must be judged after promotion, or death dies that tick.
+  director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 });
+  director.requestLook({ kind: 'death', subject: null, priority: 3 });
+  assert.equal(director.lookState().waiting, 2);
+
+  let frame = null;
+  let promoted = false;
+  for (let i = 0; i < 220 && !promoted; i++) {
+    frame = director.step(DT, state, player, VIEW);
+    promoted = director.lookState().active?.kind === 'death';
+  }
+  assert.ok(promoted, 'death promotes when the boss break completes instead of expiring that tick');
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+
+  // And it holds the composition it captured at promotion while follow moves on.
+  const moved = { ...VIEW, followX: 500, followZ: 300, followZoom: 200 };
+  frame = stepN(director, 30, state, player, moved);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'death');
+  assert.ok(Math.abs(frame.focusX) < 1 && Math.abs(frame.focusZ) < 1e-9,
+    `death holds the composition it captured at promotion (focus ${frame.focusX}, ${frame.focusZ})`);
+  assert.ok(Math.abs(frame.zoom - VIEW.followZoom) < 1, 'no fit change while death holds');
+});
+
 test('trip count sanity: the constants leave ordinary double-takes untouched', () => {
   assert.ok(CAMERA_DIRECTOR_FLAP_TRIP_ENTRIES >= 3,
     'a single re-latch must never trip the governor');
