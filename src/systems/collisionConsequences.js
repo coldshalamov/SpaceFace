@@ -660,8 +660,11 @@ export const collisionConsequences = {
     // slam note BEFORE any lethal routing below (the pilot kill flush, then this contact's
     // damage), so the kill's fracture lane refuses and no wreck:split names the kill. The
     // shards themselves spawn after the damage routes, claimed against the shared cap there.
+    // Admission reads the Line-protected damage, not the raw impact: a hull held on the
+    // player's Line that the cap spares never plans a breakup it cannot die by.
     const shatterDamageEarly = mawCollisionDamageAllowed(state, target, other, receipt)
-      ? scaledImpactForHotDebris(receipt, other, state) : 0;
+      ? lineProtectedImpactDamage(state, target, other, receipt,
+          scaledImpactForHotDebris(receipt, other, state)) : 0;
     let shatterPlan = null;
     if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntity === 'function'
       && hasActiveCryoLock(state, target, tick)) {
@@ -714,7 +717,9 @@ export const collisionConsequences = {
     // repair owner is the PLAYER, not the striking body: a rock or enemy the player threw
     // into a third body is still damage the player dealt.
     this._maybeLastStandRepair(entityById(state, state.playerId), receipt, damageResult);
-    if (shatterPlan) spawnShatterShards(this, { victim: target, plan: shatterPlan });
+    // The shard ring spawns only once the lethal hit is confirmed: a plan whose routed
+    // packets the Line cap (or resistances) held survivable leaves the hull whole.
+    if (shatterPlan && target.alive === false) spawnShatterShards(this, { victim: target, plan: shatterPlan });
     if (target.alive !== false) clearPendingSlam(target.id);
 
     // fields spread into the trace's own raw record — the arg object is never retained.
@@ -829,13 +834,7 @@ export const collisionConsequences = {
     // before this, a held swing out-killed the same second after release (4.1 vs 2.7 per attempt).
     // A hull already released into the Line's strike is the throw's payoff, not a half-strength
     // held swing. The whip receipt marks that exact victim side; every other held club keeps scale.
-    if (receipt.lineHullStrike !== true && other && other !== target && isHeldOnPlayerLine(this.state, other)) impactDamage *= HELD_BODY_OUTGOING_DAMAGE_SCALE;
-    if (isHeldOnPlayerLine(this.state, target) || isPloughing(this.state, target)) {
-      // Scaled, then capped to a share of what the body has left: a swing through a station is a
-      // heavy hit, and no single blow (or run of them) may finish the thing you are holding.
-      const left = Math.max(0, finite(target.hull) + finite(target.shield));
-      impactDamage = Math.min(impactDamage * HELD_BODY_CONTACT_DAMAGE_SCALE, left * HELD_BODY_MAX_SHARE_PER_HIT);
-    }
+    impactDamage = lineProtectedImpactDamage(this.state, target, other, receipt, impactDamage);
     // routeDamage may synchronously cross the lethal threshold and invoke combat.kill. Snapshot the
     // live body/contact truth before that call so the sole death owner can publish an immutable
     // presentation receipt without querying a retired entity or inventing collision provenance.
@@ -1176,6 +1175,24 @@ export function isHeldOnPlayerLine(state, body) {
   const tether = state && state.player && state.player.tether;
   return !!(body && tether && tether.active && tether.targetId === body.id
     && body.id !== state.playerId && massline2Flag('throw'));
+}
+
+// The one Line-protection law for contact damage, in the order the routing applies it:
+// a body held on the player's Line strikes at half strength (a hull the Line struck itself
+// is the throw's payoff and pays in full), and a held or ploughing target takes 15 percent
+// of the blow, capped at a fifth of what it has left, so no single blow finishes the thing
+// being held. Shatter admission reads this same protected number the routing will land.
+function lineProtectedImpactDamage(state, target, other, receipt, damage) {
+  let impactDamage = Math.max(0, Number(damage) || 0);
+  if (!(impactDamage > 0)) return 0;
+  if (receipt?.lineHullStrike !== true && other && other !== target && isHeldOnPlayerLine(state, other)) {
+    impactDamage *= HELD_BODY_OUTGOING_DAMAGE_SCALE;
+  }
+  if (isHeldOnPlayerLine(state, target) || isPloughing(state, target)) {
+    const left = Math.max(0, finite(target.hull) + finite(target.shield));
+    impactDamage = Math.min(impactDamage * HELD_BODY_CONTACT_DAMAGE_SCALE, left * HELD_BODY_MAX_SHARE_PER_HIT);
+  }
+  return impactDamage;
 }
 
 function combatKernel(host) {

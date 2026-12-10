@@ -1340,9 +1340,16 @@ export const onboarding = {
     if (!tumbler && payload.impactorId != null && st.entities
       && typeof st.entities.get === 'function') {
       const impactor = st.entities.get(payload.impactorId);
-      const tick = Number.isFinite(st.tick) ? st.tick : 0;
-      const rec = impactor ? readRecentImpulseProvenance(impactor, tick) : null;
-      tumbler = !!(rec && rec.tag === TUMBLER_IMPULSE_TAG && rec.actorId === st.playerId);
+      // The lesson is about a flung HULL: a Tumbler-kicked rock that kills must not spend
+      // it. The striker must be a ship or drone, and when the kill receipt carries the
+      // impactor's generation it must still name the body now holding that id (ids recycle).
+      const sameOccupant = payload.impactorGeneration == null
+        || occupantGenerationOf(impactor) === payload.impactorGeneration;
+      if (impactor && (impactor.type === 'ship' || impactor.type === 'drone') && sameOccupant) {
+        const tick = Number.isFinite(st.tick) ? st.tick : 0;
+        const rec = readRecentImpulseProvenance(impactor, tick);
+        tumbler = !!(rec && rec.tag === TUMBLER_IMPULSE_TAG && rec.actorId === st.playerId);
+      }
     }
     if (!tumbler) return;
     if (!st.player) st.player = {};
