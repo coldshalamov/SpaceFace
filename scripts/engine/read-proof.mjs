@@ -14,6 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 export const WAVE_PROOF_SCHEMA = 'spaceface.waveProof.v1';
 
 const DRAW_MISS_KEYS = ['popIn', 'overflow', 'lateBuild', 'lateCompile', 'hiddenAgain'];
+const GPU_WORST_KEYS = ['gpuShadowMs', 'gpuWorldMs', 'gpuAoMs', 'gpuAtmoMs', 'gpuBloomMs', 'gpuCompositeMs', 'gpuTotalMs'];
 
 function num(value, digits = 0) {
   return Number.isFinite(value) ? value.toFixed(digits) : '—';
@@ -51,6 +52,7 @@ export function extractWaveProof(input) {
       meanFps: input.meanFps,
       framesOver25ms: input.framesOver25ms,
       worstMs: input.worstMs,
+      gpu: input.gpu,
       classCounts: input.classCounts && typeof input.classCounts === 'object' ? input.classCounts : {},
       drawMisses: drawMissesOf(input),
       bootSpans: Array.isArray(input.boot?.spans) ? input.boot.spans : [],
@@ -115,6 +117,19 @@ export function formatWaveProof(input, { file = null, before = null, beforeFile 
     lines.push(`  ${key}  p50=${metric(lane.p50, previous?.p50, digits)}  p95=${metric(lane.p95, previous?.p95, digits)}  max=${metric(lane.max, previous?.max, digits)}`);
   }
   if (!proof.cpuLanes) lines.push('  (not recorded)');
+  const gpu = proof.gpu ?? input.gpu;
+  const gpuMs = (value, previous) => value >= 0 ? metric(value, previous >= 0 ? previous : null, 2) : '—';
+  lines.push(gpu ? `GPU timers ${gpu.status}  vendor tier ${gpu.vendorTier ?? '—'}` : 'GPU timers (not recorded)');
+  for (const [group, pass] of Object.entries(gpu?.passes ?? {})) {
+    const previous = baseline?.gpu?.passes?.[group];
+    lines.push(`  ${group} (ms)  avg=${gpuMs(pass.avg, previous?.avg)}  max=${gpuMs(pass.max, previous?.max)}  samples=${metric(pass.samples, previous?.samples)}`);
+  }
+  const worst = input.worst?.[0];
+  if (worst && Number.isFinite(worst.gpuTotalMs)) {
+    const split = GPU_WORST_KEYS.map((key) => `${key}=${gpuMs(worst[key])}`).join('  ');
+    lines.push(`  worst frame  ${split}`);
+    lines.push(`  draws=${num(worst.drawCalls)}  triangles=${num(worst.triangles)}k  programs=${num(worst.programs)}`);
+  }
   lines.push(`worldPace (worst 10 s): ${metric(proof.worldPace, baseline?.worldPace, 3)}  ticks/s=${metric(proof.worldTicksPerSecond, baseline?.worldTicksPerSecond, 2)}`);
   for (const key of ['simStepP99Ms', 'wakeLateP99Ms', 'inputToPhotonP95Ms']) {
     lines.push(`${key}: ${metric(proof[key], baseline?.[key], 2)}`);

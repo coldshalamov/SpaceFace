@@ -10293,10 +10293,11 @@ export const render = {
               restoringContext: true,
             });
             this._lostEnvMap = null;
-            // Fresh GPU timer set bound to the restored context (default OFF).
+            // Fresh GPU timer set bound to the restored context.
             try {
               const glRestored = this.renderer.getContext && this.renderer.getContext();
               this._gpuTimers = createGpuTimers(glRestored);
+              this._gpuTimers.setEnabled(true);
               state.render.gpuTimers = this._gpuTimers;
             } catch (timerErr) {
               if (typeof console !== 'undefined') console.warn('[render] gpu timers recreate failed:', timerErr);
@@ -10977,10 +10978,11 @@ export const render = {
     // LOD projector viewport (CSS px); onResize refreshes it. Initialize from drawSize so the first
     // frame before onResize has sane values.
     { const dpr = renderer.getPixelRatio() || 1; this.viewport = { width: drawSize.x / dpr, height: drawSize.y / dpr }; }
-    // Capability-gated GPU timer queries (default OFF). Used only by measurement probes.
+    // Session GPU timings are available on contexts that expose timer queries.
     try {
       const gl = renderer.getContext && renderer.getContext();
       this._gpuTimers = createGpuTimers(gl);
+      this._gpuTimers.setEnabled(true);
       state.render.gpuTimers = this._gpuTimers;
     } catch (err) {
       console.warn('[render] gpu timers unavailable:', err);
@@ -11005,7 +11007,7 @@ export const render = {
       const bootPreset = state.settings?.video?.qualityPreset;
       this.bloom = createBloom(renderer, drawSize.x, drawSize.y, {
         getPerf: () => state.perfRuntime,
-        getGpuTimers: () => this._gpuTimers,
+        getGpuTimers: () => this._gpuFrameOrigin ? this._gpuTimers : null,
         getGpuOrigin: () => this._gpuFrameOrigin || null,
         getPreset: () => state.settings?.video?.qualityPreset,
         drawCensus,
@@ -34280,21 +34282,18 @@ export const render = {
     // reassert diagnostic owner seams immediately before draw so nothing leaks a frame.
     try { this.state?.render?.perfEntityIsolation?.reassert?.(); } catch (_) { /* diagnostic only */ }
     try { this.state?.render?.perfVfxIsolation?.reassert?.(); } catch (_) { /* diagnostic only */ }
-    // Attribution timers: CPU via recordRenderWork only when renderWorkEnabled (default OFF).
-    // GPU queries only when gpuTimers.enabled. Diagnostic post passes own
-    // their queries. The resolution governor keeps its whole-graph sample.
+    // Session GPU timings use existing pass boundaries and the live render origin.
     const perf = this.state && this.state.perfRuntime;
     const gpu = this._gpuTimers;
     const useCpu = !!(perf && perf.renderWorkEnabled && typeof perf.recordRenderWork === 'function');
-    const useGpu = gpu && gpu.enabled && typeof gpu.begin === 'function';
+    const useGpu = gpu?.enabled;
     if (perf && typeof perf.beginRenderFrame === 'function') perf.beginRenderFrame(this.state.tick);
     let frameOrigin = null;
     if (perf && typeof perf.readFrameIdentity === 'function') {
       this._perfFrameOrigin = this._perfFrameOrigin || {};
       frameOrigin = perf.readFrameIdentity(this._perfFrameOrigin);
     }
-    const gpuOrigin = useGpu ? frameOrigin : null;
-    this._gpuFrameOrigin = gpuOrigin;
+    const gpuOrigin = useGpu && frameOrigin?.displayFrameId > 0 ? frameOrigin : null;
     const t0 = useCpu ? performance.now() : 0;
     // Post options sync on settings:changed, init, context restore, and render-graph creation —
     // not every draw (video settings are event-driven).
@@ -34638,9 +34637,8 @@ export const render = {
           getLoadSession(this.state).picture.validation = null;
         }
       }
-      const gpuTimingPolicy = useGpu ? selectGpuDrawTimingPolicy(this, postRoute) : null;
+      const gpuTimingPolicy = gpuOrigin ? selectGpuDrawTimingPolicy(this, postRoute) : null;
       const graphTimers = gpuTimingPolicy === 'graph-passes' ? gpu : null;
-      const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu.begin('drawPreparedFrame', gpuOrigin);
       const armedOpeningPlan = openingFirstDraw ? getLoadSession(this.state).picture.plan : null;
       if (openingFirstDraw) {
         openingFirstDrawObserver = beginOpeningFirstDrawObservation(this.renderer, {
@@ -34652,9 +34650,20 @@ export const render = {
       }
       try {
         const drawRenderer = this.renderer;
-        const drew = this._renderPostRoute(postRoute, this.scene, this.cam.obj, this._bgTime || 0, graphTimers, gpuOrigin);
-        if (drew === false || this.renderer !== drawRenderer || isWebGlContextUnavailable(this._contextLost, drawRenderer)) {
-          return false;
+        this._gpuFrameOrigin = gpuOrigin;
+        if (gpuOrigin) gpu.openGpuFrame(gpuOrigin);
+        const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu.begin('drawPreparedFrame', gpuOrigin);
+        let gpuFrameSubmitted = false;
+        try {
+          const drew = this._renderPostRoute(postRoute, this.scene, this.cam.obj, this._bgTime || 0, graphTimers, gpuOrigin);
+          if (drew === false || this.renderer !== drawRenderer || isWebGlContextUnavailable(this._contextLost, drawRenderer)) {
+            return false;
+          }
+          gpuFrameSubmitted = true;
+        } finally {
+          if (gpuQueryBegan) gpu.end();
+          if (gpuOrigin) gpu.closeGpuFrame(gpuFrameSubmitted);
+          this._gpuFrameOrigin = null;
         }
         if (gpuTimingPolicy) {
           this._lastTimedPostRoute = postRoute;
@@ -34687,7 +34696,6 @@ export const render = {
         }
       } finally {
         if (openingFirstDrawObserver) openingFirstDrawObserver.cancel();
-        if (gpuQueryBegan) gpu.end();
       }
     } finally {
       endAuthoredInstanceMeshDisposeRegistrationProbe(disposeRegistrationProbe);

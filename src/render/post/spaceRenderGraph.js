@@ -455,9 +455,11 @@ export class SpaceRenderGraph {
         // Route/preset changes can select different scene sizes. This is a no-op in steady play.
         this.atmosphere.setSize(this.sceneTarget.width, this.sceneTarget.height);
         this._atmosphereCamera = camera;
-        const timedAtmosphere = gpu?.begin('graphAtmosphere', gpuOrigin);
+        const depth = this.sceneTarget.depthTexture;
+        const timedAtmosphere = gpu && this.atmosphere.hasRenderWork?.(depth, camera) !== false
+          && gpu.begin('graphAtmosphere', gpuOrigin);
         try {
-          const drawn = this.atmosphere.render(this.sceneTarget.depthTexture, camera);
+          const drawn = this.atmosphere.render(depth, camera);
           if (drawn !== false && census) census.lap(renderer, 'atmosphere');
         } finally { if (timedAtmosphere) gpu.end(); }
       }
@@ -520,6 +522,7 @@ export class SpaceRenderGraph {
 
   _renderWorld(scene, camera, previousOverride, gpu, gpuOrigin, normalScope) {
     const renderer = this.renderer;
+    const renderWorldPass = this._renderWorldPass ??= createGraphWorldPass(renderer);
     const compiled = this.options.compiledWorldDrawCommands === true;
     const commands = compiled && typeof renderer.renderCompiledWorld === 'function'
       ? (this._worldDrawCommands ??= createCompiledWorldDrawCommands()) : undefined;
@@ -537,10 +540,10 @@ export class SpaceRenderGraph {
         && typeof renderer.renderCapturedList === 'function';
       let captured = null;
       if (canReplay) {
-        captured = renderGraphWorldPass(renderer, () => renderer.renderAndCaptureList(scene, camera, commands),
+        captured = renderWorldPass(() => renderer.renderAndCaptureList(scene, camera, commands),
           gpu, gpuOrigin, 'graphScene', 'graphShadow');
       } else {
-        renderGraphWorldPass(renderer, () => renderer.render(scene, camera),
+        renderWorldPass(() => renderer.render(scene, camera),
           gpu, gpuOrigin, 'graphScene', 'graphShadow');
       }
       if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
@@ -551,11 +554,11 @@ export class SpaceRenderGraph {
       renderer.__sfGraphNormalPass = true;
       try {
         if (canReplay) {
-          renderGraphWorldPass(renderer, () => renderer.renderCapturedList(scene, camera, captured, commands),
+          renderWorldPass(() => renderer.renderCapturedList(scene, camera, captured, commands),
             gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
         } else {
           const drawNormals = () => renderer.render(scene, camera);
-          renderGraphWorldPass(renderer, normalScope ? () => normalScope(drawNormals) : drawNormals,
+          renderWorldPass(normalScope ? () => normalScope(drawNormals) : drawNormals,
             gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
         }
         if (this.drawCensus) this.drawCensus.lap(renderer, 'normal');
@@ -564,7 +567,7 @@ export class SpaceRenderGraph {
         scene.overrideMaterial = previousOverride;
       }
     } else {
-      renderGraphWorldPass(renderer, commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
+      renderWorldPass(commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
         : () => renderer.render(scene, camera),
         gpu, gpuOrigin, 'graphScene', 'graphShadow');
       if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
@@ -1112,40 +1115,59 @@ export class SpaceRenderGraph {
   }
 }
 
-// Three submits the shadow map inside its world draw. Replace only the method
-// boundary, and only under diagnostic timing, so the real shadow and color
-// draws keep their order and never nest TIME_ELAPSED queries.
-function renderGraphWorldPass(renderer, draw, gpu, origin, worldLabel, shadowLabel) {
-  if (!gpu) return renderWithoutAutoClear(renderer, draw);
-  const shadows = renderer.shadowMap;
-  const renderShadows = shadows?.render;
+// Three submits the shadow map inside its world draw. Reuse the timer callback at that
+// boundary so the real shadow and color draws keep their order and never nest queries.
+function createGraphWorldPass(renderer) {
+  let renderShadows;
+  let activeGpu;
+  let activeOrigin;
+  let activeWorldLabel;
+  let activeShadowLabel;
   let worldTimed = false;
   let sawShadowBoundary = false;
-  const splitShadows = typeof renderShadows === 'function' && shadows.enabled !== false
-    && (shadows.autoUpdate !== false || shadows.needsUpdate !== false);
-  if (splitShadows) {
-    shadows.render = function (lights, ...args) {
-      if (sawShadowBoundary) return renderShadows.call(this, lights, ...args);
-      sawShadowBoundary = true;
-      const hasDepthWork = lights.some(light => light.shadow
-        && (light.shadow.autoUpdate !== false || light.shadow.needsUpdate !== false));
-      const shadowTimed = hasDepthWork && gpu.begin(shadowLabel, origin);
-      try {
-        return renderShadows.call(this, lights, ...args);
-      } finally {
-        if (shadowTimed) gpu.end();
-        worldTimed = gpu.begin(worldLabel, origin);
+  function timeShadowDraw(lights, scene, camera, exactTargetDrawables) {
+    if (sawShadowBoundary) return renderShadows.call(this, lights, scene, camera, exactTargetDrawables);
+    sawShadowBoundary = true;
+    let shadowTimed = false;
+    for (let i = 0; i < lights.length; i++) {
+      const shadow = lights[i].shadow;
+      if (shadow && (shadow.autoUpdate !== false || shadow.needsUpdate !== false)) {
+        shadowTimed = activeGpu.begin(activeShadowLabel, activeOrigin);
+        break;
       }
-    };
-  } else {
-    worldTimed = gpu.begin(worldLabel, origin);
+    }
+    try {
+      return renderShadows.call(this, lights, scene, camera, exactTargetDrawables);
+    } finally {
+      if (shadowTimed) activeGpu.end();
+      worldTimed = activeGpu.begin(activeWorldLabel, activeOrigin);
+    }
   }
-  try {
-    return renderWithoutAutoClear(renderer, draw);
-  } finally {
-    if (splitShadows) shadows.render = renderShadows;
-    if (worldTimed) gpu.end();
-  }
+  return function renderWorldPass(draw, gpu, origin, worldLabel, shadowLabel) {
+    if (!gpu) return renderWithoutAutoClear(renderer, draw);
+    const shadows = renderer.shadowMap;
+    renderShadows = shadows?.render;
+    const splitShadows = typeof renderShadows === 'function' && shadows.enabled !== false
+      && (shadows.autoUpdate !== false || shadows.needsUpdate !== false);
+    worldTimed = false;
+    if (splitShadows) {
+      sawShadowBoundary = false;
+      activeGpu = gpu;
+      activeOrigin = origin;
+      activeWorldLabel = worldLabel;
+      activeShadowLabel = shadowLabel;
+      shadows.render = timeShadowDraw;
+    } else {
+      worldTimed = gpu.begin(worldLabel, origin);
+    }
+    try {
+      return renderWithoutAutoClear(renderer, draw);
+    } finally {
+      if (splitShadows) shadows.render = renderShadows;
+      renderShadows = activeGpu = activeOrigin = null;
+      if (worldTimed) gpu.end();
+    }
+  };
 }
 
 // Runs one render() with autoClear suppressed: callers clear their target explicitly

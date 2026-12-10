@@ -37,6 +37,8 @@ const COST_RING_SIZE = 1800;
 const HOST_MEMORY_POLL_MS = 1000;
 const REPORT_MAX_BROWSER_CHARS = 12 * 1024 * 1024;
 const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches'];
+const GPU_LANES = ['gpuShadowMs', 'gpuWorldMs', 'gpuAoMs', 'gpuAtmoMs', 'gpuBloomMs', 'gpuCompositeMs', 'gpuTotalMs'];
+const MAX_PENDING_GPU_ROWS = 8;
 const PACE_WINDOW_MS = 10_000;
 const PACE_SAMPLE_INTERVAL_MS = 16;
 const PACE_SAMPLES = Math.ceil(PACE_WINDOW_MS / PACE_SAMPLE_INTERVAL_MS) + 2;
@@ -49,6 +51,10 @@ function nowMs() {
 function percentile(sorted, q) {
   if (!sorted.length) return 0;
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))];
+}
+
+function uint16Count(value) {
+  return Number.isFinite(value) ? Math.min(65535, Math.max(0, Math.round(value))) : 0;
 }
 
 function reportFilename(date = new Date()) {
@@ -259,6 +265,16 @@ export function ensureHitchRecorder(state, options = {}) {
   const ringClass = new Uint8Array(HITCH_RING_SIZE);
   const ringAutosaveMs = new Float32Array(HITCH_RING_SIZE);
   const ringLanes = PROOF_LANES.map(() => new Float32Array(HITCH_RING_SIZE));
+  const ringGpuLanes = GPU_LANES.map(() => new Float32Array(HITCH_RING_SIZE));
+  const ringGpuSeq = new Uint32Array(HITCH_RING_SIZE);
+  const ringDrawCalls = new Uint16Array(HITCH_RING_SIZE);
+  const ringTriangles = new Uint16Array(HITCH_RING_SIZE);
+  const ringPrograms = new Uint16Array(HITCH_RING_SIZE);
+  const pendingGpuSlots = new Uint16Array(MAX_PENDING_GPU_ROWS);
+  const gpuOrigin = {};
+  let pendingGpuCount = 0;
+  let gpuSource = null;
+  let retiredGpuSummary = null;
   const frameTiming = createTimingHistogram(64, 1);
   const laneTiming = PROOF_LANES.map((key) => key.endsWith('Ms')
     ? createTimingHistogram() : createTimingHistogram(4096, 1));
@@ -349,6 +365,55 @@ export function ensureHitchRecorder(state, options = {}) {
     noteWorldPace(sample, Number.isFinite(sample.frameWallMs) ? sample.frameWallMs : wallNow);
   }
 
+  function storeGpuSplit(slot, split) {
+    for (let i = 0; i < GPU_LANES.length; i++) ringGpuLanes[i][slot] = split ? split[i] : -1;
+  }
+
+  function backfillGpuRows() {
+    let waiting = 0;
+    for (let i = 0; i < pendingGpuCount; i++) {
+      const slot = pendingGpuSlots[i];
+      const split = gpuSource.splitForSeq(ringGpuSeq[slot]);
+      if (split) storeGpuSplit(slot, split);
+      else pendingGpuSlots[waiting++] = slot;
+    }
+    pendingGpuCount = waiting;
+  }
+
+  function updateGpuSource() {
+    const source = state.render?.gpuTimers ?? null;
+    backfillGpuRows();
+    if (source === gpuSource) return;
+    if (gpuSource) retiredGpuSummary = gpuSource.getSplitSummary(retiredGpuSummary);
+    // Outstanding sequences belong to the old GL context and must never match its replacement.
+    pendingGpuCount = 0;
+    gpuSource = source;
+  }
+
+  function recordGpuRow(slot, sample) {
+    const presented = sample.framePresented !== false;
+    ringDrawCalls[slot] = presented ? uint16Count(sample.drawCalls) : 0;
+    ringTriangles[slot] = presented ? uint16Count(sample.trianglesK) : 0;
+    ringPrograms[slot] = uint16Count(sample.programCount);
+    const replaced = pendingGpuSlots.indexOf(slot);
+    if (replaced >= 0 && replaced < pendingGpuCount) {
+      pendingGpuSlots.copyWithin(replaced, replaced + 1, pendingGpuCount);
+      pendingGpuCount--;
+    }
+    const displayFrameId = presented && gpuSource?.enabled
+      ? state.perfRuntime?.readFrameIdentity?.(gpuOrigin)?.displayFrameId : 0;
+    const seq = gpuSource?.submittedSeqForDisplayFrame(displayFrameId) ?? 0;
+    ringGpuSeq[slot] = seq;
+    const split = seq ? gpuSource.splitForSeq(seq) : null;
+    storeGpuSplit(slot, split);
+    if (!seq || split) return;
+    if (pendingGpuCount === MAX_PENDING_GPU_ROWS) {
+      pendingGpuSlots.copyWithin(0, 1);
+      pendingGpuCount--;
+    }
+    pendingGpuSlots[pendingGpuCount++] = slot;
+  }
+
   function noteRingFrame(sample, frameMs, wallNow) {
     ringFrames++;
     if (frameMs < 250) ringTotalMs += frameMs;
@@ -374,6 +439,7 @@ export function ensureHitchRecorder(state, options = {}) {
     ringSteps[slot] = Math.min(255, Math.max(0, Number(sample.steps) || 0));
     ringClass[slot] = cls;
     ringAutosaveMs[slot] = ringCtx.autosaveMs;
+    recordGpuRow(slot, sample);
     for (let i = 0; i < PROOF_LANES.length; i++) {
       const lane = PROOF_LANES[i];
       const value = sample.framePresented !== false || lane === 'applyMs' ? sample[lane] : null;
@@ -383,6 +449,13 @@ export function ensureHitchRecorder(state, options = {}) {
   }
 
   function buildRingReport(reason) {
+    state.render?.gpuTimers?.poll();
+    updateGpuSource();
+    const gpu = {
+      status: gpuSource?.status ?? 'unavailable',
+      vendorTier: state.render?.gpu?.tier ?? null,
+      passes: gpuSource ? gpuSource.getSplitSummary(retiredGpuSummary) : retiredGpuSummary,
+    };
     const order = [];
     for (let i = 0; i < ringCount; i++) order.push(i);
     order.sort((a, b) => ringMs[b] - ringMs[a]);
@@ -426,6 +499,7 @@ export function ensureHitchRecorder(state, options = {}) {
       framesOver25ms: ringOverFrames,
       worstMs,
       classCounts: classes,
+      gpu,
       proof: {
         schema: WAVE_PROOF_SCHEMA,
         sessionId: ringSessionId,
@@ -447,6 +521,7 @@ export function ensureHitchRecorder(state, options = {}) {
           p99Ms: timingPercentile(frameTiming, 0.99),
         },
         cpuLanes,
+        gpu,
         worldPace: worstTicksPerSecond === null ? null : worstTicksPerSecond / 60,
         worldTicksPerSecond: worstTicksPerSecond,
         simStepP99Ms,
@@ -474,6 +549,10 @@ export function ensureHitchRecorder(state, options = {}) {
           const value = ringLanes[lane][i];
           row[PROOF_LANES[lane]] = Number.isFinite(value) ? value : null;
         }
+        for (let lane = 0; lane < GPU_LANES.length; lane++) row[GPU_LANES[lane]] = ringGpuLanes[lane][i];
+        row.drawCalls = ringDrawCalls[i];
+        row.triangles = ringTriangles[i];
+        row.programs = ringPrograms[i];
         return row;
       }),
     };
@@ -798,6 +877,7 @@ export function ensureHitchRecorder(state, options = {}) {
         Number.isFinite(sample.rawFrameDtMs) ? sample.rawFrameDtMs : 0,
         Number.isFinite(sample.callbackMs) ? sample.callbackMs : 0,
       );
+      updateGpuSource();
       noteRingFrame(sample, hitchMs, started);
       noteProofFrame(sample, started);
       if (dev && hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {

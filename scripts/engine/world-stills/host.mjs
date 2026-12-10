@@ -504,6 +504,7 @@ export const api = {
     const nextFrame = () => new Promise(requestAnimationFrame);
     const autoReset = info.autoReset;
     const clockOn = clock.on;
+    const timersWereEnabled = gpu.enabled;
     info.autoReset = false;
     async function draw() {
       const timestamp = await nextFrame();
@@ -513,6 +514,8 @@ export const api = {
     }
 
     try {
+      // The measurement window starts after the warmup and owns its own query counts.
+      gpu.setEnabled(false);
       for (const group of hide ? [null, hide] : [null]) {
         const suppression = suppressGpuGroup(group);
         try {
@@ -596,6 +599,7 @@ export const api = {
       }
       return report;
     } finally {
+      gpu.setEnabled(timersWereEnabled);
       info.autoReset = autoReset;
     }
   },

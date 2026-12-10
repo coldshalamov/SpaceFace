@@ -3285,8 +3285,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   const hideUnreadySceneDrawables = unreadyDrawables.hide;
   const restoreUnreadySceneDrawables = unreadyDrawables.restore;
 
-  // Measurement-only: CPU pass times require perfRuntime.renderWorkEnabled (default OFF).
-  // GPU begin/end only runs when the timer set is enabled (default OFF).
+  // CPU pass times require renderWorkEnabled. GPU timing uses the current world draw's origin.
   function timePassGroup(label, fn, arg0 = null, arg1 = null, arg2 = null) {
     const perf = instrument && typeof instrument.getPerf === 'function' ? instrument.getPerf() : null;
     const gpu = instrument && typeof instrument.getGpuTimers === 'function' ? instrument.getGpuTimers() : null;

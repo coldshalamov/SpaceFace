@@ -1,13 +1,22 @@
 // Capability-gated asynchronous GPU timer queries for frame-pacing attribution.
 //
-// Measurement-only. Default production path is OFF (no query allocation work beyond a
-// one-time capability check). When enabled, uses EXT_disjoint_timer_query_webgl2 (or the
-// WebGL1 EXT_disjoint_timer_query equivalent) with delayed non-blocking readback.
+// Uses EXT_disjoint_timer_query_webgl2 (or the WebGL1 equivalent) with delayed readback.
 // Never spins on getQueryParameter; unsupported platforms report status "unavailable".
 
 const RING_N = 64;
 const MAX_PENDING = 48;
 const TERMINAL_N = 128;
+const SPLIT_N = 16;
+const SPLIT_GROUPS = ['shadow', 'world', 'ao', 'atmosphere', 'bloom', 'composite', 'total'];
+const TOTAL = SPLIT_GROUPS.length - 1;
+const SPLIT_GROUP_BY_LABEL = new Map([
+  ['graphShadow', 0], ['graphNormalShadow', 0],
+  ['graphScene', 1], ['bloomScene', 1], ['drawPreparedFrame', 1],
+  ['graphNormal', 2], ['graphAo', 2],
+  ['graphAtmosphere', 3], ['nocturneAtmosphere', 3],
+  ['graphBloom', 4], ['bloomDownsample', 4], ['bloomUpsample', 4],
+  ['graphComposite', 5], ['graphDistortion', 5], ['bloomComposite', 5], ['weaponDistortion', 5],
+]);
 const LABEL_POOL = Object.freeze([
   'drawPreparedFrame',
   'bloomScene',
@@ -110,27 +119,44 @@ function detectTimerExtension(gl) {
 export function createGpuTimers(gl) {
   const cap = detectTimerExtension(gl);
   const rings = Object.create(null);
-  for (const label of LABEL_POOL) rings[label] = createRing();
+  for (const label of SPLIT_GROUP_BY_LABEL.keys()) rings[label] = createRing();
 
   let enabled = false;
   let status = cap.available ? 'available' : 'unavailable';
   let lastDisjoint = false;
   let lastInvalidation = null;
-  // Same-frame GPU total for the resolution governor: every pass of one render frame summed,
-  // published when the first pass of a later frame completes (queries complete in issue order).
-  let frameAccumId = 0;
-  let frameAccumMs = 0;
-  let frameTotalMsValue = 0;
-  let frameTotalId = 0;
+  const splitRows = Array.from({ length: SPLIT_N }, () => new Float32Array(SPLIT_GROUPS.length));
+  const splitSeqs = new Float64Array(SPLIT_N);
+  const splitSum = new Float64Array(SPLIT_GROUPS.length);
+  const splitMax = new Float64Array(SPLIT_GROUPS.length);
+  const splitCount = new Float64Array(SPLIT_GROUPS.length);
+  let splitHead = 0;
   let frameTotalSeqValue = 0;
+  let lastSubmittedSeq = 0;
+  let lastSubmittedDisplayId = 0;
+  // At most MAX_PENDING old frames can own queries while one current frame is open.
+  const freeFrames = Array.from({ length: MAX_PENDING + 1 }, () => ({
+    seq: 0, displayId: 0, awaiting: 0, closed: false, failed: false,
+    values: new Float32Array(SPLIT_GROUPS.length),
+  }));
+  let freeFrameCount = freeFrames.length;
+  let openFrame = null;
   let activeSlot = null;
   let nextQueryId = 1;
   let submissionsPaused = false;
   let abandoned = false;
   let disposed = false;
-  const free = [];
-  const pending = [];
-  const terminalRing = new Array(TERMINAL_N);
+  const free = new Array(MAX_PENDING);
+  let freeCount = 0;
+  const pending = new Array(MAX_PENDING);
+  let pendingFirst = 0;
+  let pendingCount = 0;
+  const freeSlots = Array.from({ length: MAX_PENDING + 1 }, () => ({
+    id: 0, label: '', displayFrameId: null, renderFrameId: null, simTick: null,
+    frame: null, query: null, issued: false,
+  }));
+  let freeSlotCount = freeSlots.length;
+  const terminalRing = Array.from({ length: TERMINAL_N }, () => ({}));
   let terminalHead = 0;
   let terminalCount = 0;
   const queryCounts = {
@@ -154,42 +180,81 @@ export function createGpuTimers(gl) {
     return nextQueryId++;
   }
 
-  function copyOrigin(origin) {
-    const displayFrameId = origin && origin.displayFrameId;
-    const renderFrameId = origin && origin.renderFrameId;
-    const simTick = origin && origin.simTick;
-    if (!Number.isSafeInteger(displayFrameId) || displayFrameId <= 0
-        || !Number.isSafeInteger(renderFrameId) || renderFrameId <= 0
-        || !Number.isSafeInteger(simTick) || simTick < 0) {
-      return null;
+  function openGpuFrame(origin) {
+    if (!enabled || submissionsPaused || openFrame || !origin?.renderFrameId) return;
+    poll();
+    const frame = freeFrames[--freeFrameCount];
+    frame.seq = origin.renderFrameId;
+    frame.displayId = origin.displayFrameId;
+    frame.awaiting = 0;
+    frame.closed = false;
+    frame.failed = false;
+    frame.values.fill(-1);
+    openFrame = frame;
+  }
+
+  function publishFrameIfReady(frame) {
+    if (!frame.closed || frame.awaiting !== 0) return;
+    if (!frame.failed && frame.values[TOTAL] >= 0) {
+      splitRows[splitHead].set(frame.values);
+      splitSeqs[splitHead] = frame.seq;
+      splitHead = (splitHead + 1) % SPLIT_N;
+      frameTotalSeqValue++;
+      for (let i = 0; i < SPLIT_GROUPS.length; i++) {
+        const ms = frame.values[i];
+        if (ms < 0) continue;
+        splitSum[i] += ms;
+        splitMax[i] = Math.max(splitMax[i], ms);
+        splitCount[i]++;
+      }
     }
-    return Object.freeze({ displayFrameId, renderFrameId, simTick });
+    freeFrames[freeFrameCount++] = frame;
   }
 
-  function createSlot(label, origin) {
+  function closeGpuFrame(submitted) {
+    const frame = openFrame;
+    if (!frame) return;
+    openFrame = null;
+    if (submitted) {
+      lastSubmittedSeq = frame.seq;
+      lastSubmittedDisplayId = frame.displayId;
+    } else {
+      frame.failed = true;
+    }
+    frame.closed = true;
+    publishFrameIfReady(frame);
+  }
+
+  function acquireSlot(label, origin) {
     queryCounts.attempted++;
-    return {
-      queryId: nextId(),
-      label: String(label),
-      origin: copyOrigin(origin),
-      query: null,
-      issued: false,
-      startedAt: now(),
-    };
+    const slot = freeSlots[--freeSlotCount];
+    slot.id = nextId();
+    slot.label = String(label);
+    slot.issued = false;
+    const displayId = origin?.displayFrameId;
+    const renderId = origin?.renderFrameId;
+    const simTick = origin?.simTick;
+    const valid = Number.isSafeInteger(displayId) && displayId > 0
+      && Number.isSafeInteger(renderId) && renderId > 0
+      && Number.isSafeInteger(simTick) && simTick >= 0;
+    slot.displayFrameId = valid ? displayId : null;
+    slot.renderFrameId = valid ? renderId : null;
+    slot.simTick = valid ? simTick : null;
+    slot.frame = openFrame?.seq === renderId ? openFrame : null;
+    if (slot.frame) slot.frame.awaiting++;
+    return slot;
   }
 
-  function pushTerminal(slot, terminalState, { elapsedMs = null, reason = null } = {}) {
-    const entry = Object.freeze({
-      queryId: slot.queryId,
-      label: slot.label,
-      state: terminalState,
-      displayFrameId: slot.origin ? slot.origin.displayFrameId : null,
-      renderFrameId: slot.origin ? slot.origin.renderFrameId : null,
-      simTick: slot.origin ? slot.origin.simTick : null,
-      elapsedMs: Number.isFinite(elapsedMs) ? elapsedMs : null,
-      reason,
-    });
-    terminalRing[terminalHead] = entry;
+  function pushTerminal(slot, terminalState, elapsedMs = null, reason = null) {
+    const entry = terminalRing[terminalHead];
+    entry.queryId = slot.id;
+    entry.label = slot.label;
+    entry.state = terminalState;
+    entry.displayFrameId = slot.displayFrameId;
+    entry.renderFrameId = slot.renderFrameId;
+    entry.simTick = slot.simTick;
+    entry.elapsedMs = elapsedMs;
+    entry.reason = reason;
     terminalHead = (terminalHead + 1) % TERMINAL_N;
     if (terminalCount < TERMINAL_N) terminalCount++;
     if (terminalState === 'completed') queryCounts.completed++;
@@ -199,26 +264,44 @@ export function createGpuTimers(gl) {
       lastInvalidation = terminalState;
       status = terminalState;
     }
-    return entry;
+    const frame = slot.frame;
+    if (frame) {
+      if (terminalState === 'completed') {
+        const group = SPLIT_GROUP_BY_LABEL.get(slot.label);
+        if (group !== undefined) frame.values[group] = Math.max(0, frame.values[group]) + elapsedMs;
+        frame.values[TOTAL] = Math.max(0, frame.values[TOTAL]) + elapsedMs;
+      } else {
+        frame.failed = true;
+      }
+      frame.awaiting--;
+      publishFrameIfReady(frame);
+    }
+    slot.query = null;
+    slot.frame = null;
+    freeSlots[freeSlotCount++] = slot;
   }
 
   function terminalSnapshot() {
     const out = [];
     const start = (terminalHead - terminalCount + TERMINAL_N) % TERMINAL_N;
     for (let i = 0; i < terminalCount; i++) {
-      out.push(terminalRing[(start + i) % TERMINAL_N]);
+      out.push(Object.freeze({ ...terminalRing[(start + i) % TERMINAL_N] }));
     }
     return out;
   }
 
   function acquireQuery() {
-    if (free.length) return free.pop();
+    if (freeCount) {
+      const query = free[--freeCount];
+      free[freeCount] = null;
+      return query;
+    }
     try { return cap.createQuery(); } catch (_) { return null; }
   }
 
   function releaseQuery(query) {
     if (!query) return;
-    if (free.length < MAX_PENDING) free.push(query);
+    if (freeCount < MAX_PENDING) free[freeCount++] = query;
     else {
       try { cap.deleteQuery(query); } catch (_) { /* ignore */ }
     }
@@ -229,10 +312,18 @@ export function createGpuTimers(gl) {
     try { cap.deleteQuery(query); } catch (_) { /* ignore */ }
   }
 
-  function terminateIssued(slot, terminalState, options = {}) {
+  function terminateIssued(slot, terminalState, reason = null) {
     deleteQuery(slot.query);
     slot.query = null;
-    pushTerminal(slot, terminalState, options);
+    pushTerminal(slot, terminalState, null, reason);
+  }
+
+  function takePending() {
+    const slot = pending[pendingFirst];
+    pending[pendingFirst] = null;
+    pendingFirst = (pendingFirst + 1) % MAX_PENDING;
+    pendingCount--;
+    return slot;
   }
 
   function poll() {
@@ -253,28 +344,24 @@ export function createGpuTimers(gl) {
         const slot = activeSlot;
         activeSlot = null;
         try { cap.endQuery(cap.TIME_ELAPSED); } catch (_) { /* invalid query is dropped below */ }
-        terminateIssued(slot, 'disjoint', { reason: 'GPU_DISJOINT_EXT' });
+        terminateIssued(slot, 'disjoint', 'GPU_DISJOINT_EXT');
       }
-      while (pending.length) {
-        const slot = pending.shift();
-        terminateIssued(slot, 'disjoint', { reason: 'GPU_DISJOINT_EXT' });
-      }
+      while (pendingCount) terminateIssued(takePending(), 'disjoint', 'GPU_DISJOINT_EXT');
       return;
     }
 
     // Harvest from the front only while results are ready (preserve order, no spin).
-    while (pending.length) {
-      const slot = pending[0];
+    while (pendingCount) {
+      const slot = pending[pendingFirst];
       let available = false;
       try {
         available = !!cap.getQueryParameter(slot.query, cap.QUERY_RESULT_AVAILABLE);
       } catch (_) {
-        pending.shift();
-        terminateIssued(slot, 'result-read-error');
+        terminateIssued(takePending(), 'result-read-error');
         continue;
       }
       if (!available) break;
-      pending.shift();
+      takePending();
       let ns;
       try {
         ns = Number(cap.getQueryParameter(slot.query, cap.QUERY_RESULT));
@@ -292,28 +379,17 @@ export function createGpuTimers(gl) {
       const ms = ns / 1e6;
       const ring = rings[slot.label] || (rings[slot.label] = createRing());
       sampleRing(ring, ms);
-      const frameId = slot.origin ? slot.origin.renderFrameId : 0;
-      if (frameId !== frameAccumId) {
-        if (frameAccumId > 0 && frameAccumMs > 0) {
-          frameTotalMsValue = frameAccumMs;
-          frameTotalId = frameAccumId;
-          frameTotalSeqValue++;
-        }
-        frameAccumId = frameId;
-        frameAccumMs = 0;
-      }
-      frameAccumMs += ms;
-      pushTerminal(slot, 'completed', { elapsedMs: ms });
+      pushTerminal(slot, 'completed', ms);
       if (!lastInvalidation) status = 'ok';
     }
-    if (!pending.length && !lastInvalidation && queryCounts.completed > 0) status = 'ok';
+    if (!pendingCount && !lastInvalidation && queryCounts.completed > 0) status = 'ok';
   }
 
   function begin(label, origin) {
     if (!enabled || !cap.available || abandoned || disposed || !label || submissionsPaused) return false;
-    const slot = createSlot(label, origin);
-    if (!slot.origin) {
-      pushTerminal(slot, 'invalid-origin', { reason: 'display/render/sim origin is required' });
+    const slot = acquireSlot(label, origin);
+    if (slot.renderFrameId === null) {
+      pushTerminal(slot, 'invalid-origin', null, 'display/render/sim origin is required');
       return false;
     }
     if (activeSlot) {
@@ -322,8 +398,8 @@ export function createGpuTimers(gl) {
       pushTerminal(slot, 'nested-refused');
       return false;
     }
-    poll();
-    if (pending.length >= MAX_PENDING) {
+    if (!openFrame) poll();
+    if (pendingCount >= MAX_PENDING) {
       pushTerminal(slot, 'backpressure');
       return false;
     }
@@ -357,21 +433,14 @@ export function createGpuTimers(gl) {
       terminateIssued(slot, 'query-end-error');
       return false;
     }
-    pending.push(slot);
+    pending[(pendingFirst + pendingCount) % MAX_PENDING] = slot;
+    pendingCount++;
     // Opportunistic non-blocking harvest of older queries.
-    poll();
+    if (!openFrame) poll();
     return true;
   }
 
   function reset() {
-    const unresolved = [];
-    if (activeSlot) {
-      try { cap.endQuery(cap.TIME_ELAPSED); } catch (_) { /* ignore */ }
-      unresolved.push(activeSlot);
-      activeSlot = null;
-    }
-    while (pending.length) unresolved.push(pending.shift());
-    for (const slot of unresolved) deleteQuery(slot.query);
     for (const label of Object.keys(rings)) {
       const ring = rings[label];
       ring.values.fill(0);
@@ -381,11 +450,11 @@ export function createGpuTimers(gl) {
       ring.max = 0;
       ring.total = 0;
     }
-    terminalRing.fill(undefined);
     terminalHead = 0;
     terminalCount = 0;
-    queryCounts.attempted = 0;
-    queryCounts.issued = 0;
+    const unresolvedCount = pendingCount + (activeSlot ? 1 : 0);
+    queryCounts.attempted = unresolvedCount;
+    queryCounts.issued = unresolvedCount;
     queryCounts.completed = 0;
     queryCounts.dropped = 0;
     queryCounts.rejected = 0;
@@ -393,14 +462,13 @@ export function createGpuTimers(gl) {
     lastInvalidation = null;
     submissionsPaused = false;
     status = cap.available ? (enabled ? 'ok' : 'available') : 'unavailable';
-    queryCounts.attempted = unresolved.length;
-    queryCounts.issued = unresolved.length;
-    for (const slot of unresolved) {
-      slot.query = null;
-      pushTerminal(slot, 'reset', { reason: 'unresolved query at capture reset' });
+    closeGpuFrame(false);
+    if (activeSlot) {
+      try { cap.endQuery(cap.TIME_ELAPSED); } catch (_) { /* ignore */ }
+      terminateIssued(activeSlot, 'reset', 'unresolved query at capture reset');
+      activeSlot = null;
     }
-    frameAccumId = 0;
-    frameAccumMs = 0;
+    while (pendingCount) terminateIssued(takePending(), 'reset', 'unresolved query at capture reset');
   }
 
   /**
@@ -412,12 +480,14 @@ export function createGpuTimers(gl) {
     enabled = false;
     submissionsPaused = true;
     abandoned = true;
+    closeGpuFrame(false);
     if (activeSlot) {
       pushTerminal(activeSlot, 'context-lost');
       activeSlot = null;
     }
-    while (pending.length) pushTerminal(pending.shift(), 'context-lost');
-    free.length = 0;
+    while (pendingCount) pushTerminal(takePending(), 'context-lost');
+    free.fill(null);
+    freeCount = 0;
     lastDisjoint = false;
     status = 'unavailable';
   }
@@ -426,8 +496,10 @@ export function createGpuTimers(gl) {
     if (disposed) return;
     // Live-context path only: end/delete GL objects before dropping refs.
     setEnabled(false);
-    while (free.length) {
-      try { cap.deleteQuery(free.pop()); } catch (_) { /* ignore */ }
+    while (freeCount) {
+      const query = free[--freeCount];
+      free[freeCount] = null;
+      deleteQuery(query);
     }
     disposed = true;
     status = 'unavailable';
@@ -437,13 +509,14 @@ export function createGpuTimers(gl) {
     enabled = !!on && cap.available && !abandoned && !disposed;
     if (!enabled) {
       submissionsPaused = false;
+      closeGpuFrame(false);
       if (activeSlot) {
         try { cap.endQuery(cap.TIME_ELAPSED); } catch (_) { /* ignore */ }
         const slot = activeSlot;
         activeSlot = null;
         terminateIssued(slot, 'disabled');
       }
-      while (pending.length) terminateIssued(pending.shift(), 'disabled');
+      while (pendingCount) terminateIssued(takePending(), 'disabled');
       if (!lastInvalidation) status = cap.available ? 'available' : 'unavailable';
     } else {
       submissionsPaused = false;
@@ -473,14 +546,14 @@ export function createGpuTimers(gl) {
       ? yieldFn
       : () => new Promise((resolve) => setTimeout(resolve, 0));
     let polls = 0;
-    while (pending.length && polls < pollsLimit && now() <= deadline) {
+    while (pendingCount && polls < pollsLimit && now() <= deadline) {
       poll();
       polls++;
-      if (pending.length && polls < pollsLimit && now() <= deadline) await yieldControl();
+      if (pendingCount && polls < pollsLimit && now() <= deadline) await yieldControl();
     }
-    const timedOut = pending.length > 0;
-    while (pending.length) terminateIssued(pending.shift(), 'drain-timeout');
-    return { drained: !timedOut, timedOut, polls, pending: pending.length };
+    const timedOut = pendingCount > 0;
+    while (pendingCount) terminateIssued(takePending(), 'drain-timeout');
+    return { drained: !timedOut, timedOut, polls, pending: pendingCount };
   }
 
   function reportQueryCounts() {
@@ -488,7 +561,7 @@ export function createGpuTimers(gl) {
       attempted: queryCounts.attempted,
       issued: queryCounts.issued,
       completed: queryCounts.completed,
-      pending: pending.length + (activeSlot ? 1 : 0),
+      pending: pendingCount + (activeSlot ? 1 : 0),
       dropped: queryCounts.dropped,
       rejected: queryCounts.rejected,
     };
@@ -505,7 +578,7 @@ export function createGpuTimers(gl) {
         : null,
       enabled,
       lastDisjoint,
-      pending: pending.length + (activeSlot ? 1 : 0),
+      pending: pendingCount + (activeSlot ? 1 : 0),
       submissionsPaused,
       lastInvalidation,
       queryIdentitySchema: 'spaceface.gpuTimerQueryTerminal.v1',
@@ -530,7 +603,7 @@ export function createGpuTimers(gl) {
         && !disposed
         && lastInvalidation === null
         && queryCounts.completed > 0
-        && pending.length === 0
+        && pendingCount === 0
         && activeSlot === null
         && queryCounts.dropped === 0
         && queryCounts.rejected === 0,
@@ -549,13 +622,50 @@ export function createGpuTimers(gl) {
   function completedCount() {
     return queryCounts.completed;
   }
-  // Allocation-free reads of the newest complete frame: the sum of every timed pass of one render
-  // frame, that frame's id, and a counter that moves once per published frame.
-  function frameTotalMs() { return frameTotalMsValue; }
-  function frameTotalFrameId() { return frameTotalId; }
+  function frameTotalMs() {
+    return frameTotalSeqValue ? splitRows[(splitHead + SPLIT_N - 1) % SPLIT_N][TOTAL] : 0;
+  }
+  function frameTotalFrameId() { return splitSeqs[(splitHead + SPLIT_N - 1) % SPLIT_N]; }
   function frameTotalSeq() { return frameTotalSeqValue; }
 
+  // The submit-side render id is known before readback. The completion counter cannot
+  // identify this frame because it advances later and skips results the driver drops.
+  function submittedSeqForDisplayFrame(displayId) {
+    return lastSubmittedDisplayId === displayId ? lastSubmittedSeq : 0;
+  }
+
+  // Borrowed row, valid until the next poll. Copy its values into the recorder's own ring.
+  function splitForSeq(seq) {
+    if (seq > 0) {
+      for (let i = 1; i <= SPLIT_N; i++) {
+        const slot = (splitHead + SPLIT_N - i) % SPLIT_N;
+        if (splitSeqs[slot] === seq) return splitRows[slot];
+      }
+    }
+    return null;
+  }
+
+  function getSplitSummary(previous) {
+    const passes = {};
+    for (let i = 0; i < SPLIT_GROUPS.length; i++) {
+      const group = SPLIT_GROUPS[i];
+      const old = previous?.[group];
+      const samples = splitCount[i] + (old?.samples ?? 0);
+      passes[group] = {
+        samples,
+        avg: samples ? (splitSum[i] + (old ? old.avg * old.samples : 0)) / samples : -1,
+        max: samples ? Math.max(splitMax[i], old?.max ?? 0) : -1,
+      };
+    }
+    return passes;
+  }
+
   return {
+    openGpuFrame,
+    closeGpuFrame,
+    submittedSeqForDisplayFrame,
+    splitForSeq,
+    getSplitSummary,
     begin,
     end,
     poll,
@@ -572,6 +682,7 @@ export function createGpuTimers(gl) {
     resumeSubmissions,
     drainPending,
     get enabled() { return enabled; },
+    get status() { return status; },
     getCapability,
     getReport,
     LABEL_POOL,
