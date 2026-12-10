@@ -20,7 +20,6 @@ import { Masks } from './entity.js';
 import {
   createSg02DynamicBodyOwner,
   directContactCausalActorId,
-  mayRapierIslandSleep,
   preSolveRadialClosingSpeed,
   SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
@@ -46,14 +45,10 @@ import {
 } from '../world/activityRuntime.js';
 import {
   measuredCompactHullRadius,
-  proxyOuterRadiusWu,
   proxyScaleFor,
-  proxyWorldPrimitives,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { queuePhysicsImpulse, consumePhysicsCommand, consumeProjectileContinuation, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON, queuePhysicsTorqueImpulse, writePhysicsControl, writePhysicsBodyResponse } from './physicsAuthority.js';
-import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
-import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
+import { queuePhysicsImpulse, consumePhysicsCommand, consumeProjectileContinuation, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
 import { isAnchoredPhysicalBody, anchoredRecoilKey } from './physicalResponse.js';
 import { restoredCatalogStationAnchor } from '../save/catalogStationRestore.js';
 import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierCompatRuntime.js';
@@ -77,10 +72,6 @@ import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles } from './projectileFlight.js';
 import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
-import {
-  physicsCoreEnabled, FreeFlightSet, freeFlightKind, preloadFreeFlightCore, freeFlightCore, createNearTable,
-  FREE_PREDICTION, FREE_LOOKAHEAD_TICKS, FREE_RECHECK_TICKS, FREE_LEAVE_SCALE,
-} from './crowdCore/coreFreeFlight.js';
 const _projectileFlightCtx = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
   consumeCommand: consumePhysicsCommand,
@@ -543,7 +534,7 @@ export const physics = {
     // snapshotSimState) still gets the identical rows at the moment it asks (E3 review F3).
     if (this._sg02 && this._diag.backend === 'rapier-dynamic') {
       if (!this._sg02SnapshotProvider) {
-        this._sg02SnapshotProvider = () => (this._sg02 ? this._withCoreFlightRows(this._sg02.quantizedSnapshot({ liveOnly: true })) : []);
+        this._sg02SnapshotProvider = () => (this._sg02 ? this._sg02.quantizedSnapshot({ liveOnly: true }) : []);
       }
       runtime.sg02SnapshotProvider = this._sg02SnapshotProvider;
       if (shouldPublishSg02Snapshot(state)) {
@@ -679,10 +670,6 @@ export const physics = {
         // Recoil rides beside the body records in the same physics row: it is entity-side
         // state (entity.physicsBody.anchorRecoil) the owner does not hold.
         if (anchoredRecoil.length) payload.anchoredRecoil = anchoredRecoil;
-        // B3: the exact attitude of every body flying in the core rides beside it the same way
-        // (entity.rot alone is one rounding off).
-        const attitude = this._coreFlight ? this._coreFlightAttitudes() : null;
-        if (attitude) payload.coreFlightAttitude = attitude;
         return payload;
       }
       return anchoredRecoil.length ? { anchoredRecoil } : null;
@@ -769,9 +756,7 @@ export const physics = {
     yield 'native-restore-latch-reconciled';
     if (!live() || !current()) return 'superseded';
     const activity = ensureActivityClassified(state);
-    let entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    // B3: free bodies missing from the saved world flew in the core; they fly there again.
-    if (physicsCoreEnabled()) entities = this._coreFlightSplitRestore(entities, payload, context, state);
+    const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
     if(!current())return 'superseded';
     // Match the synchronous restore: recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
@@ -802,7 +787,6 @@ export const physics = {
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
-    if (this._coreFlight) this._coreFlightAdoptRestored();
     // The committed world sits exactly at the saved boundary, so it can answer pose and
     // motion reads before the first ordinary step. Continue promises that boundary to the
     // first presented frame; every refusal above still leaves both flags fail-closed.
@@ -827,9 +811,7 @@ export const physics = {
     reconcileMachineryBeforePhysics(state);
     reconcileLatchBeforePhysics(state);
     const activity = ensureActivityClassified(state);
-    let entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    // B3: free bodies missing from the saved world flew in the core; they fly there again.
-    if (physicsCoreEnabled()) entities = this._coreFlightSplitRestore(entities, payload, context, state);
+    const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
     if(!current())return false;
     // Recoil must be on the body spec before adoption claims handles or a rebuild picks
     // the kinematic body type; its rest pose is the regenerated spawn, not the saved pose.
@@ -855,7 +837,6 @@ export const physics = {
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
-    if (this._coreFlight) this._coreFlightAdoptRestored();
     // Same boundary promise as the stepped twin: a committed restore answers reads at the
     // saved pose. Refusals above keep the pair fail-closed.
     this._diag.rapierReady = true;
@@ -868,8 +849,6 @@ export const physics = {
   async prepareBackend(state, options = {}) {
     // The lane's crowd core (bullet flight columns, and the transform table the next reset adopts).
     await preloadLaneTransforms();
-    // B3 (SF_PHYS_CORE=1): the realm's free-flight core. Bit-equal to its JS twin either way.
-    if (physicsCoreEnabled()) await preloadFreeFlightCore();
     const reset = options.reset === true;
     if (!usesSg02DynamicAuthority(state)) {
       if (reset) this._disableSg02DynamicAuthority();
@@ -1196,9 +1175,6 @@ export const physics = {
       return;
     }
     this._diag.sg02NativeSyncRefused = false;
-    // B3: settle hand-overs against the records the sync just left, before anything between the
-    // sync and the step (attachment reconcile) can ask the owner for one of these bodies.
-    if (this._coreFlight) this._coreFlightAfterSync(owner);
     this._despawnExhaustedSg02NativeBodies(state);
     if (phPreOn) { phPre.record('physics.sync', nowNs() - phPreT); phPreT = nowNs(); }
     this._reconcileCombatPhysicsBeforeStep();
@@ -1210,7 +1186,6 @@ export const physics = {
     const sdiag = owner.step(dt, tick, SG02_STEP_SUMMARY_OPTIONS);
     if (owner.tick !== nativeTickBefore) {
       this._integrateProjectiles(state, owner, owner.tick - nativeTickBefore);
-      if (this._coreFlight) this._flyCoreBodies(owner, owner.tick - nativeTickBefore);
     }
     if (phPreOn) { phPre.record('physics.worldStep', nowNs() - phPreT); phPreT = nowNs(); }
     const tail = owner.completedOrchardTail();
@@ -1494,14 +1469,8 @@ export const physics = {
         activity.physicsStatics,
         activity.physicsStaticVersion || 0,
       );
-      // B3 (SF_PHYS_CORE=1): bodies flying in the crowd core leave the owner's roster.
-      const dynamics = physicsCoreEnabled()
-        ? this._coreFlightRoster(state, this._sg02, activity.physicsDynamics, layer.statics, options === SG02_LIVE_SYNC_OPTIONS)
-        : activity.physicsDynamics;
-      return this._sg02.syncFromEntityLayers(layer.statics, dynamics, layer.staticVersion, null, options);
+      return this._sg02.syncFromEntityLayers(layer.statics, activity.physicsDynamics, layer.staticVersion, null, options);
     }
-    // The flat fallback hands every body to the owner: nothing may keep flying in the core.
-    if (this._coreFlight) this._coreFlight.set.clear();
     return this._sg02.syncFromEntities(state.entityList);
   },
 
@@ -1575,7 +1544,6 @@ export const physics = {
     // A teardown (load boundary, backend change) ends the episode being timed; a fresh one starts.
     this._clearSg02Stall(true);
     if (this._sg02 && typeof this._sg02.dispose === 'function') this._sg02.dispose();
-    if (this._coreFlight) this._coreFlight.set.clear();
     this._sg02 = null;
     this._sg02Init = null;
     this._sg02InitArmedAt = 0;
@@ -1632,348 +1600,6 @@ export const physics = {
     ctx.h = Math.fround(Math.fround(owner.fixedDt) / substeps);
     ctx.ox = origin ? origin.x : 0; ctx.oz = origin ? origin.z : 0;
     flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
-  },
-
-  // ---- B3 (SF_PHYS_CORE=1): free bodies fly in the crowd core; Rapier holds what can touch ----
-  // An asteroid, wreck, payload, debris or pickup body with no line, latch, hold or binding flies
-  // in the core (crowdCore/coreFreeFlight.js) while the near test finds no other solid within
-  // r_a + r_b + 3.5 + relative speed x 8 ticks; it goes back to Rapier the tick that stops being
-  // true. A Rapier body is offered to the core only on its own tick ((tick + id) % 32 == 0) and only
-  // beyond twice that range. The core takes a body only once the owner has dropped its record and
-  // keeps flying a returning body until the owner has minted it, so nothing freezes or moves
-  // twice. Membership is the SG-02 snapshot's complement (no saved field), and every row is
-  // rebuilt from entity fields, so a loaded game flies exactly like the one that never stopped.
-  // Every reach into the owner's internals goes through the coreOwner* adapter below the port.
-
-  /** The dynamic roster the owner should hold this pass (in roster order). */
-  _coreFlightRoster(state, owner, dynamics, statics, live) {
-    const cf = this._coreFlight || (this._coreFlight = createCoreFlightState());
-    const set = cf.set;
-    cf.takes.length = 0;
-    cf.returns.length = 0;
-    if (!owner) return dynamics;
-    const out = cf.roster;
-    out.length = 0;
-    const n0 = dynamics.length;
-    const seen = cf.seenRows(set.count);
-    if (!live) {
-      // Prepare passes (dt 0, no step) hold membership: rows stay out of the roster and nothing is
-      // decided or consumed; the live pass that follows decides as the straight run does.
-      for (let i = 0; i < n0; i++) {
-        const e = dynamics[i];
-        const row = e ? set.rowOf(e.id) : -1;
-        if (row >= 0 && set.entityAt(row) === e && e.alive !== false) { seen[row] = 1; continue; }
-        out.push(e);
-      }
-      cf.dropUnseen();
-      return out;
-    }
-    const ownerTick = owner.tick;
-    const tick = state.tick | 0;
-    const floorLaw = coreOwnerFloorLaw(owner);
-    const bound = coreOwnerBoundIds(owner, state, cf.bound);
-    const near = cf.nearFor(n0 + (statics ? statics.length : 0));
-    const nc = near.cols;
-    const dec = cf.decisions(n0);
-    const qOf = cf.queryIndex(n0);
-    let n = 0;
-    let nq = 0;
-    for (let i = 0; i < n0; i++) {
-      const e = dynamics[i];
-      dec[i] = CORE_KEEP;
-      if (!e || e.alive === false || e.physicsBody === false || e.type === 'projectile') continue;
-      let spec = null;
-      try { spec = resolvePhysicsBodySpec(e); } catch { spec = null; }
-      if (!spec || !(spec.radius > 0) || !spec.dynamic) continue;
-      const ghost = coreMaterialOf(spec).ghost === true;
-      const row = set.rowOf(e.id);
-      const inCore = row >= 0 && set.entityAt(row) === e;
-      let mustReturn = false;
-      if (inCore) {
-        seen[row] = 1;
-        coreFlightResync(set, row, e);
-        mustReturn = this._coreFlightConsume(set, row, e);
-      }
-      let solid = -1;
-      if (!ghost && e.collides !== false) {
-        solid = n++;
-        nc.cx[solid] = +e.pos.x || 0;
-        nc.cz[solid] = +e.pos.z || 0;
-        nc.hx[solid] = 0;
-        nc.hz[solid] = 0;
-        nc.rr[solid] = coreDynamicRadius(e, spec);
-        nc.vx[solid] = inCore ? set.cols.vx[row] : (+e.vel.x || 0);
-        nc.vz[solid] = inCore ? set.cols.vz[row] : (+e.vel.z || 0);
-      }
-      // A body Rapier may put to sleep stays there: the core never sleeps, so it would drift on.
-      const kind = solid >= 0 && !floorLaw && !bound.has(e.id) && freeFlightKind(e, spec, ghost)
-        && !mayRapierIslandSleep(e, spec);
-      if (inCore) {
-        if (!kind || mustReturn) { dec[i] = CORE_RETURN; continue; }
-        const q = nq++;
-        nc.qSolid[q] = solid;
-        nc.qK[q] = 1;
-        qOf[i] = q;
-        dec[i] = CORE_STAY_IF_CLEAR;
-      } else if (kind && ((tick + coreRecheckKey(e.id)) & (FREE_RECHECK_TICKS - 1)) === 0
-        && coreOwnerRecordFree(owner, e, ownerTick)) {
-        const q = nq++;
-        nc.qSolid[q] = solid;
-        nc.qK[q] = FREE_LEAVE_SCALE;
-        qOf[i] = q;
-        dec[i] = CORE_TAKE_IF_CLEAR;
-      }
-    }
-    if (nq > 0 && statics) {
-      for (let i = 0; i < statics.length; i++) {
-        const s = statics[i];
-        if (!s || s.alive === false || s.physicsBody === false || s.collides === false || !s.pos) continue;
-        let spec = null;
-        try { spec = resolvePhysicsBodySpec(s); } catch { spec = null; }
-        if (!spec || !(spec.radius > 0) || spec.dynamic || coreMaterialOf(spec).ghost === true) continue;
-        const b = coreStaticBounds(s, spec);
-        const k = n++;
-        nc.cx[k] = b.cx; nc.cz[k] = b.cz; nc.hx[k] = b.hx; nc.hz[k] = b.hz; nc.rr[k] = b.rr;
-        nc.vx[k] = 0; nc.vz[k] = 0;
-      }
-    }
-    if (nq > 0) near.run(n, nq, FREE_PREDICTION, FREE_LOOKAHEAD_TICKS * owner.fixedDt);
-    const qOut = nc.qOut;
-    for (let i = 0; i < n0; i++) {
-      const e = dynamics[i];
-      const d = dec[i];
-      if (d === CORE_KEEP) { out.push(e); continue; }
-      if (d === CORE_STAY_IF_CLEAR && qOut[qOf[i]] === 0) continue; // flies on in the core
-      if (d === CORE_TAKE_IF_CLEAR) {
-        if (qOut[qOf[i]] === 0) {
-          const take = coreFlightTakeCommand(e, owner);
-          if (take) { cf.takes.push(take); continue; }
-        }
-        out.push(e);
-        continue;
-      }
-      // Back to Rapier: the body leaves with the motion it has now (resync and kicks included).
-      const row = set.rowOf(e.id);
-      e.vel.x = set.cols.vx[row];
-      e.vel.z = set.cols.vz[row];
-      e.angVel = -set.cols.wy[row] || 0;
-      cf.returns.push(e);
-      out.push(e);
-    }
-    cf.dropUnseen();
-    return out;
-  },
-
-  /** Right after the owner's sync: the core takes bodies whose records left, drops bodies minted back. */
-  _coreFlightAfterSync(owner) {
-    const cf = this._coreFlight;
-    const set = cf.set;
-    for (const e of cf.returns) {
-      const row = set.rowOf(e.id);
-      if (row >= 0 && set.entityAt(row) === e && coreOwnerHolds(owner, e)) {
-        coreOwnerResumeAttitude(owner, e, set.cols.qy[row], set.cols.qw[row], set.cols.wy[row]);
-        set.remove(row);
-        cf.returned++;
-      }
-    }
-    for (const take of cf.takes) {
-      const e = take.entity;
-      if (e.alive === false || set.has(e.id)) continue;
-      if (coreOwnerHolds(owner, e)) { coreFlightRefuseTake(owner, take); continue; }
-      const spec = take.spec;
-      const row = set.add(e, Math.fround(+e.vel.x || 0), Math.fround(+e.vel.z || 0), Math.fround(-(+e.angVel || 0)),
-        spec, coreAngularDamping(spec));
-      // Rapier's own quaternion, read before the record went: the core flies on from exactly it.
-      if (take.q) set.setAttitude(row, take.q.y, take.q.w);
-      coreFlightApplyTake(set, row, take);
-      cf.taken++;
-    }
-    cf.takes.length = 0;
-    cf.returns.length = 0;
-  },
-
-  /**
-   * Census of core flight (bodies flying now, hand-overs so far). Kept off the diagnostics object:
-   * that object rides the simulation state, and a counter there would move every state digest.
-   */
-  coreFlightCensus() {
-    const cf = this._coreFlight;
-    return cf ? { bodies: cf.set.count, taken: cf.taken, returned: cf.returned } : { bodies: 0, taken: 0, returned: 0 };
-  },
-
-  /** After the owner's step: fly every core body the same `steps` and publish it. */
-  _flyCoreBodies(owner, steps) {
-    const set = this._coreFlight.set;
-    for (let r = set.count - 1; r >= 0; r--) if (set.entityAt(r).alive === false) set.remove(r);
-    if (set.count === 0) return;
-    const step = coreOwnerStepShape(owner, this._coreFlight);
-    const origin = coreOwnerOrigin(owner);
-    set.fly(steps, step.substeps, step.h, owner.fixedDt, origin ? origin.x : 0, origin ? origin.z : 0, freeFlightCore());
-  },
-
-  /**
-   * The command membrane of a core body, read where the owner would read it. Yaw kicks and a
-   * projectile continuation fly here; a control, a body response or a moving impulse (which the
-   * owner stamps as a throw) goes back to Rapier with the command re-queued. True = must return.
-   */
-  _coreFlightConsume(set, row, e) {
-    const command = consumePhysicsCommand(e);
-    const cont = consumeProjectileContinuation(e);
-    if (cont) {
-      set.cols.vx[row] = Math.fround(finiteNumber(cont.velocity && cont.velocity.x));
-      set.cols.vz[row] = Math.fround(finiteNumber(cont.velocity && cont.velocity.z));
-    }
-    if (!command) return false;
-    if (!coreCommandFlies(command)) { requeuePhysicsCommand(e, command); return true; }
-    for (const t of command.torqueImpulses) {
-      const y = finiteNumber(t && t.y);
-      if (y !== 0) set.yawKick(row, y);
-    }
-    return false;
-  },
-
-  /** Port: applyImpulse on a core body, as the owner applies it to a Rapier body. */
-  _coreFlightImpulse(input) {
-    const set = this._coreFlight.set;
-    const row = set.rowOf(input.entityId);
-    const e = set.entityAt(row);
-    const owner = this._sg02;
-    if (!owner || !e || e.alive === false) return false;
-    // Core bodies are never the player, so the external-impulse budget is a plain copy.
-    const jx = finiteNumber(input.impulse && input.impulse.x);
-    const jz = finiteNumber(input.impulse && input.impulse.z);
-    if (Math.hypot(jx, jz) === 0) return false;
-    const point = input.point;
-    if (!point) { set.impulse(row, jx, jz); return true; }
-    const origin = coreOwnerOrigin(owner);
-    const ox = origin ? origin.x : 0, oz = origin ? origin.z : 0;
-    const tx = Math.fround((+e.pos.x || 0) - ox), tz = Math.fround((+e.pos.z || 0) - oz);
-    const lx = finiteNumber(point.x) - ox, lz = finiteNumber(point.z) - oz;
-    set.impulse(row, jx, jz);
-    if (Number.isFinite(input.maxTorque)) {
-      const maxTorque = Math.max(0, input.maxTorque);
-      const torqueY = (lx - tx) * jz - (lz - tz) * jx;
-      const clamped = Math.max(-maxTorque, Math.min(maxTorque, torqueY));
-      if (clamped !== 0) set.yawKick(row, clamped);
-    } else {
-      // applyImpulseAtPoint's angular half: (r x j).y through the body's inverse inertia (f32).
-      const fr = Math.fround;
-      const rx = fr(fr(lx) - tx), rz = fr(fr(lz) - tz);
-      const torque = fr(fr(rz * fr(jx)) - fr(rx * fr(jz)));
-      if (torque !== 0) set.torqueImpulse(row, torque);
-    }
-    return true;
-  },
-
-  /** Port: the owner's yaw kick on a core body. */
-  _coreFlightTorque(input) {
-    const set = this._coreFlight.set;
-    const row = set.rowOf(input.entityId);
-    const e = set.entityAt(row);
-    if (!this._sg02 || !e || e.alive === false) return false;
-    const y = finiteNumber(input.impulse && input.impulse.y);
-    if (y !== 0) set.yawKick(row, y);
-    return true;
-  },
-
-  /** Hand a core body back to the owner now (its native record is wanted this instant). */
-  _coreFlightHandBack(id) {
-    const set = this._coreFlight.set;
-    const row = set.rowOf(id);
-    const e = set.entityAt(row);
-    const owner = this._sg02;
-    if (!owner || !e || e.alive === false) return false;
-    let spec = null;
-    try { spec = resolvePhysicsBodySpec(e); } catch { return false; }
-    if (!spec || !spec.dynamic) return false;
-    e.vel.x = set.cols.vx[row];
-    e.vel.z = set.cols.vz[row];
-    e.angVel = -set.cols.wy[row] || 0;
-    coreOwnerMint(owner, e, spec);
-    if (!coreOwnerHolds(owner, e)) return false;
-    coreOwnerResumeAttitude(owner, e, set.cols.qy[row], set.cols.qw[row], set.cols.wy[row]);
-    set.remove(row);
-    this._coreFlight.returned++;
-    return true;
-  },
-
-  /** Restore: free bodies the saved world does not hold flew in the core; keep them out of adoption. */
-  _coreFlightSplitRestore(entities, payload, context, state) {
-    const cf = this._coreFlight || (this._coreFlight = createCoreFlightState());
-    cf.set.clear();
-    cf.restore.length = 0;
-    cf.attitude.clear();
-    if (!payload || !payload.bodies || !Array.isArray(payload.bodyOrder)) return entities;
-    const remap = context.entityIdRemap || state.sessionEntityIdRemap;
-    if (Array.isArray(payload.coreFlightAttitude)) {
-      for (const row of payload.coreFlightAttitude) {
-        if (!Array.isArray(row) || row.length !== 3 || !Number.isFinite(row[1]) || !Number.isFinite(row[2])) continue;
-        const id = remap ? remap.get(row[0]) : row[0];
-        if (id != null) cf.attitude.set(idKey(id), row);
-      }
-    }
-    const claimed = _claimedScratch;
-    claimed.clear();
-    for (const savedId of payload.bodyOrder) {
-      const id = remap ? remap.get(savedId) : savedId;
-      if (id != null) claimed.add(idKey(id));
-    }
-    const kept = [];
-    for (const e of entities) {
-      if (e && e.alive !== false && e.type !== 'projectile' && e.physicsBody !== false && !claimed.has(idKey(e.id))) {
-        let spec = null;
-        try { spec = resolvePhysicsBodySpec(e); } catch { spec = null; }
-        if (spec && spec.dynamic && freeFlightKind(e, spec, coreMaterialOf(spec).ghost === true) && !mayRapierIslandSleep(e, spec)) {
-          cf.restore.push(e);
-          continue;
-        }
-      }
-      kept.push(e);
-    }
-    claimed.clear();
-    return kept;
-  },
-
-  _coreFlightAdoptRestored() {
-    const cf = this._coreFlight;
-    cf.set.clear();
-    for (const e of cf.restore) {
-      if (!e || e.alive === false || cf.set.has(e.id)) continue;
-      const spec = resolvePhysicsBodySpec(e);
-      const row = cf.set.add(e, Math.fround(+e.vel.x || 0), Math.fround(+e.vel.z || 0), Math.fround(-(+e.angVel || 0)),
-        spec, coreAngularDamping(spec));
-      const saved = cf.attitude.get(idKey(e.id));
-      if (saved) cf.set.setAttitude(row, saved[1], saved[2]);
-    }
-    cf.restore.length = 0;
-    cf.attitude.clear();
-  },
-
-  /** [id, qy, qw] of every core body, in id order (null when none fly). */
-  _coreFlightAttitudes() {
-    const set = this._coreFlight.set;
-    if (set.count === 0) return null;
-    const out = [];
-    for (let r = 0; r < set.count; r++) {
-      const e = set.entityAt(r);
-      if (e && e.alive !== false) out.push([e.id, set.cols.qy[r], set.cols.qw[r]]);
-    }
-    out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-    return out.length ? out : null;
-  },
-
-  /** The verification snapshot holds core bodies too (same row shape as the owner's records). */
-  _withCoreFlightRows(rows) {
-    const cf = this._coreFlight;
-    if (!cf || cf.set.count === 0) return rows;
-    const set = cf.set;
-    for (let r = 0; r < set.count; r++) {
-      const e = set.entityAt(r);
-      if (!e || e.alive === false) continue;
-      rows.push({ id: e.id, x: e.pos.x, z: e.pos.z, yaw: e.rot, vx: e.vel.x, vz: e.vel.z, wy: e.angVel, revision: 0, core: true });
-    }
-    rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    return rows;
   },
 
   integrate(dt, state) {
@@ -3254,31 +2880,20 @@ function spatialCellSpanChanged(hash, entity, nextX, nextZ) {
 
 function createDeferredSg02CombatPhysicsPort(host) {
   const owner = () => host && host._sg02;
-  // B3 (SF_PHYS_CORE=1): a body flying in the crowd core takes impulses and yaw kicks there; a
-  // request that needs its native record (a line, a settle) hands it back to the owner first.
-  const cored = (id) => {
-    const flight = host && host._coreFlight;
-    return !!flight && flight.set.count > 0 && flight.set.has(id) && !!owner();
-  };
   return Object.freeze({
     applyImpulse(input) {
-      if (input && cored(input.entityId)) return host._coreFlightImpulse(input);
       const runtime = owner();
       return runtime ? runtime.applyImpulse(input) : false;
     },
     settlePassiveBody(input) {
-      if (input && cored(input.entityId)) host._coreFlightHandBack(input.entityId);
       const runtime = owner();
       return runtime ? runtime.settlePassiveBody(input) : false;
     },
     applyTorqueImpulse(input) {
-      if (input && cored(input.entityId)) return host._coreFlightTorque(input);
       const runtime = owner();
       return runtime ? runtime.applyTorqueImpulse(input) : false;
     },
     createAttachment(input) {
-      if (input && cored(input.ownerId)) host._coreFlightHandBack(input.ownerId);
-      if (input && cored(input.targetId)) host._coreFlightHandBack(input.targetId);
       const runtime = owner();
       return runtime ? runtime.createAttachment(input) : false;
     },
@@ -3299,321 +2914,6 @@ function createDeferredSg02CombatPhysicsPort(host) {
       return runtime ? runtime.getAttachmentTelemetry(input) : null;
     },
   });
-}
-
-// ---- B3 core flight: state, bounds and the command membrane --------------------------------
-const CORE_KEEP = 0;            // the owner's body this pass, untouched
-const CORE_STAY_IF_CLEAR = 1;   // a core body: stays out of Rapier unless the near test finds a solid
-const CORE_TAKE_IF_CLEAR = 2;   // a Rapier body on its recheck tick: the core takes it if clear
-const CORE_RETURN = 3;          // a core body that must go back to Rapier this pass
-// A body the owner stamped as thrown (a moving queued impulse) stays in Rapier for the owner's whole
-// thrown window (the bowling-pin rule reads the stamp only inside it), so the stamp is always the
-// owner's own and a body that leaves carries none that could still matter.
-const CORE_THROW_HOLD_TICKS = Math.max(1, Math.round(SWARM_FEEL_PROFILE.contact.thrownProvenanceS * 60));
-// The owner's pose-resync threshold (sg02DynamicBodyOwner POSE_RESYNC_EPS2) and yaw-rate ceiling.
-const CORE_POSE_RESYNC_EPS2 = 1e-4;
-const CORE_SANE_MAX_YAW_RATE = 6.0;
-
-function createCoreFlightState() {
-  let seen = new Uint8Array(64);
-  let dec = new Int8Array(64);
-  let qOf = new Int32Array(64);
-  const cf = {
-    set: new FreeFlightSet(32),
-    roster: [],
-    takes: [],
-    returns: [],
-    restore: [],
-    attitude: new Map(),
-    bound: new Set(),
-    jsNear: null,
-    stepWorld: null,
-    stepDt: 0,
-    stepShape: { substeps: 1, h: 0 },
-    taken: 0,
-    returned: 0,
-    seenRows(n) {
-      if (seen.length < n) seen = new Uint8Array(n * 2);
-      seen.fill(0, 0, n);
-      return seen;
-    },
-    dropUnseen() {
-      const set = cf.set;
-      for (let r = set.count - 1; r >= 0; r--) if (seen[r] !== 1) set.remove(r);
-    },
-    decisions(n) { if (dec.length < n) dec = new Int8Array(n * 2); return dec; },
-    queryIndex(n) { if (qOf.length < n) qOf = new Int32Array(n * 2); return qOf; },
-    nearFor(need) {
-      const core = freeFlightCore();
-      if (core !== null && core.near.capacity >= need) return core.near;
-      if (!cf.jsNear || cf.jsNear.capacity < need) cf.jsNear = createNearTable(Math.max(64, need * 2));
-      return cf.jsNear;
-    },
-  };
-  return cf;
-}
-
-function finiteNumber(value) {
-  return Number.isFinite(value) ? value : 0;
-}
-
-function coreMaterialOf(spec) {
-  return PHYSICS_MATERIALS[(spec && spec.material) || 'default'] || PHYSICS_MATERIALS.default;
-}
-
-/** The angular damping the owner gives the body's Rapier desc (contact override over the material). */
-function coreAngularDamping(spec) {
-  const contact = spec && spec.contact;
-  const d = contact && contact.angularDamping != null ? contact.angularDamping : coreMaterialOf(spec).angularDamping;
-  return d > 0 ? d : 0;
-}
-
-function coreRecheckKey(id) {
-  if (typeof id === 'number') return id >>> 0;
-  const text = String(id);
-  let h = 0;
-  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) >>> 0;
-  return h;
-}
-
-// A conservative reach for a moving solid: its body radius, the outer reach of its collision
-// proxy, or a craft capsule's length. Cached per body revision.
-const CORE_RADIUS_CACHE = new WeakMap();
-function coreDynamicRadius(e, spec) {
-  const radius = +e.radius || 0;
-  const cached = CORE_RADIUS_CACHE.get(e);
-  if (cached && cached.spec === spec && cached.radius === radius && cached.body === e.physicsBody) return cached.r;
-  let manifest = null;
-  try { manifest = resolveCollisionProxyManifest(e); } catch { manifest = null; }
-  let r = Math.max(spec.radius, radius);
-  if (manifest) {
-    try {
-      r = Math.max(r, finiteNumber(proxyOuterRadiusWu(manifest, e)),
-        Array.isArray(manifest.compactHull) ? finiteNumber(projectileProxyRadius(e, manifest)) : 0);
-    } catch { r *= 2; }
-  } else if (spec.shape === 'capsule' || e.type === 'ship' || e.type === 'drone') {
-    const com = spec.centerOfMass || {};
-    r = r * 1.5 + Math.hypot(finiteNumber(com.x), finiteNumber(com.z));
-  }
-  CORE_RADIUS_CACHE.set(e, { spec, radius, body: e.physicsBody, r });
-  return r;
-}
-
-// A fixed solid's world box (statics by their boxes): the AABB of its proxy primitives and hull,
-// or its ball. Cached per pose.
-const CORE_STATIC_CACHE = new WeakMap();
-function coreStaticBounds(s, spec) {
-  const px = +s.pos.x || 0, pz = +s.pos.z || 0, rot = s.rot, radius = +s.radius || 0;
-  let b = CORE_STATIC_CACHE.get(s);
-  if (b && b.px === px && b.pz === pz && b.rot === rot && b.spec === spec && b.radius === radius && b.body === s.physicsBody) return b;
-  if (!b) { b = { px: 0, pz: 0, rot: 0, spec: null, radius: 0, body: null, cx: 0, cz: 0, hx: 0, hz: 0, rr: 0 }; CORE_STATIC_CACHE.set(s, b); }
-  b.px = px; b.pz = pz; b.rot = rot; b.spec = spec; b.radius = radius; b.body = s.physicsBody;
-  let manifest = null;
-  try { manifest = resolveCollisionProxyManifest(s); } catch { manifest = null; }
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  const grow = (a0, a1, c0, c1) => { if (a0 < x0) x0 = a0; if (a1 > x1) x1 = a1; if (c0 < z0) z0 = c0; if (c1 > z1) z1 = c1; };
-  if (manifest) {
-    try {
-      for (const p of proxyWorldPrimitives(s, manifest)) {
-        if (p.kind === 'circle') grow(p.x - p.r, p.x + p.r, p.z - p.r, p.z + p.r);
-        else if (p.kind === 'capsule') grow(Math.min(p.ax, p.bx) - p.r, Math.max(p.ax, p.bx) + p.r, Math.min(p.az, p.bz) - p.r, Math.max(p.az, p.bz) + p.r);
-        else {
-          const c = Math.abs(Math.cos(p.rot)), si = Math.abs(Math.sin(p.rot));
-          const ex = c * p.hx + si * p.hz, ez = si * p.hx + c * p.hz;
-          grow(p.x - ex, p.x + ex, p.z - ez, p.z + ez);
-        }
-      }
-      if (Array.isArray(manifest.compactHull)) {
-        const r = finiteNumber(projectileProxyRadius(s, manifest));
-        grow(px - r, px + r, pz - r, pz + r);
-      }
-    } catch { x0 = Infinity; }
-  }
-  if (!(x0 <= x1 && z0 <= z1) || !Number.isFinite(x0 + x1 + z0 + z1)) {
-    b.cx = px; b.cz = pz; b.hx = 0; b.hz = 0; b.rr = Math.max(spec.radius, radius) * (spec.shape === 'capsule' ? 1.5 : 1);
-  } else {
-    b.cx = (x0 + x1) * 0.5; b.cz = (z0 + z1) * 0.5; b.hx = (x1 - x0) * 0.5; b.hz = (z1 - z0) * 0.5; b.rr = 0;
-  }
-  return b;
-}
-
-/** The owner's pose resync: a gameplay move (or a bounce) rebuilds the body from the entity. */
-function coreFlightResync(set, row, e) {
-  const dx = (+e.pos.x || 0) - set.pubX[row];
-  const dz = (+e.pos.z || 0) - set.pubZ[row];
-  if (dx * dx + dz * dz <= CORE_POSE_RESYNC_EPS2) return;
-  const c = set.cols;
-  c.vx[row] = Math.fround(+e.vel.x || 0);
-  c.vz[row] = Math.fround(+e.vel.z || 0);
-  c.wy[row] = Math.fround(-Math.max(-CORE_SANE_MAX_YAW_RATE, Math.min(CORE_SANE_MAX_YAW_RATE, +e.angVel || 0)));
-  set.resyncAttitude(row);
-  set.pubX[row] = +e.pos.x || 0;
-  set.pubZ[row] = +e.pos.z || 0;
-}
-
-/** A command a free body can take in the core: no control, no body response, no moving impulse. */
-function coreCommandFlies(command) {
-  if (command.control) return false;
-  const response = command.bodyResponse;
-  if (response && (response.massScale !== 1 || response.inertiaScale !== 1)) return false;
-  for (const j of command.impulses) {
-    if (finiteNumber(j && j.x) !== 0 || finiteNumber(j && j.z) !== 0) return false;
-  }
-  return true;
-}
-
-function copyEvidenceVector(v) {
-  const out = { x: finiteNumber(v && v.x), y: finiteNumber(v && v.y), z: finiteNumber(v && v.z) };
-  if (v && 'provenance' in v) out.provenance = v.provenance;
-  if (v && 'tick' in v) out.tick = v.tick;
-  if (v && 'kind' in v) out.kind = v.kind;
-  if (v && v.externalEffect) { out.externalEffect = true; out.externalProtected = v.externalProtected === true; }
-  return out;
-}
-
-/** Put a consumed command back on the membrane, values copied first (re-arming recycles them). */
-function requeuePhysicsCommand(entity, command) {
-  const c = command.control;
-  const control = c ? {
-    mode: c.mode, source: c.source, maxSpeed: c.maxSpeed,
-    force: { x: c.force.x, y: c.force.y, z: c.force.z },
-    torque: { x: c.torque.x, y: c.torque.y, z: c.torque.z },
-    authority: c.authority ? { ...c.authority } : undefined,
-  } : null;
-  const impulses = command.impulses.map(copyEvidenceVector);
-  const torques = command.torqueImpulses.map(copyEvidenceVector);
-  const r = command.bodyResponse;
-  const response = r ? { massScale: r.massScale, inertiaScale: r.inertiaScale } : null;
-  if (control) writePhysicsControl(entity, control);
-  for (const j of impulses) queuePhysicsImpulse(entity, j, j);
-  for (const t of torques) queuePhysicsTorqueImpulse(entity, t, t);
-  if (response) writePhysicsBodyResponse(entity, response);
-}
-
-/** Read a take candidate's membrane before its record goes; null keeps it in Rapier (re-queued). */
-function coreFlightTakeCommand(e, owner) {
-  const command = consumePhysicsCommand(e);
-  const cont = consumeProjectileContinuation(e);
-  if (command && !coreCommandFlies(command)) {
-    requeuePhysicsCommand(e, command);
-    if (cont) coreOwnerApplyContinuation(owner, e, cont);
-    return null;
-  }
-  const torques = [];
-  if (command) for (const t of command.torqueImpulses) torques.push(copyEvidenceVector(t));
-  return { entity: e, spec: resolvePhysicsBodySpec(e), torques, cont, q: coreOwnerAttitude(owner, e) };
-}
-
-/** The owner kept the record after all: give it the membrane it would have read. */
-function coreFlightRefuseTake(owner, take) {
-  for (const t of take.torques) queuePhysicsTorqueImpulse(take.entity, t, t);
-  if (take.cont) coreOwnerApplyContinuation(owner, take.entity, take.cont);
-}
-
-function coreFlightApplyTake(set, row, take) {
-  for (const t of take.torques) if (t.y !== 0) set.yawKick(row, t.y);
-  if (take.cont) {
-    set.cols.vx[row] = Math.fround(finiteNumber(take.cont.velocity && take.cont.velocity.x));
-    set.cols.vz[row] = Math.fround(finiteNumber(take.cont.velocity && take.cont.velocity.z));
-  }
-}
-
-// ---- B3 owner adapter: the only reads of SG-02 owner internals for core flight --------------
-// records, attachments, _suspendedAttachments, _pendingNativeRebuilds, _deferredMintEntities,
-// _floorLaw, _frameOrigin, fixedDt, tick, world.integrationParameters, _syncRecord,
-// _applyProjectileContinuation, and record fields spec, entity, body (rotation() read; setRotation and
-// setAngvel on a freshly minted returning body), _preStepYawDirty/_preStepYawTrusted, floorBody,
-// _tumbleMaterial, _tumbling, bodyResponseMassScale, bodyResponseInertiaScale, _impulseStampTick.
-function coreOwnerFloorLaw(owner) {
-  return owner._floorLaw != null;
-}
-
-function coreOwnerOrigin(owner) {
-  return owner._frameOrigin;
-}
-
-/** Ids of every body a line, a suspended line, a pending rebuild or a deferred mint binds. */
-function coreOwnerBoundIds(owner, state, out) {
-  out.clear();
-  for (const a of owner.attachments.values()) { out.add(a.ownerId); out.add(a.targetId); }
-  if (owner._suspendedAttachments) {
-    for (const held of owner._suspendedAttachments.values()) {
-      if (held.owner) out.add(held.owner.id);
-      if (held.target) out.add(held.target.id);
-      if (held.attachment) { out.add(held.attachment.ownerId); out.add(held.attachment.targetId); }
-    }
-  }
-  if (owner._pendingNativeRebuilds) for (const id of owner._pendingNativeRebuilds.keys()) out.add(id);
-  if (owner._deferredMintEntities) for (const id of owner._deferredMintEntities.keys()) out.add(id);
-  const byId = state.combat && state.combat.attachments && state.combat.attachments.byId;
-  if (byId) {
-    for (const key in byId) {
-      const a = byId[key];
-      if (a) { out.add(a.ownerId); out.add(a.targetId); }
-    }
-  }
-  return out;
-}
-
-/** The record-level half of the free rule, read off the body's current Rapier record. */
-function coreOwnerRecordFree(owner, e, ownerTick) {
-  const rec = owner.records.get(e.id);
-  if (!rec || rec.entity !== e || !rec.body || !rec.spec || rec.spec.dynamic !== true) return false;
-  if (rec.floorBody === true || rec._tumbleMaterial === true || rec._tumbling === true) return false;
-  if ((rec.bodyResponseMassScale ?? 1) !== 1 || (rec.bodyResponseInertiaScale ?? 1) !== 1) return false;
-  const stamp = rec._impulseStampTick;
-  return !(Number.isSafeInteger(stamp) && ownerTick - stamp < CORE_THROW_HOLD_TICKS);
-}
-
-/** The f32 attitude of the body's current Rapier record (a planar body: y and w), or null. */
-function coreOwnerAttitude(owner, e) {
-  const rec = owner.records.get(e.id);
-  if (!rec || rec.entity !== e || !rec.body || typeof rec.body.rotation !== 'function') return null;
-  const q = rec.body.rotation();
-  if (!q || q.x !== 0 || q.z !== 0 || !Number.isFinite(q.y) || !Number.isFinite(q.w)) return null;
-  return { y: q.y, w: q.w };
-}
-
-/**
- * A body just minted back from the core resumes the exact f32 attitude and yaw rate it flew with
- * (the mint rebuilt them from entity.rot and a clamped angVel, one rounding off). Only on a record
- * whose pre-step yaw has not been captured yet, so no cached yaw goes stale.
- */
-function coreOwnerResumeAttitude(owner, e, qy, qw, wy) {
-  const rec = owner.records.get(e.id);
-  if (!rec || rec.entity !== e || !rec.body || rec._preStepYawDirty !== true || rec._preStepYawTrusted === true) return;
-  if (typeof rec.body.setRotation !== 'function' || typeof rec.body.setAngvel !== 'function') return;
-  rec.body.setRotation({ x: 0, y: qy, z: 0, w: qw }, true);
-  rec.body.setAngvel({ x: 0, y: wy, z: 0 }, true);
-}
-
-function coreOwnerHolds(owner, e) {
-  const rec = owner.records.get(e.id);
-  return !!rec && rec.entity === e;
-}
-
-/** Mint (or rebind) the body's record now, unbudgeted, from the entity's pose and motion. */
-function coreOwnerMint(owner, e, spec) {
-  return owner._syncRecord(e, spec, e.id, true);
-}
-
-function coreOwnerApplyContinuation(owner, e, cont) {
-  const rec = owner.records.get(e.id);
-  if (rec && rec.entity === e) owner._applyProjectileContinuation(rec, cont);
-}
-
-/** Substeps and substep length of the owner's world (read once per world). */
-function coreOwnerStepShape(owner, cf) {
-  if (cf.stepWorld !== owner.world || cf.stepDt !== owner.fixedDt) {
-    const params = owner.world.integrationParameters;
-    const substeps = params && Number.isInteger(params.numSolverIterations) && params.numSolverIterations >= 1
-      ? params.numSolverIterations : 1;
-    cf.stepShape.substeps = substeps;
-    cf.stepShape.h = Math.fround(Math.fround(owner.fixedDt) / substeps);
-    cf.stepWorld = owner.world;
-    cf.stepDt = owner.fixedDt;
-  }
-  return cf.stepShape;
 }
 
 const MINE_COLLISION_CATEGORY = 1 << 8;
@@ -3914,7 +3214,6 @@ const _impactPairKeys = new Map();
 const _IMPACT_PAIR_KEY_MAX_OUTER = 1024;
 const _IMPACT_PAIR_KEY_MAX_PAIRS = 4096;
 let impactPairKeyCount = 0;
-const _claimedScratch = new Set();
 
 function impactPairKeyFor(aKey, bKey) {
   const lo = aKey < bKey ? aKey : bKey;
