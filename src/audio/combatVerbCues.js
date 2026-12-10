@@ -348,6 +348,30 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // stinger-class voice each: they ride the swarm.clearResolve / swarm.bossIntro / swarm.bossDown
   // audio:cue ids (AUDIO_CUE_TO_RECIPE + MOMENT_CUE_GATES), not a direct row here.
 
+  // ── Silent-verb fill (fh2-feel-verbs-silent-verbs-wiring): every remaining beat names
+  // its one voice here, or its documented silence. No second voice on any beat.
+  // hero:beat is voiced per cause by feelVerbCues (razorRelease -> the rope snap only,
+  // throwKillHeavy/ploughKill -> the wallop with its mass-graded impact, bossBreak ->
+  // SILENT here, owned by boss-kill-moment). The row names the wallop head; the owner
+  // entry below keeps the table from dispatching a second copy.
+  'hero:beat': 'sfx_hero_wallop',
+  // wreck:split is voiced by feelVerbCues as one class-graded layer under the kill's
+  // fracture break. (The brief named a `sfx_wreck_split` recipe; no such recipe exists —
+  // the split's voice is the authored low fracture sub, never a second explosion.)
+  'wreck:split': 'sfx_mining_fracture_sub',
+  // The round-clear chord and the champion horn already ride their moment gates
+  // (swarm.clearResolve / swarm.bossIntro -> sfx_round_clear / sfx_champion_arrive);
+  // a direct verb row on the raw emits would double both.
+  'swarm:roundClear': SILENT('Owned by the swarm.clearResolve moment gate (sfx_round_clear); a verb-cue row would double the round chord.'),
+  'swarm:bossIntro': SILENT('Owned by the swarm.bossIntro moment gate (sfx_champion_arrive); a verb-cue row would double the champion horn.'),
+  // Round start already has its slam line (swarmJuice run:waveStarted cues); no second voice.
+  'run:waveStarted': SILENT('Round start already has its slam line; a second voice would double the opening beat.'),
+  // The player's own death is player:death (combat never emits entity:killed for the
+  // player): audioSystem._onPlayerDeath plays sfx_death_sting there. entity:killed kills
+  // keep their one owner in audioSystem._onKilled (the sfx.killConfirmed family).
+  'player:death': 'sfx_death_sting',
+  'entity:killed': 'sfx.killConfirmed',
+
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
   // latch ping per caught body; the recharge refusal is the shared deny tick; only a cancelled
@@ -425,6 +449,10 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'telekinesis:cast': 'feelVerbCues',
   'telekinesis:refused': 'feelVerbCues',
   'telekinesis:end': 'feelVerbCues',
+  'hero:beat': 'feelVerbCues',
+  'wreck:split': 'feelVerbCues',
+  'player:death': 'audioSystem._onPlayerDeath',
+  'entity:killed': 'audioSystem._onKilled',
 });
 
 export const REFUSAL_EVENT_IDS = Object.freeze([
