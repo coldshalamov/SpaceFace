@@ -197,10 +197,10 @@ function renderTableGenerationOf(e) {
 }
 
 // The worker names each body's look in the table at publish: a pure read of the fields stamped
-// at spawn (archetypeKeys.js), recomputed every tick. A visual change (what
-// ship:appearanceChanged announces) mutates those fields during the step, before this publish,
-// so the next row already carries the new id and the writer bumps membership for it; no event
-// subscription or journal record is needed for the feed to know what to draw.
+// at spawn (archetypeKeys.js), cached per entity there so an unchanged body rebuilds no key.
+// A visual change (what ship:appearanceChanged announces) mutates those fields during the step,
+// before this publish, so the next row already carries the new id and the writer bumps membership
+// for it; no event subscription or journal record is needed for the feed to know what to draw.
 function renderTableArchetypeOf(state, e) {
   return archetypeIndexOf(e);
 }

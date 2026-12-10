@@ -10,7 +10,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  ARCHETYPE_NAMES, ARCHETYPE_INDEX_UNNAMED, archetypeIndexOf, archetypeKeyOf, archetypeNameForIndex,
+  ARCHETYPE_NAMES, ARCHETYPE_INDEX_UNNAMED, archetypeIndexOf, archetypeKeyBuildCount, archetypeKeyOf,
+  archetypeNameForIndex,
 } from '../src/data/archetypeKeys.js';
 import {
   createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_ROW, RENDER_ROW_STRIDE,
@@ -94,11 +95,23 @@ test('a visual change changes the published archetype id and bumps membership', 
   assert.equal(archetypeNameForIndex(before), 'traffic-hull|ship_hornet');
   assert.equal(first.slot.rows[reader.rowOf(first.slot, 7, 3) * RENDER_ROW_STRIDE + RENDER_ROW.ARCHETYPE], before);
 
-  // The appearance change ships.js stamps before emitting ship:appearanceChanged.
-  ship.data.appearance = { variantId: 'customs_cutter' };
+  // A second publish with unchanged spawn fields reuses the cached id: the key builder is not
+  // called again for this body (archetypeIndexOf counts its rebuilds).
+  const buildsAfterFirst = archetypeKeyBuildCount();
   state.tick = 2;
   state.simTime = 2 / 60;
   writer.writeTick(state, 2, state.simTime, 0);
+  const unchanged = {};
+  reader.latest(unchanged);
+  assert.equal(reader.archetypeOf(unchanged.slot, 7, 3), before);
+  assert.equal(archetypeKeyBuildCount(), buildsAfterFirst,
+    'unchanged fields do not rebuild the archetype key on the next publish');
+
+  // The appearance change ships.js stamps before emitting ship:appearanceChanged.
+  ship.data.appearance = { variantId: 'customs_cutter' };
+  state.tick = 3;
+  state.simTime = 3 / 60;
+  writer.writeTick(state, 3, state.simTime, 0);
   const second = {};
   reader.latest(second);
   const after = reader.archetypeOf(second.slot, 7, 3);
@@ -113,9 +126,9 @@ test('a visual change changes the published archetype id and bumps membership', 
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, hull: 1, hullMax: 1, data: {},
   };
   state.entities.set(ghost.id, ghost);
-  state.tick = 3;
-  state.simTime = 3 / 60;
-  writer.writeTick(state, 3, state.simTime, 0);
+  state.tick = 4;
+  state.simTime = 4 / 60;
+  writer.writeTick(state, 4, state.simTime, 0);
   const third = {};
   reader.latest(third);
   assert.equal(reader.archetypeOf(third.slot, 8, 1), ARCHETYPE_INDEX_UNNAMED);

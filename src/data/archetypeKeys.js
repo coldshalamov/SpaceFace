@@ -700,17 +700,103 @@ export function archetypeKeyOf(entity) {
   return null;
 }
 
+// Per-entity cache for archetypeIndexOf(entity): the worker publish step asks for every body's
+// id on every tick, and archetypeKeyOf builds a candidates array and template strings per call —
+// per-tick garbage in the hottest loop of the sim worker. The entry stores the raw spawn fields
+// archetypeKeyOf reads (compared with ===; the hit path reads fields and allocates nothing) and
+// the resolved index; any field change (a visual change, what ship:appearanceChanged announces)
+// misses, rebuilds once, and the next published row carries the new id.
+const archetypeIndexCache = new WeakMap();
+let archetypeKeyBuilds = 0;
+
+/** How many times archetypeIndexOf(entity) has rebuilt a key (cache misses since realm load). */
+export function archetypeKeyBuildCount() {
+  return archetypeKeyBuilds;
+}
+
 /**
  * The archetype id of one body: its index into ARCHETYPE_NAMES, or 0 (unnamed).
  * Two forms, one function:
  *   archetypeIndexOf(entity)          a live entity or spawn spec (the worker's publish step)
  *   archetypeIndexOf(def, role, variant)  a spawn definition (see archetypeIndexFor)
- * Recomputed from the entity's spawn fields on every call, so a visual change (an appearance
- * swap, a loot/role change — what ship:appearanceChanged announces) is carried by the next
- * published row with no separate notification path.
+ * The entity form is cached per entity on the fields above, so a visual change (an appearance
+ * swap, a loot/role change) is carried by the next published row with no separate notification
+ * path, and an unchanged body costs no key rebuild.
  */
 export function archetypeIndexOf(entityOrDef, role, variant) {
   if (typeof entityOrDef === 'string') return archetypeIndexFor(entityOrDef, role, variant);
+  if (!entityOrDef || typeof entityOrDef !== 'object') return ARCHETYPE_INDEX_UNNAMED;
+  const data = entityOrDef.data;
+  const hasData = data !== null && typeof data === 'object';
+  const type = entityOrDef.type;
+  const isPlayer = entityOrDef.isPlayer;
+  const defId = hasData ? data.defId : undefined;
+  const hullDefId = hasData ? data.hullDefId : undefined;
+  const silhouette = hasData ? data.silhouette : undefined;
+  const lootTableId = hasData ? data.lootTableId : undefined;
+  const enemyId = hasData ? data.enemyId : undefined;
+  const enemyTypeId = hasData ? data.enemyTypeId : undefined;
+  const bossDressing = hasData ? data.bossDressing : undefined;
+  const bossKind = bossDressing && typeof bossDressing === 'object' ? bossDressing.kind : undefined;
+  const appearance = hasData ? data.appearance : undefined;
+  const appearanceVariantId = appearance ? appearance.variantId : undefined;
+  const trafficRole = hasData ? data.trafficRole : undefined;
+  const worldRecordId = hasData ? data.worldRecordId : undefined;
+  const itinerary = hasData ? data.itinerary : undefined;
+  const itineraryKind = itinerary ? itinerary.kind : undefined;
+  const itineraryRole = itinerary ? itinerary.role : undefined;
+  const activityCastId = hasData ? data.activityCastId : undefined;
+  const activityId = hasData ? data.activityId : undefined;
+  const broodFamilyId = hasData ? data.broodFamilyId : undefined;
+  const familyId = hasData ? data.familyId : undefined;
+  const broodId = hasData ? data.broodId : undefined;
+  const hulkVisual = hasData ? data.hulkVisual : undefined;
+  const hulkLootTableId = hulkVisual && typeof hulkVisual === 'object' ? hulkVisual.lootTableId : undefined;
+  const wreckClass = hasData ? data.wreckClass : undefined;
+  const typeId = hasData ? data.typeId : undefined;
+  const rockType = hasData ? data.rockType : undefined;
+  const bodyId = hasData ? data.bodyId : undefined;
+  const placeId = hasData ? data.placeId : undefined;
+  const rockPlaceId = hasData ? data.rockPlaceId : undefined;
+  const archetypeGlb = hasData ? data.archetypeGlb : undefined;
+  const dropId = hasData ? data.dropId : undefined;
+  const weaponDefId = hasData ? data.weaponDefId : undefined;
+  const weaponId = hasData ? data.weaponId : undefined;
+  const isGate = hasData ? data.isGate : undefined;
+  const stationTypeId = hasData ? data.stationTypeId : undefined;
+  const stationType = hasData ? data.stationType : undefined;
+  const authoredPayloadAssetId = hasData ? data.authoredPayloadAssetId : undefined;
+  const dressingId = hasData ? data.dressingId : undefined;
+  const modelId = hasData ? data.modelId : undefined;
+  const cached = archetypeIndexCache.get(entityOrDef);
+  if (cached
+    && cached.type === type && cached.isPlayer === isPlayer
+    && cached.defId === defId && cached.hullDefId === hullDefId
+    && cached.silhouette === silhouette
+    && cached.lootTableId === lootTableId && cached.enemyId === enemyId && cached.enemyTypeId === enemyTypeId
+    && cached.bossKind === bossKind && cached.appearanceVariantId === appearanceVariantId
+    && cached.trafficRole === trafficRole && cached.worldRecordId === worldRecordId
+    && cached.itineraryKind === itineraryKind && cached.itineraryRole === itineraryRole
+    && cached.activityCastId === activityCastId && cached.activityId === activityId
+    && cached.broodFamilyId === broodFamilyId && cached.familyId === familyId && cached.broodId === broodId
+    && cached.hulkLootTableId === hulkLootTableId && cached.wreckClass === wreckClass
+    && cached.typeId === typeId && cached.rockType === rockType && cached.bodyId === bodyId
+    && cached.placeId === placeId && cached.rockPlaceId === rockPlaceId && cached.archetypeGlb === archetypeGlb
+    && cached.dropId === dropId && cached.weaponDefId === weaponDefId && cached.weaponId === weaponId
+    && cached.isGate === isGate && cached.stationTypeId === stationTypeId && cached.stationType === stationType
+    && cached.authoredPayloadAssetId === authoredPayloadAssetId
+    && cached.dressingId === dressingId && cached.modelId === modelId) {
+    return cached.index;
+  }
+  archetypeKeyBuilds++;
   const key = archetypeKeyOf(entityOrDef);
-  return key ? INDEX_BY_KEY.get(key) : ARCHETYPE_INDEX_UNNAMED;
+  const index = key ? INDEX_BY_KEY.get(key) : ARCHETYPE_INDEX_UNNAMED;
+  archetypeIndexCache.set(entityOrDef, {
+    type, isPlayer, defId, hullDefId, silhouette, lootTableId, enemyId, enemyTypeId,
+    bossKind, appearanceVariantId, trafficRole, worldRecordId, itineraryKind, itineraryRole,
+    activityCastId, activityId, broodFamilyId, familyId, broodId, hulkLootTableId, wreckClass,
+    typeId, rockType, bodyId, placeId, rockPlaceId, archetypeGlb, dropId, weaponDefId, weaponId,
+    isGate, stationTypeId, stationType, authoredPayloadAssetId, dressingId, modelId, index,
+  });
+  return index;
 }

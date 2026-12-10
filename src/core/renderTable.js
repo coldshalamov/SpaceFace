@@ -219,9 +219,10 @@ function defaultIsDying(state, e) {
  * options:
  *   include(e) -> boolean        rows only for bodies this returns true for (default: every id > 0)
  *   generationOf(e) -> int       life token (default e.occupantGeneration; 0 = unstamped)
- *   archetypeOf(state, e) -> int archetype id for column ARCHETYPE (default 0 = unnamed); recomputed
- *     every tick, and a change against the previous row bumps membership like a roster change, so a
- *     feed pairing rows by membership never carries a stale look across a visual change.
+ *   archetypeOf(state, e) -> int archetype id for column ARCHETYPE (default 0 = unnamed); asked
+ *     every tick (the live resolver caches per entity), and a change against the previous row bumps
+ *     membership like a roster change, so a feed pairing rows by membership never carries a stale
+ *     look across a visual change.
  *   isCloaked(state, e), isDying(state, e)   flag predicates (defaults mirror cloak.js / lifecycle.js)
  *   groups { beams, tether, projectiles }   the combat group fillers, each the same function the
  *     committed combat frame calls (fillCombatBeamRows, fillCommittedLine, a projectile draw
