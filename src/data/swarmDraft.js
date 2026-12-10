@@ -179,6 +179,11 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
     kind: 'verb', shape: null, fromWave: 4,
     blurb: 'The shot flies out and carves back through you — a hit each way.',
   },
+  {
+    id: 'tumbler', defId: 'wpn_tumbler_m', verb: 'Tumble',
+    kind: 'verb', shape: null, fromWave: 4,
+    blurb: 'Hits spin enemies into the pack behind them.',
+  },
 ]);
 
 /** Every defId this pool can offer, for validators and tests. */

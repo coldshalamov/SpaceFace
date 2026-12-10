@@ -23,8 +23,8 @@
  * (src/data/swarmDraft.js): Bank Punch Fork Twin Arc Weight Short Freeze Fan Ram
  * Reel Cool Charges Harden Burst Drive Pull Whip Sweep Snare Spool Chaff Web Trap
  * (Burn, Screen, and Ram overlap the arc pool). Authored armory guns
- * (SEED-SW-18…23): Carom Flight Cone Knot Return — Ring is defensive and carries
- * no build family on purpose.
+ * (SEED-SW-18…23): Carom Flight Cone Knot Ring Return — Ring is defensive and carries
+ * no build family on purpose. Tumble (the Tumbler gun) joined with its Swarm card.
  */
 export const RUN_MODIFIER_VERBS = Object.freeze([
   'Throw',
@@ -75,6 +75,7 @@ export const RUN_MODIFIER_VERBS = Object.freeze([
   'Knot',
   'Ring',
   'Return',
+  'Tumble',
   // Named-synthesis records (kind: 'evolution') — the build converts parts into an evolved item.
   'Evolve',
 ]);

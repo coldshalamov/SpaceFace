@@ -30,6 +30,7 @@ import { bindFirstHourFelt } from '../ui/firstHourFelt.js';
 import { deboxCss, INK_SHADOW } from '../ui/hudBrackets.js';
 import { continueRecap } from '../ui/sim/missionRecap.js';
 import { makeEnemySpawnSpec } from './combat.js';
+import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
@@ -132,6 +133,12 @@ function swingClinicDue(pace) {
 
 // Keep the next first-use hint queued until the current seven-second HUD/toast window ends.
 const FIRST_USE_HINT_DISPLAY_S = 7;
+// The Tumbler's skill cue (fh2-converge-tumbler-gun-in-the-hand): spoken once per save the
+// first time a hull the Tumbler knocked loose kills another hull — the flung hull is the
+// projectile. The tag is wpn_tumbler_m's own impulseProvenance (src/data/weapons.js).
+const TUMBLER_FLUNG_KILL_HINT_KEY = 'firstTumblerKill';
+const TUMBLER_FLUNG_KILL_LINE = 'A tumbling hull is a bowling ball. Aim the knock at the pack.';
+const TUMBLER_IMPULSE_TAG = 'tumbler_gravity_bolt';
 // A queued tip older than this is dropped unseen: it is shown when relevant or not at all.
 const FIRST_USE_HINT_STALE_S = 20;
 
@@ -706,6 +713,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('combat:shove', (p) => this._onRescueShoveEvent(p || {})));
     this._unsubs.push(bus.on('combat:fire', (p) => this._onRescueFire(p || {})));
     this._unsubs.push(bus.on('entity:killed', (p) => this._onRescueKilled(p || {})));
+    this._unsubs.push(bus.on('entity:killed', (p) => this._onTumblerFlungKill(p || {})));
     this._unsubs.push(bus.on('player:death', () => this._onRescuePlayerDeath()));
     this._unsubs.push(bus.on('rescue:started', () => this._offerStoreSentence()));
     // The berth surface announces itself live: 'station' atop the screen stack is the
@@ -1309,6 +1317,43 @@ export const onboarding = {
       this._showHint(key, rec.text, rec.payload, { fromQueue: true });
       if (this._firstUseHintUntilS !== before) return;
     }
+  },
+
+  // The Tumbler skill cue: the first player-credited kill made by a hull the Tumbler knocked
+  // loose (its impactor carries the tumbler_gravity_bolt provenance, or the kill receipt's
+  // impact link names that tag for a ship collision) speaks one line, once per save. This is
+  // spoken on the hud:firstUse path directly — not through _showHint, whose survival gate
+  // would swallow it in the Swarm run where the gun is dealt — but through the same once-only
+  // player.hints store, so the line can never repeat or double-speak a rail hint.
+  _onTumblerFlungKill(payload) {
+    const st = this.state;
+    if (!st || !payload || st.playerId == null) return;
+    if (payload.killerId !== st.playerId && payload.attackerId !== st.playerId) return;
+    if (isRacingCorridorSession(st)) return;
+    if (st.settings && st.settings.gameplay && st.settings.gameplay.tutorialHints === false) return;
+    let tumbler = false;
+    const link = payload.presentation && payload.presentation.impactLink;
+    if (link && link.tag === TUMBLER_IMPULSE_TAG && link.actorId === st.playerId
+      && payload.presentation.cause === 'ship_collision') {
+      tumbler = true;
+    }
+    if (!tumbler && payload.impactorId != null && st.entities
+      && typeof st.entities.get === 'function') {
+      const impactor = st.entities.get(payload.impactorId);
+      const tick = Number.isFinite(st.tick) ? st.tick : 0;
+      const rec = impactor ? readRecentImpulseProvenance(impactor, tick) : null;
+      tumbler = !!(rec && rec.tag === TUMBLER_IMPULSE_TAG && rec.actorId === st.playerId);
+    }
+    if (!tumbler) return;
+    if (!st.player) st.player = {};
+    if (!st.player.hints) st.player.hints = {};
+    if (st.player.hints[TUMBLER_FLUNG_KILL_HINT_KEY]) return;
+    st.player.hints[TUMBLER_FLUNG_KILL_HINT_KEY] = true;
+    this.bus.emit('hud:firstUse', {
+      verbId: TUMBLER_FLUNG_KILL_HINT_KEY,
+      text: TUMBLER_FLUNG_KILL_LINE,
+      entityId: payload.impactorId ?? payload.id ?? null,
+    });
   },
 
   // Leaving the B5 berth without taking a job is a choice too: the player flies their own plan.
