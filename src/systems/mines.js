@@ -112,6 +112,7 @@ export const mines = {
     this.registry = ctx.registry || null;
     this._scratch = [];
     this._strikeScratch = [];
+    this._triggerScratch = [];
     this._strikeLineAt = null;
     // Encounter scripts / mine-layer AI place through this helper (no direct entity writes).
     this.helpers.placeMine = (opts) => this.placeMine(opts || {});
@@ -406,9 +407,15 @@ export const mines = {
       && state.run && state.run.kind === 'survival' && state.run.ruleset === SWARM_RULESET;
     let best = null;
     let bestDistance = Infinity;
-    const source = (state.entityIndex && state.entityIndex.shipLike) || state.entityList || [];
+    // Radius gather, not a ship-like walk: the spatial hash answers the trigger disc the way
+    // the strike fuse below already reads it (the full-list fallback keeps the same answer
+    // when no hash is live). Candidates arrive in hash order, so the nearest-wins tie-break
+    // is the stable id — the same winner the lane-order walk picked whenever lane order and
+    // id order agree, and a deterministic winner when they do not.
+    const scratch = this._triggerScratch || (this._triggerScratch = []);
+    const source = queryNearbyEntities(state, mine.pos, r, scratch);
     for (const e of source) {
-      if (!e || !e.alive || e.id === mine.id) continue;
+      if (!e || !e.alive || e.id === mine.id || !e.pos) continue;
       if (!TRIGGER_TYPES.has(e.type)) continue;
       if (playerOrdnance) {
         if (grace && e.id === playerId) continue;
@@ -434,11 +441,14 @@ export const mines = {
       // the assist-chain window), or threw/pushed/struck the mine itself. Read after the range
       // test so the mine loop pays the lookup only for bodies inside the trigger radius.
       if (swarmArenaMine && e.id !== playerId && !readPlayerAssistChain(e, state, OBSERVE_ONLY)) continue;
-      if (distance < bestDistance) {
+      if (distance < bestDistance
+        || (distance === bestDistance && best && compareStableIds(e.id, best.id) < 0)) {
         bestDistance = distance;
         best = e;
       }
     }
+    // The fallback source is the live entityList itself; only our own scratch may be cleared.
+    if (source === scratch) scratch.length = 0;
     return best;
   },
 

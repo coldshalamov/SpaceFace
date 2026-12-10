@@ -764,6 +764,18 @@ export function isCombatRosterMember(e) {
 export const COMBAT_ACTIVE_TAG = registerEntityTag('combatActive', isCombatRosterMember);
 
 /**
+ * Detonator darts: hulls whose spawn data carries a proximity fuse (impulseCharges owns the pop).
+ * The fuse tick reads this census instead of walking every ship-like hull each tick to find the
+ * (usually zero) armed darts. The marker is written only in spawn-spec data literals, so the
+ * core's append-time tag evaluation (and the index rebuild on save load) keeps the lane exact.
+ */
+export function isDetonatorDart(e) {
+  return !!(e && e.data && e.data.detonator);
+}
+
+export const DETONATOR_TAG = registerEntityTag('detonator', isDetonatorDart);
+
+/**
  * Combatants that need per-tick combat work, in insertion order for the kernel to sort by id.
  * A stale index falls back to the same predicate over the live list.
  */
