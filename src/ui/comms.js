@@ -16,7 +16,7 @@
 // Pure DOM + event listeners. Reads ctx.state only for the backlog; never mutates sim state (§0.6).
 // CSS lives in styles/ui.css (G16-02 retired the injected sheet there).
 
-import { BINDINGS } from './bindings.js';
+import { BINDINGS, promptLabel } from './bindings.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { setCommsReplayPadHandler } from '../systems/gamepad.js';
 import { isUiInteractionFenced } from './input.js';
@@ -498,9 +498,9 @@ export function createComms(ctx) {
   function onLineKey(event) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
       || isTextEntryTarget(event.target) || !lineSurfaceOpen()) return;
-    const skip = event.code === 'Space' && !!activeLine && !backlogOpen
+    const skip = event.code === BINDINGS.commsSkip.code && !!activeLine && !backlogOpen
       && !event.target?.closest?.('button, a, [role="button"]');
-    const replay = event.code === 'KeyR' && !!lastLine && lineLull();
+    const replay = event.code === BINDINGS.commsReplay.code && !!lastLine && lineLull();
     if (!skip && !replay) return;
     event.preventDefault();
     event.stopPropagation();
@@ -806,9 +806,10 @@ export function createComms(ctx) {
   backlogView.setAttribute('role', 'dialog');
   backlogView.setAttribute('aria-labelledby', 'sf-comm-backlog-title');
   backlogView.setAttribute('aria-hidden', 'true');
+  const replayKeyText = () => promptLabel('commsReplay').replace(/^\[\s*|\s*\]$/g, '');
   backlogView.innerHTML =
     '<div class="sf-comm-backlog__head"><h2 id="sf-comm-backlog-title" class="sf-comm-backlog__title">Radio log</h2>' +
-    '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" aria-keyshortcuts="R" hidden>Replay last line <kbd>R</kbd></button>' +
+    '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" aria-keyshortcuts="' + BINDINGS.commsReplay.label + '" hidden>Replay last line <kbd>' + replayKeyText() + '</kbd></button>' +
     '<button class="sf-comm-backlog__close sf-comm-backlog__dismiss" type="button" aria-label="Close radio log">Close <kbd>Esc</kbd></button></div>' +
     '<div class="sf-comm-backlog__list"></div>';
   dialogHost(ctx).appendChild(backlogView);
@@ -836,6 +837,8 @@ export function createComms(ctx) {
     backlogBtn.classList.remove('sf-comm-backlog-btn--pulse');
     backlogReplayBtn.hidden = !lastLine;
     backlogReplayBtn.disabled = !lineLull();
+    const replayKbd = backlogReplayBtn.querySelector?.('kbd') || backlogReplayBtn.lastElementChild;
+    if (replayKbd) replayKbd.textContent = replayKeyText();
     rebuildBacklog();
     backlogView.classList.add('open');
     backlogView.setAttribute('aria-hidden', 'false');

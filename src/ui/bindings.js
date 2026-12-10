@@ -31,6 +31,11 @@ export const BINDINGS = Object.freeze({
   claimBase: { key: 'u', code: 'KeyU', label: 'U' },
   cargo: { key: 'i', code: 'KeyI', label: 'I' },
   comms: { key: 'l', code: 'KeyL', label: 'L' },
+  // The comms line strip (comms.js/speakerCard.js): Space skips the showing line, R replays
+  // the last one in a lull. Registry entries like every other UI prompt, so the handler and
+  // the printed keycap can never drift apart.
+  commsSkip: { key: 'Space', code: 'Space', label: 'Space' },
+  commsReplay: { key: 'r', code: 'KeyR', label: 'R' },
   codex: { key: 'k', code: 'KeyK', label: 'K' },
   // O remains the spec-locked overview pin. The Band takes the modified chord so both persistent
   // flight tools retain a discoverable keyboard path without stealing a gameplay verb.
@@ -120,6 +125,8 @@ const PAD_ACTION_FOR = Object.freeze({
 
 // The touch overlay's own button captions for the UI actions it covers.
 const TOUCH_LABEL_FOR = Object.freeze({
+  commsSkip: 'Skip',
+  commsReplay: 'Replay',
   dock: 'Dock',
   localmap: 'Map',
   starmap: 'Star',
@@ -171,7 +178,11 @@ export function promptLabel(action, device) {
   const b = BINDINGS[action];
   if (dev === 'gamepad') {
     const padAction = PAD_ACTION_FOR[action];
-    const glyph = padAction === 'steeringView'
+    // Comms replay borrows the fixed Y/Triangle seat in a lull (comms.js pad handler owns
+    // raw buttons[3] by design), so its glyph follows the player's face register, not a remap.
+    const glyph = action === 'commsReplay'
+      ? gamepadGlyphForName('alt', _padGlyphSet)
+      : padAction === 'steeringView'
       ? gamepadButtonLabels(padAction, _padMap || GAMEPAD_DEFAULT_BINDINGS, { glyphSet: _padGlyphSet })[0] || ''
       : padAction ? gamepadGlyphForAction(padAction) : '';
     if (glyph) return `[ ${glyph} ]`;

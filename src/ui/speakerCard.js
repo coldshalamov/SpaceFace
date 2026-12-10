@@ -6,6 +6,7 @@
 // The sender -> portrait map is the existing registry (src/data/portraits.js).
 // Comms schedules the lines. This card owns the Stage seat and its controls.
 import { CANONICAL_PORTRAITS, NAMED_CONTACT_PORTRAITS, PORTRAIT_ASSET_ROOT } from '../data/portraits.js';
+import { BINDINGS, promptLabel } from './bindings.js';
 import { getStage } from './stage.js';
 import { drawProceduralAvatar } from './portraitArt.js';
 
@@ -122,13 +123,13 @@ export function createSpeakerCard(ctx = {}) {
 
     const controls = doc.createElement('div');
     controls.className = 'sf-speaker__controls';
-    for (const [label, shortcut, act] of [['Skip', 'Space', skip], ['Replay', 'R · Y / △', replay]]) {
+    for (const [label, action, act] of [['Skip', 'commsSkip', skip], ['Replay', 'commsReplay', replay]]) {
       const button = doc.createElement('button');
       button.type = 'button';
       button.textContent = label;
-      button.setAttribute('aria-keyshortcuts', label === 'Skip' ? 'Space' : 'R');
+      button.setAttribute('aria-keyshortcuts', action === 'commsSkip' ? BINDINGS.commsSkip.code : BINDINGS.commsReplay.label);
       const hint = doc.createElement('kbd');
-      hint.textContent = shortcut;
+      hint.textContent = promptLabel(action).replace(/^\[\s*|\s*\]$/g, '');
       hint.setAttribute('aria-hidden', 'true');
       button.appendChild(hint);
       button.addEventListener('click', act);

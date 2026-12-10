@@ -15,6 +15,7 @@ import { input } from '../src/systems/input.js';
 import { missions } from '../src/systems/missions.js';
 import { heldPower } from '../src/systems/powerVerbs.js';
 import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
+import { BINDINGS, setPromptDevice } from '../src/ui/bindings.js';
 import { createComms } from '../src/ui/comms.js';
 import { resolveHudAttention, resolveVoiceSeat } from '../src/ui/hudAttention.js';
 import { createStage } from '../src/ui/stage.js';
@@ -310,4 +311,44 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
   h.advanceTime(250);
   assert.equal(pressY(true), true, 'holding Y forwards the bomb press');
   assert.equal(pressY(false), false);
+});
+
+test('the strip prompts and keys follow a rebound binding and a pad swap', (t) => {
+  const h = mount(t);
+  const saved = { skip: { ...BINDINGS.commsSkip }, replay: { ...BINDINGS.commsReplay } };
+  t.after(() => {
+    Object.assign(BINDINGS.commsSkip, saved.skip);
+    Object.assign(BINDINGS.commsReplay, saved.replay);
+    setPromptDevice('kbm');
+  });
+  const keycaps = () => h.doc.querySelector('.sf-speaker__controls')
+    .querySelectorAll('kbd').map((kbd) => kbd.textContent);
+
+  const [text] = dockWithPassengerContracts(h, 1);
+  h.comms.tickLines();
+  assert.equal(h.line(), text);
+  assert.deepEqual(keycaps(), ['Space', 'R'], 'default strip prints the registry keys');
+
+  // Rebind in the live registry every prompt and handler reads, then drive the strip.
+  BINDINGS.commsSkip.code = 'KeyF'; BINDINGS.commsSkip.label = 'F';
+  BINDINGS.commsReplay.code = 'KeyT'; BINDINGS.commsReplay.label = 'T';
+  h.press('Space');
+  assert.equal(h.line(), text, 'Space no longer skips once the binding moves');
+  h.press('KeyF');
+  assert.equal(h.line(), null, 'the rebound key skips');
+  h.press('KeyR');
+  assert.equal(h.line(), null, 'R no longer replays once the binding moves');
+  h.press('KeyT');
+  assert.equal(h.line(), text, 'the rebound key replays');
+  assert.deepEqual(keycaps(), ['F', 'T'], 'the rebuilt strip prints the rebound keys');
+
+  // Swap the active device to a pad through the arbiter setter the UI input tick pushes.
+  Object.assign(BINDINGS.commsSkip, saved.skip);
+  Object.assign(BINDINGS.commsReplay, saved.replay);
+  setPromptDevice('gamepad');
+  h.press('Space');
+  assert.equal(h.line(), null);
+  h.press('KeyR');
+  assert.equal(h.line(), text);
+  assert.deepEqual(keycaps(), ['Space', 'Y'], 'on a pad the replay keycap is the Y seat it borrows');
 });
