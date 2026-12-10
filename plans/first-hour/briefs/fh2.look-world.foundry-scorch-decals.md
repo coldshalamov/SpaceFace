@@ -16,6 +16,12 @@
 - **Deletes:** The single blast-radius-only size path in `addScorch` callers that the table replaces.
 - **Done means on:** Every Foundry round. No flag.
 - **Check:** Own-tree `node --test test/foundry-scorch-marks.test.mjs`; one still opened by eye.
+- **Lead correction (12-09, verified at HEAD — overrides stale lines/thresholds above):**
+  1. **Events (real names):** kills arrive via `entity:killed` subscription with `{committedPresentation:true}` (:2803) -> `onEntityKilled` (:2610) -> `addScorch` (:2537); impacts via `physics:impact` sub (:2815). There is no `combat:kill` read. Line refs drifted ~165 lines from totem landing; functions named are exact.
+  2. **Ring governance:** landed totem sub-ring exists (`FLOOR_MARK_TOTEM_CAP=120` :35, `addTotemMark` :2476) and explicitly excludes kill/blast scorches (:2458) — keep that separation; this job sizes only kill/blast scorches in onEntityKilled/onPhysicsImpact, adds no new ring/cap.
+  3. **Fade floor scope:** 55% long-term floor applies ONLY to non-retiring marks (alpha branch :654 separates them). Totem marks share KIND.scorch alpha (:660) and MUST still reach 0 via retireSpan — blanket floor would break `test/floor-marks-totem-cap.test.mjs`; gate floor on non-retiring.
+  4. **Wall rule corrected:** threshold is momentum >= 6000 (`FLOOR_MARK_DENT_MIN_MOMENTUM` :46; brief's 600 was a 10x typo). Wall geometry source is `FOUNDRY_HALL_SIDES` (`src/data/foundryHall.js:118`, already imported floorMarks:23) — contactShadowReceivers has no hall bounds. Half-moon = scorch centre placed ON the wall line so hall containment clips the far half (full radial burn rotated does nothing).
+  5. **Class->size source:** kill payloads carry `victimClass` (damage.js:935); victim entity has `data.shipClass`/`radius` (used :2638). Enumerate actual shipClass strings from src/data in your report and map: wasp-class 6 WU, heavy 14 WU, billet/boss 28 WU, defaulting by radius where class unknown. Test drives live kill payloads, not invented class names.
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-feel-environment-totem-floor-read
 - **Wave:** 2
