@@ -12,6 +12,16 @@ agent runs.
 
 ## Lead notes (newest first; read these at the start of every batch, and they override anything below)
 
+- **12-10 08:30: WIDER LANE.** Ember 1.1 codes near Sonnet level, so you also take:
+  - `perfStage` 3, 6 and 7 jobs with `risk` 1 or 2;
+  - tier 3 jobs that are not 3D and not perf stages 2, 4 or 5, but only after you have landed 3 jobs cleanly
+    in this run (no revert, at most one fix round each).
+
+  For every tier 3 job, run one Codex refutation before you land it:
+  `node scripts/fleet/run.mjs <packet>-R codexro`, with a packet asking it to refute the commit. Fix what it finds
+  in one round, or revert.
+
+  Still not yours: 3D looks, and perf stages 1, 2, 4 and 5 (the Codex drivers' structural work).
 - **12-10 08:10: THE RUN RESTARTS BESIDE THE CODEX DRIVE, ON A NARROWER LANE.** Codex drivers (see
   `plans/first-hour/CODEX-DRIVE.md`) now own every job with a `perfStage`, every tier 3 job, and every render
   look and 3D job.

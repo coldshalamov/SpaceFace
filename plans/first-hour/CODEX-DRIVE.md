@@ -6,6 +6,21 @@ it while drivers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 08:30: THREE BUILDER SEATS; PICK BY JOB.**
+  - **Seats:**
+    - `codex` (GPT 6.2 Sol): every 3D or look job, every tier 3 job, and perf stages 2, 4 and 5 (the structural
+      rebuilds).
+    - `terra` (GPT 6.1 Terra, faster and cheaper): tier 1 and 2 code jobs, including perf stage 3, 6 and 7 slots.
+    - `ember11` (Muse Ember 1.1, very fast, near Sonnet-level at code, weak at 3D): tier 1 and 2 code jobs the
+      same as terra.
+  - **Seat trial (until the lead closes it).**
+    - Each driver alternates its tier 1-2 jobs between terra and ember11.
+    - Each sim and render-perf driver also runs **one** tier 3 non-3D job on ember11 as a trial. Its review must
+      include the codexro refutation.
+    - Mark every log line `seat=<seat>`, plus `fixes=<0|1>` and `reverted=<y|n>`. The lead reads these and widens
+      or narrows each seat.
+  - **A seat that fails a job (reverted, or a second fix round needed) loses that job.** The job goes to the next
+    seat up: ember11 or terra, then codex.
 - **12-10 08:10.** The OpenCode Ember run restarts beside you, at up to 4 agents, on screens and assets jobs and on
   light (risk 1-2, no perfStage) sim and render jobs. It writes the same `.devshots/claims/` files: respect them.
   - The screens driver keeps going until its current batch ends.

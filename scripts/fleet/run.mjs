@@ -23,6 +23,7 @@
 //   flash                      Antigravity (agy), gemini-4-carbon-high (Gemini 3.8 Flash retired 2026-12-06)
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
 //   codexro                    the same model for adversarial review/investigation; source edits are rejected
+//   terra                      Codex 0.167, gpt-6.1-terra high (owner, 12-10): the faster, cheaper Codex for tier 1-2 builds
 //   hydrogen                   agy, gemini-4-hydrogen-xhigh — critic/investigator; reads frames (verify its claims)
 //   grok | grok46 | dsx        cursor-agent, grok-4.7-high | cursor-grok-4.6-high | deepseek-v41-flash-1017-max
 //
@@ -240,7 +241,7 @@ if (devin) {
   // Owner 2026-12-08: the CLI's own --keep-going resumed into a still-running turn ("A prompt is already running")
   // and killed runs. The wrapper owns continuation instead (zcode-policy.mjs): only after the process exits, on a
   // limit apply a banked reset card if one exists, else wait for the stated reset +1 min, then `-r <session>`.
-} else if (backend === 'codex' || backend === 'codexro') {
+} else if (backend === 'codex' || backend === 'codexro' || backend === 'terra') {
   // The senior agent (owner, 2026-11-24): GPT 6.2 Sol, high effort, via the npm codex 0.167 shim
   // (the codex.exe on PATH is an old desktop bundle). Prompt on stdin. Use for hard backend /
   // architecture reviews, batched reviews, 3D/Blender work and image/texture/mockup generation.
@@ -249,7 +250,7 @@ if (devin) {
   // the shared checkout rather than creating worktrees, with exact file ownership doing collision control.
   cmd = process.execPath;
   const sandbox = 'danger-full-access'; // 12-10: Windows workspace-write falls back to read-only and the worker cannot read or write the checkout
-  cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
+  cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', backend === 'terra' ? 'gpt-6.1-terra' : 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
 } else if (backend === 'flash') {
   cmd = AGY;
   // 2026-12-06: agy retired Gemini 3.8 Flash; Gemini 4 Carbon High is its fast tier now.
@@ -383,7 +384,7 @@ function launch(resume) {
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
 `);
   const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' });
-  if (backend === 'codex' || backend === 'codexro') child.stdin.end(prompt); else child.stdin.end();
+  if (backend === 'codex' || backend === 'codexro' || backend === 'terra') child.stdin.end(prompt); else child.stdin.end();
   const onData = (d) => { log.write(d); tail = (tail + d.toString()).slice(-4000); };
   child.stdout.on('data', onData);
   child.stderr.on('data', onData);
