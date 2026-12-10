@@ -2428,6 +2428,7 @@ export const survivalArena = {
       });
       return;
     }
+    const swallowAt = { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
     const dwell = finiteOf(data.throatDwellS, 0) + dt;
     data.throatDwellS = dwell;
     if (dwell < THROAT_DWELL_S) return;
@@ -2435,13 +2436,13 @@ export const survivalArena = {
       const remove = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
       if (typeof remove === 'function') remove(entity.id, { reason: 'lagrange_swallowed' });
       else entity.alive = false;
-      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment' });
+      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment', x: swallowAt.x, z: swallowAt.z, scale: swallowAt.scale });
       return;
     }
     const player = state.entities.get(state.playerId);
     if (!player || entity.team === player.team) return;
     if (this._crushBody(entity, toy, { speed: 0, vel: entity.vel, swallow: true }, state)) {
-      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment' });
+      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment', x: swallowAt.x, z: swallowAt.z, scale: swallowAt.scale });
     }
   },
 

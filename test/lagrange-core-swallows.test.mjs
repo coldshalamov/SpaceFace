@@ -92,6 +92,8 @@ test('a thrown Reaver held in the throat is consumed, the room pays 2.5x, and th
   assert.equal(swallowed.length, 1);
   assert.deepEqual([swallowed[0].id, swallowed[0].cause], [7, 'environment']);
   assert.ok(swallowed[0].mass > 0);
+  // The renderer draws the throat's stretch-and-flare from these three; without them a hull goes under in silence.
+  for (const axis of ['x', 'z', 'scale']) assert.ok(Number.isFinite(swallowed[0][axis]), `the swallow says where it happened: finite ${axis}`);
 });
 
 test('a Reaver nobody has moved is not a free kill (R11)', (t) => {
