@@ -12,6 +12,7 @@
 - **Deletes:** Nothing.
 - **Done means on:** The face loads on the default launch; the next jobs set text in it.
 - **Check:** `node --test test/stencil-face.test.mjs`; open one specimen PNG.
+- **Lead correction (12-09, verified at HEAD):** Add `index.html` to Files (font preload block :145-151 — add spaceface-stencil preload there, latin-ext exclusion precedent stands). Specimen PNG path: `.devshots/stencil-specimen.png` (open + judge 28px legibility). Check fonttools+brotli import first (vendor-kit-font.py precedent); fallback branch only for missing skia-pathops per brief.
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** none
 - **Wave:** 1
