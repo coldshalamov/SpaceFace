@@ -35,7 +35,7 @@ import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
 import { LOOK_POST_UNIFORMS } from '../look.js';
-import { SLOW_TIME_POST_UNIFORMS } from '../telekinesisVfx.js';
+import { SLOW_TIME_POST_UNIFORMS } from './compositeSlowTime.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -263,6 +263,7 @@ const COMPOSITE_FRAG = /* glsl */`
       vec3 distortion = texture2D(tDistortion, uv).rgb;
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
+    slowTimeMaskUv = uv;
     vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
     // The canonical chain has already tent-upsampled every level into tBloom0.
     vec3 bloom = vec3(0.0);
@@ -284,6 +285,7 @@ export class SpaceRenderGraph {
   constructor(renderer, options = {}) {
     if (!renderer || !renderer.isWebGLRenderer) throw new TypeError('SpaceRenderGraph requires THREE.WebGLRenderer');
     this.renderer = renderer;
+    this.drawSlowTimeMask = options.drawSlowTimeMask;
     const post = resolveEffectiveSectorPost(options, null, POST_DEFAULTS);
     this.options = {
       enabled: options.enabled !== false,
@@ -361,7 +363,9 @@ export class SpaceRenderGraph {
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
       uPresentationScale:new THREE.Vector2(1, 1),
       uSceneTexel: new THREE.Vector2(1, 1), uSharpen: 0,
+      tSlowTimeMask: null, uSlowTimeMaskReady: 0,
     });
+    this.compositeMaterial.defines.SF_SLOW_TIME_MASK = 1;
     // Present pass target: below display size the composite lands here and FidelityFX CAS
     // reconstructs it to the canvas; at native size on a single-sampled scene target the
     // same material runs FXAA instead (bloom.js uses the same pass and the same gate).
@@ -370,8 +374,11 @@ export class SpaceRenderGraph {
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
     });
     this.casTarget = null;
-    // The shared presentation block reads the Look; attach the same objects the native route uses.
-    Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS, SLOW_TIME_POST_UNIFORMS);
+    // Share the look and slow-time inputs. Each composite binds its own mask for the current frame.
+    Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS, {
+      uSlowTime: SLOW_TIME_POST_UNIFORMS.uSlowTime,
+      uSlowTimeMaskBlur: SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskBlur,
+    });
     Object.assign(this.compositeMaterial.uniforms, createAtmosphereCompositeUniforms());
     this.gradeMaterial = shaderMaterial(PHOTO_GRADE_FRAG, {
       tSource: null,
@@ -525,6 +532,7 @@ export class SpaceRenderGraph {
         finally { if (timedBloom) gpu.end(); }
       }
       this._renderDistortion(camera, gpu, gpuOrigin);
+      const maskTexture = this.drawSlowTimeMask?.(scene, camera);
       // Photo grade runs on composed color before the optional CAS/FXAA presentation.
       const filtersOn = this._photoFiltersActive();
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
@@ -537,7 +545,7 @@ export class SpaceRenderGraph {
         const presented = present ? this._ensureCasTarget() : finalTarget;
         this.compositeMaterial.uniforms.uPresentationScale.value.set(
           present ? this.width / presented.width : 1, present ? this.height / presented.height : 1);
-        if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : presented) === false) {
+        if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : presented, maskTexture) === false) {
           return false;
         }
         if (filtersOn && this._renderPhotoGrade(presented) === false) return false;
@@ -952,8 +960,10 @@ export class SpaceRenderGraph {
     return true;
   }
 
-  _renderComposite(outputTarget) {
+  _renderComposite(outputTarget, maskTexture = null) {
     const u = this.compositeMaterial.uniforms;
+    u.tSlowTimeMask.value = maskTexture;
+    u.uSlowTimeMaskReady.value = maskTexture ? 1 : 0;
     if (this.atmosphere) {
       this.atmosphere.bindComposite(u, this.sceneTarget.depthTexture, this._atmosphereCamera, this.blackBloomTexture);
     } else {

@@ -3763,6 +3763,12 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     if (drawn && tier1) tier1.countRenderPassPixels(atmosphere.lowWidth * atmosphere.lowHeight, 'nocturne-atmosphere');
   }
 
+  function drawSlowTimeMask(scene, camera) {
+    if (!slowTimeMask || SLOW_TIME_POST_UNIFORMS.uSlowTime.value <= SLOW_TIME_MASK_THRESHOLD) return null;
+    const inputs = instrumentation.readSlowTimeMask(scene);
+    return inputs ? slowTimeMask.draw(camera, inputs.boxesAndBodies, inputs.roots, inputs.selectionInk) : null;
+  }
+
   function render(scene, camera, combatVignette = 0) {
     // Sampler unbind already clears Three's per-unit texture cache. resetState() also
     // drops VAO/program/framebuffer caches every frame; do not re-admit that hitch.
@@ -3786,14 +3792,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // from here we only draw the full-screen quad; disable autoClear so blits don't wipe each other
     renderer.autoClear = false;
 
-    if (slowTimeMask && SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD) {
-      const inputs = instrumentation.readSlowTimeMask(scene);
-      const texture = inputs && slowTimeMask.draw(camera, inputs.boxesAndBodies, inputs.roots, inputs.selectionInk);
-      if (texture) {
-        SLOW_TIME_POST_UNIFORMS.tSlowTimeMask.value = texture;
-        SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskReady.value = 1;
-      }
-    }
+    const maskTexture = drawSlowTimeMask(scene, camera);
+    SLOW_TIME_POST_UNIFORMS.tSlowTimeMask.value = maskTexture;
+    SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskReady.value = maskTexture ? 1 : 0;
 
     if (atmosphere) {
       // The current-frame preflight avoids timing a disabled, unsupported, or empty-media no-op.
@@ -4345,6 +4346,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
 
   return {
     render,
+    drawSlowTimeMask,
     attachAtmosphere,
     attachDistortionProducers,
     attachDistortionField,

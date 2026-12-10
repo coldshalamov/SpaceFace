@@ -36537,6 +36537,7 @@ export const render = {
         sceneSamples: this._resolvePostSceneSamples(),
         ...this._worldGraphOptions(),
         drawCensus: this._drawCensus,
+        drawSlowTimeMask: this.bloom?.drawSlowTimeMask,
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
       // Expose for diagnostics + the energy-materials depth binding path.

@@ -8,6 +8,8 @@ import { SpatialHash } from '../src/core/spatialHash.js';
 import { createTimeEffects, easedPacingScale } from '../src/core/timeEffects.js';
 import { tickSelection } from '../src/combat/targetSelect.js';
 import { TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS } from '../src/data/telekinesis.js';
+import { createBloom } from '../src/render/bloom.js';
+import { POST_PROCESS_ROUTE, render as renderSystem } from '../src/render/renderer.js';
 import { createTelekinesisVfx, SLOW_TIME_GREY, SLOW_TIME_POST_UNIFORMS } from '../src/render/telekinesisVfx.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 
@@ -119,4 +121,93 @@ test('the mask is idle at normal pace and follows the live release ease', (t) =>
   assert.ok(SLOW_TIME_POST_UNIFORMS.uSlowTime.value > 0 && SLOW_TIME_POST_UNIFORMS.uSlowTime.value < SLOW_TIME_GREY);
   assert.equal(h.present(TELEKINESIS_EASE_OUT_MS), null);
   assert.equal(SLOW_TIME_POST_UNIFORMS.uSlowTime.value, 0);
+});
+
+test('High quality binds the same live slow-time colour mask as the bloom composite', (t) => {
+  const h = flight(t, [ship(2, 105, 100)]);
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
+  const roots = new Map();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  for (const id of [1, 2]) {
+    const hull = new THREE.Mesh(geometry, material);
+    roots.set(id, hull);
+    scene.add(hull);
+  }
+  t.after(() => { geometry.dispose(); material.dispose(); });
+
+  let target = null;
+  let maskDraw;
+  let composite;
+  const gl = {
+    FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 2, LINK_STATUS: 3,
+    checkFramebufferStatus: () => 2,
+    getProgramParameter: () => true,
+  };
+  const renderer = {
+    isWebGLRenderer: true,
+    capabilities: { isWebGL2: false, maxSamples: 0 },
+    autoClear: true,
+    getPixelRatio: () => 1,
+    getContext: () => gl,
+    properties: { get: () => ({ currentProgram: { program: {} } }) },
+    getRenderTarget: () => target,
+    setRenderTarget(next) { target = next; },
+    clear() {},
+    compile() {},
+    render(drawnScene) {
+      if (drawnScene.name === 'sf-slow-time-mask') maskDraw = target.texture;
+      const shader = drawnScene.children[0]?.material;
+      const u = shader?.uniforms;
+      if (u?.uSlowTimeMaskReady) {
+        composite = {
+          maskEnabled: shader.defines?.SF_SLOW_TIME_MASK === 1 || shader.fragmentShader.includes('#define SF_SLOW_TIME_MASK'),
+          texture: u.tSlowTimeMask.value,
+          ready: u.uSlowTimeMaskReady.value,
+        };
+      }
+    },
+  };
+  let maskInputs;
+  const bloom = createBloom(renderer, 64, 64, {
+    readSlowTimeMask: () => ({ boxesAndBodies: maskInputs, roots, selectionInk: null }),
+  });
+  const owner = Object.assign(Object.create(renderSystem), {
+    renderer, scene, bloom, state: h.state, viewport: { width: 64, height: 64 },
+    _syncPostOptions() {},
+    _unreadyDrawableGuard: { hide() {}, restore() {} },
+  });
+  t.after(() => { owner._renderGraph?.dispose(); bloom.dispose(); });
+
+  const video = h.state.settings.video;
+  Object.assign(video, { qualityPreset: 'high', renderGraph: true, ao: false, bloom: false });
+  bloom.enabled = false;
+  assert.equal(h.select(105, 100), 2);
+  h.mouse('mousedown', 60, 60);
+  maskInputs = h.present(TELEKINESIS_EASE_IN_MS);
+  assert.deepEqual(maskInputs.bodyIds.slice(0, maskInputs.bodyCount), [1, 2]);
+
+  const graphRoute = owner._selectPostRoute();
+  assert.equal(graphRoute, POST_PROCESS_ROUTE.GRAPH);
+  assert.equal(owner._renderPostRoute(graphRoute, scene, camera), true);
+  assert.ok(maskDraw?.isTexture, 'the graph rendered the live mask');
+  const graphTexture = maskDraw;
+  assert.deepEqual(composite, { maskEnabled: true, texture: graphTexture, ready: 1 });
+
+  video.renderGraph = false;
+  const bloomRoute = owner._selectPostRoute();
+  assert.equal(bloomRoute, POST_PROCESS_ROUTE.BLOOM);
+  maskDraw = undefined;
+  owner._renderPostRoute(bloomRoute, scene, camera);
+  assert.equal(maskDraw, graphTexture, 'the routes reuse one mask target');
+  assert.deepEqual(composite, { maskEnabled: true, texture: graphTexture, ready: 1 });
+
+  h.step({ kind: 'cancel', pressed: true, x: 0, z: 0 });
+  maskInputs = h.present(TELEKINESIS_EASE_OUT_MS);
+  maskDraw = undefined;
+  video.renderGraph = true;
+  assert.equal(owner._renderPostRoute(owner._selectPostRoute(), scene, camera), true);
+  assert.equal(maskDraw, undefined, 'normal pace skips the mask pass');
+  assert.deepEqual(composite, { maskEnabled: true, texture: null, ready: 0 });
 });
