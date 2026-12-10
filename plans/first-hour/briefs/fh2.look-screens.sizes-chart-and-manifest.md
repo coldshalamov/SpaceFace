@@ -11,6 +11,7 @@
 - **Deletes:** None.
 - **Done means on:** Chart and manifest.
 - **Check:** The shoot command above, first eight findings cleared.
+- **Lead correction (12-09, verified at HEAD — sibling sizes pattern):** Exact shoots: `node scripts/ui-bench.mjs --shot=chart,chart-route,manifest,manifest-hand --viewports=1920x1080,1536x864,1280x720 --walk` and same shots `--viewports=844x390 --phone --walk` (landscape phone cell; plain --phone is wrong portrait). Number/sort findings yourself (bench unsorted), fix first ≤8 by severity (overlap > clipped > offscreen), list rest; record counts before, rerun IDENTICAL commands after and verify numbers MOVE (inert-CSS lesson from sibling jobs: dump rects/specificity when a fix doesn't move numbers; artefact findings get evidence + drop inert rules). Dirty ensureStyle hunks in chartLayouts/manifestLayouts + deckplate sidecar are other agents' — own-commit begin first, commit only yours + attributable sidecars.
 - **Budget:** 45 minutes. **Seat:** lane
 - **Depends on:** fh2-look-screens-chart-route-line
 - **Wave:** 3
