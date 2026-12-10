@@ -9,7 +9,6 @@ import { resetEntityTransforms } from './core/transformTable.js';
 import { bootstrapProfileSettingsBeforeRegistry, publishChosenPhoneProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
-import { startSimWorker, waitForSimWorkerRehearsalBudget } from './runtime/simWorkerChannel.js';
 import { startLoop } from './core/loop.js';
 import { createPresentationJournal } from './core/presentationJournal.js';
 import { entityIsJournaled } from './world/presentationSources.js';
@@ -293,7 +292,6 @@ async function bootBody(handoff = null) {
       timeEffects,
       presentationJournal,
       simLane: simLaneFlags.lane,
-      simWorkerChannel,
     };
     // One ctx too: the title's screen manager and its screens already hold it.
     const ctx = handoff ? Object.assign(handoff.ctx, ctxFields) : ctxFields;
@@ -314,13 +312,11 @@ async function bootBody(handoff = null) {
       state,
       registry,
       bus,
-      channel: simWorkerChannel ?? undefined,
       flags: simLaneFlags,
       helpers,
     });
-    // The title does not draw the simulation. The frame-zero channel above already
-    // started the worker; it evaluates in parallel with presentation boot and
-    // bootBody adopts it here, never spawning a second. New Game joins the same readiness
+    // The title does not draw the simulation. Start the worker and let its large module
+    // graph evaluate in parallel with presentation boot; New Game joins the same readiness
     // promise before it sends the first directive. The page thread never runs the simulation:
     // a worker that cannot be built, errors or closes is a visible failure with Retry. A worker
     // that merely hangs gets the honest card (Retry and Quit from the first second) and, after
@@ -625,13 +621,7 @@ async function bootBody(handoff = null) {
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
         waitForSimLaneLaunch({
-          // Launch also waits out what remains of the spawn-time rehearsal
-          // budget: a press on the first title frame waits about 6 s from
-          // spawn, a later press waits nothing (readyPromise still gates).
-          readyPromise: Promise.all([
-            simLaneReadyPromise,
-            waitForSimWorkerRehearsalBudget({ spawnedAtMs: simWorkerChannel?.spawnedAtMs }),
-          ]).then(([ready]) => ready),
+          readyPromise: simLaneReadyPromise,
           timeoutMs: SIM_WORKER_START_CEILING_MS,
           isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
           onReady: () => { simLaneStartWaiting = false; startNewGameTransition(preparedOpeningRoom); },
@@ -1987,19 +1977,4 @@ async function sha256Hex(text) {
 // guard underneath as the second line of defence.
 const boot = createSingleFlightEntry(bootBody);
 export function bootGameRuntime(handoff) { return boot(handoff); }
-// Frame-zero spawn (adapted site): the title chunk owns mountTitle and loads
-// this module only after the game graph has streamed in, so the first point
-// main.js itself can start the simulation worker is as this module evaluates
-// — before boot() runs and well before bootBody builds the lane. The worker
-// then rehearses/loads behind the title instead of behind the loading card,
-// and bootBody adopts this one channel (ctx.simWorkerChannel). Node-side
-// imports have no Worker and spawn nothing; a failed spawn leaves the lane's
-// own construction attempt to fail boot honestly, exactly as before.
-const simWorkerChannel = (() => {
-  try {
-    if (typeof Worker === 'undefined') return null;
-    if (resolveSimLaneFlags().lane !== 'worker') return null;
-    return startSimWorker();
-  } catch (_) { return null; }
-})();
 if (!globalThis.__SF_TITLE_HANDOFF__) boot();
