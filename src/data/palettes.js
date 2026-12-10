@@ -276,13 +276,47 @@ export function wearClassFor(entity, { weight = null, personality = null } = {})
     if (weight === 'boss' || data.isBoss === true || data.boss === true || (sheet && sheet.tier === 'boss')) return 'boss';
     return weight === 'heavy' || weight === 'capital' ? 'hostile_heavy' : 'hostile_fodder';
   }
-  if (e.team === 0 && MILITARY_PERSONALITIES.has(personality)) return 'friendly_military';
+  // Neutral patrols and the inspection cutter share the civil traffic pool, but fly for the law.
+  if (data.ai?.spawnContext === 'patrol' || data.trafficRole === 'patrol'
+      || data.trafficRole === 'escort' || data.trafficRole === 'customs'
+      || (e.team === 0 && MILITARY_PERSONALITIES.has(personality))) return 'friendly_military';
   return 'civil_trader';
 }
 
 /** The hull-stencil style a personality wears when no appearance record names one. Null = bare. */
 export function paintDecalForPersonality(personality) {
   return PAINT_PROFILES[personality]?.decal || null;
+}
+
+// CIVIL_LIVERY — the clean owner stripe a civil trader wears so the faction reads at traffic
+// distance before you hail anyone. Keyed by faction id: the four Helios factions first, then every
+// faction that can field civil traders. Colours mirror FACTION_PALETTES so the stripe and the hull
+// paint never disagree; the drawer reads this table. Never grime, never noise — fresh painted plate.
+const CIVIL_LIVERY_ORDER = Object.freeze([
+  'faction_scn', 'faction_mts', 'faction_dmc', 'faction_free',
+  'faction_reach', 'faction_quiet', 'faction_vael', 'faction_choir',
+  'faction_helix', 'faction_understory', 'faction_fulfillment', 'faction_archive',
+  'faction_pitborn', 'faction_verge_layers',
+]);
+export const CIVIL_LIVERY = Object.freeze(Object.fromEntries(
+  CIVIL_LIVERY_ORDER.map((id) => [id, Object.freeze({
+    primary: FACTION_PALETTES[id].primary,
+    accent: FACTION_PALETTES[id].accent,
+  })]),
+));
+
+/** The livery band colours for a faction, or null for a faction that does not field painted traders. */
+export function civilLiveryFor(factionId) {
+  return Object.hasOwn(CIVIL_LIVERY, factionId) ? CIVIL_LIVERY[factionId] : null;
+}
+
+/** The composite hull-stencil id a civil trader wears: the owner band plus its personality decal,
+ * baked as one sheet. Free Frontier's independent profile has no decal, so its civil hulls wear the
+ * frontier mark instead. Null when the faction has no livery. */
+export function civilLiveryDecalId(factionId, personalityDecal) {
+  if (!civilLiveryFor(factionId)) return null;
+  const decal = personalityDecal || (factionId === 'faction_free' ? 'frontier' : null);
+  return decal ? `livery:${factionId}|${decal}` : `livery:${factionId}`;
 }
 
 export const SECTOR_PALETTES = {

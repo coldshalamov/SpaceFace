@@ -23,13 +23,16 @@ export function hullLayoutForAsset(assetId = '') {
 }
 
 export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
-  if (!geometry?.attributes?.position || !hullLayoutForAsset(assetId)) return geometry;
+  // Procedural hulls request coordinates directly and keep their source primitives shared.
+  const procedural = assetId == null;
+  if (!geometry?.attributes?.position || (!procedural && !hullLayoutForAsset(assetId))) return geometry;
   const key = matrix.elements.join(',');
   const prior = coordinates.get(geometry);
   if (prior?.key === key) return geometry;
   if (prior?.variants.has(key)) return prior.variants.get(key);
   // Reused meshes can occupy different places in a source assembly. Only that case needs a clone.
-  const target = prior ? geometry.clone() : geometry;
+  const target = prior || procedural ? geometry.clone() : geometry;
+  if (procedural) target.userData = { ...target.userData, spacefaceSharedAsset: true };
   const source = geometry.attributes.position;
   if (matrix.equals(identity)) {
     // Compiled hull batches are already in asset space. Alias their existing GPU buffer.
@@ -64,6 +67,7 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
   }
   coordinates.set(target, { key, variants: new Map() });
   if (prior) prior.variants.set(key, target);
+  else if (procedural) coordinates.set(geometry, { variants: new Map([[key, target]]) });
   return target;
 }
 

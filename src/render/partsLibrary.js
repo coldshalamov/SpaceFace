@@ -72,7 +72,7 @@ import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
 import { textureGpuResident } from './startupGpuResidency.js';
-import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
+import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, civilLiveryDecalId, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
 import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
@@ -20841,21 +20841,22 @@ export function paletteFor(entity) {
     : palette;
   // One wear number per body class (WEAR_BY_CLASS): the appearance record no longer sets it.
   const trim = palette.trimEmissive;
+  const personality = FACTION_PERSONALITY_BY_ID.get(entity.factionId);
   const wearClass = wearClassFor(entity, {
     weight: trim === HOSTILE_TRIM.heavy ? 'heavy' : trim === HOSTILE_TRIM.light ? 'light' : 'medium',
-    personality: entity.factionId ? FACTION_PERSONALITY_BY_ID.get(entity.factionId) : null,
+    personality,
   });
   resolved.wearClass = wearClass;
   resolved.wear = WEAR_BY_CLASS[wearClass];
-  const factionDecal = entity?.factionId
-    ? paintDecalForPersonality(FACTION_PERSONALITY_BY_ID.get(entity.factionId)) : null;
-  const decal = resolveShipDecal(entity, resolved.decalId, factionDecal);
-  // `ownedDecal`: the decal is the hull's own appearance record (history wear writes it), not a faction fallback.
-  // A Kestrel with no appearance record still owns its starter decal (resolveShipDecal's own rule, no faction fallback).
-  const ownsDecal = !!resolved.decalId || !!resolveShipDecal(entity, undefined, null);
+  const factionDecal = paintDecalForPersonality(personality);
+  const ownedDecal = resolveShipDecal(entity, resolved.decalId);
+  const livery = !ownedDecal && wearClass === 'civil_trader'
+    && (entity.type === 'ship' || entity.type === 'freighter')
+    ? civilLiveryDecalId(entity.factionId, factionDecal) : null;
+  const decal = ownedDecal || livery || factionDecal;
+  if (decal) resolved.decalId = decal;
   const hitchHull = (entity?.data?.defId || entity?.defId) === 'ship_kestrel';
-  if (decal && !resolved.decalId) return { ...resolved, decalId: decal, ownedDecal: ownsDecal, hitchHull };
-  return { ...resolved, ownedDecal: ownsDecal, hitchHull };
+  return { ...resolved, ownedDecal: !!ownedDecal, hitchHull };
 }
 
 function snapshotMounts(mounts) {

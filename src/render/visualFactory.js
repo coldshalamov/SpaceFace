@@ -67,6 +67,8 @@ import { configurePlanarAdditiveMaterial } from './planarAdditivePolicy.js';
 import { holdStaticBatchGeometry, releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { canonicalizeObjectSurfaceProgramKeys, canonicalizeObjectSurfaceProgramKeysSteps, installIllustratedSurface } from './illustratedSurface.js';
+import { prepareHullLayoutGeometry } from './illustratedHullLayout.js';
+import { stencilPayloadFor } from './illustratedStencils.js';
 import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources, registerCommonRockPbrConfigure } from './opticCellPresentation.js';
 import { buildPlanetSiteVisual } from './planetSiteVisual.js'; // PQ-013 colossal planet-site body
 import { buildFaunaMesh } from './faunaVisuals.js'; // Alien Ecology program — organic fauna bodies
@@ -83,7 +85,7 @@ import {
   makeGrimeTexture, makePatchTexture, makeNoseArtTexture,
 } from './canvasTextures.js';
 import { hydrateCanvasTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
-import { FACTION_PALETTES, SHIP_RECIPES, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART } from '../data/palettes.js';
+import { FACTION_PALETTES, SHIP_RECIPES, WEAR_BY_CLASS, civilLiveryDecalId, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART, wearClassFor } from '../data/palettes.js';
 import { paletteWithShipAppearance, resolveShipDecal } from '../core/shipAppearance.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -176,7 +178,8 @@ export function setEnvMapForShips(env) {
 // from the faction's `personality`, so the dirty-outlaw vs clean-authority look is data-driven and
 // self-applies to every NPC; personal markings are resolved separately from the faction finish.
 export function resolvePalette(e) {
-  const personality = (e.factionId && FACTION_PERSONALITY_BY_ID.get(e.factionId)) || 'independent';
+  const factionPersonality = FACTION_PERSONALITY_BY_ID.get(e.factionId);
+  const personality = factionPersonality || 'independent';
   // paintProfileFor returns shared faction recipe data. Entity wear is presentation state, so keep
   // it local instead of leaking one ship's wear into every later ship from the same manufacturer.
   const profile = { ...paintProfileFor(personality) };
@@ -196,8 +199,17 @@ export function resolvePalette(e) {
   if (roleGlow && roleGlow !== colors.thruster) colors = { ...colors, thruster: roleGlow };
   const appearance = paletteWithShipAppearance(e, colors);
   if (Number.isFinite(Number(appearance.wear))) profile.grime = appearance.wear;
-  const decalId = resolveShipDecal(e, appearance.decalId, paintDecalForPersonality(personality));
-  return Object.assign({}, appearance, { profile, isPlayer: e.isPlayer === true, ownedDecal: !!appearance.decalId || !!resolveShipDecal(e, undefined, null), decalId });
+  const factionDecal = paintDecalForPersonality(personality);
+  const ownedDecal = resolveShipDecal(e, appearance.decalId);
+  const livery = !ownedDecal && (e.type === 'ship' || e.type === 'freighter')
+    && wearClassFor(e, { personality: factionPersonality }) === 'civil_trader'
+    ? civilLiveryDecalId(e.factionId, factionDecal) : null;
+  if (livery) {
+    profile.grime = WEAR_BY_CLASS.civil_trader;
+    profile.patches = 0;
+  }
+  const decalId = ownedDecal || livery || factionDecal || undefined;
+  return Object.assign({}, appearance, { profile, isPlayer: e.isPlayer === true, ownedDecal: !!ownedDecal, decalId });
 }
 
 // Stable hash from an entity id (number or string) → small int, for seeding per-entity variety.
@@ -2262,6 +2274,23 @@ const Z_FORWARD_SILHOUETTES = new Set([
   'last_argument', 'kilnback', 'mothlight', 'pallet_jack',
 ]);
 
+// Project the shared stencil in hull space before the procedural parts are batched.
+function paintProceduralLivery(hull, baseMaterial, decalId) {
+  const box = new THREE.Box3().setFromObject(hull);
+  const center = box.getCenter(new THREE.Vector3()).toArray();
+  const size = box.getSize(new THREE.Vector3()).toArray();
+  const material = getMaterial(`livery:${baseMaterial.id}:${decalId}:${center}:${size}`, () => {
+    const painted = cloneMaterialPreservingShaderHooks(baseMaterial);
+    painted.userData.spacefaceHullStencils = stencilPayloadFor(decalId, { center, size }, WEAR_BY_CLASS.civil_trader);
+    return painted;
+  });
+  hull.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.material !== baseMaterial) return;
+    mesh.geometry = prepareHullLayoutGeometry(mesh.geometry, mesh.matrixWorld);
+    mesh.material = material;
+  });
+}
+
 function buildShipMesh(e, pal, chromeMaterials) {
   const R = e.radius || 12;
   const defId = (e.data && e.data.defId) || 'ship_kestrel';
@@ -2299,6 +2328,7 @@ function buildShipMesh(e, pal, chromeMaterials) {
   //    ENEMY_FAMILY_BUILDERS (graphics spec Workstream D: enemies render as their own hostile forms).
   const builder = isEnemyFamily ? ENEMY_FAMILY_BUILDERS[family] : (FAMILY_BUILDERS[family] || buildMultirole);
   builder(ctx);
+  if (pal.decalId?.startsWith('livery:')) paintProceduralLivery(g, hm, pal.decalId);
   // +Z hostile silhouettes already carry their own nozzles, lamps and planform.
   const zForwardEnemy = isEnemyFamily && Z_FORWARD_SILHOUETTES.has(family);
 

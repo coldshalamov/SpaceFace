@@ -1,16 +1,17 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { NPC_STENCIL_STYLE_IDS, STENCIL_STYLE_IDS } from '../src/render/illustratedStencils.js';
+import { NPC_STENCIL_STYLE_IDS, STENCIL_STYLE_IDS, stencilSheetFor } from '../src/render/illustratedStencils.js';
 import assert from 'node:assert/strict';
 
 import { defaultShipAppearance, SHIP_DECALS } from '../src/core/shipAppearance.js';
 import { FACTION_META } from '../src/data/factions.js';
-import { PAINT_PROFILES } from '../src/data/palettes.js';
+import { PAINT_PROFILES, CIVIL_LIVERY } from '../src/data/palettes.js';
 import { buildPaintAppearance, SHIP_DECAL_STOCK } from '../src/data/shipPaints.js';
 import { authoredCompositionFingerprintForEntity, flightRootTemplateKey, paletteFor } from '../src/render/partsLibrary.js';
 import { createVisualFactory, invalidateVisualFactoryCaches, resolvePalette } from '../src/render/visualFactory.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { TRAFFIC_ROLES } from '../src/data/trafficPresentationReads.js';
 import { stockShipPreviewContext } from '../src/ui/station/screens/shipworks.js';
 
 const routes = [
@@ -32,9 +33,9 @@ test('generic Reach and Free Frontier ships do not inherit Borrowed Time', () =>
   assert.ok(!SHIP_DECALS.includes('reach_tag'), 'the raider tag is not in the player paint rack');
 
   const frontier = makeShipEntitySpec('ship_drifter', { team: 0, factionId: 'faction_free' });
-  expectDecal(frontier, undefined, 'allied Frontier NPC has no personal stencil');
+  expectDecal(frontier, 'livery:faction_free|frontier', 'allied Frontier civil hull wears the owner livery, not the player stencil');
   const otherKestrel = makeShipEntitySpec('ship_kestrel', { team: 0, factionId: 'faction_free' });
-  expectDecal(otherKestrel, undefined, 'another Kestrel is not identified as the player by team');
+  expectDecal(otherKestrel, 'livery:faction_free|frontier', 'another Kestrel wears its owner livery, never the player stencil');
   assert.equal(resolvePalette(otherKestrel).isPlayer, false);
   const paintedKestrel = makeShipEntitySpec('ship_kestrel', {
     team: 0, factionId: 'faction_free', appearance: { hullColor: '#334455' },
@@ -93,6 +94,74 @@ test('other faction defaults still agree across both ship routes', () => {
   }
 });
 
+test('civil haulers draw a clean owner band with a personality decal', () => {
+  const cases = [
+    ['faction_scn', 'concord'], ['faction_mts', 'probate'],
+    ['faction_dmc', 'industrial'], ['faction_free', 'frontier'],
+  ];
+  const previousDocument = globalThis.document;
+  const rectangles = [];
+  const ctx = new Proxy({
+    fillRect(x, y, w, h) { rectangles.push([this.fillStyle, x, y, w, h]); },
+    measureText() { return { width: 10 }; },
+  }, { get(target, key) { return key in target ? target[key] : () => {}; } });
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  try {
+    const { ship, team } = TRAFFIC_ROLES.hauler;
+    const primaries = new Set();
+    for (const [factionId, decal] of cases) {
+      const entity = makeShipEntitySpec(ship, {
+        team, factionId, ai: { archetype: TRAFFIC_ROLES.hauler.archetype, lawful: true },
+      });
+      const palette = paletteFor(entity);
+      expectDecal(entity, `livery:${factionId}|${decal}`, `${factionId} composes its personality decal`);
+      assert.equal(palette.wear, 0);
+      assert.equal(resolvePalette(entity).profile.grime, 0);
+      const sheet = stencilSheetFor(palette.decalId);
+      assert.equal(stencilSheetFor(palette.decalId), sheet, 'each faction reuses its composite sheet');
+      const { primary, accent } = CIVIL_LIVERY[factionId];
+      const span = sheet.texture.image.width;
+      assert.deepEqual(rectangles.slice(-2), [
+        [primary, span * 0.20, span * 0.47, span * 0.60, span * 0.06],
+        [accent, span * 0.20, span * 0.53, span * 0.60, span * 0.03],
+      ]);
+      primaries.add(primary);
+    }
+    assert.equal(primaries.size, cases.length);
+    assert.equal(CIVIL_LIVERY.faction_free.primary, '#4ECBE0', 'Frontier civil livery uses the cyan primary');
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
+test('the livery never lands on hostile, player or military hulls', () => {
+  const hostile = makeEnemySpawnSpec('reaver_pirate', 2, { x: 0, z: 0 });
+  const player = makeShipEntitySpec('ship_drifter', { team: 0, factionId: 'faction_free', isPlayer: true });
+  const military = makeShipEntitySpec('ship_drifter', { team: 0, factionId: 'faction_scn' });
+  const patrol = makeShipEntitySpec(TRAFFIC_ROLES.patrol.ship, {
+    team: TRAFFIC_ROLES.patrol.team, factionId: 'faction_scn',
+    ai: { archetype: TRAFFIC_ROLES.patrol.archetype, passive: true, lawful: true, spawnContext: 'patrol' },
+  });
+  for (const [name, route] of routes) {
+    assert.ok(!String(route(hostile).decalId || '').startsWith('livery:'), `${name}: hostile hull wears no livery`);
+    assert.ok(!String(route(player).decalId || '').startsWith('livery:'), `${name}: player hull wears no livery`);
+    assert.ok(!String(route(military).decalId || '').startsWith('livery:'), `${name}: military hull wears no livery`);
+  }
+  expectDecal(military, 'concord', 'friendly military keeps its authority decal, no band');
+  expectDecal(patrol, 'concord', 'neutral patrol keeps its authority decal');
+});
+
+test('an explicit appearance choice, none, or the Kestrel starter mark wins over civil livery', () => {
+  const bare = makeShipEntitySpec('ship_drifter', { team: 2, factionId: 'faction_scn', appearance: { decalId: 'none' } });
+  expectDecal(bare, 'none', 'civil trader that chose bare deck keeps none');
+  const chosen = makeShipEntitySpec('ship_drifter', { team: 2, factionId: 'faction_scn', appearance: { decalId: 'frontier' } });
+  expectDecal(chosen, 'frontier', 'civil trader that chose a rack decal keeps it');
+  const player = makeShipEntitySpec('ship_kestrel', {
+    team: 0, factionId: 'faction_free', isPlayer: true, appearance: defaultShipAppearance('ship_kestrel'),
+  });
+  expectDecal(player, 'borrowed_time', 'the player Kestrel starter mark suppresses livery');
+});
+
 test('cached authored compositions distinguish a legacy player Kestrel from a matching NPC', () => {
   const npc = { id: 'ship', type: 'ship', team: 0, factionId: 'faction_free',
     radius: 5, isPlayer: false, data: { defId: 'ship_kestrel' } };
@@ -146,6 +215,14 @@ test('procedural nose art keeps the personal motto out of NPCs and stations, and
     const npcRoot = factory.build(npc);
     assert.ok(npcRoot);
     assert.equal(hasPersonalMotto(npcRoot), false, 'NPC has no personal motto');
+    const paintedMeshes = [];
+    npcRoot.traverse((node) => {
+      if (node.material?.userData?.spacefaceHullStencils?.decalId === 'livery:faction_free|frontier') paintedMeshes.push(node);
+    });
+    assert.ok(paintedMeshes.length, 'fallback hull draws the civil sheet');
+    for (const mesh of paintedMeshes) {
+      assert.equal(mesh.geometry.attributes.sfHullPosition.count, mesh.geometry.attributes.position.count);
+    }
     const playerRoot = factory.build(player);
     assert.ok(playerRoot);
     assert.equal(hasPersonalMotto(playerRoot), true, 'player retains the personal motto');

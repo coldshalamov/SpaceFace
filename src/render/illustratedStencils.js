@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { drawSmileyCell, smileyAtlasImage, whenSmileyAtlasReady } from './smileyMark.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
+import { civilLiveryFor } from '../data/palettes.js';
 
 const SHEET = 1024;
 // The beam only spans size.z/spanMax of the sheet on a typical hull, so every mark stays inside
@@ -650,6 +651,40 @@ function drawReachTag(ctx, rng) {
   chip(ctx, px(0.50), px(0.48), px(0.24), px(0.14), 14, rng);
 }
 
+/** Paint the personality mark in the panel beside the clean owner band. */
+function drawCivilLivery(ctx, livery, personalitySpec) {
+  if (personalitySpec) {
+    ctx.save();
+    ctx.translate(px(0.32), px(0.22));
+    ctx.scale(0.35, 0.35);
+    personalitySpec.draw(ctx, mulberry32(personalitySpec.seed));
+    ctx.restore();
+  }
+  paintOver(ctx);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = livery.primary;
+  ctx.fillRect(px(0.20), px(0.47), px(0.60), px(0.06));
+  ctx.fillStyle = livery.accent;
+  ctx.fillRect(px(0.20), px(0.53), px(0.60), px(0.03));
+}
+
+/** The parameterized per-faction livery sheet (`livery:<factionId>`, optionally `|decal` for the
+ * composite with the hull's personality mark). One drawer per style id cannot carry a colour, so
+ * the faction lives in the id and the drawer reads its primary/accent from CIVIL_LIVERY. */
+function liverySpecFor(base) {
+  const match = /^livery:([A-Za-z0-9_]+)(?:\|([A-Za-z0-9_]+))?$/.exec(base);
+  if (!match) return null;
+  const livery = civilLiveryFor(match[1]);
+  if (!livery) return null;
+  const personalitySpec = match[2] ? STYLE_DRAWERS[match[2]] || null : null;
+  return {
+    draw(ctx) { drawCivilLivery(ctx, livery, personalitySpec); },
+    seed: 0,
+    strength: 0.98,
+    atlas: personalitySpec?.atlas === true,
+  };
+}
+
 const STYLE_DRAWERS = {
   borrowed_time: { draw: drawBorrowedTime, seed: 0x5eed101, strength: 0.95 },
   concord: { draw: drawConcord, seed: 0xc0dc071, strength: 0.85 },
@@ -730,12 +765,11 @@ function paintSheet(sheet) {
  * stencil atlas has decoded, by re-uploading this one sheet, never per frame. */
 export function stencilSheetFor(decalId, { personal = null } = {}) {
   const base = String(decalId || '') || 'none';
-  const spec = STYLE_DRAWERS[base] || null;
-  if (!spec && !personal) return null;
-  if (!spec && base !== 'none') return null;
   const id = personal ? `${base}+${personal}` : base;
   let sheet = sheets.get(id);
   if (!sheet) {
+    const spec = STYLE_DRAWERS[base] || liverySpecFor(base);
+    if (!spec && (!personal || base !== 'none')) return null;
     const canvas = typeof document !== 'undefined'
       ? document.createElement('canvas')
       : null;
