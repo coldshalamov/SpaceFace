@@ -6,6 +6,20 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 15:05: D and E pools = bug hunt over today's work.** Today landed ~150 commits, and the show needs them to
+  work together.
+  - **Manager D: sim, flight, combat, save, input.** Run read-only `codexro` hunts over today's commits in those
+    areas (`git log --since=06:00 -- src/core src/systems src/sim src/ai src/combat src/save src/systems/input.js`).
+    Split them into 3-4 packets by area, each asking "what breaks for a player on the ordinary first-hour route?".
+    Fix every real, player-facing finding with one builder each. Also regenerate
+    `design/program/engine/inventory.json`, `src/ui/gameGraphModules.js` and the localization catalog from HEAD.
+  - **Manager E: render, UI, audio, camera.** Do the same over `src/render src/ui src/audio`. Include the doc
+    leftovers (`ADAPTER.md`, `presentation/AGENTS.md`, `physics.md`) as tier 1.
+  - **Off limits:** tetherGameplay, orbitAssist, flightV3 aim and input latch code. The lead's tether agent holds
+    them.
+  - Gate per fix: focused tests through the live route, plus `check:sim:quick` twice with the same hash for sim
+    files. **No new jobs after 16:00.** Fixes from the sweep continue to 17:15.
+
 - **12-10 14:45: OWNER: "there's almost never any reason for agents to queue."** NO WAITING, from now on:
   - **The lock is only for full boots.** `game-lock` is ONLY for a full game boot (check:play-route, gate:show,
     Electron). Run tests, `check:sim:quick`, replays and ui-bench directly. Never wrap them in game-lock, never wait
