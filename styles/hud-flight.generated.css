@@ -111,8 +111,8 @@
   /* Desktop audit (ui-bench --audit, 1536x864 + 1280x720): the speed numeral and the Heat label
      sat at 4.23:1 / 4.21:1 composited contrast over the bright floor; pure paper white clears
      4.5:1 at both sizes. The chart foot keys and the Q More pill carried only 3-5px of vertical
-     padding, so their text sat ~5px from the pill edge (floor 12px); 11px lifts every side past
-     it. The dock is bottom-anchored, so the taller keys push the chart up, never offscreen. */
+     padding, so their text sat ~5px from the pill edge (floor 12px); taller padding lifts every
+     side past it. The dock is bottom-anchored, so the taller keys push the chart up, never offscreen. */
   #hud .orr-hud-cluster .orr-numeral { color:#ffffff; }
   #hud .orr-visor__line .orr-label { color:#ffffff; }
   #hud .sf-flight-chart__open, #hud .sf-flight-chart__range { padding:13px 12px; }
