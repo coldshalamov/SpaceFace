@@ -254,6 +254,68 @@ export function partnersOf(id) {
   return PARTNERS.get(id) || NO_STACKS;
 }
 
+/**
+ * Named combos (fh2-feel-swarm-curve-32): the first live occurrence of a pair of ranked
+ * primitives in a run gets a stencil name, once per combo per run. Table data only — the
+ * run owner (runSession) watches the named sim receipt, gates on `needs`, and emits
+ * `run:comboSeen { id, name }`; the kill-word surface draws the name. `needs` rows are
+ * `[ranked card id, minimum capped rank]`, each attainable under that card's landed cap.
+ */
+export const SWARM_COMBOS = Object.freeze([
+  Object.freeze({
+    id: 'firestorm',
+    name: 'FIRESTORM',
+    needs: Object.freeze([
+      Object.freeze([SWARM_RANK_FLAME_ID, 2]),
+      Object.freeze([SWARM_RANK_KNOCK_ID, 1]),
+    ]),
+    event: 'combat:statusApplied',
+  }),
+  Object.freeze({
+    id: 'ricochet_wall',
+    name: 'RICOCHET WALL',
+    needs: Object.freeze([
+      Object.freeze([SWARM_RANK_SHOT_ID, 2]),
+      Object.freeze([SWARM_RANK_BOUNCE_ID, 1]),
+    ]),
+    event: 'projectile:bounced',
+  }),
+  Object.freeze({
+    id: 'lance_wall',
+    name: 'LANCE WALL',
+    needs: Object.freeze([
+      Object.freeze([SWARM_RANK_SHOT_ID, 2]),
+      Object.freeze([SWARM_RANK_PIERCE_ID, 1]),
+    ]),
+    event: 'projectile:pierced',
+  }),
+  Object.freeze({
+    id: 'burn_through',
+    name: 'BURN THROUGH',
+    needs: Object.freeze([
+      Object.freeze([SWARM_RANK_FLAME_ID, 1]),
+      Object.freeze([SWARM_RANK_PIERCE_ID, 2]),
+    ]),
+    event: 'projectile:pierced',
+  }),
+]);
+
+const COMBO_BY_ID = new Map(SWARM_COMBOS.map((combo) => [combo.id, combo]));
+
+/** The named-combo row for `id`, or null. */
+export function swarmComboById(id) {
+  return COMBO_BY_ID.get(id) || null;
+}
+
+/** True when the run holds every ranked primitive this combo needs, at its capped rank. */
+export function swarmComboNeedsMet(run, combo) {
+  if (!run || !combo || !Array.isArray(combo.needs)) return false;
+  for (const [id, minRank] of combo.needs) {
+    if (Math.min(swarmRankCapFor(id), swarmRunRank(run, id)) < minRank) return false;
+  }
+  return true;
+}
+
 /** Sum of held ranks across every ranked card in the run (each card capped at its own max). */
 export function swarmRankTotal(run) {
   let total = 0;
