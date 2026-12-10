@@ -6,6 +6,20 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 09:25: MORE LANES, WHOLE PLAN.** Two more managers join, each keeping 3 builders busy (Ember first):
+  - **Manager D (the rest of the game):** every open job in lanes `sim`, `screens` and `assets` that is not on
+    lists A or C.
+  - **Manager E (the rest of the picture):** every open job in lane `render` that is not on list B.
+
+  D and E pick by `playerValue` (highest first), then `wave`, and skip jobs whose `dependsOn` have not landed. As
+  A, B and C land work, more of their jobs unlock. The same two holds apply (PR 1365 chain, native-default).
+
+  A, B and C: when your own list has nothing startable, take from the D or E pool in your area rather than
+  stopping.
+
+  **Memory guard for every manager:** before starting a builder, check free memory:
+  `powershell -NoProfile -Command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB"` (GB). Under 3
+  GB, start nothing; review instead until it recovers.
 - **12-10 09:20: SPEED FIRST. `NOW.md` REPLACES CLAIMS.**
   - The board is `NOW.md` at the repo root (untracked). Before a builder starts, the manager adds the line
     `HH:MM <manager>/<seat> <job id> <files>`, and deletes it when the job ends.
