@@ -105,9 +105,12 @@ export const ATTACK_TRAITS = freezeDeep([
     },
     stack: [
       { mode: 'add', target: 'emitter.rootCount', perRank: 1 },
-      { mode: 'set', target: 'emitter.laneWu', perRank: 8 },
-      { mode: 'mul', target: 'costs.payloadScale', perRank: 0.9 },
-      { mode: 'mul', target: 'costs.heatScale', perRank: 1.1 },
+      // Parallel layout (fh2-feel-swarm-curve-02): rootCount is the parallel bolt count and
+      // laneWu the parallel spacing — 16 WU between neighbouring bolts, centred on the aim
+      // line (rank 1: -8/+8, rank 2: -16/0/+16). Every bolt flies the aim heading at full
+      // damage; the shot runs 20% hotter per rank.
+      { mode: 'set', target: 'emitter.laneWu', perRank: 16 },
+      { mode: 'mul', target: 'costs.heatScale', perRank: 1.2 },
       { mode: 'add', target: 'constraints.lineageProcBudget', perRank: 4 },
     ],
     inheritance: inheritBlock(true, false, false),
@@ -115,7 +118,7 @@ export const ATTACK_TRAITS = freezeDeep([
     triggers: [],
     text: {
       summary: 'Fire {rank} more bolt(s) side by side with the first. Total heat rises.',
-      detail: 'The "+1 Shot" card: every rank adds one more bolt in a row across the muzzle, all on the aim line, never a fan. Each extra bolt is generation 0 and draws one lineage proc; the proc budget grows with the row so every bolt can still bounce and pierce. Children do not inherit the extra bolts.',
+      detail: 'The "+1 Shot" card: every rank adds one more bolt in a row across the muzzle, all on the aim line, never a fan. Every bolt carries full damage and heat rises 20% per rank. Each extra bolt is generation 0 and draws one lineage proc; the proc budget grows with the row so every bolt can still bounce and pierce. Children do not inherit the extra bolts.',
     },
   },
   {

@@ -195,7 +195,9 @@ test('exit gate: Pulse Laser + Autocannon produce >=3 distinct legal compiled fo
   assert.equal(pulseDirect.rootCount, 1);
   assert.equal(pulseTwin.rootCount, 2);
   assert.ok(pulseTwin.heatScale > pulseDirect.heatScale);
-  assert.ok(pulseTwin.payloadTotal < pulseDirect.payloadTotal);
+  // fh2-feel-swarm-curve-02: +1 Shot bolts are parallel rows at full damage — heat, not
+  // weaker payload, is the cost of the extra bolt.
+  assert.equal(pulseTwin.payloadTotal, pulseDirect.payloadTotal);
   assert.equal(pulseSplit.splitCount, 2);
   assert.equal(autoPierce.pierce, 2);
   assert.equal(autoPierce.sourceWeaponId, 'wpn_autocannon_s');

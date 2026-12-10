@@ -36,7 +36,7 @@ export const ADVENTURE_TRAIT_MAP = freezeDeep([
     training: { careerId: 'hunter', stepId: 'doctrine_pursuit' },
     legality: 'legal',
     collateral: { civilians: 'spread_warning', cargo: 'none' },
-    blurb: 'Mount synchronizer. Fires a second, weaker shot with every trigger pull. Heat and spread rise.',
+    blurb: 'Mount synchronizer. Fires another full-strength shot beside the first, side by side, on every trigger pull. Heat rises.',
   },
   {
     traitId: 'mod_piercing_core',
