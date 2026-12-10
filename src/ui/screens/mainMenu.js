@@ -450,6 +450,30 @@ export function latestContinueSave(slots) {
   return latestSave(eligible);
 }
 
+/** The slot Continue hands to the save owner. Before the save registry exists (the streaming
+ *  title), the choice came from persisted index cards, which can name an unreadable newest
+ *  slot: 'latest' is the only spelling whose owner-side fallback skips past it. Once the
+ *  registry is live the displayed slot is settled and is handed over exactly. */
+function titleContinueHandSlot(ctx, slot) {
+  try {
+    const sys = ctx && ctx.registry && typeof ctx.registry.get === 'function' ? ctx.registry.get('save') : null;
+    return sys ? slot : 'latest';
+  } catch (_) { return 'latest'; }
+}
+
+/** Swarm's best round on the door face, reread from the settled record each time the title
+ *  shows, so a best set on the last run is standing there right after Run Over. Blank when
+ *  no run has been played. The records store loads after the title is up; failures stay blank. */
+function refreshSwarmBestBadge(button) {
+  if (!button || typeof button.querySelector !== 'function') return;
+  import('../../systems/survivalRecords.js').then((m) => {
+    const profile = m.loadCrucibleMeta();
+    const best = profile && profile.records && profile.records.lifetime ? profile.records.lifetime.deepestWave : 0;
+    const status = button.querySelector('.of-door__status');
+    if (status) status.textContent = best > 0 ? `Best: round ${best}` : '';
+  }).catch(() => {});
+}
+
 /** The Continue door's own line: the ship, the place, the time played — never the slot, the clock
  *  or the bank balance (those stay on the Load screen). */
 function continueDoorLine(meta) {
@@ -776,16 +800,8 @@ export const mainMenuScreen = {
     // the boot and title-continue checks query.
     const saveSummary = dressDoor(bContinue, TITLE_DOORS.adventure, TITLE_DOORS.adventure.goSaved, 'adventure');
     saveSummary.classList.add('sf-menu-save-summary');
-    // Swarm's best round, once a run has been played. The records store is large, so it loads after the
-    // title is up; a failure or an empty profile leaves the line blank.
-    if (bSwarm) {
-      import('../../systems/survivalRecords.js').then((m) => {
-        const profile = m.loadCrucibleMeta();
-        const best = profile && profile.records && profile.records.lifetime ? profile.records.lifetime.deepestWave : 0;
-        const status = bSwarm.querySelector('.of-door__status');
-        if (best > 0 && status) status.textContent = `Best: round ${best}`;
-      }).catch(() => {});
-    }
+    // Swarm's best round, once a run has been played; onShow rereads it (refreshSwarmBestBadge).
+    if (bSwarm) refreshSwarmBestBadge(bSwarm);
     // The art leans a few pixels away from the pointer over a lit door (a parallax of the picture only;
     // the card never moves). Reduced motion keeps it still.
     stage.addEventListener('pointermove', (ev) => {
@@ -990,7 +1006,7 @@ export const mainMenuScreen = {
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
         this._showContinueFade(ctx, String(loc));
-        ctx.bus.emit('game:load', { slot: latest.slot });
+        ctx.bus.emit('game:load', { slot: titleContinueHandSlot(ctx, latest.slot) });
         return;
       }
       case 'newGame': {
@@ -1293,6 +1309,9 @@ export const mainMenuScreen = {
   onShow(ctx) {
     this._swarmDoorBusy = false;
     this._render(ctx);
+    // The title is cached across runs: a Swarm best settled while it was hidden must be
+    // standing on the door now, not the read from the mount.
+    refreshSwarmBestBadge(refs && refs.bSwarm);
     this._shown = true;
     this._showToken = (this._showToken || 0) + 1;
     this._arrived = false;
