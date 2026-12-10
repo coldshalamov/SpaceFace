@@ -7,6 +7,26 @@
 //   bloom.js / spaceRenderGraph.js : { ...LOOK_POST_UNIFORMS } in the composite material
 import { Vector3 } from 'three';
 import { DEFAULT_LOOK_MOOD, FOUNDRY_LIGHT, resolveLookMood } from '../data/lookMoods.js';
+import { resolveBackgroundComposition } from '../data/sectorVisualProfiles.js';
+
+export function resolveLookSkyAngle(profile, moodId) {
+  const hero = profile?.background?.composition?.signatureHero;
+  if (!Number.isFinite(hero?.lightAngle) || resolveLookMood(moodId).keyAngle === 'authored') return null;
+  return resolveBackgroundComposition(profile).signatureHero?.lightAngle ?? null;
+}
+
+/** Re-aim the sector rig's target in the sky shader's screen space, retaining its key height. */
+export function setLookKeyAngle(frame, angle, fillColor, tiltDeg = 60) {
+  if (!Number.isFinite(angle)) return;
+  const offset = frame.keyOffset;
+  const tilt = tiltDeg * Math.PI / 180;
+  // The chase camera looks along +Z. Its right is -X and its up is (0, cos(tilt), sin(tilt)).
+  const upY = Math.cos(tilt);
+  const upZ = Math.sin(tilt);
+  const reach = Math.hypot(offset.x, offset.y * upY + offset.z * upZ);
+  offset.set(-reach * Math.cos(angle), offset.y, (reach * Math.sin(angle) - offset.y * upY) / upZ);
+  if (Number.isFinite(fillColor)) frame.colors.fill.setHex(fillColor);
+}
 
 export function foundryLookProfile(profile) {
   return { ...profile, look: 'foundry', lighting: FOUNDRY_LIGHT.rig };

@@ -182,6 +182,7 @@ export const LOOK_MOODS = deepFreeze({
 
   // Sker Haven: a yard at night under sodium lamps. Amber against deep blue.
   sodium_yard: {
+    keyAngle: 'authored',
     surface: {
       rockFill: 0.65, // dark moods keep a lower rock floor than the base (neon_noir sits here too)
       bandMix: 0.26,
@@ -270,6 +271,7 @@ export const LOOK_MOODS = deepFreeze({
 
   // Pallas Drift: ice. Blue-white key, violet edge, steel shadows, the highest gloss.
   cold_drift: {
+    keyAngle: 'authored',
     surface: {
       albedoSaturation: 1.18,
       shadowTint: [0.62, 0.68, 1.14],
@@ -309,6 +311,7 @@ export const LOOK_MOODS = deepFreeze({
 
   // The anomaly: wrong-coloured light. Violet key, acid-green edge.
   void_signal: {
+    keyAngle: 'authored',
     surface: {
       rockFill: 0.65, // dark moods keep a lower rock floor than the base (neon_noir sits here too)
       albedoSaturation: 1.28,
@@ -467,6 +470,7 @@ export function resolveLookMood(id) {
     const over = LOOK_MOODS[key];
     mood = deepFreeze({
       id: key,
+      keyAngle: over.keyAngle,
       surface: { ...LOOK_BASE.surface, ...(over.surface || {}) },
       post: { ...LOOK_BASE.post, ...(over.post || {}) },
       rig: { ...LOOK_BASE.rig, ...(over.rig || {}) },

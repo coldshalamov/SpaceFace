@@ -500,7 +500,9 @@ import { prepareNocturneShadowCamera } from './nocturne/shadows.js';
 import { syncBolusView, disposeBolusView } from './bolusView.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
-import { arenaLookProfile, beginLookMood, foundryLookProfile, updateLook } from './look.js';
+import {
+  arenaLookProfile, beginLookMood, foundryLookProfile, resolveLookSkyAngle, setLookKeyAngle, updateLook,
+} from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { foundryHallAnchorForStart } from '../data/foundryHall.js';
 import { createFoundrySet, isFoundrySetEntry, releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
@@ -1338,6 +1340,8 @@ export function arenaSectorForEntry(state, sectorId) {
 }
 
 const SECTOR_PALETTE_LERP_SECONDS = 1.5;
+const SECTOR_KEY_OFFSET = { x: 60, y: 140, z: 40 };
+const SECTOR_RIM_POSITION = { x: -70, y: 50, z: -60 };
 const SECTOR_LIGHT_INTENSITIES = { ambient: 0.85, key: 1.7, rim: 0.7, fill: 0.35 };
 // World simulation keeps the corridor sector plus reduced neighbours alive.
 // Render residency is the table plus a measured approach runway (fast-ship
@@ -9756,9 +9760,13 @@ export const render = {
     // dynamic pool's constant 2 points plus the hero rim and player headlight cones mounted below.
     // Desktop total: 7 lights, never changing.
     const ambient = { color: new THREE.Color(corePalette.ambient), intensity: SECTOR_LIGHT_INTENSITIES.ambient };
-    const key = new THREE.DirectionalLight(corePalette.key, SECTOR_LIGHT_INTENSITIES.key); key.position.set(60, 140, 40); scene.add(key);
-    const rim = new THREE.DirectionalLight(corePalette.rim, SECTOR_LIGHT_INTENSITIES.rim); rim.position.set(-70, 50, -60); scene.add(rim);
-    const fill = { color: new THREE.Color(corePalette.fill), intensity: SECTOR_LIGHT_INTENSITIES.fill, position: new THREE.Vector3(20, 30, 120) };
+    const key = new THREE.DirectionalLight(corePalette.key, SECTOR_LIGHT_INTENSITIES.key);
+    key.position.copy(SECTOR_KEY_OFFSET);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(corePalette.rim, SECTOR_LIGHT_INTENSITIES.rim);
+    rim.position.copy(SECTOR_RIM_POSITION);
+    scene.add(rim);
+    const fill = { color: new THREE.Color(corePalette.fill), intensity: SECTOR_LIGHT_INTENSITIES.fill };
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); hemisphere.name = 'SF_SectorHemisphere'; scene.add(hemisphere);
     // DUST P3b — hero rim rake for the player hull (src/render/heroRig.js). Mounted with the
     // rig, before the shader warm-up, desktop contexts only (the phone census stays as
@@ -31963,7 +31971,7 @@ export const render = {
       ctx.floorY = apron ? apron.y : (Number.isFinite(lawFloorY) ? lawFloorY : -24);
       ctx.hallCenter = apron || foundry?.center || stageDeck?.center || null;
       ctx.frameOrigin = this._frameMembrane ? this._frameMembrane.origin : null;
-      ctx.keyLightOffset = this._keyLightOffset || null;
+      ctx.keyLightOffset = this._keyLightOffset || this._sectorPaletteRig?.keyOffset || null;
       ctx.keyLight = this._keyLight || null;
       ctx.state = apron ? apron : this.state;
       ctx.entityFrame = apron ? null : this._entityFrame;
@@ -31998,83 +32006,60 @@ export const render = {
       const { light, look } = this._heroRig;
       light.color.setHex(moodId === 'lagrange_core' ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
     }
-    beginLookMood(moodId,
-      this._lookMoodApplied === true && this.state.mode !== 'loading' ? SECTOR_PALETTE_LERP_SECONDS : 0);
+    const seconds = this._lookMoodApplied === true && this.state.mode !== 'loading'
+      ? SECTOR_PALETTE_LERP_SECONDS : 0;
+    beginLookMood(moodId, seconds);
     this._lookMoodApplied = true;
+    // Arena backdrops can reuse an Adventure sector's sky (including its planet). Their mounted
+    // stage keeps its own rig even when both doors visit the same sector.
+    const arenaOwnsRig = this._foundrySet || this._arenaStageSet;
+    const skyAngle = arenaOwnsRig ? null : resolveLookSkyAngle(profile, moodId);
     // The guard must consider the authored light rig too. Two sectors can share a palette class
     // while authoring different key/fill ratios, and — more importantly — the boot sector's palette
     // is already the construction-time target, so keying only on palette identity would skip the
     // very first transition and leave the authored rig unapplied for the whole opening sector.
-    if (palette === this._sectorPaletteTarget && lighting === this._sectorLightingTarget) return;
+    if (palette === this._sectorPaletteTarget && lighting === this._sectorLightingTarget && skyAngle === rig.skyAngle) return;
 
     this._sectorPaletteTarget = palette;
     this._sectorLightingTarget = lighting;
+    rig.blendKey = seconds > 0 && !arenaOwnsRig
+      && (skyAngle != null || rig.skyAngle != null || (rig.active && rig.blendKey));
+    rig.skyAngle = skyAngle;
     writeRigToSectorPaletteFrame(rig.start, rig);
     writePaletteToSectorPaletteFrame(rig.target, palette, lighting);
     rig.elapsed = 0;
     rig.active = true;
-    this._aimKeyLightAtSignatureHero(profile);
-  },
 
-  // Point the key light at the sector's authored signature body, and put the rim opposite it.
-  //
-  // The three directional lights were constructed at fixed arbitrary positions — key (60,140,40),
-  // rim (-70,50,-60), fill (20,30,120) — with no relationship to anything visible. So the ship's lit
-  // side and the one bright object on screen disagreed, and the frame had no readable light source:
-  // exactly the "no convincing environmental key source, weak rim separation" note independent
-  // review returned every round.
-  //
-  // The chase camera is fixed-tilt and never yaws, so screen-space direction maps to a stable world
-  // direction: screen +x is world +x, and screen +y is world -z (the camera looks down +Z). The
-  // authored `signatureHero.screenNdc` therefore converts directly into a light direction, which
-  // keeps this data-driven — a sector that moves its landmark moves its key light with it.
-  //
-  // Intensities are NOT touched here; those stay owned by the authored `profile.lighting` rig and
-  // its transition. Only direction changes, so the shadow camera's ortho box still frames the same
-  // local action.
-  _aimKeyLightAtSignatureHero(profile) {
-    const rig = this._sectorPaletteRig;
-    if (!rig || !rig.lights) return;
     if (this._foundrySet) {
       this._keyLightOffset = FOUNDRY_LIGHT.keyOffset;
       this._updateShadowFollow(true);
       return;
     }
-    const hero = profile && profile.background
-      && profile.background.composition && profile.background.composition.signatureHero;
-    const ndc = hero && Array.isArray(hero.screenNdc) ? hero.screenNdc : null;
-    // No authored landmark: keep the construction-time rig rather than inventing a direction.
-    if (!ndc) return;
-    const nx = Number(ndc[0]) || 0;
-    const ny = Number(ndc[1]) || 0;
-    const KEY_DIST = 160;
-    // LOOK-05A: the key sits at 45 degrees above the horizon, same azimuth, so faces turned away from it fall into shade and
-    // a rock reads as a form. Elevation = height / horizontal reach; a landmark dead centre keeps the old height.
-    const KEY_HORIZ = KEY_DIST * Math.hypot(nx, ny);
-    const KEY_HEIGHT = KEY_HORIZ > 40 ? KEY_HORIZ * Math.tan(Math.PI / 4) : 96;
-    // Rim and fill keep their old heights (96-based): hull rim is tuned and this change is about rocks.
-    const RIM_HEIGHT = 96 * 0.45;
-    const FILL_HEIGHT = 96 * 0.18;
-    // Light POSITION is the direction light arrives FROM, so place it on the landmark's side.
-    //
-    // The offset is STORED, not just applied: _updateShadowFollow re-places the key light every
-    // frame so the shadow ortho box tracks the player, and it used to do that with a literal
-    // (60,140,40). Writing the position here alone was silently reverted on the next frame.
-    this._keyLightOffset = { x: nx * KEY_DIST, y: KEY_HEIGHT, z: -ny * KEY_DIST };
+
+    const target = rig.target;
+    const ndc = profile?.background?.composition?.signatureHero?.screenNdc;
+    target.keyOffset.copy(SECTOR_KEY_OFFSET);
+    target.rimPosition.copy(SECTOR_RIM_POSITION);
+    if (ndc) {
+      const x = ndc[0] * 160;
+      const z = -ndc[1] * 160;
+      const reach = Math.hypot(x, z);
+      target.keyOffset.set(x, reach > 40 ? reach : 96, z);
+    }
+    setLookKeyAngle(target, skyAngle, palette.nebulaTint, this.state.camera?.tilt || 60);
+    if (ndc || skyAngle != null) {
+      target.rimPosition.set(-target.keyOffset.x * 0.9, 96 * 0.45, -target.keyOffset.z * 0.9);
+    }
     this._shadowMapDirty = true;
-    rig.lights.key.position.set(nx * KEY_DIST, KEY_HEIGHT, -ny * KEY_DIST);
-    // Rim sits opposite and lower, so hulls get a cool separating edge away from the key.
-    rig.lights.rim.position.set(-nx * KEY_DIST * 0.9, RIM_HEIGHT, ny * KEY_DIST * 0.9);
-    // Fill becomes PLANET BOUNCE rather than a generic frontal lift.
-    //
-    // Review reports the ship as "dim" in every round. The cause is not too little key — it is that
-    // `ambient` is authored at 0.15 for true-black space, so nothing lifts the shadow side, and the
-    // one enormous lit body on screen throws no light back. A gas giant filling that much of the
-    // frame is physically a huge bounce card. Placing fill on the LANDMARK side but low and wide
-    // (rather than frontal) makes the shadowed hull pick up the planet instead of going to black,
-    // which is also review's "colored atmospheric fill" note — the fill takes the sector palette's
-    // fill hue, so a warm giant bounces warm and an ice body bounces cold.
-    rig.lights.fill.position.set(nx * KEY_DIST * 0.7, -FILL_HEIGHT, -ny * KEY_DIST * 0.7);
+    if (!rig.blendKey) {
+      rig.keyOffset.copy(target.keyOffset);
+      rig.rimPosition.copy(target.rimPosition);
+      applySectorRigDirections(rig);
+    }
+    if (skyAngle != null && seconds === 0) {
+      rig.active = false;
+      applySectorPaletteFrame(rig, target);
+    }
   },
 
   _updateSectorPaletteTransition(frameDt) {
@@ -32091,10 +32076,21 @@ export const render = {
     rig.elapsed = Math.min(SECTOR_PALETTE_LERP_SECONDS, rig.elapsed + dt);
     const rawT = SECTOR_PALETTE_LERP_SECONDS > 0 ? rig.elapsed / SECTOR_PALETTE_LERP_SECONDS : 1;
     const t = rawT * rawT * (3 - 2 * rawT);
-    lerpSectorPaletteFrame(rig, rig.start, rig.target, t);
+    if (rig.blendKey) {
+      if (rawT >= 1) {
+        rig.keyOffset.copy(rig.target.keyOffset);
+        rig.rimPosition.copy(rig.target.rimPosition);
+      } else {
+        rig.keyOffset.lerpVectors(rig.start.keyOffset, rig.target.keyOffset, t);
+        rig.rimPosition.lerpVectors(rig.start.rimPosition, rig.target.rimPosition, t);
+      }
+      applySectorRigDirections(rig);
+    }
     if (rawT >= 1) {
       rig.active = false;
       applySectorPaletteFrame(rig, rig.target);
+    } else {
+      lerpSectorPaletteFrame(rig, rig.start, rig.target, t);
     }
   },
 
@@ -35010,9 +35006,8 @@ export const render = {
     if (this.drawPreparedFrame() === true) publishSceneTruthPlayStep(this);
   },
 
-  // Center the key light + its shadow camera on the player each frame. The light direction stays
-  // fixed (60,140,40 offset); only the origin translates so shadows track the player across the
-  // sector instead of being pinned to world (0,0,0) and clipping at the frustum edge.
+  // Center the key light and its shadow camera on the player, preserving the rig's direction
+  // as the origin translates so shadows stay in the local frustum.
   _updateShadowFollow(commit = true) {
     if (!this._keyLight) return false;
     if (!this.renderer.shadowMap || !this.renderer.shadowMap.enabled) return false;
@@ -35025,13 +35020,9 @@ export const render = {
       px = local.x;
       pz = local.z;
     }
-    // Offset comes from _aimKeyLightAtSignatureHero when the sector authors a signature landmark,
-    // so shadow-follow preserves the landmark-derived light direction instead of forcing the old
-    // literal back every frame. Falls back to the original constant when nothing is authored.
-    const off = this._sectorPaletteRig?.lookKeyOffset || this._keyLightOffset;
-    const ox = off ? off.x : 60;
-    const oy = off ? off.y : 140;
-    const oz = off ? off.z : 40;
+    const rig = this._sectorPaletteRig;
+    const off = rig?.lookKeyOffset || this._keyLightOffset || rig?.keyOffset || SECTOR_KEY_OFFSET;
+    const { x: ox, y: oy, z: oz } = off;
     const texel = shadowTexelWorldSize(
       this._shadowOrthoExtent,
       this._keyLight.shadow?.mapSize?.x,
@@ -37518,10 +37509,14 @@ function foldSectorRigHemisphere(rig) {
   hemisphere.intensity = 1;
 }
 
-function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLight, hemisphere = null) {
+export function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLight, hemisphere = null) {
   const rig = {
     scene,
     lights: { ambient: ambientLight, key: keyLight, rim: rimLight, fill: fillLight, hemisphere },
+    keyOffset: keyLight.position.clone().sub(keyLight.target.position),
+    rimPosition: rimLight.position.clone(),
+    skyAngle: null,
+    blendKey: false,
     fold() { foldSectorRigHemisphere(rig); },
     start: createSectorPaletteFrame(),
     target: createSectorPaletteFrame(),
@@ -37534,8 +37529,17 @@ function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLig
   return rig;
 }
 
+function applySectorRigDirections(rig) {
+  if (rig.lookKeyOffset) return; // Lagrange's mounted core owns these two directionals.
+  const { key, rim } = rig.lights;
+  key.position.copy(key.target.position).add(rig.keyOffset);
+  rim.position.copy(rig.rimPosition);
+}
+
 function createSectorPaletteFrame() {
   return {
+    keyOffset: new THREE.Vector3(),
+    rimPosition: new THREE.Vector3(),
     colors: {
       ambient: new THREE.Color(),
       key: new THREE.Color(),
@@ -37549,6 +37553,8 @@ function createSectorPaletteFrame() {
 }
 
 function writeRigToSectorPaletteFrame(frame, rig) {
+  frame.keyOffset.copy(rig.keyOffset);
+  frame.rimPosition.copy(rig.rimPosition);
   frame.colors.ambient.copy(rig.lights.ambient.color);
   frame.colors.key.copy(rig.lights.key.color);
   frame.colors.rim.copy(rig.lights.rim.color);
