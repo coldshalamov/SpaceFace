@@ -10,8 +10,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  AFTER_LAYOUT_BUDGET_MS, afterLayout, createAvoidRects, refreshDueAvoidRects,
+  AFTER_LAYOUT_BUDGET_MS, afterLayout, createAvoidRects, frameInsetsFromRects,
+  invalidateAvoidRects, refreshDueAvoidRects,
 } from '../src/ui/hudAvoidRects.js';
+import { getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
 
 class FakeResizeObserver {
   static all = [];
@@ -120,6 +122,154 @@ test('one pass reads every rectangle before any writer touches the DOM', () => {
 
   assert.deepEqual(order, ['read', 'write']);
   assert.equal(stats.rectReads, 1, 'the reader measured once, before the writer moved anything');
+});
+
+// --- Frame-insets publish (fh2-feel-frame-05): the HUD snapshot tells the camera where it sits.
+
+function rectPanel(order, stats, rect) {
+  return {
+    order,
+    hidden: false,
+    isConnected: true,
+    parentElement: null,
+    hasAttribute: () => false,
+    getBoundingClientRect() {
+      stats.rectReads += 1;
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    },
+    compareDocumentPosition(other) { return other.order > order ? 4 : 2; },
+  };
+}
+
+function insetDoc(panels, stats, clock, viewport, framed) {
+  const resizeHandlers = [];
+  const view = {
+    performance: { now: () => clock.t },
+    addEventListener: (_event, fn) => { resizeHandlers.push(fn); },
+    setTimeout: (fn) => setTimeout(fn, 0),
+    innerWidth: viewport.w,
+    innerHeight: viewport.h,
+  };
+  if (framed) view.ResizeObserver = FakeResizeObserver;
+  const hud = {
+    querySelectorAll(selector) {
+      stats.queries += 1;
+      return String(selector).includes('.sf-sj__col') ? [] : panels;
+    },
+  };
+  const uiRoot = { querySelectorAll: () => [], childElementCount: 0 };
+  const doc = {
+    defaultView: view,
+    documentElement: { clientWidth: viewport.w, clientHeight: viewport.h },
+    getElementById: (id) => (id === 'hud' ? hud : id === 'ui-root' ? uiRoot : null),
+    querySelectorAll: () => [],
+    _setViewport(w, h) {
+      view.innerWidth = w; view.innerHeight = h;
+      doc.documentElement.clientWidth = w; doc.documentElement.clientHeight = h;
+    },
+    _fireResize() { for (const fn of resizeHandlers) fn(); },
+  };
+  return doc;
+}
+
+const closeTo = (actual, expected, label) => assert.ok(
+  Math.abs(actual - expected) < 1e-9, `${label}: expected ${expected}, got ${actual}`,
+);
+
+test('desktop panels publish top/bottom/left/right NDC insets from the measured rects', () => {
+  FakeResizeObserver.all = [];
+  const stats = { rectReads: 0, queries: 0 };
+  const clock = { t: 0 };
+  const panels = [
+    rectPanel(1, stats, { left: 440, top: 8, width: 400, height: 46 }),    // top banner
+    rectPanel(2, stats, { left: 16, top: 180, width: 204, height: 170 }),  // left column
+    rectPanel(3, stats, { left: 1060, top: 210, width: 204, height: 150 }), // right panel
+    rectPanel(4, stats, { left: 480, top: 700, width: 320, height: 140 }), // bottom cluster
+    rectPanel(5, stats, { left: 560, top: 380, width: 160, height: 80 }),  // floating middle: no band
+  ];
+  const doc = insetDoc(panels, stats, clock, { w: 1280, h: 864 }, false);
+  const avoid = createAvoidRects(doc);
+
+  assert.equal(avoid.get().length, 5, 'the live producer measured every panel');
+  const ins = getFrameInsets();
+  closeTo(ins.top, 54 / 864, 'top inset ends below the banner');
+  closeTo(ins.bottom, (864 - 700) / 864, 'bottom inset ends above the bottom cluster');
+  closeTo(ins.left, 220 / 1280, 'left inset ends right of the left column');
+  closeTo(ins.right, 220 / 1280, 'right inset ends left of the right panel');
+
+  // The pure band math agrees, and a panel floating in the middle claims no edge at all.
+  assert.deepEqual(frameInsetsFromRects([{ x: 560, y: 380, w: 160, h: 80 }], 1280, 864),
+    { top: 0, bottom: 0, left: 0, right: 0 });
+  setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
+});
+
+test('the phone deck corners publish bottom and side bands, clamped so left+right fit', () => {
+  FakeResizeObserver.all = [];
+  const stats = { rectReads: 0, queries: 0 };
+  const clock = { t: 0 };
+  const rects = [
+    { left: 16, top: 620, width: 140, height: 180 },   // stick, bottom-left
+    { left: 140, top: 700, width: 110, height: 100 },  // dock, bottom centre
+    { left: 234, top: 620, width: 140, height: 180 },  // wheel, bottom-right
+  ];
+  const panels = rects.map((r, i) => rectPanel(i + 1, stats, r));
+  const doc = insetDoc(panels, stats, clock, { w: 390, h: 844 }, false);
+  const avoid = createAvoidRects(doc);
+
+  avoid.get();
+  const ins = getFrameInsets();
+  closeTo(ins.bottom, (844 - 620) / 844, 'bottom inset ends above the deck controls');
+  assert.equal(ins.top, 0);
+  // Each corner alone claims 156/390 = 0.40 of its side; setFrameInsets clamps 0.30 a side and
+  // 0.45 left+right together, so both land at 0.225.
+  closeTo(frameInsetsFromRects(rects, 390, 844).left, 156 / 390, 'raw left claim');
+  closeTo(frameInsetsFromRects(rects, 390, 844).right, 156 / 390, 'raw right claim');
+  closeTo(ins.left, 0.225, 'clamped left inset');
+  closeTo(ins.right, 0.225, 'clamped right inset');
+  assert.ok(ins.left + ins.right <= 0.45 + 1e-9, 'left+right never exceed the frame cap');
+  setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
+});
+
+test('a framed refresh publishes once in the batched pass, and a resize republishes', () => {
+  FakeResizeObserver.all = [];
+  const stats = { rectReads: 0, queries: 0 };
+  const clock = { t: 0 };
+  const bottomRect = { left: 480, top: 700, width: 320, height: 140 };
+  const panels = [rectPanel(1, stats, bottomRect)];
+  const doc = insetDoc(panels, stats, clock, { w: 1280, h: 864 }, true);
+  const avoid = createAvoidRects(doc);
+
+  refreshDueAvoidRects(doc); // the UI frame owns the read point
+  avoid.get();               // first read is direct and publishes
+  closeTo(getFrameInsets().bottom, (864 - 700) / 864, 'initial bottom inset');
+  assert.equal(stats.rectReads, 1);
+
+  // The bottom panel grows upward in the same frame as an invalidation: the asking get() still
+  // returns the old rows and the old insets — the publish rides the frame's batched pass.
+  bottomRect.top = 620;
+  bottomRect.height = 224;
+  invalidateAvoidRects(doc);
+  clock.t = 600;
+  avoid.get();
+  closeTo(getFrameInsets().bottom, (864 - 700) / 864, 'no mid-frame publish');
+  assert.equal(stats.rectReads, 1, 'no rectangle is read mid-frame');
+
+  clock.t = 616;
+  refreshDueAvoidRects(doc);
+  closeTo(getFrameInsets().bottom, (864 - 620) / 864, 'batched pass publishes the new bottom band');
+  assert.equal(stats.rectReads, 2, 'one batched read pass, not one per get');
+  avoid.get(); avoid.get();
+  assert.equal(stats.rectReads, 2, 'steady gets reuse the pass and publish nothing new');
+
+  // A viewport resize (the window shrinks to 720p, panel top follows) republishes on the next get.
+  bottomRect.top = 540;
+  bottomRect.height = 164;
+  doc._setViewport(1280, 720);
+  doc._fireResize();
+  avoid.get();
+  closeTo(getFrameInsets().bottom, (720 - 540) / 720, 'resize republishes against the new viewport');
+  assert.equal(stats.rectReads, 3);
+  setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
 });
 
 test('a pass over its budget carries the rest to the next frame instead of looping', () => {

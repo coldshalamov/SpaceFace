@@ -3,6 +3,8 @@
 // corner panels. Read from the live DOM so a layout change is followed, never hard-coded; cached
 // for a short real-time window because the labels re-seat every frame and a rect read forces layout.
 
+import { setFrameInsets } from '../render/frameInsets.js';
+
 const HUD_AVOID_SELECTORS = [
   '.sf-sj__col > *:not([hidden])',
   '.sf-leftcontext',
@@ -76,6 +78,54 @@ export function visibleRects(list) {
     if (rect) out.push(rect);
   }
   return out;
+}
+
+// The camera fits a locked shot into the open part of the frame, so this module — the one writer
+// that already measures the HUD panels — publishes the bands they cover as fractions of the
+// viewport. The bottom band is every panel whose top is in the lower 40% of the viewport (the open
+// rectangle ends at the highest such top); the top and side bands are the panels anchored to that
+// edge (a top banner, a left column, the phone deck's corner stick and wheel). setFrameInsets
+// clamps the published record (0.30 a side, 0.45 left+right), so no layout squeezes the shot to
+// nothing. Pure: one small record per rect refresh, never per frame.
+export function frameInsetsFromRects(rects, viewportWidth, viewportHeight) {
+  const insets = { top: 0, bottom: 0, left: 0, right: 0 };
+  const W = Number(viewportWidth);
+  const H = Number(viewportHeight);
+  if (!(W > 0) || !(H > 0) || !rects) return insets;
+  let topPx = 0;
+  let bottomTopPx = Infinity;
+  let leftPx = 0;
+  let rightLeftPx = Infinity;
+  for (const raw of rects) {
+    const r = visibleRect(raw);
+    if (!r) continue;
+    if (r.y >= H * 0.6 && r.y < bottomTopPx) bottomTopPx = r.y;
+    if (r.y <= H * 0.15 && r.y + r.h > topPx) topPx = r.y + r.h;
+    if (r.x <= W * 0.15 && r.x + r.w > leftPx) leftPx = r.x + r.w;
+    if (r.x + r.w >= W * 0.85 && r.x < rightLeftPx) rightLeftPx = r.x;
+  }
+  const frac = (px, total) => { const v = px / total; return v < 0 ? 0 : v > 1 ? 1 : v; };
+  if (Number.isFinite(bottomTopPx)) insets.bottom = frac(H - bottomTopPx, H);
+  if (Number.isFinite(rightLeftPx)) insets.right = frac(W - rightLeftPx, W);
+  insets.top = frac(topPx, H);
+  insets.left = frac(leftPx, W);
+  return insets;
+}
+
+function viewportSize(doc) {
+  const view = doc?.defaultView;
+  const root = doc?.documentElement;
+  const w = Number(root?.clientWidth || view?.innerWidth || 0);
+  const h = Number(root?.clientHeight || view?.innerHeight || 0);
+  return w > 0 && h > 0 ? { w, h } : null;
+}
+
+// Publish the bands the default HUD snapshot just measured. Reuses those rectangles — no new DOM
+// reads — and runs only when a refresh replaces the rows, so a steady frame does no work here.
+function publishFrameInsets(doc, rows) {
+  const size = viewportSize(doc);
+  if (!size) return;
+  setFrameInsets(frameInsetsFromRects(rows.map(({ rect }) => rect), size.w, size.h));
 }
 
 const DEFAULT_TTL_MS = 800;
@@ -416,6 +466,7 @@ function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
     asked = false;
     rows = readRectRows(doc, query, exclude, keptNodes);
     dirty = false;
+    if (query === defaultQuery) publishFrameInsets(doc, rows);
   };
   const snapshot = {
     get(t, proactive = false, rectMemo = null) {
@@ -442,6 +493,7 @@ function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
         rows = readRectRows(doc, query, exclude, keptNodes, rectMemo);
         at = t;
         dirty = false;
+        if (query === defaultQuery) publishFrameInsets(doc, rows);
       }
       return rows;
     },
