@@ -148,6 +148,8 @@ test('a Round-11 checkpoint start banks ten hands and deals them before Round 11
   assert.equal(h.state.run.telemetry.startWave, 11);
   assert.equal(h.state.run.pilot.banked, 10, 'the ten rounds before Round 11 deal ten hands');
   assert.equal(h.state.run.telemetry.catchUpHands, 10);
+  assert.equal(h.state.run.xp, runXpForLevel(11), 'xp is preset to the bought level, not earned again');
+  assert.equal(h.state.run.level, 11, 'level is preset to the bought wave');
   assert.equal(h.state.run.credits, 0, 'catch-up hands grant no Scrap');
 
   driveToDraft(h);
@@ -242,4 +244,61 @@ test('an old saved checkpoint loads and launches with its catch-up hands', () =>
   driveToDraft(h);
   assert.ok(offersDealt(h)[0]?.includes(SWARM_RANK_SHOT_ID));
   assert.equal(h.state.run.credits, 0, 'the old checkpoint still opens at 0 Scrap');
+});
+
+test('no double-dip: the first award after catch-up banks exactly what a continuous run banks', () => {
+  const deltaTo12 = runXpForLevel(12) - runXpForLevel(11);
+
+  resetMeta();
+  const continuous = bootDoor();
+  launch(continuous, {});
+  continuous.bus.emit('run:awardRequested', { xp: runXpForLevel(11), reason: 'test_parity_xp' });
+  driveToDraft(continuous);
+  takeAllHands(continuous);
+  assert.equal(continuous.state.run.level, 11);
+  assert.equal(continuous.state.run.pilot.banked, 0);
+  continuous.bus.emit('run:awardRequested', { xp: deltaTo12, reason: 'test_next_level' });
+  assert.equal(continuous.state.run.level, 12, 'continuous run reaches level 12 on the delta');
+  assert.equal(continuous.state.run.pilot.banked, 1, 'and banks exactly one pick for it');
+
+  resetMeta();
+  const checkpoint = bootDoor();
+  launch(checkpoint, { startWave: swarmCheckpointStartWave(1) });
+  assert.equal(checkpoint.state.run.xp, runXpForLevel(11), 'preset xp stands at begin');
+  assert.equal(checkpoint.state.run.level, 11, 'preset level stands at begin');
+  driveToDraft(checkpoint);
+  takeAllHands(checkpoint);
+  assert.equal(checkpoint.state.run.level, 11);
+  assert.equal(checkpoint.state.run.pilot.banked, 0);
+  checkpoint.bus.emit('run:awardRequested', { xp: deltaTo12, reason: 'test_next_level' });
+  assert.equal(checkpoint.state.run.xp, runXpForLevel(12), 'the same delta lands on the same xp');
+  assert.equal(checkpoint.state.run.level, 12, 'checkpoint run reaches level 12 on the same delta — levels 2..11 are not re-earned');
+  assert.equal(checkpoint.state.run.pilot.banked, 1, 'exactly one pick banked, matching the continuous run (no bonus picks)');
+});
+
+test('a pilot-less legacy resume at a deep wave banks no catch-up hands and presets nothing', () => {
+  resetMeta();
+  const h = bootDoor();
+  // The interrupted-run record a legacy save can carry: xp/level/wave restored, pilot null.
+  // It is a resume, not a bought checkpoint start, so no catch-up banking may ride it.
+  h.bus.emit('run:beginRequested', {
+    kind: 'survival',
+    ruleset: 'swarm',
+    seed: LADDER_SEED,
+    startWave: 11,
+    resume: {
+      run: {
+        wave: 10,
+        xp: runXpForLevel(11),
+        level: 11,
+        pilot: null,
+      },
+    },
+  });
+  assert.equal(h.state.run.phase, 'loadout', 'the resumed run began');
+  assert.equal(h.state.run.telemetry.startWave, 11, 'the resumed wave boundary stands');
+  assert.equal(h.state.run.pilot.banked, 0, 'no catch-up picks banked on a resume');
+  assert.equal(h.state.run.telemetry.catchUpHands ?? null, null, 'no catch-up stamp on a resume');
+  assert.equal(h.state.run.xp, runXpForLevel(11), 'the record xp stands as restored');
+  assert.equal(h.state.run.level, 11, 'the record level stands as restored');
 });

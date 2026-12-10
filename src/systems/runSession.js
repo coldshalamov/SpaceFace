@@ -14,6 +14,7 @@ import {
   createPilotProgress,
   createRunState,
   runLevelForXp,
+  runXpForLevel,
   validateRunDelta,
   validateRunState,
   validateRunStateForTick,
@@ -346,7 +347,13 @@ export const runSession = {
     // still holds, exactly like a level-up bank, so a deep checkpoint never promises a pick
     // that cannot be dealt. A resumed run keeps its own pilot record and banks nothing extra;
     // a Round-1 start banks nothing. Zero Scrap and every other opening fact stay as authored.
-    if (!resumePilot && next.kind === 'survival' && isSwarmRuleset(ruleset) && startWave > 1) {
+    // The XP/level preset rides along (regardless of the room cap): award() banks one pick per
+    // level gained from the stored xp, so without it the bought run would re-earn levels 2..N
+    // over the next rounds and double-dip the same ten picks. Any resume — even a pilot-less
+    // legacy record — banks nothing and presets nothing; its own xp/level already stand.
+    if (!resume && next.kind === 'survival' && isSwarmRuleset(ruleset) && startWave > 1) {
+      next.xp = runXpForLevel(startWave);
+      next.level = startWave;
       const room = Math.max(0, pilotPicksRemaining(next.pilot, pilotDoorForRun(next), next.ruleset));
       const catchUpHands = Math.min(startWave - 1, room);
       if (catchUpHands > 0) {
