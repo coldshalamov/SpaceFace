@@ -1801,10 +1801,12 @@ export const input = {
    */
   /** Pad pair: LB+R3 picks a hostile (Tab), LB+L3 picks an object (Shift-Tab). Same edges as the keys.
    *  While LB is held, a fast right-stick flick (below 0.3 within the last 7 ticks, now past 0.7)
-   *  is a directional Tab: a cone pick at the stick aim point (player + aim direction x 300 WU).
+   *  is a directional Tab: a cone pick at the stick aim point (player + aim direction x 300 WU),
+   *  and the flick spends LB in the pad reducer so letting go afterwards never fires the Plow.
    *  LB+B with a lock held clears it (the same 'clear' edge Backspace writes) instead of pinging
-   *  the scanner; with no lock the press stays the scanner ping. Runs after the stick-aim block
-   *  so `inp.aimAngle` is this tick's. Flick tracking updates even under a cast so no stale
+   *  the scanner; with no lock the press stays the scanner ping. The clear also lands while a
+   *  Telekinesis cast is aiming (the cast keeps Tab and flick picks). Runs after the stick-aim
+   *  block so `inp.aimAngle` is this tick's. Flick tracking updates even under a cast so no stale
    *  crossing fires when the cast ends; sim ticks only, never wall time. */
   _deviceSelect(gp, inp, p) {
     const st = this.state;
@@ -1823,9 +1825,21 @@ export const input = {
     } else {
       flick.prevMag = 0;
     }
-    if (telekinesisAiming(this)) return;
-    const aim = inp.aimWorld;
-    if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
+    // Resolve the LB+B clear-or-scan chord once, here: the clear edge this method writes and
+    // the scanner ping gate below both read this decision, so they cannot disagree — under a
+    // cast the clear lands and the ping stays quiet, never a silent swallow of the press.
+    const scanClears = this._padScanClearsLock(gp);
+    this._padScanClears = scanClears;
+    const aim = inp ? inp.aimWorld : null;
+    const aimOk = !!aim && Number.isFinite(aim.x) && Number.isFinite(aim.z);
+    if (telekinesisAiming(this)) {
+      if (scanClears && inp) {
+        const edges = inp.selectEdges || (inp.selectEdges = []);
+        edges.push({ kind: 'clear', x: aimOk ? aim.x : 0, z: aimOk ? aim.z : 0 });
+      }
+      return;
+    }
+    if (!aimOk) return;
     const edges = inp.selectEdges || (inp.selectEdges = []);
     if (this._padEdge(gp, 'cycleTarget')) edges.push({ kind: 'tab', x: aim.x, z: aim.z });
     if (this._padEdge(gp, 'cycleObject')) edges.push({ kind: 'shiftTab', x: aim.x, z: aim.z });
@@ -1836,12 +1850,15 @@ export const input = {
         z: p.pos.z + Math.sin(inp.aimAngle) * 300,
         coneDeg: 40,
       });
+      // The flick spent LB the way a button chord does: mark it in the pad reducer that
+      // schedules the solo release, so releasing LB after the lock never toggles the Plow.
+      if (gp && typeof gp.spendModifier === 'function') gp.spendModifier('l1');
     }
-    if (this._padScanClearsLock(gp)) edges.push({ kind: 'clear', x: aim.x, z: aim.z });
+    if (scanClears) edges.push({ kind: 'clear', x: aim.x, z: aim.z });
   },
 
-  /** LB+B (the scanPulse chord) with a lock held: the press clears the lock, never pings. One
-   *  helper so the edge in _deviceSelect and the ping gate below cannot disagree. */
+  /** LB+B (the scanPulse chord) with a lock held: the press clears the lock, never pings.
+   *  Resolved once per tick by _deviceSelect; the ping gate reads that stored decision. */
   _padScanClearsLock(gp) {
     const targetId = this.state && this.state.player ? this.state.player.targetId : null;
     return targetId != null && this._padEdge(gp, 'scanPulse');
@@ -1947,6 +1964,7 @@ export const input = {
     if (this._flightEdgeFault) throw this._flightEdgeFault;
     publishTelekinesisEdges(this, state);
     publishSelectEdges(this, state);
+    this._padScanClears = false; // resolved fresh by _deviceSelect later this same tick
     // T15: drain or retire buffered edge-verbs. Docked, dead, or a fresh sector clears the
     // buffer outright — a press must never leap across a scene change.
     if (!this._edgeBuffer) this._edgeBuffer = createInputEdgeBuffer();
@@ -2775,8 +2793,10 @@ export const input = {
     acts.swarmBombThrow = false;
     acts.dropBomb = fire.bomb && !bombDetonates && !bombThrowsCharge;
     acts.chargeDetonate = bombDetonates;
+    // The LB+B decision was resolved once in _deviceSelect (reset at the top of update):
+    // a clearing press never pings, a press with no lock held always does.
     acts.scanPulse = edge('scanPulse')
-      || (this._padEdge(gp, 'scanPulse') && !this._padScanClearsLock(gp));
+      || (this._padEdge(gp, 'scanPulse') && !this._padScanClears);
     acts.cruise = edge('cruise') || this._padEdge(gp, 'cruise');
     acts.autopursuit = false;
     acts.deployBeacon = edge('deployBeacon') || this._padEdge(gp, 'deployBeacon');

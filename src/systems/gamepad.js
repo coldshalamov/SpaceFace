@@ -1446,6 +1446,16 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       return !!(this._downNow && this._downNow[name] === true);
     },
 
+    /** Spend a chord modifier's solo verb for the rest of this hold: the same mark a completed
+     *  button chord writes (see the chord layer in _tickSample), read when the deferred solo
+     *  release fires so the release stays quiet. The stick-flick lock is such a use of LB: it
+     *  lands after this reducer runs, so the slicer writes the mark here and a plain LB tap
+     *  (no flick, no chord) still fires its solo on release. The mark clears with the bumper. */
+    spendModifier(name) {
+      const modUsed = this._chordModUsed || (this._chordModUsed = Object.create(null));
+      modUsed[name] = true;
+    },
+
     _laneSamples: [],
     _laneGroups: [],
     _laneResync: false,
