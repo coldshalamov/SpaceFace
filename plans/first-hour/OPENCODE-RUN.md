@@ -82,8 +82,9 @@ anything. Decide, build, check, land or revert, log, and take the next job.
    - `node plans/first-hour/fh2-status.mjs --json` lists it as open;
    - every id in its `dependsOn` has landed;
    - it is not in the skip list below;
-   - none of its `files` show as modified in `git status --short`, because another agent is mid-edit there.
-     Skip it and come back later.
+   - its `files` may show as modified in `git status --short` because another agent is mid-edit there:
+     that no longer blocks the pick. Proceed and own-commit your hunks (see Builder rules) unless the
+     dirty hunk is in the same function you must edit; only then skip it and come back later.
 2. **Batch.** Pick 3–4 jobs whose file lists do not overlap at all. Build them in parallel, one builder each.
    At most one job per batch may move the simulation (`movesSim` true, or risk 3 in src/core, src/systems,
    src/sim, src/ai or src/combat).

@@ -4406,7 +4406,7 @@
       "fh2-look-world-frame-cost-ledger",
       "fh2-look-world-foundry-light-splat-sources",
       "fh2-look-world-particle-pool-spark-ember-families",
-      "render-frame.post-graph-default",
+      "fh2-engine-render-post-graph-default",
       "fh2-perf-scene-walk-delete"
     ],
     "budgetMin": 90,
@@ -8509,12 +8509,22 @@
     "lane": "sim",
     "seat": "deepseek",
     "files": [
-      "@",
-      "b",
-      "r",
-      "i",
-      "e",
-      "f"
+      "test/al-pr-16-game-speed-assist-4242.test.mjs",
+      "test/committed-combat-picture-host.test.mjs",
+      "test/context-resource-lifecycle.test.mjs",
+      "test/crucible-lab-controls.test.mjs",
+      "test/crucible-lab-debug-seams.test.mjs",
+      "test/crucible-lab-speed.test.mjs",
+      "test/dead-state-ratchet.test.mjs",
+      "test/first-ux-focus-pause.test.mjs",
+      "test/haumea-fissure-cycle-survey.test.mjs",
+      "test/hitch-render-compile-drain.test.mjs",
+      "test/input-command-snapshot.test.mjs",
+      "test/input-gamepad-capture-boundary.test.mjs",
+      "test/local-combat-publication.test.mjs",
+      "test/massline-input-grammar.test.mjs",
+      "test/mission-board-worker-publication.test.mjs",
+      "test/mobile-camera-witness.test.mjs"
     ],
     "dependsOn": [
       "fh2-engine-boot-save-input-05-main-lane-test-host"
@@ -9708,7 +9718,6 @@
       "test/audio-no-legacy-beds.test.mjs"
     ],
     "dependsOn": [
-      "audio-save.aud-engine-mount",
       "fh2-feel-environment-environment-verb-sounds",
       "fh2-content-first-hour-first-minute-sounds",
       "fh2-content-first-hour-sound-beats"
@@ -10077,7 +10086,6 @@
     ],
     "dependsOn": [
       "fh2-converge-momentum-shots-delete",
-      "engine.legacy47a-reads",
       "fh2-converge-transport-switch-arms-delete"
     ],
     "budgetMin": 50,
@@ -12356,7 +12364,12 @@
     "wave": 0,
     "playerValue": 3,
     "risk": 1,
-    "perfStage": 1
+    "perfStage": 1,
+    "bench": {
+      "cmd": "node --test test/fh2-status-lint.test.mjs; node plans/first-hour/fh2-status.mjs --lint",
+      "row": "Lint does not exist; unknown dependsOn ids and a duplicate PR job existed before this plan run",
+      "target": "Lint exits 0 on the real jobs file; the fixture test lists every defect once"
+    }
   },
   {
     "id": "fh2-perf-bench-rows",
