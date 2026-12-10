@@ -1764,6 +1764,18 @@ export const scanner = {
     return availability;
   },
 
+  // Retention-only availability for a live offer (fh2-feel-frame-33): when no lock is held,
+  // a live offer is still evaluated against its OWN target — the player-clone override the
+  // comms radial already uses — so range/kind/body can retire it, but the mere absence of a
+  // lock cannot. Never used to create an offer: _requestContactHail stays lock-required, and
+  // contactHailAvailability itself is unchanged for every other caller. Read-only clone.
+  _readLiveOfferHailAvailability(state, offer) {
+    if (!offer || !state || !state.player || state.player.targetId != null) {
+      return this._readContactHailAvailability(state);
+    }
+    return this._readContactHailAvailability({ ...state, player: { ...state.player, targetId: offer.targetId } });
+  },
+
   _residentHailOffer(availability, requestId, options = {}) {
     return createStationResidentOffer(this.state, availability, requestId, { ...options,
       offerEligibility: offer => this._residentOfferEligibility(offer, availability.stationId),
@@ -1781,7 +1793,7 @@ export const scanner = {
     const refreshInContext = () => {
       if (this.state !== state || state.player !== playerAtRequest || state.missions !== missionsAtRequest
         || this._contactHailContextEpoch !== contextEpoch) return null;
-      const fresh = this._readContactHailAvailability(state);
+      const fresh = this._readLiveOfferHailAvailability(state, active);
       return fresh.enabled && fresh.kind === 'resident' && fresh.targetId === active.targetId
         && fresh.stationId === active.stationId && fresh.entity === availability.entity
         && (fresh.entity?.occupantGeneration ?? null) === boundGeneration
@@ -1945,7 +1957,8 @@ export const scanner = {
     if (!active || payload.requestId !== active.requestId) return false;
     const state = this.state;
     const now = Number(state && state.simTime) || 0;
-    const availability = this._readContactHailAvailability(state);
+    // A live offer answers with no lock held (retention read); TTL/kind/body still gate it.
+    const availability = this._readLiveOfferHailAvailability(state, active);
     const valid = now < Number(active.expiresAt)
       && payload.targetId === active.targetId
       && availability.enabled
@@ -1976,12 +1989,16 @@ export const scanner = {
       this._contactHail = null;
       this._contactHailBinding = null;
     }
-    const lanternContextCurrent = () => !lanternContext || (this.state === state
-      && state.player === lanternContext.player && state.missions === lanternContext.missions
-      && this._contactHailContextEpoch === lanternContext.epoch
-      && state.player?.targetId === active.targetId
-      && (target.occupantGeneration ?? null) === lanternContext.generation
-      && isLanternWardNessa(state, target) && this._readContactHailAvailability(state).enabled);
+    const lanternContextCurrent = () => {
+      if (!lanternContext) return true;
+      if (this.state !== state || state.player !== lanternContext.player
+        || state.missions !== lanternContext.missions
+        || this._contactHailContextEpoch !== lanternContext.epoch) return false;
+      const retention = this._readLiveOfferHailAvailability(state, active);
+      return retention.enabled && retention.targetId === active.targetId
+        && (target.occupantGeneration ?? null) === lanternContext.generation
+        && isLanternWardNessa(state, target);
+    };
     const lanternRepair = choice === LANTERN_WARD_REPAIR_ACTION && active.lanternWardHail
       && active.actions?.some(action => action.id === choice) && isLanternWardNessa(state, target)
       ? this.registry?.get?.('npcJobsRuntime')?.lanternWardRepair?.(target) : null;
@@ -2175,21 +2192,27 @@ export const scanner = {
     this._publishContactHailAvailability(availability);
 
     const current = this._contactHail;
-    if (current && (!availability.enabled
-      || availability.targetId !== current.targetId
-      || availability.kind !== current.kind
+    // Retention of a live offer evaluates the offer's own target when no lock is held, so
+    // dropping the lock cannot by itself kill a conversation (fh2-feel-frame-33); range,
+    // kind, resident presence and body identity still retire it below. The availability
+    // published above stays the lock-based read every other caller consumes.
+    const retention = current && !(state && state.player && state.player.targetId != null)
+      ? this._readLiveOfferHailAvailability(state, current) : availability;
+    if (current && (!retention.enabled
+      || retention.targetId !== current.targetId
+      || retention.kind !== current.kind
       || (current.kind === 'resident' && current.contactId && !residentAtHail(state, current))
-      || !this._sameContactHailBody(availability.entity))) {
+      || !this._sameContactHailBody(retention.entity))) {
       this._clearContactHail('availability_lost');
       return;
     }
     // A cargo handoff, acceptance, failure, or expired posting retires its visible
     // action at the same bounded cadence as the HAIL signal. Old request IDs stay dead.
     if (current?.kind === 'resident' && current.contactId
-      && current.workSignature !== availability.workSignature) {
+      && current.workSignature !== retention.workSignature) {
       this._contactHailSequence += 1;
       const requestId = `contact-resident:${String(current.targetId)}:${this._contactHailSequence}:${tick}`;
-      const refreshed = this._residentHailOffer(availability, requestId,
+      const refreshed = this._residentHailOffer(retention, requestId,
         { contactId: current.contactId, section: current.section });
       if (refreshed) {
         this._contactHail = refreshed;

@@ -145,6 +145,17 @@ function hailRig() {
   return { state, bus, system, patrol, pirate };
 }
 
+// Run the real scanner retention poll past several poll cadences (and past the immediate
+// target-dirty poll on unlock): the offer — and its mirror — must survive on the live route,
+// not just while nobody asks the scanner again.
+function runRetentionPolls(rig, steps = 40) {
+  for (let i = 0; i < steps; i++) {
+    rig.state.tick++;
+    rig.state.simTime += 1 / 60;
+    rig.system.update(1 / 60, rig.state);
+  }
+}
+
 function requestHailViaScanner(rig) {
   rig.bus.emit('contactHail:request', { targetId: 7, source: 'test' });
   const offer = rig.bus.events.filter((r) => r.name === 'contactHail:offer').at(-1)?.payload;
@@ -156,9 +167,12 @@ function requestHailViaScanner(rig) {
 test('hail unlocked: the hailed ship wears the blue circle with the hail glyph at its drawn pose', () => {
   const rig = hailRig();
   requestHailViaScanner(rig);
-  // The pilot lets the lock go; the published hail mirror still names the contact.
+  // The pilot lets the lock go; the scanner retention poll keeps the live offer (and its
+  // published mirror) past the immediate target-dirty poll and the 5 Hz cadence.
   rig.state.player.targetId = null;
   rig.state.player.targetKind = null;
+  runRetentionPolls(rig);
+  assert.equal(rig.state.player.hailTargetId, 7, 'the mirror survives unlock through the real scanner poll');
 
   const subject = resolveSelectionSigil(rig.state);
   assert.ok(subject, 'the hailed ship is marked with no lock held');
@@ -188,6 +202,8 @@ test('hail unlocked: clearing the hail drops the circle', () => {
   const offer = requestHailViaScanner(rig);
   rig.state.player.targetId = null;
   rig.state.player.targetKind = null;
+  runRetentionPolls(rig);
+  assert.equal(rig.state.player.hailTargetId, 7, 'retained through the poll before the circle is judged');
   assert.ok(resolveSelectionSigil(rig.state), 'circle up while the hail lives');
 
   const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: new EventTarget() });

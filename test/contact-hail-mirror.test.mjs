@@ -189,6 +189,93 @@ test('direct clear through the scanner lifecycle clears the mirror', () => {
   assert.equal(state.player.hailTargetId, null);
 });
 
+// fh2-feel-frame-33 fix round: a live offer RETAINS when the lock drops. The retention poll
+// evaluates the offer's own target (player-clone override), so the mirror — and with it the
+// sigil circle and camera hail hold that read it — survives unlock far past one poll, while
+// TTL, range, a different lock, cancel and choice still end it exactly as before.
+function dropLockAndPoll(state, system, steps = 90) {
+  state.player.targetId = null;
+  for (let i = 0; i < steps; i++) {
+    state.tick++;
+    state.simTime += 1 / 60;
+    system.update(1 / 60, state);
+  }
+}
+
+test('dropping the lock retains the live hail past the poll; the choice still answers unlocked', () => {
+  const state = baseState(patrol());
+  const { bus, system } = mount(state);
+  const offer = requestHail(bus);
+  assert.equal(state.player.hailTargetId, 'patrol-1');
+
+  dropLockAndPoll(state, system);
+  assert.equal(state.player.hailTargetId, 'patrol-1',
+    'the mirror survives unlock well past one retention poll');
+  assert.ok(system._contactHail, 'the live offer itself is retained, not just its mirror');
+
+  bus.emit('contactHail:choice', { requestId: offer.requestId, targetId: offer.targetId, choice: 'status' });
+  assert.ok(emitted(bus, 'contactHail:response').length > 0, 'the choice answers with no lock held');
+  assert.equal(state.player.hailTargetId, null, 'answering clears the mirror');
+});
+
+test('dropping the lock then cancelling clears the retained hail', () => {
+  const state = baseState(patrol());
+  const { bus, system } = mount(state);
+  const offer = requestHail(bus);
+  dropLockAndPoll(state, system, 30);
+  assert.equal(state.player.hailTargetId, 'patrol-1', 'retained before cancel');
+
+  bus.emit('contactHail:cancel', { requestId: offer.requestId, targetId: offer.targetId });
+  assert.equal(state.player.hailTargetId, null);
+  assert.equal(system._contactHail, null);
+});
+
+test('dropping the lock then TTL expiry clears the retained hail', () => {
+  const state = baseState(patrol());
+  const { bus, system } = mount(state);
+  const offer = requestHail(bus);
+  dropLockAndPoll(state, system, 30);
+  assert.equal(state.player.hailTargetId, 'patrol-1', 'retained before expiry');
+
+  state.simTime = offer.expiresAt;
+  system._updateContactHail(state);
+  assert.equal(state.player.hailTargetId, null, 'TTL still expires a retained hail');
+  assert.equal(system._contactHail, null);
+});
+
+test('dropping the lock does not retain past hail range', () => {
+  const target = patrol();
+  const state = baseState(target);
+  const { bus, system } = mount(state);
+  requestHail(bus);
+  state.player.targetId = null;
+  target.pos.x = 9000; // beyond CONTACT_HAIL_RANGE from the player hull at the origin
+  for (let i = 0; i < 30; i++) {
+    state.tick++;
+    state.simTime += 1 / 60;
+    system.update(1 / 60, state);
+  }
+  assert.equal(state.player.hailTargetId, null, 'range still retires the retained hail');
+  assert.equal(system._contactHail, null);
+});
+
+test('retention does not override a different lock', () => {
+  const state = baseState(patrol());
+  const { bus, system } = mount(state);
+  requestHail(bus);
+  const other = patrol('other-1');
+  state.entities.set(other.id, other);
+  state.entityList.push(other);
+  state.player.targetId = 'other-1';
+  for (let i = 0; i < 30; i++) {
+    state.tick++;
+    state.simTime += 1 / 60;
+    system.update(1 / 60, state);
+  }
+  assert.equal(state.player.hailTargetId, null, 'locking something else still ends the hail');
+  assert.equal(system._contactHail, null);
+});
+
 test('the mirror is omitted from the sim snapshot hash surface', () => {
   const state = baseState(patrol());
   const { bus } = mount(state);
