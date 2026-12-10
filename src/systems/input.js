@@ -27,6 +27,7 @@ import {
   flightMouseUpDescriptor,
   flightKeyUpDescriptor,
   flightMouseDownDescriptor,
+  flightPointerOnCanvas,
   laneViewportOverride,
   modalInputActive,
   selectedWorldSiteTarget,
@@ -882,8 +883,18 @@ function projectMouseAim(host, state) {
     : host._laneCursorProjection;
 }
 
+function sampleMouseTetherPointer(host, state) {
+  if (!host._screen.active || state.input?.autoFire) return null;
+  if (!host.helpers?.raycastToPlane) return host._laneTetherPointer;
+  if (!host._tetherPointerOnCanvas) return null;
+  const hit = host.helpers.raycastToPlane(host._ndc, host._tetherRayHit ||= { x: 0, z: 0 });
+  return Number.isFinite(hit?.x) && Number.isFinite(hit?.z)
+    ? { x: hit.x, z: hit.z, active: true, screenX: host._screen.x, screenY: host._screen.y } : null;
+}
+
 export function domPointerMoveEvent(host, d = {}) {
   if (!host || !Number.isFinite(d.clientX) || !Number.isFinite(d.clientY)) return;
+  if (typeof d.overFlightCanvas === 'boolean') host._tetherPointerOnCanvas = d.overFlightCanvas;
   const geometry = centeredPointer();
   if (host.state && host.state.input && host.state.input.autoFire) {
     if (d.neutralize === true || d.uiCommand === true) return;
@@ -1132,6 +1143,8 @@ export const input = {
     const keys = (this._keys = Object.create(null));
     this._ndc = { x: 0, y: 0 };
     this._laneCursorProjection = null;
+    this._laneTetherPointer = null;
+    this._tetherPointerOnCanvas = false;
     const initViewport = laneViewportOverride() || null;
     const viewportW = initViewport ? initViewport.width
       : (typeof innerWidth === 'number' ? innerWidth : 0);
@@ -1214,10 +1227,14 @@ export const input = {
           const hit = this._laneCursorProjection || (this._laneCursorProjection = { x: 0, z: 0 });
           hit.x = d.x; hit.z = d.z;
         }
+        this._laneTetherPointer = d.tetherPointer?.active === true ? d.tetherPointer : null;
         break;
       case 'pointermove':
       case 'mousemove':
         domPointerMoveEvent(this, d);
+        break;
+      case 'tetherPointerLeave':
+        this._laneTetherPointer = null;
         break;
       case 'mousedown':
         domMouseDownEvent(this, d);
@@ -1305,6 +1322,7 @@ export const input = {
             // fixed step. Keep both edges of a quick tap for the Line grammar.
             appendFlightEdge(this, { action: 'tether', pressed: tetherHeld, source: 'touch',
               attachment: d.tetherAttachment === undefined ? captureLineIdentity(this.state) : d.tetherAttachment,
+              ...(tetherHeld && { tetherPreview: { aim: d.frame.linePointer || { active: false } } }),
               sector: this.state.world?.currentSectorId, capturedAt: d.capturedAt }, 'drop');
           }
           if (d.frame?.active === false || d.frame?.cancelledRoles?.includes?.('stick')) {
@@ -1347,12 +1365,8 @@ export const input = {
     // Re-evaluate on resize (phone rotate / tablet dock) unless the player set an explicit choice.
     listen(windowTarget, 'resize', () => this.touch.autoDetect());
 
-    listen(windowTarget, 'keydown', (e) => domKeyEvent(this, flightKeyDownDescriptor(this.state, e, () => {
-      if (this.state.input?.aimFromStick) return null;
-      const hit = projectMouseAim(this, this.state);
-      return hit && { ...hit, active: this._screen.active === true
-        && !(this.state.input?.autoFire && this.state.input.autoAim?.targetId != null) };
-    })));
+    listen(windowTarget, 'keydown', (e) => domKeyEvent(this, flightKeyDownDescriptor(this.state, e,
+      () => sampleMouseTetherPointer(this, this.state) || { active: false })));
     // Physical releases must reach the owner even when a modal consumes the event below
     // window. Otherwise frozen menu ticks preserve a held thrust/fire command on resume.
     listen(windowTarget, 'keyup', (e) => {
@@ -1365,6 +1379,7 @@ export const input = {
       clientY: e.clientY,
       movementX: e.movementX,
       movementY: e.movementY,
+      overFlightCanvas: flightPointerOnCanvas(e, this._canvas),
       uiCommand: isUiCommandTarget(e.target),
       neutralize: shouldNeutralizeFlightInput(this.state, modalInputActive()),
     });
@@ -1378,7 +1393,11 @@ export const input = {
       canvas: this._canvas,
       windowTarget,
       onMouseDown: (e, canvas) => domMouseDownEvent(this, flightMouseDownDescriptor(e, canvas, pointerDescriptor(e), this.state)),
-      onCanvasChanged: (canvas) => { this._canvas = canvas; },
+      onPointerLeave: () => { this._tetherPointerOnCanvas = false; },
+      onCanvasChanged: (canvas) => {
+        this._canvas = canvas;
+        this._tetherPointerOnCanvas = false;
+      },
       suppressContextMenu: true,
     });
     listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { ...flightMouseUpDescriptor(e), capturedAt: eventCaptureWallMs(e) }), { capture: true });
@@ -1606,6 +1625,8 @@ export const input = {
     this._m1 = false;
     this._wheelLatches = Object.create(null);
     if (this._screen) this._screen.active = false;
+    this._tetherPointerOnCanvas = false;
+    this._laneTetherPointer = null;
     const committedInput = this.state && this.state.input;
     if (committedInput && committedInput.pointerScreen) {
       committedInput.pointerScreen.active = false;
@@ -1615,6 +1636,7 @@ export const input = {
       committedInput.moveZ = 0;
       committedInput.turnIntent = 0;
       committedInput.fire = false;
+      committedInput.tetherPointer = null;
       committedInput.boost = false;
       committedInput.brake = false;
     }
@@ -2023,6 +2045,7 @@ export const input = {
     // precision aim from continuously derived/stale aimWorld coordinates. Stamp every tick so
     // neutral input and modal/non-flight early returns cannot retain authority.
     inp.aimIntentActive = false;
+    inp.tetherPointer = null;
     const autoTargetPointer = !!inp.autoFire;
     if (autoTargetPointer !== !!this._autoTargetPointerMode) {
       this._autoTargetPointerMode = autoTargetPointer;
@@ -2470,13 +2493,15 @@ export const input = {
     this._updateCountermeasureHold(this._held(state, 'countermeasure') || gpCountermeasure
       || takeSampledPress(this, state, 'countermeasure'), inp);
 
+    const touchLinePoint = tp?.isConnected?.() ? tp.mobile?.frame?.linePointer : null;
+    inp.tetherPointer = !kbmRecent && touchLinePoint ? touchLinePoint : null;
     const gpOrTouchAim = gpAimActive || tpAimActive;
     const aimAxes = tpAimActive ? tp.axes : (gpAimActive ? gp.axes : null);
     const aimWorld = inp.aimWorld || (inp.aimWorld = { x: 0, z: 0 });
     if (aimAxes && !kbmRecent && p && p.pos) {
       inp.aimIntentActive = true;
-      // The aim point below is synthetic (300 wu along the stick), not a place the player
-      // pointed at; target acquisition reads this to keep stick aim on nearest-hostile picks.
+      // Stick aim puts the reticle along the stick's direction. The Line takes its own sample
+      // before the gun reticle gets magnetism or lead.
       // Minted only here so headless/mouse input objects keep their shape.
       inp.aimFromStick = true;
       if (inp.aimFromIdleStick) delete inp.aimFromIdleStick;
@@ -2500,6 +2525,7 @@ export const input = {
       inp.aimAngle = angle;
       aimWorld.x = p.pos.x + Math.cos(angle) * dist;
       aimWorld.z = p.pos.z + Math.sin(angle) * dist;
+      if (aimIsPad) inp.tetherPointer = { x: aimWorld.x, z: aimWorld.z, active: true };
       inp.mouseNdc.x = ax;
       inp.mouseNdc.y = ay;
       // CONTROLLER-1 soft aim assist: one combat owner shapes the stick/touch
@@ -2549,6 +2575,9 @@ export const input = {
       pointerScreen.y = this._screen.y;
       pointerScreen.active = this._screen.active;
       inp.aimIntentActive = pointerScreen.active === true;
+      if (kbmRecent || (!touchActive && !gp?.isConnected())) {
+        inp.tetherPointer = sampleMouseTetherPointer(this, state);
+      }
       if (inp.autoFire) publishAutoTargetStick(this, inp);
       else writeAutoTargetVector(inp);
     }

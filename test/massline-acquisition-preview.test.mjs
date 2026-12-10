@@ -750,8 +750,8 @@ test('F latches the marked life when another body crosses onto the captured poin
   assert.equal(h.latched[0]?.previewMatched, true);
 });
 
-test('a marked F edge explicitly refuses an expired, recycled, out-of-range or obstructed life', () => {
-  for (const reason of ['preview-stale', 'target-lost', 'out-of-range', 'blocked']) {
+test('a marked F edge explicitly refuses an expired, recycled or obstructed life', () => {
+  for (const reason of ['preview-stale', 'target-lost', 'blocked']) {
     const h = createSteppedHarness();
     h.right.occupantGeneration = 13;
     stepRuntime(h, (state) => {
@@ -763,7 +763,6 @@ test('a marked F edge explicitly refuses an expired, recycled, out-of-range or o
     assert.equal(tetherPreview?.selected.occupantGeneration, 13);
     if (reason === 'target-lost') h.right.occupantGeneration = 27;
     else if (reason === 'preview-stale') h.state.simTime = tetherPreview.validUntil + 0.1;
-    else if (reason === 'out-of-range') h.right.pos = { x: 600, z: 0 };
     else {
       const obstacle = target(4, 'asteroid', 60, 75, { radius: 25 });
       h.state.entities.set(obstacle.id, obstacle);
@@ -777,6 +776,23 @@ test('a marked F edge explicitly refuses an expired, recycled, out-of-range or o
     assert.equal(h.created.length, 0);
     assert.deepEqual(h.denied[0], { reason, targetId: h.right.id });
   }
+});
+
+test('a marked body that leaves reach before F yields to the closest body still in reach', () => {
+  const h = createSteppedHarness();
+  stepRuntime(h, (state) => {
+    state.input.aimIntentActive = true;
+    state.input.aimWorld = h.right.pos;
+  });
+  const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' });
+  assert.equal(tetherPreview.selected.targetId, h.right.id);
+  h.right.pos = { x: 600, z: 0 };
+  stepRuntime(h, (state) => {
+    state.input.actions.tetherFire = true;
+    state.input.actions.tetherPreview = tetherPreview;
+  });
+  assert.equal(h.created[0]?.targetId, h.left.id);
+  assert.equal(h.denied.length, 0);
 });
 
 test('an F press explains a lost target beside the pilot without marking its replacement', t => {
@@ -884,20 +900,31 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
   });
 
   for (const outcome of ['attached', 'no packet', 'locking', 'reused before paint', 'reused after press',
-    'relocked after press', 'out-of-range', 'blocked']) {
+    'relocked after press', 'out-of-range', 'blocked', 'outside the pointer reach']) {
     await t.test(outcome, () => {
       const h = createSteppedHarness();
       const { state } = h;
       stepRuntime(h, () => {});
       assert.ok(state.masslineAcquisition?.selected);
-      const packet = outcome === 'no packet' ? null : state.masslineAcquisition;
-      const seed = target(17, 'massSeed', 120, 0, { mass: 100, radius: 12 });
+      const outside = outcome === 'outside the pointer reach';
+      const seed = target(17, 'massSeed', outside ? 600 : 120, 0, { mass: 100, radius: 12 });
       seed.occupantGeneration = 73;
       seed.data = { massSeedState: { phase: outcome === 'locking' ? 'locking' : 'active',
         tetherEligible: outcome !== 'locking' } };
       state.entities.set(seed.id, seed);
       state.entityList.push(seed);
       publishMassSeedLatchPreview(state, seed, true);
+      if (outside) {
+        h.left.alive = h.right.alive = false;
+        state.spatialHash = { diagnostics: { activeBuckets: 1 }, queryRadius() {} };
+        stepRuntime(h, () => {
+          state.input.aimIntentActive = true;
+          state.input.aimWorld = seed.pos;
+        });
+        assert.equal(state.masslineAcquisition.selected, null);
+        assert.equal(state.masslineAcquisition.reason, 'out-of-range');
+      }
+      const packet = outcome === 'no packet' ? null : state.masslineAcquisition;
       if (outcome === 'reused before paint') seed.occupantGeneration++;
       let currentMark = null;
       state.render = { ...state.render, getSubmittedLineMark: () => currentMark };
@@ -907,7 +934,7 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
         hud.update(1 / 60, state);
         currentMark = hud.paintSubmittedLineMark(state, null, packet);
         const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
-        const hidden = outcome === 'reused before paint';
+        const hidden = outcome === 'reused before paint' || outside;
         assert.equal(mark.style.display, hidden ? 'none' : 'block');
         if (!hidden) assert.match(mark.attributes['aria-label'], outcome === 'locking' ? /LOCKING/ : /HOLDS/);
         const { tetherPreview } = flightKeyDownDescriptor(state, { code: 'KeyF' });
@@ -930,7 +957,7 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
           state.input.actions.tetherPreview = tetherPreview;
         });
         if (outcome === 'attached' || outcome === 'no packet') assert.equal(h.created[0]?.targetId, seed.id);
-        else if (outcome === 'locking' || outcome === 'reused before paint') {
+        else if (outcome === 'locking' || hidden) {
           assert.notEqual(h.created[0]?.targetId, seed.id, 'an unshown seed is never what F takes');
         } else {
           assert.equal(h.created.length, 0);

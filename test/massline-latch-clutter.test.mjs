@@ -158,7 +158,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
-import { CURSOR_LATCH_GRACE, tetherGameplay, isAttachable } from '../src/systems/tetherGameplay.js';
+import { tetherGameplay, isAttachable } from '../src/systems/tetherGameplay.js';
 import { aimAffinity, createAimField } from '../src/combat/masslineTargetScoring.js';
 import { isMasslineObstructed } from '../src/world/asteroidField.js';
 
@@ -636,15 +636,10 @@ test('H3: press during hysteresis hold latches the current aim, not the standing
     'explicit press must beat hysteresis and latch the candidate under current aim');
 });
 
-// ── H4: Grace constants drive acquisition ─────────────────────────────────────────────────────
-//
-// CURSOR_LATCH_GRACE is exported and documented. The live precise cursor axis must use that
-// constant as its single source of truth.
-
-test('H4: the cursor reads as aim well past the old 36 wu grace, fading smoothly instead of cutting off', () => {
+test('H4: pointer distance has no cutoff for a body in Line reach', () => {
   const p = player();
   const rock = asteroid(40, 150, 0, { radius: 14 });
-  const aimAxisAt = (miss) => {
+  for (const miss of [0, 29, 80, 240, 900]) {
     const h = buildClutterHarness([rock], {
       player: p,
       aimWorld: { x: 150 + rock.radius + miss, z: 0 },
@@ -653,17 +648,10 @@ test('H4: the cursor reads as aim well past the old 36 wu grace, fading smoothly
     });
     settleReceipt(h);
     const selected = h.state.masslineAcquisition?.selected;
-    assert.ok(selected, 'receipt must exist');
-    return selected.reasons.context.axes.aim;
-  };
-  const near = aimAxisAt(0);
-  const grace = aimAxisAt(CURSOR_LATCH_GRACE - 7);   // 29 wu outside the surface
-  const wide = aimAxisAt(80);
-  const far = aimAxisAt(240);
-  assert.ok(near > 0.9, `a cursor on the rock reads as a clear aim (${near})`);
-  assert.ok(grace >= 0.5, `29 wu outside the surface is still a confident aim (${grace})`);
-  assert.ok(wide > 0.2, `80 wu wide is past the old cutoff and must still count for something (${wide})`);
-  assert.ok(near > grace && grace > wide && wide > far, 'aim fades monotonically with the miss distance');
+    assert.equal(selected?.targetId, rock.id, `${miss} wu beyond the rock`);
+    assert.equal(selected.pointerPick, true);
+    assert.equal(selected.status, 'ready');
+  }
 });
 
 // ── H5: Denied-candidate ranking pool is id-sorted ───────────────────────────────────────────

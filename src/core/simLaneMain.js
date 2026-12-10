@@ -97,7 +97,7 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor } from './inputCapture.js';
+import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor, flightPointerOnCanvas } from './inputCapture.js';
 import { shouldNeutralizeFlightInput, isUiCommandTarget } from '../data/inputCapturePredicates.js';
 import {
   advanceFixedTimestep,
@@ -2104,6 +2104,7 @@ export function createSimLaneRuntime({
   // ---- envelope queue (descriptor → wire via the shared ring) --------------------
   const envelopeRing = createSimCommandRing();
   const cursorScreen = { x: null, y: null };
+  let tetherPointerOnCanvas = false;
   const cursorNdc = { x: 0, y: 0 };
   const cursorHit = { x: 0, z: 0 };
   let cursorProjectionPending = false;
@@ -2120,6 +2121,7 @@ export function createSimLaneRuntime({
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
     const pointer = d.kind === 'domEvent' ? d.d : null;
+    if (pointer?.type === 'blur' || pointer?.type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
     if (workerClockMode === 'worker-local' && combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
@@ -3119,6 +3121,7 @@ export function createSimLaneRuntime({
 
   function rememberPointerPosition(pointer) {
     if (!Number.isFinite(pointer.clientX) || !Number.isFinite(pointer.clientY)) return;
+    if (typeof pointer.overFlightCanvas === 'boolean') tetherPointerOnCanvas = pointer.overFlightCanvas;
     cursorScreen.x = pointer.clientX;
     cursorScreen.y = pointer.clientY;
   }
@@ -3133,7 +3136,7 @@ export function createSimLaneRuntime({
 
   function captureTetherPointer(projected) {
     if (state.mode !== 'flight' || state.input?.autoFire || state.render?.contextRecovery?.simPaused
-      || cursorScreen.x == null || cursorScreen.y == null) return { active: false };
+      || !tetherPointerOnCanvas) return { active: false };
     const hit = projected === undefined ? raycastCursor(undefined, undefined, true) : projected;
     return Number.isFinite(hit?.x) && Number.isFinite(hit?.z)
       ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }
@@ -3426,7 +3429,7 @@ export function createSimLaneRuntime({
     if (typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') {
       return { dispose() {} };
     }
-    const canvas = (typeof document !== 'undefined')
+    let canvas = (typeof document !== 'undefined')
       ? document.getElementById('gl-canvas') : null;
     const bindings = [];
     const listen = (target, type, fn, options) => {
@@ -3464,6 +3467,7 @@ export function createSimLaneRuntime({
       clientY: e.clientY,
       movementX: e.movementX,
       movementY: e.movementY,
+      overFlightCanvas: flightPointerOnCanvas(e, canvas),
       uiCommand: isUiCommandTarget(e.target),
       neutralize: shouldNeutralizeFlightInput(st, modalInputActive()),
     });
@@ -3477,14 +3481,20 @@ export function createSimLaneRuntime({
       onMouseDown: (e, currentCanvas) => {
         // The press carries the floor point under the pointer AT the press: seat the pointer first, since
         // coalesced moves are only applied once a frame.
-        rememberPointerPosition(e);
+        const pointer = pointerDescriptor(e);
+        rememberPointerPosition(pointer);
         if (e.button === 2) { rightPress.x = cursorScreen.x; rightPress.y = cursorScreen.y; }
-        laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st, captureCursorAim));
+        laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointer, st, captureCursorAim));
+      },
+      onPointerLeave: () => laneDomEvent({ type: 'tetherPointerLeave' }),
+      onCanvasChanged: (replacement) => {
+        canvas = replacement;
+        laneDomEvent({ type: 'tetherPointerLeave' });
       },
       suppressContextMenu: true,
     });
     listen(window, 'mouseup', (e) => {
-      rememberPointerPosition(e);
+      rememberPointerPosition(pointerDescriptor(e));
       const up = flightMouseUpDescriptor(e, captureCursorAim);
       if (e.button === 2) { stampRightPressWorld(up); rightPress.x = null; rightPress.y = null; }
       laneDomEvent(up);
@@ -3858,6 +3868,7 @@ export function createSimLaneRuntime({
           pendingPointerMoves.clear();
           cursorProjectionPending = false;
           cursorScreen.x = cursorScreen.y = null;
+          tetherPointerOnCanvas = false;
           const input = state.input;
           if (input) {
             input.moveX = input.moveZ = input.turnIntent = 0;

@@ -270,7 +270,9 @@ export const masslineThrow = {
       this._resetCadenceThrow(state);
       return;
     }
-    this._syncReleaseTargetOnLatch(state, player, payload, tether, runtime);
+    const aimExclusion = combatAttachments(this)?.get?.(tether.attachmentId)?.releaseAimExclusion;
+    const aimOrigin = aimExclusion ? resolveEntitySelection(state, aimExclusion) || payload : payload;
+    this._syncReleaseTargetOnLatch(state, player, payload, tether, runtime, aimOrigin.id);
     const kin = tetherPairKinematics(player, payload);
     this._swing = { anchorId: payload.id, playerMass: Math.max(0.1, finite(player.mass, 1)),
       taut: String(tether.phase || 'slack') !== 'slack',
@@ -294,7 +296,7 @@ export const masslineThrow = {
       runtime.releaseTarget = target;
     }
     const touchRelease = flickPressed || this._pendingSnap?.touch === true;
-    const aim = this._resolveThrowAim(state, player, payload, runtime, !touchRelease);
+    const aim = this._resolveThrowAim(state, player, payload, runtime, !touchRelease, aimOrigin);
     const assist = releaseAssistMode(state);
     // A completed flick is a discrete press. It can use the short snap window,
     // even if the pilot's held-button assist normally waits for a release arc.
@@ -501,7 +503,7 @@ export const masslineThrow = {
     };
   },
 
-  _syncReleaseTargetOnLatch(state, player, payload, tether, runtime) {
+  _syncReleaseTargetOnLatch(state, player, payload, tether, runtime, excludedId = payload.id) {
     const attachmentId = tether && tether.attachmentId != null ? tether.attachmentId : null;
     const isNewLatch = !this._releaseLatchActive
       || this._releaseLatchPayloadId !== payload.id
@@ -511,7 +513,7 @@ export const masslineThrow = {
       // missing aim once that exact life is available, without changing a gesture in flight.
       if (!runtime.releaseTarget && !this._pendingSnap && !this._throwArmWasHeld) {
         const rock = markedRaiderReleaseRock(state, payload);
-        if (rock) runtime.releaseTarget = seedReleaseTarget(state, player, payload, rock);
+        if (rock) runtime.releaseTarget = seedReleaseTarget(state, player, payload, rock, excludedId);
       }
       return;
     }
@@ -522,7 +524,7 @@ export const masslineThrow = {
     this._releaseLatchPayloadId = payload.id;
     this._releaseLatchAttachmentId = attachmentId;
     this._mawBoundReleaseTarget = null;
-    runtime.releaseTarget = seedReleaseTarget(state, player, payload);
+    runtime.releaseTarget = seedReleaseTarget(state, player, payload, null, excludedId);
   },
 
   _clearReleaseLatch() {
@@ -531,14 +533,14 @@ export const masslineThrow = {
     this._releaseLatchAttachmentId = null;
   },
 
-  _resolveThrowAim(state, player, payload, runtime, allowPointer = true) {
+  _resolveThrowAim(state, player, payload, runtime, allowPointer = true, aimOrigin = payload) {
     // The jaw pull is per tick. Last tick's mouth point hands the throw back to the bind it
     // replaced, so a closing jaw resolves the original selection (stable stamp intact) again.
     if (this._mawMouthReleaseTarget && runtime.releaseTarget === this._mawMouthReleaseTarget) {
       runtime.releaseTarget = this._mawBoundReleaseTarget;
     }
     this._mawBoundReleaseTarget = null;
-    const aim = this._resolveThrowAimCore(state, player, payload, runtime, allowPointer);
+    const aim = this._resolveThrowAimCore(state, player, payload, runtime, allowPointer, aimOrigin);
     return this._bendThrowAimToMaw(state, player, runtime, aim, allowPointer) || aim;
   },
 
@@ -588,11 +590,11 @@ export const masslineThrow = {
     return { entity: null, target: { pos: target.pos, vel: boss.vel || ZERO_VELOCITY, radius: target.radius } };
   },
 
-  _resolveThrowAimCore(state, player, payload, runtime, allowPointer = true) {
+  _resolveThrowAimCore(state, player, payload, runtime, allowPointer = true, aimOrigin = payload) {
     // The one aim point: a Tab / Shift-Tab lock is where the throw goes; the pointer only decides
     // when nothing is locked.
     const lock = lockedBody(state);
-    if (lock && validReleaseEntity(lock, player.id, payload.id)) {
+    if (lock && validReleaseEntity(lock, player.id, aimOrigin.id)) {
       let target = this._lockReleaseTarget;
       if (!target) target = this._lockReleaseTarget = entityReleaseTarget(null, 'selection');
       target.targetId = lock.id;
@@ -623,7 +625,7 @@ export const masslineThrow = {
       let bestMiss = Infinity;
       let bestCenterDistance = Infinity;
       for (const e of candidates) {
-        if (!validReleaseEntity(e, player.id, payload.id)) continue;
+        if (!validReleaseEntity(e, player.id, aimOrigin.id)) continue;
         const centerDistance = Math.hypot(e.pos.x - aimWorld.x, e.pos.z - aimWorld.z);
         const miss = Math.max(0, centerDistance - Math.max(0, finite(e.radius, 0)));
         if (miss > aimGraceWu || miss > bestMiss) continue;
@@ -667,7 +669,7 @@ export const masslineThrow = {
       const entity = releaseTarget.stable
         ? resolveEntitySelection(state, releaseTarget.stable)
         : (state.entities && state.entities.get ? state.entities.get(releaseTarget.targetId) : null);
-      if (!validReleaseEntity(entity, player.id, payload.id)) {
+      if (!validReleaseEntity(entity, player.id, aimOrigin.id)) {
         // A closed waypoint bind keeps the recorded fix as a point aim — the same fail-closed
         // place the seed and _resolveSelfAim fall back to — rather than dropping the throw.
         const waypoint = releaseTarget.source === 'waypoint' && state.nav ? state.nav.waypoint : null;
@@ -682,6 +684,17 @@ export const masslineThrow = {
         }
         runtime.releaseTarget = null;
         return null;
+      }
+      if (entity.id === payload.id) {
+        // The old aim body is now the payload. Keep its bearing from the original
+        // Shift-Tab payload and project it ahead so the throw never aims into itself.
+        const dx = entity.pos.x - aimOrigin.pos.x;
+        const dz = entity.pos.z - aimOrigin.pos.z;
+        const span = Math.hypot(dx, dz);
+        if (span <= 1e-6) return null;
+        const scale = Math.max(1, (positive(payload.radius, 0) + 2) / span);
+        return { entity, target: { pos: { x: payload.pos.x + dx * scale, z: payload.pos.z + dz * scale },
+          vel: ZERO_VELOCITY, radius: 2 } };
       }
       const radius = entity.data?.raidRole === 'throwRock' ? whipContactRadius(entity) : entity.radius;
       return {
@@ -826,7 +839,7 @@ export const masslineThrow = {
     // FLOOR-GRAVITY-1 continue #3: a throw aimed at a craft tells the release how far that hull
     // is, so under a floor law the arc lands ON the hull instead of meeting its keel column in
     // the air. Unaimed throws keep the carry arc (the leads' option B reach).
-    const aimedHull = aim && aim.entity && payload && payload.pos && aim.entity.pos
+    const aimedHull = aim?.entity && aim.entity.id !== payload.id && payload.pos && aim.entity.pos
       && (aim.entity.type === 'ship' || aim.entity.type === 'drone') ? aim.entity : null;
     const loftAim = aimedHull ? {
       distance: Math.hypot(aimedHull.pos.x - payload.pos.x, aimedHull.pos.z - payload.pos.z),
@@ -1204,11 +1217,11 @@ function markedRaiderReleaseRock(state, payload) {
     && rock.occupantGeneration === waypoint.presentationEntityGeneration ? rock : null;
 }
 
-function seedReleaseTarget(state, player, payload, raidRock = null) {
+function seedReleaseTarget(state, player, payload, raidRock = null, excludedId = payload.id) {
   const selectedId = state.player ? state.player.targetId : null;
-  if (selectedId != null && selectedId !== payload.id && selectedId !== player.id) {
+  if (selectedId != null && selectedId !== excludedId && selectedId !== player.id) {
     const selected = state.entities && state.entities.get ? state.entities.get(selectedId) : null;
-    if (validReleaseEntity(selected, player.id, payload.id)) {
+    if (validReleaseEntity(selected, player.id, excludedId)) {
       const target = entityReleaseTarget(selected.id, 'selection');
       // The scrubber never walks this record — stamp the bind at seed so _resolveThrowAim
       // re-proves it and a despawn+recycle mid-swing cannot redirect the release (review).
@@ -1228,7 +1241,7 @@ function seedReleaseTarget(state, player, payload, raidRock = null) {
     ? resolveEntitySelection(state, waypoint.stable)
     : (waypoint.targetEntityId != null && state.entities && state.entities.get
       ? state.entities.get(waypoint.targetEntityId) : null);
-  if (validReleaseEntity(waypointEntity, player.id, payload.id)) {
+  if (validReleaseEntity(waypointEntity, player.id, excludedId)) {
     const target = entityReleaseTarget(waypointEntity.id, 'waypoint', 'waypoint');
     if (waypoint.stable) target.stable = waypoint.stable;
     return target;

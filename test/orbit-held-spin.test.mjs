@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { actions } from '../src/systems/actions.js';
 import { combat } from '../src/systems/combat.js';
@@ -14,12 +15,12 @@ function wrap(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-async function flightFixture(t, { direction = 1, aimPilot = false, tethered = true } = {}) {
+async function flightFixture(t, { direction = 1, aimPilot = false, tethered = true, helmControls = aimPilot, speed = 76 } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.settings.gameplay.controlScheme = aimPilot ? 'helm-assist' : 'pilot';
+  state.settings.gameplay.controlScheme = helmControls ? 'helm-assist' : 'pilot';
   const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
     team: 0, isPlayer: true, player: state.player, pos: { x: 120, z: 0 },
     rot: direction * Math.PI / 2,
@@ -29,7 +30,7 @@ async function flightFixture(t, { direction = 1, aimPilot = false, tethered = tr
     physicsBody: { schemaVersion: 1, radius: 6, mass: 5000, inertiaY: 40000,
       dynamic: true, ccd: false, material: 'payload', revision: 0 },
   });
-  player.vel.z = direction * 76;
+  player.vel.z = direction * speed;
   state.playerId = player.id;
   const physicsSystem = registry.get('physics');
   t.after(() => {
@@ -98,6 +99,52 @@ for (const direction of [-1, 1]) {
       assert.equal(player._flightFrame.orbitAssist.targetRadius, undefined, 'release or brake clears the held radius');
     });
   }
+}
+
+test('a slow orbit carries its hold through a parked aim bearing', () => {
+  const radius = 120;
+  const rate = 0.08;
+  const aimAngle = Math.PI / 2 + 0.30;
+  const anchor = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+  const tether = { active: true, targetId: 2, attachmentId: 'line', phase: 'loaded', restLength: radius };
+  let engage;
+  let neutralTicks = 0;
+  let capturedRate;
+  for (let tick = 0; tick < 480; tick++) {
+    const angle = tick * SIM_DT * rate;
+    const rot = angle + Math.PI / 2;
+    const host = { pos: { x: radius * Math.cos(angle), z: radius * Math.sin(angle) },
+      vel: { x: -rate * radius * Math.sin(angle), z: rate * radius * Math.cos(angle) }, rot };
+    const error = wrap(aimAngle - rot);
+    const lateral = Math.abs(error) < 0.012 ? 0 : error / 0.55;
+    const step = stepAnchorRelativeOrbitAssist({ dt: SIM_DT, host, anchor, tether, engage,
+      flightIntent: { forward: 1, lateral, lateralFromAim: true, aimAngle }, input: { throttle: 1, turn: lateral } });
+    engage = step.telemetry.engage;
+    if (lateral === 0) neutralTicks++;
+    if (capturedRate != null) assert.equal(step.telemetry.targetAngularRate, capturedRate, `tick ${tick}`);
+    capturedRate ??= step.telemetry.targetAngularRate;
+  }
+  assert.ok(neutralTicks * SIM_DT > 0.25, 'the parked aim stayed in the helm deadband for over a quarter second');
+  assert.ok(capturedRate > 0);
+});
+
+for (const [name, code, axis, sign] of [
+  ['reverse', 'KeyS', 'moveZ', -1],
+  ['strafe', 'KeyD', 'moveX', 1],
+]) {
+  test(`${name} takes the thrusters back while the direct turn key stays held`, async (t) => {
+    const { sim, player, key } = await flightFixture(t, { helmControls: true, speed: name === 'reverse' ? 18 : 76 });
+    key('ArrowRight', true);
+    for (let tick = 0; tick < 300; tick++) sim.step(SIM_DT);
+    assert.ok(player._flightFrame.orbitAssist.targetRadius > 0, 'the orbit was held');
+    key(code, true);
+    for (let tick = 0; tick < 30; tick++) {
+      sim.step(SIM_DT);
+      assert.equal(Math.sign(sim.state.input[axis]), sign, 'the input reducer publishes the manual translation');
+      assert.equal(player._flightFrame.orbitAssist.active, false, 'the orbit stopped commanding the thrusters');
+      assert.equal(player._flightFrame.orbitAssist.reason, 'manual-override');
+    }
+  });
 }
 
 test('untethered flight replay keeps the pre-change trajectory', async (t) => {

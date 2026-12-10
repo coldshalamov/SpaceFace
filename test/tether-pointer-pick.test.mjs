@@ -19,7 +19,8 @@ import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featu
 
 applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
-async function latchFixture(t, { far = false, blocked = false, touch = false } = {}) {
+async function latchFixture(t, { far = false, blocked = false, touch = false, outside = false,
+  nearPos = { x: outside ? 450 : 75, z: 0 }, hostilePos = { x: outside ? 1200 : 245, z: -10 } } = {}) {
   const sim = createSimulation({ seed: 47, helpers: touch ? { mobileSeams: { lane: 'worker' } } : {},
     systems: [input, autoTargetAssist, actions, physics, weapons, combat, tetherGameplay, masslineThrow] });
   const { state, registry, bus } = sim;
@@ -34,11 +35,11 @@ async function latchFixture(t, { far = false, blocked = false, touch = false } =
   const body = (x, z) => sim.spawn({ type: 'asteroid', team: 0, hull: 500, hullMax: 500, radius: 8, mass: 165,
     pos: { x, z }, collides: true, physicsBody: { schemaVersion: 1, radius: 8, mass: 165,
       inertiaY: 300, dynamic: true, material: 'asteroid', revision: 0 } });
-  const near = body(75, 0);
-  const pointed = body(far ? 1200 : 95, 108);
+  const near = body(nearPos.x, nearPos.z);
+  const pointed = body(95, far || outside ? 1200 : 108);
   if (blocked) sim.helpers.isMasslineObstructed = ({ target }) => target.id === pointed.id;
   const hostile = sim.spawn(makeShipEntitySpec('ship_kestrel', {
-    team: 1, factionId: 'faction_pirates', pos: { x: 245, z: -10 },
+    team: 1, factionId: 'faction_pirates', pos: hostilePos,
   }));
   hostile.data.ai = { hostileTeams: [0] };
   const shots = [];
@@ -55,13 +56,13 @@ async function latchFixture(t, { far = false, blocked = false, touch = false } =
   const send = (event) => host.ingestLaneDomEvent(event);
   const step = () => sim.step(SIM_DT);
   let point;
-  function aimAt(pos, px = 990) {
+  function aimAt(pos, px = 990, gunPoint = pos) {
     point = { ...pos, active: true, screenX: px, screenY: 320 };
     send({ type: 'pointermove', clientX: px, clientY: 320 });
-    send({ type: 'cursorProjection', ...pos, tetherPointer: point });
+    send({ type: 'cursorProjection', ...gunPoint, tetherPointer: point });
   }
   function press(code, { shiftKey = false, paint = true } = {}) {
-    send(flightKeyDownDescriptor(state, { code, shiftKey }, () => paint && point));
+    send(flightKeyDownDescriptor(state, { code, shiftKey }, () => paint ? point : { active: false }));
     step();
   }
   function lift(code) {
@@ -73,7 +74,11 @@ async function latchFixture(t, { far = false, blocked = false, touch = false } =
     state.render.getSubmittedLineMark = () => mark;
     return mark;
   }
-  return { state, p, near, pointed, hostile, shots, denials, throws, aimAt, press, lift, step, send, publishLineMark };
+  const attach = (target) => registry.get('actions').kernel.attachments.create({
+    defId: 'tether_standard', ownerId: p.id, targetId: target.id,
+    sourceWorld: { ...p.pos, y: 0 }, targetWorld: { ...target.pos, y: 0 },
+  });
+  return { state, p, near, pointed, hostile, shots, denials, throws, aimAt, press, lift, step, send, publishLineMark, attach };
 }
 
 test('F latches the painted body while the nearer Shift-Tab target keeps its selection circle', async (t) => {
@@ -128,31 +133,108 @@ test('Tab and gun fire keep their existing aim and releasing F still throws towa
   assert.equal(h.state.player.targetId, h.hostile.id);
 });
 
-test('a moved pointer carries the press point instead of latching the previous frame mark', async (t) => {
-  const h = await latchFixture(t);
-  h.aimAt(h.near.pos);
-  h.step();
-  assert.equal(h.publishLineMark().selected.targetId, h.near.id);
-  h.aimAt(h.pointed.pos, 1010);
-  h.press('KeyF');
-  h.step(); // The Line mirror adopts the new attachment on its next tick.
-  assert.equal(h.state.player.tether.targetId, h.pointed.id, JSON.stringify(h.denials));
-});
+for (const [name, x] of [['mouse movement', 1010], ['camera motion under the same pixel', 990]]) {
+  test(`${name} after the last frame picks at the F press world point`, async (t) => {
+    const h = await latchFixture(t);
+    h.aimAt(h.near.pos);
+    h.step();
+    assert.equal(h.publishLineMark().selected.targetId, h.near.id);
+    h.aimAt(h.pointed.pos, x);
+    h.press('KeyF');
+    h.step();
+    assert.equal(h.state.player.tether.targetId, h.pointed.id, JSON.stringify(h.denials));
+  });
+}
 
-for (const [option, reason] of [['far', 'out-of-range'], ['blocked', 'blocked']]) {
-  test(`a ${reason} point reports the actual aimed body and does not pick the nearer body`, async (t) => {
-    const h = await latchFixture(t, { [option]: true });
-    h.aimAt(h.pointed.pos);
+for (const [name, options, point] of [
+  ['empty space still ranks all bodies in reach', {}, { x: 95, z: 550 }],
+  ['a body past reach yields to the closest body within reach', { far: true }, { x: 95, z: 1200 }],
+]) {
+  test(name, async (t) => {
+    const h = await latchFixture(t, options);
+    const target = options.far ? h.near : h.pointed;
+    h.aimAt(point, 990, h.hostile.pos);
     h.step();
     const { selected } = h.publishLineMark();
-    assert.equal(selected.targetId, h.pointed.id);
-    assert.equal(selected.reason, reason);
+    assert.equal(selected.targetId, target.id);
+    assert.equal(selected.pointerPick, true);
+    h.press('KeyF');
+    h.step();
+    assert.equal(h.state.player.tether.targetId, target.id, JSON.stringify(h.denials));
+  });
+}
+
+for (const [option, reason] of [['outside', 'out-of-range'], ['blocked', 'blocked']]) {
+  test(`the Line reports ${reason} for the chosen body`, async (t) => {
+    const h = await latchFixture(t, { [option]: true });
+    const target = option === 'outside' ? h.near : h.pointed;
+    h.aimAt(target.pos);
+    h.step();
+    assert.equal(h.publishLineMark()?.selected?.reason, reason);
     h.press('KeyF');
     assert.equal(h.state.player.tether.active, false);
     assert.deepEqual(h.denials.map(({ targetId, reason }) => ({ targetId, reason })),
-      [{ targetId: h.pointed.id, reason }]);
+      [{ targetId: target.id, reason }]);
   });
 }
+
+for (const type of ['tetherPointerLeave', 'blur']) {
+  test(`${type} invalidates Line aim independently of the last weapon projection`, async (t) => {
+    const h = await latchFixture(t);
+    h.aimAt(h.near.pos);
+    h.press('Tab', { shiftKey: true });
+    h.lift('Tab');
+    h.aimAt(h.pointed.pos);
+    h.step();
+    assert.equal(h.publishLineMark().selected.targetId, h.pointed.id);
+    h.send({ type });
+    h.step();
+    assert.equal(h.state.input.tetherPointer, null);
+    h.press('KeyF', { paint: false });
+    h.step();
+    assert.equal(h.state.player.tether.targetId, h.near.id, JSON.stringify(h.denials));
+  });
+}
+
+test('a hostile on the Line takes over gun targeting regardless of how it was latched', async (t) => {
+  for (const pointer of [false, true]) {
+    const h = await latchFixture(t, { hostilePos: { x: 160, z: -100 } });
+    h.aimAt(h.near.pos);
+    h.press('Tab', { shiftKey: true });
+    h.lift('Tab');
+    assert.equal(h.state.player.gunTargetId, h.near.id);
+    if (pointer) {
+      h.aimAt(h.hostile.pos);
+      h.press('KeyF');
+    } else {
+      // Existing attachment authority, independent of the F acquisition and its pointer.
+      assert.equal(h.attach(h.hostile).ok, true);
+    }
+    h.step();
+    h.step();
+    assert.equal(h.state.player.tether.targetId, h.hostile.id);
+    assert.equal(h.state.player.gunTargetId, h.hostile.id);
+    assert.equal(h.state.player.targetId, h.near.id);
+  }
+});
+
+test('Shift-Tab and the release cursor choose the same throw aim when F swaps which rock is carried', async (t) => {
+  for (const pointer of [false, true]) {
+    const h = await latchFixture(t);
+    h.aimAt(h.near.pos);
+    h.press('Tab', { shiftKey: true });
+    h.lift('Tab');
+    h.aimAt(h.pointed.pos);
+    h.press('KeyF', { paint: pointer });
+    h.step();
+    assert.equal(h.state.player.tether.targetId, pointer ? h.pointed.id : h.near.id, JSON.stringify(h.denials));
+    for (let i = 0; i < 20; i++) h.step();
+    assert.equal(h.state.massline2.throw.aimTargetId, h.pointed.id);
+    h.lift('KeyF');
+    assert.equal(h.throws[0]?.aimTargetId, h.pointed.id, JSON.stringify(h.throws));
+    assert.equal(h.state.player.targetId, h.near.id);
+  }
+});
 
 test('the touch latch edge uses the world tap carried by the mobile input frame', async (t) => {
   const h = await latchFixture(t, { touch: true });
@@ -170,8 +252,8 @@ test('the touch latch edge uses the world tap carried by the mobile input frame'
   assert.equal(h.state.player.tether.targetId, h.pointed.id, JSON.stringify(h.denials));
 });
 
-test('the controller latch uses the sampled aim stick', async (t) => {
-  const h = await latchFixture(t);
+test('the controller latch uses the sampled aim stick before gun magnetism', async (t) => {
+  const h = await latchFixture(t, { nearPos: { x: 162, z: 184 }, hostilePos: { x: 257, z: 306 } });
   const pad = {
     connected: true, id: 'Tether pointer test pad', index: 0, mapping: 'standard',
     axes: [0, 0, 0, 0],
@@ -187,6 +269,10 @@ test('the controller latch uses the sampled aim stick', async (t) => {
   pad.axes[3] = -Math.sin(angle) * 0.26;
   sample();
   h.step();
+  assert.equal(h.state.input.aimAssistTargetId, h.hostile.id);
+  const gunAim = h.state.input.aimWorld;
+  const gunDistance = (body) => Math.hypot(gunAim.x - body.pos.x, gunAim.z - body.pos.z);
+  assert.ok(gunDistance(h.near) < gunDistance(h.pointed), 'the gun reticle moved closer to the other rock');
   assert.equal(lineAcquisition(h.state).selected.targetId, h.pointed.id);
   assert.equal(lineAcquisition(h.state).selected.pointerPick, true);
   pad.buttons[6] = { pressed: true, value: 1 };

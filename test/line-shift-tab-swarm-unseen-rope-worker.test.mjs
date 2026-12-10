@@ -208,10 +208,9 @@ test('Swarm: F ropes the Wasp under the cursor and leaves the sleeping gate-cour
   });
 });
 
-// Shift-Tab reads the whole scanner range (5200 wu); the Line reaches ~390. A selection the rope cannot
-// reach used to fall through to the nearest other body (cloud playtest 12-07: F roped 215, rock 363 stayed
-// asleep). The selection decides: the press is refused and says why, and the selection stays.
-test('Swarm: Shift-Tab a rock out of rope reach, F refuses and ropes nothing else', async () => {
+// Shift-Tab reaches farther than the rope. The active pointer ranks only reachable bodies,
+// while Shift-Tab keeps its separate scanner selection even when the rock cannot be roped.
+test('Swarm: pointing at the out-of-reach Shift-Tab rock ropes a body in reach and leaves the rock selected', async () => {
   await withSwarmRoom(async (h) => {
     const { state, runtime, tick, settle, player } = h;
     const t0 = state.simTime;
@@ -220,11 +219,11 @@ test('Swarm: Shift-Tab a rock out of rope reach, F refuses and ropes nothing els
     const far = runtime.spawn({ type: 'asteroid', team: 0, hull: 80, hullMax: 80, mass: 40, radius: 22,
       pos: { x: player.pos.x - 495, z: player.pos.z + 10 }, data: {} });
     await tick(2); await settle();
-    const dist = Math.hypot(far.pos.x - player.pos.x, far.pos.z - player.pos.z);
     const r = await shiftTabThenF(h, () => far);
-    assert.ok(!(r.tether && r.tether.active), `F ropes nothing when the selected rock ${far.id} (${dist.toFixed(0)} wu) is out of reach; got ${r.tether && r.tether.targetId} (${state.entities.get(r.tether && r.tether.targetId)?.type}); ${r.evs.join(' | ')}`);
-    assert.ok(r.evs.some((e) => e.includes('latchDenied') && e.includes('out-of-range')), 'the refusal says out-of-range: ' + r.evs.join(' | '));
-    assert.equal(state.player.targetId, far.id, 'the selection survives the refused press');
+    assert.ok(r.tether?.active, 'another body in reach takes the Line: ' + r.evs.join(' | '));
+    assert.notEqual(r.tether.targetId, far.id);
+    assert.ok(!r.evs.some((e) => e.includes('latchDenied')), r.evs.join(' | '));
+    assert.equal(state.player.targetId, far.id, 'the scanner selection stays on the out-of-reach rock');
     await r.release();
   });
 });

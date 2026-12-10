@@ -210,13 +210,9 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
 }
 
 function sameLineAim(previous, current) {
-  if (!previous || !current) return true;
-  if (previous.active !== current.active) return false;
-  if (current.active !== true) return true;
-  if ([previous.screenX, previous.screenY, current.screenX, current.screenY].every(Number.isFinite)) {
-    return previous.screenX === current.screenX && previous.screenY === current.screenY;
-  }
-  return previous.x === current.x && previous.z === current.z;
+  const active = current?.active === true;
+  return (previous?.active === true) === active
+    && (!active || (previous.x === current.x && previous.z === current.z));
 }
 
 export function flightKeyUpDescriptor(event) {
@@ -263,7 +259,15 @@ export function flightMouseDownDescriptor(event, canvas, pointer, state = null, 
   return d;
 }
 
-export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, suppressContextMenu }) {
+export function flightPointerOnCanvas(event, canvas) {
+  if (!canvas) return true;
+  if (event.target !== canvas) return false;
+  const bounds = canvas.getBoundingClientRect?.();
+  return !bounds || (event.clientX >= bounds.left && event.clientX < bounds.right
+    && event.clientY >= bounds.top && event.clientY < bounds.bottom);
+}
+
+export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, onPointerLeave, suppressContextMenu }) {
   let disposed = false;
   const mouseDown = (event) => {
     onMouseDown(event, canvas);
@@ -273,11 +277,13 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   const attach = () => {
     const surface = canvas || windowTarget;
     surface.addEventListener?.('mousedown', mouseDown);
+    if (onPointerLeave) surface.addEventListener?.('pointerleave', onPointerLeave);
     if (suppressContextMenu) surface.addEventListener?.('contextmenu', contextMenu);
   };
   const detach = () => {
     const surface = canvas || windowTarget;
     surface.removeEventListener?.('mousedown', mouseDown);
+    if (onPointerLeave) surface.removeEventListener?.('pointerleave', onPointerLeave);
     if (suppressContextMenu) surface.removeEventListener?.('contextmenu', contextMenu);
   };
   // Keep the binding on the node so Orrery's non-bubbling redispatch also reaches flight input.

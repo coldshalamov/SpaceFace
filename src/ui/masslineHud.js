@@ -1396,7 +1396,8 @@ export const masslineHud = {
     const selected = receipt?.selected;
     const seedAim = !tethered && state.massSeed && state.massSeed.latchPreview;
     if (seedAim && seedAim.word && Number.isFinite(seedAim.x) && Number.isFinite(seedAim.z)
-      && (!selected || (selected.pointerPick !== true && selected.targetId !== seedAim.targetId))) {
+      && (!selected || (selected.pointerPick !== true && selected.targetId !== seedAim.targetId))
+      && !(receipt?.aim?.active === true && seedAim.isMassSeedTetherEligible)) {
       const seed = acquisitionDisplayTarget(state, seedAim);
       if (seed?.type !== 'massSeed') return this._hideAcquisitionPreview(dom);
       return this._renderSeedLatchPreview(dom, state, player, w2s, seedAim, seed, source);

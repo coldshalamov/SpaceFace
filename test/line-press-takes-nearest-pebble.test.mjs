@@ -79,15 +79,15 @@ function press(h) {
   h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
 }
 
-test('Line press with the mouse pointing away from the pebbles still takes the nearest pebble', () => {
+test('Line takes the pebble closest to the pointer even when the mouse points into empty space', () => {
   const court = [pebble(10, 95, 20), pebble(11, 110, -40), pebble(12, 80, 5), pebble(13, 100, 90)];
-  for (const aimWorld of [{ x: -300, z: 0 }, { x: 0, z: 300 }, { x: 0, z: -250 }, { x: -250, z: -250 }]) {
+  for (const [aimWorld, expected] of [[{ x: -300, z: 0 }, 12], [{ x: 0, z: 300 }, 13], [{ x: 0, z: -250 }, 11]]) {
     const h = harness(court, { aimWorld });
     settle(h);
     press(h);
     assert.equal(h.events.latched.length, 1,
       `aim ${JSON.stringify(aimWorld)}: no latch, denied=${JSON.stringify(h.events.denied)}`);
-    assert.equal(h.events.latched[0].targetId, 12, `aim ${JSON.stringify(aimWorld)}: nearest pebble`);
+    assert.equal(h.events.latched[0].targetId, expected, `aim ${JSON.stringify(aimWorld)}: closest pebble to the pointer`);
   }
 });
 
@@ -119,8 +119,8 @@ test('The press shows the pebble it will take before the press', () => {
   assert.equal(h.state.masslineAcquisition.selected.status, 'ready');
 });
 
-test('a locked rock in reach beats a nearer pebble when the mouse is not painting one', () => {
-  const h = harness([pebble(12, 80, 5), pebble(10, 95, 60)], { aimWorld: { x: -300, z: 0 } });
+test('a locked rock in reach beats a nearer pebble when the pointer is inactive', () => {
+  const h = harness([pebble(12, 80, 5), pebble(10, 95, 60)], { aimWorld: { x: -300, z: 0 }, aimIntentActive: false });
   h.state.player.targetId = 10; h.state.player.targetKind = 'object';
   settle(h);
   press(h);
@@ -144,10 +144,11 @@ test('with no lock a roped-nothing press still takes the nearest pebble (the loc
   assert.equal(h.events.latched[0]?.targetId, 12);
 });
 
-test('the Shift-Tab object beats a pebble the mouse happens to rest on (the sim selection decides, owner 2026-12-07)', () => {
+test('the Line takes the pebble closest to the pointer while Shift-Tab stays selected', () => {
   const h = harness([pebble(12, 80, 5), pebble(10, 95, 60)], { aimWorld: { x: 80, z: 5 } });
   h.state.player.targetId = 10; h.state.player.targetKind = 'object';
   settle(h);
   press(h);
-  assert.equal(h.events.latched[0]?.targetId, 10);
+  assert.equal(h.events.latched[0]?.targetId, 12);
+  assert.equal(h.state.player.targetId, 10);
 });

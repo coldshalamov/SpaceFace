@@ -39,7 +39,7 @@ test('orbit steering stays invisible in the player-facing tether HUD', () => {
 test('orbit hold captures the current angular rate and uses bounded propulsion', () => {
   const input = {
     throttle: 0.72,
-    strafe: 0.25,
+    strafe: 0,
     turn: 1,
     boost: false,
     brake: false,
@@ -117,7 +117,7 @@ test('a radial-facing nose on a live swing trims onto the tangent the bounded, s
     'holding the orbit chord requests the exact inverse-radius angular velocity');
 });
 
-test('R2 signed heading offsets preserve feed-forward; releasing turn carries the swing and releasing thrust keeps the hold', () => {
+test('R2 signed heading offsets preserve feed-forward; a turn alone can capture and releasing turn carries the swing', () => {
   const tangentHeading = -Math.PI / 2;
   for (const offset of [-0.1, 0.1]) {
     const long = orbitStep({
@@ -142,7 +142,7 @@ test('R2 signed heading offsets preserve feed-forward; releasing turn carries th
       'heading correction never replaces inverse-radius orbital feed-forward');
   }
 
-  const raw = { throttle: 0.8, strafe: 0.2, turn: 0.65, boost: false, brake: false };
+  const raw = { throttle: 0.8, strafe: 0, turn: 0.65, boost: false, brake: false };
   const noForward = orbitStep({
     radius: 72, tangentialSpeed: 60, hostRot: 0, anchorAhead: true,
     input: raw, forward: 0, lateral: 1,
@@ -405,7 +405,7 @@ test('the pilot carve chord (forward plus a small turn intent) still orbits at t
 });
 
 test('only taut lines can hold radius and speed; slack keeps its original yaw', () => {
-  const input = { throttle: 0.63, strafe: -0.2, turn: 1, boost: false, brake: false };
+  const input = { throttle: 0.63, strafe: 0, turn: 1, boost: false, brake: false };
   const results = ['slack', 'capture', 'loaded', 'overload'].map((phase) => orbitStep({
     phase,
     input,

@@ -43,7 +43,6 @@ export const ORBIT_ASSIST_ENGAGE_V1 = Object.freeze({
   // under a degree, so cursor noise reads as a nonzero turn direction on every orbit. Only a
   // genuinely off-nose aim counts as holding the orbit chord's turn direction.
   aimChordMin: 0.3,
-  aimReleaseS: 0.25,
   // Pull-away escape for aim steering. A parked cursor's sign flickers behind the hull every
   // half revolution, so sign alone can never mean reversal — but a cursor that is MOVING
   // against the swing can only be the pilot taking the helm back. Sustained past the yank
@@ -160,16 +159,22 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   }
 
   const minIntent = ORBIT_ASSIST_TUNING_V1.minIntent;
+  const strafe = finite(input.strafe);
+  const manualTranslation = forward < -minIntent || Math.abs(strafe) > minIntent;
   const aimedTurn = fromAim && lateralMag >= ORBIT_ASSIST_ENGAGE_V1.aimChordMin;
   const canHold = lineLoaded && !input.boost && !options.tether.reeling && !options.tether.payingOut;
   const held = canHold && memory.hold?.targetId === options.tether.targetId
     && memory.hold.attachmentId === options.tether.attachmentId ? memory.hold : null;
+  // A new translation command takes the thrusters back immediately. Reverse and strafe
+  // also prevent re-arming while the pilot is still applying them.
+  if (canHold && (manualTranslation || (held && Math.abs(forward - held.forward) > minIntent))) {
+    return inactive('manual-override', decayedEngage(memory, dt, 0, { aim: aimAngle }));
+  }
   const sameControl = held && (held.fromAim ? fromAim
     : !fromAim && manualDirection === Math.sign(held.rate));
-  const aimNeutralS = held?.fromAim && lateralMag <= minIntent ? held.aimNeutralS + dt : 0;
-  // A parked cursor crosses the nose briefly on every revolution. Only a sustained
-  // neutral aim ends that hold; a released key ends a direct hold immediately.
-  const maintaining = sameControl && aimNeutralS < ORBIT_ASSIST_ENGAGE_V1.aimReleaseS;
+  // Aim lateral is heading error. A parked bearing reads zero as the nose crosses it,
+  // even on a slow swing. Use active aim ownership and the pull-away below to end that hold.
+  const maintaining = sameControl;
   const heldIntent = canHold && !intentFromCommit && (fromAim
     ? aimedTurn && (forward > minIntent || Math.abs(aimRate) > minIntent)
     : manualDirection !== 0);
@@ -306,7 +311,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
     targetId: options.tether.targetId,
     attachmentId: options.tether.attachmentId,
     fromAim,
-    aimNeutralS,
+    forward: maintaining ? held.forward : forward,
     restLength,
     radius: sameLength ? held.radius : settledSwing && linePhase !== 'capture' ? radius : null,
     radiusSettleS: sameLength ? held.radiusSettleS : 0,

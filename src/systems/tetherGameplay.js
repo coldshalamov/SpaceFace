@@ -41,7 +41,7 @@ import {
 } from '../world/asteroidField.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { isHostileToPlayer } from './scanner.js';
-import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
+import { captureEntitySelection, resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { combatFlag, massline2Flag } from '../data/featureFlags.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
 import { specialistPlanByEnemyId } from '../ai/specialistPlans.js';
@@ -160,7 +160,6 @@ const SWARM_PAINT_MARGIN = 0.30;
 // Moving the cursor at least this far wakes the preview on the next tick instead of waiting out
 // the idle ACQUISITION_REFRESH_S throttle.
 const ACQUISITION_CURSOR_WAKE_WU = 10;
-const POINTER_PICK_SLACK_WU = 24;
 const SLINGSHOT_STATE_S = 1.0;
 const SLINGSHOT_SPEED_MULT = 1.4;
 const DRILL_APPROACH_CLEARANCE_WU = 12;
@@ -617,6 +616,13 @@ export const tetherGameplay = {
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
     const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     let marked = captured?.selected;
+    if (marked?.pointerPick && def) {
+      const body = state.entities.get(marked.targetId);
+      const reach = positive(def.maxLength, positive(def.break?.maxLength, 390)) * tetherReachScale(state, player);
+      const sameLife = body?.pos && (marked.occupantGeneration == null
+        || marked.occupantGeneration === occupantGenerationOf(body));
+      if (sameLife && (marked.reason === 'out-of-range' || acquisitionOutOfRange(player, body, reach))) marked = null;
+    }
     if (marked && !marked.pointerPick && state.player?.targetKind === 'object') {
       const selectedObject = lockedBody(state);
       if (selectedObject && marked.targetId !== selectedObject.id) marked = null;
@@ -672,7 +678,7 @@ export const tetherGameplay = {
       const denial = this._lastLatchDenial || { reason: 'no-target' };
       // A refusal for the pilot's own Shift-Tab pick names that body, so the glass marks it and says why
       // (a pick past the Line's reach arrives with no ranked target to quote).
-      if (denial.targetId == null && state.player?.targetKind === 'object') {
+      if (denial.targetId == null && selectionReceipt?.aim?.active !== true && state.player?.targetKind === 'object') {
         const pick = lockedBody(state);
         if (pick) denial.targetId = pick.id;
       }
@@ -717,6 +723,15 @@ export const tetherGameplay = {
       return;
     }
 
+    // The pointer can change which body is carried without changing release selection.
+    // Record the eligible Shift-Tab payload the release solver previously excluded.
+    if (selectionReceipt?.selected?.pointerPick && state.player?.targetKind === 'object') {
+      const locked = lockedBody(state);
+      if (locked && locked.id !== target.id
+          && !validateAcquisitionTarget(this, player, locked, def, state, null, null, 'named')) {
+        Object.defineProperty(result.attachment, 'releaseAimExclusion', { value: captureEntitySelection(locked) });
+      }
+    }
     this._noRelatchUntil = 0;
     this._noRelatchTargetId = null;
     this._active = {
@@ -1263,7 +1278,7 @@ export const tetherGameplay = {
     recordAcquisitionAim(this, capturedAim || liveTetherPointer(state));
     if (!snapshot.ranked.length) {
       this._acquisitionMemory = null;
-      state.masslineAcquisition = emptyAcquisitionReceipt(this, state, now, snapshot.denial || 'no-target');
+      state.masslineAcquisition = emptyAcquisitionReceipt(this, state, now, snapshot.denial || 'no-target', snapshot.aim);
       return state.masslineAcquisition;
     }
 
@@ -3243,19 +3258,23 @@ function intentWorldDirection(player, intent) {
   return length > 1e-6 ? { x: x / length, z: z / length } : { x: fx, z: fz };
 }
 
-// The geometric pick excludes untetherable classes. Reach and obstruction are checked after
-// picking so a body under the pointer can explain a refusal without swapping to another body.
-export function pickTetherPointerTarget(candidates, point, playerId, state) {
-  if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return null;
+// Only reach and tetherability constrain the physical pointer's ranking. An obstruction on
+// the chosen body is reported as a refusal. Out-of-reach bodies only explain an empty reach set.
+export function pickTetherPointerTarget(candidates, point, player, maxLength, state) {
   let best = null;
-  let bestDistance = POINTER_PICK_SLACK_WU;
+  let bestDistance = Infinity;
+  let bestInReach = false;
   for (const candidate of candidates) {
-    if (!isAttachable(candidate, playerId, state)) continue;
+    if (!isAttachable(candidate, player.id, state)) continue;
+    const inReach = !acquisitionOutOfRange(player, candidate, maxLength);
+    if (bestInReach && !inReach) continue;
     const distance = Math.max(0, Math.hypot(candidate.pos.x - point.x, candidate.pos.z - point.z)
       - Math.max(0, finite(candidate.radius)));
-    if (distance < bestDistance || (distance === bestDistance && (!best || compareEntityIds(candidate, best) < 0))) {
+    if (!best || inReach !== bestInReach || distance < bestDistance
+        || (distance === bestDistance && compareEntityIds(candidate, best) < 0)) {
       best = candidate;
       bestDistance = distance;
+      bestInReach = inReach;
     }
   }
   return best;
@@ -3265,9 +3284,12 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
     * tetherReachScale(state, player);
   const aimPoint = aimWorldFor(player, state, maxLength);
-  const cursorActive = acquisitionCursorActive(state);
   const pointer = capturedAim || liveTetherPointer(state);
   const aimSample = pointer || { active: false };
+  const pointerActive = !admissionSource && aimSample.active === true
+    && Number.isFinite(aimSample.x) && Number.isFinite(aimSample.z);
+  const cursorActive = !admissionSource && (capturedAim || 'tetherPointer' in (state.input || {}))
+    ? pointerActive : acquisitionCursorActive(state);
   const aimField = createAimField(player, {
     active: cursorActive,
     point: aimPoint,
@@ -3278,26 +3300,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   const hostileOf = (entity) => isHostileToPlayer(entity, player.team, state);
   const spatial = hasActiveSpatialHash(state.spatialHash);
 
-  let pointed = null;
-  if (!admissionSource && pointer?.active === true) {
-    const pointerCandidates = spatial
-      ? queryNearbyEntities(state, pointer, POINTER_PICK_SLACK_WU, host._pointerTargetScratch ||= [])
-      : (host._pointerTargetScratch ||= []);
-    if (!spatial) {
-      pointerCandidates.length = 0;
-      visitIndexedAttachableBuckets(state, (entity) => pointerCandidates.push(entity));
-    }
-    appendNonCollidingAttachableCandidates(pointerCandidates, state, player, POINTER_PICK_SLACK_WU,
-      host._nonCollidingTargetScratch ||= [], host._candidateSeen ||= new Set(), pointer);
-    const fieldHits = queryAsteroidField(state, pointer, POINTER_PICK_SLACK_WU, host._fieldTargetScratch ||= []);
-    for (const rock of fieldHits) pointerCandidates.push(rock);
-    pointed = pickTetherPointerTarget(pointerCandidates, pointer, player.id, state);
-    if (pointed && typeof host.helpers?.isMasslineObstructed !== 'function') {
-      return pointerAcquisitionSnapshot(host, player, pointed, def, state, {
-        maxLength, intent, aim: aimSample,
-      });
-    }
-  }
+  const reach = maxLength * (1 + INPUT_WINDOWS.rangeMarginFrac);
   const focus = state.player && state.player.flybyFocus;
   const focusTarget = focus && focus.active && focus.targetId != null && state.entities?.get
     ? state.entities.get(focus.targetId)
@@ -3310,13 +3313,13 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     candidates = queryNearbyEntities(
       state,
       player.pos,
-      maxLength + CURSOR_LATCH_GRACE_MAX,
+      Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX),
       scratch,
     );
   } else {
     scratch.length = 0;
     visitIndexedAttachableBuckets(state, (entity) => {
-      if (isAttachable(entity, player && player.id)) scratch.push(entity);
+      if (isAttachable(entity, player.id, state)) scratch.push(entity);
     });
     candidates = scratch;
   }
@@ -3324,14 +3327,14 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     candidates,
     state,
     player,
-    maxLength,
+    pointerActive ? reach : maxLength,
     host._nonCollidingTargetScratch || (host._nonCollidingTargetScratch = []),
     host._candidateSeen || (host._candidateSeen = new Set()),
   );
   const fieldHits = queryAsteroidField(
     state,
     player.pos,
-    maxLength + CURSOR_LATCH_GRACE_MAX,
+    Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX),
     host._fieldTargetScratch || (host._fieldTargetScratch = []),
   );
   for (let i = 0; i < fieldHits.length; i++) appendExactCandidate(candidates, fieldHits[i]);
@@ -3341,15 +3344,21 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   appendExactCandidate(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null);
   appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
 
+  if (pointerActive) {
+    const pointed = pickTetherPointerTarget(candidates, pointer, player, maxLength, state);
+    if (!pointed) {
+      const reason = distance2d(player.pos, pointer) > reach ? 'out-of-range' : 'no-target';
+      return { ...emptyAcquisitionSnapshot(reason, intent), aim: aimSample };
+    }
+    const obstacles = typeof host.helpers?.isMasslineObstructed === 'function'
+      ? collectAcquisitionObstacles(host, state, player, candidates, maxLength) : null;
+    return pointerAcquisitionSnapshot(host, player, pointed, def, state, { maxLength, intent, aim: aimSample, obstacles });
+  }
+
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
   // once per snapshot instead of once per candidate. In Twin Bridle's second press the segments
   // are the remote A→candidate pairs the bridle will actually span.
   const obstacles = collectAcquisitionObstacles(host, state, player, candidates, maxLength, admissionSource);
-  if (pointed) {
-    return pointerAcquisitionSnapshot(host, player, pointed, def, state, {
-      maxLength, intent, aim: aimSample, obstacles,
-    });
-  }
 
   const physicallyEligible = host._eligibleScratch || (host._eligibleScratch = []);
   const deniedCandidates = host._deniedScratch || (host._deniedScratch = []);
@@ -3645,7 +3654,7 @@ function buildAcquisitionReceipt(host, state, now, snapshot, selectedRecord, ove
   };
 }
 
-function emptyAcquisitionReceipt(host, state, now, reason) {
+function emptyAcquisitionReceipt(host, state, now, reason, aim = null) {
   return {
     schemaVersion: 1,
     id: `massline-acquisition:${++host._acquisitionReceiptSeq}`,
@@ -3654,6 +3663,7 @@ function emptyAcquisitionReceipt(host, state, now, reason) {
     validUntil: now + ACQUISITION_VALID_S,
     selected: null,
     alternatives: [],
+    aim,
     intent: null,
     reason,
   };
@@ -4365,7 +4375,7 @@ function commandAcquireCandidates(state, player, maxLength, scratch) {
   return scratch;
 }
 
-function appendNonCollidingAttachableCandidates(candidates, state, player, maxLength, scratch, seen, origin = player.pos) {
+function appendNonCollidingAttachableCandidates(candidates, state, player, maxLength, scratch, seen) {
   scratch.length = 0;
   const index = state && state.entityIndex;
   const lists = index && index.__spacefaceEntityIndexV1 && index.ready === true
@@ -4378,8 +4388,8 @@ function appendNonCollidingAttachableCandidates(candidates, state, player, maxLe
       const entity = entities[i];
       if (!isAttachable(entity, player.id)) continue;
       if (entity.collides !== false || !NON_COLLIDING_ACQUISITION_TYPES.has(entity.type)) continue;
-      const dx = entity.pos.x - origin.x;
-      const dz = entity.pos.z - origin.z;
+      const dx = entity.pos.x - player.pos.x;
+      const dz = entity.pos.z - player.pos.z;
       if (Math.hypot(dx, dz) > maxLength + (entity.radius || 0)) continue;
       scratch.push(entity);
     }
