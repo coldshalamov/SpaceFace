@@ -47,6 +47,7 @@ import { normalizeSwarmStake, swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { SWARM_BOSS_FIRST } from '../data/swarmMode.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
@@ -213,6 +214,7 @@ export const runSession = {
 
   init(ctx) {
     this.destroy();
+    this._bossLegendaryPending = false;
     this.state = ctx.state;
     if (this.state?.run && typeof this.state.run === 'object') RUN_LIFETIMES.set(this.state.run, {});
     this.bus = ctx.bus || null;
@@ -234,6 +236,9 @@ export const runSession = {
         this._dealPilotHand();
       }
     }));
+    // fh2-feel-swarm-curve-34 — the round-5 boss-clear flag: when the first champion falls,
+    // the break's hand carries a forced legendary in the wild slot (see _drawPilotCards).
+    this._unsubs.push(this.bus.on('swarm:bossDown', (payload) => this._onBossDown(payload)));
     this._unsubs.push(this.bus.on('run:endRequested', (payload) => this.end(payload)));
     this._unsubs.push(this.bus.on('run:retireRequested', (payload) => this.retire(payload)));
     this._unsubs.push(this.bus.on('run:awardRequested', (payload) => this.award(payload)));
@@ -358,6 +363,7 @@ export const runSession = {
     // A new run has had no round break yet: the two-hands-per-break count starts at zero, never
     // carrying a previous run's count into this run's opening draft.
     this._handsThisBreak = 0;
+    this._bossLegendaryPending = false;
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
     // opens with the hands the rounds before N would have dealt, banked before the first round
     // arms. The opening draft is the deal moment (the transitioned listener above deals the
@@ -834,6 +840,8 @@ export const runSession = {
         banked: next.pilot.banked,
       }, ['pilot', 'modifiers']);
       if (committed) {
+        // The boss trophy is spent by taking it: no second forced legendary this break.
+        this._bossLegendaryPending = false;
         this._emit('pilot:nodeTaken', {
           door: 'swarm',
           nodeId: legendary.offerId,
@@ -871,6 +879,8 @@ export const runSession = {
     if (committed && isSwarmRankCardId(card.id)) {
       this._emit('run:primitiveRanked', { id: card.id, rank: pilotRankIn(next.pilot, card.id), total: swarmRankTotal(next) });
     }
+    // Picking past the boss legendary spends the trophy: skipped is not carried to the next hand.
+    if (committed) this._bossLegendaryPending = false;
     // A second banked pick gets a fresh hand the moment this choice commits, up to two hands a break.
     if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
     return committed;
@@ -1053,7 +1063,8 @@ export const runSession = {
    * Fewer than three come back when eligibility runs short; [] when nothing is eligible; null
    * only when the state carries no seeded rng stream (deterministic runs draw deterministically
    * or not at all). No card is ever duplicated or drawn outside `eligiblePilotCards` — with one
-   * named exception from round 6: the wild slot can carry a rare legendary instead (job 12).
+   * named exception from round 6: the wild slot can carry a rare legendary instead (job 12), and
+   * the round-5 boss hand always does (job 34, forced off the boss-clear flag).
    */
   _drawPilotCards(state, run) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
@@ -1157,7 +1168,14 @@ export const runSession = {
     // legendary (1-in-3, never one the run holds). `run.wave` here is the round just cleared:
     // the hand is dealt entering `draft`, before the next wave is planned. The legendary takes
     // the last slot, so the weighted wild fills only the slots before it.
-    const legendaryOfferId = drawSwarmLegendaryForHand(run, rng);
+    // fh2-feel-swarm-curve-34 — at the round-5 boss break the same slot is forced: the
+    // boss-clear flag (`swarm:bossDown` at the first boss round) spends its chance roll. The
+    // flag is cleared by the pick that follows the hand, so a re-roll keeps the trophy and a
+    // skipped legendary is never carried into another hand.
+    const bossReward = this._bossLegendaryPending === true
+      && isSwarmRuleset(run.ruleset)
+      && Number.isInteger(run.wave) && run.wave === SWARM_BOSS_FIRST;
+    const legendaryOfferId = drawSwarmLegendaryForHand(run, rng, bossReward ? { forced: true } : undefined);
     const pilotCardsWanted = legendaryOfferId ? 2 : 3;
     while (pickedIds.length < pilotCardsWanted) {
       const rest = eligible.filter((card) => !pickedIds.includes(card.id));
@@ -1173,6 +1191,20 @@ export const runSession = {
     }
     if (legendaryOfferId && pickedIds.length < 3) pickedIds.push(legendaryOfferId);
     return pickedIds;
+  },
+
+  /**
+   * fh2-feel-swarm-curve-34 — the boss-clear flag. swarmJuice owns the `swarm:bossDown`
+   * receipt (`{ name, wave }`); only the FIRST boss round arms the forced legendary, and only
+   * for a live Swarm run. The flag dies with the pick after the boss hand (choosePilotCard)
+   * and with the wave itself: the draw only forces while `run.wave` is still that round, so a
+   * checkpoint or resumed run parked on round 5 without a boss kill this run deals no trophy.
+   */
+  _onBossDown(payload) {
+    if (!payload || payload.wave !== SWARM_BOSS_FIRST) return;
+    const run = this._liveRun();
+    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return;
+    this._bossLegendaryPending = true;
   },
 
   /**

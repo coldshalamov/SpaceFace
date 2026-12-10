@@ -183,9 +183,10 @@ test('banked picks deal two hands a break, surplus carries, and the same seed de
 });
 
 test('from round 6 the wild slot can carry one rare legendary; picking it records the run legendary once', () => {
-  // Rounds 1-5 never offer one: the wave at the deal is the round just cleared, so wave 1 and
-  // wave 5 breaks across several seeds must deal a full hand with no legendary in it. (The
-  // forced round-5 boss hand is job 34, which builds on this deal.)
+  // Rounds 1-5 never offer one on the chance roll: the wave at the deal is the round just
+  // cleared, so wave 1 and wave 5 breaks across several seeds must deal a full hand with no
+  // legendary in it. (The forced round-5 boss hand is job 34: it needs the boss-clear receipt,
+  // which these breaks never emit — see the job-34 test below.)
   for (let seed = 101; seed <= 108; seed += 1) {
     for (const round of [1, 5]) {
       const harness = boot(seed);
@@ -252,4 +253,73 @@ test('from round 6 the wild slot can carry one rare legendary; picking it record
   assert.ok(extraHands >= 8, `later hands kept dealing to prove the exclusion (${extraHands} dealt)`);
   assert.deepEqual(ownedSwarmLegendaryIds(harness.state.run).filter((id) => id === row.id), [row.id],
     'still held exactly once');
+});
+
+test('fh2-feel-swarm-curve-34: the round-5 boss hand always carries exactly one legendary', () => {
+  // The live producer of the boss clear is swarmJuice's `swarm:bossDown` receipt
+  // ({ name, wave }); the hand is dealt when the break transitions into `draft`.
+  for (const seed of [101, 102, 103, 104]) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    awardToLevel(harness, 2);
+    harness.state.run.wave = 5;
+    harness.bus.emit('swarm:bossDown', { name: 'TEST CHAMPION', wave: 5 });
+    roundBreak(harness);
+    const cards = harness.state.run.pilot.offer.cards;
+    assert.equal(cards.length, 3, `the boss hand is still three cards (seed ${seed})`);
+    assert.equal(legendariesIn(cards).length, 1, `exactly one legendary in the round-5 boss hand (seed ${seed})`);
+    assert.ok(legendaryOfferIds.has(cards[2]), 'the forced legendary rides the wild (last) slot');
+    // Taking it spends the banked pick and the run holds it, like any hand legendary.
+    if (seed === 104) {
+      const row = swarmLegendaryByOfferId(legendariesIn(cards)[0]);
+      harness.bus.emit('run:pilotCardRequested', { index: cards.indexOf(row.offerId) });
+      assert.deepEqual(ownedSwarmLegendaryIds(harness.state.run), [row.id], 'the boss legendary was taken');
+    }
+  }
+
+  // No other round before 6 carries one, boss receipt or not: rounds 1-4 never arm the flag.
+  for (const round of [1, 2, 3, 4]) {
+    const seed = 70 + round;
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    awardToLevel(harness, 2);
+    harness.state.run.wave = round;
+    harness.bus.emit('swarm:bossDown', { name: 'TEST CHAMPION', wave: round });
+    roundBreak(harness);
+    assert.equal(legendariesIn(harness.state.run.pilot.offer.cards).length, 0,
+      `no legendary at the round-${round} break`);
+  }
+});
+
+test('fh2-feel-swarm-curve-34: a skipped boss legendary is not carried, and a re-roll keeps it', () => {
+  // Skipped: two banked picks at the boss break; picking the pilot card spends the trophy, so
+  // the second hand of the same break deals just pilot cards.
+  const skipped = boot(201);
+  beginSwarm(skipped, 201);
+  awardToLevel(skipped, 3);
+  assert.equal(skipped.state.run.pilot.banked, 2);
+  skipped.state.run.wave = 5;
+  skipped.bus.emit('swarm:bossDown', { name: 'TEST CHAMPION', wave: 5 });
+  roundBreak(skipped);
+  assert.equal(legendariesIn(skipped.state.run.pilot.offer.cards).length, 1, 'the boss hand carries it');
+  take(skipped); // slot 0 is a pilot card: the legendary is passed over
+  assert.deepEqual(ownedSwarmLegendaryIds(skipped.state.run), [], 'skipping grants nothing');
+  assert.equal(skipped.dealt.length, 2, 'the second banked pick deals its hand right away');
+  assert.equal(legendariesIn(skipped.state.run.pilot.offer.cards).length, 0,
+    'the skipped legendary is not carried into the next hand');
+
+  // Re-rolled: paying Scrap redraws the boss hand, trophy included.
+  const rerolled = boot(202);
+  beginSwarm(rerolled, 202);
+  awardToLevel(rerolled, 2);
+  rerolled.bus.emit('run:awardRequested', { credits: 500, reason: 'kill' });
+  rerolled.state.run.wave = 5;
+  rerolled.bus.emit('swarm:bossDown', { name: 'TEST CHAMPION', wave: 5 });
+  roundBreak(rerolled);
+  assert.equal(legendariesIn(rerolled.state.run.pilot.offer.cards).length, 1, 'before the re-roll');
+  rerolled.bus.emit('run:pilotRerollRequested', {});
+  const cards = rerolled.state.run.pilot.offer.cards;
+  assert.equal(cards.length, 3, 'the re-rolled hand is still three cards');
+  assert.equal(legendariesIn(cards).length, 1, 'the re-rolled boss hand still carries exactly one legendary');
+  assert.ok(legendaryOfferIds.has(cards[2]), 'and it still rides the wild (last) slot');
 });

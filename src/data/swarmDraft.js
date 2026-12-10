@@ -334,8 +334,10 @@ export function ownedSwarmLegendaryIds(run) {
 //
 // From the break after round 6 (`run.wave` at the deal is the round just cleared), each hand
 // dealt by the run owner rolls once on state.rng: a 1-in-3 replaces the wild slot with a random
-// legendary this run does not hold. Rounds 1–5 never roll (the round-5 boss hand is job 34's
-// forced deal), an ineligible roll consumes no rng, and at most one legendary rides a hand.
+// legendary this run does not hold. Rounds 1–5 never roll — except the round-5 boss hand
+// (fh2-feel-swarm-curve-34), where the run owner's boss-clear flag forces the deal and this
+// function spends no chance roll. An ineligible roll consumes no rng, and at most one
+// legendary rides a hand.
 
 /** The first cleared round whose break can deal a legendary into the wild slot. */
 export const SWARM_LEGENDARY_DEAL_FROM_ROUND = 6;
@@ -344,18 +346,22 @@ export const SWARM_LEGENDARY_DEAL_CHANCE = 1 / 3;
 
 /**
  * The wild slot's legendary offer id for one hand, or null. Pure on (run, rng): the caller
- * passes state.rng, so the same seed deals the same hands.
+ * passes state.rng, so the same seed deals the same hands. `options.forced` (the round-5 boss
+ * hand, fh2-feel-swarm-curve-34) skips the round gate and the chance roll — the caller owns
+ * that trigger, and this still refuses a non-Swarm run, an empty pool (everything held), and
+ * never deals a legendary the run already holds.
  */
-export function drawSwarmLegendaryForHand(run, rng) {
+export function drawSwarmLegendaryForHand(run, rng, options) {
   if (typeof rng !== 'function') return null;
   if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
   if (run.ruleset !== SWARM_RULESET) return null;
+  const forced = !!(options && options.forced === true);
   const round = Number.isInteger(run.wave) ? run.wave : 0;
-  if (round < SWARM_LEGENDARY_DEAL_FROM_ROUND) return null;
+  if (!forced && round < SWARM_LEGENDARY_DEAL_FROM_ROUND) return null;
   const owned = new Set(ownedSwarmLegendaryIds(run));
   const pool = SWARM_ROOM_LEGENDARIES.filter((entry) => !owned.has(entry.id));
   if (pool.length === 0) return null;
-  if (rng() >= SWARM_LEGENDARY_DEAL_CHANCE) return null;
+  if (!forced && rng() >= SWARM_LEGENDARY_DEAL_CHANCE) return null;
   const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
   return pool[index].offerId;
 }

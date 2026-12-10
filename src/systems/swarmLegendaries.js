@@ -5,8 +5,9 @@
 //
 // ONE DIRECTOR, TWO EFFECTS
 // -------------------------
-// The hand owns the pick (a rare wild-slot card from round 6, fh2-feel-swarm-curve-12 —
-// `drawSwarmLegendaryForHand` in swarmDraft, re-exported below); this file owns the runtime. The director is hosted by
+// The hand owns the pick (a rare wild-slot card from round 6, fh2-feel-swarm-curve-12, forced
+// into the round-5 boss hand by fh2-feel-swarm-curve-34 — `drawSwarmLegendaryForHand` in
+// swarmDraft, re-exported below); this file owns the runtime. The director is hosted by
 // survivalArena, whose registered fixed-step slot runs BEFORE fields and physics: a Heart well
 // registered on this tick is felt by the field pass on this tick, and a Domino impulse queued on
 // this tick is solved by the physics pass on this tick.
