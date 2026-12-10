@@ -13,15 +13,22 @@ const MAX_PENDING_OPTIONAL_CONSOLE_ERRORS = 32;
 const MAX_NAVIGATION_EVIDENCE = 64;
 const MAX_NAVIGATION_CANCELLATIONS = 256;
 
+// Timed bench modes (--time=<mode>): the frame-cost tapes ui-bench runs instead of stills
+// (scripts/ui-bench.mjs runFlightHudFightTime). A timed shot through parseBenchArgs used to
+// throw "Unknown option --time", so callers had to strip the flag by hand and the batch
+// report never named the mode it ran in.
+export const BENCH_TIME_MODES = Object.freeze(['flight-hud-fight']);
+
 export function parseBenchArgs(argv) {
   const { options: o, positional } = parseOptions(argv, {
     list: 'boolean', walk: 'boolean', focus: 'boolean', demo: 'boolean', phone: 'boolean', headed: 'boolean', 'worst-case': 'boolean',
-    shot: 'list', bg: 'value', out: 'value', query: 'value', probe: 'value', max: 'value',
+    shot: 'list', bg: 'value', out: 'value', query: 'value', probe: 'value', max: 'value', time: 'value',
     viewport: 'value', viewports: 'value', 'timeout-ms': 'value', 'baseline-source': 'value',
     'reduced-motion': 'value', 'forced-colors': 'value', 'executable-path': 'value',
   });
   if (o['reduced-motion'] && !['reduce', 'no-preference'].includes(o['reduced-motion'])) throw new Error('Invalid --reduced-motion');
   if (o['forced-colors'] && !['active', 'none'].includes(o['forced-colors'])) throw new Error('Invalid --forced-colors');
+  if (o.time && !BENCH_TIME_MODES.includes(o.time)) throw new Error(`Unknown --time ${o.time}; known: ${BENCH_TIME_MODES.join(', ')}`);
   if (o.viewport && o.viewports) throw new Error('Use --viewport or --viewports, not both');
   const viewports = (o.viewports || o.viewport || (o.phone ? '390x844' : '1920x1080')).split(',').map(value => {
     const m = /^(\d+)x(\d+)$/.exec(value.trim());
@@ -30,6 +37,7 @@ export function parseBenchArgs(argv) {
   });
   const unique = [...new Map(viewports.map(v => [`${v.width}x${v.height}`, v])).values()];
   return { ...o, shots: [...new Set([...(o.shot || []), ...positional].flatMap(s => s.split(',')).map(s => s.trim()).filter(Boolean))],
+    time: o.time || null,
     max: positiveInteger(o.max, 24, 1000), viewport: unique[0], viewports: unique,
     timeoutMs: positiveInteger(o['timeout-ms'], 300_000, 300_000) };
 }
@@ -123,6 +131,7 @@ export async function runUiBenchBatch({ args, root, loadPlaywright, startServer,
   mkdirSync(out, { recursive: true });
   const started = performance.now();
   const summary = { schema: 'spaceface.uiBenchBatch.v1', nonPromoting: true, gameBoots: 0,
+    timeMode: args.time || null,
     sourceOverlayManifest: args['baseline-source'] || null,
     browserLaunches: 0, ok: false, cells: [], errors: [],
     note: 'Real screen modules over fixture state. Walk activation uses HTMLElement.click() and is behavior-only; it does not prove pointer reachability. Inspect PNGs. Fixture actions do not prove live game transitions, asset loading or performance.' };
