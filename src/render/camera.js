@@ -708,29 +708,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // framing state — telekinesis:cast reads the live lastCast ids the TK system just wrote,
   // massline:throw carries its payloadId, a rope let-go carries its tether:released targetId.
   // combat:damage ends the tail when its impactorId is the lead body (the presentation feed,
-  // the same one uiRoot reads hit ticks from). The request-queue seam (a later job) is used
-  // only when the controller actually offers requestLook at runtime; until then the landed
-  // two-point Line fit in cameraFraming is the path, and a queue error can never lose the throw.
-  function notifyThrowLook(subject) {
-    const ctrl = state && state.render && state.render.cameraCtrl;
-    if (!ctrl || typeof ctrl.requestLook !== 'function') return;
-    const cfg = CAMERA_FRAMING_CONFIG.throwFraming || {};
-    try {
-      ctrl.requestLook({
-        kind: 'throwRelease',
-        subject: subject || null,
-        priority: 2,
-        holdS: Number.isFinite(cfg.durationS) ? cfg.durationS : 1.6,
-        returnS: 0.35,
-      });
-    } catch {
-      // The queue seam is absent or refused the look; the throw tail below still flies.
-    }
-  }
+  // the same one uiRoot reads hit ticks from). The cameraFraming throw tail is the SOLE owner
+  // of this shot — it alone knows the impact, slow-flight, duration and lock-pause endings —
+  // so no look is ever issued to the request queue for a throw.
   function armThrowTail(candidates) {
-    const lead = noteThrowRelease(_framing, state, candidates);
-    if (lead) notifyThrowLook(lead);
-    return lead;
+    return noteThrowRelease(_framing, state, candidates);
   }
   if (eventBus && typeof eventBus.on === 'function') {
     eventBus.on('telekinesis:cast', () => {

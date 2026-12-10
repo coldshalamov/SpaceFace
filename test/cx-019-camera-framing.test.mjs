@@ -1176,9 +1176,11 @@ function flyBody(ent, frames) {
 
 test('throw release: a telekinesis cast frames ship and lead body until the impact receipt', () => {
   const { state, player, cam, bus } = makeRig({ zoom: 144, withBus: true });
-  // Isolate the two-point throw fit: the landed queue also answers the throwRelease notify
-  // with its own pair fit, steep enough to move the ship off centre on its own terms.
-  cam.requestLook = undefined;
+  // Unstubbed live route, landed queue present: the throw tail is sole owner, so no look
+  // may be issued for a throw — the spy counts every requestLook and none may fire.
+  const looks = [];
+  const landedRequestLook = cam.requestLook;
+  cam.requestLook = (req) => { looks.push(req); return landedRequestLook(req); };
   const light = spawnRock(state, 31, 120, 40, 8);
   light.mass = 10;
   light.vel = { x: 200, z: 0 };
@@ -1203,6 +1205,7 @@ test('throw release: a telekinesis cast frames ship and lead body until the impa
     `the flying body stays in the shot (${hNdc.x.toFixed(2)}, ${hNdc.y.toFixed(2)})`);
   const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
   assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'the ship stays in the central view');
+  assert.equal(looks.length, 0, 'no queue look is issued for a throw — the tail owns the shot');
 
   // A hit by another body does not end the tail; the lead body's own impact does.
   bus.emit('combat:damage', { impactorId: light.id, targetId: 999 });
@@ -1215,6 +1218,7 @@ test('throw release: a telekinesis cast frames ship and lead body until the impa
   assert.equal(diag.throwTargetId, null);
   const settled = cam.zoomDiagnostics();
   assert.ok(Math.abs(settled.focusX - player.pos.x) < 15, `the frame returns to the ship (focusX ${settled.focusX.toFixed(1)})`);
+  assert.equal(looks.length, 0, 'still no queue look after the impact ends the tail');
 });
 
 test('throw release: slow flight and the 1.6 s cap both end the tail', () => {
@@ -1264,36 +1268,37 @@ test('throw release: a held lock (boss included) keeps the frame; dropping it re
   assert.equal(diag.throwTargetId, thrown.id);
 });
 
-test('throw release: a massline throw arms the tail, its tether echo does not restart it, and the queue seam is defensive', () => {
+test('throw release: a massline throw arms the tail, issues no queue look, and its tether echo does not restart it', () => {
   const { state, cam, bus } = makeRig({ zoom: 144, withBus: true });
+  // Unstubbed live route, landed queue present: a counting spy on the real requestLook.
+  // The throw tail is sole owner, so the count must stay zero through every release shape.
+  const looks = [];
+  const landedRequestLook = cam.requestLook;
+  cam.requestLook = (req) => { looks.push(req); return landedRequestLook(req); };
   const rock = spawnRock(state, 37, 200, 0, 14);
   rock.vel = { x: 180, z: 20 };
-  // No-queue fallback: with requestLook stubbed away, the landed two-point fit is the whole
-  // path and the tail still flies (the frame-10 queue has since landed on the controller).
-  const landedRequestLook = cam.requestLook;
-  cam.requestLook = undefined;
-  assert.equal(typeof cam.requestLook, 'undefined', 'fallback case runs with no queue seam');
   bus.emit('massline:throw', {
     releaseId: 'rel-1', source: 'massline', physicsEarned: true, payloadId: rock.id,
     payloadSpeed: 180, exitSpeed: 180, tick: state.tick,
   });
+  // The massline throw's own tether:released echo arrives a tick or two later, same body.
+  bus.emit('tether:released', { targetId: rock.id });
   for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock, 1); cam.follow(DT, 1); }
-  assert.equal(cam.zoomDiagnostics().framing.throwTargetId, rock.id, 'the massline payload body owns the frame with no queue');
-  cam.requestLook = landedRequestLook;
+  assert.equal(cam.zoomDiagnostics().framing.throwTargetId, rock.id, 'the massline payload body owns the frame');
+  assert.equal(looks.length, 0, 'no queue look for a massline throw or its tether echo');
 
-  // The queue seam, when a later job lands it: notified once with the lead body, and a
-  // throwing queue can never lose the throw — the two-point fit still flies.
-  const looks = [];
-  cam.requestLook = (req) => { looks.push(req); throw new Error('queue down'); };
   const rock2 = spawnRock(state, 38, 220, 30, 14);
   rock2.vel = { x: 170, z: 0 };
   bus.emit('tether:released', { targetId: rock2.id });
-  assert.equal(looks.length, 1, 'the queue is notified once when it exists');
-  assert.equal(looks[0].kind, 'throwRelease');
-  assert.equal(looks[0].subject, rock2, 'the look subject is the lead body');
   for (let i = 0; i < 30; i++) { state.tick++; flyBody(rock2, 1); cam.follow(DT, 1); }
   assert.equal(cam.zoomDiagnostics().framing.throwTargetId, rock2.id,
-    'a rope let-go frames its body even when the queue seam throws');
+    'a rope let-go frames its body through the tail alone');
+  assert.equal(looks.length, 0, 'no queue look for a rope let-go either');
+
+  bus.emit('combat:damage', { impactorId: rock2.id, targetId: 999, hullHit: true });
+  for (let i = 0; i < 60; i++) { state.tick++; flyBody(rock2, 1); cam.follow(DT, 1); }
+  assert.equal(cam.zoomDiagnostics().framing.throwTailActive, false, 'the tail ends on impact with the queue present');
+  assert.equal(looks.length, 0, 'still no queue look after the tail ends');
 });
 
 test('throw release: the Adventure earned zoom is deleted — both doors arm the same tail, a self-sling moves nothing', () => {
