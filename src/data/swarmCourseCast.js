@@ -292,7 +292,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('field_anchor_controller', 1, { debut: true, role: 'elite' }),
     P('wasp_swarmer', 4, { gateIndex: 0, atTick: 0 }),
     P('wasp_swarmer', 4, { gateIndex: 2, atTick: 12 }),
-    P('corsair_raider', 4, { gateIndex: 4, atTick: 24 }),
+    P('corsair_raider', 4, { gateIndex: 4, atTick: 24, role: 'pressure' }), // canonical elite hull, but the debut Anchor below carries the round trick
     P('field_anchor_controller', 4, { gateIndex: 6, atTick: 252 }),
   ]),
   // 15 — Mirrorjaw Foreman (boss). "Hit it with a rock" wants nothing special from the
@@ -409,7 +409,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('bruiser_brawler', 1, { staged: true, role: 'elite' }),
     P('wasp_swarmer', 6, { gateIndex: 0, atTick: 0 }),
     P('wasp_swarmer', 6, { gateIndex: 2, atTick: 12 }),
-    P('corsair_raider', 6, { gateIndex: 4, atTick: 24 }),
+    P('corsair_raider', 6, { gateIndex: 4, atTick: 24, role: 'pressure' }), // canonical elite hull, but the staged Bruiser below carries the round trick
   ]),
   // 28 — every enemy type in the sheet fields at once (C01-05's own row names the
   // drops half). One of each across two ticks — Black Friday's crowd.
