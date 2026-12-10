@@ -269,6 +269,8 @@ export const telekinesis = {
   // Flame (fh2 tk-fire-freeze): a body a freshly closed box catches catches fire on entry, for
   // 3 s plus 2 s per Flame rank above 1, refreshed by each further box over it. Same status,
   // stacks (one) and attacker as a Flame gun hit; only the duration differs. No Flame, no work.
+  // sustainedBurn: a refresh extends the one live burn's expiry (statuses owner path) instead of
+  // stacking a second/third DoT packet on it — refreshed while boxed, never multiplied by boxes.
   // The status owner refuses the burn while cryo-locked and cryo clears it, so fire and freeze
   // cancel in the owner's rules, not here.
   _igniteBoxed(state, box) {
@@ -287,7 +289,7 @@ export const telekinesis = {
       const runtime = ensureCombatant(state, body, kernel.catalog);
       kernel.statuses.schedule(body, runtime, {
         id: TELEKINESIS_BURNING_STATUS_ID, stacks: 1, durationTicks,
-      }, { attackerId: state.playerId, actionId: null });
+      }, { attackerId: state.playerId, actionId: null, sustainedBurn: true });
     }
     _bodies.length = 0;
   },

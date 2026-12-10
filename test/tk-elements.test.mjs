@@ -46,7 +46,7 @@ function boot(nodes = []) {
   const scheduled = [];
   const real = kernel.statuses.schedule.bind(kernel.statuses);
   kernel.statuses.schedule = (victim, rt, spec, ctx) => {
-    scheduled.push({ id: victim.id, status: spec.id, stacks: spec.stacks, durationTicks: spec.durationTicks, attackerId: ctx && ctx.attackerId });
+    scheduled.push({ id: victim.id, status: spec.id, stacks: spec.stacks, durationTicks: spec.durationTicks, attackerId: ctx && ctx.attackerId, sustainedBurn: !!(ctx && ctx.sustainedBurn) });
     return real(victim, rt, spec, ctx);
   };
   system.registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
@@ -91,13 +91,29 @@ test('rank to duration: Flame 1/2/3 burns a boxed body for 3/5/7 seconds, no Fla
   }
 });
 
-test('a second box over a burning body refreshes it while boxed', () => {
+test('a second box over a burning body refreshes it while boxed: one live stack, extended expiry', () => {
   const h = boot([SWARM_RANK_FLAME_ID]);
   boxCast(h);
-  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+  h.step(R(true, 80, 80)); // the first burn lands live on this tick
+  const first = h.statusOf(2, BURNING);
+  assert.ok(first, 'burning after the first box');
+  assert.equal(first.stacks, 1, 'one stack after the first box');
+  const firstExpiry = first.expiresTick;
+  h.step(R(false, 150, 150)); // second box closes over the same body
+  h.step(R(true, 80, 80)); h.step(R(false, 150, 150)); // and a third, sequential
   const burns = h.scheduled.filter((s) => s.id === 2 && s.status === BURNING);
-  assert.equal(burns.length, 2, 'each box entry re-lights the held body');
-  assert.ok(burns.every((b) => b.durationTicks === 180));
+  assert.equal(burns.length, 3, 'each box entry re-lights the held body');
+  assert.ok(burns.every((b) => b.durationTicks === 180 && b.stacks === 1 && b.sustainedBurn),
+    'every refresh goes through the sustained-burn owner path, never a plain stack');
+  const refreshed = h.statusOf(2, BURNING);
+  assert.ok(refreshed, 'still burning after the refreshes');
+  assert.equal(refreshed.stacks, 1, 'live stacks stay 1: refreshed, never stacked toward 3x DoT');
+  assert.ok(refreshed.expiresTick > firstExpiry,
+    `expiry extended by the later boxes (${firstExpiry} -> ${refreshed.expiresTick})`);
+  const pendingBurns = h.state.combat.entities['2'].pendingStatuses.filter((p) => p.id === BURNING);
+  assert.equal(pendingBurns.length, 0, 'no queued second burn waiting to stack on top');
+  h.step(); h.step();
+  assert.equal(h.statusOf(2, BURNING).stacks, 1, 'still one stack after the refresh ticks advance');
 });
 
 test('cold grip at Strong Mind rank 3 only (plus the Adventure node as before)', () => {
