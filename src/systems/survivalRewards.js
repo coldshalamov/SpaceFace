@@ -236,7 +236,8 @@ export const survivalRewards = {
     // one already showing — swarmChain steps this kill afterwards. Room pay (2.5×) stacks with
     // that tier only up to ×6. A boss's 5× scrap and flat XP sit outside that cap. Adventure
     // and a chain owned by some other state pay ×1.
-    const chainMult = swarm && playerOwned && swarmChain.state === this.state ? swarmChain.livePayMultiplier() : 1;
+    const chainMult = swarm && playerOwned && swarmChain.state === this.state
+      ? swarmChain.livePayMultiplier(payload.simTime) : 1;
     const payMult = swarmKillPayMultiplier(chainMult, roomKill ? SWARM_ROOM_KILL_PAY : 1);
     const xp = Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
     const score = playerOwned ? threat.baseScore : 0;

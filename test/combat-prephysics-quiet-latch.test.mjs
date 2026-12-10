@@ -5,9 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { actions } from '../src/systems/actions.js';
-import {
-  getCombatKernel,
-} from '../src/combat/kernel.js';
+import { COMBAT_ENSURE_PER_TICK, COMBAT_RESCAN_SLICES, getCombatKernel } from '../src/combat/kernel.js';
 
 function boot(n = 24) {
   const state = createGameState(1540 + n);
@@ -48,6 +46,7 @@ function boot(n = 24) {
   const act = Object.assign({}, actions);
   act.init(ctx);
   const kernel = getCombatKernel(ctx);
+  for (let i = 1; i < Math.ceil(n / COMBAT_ENSURE_PER_TICK); i++) step(act, state);
   return { state, bus, helpers, player, ships, act, kernel, ctx };
 }
 
@@ -109,16 +108,17 @@ test('rescan catch-all wakes on an un-woken mutation', () => {
   step(act, state);
   assert.equal(state.combatRuntime.quietLatched, true);
   // Direct heat write — bypasses every wake wrapper (routeDamage/statuses).
-  const rt = state.combat.entities[ships[1].id];
+  const rt = state.combat.entities[ships.at(-1).id];
   assert.ok(rt, 'combatant runtime exists after first walk');
   rt.heat = 9;
   step(act, state);
   // Still inside the 0.5 s window: latch holds, heat untouched.
   assert.equal(state.combatRuntime.quietLatched, true);
   assert.equal(rt.heat, 9);
-  // Past rescanAt the catch-all census runs the full walk → busy → wake + cool.
-  state.simTime += 0.6;
-  step(act, state);
+  // The rolling catch-all reaches this hull within a half-second of simulation ticks.
+  for (let i = 1; i < COMBAT_RESCAN_SLICES && state.combatRuntime.quietLatched; i++) {
+    step(act, state);
+  }
   assert.equal(state.combatRuntime.quietLatched, false);
   assert.ok(rt.heat < 9, `rescan walk cooled heat, got ${rt.heat}`);
 });

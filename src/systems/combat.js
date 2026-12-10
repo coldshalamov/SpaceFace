@@ -1008,6 +1008,7 @@ export const combat = {
       // The collision partner — law's witness sightline must not let it occlude its own kill.
       impactorId: killImpactorId(lethal),
       impactorGeneration: killImpactorGeneration(lethal),
+      ...(lethal?.hitTick == null ? null : { tick: lethal.hitTick, simTime: lethal.hitSimTime }),
       ...(lethal?.origin?.kind === 'collision' && lethal?.packet?.source?.chainWitness
         ? { chainWitness: lethal.packet.source.chainWitness } : {}),
       presentation,

@@ -1,9 +1,9 @@
 import { createActionService } from './actions.js';
 import { attachmentBindsOccupant, createAttachmentService } from './attachments.js';
 import { createDamageRouter } from './damage.js';
-import { createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, markCombatEnvironment, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
+import { cloneData, combatantRuntimeForEntity, createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, markCombatEnvironment, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { activeCombatants, bindEntityTypeChange, entityIndexFresh, idKey, isFixedRoomSolid, tagVersionKey, COMBAT_ACTIVE_TAG } from '../core/entityQuery.js';
+import { activeCombatants, bindEntityTypeChange, entityIndexFresh, idKey, isCombatRosterMember, isFixedRoomSolid, tagVersionKey, COMBAT_ACTIVE_TAG } from '../core/entityQuery.js';
 import { createStatusService } from './statuses.js';
 import { applyMomentumSink } from './momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_DEF } from '../data/combatDefs.js';
@@ -16,17 +16,8 @@ import { entityIndexLaneVersion, forEachLivingWorldActor } from '../world/living
 
 const KERNELS = new WeakMap();
 
-// Quiet open flight: every living combatant still paid ensureCombatant + status/
-// pending/cool/sync under prePhysics even when heat/statuses/actions were idle.
-// Latch skips the entity walk; wakes on spawn/destroy, action, status schedule,
-// damage, repair, scaled physics response / sink, or 0.5 s rescan.
-
-// Quiet residual after #154 prePhysics latch: postPhysics still walked every
-// living combatant for ensureCombatant + syncCombatantBounds even though
-// attachments already empty-early-out and vitals clamp at mutation sites.
-// Skip that walk while the prePhysics quiet latch is armed; same wake set.
-
-const COMBAT_PREPHYSICS_QUIET_RESCAN_S = 0.5;
+export const COMBAT_ENSURE_PER_TICK = 8;
+export const COMBAT_RESCAN_SLICES = 30;
 
 function publishCombatPrePhysicsQuiet(state, latched) {
   const rt = state.combatRuntime || (state.combatRuntime = {});
@@ -127,11 +118,12 @@ export function createCombatKernel(ctx, options = {}) {
         // Same law-relevant shape as combat.kill's emit: the collision partner is the impactor
         // law must never let occlude the kill it caused.
         if (bus) bus.emit('entity:killed', { id: target.id, killerId, type: target.type, pos: { x: target.pos.x, z: target.pos.z },
+          ...(lethal?.hitTick == null ? null : { tick: lethal.hitTick, simTime: lethal.hitSimTime }),
           impactorId: lethal?.packet?.source?.collisionPresentation?.otherId ?? null });
       }
     },
   });
-  const routeDamage = (payload) => {
+  const routeDamageNow = (payload) => {
     noteCombatPrePhysicsWake();
     const result = routeDamageRaw(payload);
     if ((result.heatApplied > 0 || result.subsystemResult) && isFixedRoomSolid(getEntity(result.targetId))) {
@@ -139,71 +131,84 @@ export function createCombatKernel(ctx, options = {}) {
     }
     return result;
   };
+  const routeDamage = (payload) => {
+    const target = getEntity(payload.targetId);
+    if (target?.alive && target.id !== state.playerId && !target.isPlayer && isCombatRosterMember(target)
+        && (isCombatantType(target.type) || pendingInitialization.has(target))
+        && (heldHits.some(hit => hit.target === target)
+          || (!combatantRuntimeForEntity(state, target) && !admitCombatant(target)))) {
+      const held = { ...cloneData(payload), hitTick: payload.packet?.source?.collisionPresentation?.tick ?? state.tick,
+        hitSimTime: state.simTime };
+      const hit = { target, payload: held, queuedTick: state.tick, onApplied: null };
+      heldHits.push(hit);
+      held.impactPresented = presentHeldHit(target, held);
+      return {
+        ok: true, deferred: true, targetId: target.id, attackerId: payload.attackerId ?? null,
+        onApplied(callback) { hit.onApplied = callback; },
+      };
+    }
+    return routeDamageNow(payload);
+  };
   const actionsRaw = createActionService(context, attachments, routeDamage);
   const actions = {
     requestAction(request) {
       noteCombatPrePhysicsWake();
       return actionsRaw.requestAction(request);
     },
-    advance() { return actionsRaw.advance(); },
+    advance() { return actionsRaw.advance(canStartAction); },
     inspect(actorId) { return actionsRaw.inspect(actorId); },
     cancelActive(actorId, reason) { return actionsRaw.cancelActive(actorId, reason); },
     phaseAt(actionId, tick) { return actionsRaw.phaseAt(actionId, tick); },
   };
   const subscriptions = [];
-  let sortedCacheTick = -1;
-  let sortedCacheRevision = 0;
-  let sortedCacheSeenRevision = -1;
-  let sortedCacheIndexVersion = -2;
-  let sortedCacheMarked = false;
-  let sortedCache = null;
-  const momentumSinkImpulse = { x: 0, y: 0, z: 0 };
-  // Retained source scratch: sortedEntitiesFromSource always copies (slice or sorted spread), so
-  // the kernel-owned fill array never escapes to callers. Saves a fresh array per tick per pass.
+  const roster = [];
+  const rosterChanges = new Map();
+  const markedRoster = new Set();
   const sourceScratch = [];
-  let quietLatch = null;
+  const pendingInitialization = new Map();
+  const heldHits = [];
+  const momentumSinkImpulse = { x: 0, y: 0, z: 0 };
+  let rosterVersion = -2;
+  let walkingRoster = false;
+  let quietLatched = false;
+  let rescanCursor = 0;
+  let budgetTick;
 
   function noteCombatPrePhysicsWake() {
     clearQuietLatch();
   }
 
-  // Roster churn (a ship spawning or dying) breaks the roster latch.
   function clearQuietLatch() {
-    if (!quietLatch) {
-      publishCombatPrePhysicsQuiet(state, false);
-      publishCombatPostPhysicsQuiet(state, false);
-      return;
-    }
-    quietLatch = null;
+    quietLatched = false;
     publishCombatPrePhysicsQuiet(state, false);
     publishCombatPostPhysicsQuiet(state, false);
   }
 
-  // Kernel birth books every body already in the world once, fixed room solids included; the
-  // per-tick roster below follows only the active set.
+  // Fixed room solids keep their attachment/damage profiles without joining the tick roster.
+  syncRoster();
   forEachLivingWorldActor(state, (entity) => { sourceScratch.push(entity); });
-  for (const entity of sortedEntitiesFromSource(sourceScratch)) initializeEntity(entity);
+  sourceScratch.sort((a, b) => compareIds(a.id, b.id));
+  for (const entity of sourceScratch) registerSpawn(entity);
   sourceScratch.length = 0;
   bindEntityTypeChange(state, (entity, joinsRoster) => {
-    invalidateSortedCache();
-    if (joinsRoster) ensureCombatant(state, entity, catalog);
+    noteRosterChange(entity, joinsRoster);
+    if (joinsRoster) admitCombatant(entity);
+    else pendingInitialization.delete(entity);
+    clearQuietLatch();
   });
   if (bus && typeof bus.on === 'function') {
     subscriptions.push(bus.on('entity:spawned', (payload) => {
-      // The sorted roster only holds living-world actors — a projectile volley or pickup
-      // drop changes none of its membership, so the revision survives their churn.
-      const type = payload && (payload.type || (payload.entity && payload.entity.type));
-      // Untyped payloads invalidate anyway — an unknown spawn might still join the roster.
-      if (!type || type === 'ship' || type === 'drone' || type === 'station' || type === 'wreck') {
-        invalidateSortedCache();
-      }
       const entity = payload && (payload.entity || getEntity(payload.id));
-      if (entity) initializeEntity(entity);
+      if (!entity || entity.alive === false || getEntity(entity.id) !== entity) return;
+      if (isCombatRosterMember(entity)) noteRosterChange(entity, true);
+      registerSpawn(entity);
     }));
     subscriptions.push(bus.on('entity:destroyed', (payload) => {
-      const type = payload && (payload.type || (payload.entity && payload.entity.type));
-      if (!type || type === 'ship' || type === 'drone' || type === 'station' || type === 'wreck') {
-        invalidateSortedCache();
+      const entity = payload?.entity;
+      if (entity && getEntity(entity.id) !== entity) {
+        if (isCombatRosterMember(entity) || markedRoster.has(entity)) noteRosterChange(entity, false);
+        pendingInitialization.delete(entity);
+        markedRoster.delete(entity);
       }
       onEntityGone(payload);
     }));
@@ -212,7 +217,12 @@ export function createCombatKernel(ctx, options = {}) {
     subscriptions.push(bus.on('physics:impact', (payload) => {
       if (statusesRaw.onThrownImpact(payload)) noteCombatPrePhysicsWake();
     }));
-    subscriptions.push(bus.on('save:loaded', admitRestoredShipjackStatus));
+    subscriptions.push(bus.on('save:loaded', () => {
+      heldHits.length = 0;
+      rosterVersion = -2;
+      clearQuietLatch();
+      admitRestoredShipjackStatus();
+    }));
     subscriptions.push(bus.on('combat:routeDamage', (payload) => routeDamage(payload || {})));
     subscriptions.push(bus.on('combat:repairSubsystem', (payload) => {
       if (payload) repair(payload.entityId, payload.subsystemId, payload.amount, payload.reason);
@@ -221,6 +231,7 @@ export function createCombatKernel(ctx, options = {}) {
 
   Object.assign(helpers, {
     requestCombatAction: (request) => actions.requestAction(request || {}),
+    canStartCombatAction: canStartAction,
     routeCombatDamage: (request) => routeDamage(request || {}),
     inspectCombat: (request) => inspect(request || {}),
     repairCombatSubsystem: (request) => repair(request && request.entityId, request && request.subsystemId, request && request.amount, request && request.reason),
@@ -265,131 +276,146 @@ export function createCombatKernel(ctx, options = {}) {
   return kernel;
 
   function prePhysics(dt) {
-    const indexVersion = combatTickIndexVersion(state);
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    if (
-      quietLatch
-      && quietLatch.membership === indexVersion
-      && quietLatch.cacheRevision === sortedCacheRevision
-      && now < quietLatch.rescanAt
-    ) {
-      // Keep postPhysics from re-walking when the roster is unchanged this tick.
-      if (sortedCache) {
-        sortedCacheTick = state.tick;
-        sortedCacheSeenRevision = sortedCacheRevision;
-        sortedCacheIndexVersion = indexVersion;
-      }
-      actions.advance();
-      publishCombatPrePhysicsQuiet(state, true);
-      return;
+    const diag = ensureBudget();
+    diag.rescanTouchedThisTick = 0;
+    syncRoster();
+    syncMarkedRoster();
+    const player = getEntity(state.playerId);
+    if (player?.alive && isCombatantType(player.type) && !combatantRuntimeForEntity(state, player)) {
+      admitCombatant(player);
     }
+    applyHeldHits();
 
+    const rescan = quietLatched && pendingInitialization.size === 0 && markedRoster.size === 0;
     let sawBusy = false;
-    for (const entity of sortedEntitiesForTick(indexVersion)) {
-      if (!entity.alive || !participatesInCombat(state, entity)) continue;
-      const runtime = ensureCombatant(state, entity, catalog);
-      applyPendingSubsystemTransitions(attachmentContext, entity, runtime);
-      const statusChanged = statuses.advance(entity, runtime, routeDamage);
-      if (statusChanged) recomputeCombatantModifiers(context, entity, runtime, attachments);
-      const response = runtime.physicsResponse;
-      const scaledResponse = !!(response
-        && (response.massScale !== 1 || response.inertiaScale !== 1));
-      const sinkActive = !!(runtime.statuses && runtime.statuses[MOMENTUM_SINK_STATUS_ID]);
-      // Quiet fleets keep identity mass/inertia and no momentum-sink status — skip the
-      // isDynamicPhysicsBodyEntity walk (authoredPhysicsBody) and sink miss entirely.
-      if (scaledResponse || sinkActive) {
-        if (isDynamicPhysicsBodyEntity(entity)) {
-          if (scaledResponse) {
-            sawBusy = true;
-            writePhysicsBodyResponse(entity, response);
-          }
-          if (sinkActive) applyMomentumSink(state, entity, runtime, dt, momentumSinkImpulse);
+    const count = rescan ? Math.ceil(roster.length / COMBAT_RESCAN_SLICES) : roster.length;
+    walkingRoster = true;
+    try {
+      for (let i = 0; i < count; i++) {
+        const entity = rescan ? roster[rescanCursor] : roster[i];
+        if (rescan) {
+          diag.rescanTouchedThisTick++;
+          rescanCursor = (rescanCursor + 1) % roster.length;
         }
+        if (!entity.alive || (!participatesInCombat(state, entity) && !pendingInitialization.has(entity))) continue;
+        const runtime = admitCombatant(entity);
+        if (runtime && stepCombatant(entity, runtime, dt, !sawBusy)) sawBusy = true;
       }
-      coolCombatHeat(entity, runtime, dt);
-      // ensureCombatant already clamped vitals/heat; cool only lowers heat (Math.max 0).
-      // Re-sync only when statuses may have rewritten vitals this tick. Profile is on runtime.
-      if (statusChanged) syncCombatantBounds(entity, runtime);
-      if (!sawBusy && (statusChanged || combatRuntimeBusy(runtime))) sawBusy = true;
+    } finally {
+      walkingRoster = false;
+      for (const [entity, active] of rosterChanges) updateRoster(entity, active);
+      rosterChanges.clear();
     }
     actions.advance();
-    const combatActions = state.combat && state.combat.actions;
-    if (
-      (combatActions && combatActions.requests && combatActions.requests.length)
-      || hasActiveActionKeys(combatActions && combatActions.activeByActor)
-    ) {
-      sawBusy = true;
-    }
+    const combatActions = state.combat.actions;
+    quietLatched = (!rescan || quietLatched) && !sawBusy && !combatActions.requests.length
+      && !hasActiveActionKeys(combatActions.activeByActor)
+      && !pendingInitialization.size && !heldHits.length && !state.combat.markedEnvironment?.length;
+    if (!rescan) rescanCursor = 0;
+    publishCombatPrePhysicsQuiet(state, quietLatched);
+  }
 
-    if (!sawBusy && !state.combat.markedEnvironment?.length) {
-      quietLatch = {
-        membership: combatTickIndexVersion(state),
-        cacheRevision: sortedCacheRevision,
-        rescanAt: now + COMBAT_PREPHYSICS_QUIET_RESCAN_S,
-        armedTick: state.tick | 0,
-      };
-      publishCombatPrePhysicsQuiet(state, true);
-    } else {
-      quietLatch = null;
-      publishCombatPrePhysicsQuiet(state, false);
+  function stepCombatant(entity, runtime, dt, checkBusy) {
+    applyPendingSubsystemTransitions(attachmentContext, entity, runtime);
+    const statusChanged = statuses.advance(entity, runtime, routeDamage);
+    if (statusChanged) recomputeCombatantModifiers(context, entity, runtime, attachments);
+    const response = runtime.physicsResponse;
+    const scaledResponse = response && (response.massScale !== 1 || response.inertiaScale !== 1);
+    const sinkActive = runtime.statuses?.[MOMENTUM_SINK_STATUS_ID];
+    if ((scaledResponse || sinkActive) && isDynamicPhysicsBodyEntity(entity)) {
+      if (scaledResponse) writePhysicsBodyResponse(entity, response);
+      if (sinkActive) applyMomentumSink(state, entity, runtime, dt, momentumSinkImpulse);
     }
+    coolCombatHeat(entity, runtime, dt);
+    if (statusChanged) syncCombatantBounds(entity, runtime);
+    return checkBusy && (statusChanged || combatRuntimeBusy(runtime));
   }
 
   function postPhysics() {
     reconcilePhysicsAttachments();
     attachments.updateTelemetryAndBreak();
-    const indexVersion = combatTickIndexVersion(state);
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    if (
-      quietLatch
-      && quietLatch.membership === indexVersion
-      && quietLatch.cacheRevision === sortedCacheRevision
-      && now < quietLatch.rescanAt
-    ) {
-      // PrePhysics already armed quiet latch this cadence — bounds synced on the
-      // preceding busy walk / mutation sites; attachment pair already early-out.
-      publishCombatPostPhysicsQuiet(state, true);
-      return;
-    }
-    // Quiet postPhysics: prePhysics already ensured every living combatant on this tick's
-    // roster. Physics does not mutate vitals/heat. Skip the first-seen ensure walk when the
-    // sorted cache is still valid for this tick (no spawn/destroy invalidate mid-step).
-    // A mid-tick roster change bumps sortedCacheRevision / index version and falls through.
-    if (
-      sortedCache
-      && sortedCacheTick === state.tick
-      && sortedCacheSeenRevision === sortedCacheRevision
-      && sortedCacheIndexVersion === indexVersion
-    ) {
-      publishCombatPostPhysicsQuiet(state, true);
-      return;
-    }
-    // Quiet postPhysics re-ensured every combatant (resolve profile + sync bounds) after
-    // prePhysics already did both. Physics does not mutate vitals/heat; first-seen combatants
-    // still get ensureCombatant.
-    const table = state.combat && state.combat.entities;
-    for (const entity of sortedEntitiesForTick(indexVersion)) {
-      if (!entity.alive || !isCombatantType(entity.type)) continue;
-      if (table && table[entityKey(entity.id)]) continue;
-      ensureCombatant(state, entity, catalog);
-    }
-    publishCombatPostPhysicsQuiet(state, false);
+    // Spawns after prePhysics share its admission budget. The next prePhysics pays any backlog.
+    publishCombatPostPhysicsQuiet(state, true);
   }
 
   function reconcilePhysicsAttachments() {
     return attachments.reconcilePhysics();
   }
 
-  function initializeEntity(entity) {
-    if (!entity || !entity.alive || !isCombatantType(entity.type)) return null;
-    const runtime = ensureCombatant(state, entity, catalog);
-    recomputeCombatantModifiers(context, entity, runtime, attachments, false);
-    appendCombatTrace(state.combat, state.tick, 'combat.entityInitialized', {
-      targetId: entity.id,
-      profileId: runtime.profileId,
-      subsystems: Object.keys(runtime.subsystems).sort(),
-    });
+  function ensureBudget() {
+    const diag = state.combatRuntime || (state.combatRuntime = {});
+    if (budgetTick !== state.tick || diag.ensuredThisTick == null) {
+      budgetTick = state.tick;
+      diag.ensuredThisTick = 0;
+    }
+    return diag;
+  }
+
+  function registerSpawn(entity) {
+    if (!entity.alive || !isCombatantType(entity.type)) return;
+    pendingInitialization.set(entity, true);
+    // Spawn notifications can arrive in reverse id order when slots are recycled.
+    // The pre-physics walk admits the roster in order after the player and held hits.
+    if (!isCombatRosterMember(entity) || entity.id === state.playerId || entity.isPlayer) {
+      admitCombatant(entity);
+    }
+  }
+
+  function admitCombatant(entity) {
+    const warm = combatantRuntimeForEntity(state, entity);
+    if (!warm && entity.id !== state.playerId && !entity.isPlayer && isCombatRosterMember(entity)) {
+      const diag = ensureBudget();
+      if (diag.ensuredThisTick >= COMBAT_ENSURE_PER_TICK) {
+        if (!pendingInitialization.has(entity)) pendingInitialization.set(entity, false);
+        return null;
+      }
+      diag.ensuredThisTick++;
+    }
+    const initialize = pendingInitialization.get(entity);
+    pendingInitialization.delete(entity);
+    const runtime = ensureCombatant(state, entity, catalog, warm);
+    if (initialize) {
+      recomputeCombatantModifiers(context, entity, runtime, attachments, false);
+      appendCombatTrace(state.combat, state.tick, 'combat.entityInitialized', {
+        targetId: entity.id,
+        profileId: runtime.profileId,
+        subsystems: Object.keys(runtime.subsystems).sort(),
+      });
+      if (combatRuntimeBusy(runtime)) clearQuietLatch();
+    }
     return runtime;
+  }
+
+  function canStartAction(actor) {
+    return !actor?.alive || !isCombatRosterMember(actor)
+      || (!isCombatantType(actor.type) && !pendingInitialization.has(actor))
+      || !!combatantRuntimeForEntity(state, actor);
+  }
+
+  function applyHeldHits() {
+    const count = heldHits.length;
+    let kept = 0;
+    for (let i = 0; i < count; i++) {
+      const hit = heldHits[i];
+      if (!hit.target.alive || getEntity(hit.target.id) !== hit.target) continue;
+      if (hit.queuedTick === state.tick || !admitCombatant(hit.target)) heldHits[kept++] = hit;
+      else {
+        const result = routeDamageNow(hit.payload);
+        hit.onApplied?.(result);
+      }
+    }
+    for (let i = count; i < heldHits.length; i++) heldHits[kept++] = heldHits[i];
+    heldHits.length = kept;
+  }
+
+  function presentHeldHit(target, payload) {
+    if (!bus) return false;
+    const position = payload.packet?.hit?.pos || { x: target.pos.x, z: target.pos.z };
+    const id = 'combat.impact.generic';
+    bus.emit('presentation:vfxCue', { id, position, sourceId: payload.attackerId, targetId: target.id,
+      tick: payload.hitTick, material: 'metal', particles: 4, lights: 1 });
+    bus.emit('audio:cue', { id, position, tick: payload.hitTick, gain: 0.5 });
+    return true;
   }
 
   function onEntityGone(payload) {
@@ -664,8 +690,9 @@ export function createCombatKernel(ctx, options = {}) {
   function capRegenMultiplier(entityId) {
     const entity = getEntity(entityId);
     if (!entity) return 1;
-    const runtime = ensureCombatant(state, entity, catalog);
-    const value = runtime.multipliers && runtime.multipliers.capRegen;
+    // Regen observes combat readiness. It must not book every waiting ship after prePhysics.
+    const runtime = combatantRuntimeForEntity(state, entity);
+    const value = runtime?.multipliers?.capRegen;
     return Number.isFinite(value) ? Math.max(0, value) : 1;
   }
 
@@ -713,31 +740,77 @@ export function createCombatKernel(ctx, options = {}) {
     return state.entities && state.entities.get ? state.entities.get(id) || null : null;
   }
 
-  function sortedEntitiesForTick(indexVersion) {
-    const hasMarked = !!state.combat?.markedEnvironment?.length;
-    if (indexVersion >= 0 && sortedCache
-      && sortedCacheSeenRevision === sortedCacheRevision
-      && sortedCacheIndexVersion === indexVersion
-      && (sortedCacheTick === state.tick || (!hasMarked && !sortedCacheMarked))) {
-      sortedCacheTick = state.tick;
-      return sortedCache;
+  function noteRosterChange(entity, active) {
+    if (walkingRoster) {
+      rosterChanges.set(entity, active);
+      return;
     }
-    sourceScratch.length = 0;
-    activeCombatants(state, sourceScratch);
-    appendMarkedEnvironment(state, sourceScratch);
-    sortedCache = sortedEntitiesFromSource(sourceScratch);
-    sortedCacheTick = state.tick;
-    sortedCacheSeenRevision = sortedCacheRevision;
-    sortedCacheIndexVersion = indexVersion;
-    sortedCacheMarked = !!state.combat?.markedEnvironment?.length;
-    return sortedCache;
+    const changed = updateRoster(entity, active);
+    const indexVersion = combatTickIndexVersion(state);
+    if (rosterVersion >= 0 && changed && indexVersion === rosterVersion + 1) rosterVersion = indexVersion;
   }
 
-  function invalidateSortedCache() {
-    sortedCacheRevision++;
-    sortedCacheTick = -1;
-    sortedCache = null;
+  function updateRoster(entity, active) {
+    let low = 0;
+    let high = roster.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (compareIds(roster[mid].id, entity.id) < 0) low = mid + 1;
+      else high = mid;
+    }
+    const current = roster[low];
+    if (active) {
+      if (current === entity) return false;
+      if (current && compareIds(current.id, entity.id) === 0) {
+        pendingInitialization.delete(current);
+        roster[low] = entity;
+        return true;
+      }
+      roster.splice(low, 0, entity);
+      if (low < rescanCursor) rescanCursor++;
+    } else {
+      if (current !== entity) return false;
+      roster.splice(low, 1);
+      if (low < rescanCursor) rescanCursor--;
+      if (rescanCursor === roster.length) rescanCursor = 0;
+    }
+    return true;
+  }
+
+  function syncRoster() {
+    const version = combatTickIndexVersion(state);
+    if (version >= 0 && rosterVersion === version) return;
+    // Bulk replacement and fixture worlds can bypass individual membership receipts.
+    const live = new Set(activeCombatants(state, sourceScratch));
+    for (let i = roster.length - 1; i >= 0; i--) {
+      const entity = roster[i];
+      if (!live.has(entity) && !markedRoster.has(entity)) {
+        updateRoster(entity, false);
+        pendingInitialization.delete(entity);
+      }
+    }
+    for (const entity of live) updateRoster(entity, true);
+    sourceScratch.length = 0;
+    rosterVersion = combatTickIndexVersion(state);
     clearQuietLatch();
+  }
+
+  function syncMarkedRoster() {
+    if (!markedRoster.size && !state.combat.markedEnvironment?.length) return;
+    const live = new Set();
+    visitMarkedEnvironment(state, entity => {
+      if (!isCombatRosterMember(entity)) {
+        live.add(entity);
+        if (!markedRoster.has(entity)) updateRoster(entity, true);
+      }
+    });
+    for (const entity of markedRoster) {
+      if (!live.has(entity)) {
+        markedRoster.delete(entity);
+        if (!isCombatRosterMember(entity)) updateRoster(entity, false);
+      }
+    }
+    for (const entity of live) markedRoster.add(entity);
   }
 
   function dispose() {
@@ -760,18 +833,19 @@ function combatTickIndexVersion(state) {
  */
 export function combatTickEntitySource(state) {
   const out = activeCombatants(state);
-  appendMarkedEnvironment(state, out);
+  visitMarkedEnvironment(state, entity => {
+    if (!out.includes(entity)) out.push(entity);
+  });
   return out;
 }
 
-function appendMarkedEnvironment(state, out) {
+function visitMarkedEnvironment(state, visit) {
   // Only bodies that have earned a combat status participate; no whole-belt scan. The
   // damage router registers non-damageable Gravity Mark targets, so this walks a handful
   // of ids — nothing at all when no environment has been marked.
   const marked = state.combat && state.combat.markedEnvironment;
   if (!marked || !marked.length || !state.entities) return;
   const table = state.combat.entities;
-  let have = null;
   for (let i = marked.length - 1; i >= 0; i--) {
     const runtime = table && table[marked[i]];
     const entity = state.entities.get(marked[i]);
@@ -783,19 +857,8 @@ function appendMarkedEnvironment(state, out) {
       for (const key in runtime.statuses) { live = true; break; }
     }
     if (!live) { marked.splice(i, 1); continue; }
-    if (!have) have = new Set(out.map(entity => entity.id));
-    if (!have.has(entity.id)) out.push(entity);
+    visit(entity);
   }
-}
-
-function sortedEntitiesFromSource(list) {
-  if (!Array.isArray(list) || !list.length) return [];
-  for (let i = 1; i < list.length; i++) {
-    if (compareIds(list[i - 1] && list[i - 1].id, list[i] && list[i].id) > 0) {
-      return [...list].sort((a, b) => compareIds(a && a.id, b && b.id));
-    }
-  }
-  return list.slice();
 }
 
 function compareIds(a, b) {

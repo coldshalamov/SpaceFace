@@ -6,6 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { actions } from '../src/systems/actions.js';
 import {
+  COMBAT_ENSURE_PER_TICK,
   getCombatKernel,
 } from '../src/combat/kernel.js';
 
@@ -48,6 +49,7 @@ function boot(n = 24) {
   const act = Object.assign({}, actions);
   act.init(ctx);
   const kernel = getCombatKernel(ctx);
+  for (let i = 1; i < Math.ceil(n / COMBAT_ENSURE_PER_TICK); i++) step(act, kernel, state);
   return { state, bus, helpers, player, ships, act, kernel, ctx };
 }
 

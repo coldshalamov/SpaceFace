@@ -268,12 +268,11 @@ export const swarmChain = {
    * or 1 when the chain is dark or its window has already lapsed. Does not
    * count the kill being paid; the chain steps after the purse is written.
    */
-  livePayMultiplier() {
+  livePayMultiplier(at = simTimeOf(this.state)) {
     const chain = Number.isFinite(this._chain) ? this._chain : 0;
     if (!(chain > 0)) return 1;
-    const now = simTimeOf(this.state);
     const last = Number.isFinite(this._lastKillAt) ? this._lastKillAt : 0;
-    if (now - last > SWARM_CHAIN_WINDOW_S) return 1;
+    if (at - last > SWARM_CHAIN_WINDOW_S) return 1;
     return swarmChainPayMultiplier(chain);
   },
 
@@ -310,7 +309,7 @@ export const swarmChain = {
     // entity id carrying a NEW body object is a new life and pays independently. INF-034.
     if (this._deathLedger && !this._deathLedger.claim(victim)) return;
 
-    const now = simTimeOf(this.state);
+    const now = payload.simTime ?? simTimeOf(this.state);
     const cause = styleCauseFromKill(payload);
     const thrownKill = isThrownMassTag(payload.cause)
       || isThrownMassTag(payload.presentation && payload.presentation.impactLink && payload.presentation.impactLink.tag);

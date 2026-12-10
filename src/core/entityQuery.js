@@ -755,7 +755,7 @@ export function isFixedRoomSolid(e) {
   return e?.type === 'station' && !!(d && d.roomOwner && d.roomDynamic !== true);
 }
 
-function isCombatRosterMember(e) {
+export function isCombatRosterMember(e) {
   const type = e.type;
   return type === 'ship' || type === 'drone' || type === 'wreck'
     || (type === 'station' && !isFixedRoomSolid(e));

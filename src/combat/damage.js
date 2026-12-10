@@ -577,7 +577,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       }
     }
     target.hull = Math.max(0, (target.hull || 0) - hullDamage);
-    target.lastDamageT = Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60;
+    target.lastDamageT = input?.hitSimTime ?? (Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60);
     // PIC-31: a hull carried into the damaged band by this hit starts venting where it was
     // hurt (one record on the combat runtime, side from the hit geometry). Repair-above-band
     // and death stops are admitted on the presentation side; death also clears the latch
@@ -680,7 +680,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       }
     }
 
-    appendCombatTrace(state.combat, state.tick, 'damage.routed', {
+    appendCombatTrace(state.combat, input?.hitTick ?? state.tick, 'damage.routed', {
       actorId: result.attackerId,
       targetId: target.id,
       origin,
@@ -768,14 +768,16 @@ export function createDamageRouter(context, statusService, options = {}) {
       dp.weaponId = weaponId;
       const collisionPresentation = packet && packet.source && packet.source.collisionPresentation;
       dp.targetGeneration = collisionPresentation?.targetGeneration ?? null;
-      dp.tick = collisionPresentation?.tick ?? null;
+      dp.tick = input?.hitTick ?? collisionPresentation?.tick ?? null;
       dp.impactorId = collisionPresentation && collisionPresentation.otherId != null
         ? collisionPresentation.otherId : null;
       dp.impactorGeneration = collisionPresentation && collisionPresentation.otherGeneration != null
         ? collisionPresentation.otherGeneration : null;
       try {
+        if (input?.impactPresented) dp.reliableGameplayFact = true;
         bus.emit('combat:damage', dp);
       } finally {
+        if (input?.impactPresented) delete dp.reliableGameplayFact;
         _damageEmitDepth -= 1;
       }
       if (empHit) {
@@ -795,6 +797,8 @@ export function createDamageRouter(context, statusService, options = {}) {
         result,
         factionLawful,
         targetHostileToPlayer,
+        hitTick: input?.hitTick,
+        hitSimTime: input?.hitSimTime,
       });
       else fallbackKill(target, result.attackerId);
     }

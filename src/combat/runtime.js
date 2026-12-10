@@ -68,39 +68,33 @@ export function markCombatEnvironment(state, id) {
   if (!marked.includes(id)) marked.push(id);
 }
 
-export function ensureCombatant(state, entity, catalog) {
+// Bare ids can already belong to a new hull when the old destroy receipt is delivered.
+export function combatantRuntimeForEntity(state, entity) {
+  const runtime = state.combat?.entities?.[entity.id];
+  const generation = occupantGenerationOf(entity);
+  return runtime && (runtime.occupantGeneration == null || generation == null
+    || runtime.occupantGeneration === generation) ? runtime : null;
+}
+
+export function ensureCombatant(state, entity, catalog, warmRuntime = entity && combatantRuntimeForEntity(state, entity)) {
   if (!entity || entity.id == null) return null;
   // Quiet hit: warm combat table + stable profile id skips ensureCombatState's
   // property walk, resolveCombatProfile (Map get), and syncCombatantBounds.
   // Status/subsystem changes still sync via the kernel's statusChanged gate (#83);
   // damage/actions clamp at mutation sites. Cold/missing table falls through.
-  const warm = state.combat;
-  const warmEntities = warm && warm.entities;
-  if (warmEntities) {
-    const warmKey = entityKey(entity.id);
-    const warmRuntime = warmEntities[warmKey];
-    if (warmRuntime) {
-      const explicit = entity.data && entity.data.combatProfileId;
-      const expectedId = (typeof explicit === 'string' && explicit)
-        ? explicit
-        : (DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type] || null);
-      // Entity ids recycle LIFO through freeIds while entity:destroyed receipts queue —
-      // a warm row keyed by the bare id can still be the dead occupant's book. A proven
-      // generation mismatch falls through to the cold path and rebuilds instead of
-      // inheriting corpse state; unprovable identities (unstamped fixture bodies,
-      // hand-built rows) keep the lenient bare-id match they always had.
-      const warmGen = warmRuntime.occupantGeneration != null ? warmRuntime.occupantGeneration : null;
-      const entityGen = occupantGenerationOf(entity);
-      const sameOccupantWarm = warmGen == null || entityGen == null || warmGen === entityGen;
-      if (warmRuntime.profileId === expectedId && sameOccupantWarm) {
-        if (!Number.isFinite(warmRuntime.heatDissipationPerTick)) {
-          const warmProfile = expectedId ? catalog.profiles.get(expectedId) : null;
-          warmRuntime.heatDissipationPerTick = warmProfile && warmProfile.heat
-            ? Number(warmProfile.heat.dissipationPerTick) || 0
-            : 0;
-        }
-        return warmRuntime;
+  if (warmRuntime) {
+    const explicit = entity.data && entity.data.combatProfileId;
+    const expectedId = (typeof explicit === 'string' && explicit)
+      ? explicit
+      : (DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type] || null);
+    if (warmRuntime.profileId === expectedId) {
+      if (!Number.isFinite(warmRuntime.heatDissipationPerTick)) {
+        const warmProfile = expectedId ? catalog.profiles.get(expectedId) : null;
+        warmRuntime.heatDissipationPerTick = warmProfile && warmProfile.heat
+          ? Number(warmProfile.heat.dissipationPerTick) || 0
+          : 0;
       }
+      return warmRuntime;
     }
   }
   const combat = ensureCombatState(state);

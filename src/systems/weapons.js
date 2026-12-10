@@ -1646,7 +1646,8 @@ export const weapons = {
   _serviceShip(e, firing, isPlayer, dt, state, aimAngle, forceTarget, fireGate = null) {
     const ws = e.data && e.data.weapons;
     if (!ws || !ws.length) return;
-    if (firing && !isPlayer && !npcFireTargetVisibleOnPlayerRadar(e, state)) firing = false;
+    if (firing && !isPlayer && (this.helpers?.canStartCombatAction?.(e) === false
+        || !npcFireTargetVisibleOnPlayerRadar(e, state))) firing = false;
     // OVH-01c3 gunner_spin_up — the held-trigger clock every Hose mount reads.
     // Ship-level because the trigger is ship-level; plain sim data on the ship's
     // own data bag (kickStamp precedent) so save/load and the quiet path agree.

@@ -57,12 +57,12 @@ export function createActionService(context, attachments, routeDamage) {
   const dueScratch = [];
   const futureScratch = [];
 
-  function advance() {
+  function advance(canStart) {
     const requests = state.combat.actions.requests;
     const active = state.combat.actions.activeByActor;
     // Quiet empty path: no queued requests and no active instances → return.
     if ((!requests || requests.length === 0) && !hasActiveActionKeys(active)) return;
-    if (requests && requests.length > 0) processRequests();
+    if (requests && requests.length > 0) processRequests(canStart);
     // processRequests may have started instances; re-check before Object.keys.sort.
     if (!hasActiveActionKeys(active)) return;
     for (const key of Object.keys(active).sort(compareEntityKeys)) {
@@ -71,7 +71,7 @@ export function createActionService(context, attachments, routeDamage) {
     }
   }
 
-  function processRequests() {
+  function processRequests(canStart) {
     const requests = state.combat.actions.requests;
     const due = dueScratch;
     const future = futureScratch;
@@ -79,7 +79,7 @@ export function createActionService(context, attachments, routeDamage) {
     future.length = 0;
     for (let i = 0; i < requests.length; i++) {
       const request = requests[i];
-      if (request.notBeforeTick <= state.tick) due.push(request);
+      if (request.notBeforeTick <= state.tick && (!canStart || canStart(entity(request.actorId)))) due.push(request);
       else future.push(request);
     }
     // Prefer in-place retain when every request is still future (common notBefore defer).

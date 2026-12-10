@@ -868,22 +868,34 @@ export const collisionConsequences = {
     // FEEL: the same contact can name a hero beat — a thrown body that kills a heavy is the
     // heavier cause, any other carry kill is the plough cause. ploughKill publishes the plough
     // receipt; heroBeat keeps one beat per 0.8 s, so a carry through a pack reads as rhythm.
-    if (target.alive === false && other && other !== target) {
-      const victimMass = positiveMass(target);
-      const victimHeavy = hullClassForMass(victimMass) === 'heavy';
-      if (ploughing) {
-        if (victimHeavy) this._emitHeroSource('combat:throwKillHeavy', receipt, victimMass);
-        ploughKill(this.state, other, {
-          bus: this.bus,
-          pos: receipt.pos,
-          normal: receipt.normal,
-          mass: victimMass,
+    if (other && other !== target) {
+      if (routed?.deferred && (ploughing || this._thrownByPlayer(other))) {
+        const victimMass = positiveMass(target);
+        const contact = { pos: collisionPresentation.position, normal: collisionPresentation.normal };
+        routed.onApplied(() => {
+          if (target.alive === false && entityById(this.state, other.id) === other) {
+            this._finishThrowImpact(other, contact, victimMass, ploughing, true);
+          }
         });
-      } else if (victimHeavy && this._thrownByPlayer(other)) {
-        this._emitHeroSource('combat:throwKillHeavy', receipt, victimMass);
+      } else if (target.alive === false) {
+        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, this._thrownByPlayer(other));
       }
     }
     return routed;
+  },
+
+  _finishThrowImpact(other, contact, victimMass, ploughing, thrownByPlayer) {
+    if ((ploughing || thrownByPlayer) && hullClassForMass(victimMass) === 'heavy') {
+      this._emitHeroSource('combat:throwKillHeavy', contact, victimMass);
+    }
+    if (ploughing) {
+      ploughKill(this.state, other, {
+        bus: this.bus,
+        pos: contact.pos,
+        normal: contact.normal,
+        mass: victimMass,
+      });
+    }
   },
 
   /** True while a body is inside the player's throw window (tetherGameplay stamps the release). */

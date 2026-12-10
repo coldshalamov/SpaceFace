@@ -1809,7 +1809,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
           ? { type: victim.type } : {}),
         occupantGeneration: Number.isSafeInteger(payload.occupantGeneration)
           ? payload.occupantGeneration : (victim?.occupantGeneration ?? null),
-        simTime: host.state.simTime,
+        simTime: payload.simTime ?? host.state.simTime,
         emitWallMs: Date.now(),
         ...(killer ? { killerOccupantGeneration: killer.occupantGeneration ?? null } : {}),
       };
@@ -1869,7 +1869,8 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // Authored/synthetic impacts still use normal entity-reference projection.
     if (nativeImpact !== undefined) event.nativeImpact = true;
     if (presentationOnly) event.presentationOnly = true;
-    if (!presentationOnly && host.liveStep && event.m === 'flight' && onFlightOutcome?.(host.state, event, receipt)) return;
+    if (type === 'combat:damage' && receipt?.reliableGameplayFact === true) event.pictureCaptured = true;
+    else if (!presentationOnly && host.liveStep && event.m === 'flight' && onFlightOutcome?.(host.state, event, receipt)) return;
     // The worker-local bus has already delivered every contact to gameplay. The copy crossing to
     // main is presentation-only, and a contact storm otherwise fills the same FIFO as kills/XP:
     // round-6 Swarm emitted hundreds of ambient contacts per tick. Keep player contacts and
