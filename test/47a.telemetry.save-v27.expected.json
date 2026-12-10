@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "5ae1476e7208084ccb7e6c0daf5b4aedb7bead24c00fc721b6780853fdd26d5a",
+    "authoritativeHash": "d9f08acf447173c17eae51c3ce414378c7e84c74d99f0a8b4902f431b5969ae5",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -281,6 +281,7 @@
     "camera:shake 1->0 (the 47-A tape has no pilot hull hit or hero beat) and ship:thrust 360->218. The CLI no longer waves the legacy 63e8 envelope through: a wrong hash or count now fails check:sim.",
     "2026-12-07 golden-keeper re-record at 323c28c66a9 (20 repeats, also c35cbd1572c): authoritativeHash 09902e4b...->204c1d98...; trace counts unchanged. Moves: input 39c47c3b2c3, rope 1d267235b78, TK ff88d6bb573, targeting 82e3e703418+a0350df6c79.",
     "2026-12-07 lead re-record at 496208ec46d: authoritativeHash 204c1d98... -> 5d8d588f... (stale since the 12-07 Line/selection batch); 20 repeats + reload@600 deterministic; lean transport and render fixes leave it unchanged.",
-    "2026-12-09 re-record: authoritativeHash 5d8d588f... -> 5ae1476e... after fh2-feel-swarm-curve-09 (weapon levels left the Swarm shelf, save v27) and 09B (trait rows and Triad Mount left the Bench, v28 migration); repeat 2 and reload@600 deterministic."
+    "2026-12-09 re-record: authoritativeHash 5d8d588f... -> 5ae1476e... after fh2-feel-swarm-curve-09 (weapon levels left the Swarm shelf, save v27) and 09B (trait rows and Triad Mount left the Bench, v28 migration); repeat 2 and reload@600 deterministic.",
+    "2026-12-10 re-record at 9c9a86f627d: authoritativeHash 5ae1476e... -> d9f08acf... for the v29 save stamp alone (the same run with the stamp pinned to 28 reproduces 5ae1476e); 20 repeats + reload@600 deterministic."
   ]
 }
