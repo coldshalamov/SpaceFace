@@ -85,7 +85,9 @@ import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
 import { powerStripEntries } from '../powerRail.js';
-import { createHeldRanksStrip } from '../pilotCards.js';
+import { createHeldRanksStrip, heldRankEntries } from '../pilotCards.js';
+import { pickBuildName, SWARM_BUILD_NAMES } from '../../data/swarmRanks.js';
+import { masteryFeatById } from '../../data/achievements.js';
 import { swarmDoorExotic, swarmDoorSheetForStarterId, swarmDoorStarterCards } from '../swarmDoorTraits.js';
 import { reducedMotion as orreryMotionReduced } from '../orrery/motion.js';
 import { cabinetDailySnapshot, createCabinetAttract, createCabinetEntryBand, renderCabinetBoard } from '../swarmCabinet.js';
@@ -804,6 +806,9 @@ export const crucibleScreen = {
     // family owns the layer (its own fixed overlay in src/ui/stuntCallout.js); the flight HUD is
     // never touched. The layer gates itself to a live survival run and stays hidden otherwise.
     try { ensureStuntCallout(ctx); } catch { /* presentation must never block the door */ }
+    // Hear this run's feats from the door on: the Run Over build panel stamps what was earned
+    // in the run that just ended, and a listener installed at the plate would arrive too late.
+    runOverFeatTrackerFor(ctx?.bus);
     rootEl.innerHTML = '';
     rootEl.classList.add('k-screen', 'k-screen--stage', 'sf-crucible-door', 'of-crucible-door');
     rootEl.dataset.kReady = '0';
@@ -4160,6 +4165,9 @@ export const crucibleResultsScreen = {
     // PQ-146 Phase 3: retry launches start here, so the callout layer re-ensures with the plate.
     // The dispose below releases it — a finished run has nothing more to name.
     try { ensureStuntCallout(ctx); } catch { /* presentation must never block the plate */ }
+    // Same feat hearing as the door's, so a plate reached without the door (a retry, a direct
+    // launch) still stamps the run it closes. One tracker per bus; installing twice is a no-op.
+    runOverFeatTrackerFor(ctx?.bus);
     rootEl.dataset.kReady = '0';
     rootEl.setAttribute('role', 'dialog');
     rootEl.setAttribute('aria-modal', 'true');
@@ -4635,11 +4643,21 @@ export const crucibleResultsScreen = {
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
     const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
-    const buildRow = el('div', 'sf-runover__row sf-runover__row--build');
-    buildRow.appendChild(el('p', 'sf-runover__label', 'Your build'));
-    const buildBody = el('div', 'sf-runover__body');
+    // The build panel (fh2-content-first-hour-run-over-build-and-again): the build you made as
+    // the trophy — its sayable name, the ranked cards with pips (or, holding none ranked, the
+    // run's draft picks as plain words), the feats this run earned, and the last hits as one
+    // line. The hull-and-branches line stays inside it as the way into this run's Pilot Tree.
     const gunId = result.openingEquipment?.gun?.defId || null;
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
+    const panelModel = runOverBuildPanelModel(result, {
+      run: ctx?.state?.run || null,
+      pilot,
+      featsEarned: runOverFeatTrackerFor(ctx?.bus)?.feats() ?? null,
+    });
+    const buildRow = el('div', 'sf-runover__row sf-runover__row--build sf-runover__buildpanel');
+    buildRow.appendChild(el('p', 'sf-runover__label', 'Your build'));
+    const buildBody = el('div', 'sf-runover__body');
+    buildBody.appendChild(el('p', 'sf-runover__buildpanel-name', panelModel.name || buildText));
     if (pilot && Array.isArray(pilot.nodes) && pilot.nodes.length) {
       const tree = el('button', 'sf-runover__build', buildText);
       tree.type = 'button';
@@ -4650,12 +4668,29 @@ export const crucibleResultsScreen = {
     } else {
       buildBody.appendChild(el('p', 'sf-runover__main', buildText));
     }
+    // Ranked cards with pips, folded into the panel where the strip stood alone before
+    // (fh2-feel-swarm-curve-31). No ranked card held: the run's picks say it in words instead.
+    const heldStrip = createHeldRanksStrip(doc, ctx?.state?.run || { pilot });
+    if (heldStrip && !heldStrip.hidden) buildBody.appendChild(heldStrip);
+    else if (panelModel.placeholder) {
+      buildBody.appendChild(el('p', 'sf-runover__buildpanel-picks', panelModel.placeholder));
+    }
+    if (panelModel.feats.length) {
+      buildBody.appendChild(el('p', 'sf-runover__buildpanel-feats',
+        `Feats earned: ${panelModel.feats.map((feat) => feat.name).join(' · ')}`));
+    }
+    if (panelModel.hits.length) {
+      // One line of hits, each name+amount kept whole when the column wraps between entries.
+      const hitsLine = el('p', 'sf-runover__buildpanel-hits',
+        `Last ${panelModel.hits.length} ${panelModel.hits.length === 1 ? 'hit' : 'hits'}: `);
+      panelModel.hits.forEach((hit, index) => {
+        if (index > 0) hitsLine.appendChild(el('span', '', ' · '));
+        hitsLine.appendChild(el('span', 'sf-runover__buildpanel-hit', `${hit.name} ${hit.amount}`));
+      });
+      buildBody.appendChild(hitsLine);
+    }
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);
-    // What the run held, one line under the build (fh2-feel-swarm-curve-31): the ranked picks
-    // sayable at a glance. Absent when the run held none — the plate then reads as before.
-    const heldStrip = createHeldRanksStrip(doc, ctx?.state?.run || { pilot });
-    if (heldStrip && !heldStrip.hidden) plate.appendChild(heldStrip);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
@@ -5340,6 +5375,107 @@ export function runOverBuildLine(pilot, hullName = null, gunName = null) {
   return branches.length ? `${head} — ${branches.join(' · ')}` : head;
 }
 
+/**
+ * The feats THIS run earned, heard on the bus the run flew on. The achievements ledger is the
+ * one writer (`feat:earned { id, wave }`, src/systems/achievements.js); this screen family is
+ * only a listener, installed once per bus when the door or the results plate first sees it and
+ * cleared at every `run:started`, so yesterday's feats never pose as today's. One tracker per
+ * bus (WeakMap): the plate reads the same list the stamps announced.
+ */
+const runOverFeatTrackers = new WeakMap();
+
+export function runOverFeatTrackerFor(bus) {
+  if (!bus || typeof bus.on !== 'function') return null;
+  const existing = runOverFeatTrackers.get(bus);
+  if (existing) return existing;
+  const earned = [];
+  const seen = new Set();
+  const offs = [];
+  const listen = (event, handler) => {
+    try {
+      const off = bus.on(event, handler);
+      if (typeof off === 'function') offs.push(off);
+    } catch { /* a bus that cannot be heard earns no row, never a broken plate */ }
+  };
+  listen('feat:earned', (payload) => {
+    const id = payload && payload.id;
+    if (!masteryFeatById(id) || seen.has(id)) return;
+    seen.add(id);
+    earned.push({ id, wave: Number.isInteger(payload.wave) && payload.wave > 0 ? payload.wave : null });
+  });
+  listen('run:started', () => { earned.length = 0; seen.clear(); });
+  const tracker = {
+    feats: () => earned.map((feat) => ({ ...feat })),
+    dispose() {
+      for (const off of offs) { try { off(); } catch { /* already gone */ } }
+      runOverFeatTrackers.delete(bus);
+    },
+  };
+  runOverFeatTrackers.set(bus, tracker);
+  return tracker;
+}
+
+/** The last five damaging hits, oldest first, as `{ name, amount }` rows. */
+export function runOverHits(result) {
+  const trail = Array.isArray(result && result.damageTrail) ? result.damageTrail : [];
+  return trail
+    .filter((entry) => entry && Number(entry.amount) > 0)
+    .slice(-5)
+    .map((entry) => ({ name: hitSourceName(entry), amount: Math.round(Number(entry.amount)) }));
+}
+
+/** The last five damaging hits as one line: name and amount each, oldest first. '' when none. */
+export function runOverHitLine(result) {
+  const hits = runOverHits(result);
+  if (!hits.length) return '';
+  return `Last ${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}: ${hits.map((hit) => `${hit.name} ${hit.amount}`).join(' · ')}`;
+}
+
+/**
+ * What the Run Over build panel prints, decided once and DOM-free: the build's sayable name
+ * (the ranked commitment's name from `pickBuildName` when ranked cards are held, else the
+ * settled result's own build name, else the draft's verbs), the ranked cards held with their
+ * caps, the placeholder card line from the run's picks when nothing ranked is held, the feats
+ * earned on this run (named from the mastery table; unknown ids never print), and the five-hit
+ * line. Absent data reads as an absent row, never as a fabricated one.
+ */
+export function runOverBuildPanelModel(result, { run = null, pilot = null, featsEarned = null } = {}) {
+  const picks = Array.isArray(result?.picks) ? result.picks.filter(isRunBuildPick) : [];
+  const steps = buildSteps(picks);
+  const runForRanks = run && typeof run === 'object' ? run : (pilot ? { pilot } : null);
+  const ranked = runForRanks ? heldRankEntries(runForRanks) : [];
+  let name = null;
+  if (ranked.length) {
+    const picked = pickBuildName(runForRanks);
+    if (picked && picked !== SWARM_BUILD_NAMES.bare) name = picked;
+  }
+  if (!name && typeof result?.buildName === 'string' && result.buildName) name = result.buildName;
+  if (!name && steps.length) name = steps.map((step) => step.verb).join(' · ');
+  const feats = [];
+  const seenFeats = new Set();
+  for (const entry of Array.isArray(featsEarned) ? featsEarned : []) {
+    const id = typeof entry === 'string' ? entry : entry && entry.id;
+    const def = masteryFeatById(id);
+    if (!def || seenFeats.has(id)) continue;
+    seenFeats.add(id);
+    feats.push({
+      id,
+      name: def.name,
+      wave: entry && Number.isInteger(entry.wave) && entry.wave > 0 ? entry.wave : null,
+    });
+  }
+  return {
+    name,
+    ranked,
+    placeholder: !ranked.length && steps.length
+      ? steps.map((step) => step.verb).join(' · ')
+      : '',
+    feats,
+    hits: runOverHits(result),
+    hitLine: runOverHitLine(result),
+  };
+}
+
 /** The run in four figures, for the head of the plate beside the death dial. */
 function resultFigures(result) {
   const swarm = result.ruleset === SWARM_RULESET;
@@ -5411,18 +5547,17 @@ const RUNOVER_BEARING_INFO = Object.freeze({
 
 /**
  * Ring-free fatal blow readout for Swarm Run Over: the ship picture with ONE directional threat
- * arc on the side the blow came from (never concentric circles), three flat horizontal vital bars,
- * and a plain hit strip naming the gun behind each of the final hits.
+ * arc on the side the blow came from (never concentric circles) and three flat horizontal vital
+ * bars. The final hits read as one line in the build panel (`runOverHitLine`), not as a ladder
+ * here — the card is the still of the blow, the panel is the telling.
  */
 function buildRunOverImpactCard(doc, spec) {
   if (!doc || typeof doc.createElement !== 'function' || !spec) return null;
-  const hits = Array.isArray(spec.hitAmounts) ? spec.hitAmounts.filter((n) => Number.isFinite(n) && n > 0) : [];
-  const hitWeapons = Array.isArray(spec.hitWeapons) ? spec.hitWeapons : [];
   const vitals = Array.isArray(spec.vitals) ? spec.vitals : [];
   const dirKey = String(spec.direction || '').toUpperCase();
   const bearingInfo = RUNOVER_BEARING_INFO[dirKey] || null;
   const hullUrl = spec.hullId ? (hullPosterUrl(spec.hullId, 'top') || hullPosterUrl(spec.hullId, 'jig')) : null;
-  if (!hullUrl && !hits.length && !vitals.length) return null;
+  if (!hullUrl && !vitals.length) return null;
 
   const card = el('aside', 'sf-runover__impact');
   card.setAttribute('aria-hidden', 'true');
@@ -5530,41 +5665,6 @@ function buildRunOverImpactCard(doc, spec) {
       vRow.appendChild(cell);
     }
     card.appendChild(vRow);
-  }
-
-  // Hit ladder: one row per hit, oldest at the top and the fatal blow last -- its damage, its weight
-  // as a bar, and the gun's plain name on that one line (the same words the killer row uses, or
-  // "Collision"), never an initial code. Side by side under five bars the names had a 70px column
-  // each: "Heavy Autocannon M" broke over three lines and its last line lay on the card's foot.
-  if (hits.length) {
-    const hitsBox = el('div', 'sf-runover__hits');
-    const hHead = el('div', 'sf-runover__hits-head');
-    const totalDmg = Math.round(hits.reduce((sum, n) => sum + n, 0));
-    hHead.appendChild(el('span', 'sf-runover__hits-title', hits.length === 1 ? 'Last hit' : `Last ${hits.length} hits`));
-    hHead.appendChild(el('span', 'sf-runover__hits-total', `${totalDmg} damage`));
-    hitsBox.appendChild(hHead);
-
-    const strip = el('div', 'sf-runover__hit-strip');
-    const max = Math.max(...hits, 1);
-    hits.forEach((amount, i) => {
-      const last = i === hits.length - 1;
-      const row = el('div', `sf-runover__hit-row${last ? ' is-fatal' : ''}`);
-      row.appendChild(el('span', 'sf-runover__hit-val', String(Math.round(amount))));
-      const well = el('div', 'sf-runover__hit-well');
-      const bar = el('div', 'sf-runover__hit-bar');
-      // the heaviest hit fills its track; a scratch still shows as a tick
-      bar.style.width = `${Math.max(4, Math.round((amount / max) * 100))}%`;
-      well.appendChild(bar);
-      row.appendChild(well);
-      const who = hitWeapons[i] || '';
-      const name = el('span', 'sf-runover__hit-who', who);
-      name.title = who;
-      row.appendChild(name);
-      strip.appendChild(row);
-    });
-    hitsBox.appendChild(strip);
-
-    card.appendChild(hitsBox);
   }
 
   return card;

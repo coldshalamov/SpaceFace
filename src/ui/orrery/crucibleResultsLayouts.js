@@ -482,13 +482,21 @@ ${RO} .sf-runover__delta.is-up { color:var(--dp-lamp-hot, #ffd98c); }
 ${RO} .sf-runover__delta.is-down { color:var(--dp-danger-hot, #ff8a70); }
 ${RO} .sf-runover__w { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
   text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
-${RO} .sf-runover__build { margin:0; padding:0; background:none; border:0; border-bottom:1px solid rgb(255 255 255 / .28);
+${RO} .sf-runover__build { margin:0; padding:0; min-height:44px; display:inline-flex; align-items:center; background:none; border:0; border-bottom:1px solid rgb(255 255 255 / .28);
   border-radius:0; box-shadow:none; cursor:pointer; text-align:left; text-transform:none; letter-spacing:0;
   font:600 18px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff;
   transition:color 140ms ease-out, border-color 140ms ease-out; }
 ${RO} .sf-runover__build:hover { color:var(--dp-lamp-hot, #ffd98c); border-color:var(--dp-lamp, #f2b950); }
 ${RO} .sf-runover__build:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:4px; }
 ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
+/* fh2-content-first-hour-run-over-build-and-again: the build panel inside the build row — the
+   sayable name as the trophy line, then the draft reads quieter under it. Feats earned wear the
+   lamp; the last hits stay a dim fact. All inside the plate column, wrapping freely on a phone. */
+${RO} .sf-runover__buildpanel-name { margin:0 0 2px; font:700 22px/1.25 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; text-transform:none; letter-spacing:0; }
+${RO} .sf-runover__buildpanel-picks { margin:6px 0 0; font:400 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
+${RO} .sf-runover__buildpanel-feats { margin:8px 0 0; font:600 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
+${RO} .sf-runover__buildpanel-hits { margin:6px 0 0; font:400 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
+${RO} .sf-runover__buildpanel-hit { white-space:nowrap; }
 /* fh2-feel-swarm-curve-31: the held-ranks strip (base face in pilotCards.js) sits under the
    build row, left with the plate's column — never over the dial or the play area. */
 ${RO} .sf-held-ranks { justify-content:flex-start; margin-top:14px; }

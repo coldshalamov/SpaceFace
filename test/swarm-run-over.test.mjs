@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
   isSwarmRunOver, runOverLine, runOverTime, runOverBuildLine, runOverFigures,
   runOverFigureDeltas, runOverKiller, damageBreakdown,
+  runOverBuildPanelModel, runOverHitLine, runOverFeatTrackerFor,
 } from '../src/ui/screens/crucible.js';
+import { createBus } from '../src/core/eventBus.js';
 import { hitSourceFallback } from '../src/systems/survivalResults.js';
 
 const DEATH = Object.freeze({
@@ -70,6 +72,67 @@ test('figures and build read as a player says them', () => {
   assert.equal(runOverBuildLine(null, 'Hornet'), 'Hornet');
   assert.equal(runOverBuildLine(null, 'Hornet', 'Autocannon S'), 'Hornet + Autocannon S');
   assert.equal(runOverBuildLine({ points: {}, nodes: [] }, 'Hornet'), 'Hornet');
+});
+
+test('the build panel names the ranked commitment, pips its cards, stamps its feats, and reads the last five hits as one line', () => {
+  const trail = [
+    { causeLabel: 'Pulse Laser M', amount: 3 },
+    { causeLabel: 'Heavy Autocannon M', amount: 7 },
+    { causeLabel: 'Pulse Laser M', amount: 12 },
+    { causeLabel: 'Heavy Autocannon M', amount: 18 },
+    { causeLabel: 'Collision', amount: 9 },
+    { causeLabel: 'Heavy Autocannon M', amount: 20 },
+  ];
+  const result = {
+    ...DEATH, damageTrail: trail, buildName: 'Screen Flak Turret S',
+    picks: [{ verb: 'Volume', defId: 'wpn_autocannon_m', wave: 2 }],
+  };
+  const run = { pilot: { nodes: ['gunner_plus_shot', 'gunner_plus_shot', 'gunner_bounce'] } };
+  const model = runOverBuildPanelModel(result, {
+    run,
+    featsEarned: [
+      { id: 'razor_release', wave: 4 }, { id: 'chain_25', wave: 6 },
+      { id: 'razor_release', wave: 4 }, { id: 'not_a_feat', wave: 1 },
+    ],
+  });
+  assert.equal(model.name, 'Gunline', 'the sayable ranked name beats the settled build name');
+  assert.deepEqual(model.ranked.map((e) => [e.label, e.rank]), [['Shot', 2], ['Bounce', 1]]);
+  assert.equal(model.placeholder, '', 'ranked cards held: no placeholder words');
+  assert.deepEqual(model.feats, [
+    { id: 'razor_release', name: 'First Razor Release', wave: 4 },
+    { id: 'chain_25', name: 'Chain of 25', wave: 6 },
+  ], 'each earned feat once, named from the mastery table, unknowns dropped');
+  assert.equal(model.hitLine, 'Last 5 hits: Heavy Autocannon M 7 · Pulse Laser M 12 · Heavy Autocannon M 18 · Collision 9 · Heavy Autocannon M 20');
+  assert.equal(runOverHitLine({ damageTrail: [] }), '');
+  assert.equal(runOverHitLine({ damageTrail: [{ causeLabel: 'Collision', amount: 0 }] }), '',
+    'a scratch that took nothing reads as no hits, never "Last 1 hits: Collision 0"');
+});
+
+test('without ranked cards the panel falls back to the run picks, and the feat tracker hears only this run', () => {
+  const bus = createBus();
+  const tracker = runOverFeatTrackerFor(bus);
+  bus.emit('feat:earned', { id: 'first_rope', wave: 2 });
+  bus.emit('feat:earned', { id: 'first_rope', wave: 2 });
+  bus.emit('run:started', {});
+  bus.emit('feat:earned', { id: 'clean_round', wave: 5 });
+  assert.deepEqual(tracker.feats(), [{ id: 'clean_round', wave: 5 }],
+    'a new run clears the shelf; duplicates stamp once');
+  const model = runOverBuildPanelModel({
+    ruleset: 'swarm', outcome: 'defeat', buildName: 'Pierce Railgun M',
+    picks: [
+      { verb: 'Volume', defId: 'wpn_autocannon_m', wave: 2 },
+      { verb: 'Pierce', defId: 'wpn_railgun_m', wave: 4 },
+    ],
+    damageTrail: [],
+  }, { featsEarned: tracker.feats() });
+  assert.equal(model.name, 'Pierce Railgun M', 'no ranked commitment: the settled build name');
+  assert.deepEqual(model.ranked, []);
+  assert.equal(model.placeholder, 'Volume · Pierce', 'placeholder rows from the run card list');
+  assert.deepEqual(model.feats, [{ id: 'clean_round', name: 'Clean Round', wave: 5 }]);
+  assert.equal(model.hitLine, '');
+  tracker.dispose();
+  bus.emit('feat:earned', { id: 'razor_release', wave: 1 });
+  assert.deepEqual(tracker.feats(), [{ id: 'clean_round', wave: 5 }], 'disposed: the shelf stops growing');
 });
 
 test('each figure carries ▲/▼ against the player’s own prior best', () => {

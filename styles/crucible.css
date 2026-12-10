@@ -1412,8 +1412,8 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "head" "stage" "vitals" "hits";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "head" "stage" "vitals";
   gap: 16px;
   background: var(--dp-fin-sheen), var(--dp-metal-1, #12151a);
   border: 1px solid rgb(232 226 212 / .12);
@@ -1523,83 +1523,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   border-radius: 2px;
   background: var(--dp-fin-lit), var(--dp-ink, #e8e2d4);
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits {
-  grid-area: hits;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 14px;
-  border-top: 1px solid rgb(232 226 212 / .09);
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits-title {
-  font: 600 13px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif);
-  color: var(--dp-ink, #e8e2d4);
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits-total {
-  font: 700 13px/1.2 var(--dp-face-display, "Archivo", sans-serif);
-  font-variant-numeric: tabular-nums;
-  color: var(--dp-danger-hot, #ff8a70);
-}
-/* The last hits are a ladder: a row per hit (damage, its bar on the shared track, the gun's name on
-   one line). As five columns the names had about 70px each and "Heavy Autocannon M" ran over three
-   lines into the card's foot. */
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-strip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-  padding: 12px 14px;
-  background: var(--dp-metal-0, #0b0d10);
-  border: 1px solid rgb(232 226 212 / .09);
-  border-radius: 8px;
-  box-shadow: var(--dp-fin-well);
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 20px;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-val {
-  font: 700 12px/1 var(--dp-face-display, "Archivo", sans-serif);
-  font-variant-numeric: tabular-nums;
-  color: var(--dp-ink-dim, #b7b4a6);
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-val {
-  color: var(--dp-danger-hot, #ff8a70);
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-well {
-  height: 10px;
-  border-radius: 3px;
-  background: var(--dp-fin-well-bg);
-  box-shadow: var(--dp-fin-well);
-  overflow: hidden;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-bar {
-  height: 100%;
-  min-width: 6px;
-  border-radius: 0 3px 3px 0;
-  background: var(--dp-fin-lit), rgb(255 112 88 / .58);
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-bar {
-  background: var(--dp-fin-lit), var(--dp-danger, #ff5038);
-  border-right: 1px solid var(--dp-fin-lead);
-  box-shadow: none;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-who {
-  font: 600 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
-  color: var(--dp-ink-mute, #b0aea6);
-  white-space: nowrap;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-who {
-  color: #ffffff;
-}
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact .sf-runover__legend {
   margin: 0;
   text-align: left;
@@ -1615,21 +1538,17 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
     min-height: 156px;
   }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row {
-    min-height: 17px;
-  }
 }
 
 /* From 1180px the summary leaves the card its full 440px. There the picture is a 240px panel as tall
    as the card, with the three vitals stacked beside it: across the card's whole width it was a 394x190
    panel holding a drawing about 130px wide (layout pass, 2026-11-26). The diagram is drawn 240x190, so
-   the sheet is sized by the panel's height and centred on it. Narrower, the card keeps one column and
-   the picture takes whatever height the summary leaves above the last hits. */
+   the sheet is sized by the panel's height and centred on it. Narrower, the card keeps one column. */
 @media (min-width: 1180px) {
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
     grid-template-columns: 240px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "head head" "stage vitals" "hits hits";
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "head head" "stage vitals";
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__arc-svg {
     left: 50%;
@@ -1740,13 +1659,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
     width: 68px;
     height: 68px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits {
-    padding-top: 10px;
-    gap: 8px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-strip {
-    padding: 8px;
   }
 }
 
