@@ -33,7 +33,7 @@ const observe=async phase=>{
       combatDrive:target ? st.combat?.entities?.[String(target.id)]?.subsystems?.subsystem_drive ?? null : null,
       combatEntityPresent:!!(target&&st.combat?.entities?.[String(target.id)]),
       targetReadout:target?.data?.shipjackReadout || null,tether:st.player?.tether || null,
-      lane:typeof sf.simLaneDiag==='function'?sf.simLaneDiag():{lane:'main',workerDiagnosticPresent:false}};
+      lane:typeof sf.simLaneDiag==='function'?sf.simLaneDiag():{lane:'unknown',workerDiagnosticPresent:false}};
   });
   (report.observations ||= []).push({phase,...sample});
 };

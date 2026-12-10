@@ -494,11 +494,7 @@ const RAW_SURFACES = Object.freeze([
     // so it cannot share the New Game boot every other flight surface is photographed in.
     isolatedBoot: true,
     bootRoute: 'practice',
-    // On the default worker lane the Practice room launches with the menu boot's seed and the
-    // Kestrel instead of its fixed seed 39039 and Hornet (D201 probe, 2026-10-17); on the main lane it
-    // builds the room the preset describes. The rack is the same either way, so the frame is shot
-    // where the room is right and the lane difference is reported as a defect.
-    simLane: 'main',
+    simLane: 'worker',
     owner: 'PQ-182',
     ownerLeaf: 'crucible-screens',
   }),
@@ -520,9 +516,7 @@ const RAW_SURFACES = Object.freeze([
     // Every surface photographed after it in the same boot would be a picture of that, so it is
     // photographed in a boot of its own.
     isolatedBoot: true,
-    // The preparation moves the hull and reads the massline receipt from the authoritative sim;
-    // on the default worker lane the page only holds a mirror of both (D201).
-    simLane: 'main',
+    simLane: 'worker',
   }),
   surface({
     id: 'base',
@@ -540,9 +534,7 @@ const RAW_SURFACES = Object.freeze([
     // different part of the galaxy — including the station fixture, which looks for a station in
     // whichever sector it finds itself in. So it gets a boot of its own.
     isolatedBoot: true,
-    // The preparation grants the 15,000 cr bankroll and flies the jump; the worker lane's mirror
-    // ignores both, so the claim reported "Need 10,000 more cr" and the board never opened (D201).
-    simLane: 'main',
+    simLane: 'worker',
   }),
   surface({
     id: 'automation',

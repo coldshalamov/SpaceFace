@@ -45,7 +45,7 @@ try {
   page.on('pageerror', (error) => report.errors.push(String(error && error.message || error)));
   page.setDefaultTimeout(60000);
   page.setDefaultNavigationTimeout(240000);
-  await page.goto(`http://127.0.0.1:${server.address().port}/?simLane=main&sector=sector_ceres_belt&seed=4242`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?simLane=worker&sector=sector_ceres_belt&seed=4242`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => {
     const st = window.SF && window.SF.state;
     return st && st.mode === 'flight' && st.world && st.world.currentSectorId === 'sector_ceres_belt';

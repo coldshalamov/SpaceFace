@@ -679,7 +679,7 @@ async function finishBootCpuProfile(session, reason) {
 
 async function bootToTitle() {
   if (PROFILE_BOOT) stopBootMediaRequests = watchBootMediaRequests(page);
-  await page.goto(`http://127.0.0.1:${PORT}/${argv.lane === 'main' ? '?simLane=main' : ''}`, { waitUntil: 'commit' });
+  await page.goto(`http://127.0.0.1:${PORT}/?simLane=worker`, { waitUntil: 'commit' });
   if (PROFILE_BOOT) await startBootCpuProfile();
   const bootTimeoutMs = 240_000;
   const t0 = Date.now(); let introStart = null; let introEnd = null; let spaced = 0;

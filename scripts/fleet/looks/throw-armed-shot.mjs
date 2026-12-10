@@ -71,7 +71,7 @@ try {
   browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   page.on('pageerror', () => {});
-  await page.goto(`http://127.0.0.1:${PORT}/?simLane=main&swarmRound=${ROUND}`, { timeout: 120_000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?simLane=worker&swarmRound=${ROUND}`, { timeout: 120_000 });
 
   const t0 = Date.now();
   let live = 0;

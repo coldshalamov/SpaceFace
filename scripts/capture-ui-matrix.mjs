@@ -251,12 +251,9 @@ export const MATRIX_SURFACES = Object.freeze(CAPTURE_SURFACES.map((surface) => O
   // A surface whose preparation leaves the session somewhere else — a different sector, a hull
   // parked against a rock. Photographed in a boot of its own so nothing after it inherits that world.
   isolatedBoot: surface.isolatedBoot === true,
-  // 'main' pins that own boot to `?simLane=main`. The default runtime is the worker lane, where
-  // `window.SF.state` is only a mirror: a preparation that stages the hull or the bankroll writes
-  // into the mirror and the authoritative sim never hears it (D201: the claims board saw 5,000 cr,
-  // Asteroid Works saw a rock it had not moved to). Only surfaces whose preparation must write sim
-  // state ask for it; every other frame is shot on the default lane.
-  simLane: surface.simLane === 'main' ? 'main' : null,
+  // A surface that asked for a lane pins its isolated boot to the worker lane — the only
+  // simulation that ships. Every other frame is shot on the default lane.
+  simLane: surface.simLane ? 'worker' : null,
   // 'practice' boots through the Crucible door's Practice room instead of New Game (see openBoot).
   bootRoute: surface.bootRoute === 'practice' ? 'practice' : null,
   // 'element' crops to the surface's own box — the right frame for an overlay that lives inside the
@@ -1207,8 +1204,7 @@ async function prepareCommsFan(page) {
   // hailable ship, files it through `laneInputWrite('player.targetId')`, and re-reads the hail
   // availability from the page's own state. On the default worker lane that write only reaches the
   // sim worker, so the page still sees no target and the FIRST hold stays shut; the target arrives
-  // with the next mirror, and the second hold opens the fan. On `?simLane=main` the first hold
-  // opens it (D201 probe, 2026-10-17). That is a player-visible defect in the quick fan, reported
+  // with the next mirror, and the second hold opens the fan. That is a player-visible defect in the quick fan, reported
   // rather than fixed here; a player releases Alt and holds again, and so does this preparation:
   // one hold per attempt, each released before the next, until the wedges are on screen.
   for (let attempt = 0; attempt < 6; attempt += 1) {

@@ -257,43 +257,25 @@ try {
       destStationId: dest ? dest.stationId : null,
       params: { cmdtyId, qty: 6 },
     };
-    // The worker exposes a finite missionsCall allowlist. If worker startup fell back, use the
-    // actual registry owner directly: the in-process lane intentionally has no generic RPC sink.
+    // The worker lane's missionsCall allowlist posts the offer authoritatively.
     const lane = sf.ctx?.simLane ?? null;
-    const missionsOwner = sf.registry?.get?.('missions') || null;
-    const useMainOwner = lane === 'main'
-      || (lane == null && typeof missionsOwner?.postBoardOffer === 'function');
-    const rpc = useMainOwner ? null : { op: 'missionsCall', args: { method: 'postBoardOffer', offer } };
+    const rpc = { op: 'missionsCall', args: { method: 'postBoardOffer', offer } };
     let response = null;
     let error = null;
-    let ownerResult = null;
-    if (useMainOwner) {
-      try {
-        if (typeof missionsOwner?.postBoardOffer !== 'function') {
-          throw new Error('main-lane missions owner postBoardOffer unavailable');
-        }
-        ownerResult = await missionsOwner.postBoardOffer(offer);
-      } catch (cause) { error = String(cause?.message || cause).slice(0, 600); }
-    } else {
-      try {
-        if (typeof sf.laneRpc !== 'function') throw new Error('worker-lane laneRpc unavailable');
-        response = await sf.laneRpc(rpc.op, rpc.args);
-      } catch (cause) { error = String(cause?.message || cause).slice(0, 600); }
-    }
+    try {
+      if (typeof sf.laneRpc !== 'function') throw new Error('worker-lane laneRpc unavailable');
+      response = await sf.laneRpc(rpc.op, rpc.args);
+    } catch (cause) { error = String(cause?.message || cause).slice(0, 600); }
     const result = response?.result?.result;
-    const posted = useMainOwner
-      ? ownerResult?.ok === true && ownerResult.offerId === offer.id
-      : response?.ok === true && response.result?.ok === true
-        && result?.ok === true && result.offerId === offer.id;
+    const posted = response?.ok === true && response.result?.ok === true
+      && result?.ok === true && result.offerId === offer.id;
     let diag = null;
     try { diag = typeof sf.simLaneDiag === 'function' ? sf.simLaneDiag() : null; }
-    catch (_) { /* Optional observation cannot replace the posting owner's verdict. */ }
+    catch (_) { /* Optional observation cannot replace the posting verdict. */ }
     return { ok: posted, stationId, cmdtyId, posted, lane: lane || diag?.lane || 'unknown',
-      posting: useMainOwner ? { method: 'registry.get(missions).postBoardOffer',
-        result: JSON.stringify(ownerResult)?.slice(0, 1000) ?? null }
-        : { method: rpc.args.method, response: JSON.stringify(response)?.slice(0, 1600) ?? null },
-      rpc: rpc ? { ...rpc, response: JSON.stringify(response)?.slice(0, 1600) ?? null, error } : null,
-      ownerError: useMainOwner ? error : null,
+      posting: { method: rpc.args.method, response: JSON.stringify(response)?.slice(0, 1600) ?? null },
+      rpc: { ...rpc, response: JSON.stringify(response)?.slice(0, 1600) ?? null, error },
+      ownerError: null,
       laneDiagnostics: diag ? { lane: diag.lane, replyCount: diag.replyCount,
       missionDomainApplied: Object.fromEntries(Object.entries(diag.domainAppliedKeys || {})
         .filter(([key]) => /^missions(?:\.|$)/.test(key)).slice(0, 32)) } : null };
@@ -320,16 +302,6 @@ try {
     const authoritativeBoard = await Promise.race([page.evaluate(async ({ stationId, lane }) => {
       let timer;
       const rpc = { op: 'missionsCall', args: { method: 'boardSlots', stationId } };
-      if (lane === 'main') {
-        try {
-          const owner = window.SF?.registry?.get?.('missions');
-          if (typeof owner?.boardSlots !== 'function') throw new Error('main-lane missions owner boardSlots unavailable');
-          const slots = owner.boardSlots(stationId);
-          return { lane, source: 'registry missions owner',
-            hasSeededOffer: Array.isArray(slots) ? slots.includes('handoff_probe_bulk_trade') : null,
-            slots: Array.isArray(slots) ? slots.slice(0, 24) : null };
-        } catch (cause) { return { lane, source: 'registry missions owner', error: String(cause?.message || cause).slice(0, 600) }; }
-      }
       try {
         const response = await Promise.race([
           window.SF.laneRpc(rpc.op, rpc.args),

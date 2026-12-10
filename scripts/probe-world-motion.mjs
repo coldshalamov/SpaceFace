@@ -23,8 +23,6 @@ const tag = option('tag') || 'current';
 if (!/^[a-zA-Z0-9_-]{1,80}$/.test(tag)) throw new Error('Invalid output tag');
 const seconds = Math.max(20, Math.min(600, Number(option('seconds') || 90)));
 const overlay = option('overlay');
-const lane = option('lane');
-if (lane && lane !== 'main' && lane !== 'worker') throw new Error('Expected --lane=main or --lane=worker');
 const profilePath = option('profile');
 const continueDir = option('continue');
 const holdTether = process.argv.includes('--hold-tether');
@@ -44,7 +42,6 @@ try {
       SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: hidden ? '1' : '0',
       SPACEFACE_EVIDENCE_HIDE_WINDOW: hidden ? '1' : '0',
       SPACEFACE_BASELINE_SOURCE_MANIFEST: overlay ? path.resolve(ROOT, overlay) : '',
-      ...(lane ? { SPACEFACE_SIM_LANE: lane } : {}),
     },
   });
   log(`launch ${tag}`);
@@ -115,9 +112,8 @@ try {
     const win = BrowserWindow.getAllWindows()[0];
     win.focus(); win.webContents.focus();
   });
-  authority = await page.evaluate(() => typeof window.SF?.simLaneDiag === 'function' ? 'worker' : 'main');
+  authority = await page.evaluate(() => typeof window.SF?.simLaneDiag === 'function' ? 'worker' : 'unknown');
   log('actual simulation authority: ' + authority);
-  if (lane && authority !== lane) throw new Error(`Requested ${lane} authority, observed ${authority}`);
   await installWorldMotionObserver(page, { maxSamples: 20000 });
   if (process.argv.includes('--worker-profile')) {
     const profileTarget = await app.evaluate(async ({ BrowserWindow }) => {

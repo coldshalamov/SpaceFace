@@ -41,9 +41,9 @@ const browserPath = process.env.SF_PROBE_BROWSER
   ].find((candidate) => existsSync(candidate));
 const SEED = Number((process.argv.find((arg) => arg.startsWith('--seed=')) || '--seed=4242').slice(7));
 // No simLane param by default — the game's own lane default is what the user
-// plays. --sim-lane=worker|main forces it for A/B runs.
+// plays. --sim-lane=worker forces it; the worker lane is the only one that ships.
 const SIM_LANE = (process.argv.find((arg) => arg.startsWith('--sim-lane=')) || '').slice(11) || null;
-if (SIM_LANE && !['main', 'worker'].includes(SIM_LANE)) throw new Error('invalid sim-lane');
+if (SIM_LANE && SIM_LANE !== 'worker') throw new Error('invalid sim-lane');
 const FLIGHT_BUDGET_MS = Number(
   (process.argv.find((arg) => arg.startsWith('--flight-ms=')) || '--flight-ms=175000').slice(12));
 const VIEWPORT_WIDTH = Number(
@@ -1223,10 +1223,7 @@ try {
     fieldResidentMirrors: window.SF.state.entityList.filter((e) => e && e.alive !== false && e.fieldResident === true).length,
     simLaneDiag: (window.SF.state && window.SF.state.simLaneDiag) || (window.SF.ctx && window.SF.ctx.simLane) || null,
   }));
-  // Lane tell: the facade's asteroidField.rocks is populated only on the main
-  // lane; on the worker lane dormant rows ride the aux read model instead.
-  routeIdentity.laneGuess = SIM_LANE
-    || (routeIdentity.fieldRocks > 0 || routeIdentity.fieldResidentMirrors === 0 ? 'main?' : 'worker?');
+  routeIdentity.laneGuess = SIM_LANE || 'worker';
   const runSeed = routeIdentity.seed ?? (ORDINARY_TITLE ? null : SEED);
   console.log(`route=adventure seed=${runSeed} simLane=${SIM_LANE} ${JSON.stringify(routeIdentity)}`);
 

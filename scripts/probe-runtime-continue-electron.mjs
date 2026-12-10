@@ -1125,8 +1125,7 @@ async function readStatus(page) {
     const target = line ? state.entities.get(line.targetId) : null;
     const lane = sf?.simLaneDiag?.();
     const localActors = state?.render?.combatActors;
-    const localCombat = sf?.ctx?.simLane === 'main' && localActors?.active === true
-      ? { mode: 'local', epoch: localActors.epoch, tick: localActors.coverageTick } : null;
+    const localCombat = null;
     const continuePicture = state?.render?.continueAdmission;
     const render = state?.render;
     const canvas = document.getElementById('gl-canvas');

@@ -34,13 +34,10 @@ try {
   const issues = collectPageIssues(page, { playerStoreMounted: false });
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
 
-  // This probe is an intentionally controlled in-process fixture: it seeds missions.boards and
-  // the fallback onboarding state directly, then arms nav.autopilot directly for its ETA proof.
-  // Those writes are not worker commands, so the canonical worker route would overwrite them;
-  // keep this fixture explicit and leave worker acceptance to egress/player-truth.
-  await page.goto(server.baseUrl + '?simLane=main', { waitUntil: 'domcontentloaded' });
-  assert.equal(new URL(page.url()).search, '?simLane=main',
-    'cargo-loading probe must pin the main lane for fixture state writes');
+  // Boots the worker lane — the only simulation that ships.
+  await page.goto(server.baseUrl + '?simLane=worker', { waitUntil: 'domcontentloaded' });
+  assert.equal(new URL(page.url()).search, '?simLane=worker',
+    'cargo-loading probe must pin the worker lane');
   // Headless boot is roughly TWICE as slow as a real GPU here, and not because the game is slow:
   // SwiftShader does not expose KHR_parallel_shader_compile, so THREE compiles every program
   // serially on the main thread. Measured on this machine: window.SF.ctx ready at 11,977 ms

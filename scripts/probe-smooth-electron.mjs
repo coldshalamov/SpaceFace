@@ -320,8 +320,7 @@ try {
     || document.querySelector('.sf-state[data-failure-message]'), null, { timeout: 240000 });
   const bootFailure = await page.evaluate(() => document.querySelector('.sf-state[data-failure-message]')?.dataset.failureMessage);
   if (bootFailure) fail(`The game reported a boot failure (${bootFailure})`);
-  await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function'
-    || (window.SF.ctx?.simLane === 'main' && document.getElementById('boot-overlay')?.style.display === 'none'),
+  await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function',
   null, { timeout: 240000 });
   if (!await page.evaluate(() => typeof window.SF.simLaneDiag === 'function')) fail('The native launch fell back to the local simulation');
   if (referenceTape && !await page.evaluate(() => globalThis.__smReferenceTapeSent === true)) {

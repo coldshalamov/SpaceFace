@@ -1071,9 +1071,8 @@ function withDebugFlight(url) {
   const u = new URL(url);
   u.searchParams.set('debug', 'flight');
   // This controlled mechanics probe resets bodies, isolates actors and reads native physics
-  // diagnostics. Those fixture writes must reach the authoritative realm, not the worker mirror.
-  // Default worker-route acceptance remains the separate player-truth/native campaign.
-  u.searchParams.set('simLane', 'main');
+  // diagnostics on the worker lane — the only simulation that ships.
+  u.searchParams.set('simLane', 'worker');
   return String(u);
 }
 

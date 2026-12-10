@@ -4,37 +4,6 @@
 // send/invoke surface.
 const { contextBridge, ipcRenderer } = require('electron');
 
-// S1 stage D: SPACEFACE_SIM_LANE selects the authoritative sim lane for a launched
-// shell. The canonical game URL forbids query params (launch policy), so the lane
-// ships through localStorage 'sf.simLane' — the same channel the browser soak
-// harnesses use — set here before any page module evaluates.
-// Per-launch semantics: the env var overrides whatever is stored for that launch,
-// including 'main' — the explicit main-lane escape hatch must keep working. A value
-// stored with no env var (devtools, a soak harness, or the user's deliberate choice)
-// persists across ordinary launches; only a value that was itself env-pinned is
-// dropped on the next env-free launch, marked by 'sf.simLane.fromEnv', so a stale
-// diagnostic boot cannot pin the lane forever.
-try {
-  const simLane = String(process.env.SPACEFACE_SIM_LANE || '').trim();
-  if (simLane) {
-    localStorage.setItem('sf.simLane', simLane);
-    // The marker records WHICH value env pinned — not just that it did — so a
-    // later env-free launch drops the key only while it still holds that
-    // pinned value. A devtools/harness overwrite since then is the user's
-    // deliberate choice and must survive.
-    localStorage.setItem('sf.simLane.fromEnv', simLane);
-  } else {
-    const envPinned = localStorage.getItem('sf.simLane.fromEnv');
-    if (envPinned != null) {
-      // '1' covers profiles written before the marker carried the value.
-      if (envPinned === '1' || localStorage.getItem('sf.simLane') === envPinned) {
-        localStorage.removeItem('sf.simLane');
-      }
-      localStorage.removeItem('sf.simLane.fromEnv');
-    }
-  }
-} catch (_) { /* storage gated — the lane selector falls back to its default */ }
-
 // Diagnostic-only domain mirror selection. It is accepted only for the explicit
 // isolated-evidence shell used by profiling; ordinary launches always clear the
 // key, including when a stale diagnostic environment variable is inherited.
@@ -51,8 +20,8 @@ try {
 
 // Shell process start for the page's boot timeline: main.cjs stamps its launch
 // wall clock into the renderer argv; index.html's inline timeline mint maps it
-// onto the navigation-start clock as 'electron-process-start'. Same localStorage
-// channel as the lane selector — set before any page module evaluates.
+// onto the navigation-start clock as 'electron-process-start'. Set before any
+// page module evaluates.
 try {
   const arg = (process.argv || []).find((a) => typeof a === 'string' && a.startsWith('--sf-shell-boot-at='));
   const stamp = arg ? Number(arg.slice('--sf-shell-boot-at='.length)) : NaN;
