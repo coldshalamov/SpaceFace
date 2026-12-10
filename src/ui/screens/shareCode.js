@@ -80,7 +80,9 @@ function buildNameFromPicks(result) {
  * record; `result` is a survivalResults summary. Either may be missing — the code keeps whatever
  * is real. Returns null without a remembered launch — a seed-only code cannot promise the build.
  * The build's sayable name rides along from an explicit `run`/`pilot` rank record or from
- * ranked picks on the result, into the v1 finished-run payload and v2 codes alike.
+ * ranked picks on the result, into the v1 finished-run payload and v2 codes alike. The opening
+ * rules the launch remembered (zero-Scrap opening, one-enemy lesson, Threat wager) ride along
+ * too, so a pasted settled code reopens the same Round 1 the run flew under.
  */
 export function runShareCodeForRun(setup, result, { ghostHash = null, run = null, pilot = null } = {}) {
   const hasSetup = setup && typeof setup === 'object' && Number.isInteger(setup.seed);
@@ -105,6 +107,12 @@ export function runShareCodeForRun(setup, result, { ghostHash = null, run = null
     weeklyMutatorId: typeof src.weeklyMutatorId === 'string' ? src.weeklyMutatorId : null,
     ghostHash: Number.isInteger(ghostHash) ? ghostHash : null,
     stake: typeof src.swarmStake === 'string' && src.swarmStake ? src.swarmStake : null,
+    // The launch remembered these on the setup (crucibleLaunch); without them a pasted code
+    // silently reopened a funded, threat-less Round 1. Explicit v:1 keeps this finished-run
+    // envelope (wreck and ghost included) instead of routing to the bare-launch v2 form.
+    ...(src.zeroScrapOpening === true ? { v: 1, zeroScrapOpening: true } : {}),
+    ...(Array.isArray(src.swarmThreats) && src.swarmThreats.length ? { swarmThreats: src.swarmThreats.slice() } : {}),
+    ...(src.openingLesson === true ? { openingLesson: true } : {}),
     ...(buildName ? { buildName } : {}),
     ...(res.wreck ? { wreck: res.wreck } : {}),
   });
@@ -199,9 +207,9 @@ export function applyRunShareCode(code) {
     weeklyMutatorId: fields.weeklyMutatorId,
     ghostHash: fields.ghostHash,
     stake: fields.stake,
-    ...(fields.zeroScrapOpening ? {
-      zeroScrapOpening: true, swarmThreats: fields.swarmThreats, openingLesson: fields.openingLesson,
-    } : {}),
+    ...(fields.zeroScrapOpening ? { zeroScrapOpening: true } : {}),
+    ...(fields.swarmThreats ? { swarmThreats: fields.swarmThreats } : {}),
+    ...(fields.openingLesson !== undefined ? { openingLesson: fields.openingLesson } : {}),
     ...(fields.buildName ? { buildName: fields.buildName } : {}),
     ...(fields.wreck ? { wreck: fields.wreck } : {}),
   };

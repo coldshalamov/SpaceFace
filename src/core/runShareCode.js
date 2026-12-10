@@ -285,6 +285,11 @@ export function decodeShareBlock(text, expectedPrefix = null) {
  *      receiving machine also imported the ghost block)
  *   t  swarmStake (optional — the swarm's purse/pressure contract; swarm only)
  *   e  versioned dead hull (optional; exact global position, scars and final fitted modules)
+ *   z  zeroScrapOpening (optional, v1 finished-run codes — the launch began at zero Scrap)
+ *   q  swarmThreats (optional, v1 finished-run codes — the Threat wager the launch flew under)
+ *   o  openingLesson (optional, v1 finished-run codes — the one-enemy opening)
+ *      q/o/z let a settled run's code carry its opening rules beside the wreck and ghost
+ *      fields above; codes written before them simply lack the keys and decode unchanged.
  *
  *   v=2 describes a bare Round 1 Swarm launch funded at zero. It adds q (Threat IDs) and
  *   o (optional one-enemy opening), and carries no prefit, dated challenge, ghost or wreck.
@@ -416,6 +421,17 @@ export function normalizeRunShareSpec(input) {
     if (!wreck) return null;
     spec.e = wreck;
   }
+  // A settled run's opening rules ride the same envelope as the wreck/ghost fields: the
+  // launch remembered slowly-funded zero-Scrap, the one-enemy lesson and the Threat wager,
+  // and a pasted code must reopen the Round 1 that was actually flown. Absent keys (every
+  // code written before this) enter no field and decode exactly as before.
+  if (src.z === true || src.zeroScrapOpening === true) spec.z = true;
+  const threatsIn = src.q != null ? src.q : src.swarmThreats;
+  if (threatsIn != null) {
+    const threats = normalizeThreatIds(threatsIn);
+    if (threats.length) spec.q = threats;
+  }
+  if ((src.o != null ? src.o : src.openingLesson) === true) spec.o = true;
   // The finished-run envelope carries the build's sayable name too. An absent,
   // blank, overlong or non-string name simply enters no field.
   const buildName = asBuildName(src.buildName);
@@ -494,6 +510,7 @@ export function compareChallengeCodes(left, right) {
 /** Long-form field names for callers that want the door's vocabulary. */
 export function runShareSpecFields(spec) {
   const s = spec && typeof spec === 'object' ? spec : {};
+  const zeroScrapOpening = s.v === ORDINARY_SWARM_SHARE_VERSION || s.z === true;
   return {
     seed: Number.isInteger(s.s) ? s.s >>> 0 : null,
     ruleset: asId(s.r),
@@ -506,9 +523,11 @@ export function runShareSpecFields(spec) {
     weeklyMutatorId: asId(s.w),
     ghostHash: asHash(s.g),
     stake: asId(s.t),
-    ...(s.v === ORDINARY_SWARM_SHARE_VERSION ? {
-      zeroScrapOpening: true, swarmThreats: s.q?.slice() ?? [], openingLesson: s.o === true,
+    ...(zeroScrapOpening ? {
+      zeroScrapOpening: true, swarmThreats: Array.isArray(s.q) ? s.q.slice() : [], openingLesson: s.o === true,
     } : {}),
+    ...(!zeroScrapOpening && Array.isArray(s.q) && s.q.length ? { swarmThreats: s.q.slice() } : {}),
+    ...(!zeroScrapOpening && s.o === true ? { openingLesson: true } : {}),
     ...(asBuildName(s.buildName) ? { buildName: asBuildName(s.buildName) } : {}),
     ...(s.e != null ? { wreck: normalizeRunShareWreck(s.e) } : {}),
   };
