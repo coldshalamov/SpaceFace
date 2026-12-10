@@ -100,6 +100,47 @@ test('stun spark: blue pulses on the player hull every 0.2 s while a control-los
   assert.equal(cues.length, settled, 'no sparks once the stun clears');
 });
 
+test('stun spark: pause then resume keeps a worn status sparking (cadence resets, status stays)', () => {
+  const { state, bus, host } = feelHost();
+  const cues = [];
+  bus.on('presentation:vfxCue', (p) => cues.push(p.id));
+
+  const step = (dt = 0.05) => {
+    state.simTime += dt;
+    state.tick = Math.round(state.simTime * 60);
+    host.frame(dt, state, dt);
+  };
+
+  // The kernel applies a control-loss status (pinned); the sim applies no expiry while paused.
+  bus.emit('combat:statusApplied', {
+    attackerId: 9, targetId: PLAYER_ID, statusId: 'status_pinned',
+    stacks: 1, expiresTick: 90, cueId: 'combat.status.pinned',
+  });
+  for (let i = 0; i < 3; i++) step();
+  assert.ok(cues.length >= 1, 'sparks pulse while pinned before the pause');
+
+  // The real pause route: screenManager emits sim:pause with a pause screen up, then
+  // clears the stack back to flight and emits sim:resume. No statusApplied re-fires.
+  bus.emit('sim:pause', {});
+  state.mode = 'paused';
+  state.ui.screenStack = ['pause'];
+  state.mode = 'flight';
+  state.ui.screenStack = [];
+  bus.emit('sim:resume', {});
+
+  const beforeResume = cues.length;
+  step();
+  assert.equal(cues.length, beforeResume + 1, 'the reset cadence pulses at once on resume: the worn status was kept');
+  for (let i = 0; i < 8; i++) step();
+  assert.ok(cues.length >= beforeResume + 3, `sparks keep pulsing after resume (got ${cues.length - beforeResume})`);
+
+  // And the kernel's later expiry still stops them.
+  bus.emit('combat:statusExpired', { targetId: PLAYER_ID, statusId: 'status_pinned', data: null });
+  const settled = cues.length;
+  for (let i = 0; i < 6; i++) step();
+  assert.equal(cues.length, settled, 'no sparks once the stun finally clears');
+});
+
 function createMockShipMesh() {
   const hull = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } };
   const barrel = { position: { x: 0.5, y: 0, z: 0 } };

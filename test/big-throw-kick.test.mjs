@@ -86,6 +86,24 @@ test('the kick gate admits one impulse per beat and reopens after cooldown', (t)
   assert.equal(hit.cameraGate.counts().admitted.throwKillHeavy, 2);
 });
 
+test('the Screen shake slider scales the heavy-throw kick: 0% gives no kick, 50% gives half', (t) => {
+  const still = rig(t, { screenShake: 0 });
+  still.drawHeldFrame();
+  const before = still.camera.obj.position.clone();
+  still.landThrow();
+  still.drawHeldFrame();
+  assert.deepEqual(still.cameraGate.events(), [], 'a 0% shake slider sends no kick through the gate');
+  assert.ok(still.camera.obj.position.equals(before), 'the camera does not move at 0% shake');
+
+  const half = rig(t, { screenShake: 50 });
+  half.landThrow();
+  const events = half.cameraGate.events();
+  assert.equal(events.length, 1, 'the scaled kick still passes the gate');
+  assert.equal(events[0].kind, 'kick');
+  assert.equal(events[0].ok, true);
+  assert.equal(events[0].amount, 0.09, 'the kick amplitude is scaled by screenShakeScale before the gate');
+});
+
 test('a heavy throw in reduced effects leaves the camera still', (t) => {
   const reduced = rig(t, { arcadeEffects: 'reduced' });
   reduced.drawHeldFrame();

@@ -1068,7 +1068,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     };
     bus.on('sim:pause', () => {
-      this._resetBeats();
+      // A worn control-loss status survives the pause in the sim (frozen ticks mean no
+      // expiry and no re-apply on resume), so keep tracking it and reset only the spark
+      // cadence — otherwise the blue sparks never return after resume.
+      this._resetBeats({ keepStunStatuses: true });
       // The ordinary after-action screen pauses immediately after this occurrence.
       // Retain its last flight picture for the bell; other pauses cancel the lease.
       const stack = state.ui && state.ui.screenStack;
@@ -1559,11 +1562,11 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return !ui.docked && (!stack || stack.length === 0);
   },
 
-  _resetBeats() {
+  _resetBeats({ keepStunStatuses = false } = {}) {
     this._pendingSwarmBossLook = null;
     this._pendingSwarmBossSubject = null;
     this._pendingSwarmBossEntrance = null;
-    if (this._stunStatuses) this._stunStatuses.clear();
+    if (!keepStunStatuses && this._stunStatuses) this._stunStatuses.clear();
     if (this._stunSpark) { this._stunSpark.sinceS = 0; this._stunSpark.active = false; }
   },
 

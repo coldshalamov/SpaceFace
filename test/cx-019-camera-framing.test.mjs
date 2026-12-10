@@ -307,6 +307,29 @@ test('CX-019 fight-extent zoom opens smoothly over ~0.8 s; armed flanks past the
   assert.ok(progressAt08s >= 0.75 && progressAt08s <= 0.98, `expected smooth ~0.8 s zoom-out (progress=${progressAt08s.toFixed(3)})`);
 });
 
+// A close imminent attacker must not blind the group-fit gate to a wider flanker that the
+// group roster (not the smaller threat pool) carries: the flanker sits past 1.2 screens so
+// it never enters the threat pool, yet inside the group-fit range locked on the player.
+test('group-fit gate counts the group roster offscreen flanker even when a close attacker is imminent', () => {
+  const { state, cam } = makeRig({ zoom: 144 });
+  spawnHostile(state, 33, 55, 0); // close, locked: makes imminentCount positive
+  const flanker = spawnHostile(state, 34, 0, 200); // locked, past the threat pool, offscreen at the band ceiling
+
+  for (let i = 0; i < 180; i++) {
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+  }
+  const diag = cam.zoomDiagnostics().framing;
+  assert.ok(diag.imminentThreatCount >= 1, `close attacker is imminent (got ${diag.imminentThreatCount})`);
+  assert.equal(diag.activeThreatCount, 1, 'the flanker never enters the smaller threat pool');
+  assert.equal(diag.groupFit, true, 'group fit engages for the roster flanker past the band ceiling');
+  assert.ok(diag.groupFitMemberCount >= 2, `both roster members are fitted (got ${diag.groupFitMemberCount})`);
+  const ndc = projectNdc(cam.obj, flanker.pos.x, flanker.pos.z);
+  assert.ok(Math.abs(ndc.x) <= 1.0 && Math.abs(ndc.y) <= 1.0,
+    `the wide flanker is framed before it can fire from offscreen (got ${ndc.x.toFixed(2)}, ${ndc.y.toFixed(2)})`);
+});
+
 // ── 5. "The Line frames the swing" ────────────────────────────────────────────
 
 test('CX-019 Line framing keeps both ends of a hummingbird orbit and wrecking-ball swing fully in frame', () => {

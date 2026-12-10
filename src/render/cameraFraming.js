@@ -1446,9 +1446,12 @@ export function stepCameraFraming(
         tanHalf: groupTanHalf, aspect, tiltRad: tiltDeg * Math.PI / 180,
       }, groupFitOut);
       if (groupFitOut.active && groupFitOut.minZoom > baseZoom * (1 + zoomBand)) {
-        // Provisional fight extent at the band-ceiling frame, player-centred (the legacy
+        // Provisional group-roster extent at the band-ceiling frame, player-centred (the legacy
         // gate read the extent at the biased focus; player-centred is the conservative
-        // superset and is what the extent step below recomputes for output). Past the frame
+        // superset and is what the extent step below recomputes for output). The roster is
+        // `work` — current attackers plus sticky holds — not the smaller threat pool: a
+        // wide flanker past 1.2 screens is a member here even when a close attacker's
+        // imminence would otherwise reject the fit. Past the frame
         // even at the widest ordinary zoom is the line the group fit exists to hold: inside
         // it, the band zoom already frames the pack and the fit stands down.
         let provMaxAbs = 0;
@@ -1464,7 +1467,7 @@ export function stepCameraFraming(
           if (edge > provMaxAbs) provMaxAbs = edge;
         };
         provInclude(px, pz, playerRadius);
-        for (let i = 0; i < threatCount; i++) provInclude(threats[i].x, threats[i].z, threats[i].radius);
+        for (let i = 0; i < work.length; i++) provInclude(work[i].x, work[i].z, work[i].radius);
         groupGatePass = provMaxAbs > 1
           || (currentAttackerCount > 0 && imminentCount === 0);
       }

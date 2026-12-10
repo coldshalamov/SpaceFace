@@ -8,6 +8,7 @@ import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
+import { screenShakeScale } from './feel.js';
 import { damp } from '../core/math.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
@@ -854,11 +855,12 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       return noteThrowImpact(_framing, payload);
     },
     // The time-beat subscriber calls this once with the collision's world-space normal.
+    // The kick is scaled by the Screen shake slider before it enters the gate: 0% is no kick.
     kickForHeroBeat(beat) {
       const normal = beat?.impactNormal;
       const length = Math.hypot(normal?.x, normal?.z);
       if (!(length > 0) || !Number.isFinite(length)) return;
-      const amount = state.render?.cameraGate?.motion('kick', beat.cause, HERO_KICK_WU, state.simTime);
+      const amount = state.render?.cameraGate?.motion('kick', beat.cause, HERO_KICK_WU * screenShakeScale(state.settings), state.simTime);
       if (!amount) return;
       _heroKickNormal.set(normal.x / length, 0, normal.z / length);
       _heroKickAmount = amount;
