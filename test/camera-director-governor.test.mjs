@@ -11,6 +11,8 @@ import {
   CAMERA_DIRECTOR_FLAP_TRIP_ENTRIES,
   CAMERA_DIRECTOR_FLAP_WINDOW_S,
   CAMERA_DIRECTOR_GOVERNOR_LOCK_S,
+  CAMERA_LOOK_KINDS,
+  CAMERA_LOOK_WAIT_S,
   CameraDirectorMode,
   createCameraDirector,
 } from '../src/render/cameraDirector.js';
@@ -160,6 +162,232 @@ test('an entry after the window has fully elapsed never accumulates flap count',
   assert.equal(frame.mode, CameraDirectorMode.TWO_BODY,
     'a fresh acquisition outside the window takes the camera normally');
   assert.equal(frame.governorLockS, 0);
+});
+
+// ---- fh2-feel-frame-10: the one camera request queue, through the live director ----
+
+function lookScene() {
+  const player = entity(1, 0, 0, { radius: 8, type: 'ship' });
+  const other = entity(2, 120, 0, { radius: 20, type: 'ship' });
+  const tether = { active: false, targetId: null };
+  const state = scene(player, other, tether);
+  return { player, other, state };
+}
+
+function stepN(director, n, state, player, view = VIEW) {
+  let frame = null;
+  for (let i = 0; i < n; i++) frame = director.step(DT, state, player, view);
+  return frame;
+}
+
+test('look kinds: the brief priorities and holds are the table defaults', () => {
+  assert.equal(CAMERA_LOOK_KINDS.bossEntrance.priority, 3);
+  assert.equal(CAMERA_LOOK_KINDS.heroBeat.priority, 2);
+  assert.equal(CAMERA_LOOK_KINDS.dock.priority, 2);
+  assert.equal(CAMERA_LOOK_KINDS.scripted.priority, 1);
+  assert.equal(CAMERA_LOOK_KINDS.death.priority, 3);
+  assert.equal(CAMERA_LOOK_KINDS.death.holdS, 1.2);
+  assert.equal(CAMERA_LOOK_KINDS.death.sticky, true);
+  assert.equal(CAMERA_LOOK_KINDS.rest.priority, 3);
+  assert.equal(CAMERA_LOOK_KINDS.rest.returnS, 0.35, 'rest eases over followSettleS');
+  assert.equal(CAMERA_LOOK_KINDS.rest.sticky, true);
+  assert.equal(CAMERA_LOOK_WAIT_S, 1.5);
+});
+
+test('a boss break look is answered verbatim, holds on the subject fit, then returns', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  assert.equal(
+    director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 }),
+    true,
+  );
+  let frame = director.step(DT, state, player, VIEW);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  const active = director.lookState().active;
+  assert.equal(active.kind, 'bossBreak');
+  assert.equal(active.priority, 3);
+  assert.equal(active.holdS, 0.9);
+  assert.equal(active.returnS, 0.6);
+  assert.equal(active.subjectId, other.id);
+
+  frame = stepN(director, 40, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.ok(frame.focusX > 40, `the look settles on the player+subject fit (focusX ${frame.focusX.toFixed(1)})`);
+
+  // Hold 0.9 s + return 0.6 s, then the frame is the player's again.
+  let sawFollow = false;
+  for (let i = 0; i < 160 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, VIEW);
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.ok(sawFollow, 'the look returns instead of sticking');
+  assert.equal(frame.focusX, VIEW.followX);
+  assert.equal(frame.zoom, VIEW.followZoom);
+  assert.equal(director.lookState().active, null);
+});
+
+test('a null-subject boss break widens by the kind factor and returns', () => {
+  const { player, state } = lookScene();
+  const director = freshDirector();
+  director.requestLook({ kind: 'bossBreak', subject: null, priority: 3, holdS: 0.9, returnS: 0.6 });
+  let frame = stepN(director, 30, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.ok(frame.zoom > VIEW.followZoom * 1.04,
+    `the break beat widens the shot (zoom ${frame.zoom.toFixed(1)} vs follow ${VIEW.followZoom})`);
+  let sawFollow = false;
+  for (let i = 0; i < 160 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, VIEW);
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.ok(sawFollow, 'the widening returns to the follow zoom');
+  assert.equal(frame.zoom, VIEW.followZoom);
+});
+
+test('a higher priority look preempts a lower active one and the loser never resumes', () => {
+  const { player, other, state } = lookScene();
+  const left = entity(3, -120, 0, { radius: 20, type: 'ship' });
+  state.entities.set(left.id, left);
+  const director = freshDirector();
+  director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+  let frame = stepN(director, 30, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'heroBeat');
+  assert.ok(frame.focusX > 10, 'the hero look is on its subject');
+
+  director.requestLook({ kind: 'bossBreak', subject: left, priority: 3, holdS: 0.9, returnS: 0.6 });
+  frame = stepN(director, 30, state, player);
+  assert.equal(director.lookState().active.kind, 'bossBreak', 'priority 3 preempts priority 2');
+  assert.ok(frame.focusX < -10, `the frame moved to the boss-break subject (focusX ${frame.focusX.toFixed(1)})`);
+
+  let sawFollow = false;
+  for (let i = 0; i < 200 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, VIEW);
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.ok(sawFollow);
+  frame = stepN(director, 30, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.FOLLOW, 'the preempted hero look does not resume');
+  assert.equal(director.lookState().active, null);
+});
+
+test('a held lock outranks a hero look: it queues, activates on unlock, and drops after the wait', () => {
+  // Activates once the lock drops, inside the wait window.
+  {
+    const { player, other, state } = lookScene();
+    const director = freshDirector();
+    state.player.targetId = other.id;
+    director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+    let frame = stepN(director, 30, state, player);
+    assert.equal(frame.mode, CameraDirectorMode.FOLLOW, 'the lock keeps the frame');
+    assert.equal(director.lookState().active, null);
+    assert.equal(director.lookState().waiting, 1, 'the look waits behind the lock');
+    state.player.targetId = null;
+    frame = stepN(director, 5, state, player);
+    assert.equal(frame.mode, CameraDirectorMode.LOOK, 'the queued look activates on unlock');
+  }
+  // Still locked past the wait: the look drops instead of ambushing a later fight.
+  {
+    const { player, other, state } = lookScene();
+    const director = freshDirector();
+    state.player.targetId = other.id;
+    director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+    stepN(director, Math.ceil((CAMERA_LOOK_WAIT_S + 0.2) / DT), state, player);
+    assert.equal(director.lookState().waiting, 0, 'a look waits at most the brief window, then drops');
+    state.player.targetId = null;
+    const frame = stepN(director, 10, state, player);
+    assert.equal(frame.mode, CameraDirectorMode.FOLLOW, 'the dropped look never fires');
+  }
+});
+
+test('boss entrance is the one fight look a held lock does not outrank', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  state.player.targetId = other.id;
+  director.requestLook({ kind: 'bossEntrance', subject: other });
+  const frame = stepN(director, 10, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'bossEntrance');
+  assert.equal(director.lookState().active.priority, 3, 'the kind table supplies the brief priority');
+});
+
+test('death holds the last composition exactly, then stays held until cancelled', () => {
+  const { player, state } = lookScene();
+  const director = freshDirector();
+  stepN(director, 5, state, player);
+  director.requestLook({ kind: 'death', subject: null, priority: 3 });
+  const moved = { ...VIEW, followX: 500, followZ: 300, followZoom: 200 };
+  const frame = stepN(director, 180, state, player, moved);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'death');
+  assert.ok(Math.abs(frame.focusX) < 1e-9 && Math.abs(frame.focusZ) < 1e-9,
+    `no pull toward the dead ship or the new follow pose (focus ${frame.focusX}, ${frame.focusZ})`);
+  assert.equal(frame.zoom, VIEW.followZoom, 'no fit change while death holds');
+
+  director.cancelLookKind('death');
+  const released = director.step(DT, state, player, moved);
+  assert.equal(released.mode, CameraDirectorMode.FOLLOW);
+  assert.equal(released.focusX, moved.followX);
+});
+
+test('rest recentres on the ship over followSettleS while the hand is open, then returns', () => {
+  const { player, state } = lookScene();
+  const director = freshDirector();
+  const view = {
+    ...VIEW, followX: 80, followZ: 40, playerLocalX: 0, playerLocalZ: 0, wallDt: DT,
+  };
+  state.run = { phase: 'active' };
+  stepN(director, 3, state, player, view); // settle the follow pose the rest ease starts from
+  state.run.phase = 'draft';
+  let frame = stepN(director, 12, state, player, view);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'rest');
+  assert.ok(frame.focusX > 5 && frame.focusX < 80,
+    `the recentre eases instead of cutting (focusX ${frame.focusX.toFixed(1)})`);
+  frame = stepN(director, 60, state, player, view);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK, 'rest stays while the hand is open');
+  assert.ok(Math.abs(frame.focusX) < 2 && Math.abs(frame.focusZ) < 2,
+    `rest settles on the ship (focusX ${frame.focusX.toFixed(1)}, focusZ ${frame.focusZ.toFixed(1)})`);
+
+  state.run.phase = 'active';
+  let sawFollow = false;
+  for (let i = 0; i < 120 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, view);
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.ok(sawFollow, 'closing the hand returns the frame');
+  assert.equal(frame.focusX, view.followX);
+});
+
+test('a full queue drops the weakest waiting look for a stronger one', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  state.player.targetId = other.id; // lock queues everything below boss entrance
+  assert.equal(director.requestLook({ kind: 'scripted', subject: other }), true);
+  assert.equal(director.requestLook({ kind: 'scripted', subject: other }), true);
+  assert.equal(director.requestLook({ kind: 'heroBeat', subject: other }), true);
+  assert.equal(director.requestLook({ kind: 'dock', subject: other }), true);
+  assert.equal(director.requestLook({ kind: 'scripted', subject: other }), false,
+    'a fifth equal look is refused, not allocated');
+  assert.equal(director.requestLook({ kind: 'bossBreak', subject: other }), true,
+    'priority 3 evicts the weakest waiting look');
+  assert.equal(director.lookState().waiting, 4);
+  state.player.targetId = null;
+  const frame = director.step(DT, state, player, VIEW);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'bossBreak', 'the strongest waiter promotes first');
+});
+
+test('with an empty queue a held lock frames exactly as before (follow pose untouched)', () => {
+  const { player, other, state } = lookScene();
+  const director = freshDirector();
+  state.player.targetId = other.id;
+  for (let i = 0; i < 60; i++) {
+    const frame = director.step(DT, state, player, VIEW);
+    assert.equal(frame.mode, CameraDirectorMode.FOLLOW, `tick ${i}: no look, no takeover`);
+    assert.equal(frame.focusX, VIEW.followX);
+    assert.equal(frame.focusZ, VIEW.followZ);
+    assert.equal(frame.zoom, VIEW.followZoom);
+  }
 });
 
 test('trip count sanity: the constants leave ordinary double-takes untouched', () => {

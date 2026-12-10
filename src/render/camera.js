@@ -623,6 +623,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     aspect: cam.aspect,
     tiltDeg: c.tilt || 60,
     dt: 0,
+    wallDt: 0,
   };
   // FOLLOW runs every rendered frame. Keep its temporary value records camera-owned so ordinary
   // flight does not manufacture garbage merely to pass the same numbers between pure calculations.
@@ -854,6 +855,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           requiredZoom: _directorFrame.requiredZoom,
           targetId: _directorFrame.targetId,
           nearPlane: _directorFrame.nearPlane,
+          look: typeof cameraDirector.lookState === 'function' ? cameraDirector.lookState() : null,
         } : null,
       };
     },
@@ -899,17 +901,37 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (d > _holdT) _holdT = d;
     },
     holdRemaining() { return _holdT; },
-    // PQ-159.02 death cam: hold the wreck and ease out so the kill is a picture, not a cut.
+    // fh2-feel-frame-10: the director's request queue answers looks (bossBreak from
+    // feel.js arrives verbatim here). The death kind additionally arms the death-cam
+    // picture below, so the Run Over card opens over a held frame.
+    requestLook(req = {}) {
+      const accepted = cameraDirector.requestLook(req);
+      if (req && req.kind === 'death') {
+        _deathCam = true;
+        if (!isMotionReduced(state)) {
+          _holdT = Math.max(_holdT, DEATH_CAM_HOLD_S); // the player's death picture is not collision hitstop
+        }
+      }
+      return accepted;
+    },
+    lookState() {
+      return typeof cameraDirector.lookState === 'function' ? cameraDirector.lookState() : null;
+    },
+    // PQ-159.02 death cam, now a queued death look (fh2-feel-frame-10): the frame
+    // HOLDS its last composition for DEATH_CAM_HOLD_S and stays held — no pull toward
+    // the dead ship and no fit change (the old death push-zoom widening is gone).
     deathCam() {
-      // The picture goes overhead even when reduced motion skips the hold and the zoom.
+      // The picture goes overhead even when reduced motion skips the hold.
       _deathCam = true;
-      if (isMotionReduced(state)) return;
-      _holdT = Math.max(_holdT, DEATH_CAM_HOLD_S); // the player's death picture is not collision hitstop
-      this.pushZoom(DEATH_CAM_PUSH_ZOOM, DEATH_CAM_HOLD_S);
+      if (!isMotionReduced(state)) {
+        _holdT = Math.max(_holdT, DEATH_CAM_HOLD_S); // the player's death picture is not collision hitstop
+      }
+      cameraDirector.requestLook({ kind: 'death', subject: null, priority: 3, holdS: DEATH_CAM_HOLD_S, returnS: 0 });
     },
     isDeathCam() { return _deathCam; },
     // PQ-159.02: the death cam belongs to one death. A new life ends it so the next flight frames normally.
     endDeathCam() {
+      if (cameraDirector.cancelLookKind) cameraDirector.cancelLookKind('death');
       if (!_deathCam) return;
       _deathCam = false;
       _holdT = 0;
@@ -1247,6 +1269,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.aspect = cam.aspect;
         _directorView.tiltDeg = c.tilt || 60;
         _directorView.dt = frameDt;
+        // The rest look eases on the wall presentation step: it must recentre while
+        // the world (and frameDt) is held open behind the hand of cards.
+        _directorView.wallDt = wallStepDt;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
         _directorView.manualZoomRevision = _industrialZoomRevision;
         _directorView.industrialBlocked = activeAttacker || _deathCam

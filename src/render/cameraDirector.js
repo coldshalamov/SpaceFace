@@ -5,6 +5,7 @@ import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from '../ui/navigationWaypoint.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM } from './tabletopPolicy.js';
+import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
 import { ORCHARD_GEOMETRY } from '../data/anvilOrchardBody.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
@@ -67,6 +68,10 @@ export const CameraDirectorMode = Object.freeze({
   FOLLOW: 'FOLLOW',
   FOCUS_PAIR: 'FOCUS_PAIR',
   TETHER_PAIR: 'TETHER_PAIR',
+  // fh2-feel-frame-10: one queued look (boss entrance/break, hero beat, dock, scripted,
+  // death, rest) owns the frame through the request queue below. Empty queue = no LOOK
+  // frame anywhere, so lock/pair framing above is byte-identical when nothing asks.
+  LOOK: 'LOOK',
   // PQ-159.01: twin bridle. Not a combat pair. Originally any taut line qualified, but a towed
   // body on a spring crosses the taut threshold constantly, so the mode flapped and the camera
   // re-took composition over and over (owner feel verdict 2026-09-16). Only the bridle — a
@@ -89,6 +94,37 @@ export const CameraDirectorMode = Object.freeze({
 export const CAMERA_DIRECTOR_FLAP_WINDOW_S = 3.0;
 export const CAMERA_DIRECTOR_FLAP_TRIP_ENTRIES = 3;
 export const CAMERA_DIRECTOR_GOVERNOR_LOCK_S = 4.0;
+
+// fh2-feel-frame-10 — the one camera request queue (R23). Other systems ask for a look
+// through requestLook({ kind, subject, priority, holdS, returnS }); the director answers
+// one at a time. Priorities per the brief: boss entrance 3, hero beat 2, dock 2, scripted
+// 1, plus the landed bossBreak seam (frame-34: priority 3, hold 0.9, return 0.6, read from
+// the one data row so caller and queue can never drift) and the two sticky kinds — death
+// (the frame HOLDS its last composition, no fit change, until a new life) and rest (the
+// hand of 3 / round end: ease to the ship over followSettleS and stay). A higher priority
+// preempts a lower active look; the rest wait up to CAMERA_LOOK_WAIT_S then drop. A held
+// lock (Tab selection) or the Line outranks every look in a fight (R10) — looks queue
+// behind them except boss entrance (and the sticky death/rest beats, which are not fight
+// looks: the player is dead or the cards are open).
+export const CAMERA_LOOK_WAIT_S = 1.5;
+export const CAMERA_LOOK_MAX_RECORDS = 4;
+const LOOK_FOLLOW_SETTLE_S = CAMERA_FRAMING_CONFIG.springs.followSettleS;
+const LOOK_BOSS_BREAK = CAMERA_FRAMING_CONFIG.bossFraming;
+export const CAMERA_LOOK_KINDS = Object.freeze({
+  bossEntrance: Object.freeze({ priority: 3, holdS: 1.2, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0.12 }),
+  bossBreak: Object.freeze({
+    priority: 3,
+    holdS: LOOK_BOSS_BREAK.breakHoldS,
+    returnS: LOOK_BOSS_BREAK.breakReturnS,
+    zoomFactor: LOOK_BOSS_BREAK.breakZoomFactor,
+  }),
+  heroBeat: Object.freeze({ priority: 2, holdS: 0.5, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0 }),
+  dock: Object.freeze({ priority: 2, holdS: 0.9, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0.25 }),
+  scripted: Object.freeze({ priority: 1, holdS: 0.8, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0.1 }),
+  death: Object.freeze({ priority: 3, holdS: 1.2, returnS: 0, zoomFactor: 0, sticky: true }),
+  rest: Object.freeze({ priority: 3, holdS: 0, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0, sticky: true }),
+});
+const LOOK_BYPASS_FIGHT_KINDS = new Set(['bossEntrance', 'death', 'rest']);
 
 /** The takeover modes the flap governor doses. RECOVER is an exit ease, not a takeover. */
 function isPairFamilyMode(mode) {
@@ -711,6 +747,240 @@ export function createCameraDirector() {
   let industrialCandidate = null, industrialComponent = '', industrialGeneration = null;
   let industrialHeldS = 0, industrialZoomRevision = null, industrialZoomOverride = null;
   let industrialCutter = null, industrialCutterScanAt = -Infinity;
+  // Request-queue records: four preallocated slots, written in place by requestLook and
+  // ticked by step() on the presentation clock (clockS — never wall time, never simTime).
+  // No clock runs while a look is suppressed behind a lock/Line/pair mode; instead the
+  // record ages out after CAMERA_LOOK_WAIT_S of suppression, like a waiting look.
+  function newLookRecord() {
+    return {
+      used: false, kind: '', subjectRef: null, subjectId: null,
+      priority: 1, holdS: 0, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0, sticky: false,
+      enqueuedAtS: 0, phase: 'waiting', elapsedS: 0, suppressedS: 0, blend: 0,
+      entryX: 0, entryZ: 0, entryZoom: DEFAULT_ZOOM,
+      retX: 0, retZ: 0, retZoom: DEFAULT_ZOOM,
+      lastX: 0, lastZ: 0, lastZoom: DEFAULT_ZOOM,
+    };
+  }
+  const lookSlots = [newLookRecord(), newLookRecord(), newLookRecord(), newLookRecord()];
+  let lookActiveIdx = -1;
+  const lookA = { x: 0, z: 0 };
+  const lookB = { x: 0, z: 0 };
+
+  function freeLookRecord(index) {
+    const rec = lookSlots[index];
+    rec.used = false; rec.kind = ''; rec.subjectRef = null; rec.subjectId = null;
+    rec.phase = 'waiting'; rec.elapsedS = 0; rec.suppressedS = 0; rec.blend = 0;
+    if (lookActiveIdx === index) lookActiveIdx = -1;
+  }
+
+  function allocLookSlot() {
+    for (let i = 0; i < lookSlots.length; i++) {
+      if (!lookSlots[i].used) return i;
+    }
+    return -1;
+  }
+
+  function fillLookRecord(index, kind, subject, subjectId, priority, holdS, returnS, zoomFactor, sticky) {
+    const rec = lookSlots[index];
+    rec.used = true;
+    rec.kind = kind;
+    rec.subjectRef = subject;
+    rec.subjectId = subjectId;
+    rec.priority = priority;
+    rec.holdS = holdS;
+    rec.returnS = returnS;
+    rec.zoomFactor = zoomFactor;
+    rec.sticky = sticky;
+    rec.enqueuedAtS = clockS;
+    rec.phase = 'waiting';
+    rec.elapsedS = 0;
+    rec.suppressedS = 0;
+    rec.blend = 0;
+    return rec;
+  }
+
+  function requestLook(req = {}) {
+    const kind = typeof req.kind === 'string' && req.kind ? req.kind : 'scripted';
+    const spec = CAMERA_LOOK_KINDS[kind] || null;
+    const priority = clamp(finiteOr(Number(req.priority), spec ? spec.priority : 1), 0, 3);
+    const holdS = Math.max(0, finiteOr(Number(req.holdS), spec ? spec.holdS : 0.8));
+    const returnS = Math.max(0, finiteOr(Number(req.returnS), spec ? spec.returnS : LOOK_FOLLOW_SETTLE_S));
+    const zoomFactor = finiteOr(Number(req.zoomFactor), spec ? spec.zoomFactor : 0);
+    let subject = null;
+    let subjectId = req.subjectId != null ? req.subjectId : null;
+    if (req.subject && typeof req.subject === 'object') {
+      subject = req.subject;
+      if (subjectId == null && subject.id != null) subjectId = subject.id;
+    } else if (req.subject != null && subjectId == null) {
+      subjectId = req.subject;
+    }
+    // One active look: a strictly higher priority preempts a lower active one (the
+    // displaced look is dropped, not resumed — its beat has passed). Equal priority
+    // never preempts, so death/rest (3) cannot be displaced by another priority-3 beat.
+    if (lookActiveIdx >= 0 && priority > lookSlots[lookActiveIdx].priority) {
+      freeLookRecord(lookActiveIdx);
+    }
+    let index = allocLookSlot();
+    if (index < 0) {
+      // Full: only a strictly higher priority than the weakest waiting look evicts it.
+      let worstIdx = -1;
+      let worstPriority = Infinity;
+      for (let i = 0; i < lookSlots.length; i++) {
+        const rec = lookSlots[i];
+        if (rec.used && i !== lookActiveIdx && rec.priority < worstPriority) {
+          worstPriority = rec.priority;
+          worstIdx = i;
+        }
+      }
+      if (worstIdx < 0 || !(priority > worstPriority)) return false;
+      freeLookRecord(worstIdx);
+      index = worstIdx;
+    }
+    fillLookRecord(index, kind, subject, subjectId, priority, holdS, returnS, zoomFactor,
+      spec ? spec.sticky === true : false);
+    return true;
+  }
+
+  function cancelLookKind(kind) {
+    let freed = false;
+    for (let i = 0; i < lookSlots.length; i++) {
+      if (lookSlots[i].used && lookSlots[i].kind === kind) {
+        freeLookRecord(i);
+        freed = true;
+      }
+    }
+    return freed;
+  }
+
+  function lookState() {
+    const active = lookActiveIdx >= 0 ? lookSlots[lookActiveIdx] : null;
+    let waiting = 0;
+    for (let i = 0; i < lookSlots.length; i++) {
+      if (lookSlots[i].used && i !== lookActiveIdx) waiting++;
+    }
+    return {
+      active: active ? {
+        kind: active.kind, priority: active.priority, holdS: active.holdS,
+        returnS: active.returnS, blend: active.blend, phase: active.phase,
+        subjectId: active.subjectId,
+      } : null,
+      waiting,
+    };
+  }
+
+  function lookFightSuppressed(state, rec) {
+    if (LOOK_BYPASS_FIGHT_KINDS.has(rec.kind)) return false;
+    const pl = state && state.player;
+    if (!pl) return false;
+    // A held Tab lock or the Line outranks every fight look (R10): the frame the lock
+    // framing owns is never taken by a queued beat.
+    if (pl.targetId != null) return true;
+    if (pl.tether && pl.tether.active === true) return true;
+    return false;
+  }
+
+  function resolveLookSubject(state, rec) {
+    // A captured subject object is read directly: the boss-break subject is a dead hull
+    // captured at emit time, alive===false and possibly already reaped from the graph.
+    const ref = rec.subjectRef;
+    if (ref && ref.pos && Number.isFinite(ref.pos.x) && Number.isFinite(ref.pos.z)) return ref;
+    if (rec.subjectId != null) return entityFor(state, rec.subjectId);
+    return null;
+  }
+
+  function findLookRecord(kind) {
+    for (let i = 0; i < lookSlots.length; i++) {
+      if (lookSlots[i].used && lookSlots[i].kind === kind) return i;
+    }
+    return -1;
+  }
+
+  // The queue tick (step is its only caller): ages waiting looks out after
+  // CAMERA_LOOK_WAIT_S, advances the active look's hold/return clocks, promotes the
+  // strongest waiting look when the frame is free. Returns true when an active look
+  // may render this frame. The rest kind is raised/cleared by the one live signal —
+  // the hand of 3 open is state.run.phase === 'draft' — through the same records.
+  function advanceLookQueue(frameDt, wallDt, state, pairModeOwns) {
+    const now = clockS;
+    const restWanted = !!(state && state.run && state.run.phase === 'draft');
+    let restIdx = findLookRecord('rest');
+    if (restWanted && restIdx < 0) {
+      const slot = allocLookSlot();
+      if (slot >= 0) {
+        const spec = CAMERA_LOOK_KINDS.rest;
+        fillLookRecord(slot, 'rest', null, null, spec.priority, spec.holdS, spec.returnS, 0, true);
+        restIdx = slot;
+      }
+    }
+    if (restIdx >= 0 && !restWanted) {
+      if (restIdx === lookActiveIdx && lookSlots[restIdx].phase === 'hold') {
+        const rec = lookSlots[restIdx];
+        rec.phase = 'return';
+        rec.elapsedS = 0;
+        rec.retX = rec.lastX; rec.retZ = rec.lastZ; rec.retZoom = rec.lastZoom;
+      } else if (restIdx !== lookActiveIdx) {
+        freeLookRecord(restIdx);
+      }
+    }
+    for (let i = 0; i < lookSlots.length; i++) {
+      const rec = lookSlots[i];
+      if (rec.used && i !== lookActiveIdx && now - rec.enqueuedAtS > CAMERA_LOOK_WAIT_S) {
+        freeLookRecord(i);
+      }
+    }
+    if (lookActiveIdx >= 0) {
+      const rec = lookSlots[lookActiveIdx];
+      const suppressed = pairModeOwns || lookFightSuppressed(state, rec);
+      if (suppressed) {
+        rec.suppressedS += frameDt;
+        if (rec.suppressedS > CAMERA_LOOK_WAIT_S) freeLookRecord(lookActiveIdx);
+        return false;
+      }
+      rec.suppressedS = 0;
+      const advDt = rec.kind === 'rest' && Number.isFinite(wallDt) && wallDt >= 0 ? wallDt : frameDt;
+      if (rec.sticky && rec.phase === 'hold') {
+        rec.elapsedS += advDt;
+      } else if (rec.sticky && rec.phase === 'return') {
+        // Only rest returns (the hand closes); death never enters return.
+        rec.elapsedS += advDt;
+        if (rec.elapsedS >= Math.max(rec.returnS, 1e-3)) freeLookRecord(lookActiveIdx);
+      } else if (rec.phase === 'hold') {
+        rec.elapsedS += frameDt;
+        if (rec.elapsedS >= rec.holdS) {
+          rec.phase = 'return';
+          rec.elapsedS = 0;
+          rec.retX = rec.lastX; rec.retZ = rec.lastZ; rec.retZoom = rec.lastZoom;
+        }
+      } else {
+        rec.elapsedS += frameDt;
+        if (rec.elapsedS >= Math.max(rec.returnS, 1e-3)) freeLookRecord(lookActiveIdx);
+      }
+    }
+    if (lookActiveIdx < 0 && !pairModeOwns) {
+      let bestIdx = -1;
+      for (let i = 0; i < lookSlots.length; i++) {
+        const rec = lookSlots[i];
+        if (!rec.used || lookFightSuppressed(state, rec)) continue;
+        if (bestIdx < 0
+          || rec.priority > lookSlots[bestIdx].priority
+          || (rec.priority === lookSlots[bestIdx].priority
+            && rec.enqueuedAtS < lookSlots[bestIdx].enqueuedAtS)) {
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) {
+        const rec = lookSlots[bestIdx];
+        rec.phase = 'hold';
+        rec.elapsedS = 0;
+        rec.suppressedS = 0;
+        rec.blend = 0;
+        rec.entryX = output.focusX; rec.entryZ = output.focusZ; rec.entryZoom = output.zoom;
+        rec.lastX = rec.entryX; rec.lastZ = rec.entryZ; rec.lastZoom = rec.entryZoom;
+        lookActiveIdx = bestIdx;
+      }
+    }
+    return lookActiveIdx >= 0;
+  }
 
   function syncFollow(focusX = 0, focusZ = 0, zoom = DEFAULT_ZOOM) {
     output.mode = CameraDirectorMode.FOLLOW;
@@ -742,6 +1012,7 @@ export function createCameraDirector() {
     industrialCandidate = null; industrialHeldS = 0; industrialZoomOverride = null;
     industrialZoomRevision = null;
     industrialCutter = null; industrialCutterScanAt = -Infinity;
+    for (let i = 0; i < lookSlots.length; i++) freeLookRecord(i);
     return syncFollow(focusX, focusZ, zoom);
   }
 
@@ -796,6 +1067,9 @@ export function createCameraDirector() {
     output,
     reset,
     syncFollow,
+    requestLook,
+    lookState,
+    cancelLookKind,
     /** PIC-23 — end and cancel both land here. One path back to FOLLOW. */
     handoffToFollow() {
       return syncFollow(output.focusX, output.focusZ, output.zoom);
@@ -1044,6 +1318,103 @@ export function createCameraDirector() {
       }
 
       const playerValid = !!(player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z));
+
+      // Request queue (fh2-feel-frame-10): ticked every frame on the presentation
+      // clock, but rendered only when no pair/gate/industrial mode owns the frame and
+      // no lock/Line suppresses it — an empty queue leaves every mode above untouched.
+      const lookWallDt = finiteOr(view.wallDt, frameDt);
+      const lookRenderable = advanceLookQueue(
+        frameDt, lookWallDt, state, requestedMode !== CameraDirectorMode.FOLLOW,
+      );
+      if (lookRenderable && requestedMode === CameraDirectorMode.FOLLOW && lookActiveIdx >= 0) {
+        const rec = lookSlots[lookActiveIdx];
+        const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+        const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
+        const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+        const tanHalfFov = Math.tan(fov * Math.PI / 360);
+        const sinTilt = Math.sin(tilt);
+        const cosTilt = Math.cos(tilt);
+        let desiredX = followX;
+        let desiredZ = followZ;
+        let desiredZoom = followZoom;
+        let required = followZoom;
+        let lookTargetId = null;
+        if (rec.kind === 'death') {
+          // Hold the last composition exactly: no pull toward the dead ship, no fit change.
+          desiredX = rec.entryX; desiredZ = rec.entryZ; desiredZoom = rec.entryZoom;
+          required = rec.entryZoom;
+        } else if (rec.kind === 'rest') {
+          desiredX = Number.isFinite(view.playerLocalX) ? view.playerLocalX : followX;
+          desiredZ = Number.isFinite(view.playerLocalZ) ? view.playerLocalZ : followZ;
+          desiredZoom = followZoom;
+          required = followZoom;
+        } else {
+          const subject = resolveLookSubject(state, rec);
+          if (subject && playerValid && subject.pos
+            && Number.isFinite(subject.pos.x) && Number.isFinite(subject.pos.z)) {
+            globalToFrame(player.pos, frameOrigin, lookA);
+            globalToFrame(subject.pos, frameOrigin, lookB);
+            const pr = entityRadius(player);
+            const sr = entityRadius(subject);
+            desiredX = (
+              Math.min(lookA.x - pr, lookB.x - sr) + Math.max(lookA.x + pr, lookB.x + sr)
+            ) * 0.5;
+            desiredZ = (
+              Math.min(lookA.z - pr, lookB.z - sr) + Math.max(lookA.z + pr, lookB.z + sr)
+            ) * 0.5;
+            required = requiredPairZoom(
+              player, subject, desiredX, desiredZ, tanHalfFov, aspect, sinTilt, cosTilt,
+              frameOrigin, CAMERA_DIRECTOR_SAFE_NDC, null,
+            );
+            desiredZoom = clamp(required, CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
+            lookTargetId = rec.subjectId != null ? rec.subjectId
+              : (subject.id != null ? subject.id : null);
+          } else {
+            // No resolvable subject (e.g. a null-subject break beat): widen by the
+            // kind's authored factor over the follow frame, then return.
+            desiredZoom = clamp(followZoom * (1 + rec.zoomFactor), CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
+            required = desiredZoom;
+            lookTargetId = rec.subjectId;
+          }
+        }
+        let poseX;
+        let poseZ;
+        let poseZoom;
+        if (rec.kind === 'death') {
+          poseX = rec.entryX; poseZ = rec.entryZ; poseZoom = rec.entryZoom;
+          rec.blend = 1;
+        } else if (rec.phase === 'return') {
+          const k = 1 - smoothstep01(rec.elapsedS / Math.max(rec.returnS, 1e-3));
+          poseX = followX + (rec.retX - followX) * k;
+          poseZ = followZ + (rec.retZ - followZ) * k;
+          poseZoom = followZoom + (rec.retZoom - followZoom) * k;
+          rec.blend = k;
+        } else {
+          const easeInS = rec.kind === 'rest' ? Math.max(rec.returnS, 1e-3) : CAMERA_DIRECTOR_EASE_S;
+          const k = smoothstep01(rec.elapsedS / easeInS);
+          poseX = rec.entryX + (desiredX - rec.entryX) * k;
+          poseZ = rec.entryZ + (desiredZ - rec.entryZ) * k;
+          poseZoom = rec.entryZoom + (desiredZoom - rec.entryZoom) * k;
+          rec.blend = k;
+        }
+        rec.lastX = poseX; rec.lastZ = poseZ; rec.lastZoom = poseZoom;
+        output.mode = CameraDirectorMode.LOOK;
+        output.focusX = poseX;
+        output.focusZ = poseZ;
+        output.zoom = clamp(poseZoom, CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
+        output.targetId = lookTargetId;
+        output.requiredZoom = required;
+        output.overflow = required > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9;
+        output.preferredBandExceeded = output.zoom > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9;
+        output.nearPlane = 1;
+        output.gateBoundsRadius = 0;
+        output.gateApertureRadius = 0;
+        output.predictiveHorizonS = 0;
+        output.predictiveLeadX = 0;
+        output.predictiveLeadZ = 0;
+        return output;
+      }
+
       if (requestedMode === CameraDirectorMode.INDUSTRIAL && playerValid && work) {
         const same = output.mode === CameraDirectorMode.INDUSTRIAL && output.targetId === targetId && !workChanged;
         if (!same) beginTransition();

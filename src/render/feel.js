@@ -1078,7 +1078,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('player:death', () => {
       this._flashVignette(VIG_DEATH, 'death');
       const ctrl = this.state && this.state.render && this.state.render.cameraCtrl;
-      if (ctrl && typeof ctrl.deathCam === 'function') ctrl.deathCam();
+      // fh2-feel-frame-10: death is a queued look — the frame holds its last
+      // composition (kind table: priority 3, hold 1.2 s, sticky). Controllers
+      // without a queue keep the landed deathCam() call.
+      if (ctrl && typeof ctrl.requestLook === 'function') {
+        ctrl.requestLook({ kind: 'death', subject: null, priority: 3 });
+      } else if (ctrl && typeof ctrl.deathCam === 'function') {
+        ctrl.deathCam();
+      }
     });
 
     // Telekinesis aim: a small zoom kiss on entry, driven here on the main thread where the camera
@@ -1375,11 +1382,11 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
   },
 
   /**
-   * Boss-break look (fh2-feel-frame-34, adapted to the landed seams): when a Swarm boss breaks,
-   * the shot gives the break a beat — a short widen that holds, reads, then returns to the player
-   * frame. The brief's request queue (requestLook) has not landed, so this asks the camera
-   * controller for it when it exists and otherwise uses the landed push-zoom widening; either way
-   * it never fires while the player is mid-throw (Line latched, telekinesis aiming, or a slung
+   * Boss-break look (fh2-feel-frame-34, via fh2-feel-frame-10's queue): when a Swarm boss
+   * breaks, the shot gives the break a beat — a short widen that holds, reads, then returns
+   * to the player frame. The camera controller's requestLook (the director queue) answers
+   * it when present; a controller without one keeps the landed push-zoom widening. Either
+   * way it never fires while the player is mid-throw (Line latched, telekinesis aiming, or a slung
    * mass still being tracked), where the throw owns the frame.
    */
   _bossBreakLook(subject) {
