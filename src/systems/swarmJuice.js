@@ -324,7 +324,9 @@ export const swarmJuice = {
     const rec = this._crushPending && this._crushPending.get(entityId);
     if (!rec) return;
     const st = this.state;
-    if (!st || !liveSwarmRun(st)) return;
+    if (!st) return;
+    if (((st.tick | 0) - rec.tick) > 1) { this._crushPending.delete(entityId); return; }
+    if (!liveSwarmRun(st)) return;
     if (entityId === st.playerId || rec.attackerId !== st.playerId) return;
     const victim = st.entities && typeof st.entities.get === 'function'
       ? st.entities.get(entityId) : null;

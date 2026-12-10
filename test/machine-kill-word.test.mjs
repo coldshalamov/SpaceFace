@@ -10,6 +10,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
+import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { swarmMachineKillWord } from '../src/data/swarmJuice.js';
@@ -117,4 +118,40 @@ test('an idle hull nobody moved is shoved in the surge and gets no word', (t) =>
   room._tickToys(DT, state);
   assert.equal(idle.alive, true, 'R11: in Swarm a machine kills only what the pilot put under it');
   assert.deepEqual(words, [], 'no provenance, no word');
+});
+
+test('a heavy hull bitten but not killed, shot dead ticks later, gets no machine word', (t) => {
+  const { state, bus, pilot, room, ram, words, cleanup } = boot();
+  t.after(cleanup);
+  pilot.pos = { x: ram.anvil.x, z: ram.anvil.z - 200 };
+  const heavy = { ...makeEnemySpawnSpec('bruiser_brawler', 1, ram.anvil), id: 4, alive: true };
+  Object.assign(heavy.data, { runCohort: 'survival', runWave: 1 });
+  resolvePhysicsBodySpec(heavy); // materialize the physics body the arena reads
+  heavy.physicsBody.mass = 200;
+  heavy.physicsBody.revision = (heavy.physicsBody.revision || 0) + 1;
+  heavy.hull = 1000;
+  heavy.hullMax = 1000;
+  state.entities.set(heavy.id, heavy);
+  const bites = [];
+  bus.on('combat:crushed', (p) => bites.push(p));
+  enterSurge(state, ram);
+  recordImpulseProvenance(heavy, {
+    actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900,
+  });
+  room._tickToys(DT, state);
+  const bite = bites.find((row) => row.entityId === heavy.id);
+  assert.ok(bite, 'the press bit the heavy hull');
+  assert.equal(bite.attackerId, pilot.id, 'bite carries player provenance');
+  assert.equal(heavy.alive, true, 'the bite only wounded the heavy hull (mass cap below its hull)');
+  assert.deepEqual(words, [], 'a non-lethal bite speaks no word');
+
+  // The pilot finishes it by hand half a second later — a plain 1x gun kill.
+  state.tick += 30;
+  state.simTime += 0.5;
+  heavy.alive = false;
+  bus.emit('entity:killed', {
+    id: heavy.id, killerId: pilot.id, pos: { ...heavy.pos },
+    presentation: buildKillPresentationReceipt(state, heavy, pilot.id, null),
+  });
+  assert.deepEqual(words, [], 'a stale bite receipt must not crown a later gun kill PRESSED x2.5');
 });
