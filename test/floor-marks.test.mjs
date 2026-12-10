@@ -1048,7 +1048,12 @@ test('a floor of marks costs its newest mark per frame: only changed slots are r
   fm.ring.dirty = true;
   stepFrame();
   assert.equal(params[slag * 4 + 3], 1, 'a full sync rewrites every slot');
-  assert.equal(params[5 * 4 + 3], 1, 'including the ones that were planted');
+  // A scorch is no longer written at alpha 1 once it has lived a moment: by the 55% long-term
+  // rule it eases from 1 toward 0.55 over 40 s (1 - 0.45 * age / 40), so the planted scorch in
+  // slot 5 comes back at its aged alpha — the full sync rewrote it, at the settled-soot value.
+  const agedAlpha = 1 - (1 - 0.55) * Math.min(1, fm.ring.age[5] / 40);
+  assert.ok(Math.abs(params[5 * 4 + 3] - agedAlpha) < 1e-3,
+    `including the ones that were planted (slot 5 at its aged alpha ${agedAlpha.toFixed(4)}, not 1)`);
 });
 
 test('pooled rocks cast from their own submitted matrices', (t) => {

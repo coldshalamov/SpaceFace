@@ -720,10 +720,9 @@ export class FloorMarkRing {
     if (k === FLOOR_MARK_KIND.scorch) {
       steelMix = 0;
       // The room keeps the story: a settled scorch eases to 55% by 40 s and never below it.
-      // A retiring mark is exempt — it fades to zero above (totem marks must still vanish).
-      if (this.retiring[i] !== 1) {
-        alpha *= 1 - (1 - FLOOR_MARK_SCORCH_AGED_ALPHA) * clamp01(age / FLOOR_MARK_SCORCH_FADE_S);
-      }
+      // The easing multiplies the retirement fade too, so an aged mark begins retiring from its
+      // settled 55% instead of flashing back to full black; a retiring mark still ends at zero.
+      alpha *= 1 - (1 - FLOOR_MARK_SCORCH_AGED_ALPHA) * clamp01(age / FLOOR_MARK_SCORCH_FADE_S);
     } else if (k === FLOOR_MARK_KIND.scrape) {
       steelMix = 1.0;
     } else if (k === FLOOR_MARK_KIND.dent) {
@@ -2659,9 +2658,12 @@ export function createFloorMarksSystem(scene, options = {}) {
             bz = side.line + side.normal.z * FOUNDRY_WALL_HALF_DEPTH;
           } else {
             bz = along;
-            // A partition has two faces: the base on the side the blow came from.
-            const onWest = name === 'partition_w' || name === 'partition_e' ? lx < side.line : false;
-            bx = side.line + (onWest ? -FOUNDRY_WALL_HALF_DEPTH : side.normal.x * FOUNDRY_WALL_HALF_DEPTH);
+            // A partition has two faces: the base on the side the blow came from (each
+            // partition's stored normal names only one face, so the blow side decides).
+            const isPartition = name === 'partition_w' || name === 'partition_e';
+            bx = side.line + (isPartition
+              ? (lx < side.line ? -FOUNDRY_WALL_HALF_DEPTH : FOUNDRY_WALL_HALF_DEPTH)
+              : side.normal.x * FOUNDRY_WALL_HALF_DEPTH);
           }
           const dx = bx - lx;
           const dz = bz - lz;

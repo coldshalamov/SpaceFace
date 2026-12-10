@@ -164,6 +164,15 @@ test('a hard physics:impact near a wall crescents its base; below the gate or fa
   assert.equal(scorches.length, 3, 'a partition blow crescents the partition base');
   assert.equal(fm.ring.worldX[scorches[2]], FOUNDRY_PARTITION_X - FOUNDRY_WALL_HALF_DEPTH);
   assert.equal(fm.ring.worldZ[scorches[2]], 500);
+
+  // The east face of partition_e crescents on the east side too (its stored normal points west,
+  // so the face must follow the blow, not the normal).
+  bus.emit('physics:impact', { aId: 1, bId: 99, dp: 9000, pos: { x: FOUNDRY_PARTITION_X + FOUNDRY_WALL_HALF_DEPTH + 10, z: 500 } });
+  scorches = slotsOf(fm, FLOOR_MARK_KIND.scorch);
+  assert.equal(scorches.length, 4, 'an east-side partition blow crescents the east face');
+  assert.equal(fm.ring.worldX[scorches[3]], FOUNDRY_PARTITION_X + FOUNDRY_WALL_HALF_DEPTH);
+  assert.equal(fm.ring.worldZ[scorches[3]], 500);
+  assert.ok(Math.abs(Math.abs(fm.ring.angle[scorches[3]]) - Math.PI) < 1e-3, 'angled facing the wall (-x from the east side)');
   fm.dispose();
 });
 
@@ -209,9 +218,33 @@ test('a settled scorch fades to 55% by 40 s and stays; a retiring totem mark sti
   assert.equal(fm.ring.retireSlot(totem, 1), true);
   fm.ring.step(0.5);
   fm.ring.computeSlotVisual(totem, vis);
-  assert.ok(Math.abs(vis.alpha - 0.5) < 1e-6, 'a retiring mark fades through the floor line to zero');
+  const totemAged = 1 - (1 - FLOOR_MARK_SCORCH_AGED_ALPHA) * (0.5 / FLOOR_MARK_SCORCH_FADE_S);
+  assert.ok(Math.abs(vis.alpha - 0.5 * totemAged) < 1e-3, 'a retiring mark fades through the floor line to zero');
   fm.ring.step(0.6);
   assert.equal(fm.ring.active[totem], 0, 'gone once its fade finishes');
+  fm.dispose();
+});
+
+test('an aged scorch retires FROM its settled 55%: no flash back to full black', () => {
+  const { fm, bus } = makeSystem([ship(1, 'fighter', 12)]);
+  bus.emit('entity:killed', { id: 1, type: 'ship', victimClass: 'fighter', killerId: 99, pos: { x: 0, z: 0 } });
+  const slot = slotsOf(fm, FLOOR_MARK_KIND.scorch)[0];
+  const vis = {};
+  fm.ring.step(50);
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.equal(vis.alpha, FLOOR_MARK_SCORCH_AGED_ALPHA, 'settled at the 55% floor');
+
+  assert.equal(fm.ring.retireSlot(slot, 2), true);
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.ok(Math.abs(vis.alpha - FLOOR_MARK_SCORCH_AGED_ALPHA) < 1e-3,
+    'retirement begins at 0.55 (aged factor x retire fade), not a pop to 1.0');
+
+  fm.ring.step(1);
+  fm.ring.computeSlotVisual(slot, vis);
+  assert.ok(Math.abs(vis.alpha - FLOOR_MARK_SCORCH_AGED_ALPHA * 0.5) < 1e-3, 'halfway through the retire fade');
+
+  fm.ring.step(1.1);
+  assert.equal(fm.ring.active[slot], 0, 'and it still reaches zero when the fade finishes');
   fm.dispose();
 });
 
