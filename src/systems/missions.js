@@ -84,6 +84,7 @@ import { ensureSpineBreakWorksite, isSpineBreakOperation, spineBreakOutcome, SPI
 // DETERMINISM (§0.5): board offers + spawn rolls use mulberry32(hash32(seed, …)); never Math.random.
 import { dedupWarn } from '../core/warnDedup.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
+import { ADVENTURE_EPISODES } from '../data/adventureEpisodes.js';
 import { installBlackFlagMissions, normalizeBlackFlagJobs } from '../missions/blackFlagMissions.js';
 import { CLEAN_CYLINDER, buildCleanCylinderOffer } from '../data/cleanCylinder.js';
 import { QUIET_PASSAGE, buildQuietPassageOffer, evaluatePassengerHeatProximity } from '../data/heatLure.js';
@@ -414,7 +415,7 @@ import {
 } from './missionShared.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
-import { counted } from '../core/numberFormat.js';
+import { counted, formatCredits } from '../core/numberFormat.js';
 
 // R6-partial — per-step coalescing of this system's own mission:updated publications.
 // The step's drives and the mixed-in ops can publish the same mission several times in
@@ -686,6 +687,9 @@ export const missions = {
     this._unsubs.push(bus.on('game:started', () => this.newGame()));
     this._unsubs.push(bus.on('tutorial:finished', () => this._releaseStoryNavigationAfterTutorial()));
     this._unsubs.push(bus.on('lanternWard:serviceCommitted', (p) => this.settleLanternWard(p?.receiptId)));
+    // Episode settle/take: the runner's clear pays the posted purse (or ends the taken job —
+    // _onEpisodeCleared owns both) and Kiln names the episode.
+    this._unsubs.push(bus.on('episode:cleared', (p) => this._onEpisodeCleared(p || {})));
     // The standing move is the world's answer to a finished job. factions stays the sole rep
     // writer; this capture reads its `complete_faction_mission` receipt — applied after clamps,
     // diminishing, and the run seal — so the completion line can NAME the move only when the
@@ -2203,6 +2207,10 @@ export const missions = {
     const id = `m_${state.missions.nextId++}`;
     const def = TYPE_BY_ID.get(offer.type);
     const durationS = Number(offer.duration_s);
+    // An episode job flies to its ring's sector, not back to the board that posted it: the
+    // Helios desk posts the yard raid, but the fight lives at the Forge.
+    const episodeRow = offer.params && offer.params.episodeId
+      ? ADVENTURE_EPISODES.find((entry) => entry && entry.id === offer.params.episodeId) : null;
     return {
       id, type: offer.type, stationId: offer.stationId || null, factionId: offer.factionId,
       params: JSON.parse(JSON.stringify(offer.params)), // own copy (progress mutates)
@@ -2304,6 +2312,7 @@ export const missions = {
         : {}),
       ...(setPieceCauseOf(offer)
         ? { upfrontCostCr: setPieceUpfrontCost(offer, this.state) } : {}),
+      ...(episodeRow ? { destStationId: null, destSectorId: episodeRow.sectorId } : {}),
       sourceOfferId: offer.id || null,
       giverId: offer.giverId || null,
       clientId: offer.clientId || offer.giverId || null,
@@ -2450,6 +2459,12 @@ export const missions = {
     }
     const waypoint = this._missionWaypoint(m);
     if (waypoint) this._setNavWaypoint(waypoint, options);
+    else if (current && current.kind === 'mission') {
+      // The tracked mission arms no waypoint of its own (an accepted episode): retire any
+      // stale mission course instead of flying the previous job's marker.
+      this.state.nav.waypoint = null;
+      this.bus.emit('nav:waypoint', null);
+    }
   },
 
   _refreshNavigation(options = {}) {
@@ -2651,6 +2666,10 @@ export const missions = {
 
   _missionWaypoint(m) {
     if (!m || m.status !== 'active') return null;
+    // An accepted episode carries no objective op and arms no nav waypoint
+    // (fh2-content-first-hour-episode-take): the HUD goal and the chart's ring markers own
+    // its fix, and the generic station waypoint would point back at the posting desk.
+    if (m.params && m.params.episodeId) return null;
     const sector = SECTOR_BY_ID.get(m.destSectorId);
     const station = STATION_INFO.get(m.destStationId);
     const title = m.title || 'Mission';
@@ -5081,6 +5100,56 @@ export const missions = {
   // =========================================================================================
   // The work owner authenticates the finite installed component; missions owns its sole reward.
   settleLanternWard(receiptId) { return settleLanternWard(this, receiptId); },
+
+  // fh2-content-first-hour-episode-settle: the episode runner already wrote the clear into
+  // missions.episodes before emitting; this settle pays the purse the card posted through the
+  // ordinary credit grant, files the same receipt a completed ticket files, and speaks Kiln's
+  // line for the episode. The runner emits exactly once per save; the receipt check keeps a
+  // replayed event from paying or speaking twice.
+  _onEpisodeCleared(payload) {
+    const episodeId = payload && typeof payload.id === 'string' && payload.id ? payload.id : null;
+    if (!episodeId || !this.state || !this.state.missions) return;
+    const alreadySettled = (this.state.missions.receipts || [])
+      .some((r) => r && r.missionId === episodeId && r.outcome === 'completed');
+    if (alreadySettled) return;
+    const rewardCr = Math.max(0, Math.round(Number(payload.rewardCr) || 0));
+    const name = typeof payload.name === 'string' && payload.name ? payload.name : episodeId;
+    if (rewardCr > 0) {
+      this.bus.emit('economy:grantCredits', { amount: rewardCr, reason: `episode:${episodeId}` });
+    }
+    if (!Array.isArray(this.state.missions.completedLog)) this.state.missions.completedLog = [];
+    this._logCompletion('episode', rewardCr, true);
+    this._recordMissionReceipt(
+      { id: episodeId, type: 'episode', title: name, reward_cr: rewardCr },
+      'completed', null, { rewardCr, repDelta: 0 },
+    );
+    if (rewardCr > 0) {
+      this.bus.emit('toast', {
+        text: `Episode clear: ${name} ${formatCredits(rewardCr, this.state, { sign: true })}`,
+        kind: 'success', ttl: 4,
+      });
+    }
+    const kilnLine = typeof payload.kilnLine === 'string' ? payload.kilnLine : '';
+    if (kilnLine) {
+      const voice = this.helpers && this.helpers.voice;
+      const said = voice && typeof voice.say === 'function'
+        && voice.say({ channel: 'comms', text: kilnLine, kind: 'info', ttl: 6, id: `episode-kiln:${episodeId}` });
+      if (!said) this.bus.emit('toast', { text: kilnLine, kind: 'info', ttl: 6 });
+    }
+    // A taken episode's job ends with its fight (fh2-content-first-hour-episode-take): the
+    // settle above already paid and receipted it, so the active row simply comes off YOURS.
+    // An episode cleared untaken has no active row here and changes nothing more.
+    const active = this.state.missions.active;
+    if (Array.isArray(active)) {
+      for (let i = active.length - 1; i >= 0; i--) {
+        const m = active[i];
+        if (!m || !m.params || m.params.episodeId !== episodeId) continue;
+        active.splice(i, 1);
+        this._clearMissionNav(m.id);
+        this.bus.emit('mission:updated', { missionId: m.id, episodeCleared: episodeId });
+      }
+    }
+  },
 
   // SF20-05: the course owner supplies the exact physical first finish; missions reserves one
   // reward before synchronous credit/presentation callbacks. Retries never mint a contract.

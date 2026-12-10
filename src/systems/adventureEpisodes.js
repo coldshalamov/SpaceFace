@@ -10,9 +10,11 @@
 // arms only when every listed id is already cleared in this save; when the last tracked hull
 // is down the episode clears exactly once — `episodes[id] = { clearedAt: simTime }` is written
 // through the first-hour mission-save normalize path (applyFirstHourDefaults('mission_save'),
-// the healer normalizeFirstHourMissionRows in missions.js wraps) and `episode:cleared { id }`
-// is emitted. The ring never re-arms for a cleared episode in that save. The rank-1 reward
-// item is granted by god-build-bridge on `episode:cleared`; this runner emits the event only.
+// the healer normalizeFirstHourMissionRows in missions.js wraps) and
+// `episode:cleared { id, clearedAt, name, rewardCr, kilnLine }` is emitted. The ring never
+// re-arms for a cleared episode in that save. The missions settle listener pays the row's
+// posted purse on that event and speaks the row's Kiln line; the rank-1 reward item stays
+// with god-build-bridge, which will grant it on the same event.
 //
 // Pure simulation: no Three.js, no DOM, no Math.random, no wall clock — placement is a
 // deterministic function of the player/site geometry, timing reads state.simTime. Called from
@@ -223,7 +225,11 @@ function clearEpisode(state, bus, row) {
   const bag = applyFirstHourDefaults('mission_save', state.missions);
   bag.episodes = { ...(bag.episodes || {}), [row.id]: { clearedAt } };
   state.missions = bag;
-  if (bus && typeof bus.emit === 'function') bus.emit('episode:cleared', { id: row.id, clearedAt });
+  if (bus && typeof bus.emit === 'function') {
+    bus.emit('episode:cleared', {
+      id: row.id, clearedAt, name: row.name, rewardCr: row.rewardCr, kilnLine: row.kilnLine,
+    });
+  }
 }
 
 /**

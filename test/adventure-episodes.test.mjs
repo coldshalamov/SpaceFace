@@ -15,7 +15,10 @@ import {
 } from '../src/data/starterJobs.js';
 import { composeEncounter } from '../src/systems/encounterComposer.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
-import { normalizeFirstHourMissionRows } from '../src/systems/missions.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { economy } from '../src/systems/economy.js';
+import { missions, normalizeFirstHourMissionRows } from '../src/systems/missions.js';
 import { shouldVirtualizeFarActor } from '../src/world/farActorTable.js';
 
 function makeBus() {
@@ -437,4 +440,85 @@ test('swarm runs and docked players never spawn a cast', () => {
   docked.entities.get(1).pos = { ...site.center };
   updateAdventureArenaSites(docked, dockedBus, 1 / 60, makeHelpers(docked));
   assert.equal(dockedBus.find('episode:spawned').length, 0, 'docked in the ring spawns nothing');
+});
+
+// fh2-content-first-hour-episode-settle: through the live runner on a real bus, with the real
+// missions settle listener and the real economy credit owner wired in. Crossing the ring and
+// killing the cast pays the posted purse exactly once, files the receipt, and Kiln names it.
+test('clearing the yard raid pays the posted purse, files the receipt, and Kiln names the clear', () => {
+  const row = ADVENTURE_EPISODES.find((r) => r.id === 'episode_yard_raid');
+  const site = yardSite();
+  const state = createGameState(312);
+  state.mode = 'flight';
+  state.simTime = 100;
+  state.playerId = 1;
+  state.world.currentSectorId = 'sector_vesta_forge';
+  state.settings.gameplay.tutorialHints = false;
+  state.onboarding = { active: false, finished: true };
+  state.player.cargo = { items: {}, capVolume: 40, usedVolume: 0, usedMass: 0 };
+  const pilot = {
+    id: 1, type: 'ship', alive: true, hull: 1000, hullMax: 1000,
+    pos: { x: site.center.x + 700, z: site.center.z }, vel: { x: 0, z: 0 }, rot: 0, mass: 40, data: {},
+  };
+  state.entities.set(1, pilot);
+  if (Array.isArray(state.entityList)) state.entityList.push(pilot);
+
+  const bus = createBus();
+  const grants = [];
+  const spoken = [];
+  const toasts = [];
+  const cleared = [];
+  bus.on('economy:grantCredits', (p) => grants.push({ ...p }));
+  bus.on('toast', (p) => toasts.push(p));
+  bus.on('episode:cleared', (p) => cleared.push(p));
+
+  const econ = Object.create(economy);
+  econ.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  const host = Object.create(missions);
+  host.init({
+    state, bus,
+    helpers: { voice: { say(p) { spoken.push(p); return true; } } },
+    registry: { get: () => null },
+  });
+  state.player.credits = 500;
+  const helpers = makeHelpers(state);
+
+  // Cross the ring: the cast fields, and nothing is paid or spoken yet.
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(castOf(state, row.id).length, 6, 'crossing in fields the cast');
+  assert.equal(state.player.credits, 500, 'no purse before the clear');
+  assert.equal(spoken.length, 0, 'Kiln says nothing before the clear');
+
+  // The last hull goes down: the purse the card posted lands, Kiln names the episode.
+  killAll(state, row.id);
+  state.simTime = 754;
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(cleared.length, 1, 'the runner clears once');
+  assert.equal(cleared[0].id, row.id);
+  assert.equal(cleared[0].rewardCr, row.rewardCr);
+  assert.equal(cleared[0].kilnLine, row.kilnLine);
+  assert.deepEqual(grants, [{ amount: row.rewardCr, reason: `episode:${row.id}` }],
+    'the purse rides the ordinary credit grant');
+  assert.equal(state.player.credits, 500 + row.rewardCr, 'the posted purse lands in credits');
+
+  const receipt = (state.missions.receipts || []).find((r) => r.missionId === row.id);
+  assert.ok(receipt, 'the settle receipt is filed');
+  assert.equal(receipt.outcome, 'completed');
+  assert.equal(receipt.rewardCr, row.rewardCr);
+  assert.equal(receipt.title, row.name);
+  assert.ok(
+    toasts.some((t) => t && typeof t.text === 'string' && t.text.includes('1,400 cr')),
+    'the receipt toast names the purse',
+  );
+  assert.equal(spoken.length, 1, 'Kiln speaks once');
+  assert.equal(spoken[0].text, row.kilnLine);
+  assert.equal(spoken[0].channel, 'comms');
+
+  // Exactly once: standing in the worked ring re-fires nothing, and a replayed clear event
+  // pays nothing and speaks nothing a second time.
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  bus.emit('episode:cleared', cleared[0]);
+  assert.equal(state.player.credits, 500 + row.rewardCr, 'no second purse');
+  assert.equal(grants.length, 1);
+  assert.equal(spoken.length, 1, 'no second Kiln line');
 });
