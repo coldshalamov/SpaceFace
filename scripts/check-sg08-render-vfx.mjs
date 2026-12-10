@@ -356,7 +356,7 @@ function makeHarness(overrides = {}) {
     && !system._particleMat.fragmentShader.includes('texture2D'),
     'particle fragment must procedurally animate trail flow (landed shard-sliver shader)');
   assert(system._particleMat.uniforms.uTrailTime, 'particle shader must animate warp via uTrailTime');
-  assert(system._trailStreakPool && system._trailStreakPool.capacity > 0, 'trail streak pool must be initialized');
+  assert(system._leanEffects && system._leanEffects.families.streak.activeCapacity > 0, 'lean trail streak family must be initialized');
   const fleet = system._energy && system._energy.fleet;
   assert(fleet, 'family production fleet required');
   const playerStream = system._energy.plasmaStream;
@@ -400,7 +400,7 @@ function makeHarness(overrides = {}) {
     particleShader: system._particleMat.type,
     particleProcedural: system._particleMat.fragmentShader.includes('trailSampleProcedural'),
     particleTrailTime: !!system._particleMat.uniforms.uTrailTime,
-    streakPoolCap: system._trailStreakPool.capacity,
+    streakPoolCap: system._leanEffects.families.streak.activeCapacity,
     productionPlume: true,
     productionFamilies: [playerStream.group.visible, vector.group.visible],
     engineProfileId: system._energy && system._energy.engineProfileId,

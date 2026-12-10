@@ -260,8 +260,8 @@ test('VFX destroy retires owned roots once and is safe after renderer state disa
 
   const particleGeometry = system._pGeo;
   const particleMaterial = system._particleMat;
-  const trailGeometry = system._trailStreakPool.mesh.geometry;
-  const trailMaterial = system._trailStreakPool.mesh.material;
+  const trailGeometry = system._leanEffects.families.streak.mesh.geometry;
+  const trailMaterial = system._leanEffects.families.streak.mesh.material;
   const spriteBucket = system._spriteBatches.glow;
   const spriteGeometry = spriteBucket.mesh.geometry;
   const spriteMaterial = spriteBucket.mesh.material;

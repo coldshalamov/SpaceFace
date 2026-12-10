@@ -515,7 +515,7 @@ async function prepareElectronCombatReadabilityTarget(targetPage) {
       vfx.update = () => {};
       vfx._combatBeams?.clear();
       vfx._explosions?.clear();
-      while (vfx._liveTrailStreakCount > 0) vfx._retireTrailStreak(vfx._activeTrailStreaks[0]);
+      vfx._clearTrailStreaks();
       while (vfx._liveSpriteCount > 0) vfx._retireSprite(vfx._activeSprites[0]);
       while (vfx._liveCount > 0) vfx._retireParticle(vfx._activeParticles[0]);
       vfx._integrateParticles(0);

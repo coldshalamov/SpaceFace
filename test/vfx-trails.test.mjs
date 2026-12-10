@@ -56,6 +56,8 @@ test('live streak producers spawn once into the lean family and age out on the G
     const receipt = system._spawnProjectileTrailStreak(10, 0, 20, 1, 0.3, 5, 0.6, '#ffb36a', 12, -4, 1, 0);
     assert.ok(receipt, 'a projectile trail streak is admitted');
     assert.equal(pool.liveCount('streak'), before + 1, 'exactly one lean streak, no doubled trail');
+    assert.equal(system._liveTrailStreakCount, before + 1,
+      'the legacy live-count name now reports the lean family, the one trail system');
 
     const engineReceipt = system._spawnTrailStreak(30, 0, 40, 1, 0.22, 6, 0.5, '#88aaff', -8, 2);
     assert.ok(engineReceipt, 'an engine-trail streak is admitted');

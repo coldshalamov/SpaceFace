@@ -1026,7 +1026,7 @@ async function prepareCaptureTarget(targetPage) {
       }
       try { vfx._resetPendingDetonations?.(); } catch (_) {}
       try { vfx._resetCollisionPresentation?.(); } catch (_) {}
-      while (vfx._liveTrailStreakCount > 0) vfx._retireTrailStreak(vfx._activeTrailStreaks[0]);
+      vfx._clearTrailStreaks();
       while (vfx._liveSpriteCount > 0) vfx._retireSprite(vfx._activeSprites[0]);
       while (vfx._liveCount > 0) vfx._retireParticle(vfx._activeParticles[0]);
       vfx._integrateParticles(0);
@@ -2095,11 +2095,11 @@ async function capture(file, scenario, options = {}) {
     ).filter(Boolean) : [];
     const liveStreaks = vfx ? Array.from(
       { length: vfx._liveTrailStreakCount || 0 },
-      (_, index) => vfx._ts[vfx._activeTrailStreaks[index]],
+      (_, index) => vfx._ts?.[vfx._activeTrailStreaks?.[index]],
     ).filter(Boolean) : [];
-    const streakIndex = vfx?._liveTrailStreakCount > 0 ? vfx._activeTrailStreaks[0] : -1;
+    const streakIndex = vfx?._liveTrailStreakCount > 0 ? (vfx._activeTrailStreaks?.[0] ?? -1) : -1;
     const spriteIndex = vfx?._liveSpriteCount > 0 ? vfx._activeSprites[0] : -1;
-    const streak = streakIndex >= 0 ? vfx._ts[streakIndex] : null;
+    const streak = streakIndex >= 0 ? vfx._ts?.[streakIndex] : null;
     const sprite = spriteIndex >= 0 ? vfx._spr[spriteIndex] : null;
     const beam = vfx?._combatBeams?._entries?.find((entry) => entry.active) || null;
     const projectile = window.__sfCombatProjectileVisual;

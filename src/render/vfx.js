@@ -3830,11 +3830,20 @@ export const vfx = {
       axisX, axisZ, admissionPriority);
   },
 
+  // Live streak count for diagnostics and capture scripts: the lean GPU
+  // streak family is the only trail pool, so it owns this number now.
+  get _liveTrailStreakCount() {
+    return this._leanEffects ? this._leanEffects.liveCount('streak') : 0;
+  },
+
   // Capture/acceptance scripts still call the old CPU-pool housekeeping names.
   // There is one trail system now (the GPU-aged lean streak family): records
-  // retire by age in the vertex stage, so retiring/committing a CPU slot is a
-  // no-op here; clearing still empties the lean streak family.
-  _retireTrailStreak() {},
+  // retire by age in the vertex stage and there is no per-slot retire, so a
+  // legacy retire empties the family (the scripts use it to clear before a
+  // capture); committing is a no-op because the lean pool commits itself.
+  _retireTrailStreak() {
+    this._leanEffects?.clear(['streak']);
+  },
 
   _clearTrailStreaks() {
     this._leanEffects?.clear(['streak']);
