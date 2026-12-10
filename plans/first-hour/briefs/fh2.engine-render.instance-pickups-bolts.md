@@ -14,5 +14,9 @@
 - **Done means on:** Every drop in the first hour.
 - **Check:** `node --test test/instance-layer.test.mjs`; `node scripts/engine/world-stills.mjs` loot still.
 - **Budget:** 70 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-ships-crowd
+- **Depends on:** fh2-engine-render-instance-ships-crowd, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 3
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

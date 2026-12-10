@@ -21,3 +21,26 @@
 - **Budget:** 90 minutes. **Seat:** devin-lane1
 - **Depends on:** fh2-engine-sim-15, fh2-engine-sim-16, fh2-engine-sim-16b
 - **Wave:** 1
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** This is where the 4.3 ms AI row actually drops: doctrine enemies on rows. The 17-22b group shares one number.
+- **Depends on (current):** fh2-engine-sim-15, fh2-engine-sim-16, fh2-engine-sim-a1-land-pr1365
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock)`
+- Before number (source): tacticalAI plus tacticalAI.pack ms per step, best of 3.
+- Target: Falls toward 1.5 ms by sim-22b (rebuild.A estimate 1.2-1.8).
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

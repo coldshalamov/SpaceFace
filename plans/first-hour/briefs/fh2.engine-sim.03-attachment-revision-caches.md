@@ -18,3 +18,7 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** none
 - **Wave:** 1
+
+## Bench slot (2026-12-09)
+
+Performance slot 6c in PERFORMANCE-PLAN.md. Bench: `npm run -s check:sim-budget; the number is the counter row this job names, committed with --lower.` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

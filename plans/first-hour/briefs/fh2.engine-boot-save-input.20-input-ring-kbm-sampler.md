@@ -21,3 +21,7 @@
 - **Budget:** 90 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-boot-save-input-07-sim-init-at-title, fh2-engine-render-transport-misc-delete, fh2-feel-frame-19-pointer-ray-core
 - **Wave:** 3
+
+## Bench slot (2026-12-09)
+
+Performance slot 6g in PERFORMANCE-PLAN.md. Bench: `the bench in this job brief; it runs only if its gate reading (entity-walk counter, audio render ms, inputToPhotonP95Ms above 50) says the work is still needed.` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

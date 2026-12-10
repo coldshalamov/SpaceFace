@@ -14,5 +14,9 @@
 - **Done means on:** Always.
 - **Check:** `node --test test/zero-presented-hidden.test.mjs`.
 - **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-residency-fold, fh2-engine-render-load-step-hooks
+- **Depends on:** fh2-engine-render-residency-fold, fh2-engine-render-load-step-hooks, fh2-engine-render-hitch-ring-player-build, fh2-engine-render-wave-proof-readout, fh2-perf-frame-bench
 - **Wave:** 3
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

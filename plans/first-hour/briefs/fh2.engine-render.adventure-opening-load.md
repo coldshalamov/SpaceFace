@@ -21,3 +21,7 @@
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-instance-flip-delete. The lead decided this at 12-08 18:50: until that job turns the lean body path on, `_makeLevelBodiesResident` skips on the default launch, so a levelBodies handle would wait on nothing. Load-step-hooks was reverted, and boot-stage-ledger already landed.
 - **Wave:** 1
+
+## Bench slot (2026-12-09)
+
+Performance slot 6e in PERFORMANCE-PLAN.md. Bench: `node scripts/engine/read-proof.mjs boot-stage ledger on the default launch; the number is the stage this job names (load stage ms, late compile count).` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

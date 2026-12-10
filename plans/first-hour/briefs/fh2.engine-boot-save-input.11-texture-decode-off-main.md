@@ -15,5 +15,9 @@
 - **Done means on:** Every launch.
 - **Check:** `node --test test/opening-decode-parallel.test.mjs`.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-engine-render-frame-budget-one-ledger, fh2-look-world-texture-sharpness
+- **Depends on:** fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-perf-prepare-spine, fh2-look-world-texture-sharpness, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 3
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

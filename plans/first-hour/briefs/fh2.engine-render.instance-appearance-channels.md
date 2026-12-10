@@ -16,5 +16,9 @@
 - **Done means on:** Any instanced body has all channels.
 - **Check:** `node --test test/instance-appearance.test.mjs`; `node scripts/engine/world-stills.mjs` frozen-rock still.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-table-feed
+- **Depends on:** fh2-engine-render-instance-table-feed, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 2
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it. This job is in the early render chain (stage 5a): it runs on the render lane from day 1, beside the sim stage, and the rocks job is the go or no-go for the whole instance chain.

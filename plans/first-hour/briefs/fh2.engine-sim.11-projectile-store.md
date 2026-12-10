@@ -19,3 +19,26 @@
 - **Budget:** 90 minutes. **Seat:** devin-lane2
 - **Depends on:** fh2-feel-swarm-curve-38, fh2-engine-sim-09, fh2-engine-sim-44, fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Dependencies on sim-44 and sim-39 removed. State the fold-at-cap rule against a capacity of 1024 (RENDER_PROJECTILE_CAPACITY is 4096, sim-47 plans 2000-bolt volleys). Store columns are views onto the lane core fly columns so flyBatch needs no copy. Land per job when green and wired in, not as one unmerged branch.
+- **Depends on (current):** fh2-feel-swarm-curve-38, fh2-engine-sim-09, fh2-feel-swarm-curve-02, fh2-feel-swarm-curve-03, fh2-feel-swarm-curve-06, fh2-engine-sim-39, fh2-engine-render-sim-garbage
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --load=god --gate=12`
+- Before number (source): God-scene mean ms per tick and allocBytesPerTick god row, once.
+- Target: Allocation per tick lower (commit --lower) and no mean regression.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

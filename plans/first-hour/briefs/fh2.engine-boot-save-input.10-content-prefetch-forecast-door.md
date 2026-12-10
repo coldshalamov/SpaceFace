@@ -18,3 +18,7 @@
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-boot-stage-ledger, fh2-engine-render-title-plate, fh2-engine-render-adventure-opening-load, fh2-engine-render-archetype-load-step, fh2-engine-render-residency-fold, fh2-engine-boot-save-input-06-sim-channel-frame0, fh2-engine-boot-save-input-07-sim-init-at-title
 - **Wave:** 2
+
+## Bench slot (2026-12-09)
+
+Performance slot 6e in PERFORMANCE-PLAN.md. Bench: `node scripts/engine/read-proof.mjs boot-stage ledger on the default launch; the number is the stage this job names (load stage ms, late compile count).` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

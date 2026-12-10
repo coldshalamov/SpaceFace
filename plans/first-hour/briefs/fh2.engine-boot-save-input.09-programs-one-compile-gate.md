@@ -17,5 +17,32 @@
 - **Done means on:** Every launch, both doors, cold and warm.
 - **Check:** `node --test test/compile-one-gate.test.mjs test/title-warm-lead.test.mjs`; the existing program-trace test; `npm run -s check:sim`.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-boot-stage-ledger, fh2-engine-render-load-step-hooks, fh2-engine-render-archetype-load-step, fh2-engine-boot-save-input-08-program-binary-cache-delete, fh2-engine-render-adventure-opening-load, fh2-engine-render-in-flight-build-queue-delete
+- **Depends on:** fh2-engine-render-boot-stage-ledger, fh2-engine-render-archetype-load-step, fh2-engine-boot-save-input-08-program-binary-cache-delete, fh2-engine-render-in-flight-build-queue-delete, fh2-perf-frame-bench
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Dependency on adventure-opening-load dropped (file serialisation behind the instance chain). The veil compile list is the headless programKeyTable(needSet) output (fh2-perf-program-table-gate), not a scene walk. Delete the 20 s first-flight hold (pipelineAutoFlushPolicy.js:15, shouldDeferPipelineAutoFlush :27-47) so no link streams into live frames 20 s after launch.
+- **Depends on:** fh2-engine-render-boot-stage-ledger, fh2-engine-render-archetype-load-step, fh2-engine-boot-save-input-08-program-binary-cache-delete, fh2-engine-render-in-flight-build-queue-delete, fh2-perf-frame-bench
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node --test test/compile-one-gate.test.mjs; read-proof compile-class hitches on one played session`
+- Before number (source): Compile-class hitch count at 15-25 s of first flight, once.
+- Target: Zero compile hitches after the veil.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

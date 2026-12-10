@@ -16,5 +16,32 @@
 - **Done means on:** Nothing to switch; the game loads through the same owners it already uses.
 - **Check:** `node --test test/content-manifest.test.mjs test/opening-submission-plan.test.mjs`; `npm run -s check:sim` (must not move).
 - **Budget:** 40 minutes. **Seat:** deepseek
-- **Depends on:** fh2-engine-render-draw-guards-delete, fh2-engine-render-post-graph-default
+- **Depends on:** fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 4
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** No dependencies; delete the 360 lines nothing calls. Tier 1.
+- **Depends on:** fh2-perf-frame-bench, fh2-perf-main-lane-bench
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node --check on touched files`
+- Before number (source): Line count.
+- Target: Lines gone, tests green.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 40 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

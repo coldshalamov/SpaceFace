@@ -15,5 +15,9 @@
 - **Done means on:** Used by the player rig immediately; crowd ships in the next job.
 - **Check:** `node --test test/ship-micro-motion.test.mjs`.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-table-feed
+- **Depends on:** fh2-engine-render-instance-table-feed, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 2
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

@@ -15,7 +15,7 @@
 - **Deletes:** The per-set `resources` disposal loops.
 - **Done means on:** Every Swarm run end and every Again.
 - **Budget:** 80 minutes. **Seat:** lane
-- **Depends on:** none
+- **Depends on:** fh2-perf-frame-bench
 - **Wave:** 2
 
 ## Lead correction (12-09, verified at HEAD)
@@ -35,3 +35,7 @@ Tier 2 (render lifecycle, no look change). `node --test test/scene-leave-disposa
 - Edge cases off the ordinary route (debug flags, windows under 1280x720, saves from builds nobody has) get a note, not a fix, unless they crash, lose input or corrupt a save.
 - A test red before you started is not yours: name it and move on. One review fix round, then land or revert.
 - Test through the live producer (the real `createFoundrySet` and `createArenaStageSet`), never by setting the field by hand.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

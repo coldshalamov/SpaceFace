@@ -19,7 +19,7 @@
 - **Done means on:** Default launch, every preset.
 - **Check:** see Risk tier and checks.
 - **Budget:** 45 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-gpu-frame-split
+- **Depends on:** fh2-engine-render-gpu-frame-split, fh2-perf-frame-bench, fh2-perf-frame-bench-gpu
 - **Wave:** 3
 
 ## Risk tier and checks
@@ -36,3 +36,30 @@ Tier 2 (draw order only; the picture must not change). Checks: `node --test test
 - Edge cases off the ordinary route (debug flags, windows under 1280x720, saves from builds nobody has) get a note, not a fix, unless they crash, lose input or corrupt a save.
 - A test red before you started is not yours: name it and move on. One review fix round, then land or revert.
 - Test through the live producer, never by setting the field by hand.
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Lands only if the world pass on foundry-r12-t300 shows the deck as a measurable slice; otherwise revert with two lines.
+- **Depends on:** fh2-engine-render-gpu-frame-split, fh2-perf-frame-bench, fh2-perf-frame-bench-gpu
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/engine/world-stills.mjs gpu foundry-r12-t300`
+- Before number (source): World pass ms, once.
+- Target: Deck slice measurable and reduced, or revert.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 45 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-frame-bench-gpu: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

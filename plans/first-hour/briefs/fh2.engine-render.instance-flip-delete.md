@@ -27,5 +27,32 @@
 - **Done means on:** There is no off.
 - **Check:** `node --test test/instance-layer.test.mjs test/no-per-entity-crowd-meshes.test.mjs test/no-new-off-switches.test.mjs`; `node scripts/engine/instance-layer-bench.mjs`.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-debris-wrecks, fh2-engine-render-instance-picking
+- **Depends on:** fh2-engine-render-instance-debris-wrecks, fh2-engine-render-instance-picking, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 4
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Do not delete compiledWorldDrawCommands.js here: spaceRenderGraph.js:27 imports it and it is the retained command table the High route plans. Fold its rigid layout into the instance layer or delete it only after post-graph-default. Remove opaqueMaterialBatch.js from any file list (deleted 66355916a5d). Run only after the rocks gate passes. Resident only the run own boss pack, release sector meshes on leave, serialise appends.
+- **Depends on:** fh2-engine-render-instance-debris-wrecks, fh2-engine-render-instance-picking, fh2-perf-frame-bench, fh2-perf-main-lane-bench
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/engine/world-stills.mjs time --only=foundry-r12-t700`
+- Before number (source): prepareFrame p50 and scene object count, once.
+- Target: Switch BODIES_LEAN_DEFAULT gone; prepareFrame p50 at most the value after the rocks job.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

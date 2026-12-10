@@ -14,5 +14,9 @@
 - **Done means on:** Every wreck and debris body.
 - **Check:** `node --test test/instance-layer.test.mjs`; `npm run -s check:assets:live` re-pointed or deleted in the same change.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-pickups-bolts
+- **Depends on:** fh2-engine-render-instance-pickups-bolts, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 3
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

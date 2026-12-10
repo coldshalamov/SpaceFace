@@ -15,5 +15,32 @@
 - **Done means on:** Every texture in every mode.
 - **Check:** Own-tree `node --test test/texture-anisotropy.test.mjs`; one before and after still pair opened by eye.
 - **Budget:** 40 minutes. **Seat:** deepseek
-- **Depends on:** none
+- **Depends on:** fh2-perf-frame-bench
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Take the comparison still at WS_VIEWPORT=1920x1080 WS_RESOLUTION=1080; the change is invisible below display size. Anisotropy cost on the iGPU is read with the gpu bench, not by feel.
+- **Depends on:** fh2-perf-frame-bench
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/engine/world-stills.mjs gpu foundry-r12-t300`
+- Before number (source): Total GPU ms before, once.
+- Target: Look improved in the opened PNG; GPU cost under 0.5 ms.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 40 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

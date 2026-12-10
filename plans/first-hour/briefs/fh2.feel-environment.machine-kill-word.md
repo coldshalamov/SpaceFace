@@ -15,5 +15,5 @@
 - **Done means on:** The first thrown machine kill of a round shows its word on the ordinary route. No flag, no default-off switch (`test/no-new-off-switches.test.mjs`).
 - **Check:** node scripts/ui-bench.mjs --shot=swarm-hud (open the PNG); node --test on swarm juice tests (git grep -l swarmJuice -- test). Never a game boot.
 - **Budget:** 45 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-environment-foundry-machines-catch-throws, fh2-feel-swarm-curve-32b
+- **Depends on:** fh2-feel-environment-foundry-machines-catch-throws, fh2-feel-swarm-curve-32b, fh2-converge-kill-words-sim-marker, fh2-converge-kill-words-one-surface, fh2-converge-kill-words-sim-marker, fh2-converge-kill-words-one-surface
 - **Wave:** 3

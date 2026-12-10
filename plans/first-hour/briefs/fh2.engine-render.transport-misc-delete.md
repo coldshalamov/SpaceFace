@@ -15,3 +15,7 @@
 - **Budget:** 60 minutes. **Seat:** deepseek
 - **Depends on:** fh2-engine-render-facade-copy-delete
 - **Wave:** 3
+
+## Bench slot (2026-12-09)
+
+Bench: `node scripts/engine/main-lane-bench.mjs --scene=swarm6`. Number: the reply fold, reconcile and event replay rows, before and after; target 0 for the deleted paths, and `git grep` of the deleted symbols returns 0. The job reverts if the rows do not fall past noise.

@@ -4,6 +4,7 @@
 - **Feel / skill / environment:** Feel: none directly; it is the instrument the other seven GPU jobs are judged by. Skill: none. Environment: none.
 - **Lane:** render. **Risk tier:** 2.
 - **Design call:**
+- **Split (2026-12-09):** this job is the final piece of a split of the original 110-minute job. The CPU lanes, histogram and world-pace half moved to fh2-engine-render-gpu-frame-split-lanes (it lands first, hour 0-2); this job is the GPU half only (gpuTimers on, splitForSeq, the GPU columns). The design call above is the whole design; do only the Build steps listed here.
   - `src/render/gpuTimers.js` exists (577 lines, `EXT_disjoint_timer_query`, non-blocking readback) but is OFF in the player build: `renderer.js` creates it (about line 10982) and only probe scripts ever call `setEnabled(true)`. Switch it ON at renderer creation for every tier whose context reports the extension, and leave `unavailable` as the silent answer elsewhere (software tier, Safari). No setting, no overlay, no hidden key.
   - One query per pass, never nested (the module already refuses nesting). The render graph already labels its passes (`graphAo`, `graphAtmosphere`, `graphBloom`, `graphComposite`, `graphDistortion`, the shadow label and the world label in `spaceRenderGraph.js` about line 1130). The bloom wrapper keeps its own labels until `fh2-engine-render-post-graph-default` deletes it; this job uses whatever labels the route draws and adds no new pass.
   - The worst-frame record is `src/core/hitchRecorder.js`'s 256-slot ring (landed by `fh2-engine-render-hitch-ring-player-build`; typed arrays, strings only at write time). Add six `Float32Array(HITCH_RING_SIZE)` columns: `gpuShadowMs`, `gpuWorldMs`, `gpuAoMs`, `gpuAtmoMs`, `gpuBloomMs`, `gpuCompositeMs`, plus `gpuTotalMs` and three `Uint16Array` columns `drawCalls`, `triangles` (in thousands) and `programs`.
@@ -41,3 +42,26 @@ Tier 2 (a render-side instrument wired into a session record; no simulation, no 
 - Edge cases off the ordinary route (debug flags, windows under 1280x720, saves from builds nobody has) get a note, not a fix, unless they crash, lose input or corrupt a save.
 - A test red before you started is not yours: name it and move on. One review fix round, then land or revert.
 - Test through the live producer, never by setting the field by hand.
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- The CPU phase columns, histogram, world pace and read-proof prints moved to fh2-engine-render-gpu-frame-split-lanes. This job is the GPU half only and depends on it (both edit hitchRecorder.js, so they run in sequence).
+- **Depends on (current):** fh2-engine-render-gpu-frame-split-lanes
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node --test test/gpu-frame-split.test.mjs test/gpu-timer-attribution.test.mjs test/hitch-recorder.test.mjs`, then read-proof on one local laptop session
+- Before number (source): No GPU split exists anywhere in a player session.
+- Target: every worst row filled or explicitly -1; zero allocation growth over 600 synthetic frames.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 70 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

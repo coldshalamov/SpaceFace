@@ -4042,11 +4042,14 @@
       "src/render/rockTriplanar.js",
       "test/texture-anisotropy.test.mjs"
     ],
-    "dependsOn": [],
+    "dependsOn": [
+      "fh2-perf-frame-bench"
+    ],
     "budgetMin": 40,
     "wave": 2,
     "playerValue": 3,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 3
   },
   {
     "id": "fh2-look-world-arena-rock-themes",
@@ -4351,7 +4354,7 @@
       "fh2-feel-frame-34-boss-framing",
       "fh2-look-world-place-stills",
       "fh2-look-world-foundry-light-splat-sources",
-      "fh2-engine-render-static-matrices-freeze"
+      "fh2-perf-scene-walk-delete"
     ],
     "budgetMin": 60,
     "wave": 4,
@@ -4404,7 +4407,7 @@
       "fh2-look-world-foundry-light-splat-sources",
       "fh2-look-world-particle-pool-spark-ember-families",
       "render-frame.post-graph-default",
-      "fh2-engine-render-static-matrices-freeze"
+      "fh2-perf-scene-walk-delete"
     ],
     "budgetMin": 90,
     "wave": 4,
@@ -5831,7 +5834,8 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 6,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-render-sim-garbage",
@@ -5856,7 +5860,8 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 5,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-01",
@@ -5876,7 +5881,9 @@
     "budgetMin": 75,
     "wave": 1,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6c"
   },
   {
     "id": "fh2-engine-sim-02",
@@ -5895,7 +5902,8 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-03",
@@ -5916,7 +5924,9 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6c"
   },
   {
     "id": "fh2-engine-sim-04",
@@ -5935,7 +5945,9 @@
     "budgetMin": 45,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6c"
   },
   {
     "id": "fh2-engine-sim-05",
@@ -5956,7 +5968,8 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 1
   },
   {
     "id": "fh2-engine-sim-07",
@@ -5978,7 +5991,9 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6c"
   },
   {
     "id": "fh2-engine-sim-08",
@@ -6000,7 +6015,9 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6c"
   },
   {
     "id": "fh2-engine-sim-09",
@@ -6022,7 +6039,8 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 1
   },
   {
     "id": "fh2-engine-sim-10",
@@ -6044,7 +6062,8 @@
     "budgetMin": 70,
     "wave": 1,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 1
   },
   {
     "id": "fh2-engine-sim-11",
@@ -6065,7 +6084,6 @@
     "dependsOn": [
       "fh2-feel-swarm-curve-38",
       "fh2-engine-sim-09",
-      "fh2-engine-sim-44",
       "fh2-feel-swarm-curve-02",
       "fh2-feel-swarm-curve-03",
       "fh2-feel-swarm-curve-06",
@@ -6076,7 +6094,9 @@
     "wave": 2,
     "playerValue": 5,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   },
   {
     "id": "fh2-engine-sim-12",
@@ -6102,7 +6122,9 @@
     "wave": 2,
     "playerValue": 5,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   },
   {
     "id": "fh2-engine-sim-13",
@@ -6127,7 +6149,9 @@
     "wave": 2,
     "playerValue": 5,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   },
   {
     "id": "fh2-engine-sim-14",
@@ -6157,7 +6181,9 @@
     "wave": 2,
     "playerValue": 4,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   },
   {
     "id": "fh2-engine-sim-14b",
@@ -6182,7 +6208,9 @@
     "wave": 2,
     "playerValue": 5,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   },
   {
     "id": "fh2-engine-sim-15",
@@ -6201,15 +6229,14 @@
       "test/ai-event-gate.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-16b",
-      "fh2-engine-sim-09",
       "fh2-engine-sim-a1-land-pr1365"
     ],
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-16",
@@ -6225,14 +6252,14 @@
       "test/combat-doctrine-pure-step.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-16b",
       "fh2-engine-sim-a1-land-pr1365"
     ],
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-17",
@@ -6256,14 +6283,14 @@
     "dependsOn": [
       "fh2-engine-sim-15",
       "fh2-engine-sim-16",
-      "fh2-engine-sim-16b",
       "fh2-engine-sim-a1-land-pr1365"
     ],
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 4,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-18",
@@ -6283,14 +6310,14 @@
       "test/ai-core-effects.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-17",
-      "fh2-engine-sim-14c"
+      "fh2-engine-sim-17"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-19",
@@ -6317,7 +6344,8 @@
     "wave": 2,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-20",
@@ -6344,7 +6372,8 @@
     "wave": 2,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-21",
@@ -6368,7 +6397,8 @@
     "wave": 2,
     "playerValue": 3,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-22",
@@ -6395,7 +6425,8 @@
     "wave": 2,
     "playerValue": 4,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-22b",
@@ -6414,13 +6445,14 @@
     "dependsOn": [
       "fh2-engine-sim-22",
       "fh2-engine-sim-10",
-      "fh2-engine-sim-40"
+      "fh2-perf-body-passes"
     ],
     "budgetMin": 60,
     "wave": 2,
     "playerValue": 4,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-23",
@@ -6441,14 +6473,15 @@
     "dependsOn": [
       "fh2-engine-sim-22b",
       "fh2-engine-sim-31",
-      "fh2-engine-render-pace-assist",
       "fh2-feel-verbs-hero-beat-world-stop"
     ],
     "budgetMin": 80,
     "wave": 2,
     "playerValue": 4,
     "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-29",
@@ -6469,7 +6502,8 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-33",
@@ -6488,9 +6522,10 @@
     ],
     "dependsOn": [],
     "budgetMin": 80,
-    "wave": 2,
+    "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-43",
@@ -6534,7 +6569,9 @@
     "budgetMin": 75,
     "wave": 4,
     "playerValue": 5,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6e"
   },
   {
     "id": "fh2-engine-render-archetype-id-column",
@@ -6557,7 +6594,9 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
   },
   {
     "id": "fh2-engine-render-archetype-load-step",
@@ -6580,12 +6619,14 @@
     "dependsOn": [
       "fh2-engine-render-archetype-table-cook",
       "fh2-engine-render-load-step-hooks",
-      "render-frame.program-cache"
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 5,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-archetype-table-cook",
@@ -6605,7 +6646,9 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-boot-stage-ledger",
@@ -6629,7 +6672,8 @@
     "budgetMin": 60,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-combat-readers-move",
@@ -6655,7 +6699,9 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-draw-guards-delete",
@@ -6675,12 +6721,16 @@
       "test/lean-passes-residency.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-in-flight-build-queue-delete"
+      "fh2-engine-render-in-flight-build-queue-delete",
+      "fh2-engine-boot-save-input-09-programs-one-compile-gate",
+      "fh2-perf-program-table-gate",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 80,
     "wave": 2,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-facade-copy-delete",
@@ -6698,12 +6748,16 @@
       "src/render/presentationQueries.js"
     ],
     "dependsOn": [
-      "fh2-engine-render-fence-delete"
+      "fh2-engine-render-fence-delete",
+      "fh2-perf-main-lane-bench",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
   },
   {
     "id": "fh2-engine-render-feed-combat-groups",
@@ -6725,7 +6779,9 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-fence-delete",
@@ -6747,37 +6803,16 @@
     ],
     "dependsOn": [
       "fh2-engine-render-worker-single-publish",
-      "fh2-engine-render-main-lane-delete"
+      "fh2-engine-render-main-lane-delete",
+      "fh2-perf-main-lane-bench",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-render-frame-budget-one-ledger",
-    "title": "Uploads, compiles and admissions share one per-frame time budget",
-    "area": "engine-render",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.frame-budget-one-ledger.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/core/frameTaskScheduler.js",
-      "src/render/admissionSliceBudget.js",
-      "src/render/liveGeometryAdmission.js",
-      "src/render/textureReadiness.js",
-      "src/render/renderer.js",
-      "test/frame-task-scheduler.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-residency-fold"
-    ],
-    "budgetMin": 90,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 3
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-frame-contract-one-cap",
@@ -6795,11 +6830,14 @@
       "test/frame-cap-fixed.test.mjs",
       "test/pq-165-00-presets.test.mjs"
     ],
-    "dependsOn": [],
+    "dependsOn": [
+      "fh2-perf-frame-bench"
+    ],
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 5,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 3
   },
   {
     "id": "fh2-engine-render-frame-garbage",
@@ -6822,7 +6860,9 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 6,
+    "perfSlot": "6f"
   },
   {
     "id": "fh2-engine-render-hitch-ring-player-build",
@@ -6844,7 +6884,8 @@
     "budgetMin": 60,
     "wave": 0,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-hitstop-time-effects",
@@ -6885,12 +6926,14 @@
     ],
     "dependsOn": [
       "fh2-engine-render-resident-actor-templates",
-      "fh2-engine-render-archetype-load-step"
+      "fh2-engine-render-archetype-load-step",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
-    "wave": 2,
-    "playerValue": 2,
-    "risk": 2
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 2,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-instance-appearance-channels",
@@ -6912,12 +6955,16 @@
       "test/instance-appearance.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-table-feed"
+      "fh2-engine-render-instance-table-feed",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
   },
   {
     "id": "fh2-engine-render-instance-debris-wrecks",
@@ -6937,12 +6984,16 @@
       "src/render/renderer.js"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-pickups-bolts"
+      "fh2-engine-render-instance-pickups-bolts",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-flip-delete-batchers",
@@ -6963,12 +7014,16 @@
       "test/no-per-entity-crowd-meshes.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-flip-delete"
+      "fh2-engine-render-instance-flip-delete",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 75,
     "wave": 4,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-flip-delete-hull-merge",
@@ -6986,12 +7041,17 @@
       "test/lean-bodies-archetypes.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-flip-delete-batchers"
+      "fh2-engine-render-instance-flip-delete-batchers",
+      "fh2-perf-closed-hull-merge",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 80,
     "wave": 4,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-flip-delete",
@@ -7012,12 +7072,16 @@
     ],
     "dependsOn": [
       "fh2-engine-render-instance-debris-wrecks",
-      "fh2-engine-render-instance-picking"
+      "fh2-engine-render-instance-picking",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 4,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-picking",
@@ -7035,12 +7099,16 @@
       "test/world-object-picking.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-rocks"
+      "fh2-engine-render-instance-rocks",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-pickups-bolts",
@@ -7059,12 +7127,16 @@
       "src/render/renderer.js"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-ships-crowd"
+      "fh2-engine-render-instance-ships-crowd",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 70,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-rocks",
@@ -7087,12 +7159,16 @@
     "dependsOn": [
       "fh2-engine-render-instance-table-feed",
       "fh2-engine-render-instance-appearance-channels",
-      "fh2-look-world-texture-sharpness"
+      "fh2-look-world-texture-sharpness",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
   },
   {
     "id": "fh2-engine-render-instance-ships-crowd",
@@ -7113,12 +7189,16 @@
     ],
     "dependsOn": [
       "fh2-engine-render-instance-rocks",
-      "fh2-engine-render-micro-motion-offsets"
+      "fh2-engine-render-micro-motion-offsets",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-instance-table-feed",
@@ -7141,12 +7221,16 @@
     "dependsOn": [
       "fh2-engine-render-presented-reader",
       "fh2-engine-render-archetype-id-column",
-      "fh2-engine-render-archetype-load-step"
+      "fh2-engine-render-archetype-load-step",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5a"
   },
   {
     "id": "fh2-engine-render-instance-ui-adapters",
@@ -7169,7 +7253,9 @@
     "budgetMin": 45,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-lean-gates-delete-hud",
@@ -7192,7 +7278,9 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-lean-gates-delete-render",
@@ -7208,32 +7296,16 @@
       "src/runtime/renderPath.js",
       "test/lean-effects-pool.test.mjs"
     ],
-    "dependsOn": [],
+    "dependsOn": [
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
+    ],
     "budgetMin": 45,
     "wave": 2,
     "playerValue": 2,
-    "risk": 2
-  },
-  {
-    "id": "fh2-engine-render-light-pool-uniform",
-    "title": "Flashes and muzzle lights never recompile a shader",
-    "area": "engine-render",
-    "side": "look",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.light-pool-uniform.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/dynamicLightPool.js",
-      "src/render/renderer.js",
-      "src/render/nocturne/runtime.js",
-      "test/dynamic-light-pool.test.mjs"
-    ],
-    "dependsOn": [],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-load-step-hooks",
@@ -7254,7 +7326,9 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-main-lane-delete",
@@ -7277,7 +7351,9 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-micro-motion-offsets",
@@ -7298,12 +7374,16 @@
       "test/ship-micro-motion.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-table-feed"
+      "fh2-engine-render-instance-table-feed",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-one-hitstop-writer",
@@ -7392,12 +7472,14 @@
       "test/space-render-graph-gpu.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-post-graph-parity"
+      "fh2-engine-render-post-graph-parity",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 7
   },
   {
     "id": "fh2-engine-render-post-graph-parity",
@@ -7416,12 +7498,17 @@
       "test/space-render-graph-gpu.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-lean-gates-delete-render"
+      "fh2-engine-render-lean-gates-delete-render",
+      "fh2-perf-graph-no-normal-pass",
+      "fh2-perf-bloom-size-table",
+      "fh2-perf-frame-bench",
+      "fh2-perf-frame-bench-gpu"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 7
   },
   {
     "id": "fh2-engine-render-presented-reader",
@@ -7448,7 +7535,9 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-readers-camera-vfx-move",
@@ -7476,7 +7565,9 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-readers-hud-move",
@@ -7499,7 +7590,9 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6f"
   },
   {
     "id": "fh2-engine-render-readiness-dead-lines-delete",
@@ -7518,16 +7611,15 @@
       "test/opening-submission-plan.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-draw-guards-delete",
-      "fh2-engine-render-post-graph-default",
-      "fh2-engine-render-adventure-opening-load",
-      "fh2-engine-render-frame-contract-one-cap",
-      "fh2-feel-frame-23-tk-colour-cutout-slow-time"
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 40,
     "wave": 4,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-render-dead-delete",
@@ -7547,12 +7639,16 @@
       "src/runtime/foundryVisualReservePlan.js"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-flip-delete-hull-merge"
+      "fh2-engine-render-instance-flip-delete-hull-merge",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 60,
     "wave": 4,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-residency-fold",
@@ -7576,12 +7672,14 @@
       "test/residency-one-owner.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-draw-guards-delete"
+      "fh2-engine-boot-save-input-09-programs-one-compile-gate",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
     "wave": 2,
-    "playerValue": 2,
-    "risk": 3
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-resident-actor-templates",
@@ -7599,35 +7697,14 @@
       "test/ready-packaged-bodies.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-archetype-load-step"
+      "fh2-engine-render-archetype-load-step",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-render-resolution-setting",
-    "title": "Settings: 720p or 1080p scene",
-    "area": "engine-render",
-    "side": "look",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.resolution-setting.md",
-    "lane": "screens",
-    "seat": "lane",
-    "files": [
-      "src/ui/screens/settings.js",
-      "src/ui/views/settingsControls.js",
-      "src/core/videoSettingsDefaults.js",
-      "test/settings-resolution.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-frame-contract-one-cap"
-    ],
-    "budgetMin": 45,
-    "wave": 2,
-    "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-save-worker-one-source",
@@ -7650,61 +7727,6 @@
     "wave": 4,
     "playerValue": 2,
     "risk": 3
-  },
-  {
-    "id": "fh2-engine-render-shadows-freeze",
-    "title": "Shadow decisions are made once per quality preset, not every frame",
-    "area": "engine-render",
-    "side": "look",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.shadows-freeze.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/shadowCasterPolicy.js",
-      "src/render/shadowPresentCadence.js",
-      "src/render/shadowReceiverTally.js",
-      "src/render/shadowDepthAdmission.js",
-      "src/render/renderer.js",
-      "test/shadow-present-cadence.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-post-graph-default"
-    ],
-    "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 2
-  },
-  {
-    "id": "fh2-engine-render-static-matrices-freeze",
-    "title": "Still scenery stops being re-transformed every frame",
-    "area": "engine-render",
-    "side": "look",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.static-matrices-freeze.md",
-    "lane": "render",
-    "seat": "deepseek",
-    "files": [
-      "src/render/staticFreeze.js",
-      "src/render/asteroidInteriorPreview.js",
-      "src/render/arenaSets/foundrySet.js",
-      "test/static-freeze.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-feel-environment-foundry-hazard-markings",
-      "fh2-look-bodies-foundry-wall-dark-steel",
-      "fh2-look-bodies-foundry-crew-tag-wall",
-      "fh2-look-world-foundry-light-splat-hdr-lit-deck",
-      "fh2-look-world-foundry-light-splat-sources",
-      "fh2-look-world-foundry-light-bake-runtime-delete",
-      "fh2-look-world-arena-rock-themes-preload",
-      "fh2-look-world-arena-circuit-signage"
-    ],
-    "budgetMin": 60,
-    "wave": 3,
-    "playerValue": 2,
-    "risk": 2
   },
   {
     "id": "fh2-engine-render-title-plate",
@@ -7754,7 +7776,9 @@
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-vfx-cpu-integrators-delete",
@@ -7775,12 +7799,16 @@
     ],
     "dependsOn": [
       "fh2-look-world-particle-legacy-spall-delete",
-      "fh2-engine-render-lean-gates-delete-render"
+      "fh2-engine-render-lean-gates-delete-render",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 5,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-wave-proof-readout",
@@ -7805,7 +7833,8 @@
     "budgetMin": 45,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-worker-single-publish",
@@ -7818,10 +7847,10 @@
     "seat": "lane",
     "files": [
       "src/core/wholeSimBrowserWorker.js",
+      "src/core/simPoseTable.js",
       "src/runtime/combatDrawPacket.js",
       "src/runtime/committedCombatFrame.js",
-      "src/runtime/combatPicturePublisher.js",
-      "src/core/simPoseTable.js"
+      "src/runtime/combatPicturePublisher.js"
     ],
     "dependsOn": [
       "fh2-engine-render-combat-readers-move",
@@ -7829,8 +7858,10 @@
     ],
     "budgetMin": 60,
     "wave": 1,
-    "playerValue": 2,
-    "risk": 3
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2,
+    "perfSlot": "5a-prereq"
   },
   {
     "id": "fh2-engine-render-zero-presented-hidden",
@@ -7851,12 +7882,14 @@
       "fh2-engine-render-residency-fold",
       "fh2-engine-render-load-step-hooks",
       "fh2-engine-render-hitch-ring-player-build",
-      "fh2-engine-render-wave-proof-readout"
+      "fh2-engine-render-wave-proof-readout",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-boot-save-input-02-launcher-stat-cache",
@@ -8045,7 +8078,8 @@
     "budgetMin": 60,
     "wave": 2,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-boot-save-input-36a-save-restore-staged-validate-swap",
@@ -8117,7 +8151,8 @@
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-boot-save-input-33-save-crash-fuzz-gate",
@@ -8242,7 +8277,7 @@
   },
   {
     "id": "fh2-engine-boot-save-input-40-first-run-graphics-preset",
-    "title": "On first launch the game picks Low, Medium or High for your machine once, so the first minute is smooth",
+    "title": "An integrated GPU first run gets Balanced at a 60 cap, never Low at 30",
     "area": "engine-boot-save-input",
     "side": "feel",
     "kind": "switch-on",
@@ -8254,11 +8289,14 @@
       "src/render/renderer.js",
       "test/first-run-preset.test.mjs"
     ],
-    "dependsOn": [],
+    "dependsOn": [
+      "fh2-perf-frame-bench"
+    ],
     "budgetMin": 75,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 3
   },
   {
     "id": "fh2-engine-boot-save-input-08-program-binary-cache-delete",
@@ -8278,12 +8316,14 @@
       "scripts/one-world-clock-inventory.mjs"
     ],
     "dependsOn": [
-      "fh2-look-screens-hud-delete-gyre-cloak-slots"
+      "fh2-look-screens-hud-delete-gyre-cloak-slots",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 45,
     "wave": 2,
     "playerValue": 2,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-boot-save-input-09-programs-one-compile-gate",
@@ -8303,16 +8343,16 @@
     ],
     "dependsOn": [
       "fh2-engine-render-boot-stage-ledger",
-      "fh2-engine-render-load-step-hooks",
       "fh2-engine-render-archetype-load-step",
       "fh2-engine-boot-save-input-08-program-binary-cache-delete",
-      "fh2-engine-render-adventure-opening-load",
-      "fh2-engine-render-in-flight-build-queue-delete"
+      "fh2-engine-render-in-flight-build-queue-delete",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 90,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-boot-save-input-10-content-prefetch-forecast-door",
@@ -8341,7 +8381,9 @@
     "budgetMin": 75,
     "wave": 5,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6e"
   },
   {
     "id": "fh2-engine-boot-save-input-13-worker-imports-into-src",
@@ -8373,7 +8415,7 @@
       "fh2-engine-boot-save-input-07-sim-init-at-title",
       "fh2-engine-sim-05",
       "fh2-engine-sim-14b",
-      "fh2-engine-sim-46"
+      "fh2-perf-binary-vitals"
     ],
     "budgetMin": 60,
     "wave": 5,
@@ -8573,7 +8615,9 @@
     "budgetMin": 90,
     "wave": 5,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6g"
   },
   {
     "id": "fh2-engine-boot-save-input-20b-input-ring-kbm-delete-emitters",
@@ -8767,37 +8811,17 @@
     ],
     "dependsOn": [
       "fh2-engine-boot-save-input-09-programs-one-compile-gate",
-      "fh2-engine-render-frame-budget-one-ledger",
-      "fh2-look-world-texture-sharpness"
+      "fh2-perf-prepare-spine",
+      "fh2-look-world-texture-sharpness",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
     ],
     "budgetMin": 90,
     "wave": 4,
     "playerValue": 4,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-boot-save-input-12-program-budget-ratchet",
-    "title": "The number of shader programs is held to a budget, and the tint variant family becomes instance colour",
-    "area": "engine-boot-save-input",
-    "side": "look",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-boot-save-input.12-program-budget-ratchet.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/programCanon.js",
-      "src/render/sharedMaterialRoles.js",
-      "design/program/engine/program-budget.json",
-      "test/program-budget.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-boot-save-input-09-programs-one-compile-gate",
-      "fh2-engine-render-light-pool-uniform"
-    ],
-    "budgetMin": 90,
-    "wave": 4,
-    "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-boot-save-input-14-worker-closure-no-ui-render",
@@ -9523,7 +9547,7 @@
       "src/ui/orrery/helpLayouts.js"
     ],
     "dependsOn": [
-      "fh2-engine-render-resolution-setting",
+      "fh2-perf-native-default",
       "fh2-look-screens-motion-setting-words"
     ],
     "budgetMin": 50,
@@ -10640,7 +10664,8 @@
     "budgetMin": 80,
     "wave": 4,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-gap-new-pilot-ramp",
@@ -10733,7 +10758,8 @@
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-gap-profile-stats-strip",
@@ -10894,13 +10920,15 @@
       "test/gap-hitch-readout.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-frame-budget-one-ledger",
+      "fh2-perf-prepare-spine",
       "fh2-engine-render-wave-proof-readout"
     ],
     "budgetMin": 25,
     "wave": 4,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-gap-round-backdrops",
@@ -11018,29 +11046,6 @@
     "risk": 1
   },
   {
-    "id": "fh2-engine-sim-46",
-    "title": "The worker's reply stops rebuilding what did not change",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "fix",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.46-reply-residual.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/runtime/laneSimulationService.js",
-      "src/core/simStepProfiler.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-05",
-      "fh2-engine-render-sim-garbage",
-      "fh2-engine-sim-45"
-    ],
-    "budgetMin": 80,
-    "wave": 2,
-    "playerValue": 3,
-    "risk": 3
-  },
-  {
     "id": "fh2-engine-sim-14c",
     "title": "Hit sounds and impact flashes read the bolt table by handle",
     "area": "engine-sim",
@@ -11060,28 +11065,9 @@
     "budgetMin": 45,
     "wave": 2,
     "playerValue": 3,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-16b",
-    "title": "The first AI-core branch is landed so the rest of the AI jobs have files to edit",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.16b-land-ai-core-pr-1365.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/ai/core/brain.js",
-      "src/ai/core/worldView.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-44"
-    ],
-    "budgetMin": 45,
-    "wave": 1,
-    "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6b"
   },
   {
     "id": "fh2-engine-sim-24",
@@ -11103,7 +11089,9 @@
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-24b",
@@ -11124,7 +11112,9 @@
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-25",
@@ -11146,7 +11136,9 @@
     "budgetMin": 70,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-26",
@@ -11167,7 +11159,9 @@
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-26b",
@@ -11188,7 +11182,9 @@
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-27",
@@ -11210,7 +11206,9 @@
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-28",
@@ -11231,7 +11229,9 @@
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-28b",
@@ -11252,7 +11252,9 @@
     "budgetMin": 70,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-29b",
@@ -11273,7 +11275,8 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-30",
@@ -11294,7 +11297,8 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-30b",
@@ -11315,7 +11319,8 @@
     "budgetMin": 80,
     "wave": 1,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-31",
@@ -11337,7 +11342,8 @@
     "budgetMin": 80,
     "wave": 2,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-32",
@@ -11359,7 +11365,8 @@
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-34",
@@ -11380,7 +11387,8 @@
     "budgetMin": 90,
     "wave": 1,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-34b",
@@ -11403,7 +11411,9 @@
     "budgetMin": 70,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6c"
   },
   {
     "id": "fh2-engine-sim-35",
@@ -11422,7 +11432,8 @@
     "budgetMin": 60,
     "wave": 2,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-36",
@@ -11438,14 +11449,13 @@
       "src/core/spatialQuery.js"
     ],
     "dependsOn": [
-      "fh2-engine-sim-16b",
-      "fh2-engine-sim-28b",
-      "fh2-engine-sim-22b"
+      "fh2-engine-sim-a1-land-pr1365-grid"
     ],
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-37",
@@ -11467,7 +11477,9 @@
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-38",
@@ -11485,13 +11497,14 @@
     "dependsOn": [
       "fh2-engine-sim-37",
       "fh2-engine-sim-23",
-      "fh2-engine-sim-28",
-      "fh2-engine-sim-36"
+      "fh2-engine-sim-28"
     ],
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-39",
@@ -11506,55 +11519,12 @@
       "src/core/crowdCore/coreFreeFlight.js",
       "engine/crowd-core/src/flight.rs"
     ],
-    "dependsOn": [
-      "fh2-engine-sim-15"
-    ],
+    "dependsOn": [],
     "budgetMin": 80,
-    "wave": 1,
-    "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-40",
-    "title": "Physics reads and writes bodies without allocating a wrapper per field",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.40-physics-raw-batch-io.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/rapierBodyIO.js",
-      "src/core/rapierBatchIO.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-39"
-    ],
-    "budgetMin": 90,
     "wave": 1,
     "playerValue": 4,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-41",
-    "title": "Per-ship forces, give and recoil use raw body calls too",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.41-physics-raw-single-body.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/rapierBatchIO.js",
-      "src/core/rapierBodyIO.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-40"
-    ],
-    "budgetMin": 80,
-    "wave": 2,
-    "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-42",
@@ -11572,13 +11542,14 @@
     "dependsOn": [
       "fh2-engine-sim-23",
       "fh2-engine-sim-37",
-      "fh2-engine-sim-38",
-      "fh2-engine-render-pace-assist"
+      "fh2-engine-sim-38"
     ],
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-44",
@@ -11605,7 +11576,7 @@
   },
   {
     "id": "fh2-engine-sim-a1-land-pr1365",
-    "title": "Land Rebuild A stage 1a (cloud lane 1's AI core) onto master",
+    "title": "AI core (brain, steer, motor, worldView) lands from PR 1365 and the old pack files are deleted",
     "area": "engine-sim",
     "side": "backend",
     "kind": "rebuild",
@@ -11613,13 +11584,25 @@
     "lane": "sim",
     "seat": "lane",
     "files": [
-      "src/ai/core/brain.js"
+      "src/ai/core/brain.js",
+      "src/ai/core/motor.js",
+      "src/ai/core/steer.js",
+      "src/ai/core/worldView.js",
+      "src/ai/aiPorts.js",
+      "src/systems/tacticalAI.js",
+      "src/ai/pack/packBrain.js",
+      "src/ai/contextSteering.js",
+      "src/ai/packArchetypes.js",
+      "test/ai-core-brain.test.mjs"
     ],
-    "dependsOn": [],
+    "dependsOn": [
+      "fh2-engine-sim-a1-land-pr1365-grid"
+    ],
     "budgetMin": 90,
-    "wave": 1,
-    "playerValue": 3,
-    "risk": 3
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-47",
@@ -11638,7 +11621,8 @@
     "budgetMin": 60,
     "wave": 1,
     "playerValue": 5,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-48",
@@ -11660,7 +11644,8 @@
     "budgetMin": 75,
     "wave": 2,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-48b",
@@ -11682,7 +11667,8 @@
     "budgetMin": 45,
     "wave": 2,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-49",
@@ -11700,12 +11686,13 @@
       "test/physics-contact-burst-cap.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-41"
+      "fh2-perf-body-passes"
     ],
     "budgetMin": 90,
     "wave": 2,
     "playerValue": 5,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-50",
@@ -11723,15 +11710,14 @@
       "test/ai-pulse-phases.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-23",
-      "fh2-engine-sim-28b",
-      "fh2-engine-sim-22b",
+      "fh2-engine-sim-17",
       "fh2-engine-sim-51"
     ],
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-51",
@@ -11759,79 +11745,8 @@
     "budgetMin": 50,
     "wave": 2,
     "playerValue": 3,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-52",
-    "title": "The crowd core owns the one spatial grid and answers radius and lane queries (Rust side)",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.52-core-one-grid-exports.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "engine/crowd-core/src/lib.rs",
-      "engine/crowd-core/src/tests.rs",
-      "src/core/crowdCore/crowd_core.wasm"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-a1-land-pr1365",
-      "fh2-engine-sim-36",
-      "fh2-engine-sim-39",
-      "fh2-engine-sim-41"
-    ],
-    "budgetMin": 90,
-    "wave": 3,
-    "playerValue": 3,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-53a",
-    "title": "Every ship, rock and pickup is born and removed as a core row",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.53a-core-rows-register-restore.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/coreSystem.js",
-      "src/core/crowdCore/coreTransformTable.js",
-      "src/core/crowdCore/loader.js",
-      "test/crowd-core-rows.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-52"
-    ],
-    "budgetMin": 60,
-    "wave": 3,
-    "playerValue": 3,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-53b",
-    "title": "The JS grid and the radius queries read the core's grid, so there is one grid",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.53b-core-grid-reader-forward.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/csrGrid.js",
-      "src/core/spatialQuery.js",
-      "src/core/spatialHash.js",
-      "test/crowd-core-grid-reader.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-53a",
-      "fh2-engine-sim-a1-land-pr1365"
-    ],
-    "budgetMin": 60,
-    "wave": 3,
-    "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-54",
@@ -11849,13 +11764,14 @@
       "test/pickup-scan-grid.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-52",
-      "fh2-engine-sim-53a"
+      "fh2-engine-sim-a1-land-pr1365-grid"
     ],
     "budgetMin": 80,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6d"
   },
   {
     "id": "fh2-engine-sim-55a",
@@ -11874,13 +11790,14 @@
       "test/core-query.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-53b",
-      "fh2-engine-sim-47"
+      "fh2-engine-sim-a1-land-pr1365-grid"
     ],
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6d"
   },
   {
     "id": "fh2-engine-sim-55b",
@@ -11905,7 +11822,9 @@
     "budgetMin": 45,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6d"
   },
   {
     "id": "fh2-engine-sim-56a",
@@ -11950,102 +11869,9 @@
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 2,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-57a",
-    "title": "Ships find their neighbours through the core, a slice of rows per tick",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.57a-core-perceive-neighbours.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "engine/crowd-core/src/lib.rs",
-      "src/core/crowdCore/crowd_core.wasm",
-      "src/ai/core/brain.js",
-      "test/core-neighbours.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-54",
-      "fh2-engine-sim-53a",
-      "fh2-engine-sim-50",
-      "fh2-engine-sim-28b"
-    ],
-    "budgetMin": 70,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-57b",
-    "title": "A pack keeps its distance inside the core, and the JS separation tiers are gone",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.57b-core-separation-js-tiers-deleted.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "engine/crowd-core/src/lib.rs",
-      "src/core/crowdCore/crowd_core.wasm",
-      "src/ai/core/brain.js",
-      "src/ai/perception.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-57a"
-    ],
-    "budgetMin": 60,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-58a",
-    "title": "Enemy steering runs inside the core: goals in, a chosen direction out",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.58a-core-steer-goal-columns.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "engine/crowd-core/src/lib.rs",
-      "src/core/crowdCore/crowd_core.wasm",
-      "test/core-steer-parity.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-57b",
-      "fh2-engine-sim-20"
-    ],
-    "budgetMin": 75,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
-  },
-  {
-    "id": "fh2-engine-sim-58b",
-    "title": "The ship motor runs inside the core and every enemy steers through it",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.58b-core-motor-switch-callers.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "engine/crowd-core/src/lib.rs",
-      "src/core/crowdCore/crowd_core.wasm",
-      "src/ai/core/brain.js",
-      "src/systems/aiPorts.js"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-58a"
-    ],
-    "budgetMin": 75,
-    "wave": 3,
-    "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6d"
   },
   {
     "id": "fh2-engine-sim-59",
@@ -12065,15 +11891,14 @@
       "src/core/crowdCore/coreFreeFlight.js"
     ],
     "dependsOn": [
-      "fh2-engine-sim-58b",
-      "fh2-engine-sim-54",
-      "fh2-engine-sim-56b",
-      "fh2-engine-sim-51"
+      "fh2-engine-sim-22b"
     ],
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6a"
   },
   {
     "id": "fh2-engine-sim-60",
@@ -12092,13 +11917,13 @@
     ],
     "dependsOn": [
       "fh2-engine-sim-10",
-      "fh2-engine-sim-46",
-      "fh2-engine-sim-34"
+      "fh2-perf-binary-vitals"
     ],
     "budgetMin": 60,
-    "wave": 3,
+    "wave": 2,
     "playerValue": 3,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-sim-61",
@@ -12116,16 +11941,18 @@
     ],
     "dependsOn": [
       "fh2-engine-boot-save-input-36a-save-restore-staged-validate-swap",
-      "fh2-engine-sim-10"
+      "fh2-engine-sim-10",
+      "fh2-perf-save-write-off-main"
     ],
     "budgetMin": 85,
     "wave": 3,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-gpu-frame-split",
-    "title": "Every session's worst frames carry their GPU split",
+    "title": "The session proof record carries percentiles, CPU phases, world pace and the GPU split",
     "area": "engine-render",
     "brief": "plans/first-hour/briefs/fh2.engine-render.gpu-frame-split.md",
     "lane": "render",
@@ -12134,18 +11961,21 @@
       "src/render/gpuTimers.js",
       "src/render/renderer.js",
       "src/core/hitchRecorder.js",
+      "src/render/opaqueStateSort.js",
+      "scripts/engine/read-proof.mjs",
       "test/gpu-timer-attribution.test.mjs",
       "test/hitch-recorder.test.mjs",
       "test/gpu-frame-split.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-hitch-ring-player-build"
+      "fh2-engine-render-gpu-frame-split-lanes"
     ],
     "budgetMin": 70,
-    "wave": 2,
-    "playerValue": 3,
+    "wave": 0,
+    "playerValue": 5,
     "risk": 2,
-    "kind": "build"
+    "kind": "build",
+    "perfStage": 1
   },
   {
     "id": "fh2-engine-render-wide-receivers-last",
@@ -12162,13 +11992,16 @@
       "test/opaque-state-sort.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-gpu-frame-split"
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-frame-bench",
+      "fh2-perf-frame-bench-gpu"
     ],
     "budgetMin": 45,
-    "wave": 3,
+    "wave": 5,
     "playerValue": 3,
     "risk": 2,
-    "kind": "build"
+    "kind": "build",
+    "perfStage": 7
   },
   {
     "id": "fh2-engine-render-ship-lod-all-hulls",
@@ -12186,66 +12019,15 @@
       "test/wholeship-lod-quality-all.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-render-instance-table-feed"
+      "fh2-engine-render-instance-table-feed",
+      "fh2-perf-frame-bench"
     ],
     "budgetMin": 80,
-    "wave": 3,
-    "playerValue": 4,
+    "wave": 5,
+    "playerValue": 2,
     "risk": 2,
-    "kind": "build"
-  },
-  {
-    "id": "fh2-engine-render-post-chain-preset-plan",
-    "title": "The one post pipeline costs what the preset says, and the neon glow stays on every preset",
-    "area": "engine-render",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.post-chain-preset-plan.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/post/postChainPlan.js",
-      "src/render/post/spaceRenderGraph.js",
-      "src/render/renderer.js",
-      "src/core/videoSettingsDefaults.js",
-      "test/space-render-graph-gpu.test.mjs",
-      "test/space-render-graph-cas-program.test.mjs",
-      "test/bloom-quality-tier-resize.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-post-graph-default",
-      "fh2-engine-render-gpu-frame-split"
-    ],
-    "budgetMin": 70,
-    "wave": 4,
-    "playerValue": 4,
-    "risk": 2,
-    "kind": "build"
-  },
-  {
-    "id": "fh2-engine-render-shadow-caster-cap",
-    "title": "The sun shadow draws a fixed, ranked set of casters, with cheap proxy bodies",
-    "area": "engine-render",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.shadow-caster-cap.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/shadowCasterPolicy.js",
-      "src/render/shadowDepthAdmission.js",
-      "src/render/instanceLayer/instanceLayer.js",
-      "src/render/renderer.js",
-      "src/core/videoSettingsDefaults.js",
-      "test/shadow-caster-policy.test.mjs",
-      "test/shadow-depth-admission.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-shadows-freeze",
-      "fh2-engine-render-ship-lod-all-hulls",
-      "fh2-engine-render-gpu-frame-split"
-    ],
-    "budgetMin": 70,
-    "wave": 4,
-    "playerValue": 3,
-    "risk": 2,
-    "kind": "build"
+    "kind": "build",
+    "perfStage": 7
   },
   {
     "id": "fh2-engine-render-far-hull-cheap-shader",
@@ -12265,13 +12047,16 @@
     "dependsOn": [
       "fh2-engine-render-ship-lod-all-hulls",
       "fh2-engine-render-instance-ships-crowd",
-      "fh2-engine-boot-save-input-12-program-budget-ratchet"
+      "fh2-perf-program-table-gate",
+      "fh2-perf-frame-bench",
+      "fh2-perf-frame-bench-gpu"
     ],
     "budgetMin": 80,
     "wave": 5,
-    "playerValue": 4,
+    "playerValue": 2,
     "risk": 2,
-    "kind": "build"
+    "kind": "build",
+    "perfStage": 7
   },
   {
     "id": "fh2-engine-render-particle-overdraw-budget",
@@ -12289,38 +12074,16 @@
     ],
     "dependsOn": [
       "fh2-look-world-particle-pool-callers-move",
-      "fh2-engine-render-gpu-frame-split"
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-frame-bench",
+      "fh2-perf-frame-bench-gpu"
     ],
     "budgetMin": 60,
     "wave": 5,
     "playerValue": 3,
     "risk": 2,
-    "kind": "build"
-  },
-  {
-    "id": "fh2-engine-render-static-shadow-cache",
-    "title": "A place's fixed walls and furniture cast from a shadow map drawn once",
-    "area": "engine-render",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.static-shadow-cache.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/staticShadowLayer.js",
-      "src/render/renderer.js",
-      "src/render/shadowCasterPolicy.js",
-      "test/static-shadow-layer.test.mjs",
-      "test/foundry-render-set.test.mjs",
-      "test/three-shadow-sampler-array.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-shadow-caster-cap",
-      "fh2-engine-render-shadows-freeze"
-    ],
-    "budgetMin": 90,
-    "wave": 6,
-    "playerValue": 3,
-    "risk": 2,
-    "kind": "build"
+    "kind": "build",
+    "perfStage": 7
   },
   {
     "id": "fh2-engine-render-hud-bind-massline",
@@ -12341,7 +12104,9 @@
     "budgetMin": 60,
     "wave": 2,
     "playerValue": 3,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-hud-bind-cluster",
@@ -12365,7 +12130,9 @@
     "budgetMin": 80,
     "wave": 2,
     "playerValue": 3,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-hud-steady-frame-gate",
@@ -12389,7 +12156,9 @@
     "budgetMin": 45,
     "wave": 3,
     "playerValue": 3,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
   },
   {
     "id": "fh2-engine-render-scene-leave-disposal",
@@ -12406,11 +12175,14 @@
       "src/render/arenaSets/arenaStageSet.js",
       "test/scene-leave-disposal.test.mjs"
     ],
-    "dependsOn": [],
+    "dependsOn": [
+      "fh2-perf-frame-bench"
+    ],
     "budgetMin": 80,
     "wave": 2,
     "playerValue": 4,
-    "risk": 2
+    "risk": 2,
+    "perfStage": 4
   },
   {
     "id": "fh2-engine-render-global-listeners-owned",
@@ -12438,29 +12210,6 @@
     "risk": 2
   },
   {
-    "id": "fh2-engine-sim-reply-coalesce-no-garbage",
-    "title": "When the worker falls behind, merging its replies makes no garbage",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.reply-coalesce-no-garbage.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "src/core/wholeSimBrowserWorker.js",
-      "src/core/replyLatestRows.js",
-      "test/reply-coalesce.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-converge-transport-switch-arms-delete",
-      "fh2-engine-render-worker-single-publish"
-    ],
-    "budgetMin": 70,
-    "wave": 3,
-    "playerValue": 3,
-    "risk": 3
-  },
-  {
     "id": "fh2-engine-sim-run-cycle-flat-counts",
     "title": "Run Swarm, die, press Again six times: nothing the game keeps grows",
     "area": "engine-sim",
@@ -12478,7 +12227,8 @@
     "budgetMin": 90,
     "wave": 3,
     "playerValue": 4,
-    "risk": 3
+    "risk": 3,
+    "perfStage": 2
   },
   {
     "id": "fh2-engine-boot-save-input-warm-gpu-cache-kept",
@@ -12585,5 +12335,978 @@
     "risk": 2,
     "kind": "build",
     "side": "engine"
+  },
+  {
+    "id": "fh2-perf-job-lint",
+    "title": "Every performance job names one bench and one target, and a reverted job no longer reads as landed",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-perf-job-lint.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "plans/first-hour/fh2-status.mjs",
+      "plans/first-hour/OPENCODE-RUN.md",
+      "plans/first-hour/fh2-jobs.json",
+      "test/fh2-status-lint.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 3,
+    "risk": 1,
+    "perfStage": 1
+  },
+  {
+    "id": "fh2-perf-bench-rows",
+    "title": "Bench rows live in their own modules so no job serialises on bench-sim-fight.mjs",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-bench-rows.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/bench-sim-fight.mjs",
+      "scripts/lib/bench-rows/index.mjs",
+      "scripts/lib/bench-rows/profile.mjs",
+      "scripts/lib/bench-rows/budget.mjs",
+      "test/bench-rows.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 3,
+    "risk": 1,
+    "perfStage": 1
+  },
+  {
+    "id": "fh2-perf-frame-bench",
+    "title": "One fixed frame bench: world-stills time mode gives CPU phases, program switches and scene counts in seconds",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-perf-frame-bench.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "scripts/engine/world-stills.mjs",
+      "scripts/engine/world-stills/host.mjs",
+      "src/render/opaqueStateSort.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 2,
+    "perfStage": 1,
+    "bench": {
+      "cmd": "node scripts/engine/world-stills.mjs time --only=foundry-r12-t700",
+      "row": "None exists; this job records the first one",
+      "target": "Counters identical run to run; ms within 15 percent best of 3."
+    }
+  },
+  {
+    "id": "fh2-perf-main-lane-bench",
+    "title": "A headless main-lane bench measures reply apply, publisher, fence and facade cost per frame with no GL",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-perf-main-lane-bench.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "scripts/engine/main-lane-bench.mjs",
+      "scripts/test-kit/leanWorkerHarness.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 70,
+    "wave": 0,
+    "playerValue": 4,
+    "risk": 2,
+    "perfStage": 1
+  },
+  {
+    "id": "fh2-perf-p99-gate",
+    "title": "The step budget gates p99 and max step per scene, with a wave-arrival and mass-death segment",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-perf-p99-gate.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "scripts/engine/budget-check.mjs",
+      "design/program/engine/budget.json",
+      "scripts/lib/bench-rows/p99.mjs",
+      "test/budget-check.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-10",
+      "fh2-perf-bench-rows"
+    ],
+    "budgetMin": 80,
+    "wave": 1,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 1
+  },
+  {
+    "id": "fh2-perf-body-passes",
+    "title": "Physics bodies go through one raw Rapier boundary: rapierBatchIO merged into rapierBodyIO, accessor path deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-body-passes.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/rapierBodyIO.js",
+      "src/core/rapierBatchIO.js",
+      "src/core/physics.js",
+      "src/core/sg02DynamicBodyOwner.js",
+      "test/rapier-batch-io.test.mjs",
+      "test/physics-body-passes.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-39",
+      "fh2-perf-bench-rows",
+      "fh2-perf-body-passes-in-out"
+    ],
+    "budgetMin": 70,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-perf-dead-physics",
+    "title": "The dead collision-only Rapier backend and unreachable custom branches are deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "delete",
+    "brief": "plans/first-hour/briefs/fh2-perf-dead-physics.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/physics.js",
+      "src/core/rapierCollisionWorld.js",
+      "src/core/defaultSettings.js",
+      "src/contracts/simScenarioSchema.js",
+      "test/physics-single-world-step.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-body-passes"
+    ],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 2,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-perf-binary-vitals",
+    "title": "Cold fields, spawn info and acks ride the event ring; the shadow-diff scan and JSON body are deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-binary-vitals.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/simEventRing.js",
+      "src/runtime/laneSimulationService.js",
+      "src/core/wholeSimBrowserWorker.js",
+      "scripts/lib/simSabEnvelope.mjs",
+      "src/core/simLaneMain.js",
+      "test/lane-reply-binary-vitals.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-05",
+      "fh2-engine-render-sim-garbage",
+      "fh2-engine-render-worker-single-publish",
+      "fh2-perf-binary-vitals-columns"
+    ],
+    "budgetMin": 85,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-perf-classify",
+    "title": "Activity classes update on spawn, retire and type change instead of being rebuilt every tick",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-classify.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/world/activityRuntime.js",
+      "src/systems/tacticalAI.js",
+      "src/core/coreSystem.js",
+      "test/activity-classify-incremental.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29b"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 2
+  },
+  {
+    "id": "fh2-perf-static-solids",
+    "title": "Room solids are one static collider batch and bounds table outside state.entities",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-static-solids.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/survivalArena.js",
+      "src/core/sg02DynamicBodyOwner.js",
+      "src/core/renderTable.js",
+      "src/core/entityQuery.js",
+      "test/static-solids-query.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29b",
+      "fh2-engine-sim-32",
+      "fh2-engine-sim-10",
+      "fh2-perf-classify",
+      "fh2-perf-static-solids-query"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 6,
+    "perfSlot": "6g"
+  },
+  {
+    "id": "fh2-perf-native-default",
+    "title": "The world renders at 1080 rows by default, with a stamped one-time migration of old 720 profiles",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-native-default.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/core/videoSettingsDefaults.js",
+      "src/core/defaultSettings.js",
+      "src/core/graphicsProfileBootstrap.js",
+      "src/ui/screens/settings.js",
+      "test/pq-165-00-presets.test.mjs",
+      "test/frame-cap-fixed.test.mjs",
+      "test/settings-resolution.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-frame-bench-gpu",
+      "fh2-perf-bloom-size-table",
+      "fh2-perf-edge-aa",
+      "fh2-perf-frame-bench"
+    ],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 2,
+    "perfStage": 3
+  },
+  {
+    "id": "fh2-perf-edge-aa",
+    "title": "Integrated GPUs get edge anti-aliasing in the final present pass",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-perf-edge-aa.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/bloom.js",
+      "src/render/cas.js",
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/renderer.js",
+      "test/bloom-quality-tier-resize.test.mjs",
+      "test/space-render-graph-cas-program.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-frame-bench",
+      "fh2-perf-frame-bench-gpu"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2,
+    "perfStage": 3
+  },
+  {
+    "id": "fh2-perf-bloom-size-table",
+    "title": "Bloom and atmosphere targets are sized from one per-preset table so native resolution does not pay 2.25x",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-bloom-size-table.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/bloom.js",
+      "src/render/nocturne/atmosphere.js",
+      "src/render/post/postChainPlan.js",
+      "src/core/videoSettingsDefaults.js"
+    ],
+    "dependsOn": [
+      "fh2-perf-frame-bench",
+      "fh2-perf-frame-bench-gpu"
+    ],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 3,
+    "risk": 2,
+    "perfStage": 3
+  },
+  {
+    "id": "fh2-perf-graph-no-normal-pass",
+    "title": "The render graph drops its normal replay pass: AO reads depth-derived normals; MSAA only on High",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-graph-no-normal-pass.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/post/spaceRenderGraph.js",
+      "src/render/renderer.js",
+      "test/space-render-graph-gpu.test.mjs",
+      "test/space-render-graph-cas-program.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-frame-bench",
+      "fh2-perf-bloom-size-table",
+      "fh2-perf-frame-bench-gpu"
+    ],
+    "budgetMin": 90,
+    "wave": 5,
+    "playerValue": 2,
+    "risk": 2,
+    "perfStage": 7
+  },
+  {
+    "id": "fh2-perf-program-table-gate",
+    "title": "Late-link compile sites are retired and read-proof fails on any late compile or pop-in",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-program-table-gate.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/render/floorMarks.js",
+      "src/render/gasVolumeField.js",
+      "src/render/renderUpdatePhase.js",
+      "scripts/engine/read-proof.mjs",
+      "test/render-program-trace.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-boot-save-input-09-programs-one-compile-gate",
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-program-table-veil-feed",
+      "fh2-perf-frame-bench"
+    ],
+    "budgetMin": 70,
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-display-clock",
+    "title": "The worker steps fixed 60 Hz ticks toward targetTick with Atomics.waitAsync; wall accrual and wake machinery are deleted",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-display-clock.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/core/wholeSimBrowserWorker.js",
+      "src/core/simulationRunner.js",
+      "src/core/renderTable.js",
+      "test/frame-clock-traces.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-worker-single-publish",
+      "fh2-engine-render-fence-delete",
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-display-clock-main",
+      "fh2-perf-frame-bench"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-save-write-off-main",
+    "title": "Autosave writes through the worker store; the synchronous localStorage write and rotation path is deleted",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveSystem.js",
+      "src/core/hitchClassifier.js",
+      "src/core/hitchRecorder.js",
+      "test/save-write-off-main.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-boot-save-input-31-save-index-patch-on-write",
+      "fh2-engine-boot-save-input-32-save-chain-fixture-ladder",
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-save-write-off-main-store"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4
+  },
+  {
+    "id": "fh2-perf-audio-pcm-check",
+    "title": "Sector beds and barks stop rendering sample by sample on the main thread in play, if the render exceeds 4 ms",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2-perf-audio-pcm-check.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/audio/bandBeds.js",
+      "src/audio/barkPcmCache.js",
+      "src/audio/sectorScoreBeds.js",
+      "src/audio/audioSystem.js",
+      "test/audio-pcm-render-budget.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 4,
+    "playerValue": 1,
+    "risk": 1,
+    "perfStage": 6,
+    "perfSlot": "6g"
+  },
+  {
+    "id": "fh2-perf-prepare-spine",
+    "title": "prepareFrame becomes one straight-line spine of named steps (read table, camera, instance feed, closed-list roots, VFX)",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-prepare-spine.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-fence-delete",
+      "fh2-engine-render-facade-copy-delete",
+      "fh2-engine-render-in-flight-build-queue-delete",
+      "fh2-engine-render-residency-fold",
+      "fh2-engine-render-instance-flip-delete",
+      "fh2-perf-frame-bench",
+      "fh2-perf-prepare-spine-guard",
+      "fh2-perf-main-lane-bench"
+    ],
+    "budgetMin": 80,
+    "wave": 4,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-perf-closed-hull-merge",
+    "title": "Closed-list hulls (player, bosses) are merged by material at cook time",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-closed-hull-merge.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "scripts/lib/rootPartDetailMerge.mjs",
+      "scripts/lib/cockpitDomeStaticMerge.mjs",
+      "scripts/build-render-package-pilots.mjs",
+      "assets/ships/render-packages/pilots.json"
+    ],
+    "dependsOn": [
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-perf-fight-hud-bench",
+    "title": "The top HUD frame owners are fixed: world-anchored marks become one canvas or transform-only writes",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-fight-hud-bench.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/hud.js",
+      "src/ui/hudAvoidRects.js",
+      "src/ui/hudSkipUnchanged.js",
+      "src/ui/markerCanvas.js",
+      "scripts/ui-bench.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-fight-hud-tape"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 2,
+    "perfStage": 5,
+    "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-perf-scene-walk-delete",
+    "title": "The per-frame scene matrix walk is deleted: closed-list roots update explicitly, scenery once",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-scene-walk-delete.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/presentedSceneMatrices.js",
+      "src/render/staticChildMatrices.js",
+      "src/render/renderer.js",
+      "src/render/arenaSets/foundrySet.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-instance-flip-delete",
+      "fh2-perf-frame-bench",
+      "fh2-perf-prepare-spine",
+      "fh2-perf-main-lane-bench"
+    ],
+    "budgetMin": 90,
+    "wave": 4,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 5,
+    "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-perf-body-passes-roster",
+    "title": "Physics body roster is a typed pass over physicsBodyTable columns, in insertion order",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-body-passes-roster.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/sg02DynamicBodyOwner.js",
+      "src/core/physicsBodyTable.js",
+      "test/physics-body-passes.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-39",
+      "fh2-perf-bench-rows"
+    ],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2,
+    "bench": {
+      "cmd": "node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock) --out=.devshots/sim-bench/body-passes-roster.json",
+      "row": "physics.authority + physics.pre - physics.impacts.fanout (4.26 ms at swarm12)",
+      "target": "Counter: per-body object visits in the roster step are 0 (test); the row does not rise past noise; replay-exact and the 200-body test bit-identical. The 2.3 ms gate belongs to the last piece."
+    }
+  },
+  {
+    "id": "fh2-perf-body-passes-in-out",
+    "title": "Physics pre-step work is one in pass and readback, give and publish are one out pass",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-body-passes-in-out.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/sg02DynamicBodyOwner.js",
+      "src/core/physicsBodyTable.js",
+      "src/core/rapierBatchIO.js",
+      "test/rapier-batch-io.test.mjs",
+      "test/physics-body-passes.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-perf-body-passes-roster"
+    ],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2,
+    "bench": {
+      "cmd": "node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock) --out=.devshots/sim-bench/body-passes-in-out.json",
+      "row": "physics.authority + physics.pre - physics.impacts.fanout (the roster-piece reading)",
+      "target": "The row falls past noise (best of 3) and allocation per tick is lower; replay-exact. The 2.3 ms gate belongs to the last piece."
+    }
+  },
+  {
+    "id": "fh2-perf-binary-vitals-columns",
+    "title": "Numeric vitals ride the render-table row and main reads them as columns",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-binary-vitals-columns.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/renderTable.js",
+      "src/runtime/laneSimulationService.js",
+      "src/core/simLaneMain.js",
+      "src/core/wholeSimBrowserWorker.js",
+      "test/lane-reply-binary-vitals.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-05",
+      "fh2-engine-render-sim-garbage",
+      "fh2-engine-render-worker-single-publish"
+    ],
+    "budgetMin": 85,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2,
+    "bench": {
+      "cmd": "node scripts/bench-sim-fight.mjs --scene=swarm6 --profile (through game-lock)",
+      "row": "lane.reply.* rows (vitals row and the sum, 3.08 ms mean) and allocation per tick",
+      "target": "Vitals row falls past noise and allocation per tick is lower; commit check:sim-budget --lower. The 0.5 ms sum gate belongs to the last piece."
+    }
+  },
+  {
+    "id": "fh2-perf-prepare-spine-wallets",
+    "title": "prepareFrame no longer runs admission work: stepped iterators, wallets and the frame-task lane are deleted",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-prepare-spine-wallets.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/core/frameTaskScheduler.js"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-fence-delete",
+      "fh2-engine-render-facade-copy-delete",
+      "fh2-engine-render-in-flight-build-queue-delete",
+      "fh2-engine-render-residency-fold",
+      "fh2-engine-render-instance-flip-delete",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
+    ],
+    "budgetMin": 80,
+    "wave": 4,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 5,
+    "bench": {
+      "cmd": "node scripts/engine/world-stills.mjs time --only=foundry-r12-t700 at medium",
+      "row": "prepareFrame p99 and heap growth per frame",
+      "target": "Counter: wallet, iterator and frame-task symbols git-grep to 0; p99 and heap growth fall past noise. The p50 gate belongs to the last piece."
+    },
+    "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-perf-prepare-spine-guard",
+    "title": "prepareFrame has one frame-level guard in place of about 40 tryPresentedCall wrappers",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-prepare-spine-guard.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/render/partsLibrary.js",
+      "src/render/presentationQueries.js"
+    ],
+    "dependsOn": [
+      "fh2-perf-prepare-spine-wallets",
+      "fh2-perf-frame-bench",
+      "fh2-perf-main-lane-bench"
+    ],
+    "budgetMin": 70,
+    "wave": 4,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 5,
+    "bench": {
+      "cmd": "node scripts/engine/world-stills.mjs time --only=foundry-r12-t700 at medium",
+      "row": "prepareFrame p50, p99 and heap growth per frame",
+      "target": "tryPresentedCall git-greps to 0; heap growth per frame lower; p50 and p99 fall past noise."
+    },
+    "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-engine-sim-a1-land-pr1365-grid",
+    "title": "The counting-sort neighbour grid (csrGrid.js) lands first, with the real-batch crowd bench flag",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-engine-sim-a1-land-pr1365-grid.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/csrGrid.js",
+      "scripts/bench-sim-fight.mjs",
+      "scripts/sim-crowd-stress.mjs",
+      "test/csr-grid.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 2,
+    "bench": {
+      "cmd": "node scripts/bench-sim-fight.mjs --scene=swarm12 --profile --crowd=60 (through game-lock)",
+      "row": "bench runs with the --crowd flag through materializeWaveBatch; csr-grid test",
+      "target": "Grid test equals brute force; the crowd bench runs; check:sim unchanged."
+    }
+  },
+  {
+    "id": "fh2-engine-render-gpu-frame-split-lanes",
+    "title": "The always-on proof record carries CPU lanes, a frame-time histogram, world pace and read-proof prints",
+    "area": "engine-render",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-engine-render-gpu-frame-split-lanes.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/core/hitchRecorder.js",
+      "src/render/opaqueStateSort.js",
+      "scripts/engine/read-proof.mjs",
+      "test/hitch-recorder.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 80,
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 2,
+    "perfStage": 1,
+    "bench": {
+      "cmd": "node scripts/engine/read-proof.mjs on a 5-minute swarm round-6 session at the default preset",
+      "row": "Today the record has mean fps, frames over 25 ms and worst frame only",
+      "target": "Prints p50/p95/p99 frame, CPU lane columns, program switches, world pace and sim step p99; zero allocation growth over 600 synthetic frames."
+    }
+  },
+  {
+    "id": "fh2-perf-frame-bench-gpu",
+    "title": "The frame bench gains a gpu mode: GPU milliseconds per pass at Balanced, 720 and 1080",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-perf-frame-bench-gpu.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "scripts/engine/world-stills.mjs",
+      "scripts/engine/world-stills/host.mjs",
+      "src/render/gpuTimers.js"
+    ],
+    "dependsOn": [
+      "fh2-perf-frame-bench"
+    ],
+    "budgetMin": 60,
+    "wave": 0,
+    "playerValue": 5,
+    "risk": 2,
+    "perfStage": 1,
+    "bench": {
+      "cmd": "node scripts/engine/world-stills.mjs gpu foundry-r12-t300",
+      "row": "None exists; this job records the first Balanced GPU number at 720 and 1080",
+      "target": "Counters identical run to run; ms within 15 percent best of 3."
+    }
+  },
+  {
+    "id": "fh2-perf-static-solids-query",
+    "title": "Every reader of entityIndex.stations goes through one static-solids query",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-static-solids-query.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/entityQuery.js",
+      "src/core/coreSystem.js",
+      "src/systems/survivalArena.js",
+      "test/static-solids-query.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-sim-29b",
+      "fh2-engine-sim-32",
+      "fh2-engine-sim-10",
+      "fh2-perf-classify"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 3,
+    "risk": 3,
+    "perfStage": 6,
+    "bench": {
+      "cmd": "node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock)",
+      "row": "entity-list walks per tick over stations (sim-10 counter)",
+      "target": "Counter: direct entityIndex.stations reads outside the query are 0 (git grep); no mean regression; replay-exact."
+    },
+    "perfSlot": "6g"
+  },
+  {
+    "id": "fh2-perf-program-table-veil-feed",
+    "title": "The opening veil compiles exactly programKeyTable, with a ratchet and a live-material membership test",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-program-table-veil-feed.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/programCanon.js",
+      "src/render/pipelineReadiness.js",
+      "src/render/contentManifest.js",
+      "design/program/engine/program-budget.json",
+      "test/render-program-trace.test.mjs",
+      "test/program-budget.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-boot-save-input-09-programs-one-compile-gate",
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-frame-bench"
+    ],
+    "budgetMin": 80,
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 3,
+    "perfStage": 4,
+    "bench": {
+      "cmd": "node --test test/render-program-trace.test.mjs test/program-budget.test.mjs",
+      "row": "Program count per preset today (166-300)",
+      "target": "Count at or under the committed ratchet; every live material is in the table."
+    }
+  },
+  {
+    "id": "fh2-perf-display-clock-main",
+    "title": "Main presents at gameNow minus D between the bracketing pair, driven by targetTick and publishedTick header words",
+    "area": "engine-render",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-display-clock-main.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/core/clock.js",
+      "src/core/renderTable.js",
+      "src/render/worldFrame.js",
+      "src/core/presentationRunner.js",
+      "src/core/wholeSimBrowserWorker.js",
+      "test/frame-clock-traces.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-worker-single-publish",
+      "fh2-engine-render-fence-delete",
+      "fh2-engine-render-gpu-frame-split",
+      "fh2-perf-frame-bench"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4,
+    "bench": {
+      "cmd": "node --test test/frame-clock-traces.test.mjs",
+      "row": "None for pacing; the traces fail on the old loop",
+      "target": "Bracketing pair published in at least 99 percent of steady frames; gameNow never above publishedTick + D; no frame advances presented time by more than its interval after recovery."
+    }
+  },
+  {
+    "id": "fh2-perf-save-write-off-main-store",
+    "title": "A save-worker IndexedDB store with receipts; boot reads it first and falls back once to legacy localStorage",
+    "area": "engine-sim",
+    "side": "backend",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-save-write-off-main-store.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/save/saveWorker.js",
+      "src/save/saveBlobStore.js",
+      "src/save/saveSystem.js",
+      "test/save-write-off-main.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-boot-save-input-31-save-index-patch-on-write",
+      "fh2-engine-boot-save-input-32-save-chain-fixture-ladder",
+      "fh2-engine-render-gpu-frame-split"
+    ],
+    "budgetMin": 80,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 3,
+    "perfStage": 4,
+    "bench": {
+      "cmd": "node --test test/save-write-off-main.test.mjs on an 8 MB Adventure fixture",
+      "row": "Boot read from the old and new layouts",
+      "target": "Fixture ladder still loads; receipt returned; no data loss on legacy copy-forward."
+    }
+  },
+  {
+    "id": "fh2-perf-fight-hud-tape",
+    "title": "ui-bench gains a time mode over a recorded 600-frame swarm6 fight tape",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "rebuild",
+    "brief": "plans/first-hour/briefs/fh2-perf-fight-hud-tape.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "scripts/ui-bench.mjs"
+    ],
+    "dependsOn": [
+      "fh2-engine-render-gpu-frame-split"
+    ],
+    "budgetMin": 60,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 2,
+    "perfStage": 5,
+    "bench": {
+      "cmd": "node scripts/ui-bench.mjs --time=flight-hud-fight",
+      "row": "None exists; the 11-07 ledger said ui.frame p95 11-18 ms (stale)",
+      "target": "Prints ui.frame p50/p95, DOM writes and forced-layout reads per frame; two runs agree within 15 percent."
+    },
+    "perfSlot": "5b"
   }
 ]

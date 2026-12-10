@@ -16,5 +16,9 @@
 - **Done means on:** Every spawn of these kinds goes through it.
 - **Check:** `node --test test/ready-packaged-bodies.test.mjs test/archetype-closure.test.mjs`.
 - **Budget:** 80 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-archetype-load-step
+- **Depends on:** fh2-engine-render-archetype-load-step, fh2-perf-frame-bench
 - **Wave:** 1
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

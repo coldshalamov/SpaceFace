@@ -14,5 +14,9 @@
 - **Done means on:** Nothing to switch.
 - **Check:** `node --check` each file; `node --test` on the tests that import them; `npm run -s check:sim`.
 - **Budget:** 60 minutes. **Seat:** deepseek
-- **Depends on:** fh2-engine-render-instance-flip-delete-hull-merge
+- **Depends on:** fh2-engine-render-instance-flip-delete-hull-merge, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 4
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

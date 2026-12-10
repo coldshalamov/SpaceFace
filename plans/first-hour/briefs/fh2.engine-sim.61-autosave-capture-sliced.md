@@ -18,3 +18,26 @@
 - **Budget:** 85 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-boot-save-input-36a-save-restore-staged-validate-swap, fh2-engine-sim-10
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Keep the autosave interval at 300 s until fh2-perf-save-write-off-main lands, then lower it to 120 s.
+- **Depends on (current):** fh2-engine-boot-save-input-36a-save-restore-staged-validate-swap, fh2-engine-sim-10, fh2-perf-save-write-off-main
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/bench-sim-fight.mjs --scene=swarm6 --profile (through game-lock)`
+- Before number (source): Max step during an autosave, once.
+- Target: No step over 33 ms attributable to capture.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 85 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

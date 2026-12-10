@@ -13,5 +13,32 @@
 - **Done means on:** Always; the only crowd draw route.
 - **Check:** `node --test test/no-per-entity-crowd-meshes.test.mjs test/lean-bodies-archetypes.test.mjs`; the look-gate stills opened by eye.
 - **Budget:** 75 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-instance-flip-delete
+- **Depends on:** fh2-engine-render-instance-flip-delete, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 4
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Same note on compiledWorldDrawCommands.js. Remove opaqueMaterialBatch.js from the file list.
+- **Depends on:** fh2-engine-render-instance-flip-delete, fh2-perf-frame-bench, fh2-perf-main-lane-bench
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/engine/world-stills.mjs time --only=foundry-r12-t700`
+- Before number (source): Draw calls and program switches, once.
+- Target: No regression in draw calls; about 5,000 lines deleted.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 75 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

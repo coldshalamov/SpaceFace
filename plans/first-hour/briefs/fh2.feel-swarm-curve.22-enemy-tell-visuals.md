@@ -13,5 +13,5 @@
 - **Done means on:** Always on. No flag.
 - **Check:** node scripts/engine/world-stills.mjs line-up of the eight jobs; open the PNG
 - **Budget:** 80 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-21
+- **Depends on:** fh2-feel-swarm-curve-21, fh2-look-bodies-hostile-warm-trims
 - **Wave:** 3

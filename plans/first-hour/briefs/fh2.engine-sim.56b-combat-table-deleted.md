@@ -18,3 +18,7 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-55b, fh2-engine-sim-56a
 - **Wave:** 3
+
+## Bench slot (2026-12-09)
+
+Performance slot 6d in PERFORMANCE-PLAN.md. Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock); the number is the scan or lookup row this job removes.` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

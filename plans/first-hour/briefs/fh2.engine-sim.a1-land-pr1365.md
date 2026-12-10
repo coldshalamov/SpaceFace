@@ -51,3 +51,27 @@ shows one conflict, in `scripts/bench-sim-fight.mjs`.
    - one `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile` through game-lock. Report the `tacticalAI` and `tacticalAI.pack` ms/step before and after, as one read each, with no re-runs to chase noise.
 5. One commit, message: `The enemy brain moves into one AI core over a correct neighbour grid; the layered pack files are deleted (Rebuild A stage 1a, from PR 1365) [fh2:fh2-engine-sim-a1-land-pr1365]`.
 6. After the commit, comment on PR 1365 with the landing sha and close it: `gh pr comment 1365 --body ...` and `gh pr close 1365`.
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** This one job replaces 16b (same PR). Land in two commits: (1) src/core/csrGrid.js plus its tests with no caller moved (the one grid, cells 160 WU); (2) brain, motor, steer, aiPorts, tacticalAI and deletion of packBrain, contextSteering and packArchetypes. PR 1365 is 462 commits behind and conflicting: land it with merge-tree and commit-tree plumbing, resolving by hand. Dirty files held by another agent go through own-commit. Digests staying within 25 percent of the old path is the plays-the-same judge.
+- **Split (2026-12-09):** this job is the final piece of a split of the original 120-minute job. The earlier piece fh2-engine-sim-a1-land-pr1365-grid lands src/core/csrGrid.js and the bench scripts; this piece lands everything else from the PR (the AI core and its callers, tests, and the deletion of the old files). The design call above is the whole design; do only the Build steps listed here.
+- **Depends on (current):** none
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock)`
+- Before number (source): tacticalAI and tacticalAI.pack ms per step, once (4.33 ms tacticalAI on the reference).
+- Target: tacticalAI no higher than before at this stage; event digests within 25 percent; csrGrid exists and is the only grid.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

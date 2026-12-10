@@ -15,3 +15,7 @@
 - **Budget:** 45 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-14b
 - **Wave:** 2
+
+## Bench slot (2026-12-09)
+
+Performance slot 6b in PERFORMANCE-PLAN.md. Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --load=god --profile (through game-lock); the number is the projectile rows and allocation per tick.` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

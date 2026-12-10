@@ -18,5 +18,32 @@
 - **Done means on:** Constructed at every flight load; families move onto it in the next jobs.
 - **Check:** `node --test test/instance-layer.test.mjs`; `node scripts/engine/instance-layer-bench.mjs` (300 members under 1 ms).
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-presented-reader, fh2-engine-render-archetype-id-column, fh2-engine-render-archetype-load-step
+- **Depends on:** fh2-engine-render-presented-reader, fh2-engine-render-archetype-id-column, fh2-engine-render-archetype-load-step, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** A family either moves fully or stays on the per-entity path until its own job. Judged on prepareFrame, not draw count (the 42 colour draws at round 6 already meet the draw target).
+- **Depends on:** fh2-engine-render-presented-reader, fh2-engine-render-archetype-id-column, fh2-engine-render-archetype-load-step, fh2-perf-frame-bench, fh2-perf-main-lane-bench
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/engine/world-stills.mjs time --only=foundry-r12-t700`
+- Before number (source): prepareFrame p50 and scene object count, once.
+- Target: Feed under 1 ms at 300 members; kill rule: if after instance-rocks prepare+draw has not fallen at least 2 ms at foundry-r12-t700, stop the rest of the chain and re-plan.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it. This job is in the early render chain (stage 5a): it runs on the render lane from day 1, beside the sim stage, and the rocks job is the go or no-go for the whole instance chain.

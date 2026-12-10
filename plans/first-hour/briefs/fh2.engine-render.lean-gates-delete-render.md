@@ -15,5 +15,9 @@
 - **Done means on:** Already on; this deletes the switch. Lands only after the 08:00 play keeps each flip.
 - **Check:** `node --test test/lean-effects-pool.test.mjs test/no-new-off-switches.test.mjs`; `npm run -s check:sim` exact.
 - **Budget:** 45 minutes. **Seat:** lane
-- **Depends on:** none
+- **Depends on:** fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 2
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

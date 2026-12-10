@@ -15,5 +15,9 @@
 - **Done means on:** One engine.
 - **Check:** `node --test test/gpu-particle-cap.test.mjs test/vfx-particle-transport.test.mjs`; `node scripts/engine/world-stills.mjs` fight still.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-look-world-particle-legacy-spall-delete, fh2-engine-render-lean-gates-delete-render
+- **Depends on:** fh2-look-world-particle-legacy-spall-delete, fh2-engine-render-lean-gates-delete-render, fh2-perf-frame-bench, fh2-perf-main-lane-bench
 - **Wave:** 3
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench and fh2-perf-main-lane-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

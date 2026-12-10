@@ -25,3 +25,26 @@
 - **Budget:** 90 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-41
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Depends on body-passes, not on sim-41 or the AI chain; commit only own hunks in the shared sg02 and physics files. Targets the recorded 457 ms step (266 ms in sg02.publish, 82 ms impact fan-out). That evidence came from a contended machine: take a fresh run first.
+- **Depends on (current):** fh2-perf-body-passes
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/bench-sim-fight.mjs --scene=swarm6 --profile (through game-lock)`
+- Before number (source): sg02.publish max, physics.impacts.fanout max and steps over 33 ms, once.
+- Target: Steps over 33 ms fall by at least half; publish max under 20 ms.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

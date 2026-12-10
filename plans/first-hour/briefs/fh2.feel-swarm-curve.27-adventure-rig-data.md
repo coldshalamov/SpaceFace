@@ -6,6 +6,7 @@
 - **Design call:**
   - Advisor call 2: "Adventure uses the same primitives, cards and rank pips as Swarm. Swarm drafts them per run; Adventure buys and fits them, persistently and slowly. The compiler already counts fitted copies plus run records, so this is one system."
   - Fit record: fitted = {primitiveId: rank}, read by attackModifiersFromRun beside the pilot node counts. Old fittings (trait ids) convert in src/save/migrations.js (twin/triad to shot, incendiary to flame, heavy_slugs to knockback, ricochet to bounce). The separate fitted-trait path is deleted.
+- Save shape (engine-boot-save-input): this job changes saved data, so it carries its own migration step in `src/save/migrations.js` and a fixture under `test/fixtures/saves/`, in this same change. `test/save-shape-lock.test.mjs` (job 30) fails without them.
 - **Build:**
 1. pilotAdventure.js: fitted record and the compile read.
 2. Migration and its test (old save loads, ranks equal the old fittings).
@@ -14,5 +15,5 @@
 - **Done means on:** Adventure ship compile. No flag.
 - **Check:** node --test test/adventure-rig-migration.test.mjs; npm run -s check:sim through own-tree
 - **Budget:** 75 minutes. **Seat:** lane
-- **Depends on:** fh2-feel-swarm-curve-01b
+- **Depends on:** fh2-feel-swarm-curve-01b, fh2-engine-boot-save-input-30-save-shape-lock
 - **Wave:** 3

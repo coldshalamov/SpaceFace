@@ -14,3 +14,7 @@
 - **Budget:** 60 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-presented-reader
 - **Wave:** 1
+
+## Bench slot (2026-12-09)
+
+Performance slot 6f in PERFORMANCE-PLAN.md. Bench: `node scripts/engine/world-stills.mjs time --only=foundry-r12-t700 (heap growth and scene counters) or node scripts/ui-bench.mjs --time=flight-hud-fight for HUD readers.` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

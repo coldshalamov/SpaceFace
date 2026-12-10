@@ -16,3 +16,7 @@
 - **Budget:** 80 minutes. **Seat:** devin-lane1
 - **Depends on:** fh2-engine-sim-24
 - **Wave:** 3
+
+## Bench slot (2026-12-09)
+
+Performance slot 6a in PERFORMANCE-PLAN.md. Bench: `node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock); the number is the tacticalAI or schedule row this job removes (named in its Design call), plus the systems-visited counter.` Run once before and once after; the job lands when that number moves past noise (counters exact) or it is reverted with two lines on why.

@@ -18,5 +18,9 @@
 - **Done means on:** Both doors and every jump run it; there is no flag.
 - **Check:** `node --test test/archetype-closure.test.mjs test/instance-layer.test.mjs`; `node scripts/engine/instance-layer-bench.mjs`.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-archetype-table-cook, fh2-engine-render-load-step-hooks, render-frame.program-cache
+- **Depends on:** fh2-engine-render-archetype-table-cook, fh2-engine-render-load-step-hooks, fh2-perf-frame-bench
 - **Wave:** 1
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

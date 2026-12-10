@@ -17,3 +17,26 @@
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-render-hitstop-time-effects
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Owner call, not an engineering one: the trigger eases the world to a 0.88 floor with three or more hostile hulls, while the release requirement is at least 0.99x world pace (and graphicsProfileBootstrap.js deletes the slowMotionInHeavyFights setting). Do not build as written until the owner picks. Whichever is chosen, the proof record reports world pace requested versus achieved separately so a deliberate 0.88 never reads as a sim failure.
+- **Depends on (current):** fh2-engine-render-hitstop-time-effects
+
+## Risk tier and checks
+
+Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+
+## Done when
+
+- Bench: `read-proof worldPace requested vs achieved`
+- Before number (source): None.
+- Target: Owner decision recorded.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 75 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.

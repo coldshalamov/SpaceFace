@@ -16,5 +16,32 @@
 - **Done means on:** One path; nothing remains behind a flag.
 - **Check:** `node --test test/archetype-closure.test.mjs test/ready-packaged-bodies.test.mjs`; `npm run -s check:sim` exact.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-resident-actor-templates, fh2-engine-render-archetype-load-step
+- **Depends on:** fh2-engine-render-resident-actor-templates, fh2-engine-render-archetype-load-step, fh2-perf-frame-bench
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Ready now (dependencies landed). Remove enqueueBoundaryUpgrade call sites (partsLibrary.js:3320, 3495, 4267), mid-flight hull upgrades and stand-in swaps. Ship before 09 and before the draw-guard delete. It carries no per-frame ms claim.
+- **Depends on:** fh2-engine-render-resident-actor-templates, fh2-engine-render-archetype-load-step, fh2-perf-frame-bench
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node --test (no build, upgrade or compile in flight) and read-proof drawMisses.lateBuild on one played session`
+- Before number (source): lateBuild and popIn counts from the first played session.
+- Target: lateBuild = 0, popIn = 0.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 90 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

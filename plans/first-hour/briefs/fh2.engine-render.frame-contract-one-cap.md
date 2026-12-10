@@ -17,5 +17,9 @@
 - **Done means on:** Always; every launch.
 - **Check:** `node --test test/frame-cap-fixed.test.mjs test/pq-165-00-presets.test.mjs`; the two stills opened by eye.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** none
+- **Depends on:** fh2-perf-frame-bench
 - **Wave:** 1
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.

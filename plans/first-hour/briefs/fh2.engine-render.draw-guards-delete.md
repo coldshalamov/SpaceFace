@@ -15,5 +15,32 @@
 - **Done means on:** No flag; the guard was the fallback.
 - **Check:** `node --test test/lean-passes-proof.test.mjs test/lean-passes-residency.test.mjs`.
 - **Budget:** 80 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-render-in-flight-build-queue-delete
+- **Depends on:** fh2-engine-render-in-flight-build-queue-delete, fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-perf-program-table-gate, fh2-perf-frame-bench
 - **Wave:** 2
+
+## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+
+- **Design call:** Do not land before the program table feeds the loader: installUnreadyDrawGuard (bloom.js:1775) is the only thing turning a missing program into a skipped draw instead of a 100-460 ms driver link. Decide drawn-or-not at spawn (bodyDrawn(id) from in-flight-build-queue-delete), not at draw time. Land only after one played 10-minute session per door shows drawMisses.lateCompile = 0 and popIn = 0.
+- **Depends on:** fh2-engine-render-in-flight-build-queue-delete, fh2-engine-boot-save-input-09-programs-one-compile-gate, fh2-perf-program-table-gate, fh2-perf-frame-bench
+
+## Risk tier and checks
+
+Tier 2. Focused tests through the live route and one still for anything visible. One fresh reviewer reads the diff, one fix round. No game boots.
+
+## Done when
+
+- Bench: `node scripts/engine/world-stills.mjs time --only=foundry-r12-t700 at medium; read-proof drawMisses`
+- Before number (source): Draw ms before, once; lateCompile and popIn from a played session.
+- Target: Draw ms down at most about 1 ms; lateCompile = 0 and popIn = 0 or the job does not land.
+- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+
+## Stop rules
+
+- Hard budget: 80 minutes; at the budget commit what is green and wired in, or revert.
+- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
+- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
+- One review fix round. Delete the old path in the same job. Never a capture campaign.
+
+## Bench gate (2026-12-09)
+
+Blocked on fh2-perf-frame-bench: do not start until they have landed and printed a baseline, because this job's before and after numbers come from them. The dependsOn list enforces it.
