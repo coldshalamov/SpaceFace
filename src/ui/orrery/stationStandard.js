@@ -32,6 +32,9 @@ const PMY = `html:root:root[data-sf-mobile="1"] body #screens#screens#screens#sc
 // First-dock sizes (fh2-look-screens-sizes-station-first-dock): seven-id reach like the owner
 // plates, so these layout rules hold over the six-id flat sheet without naming an owner.
 const PS = 'html:root:root:root body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station';
+// Eight ids: the tile-badge rule below must out-specificity the seven-id owner plates, whose
+// `.sxb-ops *` ink rules (PAO block) otherwise repaint the badge text over its orange pill.
+const PS8 = 'html:root:root:root body #screens#screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station';
 
 const BONE = '236 230 216';
 const AMBER = '242 185 80';
@@ -2044,10 +2047,11 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
       vertical centering in fixed-height keys, or a grid track edge), so they are not kept. */
 ${PS} .sx-sw__stats .sx-sw-band--presets { position:relative !important; inset:auto !important; z-index:auto !important; }
 ${PS} .sx-cc__purse { padding:12px 20px !important; }
-/* The flat sheet paints every tile badge pale gold (stationFlatLayouts), which on the badge's
-   own orange pill measured 1.63:1 with a same-hue clash. Dark ink is the pill's designed text
-   colour (stationLayouts); at seven ids this holds over the flat sheet's six. */
-${PS} .sx-tile .sx-tile__badge { color:rgb(16 17 20) !important; }
+/* The owner plates repaint every word under .sxb-ops in plate ink (PAO block below: the .sxb-ops
+   star rule in --dp-sheet, selected tiles in --dp-ink), which over the badge's orange pill measured
+   1.63:1 with a same-hue clash at Helios. Dark ink is the pill's designed text colour
+   (stationLayouts); eight ids out-specificity the seven-id owner rules at every owner. */
+${PS8} .sx-tile .sx-tile__badge { color:rgb(16 17 20) !important; }
 
 /* ==== OWNER PLATE: civil & institutional strips are painted plate ============================
    At a civil or institutional port the strips read as ivory painted plate --dp-ink with a 1px
