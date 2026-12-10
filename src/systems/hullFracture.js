@@ -66,6 +66,18 @@ function recordLivePieces(state, budget, count) {
   budget.mapSize = state.entities?.size;
 }
 
+// Atomic claim against the one shared live-piece budget (fh2 tk-shatter): a producer that
+// spawns N pieces at once either fits under livePieceCap or spawns none, and the claim is paid
+// into the same tick ledger every other piece producer reads. No second counter.
+export function tryClaimLivePieces(state, count) {
+  const n = Math.max(0, Math.trunc(finite(count)));
+  if (!state || !(n > 0)) return false;
+  const budget = livePieceBudget(state);
+  if (budget.count + n > PHYSICAL_BREAKUP_LAW.livePieceCap) return false;
+  recordLivePieces(state, budget, n);
+  return true;
+}
+
 function plainSalvagePool(entity) {
   const pool = entity?.data?.salvagePool;
   if (pool == null) return true;
@@ -234,7 +246,7 @@ function breakupConsumed(entity) {
     || data.reactiveMatter?.parentId != null;
 }
 
-function consumeBreakup(entity) {
+export function consumeBreakup(entity) {
   if (entity) (entity.data || (entity.data = {})).physicalBreakup = true;
 }
 
@@ -644,6 +656,88 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   }
 
   return { seam, pieces, hullClass: classId };
+}
+
+// --- Frozen-body shatter -----------------------------------------------------
+// A cryo-locked hull whose contact impact passed hull minus the shatter margin bursts into
+// the plan's shard ring instead of splitting along a seam (fh2 tk-shatter). The caller
+// (collisionConsequences, the contact-damage owner) stamps the victim's breakup consumed
+// before routing the lethal blow, so spawnFracturePieces refuses the seam split and no
+// wreck:split names this kill; this spawn claims the shared live-piece budget atomically —
+// refused whole when fewer than the ring's count fit under the cap — and stamps each shard
+// with the contact damage it deals (15 percent of the shattering impact, authored by the
+// emergentPrimitives plan).
+
+function shatterShardSpec({ plan, shard, index, victimMass, victimAngVel, sectorId, killedAt }) {
+  const mass = Math.max(0.4, victimMass / plan.count);
+  return {
+    type: 'wreck',
+    pos: { x: shard.pos.x, z: shard.pos.z },
+    vel: { x: shard.vel.x, z: shard.vel.z },
+    angVel: finite(victimAngVel) + ((index % 3) - 1) * 1.7,
+    radius: plan.shardRadius,
+    mass,
+    hull: 1,
+    hullMax: 1,
+    ttl: PHYSICAL_BREAKUP_LAW.tearOffLifetimeS,
+    collides: true,
+    physicsBody: wreckPhysicsBody(mass, plan.shardRadius),
+    data: {
+      parentType: 'ship',
+      kind: 'wreck',
+      label: 'Cryo Shard',
+      scanLabel: 'Cryo Shard',
+      name: 'Cryo Shard',
+      fracturePiece: 'shatter',
+      physicalBreakup: true,
+      frozenShard: true,
+      shatterContactDamage: plan.damagePerShard,
+      killedAt: Number.isFinite(killedAt) ? killedAt : 0,
+      homeSectorId: sectorId,
+      persistenceOwner: 'collisionConsequences',
+      proportions: WRECK_COLLIDER_PROPORTIONS,
+      wreckClass: 'battlefield',
+      loot: [],
+      salvagePool: { cmdty_scrap_metal: 1 },
+      salvageTimeLeft: 6,
+    },
+  };
+}
+
+export function spawnShatterShards(ctx, { victim, plan } = {}) {
+  const state = ctx && ctx.state;
+  const helpers = ctx && ctx.helpers;
+  if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !victim || !plan) return null;
+  if (!Array.isArray(plan.shards) || plan.shards.length !== plan.count) return null;
+  // Atomic against the shared cap: the whole ring fits or no shard spawns.
+  if (!tryClaimLivePieces(state, plan.count)) return null;
+  const sectorId = state.world && state.world.currentSectorId || null;
+  const victimMass = Math.max(0.1, finite(victim.mass, 1));
+  const killedAt = Number(state.simTime) || 0;
+  const spawned = [];
+  for (let i = 0; i < plan.shards.length; i++) {
+    const shard = plan.shards[i];
+    const entity = helpers.spawnEntity(shatterShardSpec({
+      plan, shard, index: i,
+      victimMass,
+      victimAngVel: victim.angVel,
+      sectorId,
+      killedAt,
+    }));
+    if (entity) {
+      entity.data.shatterOf = victim.id;
+      spawned.push(entity);
+    }
+  }
+  if (!spawned.length) return null;
+  if (helpers.spawnLedger) helpers.spawnLedger.charge(spawned.length * helpers.spawnLedger.chipUnits);
+  if (ctx.bus && typeof ctx.bus.emit === 'function') {
+    ctx.bus.emit('combat:shattered', {
+      pos: { x: finite(victim.pos && victim.pos.x), z: finite(victim.pos && victim.pos.z) },
+      count: spawned.length,
+    });
+  }
+  return spawned;
 }
 
 // --- Collision tear-off ----------------------------------------------------

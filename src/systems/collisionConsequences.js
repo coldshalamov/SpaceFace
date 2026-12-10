@@ -43,9 +43,12 @@ import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isPloughing, trackPloughReleases, ploughKill } from '../combat/ploughFlight.js';
+import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
+import { shatterFrozen } from '../combat/emergentPrimitives.js';
 import {
   clearPendingSlam,
   closingSpeedFromImpact,
+  consumeBreakup,
   hotDebrisContactScale,
   holdAttachedPlatingLifetimes,
   isSlamFractureCandidate,
@@ -54,6 +57,7 @@ import {
   resetPendingSlams,
   restoreCollisionTearOffs,
   spawnCollisionTearOff,
+  spawnShatterShards,
 } from './hullFracture.js';
 import { hullClassForMass, OVERKILL_ORIGIN_KINDS } from '../data/hullFractureSeams.js';
 
@@ -476,7 +480,9 @@ export const collisionConsequences = {
           pos: payload.pos, normal: payload.normal,
           preSolveClosingSpeed: payload.preSolveClosingSpeed, wreckDamageOnly: true,
         });
-        const damage = receipt ? scaledImpactForHotDebris(receipt, other, state) : 0;
+        const shardDamage = shatterContactDamageOf(other);
+        const damage = shardDamage != null ? shardDamage
+          : receipt ? scaledImpactForHotDebris(receipt, other, state) : 0;
         if (damage > 0) this._routeImpactDamage(target, other, receipt, damage);
       }
       // OVH-01c1 — a wreck carries no fracture slam, so its pilot kill flushes here.
@@ -646,6 +652,22 @@ export const collisionConsequences = {
       _slamArg.tick = tick;
       notePendingSlam(target, _slamArg);
     }
+    // fh2 tk-shatter: a cryo-locked hull whose impact passes hull minus the margin bursts
+    // into shards instead of splitting along a seam. Stamp the breakup consumed and drop the
+    // slam note BEFORE any lethal routing below (the pilot kill flush, then this contact's
+    // damage), so the kill's fracture lane refuses and no wreck:split names the kill. The
+    // shards themselves spawn after the damage routes, claimed against the shared cap there.
+    const shatterDamageEarly = mawCollisionDamageAllowed(state, target, other, receipt)
+      ? scaledImpactForHotDebris(receipt, other, state) : 0;
+    let shatterPlan = null;
+    if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntity === 'function'
+      && hasActiveCryoLock(state, target, tick)) {
+      shatterPlan = shatterFrozen(target, shatterDamageEarly);
+      if (shatterPlan) {
+        consumeBreakup(target);
+        clearPendingSlam(target.id);
+      }
+    }
     // OVH-01c1 — a pilot kill lands in the ordinary kill slot: after the pending-slam note
     // arms the existing hull-burst fling, before the contact's own damage is routed.
     if (pilot.kill) {
@@ -660,15 +682,32 @@ export const collisionConsequences = {
     // debris damage decaying over its authored window; a settled/expired fragment is
     // salvage and deals none. Ordinary bodies read scale 1 (no behavior change).
     const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
-    const damage = mawCollisionDamageAllowed(state, target, other, receipt) ? scaledImpact : 0;
+    const shardDamage = shatterContactDamageOf(other);
+    let damage = mawCollisionDamageAllowed(state, target, other, receipt)
+      ? (shardDamage != null ? shardDamage : scaledImpact) : 0;
+    // A shattered hull dies by the shatter even when the impact alone would have left it a
+    // few hull points: lift the routed packet to cover hull plus shield so the one authored
+    // blow — not a second contact — is the kill.
+    if (shatterPlan && damage > 0) {
+      damage = Math.max(damage, targetHullBefore + Math.max(0, finite(target.shield)));
+    }
     const damageResult = damage > 0
       ? this._routeImpactDamage(target, other, receipt, damage, chainContact)
       : null;
+    // Resistances can still leave a shattered hull standing after the lifted packet; one
+    // reinforcement through the same damage writer finishes the authored shatter death.
+    if (shatterPlan && damageResult && damageResult.ok === true && target.alive !== false) {
+      const leftNow = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
+      if (leftNow > 0) {
+        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact);
+      }
+    }
     // OVH-01c1 juggernaut_last_stand — below 15 % hull, collision damage the player dealt
     // repairs their hull by the same amount, never above 30 % of max from this source. The
     // repair owner is the PLAYER, not the striking body: a rock or enemy the player threw
     // into a third body is still damage the player dealt.
     this._maybeLastStandRepair(entityById(state, state.playerId), receipt, damageResult);
+    if (shatterPlan) spawnShatterShards(this, { victim: target, plan: shatterPlan });
     if (target.alive !== false) clearPendingSlam(target.id);
 
     // fields spread into the trace's own raw record — the arg object is never retained.
@@ -730,7 +769,7 @@ export const collisionConsequences = {
           provenance: receipt.provenance,
         });
       }
-      this._maybeTearOffPlating(target, receipt, damageResult, tick);
+      if (!shatterPlan) this._maybeTearOffPlating(target, receipt, damageResult, tick);
     }
   },
 
@@ -1126,6 +1165,24 @@ function combatKernel(host) {
 
 function entityById(state, id) {
   return state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) || null : null;
+}
+
+// fh2 tk-shatter: is this body carrying a live cryo lock at the contact tick? Reads the
+// combat runtime the status owner wrote (never creates combat state).
+function hasActiveCryoLock(state, entity, tick) {
+  const runtime = state && state.combat && state.combat.entities
+    ? state.combat.entities[String(entity && entity.id)] : null;
+  return cryoLockStacksFromRuntime(runtime, tick) > 0;
+}
+
+// fh2 tk-shatter: a cryo shard striking a body deals its stamped share of the shattering
+// impact on contact, whatever the kernel's generic wreck law would score. Null for every
+// ordinary body (the receipt stands as authored).
+function shatterContactDamageOf(other) {
+  const data = other && other.data;
+  if (!data || data.fracturePiece !== 'shatter') return null;
+  const damage = Number(data.shatterContactDamage);
+  return Number.isFinite(damage) && damage > 0 ? damage : null;
 }
 
 // FIGHT-13 — scale the kernel's contact damage for hot capital debris. Ordinary bodies

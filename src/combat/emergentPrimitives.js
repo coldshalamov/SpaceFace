@@ -214,6 +214,56 @@ export function compileEmergentAttack(weaponOrId) {
   return result;
 }
 
+/** Frozen-body shatter (fh2 tk-shatter): an impact past current hull minus this margin bursts a cryo-locked hull. */
+export const SHATTER_HULL_MARGIN = 20;
+/** Shards a shattered frozen hull bursts into, on one ring. */
+export const SHATTER_SHARD_COUNT = 6;
+/** Fraction of the shattering impact each shard deals on contact. */
+export const SHATTER_DAMAGE_FRAC = 0.15;
+/** Outward burst speed (WU/s) a shard leaves with, on top of the victim's own velocity. */
+export const SHATTER_BURST_SPEED = 26;
+
+/**
+ * Pure shatter plan for a cryo-locked body (the caller owns the cryo read and the spawn).
+ * Returns null unless the impact strictly exceeds hull minus SHATTER_HULL_MARGIN, so a hull
+ * at 20 or below shatters on any damaging contact while frozen. The ring is fixed at
+ * 60-degree steps from the victim's velocity heading: no rng draw, same impact, same shards.
+ */
+export function shatterFrozen(body, impactDamage) {
+  const damage = num(impactDamage);
+  const hull = num(body && body.hull);
+  if (!(damage > 0) || !(damage > hull - SHATTER_HULL_MARGIN)) return null;
+  const px = num(body && body.pos && body.pos.x);
+  const pz = num(body && body.pos && body.pos.z);
+  const vx = num(body && body.vel && body.vel.x);
+  const vz = num(body && body.vel && body.vel.z);
+  const victimRadius = pos(body && body.radius, 7);
+  const shardRadius = Math.max(2, victimRadius * Math.cbrt(1 / SHATTER_SHARD_COUNT));
+  const ringRadius = victimRadius + shardRadius;
+  const baseAngle = Math.hypot(vx, vz) > 1e-9 ? Math.atan2(vz, vx) : 0;
+  const shards = new Array(SHATTER_SHARD_COUNT);
+  for (let i = 0; i < SHATTER_SHARD_COUNT; i++) {
+    const angle = baseAngle + (i * Math.PI * 2) / SHATTER_SHARD_COUNT;
+    const dirX = Math.cos(angle);
+    const dirZ = Math.sin(angle);
+    shards[i] = {
+      angle,
+      dirX,
+      dirZ,
+      pos: { x: px + dirX * ringRadius, z: pz + dirZ * ringRadius },
+      vel: { x: vx + dirX * SHATTER_BURST_SPEED, z: vz + dirZ * SHATTER_BURST_SPEED },
+    };
+  }
+  return {
+    count: SHATTER_SHARD_COUNT,
+    impactDamage: damage,
+    damagePerShard: damage * SHATTER_DAMAGE_FRAC,
+    ringRadius,
+    shardRadius,
+    shards,
+  };
+}
+
 export function reducedMass(a, b) {
   const ma = pos(a, 1);
   const mb = pos(b, 1);
