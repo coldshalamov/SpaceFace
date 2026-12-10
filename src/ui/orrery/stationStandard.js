@@ -2168,7 +2168,7 @@ ${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile {
 ${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile.is-active {
   background:linear-gradient(var(--dp-sheet) 0 0) !important; color:var(--dp-ink) !important;
 }
-${PAO} :is(.sx-tile__key, .sx-cc-door__key) {
+${PAO} :is(.sx-tile__key, .sx-cc-door__key, .sx-dock__back-key) {
   border:1px solid var(--dp-sheet) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
 }
@@ -2278,7 +2278,7 @@ ${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is(:hover, :focus-vis
   background:linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, transparent) 0 0) !important;
 }
 ${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is([aria-selected="true"], .is-active) * { color:var(--dp-ink) !important; }
-${PMO} :is(.sx-tile__key, .sx-cc-door__key) {
+${PMO} :is(.sx-tile__key, .sx-cc-door__key, .sx-dock__back-key) {
   border:1px solid var(--dp-sheet) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
 }
@@ -2395,7 +2395,7 @@ ${PMY}:not([data-operation="concourse"]) .sxb-ops .sx-tile.is-active {
   border-color:var(--dp-lamp) !important;
   background:linear-gradient(color-mix(in srgb, var(--dp-lamp) 24%, var(--dp-metal-2)) 0 0) !important; color:var(--dp-ink) !important;
 }
-${PAY} :is(.sx-tile__key, .sx-cc-door__key) {
+${PAY} :is(.sx-tile__key, .sx-cc-door__key, .sx-dock__back-key) {
   border:1px solid var(--dp-metal-4) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-ink-dim) !important;
 }
@@ -2477,7 +2477,7 @@ ${PMY}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is(:hover, :focus-vis
   border-color:var(--dp-lamp) !important;
   background:linear-gradient(color-mix(in srgb, var(--dp-lamp) 14%, var(--dp-metal-2)) 0 0) !important;
 }
-${PMY} :is(.sx-tile__key, .sx-cc-door__key) {
+${PMY} :is(.sx-tile__key, .sx-cc-door__key, .sx-dock__back-key) {
   border:1px solid var(--dp-metal-4) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-ink-dim) !important;
 }
