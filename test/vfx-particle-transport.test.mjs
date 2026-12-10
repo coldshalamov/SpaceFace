@@ -19,6 +19,7 @@ function combatVfxFixture(t, scene) {
   const system = Object.assign(Object.create(vfx), {
     state: { entities: new Map(), playerId: 1, tick: 60, simTime: 1 },
     _scene: scene, _leanEffects: pool, _spawnLocalXZ: {},
+    _trailStreakColor: new THREE.Color(),
     _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
     _spawnParticle: () => assert.fail('the hot particle burst must use its GPU family'),
     _spawnSprite() {}, _eventLight() {}, _emitJuiceCue() {},
