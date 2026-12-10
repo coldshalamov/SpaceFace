@@ -8,8 +8,9 @@
 - **Build:**
   1. Switch `weaponImpactVfx.js`, `combatContactVfx.js` and `explosionPresentationVfx.js` to the pool; delete the CPU spark and ember loops.
   2. Update the existing tests that pinned the CPU path (`test/vfx-particle-transport.test.mjs`, `test/vfx-material-aftermath.test.mjs` if they import the loops) with the new rule in the message.
-  3. Shoot `foundry-r12-t300`; open it; sparks and embers visible, bounded.
-- **Files:** `src/render/vfx/weaponImpactVfx.js`, `src/render/vfx/combatContactVfx.js`, `src/render/vfx/explosionPresentationVfx.js`, `test/vfx-particle-transport.test.mjs`, `test/vfx-material-aftermath.test.mjs`. **Lane:** render
+  3. The Foundry set hands its deck to the pool: `setFloorPlane(deckY)` at mount, cleared at unmount. Nothing calls it at HEAD, so the bounce the families job built cannot happen in game until this does.
+  4. Shoot `foundry-r12-t300`; open it; sparks and embers visible, bounded.
+- **Files:** `src/render/vfx/weaponImpactVfx.js`, `src/render/vfx/combatContactVfx.js`, `src/render/vfx/explosionPresentationVfx.js`, `src/render/arenaSets/foundrySet.js`, `test/vfx-particle-transport.test.mjs`, `test/vfx-material-aftermath.test.mjs`. **Lane:** render
 - **Deletes:** The CPU spark and ember loops in the three caller files.
 - **Done means on:** Every impact and kill in every mode.
 - **Check:** Own-tree `node --test` on the edited tests; one still opened by eye; `npm run -s check:sim` must not move (presentation only).

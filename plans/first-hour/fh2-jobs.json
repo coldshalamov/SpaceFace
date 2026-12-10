@@ -4273,7 +4273,8 @@
       "src/render/vfx/combatContactVfx.js",
       "src/render/vfx/explosionPresentationVfx.js",
       "test/vfx-particle-transport.test.mjs",
-      "test/vfx-material-aftermath.test.mjs"
+      "test/vfx-material-aftermath.test.mjs",
+      "src/render/arenaSets/foundrySet.js"
     ],
     "dependsOn": [
       "fh2-look-world-particle-pool-spark-ember-families",
@@ -13321,5 +13322,78 @@
       "target": "Prints ui.frame p50/p95, DOM writes and forced-layout reads per frame; two runs agree within 15 percent."
     },
     "perfSlot": "5b"
+  },
+  {
+    "id": "fh2-feel-frame-camera-look-callers",
+    "title": "Every look the camera queue knows has a live caller",
+    "area": "feel-frame",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.feel-frame.camera-look-callers.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/feel.js",
+      "src/render/camera.js",
+      "src/render/cameraDirector.js",
+      "src/ui/uiRoot.js",
+      "test/camera-director-governor.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-feel-frame-10-camera-request-queue",
+      "fh2-feel-frame-11-throw-release-second-point"
+    ],
+    "budgetMin": 90,
+    "wave": 4,
+    "playerValue": 4,
+    "risk": 2
+  },
+  {
+    "id": "fh2-content-first-hour-episode-take",
+    "title": "Taking an episode puts it in YOURS, so the goal, gate and ring markers light",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.content-first-hour.episode-take.md",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/station/screens/contracts.js",
+      "src/systems/missions.js",
+      "src/systems/adventureEpisodes.js",
+      "test/episode-board-card.test.mjs",
+      "test/episode-goal-marker.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-content-first-hour-episode-goal-marker",
+      "fh2-content-first-hour-episode-board-card"
+    ],
+    "budgetMin": 90,
+    "wave": 4,
+    "playerValue": 4,
+    "risk": 3
+  },
+  {
+    "id": "fh2-content-first-hour-episode-settle",
+    "title": "Clearing an episode pays its posted purse and Kiln names it",
+    "area": "content-first-hour",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/briefs/fh2.content-first-hour.episode-settle.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/adventureEpisodes.js",
+      "src/systems/missions.js",
+      "test/adventure-episodes.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-content-first-hour-episode-frame",
+      "fh2-content-first-hour-yard-raid-round"
+    ],
+    "budgetMin": 60,
+    "wave": 4,
+    "playerValue": 4,
+    "risk": 3
   }
 ]
