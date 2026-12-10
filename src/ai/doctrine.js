@@ -209,6 +209,27 @@ export function roeForActivity(activity, explicit = null) {
   return RulesOfEngagement.WEAPONS_FREE;
 }
 
+// Roster-identity fields: the ones the tactical roster snapshot is built from. Activity and ROE
+// are not roster identity (the live roster refreshes them in place), so writing only those does
+// not stamp a revision and never forces a roster rebuild.
+const ROSTER_REVISION_FIELDS = [
+  'doctrine', 'formation', 'formationSpacing', 'formationBound', 'preferredRole', 'role',
+  'squadId', 'wingId', 'faction', 'combatDoctrineId', 'capabilities', 'factionPresenceDoctrine',
+];
+
+export function stampRosterRevision(entity) {
+  if (!entity) return 0;
+  const data = entity.data || (entity.data = {});
+  const ai = data.ai || entity.ai || (data.ai = {});
+  ai.rosterRevision = (Number.isInteger(ai.rosterRevision) ? ai.rosterRevision : 0) + 1;
+  return ai.rosterRevision;
+}
+
+export function rosterRevisionFor(entity) {
+  const ai = entity && ((entity.data && entity.data.ai) || entity.ai);
+  return ai && Number.isInteger(ai.rosterRevision) ? ai.rosterRevision : 0;
+}
+
 export function setEntityDoctrine(entity, values = {}) {
   if (!entity) return null;
   const data = entity.data || (entity.data = {});
@@ -216,6 +237,18 @@ export function setEntityDoctrine(entity, values = {}) {
   const activity = normalizeActivity(values.activity || values, ai.activity || null);
   if (activity) ai.activity = activity;
   ai.roe = normalizeRoe(values.roe, activity ? roeForActivity(activity) : ai.roe);
+  let rosterFieldsWritten = false;
+  for (const field of ROSTER_REVISION_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(values, field)) {
+      ai[field] = values[field];
+      rosterFieldsWritten = true;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(values, 'factionBehavior')) {
+    ai.factionPresenceDoctrine = values.factionBehavior;
+    rosterFieldsWritten = true;
+  }
+  if (rosterFieldsWritten) stampRosterRevision(entity);
   return ai;
 }
 
