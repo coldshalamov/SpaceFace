@@ -58,6 +58,9 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
   await launch(roundThreeOptions(), async ({ state, registry, events, send }) => {
     assert.equal(state.run.phase, 'draft');
     await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+    // The pilot breath closes the same way the cards screen closes it (pilotCards onClose):
+    // a checkpoint hand is banked, and without this intent the run waits in draft forever.
+    await send(0, { kind: 'busEmit', emit: 'run:breathEndRequested', payload: {} });
     await send(1, { kind: 'mode', mode: 'flight' });
     for (let i = 0; i < 240 && state.run.phase !== 'active'; i++) await send(1);
     assert.equal(state.run.wave, 3);
@@ -86,8 +89,10 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
     }));
     assert.equal(state.world.currentSectorId, 'sector_helios_prime');
     assert.deepEqual(Object.keys(state.world.sectors), ['sector_helios_prime']);
-    assert.deepEqual(state.world.discovery, { poiXpBySector: {}, poiCapNotified: {} },
-      '2c2c85491b7 Ship Workstream 4: the persistent scan cap keeps two empty stores on discovery');
+    assert.equal(state.world.discovery?.poiXpBySector, undefined,
+      'Swarm owns no Adventure stores, so no survey XP store is created');
+    assert.equal(state.world.discovery?.poiCapNotified, undefined,
+      'Swarm owns no Adventure stores, so no cap-notified store is created');
     assert.deepEqual(objectives, { missions: [], tracked: null, waypoint: null, aftermath: null });
     const foreign = live.filter(({ id, data }) => !(id === state.playerId
       || data?.runCohort === 'survival'

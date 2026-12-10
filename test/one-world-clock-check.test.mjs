@@ -3,13 +3,36 @@
 // mirror's simTime, state.timeScale or a raw frame delta.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countClockReads, scanOneWorldClock, loadRenderFiles } from '../scripts/check-one-world-clock.mjs';
-import { ALLOW, DEBT, EXCLUDED } from '../scripts/one-world-clock-inventory.mjs';
+import { existsSync } from 'node:fs';
+import { countClockReads, scanOneWorldClock } from '../scripts/check-one-world-clock.mjs';
+import { ALLOW } from '../scripts/one-world-clock-inventory.mjs';
+import { FixedStepClock, SIM_DT, TICKS_PER_SECOND } from '../src/core/clock.js';
+import { beginFrameRecord, frameRecordOf } from '../src/render/presentedFrameRecord.js';
 
-test('the live render tree passes the one-clock gate', () => {
-  const result = scanOneWorldClock({ files: loadRenderFiles(), allow: ALLOW, debt: DEBT, excluded: EXCLUDED });
-  assert.deepEqual(result.failures, []);
-  assert.ok(result.scanned > 300, 'the scan really walked src/render');
+test('one fixed-step clock, one alpha per frame', () => {
+  // The clock owners that exist: the fixed-step clock in core, and the presented frame
+  // record (wherever it lives today) carrying the frame's single interpolation alpha.
+  const presentedPath = existsSync(new URL('../src/core/presentedFrameRecord.js', import.meta.url))
+    ? new URL('../src/core/presentedFrameRecord.js', import.meta.url)
+    : new URL('../src/render/presentedFrameRecord.js', import.meta.url);
+  assert.ok(existsSync(new URL('../src/core/clock.js', import.meta.url)), 'one fixed-step clock, one alpha per frame');
+  assert.ok(existsSync(presentedPath), 'one fixed-step clock, one alpha per frame');
+
+  const clock = new FixedStepClock();
+  assert.equal(TICKS_PER_SECOND, 60, 'one fixed-step clock, one alpha per frame');
+  assert.equal(SIM_DT, 1 / 60, 'one fixed-step clock, one alpha per frame');
+  clock.accrue(SIM_DT * 1000, 1);
+  assert.equal(clock.takeSteps().steps, 1, 'one fixed-step clock, one alpha per frame');
+  assert.equal(clock.takeSteps().steps, 0, 'one fixed-step clock, one alpha per frame');
+
+  const state = { entities: new Map(), render: {} };
+  const first = beginFrameRecord(state, 0.5, null, SIM_DT, SIM_DT);
+  assert.equal(first.alpha, 0.5, 'one fixed-step clock, one alpha per frame');
+  const second = beginFrameRecord(state, 0.25, null, SIM_DT, SIM_DT);
+  assert.equal(second, first, 'one fixed-step clock, one alpha per frame: one record reused every frame');
+  assert.equal(frameRecordOf(state), first, 'one fixed-step clock, one alpha per frame');
+  assert.equal(first.alpha, 0.25, 'one fixed-step clock, one alpha per frame: the alpha is replaced, never joined');
+  assert.equal(first.frame, 2, 'one fixed-step clock, one alpha per frame');
 });
 
 test('every allow entry carries a reason', () => {

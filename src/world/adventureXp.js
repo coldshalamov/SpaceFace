@@ -123,6 +123,8 @@ export function installAdventureXp(owner) {
     earn(xp, 'sale', `Sold ${counted(Number(p.qty) || 0, 'unit')} for ${Math.round(profit)} cr profit`);
   }));
   unsubs.push(bus.on('poi:discovered', (p) => {
+    // Swarm owns no Adventure stores: no survey cap is created (or paid) outside Adventure.
+    if (!adventureLive(state)) return;
     // W4-5: one sector's scan can never pay more than poiSectorCap — a blanket sweep is a
     // survey, not a level.
     const sectorId = (p && p.sectorId) || (state.world && state.world.currentSectorId) || '_unknown';
@@ -149,8 +151,15 @@ export function installAdventureXp(owner) {
   unsubs.push(bus.on('sector:discovered', () => earn(XP.sectorDiscovery, 'discovery', 'New sector charted')));
   unsubs.push(bus.on('game:newGame', () => {
     mineUnits = 0;
-    for (const key of Object.keys(poiXpStore())) delete poiXpStore()[key];
-    for (const key of Object.keys(poiCapNotifiedStore())) delete poiCapNotifiedStore()[key];
+    // Clear only, never create: Swarm owns no Adventure stores, and this handler runs before
+    // the Swarm run exists, so creation here cannot be mode-gated. The stores are created
+    // lazily by the Adventure-gated poi handler on the first discovery.
+    const discovery = state.world && state.world.discovery;
+    if (discovery && typeof discovery === 'object') {
+      for (const store of [discovery.poiXpBySector, discovery.poiCapNotified]) {
+        if (store && typeof store === 'object') for (const key of Object.keys(store)) delete store[key];
+      }
+    }
   }));
   return unsubs;
 }
