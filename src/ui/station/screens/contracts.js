@@ -24,7 +24,11 @@ import { replayStandingLines } from '../../../story/endings/worldAfter.js';
 import { standingOrderProgressLines } from '../../../systems/captainStandingOrders.js';
 import { contractTermById } from '../../../data/contractClauses.js';
 import { escapeHtml } from '../../comms.js';
-import { entitySpanHtml } from '../../entityResolver.js';
+import { entityLabel, entitySpanHtml } from '../../entityResolver.js';
+import { ADVENTURE_EPISODES, validateEpisode } from '../../../data/adventureEpisodes.js';
+import { ADVENTURE_ARENA_SITES } from '../../../data/adventureArenaSites.js';
+import { composeEncounter, describeCast, castAnswer } from '../../../systems/encounterComposer.js';
+import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { MAP_FOCUS, openGalaxyMap } from '../../mapAuthority.js';
 import {
   missionBriefingDiagram,
@@ -370,6 +374,128 @@ export function finalDispositionPresentation(mission) {
     continuityObjective: clean(raw.continuityObjective, 'Continue working in the same living world.'),
     destinationName: clean(mission.destinationName, 'ASH CACHE FILING DESK'),
   };
+}
+
+/**
+ * An episode board offer (fh2-content-first-hour-episode-board-card): a posted row whose kind is
+ * `episode`, naming one frozen row of the Adventure episodes table. The card's words come from
+ * that record only — its name, its place, `describeCast`/`castAnswer` over the composed recipe,
+ * its pay and its reward item — so the yard-raid and sluice jobs populate the cast by adding
+ * table rows, never by editing this screen. The shipped table is empty today (yard-raid-round
+ * is unlanded), so this resolves null for every ordinary offer and the board renders exactly as
+ * before; `rows` is the same seam `episodeForSite(siteId, rows)` exposes to tests.
+ * A row the table validator rejects upstream never becomes a card.
+ */
+export function episodeIdOfOffer(offer) {
+  if (!offer || typeof offer !== 'object') return null;
+  const params = offer.params && typeof offer.params === 'object' ? offer.params : {};
+  const named = offer.episodeId || params.episodeId
+    || (offer.episode && typeof offer.episode === 'object' ? offer.episode.id : null)
+    || (offer.episode && typeof offer.episode === 'string' ? offer.episode : null);
+  if (named) return String(named);
+  if (offer.kind === 'episode' || offer.type === 'episode') {
+    const id = offer.id != null ? offer.id : offer.missionId;
+    return id != null && String(id) ? String(id) : null;
+  }
+  return null;
+}
+
+function episodePlaceName(row) {
+  const site = ADVENTURE_ARENA_SITES.find((entry) => entry.siteId === row.siteId);
+  if (site && site.name) return site.name;
+  return SECTOR_NAME_BY_ID.get(row.sectorId) || row.siteId;
+}
+
+function episodeRewardItemName(row) {
+  const id = row.rewardItemId;
+  if (!id) return null;
+  return entityLabel(`module:${id}`) || entityLabel(`commodity:${id}`) || entityLabel(`hull:${id}`)
+    || String(id).replace(/^(cmdty|mod|item)_/, '').replace(/[_-]+/g, ' ').trim() || null;
+}
+
+export function episodeBoardPresentation(offer, { rows = ADVENTURE_EPISODES, state = null } = {}) {
+  const id = episodeIdOfOffer(offer);
+  if (!id || !Array.isArray(rows)) return null;
+  const row = rows.find((entry) => entry && entry.id === id);
+  if (!row || validateEpisode(row).length) return null;
+  let plan = null;
+  try { plan = composeEncounter(row.recipe); } catch (_) { return null; }
+  if (!plan) return null;
+  const cast = plan.groups.flatMap((group) => [...group.cast]);
+  const championId = row.champion && row.champion.enemyId;
+  if (championId && enemyJobFor(championId)?.job) cast.push({ enemyId: championId, count: 1 });
+  const clearedAtRaw = state && state.missions && state.missions.episodes
+    && state.missions.episodes[row.id] && state.missions.episodes[row.id].clearedAt;
+  const clearedAt = Number.isFinite(Number(clearedAtRaw)) && clearedAtRaw != null && clearedAtRaw !== ''
+    ? Number(clearedAtRaw) : null;
+  const active = state && Array.isArray(state.missions && state.missions.active)
+    ? state.missions.active : [];
+  const accepted = active.some((job) => job && (
+    String(job.episodeId || (job.params && job.params.episodeId) || '') === row.id
+    || String(job.id != null ? job.id : '') === row.id
+    || String(job.missionId != null ? job.missionId : '') === row.id
+    || String(job.sourceOfferId || '') === row.id
+  ));
+  return Object.freeze({
+    id: row.id,
+    name: row.name,
+    placeName: episodePlaceName(row),
+    sectorName: SECTOR_NAME_BY_ID.get(row.sectorId) || '',
+    siteId: row.siteId,
+    sectorId: row.sectorId,
+    castLine: describeCast(cast),
+    answerLine: castAnswer(plan),
+    rewardCr: row.rewardCr,
+    rewardItemName: episodeRewardItemName(row),
+    clearedAt,
+    accepted,
+  });
+}
+
+export function episodeClearedLabel(clearedAt) {
+  if (!Number.isFinite(Number(clearedAt)) || clearedAt == null) return 'Cleared in this save';
+  const total = Math.max(0, Math.round(Number(clearedAt)));
+  const m = Math.floor(total / 60); const s = total % 60;
+  return m > 0 ? `Cleared ${m}m ${s}s into this run` : `Cleared ${s}s into this run`;
+}
+
+/**
+ * The episode's own dossier card: place, who is there, the plain answer, the pay and the item —
+ * one more row kind in this screen, not a new screen. No Enter or Travel button and no commit
+ * word: entering is flying into the ring (the episode-frame runner, unlanded, arms it), so the
+ * card never promises a teleport it cannot perform. A cleared episode reads struck-through with
+ * when the save cleared it.
+ */
+export function episodeDossierHtml(offer, state, options = {}) {
+  const presentation = options.presentation
+    || episodeBoardPresentation(offer, { rows: options.rows || ADVENTURE_EPISODES, state });
+  if (!presentation) return '';
+  const cleared = presentation.clearedAt != null;
+  const place = presentation.sectorName && presentation.sectorName !== presentation.placeName
+    ? `${presentation.placeName} · ${presentation.sectorName}` : presentation.placeName;
+  const title = cleared
+    ? `<span style="text-decoration:line-through">${escapeHtml(presentation.name)}</span>`
+    : escapeHtml(presentation.name);
+  return bindStationMarkup(
+    `<div class="sx-dossier sx-dossier--episode${cleared ? ' is-cleared' : ''}" data-episode="${escapeHtml(presentation.id)}">` +
+      `<p class="k-caps">Episode</p>` +
+      `<h2 class="k-display k-t-title sx-dossier__title">${title}</h2>` +
+      `<p class="k-sentence k-sentence--emph sx-episode__place">${escapeHtml(place)}</p>` +
+      `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${num(presentation.rewardCr).toLocaleString('en-US')}</span><span class="k-hero__w">cr on completion</span></div>` +
+      `<ul class="k-rows sx-dossier__terms">` +
+        termRow('Place', escapeHtml(place)) +
+        (presentation.castLine ? termRow('Who is there', escapeHtml(presentation.castLine)) : '') +
+        (presentation.answerLine ? termRow('What answers them', escapeHtml(presentation.answerLine)) : '') +
+        (presentation.rewardItemName ? termRow('Item', escapeHtml(presentation.rewardItemName)) : '') +
+        (cleared
+          ? termRow('Status', `<span style="text-decoration:line-through">Cleared</span>`, escapeHtml(episodeClearedLabel(presentation.clearedAt)))
+          : termRow('Status', 'Not yet fought', `fly to the ring at ${escapeHtml(presentation.placeName)}`)) +
+      `</ul>` +
+      (cleared
+        ? ''
+        : `<p class="k-sentence">Fly there yourself — the ring at ${escapeHtml(presentation.placeName)} is where this fight starts. Nothing sends you there.</p>`) +
+    `</div>`
+  );
 }
 
 /** A hyphenated code ("47-A") never breaks at its hyphen: the Yours card's narrow title column split the
@@ -1002,36 +1128,47 @@ export function createContractsScreen(ctx) {
           ? ' is-attention' : '';
         const r = risk(m);
         const filing = finalDispositionPresentation(m);
+        const episode = filing ? null : episodeBoardPresentation(m, {
+          rows: (ctx && ctx.episodeRows) || ADVENTURE_EPISODES, state,
+        });
         const firstHour = firstHourBoardOfferPresentation(state, m);
         // The one recommended job needs only its word: its title already names where it goes (the
         // tag ran "RECOMMENDED → TETHYS TRADE HUB · TETH…" off the row). Choice rows keep theirs.
-        const destTag = firstHour && firstHour.kind !== 'recommended' ? firstHourOfferDestinationTag(state, m) : '';
+        const destTag = episode ? '' : (firstHour && firstHour.kind !== 'recommended' ? firstHourOfferDestinationTag(state, m) : '');
         // Authored first-hour provenance keeps the badge slot when it owns this offer; otherwise a
         // featured day's premium mark outranks the best-next pick. Never more than one, never a reorder.
-        const badge = firstHour ? firstHour.label
-          : (recommendedBadge(recommended, id) || (m.featured ? 'FEATURED' : ''));
+        // An episode row owns its badge slot instead: EPISODE (or CLEARED) at its place name.
+        const badge = episode
+          ? `${episode.clearedAt != null ? 'CLEARED' : 'EPISODE'} · ${episode.placeName}`
+          : (firstHour ? firstHour.label
+            : (recommendedBadge(recommended, id) || (m.featured ? 'FEATURED' : '')));
         const badgePrefix = badge ? `${badge}${destTag ? ' ' + destTag : ''} · ` : '';
         const rowAria = filing
           ? `${m.title || `Choice ${filing.choiceId}`}, final disposition from ${filing.issuerName}, separate irreversible confirmation required`
-          : `${badgePrefix}${m.title || typeLabel(m.type, m)}, ${reward(m).toLocaleString('en-US')} cr, ${RISK_LABEL[Math.min(r, 5)]} job${missionOffersFollowUp(m) ? ', follow-up available on success' : ''}`;
+          : episode
+            ? `${badgePrefix}${episode.name}, episode at ${episode.placeName}${episode.castLine ? `, ${episode.castLine}` : ''}${episode.answerLine ? `. ${episode.answerLine}` : ''}, ${cr(episode.rewardCr)}${episode.rewardItemName ? ` and ${episode.rewardItemName}` : ''}${episode.clearedAt != null ? `, ${episodeClearedLabel(episode.clearedAt)}` : ''}`
+            : `${badgePrefix}${m.title || typeLabel(m.type, m)}, ${reward(m).toLocaleString('en-US')} cr, ${RISK_LABEL[Math.min(r, 5)]} job${missionOffersFollowUp(m) ? ', follow-up available on success' : ''}`;
         // FEATURED (and the other one-word marks) ride the type line in the row's own small
         // caps: "BOUNTY HUNT · FEATURED", not a heading above the list.
-        const typeChip = missionTypeChipHtml(m.type, { label: typeLabel(m.type, m) });
+        const typeChip = missionTypeChipHtml(m.type, { label: episode ? 'Episode' : typeLabel(m.type, m) });
         const typeMark = badge
           ? `<span class="k-t-fine sx-ct-row__badge" aria-hidden="true"> · ${escapeHtml(badge)}${destTag ? ` <span class="sx-ct-row__dest">${escapeHtml(destTag)}</span>` : ''}</span>`
           : '';
         const typeLine = typeMark ? typeChip.replace(/<\/span>$/, `${typeMark}</span>`) : typeChip;
         return (
-          `<li><button type="button" ${stationControlAttrs('mission-row')} class="sx-ct-row${rowClasses}${needs}" data-mid="${escapeHtml(id)}" role="tab" aria-selected="${selected}" tabindex="${selected || (!anySelected && index === 0) ? 0 : -1}"` +
+          `<li><button type="button" ${stationControlAttrs('mission-row')} class="sx-ct-row${rowClasses}${episode ? ' sx-ct-row--episode' : ''}${episode && episode.clearedAt != null ? ' is-cleared' : ''}${needs}" data-mid="${escapeHtml(id)}"${episode ? ` data-episode="${escapeHtml(episode.id)}"` : ''} role="tab" aria-selected="${selected}" tabindex="${selected || (!anySelected && index === 0) ? 0 : -1}"` +
             ` aria-label="${escapeHtml(rowAria)}${needs ? ', needs attention' : ''}">` +
             `<span class="sx-ct-row__crest" aria-hidden="true">${crestHtml(m.factionId)}</span>` +
-            `<span class="k-row__name sx-ct-row__title">` +
+            `<span class="k-row__name sx-ct-row__title"${episode && episode.clearedAt != null ? ' style="text-decoration:line-through"' : ''}>` +
               // DUST P5: the type chip leads the title (glyph is decorative; the type word is
               // real content, so the spoken row names its verb before its prose).
               `${typeLine}` +
-              `${escapeHtml(m.title || typeLabel(m.type, m))}` +
+              `${escapeHtml(episode ? episode.name : (m.title || typeLabel(m.type, m)))}` +
             `</span>` +
-            `<span class="k-row__num sx-ct-row__rew">${filing ? 'Review' : cr(reward(m))}</span>` +
+            (episode && episode.castLine
+              ? `<span class="k-row__sub sx-ct-row__episode-sub">${escapeHtml(`${episode.castLine} · ${episode.placeName}`)}</span>`
+              : '') +
+            `<span class="k-row__num sx-ct-row__rew">${filing ? 'Review' : cr(episode ? episode.rewardCr : reward(m))}</span>` +
           `</button>` +
           // A dispatch option that only names its own job is that job's Accept again: a second
           // row ("DISPATCH THIS JOB · risk 2 · Forge Foundry · 9 min") read as a stray line on
@@ -1662,6 +1799,15 @@ export function createContractsScreen(ctx) {
         focusAccept,
         blockedReason: m.requirementUnmet || m.lockedReason || null,
       });
+      dressDossier();
+      return;
+    }
+    const episodeHtml = episodeDossierHtml(m, state, {
+      rows: (ctx && ctx.episodeRows) || ADVENTURE_EPISODES,
+    });
+    if (episodeHtml) {
+      endHold();
+      dossierEl.innerHTML = episodeHtml;
       dressDossier();
       return;
     }

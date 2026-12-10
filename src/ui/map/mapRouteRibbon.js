@@ -49,6 +49,8 @@
 
 import { formatDistanceWU } from './mapNavContext.js';
 import { counted } from '../numberFormat.js';
+import { ADVENTURE_EPISODES, validateEpisode } from '../../data/adventureEpisodes.js';
+import { ADVENTURE_ARENA_SITES } from '../../data/adventureArenaSites.js';
 
 
 export const MAP_ROUTE_RIBBON_SCHEMA = 'map_route_ribbon_v1';
@@ -192,6 +194,70 @@ function resolveRibbonActions(hasRoute, status, engaged) {
 }
 
 /**
+ * Ring markers for accepted, uncleared Adventure episodes (fh2-content-first-hour-episode-board-card):
+ * one marker per episode the pilot has taken whose fight has not been cleared, at its site centre,
+ * in the same `mission-objective` marker kind the chart's objective target already uses — no new
+ * marker system, and no teleport: the marker only says where to fly. Pure model like the ribbon:
+ * the chart draw site reads it, this module never touches canvas. The shipped episode table is
+ * empty today, so this is an empty list on the ordinary route; rows a validator rejects upstream
+ * never mark. Site centres are sector-local (adventureArenaSites owns them); `center` is null when
+ * the site has no authored centre, never invented.
+ *
+ * @param {object} [input]
+ * @param {readonly object[]} [input.rows] episode table rows (default the shipped table)
+ * @param {object|null} [input.state] live state, for accepted missions and cleared episodes
+ * @param {readonly string[]} [input.acceptedIds] episode ids taken (union with state's active)
+ * @param {readonly string[]|object} [input.cleared] cleared episode ids or the save's episodes map
+ */
+export function episodeRingMarkers(input = {}) {
+  const src = input && typeof input === 'object' ? input : {};
+  const rows = Array.isArray(src.rows) ? src.rows : ADVENTURE_EPISODES;
+  const state = src.state && typeof src.state === 'object' ? src.state : null;
+  const accepted = new Set();
+  const addAccepted = (value) => { if (typeof value === 'string' && value) accepted.add(value); };
+  for (const list of [src.acceptedIds, src.activeIds]) {
+    if (Array.isArray(list)) for (const entry of list) addAccepted(typeof entry === 'string' ? entry : entry && (entry.episodeId || entry.id));
+  }
+  const active = state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [];
+  for (const job of active) {
+    if (!job) continue;
+    addAccepted(job.episodeId || (job.params && job.params.episodeId));
+    addAccepted(job.id != null ? String(job.id) : null);
+    addAccepted(job.missionId != null ? String(job.missionId) : null);
+    addAccepted(job.sourceOfferId);
+  }
+  const cleared = new Set();
+  const addCleared = (id) => { if (typeof id === 'string' && id) cleared.add(id); };
+  if (Array.isArray(src.cleared)) {
+    for (const entry of src.cleared) addCleared(typeof entry === 'string' ? entry : entry && entry.episodeId || (entry && entry.id));
+  } else if (src.cleared && typeof src.cleared === 'object') {
+    for (const [id, value] of Object.entries(src.cleared)) if (value && (value.clearedAt != null || value === true)) addCleared(id);
+  }
+  const savedEpisodes = state && state.missions && state.missions.episodes;
+  if (savedEpisodes && typeof savedEpisodes === 'object') {
+    for (const [id, value] of Object.entries(savedEpisodes)) if (value && (value.clearedAt != null || value === true)) addCleared(id);
+  }
+  const markers = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || !accepted.has(row.id) || cleared.has(row.id)) continue;
+    if (validateEpisode(row).length) continue;
+    const site = ADVENTURE_ARENA_SITES.find((entry) => entry.siteId === row.siteId);
+    markers.push(Object.freeze({
+      kind: 'episode',
+      markerKind: 'mission-objective',
+      episodeId: row.id,
+      label: row.name,
+      siteId: row.siteId,
+      sectorId: row.sectorId,
+      placeName: (site && site.name) || row.siteId,
+      center: site && site.center ? Object.freeze({ x: site.center.x, z: site.center.z }) : null,
+      radiusWu: row.ring.radiusWu,
+    }));
+  }
+  return Object.freeze(markers);
+}
+
+/**
  * Build the ribbon record.
  *
  * @param {object} [input]
@@ -200,6 +266,7 @@ function resolveRibbonActions(hasRoute, status, engaged) {
  * @param {{x:number,z:number}|null} [input.playerGlobal]
  * @param {number} [input.playerSpeedWUs]    current ship speed, for an honest at-current-speed ETA
  * @param {Map|object|null} [input.sectorNames]
+ * @param {object} [input.episodes] episode marker inputs, see `episodeRingMarkers`
  * @returns {Readonly<object>} never null
  */
 export function resolveRouteRibbon(input = {}) {
@@ -236,6 +303,9 @@ export function resolveRouteRibbon(input = {}) {
 
   const hasRoute = legCount > 0;
   const actions = resolveRibbonActions(hasRoute, status, engaged);
+  // Accepted-episode ring markers ride the same record the chart already reads every draw;
+  // empty unless the caller passes episode state (the shipped table has no rows today).
+  const episodeMarkers = episodeRingMarkers(src.episodes);
 
   if (!hasRoute) {
     // CONTEXTUAL: no route, no ribbon. The reason is still published so a caller that wants to
@@ -256,6 +326,7 @@ export function resolveRouteRibbon(input = {}) {
       eta: Object.freeze({ available: false, seconds: null, label: '—', reason: 'No route is plotted yet' }),
       interruption: null,
       actions,
+      episodeMarkers,
     });
   }
 
@@ -416,6 +487,7 @@ export function resolveRouteRibbon(input = {}) {
     eta: Object.freeze(eta),
     interruption,
     actions,
+    episodeMarkers,
   });
 }
 
