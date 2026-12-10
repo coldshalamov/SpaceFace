@@ -2027,20 +2027,21 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
 
 /* ==== OWNER PLATE: civil & institutional strips are painted plate ============================
    At a civil or institutional port the strips read as ivory painted plate --dp-ink with a 1px
-   --dp-sheet rule and a 6px --dp-lamp livery band on the top edge, ink text. This block sits last
-   so it supersedes the dark-glass strip rules above for these owners only; yard/outlaw keep them.
-   No backdrop-filter: the plate is opaque print. */
+   --dp-sheet rule and a 6px livery band on the top edge, ink text. The band is the host's
+   --sf-owner-band (the owning faction's colour, set by stationApp for institutional ports) with
+   --dp-lamp as the civil fallback. This block sits last so it supersedes the dark-glass strip
+   rules above for these owners only; yard/outlaw keep them. No backdrop-filter: opaque print. */
 ${PAO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-dh, .sxb-signs, .sxb-wire, .sx-receipt, .sf-journal-strip) {
   border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
   background:
-    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
     linear-gradient(var(--dp-ink) 0 0) !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
 }
 ${PAO} .sx-cc-door {
   border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
   background:
-    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
     linear-gradient(var(--dp-ink) 0 0) !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
 }
@@ -2052,7 +2053,7 @@ ${PAO} .sx-cc-door.is-urgent {
 }
 ${PAO} .sx-cc-door:is(:hover, :focus-visible) {
   background:
-    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
     linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, var(--dp-ink)) 0 0) !important;
 }
 ${PAO} .sx-cc-door.is-urgent:is(:hover, :focus-visible) {
@@ -2063,7 +2064,7 @@ ${PAO} .sx-cc-door.is-urgent:is(:hover, :focus-visible) {
 ${PAO}:not([data-operation="concourse"]) .sxb-ops {
   border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
   background:
-    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
     linear-gradient(var(--dp-ink) 0 0) !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
   padding-top:12px !important;
@@ -2071,7 +2072,7 @@ ${PAO}:not([data-operation="concourse"]) .sxb-ops {
 ${PMO}:not([data-operation="concourse"]) .sxb-ops {
   border:1px solid var(--dp-sheet) !important;
   background:
-    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
     linear-gradient(var(--dp-ink) 0 0) !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
   padding-top:12px !important;
@@ -2161,6 +2162,90 @@ ${PAO} #sx-panel:focus-visible { outline:2px solid color-mix(in srgb, var(--dp-l
 /* on the hub the panel is the painting's own ground: the inset lamp ring passes there (bench walk,
    run 3) where the doors' outriding bronze samples the bright painting at the frame edges. */
 ${PAO}[data-operation="concourse"] #sx-panel:focus-visible { outline:2px solid var(--dp-lamp) !important; outline-offset:-2px !important; }
+
+/* ==== OWNER PLATE ON A PHONE (PMO mirror of the desktop block above) ==========================
+   PAO excludes data-sf-mobile="1", so without this mirror a phone's header/hero/door strips
+   stayed dark glass at civil ports. Same plate, same tokens, phone prefix; the foot/tile/launch
+   phone rules above already stand and are not restated here. */
+${PMO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-dh, .sxb-signs, .sxb-wire, .sx-receipt, .sf-journal-strip) {
+  border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
+  background:
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PMO} .sx-cc-door {
+  border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
+  background:
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PMO} .sx-cc-door.is-urgent {
+  border-color:var(--dp-danger) !important;
+  background:
+    linear-gradient(var(--dp-danger) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+}
+${PMO} .sx-cc-door:is(:hover, :focus-visible) {
+  background:
+    linear-gradient(var(--sf-owner-band, var(--dp-lamp)) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, var(--dp-ink)) 0 0) !important;
+}
+${PMO} .sx-cc-door.is-urgent:is(:hover, :focus-visible) {
+  background:
+    linear-gradient(var(--dp-danger) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, var(--dp-ink)) 0 0) !important;
+}
+${PMO} :is(.sx-cc__news, .sx-cc__teach, .sf-journal-strip) { padding-top:12px !important; }
+${PMO} .sx-receipt { padding-top:14px !important; }
+${PMO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-cc-door, .sx-dh, .sxb-signs, .sxb-wire, .sx-receipt, .sf-journal-strip) * { color:var(--dp-sheet) !important; }
+${PMO}:not([data-operation="concourse"]) .sxb-ops * { color:var(--dp-sheet) !important; }
+${PMO} .sx-cc__purse { border:1px solid var(--dp-sheet) !important; background:none !important; box-shadow:none !important; }
+${PMO} .sx-cc-svc__item { border:1px solid var(--dp-sheet) !important; background:none !important; box-shadow:none !important; }
+${PMO} .sx-cc-svc__item:not(.is-done):not(.is-blocked):is(:hover, :focus-visible) {
+  background:linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, transparent) 0 0) !important; }
+${PMO} .sx-cc-svc__item.is-done { color:color-mix(in srgb, var(--dp-sheet) 76%, transparent) !important; }
+${PMO} .sx-cc-svc__item.is-blocked { border-color:var(--dp-danger) !important; color:color-mix(in srgb, var(--dp-sheet) 76%, transparent) !important; }
+${PMO} :is(.sx-cc-svc__item.is-done, .sx-cc-svc__item.is-blocked) .sx-cc-svc__item-price { color:color-mix(in srgb, var(--dp-sheet) 76%, transparent) !important; }
+${PMO} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked),
+${PMO} .sx-cc__news .sx-cc__news-go {
+  border:1px solid var(--dp-sheet) !important;
+  background:linear-gradient(var(--dp-sheet) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-ink) !important;
+}
+${PAO} .sx-cc__teach-x,
+${PMO} .sx-cc__teach-x {
+  border:1px solid var(--dp-sheet) !important;
+  background:linear-gradient(var(--dp-sheet) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-ink) !important;
+}
+${PMO} .sx-cc__service .sx-cc-svc__primary.is-ready {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PMO} .sx-cc__service .sx-cc-svc__primary.is-blocked {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:color-mix(in srgb, var(--dp-sheet) 68%, transparent) !important;
+}
+${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-dock__back {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is(:hover, :focus-visible):not(.is-active):not([aria-selected="true"]) {
+  background:linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, transparent) 0 0) !important;
+}
+${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is([aria-selected="true"], .is-active) * { color:var(--dp-ink) !important; }
+${PMO} :is(.sx-tile__key, .sx-cc-door__key) {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PMO} .sx-tile.is-active .sx-tile__key { border-color:var(--dp-ink) !important; color:var(--dp-ink) !important; }
+${PMO}:not([data-operation="concourse"]) .sxb-launch :is(.sxb-launch__label, .sxb-launch__state) { color:var(--dp-ink) !important; }
+${PMO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-cc-door, .sx-dh, .sxb-signs) :focus-visible,
+${PMO}:not([data-operation="concourse"]) .sxb-ops :focus-visible { outline:2px solid var(--dp-sheet) !important; outline-offset:2px !important; }
+${PMO} #sx-panel:focus-visible { outline:2px solid color-mix(in srgb, var(--dp-lamp) 55%, var(--dp-sheet)) !important; outline-offset:9px !important; }
+${PMO}[data-operation="concourse"] #sx-panel:focus-visible { outline:2px solid var(--dp-lamp) !important; outline-offset:-2px !important; }
 `;
 
 export function injectStationStandard(doc = globalThis.document) {
