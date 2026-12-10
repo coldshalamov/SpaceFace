@@ -20,7 +20,7 @@ import { getFrameInsets } from './frameInsets.js';
 // (TRAFFIC_ROLES TDZ) on the camera.js entry. Framing already reached tabletopPolicy
 // transitively via selectionSigil -> presentationSources; this direct edge only completes
 // it earlier. The live group fit runs in stepCameraFraming below, re-exported here.
-import { resolveGroupFit, GROUP_FIT_RANGE_WU, GROUP_MEMBER_STICK_S } from './tabletopPolicy.js';
+import { resolveGroupFit, GROUP_FIT_RANGE_WU, GROUP_MEMBER_STICK_S, GYRE_COMPOSITION_ZOOM_MAX, GYRE_COMPOSITION_RELEASE_S, GYRE_BOWL_COMPOSITION_ZOOM_MAX } from './tabletopPolicy.js';
 export { resolveGroupFit, GROUP_FIT_RANGE_WU };
 
 // Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
@@ -460,6 +460,15 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     throwTargetId: null,
     throwRemainS: 0,
     throwImpacted: false,
+    // Gyre Snare subject memory (fh2-feel-frame-09): the last live subject's player-relative
+    // disc and payload id, held through the authored release window after the beam drops and
+    // matched against the launched ball while it flies (the legacy composition memory, now framing-owned).
+    gyreRemainS: 0,
+    gyreSubjRelX: 0,
+    gyreSubjRelZ: 0,
+    gyreSubjRadius: 0,
+    gyreCoreId: null,
+    gyreBallRadius: 0,
     // Group fit (fh2-feel-frame-07): per-member sticky holds (id -> remainS) ported from the
     // legacy composition bag, plus reused attacker/member scratch rows for resolveGroupFit.
     groupHolds: new Map(),
@@ -469,7 +478,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, flyby: false, throwTail: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, flyby: false, throwTail: false, gyre: false, gyreBowl: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
     _large: { x: 0, z: 0, radius: 0, large: false },
     _lineZoom: { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
@@ -501,6 +510,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       throwTargetId: null,
       flybyFit: false,
       flybyTargetId: null,
+      gyreFit: false,
+      gyreBowl: false,
       groupFit: false,
       groupFitZoom: 0,
       groupFitMemberCount: 0,
@@ -531,6 +542,12 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.throwTargetId = null;
   framingState.throwRemainS = 0;
   framingState.throwImpacted = false;
+  framingState.gyreRemainS = 0;
+  framingState.gyreSubjRelX = 0;
+  framingState.gyreSubjRelZ = 0;
+  framingState.gyreSubjRadius = 0;
+  framingState.gyreCoreId = null;
+  framingState.gyreBallRadius = 0;
   framingState.flybyReturnRemainS = 0;
   framingState.output.focusX = fx;
   framingState.output.focusZ = fz;
@@ -556,6 +573,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.throwTargetId = null;
   framingState.output.flybyFit = false;
   framingState.output.flybyTargetId = null;
+  framingState.output.gyreFit = false;
+  framingState.output.gyreBowl = false;
   framingState.output.groupFit = false;
   framingState.output.groupFitZoom = 0;
   framingState.output.groupFitMemberCount = 0;
@@ -731,6 +750,8 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.tk = false;
   out.flyby = false;
   out.throwTail = false;
+  out.gyre = false;
+  out.gyreBowl = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
 
@@ -809,6 +830,95 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
     out.blend = 1;
     out.targetId = null;
     return out;
+  }
+
+  // 1a2. Gyre Snare (fh2-feel-frame-09): while the snare beams/holds, its mouth — and the
+  //      clump orbiting it — is the frame's second point, through the same Line two-point fit
+  //      as a lock (midpoint weights, safe-NDC fit; the authored 640/840 ceilings are solved
+  //      in the main step). Priority: below a latched Line and telekinesis aim, above a held
+  //      lock/hail, the flyby lease and the throw tail; the director queue above this step
+  //      still outranks it. The mirror publishes global maw/core/ball points: the subject is
+  //      the disc enclosing mouth+clump while holding, the led ball while it flies (only the
+  //      ball the last live hold launched), and the remembered disc through the release
+  //      window after the beam drops.
+  const gyre = state.gyreSnare;
+  if (gyre && typeof gyre === 'object') {
+    const gyreLive = (gyre.phase === 'beaming' || gyre.phase === 'holding')
+      && Number.isFinite(gyre.maw?.x) && Number.isFinite(gyre.maw?.z);
+    if (gyreLive) {
+      const mouthX = gyre.maw.x - frameOriginX;
+      const mouthZ = gyre.maw.z - frameOriginZ;
+      const mouthR = Math.max(0, finiteOr(gyre.endRadius, 86)) + 10;
+      const payload = gyre.coreId != null && Number.isFinite(gyre.corePos?.x) && Number.isFinite(gyre.corePos?.z);
+      let subjX = mouthX;
+      let subjZ = mouthZ;
+      let subjR = mouthR;
+      if (payload) {
+        const coreX = gyre.corePos.x - frameOriginX;
+        const coreZ = gyre.corePos.z - frameOriginZ;
+        const coreR = Math.max(0, finiteOr(gyre.clumpRadius, 0)) + 10;
+        subjX = (mouthX + coreX) * 0.5;
+        subjZ = (mouthZ + coreZ) * 0.5;
+        subjR = Math.hypot(coreX - mouthX, coreZ - mouthZ) * 0.5 + Math.max(mouthR, coreR);
+        framingState.gyreBallRadius = coreR;
+      } else {
+        framingState.gyreBallRadius = 0;
+      }
+      framingState.gyreRemainS = payload ? GYRE_COMPOSITION_RELEASE_S : 0.4;
+      framingState.gyreSubjRelX = subjX - playerLocalX;
+      framingState.gyreSubjRelZ = subjZ - playerLocalZ;
+      framingState.gyreSubjRadius = subjR;
+      framingState.gyreCoreId = payload ? gyre.coreId : null;
+      out.active = true;
+      out.gyre = true;
+      out.x = subjX;
+      out.z = subjZ;
+      out.radius = subjR;
+      out.blend = 1;
+      out.targetId = null;
+      return out;
+    }
+    const bowlBall = gyre.phase === 'launching' && framingState.gyreCoreId != null
+      && gyre.launchedId === framingState.gyreCoreId
+      && Number.isFinite(gyre.ballPos?.x) && Number.isFinite(gyre.ballPos?.z);
+    if (bowlBall) {
+      framingState.gyreRemainS = Math.max(0, finiteOr(framingState.gyreRemainS, 0) - dt);
+      const ballX = gyre.ballPos.x - frameOriginX;
+      const ballZ = gyre.ballPos.z - frameOriginZ;
+      const ballRelX = ballX - playerLocalX;
+      const ballRelZ = ballZ - playerLocalZ;
+      if (framingState.gyreRemainS > 0 && ballRelX * ballRelX + ballRelZ * ballRelZ <= 700 * 700) {
+        // Open ahead of the moving ball so the zoom slew reaches the impact before the ball does.
+        let leadX = finiteOr(gyre.ballVx, 0) * 0.3;
+        let leadZ = finiteOr(gyre.ballVz, 0) * 0.3;
+        const lead = Math.hypot(leadX, leadZ);
+        if (lead > 100) { leadX *= 100 / lead; leadZ *= 100 / lead; }
+        out.active = true;
+        out.gyre = true;
+        out.gyreBowl = true;
+        out.x = ballX + leadX;
+        out.z = ballZ + leadZ;
+        out.radius = framingState.gyreBallRadius > 0
+          ? framingState.gyreBallRadius
+          : Math.max(0, finiteOr(gyre.clumpRadius, 64)) + 10;
+        out.blend = 1;
+        out.targetId = null;
+        return out;
+      }
+    } else if (finiteOr(framingState.gyreRemainS, 0) > 0) {
+      framingState.gyreRemainS = Math.max(0, framingState.gyreRemainS - dt);
+      if (framingState.gyreRemainS > 0) {
+        out.active = true;
+        out.gyre = true;
+        out.x = playerLocalX + framingState.gyreSubjRelX;
+        out.z = playerLocalZ + framingState.gyreSubjRelZ;
+        out.radius = framingState.gyreSubjRadius;
+        out.blend = 1;
+        out.targetId = null;
+        return out;
+      }
+    }
+    if (finiteOr(framingState.gyreRemainS, 0) <= 0) framingState.gyreCoreId = null;
   }
 
   // 1b. A held selection (Tab lock) is framed like the Line's far end, within a tighter clamp.
@@ -997,6 +1107,11 @@ export function stepCameraFraming(
   // leased contact may not shrink below readable size while the lesson holds the frame.
   let flybyCeilingZoom = CAMERA_ZOOM_CEILING;
   if (flybyFit) flybyCeilingZoom = lockCeilingFor(line.radius);
+  // The Gyre subject's ceiling is its authored composition cap (640 holding, 840 bowling),
+  // not the lock minimum-hull ceiling: the mouth disc is wide and the ball must stay whole.
+  const gyreFit = line.active && line.gyre === true;
+  const gyreBowl = gyreFit && line.gyreBowl === true;
+  const gyreCeilingZoom = gyreBowl ? GYRE_BOWL_COMPOSITION_ZOOM_MAX : GYRE_COMPOSITION_ZOOM_MAX;
   // Large subject (boss framing): a lock or latched Line on a boss-sized hull frames the
   // engagement edge, never the whole hull. One clamp on the fitted anchor and radius, before the
   // bias, extent and fit all read the same point — no second path. The telekinesis pointer and
@@ -1234,8 +1349,8 @@ export function stepCameraFraming(
   //     own. Members are this scan's attackers inside GROUP_FIT_RANGE_WU plus per-member
   //     sticky holds (0.8 s) so a juggled targetId cannot pump the frame — the same hold
   //     semantics resolveChaseComposition ran. Priority is absolute: any Line subject
-  //     (latched swing, telekinesis aim, held lock/hail, flyby lease, throw tail) or a live
-  //     Gyre snare owns the frame and group fit stands down entirely; the director queue in
+  //     (latched swing, telekinesis aim, live Gyre snare, held lock/hail, flyby lease,
+  //     throw tail) owns the frame and group fit stands down entirely; the director queue in
   //     camera.js sits above this whole step and overrides it when it owns the picture.
   //     The legacy live gate is preserved: the fit only widens past the ordinary band when
   //     it needs more than double the base distance AND (a dense pack: fight extent past
@@ -1292,7 +1407,7 @@ export function stepCameraFraming(
       work.push(slot);
     }
     const hasNearestAttacker = nearestAttackerD2 < Infinity;
-    if (!line.active && !(state && state.gyreSnare) && work.length > 0) {
+    if (!line.active && work.length > 0) {
       const groupTanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
       // Single-attacker seed = the legacy pair midpoint (player + nearest attacker) / 2.
       const seedX = hasNearestAttacker ? px + (nearestAttackerX - px) * 0.5 : px;
@@ -1488,10 +1603,10 @@ export function stepCameraFraming(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc, (lockFit || flybyFit) ? 0 : cfg.lineFraming.arcMarginFraction,
-      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : line.throwTail ? throwCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
+      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : line.throwTail ? throwCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
       (lockFit || flybyFit) ? getFrameInsets() : null,
     );
-    if (lockFit || flybyFit) targetOffFrame = lineZoom.fitsAtMax === false;
+    if (lockFit || flybyFit || gyreFit) targetOffFrame = lineZoom.fitsAtMax === false;
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
   }
   // Group fit floor (section 2b): the pack fit may exceed the ±band ceiling up to its cap;
@@ -1503,6 +1618,8 @@ export function stepCameraFraming(
     ? Math.max(lockCeilingZoom, baseZoom * (1 + zoomBand))
     : flybyFit
     ? Math.max(flybyCeilingZoom, baseZoom * (1 + zoomBand))
+    : gyreFit
+    ? Math.max(gyreCeilingZoom, baseZoom * (1 + zoomBand))
     : line.throwTail
     ? Math.max(throwCeilingZoom, baseZoom * (1 + zoomBand))
     : line.active
@@ -1529,7 +1646,9 @@ export function stepCameraFraming(
     targetZoom,
     zoomSettleS,
     step,
-    line.tk || tkReturning ? tkCfgS.maxZoomRateWuPerS : cfg.springs.maxZoomRateWuPerS,
+    line.tk || tkReturning ? tkCfgS.maxZoomRateWuPerS
+      : gyreBowl && targetZoom > framingState.zoomSpring.value ? cfg.springs.maxZoomRateWuPerS * 2
+      : cfg.springs.maxZoomRateWuPerS,
   );
 
   // 6. Single-stage critically damped assembly (leadSpring + threatSpring + lineSpring are each
@@ -1584,6 +1703,8 @@ export function stepCameraFraming(
   out.throwTargetId = line.throwTail ? line.targetId : null;
   out.flybyFit = flybyFit;
   out.flybyTargetId = flybyFit ? line.targetId : null;
+  out.gyreFit = gyreFit;
+  out.gyreBowl = gyreBowl;
   out.groupFit = groupGatePass;
   out.groupFitZoom = groupGatePass ? groupFitOut.minZoom : 0;
   out.groupFitMemberCount = groupGatePass ? groupFitOut.memberCount : 0;

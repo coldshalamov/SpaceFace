@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createChaseCamera, GYRE_COMPOSITION_ZOOM_MAX, GYRE_BOWL_COMPOSITION_ZOOM_MAX } from '../src/render/camera.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { GYRE_COMPOSITION_ZOOM_MAX, GYRE_BOWL_COMPOSITION_ZOOM_MAX } from '../src/render/tabletopPolicy.js';
 
 const DT = 1 / 60;
 function fixture(axis, reduced = false, zoom = 144) {
@@ -62,6 +63,8 @@ for (const axis of ['x', 'z']) {
       }
       assert.equal(state.camera.zoom, 144, 'context does not overwrite the manual zoom');
       assert.ok(controller.zoomDiagnostics().dynamicZoom <= GYRE_COMPOSITION_ZOOM_MAX);
+      assert.equal(controller.zoomDiagnostics().framing.gyreFit, true, 'the framing step owns the Gyre subject');
+      assert.equal(controller.zoomDiagnostics().framing.gyreBowl, false, 'holding is not the bowling fit');
     });
   }
 }
@@ -91,6 +94,7 @@ test('Gyre entry and release use bounded camera motion and return to the selecte
     previous = zoom;
   }
   assert.ok(Math.abs(previous - ordinary) < 0.1, `returns to ordinary ${ordinary}, got ${previous}`);
+  assert.equal(controller.zoomDiagnostics().framing.gyreFit, false, 'the release hold expires back to ordinary framing');
   assert.equal(state.camera.zoom, 260);
 });
 
@@ -118,6 +122,7 @@ for (const axis of ['x', 'z']) {
       g.ballVz = axis === 'z' && tick <= 65 ? 326 / (65 * DT) : 0;
       controller.follow(DT);
       if (tick === 65 || tick === 90) {
+        assert.equal(controller.zoomDiagnostics().framing.gyreBowl, true, 'the launched ball owns the framing fit');
         const edge = projectedExtent(controller.obj, g.ballPos, 64);
         assert.ok(edge < .98, `ball at tick ${tick} must be visible: edge=${edge}, zoom=${controller.zoomDiagnostics().dynamicZoom}`);
         assert.ok(projectedExtent(controller.obj, player.pos, player.radius) < .95, 'ship remains visible');

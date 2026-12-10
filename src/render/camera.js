@@ -45,7 +45,7 @@ import {
   reprojectCameraFramingState,
   stepCameraFraming,
 } from './cameraFraming.js';
-// The settled chase-framing derivation (speed-zoom, threat/tether/gyre composition,
+// The settled chase-framing derivation (speed-zoom, threat/tether composition,
 // safe-rect, zoom ceilings) lives in src/render/tabletopPolicy.js — a Three-free module
 // the sim-lane projector (tableWorldToScreen) also consumes, so the worker's analytic
 // frustum and this rig read ONE source. Re-exported here for every existing importer.
@@ -66,11 +66,9 @@ import {
   resolveInitialChaseZoom,
   playerHasActiveAttackerFraming,
   resolveCombatCompositionZoomCap,
-  resolveChaseComposition,
   DEFAULT_ZOOM,
   CONTEXT_ZOOM_LERP,
   COMPOSITION_BIAS_LERP,
-  COMPOSITION_BIAS_SLEW,
   LOOKAHEAD_LEAD_S,
   LOOKAHEAD_LEAD_MAX_WU,
   LOOKAHEAD_LEAD_SMOOTHING_S,
@@ -87,9 +85,6 @@ export {
   CAMERA_ZOOM_MAX,
   COMPOSITION_ZOOM_MAX,
   GROUP_FIT_RANGE_WU,
-  GYRE_COMPOSITION_ZOOM_MAX,
-  GYRE_COMPOSITION_RELEASE_S,
-  GYRE_BOWL_COMPOSITION_ZOOM_MAX,
   SPEED_ZOOM_SPEED_SMOOTHING_S,
   SPEED_ZOOM_SAMPLE_INTERVAL,
   SPEED_ZOOM_MIN,
@@ -388,9 +383,6 @@ export function stepPhotoFreeCamera(photo, input, dt) {
 }
 
 const ZOOM_LERP = 4.0;              // /s — F5: the frame must open while the speed is still arriving
-// Outward zoom rate cap: opens smoothly at 330 wu/s (at most 5.5 wu/frame at 60 Hz).
-const ZOOM_OUT_RATE_MAX_WU_PER_S = 330;
-const ZOOM_OUT_STEP_MAX_FRAME_DT = 0.1; // a stall must not turn the rate into an 80 wu cut
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (60° tilt, 50° vertical FOV, offset (0, D*sin60, -D*cos60)). Studio beauty cameras do not count.
 
@@ -406,15 +398,6 @@ function readPlayerEntity(state) {
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, finiteOr(value, 0)));
-}
-
-function dampSlewed(current, target, lerp, maxSpeed, dt) {
-  const desired = damp(current, target, lerp, dt);
-  const maxStep = Math.max(0, maxSpeed * dt);
-  const delta = desired - current;
-  if (delta > maxStep) return current + maxStep;
-  if (delta < -maxStep) return current - maxStep;
-  return desired;
 }
 
 /** The OVH-06a camera gate (src/render/shakeAdmission.js), when the host attached one. */
@@ -576,12 +559,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // chase-composition override; nothing writes a live target into them any more.
   let _legacyBiasX = 0;
   let _legacyBiasZ = 0;
-  let _gyreBiasX = 0;
-  let _gyreBiasZ = 0;
   let _contextZoomBias = 0;
   let _contextMinZoom = 0;
   let _contextZoomCap = COMPOSITION_ZOOM_MAX;
-  let _gyreBowlActive = false;
   let _dynamicNear = cam.near;
   // U13 sticky composed-threat bag — keeps dense furball bias from thrashing every frame.
   const _compositionSticky = { id: null, remainS: 0, wasActive: false };
@@ -607,18 +587,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // FOLLOW runs every rendered frame. Keep its temporary value records camera-owned so ordinary
   // flight does not manufacture garbage merely to pass the same numbers between pure calculations.
   // Exported helpers still allocate by default; only this live route opts into reusable outputs.
-  const _compositionFocusScratch = { x: 0, z: 0 };
-  const _compositionScratch = {
-    x: 0,
-    z: 0,
-    nearbyEnemies: 0,
-    hasThreatFocus: false,
-    hasActiveAttacker: false,
-    hasTetherFocus: false,
-    zoomBias: 0,
-    minZoom: 0,
-  };
-  const _tetherAnchorScratch = { x: 0, z: 0 };
   const _safeFocusInputScratch = { x: 0, z: 0 };
   const _safeFocusOptionsScratch = { zoom: DEFAULT_ZOOM, fov: cam.fov, aspect: cam.aspect };
   const _safeFocusScratch = { x: 0, z: 0, clamped: false, safeX: 0, safeZ: 0 };
@@ -652,7 +620,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _speedZoomFactor = 1;
     _speedZoomSpeedEma = 0;
     _speedZoomDisplayed = 1;
-    _gyreBowlActive = false;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
     _legacyBiasX = 0;
@@ -842,9 +809,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         velocityLeadZ: _velocityLeadZ,
         compositionBiasX: _compositionBiasX,
         compositionBiasZ: _compositionBiasZ,
-        gyreBiasX: _gyreBiasX,
-        gyreBiasZ: _gyreBiasZ,
-        gyreBowl: _gyreBowlActive,
         legacyBiasX: _legacyBiasX,
         legacyBiasZ: _legacyBiasZ,
         boostLag: _boostLag,
@@ -1178,8 +1142,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // the zoom and biased the focus for a pack that cannot fit the band
         // (framingOut.groupFit), subordinate to any Line/lock/flyby subject inside the
         // framing and to the director queue below. The legacy chase-composition override
-        // that replaced focus/zoom here is deleted; resolveChaseComposition now runs on
-        // this route only inside the gyre branch (fh2-feel-frame-08/09 remove the rest).
+        // that replaced focus/zoom here is deleted, and no branch of this controller calls
+        // resolveChaseComposition any more (fh2-feel-frame-08 removes the function).
         // Give the director view a complete picture first — its own fits depend on the cap.
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
@@ -1187,18 +1151,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.tiltDeg = c.tilt || 60;
         _directorView.dt = frameDt;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
-        const gyreActiveNow = !!(state.gyreSnare
-          || (_compositionSticky.gyreComposition && _compositionSticky.gyreComposition.remaining > 0));
-        // Decay the retired legacy bias/min-zoom channels to zero so diagnostics settle and
-        // the gyre branch alone owns _contextMinZoom while the snare is live.
+        // Decay the retired legacy bias/min-zoom channels to zero so diagnostics settle;
+        // the framing step above owns every live zoom floor now.
         _legacyBiasX = damp(_legacyBiasX, 0, COMPOSITION_BIAS_LERP, frameDt);
         _legacyBiasZ = damp(_legacyBiasZ, 0, COMPOSITION_BIAS_LERP, frameDt);
         if (Math.abs(_legacyBiasX) < 0.01) _legacyBiasX = 0;
         if (Math.abs(_legacyBiasZ) < 0.01) _legacyBiasZ = 0;
-        if (!gyreActiveNow) {
-          _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
-          if (_contextMinZoom < 0.01) _contextMinZoom = 0;
-        }
+        _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
+        if (_contextMinZoom < 0.01) _contextMinZoom = 0;
 
         // Speed and boost survive the CX-019 rewrite inside the same ±zoomBand envelope as the
         // fight-extent zoom. The resting frame is the calibrated CHASE_ZOOM_DEFAULT (the old
@@ -1274,75 +1234,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         } else {
           fx = framingOut.focusX;
           fz = framingOut.focusZ;
-          // Preserve Gyre Snare power composition when the player is actively beaming/holding or
-          // bowling a Gyre clump (mouth sits 200+ WU ahead of the ship). Inactive in ordinary flight.
-          const hasGyreState = !!(state.gyreSnare || (_compositionSticky.gyreComposition && _compositionSticky.gyreComposition.remaining > 0));
-          if (hasGyreState) {
-            _compositionFocusScratch.x = fx + frameOrigin.x;
-            _compositionFocusScratch.z = fz + frameOrigin.z;
-            const gyreComp = resolveChaseComposition(
-              state,
-              p,
-              _compositionFocusScratch,
-              _directorView,
-              _compositionScratch,
-              _tetherAnchorScratch,
-              _compositionSticky,
-            );
-            if (gyreComp.hasGyreFocus) {
-              const desiredGyreX = gyreComp.x - _compositionFocusScratch.x;
-              const desiredGyreZ = gyreComp.z - _compositionFocusScratch.z;
-              const gyreRate = gyreComp.hasGyreBowlFocus ? 30 : COMPOSITION_BIAS_LERP;
-              const gyreSlew = gyreComp.hasGyreBowlFocus ? 1800 : COMPOSITION_BIAS_SLEW;
-              _gyreBiasX = dampSlewed(_gyreBiasX, desiredGyreX, gyreRate, gyreSlew, frameDt);
-              _gyreBiasZ = dampSlewed(_gyreBiasZ, desiredGyreZ, gyreRate, gyreSlew, frameDt);
-              // Open to the authored gyre ceiling while the snare owns the frame. Holding needs the
-              // mouth and payload; the bowling payoff needs the ball's whole flight. Using the
-              // ceiling for both gives the launch the head start the 330 WU/s rate limit needs.
-              const gyreZoomTarget = Math.max(
-                Math.max(0, finiteOr(gyreComp.minZoom, 0)),
-                Math.max(0, finiteOr(gyreComp.maxZoom, 0)),
-              );
-              _contextMinZoom = damp(
-                _contextMinZoom,
-                gyreZoomTarget,
-                gyreComp.hasGyreBowlFocus ? 10 : CONTEXT_ZOOM_LERP,
-                frameDt,
-              );
-              _contextZoomCap = Math.max(_directorView.maxZoom, gyreComp.maxZoom || 0, _contextMinZoom);
-              _gyreBowlActive = gyreComp.hasGyreBowlFocus === true
-                && !!(state.gyreSnare && state.gyreSnare.phase === 'launching');
-              fx += _gyreBiasX;
-              fz += _gyreBiasZ;
-              // The launched ball is the payoff. Bias the frame to the player/ball midpoint while
-              // the ball is live so a shot crossing the edge cannot leave the picture between the
-              // composition's fit steps.
-              const bowlBall = state.gyreSnare && state.gyreSnare.ballPos;
-              if (gyreComp.hasGyreBowlFocus && bowlBall
-                && Number.isFinite(bowlBall.x) && Number.isFinite(bowlBall.z)) {
-                const midX = (fx + (bowlBall.x - frameOrigin.x)) * 0.5;
-                const midZ = (fz + (bowlBall.z - frameOrigin.z)) * 0.5;
-                fx = dampSlewed(fx, midX, 20, 1200, frameDt);
-                fz = dampSlewed(fz, midZ, 20, 1200, frameDt);
-              }
-            } else {
-              _gyreBiasX = damp(_gyreBiasX, 0, CONTEXT_ZOOM_LERP, frameDt);
-              _gyreBiasZ = damp(_gyreBiasZ, 0, CONTEXT_ZOOM_LERP, frameDt);
-              _gyreBowlActive = false;
-              _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
-              if (_contextMinZoom < 0.01) _contextMinZoom = 0;
-              if (Math.abs(_gyreBiasX) < 0.01) _gyreBiasX = 0;
-              if (Math.abs(_gyreBiasZ) < 0.01) _gyreBiasZ = 0;
-              fx += _gyreBiasX;
-              fz += _gyreBiasZ;
-            }
-          } else {
-            _gyreBiasX = 0;
-            _gyreBiasZ = 0;
-            _gyreBowlActive = false;
-            // Legacy Focus/group-fit containment owns _contextMinZoom when it is active; its
-            // own branch decays it to zero when it is not. Do not zero it here.
-          }
           // The player's hull must never enter the instrument panel or minimap boxes because of
           // the camera's own offset (CX-019 proof 3). This is the shipped safe-rect owner, restored.
           // A live Line owns the frame (both ends must stay in view), so its swing is exempt: the
@@ -1462,23 +1353,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framing.zoomSpring.velocity = 0;
       } else {
         let desiredZoom = Math.max(CAMERA_ZOOM_MIN, nextFollowZoom);
-        if (_contextMinZoom > 0) {
-          const baseGoal = Math.max(CAMERA_ZOOM_MIN, targetZoom);
-          const gyreTarget = Math.min(Math.max(baseGoal, _contextMinZoom), Math.max(baseGoal, _contextZoomCap));
-          const zoomRate = (_gyreBowlActive && gyreTarget > _dynamicZoom)
-            ? ZOOM_OUT_RATE_MAX_WU_PER_S * 2
-            : ZOOM_OUT_RATE_MAX_WU_PER_S;
-          const stepCap = zoomRate
-            * Math.min(Math.max(finiteOr(frameDt, 0), 0), ZOOM_OUT_STEP_MAX_FRAME_DT);
-          let nextZoom = damp(_dynamicZoom, gyreTarget, ZOOM_LERP, frameDt);
-          if (nextZoom > _dynamicZoom) nextZoom = Math.min(nextZoom, _dynamicZoom + stepCap);
-          else if (nextZoom < _dynamicZoom) nextZoom = Math.max(nextZoom, _dynamicZoom - stepCap);
-          _dynamicZoom = nextZoom;
-          _framing.zoomSpring.value = _dynamicZoom;
-          _framing.zoomSpring.velocity = 0;
-        } else {
-          _dynamicZoom = desiredZoom;
-        }
+        _dynamicZoom = desiredZoom;
       }
       // Sim-lane visibility transport: the worker's projector (tableChaseFraming)
       // consumes the DISPLAYED envelope — the eased distance actually placed this
