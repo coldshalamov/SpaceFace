@@ -11,6 +11,7 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import {
+  GPU_PARTICLE_FAMILIES,
   GPU_PARTICLE_RECORD_STRIDE,
   createGpuParticlePool,
   evaluateGpuRecord,
@@ -208,7 +209,9 @@ test('the vertex stages carry the same expressions the JS mirror evaluates', () 
   assert.equal(streak.material.blending, THREE.AdditiveBlending);
   assert.equal(streak.material.forceSinglePass, true, 'additive single pass');
   assert.equal(puff.material.blending, THREE.NormalBlending);
-  assert.equal(pool.meshes().length, 3, 'three families, three draws');
+  assert.deepEqual(GPU_PARTICLE_FAMILIES, ['shard', 'streak', 'puff', 'spark', 'ember']);
+  assert.deepEqual(pool.meshes().map((mesh) => mesh.userData.spacefaceGpuParticleFamily),
+    GPU_PARTICLE_FAMILIES, 'each family owns one draw');
 });
 
 test('hit-stop holds every record, origin rebase carries them, clear drops them', () => {

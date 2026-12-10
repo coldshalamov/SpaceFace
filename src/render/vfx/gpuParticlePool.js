@@ -14,15 +14,15 @@
 // live records keeps the instance count near N (the legacy compaction rule, see vfx.js
 // _integrateParticles: a recycled high slot must not turn into a capacity-wide draw).
 //
-// The look is not re-authored. Each family reuses the legacy material's FRAGMENT shader verbatim
-// (shard streak, instanced trail streak, flipbook smoke) and its base geometry; only the vertex
-// stage is new, and it writes the same varyings the legacy vertex stage wrote from CPU-integrated
-// attributes. Families (one draw each, at most four):
+// Shards, trails and smoke reuse the legacy fragment shaders and base geometry. The pool also
+// draws dedicated spark and ember shaders. Families (one draw each):
 //   shard  - additive  - hot contact sparks, embers, engine/trail grains, wound smoke, dust grains
 //                        (everything vfx._spawnParticle admits; legacy: particleShards.js)
 //   streak - additive  - attached projectile/engine trail streaks (legacy: engineTrailSurfaces.js)
 //   puff   - flipbook  - SPR_PUFF smoke/dust billows on the authored smoke atlas (legacy:
 //                        flipbookSprites.js 'smoke', straight-alpha NormalBlending as before)
+//   spark  - additive  - velocity-aligned hot streaks that rebound from an optional floor
+//   ember  - additive  - compact glowing grains that cool over their flight
 // The flipbook family reads its sheet from the instanced sprite pool (instancedSpritePool.js
 // flipbookSheetTexture), so both paths sample one resident texture.
 //
@@ -63,7 +63,22 @@ export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
-export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff']);
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'spark', 'ember']);
+
+// Keep the live trail and smoke caps. Shards take the remaining room after the two hot families.
+const FAMILY_CAPACITY = Object.freeze({ shard: 2648, streak: 96, puff: 256, spark: 1800, ember: 1200 });
+const SPARK_DRAG = 1.2;
+const SPARK_GRAVITY = 220;
+const SPARK_RESTITUTION = 0.35;
+const SPARK_CROSSING_STEPS = 10;
+const SPARK_START = new THREE.Color(0xffda9c).multiplyScalar(4);
+const SPARK_END = new THREE.Color(0xff5b1a);
+const EMBER_BUOYANCY = 12;
+const EMBER_GRAVITY = 96;
+const EMBER_START = new THREE.Color(0xfff4d0);
+const EMBER_ORANGE = new THREE.Color(0xff8a3d);
+const EMBER_END = new THREE.Color(0x3a0a00);
+const EMBER_ORANGE_AGE = 0.5;
 
 const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
@@ -194,22 +209,30 @@ const GP_COMMON = /* glsl */`
   }
 
   // Legacy step v <- (v + a h) d, p <- p + v h in closed form (gpuParticlePool.dampedAxis).
-  vec3 gpPosition(float age) {
+  vec3 gpDampedStep(float age) {
     float h = uGpStep;
     float n = age / h;
     float d = 1.0 - min(1.0, max(0.0, aGp2.w) * h);
     float s;
     float ss;
+    float dn;
     if (d <= 0.0) {
       s = 0.0; ss = 0.0;
+      dn = n > 0.0 ? 0.0 : 1.0;
     } else if (1.0 - d < 1e-5) {
       s = n; ss = n * (n + 1.0) * 0.5;
+      dn = 1.0;
     } else {
-      float dn = pow(d, n);
+      dn = pow(d, n);
       s = d * (1.0 - dn) / (1.0 - d);
       ss = d / (1.0 - d) * (n - s);
     }
-    vec3 p = aGp0.xyz + h * (aGp1.xyz * s + aGp2.xyz * h * ss);
+    return vec3(s, ss, dn);
+  }
+
+  vec3 gpPosition(float age) {
+    vec3 step = gpDampedStep(age);
+    vec3 p = aGp0.xyz + uGpStep * (aGp1.xyz * step.x + aGp2.xyz * uGpStep * step.y);
     p.xz += uGpShift;
     return p;
   }
@@ -349,6 +372,104 @@ const PUFF_VERTEX = /* glsl */`
   }
 `;
 
+const HOT_PARTICLE_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  uniform vec2 uGpFloor; // deck height, with 1 in y when a deck is present
+  #ifndef GP_SPARK
+    uniform vec3 uGpEmberOrange;
+  #endif
+  varying vec2 vHotUv;
+  varying vec3 vHotColor;
+  varying float vHotAlpha;
+
+  float gpHeight(float y, float vy, float ay, vec3 step) {
+    return y + uGpStep * (vy * step.x + ay * uGpStep * step.y);
+  }
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    if (!gpStepped(age) || age >= life) {
+      vHotUv = vec2(0.0); vHotColor = vec3(0.0); vHotAlpha = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    bool hasFloor = uGpFloor.y > 0.5;
+    float floorY = uGpFloor.x;
+    float t = age / life;
+    vec3 step = gpDampedStep(age);
+    vec3 pos = aGp0.xyz;
+    pos.xz += aGp1.xz * (uGpStep * step.x) + uGpShift;
+    float y = hasFloor ? max(pos.y, floorY) : pos.y;
+    float vy = aGp1.y;
+    vHotUv = uv;
+    vHotAlpha = (1.0 - t) * (1.0 - t);
+
+    #ifdef GP_SPARK
+      float ay = hasFloor ? aGp2.y : 0.0;
+      pos.y = gpHeight(y, vy, ay, step);
+      vec3 velocity = aGp1.xyz * step.z;
+      velocity.y += ay * uGpStep * step.x;
+      if (hasFloor && pos.y < floorY) {
+        // Find the first crossing of the damped arc, then evaluate the rebound from the deck.
+        float low = 0.0;
+        float high = age;
+        for (int i = 0; i < ${SPARK_CROSSING_STEPS}; i++) {
+          float mid = (low + high) * 0.5;
+          if (gpHeight(y, vy, ay, gpDampedStep(mid)) < floorY) high = mid;
+          else low = mid;
+        }
+        float hit = (low + high) * 0.5;
+        vec3 impact = gpDampedStep(hit);
+        float rebound = max(0.0, -(vy * impact.z + ay * uGpStep * impact.x)) * ${SPARK_RESTITUTION};
+        vec3 after = gpDampedStep(age - hit);
+        pos.y = gpHeight(floorY, rebound, ay, after);
+        // After the first rebound, the spark settles into a skid until it cools.
+        velocity.y = pos.y > floorY ? rebound * after.z + ay * uGpStep * after.x : 0.0;
+        pos.y = max(floorY, pos.y);
+      }
+      vec4 viewPos = modelViewMatrix * vec4(pos, 1.0);
+      vec3 viewVel = mat3(modelViewMatrix) * velocity;
+      float speed = length(viewVel);
+      vec3 along = speed > 0.001 ? viewVel / speed : vec3(1.0, 0.0, 0.0);
+      vec2 side = length(along.xy) > 0.001 ? normalize(vec2(-along.y, along.x)) : vec2(1.0, 0.0);
+      float stretch = clamp(speed * 0.035, 0.65, 5.0) * mix(1.0, 0.45, t);
+      viewPos.xyz += along * ((uv.x - 1.0) * stretch);
+      viewPos.xy += side * (position.y * aGp3.x);
+      vHotColor = mix(aGp4.rgb, aGp5.rgb, t);
+    #else
+      float ay = hasFloor ? aGp2.y : ${EMBER_BUOYANCY.toFixed(1)};
+      pos.y = gpHeight(y, vy, ay, step);
+      if (hasFloor) pos.y = max(floorY, pos.y);
+      vec4 viewPos = modelViewMatrix * vec4(pos, 1.0);
+      viewPos.xy += position.xy * mix(aGp3.x, aGp3.y, t);
+      float orangeAge = ${EMBER_ORANGE_AGE.toFixed(1)};
+      vHotColor = t <= orangeAge
+        ? mix(aGp4.rgb, uGpEmberOrange, t / orangeAge)
+        : mix(uGpEmberOrange, aGp5.rgb, (t - orangeAge) / (1.0 - orangeAge));
+    #endif
+    gl_Position = projectionMatrix * viewPos;
+  }
+`;
+
+const HOT_PARTICLE_FRAGMENT = /* glsl */`
+  varying vec2 vHotUv;
+  varying vec3 vHotColor;
+  varying float vHotAlpha;
+
+  void main() {
+    #ifdef GP_SPARK
+      float width = mix(0.14, 1.0, vHotUv.x);
+      float edge = abs(vHotUv.y * 2.0 - 1.0) / width;
+      float shape = (1.0 - smoothstep(0.2, 1.0, edge)) * vHotUv.x;
+    #else
+      float radius = length(vHotUv * 2.0 - 1.0);
+      float shape = 1.0 - smoothstep(0.15, 0.92, radius);
+    #endif
+    gl_FragColor = vec4(vHotColor, shape * vHotAlpha);
+  }
+`;
+
 // ---------------------------------------------------------------------------------------------
 // Family construction: legacy fragment + base geometry, new GPU-aged vertex stage.
 // ---------------------------------------------------------------------------------------------
@@ -443,11 +564,33 @@ function familySpec(id, smokeSheet) {
     legacy.dispose();
     return { geometry, material, renderOrder: 11 };
   }
-  throw new RangeError(`unknown GPU particle family ${id}`);
+  const spark = id === 'spark';
+  const source = createFlipbookGeometry();
+  const geometry = baseGeometryFrom(source);
+  source.dispose();
+  const material = new THREE.ShaderMaterial({
+    name: `SF_GpuPool_${id}`,
+    defines: spark ? { GP_SPARK: 1 } : {},
+    uniforms: spark ? {} : { uGpEmberOrange: { value: EMBER_ORANGE } },
+    vertexShader: HOT_PARTICLE_VERTEX,
+    fragmentShader: HOT_PARTICLE_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
+  });
+  return { geometry, material, renderOrder: 11 };
+}
+
+function boundedCapacity(id, capacity) {
+  return Math.min(FAMILY_CAPACITY[id], Math.max(1, Math.floor(capacity || 1)));
 }
 
 function createFamily(scene, id, capacity, smokeSheet) {
-  const cap = Math.max(1, Math.floor(capacity || 1));
+  const cap = boundedCapacity(id, capacity);
   const { geometry, material, renderOrder } = familySpec(id, smokeSheet);
   const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
   buffer.setUsage(THREE.DynamicDrawUsage);
@@ -520,7 +663,7 @@ function trimHighWater(family, now) {
  * the high-water mark is only ever taken at the mark itself (every slot above it is dead). Live
  * records stay packed at the bottom and the drawn count tracks how many are alive, not how many
  * slots the family has. Legacy evicted only when no slot was free; a failed scan parks `head` at
- * the end, so further spawns in the same frame go straight to eviction without rescanning.
+ * the end, so further spawns in the same frame can be dropped or evict without rescanning.
  */
 function allocate(family, now, priority) {
   const cap = family.activeCapacity;
@@ -532,6 +675,7 @@ function allocate(family, now, priority) {
     }
   }
   family.head = cap;
+  if (family.id === 'spark' || family.id === 'ember') return -1;
   // Saturated: the weakest probed resident yields only to an equal or stronger spawn (legacy
   // admission rule); among equals the one nearest its own end goes first.
   const window = Math.min(EVICT_PROBE, cap);
@@ -558,15 +702,17 @@ function allocate(family, now, priority) {
  * scene has one, otherwise uploads fall back to attribute update ranges.
  */
 export function createGpuParticlePool(scene, {
-  shardCapacity = 1,
-  streakCapacity = 1,
-  puffCapacity = 0,
+  shardCapacity = FAMILY_CAPACITY.shard,
+  streakCapacity = FAMILY_CAPACITY.streak,
+  puffCapacity = FAMILY_CAPACITY.puff,
   smokeSheet = null,
 } = {}) {
   const families = {
     shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
     streak: createFamily(scene, 'streak', streakCapacity, smokeSheet),
     puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet) : null,
+    spark: createFamily(scene, 'spark', FAMILY_CAPACITY.spark),
+    ember: createFamily(scene, 'ember', FAMILY_CAPACITY.ember),
   };
   return new GpuParticlePool(scene, families);
 }
@@ -575,6 +721,10 @@ export class GpuParticlePool {
   constructor(scene, families) {
     this.scene = scene;
     this.families = families;
+    this._familyList = Object.values(families).filter(Boolean);
+    const floorUniform = { value: new THREE.Vector2() };
+    families.spark.material.uniforms.uGpFloor = floorUniform;
+    families.ember.material.uniforms.uGpFloor = floorUniform;
     this.clock = 0; // owner effects clock, seconds
     this.epoch = 0; // stored times are clock - epoch
     this.shiftX = 0;
@@ -586,10 +736,6 @@ export class GpuParticlePool {
   }
 
   familyList() {
-    if (!this._familyList) {
-      const f = this.families;
-      this._familyList = f.puff ? [f.shard, f.streak, f.puff] : [f.shard, f.streak];
-    }
     return this._familyList;
   }
 
@@ -677,6 +823,39 @@ export class GpuParticlePool {
     if (slot < 0) return -1;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
       size0, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
+    return slot;
+  }
+
+  /** Set the render-space deck height, or clear it when leaving the hall. */
+  setFloorPlane(y) {
+    this.families.spark.material.uniforms.uGpFloor.value.set(y ?? 0, y === null ? 0 : 1);
+  }
+
+  /** One impact spark. Pass hash32(eventId, index) as the per-particle seed. */
+  spawnSpark(x, y, z, vx, vy, vz, seed) {
+    const family = this.families.spark;
+    const slot = this._claim(family);
+    if (slot < 0) return -1;
+    const jitter = (Math.imul(seed, 0x9e3779b1) >>> 0) / 0x100000000;
+    const life = 0.25 + jitter * 0.45;
+    const width = 0.18 + jitter * 0.14;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, -SPARK_GRAVITY, 0, SPARK_DRAG, life,
+      width, width, 0, 0, SPARK_START.r, SPARK_START.g, SPARK_START.b, 1,
+      SPARK_END.r, SPARK_END.g, SPARK_END.b, 0, jitter, 1);
+    return slot;
+  }
+
+  /** One cooling ember, including a grain of slag. Pass hash32(eventId, index) as its seed. */
+  spawnEmber(x, y, z, vx, vy, vz, seed) {
+    const family = this.families.ember;
+    const slot = this._claim(family);
+    if (slot < 0) return -1;
+    const jitter = (Math.imul(seed, 0x9e3779b1) >>> 0) / 0x100000000;
+    const life = 0.8 + jitter * 1.6;
+    const size = 0.24 + jitter * 0.32;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, -EMBER_GRAVITY, 0, 0, life,
+      size, size * 0.35, 0, 0, EMBER_START.r, EMBER_START.g, EMBER_START.b, 1,
+      EMBER_END.r, EMBER_END.g, EMBER_END.b, 0, jitter, 1);
     return slot;
   }
 
@@ -890,7 +1069,7 @@ export class GpuParticlePool {
   resize(id, capacity) {
     const family = this.families[id];
     if (!family) return false;
-    const cap = Math.max(1, Math.floor(capacity || 1));
+    const cap = boundedCapacity(id, capacity);
     if (cap === family.capacity) return false;
     const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
     buffer.setUsage(THREE.DynamicDrawUsage);
@@ -1031,19 +1210,50 @@ export class GpuParticlePool {
     // uGpTime is a float32 uniform: mirror its rounding so age 0 compares exactly as on the GPU.
     const hulls = id === 'puff' ? this._hullMirror() : null;
     const u = family.material.uniforms;
+    const floor = u.uGpFloor?.value;
     return evaluateGpuRecord(id, family.data, slot, Math.fround(this.clock - this.epoch),
       this.shiftX, this.shiftZ, out, hulls, hulls ? u.uGpHullCount.value : 0,
-      id === 'puff' ? u.uGpMaxSmokeScale.value : Infinity, this.serialCut);
+      id === 'puff' ? u.uGpMaxSmokeScale.value : Infinity, this.serialCut,
+      floor?.y ? Math.fround(floor.x) : null);
   }
 }
 
 const _axis = { p: 0, v: 0 };
 
+function evaluateHotVertical(id, data, o, drag, age, floorY, out) {
+  const spark = id === 'spark';
+  const ay = floorY === null ? (spark ? 0 : EMBER_BUOYANCY) : data[o + 9];
+  const y = floorY === null ? data[o + 1] : Math.max(data[o + 1], floorY);
+  const vy = data[o + 5];
+  dampedAxis(y, vy, ay, drag, age, out);
+  if (floorY !== null && out.p < floorY) {
+    if (spark) {
+      let low = 0;
+      let high = age;
+      for (let i = 0; i < SPARK_CROSSING_STEPS; i++) {
+        const mid = (low + high) * 0.5;
+        dampedAxis(y, vy, ay, drag, mid, out);
+        if (out.p < floorY) high = mid;
+        else low = mid;
+      }
+      const hit = (low + high) * 0.5;
+      dampedAxis(y, vy, ay, drag, hit, out);
+      const rebound = Math.max(0, -out.v) * SPARK_RESTITUTION;
+      dampedAxis(floorY, rebound, ay, drag, age - hit, out);
+    }
+    if (out.p <= floorY) {
+      out.p = floorY;
+      out.v = 0;
+    }
+  }
+}
+
 /**
  * Pure mirror of the family vertex stages over one stored record. `serialCut` is uGpSerialCut:
- * on a held frame, age-0 shard and puff records with a lower spawn serial draw at rest.
+ * on a held frame, age-0 records with a lower spawn serial draw at rest.
  */
-export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, out = {}, hulls = null, hullCount = 0, maxSmokeScale = Infinity, serialCut = 0) {
+export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, out = {}, hulls = null,
+  hullCount = 0, maxSmokeScale = Infinity, serialCut = 0, floorY = null) {
   const o = slot * STRIDE;
   const age = time - data[o + 3];
   const life = data[o + 7];
@@ -1052,9 +1262,15 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
   if (!stepped || age >= life) return null;
   const t = age / life;
   const drag = data[o + 11];
+  const hot = id === 'spark' || id === 'ember';
   dampedAxis(data[o], data[o + 4], data[o + 8], drag, age, _axis); out.x = _axis.p + shiftX;
-  dampedAxis(data[o + 1], data[o + 5], data[o + 9], drag, age, _axis); out.y = _axis.p;
+  if (hot) out.vx = _axis.v;
+  if (hot) evaluateHotVertical(id, data, o, drag, age, floorY, _axis);
+  else dampedAxis(data[o + 1], data[o + 5], data[o + 9], drag, age, _axis);
+  out.y = _axis.p;
+  if (hot) out.vy = _axis.v;
   dampedAxis(data[o + 2], data[o + 6], data[o + 10], drag, age, _axis); out.z = _axis.p + shiftZ;
+  if (hot) out.vz = _axis.v;
   out.t = t;
   out.age = age;
   if (id === 'shard') {
@@ -1066,6 +1282,24 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
   } else if (id === 'streak') {
     out.size = data[o + 12];
     out.opacity = Math.max(0, trailStreakOpacity(data[o + 19], t));
+  } else if (hot) {
+    out.size = data[o + 12] + (data[o + 13] - data[o + 12]) * t;
+    out.alpha = (1 - t) ** 2;
+    if (id === 'spark') {
+      out.r = data[o + 16] + (data[o + 20] - data[o + 16]) * t;
+      out.g = data[o + 17] + (data[o + 21] - data[o + 17]) * t;
+      out.b = data[o + 18] + (data[o + 22] - data[o + 18]) * t;
+    } else if (t <= EMBER_ORANGE_AGE) {
+      const u = t / EMBER_ORANGE_AGE;
+      out.r = data[o + 16] + (EMBER_ORANGE.r - data[o + 16]) * u;
+      out.g = data[o + 17] + (EMBER_ORANGE.g - data[o + 17]) * u;
+      out.b = data[o + 18] + (EMBER_ORANGE.b - data[o + 18]) * u;
+    } else {
+      const u = (t - EMBER_ORANGE_AGE) / (1 - EMBER_ORANGE_AGE);
+      out.r = EMBER_ORANGE.r + (data[o + 20] - EMBER_ORANGE.r) * u;
+      out.g = EMBER_ORANGE.g + (data[o + 21] - EMBER_ORANGE.g) * u;
+      out.b = EMBER_ORANGE.b + (data[o + 22] - EMBER_ORANGE.b) * u;
+    }
   } else {
     const seed = data[o + 24];
     const scale = data[o + 12] + (data[o + 13] - data[o + 12]) * spritePuffGrowth(t, seed);
