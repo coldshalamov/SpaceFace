@@ -532,6 +532,14 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // blade severing one of the player's lines is a warning jolt; the whip's stored snap is a crack.
   'massline:playerLineCut': { strong: 0.55, weak: 0.35, ms: 120 },
   'tether:whipSnap':        { strong: 0.70, weak: 0.30, ms: 100 },
+  // fh2-feel-verbs pad hero rumble: a hero beat slams the grips (heroBeat owns its 0.8 s
+  // rearm, so this row fires at most once per beat by construction), a Line throw kicks,
+  // and a telekinesis cast kicks harder the more bodies left the hand (its subscription
+  // grades strong 0.5→0.9 by thrown count; this row is the one-body floor). No tumble
+  // row — tumbles fire constantly and would buzz the pad flat.
+  'hero:beat':              { strong: 1.00, weak: 0.50, ms: 80 },
+  'massline:throw':         { strong: 0.60, weak: 0.40, ms: 100 },
+  'telekinesis:cast':       { strong: 0.50, weak: 0.50, ms: 140 },
   // Gyre Snare: the wake is a soft hum (the lash switching on), the snag a solid bite,
   // the bowl the hard crack, an absorb a small tap, a dropped clump a mid thud.
   'gyre:beamOn':            { strong: 0.25, weak: 0.35, ms: 60 },
@@ -1166,6 +1174,31 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     unsubs.push(bus.on('combat:collisionConsequence', onImpact));
     unsubs.push(bus.on('tether:latched', () => startPulse(HAPTIC_VERB_PULSES['tether:latched'], 'tether:latched')));
     unsubs.push(bus.on('tether:cut', () => startPulse(HAPTIC_VERB_PULSES['tether:cut'], 'tether:cut')));
+    // fh2-feel-verbs pad hero rumble: hero beats and the two throws, through the same
+    // one-live-pulse gate as the tether rows above. Every row obeys the level gate at
+    // emit time (a muted pad never queues a beat to resume later); `low` still halves
+    // the motors in computeHapticFrame. hero:beat already carries heroBeat's 0.8 s
+    // rearm, so no second gate lives here. massline:throw is the player's own Line
+    // throw by construction (masslineThrow emits it only for the player).
+    unsubs.push(bus.on('hero:beat', () => {
+      if (!hapticsAcceptingFeedback()) return;
+      startPulse(HAPTIC_VERB_PULSES['hero:beat'], 'hero:beat');
+    }));
+    unsubs.push(bus.on('massline:throw', () => {
+      if (!hapticsAcceptingFeedback()) return;
+      startPulse(HAPTIC_VERB_PULSES['massline:throw'], 'massline:throw');
+    }));
+    unsubs.push(bus.on('telekinesis:cast', (payload) => {
+      if (!hapticsAcceptingFeedback()) return;
+      // The live emitter sends `thrown` as a COUNT ({ thrown, tick, dir }); an array
+      // shape is tolerated like the achievements reader does. A whiff cast (0 bodies)
+      // spends no charge and stays silent, matching the cast's audio voice.
+      const raw = payload && Array.isArray(payload.thrown) ? payload.thrown.length : Number(payload && payload.thrown);
+      if (!Number.isFinite(raw) || raw <= 0) return;
+      const t = Math.min(1, Math.max(0, raw - 1) / 2); // 1 body → floor, 3+ (the big box) → full
+      const base = HAPTIC_VERB_PULSES['telekinesis:cast'];
+      startPulse({ strong: base.strong + 0.4 * t, weak: base.weak, ms: base.ms }, 'telekinesis:cast');
+    }));
     unsubs.push(bus.on('tether:releaseRated', (p) => {
       startPulse(HAPTIC_RELEASE_PULSES[(p && p.classification) || 'messy']
         || HAPTIC_RELEASE_PULSES.messy, 'tether:releaseRated');
