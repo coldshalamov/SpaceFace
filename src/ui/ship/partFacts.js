@@ -145,7 +145,7 @@ const WEAPON_ROLE_OVERRIDES = Object.freeze({
 });
 
 function attackTraitFor(def) {
-  return def && ATTACK_TRAIT_BY_ID[def.id] ? ATTACK_TRAIT_BY_ID[def.id] : null;
+  return ATTACK_TRAIT_BY_ID[def?.id] || ATTACK_TRAIT_BY_ID[def?.attackTraits?.[0]] || null;
 }
 
 /** The line-head / massline-head family reads as one authored role, not a generic utility. */
@@ -193,7 +193,7 @@ export function roleForPart(def, kind) {
     return 'Damage bomb';
   }
   const attackTrait = attackTraitFor(def);
-  if (attackTrait) return ATTACK_TRAIT_ROLES[def.id] || `Attack ${attackTrait.family}`;
+  if (attackTrait) return ATTACK_TRAIT_ROLES[attackTrait.id] || `Attack ${attackTrait.family}`;
   const lineRole = lineRoleFor(mods);
   if (lineRole) return lineRole;
   if (finite(mods.droneBay, 0) > 0 || mods.repairDockedDrones) return 'Drone bay';

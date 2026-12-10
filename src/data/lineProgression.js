@@ -91,14 +91,15 @@ const HEAD_PRICES = Object.freeze({
 const HEAD_TIERS = Object.freeze({ stock: 1, worked: 2, named: 3, storied: 4, relic: 5 });
 
 // fh2 first purchase (advisor call 2): the Coupler Head sits on Helios's shelf at
-// 4,800 cr from the first dock, beside rank 1 of a primitive. No Swarm progress is
+// 4,200 cr from the first dock. That leaves room for a rank-one Twin Mount in the
+// starting wallet plus first-ticket pay. No Swarm progress is
 // required to buy it there — or anywhere: the head below carries this station offer
 // and NO lineGate. The row-489 meta row for the Coupler stays in the ledger below as
 // a record (a 5-wave Swarm run still banks it and its 150 starting-rating floor);
 // it simply no longer gates the purchase. Declared before LINE_HEAD_MODULES.
 export const LINE_HEAD_FIRST_PURCHASE_OFFERS = Object.freeze({
   head_coupler: Object.freeze({
-    station_helios: Object.freeze({ price: 4_800 }),
+    station_helios: Object.freeze({ price: 4_200 }),
   }),
 });
 

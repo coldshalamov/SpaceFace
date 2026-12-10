@@ -16,6 +16,7 @@ import { MODULES } from '../data/modules.js';
 import { TECH_NODES, techDisplayName } from '../data/tech.js';
 import { BEAMS } from '../data/mining.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
+import { STARTER_JOBS, starterJobStepsDone } from '../data/starterJobs.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { slotsNeededForHold } from './cargo.js';
 import { SECTORS, STATION_BY_ID as SHIPWORKS_STATION_BY_ID } from '../data/sectors.js';
@@ -109,9 +110,12 @@ function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || nu
 /** A station's shop listing on a fittable def or hull: docked there, the shop stocks it at the
  *  listed price and the catalog research gate does not apply at the counter. `exclusive` marks
  *  the hull a single yard builds — it is absent from every other ledger. Returns null elsewhere. */
-export function stationShopOffer(def, stationId) {
+export function stationShopOffer(def, stationId, state = null) {
   const offers = def && def.shopOffers;
   const offer = offers && stationId ? offers[stationId] : null;
+  if (offer?.afterStarterTicket && !STARTER_JOBS.some(({ id }) => starterJobStepsDone(state, id) > 0)) {
+    return null;
+  }
   const price = offer && Number(offer.price);
   return Number.isFinite(price) ? { price: Math.max(0, price), exclusive: offer.exclusive === true } : null;
 }
@@ -2806,13 +2810,13 @@ export const ships = {
     if (!def || def.intrinsicHull) return false;
     if (def.swarmEarned) {
       return swarmCrossoverEarned(def.swarmEarned)
-        || !!stationShopOffer(def, dockedShopStationId(this.state));
+        || !!stationShopOffer(def, dockedShopStationId(this.state), this.state);
     }
     // Row 489: a Line-head the between-run ledger has not earned is not for
     // sale; the station rack remains the only other door, same as swarmEarned.
     if (def.lineGate) {
       return lineMetaEarned(def.lineGate)
-        || !!stationShopOffer(def, dockedShopStationId(this.state));
+        || !!stationShopOffer(def, dockedShopStationId(this.state), this.state);
     }
     if (def.exclusivity && !exclusivityRepMet(def.exclusivity, this.state && this.state.factions)) {
       return false;
@@ -2823,7 +2827,7 @@ export const ships = {
     // line gates above and the physical fitting gates in moduleFitBlocker still apply.
     if (opts && opts.swarmGrant === true && this._swarmGrantLive()) return true;
     if (this.state.player.researchedNodes.includes(def.requiresTech)) return true;
-    return !!stationShopOffer(def, dockedShopStationId(this.state));
+    return !!stationShopOffer(def, dockedShopStationId(this.state), this.state);
   },
 
   /** Whether the state carries a live Swarm run (the only scope a swarm grant means anything in). */
@@ -2909,7 +2913,7 @@ export const ships = {
         return refuse('different_hull');
       }
     }
-    const offer = stationShopOffer(def, dockedShopStationId(this.state));
+    const offer = stationShopOffer(def, dockedShopStationId(this.state), this.state);
     const price = offer ? offer.price : (def.price || 0);
     if (expectedPrice != null && Number.isFinite(Number(expectedPrice)) && Math.round(Number(expectedPrice)) !== Math.round(Number(price) || 0)) {
       this.bus.emit('toast', {

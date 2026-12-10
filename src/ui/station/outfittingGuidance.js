@@ -54,7 +54,7 @@ export function describeOutfittingPurchase(def, player = {}, slots = [], fitting
   }
   const researched = new Set(player.researchedNodes || player.researched || []);
   const credits = Math.max(0, Number(player.credits) || 0);
-  const offer = stationShopOffer(def, opts.stationId);
+  const offer = stationShopOffer(def, opts.stationId, opts.state);
   const price = offer ? offer.price : Math.max(0, Number(def.price) || 0);
   // REP-EXCLUSIVE — the standing lock, parallel to the research lock below. The faction rep
   // record rides in as opts.factions (state.factions); without it a rep-gated def fails closed.

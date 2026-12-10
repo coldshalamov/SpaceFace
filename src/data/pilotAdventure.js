@@ -104,6 +104,12 @@ export function fittedFromLegacyAdventure(pilot, fittings) {
   return normalizeAdventureFitted(out);
 }
 
+// Helios stocks one rank-one rig from first dock. The first ticket opens Bank Shot.
+export const ADVENTURE_HOUR_ONE_OFFERS = Object.freeze({
+  twinMount: Object.freeze({ station_helios: Object.freeze({ price: 1_200 }) }),
+  bankShot: Object.freeze({ station_helios: Object.freeze({ price: 1_500, afterStarterTicket: true }) }),
+});
+
 /** A fresh Adventure pilot record (state.player.pilot). */
 export function createAdventurePilot() {
   return { schema: ADVENTURE_PILOT_SCHEMA, xp: 0, level: 1, points: {}, nodes: [], granted: [], banked: 0, respecs: 0, fitted: {} };

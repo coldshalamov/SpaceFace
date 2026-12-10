@@ -4311,7 +4311,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const byTierThenPrice = (a, b) => (a.tier - b.tier) || (a.price - b.price);
     // Retired arsenal (owner 2026-10-22, design/expansion/05_ASSET_ROSTER.md §7.3) is off the buy list;
     // an owned copy still leads the chooser from the hold below.
-    const sameType = FITTABLE.filter((d) => d.slotType === slot.type && d.purchasable !== false && !d.retiredInto);
+    const researched = (ctx.state.player && Array.isArray(ctx.state.player.researchedNodes))
+      ? ctx.state.player.researchedNodes : [];
+    const sameType = FITTABLE.filter((d) => d.slotType === slot.type && d.purchasable !== false && !d.retiredInto
+      && (!d.shopOffers?.[shopStationId]?.afterStarterTicket || researched.includes(d.requiresTech)
+        || stationShopOffer(d, shopStationId, ctx.state)));
     // P2 — the catalogue is ordered by WHAT YOU WANT TO DO (fight, survive, move, carry, work,
     // sneak), then down the Mk ladder, then by name. A slot type is a fitting constraint, not a way
     // to browse.
@@ -4360,8 +4364,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         holdRefusedByDef.set(key, row);
       }
     }
-    const researched = (ctx.state.player && Array.isArray(ctx.state.player.researchedNodes))
-      ? ctx.state.player.researchedNodes : [];
     const sableTrialButton = d => sableVennServiceAvailable(ctx.state)
       ? `<button type="button" ${stationControlAttrs('sable-demo')} class="k-word k-word--fine" data-sable-demo="${escapeHtml(d.id)}" data-sable-slot="${slotIndex}" aria-label="Sable Venn: demonstrate ${escapeHtml((partFacts(d.id) || {}).name || d.name)}">${stationControlLabel('sable-demo')}</button>` : '';
     const holdRowHtml = ({ d, count, instanceId, instText, mountBlock, provMark }) => {
@@ -4374,7 +4376,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // mirror of the research stop (rep ≥ minRep opens it, nothing else does).
       const standingBlock = d.exclusivity && !exclusivityRepMet(d.exclusivity, ctx.state && ctx.state.factions)
         ? (exclusivityLockLabel(d.exclusivity) || 'Requires Allied standing with its faction') : null;
-      const researchBlock = (d.requiresTech && !researched.includes(d.requiresTech) && !stationShopOffer(d, shopStationId)
+      const researchBlock = (d.requiresTech && !researched.includes(d.requiresTech) && !stationShopOffer(d, shopStationId, ctx.state)
         ? 'Research required: ' + techDisplayName(d.requiresTech) : null) || standingBlock;
       const blocked = mountBlock || headConflict || budgetBlocker || researchBlock;
       const blockedText = mountBlock
@@ -5699,7 +5701,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       if (!def) return;
       const credits = Math.max(0, Number(ctx.state.player && ctx.state.player.credits) || 0);
       const shopStationId = ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
-      const offer = stationShopOffer(def, shopStationId);
+      const offer = stationShopOffer(def, shopStationId, ctx.state);
       const viewedAtConfirm = viewedShip();
       const statedShipIndex = viewIdx;
       const statedHullDefId = viewedAtConfirm && viewedAtConfirm.defId;
@@ -5755,7 +5757,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           focusNamedStationControl(bf, chooserEl);
           return;
         }
-        const liveOffer = stationShopOffer(def, shopStationId);
+        const liveOffer = stationShopOffer(def, shopStationId, ctx.state);
         const livePrice = liveOffer ? liveOffer.price : moduleSimPrice(def);
         if (!statedModulePurchaseStillMatches(
           { defId, shipIndex: statedShipIndex, fitSlotIndex, price: statedPrice, hullDefId: statedHullDefId },

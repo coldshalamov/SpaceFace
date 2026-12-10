@@ -1,5 +1,5 @@
 // fh2-content-first-hour-first-purchase-line-head: the Coupler Head is on
-// Helios's shelf at 4,800 cr from the first dock — no Swarm gate, and a fresh
+// Helios's shelf at 4,200 cr from the first dock — no Swarm gate, and a fresh
 // profile's starting credits (plus the first starter ticket) cover it.
 // Driven through the real counter: shops defs -> ships.isUnlocked / buyModule,
 // with the empty between-run ledger the production reader reports for a new
@@ -65,14 +65,14 @@ function freshProfileShips({ credits = NEW_GAME.credits, dockedStationId = HELIO
   return { sys, events, storage };
 }
 
-test('first purchase: the Coupler Head is 4,800 cr on the Helios shelf, gate deleted', () => {
+test('first purchase: the Coupler Head is 4,200 cr on the Helios shelf, gate deleted', () => {
   assert.ok(COUPLER, 'mod_line_head_coupler def missing');
   assert.equal(COUPLER.price, 4_800);
   assert.equal(COUPLER.purchasable, true);
   assert.equal(COUPLER.lineGate, undefined, 'the waves_cleared gate on the Coupler is gone');
   assert.equal(LINE_META_UNLOCK_FOR_HEAD.head_coupler, undefined,
     'no meta row gates the Coupler any more');
-  assert.deepEqual(stationShopOffer(COUPLER, HELIOS), { price: 4_800, exclusive: false },
+  assert.deepEqual(stationShopOffer(COUPLER, HELIOS), { price: 4_200, exclusive: false },
     'Helios stocks it from the first dock');
   assert.equal(stationShopOffer(COUPLER, 'station_forge'), null,
     'the named shelf is Helios; the catalog price is the same 4,800 elsewhere');
@@ -80,6 +80,7 @@ test('first purchase: the Coupler Head is 4,800 cr on the Helios shelf, gate del
 
 test('first purchase: a fresh profile affords it at first dock through the real counter', () => {
   const { sys, events } = freshProfileShips();
+  const heliosPrice = stationShopOffer(COUPLER, HELIOS).price;
   assert.equal(lineMetaEarned('line_head_coupler'), false,
     'a fresh profile has earned nothing in Swarm — and needs nothing');
   // Advisor call 2 affordability, from live data: starting credits alone cover
@@ -101,14 +102,14 @@ test('first purchase: a fresh profile affords it at first dock through the real 
   const bought = sys.state.player.moduleInventory.find((i) => i.defId === COUPLER.id);
   assert.ok(bought && typeof bought.instanceId === 'string', 'a Coupler instance lands in the hold');
   const charge = events.find((e) => e.name === 'economy:chargeCredits');
-  assert.equal(charge && charge.payload.amount, 4_800, 'the counter charges the shelf price');
+  assert.equal(charge && charge.payload.amount, 4_200, 'the counter charges the shelf price');
   const purchased = events.find((e) => e.name === 'module:purchased');
-  assert.equal(purchased && purchased.payload.price, 4_800);
+  assert.equal(purchased && purchased.payload.price, 4_200);
   assert.equal(purchased && purchased.payload.instanceId, bought.instanceId);
 
   // Affordability is a real check at the counter, not a free mint: one credit
   // short of the shelf price refuses.
-  const short = freshProfileShips({ credits: COUPLER.price - 1 });
+  const short = freshProfileShips({ credits: heliosPrice - 1 });
   assert.equal(short.sys.buyModule({ defId: COUPLER.id }), false, 'short of the price, the counter refuses');
   assert.equal(short.sys.state.player.moduleInventory.length, 0);
 });

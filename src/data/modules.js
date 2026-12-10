@@ -8,6 +8,7 @@ import {
 } from './userContent.js';
 import { BLACK_FLAG_MODULES } from './shipjackEquipment.js';
 import { LINE_HEAD_MODULES } from './lineProgression.js';
+import { ADVENTURE_HOUR_ONE_OFFERS } from './pilotAdventure.js';
 // PORT-PRO-FIVE KINETIC CATALYSTS: three mutually exclusive salvage-only utility
 // relics. Records live with the feature so fitting exclusivity stays one writer.
 import { CATALYST_MODULES } from '../features/kineticCatalysts/catalog.js';
@@ -808,6 +809,13 @@ const SHIPPED_MODULES = [
   // rank 2: it replaces the retired Triad Mount, whose one rank threw two extra bolts, and a
   // pilot who bought the M rig keeps that power (the v28 save migration swaps the fitting).
   {
+    id: 'mod_twin_mount_mk1', name: 'Twin Mount I',
+    slotType: 'utility', size: 'S', tier: 1, mass: 3, price: 1200, energyDraw: 2,
+    requiresTech: 'tech_attack_topology', adventureOnly: true, attackTraits: ['mod_twin_mount'],
+    shopOffers: ADVENTURE_HOUR_ONE_OFFERS.twinMount,
+    sentence: 'Adds one bolt beside the original shot.',
+  },
+  {
     id: 'mod_twin_mount', name: 'Twin Mount', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 12000,
     requiresTech: 'tech_attack_topology', energyDraw: 2, attackTraitRank: 2, adventureOnly: true,
   },
@@ -822,6 +830,7 @@ const SHIPPED_MODULES = [
   {
     id: 'mod_bank_shot', name: 'Bank Shot', slotType: 'utility', size: 'S', tier: 2, mass: 3, price: 16000,
     requiresTech: 'tech_ricochet_ballistics', energyDraw: 2, adventureOnly: true,
+    shopOffers: ADVENTURE_HOUR_ONE_OFFERS.bankShot,
   },
   {
     id: 'mod_smart_bank', name: 'Smart Bank', slotType: 'utility', size: 'M', tier: 3, mass: 5, price: 44000,
