@@ -22,12 +22,15 @@
 // reads custody, not every bump.
 //
 // Determinism: arm/trigger timers use state.simTime only; no Math.random / wall clock.
+import { appendProximityHullSupplements, watchProximityHullSpawns } from '../core/entityQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
-import { queryStepRadius, queryStepStrikeCandidates, syncStepSpatialQuery } from '../core/spatialQuery.js';
+import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
+import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
 import { swarmMineMagnetRange } from './playerModifiers.js';
@@ -113,6 +116,7 @@ export const mines = {
     this._scratch = [];
     this._strikeScratch = [];
     this._triggerScratch = [];
+    watchProximityHullSpawns(this.state, this.bus);
     this._strikeLineAt = null;
     // Encounter scripts / mine-layer AI place through this helper (no direct entity writes).
     this.helpers.placeMine = (opts) => this.placeMine(opts || {});
@@ -236,7 +240,6 @@ export const mines = {
     if (state.mode !== 'flight') return;
     const list = liveMineList(state);
     if (!list.length) return;
-    syncStepSpatialQuery(state);
     const now = state.simTime || 0;
     const stepS = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
     for (const mine of list) {
@@ -410,8 +413,11 @@ export const mines = {
     let bestDistance = Infinity;
     const scratch = this._triggerScratch || (this._triggerScratch = []);
     const lane = state.entityIndex?.shipLike || state.entityList;
-    queryStepRadius(state, mine.pos, r, scratch);
-    for (const e of scratch) {
+    const source = queryNearbyEntities(state, mine.pos, r, scratch, lane);
+    if (source === scratch) {
+      appendProximityHullSupplements(state, scratch, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
+    }
+    for (const e of source) {
       if (!e || !e.alive || e.id === mine.id || !e.pos) continue;
       if (!TRIGGER_TYPES.has(e.type)) continue;
       if (playerOrdnance) {
@@ -441,13 +447,13 @@ export const mines = {
       // The old fuse kept the first hull in its lane. Consult that order only on an exact
       // tie, since recycled IDs and hash bucket order can disagree with lane order.
       if (distance < bestDistance
-        || (distance === bestDistance && best && lane
+        || (distance === bestDistance && best && source === scratch && lane
           && lane.indexOf(e) < lane.indexOf(best))) {
         bestDistance = distance;
         best = e;
       }
     }
-    scratch.length = 0;
+    if (source === scratch) scratch.length = 0;
     return best;
   },
 
@@ -470,7 +476,7 @@ export const mines = {
     const mvz = finiteOr(mine.vel && mine.vel.z, 0);
     const mineRadius = Number.isFinite(mine.radius) && mine.radius > 0 ? mine.radius : 6;
     const scratch = this._strikeScratch || (this._strikeScratch = []);
-    const candidates = queryStepStrikeCandidates(state, mine.pos, MINE_STRIKE_QUERY_WU, scratch);
+    const candidates = queryNearbyEntities(state, mine.pos, MINE_STRIKE_QUERY_WU, scratch);
     let best = null;
     let bestGap = Infinity;
     let bestSpeed = 0;

@@ -95,9 +95,7 @@ function gatherPhysicalCandidates(state, center, radius, options) {
     ? radius + Math.max(0, finite(state.spatialHash?.collisionRadiusBound?.())) : radius;
   const fieldRadius = collisionRadii ? radius + asteroidFieldCollisionRadiusBound(state) : radius;
   try {
-    if (options.queryLive) {
-      options.queryLive(state, center, radius, live);
-    } else if (hasActiveSpatialHash(state.spatialHash)) {
+    if (hasActiveSpatialHash(state.spatialHash)) {
       const spatialCandidates = state.spatialHash.queryRadius(cx, cz, liveRadius, live);
       queryCombatTableEntities(state, cx, cz, liveRadius, combat,
         COMBAT_TABLE_FLAGS.SHIP | COMBAT_TABLE_FLAGS.PROJECTILE | COMBAT_TABLE_FLAGS.WRECK,

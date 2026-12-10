@@ -4,12 +4,99 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
+import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
+import { createFieldStepAccelerator } from '../src/core/fields/fieldStepAccelerator.js';
 import { fields as fieldOwner } from '../src/systems/fields.js';
 import { FIELD_FLAGS } from '../src/data/fields.js';
 
-test('wired overlapping wells use grid membership and deliver one impulse per body', () => {
+function physicalBody(id, x, z = 0) {
+  return {
+    id,
+    occupantGeneration: 1,
+    type: 'wreck',
+    alive: true,
+    pos: { x, y: 0, z },
+    vel: { x: 0, y: 0, z: 0 },
+    radius: 3,
+    mass: 40,
+    physicsBody: {
+      schemaVersion: 1,
+      dynamic: true,
+      mass: 40,
+      radius: 3,
+      inertiaY: 90,
+      revision: 0,
+    },
+    data: {},
+  };
+}
+
+function acceleratorSys(state) {
+  return {
+    state,
+    helpers: {},
+    _evidenceRows: new WeakMap(),
+    _evidenceAmbiguous: { kind: 'field', tick: 0, provenance: null },
+    _noteFamilyPin() {},
+    _considerMassState() {},
+    _noteInertFieldPass() {},
+    _noteFieldComboTouches() {},
+  };
+}
+
+test('accelerator keeps dense-slot admission unique when high ids grow the seen stamp table', () => {
+  const low = physicalBody(1, 8);
+  const high = physicalBody(5000, 12);
+  const state = {
+    entities: new Map([[low.id, low], [high.id, high]]),
+    entityList: [low, high],
+    entityIndex: {
+      __spacefaceEntityIndexV1: true,
+      pickups: [],
+      wrecks: [low],
+      payloads: [],
+      mines: [],
+    },
+    spatialHash: {
+      diagnostics: { activeBuckets: 1 },
+      queryRadius(_x, _z, _r, out) {
+        // Spatial order matters: the low id is stamped first, the 5000 id grows
+        // the dense stamp table, then the loose lane visits the low id again.
+        out.push(low, high);
+        return out;
+      },
+    },
+    world: {},
+    simTime: 1,
+    tick: 60,
+  };
+  const sys = acceleratorSys(state);
+  const field = normalizeField({
+    id: 'dedupe-well',
+    kind: 'well',
+    center: { x: 0, z: 0 },
+    radius: 100,
+    strength: 40,
+    durationS: 10,
+    createdAt: 0,
+  });
+  const fieldsList = [field];
+  const accelerator = createFieldStepAccelerator();
+  accelerator.clearAffected();
+  const metaSummary = accelerator.prepareFieldMetas(sys, fieldsList, null, state.tick);
+  accelerator.runMembershipPass(
+    sys, state, {}, fieldsList, metaSummary, new Set(), false,
+    { record() {} }, false, 0,
+  );
+
+  assert.equal(accelerator.affectedView.size, 2);
+  assert.equal(accelerator.affectedView.get(low)?.length, 1);
+  assert.equal(accelerator.affectedView.get(high)?.length, 1);
+  assert.equal(accelerator.affectedView.get(low)?.[0], field);
+});
+
+test('wired overlapping wells batch spatial membership into one gather, one impulse, and one accepted receipt', () => {
   const priorEnabled = FIELD_FLAGS.enabled;
   FIELD_FLAGS.enabled = true;
   try {
@@ -50,13 +137,23 @@ test('wired overlapping wells use grid membership and deliver one impulse per bo
       ownerId: 'owner-b',
     });
 
+    let spatialGathers = 0;
     state.spatialHash.diagnostics.activeBuckets = 1;
-    state.spatialHash.queryRadius = () => {
-      assert.fail('field membership must use the step grid');
+    state.spatialHash.queryRadius = (x, z, radius, out) => {
+      spatialGathers++;
+      const rr = radius * radius;
+      for (const entity of state.entityList) {
+        if (!entity || !entity.pos) continue;
+        const dx = entity.pos.x - x;
+        const dz = entity.pos.z - z;
+        if (dx * dx + dz * dz <= rr) out.push(entity);
+      }
+      return out;
     };
 
     sim.step();
 
+    assert.equal(spatialGathers, 1, 'two overlapping radial fields share one union gather');
     const membership = fieldsSys._affected.get(body);
     assert.ok(membership, 'body is admitted');
     assert.equal(membership.length, 2, 'both overlapping wells remain admitted');

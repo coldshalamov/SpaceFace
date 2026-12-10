@@ -13,8 +13,6 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
   let cellOf = new Int32Array(cap);
   let xs = null; let zs = null;
   let minX = 0; let minZ = 0; let width = 0; let height = 0; let n = 0;
-  const sparseCells = new Map();
-  let sparse = false;
 
   function grow(next) {
     cap = Math.max(next, cap * 2);
@@ -25,8 +23,6 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
   function build(px, pz, count) {
     xs = px; zs = pz;
     n = Math.max(0, count | 0);
-    sparseCells.clear();
-    sparse = false;
     if (n > cap) grow(n);
     if (!n) { width = 0; height = 0; return; }
     // Rows parked at the owner's dead sentinel (or any non-finite/absurd coordinate) are not
@@ -54,30 +50,17 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     minX = loX; minZ = loZ;
     width = hiX - loX + 1;
     height = hiZ - loZ + 1;
-    let cells = width * height;
-    // Adventure can have live bodies at opposite ends of an otherwise empty span.
-    // Compress occupied cells before counting rather than allocating the empty rectangle.
-    sparse = cells > Math.max(4096, live * 8);
-    if (sparse) cells = live;
+    const cells = width * height;
     if (counts.length < cells) { counts = new Int32Array(cells); starts = new Int32Array(cells + 1); }
     counts.fill(0, 0, cells);
     for (let i = 0; i < n; i++) {
       if (cellOf[i] === -1) continue;
       const cx = Math.floor(px[i] / cell) - minX;
       const cz = Math.floor(pz[i] / cell) - minZ;
-      const key = cz * width + cx;
-      let c = key;
-      if (sparse) {
-        c = sparseCells.get(key);
-        if (c === undefined) {
-          c = sparseCells.size;
-          sparseCells.set(key, c);
-        }
-      }
+      const c = cz * width + cx;
       cellOf[i] = c;
       counts[c]++;
     }
-    if (sparse) cells = sparseCells.size;
     let sum = 0;
     for (let c = 0; c < cells; c++) {
       starts[c] = sum;
@@ -99,49 +82,25 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     return a > b ? null : [a, b];
   }
 
-  function query(x0, z0, x1, z1, out, x, z, radius) {
-    if (!width || !out) return 0;
-    const rx = cellRange(x0, x1, minX, width);
-    const rz = cellRange(z0, z1, minZ, height);
+  function queryRadius(x, z, radius, out) {
+    if (!n || !out || !(radius >= 0)) return 0;
+    const rx = cellRange(x - radius, x + radius, minX, width);
+    const rz = cellRange(z - radius, z + radius, minZ, height);
     if (!rx || !rz) return 0;
     const r2 = radius * radius;
     let count = 0;
-    const visit = (c) => {
-      if (c === undefined) return;
-      const end = starts[c + 1];
-      for (let k = starts[c]; k < end && count < out.length; k++) {
-        const row = entries[k];
-        if (radius !== undefined) {
-          const dx = xs[row] - x; const dz = zs[row] - z;
-          if (!(dx * dx + dz * dz <= r2)) continue;
-        }
-        out[count++] = row;
-      }
-    };
-    if (sparse && (rx[1] - rx[0] + 1) * (rz[1] - rz[0] + 1) > sparseCells.size * 3) {
-      for (const [key, slot] of sparseCells) {
-        const cx = key % width;
-        const cz = Math.floor(key / width);
-        if (cx >= rx[0] && cx <= rx[1] && cz >= rz[0] && cz <= rz[1]) visit(slot);
-      }
-      return count;
-    }
     for (let cz = rz[0]; cz <= rz[1]; cz++) {
       for (let cx = rx[0]; cx <= rx[1]; cx++) {
-        const key = cz * width + cx;
-        visit(sparse ? sparseCells.get(key) : key);
+        const c = cz * width + cx;
+        const end = starts[c + 1];
+        for (let k = starts[c]; k < end; k++) {
+          const row = entries[k];
+          const dx = xs[row] - x; const dz = zs[row] - z;
+          if (dx * dx + dz * dz <= r2 && count < out.length) out[count++] = row;
+        }
       }
     }
     return count;
-  }
-
-  function queryRadius(x, z, radius, out) {
-    if (!(radius >= 0)) return 0;
-    return query(x - radius, z - radius, x + radius, z + radius, out, x, z, radius);
-  }
-
-  function queryBounds(x0, z0, x1, z1, out) {
-    return query(x0, z0, x1, z1, out);
   }
 
   function axisInterval(origin, delta, lower, upper) {
@@ -179,11 +138,8 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     let nextZ = stepZ ? ((minZ + cz + (stepZ > 0 ? 1 : 0)) * cell - z0) / dz : Infinity;
     let count = 0;
     while (count < out.length) {
-      const key = cz * width + cx;
-      const c = sparse ? sparseCells.get(key) : key;
-      if (c !== undefined) {
-        for (let k = starts[c]; k < starts[c + 1] && count < out.length; k++) out[count++] = entries[k];
-      }
+      const c = cz * width + cx;
+      for (let k = starts[c]; k < starts[c + 1] && count < out.length; k++) out[count++] = entries[k];
       if (cx === endX && cz === endZ) break;
       const crossX = nextX <= nextZ;
       const crossZ = nextZ <= nextX;
@@ -203,7 +159,6 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     cellSize: cell,
     build,
     queryRadius,
-    queryBounds,
     walkSegment,
     get width() { return width; },
     get height() { return height; },

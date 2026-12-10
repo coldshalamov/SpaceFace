@@ -42,14 +42,13 @@ export {
 
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldsFlag, fieldVolumeOf } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
-import { createFieldStepAccelerator, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
+import { createFieldStepAccelerator } from '../core/fields/fieldStepAccelerator.js';
 import {
   classifyClusterReceipt,
   mergeClusterSecondaries,
   rateClusterMoment,
 } from '../core/fields/clusterDetonate.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
-import { syncStepSpatialQuery } from '../core/spatialQuery.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -2210,7 +2209,6 @@ export const fields = {
     // `_gatherField`, so a step allocates neither the options object nor the closure.
     this._gatherField = field;
     const opts = this._gatherOpts || (this._gatherOpts = {
-      queryLive: queryFieldBodies,
       contains: e => {
         const gathered = this._gatherField;
         const inside = fieldContainsPoint(gathered, e.pos.x, e.pos.z);
@@ -2327,7 +2325,6 @@ export const fields = {
     applyFieldLifecycle(fieldsList, now);
     // S1: after the generic ramp so the profile's phase table wins the tick for its records.
     this._applySwarmDeployedPhases(state, rt, now);
-    if (fieldsList.length > 0 && dt > 0) syncStepSpatialQuery(state);
     if (fieldsList.some(f => f.thermal)) applyThermalFields({ state, fields: fieldsList,
       kernel: this._combatKernel, dt, bus: this.bus, candidatesFor: field => {
         this._collectFieldCandidates(field, state, this._queryOut); return this._queryOut;
