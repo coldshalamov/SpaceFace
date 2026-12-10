@@ -54,6 +54,7 @@ const KEYCAP_SHADOW = 'inset 0 1px 0 rgb(220 242 252 / .18), 0 1px 2px rgb(0 0 0
 const UI = 'var(--dp-face-read, "Instrument Sans", system-ui, sans-serif)';
 const NUM = 'var(--dp-face-num, "Spline Sans Mono", ui-monospace, Consolas, monospace)';
 const TITLE = 'var(--dp-face-display, "Archivo", system-ui, sans-serif)';
+const STENCIL = 'var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif)';
 
 const CSS = `
 /* Figures read in the body face with tabular numerals (one type system, 2026-11-23); the mono face
@@ -69,7 +70,11 @@ ${P} :is(.sxb-berth__ident, .sxb-vital__label, .sxb-event__badge, .sxb-event__ti
 /* ---- head: ident, finder, advisory strip, handoff ------------------------------------------- */
 ${P} .sxb-berth__ident { text-transform:uppercase; letter-spacing:.06em !important; color:#9edce9 !important; }
 ${P} .sxb-berth__ident::before { background:#f2b950 !important; box-shadow:0 0 6px rgb(242 185 80 / .45) !important; }
-${P} .sxb-berth__name { font-family:${TITLE} !important; letter-spacing:.01em !important; color:#edf2ef !important; }
+/* fh2 stencil station names: the berth name plate and the dock-header station name are cut
+   stencil lettering (headings only, UI ruling 6). The P reach (one #screens, !important)
+   outranks deckplate's .dp-title__name display rule; yard/outlaw swap the spray edge for a
+   1px dark inset in the owner block at seven ids below. Civil colours stay as painted. */
+${P} .sxb-berth__name { font-family:${STENCIL} !important; font-weight:800 !important; letter-spacing:.02em !important; color:#edf2ef !important; text-shadow:0 2px 2px rgb(7 15 23 / .35) !important; }
 ${P} .dp-title__rule { background:linear-gradient(90deg, #f2b950 0 32px, rgb(158 220 233 / .55) 32px 200px, transparent 100%) !important; height:2px !important; box-shadow:none !important; }
 ${P} .sxb-tape .sxb-event__badge { color:#f2b950 !important; font-weight:700 !important; }
 ${P} .sxb-tape .sxb-event__title { color:#edf2ef !important; font-weight:700 !important; }
@@ -1407,8 +1412,9 @@ ${PA} .sx-cc__name {
      the note below — they sat so tight that the band crossed their bright glyphs and the gold ring
      measured 1.6:1 however bright it was (FH1-YOURS-ROUTE-1) */
   margin:9px 0 7px;
-  font-family:${TITLE}; font-size:clamp(26px, 2.8vw, 38px); font-weight:700; line-height:1.08;
-  letter-spacing:.01em; color:#f4f7f5;
+  /* fh2 stencil station names: the concourse hero carries the name a player meets first. */
+  font-family:${STENCIL}; font-size:clamp(26px, 2.8vw, 38px); font-weight:800; line-height:1.08;
+  letter-spacing:.02em; color:#f4f7f5;
 }
 ${PA} .sx-cc__name .sf-entity-link { color:inherit; text-decoration:none; border-bottom:0; }
 /* the title's link takes the doors' own gold ring where keyboard focus lands: the faint field the
@@ -1727,9 +1733,13 @@ ${PA} .sx-dh {
 }
 ${PA} .sx-dh__where { min-width:0; display:flex; flex-direction:column; gap:2px; }
 ${PA} .sx-dh__station {
-  margin:0; font-family:${UI}; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:${ICE};
+  margin:0; font-family:${STENCIL}; font-size:12px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:${ICE};
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+/* Yard/outlaw station names wear a 1px dark inset instead of the spray edge; seven ids like
+   every owner plate, so the inset holds over the P spray rule at yard ports. */
+${PAY} :is(.sxb-berth__name, .sx-dh__station, .sx-cc__name) { text-shadow:0 1px 0 rgb(0 0 0 / .55) !important; }
+${PMY} :is(.sxb-berth__name, .sx-dh__station, .sx-cc__name) { text-shadow:0 1px 0 rgb(0 0 0 / .55) !important; }
 ${PA} .sx-dh__door {
   margin:0; font-family:${TITLE}; font-size:28px; font-weight:700; line-height:1.05; letter-spacing:.01em; color:#f4f7f5;
 }

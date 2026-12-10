@@ -425,8 +425,9 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 // RUN OVER (04_SWARM.md §8): the Swarm death plate. Six lines in one column at the left — Kiln's
 // line, what killed you, the best moment, three big figures (each with its ▲/▼ against your best),
 // the build — then Again (gold, Enter)
-// and the quiet keys; the death dial stands at the right as the still of the blow. Archivo for the
-// title and the numerals only; Instrument Sans for every word; Spline Sans Mono in the key cap.
+// and the quiet keys; the death dial stands at the right as the still of the blow. SpaceFace
+// Stencil for the title; Archivo for the numerals only; Instrument Sans for every word; Spline
+// Sans Mono in the key cap.
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
 const RUN_OVER_SCREEN = 'body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
 const RO = `html ${RUN_OVER_SCREEN}`;
@@ -440,8 +441,15 @@ ${RO}::before, ${RO}::after { display:none !important; }
 ${RO} > .sf-runover__plate { position:absolute; left:clamp(24px, 5vw, 96px); top:50%; transform:translateY(-50%);
   width:min(600px, calc(52vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
   display:flex; flex-direction:column; scrollbar-width:thin; z-index:2; }
-${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-display, "Archivo", sans-serif); letter-spacing:0;
+${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif); letter-spacing:.02em;
+  /* fh2 stencil run-over: the end-word is cut stencil lettering with the round-title spray
+     edge (2px offset, 2px blur, plate colour at 35%); every other line keeps its read face. */
+  text-shadow:0 2px 2px rgb(9 9 10 / .35);
   text-transform:none; color:#ffffff; }
+/* styles/crucible.css lays the title at five .sf-runover repetitions (one class past RO) and the
+   Swarm preparation sheet pins display !important at two classes; the extra repetition plus
+   !important out-specifies both, so the cut face — not Archivo — reaches the plate. */
+${RO}.sf-runover .sf-runover__title { font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif) !important; letter-spacing:.02em !important; }
 ${RO} .sf-runover__kiln { margin:12px 0 0; display:flex; flex-direction:column; gap:4px; }
 ${RO} .sf-runover__quote { font:500 22px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
 ${RO} .sf-runover__by { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
