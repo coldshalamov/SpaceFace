@@ -13756,7 +13756,8 @@
     ],
     "playerValue": 3,
     "dependsOn": [],
-    "brief": "plans/first-hour/briefs/fh2-u-chart-contamination.md"
+    "brief": "plans/first-hour/briefs/fh2-u-chart-contamination.md",
+    "supersededBy": "fh2-d-chart-objectives-routes"
   },
   {
     "id": "fh2-u-survey-sale",
@@ -14536,5 +14537,539 @@
     "playerValue": 3,
     "dependsOn": [],
     "brief": "plans/first-hour/briefs/fh2-u-excavation-robots.md"
+  },
+  {
+    "id": "fh2-d-chart-data",
+    "title": "The chart reads the real world: terrain, rock fields, stations, hazards and traffic as one zoomable data layer",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartWorldModel.js",
+      "src/ui/chart/chartLod.js",
+      "src/ui/navigation/localSpaceMapModel.js",
+      "test/chart-world-model.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-data.md"
+  },
+  {
+    "id": "fh2-d-chart-renderer",
+    "title": "The chart zooms continuously from the whole system down to the rocks beside the ship",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartView.js",
+      "src/ui/chart/chartCamera.js",
+      "src/ui/chart/chartStyle.js",
+      "src/ui/orrery/chartWorld.js",
+      "src/ui/orrery/chartLayouts.js",
+      "scripts/lib/uiBenchCatalog.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-d-chart-data"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-renderer.md"
+  },
+  {
+    "id": "fh2-d-chart-layers",
+    "title": "Stations, hazards, rock fields, wrecks and traffic appear on the chart at the zoom where they matter, with a legend",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartLayers.js",
+      "src/ui/chart/chartLegend.js",
+      "src/ui/map/contactVisibility.js",
+      "src/ui/map/rockFieldRegion.js",
+      "src/ui/map/tacticalMapGrammar.js",
+      "test/chart-layers.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-chart-renderer"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-layers.md"
+  },
+  {
+    "id": "fh2-d-chart-input",
+    "title": "The chart is fully usable by keyboard, mouse, controller and touch",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartInput.js",
+      "src/ui/map/mapControlMap.js",
+      "src/ui/map/mapCamera.js",
+      "src/data/inputContexts.js",
+      "test/chart-input.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-d-chart-layers"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-input.md"
+  },
+  {
+    "id": "fh2-d-chart-objectives-routes",
+    "title": "The chart opens on your objective and draws the route to it, and shows contamination and faction fronts",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartObjective.js",
+      "src/ui/map/chartObjectiveLine.js",
+      "src/ui/map/mapRouteRibbon.js",
+      "src/ui/map/routePreview.js",
+      "src/ui/kit/objectiveLines.js",
+      "test/chart-objective.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-d-chart-layers"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-objectives-routes.md"
+  },
+  {
+    "id": "fh2-d-chart-minimap",
+    "title": "The corner minimap is the same chart at local zoom, with the radar contacts on it",
+    "lane": "screens",
+    "kind": "rebuild",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/chart/chartMinimap.js",
+      "src/ui/map/flightMinimap.js",
+      "src/ui/hud.js",
+      "src/ui/hudLayout.js",
+      "test/chart-minimap.test.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-d-chart-layers",
+      "fh2-d-chart-objectives-routes"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-minimap.md"
+  },
+  {
+    "id": "fh2-d-chart-open-route",
+    "title": "One chart key, one chart screen: every old map entry point opens the new chart",
+    "lane": "screens",
+    "kind": "rebuild",
+    "risk": 3,
+    "budgetMin": 75,
+    "files": [
+      "src/ui/mapAuthority.js",
+      "src/ui/uiRoot.js",
+      "src/ui/input.js",
+      "src/ui/screenManager.js",
+      "src/ui/navigation/cargoDeck.js",
+      "src/ui/screens/pause.js",
+      "test/chart-open-route.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-chart-input",
+      "fh2-d-chart-objectives-routes",
+      "fh2-d-chart-minimap"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-open-route.md"
+  },
+  {
+    "id": "fh2-d-chart-port-markers-a",
+    "title": "Rumours, lane chatter, convoy raids and race gates show on the new chart",
+    "lane": "screens",
+    "kind": "rebuild",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/ui/frontierRumorMapLayer.js",
+      "src/ui/laneChatterMapLayer.js",
+      "src/features/convoyRaid/mapMarkers.js",
+      "src/ui/racingMap.js",
+      "src/ui/chart/chartLayers.js",
+      "test/chart-port-markers-a.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-chart-layers"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-port-markers-a.md"
+  },
+  {
+    "id": "fh2-d-chart-port-markers-b",
+    "title": "Caches, wrecks, trade reads, career readouts and relief show on the new chart",
+    "lane": "screens",
+    "kind": "rebuild",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/ui/pallasHiddenCacheMapLayer.js",
+      "src/ui/uniqueWreckMapLayer.js",
+      "src/ui/vestaOreCacheMapLayer.js",
+      "src/ui/map/chartTradeRead.js",
+      "src/ui/map/careersReadout.js",
+      "src/ui/map/atlasRelief.js",
+      "src/ui/chart/chartLayers.js",
+      "test/chart-port-markers-b.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-chart-layers"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-port-markers-b.md"
+  },
+  {
+    "id": "fh2-d-chart-delete-galaxy-sector-maps",
+    "title": "The old galaxy map and sector map are deleted",
+    "lane": "screens",
+    "kind": "delete",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/galaxyMap.js",
+      "src/ui/map/holoField.js",
+      "src/ui/map/harborPlan.js",
+      "src/ui/map/mapNavContext.js",
+      "src/ui/map/mapParityBridge.js",
+      "src/ui/map/mapWorkbenchCss.js",
+      "src/ui/orrery/chartHub.js",
+      "src/ui/orrery/chartInstruments.js",
+      "src/ui/orrery/chartLabels.js",
+      "src/ui/gameGraphModules.js",
+      "test/chart-no-old-maps.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-chart-open-route",
+      "fh2-d-chart-port-markers-a",
+      "fh2-d-chart-port-markers-b"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-delete-galaxy-sector-maps.md"
+  },
+  {
+    "id": "fh2-d-chart-delete-radar",
+    "title": "The old radar is deleted: the minimap and chart carry every contact",
+    "lane": "screens",
+    "kind": "delete",
+    "risk": 3,
+    "budgetMin": 75,
+    "files": [
+      "src/ui/radar.js",
+      "src/ui/map/flightMinimap.js",
+      "src/ui/hud.js",
+      "src/ui/gameGraphModules.js",
+      "src/ui/accessibility.js",
+      "src/ui/line/model.js",
+      "test/chart-no-old-maps.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-chart-minimap",
+      "fh2-d-chart-delete-galaxy-sector-maps"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-chart-delete-radar.md"
+  },
+  {
+    "id": "fh2-d-rig-shelves",
+    "title": "One list of what you can fit, in two shelves: the Swarm shelf (run-earned only) and the Adventure shelf (bought)",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/data/rigShelves.js",
+      "src/data/swarmHangar.js",
+      "src/data/pilotAdventure.js",
+      "src/systems/swarmHangar.js",
+      "test/rig-shelves.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-feel-swarm-curve-10",
+      "fh2-feel-swarm-curve-27"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-rig-shelves.md"
+  },
+  {
+    "id": "fh2-d-rig-screen",
+    "title": "The Rig: the ship itself is the loadout screen, in both doors",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/screens/rig.js",
+      "src/ui/orrery/rigLayouts.js",
+      "src/ui/screens/crucible.js",
+      "src/ui/station/screens/shipworks.js",
+      "scripts/lib/uiBenchCatalog.mjs"
+    ],
+    "playerValue": 5,
+    "dependsOn": [
+      "fh2-d-rig-shelves",
+      "fh2-feel-swarm-curve-11",
+      "fh2-feel-swarm-curve-28"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-rig-screen.md"
+  },
+  {
+    "id": "fh2-d-rig-preview",
+    "title": "Try before you fit: focus a part and the ship wears it, with the stat change shown",
+    "lane": "render",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/render/rigPreview.js",
+      "src/ui/screens/rig.js",
+      "src/render/powerPreview.js",
+      "test/rig-preview.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [
+      "fh2-d-rig-screen"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-rig-preview.md"
+  },
+  {
+    "id": "fh2-d-rig-delete-old-screens",
+    "title": "The old Swarm hangar screen and the Shipworks fit tab are deleted",
+    "lane": "screens",
+    "kind": "delete",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/ui/screens/crucible.js",
+      "src/ui/station/screens/shipworks.js",
+      "src/ui/orrery/station-shipworksLayouts.js",
+      "src/ui/ship/loadoutPresets.js",
+      "test/rig-no-old-screens.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-rig-screen",
+      "fh2-d-rig-preview"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-rig-delete-old-screens.md"
+  },
+  {
+    "id": "fh2-d-layout-kit-primitives",
+    "title": "Screens are built from layout primitives that cannot overflow or overlap",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/kit/layout.js",
+      "src/ui/kit/index.js",
+      "styles/kit.css",
+      "src/ui/kit/README.md",
+      "test/kit-layout.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-d-layout-kit-primitives.md"
+  },
+  {
+    "id": "fh2-d-layout-kit-check",
+    "title": "One check fails any screen that overflows or overlaps at any shown size",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "scripts/check-ui-layout.mjs",
+      "scripts/lib/ui-layout-measure.mjs",
+      "scripts/lib/uiBenchAudit.mjs",
+      "test/kit-layout-check.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-layout-kit-primitives"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-layout-kit-check.md"
+  },
+  {
+    "id": "fh2-d-layout-kit-move-pause-settings",
+    "title": "Pause, Settings, Save/Load and Help are built from the kit",
+    "lane": "screens",
+    "kind": "rebuild",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/screens/pause.js",
+      "src/ui/screens/settings.js",
+      "src/ui/screens/saveLoad.js",
+      "src/ui/screens/help.js",
+      "scripts/check-ui-layout.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-layout-kit-check",
+      "fh2-look-screens-sizes-pause-settings-save"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-layout-kit-move-pause-settings.md"
+  },
+  {
+    "id": "fh2-d-layout-kit-move-swarm-screens",
+    "title": "The level-up hand, the Swarm door and Run Over are built from the kit",
+    "lane": "screens",
+    "kind": "rebuild",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/ui/pilotCards.js",
+      "src/ui/pilotCardsCss.js",
+      "src/ui/screens/gameOver.js",
+      "src/ui/screens/resultsSheet.js",
+      "scripts/check-ui-layout.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-layout-kit-move-pause-settings",
+      "fh2-look-screens-sizes-draft-and-results",
+      "fh2-look-screens-sizes-run-over"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-layout-kit-move-swarm-screens.md"
+  },
+  {
+    "id": "fh2-d-practice-yard-place",
+    "title": "A practice yard beside Helios: free throwables and a crusher to try the rope on",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/data/heliosPracticeYard.js",
+      "src/systems/practiceYard.js",
+      "src/data/rangeRails.js",
+      "src/ui/screens/range.js",
+      "test/practice-yard-place.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-d-practice-yard-place.md"
+  },
+  {
+    "id": "fh2-d-practice-yard-targets-board",
+    "title": "The practice yard has drone targets and a records board that remembers your best",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/systems/practiceYard.js",
+      "src/data/heliosPracticeYard.js",
+      "src/save/migrations.js",
+      "test/practice-yard-board.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-practice-yard-place"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-practice-yard-targets-board.md"
+  },
+  {
+    "id": "fh2-d-practice-yard-retire-dione",
+    "title": "The Dione target-practice offer is retired and points to the yard beside Helios",
+    "lane": "sim",
+    "kind": "delete",
+    "risk": 3,
+    "budgetMin": 60,
+    "files": [
+      "src/missions/dioneTargetPractice.js",
+      "src/systems/missions.js",
+      "src/systems/missionBoardOps.js",
+      "test/practice-yard-no-dione.test.mjs"
+    ],
+    "playerValue": 2,
+    "dependsOn": [
+      "fh2-d-practice-yard-place"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-practice-yard-retire-dione.md"
+  },
+  {
+    "id": "fh2-d-radio-town-lines",
+    "title": "Each town sounds like itself on the radio: its own written lines",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/data/townRadioVoice.js",
+      "src/data/bandRadio.js",
+      "src/systems/bandRadio.js",
+      "src/data/special500/entries-comms-a.js",
+      "test/town-radio-voice.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-u-traffic-radio"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-radio-town-lines.md"
+  },
+  {
+    "id": "fh2-d-radio-town-callsigns",
+    "title": "Callsigns follow the town: each place names its ships in its own style",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/data/townCallsigns.js",
+      "src/data/pilotCallsigns.js",
+      "src/ui/comms.js",
+      "test/town-callsigns.test.mjs"
+    ],
+    "playerValue": 2,
+    "dependsOn": [
+      "fh2-d-radio-town-lines"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-radio-town-callsigns.md"
+  },
+  {
+    "id": "fh2-d-pilot-looks-data",
+    "title": "Eight Swarm pilots are looks only: a portrait, a livery and a quip",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/data/swarmPilotLooks.js",
+      "src/render/illustratedLivery.js",
+      "test/swarm-pilot-looks.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-d-pilot-looks-data.md"
+  },
+  {
+    "id": "fh2-d-pilot-looks-picker",
+    "title": "The Swarm door lets you pick your pilot, and the quip plays on the run start",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/ui/screens/rig.js",
+      "src/ui/screens/crucible.js",
+      "src/ui/orrery/rigLayouts.js",
+      "test/swarm-pilot-picker.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-d-pilot-looks-data",
+      "fh2-d-rig-screen"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-d-pilot-looks-picker.md"
   }
 ]

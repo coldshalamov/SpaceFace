@@ -496,3 +496,40 @@ light marker." And: "it has to be largely procedurally generated and responsive 
 - Scope for the 12-08 show (owner: "we don't have time for that full version"): the marker under enemies (red) and objects
   (grey) becomes the particle neon clockwork; the free pointer stays flat but is upgraded from the old sparkle into a
   designed blue neon instrument. The particle pointer and the sweep from pointer to selection come after the show.
+
+## Owner ruling 12-10: one continuous chart of the terrain replaces the galaxy map, sector map and radar
+
+The owner, 12-10, on whether three separate maps should become one: "I would prefer a professional map that resembles the
+terrain. It's not discontinuous in the game, it shouldn't be separate in the map. I can see a zooming map down to the
+local area working best."
+
+- There is **one chart**. It replaces the separate galaxy map, the sector map and the radar as a separate system. It zooms
+  continuously from the whole system down to the rocks beside the ship, with no switch between map modes.
+- It is drawn from the same world data the game simulates (sector terrain, rock fields, stations, hazards, traffic), with
+  level of detail by zoom, so it looks like the place and not like icons on a void.
+- The HUD minimap is the same chart at local zoom in a corner of the screen, not a second system.
+- It is modelled on how current A-list space games do continuous system and local maps, sized for this engine, in the
+  neon clockwork house style (12-08).
+- It stays legible and fully usable by keyboard, mouse, controller and touch (the input-reach law).
+- Live chart jobs that only add an objective, a route line or a layer to the old maps are superseded by the chart chain
+  `fh2-d-chart-*` in `plans/first-hour/fh2-jobs.json`; the old maps and their callers are deleted at the end of that chain.
+
+## Lead calls under owner delegation, 2026-12-10
+
+The owner delegated these to the lead after the plan unification. Each is easy to flip; each has jobs in
+`plans/first-hour/fh2-jobs.json`.
+
+1. **One loadout screen, the "Rig", for both doors.** The ship itself is the screen, with a try-before-you-fit preview.
+   Swarm and Adventure use the same screen with different shelves. Swarm stays bound by the 12-08 rule: all in-run power
+   is earned in the run. (`fh2-d-rig-*`)
+2. **One shared UI layout kit** built from layout primitives every screen composes, so overflow and overlap cannot happen.
+   Today's per-screen size jobs still land; afterwards screens move onto the kit one job at a time and the per-screen
+   checks fold into the kit's own check. (`fh2-d-layout-kit-*`)
+3. **The practice yard sits beside Helios**, the first-hour hub: free throwables, a crusher, drone targets and a records
+   board. Not Dione; the Dione target-practice offer is retired. (`fh2-d-practice-yard-*`)
+4. **Each town gets its own radio flavour** through line writing and callsign style in the existing comms system. No new
+   recorded voices. (`fh2-d-radio-town-*`)
+5. **Swarm pilots are looks only:** portrait, livery and a quip. No passive, no ultimate, no starting card. Everyone starts
+   a run equal (the 12-08 ruling). (`fh2-d-pilot-looks-*`)
+6. **No power routing between weapons, shields and engines.** It is stat micromanagement in a physics brawler. Dropped; no
+   job builds it and any old plan that asks for it is void.
