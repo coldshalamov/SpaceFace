@@ -217,6 +217,11 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
   // After construction returns, close() completes, pending init rejects and
   // the channel terminates — boot fails fast.
   let bufferedError = null;
+  // The same gap for a kind:'error' message (a rehearsal or init exception
+  // inside the worker): buffered while no message handler is registered and
+  // replayed deferred to the first registrant, so the lane fails at once
+  // instead of waiting out the startup ceiling.
+  let bufferedErrorMessage = null;
   const notifyError = (error) => {
     if (errorHandlers.length === 0) {
       if (bufferedError === null) bufferedError = error;
@@ -246,6 +251,9 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
         }
       }
     }
+    if (msg?.kind === 'error' && messageHandlers.length === 0 && bufferedErrorMessage === null) {
+      bufferedErrorMessage = msg;
+    }
     for (const h of messageHandlers) {
       try { h(msg); } catch (_) { /* handler faults are caller bugs */ }
     }
@@ -272,7 +280,14 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
       if (preBootMessages.length >= SIM_WORKER_PRE_BOOT_QUEUE_CAP) throw new Error('sim worker pre-boot message queue is full');
       preBootMessages.push({ msg, transfer });
     },
-    onMessage(cb) { messageHandlers.push(cb); },
+    onMessage(cb) {
+      messageHandlers.push(cb);
+      if (bufferedErrorMessage !== null && messageHandlers.length === 1) {
+        const msg = bufferedErrorMessage;
+        bufferedErrorMessage = null;
+        queueMicrotask(() => { try { cb(msg); } catch (_) { /* handler faults are caller bugs */ } });
+      }
+    },
     onError(cb) {
       errorHandlers.push(cb);
       if (bufferedError !== null && errorHandlers.length === 1) {
@@ -368,6 +383,9 @@ export function startSimWorker({
   // so a ready that lands before the lane registers is buffered here and
   // replayed to the first registrant (deferred to a microtask, like the
   // buffered-error replay, so the lane's pending-init entry exists by then).
+  // The first pre-adoption kind:'error' (a rehearsal or init exception in
+  // the worker) rides the same deferred replay, so the lane fails at once
+  // instead of the title waiting out the startup ceiling.
   // A census fetch failure posts init without bytes: the worker falls back
   // to its own census download from modelTruthCensusUrl, as before.
   if (initFields && typeof initFields === 'object') {
@@ -380,14 +398,25 @@ export function startSimWorker({
     channel.simInitParts = parts;
     channel.simInitSeq = initSeq;
     let bufferedReady = null;
+    let bufferedStartupError = null;
     let readyReplayed = false;
+    let startupErrorReplayed = false;
+    let laneAdopted = false;
     if (typeof channel.onMessage === 'function') {
       const registerHandler = channel.onMessage.bind(channel);
       registerHandler((msg) => {
         if (msg?.kind === 'ready' && msg.seq === initSeq && bufferedReady === null) bufferedReady = msg;
+        else if (msg?.kind === 'error' && !laneAdopted && bufferedStartupError === null) bufferedStartupError = msg;
       });
       channel.onMessage = (cb) => {
+        laneAdopted = true;
         registerHandler(cb);
+        if (bufferedStartupError !== null && !startupErrorReplayed) {
+          startupErrorReplayed = true;
+          const msg = bufferedStartupError;
+          bufferedStartupError = null;
+          queueMicrotask(() => { try { cb(msg); } catch (_) { /* handler faults are caller bugs */ } });
+        }
         if (bufferedReady !== null && !readyReplayed) {
           readyReplayed = true;
           const msg = bufferedReady;
