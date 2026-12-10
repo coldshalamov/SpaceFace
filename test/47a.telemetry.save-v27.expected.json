@@ -43,18 +43,18 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 14,
+    "audio:cue": 15,
     "camera:shake": 0,
-    "combat:damage": 5,
+    "combat:damage": 4,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 3,
+    "presentation:audioCue": 4,
     "presentation:cameraCue": 1,
     "presentation:caption": 1,
     "presentation:cue": 10,
     "presentation:cueApplied": 10,
     "presentation:uiCue": 1,
-    "presentation:vfxCue": 28,
+    "presentation:vfxCue": 29,
     "projectile:hit": 6,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "d9f08acf447173c17eae51c3ce414378c7e84c74d99f0a8b4902f431b5969ae5",
+    "authoritativeHash": "e77c89962e47f299d0a4bf053d1203bad29ea39d1cb6c88c948b88919ed3fe49",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -282,6 +282,8 @@
     "2026-12-07 golden-keeper re-record at 323c28c66a9 (20 repeats, also c35cbd1572c): authoritativeHash 09902e4b...->204c1d98...; trace counts unchanged. Moves: input 39c47c3b2c3, rope 1d267235b78, TK ff88d6bb573, targeting 82e3e703418+a0350df6c79.",
     "2026-12-07 lead re-record at 496208ec46d: authoritativeHash 204c1d98... -> 5d8d588f... (stale since the 12-07 Line/selection batch); 20 repeats + reload@600 deterministic; lean transport and render fixes leave it unchanged.",
     "2026-12-09 re-record: authoritativeHash 5d8d588f... -> 5ae1476e... after fh2-feel-swarm-curve-09 (weapon levels left the Swarm shelf, save v27) and 09B (trait rows and Triad Mount left the Bench, v28 migration); repeat 2 and reload@600 deterministic.",
-    "2026-12-10 re-record at 9c9a86f627d: authoritativeHash 5ae1476e... -> d9f08acf... for the v29 save stamp alone (the same run with the stamp pinned to 28 reproduces 5ae1476e); 20 repeats + reload@600 deterministic."
+    "2026-12-10 re-record at 9c9a86f627d: authoritativeHash 5ae1476e... -> d9f08acf... for the v29 save stamp alone (the same run with the stamp pinned to 28 reproduces 5ae1476e); 20 repeats + reload@600 deterministic.",
+    "2026-12-10 end-of-day re-record after the checkpoint day's intended sim changes (swarm curve, sim-32/34/35, body passes, tether orbit hold, sweep fixes): authoritativeHash d9f08acf... -> e77c8996...; 20 repeats + reload@600 deterministic.",
+    "Trace counts that moved in that re-record: audio:cue 14->15, combat:damage 5->4, presentation:audioCue 3->4, presentation:vfxCue 28->29."
   ]
 }
