@@ -6,15 +6,15 @@
 
 // src/render/adaptiveQuality.js — GPU capability detection, quality presets and the frame cap.
 //
-// Owner rule 2026-11-29: quality is chosen once (a preset, or Auto's one-time pick from the detected
-// GPU at boot) and never changes from frame time during play. This module used to hold four runtime
+// Owner rule 2026-11-29: quality is chosen once from the detected GPU on first launch, then belongs
+// to Settings. It never changes from frame time during play. This module used to hold four runtime
 // governors (frame-time resolution, GPU-budget resolution, smooth DRS, a 30/60 presentation
 // governor); they were deleted. The only automatic reduction left is the software-renderer
 // emergency profile, taken once when the context is a CPU rasterizer.
 //
 // Contract (consumed by src/render/renderer.js and src/core/presentationRunner.js):
 //   detectGpu(renderer) -> { renderer:string, vendor:string, software:bool, tier:string }
-//   autoPresentationCapFor(gpu, video) -> fixed fps cap for Auto on an integrated GPU (else 0)
+//   chooseFirstRunPreset(gpuInfo, cores, memoryGb) -> Low, Balanced or High preset ID
 //
 // No Three.js import (reads through the passed WebGLRenderer's raw context); no per-frame allocation.
 
@@ -79,8 +79,7 @@ export function detectGpu(renderer) {
 // maps to an adaptive-quality tier: the internal-resolution posture (dynamic-resolution floor +
 // persisted render scale + pixel-ratio cap) and the optional presentation features that tier may
 // use. A preset NEVER changes simulation content — no actor, spawn, cargo, mission, or economy
-// count is read or written; it only trades rendering quality for headroom. Fresh installs use
-// Automatic policy with Balanced effect choices; selecting a named preset switches to Manual.
+// count is read or written; it only trades rendering quality for headroom. Every preset is Manual.
 //
 // Presets deliberately do not disable authored world content (ships, trails, stations): they lower
 // optional effects and particle density. The player chooses world resolution separately.
@@ -358,19 +357,21 @@ export function isWebRuntimeHost(host = globalThis) {
   return true;
 }
 
-/**
- * The one picture a GPU class gets on a first visit to the web build, chosen once at boot and
- * never revisited from frame time (owner rule 2026-11-29). Integrated and software renderers get
- * High performance: the authored picture still has bloom, trails and energy materials, and the
- * 30 fps cadence stops a weak GPU presenting frames it cannot finish. An unknown/hidden renderer
- * keeps Balanced, and a discrete card gets the full picture. The player can choose another mode
- * in Settings → Video; this only decides an untouched Automatic profile.
- */
-export function autoWebQualityPresetForGpu(gpu) {
-  if (!gpu) return DEFAULT_QUALITY_PRESET;
-  if (gpu.software === true || gpu.tier === 'software' || gpu.tier === 'integrated') return 'low';
-  if (gpu.tier === 'discrete') return 'high';
-  return DEFAULT_QUALITY_PRESET;
+const FIRST_RUN_PRESET_BY_GPU_TIER = new Map([
+  ['software', 'low'],
+  ['integrated', DEFAULT_QUALITY_PRESET],
+  ['unknown', DEFAULT_QUALITY_PRESET],
+]);
+
+/** Missing adapter information keeps Balanced. A discrete adapter uses the hardware hints the host exposes. */
+export function chooseFirstRunPreset(gpuInfo, cores, memoryGb) {
+  if (gpuInfo?.software === true) return FIRST_RUN_PRESET_BY_GPU_TIER.get('software');
+  if (gpuInfo?.tier === 'discrete') {
+    const limitedCores = Number.isFinite(cores) && cores > 0 && cores < 4;
+    const limitedMemory = Number.isFinite(memoryGb) && memoryGb > 0 && memoryGb < 4;
+    return limitedCores || limitedMemory ? DEFAULT_QUALITY_PRESET : 'high';
+  }
+  return FIRST_RUN_PRESET_BY_GPU_TIER.get(gpuInfo?.tier) ?? DEFAULT_QUALITY_PRESET;
 }
 
 /** True when the current effects and cadence match the values applied by the preset. */
@@ -417,38 +418,13 @@ export function applyQualityPreset(settings, presetId) {
   return { preset: tier.id, tier: tier.id, changed };
 }
 
-/**
- * Apply a preset as an AUTOMATIC posture: the picture keys move, but the quality policy stays Auto
- * so the dynamic-resolution controller, the hitch governor and the Auto presentation cap keep
- * working. Manual choices still go through `applyQualityPreset`.
- */
-export function applyAutoQualityPreset(settings, presetId) {
-  const priorVideo = settings && settings.video;
-  const priorFrameCap = priorVideo && typeof priorVideo === 'object' ? priorVideo.frameCap : undefined;
-  const applied = applyQualityPreset(settings, presetId);
-  if (!applied) return applied;
-  const video = settings && settings.video;
-  // The cadence of an Auto posture belongs to the presentation governor (30 or 60, whichever the
-  // frame holds), not to the preset's fixed cap: keep whatever cap the player had (0 = none), so
-  // the preset's 30 never becomes an 'explicit' cap that pins the game at 30 for good.
-  if (video && video.frameCap !== priorFrameCap) {
-    video.frameCap = priorFrameCap === undefined ? 0 : priorFrameCap;
-    const at = applied.changed.indexOf('frameCap');
-    if (at >= 0) applied.changed.splice(at, 1);
-  }
-  if (video && video.qualityMode !== 'auto') {
-    video.qualityMode = 'auto';
-    if (!applied.changed.includes('qualityMode')) applied.changed.push('qualityMode');
-  }
-  return { ...applied, qualityMode: 'auto' };
-}
-
 /** Resolve automatic/manual policy without changing existing player settings. Older saves have no
  * policy key: an untouched (possibly older, partial) Balanced profile adopts Auto, while a named
  * non-default or hand-edited profile remains manual. The former dynamic-resolution opt-in also
  * remains an explicit choice. */
 export function qualityModeForVideo(video) {
   if (!video || typeof video !== 'object') return 'auto';
+  if (video.firstRunPresetChosen === true) return 'manual';
   if (video.qualityMode === 'auto' || video.qualityMode === 'manual') return video.qualityMode;
   if (video.dynamicResolution === true) return 'manual';
   if (video.qualityPreset && video.qualityPreset !== DEFAULT_QUALITY_PRESET) return 'manual';
@@ -463,22 +439,6 @@ export function shouldSuggestIntegratedPreset(gpu, video = {}) {
   if (!gpu || gpu.tier !== 'integrated') return false;
   const preset = video && video.qualityPreset;
   return preset !== 'integrated';
-}
-
-/** The Auto policy's presentation cap on an integrated GPU: a fixed 30 for the whole session. */
-export const AUTO_PRESENT_LOW_CAP = 30;
-
-/**
- * The presentation cadence the Auto policy applies to an integrated GPU. The authored picture is
- * unchanged; the cap stops the loop from presenting frames it cannot finish. Manual presets and
- * explicit frame caps always win. Owner rule 2026-11-29: chosen once, never toggled from frame
- * time (the old governor flipped 30 <-> 60 in fights; measured on the owner's iGPU the main
- * thread cannot hold 60 in a fight, so every climb was a visible pacing change).
- */
-export function autoPresentationCapFor(gpu, video = {}) {
-  if (!gpu || gpu.tier !== 'integrated') return 0;
-  if (qualityModeForVideo(video) !== 'auto') return 0;
-  return AUTO_PRESENT_LOW_CAP;
 }
 
 // --- Software-renderer emergency profile (the one automatic visual reduction) ------------------

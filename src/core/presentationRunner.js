@@ -16,7 +16,7 @@ import {
 } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
 import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
-import { autoPresentationCapFor, normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
+import { normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
 import { shouldFreezeFlightSubmit, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';
 import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_ENTER_LISTENER_BUDGET } from './eventBus.js';
@@ -1698,12 +1698,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         }
       }
       const displayHz = Number(state.render && state.render.displayHz) || 60;
-      // An integrated GPU on the Auto policy gets a fixed 30 Hz presentation cadence for the whole
-      // session. The authored picture is unchanged (bloom, Nocturne and particles all stay); the cap
-      // only stops the loop from presenting frames it cannot finish. A Manual preset or any explicit
-      // frame cap wins. Nothing changes it from frame time (owner rule 2026-11-29).
-      _frameCapArgs.cap = normalizeFrameCap(video.frameCap)
-        || autoPresentationCapFor(state.render && state.render.gpu, video);
+      _frameCapArgs.cap = normalizeFrameCap(video.frameCap);
       _frameCapArgs.vsync = video.vsync !== false;
       _frameCapArgs.displayHz = displayHz;
       const effectiveCap = restoring

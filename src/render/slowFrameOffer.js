@@ -1,4 +1,4 @@
-// src/render/slowFrameOffer.js — the one-time "this looks slow" offer.
+// src/render/slowFrameOffer.js — the legacy profile's one-time "this looks slow" offer.
 //
 // Detection by hardware class (adaptiveQuality.detectGpu) is a guess; the frame rate the player
 // actually gets is the fact. When live flight holds a median under ~30 fps for ~20 seconds, the
@@ -199,7 +199,7 @@ function documentHidden() {
 }
 
 /**
- * Wire the offer to a running game. `onPresented()` goes in the presentation runner's
+ * Wire the offer to a running game with a legacy video profile. `onPresented()` goes in the presentation runner's
  * per-present hook; `accept()` is what the Switch button calls (see registerToastAction).
  *
  * options: { watch, canShow, isHidden, present } — seams for tests; production passes none.
@@ -209,6 +209,7 @@ function documentHidden() {
 export function installSlowFrameOffer({
   state, bus, watch, canShow = hudQuiet, isHidden = documentHidden, present = presentReceipt,
 } = {}) {
+  if (state?.settings?.video?.firstRunPresetChosen === true) return null;
   const detector = watch || createSlowFrameWatch();
   let offered = false;
   let accepted = false;

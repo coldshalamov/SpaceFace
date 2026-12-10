@@ -9525,6 +9525,11 @@ export const render = {
       powerPreference: glFlags.powerPreference,
       preserveDrawingBuffer: glFlags.preserveDrawingBuffer,
     });
+    // Read the real adapter and finish loading the profile before sizing the scene or building
+    // the backdrop. Building with a guessed tier would make the renderer build it twice.
+    const gpu = detectGpu(renderer);
+    state.render.gpu = gpu;
+    ctx.helpers?.chooseFirstRunGraphicsPreset?.(gpu);
     if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
     // Error-only identity capture for the exact Three VBO resize error. The vendor throw attaches
     // the failing attribute only when this query/init-script flag is enabled; there is no draw-path
@@ -9767,21 +9772,7 @@ export const render = {
     // Real shadow maps (graphics spec Workstream G). Keep one reusable key light regardless of the
     // boot setting; _ensureKeyLightShadows configures it once and _syncShadowMapEnabled keeps the
     // key-visible flags pinned while the tally gates the depth pass. This lets a default
-    // shadows:false profile enable shadows live without allocating a new light. `shadowsOn` is
-    // read below GPU detection, where the discrete-tier default may still flip the setting once.
-
-    // --- GPU capability detection (adaptiveQuality.js) -----------------------------------------
-    // Detection MUST publish state.render.gpu before createSpaceBackground below. SpaceBackground
-    // picks its quality tier inside its constructor by reading state.render.gpu; when detection ran
-    // later in init it saw an empty object, guessed 'mid', and the renderer then re-tiered it — so
-    // every machine whose true tier is not 'mid' built the entire procedural backdrop twice at boot
-    // (nebula bakes up to 2048², 6-16k stars, the flare set, the comet, the hero impostors), threw
-    // the first build away, and paid the biggest stall on the fastest hardware.
-    // Safe this early: detectGpu only reads the renderer's GL context, which exists from the
-    // WebGLRenderer construction above, and nothing between here and the dynamic-resolution setup
-    // below reads state.render.gpu (the ?perf overlay closure reads it lazily, per frame).
-    const gpu = detectGpu(renderer);
-    state.render.gpu = gpu;
+    // shadows:false profile enable shadows live without allocating a new light.
     // Mount the complete fixed local-light census before material and shadow admission.
     // Phones stay on the legacy light owners: NOCTURNE's per-source budget was authored for
     // desktop GPUs; the integrated-tier video defaults already read nocturne:false the same way.
@@ -11465,10 +11456,6 @@ export const render = {
         } catch (_) { /* toast is best-effort; the console log above still records it */ }
       }, softwareEmergency.toastDelayMs);
     }
-
-    // One profile, chosen once: every launch resolves to a fixed Manual preset (graphicsProfileBootstrap),
-    // so there is no boot-time Auto pick, no iGPU 30 Hz branch and nothing that changes mode mid-game.
-    // Settings -> Video is the only place the picture or the cap changes.
 
     // ?perf — auto-enable the on-screen FPS/GPU/scale overlay for quick self-diagnosis.
     try { if (query && query.get('perf') != null && this.diag) this.diag.setOverlay(true); } catch (_) {}
@@ -20953,7 +20940,7 @@ export const render = {
     // doesn't work" sore thumb. We forward the values to the systems that own them.
     if (typeof this._videoSettingsOff === 'function') this._videoSettingsOff();
     this._videoSettingsOff = onBus('settings:changed', (p) => {
-      if (!p || p.section !== 'video') return;
+      if (!p || p.section !== 'video' || p.key === 'firstRunPresetChosen') return;
       if (p.key == null || p.key === 'shadows' || p.key === 'nocturne'
           || p.key === 'nocturneShadows') {
         this._rigidOpaqueBatchController?.setShadowDepthDisabled(false);

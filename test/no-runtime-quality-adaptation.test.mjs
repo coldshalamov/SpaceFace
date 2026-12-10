@@ -1,5 +1,5 @@
-// Owner rule 2026-11-29: quality is chosen once (a named preset, or Auto's one-time pick from the
-// detected GPU) and nothing changes resolution, the frame cap or post effects from frame time during
+// Owner rule 2026-11-29: quality is chosen once on first launch (and kept until a Settings edit)
+// and nothing changes resolution, the frame cap or post effects from frame time during
 // play. "Things should just be made to run correctly" — runtime governors whipsawed the CPU and
 // blurred fights. This file replaces the governor suites (adaptive-quality-controller,
 // gpu-budget-governor) that pinned the deleted behaviour.
@@ -14,34 +14,23 @@ import { getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
-const { applyQualityPreset, autoPresentationCapFor, qualityModeForVideo, AUTO_PRESENT_LOW_CAP } = quality;
+const { applyQualityPreset, qualityModeForVideo } = quality;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 test('no runtime governor exists: the quality module exports none and the renderer builds none', () => {
   for (const name of ['createAdaptiveResolution', 'createGpuBudgetResolution', 'createSmoothDrsGovernor',
-    'createAutoPresentationGovernor', 'adaptiveResolutionEnabledForSettings']) {
+    'createAutoPresentationGovernor', 'adaptiveResolutionEnabledForSettings', 'autoPresentationCapFor',
+    'AUTO_PRESENT_LOW_CAP', 'autoWebQualityPresetForGpu', 'applyAutoQualityPreset']) {
     assert.equal(name in quality, false, `${name} is gone`);
   }
   const renderer = read('../src/render/renderer.js');
   assert.doesNotMatch(renderer, /_updateHitchRelief|_setHitchReliefLevel|_presentGovernor|_smoothDrs|_gpuBudget\b/,
     'the renderer has no hitch ladder, presentation governor or resolution governor');
   const runner = read('../src/core/presentationRunner.js');
-  assert.doesNotMatch(runner, /autoPresentCap/, 'the presentation cap is not read from a live governor');
+  assert.doesNotMatch(runner, /autoPresentCap|autoPresentationCapFor/, 'only the fixed video setting supplies the requested cap');
 });
 
-test('the Auto cap on an integrated GPU is a fixed 30 whatever the frames do; explicit choices win', () => {
-  const auto = { qualityMode: 'auto' };
-  assert.equal(AUTO_PRESENT_LOW_CAP, 30);
-  assert.equal(autoPresentationCapFor({ tier: 'integrated' }, auto), 30);
-  // The old governor read state.render.autoPresentCap and climbed to 60; a stale field changes nothing.
-  assert.equal(autoPresentationCapFor({ tier: 'integrated' }, auto, { autoPresentCap: 60 }), 30);
-  assert.equal(autoPresentationCapFor({ tier: 'discrete' }, auto), 0, 'a discrete GPU on Auto is uncapped');
-  assert.equal(autoPresentationCapFor({ tier: 'integrated' }, { qualityMode: 'manual' }), 0,
-    'a Manual preset carries its own cap');
-  assert.equal(autoPresentationCapFor(null, auto), 0);
-});
-
-test('Auto never sheds post or resolution however slow the presents are', () => {
+test('slow presents never shed post or resolution', () => {
   const state = createGameState(46);
   state.render.gpu = { tier: 'integrated' };
   state.render.frameCap = 30;

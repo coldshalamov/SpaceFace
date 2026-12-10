@@ -1,28 +1,15 @@
 // WEB-FIRST-RUN-1: the web's first impression is one quality choice, one sound-unlock path and
 // one boot-capability panel. These are the facts a browser check would otherwise have to
-// rediscover: the mapping, and the fact that no second refusal page can short-circuit the gate.
+// rediscover: the runtime host and the one boot-capability gate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import {
-  autoWebQualityPresetForGpu,
-  isWebRuntimeHost,
-} from '../src/core/videoSettingsDefaults.js';
+import { isWebRuntimeHost } from '../src/core/videoSettingsDefaults.js';
 
 const ROOT = new URL('../', import.meta.url);
 const HTML = readFileSync(new URL('index.html', ROOT), 'utf8');
 const BOOT_ENTRY = readFileSync(new URL('src/ui/bootEntry.js', ROOT), 'utf8');
-
-test('the web chooses Low for integrated or software, Medium for unknown, High for discrete', () => {
-  assert.equal(autoWebQualityPresetForGpu({ tier: 'integrated' }), 'low');
-  assert.equal(autoWebQualityPresetForGpu({ tier: 'integrated', software: false }), 'low');
-  assert.equal(autoWebQualityPresetForGpu({ tier: 'software' }), 'low');
-  assert.equal(autoWebQualityPresetForGpu({ tier: 'software', software: true }), 'low');
-  assert.equal(autoWebQualityPresetForGpu({ tier: 'unknown', renderer: 'WebKit WebGL' }), 'medium');
-  assert.equal(autoWebQualityPresetForGpu({ tier: 'discrete' }), 'high');
-  assert.equal(autoWebQualityPresetForGpu(null), 'medium', 'an unreadable GPU keeps Balanced');
-});
 
 test('the desktop shell is not the web policy', () => {
   assert.equal(isWebRuntimeHost({ navigator: { userAgent: 'Mozilla/5.0 Chrome/140' } }), true);

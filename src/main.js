@@ -6,7 +6,7 @@ import { getLoadSession } from './core/loadSession.js';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
-import { bootstrapProfileSettingsBeforeRegistry, publishChosenPhoneProfile } from './core/graphicsProfileBootstrap.js';
+import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, publishChosenGraphicsProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
 import { startLoop } from './core/loop.js';
@@ -35,7 +35,7 @@ import { installGameStartRecovery } from './core/gameStartRecovery.js';
 import { installWorkerContinueTransition } from './runtime/workerContinueTransition.js';
 import { acquireSaveTabLock } from './runtime/tabLock.js';
 import { installStartupJournal } from './core/startupJournal.js';
-import { laneCommandSink, laneInputWrite, laneRemoveEntity, laneRpc, laneSetMode } from './core/simLaneCommands.js';
+import { laneCommandSink, laneInputWrite, laneRemoveEntity, laneRpc, laneSetMode, laneWriteSetting } from './core/simLaneCommands.js';
 import {
   resolveNewGamePlusOverlay,
   resetCombatInputMode,
@@ -313,8 +313,15 @@ async function bootBody(handoff = null) {
     emitBootProgress({ id: 'boot-contract', progress: .18, ceiling: .20,
       label: 'Preparing flight systems', detail: 'Reading the opening scenario' });
     const contract = await contractPromise;
+    let videoBeforeFirstRunChoice = null;
     const helpers = {
       prepareLocale: ensureLocaleReady,
+      chooseFirstRunGraphicsPreset(gpu) {
+        const previousVideo = { ...state.settings.video };
+        if (!applyFirstRunGraphicsPreset(state, gpu)) return;
+        videoBeforeFirstRunChoice = previousVideo;
+        laneWriteSetting(state, 'settings.video', { ...state.settings.video });
+      },
       modelTruthCensusUrl,
       scenarioContract: contract.document,
       scenarioContractPath: contract.path,
@@ -405,11 +412,6 @@ async function bootBody(handoff = null) {
       },
     });
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
-    // A fresh phone chose its fixed picture before the renderer read settings. Persist that one
-    // choice now that the save owner is listening, so the next boot reads it instead of choosing
-    // again; everything afterwards belongs to Settings → Video. (Boot never rewrites an existing
-    // profile: only a profile with no stored video can reach the emit.)
-    publishChosenPhoneProfile(state, bus);
     // Unload-home holder: capture the newest autosave bytes as each autosave lands so the
     // pagehide/beforeunload edges (and a dead-worker Electron quit) can put them back if the
     // stored autosave was lost or superseded by an older generation. Capture is unparsed;
@@ -733,10 +735,8 @@ async function bootBody(handoff = null) {
       }
       failurePresenter.show(failure);
     };
-    // One-time "this looks slow" offer: a sustained sub-30 fps median in live flight offers the
-    // High performance preset as a receipt button, once per session. Never applied on its own.
     const slowFrameOffer = installSlowFrameOffer({ state, bus });
-    registerToastAction(SLOW_OFFER_ACTION_ID, () => slowFrameOffer.accept());
+    if (slowFrameOffer) registerToastAction(SLOW_OFFER_ACTION_ID, () => slowFrameOffer.accept());
     // Route through the presenter, not a direct DOM toggle: it owns the overlay's lifecycle —
     // on hide it also stops and destroys the boot artwork's worker/WebGL2 context, which
     // otherwise kept rendering into the hidden canvas for the rest of the session.
@@ -812,9 +812,8 @@ async function bootBody(handoff = null) {
       modelTruthCensusUrl,
       // Gates that pay a paint boundary only need one when nothing has drawn
       // recently — the runner's accepted presents are exactly that evidence,
-      // while its suspended/restoring window correctly stops stamping. The same present also
-      // feeds the slow-frame offer its per-callback frame time.
-      onPresented() { lastPaintAt = nowMs(); slowFrameOffer.onPresented(); noteFlightFrameMarks(state); },
+      // while its suspended/restoring window correctly stops stamping.
+      onPresented() { lastPaintAt = nowMs(); slowFrameOffer?.onPresented(); noteFlightFrameMarks(state); },
       onSimulationFailure: recoverRuntimeFailure,
       onPresentationFailure: recoverRuntimeFailure,
     });
@@ -1128,10 +1127,18 @@ async function bootBody(handoff = null) {
     }
     // A press made before the game could answer (Continue, New Game) is answered now that every
     // listener exists; screen presses were never lost: mainMenu waits for the screen to register.
-    if (handoff) {
-      handoff.replaySettingsEdits(handoff.takeSettingsEdits());
-      handoff.replayIntents(handoff.takeIntents());
-    }
+    if (handoff) handoff.replaySettingsEdits(handoff.takeSettingsEdits());
+    publishChosenGraphicsProfile(state, bus, {
+      saveOwner: registry.get('save'),
+      videoBeforeFirstRunChoice,
+      onProfileRestored(settings) {
+        for (const [key, value] of Object.entries(settings)) laneWriteSetting(state, 'settings.' + key, value);
+        for (const section of ['audio', 'video']) {
+          bus.emit('settings:changed', { section, key: null, persist: false, source: 'profile-sync' });
+        }
+      },
+    });
+    if (handoff) handoff.replayIntents(handoff.takeIntents());
   } catch (err) {
     showBootError(err);
   }

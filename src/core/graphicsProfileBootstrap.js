@@ -1,9 +1,10 @@
 // Graphics/profile settings must be visible before createRegistry() selects and initializes
-// renderer/VFX systems. This boundary is deliberately read-only: boot must never rewrite the raw
-// localStorage profile merely because it consumed it.
+// renderer/VFX systems. The initial profile read leaves stored settings intact. A first launch
+// picks its picture when the renderer exposes the GPU, then persists through the settings owner.
 
 import {
-  DEFAULT_VIDEO_FRAME_CAP, normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
+  DEFAULT_QUALITY_PRESET, DEFAULT_VIDEO_FRAME_CAP, applyQualityPreset, chooseFirstRunPreset,
+  normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
 } from './videoSettingsDefaults.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
@@ -191,7 +192,7 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   if (isPlainObject(merged.video)) {
     migrateAutoFrameCap(incomingVideo, merged.video);
     // A legacy Auto profile carries the effects it last used. Pin those effects. Its old
-    // default cap of 0 left cadence to the GPU policy; named caps and manual 0 are player choices.
+    // default cap of 0 used the retired GPU policy; named caps and manual 0 are player choices.
     if (isPlainObject(incomingVideo) && !Object.hasOwn(incomingVideo, 'resolution') && merged.video.frameCap === 0
       && qualityModeForVideo({ ...incomingVideo, frameCap: undefined }) === 'auto') {
       merged.video.frameCap = DEFAULT_VIDEO_FRAME_CAP;
@@ -239,15 +240,50 @@ export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalTh
   return true;
 }
 
-/**
- * Persist a preconfigured Phone picture through the ordinary settings event. A stored
- * video section already owns the player’s choice. Call after settings listeners exist.
- */
-export function publishChosenPhoneProfile(state, bus, storage = globalThis.localStorage) {
-  if (state?.settings?.video?.qualityPreset !== 'phone') return false;
-  const stored = readProfileSettings(storage);
-  if (isPlainObject(stored?.video)) return false;
-  bus?.emit?.('settings:changed', { section: 'video', key: 'qualityPreset', value: 'phone' });
+function hasStoredVideoProfile(storage) {
+  const video = readProfileSettings(storage)?.video;
+  // Legacy profiles may have chosen individual effects without naming a preset.
+  return isPlainObject(video) && Object.keys(video).length > 0;
+}
+
+/** Finish loading the first-run picture as soon as the production GL context is available. */
+export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = globalThis.localStorage, nav = globalThis.navigator) {
+  const video = state?.settings?.video;
+  if (!video || video.firstRunPresetChosen === true || hasStoredVideoProfile(storage)) return false;
+  if (video.qualityPreset && video.qualityPreset !== DEFAULT_QUALITY_PRESET) return false;
+  // WebGL exposes the adapter name. Use the browser's system memory hint when it is available.
+  const preset = chooseFirstRunPreset(gpuInfo, nav?.hardwareConcurrency, nav?.deviceMemory);
+  applyQualityPreset(state.settings, preset);
+  video.firstRunPresetChosen = true;
+  return true;
+}
+
+/** Persist the initial pick through the ordinary settings event once the save owner is listening. */
+export function publishChosenGraphicsProfile(state, bus, {
+  storage = globalThis.localStorage, saveOwner, videoBeforeFirstRunChoice, onProfileRestored,
+} = {}) {
+  const video = state?.settings?.video;
+  if (video?.firstRunPresetChosen !== true && video?.qualityPreset !== 'phone') return false;
+  if (hasStoredVideoProfile(storage)) {
+    if (videoBeforeFirstRunChoice) {
+      state.settings.video = videoBeforeFirstRunChoice;
+      bootstrapProfileSettingsBeforeRegistry(state, storage);
+      onProfileRestored?.(state.settings);
+    }
+    return false;
+  }
+  // The worker relays restored storage before this event. A fresh default must never win a
+  // timestamp comparison against an existing profile that is still being fetched.
+  if (saveOwner?.isSharedStoreSyncPending?.() || saveOwner?.isSharedStoreMirrorHealthy?.() === false) {
+    const off = bus.on('save:store-synced', ({ ok, error } = {}) => {
+      if (!ok || error) return;
+      off();
+      publishChosenGraphicsProfile(state, bus, { storage, videoBeforeFirstRunChoice, onProfileRestored });
+    });
+    return false;
+  }
+  const key = video.firstRunPresetChosen === true ? 'firstRunPresetChosen' : 'qualityPreset';
+  bus?.emit?.('settings:changed', { section: 'video', key, value: video[key] });
   return true;
 }
 

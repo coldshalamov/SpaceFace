@@ -10,7 +10,7 @@ import {
   STUNT_MOMENTS_DEFAULT_VERSION,
   bootstrapProfileSettingsBeforeRegistry,
   mergeProfileSettings,
-  publishChosenPhoneProfile,
+  publishChosenGraphicsProfile,
   readProfileSettings,
 } from '../src/core/graphicsProfileBootstrap.js';
 import { profileGameplaySnapshot } from '../src/save/profileSettings.js';
@@ -66,17 +66,17 @@ test('an explicitly prepared Phone choice can still be published once to the sav
   applyQualityPreset(state.settings, 'phone');
   const events = [];
   const bus = { emit: (...args) => events.push(args) };
-  assert.equal(publishChosenPhoneProfile(state, bus, storageWith(null)), true);
+  assert.equal(publishChosenGraphicsProfile(state, bus, { storage: storageWith(null) }), true);
   assert.deepEqual(events, [['settings:changed', { section: 'video', key: 'qualityPreset', value: 'phone' }]]);
 
   const stored = storageWith(JSON.stringify({ settings: { video: { qualityPreset: 'phone' } } }));
-  assert.equal(publishChosenPhoneProfile(state, bus, stored), false,
+  assert.equal(publishChosenGraphicsProfile(state, bus, { storage: stored }), false,
     'a profile that already stores a video choice is never rewritten by boot');
   assert.equal(events.length, 1);
 
   const desktop = createGameState(2);
   bootstrapProfileSettingsBeforeRegistry(desktop, storageWith(null), {});
-  assert.equal(publishChosenPhoneProfile(desktop, bus, storageWith(null)), false);
+  assert.equal(publishChosenGraphicsProfile(desktop, bus, { storage: storageWith(null) }), false);
   assert.equal(events.length, 1);
 });
 
