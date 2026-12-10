@@ -500,7 +500,7 @@ import { prepareNocturneShadowCamera } from './nocturne/shadows.js';
 import { syncBolusView, disposeBolusView } from './bolusView.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
-import { beginLookMood, foundryLookProfile, updateLook } from './look.js';
+import { arenaLookProfile, beginLookMood, foundryLookProfile, updateLook } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { foundryHallAnchorForStart } from '../data/foundryHall.js';
 import { createFoundrySet, isFoundrySetEntry, releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
@@ -21543,22 +21543,10 @@ export const render = {
       }
       this._meshReconcileDirty = true;
       if (cam.snapToPlayer) cam.snapToPlayer();
-      const sectorVisualProfile = this._foundrySet
-        ? foundryLookProfile(resolveSectorVisualProfile(sector)) : resolveSectorVisualProfile(sector);
-      this._beginSectorPaletteTransition(sector, sectorVisualProfile);
-      this.setSectorPostProfile(resolveLookPost(sectorVisualProfile));
       // The continuous map presentation eases its palette, post, and background identity at the
       // boundary. Its resident graph is not rebaked here; continuous authored work stays on the
       // spatial runway so a whole-sector decode/shader batch cannot compete with the crossing frame.
-      //
-      // The visual profile MUST be passed. onSectorEnter's second parameter defaults to null, and
-      // until now both live call sites omitted it, so every authored sector profile — signature
-      // celestial anchor, deep-field recipe, nebula opacity, background intensity — silently fell
-      // back to engine defaults in the actual game. resolveSectorVisualProfile had exactly one
-      // consumer in the whole repo: scripts/capture-space-background-acceptance.mjs, which DOES
-      // pass it. That is why the acceptance captures showed the authored composition while the
-      // played game showed an empty default sky.
-      if (spaceBg && spaceBg.onSectorEnter) spaceBg.onSectorEnter(sector, sectorVisualProfile);
+      this._applySectorLook(sector);
       this._updateHazardVisuals(sector);
       if (state.mode === 'loading' && sector) getLoadSession(this).opening.pendingPostOpeningSector = sector;
       if (state.mode !== 'loading' && continuous !== true && exactSectorId) {
@@ -31918,7 +31906,13 @@ export const render = {
     const state = this.state;
     const run = state?.run;
     if (state?.mode !== 'flight' || run?.kind !== 'survival' || !run.arenaId) return false;
-    return this._syncFoundrySet('swarm:arenaEntered', run);
+    const previousSpaceArena = this._arenaStageSet?.spaceLevel === true;
+    const changed = this._syncFoundrySet('swarm:arenaEntered', run);
+    // Circuit room changes can mount a different arena without a sector-entry event.
+    if (changed && (previousSpaceArena || this._arenaStageSet?.spaceLevel === true)) {
+      this._applySectorLook?.(arenaSectorForEntry(state, state.world?.currentSectorId));
+    }
+    return changed;
   },
 
   _advanceFoundrySet(dt) {
@@ -31978,6 +31972,18 @@ export const render = {
     fm.update(dt, ctx);
   },
 
+  _applySectorLook(sector) {
+    const profile = resolveSectorVisualProfile(sector);
+    const arenaId = this._arenaStageSet?.spaceLevel ? this._arenaStageSet.arenaId : null;
+    const look = this._foundrySet ? foundryLookProfile(profile) : arenaLookProfile(profile, arenaId);
+    this._beginSectorPaletteTransition(sector, look);
+    this.setSectorPostProfile(resolveLookPost(look));
+    // The Rift can share Helios's sector with other rooms. Give its backdrop a distinct identity
+    // so a room change within Helios still retargets the sky.
+    const backdrop = sector && arenaId === 'lagrange_crucible' ? { ...sector, id: arenaId } : sector;
+    this.spaceBg?.onSectorEnter(backdrop, look);
+  },
+
   _beginSectorPaletteTransition(sector, profile = null) {
     const rig = this._sectorPaletteRig;
     if (!rig) return;
@@ -31987,7 +31993,12 @@ export const render = {
     // and the grade; the profile keeps its authored intensities. Boot and captures snap, a live
     // jump shares the rig's lerp.
     const lighting = profile && profile.lighting ? resolveLookLighting(profile) : null;
-    beginLookMood(resolveLookMoodId(profile),
+    const moodId = resolveLookMoodId(profile);
+    if (this._heroRig) {
+      const { light, look } = this._heroRig;
+      light.color.setHex(moodId === 'lagrange_core' ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
+    }
+    beginLookMood(moodId,
       this._lookMoodApplied === true && this.state.mode !== 'loading' ? SECTOR_PALETTE_LERP_SECONDS : 0);
     this._lookMoodApplied = true;
     // The guard must consider the authored light rig too. Two sectors can share a palette class
@@ -32067,8 +32078,9 @@ export const render = {
   },
 
   _updateSectorPaletteTransition(frameDt) {
-    updateLook(frameDt);
     const rig = this._sectorPaletteRig;
+    updateLook(frameDt, rig, this.state.camera?.focus, this._frameMembrane?.origin,
+      this._arenaStageSet?.center, this._shadowReceiverCount);
     if (!rig) return;
     rig.planetLight = this.spaceBg?.planetLight || null;
     if (!rig.active) {
@@ -35016,7 +35028,7 @@ export const render = {
     // Offset comes from _aimKeyLightAtSignatureHero when the sector authors a signature landmark,
     // so shadow-follow preserves the landmark-derived light direction instead of forcing the old
     // literal back every frame. Falls back to the original constant when nothing is authored.
-    const off = this._keyLightOffset;
+    const off = this._sectorPaletteRig?.lookKeyOffset || this._keyLightOffset;
     const ox = off ? off.x : 60;
     const oy = off ? off.y : 140;
     const oz = off ? off.z : 40;

@@ -7,6 +7,7 @@
 // lip is a furnace hazard, never a thermal plume.
 
 import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
+import { setLookKeyTarget } from '../look.js';
 import { createSpaceStageSet } from './spaceStageSet.js';
 
 // Two visual trails bend off the west gate's straight approach. The last
@@ -32,7 +33,7 @@ export function createLagrangeSet(scene, opts = {}) {
     const [nextX, nextZ] = SOUTH_COVE_APPROACH[i + 1] || [southCove.x, southCove.z];
     return { x, z, yaw: Math.atan2(z - nextZ, nextX - x), lengthWu: 9 };
   }) : [];
-  return createSpaceStageSet(scene, 'lagrange_crucible', {
+  const set = createSpaceStageSet(scene, 'lagrange_crucible', {
     ...level,
     seed: 1,
     planet: { ...level.planet, planetType: 'scorched' },
@@ -46,7 +47,15 @@ export function createLagrangeSet(scene, opts = {}) {
       throatRadius: level.ambient?.core?.innerThroat?.radius,
     },
     plume: null,
+    lights: level.lights.filter(({ id }) => id === 'core' || id === 'spine'),
   }, { ...opts, approachChevrons: [...westApproachChevrons, ...coveChevrons] });
+  const dispose = set.dispose;
+  setLookKeyTarget(level.ambient.core.center.x, level.ambient.core.center.z);
+  set.dispose = () => {
+    setLookKeyTarget(null);
+    dispose();
+  };
+  return set;
 }
 
 export function createLagrangePrecompileNodes() {

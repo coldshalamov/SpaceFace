@@ -245,6 +245,29 @@ export const LOOK_MOODS = deepFreeze({
     rig: { keyHex: 0xffddaf, rimHex: 0x82c7ff, fillHex: 0x84a9d2, ambientHex: 0x5b6b84 },
   },
 
+  // The Rift's accretion glow is the key and rim. The surface shader's grazing fill stays cold.
+  lagrange_core: {
+    surface: {
+      shadowTint: [0.29, 0.46, 0.94],
+      lightTint: [1.10, 0.98, 0.83],
+      rim: [0.15, 0.25, 0.52],
+      rimStrength: 0.38,
+      rockFill: 0.14,
+      sceneEnv: 0.12,
+    },
+    post: {
+      grade: 0.50,
+      vignette: 0.10,
+      shadowTint: [0.73, 0.88, 1.13],
+      highlightTint: [1.08, 1.00, 0.90],
+      vignetteTint: [0.01, 0.02, 0.05],
+    },
+    rig: {
+      keyHex: 0xff8a3d, rimHex: 0xff8a3d, ambientHex: 0x1a2a4a,
+      ambientGain: 1,
+    },
+  },
+
   // Pallas Drift: ice. Blue-white key, violet edge, steel shadows, the highest gloss.
   cold_drift: {
     surface: {

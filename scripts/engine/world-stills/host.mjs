@@ -226,11 +226,16 @@ export const api = {
     // the Foundry round-start hold waits on its asset stock, so the round phase would then depend on load timing.
     // The few presentation-only events the renderer needs from the run are captured here and replayed at attach.
     const replay = new Map();
-    const poseAtStation = !!window.__wsFlags?.stationOffset;
+    const rendererArrivalEvents = new Set();
+    if (window.__wsFlags?.stationOffset) rendererArrivalEvents.add('sector:enter');
+    if (arenaStart) {
+      rendererArrivalEvents.add('swarm:arenaEntered');
+      rendererArrivalEvents.add('survivalArena:installed');
+    }
     const emit0 = rt.bus.emit;
     rt.bus.emit = function capture(event, payload) {
-      // The station pose needs the actual sector sky when the renderer attaches after entry.
-      if ((poseAtStation && event === 'sector:enter') || event === 'survivalArena:hallBuilt'
+      // The station needs its sector sky, and open-space stages need their entry look and anchor.
+      if (rendererArrivalEvents.has(event) || event === 'survivalArena:hallBuilt'
           || event === 'run:wavePlanned' || event === 'run:waveProgress') replay.set(event, payload);
       return emit0.apply(this, arguments);
     };
@@ -266,7 +271,7 @@ export const api = {
       tape = new Map();
       for (const c of doc.commands) { if (!tape.has(c.tick)) tape.set(c.tick, []); tape.get(c.tick).push(c.command); }
     }
-    S = { spec, rt, replay, bridge, bot, route, tape, step: 0, input: rt.getSystem('input') };
+    S = { spec, rt, replay, rendererArrivalEvents, bridge, bot, route, tape, step: 0, input: rt.getSystem('input') };
     window.__S = S;
     return { entities: rt.state.entityList.length };
   },
@@ -296,7 +301,7 @@ export const api = {
 
   /** Attach the real renderer to the run's state as it stands now. */
   async attach() {
-    const { rt, replay } = S;
+    const { rt, replay, rendererArrivalEvents } = S;
     const journal = createPresentationJournal(undefined, { isEntityJournaled: entityIsJournaled });
     S.journal = journal;
     rt.getSystem('core').presentationJournal = journal;
@@ -337,11 +342,15 @@ export const api = {
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
       S.apronVfx = (await import('/src/render/vfx.js')).vfx;
     }
-    const sectorListeners = [];
-    const renderBus = stationOffset ? {
+    const arrivalListeners = new Map();
+    const renderBus = rendererArrivalEvents.size > 0 ? {
       ...rt.bus,
       on(event, listener, options) {
-        if (event === 'sector:enter') sectorListeners.push(listener);
+        if (rendererArrivalEvents.has(event)) {
+          let listeners = arrivalListeners.get(event);
+          if (!listeners) arrivalListeners.set(event, listeners = []);
+          listeners.push(listener);
+        }
         return rt.bus.on(event, listener, options);
       },
     } : rt.bus;
@@ -351,8 +360,17 @@ export const api = {
     for (const [event, payload] of replay) {
       // Deliver the captured arrival to the newly attached renderer. The replayed simulation
       // has already processed it.
-      if (event === 'sector:enter') {
-        for (const listener of sectorListeners) listener(payload);
+      if (rendererArrivalEvents.has(event)) {
+        const mode = rt.state.mode;
+        const loadingEntry = event === 'swarm:arenaEntered';
+        // The arena entry normally runs under the launch veil. Replaying it as live flight
+        // starts a sector handoff whose residency clock cannot elapse in a frozen still.
+        if (loadingEntry) rt.state.mode = 'loading';
+        try {
+          for (const listener of arrivalListeners.get(event) || []) listener(payload);
+        } finally {
+          if (loadingEntry) rt.state.mode = mode;
+        }
       } else {
         rt.bus.emit(event, payload);
       }

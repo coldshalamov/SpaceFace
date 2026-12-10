@@ -12,6 +12,85 @@ export function foundryLookProfile(profile) {
   return { ...profile, look: 'foundry', lighting: FOUNDRY_LIGHT.rig };
 }
 
+const lagrangeProfiles = new WeakMap();
+const cryoProfiles = new WeakMap();
+
+export function arenaLookProfile(profile, arenaId) {
+  if (arenaId === 'cryo_drift') {
+    let arenaProfile = cryoProfiles.get(profile);
+    if (!arenaProfile) {
+      arenaProfile = { ...profile, look: 'cryo_graveyard' };
+      cryoProfiles.set(profile, arenaProfile);
+    }
+    return arenaProfile;
+  }
+  if (arenaId !== 'lagrange_crucible') return profile;
+  let arenaProfile = lagrangeProfiles.get(profile);
+  if (!arenaProfile) {
+    arenaProfile = {
+      ...profile,
+      look: 'lagrange_core',
+      lighting: { key: profile.lighting.key * 1.6, rim: 0.9, ambient: 0.12, fill: 0 },
+      skyPalette: 'AZURE',
+      background: {
+        intensity: profile.background?.intensity,
+        nebulaOpacity: 0,
+        composition: { planetChance: 0, wormholeChance: 0 },
+        structure: { structureKind: 'void' },
+      },
+    };
+    lagrangeProfiles.set(profile, arenaProfile);
+  }
+  return arenaProfile;
+}
+
+const idleKeyTarget = () => {};
+let aimKeyTarget = idleKeyTarget;
+let keyTargetX = 0;
+let keyTargetZ = 0;
+let aimedRig = null;
+const keyTargetOffset = new Vector3();
+const priorKeyOffset = new Vector3();
+const priorRimPosition = new Vector3();
+
+/** The coordinates are relative to the mounted stage's world anchor. */
+export function setLookKeyTarget(x, z) {
+  if (x == null || z == null) {
+    if (aimedRig) {
+      const { key, rim } = aimedRig.lights;
+      key.position.copy(key.target.position).add(priorKeyOffset);
+      rim.position.copy(priorRimPosition);
+      aimedRig.lookKeyOffset = null;
+      aimedRig = null;
+    }
+    aimKeyTarget = idleKeyTarget;
+    return;
+  }
+  keyTargetX = x;
+  keyTargetZ = z;
+  aimKeyTarget = aimCoreKey;
+}
+
+function aimCoreKey(rig, focus, origin, anchor, shadowReceivers) {
+  if (!rig || !focus || !anchor) return;
+  const { key, rim } = rig.lights;
+  if (aimedRig !== rig) {
+    priorKeyOffset.copy(key.position).sub(key.target.position);
+    priorRimPosition.copy(rim.position);
+    aimedRig = rig;
+  }
+  const dx = keyTargetX + anchor.x - (focus.x + (origin?.x ?? 0));
+  const dz = keyTargetZ + anchor.z - (focus.z + (origin?.z ?? 0));
+  // Keep the shadow camera's standoff fixed as the chase viewpoint moves across the Rift.
+  const scale = 160 / (Math.hypot(dx, dz) || 1);
+  keyTargetOffset.set(dx * scale, 68, dz * scale);
+  rig.lookKeyOffset = keyTargetOffset;
+  if (!key.castShadow || shadowReceivers === 0) {
+    key.position.copy(key.target.position).add(keyTargetOffset);
+  }
+  rim.position.set(keyTargetOffset.x, 24, keyTargetOffset.z);
+}
+
 const SURFACE_SCALARS = ['albedoGamma', 'albedoSaturation', 'bandMix', 'contour', 'coat',
   'coatRoughness', 'coatEnv', 'coatSun', 'coatEdge', 'rimStrength', 'rimPower', 'rockFill', 'rockFloor', 'rockRim', 'paintCeiling', 'surfaceCeiling', 'sceneEnv'];
 const SURFACE_COLORS = ['shadowTint', 'lightTint', 'coatTint', 'rim'];
@@ -97,7 +176,8 @@ export function beginLookMood(moodId, seconds = 0) {
 }
 
 /** Advance a running mood transition. Cheap no-op when idle. */
-export function updateLook(frameDt) {
+export function updateLook(frameDt, rig, focus, origin, stageCenter, shadowReceivers) {
+  aimKeyTarget(rig, focus, origin, stageCenter, shadowReceivers);
   if (!state.active) return false;
   state.elapsed += Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
   const raw = state.duration > 0 ? Math.min(1, state.elapsed / state.duration) : 1;
