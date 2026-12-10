@@ -111,6 +111,12 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: false,
     engineTrails: true,
     particleQuality: 'medium',
+    // GPU particle cover budget (multiples of the scene pixel count summed over live
+    // additive/soft sprites; enforced at spawn in render/vfx/gpuParticlePool.js). Fixed
+    // per preset like particleQuality, never adapted from frame time. Read through
+    // poolCoverBudgetForPreset; deliberately NOT in PRESET_VIDEO_KEYS, so it never
+    // persists into settings.video or changes the save shape.
+    poolCoverBudget: 2.5,
     frameCap: 30,
     dynamicResolution: false,
     postFx: true,
@@ -135,6 +141,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: false,
     engineTrails: true,
     particleQuality: 'medium',
+    poolCoverBudget: 3.5,
     frameCap: DEFAULT_VIDEO_FRAME_CAP,
     dynamicResolution: false,
     postFx: true,
@@ -161,6 +168,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: true,
     engineTrails: true,
     particleQuality: 'high',
+    poolCoverBudget: 6.0,
     frameCap: 0,
     dynamicResolution: false,
     postFx: true,
@@ -187,6 +195,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: false,
     engineTrails: true,
     particleQuality: 'medium',
+    poolCoverBudget: 2.5,
     frameCap: 0,
     dynamicResolution: false,
     postFx: true,
@@ -215,6 +224,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: false,
     engineTrails: true,
     particleQuality: 'low',
+    poolCoverBudget: 1.5,
     frameCap: 30,
     dynamicResolution: false,
     postFx: true,
@@ -243,6 +253,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: false,
     engineTrails: true,
     particleQuality: 'low',
+    poolCoverBudget: 1.5,
     frameCap: 30,
     dynamicResolution: true,
     postFx: false,
@@ -279,6 +290,13 @@ export const POST_CHAIN_SIZING = Object.freeze({
 /** The post-chain sizing a preset id selects. Unknown ids get the Balanced (standard) row. */
 export function postChainSizingForPreset(presetId) {
   return presetId === 'high' ? POST_CHAIN_SIZING.high : POST_CHAIN_SIZING.standard;
+}
+
+/** The GPU particle cover budget a preset id selects (scene-pixel multiples). Unknown ids
+ *  fall back to the Balanced tier, exactly like qualityTierForPreset. */
+export function poolCoverBudgetForPreset(presetId) {
+  const budget = qualityTierForPreset(presetId).poolCoverBudget;
+  return Number.isFinite(budget) && budget > 0 ? budget : 3.5;
 }
 
 export const QUALITY_PRESETS = Object.freeze([

@@ -38,6 +38,18 @@
 // a held world step before any integrator runs, so the owner never advances by 0: a hit-stop spawn
 // stays undrawn until the world moves on both paths. The rule covers direct callers of the pool.)
 //
+// Fragment fill, not record count, is what a big soft sprite costs: forty large smoke puffs can
+// cost more than 4,000 sparks, and the count caps above cannot see that. A spawn-time cover
+// ledger (ring of 16 x 100 ms buckets indexed by expiry, no allocation) charges each spawn
+// size0 x peak-size projected to scene pixels (one camera pixels-per-world-unit cached per
+// frame by the owner) against the preset budget in videoSettingsDefaults (poolCoverBudget).
+// Sparks and embers are tiny and are never dropped by cover; puff/streak/shard spawns clamp
+// size0 to 60% once, then drop; above-default-priority spawns (player kills, boss hits — the
+// admission priority the owner already passes) may reach 140% of the budget. Round families
+// (puff, ember) draw an eight-vertex octagon whose inscribed circle matches the old quad's
+// radius, so they stop shading the corner pixels that always fade to zero alpha; spark,
+// streak and shard keep their stretched quads.
+//
 // Motion matches the legacy integrator exactly at its reference step (1/60 s):
 //   v <- (v + a h) d,  p <- p + v h,  d = 1 - min(1, drag h)
 // in closed form via the geometric series (dampedAxis below; the shader is the same expression).
@@ -98,6 +110,20 @@ const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
 // Residents probed (from a rotating cursor) for the weakest one when a family is saturated.
 const EVICT_PROBE = 16;
+// Cover ledger: 16 buckets of 100 ms indexed by expiry time (cover releases at the end of its
+// expiry bucket). A life longer than the 1.6 s window releases cover at the window edge; the
+// longest-lived family (ember, 2.4 s) is also one of the cheapest per sprite.
+export const GPU_PARTICLE_COVER_BUCKETS = 16;
+export const GPU_PARTICLE_COVER_BUCKET_S = 0.1;
+const COVER_WINDOW_S = GPU_PARTICLE_COVER_BUCKETS * GPU_PARTICLE_COVER_BUCKET_S;
+// A spawn whose admission priority is above the ambient default (0.5 in
+// src/presentation/vfxAdmissionPriority.js) is a hero moment: it may exceed the cover budget
+// by this factor, never the reverse (existing slot eviction already only yields from the
+// weakest resident to an equal or stronger spawn).
+export const GPU_PARTICLE_COVER_PRIORITY_THRESHOLD = 0.5;
+export const GPU_PARTICLE_COVER_PRIORITY_SLACK = 1.4;
+// First overflow response for puff/streak/shard: shrink size0 once by this factor.
+export const GPU_PARTICLE_COVER_CLAMP = 0.6;
 const DEFAULT_PRIORITY = 0;
 // Spawn serials stay exact in float32 below 2^24; they reset every time the clock moves.
 const SERIAL_LIMIT = 16777215;
@@ -488,9 +514,36 @@ const HOT_PARTICLE_FRAGMENT = /* glsl */`
 // Family construction: legacy fragment + base geometry, new GPU-aged vertex stage.
 // ---------------------------------------------------------------------------------------------
 
-function baseGeometryFrom(source) {
+function baseGeometryFrom(source, round = false) {
   const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute('position', source.getAttribute('position').clone());
+  const position = source.getAttribute('position');
+  // Round soft sprites (puff, ember halo): an eight-vertex octagon in place of the quad.
+  // Vertices sit at 22.5° + k*45° with apothem 0.5 — the inscribed circle matches the old
+  // quad's radius (half-extent), UVs stay the quad's affine map (uv = position + 0.5), so
+  // every surviving fragment shades exactly as before and only the always-transparent
+  // corners stop being rasterized. A source that is already an octagon (resize carries the
+  // family geometry over) falls through to the clone path untouched.
+  if (round && position && position.count === 4) {
+    const radius = 0.5 / Math.cos(Math.PI / 8);
+    const positions = new Float32Array(24);
+    const uvs = new Float32Array(16);
+    const index = [];
+    for (let k = 0; k < 8; k++) {
+      const angle = Math.PI / 8 + (k * Math.PI) / 4;
+      const x = radius * Math.cos(angle);
+      const y = radius * Math.sin(angle);
+      positions[k * 3] = x;
+      positions[k * 3 + 1] = y;
+      uvs[k * 2] = x + 0.5;
+      uvs[k * 2 + 1] = y + 0.5;
+    }
+    for (let k = 1; k < 7; k++) index.push(0, k, k + 1);
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geometry.setIndex(index);
+    return geometry;
+  }
+  geometry.setAttribute('position', position.clone());
   const uv = source.getAttribute('uv');
   if (uv) geometry.setAttribute('uv', uv.clone());
   if (source.index) geometry.setIndex(source.index.clone());
@@ -551,7 +604,7 @@ function familySpec(id, smokeSheet) {
   }
   if (id === 'puff') {
     const legacy = createFlipbookMaterial('smoke', smokeSheet);
-    const geometry = baseGeometryFrom(createFlipbookGeometry());
+    const geometry = baseGeometryFrom(createFlipbookGeometry(), true);
     const hulls = [];
     for (let i = 0; i < GPU_SMOKE_PROTECTED_HULL_CAP; i++) hulls.push(new THREE.Vector4());
     const material = new THREE.ShaderMaterial({
@@ -580,7 +633,9 @@ function familySpec(id, smokeSheet) {
   }
   const spark = id === 'spark';
   const source = createFlipbookGeometry();
-  const geometry = baseGeometryFrom(source);
+  // Ember is a round halo (radial fade); spark is a stretched streak and keeps its quad —
+  // an octagon would visibly clip the streak sides near its head.
+  const geometry = baseGeometryFrom(source, !spark);
   source.dispose();
   const material = new THREE.ShaderMaterial({
     name: `SF_GpuPool_${id}`,
@@ -720,6 +775,7 @@ export function createGpuParticlePool(scene, {
   streakCapacity = FAMILY_CAPACITY.streak,
   puffCapacity = FAMILY_CAPACITY.puff,
   smokeSheet = null,
+  coverBudget = 0,
 } = {}) {
   const families = {
     shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
@@ -728,11 +784,11 @@ export function createGpuParticlePool(scene, {
     spark: createFamily(scene, 'spark', FAMILY_CAPACITY.spark),
     ember: createFamily(scene, 'ember', FAMILY_CAPACITY.ember),
   };
-  return new GpuParticlePool(scene, families);
+  return new GpuParticlePool(scene, families, { coverBudget });
 }
 
 export class GpuParticlePool {
-  constructor(scene, families) {
+  constructor(scene, families, { coverBudget = 0 } = {}) {
     this.scene = scene;
     this.families = families;
     this._familyList = Object.values(families).filter(Boolean);
@@ -750,7 +806,87 @@ export class GpuParticlePool {
     this.spawnSerial = 0; // spawns since the clock last moved
     this.serialCut = 0; // spawns before the last held (dt 0) advance; 0 after a moving one
     this.clockMoved = false; // the last advance moved the clock
-    this.stats = { spawns: 0, dropped: 0, uploads: 0, uploadFloats: 0, budgetHidden: 0 };
+    this.stats = { spawns: 0, dropped: 0, uploads: 0, uploadFloats: 0, budgetHidden: 0, coverDropped: 0, coverClamped: 0 };
+    // Cover ledger (see header). Disabled until the owner sets a budget AND a per-frame
+    // camera scale; disabled pools charge zero and never drop, exactly as before.
+    this.coverBudget = Number.isFinite(coverBudget) && coverBudget > 0 ? coverBudget : 0;
+    this._coverScale = 0; // normalized cover per world-unit^2: pixelsPerWorldUnit^2 / scenePixels
+    this._coverBuckets = new Float32Array(GPU_PARTICLE_COVER_BUCKETS);
+    this._coverTotal = 0;
+    this._coverSweptBucket = -1; // absolute bucket index whose cover has been released
+  }
+
+  /** Set the preset cover budget (scene-pixel multiples; 0 disables the ledger). */
+  setCoverBudget(budget) {
+    this.coverBudget = Number.isFinite(budget) && budget > 0 ? budget : 0;
+  }
+
+  /** Cache this frame's camera projection scale (read once per frame by the owner). */
+  setCoverFrame(pixelsPerWorldUnit, scenePixels) {
+    const ppwu = Number(pixelsPerWorldUnit);
+    const pixels = Number(scenePixels);
+    if (!(ppwu > 0) || !(pixels > 0)) { this._coverScale = 0; return; }
+    this._coverScale = (ppwu * ppwu) / pixels;
+  }
+
+  /** Live charged cover in scene-pixel multiples (0 when the ledger is disabled). */
+  coverTotal() {
+    this._coverSweep();
+    return this._coverTotal;
+  }
+
+  _coverSweep() {
+    const current = Math.floor(this.clock / GPU_PARTICLE_COVER_BUCKET_S);
+    let bucket = this._coverSweptBucket;
+    const buckets = this._coverBuckets;
+    let total = this._coverTotal;
+    while (bucket < current - 1) {
+      bucket++;
+      const index = ((bucket % GPU_PARTICLE_COVER_BUCKETS) + GPU_PARTICLE_COVER_BUCKETS) % GPU_PARTICLE_COVER_BUCKETS;
+      const charged = buckets[index];
+      if (charged !== 0) { buckets[index] = 0; total -= charged; }
+    }
+    if (bucket > this._coverSweptBucket) this._coverSweptBucket = bucket;
+    this._coverTotal = total > 0 ? total : 0;
+  }
+
+  _coverFor(size0, size1) {
+    if (!(this._coverScale > 0)) return 0;
+    const start = Math.max(0, Number(size0) || 0);
+    const peak = Math.max(start, Math.max(0, Number(size1) || 0));
+    return start * peak * this._coverScale;
+  }
+
+  /**
+   * Spawn-time cover gate (no allocation): 1 = admit as authored, GPU_PARTICLE_COVER_CLAMP
+   * = admit with size0 shrunk once, -1 = drop. Sparks and embers always pass (they still
+   * charge the ledger on a successful spawn); hero priorities may reach 140% of budget.
+   */
+  _coverFactor(familyId, size0, size1, priority) {
+    if (!(this.coverBudget > 0) || !(this._coverScale > 0)) return 1;
+    this._coverSweep();
+    if (familyId === 'spark' || familyId === 'ember') return 1;
+    const cover = this._coverFor(size0, size1);
+    const hero = Number.isFinite(priority) && priority > GPU_PARTICLE_COVER_PRIORITY_THRESHOLD;
+    const limit = this.coverBudget * (hero ? GPU_PARTICLE_COVER_PRIORITY_SLACK : 1);
+    if (this._coverTotal + cover <= limit) return 1;
+    // Streaks carry size0 in both fields; every other family keeps its authored size1.
+    const clampedCover = familyId === 'streak'
+      ? this._coverFor(size0 * GPU_PARTICLE_COVER_CLAMP, size0 * GPU_PARTICLE_COVER_CLAMP)
+      : this._coverFor(size0 * GPU_PARTICLE_COVER_CLAMP, size1);
+    if (this._coverTotal + clampedCover <= limit) return GPU_PARTICLE_COVER_CLAMP;
+    this.stats.coverDropped++;
+    this.stats.dropped++;
+    return -1;
+  }
+
+  _coverCharge(amount, life) {
+    if (!(amount > 0)) return;
+    const span = Math.min(Math.max(0, Number(life) || 0), COVER_WINDOW_S);
+    const bucket = Math.floor((this.clock + span) / GPU_PARTICLE_COVER_BUCKET_S);
+    const index = ((bucket % GPU_PARTICLE_COVER_BUCKETS) + GPU_PARTICLE_COVER_BUCKETS) % GPU_PARTICLE_COVER_BUCKETS;
+    this._coverBuckets[index] += amount;
+    this._coverTotal += amount;
   }
 
   familyList() {
@@ -816,31 +952,46 @@ export class GpuParticlePool {
   /** One shard particle (the legacy _spawnParticle record, frame-local coordinates). */
   spawnShard(x, y, z, vx, vy, vz, life, size0, size1, r0, g0, b0, r1, g1, b1,
     drag, trailAxis, trailStretch, seed, priority) {
+    const factor = this._coverFactor('shard', size0, size1, priority);
+    if (factor < 0) return -1;
     const family = this.families.shard;
     const slot = this._claim(family, priority);
     if (slot < 0) return -1;
+    const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
-      size0, size1, trailAxis, trailStretch, r0, g0, b0, 1, r1, g1, b1, 1, seed, 1);
+      start, size1, trailAxis, trailStretch, r0, g0, b0, 1, r1, g1, b1, 1, seed, 1);
+    if (factor < 1) this.stats.coverClamped++;
+    this._coverCharge(this._coverFor(start, size1), life);
     return slot;
   }
 
   /** One trail streak (legacy _spawnProjectileTrailStreak/_spawnTrailStreak record). */
   spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority) {
+    const factor = this._coverFactor('streak', baseSize, baseSize, priority);
+    if (factor < 0) return -1;
     const family = this.families.streak;
     const slot = this._claim(family, priority);
     if (slot < 0) return -1;
+    const size = baseSize * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
-      baseSize, baseSize, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
+      size, size, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
+    if (factor < 1) this.stats.coverClamped++;
+    this._coverCharge(this._coverFor(size, size), life);
     return slot;
   }
 
   /** One flipbook smoke puff (legacy SPR_PUFF sprite record). */
   spawnPuff(x, y, z, vx, vz, life, size0, size1, op0, op1, r, g, b, roll, seed, aspect, priority) {
+    const factor = this._coverFactor('puff', size0, size1, priority);
+    if (factor < 0) return -1;
     const family = this.families.puff;
     const slot = this._claim(family, priority);
     if (slot < 0) return -1;
+    const start = size0 * factor;
     this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
-      size0, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
+      start, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
+    if (factor < 1) this.stats.coverClamped++;
+    this._coverCharge(this._coverFor(start, size1), life);
     return slot;
   }
 
@@ -851,29 +1002,33 @@ export class GpuParticlePool {
 
   /** One impact spark. Pass hash32(eventId, index) as the per-particle seed. */
   spawnSpark(x, y, z, vx, vy, vz, seed, intensity = 1) {
-    const family = this.families.spark;
-    const slot = this._claim(family);
-    if (slot < 0) return -1;
     const jitter = (Math.imul(seed, 0x9e3779b1) >>> 0) / 0x100000000;
     const life = 0.25 + jitter * 0.45;
     const width = 0.18 + jitter * 0.14;
+    const family = this.families.spark;
+    const slot = this._claim(family);
+    if (slot < 0) return -1;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -SPARK_GRAVITY, 0, SPARK_DRAG, life,
       width, width, 0, 0, SPARK_START.r * intensity, SPARK_START.g * intensity, SPARK_START.b * intensity, 1,
       SPARK_END.r, SPARK_END.g, SPARK_END.b, 0, jitter, 1);
+    // Sparks charge the ledger but are never dropped by it (see _coverFactor).
+    this._coverCharge(this._coverFor(width, width), life);
     return slot;
   }
 
   /** One cooling ember, including a grain of slag. Pass hash32(eventId, index) as its seed. */
   spawnEmber(x, y, z, vx, vy, vz, seed) {
-    const family = this.families.ember;
-    const slot = this._claim(family);
-    if (slot < 0) return -1;
     const jitter = (Math.imul(seed, 0x9e3779b1) >>> 0) / 0x100000000;
     const life = 0.8 + jitter * 1.6;
     const size = 0.24 + jitter * 0.32;
+    const family = this.families.ember;
+    const slot = this._claim(family);
+    if (slot < 0) return -1;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -EMBER_GRAVITY, 0, 0, life,
       size, size * 0.35, 0, 0, EMBER_START.r, EMBER_START.g, EMBER_START.b, 1,
       EMBER_END.r, EMBER_END.g, EMBER_END.b, 0, jitter, 1);
+    // Embers charge the ledger but are never dropped by it (see _coverFactor).
+    this._coverCharge(this._coverFor(size, size * 0.35), life);
     return slot;
   }
 
@@ -1063,6 +1218,13 @@ export class GpuParticlePool {
 
   /** Drop every record now (new world / transient clear), or only the named families. */
   clear(ids = null) {
+    // A full clear drops every charged sprite with it; a family-scoped clear leaves the
+    // aggregate ledger to expire on its own (released within one window either way).
+    if (!ids) {
+      this._coverBuckets.fill(0);
+      this._coverTotal = 0;
+      this._coverSweptBucket = Math.floor(this.clock / GPU_PARTICLE_COVER_BUCKET_S) - 1;
+    }
     for (const family of this.familyList()) {
       if (ids && !ids.includes(family.id)) continue;
       family.death.fill(0);
@@ -1114,7 +1276,7 @@ export class GpuParticlePool {
     // A fresh geometry carries the new records; the old one is disposed so its GL buffers (the
     // old record buffer included) are freed now, as legacy resizeShardStreakCloud does.
     const oldGeometry = family.geometry;
-    const geometry = baseGeometryFrom(oldGeometry);
+    const geometry = baseGeometryFrom(oldGeometry, family.id === 'puff' || family.id === 'ember');
     for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
       geometry.setAttribute(ATTRIBUTE_NAMES[k], new THREE.InterleavedBufferAttribute(buffer, 4, k * 4));
     }

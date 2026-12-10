@@ -55,6 +55,7 @@ import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js'
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
+import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import { CombatContactVfx, emitCombatShatter, spawnCollisionSparks } from './vfx/combatContactVfx.js';
 import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
@@ -2851,6 +2852,8 @@ export const vfx = {
   // This makes current→max→current a resource migration rather than a second VFX init.
   _syncParticleQuality() {
     const video = this.state && this.state.settings && this.state.settings.video || {};
+    // The cover budget follows the preset even when particleQuality itself does not move.
+    this._leanEffects?.setCoverBudget(poolCoverBudgetForPreset(video.qualityPreset));
     const quality = video.particleQuality || 'high';
     const nextCap = PARTICLE_CAP[quality] || PARTICLE_CAP.high;
     this._burst = QUALITY_BURST[quality] || 1.0;
@@ -3186,7 +3189,7 @@ export const vfx = {
     add('world:playerRelocated', () => this._resetRibbonTrails());
     add('settings:changed', (p) => {
       if (!p || p.section !== 'video') return;
-      if (p.key === 'particleQuality' || p.key == null) this._syncParticleQuality();
+      if (p.key === 'particleQuality' || p.key === 'qualityPreset' || p.key == null) this._syncParticleQuality();
     });
     add('player:death', (p) => { this._resetMomentumSinkPresentation(); this._releasePlayerPlumeEventLight(); this._explode({ pos: p && p.pos, radius: 12 }, true); });
     add('mining:start', (p) => this._onMiningStart(p));
@@ -3304,7 +3307,8 @@ export const vfx = {
       magnitude,
       flashReduced: reduced,
     });
-    this.bus.emit('audio:cue', { id });
+    // entity:killed already has a positioned death voice on the impact timeline.
+    if (id !== 'combat.damage.kill') this.bus.emit('audio:cue', { id });
   },
 
   _isReduced() {
@@ -3595,6 +3599,7 @@ export const vfx = {
       streakCapacity: TRAIL_STREAK_CAP,
       puffCapacity: smokeSheet ? SPRITE_CAP : 0,
       smokeSheet,
+      coverBudget: poolCoverBudgetForPreset(this.state?.settings?.video?.qualityPreset),
     });
     if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
     return this._leanEffects;
@@ -3679,6 +3684,19 @@ export const vfx = {
     const pool = this._leanEffects;
     if (!pool) return;
     pool.setTrailUniforms(this._t || 0, ((this._t || 0) * 0.35) % 1);
+    // Cover ledger camera scale, read once per frame (the pool's spawn gate uses the
+    // previous frame's value for this frame's spawns, which is the same lag every
+    // per-frame projection consumer here already runs on).
+    const coverCam = this.state?.render?.camera;
+    const coverView = this.state?.render?.viewport;
+    if (coverCam?.position && Number.isFinite(coverCam.fov) && coverView?.width > 0 && coverView?.height > 0) {
+      const coverPlayer = this.helpers?.player?.();
+      const coverSource = coverPlayer?.pos
+        ? this._toLocalXZ(coverPlayer.pos.x, coverPlayer.pos.z, this._spawnLocalXZ) : null;
+      const coverDist = beamViewDistance(coverCam, coverSource, this.state.camera?.liveZoom || 144);
+      const coverPpwu = coverView.height / (2 * coverDist * Math.tan((coverCam.fov * Math.PI) / 360));
+      pool.setCoverFrame(coverPpwu, coverView.width * coverView.height);
+    }
     if (pool.hasPuffFamily()) {
       const puffsLive = pool.families.puff.highWater > 0;
       if (puffsLive) {

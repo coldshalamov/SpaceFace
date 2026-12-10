@@ -214,6 +214,48 @@ test('the vertex stages carry the same expressions the JS mirror evaluates', () 
     GPU_PARTICLE_FAMILIES, 'each family owns one draw');
 });
 
+test('round families draw a tight octagon; stretched families keep the quad', () => {
+  const pool = createGpuParticlePool(new THREE.Group(), {
+    shardCapacity: 1, streakCapacity: 1, puffCapacity: 1, smokeSheet: new THREE.DataTexture(new Uint8Array(4), 1, 1),
+  });
+  const octagonArea = (geometry) => {
+    const p = geometry.getAttribute('position');
+    let area = 0;
+    for (let k = 0; k < p.count; k++) {
+      const q = (k + 1) % p.count;
+      area += p.getX(k) * p.getY(q) - p.getX(q) * p.getY(k);
+    }
+    return Math.abs(area) / 2;
+  };
+  for (const id of ['puff', 'ember']) {
+    const geometry = pool.families[id].geometry;
+    const position = geometry.getAttribute('position');
+    const uv = geometry.getAttribute('uv');
+    assert.equal(position.count, 8, `${id} is an eight-vertex octagon`);
+    assert.equal(geometry.index.count, 18, `${id} fans into six triangles`);
+    for (let k = 0; k < 8; k++) {
+      // Same affine UV map as the quad it replaces, so surviving fragments shade identically.
+      close(uv.getX(k), position.getX(k) + 0.5, 1e-6, `${id} uv.x ${k}`);
+      close(uv.getY(k), position.getY(k) + 0.5, 1e-6, `${id} uv.y ${k}`);
+      // Inscribed circle matches the old quad radius: every edge sits 0.5 from the centre.
+      const q = (k + 1) % 8;
+      const ex = position.getX(q) - position.getX(k);
+      const ey = position.getY(q) - position.getY(k);
+      const edgeDist = Math.abs(ex * (0 - position.getY(k)) - ey * (0 - position.getX(k))) / Math.hypot(ex, ey);
+      close(edgeDist, 0.5, 1e-6, `${id} edge ${k} apothem`);
+    }
+    assert.ok(octagonArea(geometry) < 1, `${id} covers less than the unit quad`);
+    assert.ok(octagonArea(geometry) > 0.8, `${id} does not shrink the sprite`);
+  }
+  assert.equal(pool.families.spark.geometry.getAttribute('position').count, 4, 'spark keeps its stretched quad');
+  assert.equal(pool.families.shard.geometry.getAttribute('position').count, 12, 'shard keeps its authored sliver stations');
+  assert.equal(pool.families.streak.geometry.getAttribute('position').count, 10, 'streak keeps its authored 1x4 plane');
+  // A particle-quality resize carries the octagon over instead of rebuilding a quad.
+  assert.equal(pool.resize('puff', 2), true);
+  assert.equal(pool.families.puff.geometry.getAttribute('position').count, 8, 'resized puff stays an octagon');
+  pool.dispose();
+});
+
 test('hit-stop holds every record, origin rebase carries them, clear drops them', () => {
   const pool = createGpuParticlePool(new THREE.Group(), { shardCapacity: 8, streakCapacity: 2 });
   const r = SHARD_RECIPES['hull dust wake grain'];
