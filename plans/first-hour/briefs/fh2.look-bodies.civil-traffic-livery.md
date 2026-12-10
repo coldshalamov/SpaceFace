@@ -15,6 +15,12 @@
 - **Deletes:** Nothing.
 - **Done means on:** Always on for civil traders in every sector.
 - **Check:** node --test test/faction-stencil-identity.test.mjs; world-stills adv-helios-traffic-t800 opened.
-- **Budget:** 55 minutes. **Seat:** lane
+- **Lead amendment (12-09, verified at HEAD — overrides sheet/composite assumptions above):**
+  1. **Seat: deepseek 3D route** (`opencode run -m opencode/deepseek-v4.1-flash-free`, iterate on adv-helios-traffic-t800 stills). Audit reprioritizes playerValue 3->2.
+  2. **Per-faction sheets:** STYLE_DRAWERS is one drawer per style id and sheets keyed by decalId only (illustratedStencils.js:648-659,731ff) — a single `livery` drawer cannot vary colour. Use parameterized sheet id `livery:<factionId>` (one sheet per faction, built at admission), drawer reads faction primary/accent from FACTION_PALETTES.
+  3. **Composite rule (decided):** installShipStencils uses ONE palette.decalId (partsLibrary.js:19995-20000; paletteFor :20844, resolvePalette visualFactory:199 via resolveShipDecal shipAppearance.js:100-110). Livery + personality decal must composite: precedence — explicit appearance selection / `none` / player-Kestrel starter decal still wins and suppresses livery; otherwise civil-trader class gets livery sheet AND existing personality decal both drawn (bake/composite in drawer or two-decal install — trace live path, smallest honest mechanism). Add wiring files `src/render/partsLibrary.js`, `src/render/visualFactory.js`, `src/core/shipAppearance.js` (precedence only) to Files as traced.
+  4. **Frontier colour corrected:** faction_free primary is cyan #4ECBE0 (palettes.js:55-62), not green — accept cyan (report it; do not invent green). Frontier gating: PAINT_PROFILES.independent.decal=null (:175) — class-only gate via wearClass civil_trader checks in BOTH palette routes (paletteFor + resolvePalette), not a profile edit; existing test expectation (undefined for faction_free drifter) must be rewritten with new rule for civil_trader class only.
+  5. Never on hostile/player/military (lawful/xenophobic military excluded by class gate). Station livery:true is a material program — unrelated, untouched.
+- **Budget:** 55 minutes. **Seat:** deepseek (amended)
 - **Depends on:** fh2-look-bodies-wear-by-class, fh2-look-bodies-raider-spray
 - **Wave:** 3
