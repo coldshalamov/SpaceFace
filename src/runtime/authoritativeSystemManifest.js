@@ -851,7 +851,11 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   world: MODE_SCOPE_ALWAYS,
   physics: MODE_SCOPE_ALWAYS,
 
-  // HUD and Glass (DOM-guarded)
+  // HUD and Glass (DOM-guarded). fh2-engine-sim-31: these stay ALWAYS on purpose — the
+  // worker lane excludes them by capability (isWorkerLaneSystemId drops domGuarded under
+  // nodeSafeOnly) and the main-lane presentation registry drives their DOM work, while the
+  // browser in-process queue still steps them in Swarm. Do not rescope to ADVENTURE:
+  // survivalHud/swarmJuiceHud/crucibleFocus are Swarm presentation owners.
   masslineHud: MODE_SCOPE_ALWAYS,
   massSeedHud: MODE_SCOPE_ALWAYS,
   fieldHud: MODE_SCOPE_ALWAYS,
