@@ -164,7 +164,6 @@ export function createLaneSystemFacade(ctx) {
             return typeof value === 'boolean' ? value : false;
           },
           deferRunTransition: () => false,
-          deferLoadedGameRestore: () => false,
         };
       case 'physics':
         return {

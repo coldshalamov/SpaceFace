@@ -258,12 +258,14 @@ const AUTOSAVE_BAG_CHUNK_MIN = 64;
 const AUTOSAVE_BAG_CHUNK_ITEMS = 64;
 const PLAYER_INCREMENTAL_CAPTURE_THRESHOLD = 256;
 
-// Resume the next restore chunk in a separate task after the arming one — a
-// rAF/timer callback resolving inline lands the whole next generator leg
-// inside the presented loading-paint frame it armed in (same class of seam
-// compilePresentSlice's bounded background post closes on the render side;
-// cloned here because the save layer stays render-free).
-function postRestoreTaskAtBackgroundPriorityBounded(callback, boundMs = 48) {
+// Resume the next restore slice in a separate task after the arming one — a
+// callback resolving inline lands the whole next generator leg inside the task
+// that armed it (same class of seam compilePresentSlice's background post
+// closes on the render side; cloned here because the save layer stays
+// render-free). One mechanism owns the resume in every realm: the scheduler's
+// background postTask where the realm has it (main and sim worker alike),
+// else a zero timer. No competing timer is armed against it.
+function postRestoreTask(callback) {
   let fired = false;
   const fire = () => {
     if (fired) return;
@@ -276,9 +278,18 @@ function postRestoreTaskAtBackgroundPriorityBounded(callback, boundMs = 48) {
   const postTask = sched && typeof sched.postTask === 'function'
     ? sched.postTask.bind(sched)
     : null;
-  if (postTask) postTask(fire, { priority: 'background' });
-  else setTimeout(fire, 0);
-  setTimeout(fire, Math.max(0, Number(boundMs) || 0));
+  if (!postTask) {
+    setTimeout(fire, 0);
+    return;
+  }
+  try {
+    // A rejected post (aborted before it ran) falls back to the zero timer;
+    // a callback that threw has already fired, so the fallback is a no-op.
+    Promise.resolve(postTask(fire, { priority: 'background' }))
+      .catch(() => setTimeout(fire, 0));
+  } catch (_) {
+    setTimeout(fire, 0);
+  }
 }
 const PLAYER_CAPTURE_MAX_RESTARTS = 3;
 const SAVE_VALIDATION_CHUNK_CHARS = 8_192;
@@ -6987,38 +6998,13 @@ export const save = {
     });
   },
 
+  // The restore slice boundary: the chunk driver spends at most
+  // RESTORE_YIELD_SLICE_MS of work between yields, and this resumes the next
+  // slice in a separate background task so the loading card paints and worker
+  // mirrors post between slices in every realm (main lane and sim worker).
+  // Exactly one mechanism resumes the slice — no rAF/timer race.
   _restoreFrameYield() {
-    if (typeof requestAnimationFrame !== 'function') {
-      return new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    return new Promise((resolve) => {
-      let done = false;
-      const finish = (viaTimer) => {
-        if (done) return;
-        done = true;
-        this._restoreYieldStarved = viaTimer ? (this._restoreYieldStarved || 0) + 1 : 0;
-        postRestoreTaskAtBackgroundPriorityBounded(resolve);
-      };
-      // After the timer wins twice running, the compositor is demonstrably starved and every
-      // further gated boundary would burn its full 48ms — downgrade to setTimeout(0), which
-      // still yields the task queue for worker posts and bus flushes. A pending probe rAF
-      // re-arms the frame path once a real paint lands again.
-      if ((this._restoreYieldStarved || 0) >= 2) {
-        if (this._restoreYieldProbePending !== true) {
-          this._restoreYieldProbePending = true;
-          requestAnimationFrame(() => {
-            this._restoreYieldProbePending = false;
-            this._restoreYieldStarved = 0;
-          });
-        }
-        setTimeout(() => finish(true), 0);
-        return;
-      }
-      requestAnimationFrame(() => finish(false));
-      // A starved compositor still yields the boundary to the timer so a restore can never
-      // deadlock behind a paused rAF (background tab, throttled shell).
-      setTimeout(() => finish(true), 48);
-    });
+    return new Promise((resolve) => postRestoreTask(resolve));
   },
 
   _openRestoreSession(data, slot, options) {

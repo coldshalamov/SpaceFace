@@ -2349,7 +2349,12 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       ['saveLoad', async (args) => {
         const s = registry.get('save');
         if (!s || typeof s.load !== 'function') return { ok: false, reason: 'save-system-unavailable' };
-        const result = await s.load((args && args.slot) || undefined);
+        // Budgeted restore: the async lane runs the same validated prepare and
+        // the same restore order as the sync load, but yields a task boundary
+        // per RESTORE_YIELD_SLICE_MS slice, so this worker keeps answering
+        // mirror/directive traffic behind the loading card instead of one long
+        // task. The ack still settles only on the final verdict — same contract.
+        const result = await s.load((args && args.slot) || undefined, { preferAsync: true });
         return { ok: result === true, result };
       }],
       ['saveDelete', (args) => {
@@ -2753,6 +2758,34 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     const helpers = {
       // The main presentation owner admits restored flight after its visual/physics gates.
       deferFlightAdmission: true,
+      // The sim realm's real deferred restore (main.js's helper is main-only):
+      // a forwarded game:load resumes in a separate task as the chunked async
+      // lane, so the command drain that carried it finishes first and the
+      // loading-card progress seed paints before the restore starts. The
+      // continue gate holds stepping while it runs. Failures ride the same
+      // save:error receipt the main-lane helper emits.
+      deferLoadedGameRestore: (restore) => {
+        bus.emit('game:loadingProgress', {
+          id: 'restoring-save',
+          progress: 0.05,
+          label: 'Restoring flight state',
+          detail: 'Opening your save',
+          transition: 'continue',
+        });
+        setTimeout(() => {
+          Promise.resolve()
+            .then(restore)
+            .catch((error) => {
+              console.error('[SpaceFace] deferred save restore failed', error);
+              bus.emit('save:error', {
+                slot: 'latest',
+                reason: 'load_failed',
+                error: error && error.message ? error.message : String(error),
+              });
+            });
+        }, 0);
+        return true;
+      },
       scenarioContract: contract.document || null,
       scenarioContractPath: contract.path,
       scenarioContractHash: contract.sha256,
