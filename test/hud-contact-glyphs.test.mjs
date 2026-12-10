@@ -6,11 +6,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { makeEntity } from '../src/core/entity.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
 import { contactStateWord } from '../src/systems/scanner.js';
-import { contactOverflowSummary, manifestSummary } from '../src/ui/hud.js';
+import { contactOverflowSummary, createHud, manifestSummary } from '../src/ui/hud.js';
 import { formatRosterCount } from '../src/ui/hudAttention.js';
 import { formatDistance } from '../src/ui/units.js';
 import { targetIntelReadout } from '../src/ui/targetPanel.js';
+import { installDom } from './helpers/hud-fake-dom.mjs';
 
 // Union of the shipped subsets' cmaps (Instrument Sans, Archivo latin + latin-ext,
 // Bricolage Grotesque) — extracted from styles/fonts/*.woff2. A roster character outside
@@ -43,6 +47,49 @@ function assertInFont(strings, label) {
     assert.ok(!s.includes('\u2060'), `${label} ${JSON.stringify(s)} still carries the U+2060 word-joiner`);
   }
 }
+
+test('the flight HUD prints in-font contact rows and draws only lit threat bars', () => {
+  const state = createGameState(1);
+  state.mode = 'flight';
+  state.playerId = 1;
+  const contacts = [
+    makeEntity({ id: 1, type: 'ship', team: 1, data: {} }),
+    makeEntity({ id: 2, type: 'ship', team: 1, mass: 180, pos: { x: 152, z: 0 },
+      data: { callsign: 'Relief-Freighter Choir-Tender' } }),
+    makeEntity({ id: 3, type: 'ship', team: 3, mass: 1500, pos: { x: 238, z: 0 },
+      data: { callsign: 'Raider Vee-Two', ai: { huntPlayer: true }, weapons: ['wpn_pulse_s'] } }),
+  ];
+  for (const contact of contacts) {
+    state.entities.set(contact.id, contact);
+    state.entityList.push(contact);
+  }
+
+  const dom = installDom();
+  const bus = createBus();
+  let hud;
+  try {
+    hud = createHud({ state, bus, helpers: {} }, null);
+    bus.emit('ui:toggleOverview'); // The flight input's O command.
+    const roster = dom.hudRoot.querySelector('.sf-overview');
+    assert.ok(roster, 'pinning mounts the roster in the flight HUD');
+    assertInFont([roster.textContent], 'mounted roster text');
+
+    const rows = new Map(roster.querySelectorAll('.sf-overview-row').map(row => [
+      row.querySelector('.sf-overview-row__state').textContent, row,
+    ]));
+    const ally = rows.get('ALLY');
+    const hostile = rows.get('HOSTILE');
+    assert.ok(ally && hostile, 'the census supplies both IFF states to the mounted roster');
+    assert.equal(ally.querySelector('.sf-overview-row__name').textContent, 'Relief-Freighter Choir-Tender');
+    assert.equal(ally.querySelector('.sf-overview-row__tier').querySelectorAll('i').length, 0);
+    const hostileBars = hostile.querySelector('.sf-overview-row__tier').querySelectorAll('i');
+    assert.equal(hostileBars.length, 2);
+    assert.ok(hostileBars.every(bar => bar.classList.contains('is-lit')));
+  } finally {
+    hud?.destroy();
+    dom.restore();
+  }
+});
 
 test('every roster state word, count, overflow and manifest string is in the HUD font', () => {
   const state = { playerId: 'player', world: { currentSectorId: 'sector_helios_prime' } };
