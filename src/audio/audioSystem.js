@@ -210,6 +210,13 @@ import {
 // fields synchronously, so one shared options object serves every call site.
 const _exactAudioOpts = { playerId: null };
 
+function remoteEngineNeedsExactAudio(entity, options) {
+  const projectedThrottle = entity.remoteEngineThrottle;
+  return projectedThrottle === undefined
+    ? entityNeedsExactAudio(entity, options)
+    : entity.alive !== false && Number.isFinite(projectedThrottle);
+}
+
 // FB-010 — where a mass-seed event sits in the world: the payload's own coordinates when the
 // emitter carries them, else the live seed body's position. A missing body resolves to null so
 // a retired seed plays unpanned rather than inventing a point.
@@ -7600,6 +7607,7 @@ export const audio = {
     const recipe = AUDIO_RECIPE_BY_ID[recipeId];
     if (!recipe) return null;
     const entity = options.entity || null;
+    const remoteEngine = recipeId === 'sfx_engine_thrust';
     const follow = options.follow === true || options.trackId != null;
     // A sustained loop normally belongs to its recipe's bus. A caller may override when the same
     // recipe is used in a different room (INST-13: the station bed is ambient, not the flight engine).
@@ -7607,9 +7615,10 @@ export const audio = {
     // UI/combat voices are intentionally not hidden by residency: a player-facing warning or a
     // nearby combat receipt must remain audible. Continuous remote engine/ambient loops, however,
     // must not keep scheduling AudioParam work once their owner leaves the active audio set.
-    if (entity && busName !== 'ui' && busName !== 'combat'
-      && entityNeedsExactAudio(entity, { playerId: this.state && this.state.playerId }) !== true) {
-      return null;
+    if (entity && busName !== 'ui' && busName !== 'combat') {
+      _exactAudioOpts.playerId = this.state && this.state.playerId;
+      const needsExact = remoteEngine ? remoteEngineNeedsExactAudio : entityNeedsExactAudio;
+      if (!needsExact(entity, _exactAudioOpts)) return null;
     }
     let att = 1, pan = 0;
     let startDist = 0;
@@ -7672,7 +7681,9 @@ export const audio = {
     const baseLoopRate = options.rate || 1;
     const loopRate = baseLoopRate
       * (isPhysicalAudioBus(busName) ? (rt._bulletTimePitch || 1) : 1);
-    const v = playRecipe(ctx, recipe, dest, {
+    // Keep the thrust timbre, but sustain its synth layer for the whole flyby.
+    const loopRecipe = remoteEngine ? { ...recipe, type: 'continuous_noise' } : recipe;
+    const v = playRecipe(ctx, loopRecipe, dest, {
       peakGain: loopSynthPeak,
       rate: loopRate,
       lockRate: options.lockRate === true,
@@ -7688,6 +7699,7 @@ export const audio = {
     v.loop = true;
     v.baseRate = baseLoopRate;
     v._baseLoopRate = baseLoopRate;
+    if (remoteEngine) v._remoteEngine = true;
     if (entity) v._trackEntity = entity;
     if (position) {
       v._loopPos = { x: position.x, z: position.z };
@@ -10499,11 +10511,9 @@ export const audio = {
       for (let i = 0; i < candidates.length; i++) {
         const entity = candidates[i];
         if (!entity || entity.alive === false || entity.id === playerId || !entity.pos) continue;
-        const frame = entity._flightFrame;
-        let throttle = 0;
-        if (frame && Number.isFinite(frame.throttle)) throttle = Math.max(0, frame.throttle);
-        else if (frame && Number.isFinite(frame.commandedThrottle)) throttle = Math.max(0, frame.commandedThrottle);
-        const exact = entityNeedsExactAudio(entity, _exactAudioOpts) === true;
+        const exact = remoteEngineNeedsExactAudio(entity, _exactAudioOpts);
+        const command = entity.remoteEngineThrottle ?? entity.data?.propulsionRuntime?.cmdThrottle;
+        const throttle = entity.physicsSleeping !== true && Number.isFinite(command) ? Math.max(0, command) : 0;
         let row = rowPool[rows.length];
         if (!row) {
           row = { id: null, idKey: '', engKey: '', dist: 0, throttle: 0, exact: false, entity: null };
@@ -10540,7 +10550,7 @@ export const audio = {
       const rate = remoteEnginePlaybackRate(row.id, row.entity.mass);
       let voice = loops[loopKey];
       if (!voice) {
-        voice = this._startLoopVoice('sfx_engine_thrust', row.entity.pos, 0.02, {
+        voice = this._startLoopVoice('sfx_engine_thrust', row.entity.pos, 1, {
           entity: row.entity,
           trackId: row.id,
           follow: true,
@@ -10549,7 +10559,6 @@ export const audio = {
           lockRate: true,
         });
         if (voice) {
-          voice._remoteEngine = true;
           voice._baseGain = 0.0001;
           loops[loopKey] = voice;
         }
@@ -10681,7 +10690,8 @@ export const audio = {
     const d = Math.hypot(pos.x - pp.x, pos.z - pp.z);
     v.dist = d;
     let att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
-    const exact = tracked ? entityNeedsExactAudio(e, _exactAudioOpts) : true;
+    const needsExact = v._remoteEngine ? remoteEngineNeedsExactAudio : entityNeedsExactAudio;
+    const exact = !tracked || needsExact(e, _exactAudioOpts);
     const preserveRemote = v.busName === 'ui' || v.busName === 'combat';
     const floor = () => {
       v._audibility = 0;

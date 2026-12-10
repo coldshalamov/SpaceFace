@@ -4,6 +4,7 @@
 // to call those operations in order. The adapter serializes world transitions.
 
 import { createSimulation, SIM_DT } from '../core/sim.js';
+import { entityNeedsExactAudio } from '../audio/audioActiveSet.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { TRADER_LONG_MEMORY_HISTORY } from '../data/pilotWork.js';
@@ -359,6 +360,17 @@ function mawPresentationRadius(e) {
   return Number.isFinite(radius) && radius > 0 ? radius : null;
 }
 
+// The read model carries a number while the flight engine qualifies for exact audio.
+// Null revokes admission, including when the worker drops the ship out of the active set.
+function remoteEngineThrottleOf(entity, state) {
+  const type = entity.type;
+  if (entity.isPlayer || entity.id === state?.playerId
+    || (type !== 'ship' && type !== 'drone' && type !== 'freighter')) return undefined;
+  if (!entityNeedsExactAudio(entity)) return null;
+  const command = entity.data?.propulsionRuntime?.cmdThrottle;
+  return Number.isFinite(command) ? Math.max(0, command) : 0;
+}
+
 export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = null) {
   const fields = {};
   if (e.hull !== undefined) fields.hull = e.hull;
@@ -383,6 +395,8 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
   if (e.ttl !== undefined) fields.ttl = e.ttl;
   if (e.isPlayer !== undefined) fields.isPlayer = e.isPlayer;
   if (e.physicsSleeping !== undefined) fields.physicsSleeping = e.physicsSleeping;
+  const remoteEngineThrottle = remoteEngineThrottleOf(e, state);
+  if (remoteEngineThrottle !== undefined) fields.remoteEngineThrottle = remoteEngineThrottle;
   if (e.vel && typeof e.vel === 'object') {
     fields.vx = finite(e.vel.x);
     fields.vz = finite(e.vel.z);
@@ -742,6 +756,7 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
   v = vitalShadowValue(e.alive); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = vitalShadowValue(e.ttl); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = vitalShadowValue(e.isPlayer); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = remoteEngineThrottleOf(e, state); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = vitalShadowValue(e.physicsSleeping); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
 
   const vel = e.vel && typeof e.vel === 'object' ? e.vel : null;
