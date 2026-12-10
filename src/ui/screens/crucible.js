@@ -182,25 +182,14 @@ import { causalKindsFromSpec } from '../../systems/adventureMigration.js';
 import { comboSummary } from '../../systems/stuntCombo.js';
 import { el, settle, stamp, cue } from '../kit/index.js';
 import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
-import { capPins, platePins, panePins, channelPins, rowPins }
-  from '../kit/computedMaterial.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 
-const FH_KEY = {
-  primary: { file: 'key.primary', width: '18px', minW: '132px', minH: '44px', pad: '0 16px', font: '16px' },
-  hazard: { file: 'key.hazard', width: '18px', minW: '280px', minH: '72px', pad: '0 22px', font: '20px' },
-  legend: { file: 'key.legend', width: '14px', minW: '72px', minH: '32px', pad: '0 10px', font: '12px' },
-  small: { file: 'key.small', width: '12px', minW: '88px', minH: '36px', pad: '0 10px', font: '12px' },
-};
 function kitUrl(rel) {
   try { return new URL('../../../assets/ui/kit/' + rel, import.meta.url).href; }
   catch { return 'assets/ui/kit/' + rel; }
-}
-function fhUrl(rel) {
-  return kitUrl('assets/' + rel);
 }
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;
@@ -227,176 +216,34 @@ function pin(node, props) {
   }
   return node;
 }
-// ORRERY (design/frontend/ORRERY.md §6 Crucible): the Field Hardware helpers pinned plates, key
-// sprites and tile panes inline with !important. Under ORRERY they only mark nodes for the composition
-// sheet (src/ui/orrery/screenLayouts.js, .orr-crucible) and pin nothing; ids, hooks, aria and
-// handlers are untouched.
-const ORRERY = true;
+// ORRERY (design/frontend/ORRERY.md §6 Crucible): the paint helpers only mark nodes for the
+// composition sheet (src/ui/orrery/screenLayouts.js, .orr-crucible) and pin nothing; ids, hooks,
+// aria and handlers are untouched. The pre-ORRERY inline-pin branches are gone.
 const mark = (node, ...cls) => { if (node && node.classList && typeof node.classList.add === 'function') node.classList.add(...cls); return node; };
 function paintMarking(node) {
   if (!node) return node;
-  if (ORRERY) return mark(node, 'fh-title', 'orr-mark');
-  if (node.classList && typeof node.classList.add === 'function') node.classList.add('fh-title');
-  return pin(node, {
-    'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 900, 'wdth' 125",
-    'letter-spacing': 'var(--fh-track-display)',
-    'text-transform': 'uppercase',
-    'line-height': '0.9',
-    // Width AND height: 12vw alone gave a 153 px marking at 1280x800, which with its tagline ate a
-    // third of the frame and left the door's stage 270 px tall for three tile rows. 15vh keeps the
-    // approved frame's proportion (162 px at 1080) and shrinks with the short viewports.
-    'font-size': 'clamp(64px, min(12vw, 15vh), 160px)',
-    color: 'var(--fh-text)',
-    margin: '0',
-  });
+  return mark(node, 'fh-title', 'orr-mark');
 }
 function paintLegend(node, lit = false) {
   if (!node) return node;
-  if (ORRERY) {
-    if (typeof node.setAttribute === 'function' && !node.getAttribute('data-fh-lit')) node.setAttribute('data-fh-lit', lit ? 'on' : 'off');
-    return mark(node, 'fh-legend', 'orr-legend');
-  }
-  if (node.classList && typeof node.classList.add === 'function') node.classList.add('fh-legend');
-  if (typeof node.setAttribute === 'function' && !node.getAttribute('data-fh-lit')) {
-    node.setAttribute('data-fh-lit', lit ? 'on' : 'off');
-  }
-  return pin(node, {
-    'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 600, 'wdth' 62",
-    'letter-spacing': 'var(--fh-track-legend)',
-    'text-transform': 'uppercase',
-    'font-size': 'var(--fh-size-fine)',
-    color: lit ? 'var(--fh-legend-lit, var(--fh-legend))' : 'var(--fh-legend-rest, var(--fh-legend))',
-    margin: '0',
-  });
+  if (typeof node.setAttribute === 'function' && !node.getAttribute('data-fh-lit')) node.setAttribute('data-fh-lit', lit ? 'on' : 'off');
+  return mark(node, 'fh-legend', 'orr-legend');
 }
 function paintWindow(node) {
   if (!node) return node;
-  if (ORRERY) return mark(node, 'fh-window', 'orr-window');
-  if (node.classList && typeof node.classList.add === 'function') node.classList.add('fh-window', 'fh-window--deep');
-  if (forcedColorsActive()) {
-    return pin(node, { 'border-image-source': 'none', 'border-width': '1px', 'border-style': 'solid', background: 'transparent' });
-  }
-  return pin(node, {
-    ...panePins('deep', '20px'),
-    'box-sizing': 'border-box',
-    padding: '12px 16px',
-  });
+  return mark(node, 'fh-window', 'orr-window');
 }
 function paintInput(input) {
   if (!input) return input;
-  if (ORRERY) return mark(input, 'fh-input', 'orr-input');
-  if (input.classList && typeof input.classList.add === 'function') input.classList.add('fh-input');
-  const apply = (state) => {
-    if (forcedColorsActive()) {
-      pin(input, { 'border-image-source': 'none', 'border-bottom': '1px solid CanvasText', background: 'transparent' });
-      return;
-    }
-    pin(input, {
-      ...channelPins(state, '12px'),
-      color: 'var(--fh-text)',
-      'min-height': '40px',
-      padding: '0 8px',
-      'box-sizing': 'border-box',
-      'font-family': 'var(--fh-face-display)',
-      'font-variation-settings': "'wght' 800, 'wdth' 125",
-      'font-size': 'var(--fh-size-menu, 40px)',
-      'font-variant-numeric': 'tabular-nums',
-    });
-  };
-  apply('rest');
-  if (input.dataset && input.dataset.fhBound !== '1') {
-    input.dataset.fhBound = '1';
-    input.addEventListener('focus', () => apply('focus'));
-    input.addEventListener('blur', () => apply('rest'));
-  }
-  return input;
+  return mark(input, 'fh-input', 'orr-input');
 }
 function paintKey(button, kind = 'legend') {
   if (!button) return button;
-  if (ORRERY) { mark(button, 'k-word', 'orr-key', 'orr-key--' + kind); button._fhSync = () => {}; return button; }
-  const spec = FH_KEY[kind] || FH_KEY.legend;
-  if (button.classList && typeof button.classList.add === 'function') {
-    button.classList.add('k-word', 'fh-key', 'fh-key--' + kind);
-  }
-  const apply = (state) => {
-    if (forcedColorsActive()) {
-      pin(button, {
-        'border-image-source': 'none', 'border-width': '1px', 'border-style': 'solid',
-        background: 'transparent', color: 'CanvasText',
-      });
-      return;
-    }
-    pin(button, {
-      display: 'inline-flex',
-      width: 'max-content',
-      'max-width': '100%',
-      'min-width': spec.minW,
-      'min-height': spec.minH,
-      // a key's padding is the sheet's (room for its lamp); a legend tab keeps the kit's
-      ...(kind === 'legend' ? { padding: spec.pad } : {}),
-      'font-size': spec.font,
-      'text-transform': 'uppercase',
-      'justify-content': 'center',
-      'align-items': 'center',
-      'box-sizing': 'border-box',
-      ...capPins(kind, state, spec.width),
-    });
-  };
-  const sync = () => {
-    const disabled = button.getAttribute && (button.getAttribute('aria-disabled') === 'true' || button.disabled);
-    apply(disabled ? 'disabled' : (kind === 'legend' && button.getAttribute && button.getAttribute('aria-pressed') === 'true' ? 'lit' : 'rest'));
-  };
-  button._fhSync = sync;
-  if (!(button.dataset && button.dataset.fhBound === '1')) {
-    if (button.dataset) button.dataset.fhBound = '1';
-    if (typeof button.addEventListener === 'function') {
-      button.addEventListener('pointerenter', () => {
-        if (button.getAttribute && (button.getAttribute('aria-disabled') === 'true' || button.disabled)) return;
-        apply('hover');
-      });
-      button.addEventListener('pointerleave', sync);
-      button.addEventListener('pointerdown', () => {
-        if (button.getAttribute && (button.getAttribute('aria-disabled') === 'true' || button.disabled)) return;
-        apply('pressed');
-      });
-      button.addEventListener('pointerup', sync);
-    }
-  }
-  sync();
-  return button;
+  mark(button, 'k-word', 'orr-key', 'orr-key--' + kind); button._fhSync = () => {}; return button;
 }
 function paintTile(button, selected) {
   if (!button) return button;
-  if (ORRERY) return mark(button, 'fh-tile', 'orr-tile');
-  if (button.classList && typeof button.classList.add === 'function') button.classList.add('fh-tile');
-  if (forcedColorsActive()) {
-    return pin(button, {
-      'border-image-source': 'none', 'border-width': '1px', 'border-style': 'solid',
-      background: 'transparent', color: 'CanvasText',
-    });
-  }
-  // The tile follows the kit scale (--k-s: 0.75 at 1280x800, 1 at 1920x1080, 1.25 at 2560x1440).
-  // Fixed 132x116 tiles made the three tile rows of the door (approved/frames/frame-crucible-door.png)
-  // taller than the stage at every default viewport below 1080p, so the hull row scrolled out of
-  // sight: the player saw the mode row and never learned there was a hull to pick.
-  // Hull tiles set data-tile-fit="fill" so eight kits stay one row. A second row pushed Bolt
-  // and Hinge under the window edge, where they read as cut-off squares.
-  const fill = button.dataset && button.dataset.tileFit === 'fill';
-  return pin(button, {
-    display: 'grid',
-    'grid-template-rows': '1fr auto',
-    width: fill ? '100%' : 'calc(132px * var(--k-s, 1))',
-    'min-width': fill ? '0' : 'calc(132px * var(--k-s, 1))',
-    'max-width': fill ? '100%' : 'none',
-    'min-height': fill ? 'calc(96px * var(--k-s, 1))' : 'calc(116px * var(--k-s, 1))',
-    padding: '0',
-    cursor: 'pointer',
-    'box-sizing': 'border-box',
-    color: selected ? 'var(--fh-text)' : 'var(--fh-text-resting)',
-    ...panePins(selected ? 'viewport' : 'glass', '20px'),
-  });
+  return mark(button, 'fh-tile', 'orr-tile');
 }
 function escapeHtml(s) {
   return String(s == null ? '' : s)
@@ -965,7 +812,7 @@ export const crucibleScreen = {
     rootEl.setAttribute('role', 'dialog');
     rootEl.setAttribute('aria-labelledby', 'sf-crucible-title');
     pin(rootEl, { background: 'transparent' });
-    if (ORRERY) { injectOrreryScreens(); rootEl.classList.add('orr-crucible'); }
+    injectOrreryScreens(); rootEl.classList.add('orr-crucible');
 
     const previous = lastCrucibleSetup();
     let starterId = crucibleStarterIdForSetup(previous);
@@ -1036,7 +883,7 @@ export const crucibleScreen = {
     // r2: the arena row is an Orbit Carousel — Left/Right orbit through the five rooms (wrapping),
     // and each change cross-fades the key art plus its caption with a ~300ms settle.
     let paintHero = () => {};
-    if (ORRERY && typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
+    if (typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
       const hero = el('div', 'orr-door-hero');
       hero.setAttribute('aria-hidden', 'true');
       const layers = [el('img', 'orr-door-hero__art'), el('img', 'orr-door-hero__art')];
@@ -2179,7 +2026,7 @@ export const crucibleScreen = {
     // reason on the note line.
     const shareBody = settingRow('Share', 'sf-crd-row--share');
     // ORRERY: the share fields live in a drawer under their caption; the word opens it.
-    if (ORRERY && shareBody.parentNode && typeof shareBody.parentNode.querySelector === 'function') {
+    if (shareBody.parentNode && typeof shareBody.parentNode.querySelector === 'function') {
       const shareRow = shareBody.parentNode;
       const cap = shareRow.querySelector('.k-row__name');
       const toggle = el('button', 'orr-door-drawer', 'Share codes');
@@ -2887,7 +2734,7 @@ export const crucibleScreen = {
     this._cabinetDoc = cabinetDoc;
     // ORRERY: each tile row loses its cards and runs on a ruled line with the amber index under the
     // chosen tile (the tiles keep their art, their words, aria-pressed and their handlers).
-    if (ORRERY && !preparation) this._stations = [modes, hulls, arenas].map((row) => createStationRow({ row }));
+    if (!preparation) this._stations = [modes, hulls, arenas].map((row) => createStationRow({ row }));
     this._regions = { title, stage, foot, enter };
     // data-k-ready belongs to the ScreenManager on a screen that declares `stage`: the door is not
     // ready to photograph when its words are built, it is ready when the arena behind them is lit.
@@ -4309,7 +4156,7 @@ export const crucibleResultsScreen = {
     if (typeof rootEl.classList?.remove === 'function') rootEl.classList.remove('sf-runover');
     removeRunOverKeys(this, rootEl.ownerDocument || (typeof document !== 'undefined' ? document : null));
     rootEl.classList.add('k-screen', 'k-screen--stage', 'sf-crucible-door', 'sf-crucible-results');
-    if (ORRERY) { injectOrreryScreens(); injectCrucibleResultsLayouts(); rootEl.classList.add('orr-crucible'); }
+    injectOrreryScreens(); injectCrucibleResultsLayouts(); rootEl.classList.add('orr-crucible');
     // PQ-146 Phase 3: retry launches start here, so the callout layer re-ensures with the plate.
     // The dispose below releases it — a finished run has nothing more to name.
     try { ensureStuntCallout(ctx); } catch { /* presentation must never block the plate */ }
@@ -4468,7 +4315,7 @@ export const crucibleResultsScreen = {
     // its bearing, the last hits -- beside the story and the ledger. The kill-chain and last-seconds
     // rows stay in the plate for the ear (the dial is aria-hidden); the eye reads the dial.
     this._dial = null;
-    if (ORRERY && result && result.defeat) {
+    if (result && result.defeat) {
       const dialHost = el('div', 'sf-crres__dial');
       dialHost.setAttribute('aria-hidden', 'true');
       // built detached; it joins the plate only where it can draw (a real layout, SVG). It stands in
@@ -4932,7 +4779,7 @@ export const crucibleResultsScreen = {
     if (kind !== 'defeat') {
       sideCard = buildRunOverSummaryCard(result, hullId, hullName);
       rootEl.appendChild(sideCard);
-    } else if (ORRERY && result.defeat) {
+    } else if (result.defeat) {
       const spec = deathDialSpec(result, ctx);
       const impact = buildRunOverImpactCard(doc, spec);
       if (impact) {

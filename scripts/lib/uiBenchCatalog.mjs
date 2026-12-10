@@ -100,8 +100,6 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'mobile-wheel-pinned', screen: 'mobileFlight', backdrop: 'world', mobile: 'wheel-pinned' },
   { id: 'mobile-line', screen: 'mobileFlight', backdrop: 'world', mobile: 'line' },
   { id: 'crucibleHud', screen: 'crucibleHud', backdrop: 'world' },
-  // ORRERY Phase 0a: the flight HUD composed from src/ui/orrery over a real frame of open flight.
-  { id: 'orrery-flight', screen: 'orreryFlight', backdrop: 'space' },
   { id: 'comms-radial', screen: 'flight', overlay: 'comms', backdrop: 'world' },
   { id: 'comms', screen: 'flight', overlay: 'speaker', backdrop: 'world' },
   { id: 'flight-speaker', screen: 'flight', overlay: 'speaker', backdrop: 'world' },

@@ -104,8 +104,6 @@ const SCREENS = Object.freeze({
   ship: () => import('../src/ui/ship/shipScreen.js').then((m) => m.shipScreen),
   galaxyMap: () => import('../src/ui/galaxyMap.js').then((m) => m.galaxyMapScreen),
   drill: () => import('../src/ui/asteroid/asteroidScreen.js').then((m) => m.asteroidScreen),
-  // ORRERY (design/frontend/ORRERY.md): the Phase 0a direction proof, the flight HUD composed from the library.
-  orreryFlight: () => import('../src/ui/orrery/flightPreview.js').then((m) => m.orreryFlightScreen),
   // The loading shot's screen name; dispatch special-cases it (mountLoadingShot) and never calls this loader.
   bootOverlay: () => Promise.resolve(null),
 });
