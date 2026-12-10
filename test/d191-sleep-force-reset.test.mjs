@@ -158,15 +158,16 @@ test('final island state reflects contact wakes and corrective writes before sav
       contactWake.body.sleep();
       return impacts;
     };
-    const give = owner._applyStructuralGive;
-    owner._applyStructuralGive = function (rec) {
-      give.call(this, rec);
-      if (rec !== correctionWake) return;
-      // Stage a native pose that will require the ordinary plane correction and wake.
-      rec.body.sleep();
-      rec.body.setTranslation({ x: corrected.pos.x, y: 2, z: corrected.pos.z }, false);
-      assert.equal(rec.body.isSleeping(), true);
-      this._markPostDirty(rec, POST_P_DIRTY);
+    const plane = owner._planeRow;
+    owner._planeRow = function (rec, row) {
+      if (rec === correctionWake) {
+        // Stage a native pose after the first read. The actual plane write must wake it.
+        rec.body.sleep();
+        rec.body.setTranslation({ x: corrected.pos.x, y: 2, z: corrected.pos.z }, false);
+        assert.equal(rec.body.isSleeping(), true);
+        this._markPostDirty(rec, POST_P_DIRTY);
+      }
+      return plane.call(this, rec, row);
     };
 
     owner.step(DT, 1);

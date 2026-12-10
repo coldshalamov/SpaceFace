@@ -4,6 +4,7 @@ import test from 'node:test';
 import { queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { POST_P_DIRTY } from '../src/core/physicsBodyTable.js';
+import { BODY_TRANSLATION } from '../src/core/rapierBatchIO.js';
 
 const DT = 1 / 60;
 
@@ -59,15 +60,25 @@ test('ordinary awake bodies read native translation once per fixed tick', async 
     owner.syncFromEntities(entities);
     owner.step(DT);
     let reads = 0;
+    let rawReads = 0;
     for (const rec of owner.dynamicRecords) {
       const translation = rec.body.translation.bind(rec.body);
       rec.body.translation = () => { reads++; return translation(); };
     }
+    const io = owner._batchIO;
+    owner._batchIO = {
+      ...io,
+      readRow(world, handles, row, data, mask) {
+        if (mask & BODY_TRANSLATION) rawReads++;
+        io.readRow(world, handles, row, data, mask);
+      },
+    };
     for (let tick = 0; tick < 8; tick++) {
       owner.syncFromEntities(entities);
       owner.step(DT);
     }
-    assert.equal(reads, 96 * 8, 'the plane pass reuses the current post-solve pose');
+    assert.equal(rawReads, 96 * 8, 'the plane pass reuses the current post-solve pose');
+    assert.equal(reads, 0, 'the settled route reads translation through raw rows');
     assert.ok(entities.every(e => Number.isFinite(e.pos.x) && e.pos.x > (e.id - 1) * 100));
   } finally { owner.dispose(); }
 });

@@ -37,6 +37,8 @@
 // them for code outside the owner; a record whose row is reclaimed keeps its last kinematics in
 // its view and hands them to the row it is adopted into.
 
+import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBatchIO.js';
+
 export const ROW_FLAG_POSE_KNOWN = 1;       // poseX/poseZ mirror the body's f32 translation
 export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a selector answer
 export const ROW_FLAG_WORKFLEET = 4;        // last Ceres workfleet role evaluation found a role
@@ -104,13 +106,12 @@ export class PhysicsBodyTable {
     this.workfleetInputs = [];
     this.handle = new Float64Array(0);
     this.slot = new Int32Array(0);
-    this.pred = new Float32Array(0);
-    this.appliedForce = new Float64Array(0);
-    this.appliedTorque = new Float64Array(0);
-    this.controlForce = new Float64Array(0);
-    this.controlTorque = new Float64Array(0);
-    this.maxSpeed = new Float64Array(0);
+    // Prediction math stays f64 after the native f32 read, just like published kinematics.
+    this.pred = new Float64Array(0);
     this.stepFlags = new Uint8Array(0);
+    this.giveRows = new Int32Array(0);
+    this.outPending = new Int32Array(0);
+    this.outMasks = new Uint8Array(0);
     this.rosterRows = new Int32Array(0);
     this.rosterIndex = new Int32Array(0);
     this.rosterByInput = new Int32Array(0);
@@ -167,13 +168,11 @@ export class PhysicsBodyTable {
     this.stamp = copy(Int32Array, this.stamp, -1);
     this.handle = copy(Float64Array, this.handle, NaN);
     this.slot = copy(Int32Array, this.slot, -1);
-    this.pred = copy(Float32Array, this.pred, 0, POST_STRIDE);
-    this.appliedForce = copy(Float64Array, this.appliedForce, 0, 3);
-    this.appliedTorque = copy(Float64Array, this.appliedTorque, 0, 3);
-    this.controlForce = copy(Float64Array, this.controlForce, 0, 3);
-    this.controlTorque = copy(Float64Array, this.controlTorque, 0, 3);
-    this.maxSpeed = copy(Float64Array, this.maxSpeed, Infinity);
+    this.pred = copy(Float64Array, this.pred, 0, POST_STRIDE);
     this.stepFlags = copy(Uint8Array, this.stepFlags);
+    this.giveRows = copy(Int32Array, this.giveRows);
+    this.outPending = copy(Int32Array, this.outPending);
+    this.outMasks = copy(Uint8Array, this.outMasks);
     this.rosterRows = copy(Int32Array, this.rosterRows);
     this.rosterIndex = copy(Int32Array, this.rosterIndex, -1);
     this.rosterReady = copy(Int32Array, this.rosterReady, -1);
@@ -278,12 +277,6 @@ export class PhysicsBodyTable {
     this.slot[row] = -1;
     const predOffset = row * POST_STRIDE;
     this.pred.fill(0, predOffset, predOffset + POST_STRIDE);
-    const vectorOffset = row * 3;
-    this.appliedForce.fill(0, vectorOffset, vectorOffset + 3);
-    this.appliedTorque.fill(0, vectorOffset, vectorOffset + 3);
-    this.controlForce.fill(0, vectorOffset, vectorOffset + 3);
-    this.controlTorque.fill(0, vectorOffset, vectorOffset + 3);
-    this.maxSpeed[row] = Infinity;
     this.stepFlags[row] = 0;
     this.rosterIndex[row] = -1;
     this.rosterReady[row] = -1;
@@ -374,6 +367,19 @@ export class PhysicsBodyTable {
 
   /** The record's kinematics view (rec.kinematics) for readers outside the owner. */
   kinematicsView(rec) { return new RowKinematics(this, rec); }
+
+  setPrediction(row, x, z, vx, vz, yaw, wy) {
+    const o = row * POST_STRIDE;
+    const pred = this.pred;
+    pred[o + PLANAR_TX] = x;
+    pred[o + PLANAR_TZ] = z;
+    pred[o + PLANAR_VX] = vx;
+    pred[o + PLANAR_VZ] = vz;
+    pred[o + PLANAR_QY] = yaw;
+    pred[o + PLANAR_WY] = wy;
+  }
+
+  predictionView(row) { return new RowPrediction(this, row * POST_STRIDE); }
 
   // ---- post-solve readback flags ----
 
@@ -519,6 +525,27 @@ export class PhysicsBodyTable {
 // the record has no known kinematics, which is what `rec.kinematics && rec.kinematics.yaw` read
 // when the record carried no kinematics object. While the record has no row of its own the view
 // holds the values itself.
+// Contact receipts and the sparse give path read the same prediction as the typed candidate test.
+class RowPrediction {
+  constructor(table, offset) {
+    this.table = table;
+    this.offset = offset;
+  }
+
+  get x() { return this.table.pred[this.offset + PLANAR_TX]; }
+  set x(v) { this.table.pred[this.offset + PLANAR_TX] = v; }
+  get z() { return this.table.pred[this.offset + PLANAR_TZ]; }
+  set z(v) { this.table.pred[this.offset + PLANAR_TZ] = v; }
+  get vx() { return this.table.pred[this.offset + PLANAR_VX]; }
+  set vx(v) { this.table.pred[this.offset + PLANAR_VX] = v; }
+  get vz() { return this.table.pred[this.offset + PLANAR_VZ]; }
+  set vz(v) { this.table.pred[this.offset + PLANAR_VZ] = v; }
+  get yaw() { return this.table.pred[this.offset + PLANAR_QY]; }
+  set yaw(v) { this.table.pred[this.offset + PLANAR_QY] = v; }
+  get wy() { return this.table.pred[this.offset + PLANAR_WY]; }
+  set wy(v) { this.table.pred[this.offset + PLANAR_WY] = v; }
+}
+
 export class RowKinematics {
   constructor(table, rec) {
     this.table = table;

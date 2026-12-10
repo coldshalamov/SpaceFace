@@ -182,6 +182,32 @@ test('uniform mask and wake arguments behave like per-body arrays', () => {
   } finally { a.world.free(); b.world.free(); }
 });
 
+test('indexed writes visit only the dirty rows in submission order', () => {
+  const a = buildWorld(21, 16), b = buildWorld(21, 16);
+  try {
+    const rows = Int32Array.of(13, 2, 7);
+    const masks = Uint8Array.of(BODY_TRANSLATION, BODY_LINVEL, BODY_ROTATION | BODY_ANGVEL);
+    const data = new Float64Array(a.bodies.length * PLANAR_STRIDE).fill(99);
+    const velocity = { x: 4.12500007, y: 0, z: -2.5 };
+    const rotation = { x: 0, y: 0.6, z: 0, w: 0.8 };
+    data.set([3.5, 0, -20.75], 13 * PLANAR_STRIDE);
+    data.set([velocity.x, velocity.y, velocity.z], 2 * PLANAR_STRIDE + 7);
+    data.set([rotation.x, rotation.y, rotation.z, rotation.w], 7 * PLANAR_STRIDE + 3);
+    data.set([0, 1.1, 0], 7 * PLANAR_STRIDE + 10);
+    a.bodies[13].setTranslation({ x: 3.5, y: 0, z: -20.75 }, true);
+    a.bodies[2].setLinvel(velocity, true);
+    a.bodies[7].setRotation(rotation, true);
+    a.bodies[7].setAngvel({ x: 0, y: 1.1, z: 0 }, true);
+    writePlanar(b.world, b.handles, rows.length, data, masks, true, rows);
+    assert.ok(snapshotBytes(a.world).equals(snapshotBytes(b.world)));
+
+    const out = new Float32Array(data.length).fill(-777);
+    rapierBatchIOFor(b.world).readRow(b.world, b.handles, 2, out, BODY_LINVEL);
+    assert.equal(out[2 * PLANAR_STRIDE + 7], Math.fround(velocity.x));
+    assert.equal(out[13 * PLANAR_STRIDE + 7], -777);
+  } finally { a.world.free(); b.world.free(); }
+});
+
 test('wake flags pass through: sleeping bodies sleep and wake exactly as with class setters', () => {
   const make = () => {
     const world = new R.World({ x: 0, y: 0, z: 0 });

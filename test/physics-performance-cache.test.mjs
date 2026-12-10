@@ -14,6 +14,7 @@ import {
   writePhysicsTelemetry,
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { BODY_ANGVEL } from '../src/core/rapierBatchIO.js';
 import { createSimulation } from '../src/core/sim.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
@@ -275,6 +276,15 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
       reads++;
       return nativeAngvel(...args);
     };
+    let rawReads = 0;
+    const io = owner._batchIO;
+    owner._batchIO = {
+      ...io,
+      readRow(world, handles, row, data, mask) {
+        if (handles[row] === rec.body.handle && (mask & BODY_ANGVEL)) rawReads++;
+        io.readRow(world, handles, row, data, mask);
+      },
+    };
 
     for (let tick = 0; tick < 8; tick++) {
       writePhysicsControl(actor, {
@@ -288,9 +298,10 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
       owner.step(DT, tick);
     }
 
-    // One native read remains for the command torque clamp and one for the post-solve readback.
+    // One class read remains for the command torque clamp and one raw post-solve readback.
     // The queued impulse and expected kinematics capture consume the retained pre-step sample.
-    assert.equal(reads, 16);
+    assert.equal(reads, 8);
+    assert.equal(rawReads, 8);
   } finally {
     owner.dispose();
   }

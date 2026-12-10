@@ -106,11 +106,13 @@ export function readPlanar(world, handles, n, out, mask = BODY_ALL) {
  * Write `n` bodies from `data` (same layout as readPlanar). `mask` is a number for every body or
  * an array-like of per-body masks; `wake` is a scalar for every body (truthiness, as the class
  * setters' wasm boundary converts it; default true) or an array-like per body.
+ * When provided, `rows` selects the handle/data rows in write order. Masks and wakes still
+ * index the batch, so the caller can submit only the changed rows without copying their data.
  */
-export function writePlanar(world, handles, n, data, mask = BODY_ALL, wake = true) {
+export function writePlanar(world, handles, n, data, mask = BODY_ALL, wake = true, rows = null) {
   const io = rapierBatchIOFor(world);
   if (!io) throw new Error('rapierBatchIO: world is not from the vendored Rapier runtime');
-  io.writePlanar(world, handles, n, data, mask, wake);
+  io.writePlanar(world, handles, n, data, mask, wake, rows);
 }
 
 function rawBodySetPtr(world) {
@@ -159,42 +161,50 @@ function createBatchIO(X) {
     vecFree(ptr, 0);
   }
 
+  function readBodyAt(set, h, out, o, mask) {
+    if (mask & BODY_TRANSLATION) readVec(rbTranslation(set, h) >>> 0, out, o + PLANAR_TX);
+    if (mask & BODY_ROTATION) {
+      const p = rbRotation(set, h) >>> 0;
+      if (direct) {
+        const f = view(), b = (p >>> 2) + PAYLOAD;
+        out[o + PLANAR_QX] = f[b]; out[o + PLANAR_QY] = f[b + 1];
+        out[o + PLANAR_QZ] = f[b + 2]; out[o + PLANAR_QW] = f[b + 3];
+      } else {
+        out[o + PLANAR_QX] = rx(p); out[o + PLANAR_QY] = ry(p);
+        out[o + PLANAR_QZ] = rz(p); out[o + PLANAR_QW] = rw(p);
+      }
+      rotFree(p, 0);
+    }
+    if (mask & BODY_LINVEL) readVec(rbLinvel(set, h) >>> 0, out, o + PLANAR_VX);
+    if (mask & BODY_ANGVEL) readVec(rbAngvel(set, h) >>> 0, out, o + PLANAR_WX);
+  }
+
+  function readRow(world, handles, row, out, mask) {
+    readBodyAt(rawBodySetPtr(world), handles[row], out, row * PLANAR_STRIDE, mask);
+  }
+
   function readPlanar(world, handles, n, out, mask = BODY_ALL) {
     const set = rawBodySetPtr(world);
-    const m = mask | 0;
     if (out.length < n * PLANAR_STRIDE) throw new RangeError('rapierBatchIO: out is shorter than n * PLANAR_STRIDE');
     for (let i = 0, o = 0; i < n; i++, o += PLANAR_STRIDE) {
-      const h = handles[i];
-      if (m & BODY_TRANSLATION) readVec(rbTranslation(set, h) >>> 0, out, o + PLANAR_TX);
-      if (m & BODY_ROTATION) {
-        const p = rbRotation(set, h) >>> 0;
-        if (direct) {
-          const f = view(), b = (p >>> 2) + PAYLOAD;
-          out[o + PLANAR_QX] = f[b]; out[o + PLANAR_QY] = f[b + 1];
-          out[o + PLANAR_QZ] = f[b + 2]; out[o + PLANAR_QW] = f[b + 3];
-        } else {
-          out[o + PLANAR_QX] = rx(p); out[o + PLANAR_QY] = ry(p);
-          out[o + PLANAR_QZ] = rz(p); out[o + PLANAR_QW] = rw(p);
-        }
-        rotFree(p, 0);
-      }
-      if (m & BODY_LINVEL) readVec(rbLinvel(set, h) >>> 0, out, o + PLANAR_VX);
-      if (m & BODY_ANGVEL) readVec(rbAngvel(set, h) >>> 0, out, o + PLANAR_WX);
+      readBodyAt(set, handles[i], out, o, mask);
     }
   }
 
-  function writePlanar(world, handles, n, data, mask = BODY_ALL, wake = true) {
+  function writePlanar(world, handles, n, data, mask = BODY_ALL, wake = true, rows = null) {
     const set = rawBodySetPtr(world);
-    if (data.length < n * PLANAR_STRIDE) throw new RangeError('rapierBatchIO: data is shorter than n * PLANAR_STRIDE');
+    if (rows === null && data.length < n * PLANAR_STRIDE) throw new RangeError('rapierBatchIO: data is shorter than n * PLANAR_STRIDE');
     const maskEach = typeof mask === 'number' ? -1 : 0;
     const wakeEach = wake === null || typeof wake !== 'object' ? -1 : 0;
     const allMask = maskEach ? mask | 0 : 0;
     const allWake = wakeEach ? (wake ? 1 : 0) : 0;
-    for (let i = 0, o = 0; i < n; i++, o += PLANAR_STRIDE) {
+    for (let i = 0; i < n; i++) {
       const m = maskEach ? allMask : mask[i] | 0;
       if (!m) continue;
       const w = wakeEach ? allWake : (wake[i] ? 1 : 0);
-      const h = handles[i];
+      const row = rows === null ? i : rows[i];
+      const h = handles[row];
+      const o = row * PLANAR_STRIDE;
       if (m & BODY_TRANSLATION) rbSetTranslation(set, h, data[o], data[o + 1], data[o + 2], w);
       if (m & BODY_ROTATION) {
         rbSetRotation(set, h, data[o + PLANAR_QX], data[o + PLANAR_QY], data[o + PLANAR_QZ], data[o + PLANAR_QW], w);
@@ -210,7 +220,7 @@ function createBatchIO(X) {
     }
   }
 
-  return Object.freeze({ readPlanar, writePlanar, direct, scratchPtr: scratch });
+  return Object.freeze({ readPlanar, readRow, writePlanar, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw
