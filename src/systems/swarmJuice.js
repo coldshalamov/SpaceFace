@@ -19,6 +19,9 @@
 //   swarm:bossDown     { name, wave } — champion defeat confirmation
 //   swarm:chainTier    { name, at, chain } — IGNITION/FLARE/NOVA/SUPERNOVA/SINGULARITY
 //   swarm:chainShatter { chain, best } — a broken chain is loud, never silent
+//   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
+//                      `feat:earned` receipt (achievements store) forwarded for the six verb
+//                      firsts only; chain_25/clean_round earn silently here
 //   swarm:announce     { kind: 'overdrive', text, count } — the chain's score cap opens its one
 //                      overdrive window (guns cycle ×rate while the chain holds); the call names
 //                      the gear change when it opens and when the break takes it away
@@ -85,6 +88,31 @@ export const SWARM_MOMENT_CUES = Object.freeze({
   chainTier: 'swarm.chainTier',       // IGNITION .. SINGULARITY
   chainShatter: 'swarm.chainShatter', // a broken chain
 });
+
+/**
+ * fh2-feel-verbs-mastery-marks — the six verb firsts that get a stencil stamp. Detection and
+ * once-ever persistence are the achievements store's (`feat:earned { id, wave }`); this table is
+ * presentation only: stamp text per id, and `hero` marks the feats that already land as hero
+ * beats (razor release, heavy throw-kill, plough kill) whose own beat plays its sound — their
+ * stamp adds NO stop and NO extra sound. The other three earn one quiet stamp cue (below).
+ * `chain_25` and `clean_round` are deliberately absent: they earn silently on this surface.
+ */
+export const SWARM_MASTERY_STAMPS = Object.freeze({
+  first_rope: Object.freeze({ text: 'FIRST ROPE', hero: false }),
+  first_throw: Object.freeze({ text: 'FIRST THROW', hero: false }),
+  razor_release: Object.freeze({ text: 'FIRST RAZOR RELEASE', hero: true }),
+  throw_kill_heavy: Object.freeze({ text: 'HEAVY GOES DOWN', hero: true }),
+  plough_kill: Object.freeze({ text: 'PLOUGH KILL', hero: true }),
+  tk_box_3: Object.freeze({ text: 'BIG BOX', hero: false }),
+});
+
+/**
+ * The non-hero stamp's quiet cue. The brief names `sfx_mastery_stamp`, but that recipe and its
+ * asset were deleted in gate18 (be52d63) because no event fired it then — the feat event exists
+ * now, the recipe does not come back in this job's files, so the stamp rides the existing quiet
+ * confirm voice at low gain instead of staying silent or borrowing `sfx_round_clear`.
+ */
+export const SWARM_MASTERY_STAMP_CUE = Object.freeze({ id: 'sfx_ui_confirm', gain: 0.35, rate: 1 });
 
 /**
  * Seconds between tally rows. The HUD reveals row i once i x this has passed since the clear
@@ -161,6 +189,10 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('swarm:supplyCollected', (p) => this._onSupplyCollected(p)));
     this._unsubs.push(this.bus.on('service:completed', (p) => this._onServiceCompleted(p)));
     this._unsubs.push(this.bus.on('swarm:cryoWeather', (p) => this._onCryoWeather(p)));
+    // fh2-feel-verbs-mastery-marks — the achievements store's once-ever receipt, forwarded to
+    // the stamp surface. Ungated by ruleset on purpose: a first is a first in Swarm and in
+    // Adventure alike, and the store already proved the deed once-ever.
+    this._unsubs.push(this.bus.on('feat:earned', (p) => this._onMasteryFeat(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -224,6 +256,7 @@ export const swarmJuice = {
     this._recoveryCalls = new Set(); // `${wave}:${text}` — each recovery named once per round
     this._crushPending = new Map();  // entityId -> { toyId, attackerId, tick } awaiting the kill
     this._crushSpoken = new Set();   // `${entityId}:${tick}` already given its machine word
+    this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
   },
 
   _onKilled(payload) {
@@ -623,6 +656,31 @@ export const swarmJuice = {
     const words = SWARM_CRYO_CUES[payload.role];
     const text = words && words[payload.cue];
     if (text) this._emit('swarm:announce', { kind: 'cryo', text, count: 1 });
+  },
+
+  /**
+   * fh2-feel-verbs-mastery-marks — forward the store's once-ever `feat:earned` for the six
+   * stamped firsts. Unknown ids and the silent two (`chain_25`, `clean_round`) stamp nothing.
+   * The store emits once ever per profile; this layer also stamps once per run, so a repeated
+   * receipt in one run cannot re-stamp (a fresh run re-arms only what the store re-earns,
+   * which after the first earning is nothing). Hero-beat feats request NO sound and no stop —
+   * the hero beat already played its own; the other three play the one quiet stamp cue. No
+   * world stop anywhere on this path.
+   */
+  _onMasteryFeat(payload) {
+    if (!payload || typeof payload.id !== 'string') return;
+    const stamp = SWARM_MASTERY_STAMPS[payload.id];
+    if (!stamp) return;
+    if (!this._masteryStampsSeen) this._masteryStampsSeen = new Set();
+    if (this._masteryStampsSeen.has(payload.id)) return;
+    this._masteryStampsSeen.add(payload.id);
+    this._emit('swarm:masteryStamp', {
+      id: payload.id,
+      text: stamp.text,
+      wave: Number.isFinite(payload.wave) ? payload.wave : null,
+      hero: stamp.hero,
+    });
+    if (!stamp.hero) this._emit('audio:cue', { ...SWARM_MASTERY_STAMP_CUE });
   },
 
   _onChain(payload) {

@@ -52,6 +52,8 @@ const TALLY_HOLD_S = 1.7;
 const CARD_TTL_S = 1.55;
 const BOSSDOWN_TTL_S = 1.5;
 const SHATTER_TTL_S = 1.25;
+/** fh2-feel-verbs-mastery-marks — a first's stencil stamp holds top-centre for this long. */
+export const SWARM_MASTERY_STAMP_TTL_S = 0.9;
 // Exactly one short headline at a time across calls, beats, and shatter — high enough not to cross the ship.
 const MAX_CALL_LINES = 1;
 // Higher speaks over lower. Boss beats outrank kill words; counted repeats and small receipts
@@ -232,6 +234,8 @@ export const swarmJuiceHud = {
     // The one word surface: `swarm:word` (multi-kills and hero beats only) paints a stencilled
     // word at the kill point. Per-kill `swarm:killPopup` is the score ledger and paints nothing.
     this._unsubs.push(this.bus.on('swarm:word', (p) => this._onWord(p)));
+    // fh2-feel-verbs-mastery-marks — the detector's stamp receipt for a once-ever first.
+    this._unsubs.push(this.bus.on('swarm:masteryStamp', (p) => this._onMasteryStamp(p)));
     this._unsubs.push(this.bus.on('swarm:announce', (p) => this._onAnnounce(p)));
     this._unsubs.push(this.bus.on('swarm:roundSlam', (p) => this._onSlam(p)));
     this._unsubs.push(this.bus.on('swarm:roundClear', (p) => this._onClear(p)));
@@ -312,6 +316,7 @@ export const swarmJuiceHud = {
     this._isBossClass = null;
     this._mawAperture = {};
     this._shatter = null;
+    this._stamp = null;
     this._boardOn = false;
     this._level = 'full';
     this._stageBannerBeat = '';
@@ -361,7 +366,37 @@ export const swarmJuiceHud = {
     this._level = arcadeEffectsLevel(st.settings);
     const visible = live && st.mode === 'flight' && !(st.ui && st.ui.docked)
       && this._level !== 'off';
-    if (!visible) { this._hide(); return; }
+    if (!visible) {
+      // fh2-feel-verbs-mastery-marks — a first stamps in Adventure too: outside a Swarm run
+      // the stamp is the only piece this layer paints, alone, in flight, never docked, and
+      // never under Arcade effects Off.
+      const stampNow = Number.isFinite(st.simTime) ? st.simTime : 0;
+      const stampLive = !!this._stamp && stampNow < this._stamp.until
+        && !!run && run.phase !== 'inactive' && st.mode === 'flight'
+        && !(st.ui && st.ui.docked) && this._level !== 'off';
+      if (!stampLive) {
+        if (this._stamp && stampNow >= this._stamp.until) this._stamp = null;
+        this._hide();
+        return;
+      }
+      const stampDom = this._ensureDom();
+      if (!stampDom) return;
+      this._show(stampDom);
+      swarmChainBridge.bannerActive = false;
+      swarmChainBridge.subCallActive = false;
+      swarmChainBridge.clearActive = false;
+      setHidden(stampDom.hero, true);
+      setHidden(stampDom.calls, true);
+      setHidden(stampDom.shatter, true);
+      setHidden(stampDom.slam, true);
+      setHidden(stampDom.tally, true);
+      setHidden(stampDom.card, true);
+      setHidden(stampDom.boss, true);
+      setHidden(stampDom.bossDown, true);
+      this._text(stampDom.stamp, this._stamp.text);
+      setHidden(stampDom.stamp, false);
+      return;
+    }
     const dom = this._ensureDom();
     if (!dom) return;
     this._show(dom);
@@ -612,6 +647,11 @@ export const swarmJuiceHud = {
       setHidden(dom.shatter, true);
     }
 
+    // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
+    if (this._stamp && simNow >= this._stamp.until) this._stamp = null;
+    setHidden(dom.stamp, !this._stamp);
+    if (this._stamp) this._text(dom.stamp, this._stamp.text);
+
     // --- the kill word (one at a time; pool stays clean with zero layout reads) --
     let write = 0;
     for (let i = 0; i < this._popups.length; i++) {
@@ -755,6 +795,22 @@ export const swarmJuiceHud = {
       rec.entry = null; node.hidden = true;
     };
     this._popups.push(rec);
+  },
+
+  /**
+   * fh2-feel-verbs-mastery-marks — model only: the stamp lands top-centre for
+   * SWARM_MASTERY_STAMP_TTL_S (0.9 s) and never queues behind the announcer; a newer
+   * stamp replaces an older one still up. Painting happens in update(), in Swarm and
+   * alone in Adventure flight.
+   */
+  _onMasteryStamp(p) {
+    if (!p || typeof p.text !== 'string' || !p.text) return;
+    const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    this._stamp = {
+      id: typeof p.id === 'string' ? p.id : '',
+      text: p.text,
+      until: now + SWARM_MASTERY_STAMP_TTL_S,
+    };
   },
 
   // One announcer voice at a time (20_THE_FIRST_HOUR rule 2: danger > verb > objective > callout
@@ -979,6 +1035,9 @@ export const swarmJuiceHud = {
     calls.hidden = true;
     const shatter = makeNode(doc, 'div', 'sf-sj__shatter', col);
     shatter.hidden = true;
+    // fh2-feel-verbs-mastery-marks — the once-ever first, stamped top-centre in stencil.
+    const stamp = makeNode(doc, 'div', 'sf-sj__stamp', col);
+    stamp.hidden = true;
 
     // The round slam.
     const slam = makeNode(doc, 'div', 'sf-sj__slam', col);
@@ -1046,7 +1105,7 @@ export const swarmJuiceHud = {
     host.appendChild(root);
     this._dom = {
       root, hero, heroTier, heroFig, heroMix, heroBest, heroDeplete,
-      calls, shatter, slam, slamKicker, slamTitle, slamSub, slamAnswer, slamKiln,
+      calls, shatter, stamp, slam, slamKicker, slamTitle, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown,
     };
@@ -1146,6 +1205,19 @@ body.sf-swarm-hud .sf-sj__boss,
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-sj-drop .42s ease-out both; }
 .sf-sj__shatter[hidden] { display:none; }
+/* — the mastery stamp: a once-ever first, slapped on slightly crooked in the stencil face — */
+.sf-sj__stamp { order:2; padding:5px 18px 6px; text-align:center;
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif);
+  font-weight:800; font-size:21px; line-height:1.1; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--dp-lamp-hot, #ffd98c);
+  border:2px solid var(--dp-lamp, #f2b950); border-radius:4px;
+  background:rgb(8 10 14 / .72);
+  text-shadow:0 1px 0 rgb(0 0 0 / .6);
+  transform:rotate(-2deg);
+  animation:sf-sj-stampin .18s ease-out both; }
+.sf-sj__stamp[hidden] { display:none; }
+@keyframes sf-sj-stampin { from { opacity:0; transform:rotate(-6deg) scale(1.6); }
+  to { opacity:1; transform:rotate(-2deg) scale(1); } }
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
   align-items:center; gap:2px;
@@ -1283,11 +1355,13 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj[data-level="reduced"] .sf-sj__call, .sf-sj[data-level="reduced"] .sf-sj__slam,
 .sf-sj[data-level="reduced"] .sf-sj__tallyrow, .sf-sj[data-level="reduced"] .sf-sj__card,
 .sf-sj[data-level="reduced"] .sf-sj__shatter, .sf-sj[data-level="reduced"] .sf-sj__bossdown,
+.sf-sj[data-level="reduced"] .sf-sj__stamp,
 .sf-sj[data-level="reduced"] .sf-sj__pop { animation:none; }
 .sf-sj[data-level="reduced"] .sf-sj__bossburn, .sf-sj[data-level="reduced"] .sf-sj__bossfill { transition:none; }
 html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam,
 html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card,
 html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown,
+html.sf-reduce-motion .sf-sj__stamp,
 html.sf-reduce-motion .sf-sj__pop { animation:none; }
 html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
 
@@ -1295,7 +1369,7 @@ html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill {
   html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
 
 @media (forced-colors: active) {
-  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdown, .sf-sj__kilnline, .sf-sj__kilnname { color:CanvasText; text-shadow:none; }
+  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdown, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp { color:CanvasText; text-shadow:none; }
   .sf-sj__bossfill, .sf-sj__herodeplete { background:Highlight; forced-color-adjust:none; }
 }
 `;
