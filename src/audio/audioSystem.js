@@ -5058,7 +5058,8 @@ export const audio = {
     // re-minting its whole synth graph — the buffer was rendered by the same playRecipe
     // graph, so rate/detune/peak land identical by construction. synthPeak <= 0 means a
     // resident/designed sample carries 100% of the body; the silent synth layer is skipped.
-    const bakedBuffer = (synthPeak > 0 && !isLoopRecipe) ? this._bakedBufferFor(recipeId, recipe) : null;
+    const bakedBuffer = (synthPeak > 0 && !isLoopRecipe && !(opts.volleyLayers > 1))
+      ? this._bakedBufferFor(recipeId, recipe) : null;
 
     let dest = targetBus;
     let panner = null;
@@ -5111,7 +5112,7 @@ export const audio = {
       voice = playRecipe(ctx, recipe, dest, {
         peakGain: synthPeak, detune: voiceDetune, rate, lockRate, rateIsVariation,
         id: rt._nextVoiceId++, trackId: opts.trackId || null,
-        startTime: opts.startTime,
+        startTime: opts.startTime, volleyLayers: opts.volleyLayers,
       }, rt._caches);
     }
     if (!voice) return null;
@@ -5639,6 +5640,14 @@ export const audio = {
       entity: owner,
       primary: p.ownerId != null && p.ownerId === this.state.playerId,
     });
+    if (p.volleyLayers > 0 && p.ownerId === this.state.playerId) {
+      this.play(combatVerbRecipe('volley:layer'), {
+        position: p.origin,
+        gain: 0.34,
+        playerOwned: true,
+        volleyLayers: p.volleyLayers,
+      });
+    }
     // Heavy mounts earn their capacitor spool on the recharge tail (see _maybeChargeWhine).
     this._maybeChargeWhine(p, owner);
   },
@@ -5815,17 +5824,6 @@ export const audio = {
       entity: isPlayerHit ? target : attacker,
       velocity: isPlayerHit ? undefined : (attacker && attacker.vel),
     });
-    // W1: a pierce-through is the one hit that should sound like it went THROUGH — a quiet
-    // brightened echo of the same impact voice, pitched up and pulled back, never a second recipe.
-    if (p.pierceThrough === true && !playerSignature) {
-      this.play(recipeId, {
-        position: hitPosition,
-        gain: gain * 0.5,
-        rate: baseRate * voicePerformance.rateScale * 1.55,
-        entity: attacker,
-        velocity: attacker && attacker.vel,
-      });
-    }
   },
 
   _onDoctrineTelegraphAudio(p) {

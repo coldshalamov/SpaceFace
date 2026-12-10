@@ -76,6 +76,7 @@ import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImp
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
 import {
   SWARM_RANK_RAPID_ID, SWARM_RANK_RAPID_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
+  SWARM_RANK_SHOT_ID, swarmRunRank,
 } from '../data/swarmRanks.js';
 import { gunFamilyOf, rockKickSpeed } from '../data/gunFamilies.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -677,7 +678,10 @@ function armFirePayloadSnapshot(bus) {
   }
 }
 function createFireGunPayload() {
-  return { ownerId: null, ownerGeneration: null, tick: null, weaponId: null, hardpointIdx: null, origin: null, dir: null };
+  return {
+    ownerId: null, ownerGeneration: null, tick: null, weaponId: null,
+    hardpointIdx: null, origin: null, dir: null, volleyLayers: 0,
+  };
 }
 function createFireBeamPayload() {
   return {
@@ -2228,6 +2232,9 @@ export const weapons = {
     fp.hardpointIdx = w.slotIndex;
     fp.origin = origin;
     fp.dir = dir;
+    const extraBolts = def.coneHalfAngleDeg > 0 ? 0 : (spec?.emitter?.rootCount || 1) - 1;
+    fp.volleyLayers = isPlayer && extraBolts > 0 && state.run?.ruleset === 'swarm'
+      ? Math.min(extraBolts, swarmRunRank(state.run, SWARM_RANK_SHOT_ID)) : 0;
     try {
       this.bus.emit('combat:fire', fp);
     } finally {
@@ -2615,6 +2622,12 @@ export const weapons = {
         const mag = Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1;
         payload.pierceDir = { x: (Number(pv.x) || 0) / mag, z: (Number(pv.z) || 0) / mag };
       }
+      // The worker snapshots the raw contact before weapon listeners settle it.
+      // Publish the confirmed pass-through at its owner, like the bounce below.
+      const at = payload.pos || projectile.pos;
+      this.bus?.emit('projectile:pierced', {
+        ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z,
+      });
     }
     // SEED-SW-18 hull ricochet: a surface target's bounce is resolved inside
     // resolveLiveAttackHit; a ship/drone contact consumes the shot instead. A disc spends the
@@ -2662,6 +2675,7 @@ export const weapons = {
         rank: Math.max(1, (Number(live.spec?.trajectory?.bounces) || 0) - (Number(live.runtime?.remaining?.bounces) || 0)),
         projectileId: projectile.id,
         ownerId: projectile.ownerId ?? null,
+        targetId: payload.targetId,
       });
     }
     if (result.consume && this._attackLive.get(projectile.id) === live) this._attackLive.delete(projectile.id);

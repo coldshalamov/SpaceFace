@@ -998,6 +998,42 @@ export const RECIPES = [
     gainMult: 0.7,
     reverbMix: 0.18, reverbDecay: 0.9,
   },
+  {
+    id: 'sfx_swarm_rank_pick',
+    category: 'ui', type: 'oscillator', wave: 'triangle',
+    baseFreq: 392, freqSweep: [392, 588], sweepTimeS: 0.07,
+    gainEnvelope: { attack: 0.003, decay: 0.06, sustain: 0.24, release: 0.17 },
+    filterType: 'lowpass', filterFreq: 2450, filterQ: 0.7,
+  },
+  {
+    id: 'sfx_swarm_volley_body',
+    category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 240, freqSweep: [240, 92], sweepTimeS: 0.058,
+    gainEnvelope: { attack: 0.002, decay: 0.04, sustain: 0, release: 0.045 },
+  },
+  {
+    id: 'sfx_swarm_bolt_bounce',
+    category: 'combat', type: 'oscillator', wave: 'triangle',
+    baseFreq: 1240, freqSweep: [1240, 870], sweepTimeS: 0.045,
+    gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.06 },
+    transientClick: { gain: 0.36 },
+  },
+  {
+    id: 'sfx_swarm_bolt_pierce',
+    category: 'combat', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 295, freqSweep: [295, 760], sweepTimeS: 0.055,
+    gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.065 },
+    filterType: 'bandpass', filterFreq: 2100, filterQ: 1.25,
+  },
+  {
+    id: 'sfx_swarm_god_stinger',
+    category: 'combat', type: 'oscillator', wave: 'triangle',
+    baseFreq: 165, freqSweep: [165, 495], sweepTimeS: 0.23,
+    gainEnvelope: { attack: 0.026, decay: 0.18, sustain: 0.4, release: 0.36 },
+    subBass: { startFreq: 82.5, endFreq: 55, dur: 0.38, gain: 0.58 },
+    filterType: 'lowpass', filterFreq: 2100, filterQ: 0.7,
+  },
+
   // --- Swarm moments (swarmJuice cue table) -------------------------------------------------
   // The round slam's impact: one low sine drop with a dull click on the front, no tail worth
   // naming. The stinger swells in just behind it; played at rate 0.72 it is the boss-round

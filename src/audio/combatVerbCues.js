@@ -1,6 +1,9 @@
 // Every player-caused gameplay emit names an existing recipe, or SILENT with a reason.
 // No new recordings. Internal bookkeeping may be SILENT.
 
+import { GOD_RANK_TOTAL, isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
+import { SWARM_CUE_IMPORTANCE } from './cuePriorityBus.js';
+import { admitLayerVoice } from './hitVoice.js';
 import { registerFeelVerbCues } from './feelVerbCues.js';
 
 const SILENT = (reason) => Object.freeze({ recipe: 'SILENT', reason });
@@ -49,6 +52,14 @@ const REFUSAL_ROW = Object.freeze({
   reason: '',
 });
 
+const SWARM_RANK_CUES = Object.freeze({
+  'pick:rank': 'sfx_swarm_rank_pick',
+  'volley:layer': 'sfx_swarm_volley_body',
+  'bolt:bounce': 'sfx_swarm_bolt_bounce',
+  'bolt:pierce': 'sfx_swarm_bolt_pierce',
+  'god:stinger': 'sfx_swarm_god_stinger',
+});
+
 export const COMBAT_VERB_CUES = Object.freeze({
   fire: 'sfx_wpn_pulse_laser',
   hit: 'sfx_hull_scrape',
@@ -71,9 +82,14 @@ export const COMBAT_VERB_CUES = Object.freeze({
 
 export const PLAYER_ACTION_CUES = Object.freeze({
   ...COMBAT_VERB_CUES,
+  ...SWARM_RANK_CUES,
   'combat:fire': 'sfx_wpn_pulse_laser',
   'combat:shove': 'sfx_bomb_concussion_shove',
   'projectile:hit': 'sfx_hull_scrape',
+  'projectile:bounced': SWARM_RANK_CUES['bolt:bounce'],
+  'projectile:pierced': SWARM_RANK_CUES['bolt:pierce'],
+  'run:primitiveRanked': SWARM_RANK_CUES['pick:rank'],
+  'pilot:nodeTaken': SWARM_RANK_CUES['pick:rank'],
   shieldRestored: 'sfx_shield_restore',
 
   'mining:start': 'sfx_mining_beam',
@@ -362,6 +378,11 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'combat:fire': 'audioSystem._onFire',
   'combat:shove': 'audioSystem combat:shove',
   'projectile:hit': 'audioSystem._onHit',
+  'pick:rank': 'run:primitiveRanked / pilot:nodeTaken',
+  'volley:layer': 'audioSystem._onFire',
+  'bolt:bounce': 'projectile:bounced',
+  'bolt:pierce': 'projectile:pierced',
+  'god:stinger': 'run:primitiveRanked',
   shieldRestored: 'audioSystem shieldRestored',
   'mining:start': 'audioSystem._onMiningStart',
   'mining:tick': 'audioSystem._onMiningTick',
@@ -540,9 +561,43 @@ export function throwImpactRecipe(mass, fallback) {
   return 'sfx_throw_impact_medium';
 }
 
+function playRankPick(host, total, ranked) {
+  const played = host._onCue({
+    id: combatVerbRecipe('pick:rank'),
+    cueId: 'pick:rank',
+    importance: SWARM_CUE_IMPORTANCE['pick:rank'],
+    gain: 0.72,
+    rate: 2 ** (Math.max(0, total - 1) / 24),
+  });
+  // runSession commits one rank per pick, so only the threshold pick earns the stinger.
+  if (ranked && total === GOD_RANK_TOTAL) {
+    host._onCue({
+      id: combatVerbRecipe('god:stinger'),
+      cueId: 'god:stinger',
+      importance: SWARM_CUE_IMPORTANCE['god:stinger'],
+      gain: 0.8,
+    });
+  }
+  return played;
+}
+
 export function playAuthoredVerbCue(host, id, payload) {
   const row = combatVerbCueRow(id);
   if (!host || !row || row.recipe === 'SILENT' || !row.recipe) return null;
+  if (id === 'run:primitiveRanked') {
+    if (!Number.isInteger(payload?.total) || payload.total < 1) return null;
+    return playRankPick(host, payload.total, true);
+  }
+  if (id === 'pilot:nodeTaken') {
+    if (payload?.door !== 'swarm' || isSwarmRankCardId(payload.nodeId)) return null;
+    return playRankPick(host, swarmRankTotal(host.state.run), false);
+  }
+  if (id === 'projectile:bounced' || id === 'projectile:pierced') {
+    if (host.state?.playerId == null || payload?.ownerId !== host.state.playerId) return null;
+    const book = host.rt._layerVoiceBook || (host.rt._layerVoiceBook = Object.create(null));
+    if (!admitLayerVoice(book, payload.targetId, id, host._wallClockMs())) return null;
+    return host.play(row.recipe, { gain: 0.48, position: { x: payload.x, z: payload.z }, playerOwned: true });
+  }
   if (id === 'massline:throw') {
     const rt = host.rt || (host.rt = {});
     const book = rt._throwQuietAt || (rt._throwQuietAt = new Map());

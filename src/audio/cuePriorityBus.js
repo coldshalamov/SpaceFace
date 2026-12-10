@@ -4,6 +4,10 @@
 export const PRIORITY_DUCK_THRESHOLD = 0.8;
 export const PRIORITY_DUCK_DURATION_MS = 250;
 export const PRIORITY_DUCK_DB = -8;
+export const SWARM_CUE_IMPORTANCE = Object.freeze({
+  'pick:rank': 0.84,
+  'god:stinger': 0.96,
+});
 export const PRIORITY_DUCK_TARGETS = Object.freeze(['weaponLoop', 'engineLoop']);
 export const PRIORITY_DUCK_UNAFFECTED_TARGETS = Object.freeze([
   'critical',

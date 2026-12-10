@@ -13,6 +13,7 @@
 import { RECIPES } from '../data/audioRecipes.js';
 
 const TWO_PI = Math.PI * 2;
+const MAX_VOLLEY_LAYERS = 4;
 
 // Default oscillator wave per recipe type / category (recipes don't always specify `wave`).
 function waveFor(recipe) {
@@ -344,8 +345,8 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
   const repeatCount = Math.max(0, Number(recipe.repeatCount) || 0);
   const repeatIntervalS = Math.max(0, Number(recipe.repeatIntervalS) || 0);
 
-  function addSubVoice(subRecipe, startTime, gainMult, freqMult) {
-    const rate = pickRate(subRecipe, opts);
+  function addSubVoice(subRecipe, startTime, gainMult, freqMult, rateMult = 1) {
+    const rate = pickRate(subRecipe, opts) * rateMult;
     const subPeak = Math.max(0.0001, peak * gainMult);
     const sub = buildRecipeVoice(ctx, subRecipe, vGain, startTime, rate, detune, subPeak, freqMult, caches);
     subVoices.push(sub);
@@ -370,6 +371,12 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
 
   // Build the initial sound (may be a layered recipe).
   buildLayers(recipe, 1, 1, t0);
+
+  // A ranked volley adds lower, slightly staggered transients inside one pooled voice.
+  const volleyLayers = Math.min(MAX_VOLLEY_LAYERS, opts.volleyLayers || 0);
+  for (let layer = 1; layer < volleyLayers; layer++) {
+    addSubVoice(recipe, t0 + layer * 0.009, 1 - layer * 0.15, 1, 1 - layer * 0.12);
+  }
 
   // Schedule additional repeats at fixed intervals, each with fresh pitch randomization.
   for (let n = 1; n <= repeatCount; n++) {
