@@ -78,6 +78,15 @@ export function tryClaimLivePieces(state, count) {
   return true;
 }
 
+// Read-only twin of the claim: would this ring fit the shared cap right now? Callers that must
+// name a death before the shards spawn (the kill receipt's shatter marker) ask here instead of
+// claiming early — spawnShatterShards still owns the one claim.
+export function livePiecesFit(state, count) {
+  const n = Math.max(0, Math.trunc(finite(count)));
+  if (!state || !(n > 0)) return false;
+  return livePieceBudget(state).count + n <= PHYSICAL_BREAKUP_LAW.livePieceCap;
+}
+
 function plainSalvagePool(entity) {
   const pool = entity?.data?.salvagePool;
   if (pool == null) return true;

@@ -52,6 +52,7 @@ import {
   hotDebrisContactScale,
   holdAttachedPlatingLifetimes,
   isSlamFractureCandidate,
+  livePiecesFit,
   noteLethalBlow,
   notePendingSlam,
   resetPendingSlams,
@@ -670,11 +671,15 @@ export const collisionConsequences = {
         clearPendingSlam(target.id);
       }
     }
+    // The kill receipt is emitted by the damage routing below, before the shards spawn, so the
+    // shatter marker rides the packet instead of the renderer pairing two events. It names the
+    // ring only when the shared cap admits it now; a refused ring leaves an ordinary death.
+    const shatterWillSpawn = !!shatterPlan && livePiecesFit(state, shatterPlan.count);
     // OVH-01c1 — a pilot kill lands in the ordinary kill slot: after the pending-slam note
     // arms the existing hull-burst fling, before the contact's own damage is routed.
     if (pilot.kill) {
       const pilotKillResult = this._routePilotCollisionKill(
-        target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap);
+        target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterWillSpawn);
       this._maybeLastStandRepair(
         entityById(state, state.playerId),
         { provenance: { actorId: pilot.kill.attackerId } },
@@ -694,14 +699,14 @@ export const collisionConsequences = {
       damage = Math.max(damage, targetHullBefore + Math.max(0, finite(target.shield)));
     }
     const damageResult = damage > 0
-      ? this._routeImpactDamage(target, other, receipt, damage, chainContact)
+      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterWillSpawn)
       : null;
     // Resistances can still leave a shattered hull standing after the lifted packet; one
     // reinforcement through the same damage writer finishes the authored shatter death.
     if (shatterPlan && damageResult && damageResult.ok === true && target.alive !== false) {
       const leftNow = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
       if (leftNow > 0) {
-        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact);
+        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterWillSpawn);
       }
     }
     // OVH-01c1 juggernaut_last_stand — below 15 % hull, collision damage the player dealt
@@ -809,7 +814,7 @@ export const collisionConsequences = {
     for (const shard of shards) this._tearOffLive.add(shard.id);
   },
 
-  _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null) {
+  _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null, shattered = false) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function') return null;
     const sourceKind = `collision_${receipt.surface}`;
@@ -851,6 +856,9 @@ export const collisionConsequences = {
         impulseProvenance: receipt.provenance.tag,
         collisionPresentation,
         ...(chainWitness ? { chainWitness } : {}),
+        // This impact kills a frozen hull by shatter: the kill receipt names it so the
+        // renderer draws the ice burst only, never the warm ship-death explosion over it.
+        ...(shattered ? { shattered: true } : {}),
       },
     });
     // A physical blow breaks wreckage regardless of the dead body's former team.
@@ -1089,7 +1097,7 @@ export const collisionConsequences = {
    * A boss target passes a fixed structural cap instead — the champion cannot be one-shot by
    * a rock or a wall, but the contact still pays a real chunk of its pool.
    */
-  _routePilotCollisionKill(target, attackerId, sourceKind, tick, structuralCap = 0) {
+  _routePilotCollisionKill(target, attackerId, sourceKind, tick, structuralCap = 0, shattered = false) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function' || !target || target.alive === false) return null;
     const left = Math.max(0, Number(target.hull) || 0)
@@ -1101,7 +1109,7 @@ export const collisionConsequences = {
       damageType: 'kinetic',
       pos: target.pos ? { x: Number(target.pos.x) || 0, z: Number(target.pos.z) || 0 } : null,
       shieldBypass: 1,
-      source: { kind: sourceKind, impulseProvenance: 'pilot_kick' },
+      source: { kind: sourceKind, impulseProvenance: 'pilot_kick', ...(shattered ? { shattered: true } : {}) },
     });
     packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true, structuralHull: true };
     return kernel.routeDamage({

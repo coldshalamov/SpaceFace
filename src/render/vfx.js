@@ -13565,7 +13565,9 @@ export const vfx = {
         if (e.flags && e.flags.boosting) return true;
         const frame = e._flightFrame || {};
         if ((Number.isFinite(frame.throttle) && frame.throttle > 0.03)
-          || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)) {
+          || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)
+          || (Number.isFinite(e.presentationThrottle) && e.presentationThrottle > 0.03)
+          || (Number.isFinite(e.remoteEngineThrottle) && e.remoteEngineThrottle > 0.03)) {
           return true;
         }
         const actuators = this._actuatorsFor(e);
@@ -15308,9 +15310,22 @@ export const vfx = {
     const maxFromEntity = Number.isFinite(e.maxSpeed) ? e.maxSpeed : 0;
     const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
     const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
+    // Commanded throttle truth, wherever this row carries it: the flight frame in-page,
+    // the render-table copy on a worker facade (presentationThrottle), the vitals row
+    // remote audio reads (remoteEngineThrottle), or the slewed command itself. A worker
+    // facade row has no _flightFrame, so without these the resolver below fell back to
+    // glide speed — a coasting NPC glowed and a low-speed burn lagged. Known includes 0:
+    // a coasting ship must read dark, not speed-lit.
     let throttle = 0;
-    if (Number.isFinite(frame.throttle)) throttle = Math.max(0, Math.min(1.15, frame.throttle));
-    else if (Number.isFinite(frame.commandedThrottle)) throttle = Math.max(0, Math.min(1.15, frame.commandedThrottle));
+    let commandKnown = false;
+    if (Number.isFinite(frame.throttle)) { throttle = Math.max(0, Math.min(1.15, frame.throttle)); commandKnown = true; }
+    else if (Number.isFinite(frame.commandedThrottle)) { throttle = Math.max(0, Math.min(1.15, frame.commandedThrottle)); commandKnown = true; }
+    else if (Number.isFinite(e.presentationThrottle)) { throttle = Math.max(0, Math.min(1.15, e.presentationThrottle)); commandKnown = true; }
+    else if (Number.isFinite(e.remoteEngineThrottle)) { throttle = Math.max(0, Math.min(1.15, e.remoteEngineThrottle)); commandKnown = true; }
+    else {
+      const cmd = e.data && e.data.propulsionRuntime && e.data.propulsionRuntime.cmdThrottle;
+      if (Number.isFinite(cmd)) { throttle = Math.max(0, Math.min(1.15, cmd)); commandKnown = true; }
+    }
     // Pilot forward command (player only). Kept separate from physics main so a speed governor
     // that zeros applied force after boost cannot extinguish nozzle VFX while W is still held.
     let pilotForward = 0;
@@ -15337,15 +15352,19 @@ export const vfx = {
     // whole of every thrusting turn. Only the pilot's own brake darkens the bell while W is held.
     const pilotHoldsDrive = pilotForward > 0.05 && !(actuators && actuators.pilotBrake);
     const retroOnly = !!(md && md.retroOnly) && !pilotHoldsDrive;
+    if (pilotForward > 0.05) commandKnown = true;
     if (md) {
       if (retroOnly || (reverse > 0.05 && !pilotHoldsDrive)) {
         throttle = md.main;
       } else if (md.main > 0.001) {
-        throttle = md.main;
+        // Applied truth refines a known command but never erases it: at the governed
+        // ceiling applied force falls to ~0 while the ship is still burning at full
+        // throttle, and the plume must follow the burn, not the net force.
+        throttle = commandKnown ? Math.max(throttle, md.main) : md.main;
       } else if (pilotForward > 0.05) {
         throttle = Math.max(throttle, pilotForward);
       } else {
-        throttle = md.main;
+        throttle = commandKnown ? Math.max(throttle, md.main) : md.main;
       }
     }
     const cf = Math.cos(e.rot || 0);
@@ -15370,7 +15389,11 @@ export const vfx = {
     else if (pilotForward <= 0.05 && throttle < 0.08 && speedDrive > 0.2) {
       brake = Math.min(1, speedDrive * 0.55);
     }
-    let drive = Math.min(1.35, Math.max(throttle, forwardDrive * 0.85, speedDrive * 0.40) + boost * 0.45);
+    // Glide speed may only stand in for a burn when the row carries no throttle truth
+    // at all. With a known command (including a coasting 0) the plume follows the burn:
+    // speed terms would keep a coasting ship lit and lag a low-speed burn's start.
+    const speedStandIn = commandKnown ? throttle : Math.max(forwardDrive * 0.85, speedDrive * 0.40);
+    let drive = Math.min(1.35, Math.max(throttle, speedStandIn) + boost * 0.45);
     if (retroOnly) drive = 0;
     // Floor: while the pilot is commanding forward thrust, never let residual drive fall into the
     // idle/sleep band that blanks nozzle VFX (then only reappears when turning re-wakes the path).
@@ -16878,7 +16901,9 @@ export const vfx = {
       if (e.flags && e.flags.boosting) return true;
       const frame = e._flightFrame || {};
       if ((Number.isFinite(frame.throttle) && frame.throttle > 0.03)
-        || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)) {
+        || (Number.isFinite(frame.commandedThrottle) && frame.commandedThrottle > 0.03)
+        || (Number.isFinite(e.presentationThrottle) && e.presentationThrottle > 0.03)
+        || (Number.isFinite(e.remoteEngineThrottle) && e.remoteEngineThrottle > 0.03)) {
         return true;
       }
       const actuators = this._actuatorsFor(e);

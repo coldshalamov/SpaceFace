@@ -120,6 +120,7 @@ export function createCombatKernel(ctx, options = {}) {
         // law must never let occlude the kill it caused.
         if (bus) bus.emit('entity:killed', { id: target.id, killerId, type: target.type, pos: { x: target.pos.x, z: target.pos.z },
           ...(lethal?.hitTick == null ? null : { tick: lethal.hitTick, simTime: lethal.hitSimTime }),
+          ...(lethal?.shattered === true ? { shattered: true } : {}),
           impactorId: lethal?.packet?.source?.collisionPresentation?.otherId ?? null });
       }
     },

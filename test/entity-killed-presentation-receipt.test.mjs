@@ -172,6 +172,26 @@ test('receipt and every nested record are immutable and remain event-only', () =
     'transient presentation data must not enter entity, state, or save-shaped graphs');
 });
 
+test('a shattered lethal stamps the kill receipt so presentation draws the ice burst only', () => {
+  const target = ship(9, 1);
+  const state = killState(target);
+  const events = [];
+  const bus = createBus();
+  bus.on('entity:killed', (payload) => events.push({ event: 'entity:killed', payload }));
+  const system = Object.create(combat);
+  system.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
+
+  // The lethal the damage router now hands over for a frozen-hull shatter death
+  // (packet.source.shattered, derived in damage.js): it rides the kill payload, not the
+  // versioned presentation receipt.
+  const lethal = collisionLethal('terrain');
+  lethal.shattered = true;
+  system.kill(target, state.playerId, lethal);
+  const event = emitted(events, 'entity:killed');
+  assert.equal(event?.shattered, true);
+  assert.equal(event.presentation.shattered, undefined, 'the versioned receipt stays untouched');
+});
+
 test('a nearby NPC kill and its physical rupture leave the player camera steady', () => {
   const target = ship(9, 1, { x: 50, z: -4 });
   const killer = ship(8, 2);

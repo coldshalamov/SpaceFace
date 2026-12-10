@@ -799,8 +799,11 @@ export function createDamageRouter(context, statusService, options = {}) {
         targetHostileToPlayer,
         hitTick: input?.hitTick,
         hitSimTime: input?.hitSimTime,
+        // The packet source names a frozen-hull shatter death; the kill receipt carries it
+        // so presentation can draw the ice burst without the warm ship-death explosion.
+        shattered: packet?.source?.shattered === true,
       });
-      else fallbackKill(target, result.attackerId);
+      else fallbackKill(target, result.attackerId, packet);
     }
     return result;
   }
@@ -923,7 +926,7 @@ export function createDamageRouter(context, statusService, options = {}) {
     }
   }
 
-  function fallbackKill(target, killerId) {
+  function fallbackKill(target, killerId, packet) {
     target.alive = false;
     if (bus) bus.emit('entity:killed', {
       id: target.id,
@@ -932,6 +935,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       pos: { x: target.pos.x, z: target.pos.z },
       factionId: target.factionId || null,
       victimClass: target.data && target.data.shipClass || target.type,
+      ...(packet?.source?.shattered === true ? { shattered: true } : {}),
     });
   }
 

@@ -1011,6 +1011,10 @@ export const combat = {
         : killEndLabelFor(lethal) ? { cause: killEndLabelFor(lethal) }
           // R13-6: the press names its own end so a harness can class it as a room kill.
           : lethal?.origin?.kind === 'crusher_jaws' ? { cause: 'crusher' } : {}),
+      // A frozen hull that died by shatter: presentation draws the ice burst only, with no
+      // warm ship-death explosion or voice over it. Rides the payload like impactorId; it
+      // stays off the versioned presentation receipt.
+      ...(lethal?.shattered === true ? { shattered: true } : {}),
       // The collision partner — law's witness sightline must not let it occlude its own kill.
       impactorId: killImpactorId(lethal),
       impactorGeneration: killImpactorGeneration(lethal),
