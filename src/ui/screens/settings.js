@@ -593,7 +593,7 @@ const RESET_SKIP = Object.freeze({
 const RESET_FALLBACKS = Object.freeze({
   gameplay: Object.freeze({
     steeringView: 'auto', racingDistance: 80, racingHeight: 42, racingLookAhead: 24,
-    velocityVectoring: true, damageNumbers: true, powerFire: 'press', pilotPickAtOnce: false,
+    velocityVectoring: true, damageNumbers: true, powerFire: 'press',
   }),
   accessibility: Object.freeze({ textScale: 1 }),
 });
@@ -1125,9 +1125,6 @@ export const settingsScreen = {
         ['cinematic', 'Cinematic · brief slowdown'],
       ], (v) => this._set(ctx, 'gameplay', 'stuntMoments', v));
       rowSelect('Game speed', () => String(g.gameSpeed ?? 1), [['1', '100% · full speed'], ['0.9', '90%'], ['0.8', '80%'], ['0.7', '70% · assisted']], (v) => this._set(ctx, 'gameplay', 'gameSpeed', Number(v)));
-      // OVH-01b: when a level-up's cards appear. Absent = at the round's end (the shipped default).
-      rowToggle('Pick level-ups at once', () => g.pilotPickAtOnce === true, (v) => this._set(ctx, 'gameplay', 'pilotPickAtOnce', v === true));
-      build.note('Off: level-up cards wait for the end of the round. On: the cards appear the moment you level up and the fight slows to 15 % until you choose.');
       rowSelect('Flight model', () => s.controls.flightMode || 'assisted', [
         ['assisted', 'Assisted · easier to stop'],
         ['drift', 'Drift · slides farther'],
