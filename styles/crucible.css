@@ -1183,11 +1183,7 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
    RUN OVER (.sf-runover) — punchy arcade death beat + ring-free Fatal Blow & Last Hits card
    Uses the shared Deckplate metal & lamp palette (--dp-metal-0..3, --dp-ink*, --dp-lamp, --dp-danger).
    ============================================================================================ */
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover[data-plate="defeat"] {
-  background:
-    radial-gradient(560px 380px at 26% 24%, rgb(255 80 56 / .12), transparent 72%),
-    linear-gradient(90deg, rgb(8 9 12 / .94) 0%, rgb(8 9 12 / .88) 46%, rgb(8 9 12 / .64) 100%) !important;
-}
+/* The death plate's backing is the hall's warm shadow (RUN_OVER_CSS in crucibleResultsLayouts.js). */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__head {
   display: flex;
   align-items: center;
@@ -1229,8 +1225,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__figure {
   padding: 14px 18px;
-  background: var(--dp-fin-sheen), var(--dp-metal-1, #12151a);
-  border: 1px solid rgb(232 226 212 / .11);
   border-radius: 10px;
   box-shadow: var(--dp-fin-well);
 }
@@ -1316,8 +1310,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__foot {
   margin-top: 18px;
   padding: 14px 0 4px;
-  background: linear-gradient(180deg, rgb(8 9 12 / 0), rgb(8 9 12 / .9) 14px);
-  border-top: 0;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again {
   background: var(--dp-lamp, #f2b950);
