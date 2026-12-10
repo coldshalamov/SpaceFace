@@ -5,7 +5,7 @@
 
 import { createScoreDirector } from './scoreDirector.js';
 import { createRoomToneRuntime } from './roomTone.js';
-import { renderComposedSectorBedPcm } from './sectorScoreBeds.js';
+import { peekComposedBedPcm, primeComposedSectorBeds, requestComposedBedPcm } from './sectorScoreBeds.js';
 
 export const BAND_BED_PROFILES = Object.freeze({
   civil_service: profile({ waveA: 'square', waveB: 'sine', hzA: 118, hzB: 236, detune: 2,
@@ -112,7 +112,11 @@ export function createBandBedRuntime(ctx, destination, options = {}) {
         return null;
       }
 
-      if (!this.activeGraph || this.activeGraph.bedSig !== intent.bedSig) {
+      // A graph built on the oscillator fallback swaps to the composed PCM the moment the
+      // worker render lands, so a cold start still upgrades to the authored bed in place.
+      const pcmReady = !!(this.activeGraph && !this.activeGraph.usedPcm && intent.profile
+        && intent.profile.composition && peekComposedBedPcm(intent.profile));
+      if (!this.activeGraph || this.activeGraph.bedSig !== intent.bedSig || pcmReady) {
         this._fadeOutGraph(this.activeGraph);
         this.activeGraph = buildGraph(ctx, destination, intent.profileKey, intent.profile,
           this._noiseBuffer || (this._noiseBuffer = makeNoiseBuffer(ctx, random)));
@@ -158,6 +162,9 @@ export function createBandBedRuntime(ctx, destination, options = {}) {
       this._noiseBuffer = null;
     },
   };
+  // Behind the veil: the closed composed-bed set renders in the PCM worker from first audio
+  // graph build, so a sector entry in play only copies cached PCM into its buffer.
+  primeComposedSectorBeds();
   return runtime;
 }
 
@@ -234,8 +241,14 @@ function buildGraph(ctx, destination, profileKey, cfg, noiseBuffer) {
     nodes.push(oscillator, gain);
     sources.push(oscillator);
   };
-  if (cfg.composition && ctx.createBufferSource && ctx.createBuffer) {
-    const pcm = renderComposedSectorBedPcm(cfg);
+  // Composed beds play cached worker-rendered PCM (a sub-millisecond copy into the buffer);
+  // the render itself never runs here. A cold cache kicks the render and plays the oscillator
+  // carrier until it lands, then _applyCarrier swaps the graph over.
+  let usedPcm = false;
+  const pcm = cfg.composition && ctx.createBufferSource && ctx.createBuffer
+    ? peekComposedBedPcm(cfg)
+    : null;
+  if (pcm) {
     const buffer = ctx.createBuffer(1, pcm.length, 16000);
     buffer.getChannelData(0).set(pcm);
     const source = ctx.createBufferSource();
@@ -245,7 +258,9 @@ function buildGraph(ctx, destination, profileKey, cfg, noiseBuffer) {
     source.start();
     nodes.push(source);
     sources.push(source);
+    usedPcm = true;
   } else {
+    if (cfg.composition) void requestComposedBedPcm(cfg);
     addOscillator(cfg.waveA, cfg.hzA, 0, 0.54);
     addOscillator(cfg.waveB, cfg.hzB, cfg.detune, 0.26);
   }
@@ -264,7 +279,7 @@ function buildGraph(ctx, destination, profileKey, cfg, noiseBuffer) {
     sources.push(noise);
   }
 
-  return { profileKey, cfg, output, filter, panner, nodes, sources, stopped: false };
+  return { profileKey, cfg, output, filter, panner, nodes, sources, stopped: false, usedPcm };
 }
 
 function updateGraph(ctx, graph, intent, fadeTc) {

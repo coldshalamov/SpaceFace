@@ -1,6 +1,7 @@
 // AL-EAR-2: outer-sector compositions, not transpositions of one loop. Every row authors a
 // rhythm and contour; the existing score identity supplies mode/root/tempo and faction timbre.
 import { MODES, resolveFactionColour, resolveScoreIdentity, semitoneHz } from './scoreDirector.js';
+import { sharedAudioPcmWorkerClient } from './audioPcmWorkerClient.js';
 
 const PARTS = {
   sector_nyx_march: ['faction_quiet', [0, 0, 4, 0, 6, 4], [0, 4, 7, 12, 20, 28]],
@@ -86,4 +87,60 @@ export function renderComposedSectorBedPcm(bed, options = {}) {
     }
   }
   return pcm;
+}
+
+// Worker-backed PCM cache for the closed bed set. Rendering a bed costs tens of milliseconds
+// sample-by-sample, so in play the band reads PCM from here and never renders: primeComposed-
+// SectorBeds fires every bed at the closed set at audio-graph build (behind the veil, in the
+// worker), and a cold peek returns null so the band plays its oscillator carrier until the
+// render lands. renderComposedSectorBedPcm above stays the single render implementation,
+// now only called by the worker (and tests / offline renders).
+const bedPcmCache = new Map(); // sectorId -> Float32Array
+const bedPcmPending = new Map(); // sectorId -> Promise<Float32Array|null>
+
+export function composedBedPcmKey(bedOrId) {
+  if (typeof bedOrId === 'string') {
+    return bedOrId.startsWith('bed_') ? bedOrId.slice(4) : bedOrId;
+  }
+  if (!bedOrId || typeof bedOrId !== 'object') return null;
+  const raw = (bedOrId.composition && bedOrId.composition.id) || bedOrId.id;
+  if (typeof raw !== 'string' || !raw) return null;
+  return raw.startsWith('bed_') ? raw.slice(4) : raw;
+}
+
+/** Synchronous cache peek for the play path: cached PCM or null, never a render. */
+export function peekComposedBedPcm(bedOrId) {
+  const key = composedBedPcmKey(bedOrId);
+  return key ? bedPcmCache.get(key) || null : null;
+}
+
+export function requestComposedBedPcm(bedOrId) {
+  const key = composedBedPcmKey(bedOrId);
+  if (!key || !Object.hasOwn(COMPOSED_SECTOR_BEDS, key)) return Promise.resolve(null);
+  const cached = bedPcmCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const inflight = bedPcmPending.get(key);
+  if (inflight) return inflight;
+  const promise = sharedAudioPcmWorkerClient().requestBedPcm(key).then(
+    (pcm) => {
+      bedPcmPending.delete(key);
+      if (pcm && pcm.length > 0) {
+        const framed = pcm instanceof Float32Array ? pcm : new Float32Array(pcm);
+        bedPcmCache.set(key, framed);
+        return framed;
+      }
+      return null;
+    },
+    () => {
+      bedPcmPending.delete(key);
+      return null;
+    },
+  );
+  bedPcmPending.set(key, promise);
+  return promise;
+}
+
+/** Render the whole closed bed set in the worker; safe to call repeatedly (deduped). */
+export function primeComposedSectorBeds() {
+  for (const id of Object.keys(COMPOSED_SECTOR_BEDS)) void requestComposedBedPcm(id);
 }

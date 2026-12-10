@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { SECTORS } from '../src/data/sectors.js';
-import { COMPOSED_SECTOR_BEDS } from '../src/audio/sectorScoreBeds.js';
+import { COMPOSED_SECTOR_BEDS, renderComposedSectorBedPcm, requestComposedBedPcm } from '../src/audio/sectorScoreBeds.js';
+import { configureSharedAudioPcmWorkerClient } from '../src/audio/audioPcmWorkerClient.js';
 import { SECTOR_SCORE_IDENTITY, MODES, foldTonic } from '../src/audio/scoreDirector.js';
 import { resolveSectorBed, sectorBedToBandIntent } from '../src/audio/themeMatrix.js';
 import { renderSectorBedPcm } from '../src/audio/themeCompose.js';
@@ -71,7 +72,14 @@ test('blind PCM A/B: every neighbouring pair has a distinguishable spectral sign
   console.log(`Blind neighbouring-sector A/B: ${rows.length} pairs passed; .devshots/chain-ear/sector-listening-sheet.md`);
 });
 
-test('the live Band carrier plays composed PCM, reuses its buffer and retires sources on retune/destroy', () => {
+test('the live Band carrier plays composed PCM, reuses its buffer and retires sources on retune/destroy', async () => {
+  // Composed PCM now renders in the audio PCM worker, never on the play path; stand in for
+  // the worker with the same render function and prime the cache before the live assertions.
+  configureSharedAudioPcmWorkerClient({
+    requestBedPcm: async (bedId) => renderComposedSectorBedPcm(COMPOSED_SECTOR_BEDS[bedId]),
+    requestBarkPcm: async () => null,
+    dispose() {},
+  });
   const sources = [];
   const param = () => ({ value: 0, cancelScheduledValues() {}, setTargetAtTime() {} });
   const node = extra => ({ connect() {}, disconnect() {}, ...extra });
@@ -84,6 +92,8 @@ test('the live Band carrier plays composed PCM, reuses its buffer and retires so
     createBufferSource: () => { const s = node({ playbackRate: param(), starts: 0, stops: [], start() { this.starts++; }, stop(t) { this.stops.push(t); } }); sources.push(s); return s; },
   };
   const runtime = createBandBedRuntime(ctx, node({}), { random: () => 0.5 });
+  await requestComposedBedPcm(resolveSectorBed('sector_nyx_march'));
+  await requestComposedBedPcm(resolveSectorBed('sector_dione_lane'));
   const intent = sectorBedToBandIntent(resolveSectorBed('sector_nyx_march'));
   // Carrier-only call avoids room-tone sources; the host's place update is separately covered.
   runtime.setIntent({ ...intent, layer: null });
@@ -99,4 +109,5 @@ test('the live Band carrier plays composed PCM, reuses its buffer and retires so
   assert.ok(pcmSource.stops.length, 'outgoing phrase gets its bounded fade-stop');
   runtime.destroy();
   assert.ok(sources.every(s => s.stops.length));
+  configureSharedAudioPcmWorkerClient(null);
 });

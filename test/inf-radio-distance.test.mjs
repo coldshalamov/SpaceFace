@@ -11,8 +11,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveBarkVoice, withRadioBand, radioBandForDistance, RADIO_MID_WU, RADIO_FAR_WU } from '../src/audio/barkVoice.js';
-import { cachedBarkBuffer } from '../src/audio/barkPcmCache.js';
+import { resolveBarkVoice, withRadioBand, radioBandForDistance, renderBarkUtterancePcm, RADIO_MID_WU, RADIO_FAR_WU } from '../src/audio/barkVoice.js';
+import { cachedBarkBuffer, requestBarkBuffer } from '../src/audio/barkPcmCache.js';
+import { configureSharedAudioPcmWorkerClient } from '../src/audio/audioPcmWorkerClient.js';
 
 const NEAR = resolveBarkVoice({ factionId: 'faction_vael', situation: 'scan', line: 'Contact checked.' });
 
@@ -51,10 +52,26 @@ test('intimate voices never ride a far carrier', () => {
   assert.equal(withRadioBand(named, RADIO_FAR_WU + 100), named, 'a named contact keeps its one voice');
 });
 
-test('the PCM cache treats the band as part of the body', () => {
-  const ctx = { createBuffer: (ch, len, sr) => ({ length: len, sampleRate: sr, getChannelData: () => new Float32Array(len) }) };
-  const near = cachedBarkBuffer(ctx, new Map(), NEAR);
-  const far = cachedBarkBuffer(ctx, new Map(), withRadioBand(NEAR, RADIO_FAR_WU + 100));
-  assert.notEqual(near, far, 'a far hail is a different buffer');
-  assert.equal(near.length, far.length, 'same words, same duration');
+test('the PCM cache treats the band as part of the body', async () => {
+  // The render runs in the audio PCM worker; stand in for it with the same render function.
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: async (resolved) => renderBarkUtterancePcm(resolved, { sampleRate: 16000 }),
+    requestBedPcm: async () => null,
+    dispose() {},
+  });
+  try {
+    const ctx = { createBuffer: (ch, len, sr) => ({ length: len, sampleRate: sr, getChannelData: () => new Float32Array(len) }) };
+    const cache = new Map();
+    const farResolved = withRadioBand(NEAR, RADIO_FAR_WU + 100);
+    // Play-path peek on a cold cache renders nothing synchronously.
+    assert.equal(cachedBarkBuffer(ctx, cache, NEAR), null, 'a cold peek never renders on the spot');
+    const near = await requestBarkBuffer(ctx, cache, NEAR);
+    const far = await requestBarkBuffer(ctx, cache, farResolved);
+    assert.ok(near && far, 'the worker render fills the cache');
+    assert.equal(cachedBarkBuffer(ctx, cache, NEAR), near, 'the next peek hits synchronously');
+    assert.notEqual(near, far, 'a far hail is a different buffer');
+    assert.equal(near.length, far.length, 'same words, same duration');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
 });

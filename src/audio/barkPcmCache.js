@@ -1,21 +1,75 @@
-import { renderBarkUtterancePcm } from './barkVoice.js';
+import { sharedAudioPcmWorkerClient } from './audioPcmWorkerClient.js';
 
 // Context-local, bounded decoded line bodies. Destroying the host drops the entire cache.
-export function cachedBarkBuffer(ctx, cache, resolved) {
-  if (!ctx || typeof ctx.createBuffer !== 'function') return null;
+// Rendering a line costs ~14 ms sample-by-sample, so the play path only peeks here:
+// a hit returns its buffer synchronously, a miss returns null (the caller plays the register
+// sample voice) and kicks the render in the audio PCM worker; when it lands, the next
+// identical line plays the directed PCM. No main-thread render remains.
+const MAX_CACHED_BARKS = 8;
+const pendingByCache = new WeakMap(); // cache Map -> Map<key, Promise<buffer|null>>
+
+export function barkCacheKey(resolved) {
   // inf-radio-distance: the band is part of the body — a far hail is a different buffer.
-  const key = `${resolved.registerId}:${resolved.hash}:${resolved.speech.durationS}:${resolved.radioBand || 'near'}`;
+  return `${resolved.registerId}:${resolved.hash}:${resolved.speech.durationS}:${resolved.radioBand || 'near'}`;
+}
+
+function storeBuffer(ctx, cache, key, pcm) {
+  if (!pcm || pcm.length === 0) return null;
+  const buffer = ctx.createBuffer(1, pcm.length, 16000);
+  buffer.getChannelData(0).set(pcm);
+  cache.set(key, buffer);
+  while (cache.size > MAX_CACHED_BARKS) cache.delete(cache.keys().next().value);
+  return buffer;
+}
+
+function pendingFor(cache) {
+  let pending = pendingByCache.get(cache);
+  if (!pending) {
+    pending = new Map();
+    pendingByCache.set(cache, pending);
+  }
+  return pending;
+}
+
+/** Render (in the worker) or reuse the buffer for one resolved line. */
+export function requestBarkBuffer(ctx, cache, resolved) {
+  if (!ctx || typeof ctx.createBuffer !== 'function' || !cache || !resolved) {
+    return Promise.resolve(null);
+  }
+  const key = barkCacheKey(resolved);
+  if (cache.has(key)) {
+    const buffer = cache.get(key);
+    cache.delete(key); cache.set(key, buffer);
+    return Promise.resolve(buffer);
+  }
+  const pending = pendingFor(cache);
+  const inflight = pending.get(key);
+  if (inflight) return inflight;
+  const promise = sharedAudioPcmWorkerClient().requestBarkPcm(resolved).then(
+    (pcm) => {
+      pending.delete(key);
+      return pcm ? storeBuffer(ctx, cache, key, pcm) : null;
+    },
+    () => {
+      pending.delete(key);
+      return null;
+    },
+  );
+  pending.set(key, promise);
+  return promise;
+}
+
+/** Synchronous play-path peek: cached buffer or null (and a kicked render on miss). */
+export function cachedBarkBuffer(ctx, cache, resolved) {
+  if (!ctx || typeof ctx.createBuffer !== 'function' || !cache || !resolved) return null;
+  const key = barkCacheKey(resolved);
   if (cache.has(key)) {
     const buffer = cache.get(key);
     cache.delete(key); cache.set(key, buffer);
     return buffer;
   }
-  const pcm = renderBarkUtterancePcm(resolved, { sampleRate: 16000 });
-  const buffer = ctx.createBuffer(1, pcm.length, 16000);
-  buffer.getChannelData(0).set(pcm);
-  cache.set(key, buffer);
-  while (cache.size > 8) cache.delete(cache.keys().next().value);
-  return buffer;
+  void requestBarkBuffer(ctx, cache, resolved);
+  return null;
 }
 
 export function barkPlaybackRate(resolved) {

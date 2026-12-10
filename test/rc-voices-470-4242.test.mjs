@@ -3,8 +3,9 @@ import test from 'node:test';
 import { audio, getReplayAudioSource } from '../src/audio/audioSystem.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { cachedBarkBuffer, barkPlaybackRate } from '../src/audio/barkPcmCache.js';
-import { resolveBarkVoice } from '../src/audio/barkVoice.js';
+import { cachedBarkBuffer, requestBarkBuffer, barkPlaybackRate } from '../src/audio/barkPcmCache.js';
+import { configureSharedAudioPcmWorkerClient } from '../src/audio/audioPcmWorkerClient.js';
+import { resolveBarkVoice, renderBarkUtterancePcm } from '../src/audio/barkVoice.js';
 import { applyOutputMix, stationIdentNotes } from '../src/audio/outputMix.js';
 import { createThreatEar } from '../src/audio/threatEar.js';
 import { environmentIr, renderEnvironmentIr } from '../src/audio/environmentMix.js';
@@ -38,25 +39,46 @@ function host() {
   return { h, state, bus, played };
 }
 
-test('two faction lines use their own cached utterance PCM and deterministic playback pitch walk', () => {
-  const { h, bus, played } = host();
-  const lines = ['Hold the manifest. We will count every crate.', 'Your cargo is clear. Move along.'];
-  const buffers = [];
-  for (const line of lines) {
-    bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'scan', line });
-    const body = played.findLast(p => p.recipeId === 'sfx_bark_radio');
-    assert.ok(body.opts.barkPcmBuffer);
-    buffers.push(body.opts.barkPcmBuffer.getChannelData(0));
+test('two faction lines use their own cached utterance PCM and deterministic playback pitch walk', async () => {
+  // The utterance render runs in the audio PCM worker (fh2-perf-audio-pcm-check); stand in
+  // for it with the same render function so cache behaviour is what this test proves. A cold
+  // line plays the register sample voice (barkPcmBuffer null); the directed PCM serves the
+  // next identical line from cache.
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: async (resolved) => renderBarkUtterancePcm(resolved, { sampleRate: 16000 }),
+    requestBedPcm: async () => null,
+    dispose() {},
+  });
+  try {
+    const { h, bus, played } = host();
+    const lines = ['Hold the manifest. We will count every crate.', 'Your cargo is clear. Move along.'];
+    const buffers = [];
+    const cache = h.rt._barkPcmCache || (h.rt._barkPcmCache = new Map());
+    for (const line of lines) {
+      bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'scan', line });
+      let body = played.findLast(p => p.recipeId === 'sfx_bark_radio');
+      assert.equal(body.opts.barkPcmBuffer, null, 'a cold line renders in the worker, not on the spot');
+      assert.ok(body.opts.barkSampleId, 'the cold line still speaks through the register sample');
+      await requestBarkBuffer(h.rt.ctx, cache, resolveBarkVoice({ factionId: 'faction_scn', situation: 'scan', line }));
+      bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'scan', line });
+      body = played.findLast(p => p.recipeId === 'sfx_bark_radio');
+      assert.ok(body.opts.barkPcmBuffer, 'the rendered line now plays its directed PCM');
+      buffers.push(body.opts.barkPcmBuffer.getChannelData(0));
+    }
+    assert.notDeepEqual(buffers[0], buffers[1]);
+    const a = resolveBarkVoice({ factionId: 'faction_scn', situation: 'scan', line: lines[0] });
+    const b = resolveBarkVoice({ factionId: 'faction_scn', situation: 'scan', line: lines[1] });
+    assert.notEqual(barkPlaybackRate(a), barkPlaybackRate(b));
+    const original = cachedBarkBuffer(h.rt.ctx, cache, a);
+    assert.ok(original, 'the cached line peeks synchronously');
+    assert.equal(cachedBarkBuffer(h.rt.ctx, cache, a), original);
+    for (let i = 0; i < 12; i++) {
+      await requestBarkBuffer(h.rt.ctx, cache, resolveBarkVoice({ factionId: 'faction_scn', line: `Manifest ${i}.` }));
+    }
+    assert.equal(cache.size, 8);
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
   }
-  assert.notDeepEqual(buffers[0], buffers[1]);
-  const a = resolveBarkVoice({ factionId: 'faction_scn', situation: 'scan', line: lines[0] });
-  const b = resolveBarkVoice({ factionId: 'faction_scn', situation: 'scan', line: lines[1] });
-  assert.notEqual(barkPlaybackRate(a), barkPlaybackRate(b));
-  const cache = h.rt._barkPcmCache;
-  const original = cachedBarkBuffer(h.rt.ctx, cache, a);
-  assert.equal(cachedBarkBuffer(h.rt.ctx, cache, a), original);
-  for (let i = 0; i < 12; i++) cachedBarkBuffer(h.rt.ctx, cache, resolveBarkVoice({ factionId: 'faction_scn', line: `Manifest ${i}.` }));
-  assert.equal(cache.size, 8);
 });
 
 test('five blind rear bearings route within 45 degrees in listener space; HRTF cap six and rear filtering', () => {
