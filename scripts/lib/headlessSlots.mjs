@@ -10,7 +10,7 @@
 import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const HEADLESS_SLOTS = 2;
+export const HEADLESS_SLOTS = 6; // owner 12-10: locks were holding agents back; headless checks need CPU, not an empty machine
 const HEARTBEAT_MS = 30_000;
 const STALE_MS = 3 * 60_000;
 

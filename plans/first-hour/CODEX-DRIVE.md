@@ -6,6 +6,26 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 09:05: AWARENESS, NOT LOCKS (owner: the rules were too rigid).** This note overrides every blocking rule
+  below: the claim checks, "only claimed files block", the dirty-file rule and the 8-claim cap.
+  - **Claims are notices, not locks.** Write `.devshots/claims/<id>` (your manager and the job's files) so others
+    can see who is where. Two builders may work in the same file. Pick a different job only when another claimed
+    job is rewriting the same function.
+  - **Every builder packet must carry the collision rule, verbatim:** "Other agents edit this checkout at the same
+    time. An edit you did not make is someone else's live work: never revert it, never `git checkout` or `restore`
+    a file, never 'clean up' code you don't recognize. Commit only your own hunks (`own-commit.sh`). If their
+    change breaks yours, fix forward on top of it."
+  - **A collision is fixed forward,** not prevented in advance. A red caused by someone else's half-landed edit: name
+    it in your receipt, work around it, and keep going.
+  - **The only hard limits:**
+    - at most two real game copies running at once (boots go through `game-lock`, which already serializes
+      them, and the day needs almost none);
+    - a stop if the machine shows memory pressure.
+  - **Headless checks** (`node --test`, check:sim, replays) need no lock beyond `game-lock`'s headless slots, which
+    are now 6. Plain `node --test` through own-tree needs no lock at all.
+  - Prefer playgrounds over boots: the sim headless, ui-bench stills, world-stills, and focused tests on the live
+    producer.
+
 - **12-10 08:45: THE CHECKPOINT DAY. Speed of execution first; 6 pm is the deadline.**
   - **Any driver from the 08:00 round:** finish the job you are on, log it, and return. Start nothing new.
   - **Three managers, each keeping several builders busy at once,** 8 builders in all:
