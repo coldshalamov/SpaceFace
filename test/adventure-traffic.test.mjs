@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
+import { bootHeadlessGame } from '../src/testing/bots/harness.js';
+
+test('a new Adventure opens with four distinct civilian hulls on both Helios station legs', async () => {
+  const rt = await bootHeadlessGame({ seed: 73311, swarm: false });
+  try {
+    const { state } = rt;
+    assert.equal(state.world.currentSectorId, 'sector_helios_prime');
+    for (let tick = 0; tick < 45; tick++) rt.step(1 / 60);
+    const pilot = state.entities.get(state.playerId);
+    const apron = state.traffic.freighters.filter(({ id }) => {
+      const ship = state.entities.get(id);
+      return ship?.alive && ship.team === 2
+        && Math.hypot(ship.pos.x - pilot.pos.x, ship.pos.z - pilot.pos.z) <= 145;
+    });
+    const census = state.traffic.freighters.map(rec => [rec.role, state.entities.get(rec.id)?.pos]);
+    const ships = new Map(apron.map(rec => [rec.role, { rec, ship: state.entities.get(rec.id) }]));
+    const assets = new Set();
+    for (const [role, destination] of [
+      ['arclight', 'station_coalition'],
+      ['tanker', 'station_coalition'],
+      ['shuttle', 'station_helios'],
+      ['courier', 'station_helios'],
+    ]) {
+      const row = ships.get(role);
+      assert.ok(row, `live ${role} on the opening apron near ${JSON.stringify(pilot.pos)}. Traffic: ${JSON.stringify(census)}`);
+      const target = state.entities.get(row.rec.targetId);
+      assert.equal(target?.data.stationId, destination);
+      const { pos, vel } = row.ship;
+      assert.ok(vel.x * (target.pos.x - pos.x) + vel.z * (target.pos.z - pos.z) > 0,
+        `${role} is moving toward its real destination`);
+      const visual = wholeShipVisualForEntity(row.ship);
+      assert.ok(visual?.file, `${role} resolves to a ship asset`);
+      assets.add(visual.file);
+    }
+    assert.equal(assets.size, 4, 'haulers and shuttles use four distinct hulls');
+
+    // The two incoming craft must reach the port and actually take the return leg.
+    const arrivals = [ships.get('shuttle').rec, ships.get('courier').rec];
+    const headsToCoalition = rec => state.entities.get(rec.targetId)?.data.stationId === 'station_coalition';
+    for (let tick = 0; tick < 360 && !arrivals.every(headsToCoalition); tick++) rt.step(1 / 60);
+    for (const rec of arrivals) {
+      const ship = state.entities.get(rec.id);
+      const live = state.traffic.freighters.find(row => row.id === rec.id);
+      const target = state.entities.get(live?.targetId);
+      const leg = { target: target?.data.stationId, position: ship?.pos, intent: ship?.data.intent,
+        key: ship?.data.identityKey, id: ship?.id, same: live === rec, route: live?.worldSiteRoute,
+        dockSeq: live?.dockSeq, waitT: live?.waitT, tier: ship?.activity?.simTier };
+      assert.ok(headsToCoalition(rec), `${rec.role} return leg: ${JSON.stringify(leg)}`);
+    }
+  } finally {
+    rt.dispose();
+  }
+});

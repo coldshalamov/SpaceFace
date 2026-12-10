@@ -81,13 +81,13 @@ function boot() {
 }
 
 const HELIOS = { id: 100, type: 'station', name: 'Helios Station', pos: { x: 0, z: 0 }, data: { stationId: 'station_helios' } };
-const DEPOT = { id: 101, type: 'station', name: 'Depot', pos: { x: 800, z: 400 }, data: { stationId: 'station_depot' } };
+const COALITION = { id: 101, type: 'station', name: 'Coalition HQ', pos: { x: 800, z: 400 }, data: { stationId: 'station_coalition' } };
 const SECTOR = { id: 'sector_helios_prime', factionId: 'faction_free' };
 
 test('a seed-4242 Helios tanker spawn carries a signature-resolving job', () => {
   const { helpers } = boot();
   const list = [];
-  traffic._ensureHeliosTankerFixture('sector_helios_prime', SECTOR, [HELIOS, DEPOT], list);
+  traffic._ensureHeliosStationTraffic('sector_helios_prime', SECTOR, [HELIOS, COALITION], list);
   const tankerRec = list.find((r) => r && r.role === 'tanker');
   assert.ok(tankerRec, 'the tanker fixture must field a record');
   const entry = helpers.npcJobs.byEntity(tankerRec.id);
@@ -103,7 +103,7 @@ test('a seed-4242 Helios tanker spawn carries a signature-resolving job', () => 
 test('a seed-4242 Helios customs spawn carries the pin sweep', () => {
   const { helpers } = boot();
   const list = [];
-  traffic._ensureHeliosCustomsFixture('sector_helios_prime', SECTOR, [HELIOS, DEPOT], list);
+  traffic._ensureHeliosCustomsFixture('sector_helios_prime', SECTOR, [HELIOS, COALITION], list);
   const customsRec = list.find((r) => r && r.role === 'customs');
   assert.ok(customsRec, 'the customs fixture must field a record');
   const entry = helpers.npcJobs.byEntity(customsRec.id);

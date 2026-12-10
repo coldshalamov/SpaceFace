@@ -12,7 +12,7 @@ import { makeShipEntitySpec } from './ships.js';
 import { STATION_CREW_ROLES } from '../economy/stationConditions.js';
 import { releaseTallyPause, tallyPassageTarget, isTallyPassageJob } from './tethysTallyPassage.js';
 import { TETHYS_TALLY, tallyMarks, tallyRouteDuration } from '../data/tethysTallyPassage.js';
-import { CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, DOCK_RANGE, FREIGHTER_SHIP, MINER_FIELD_SPREAD_CAP, PASSENGER_LINER_ACTIVE_INCIDENT_STATUSES, PASSENGER_LINER_INCIDENT_MAX_AGE_S, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, TRADE_INTERVAL_S, TRAFFIC_ROLES, compactStableIds, factionHullFor, isWorldSiteTrafficFallbackRole, lawPresenceRole, liveEntity, occupationalJobKind, passengerLinerLegIds, passengerLinerServiceForSector, priorityCourierServiceForSector, setIntent, stableTrafficKey, stationIdentity, stationName } from './traffic.js';
+import { CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, DOCK_RANGE, FREIGHTER_SHIP, MINER_FIELD_SPREAD_CAP, PASSENGER_LINER_ACTIVE_INCIDENT_STATUSES, PASSENGER_LINER_INCIDENT_MAX_AGE_S, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, TRADE_INTERVAL_S, TRAFFIC_ROLES, compactStableIds, factionHullFor, isHeliosStationTraffic, isWorldSiteTrafficFallbackRole, lawPresenceRole, liveEntity, occupationalJobKind, passengerLinerLegIds, passengerLinerServiceForSector, priorityCourierServiceForSector, setIntent, stableTrafficKey, stationIdentity, stationName } from './traffic.js';
 
 export const trafficJobOps = {
   // PQ-014 — natural NPC job assignment. Civilian traffic IS the natural producer for the three
@@ -175,10 +175,14 @@ export const trafficJobOps = {
       // terminal run into an express-scale crossing, so durable working freight chooses the nearest
       // other berth from its actual spawn/home station instead. Express liners keep their separate
       // itinerary path above and never enter this branch.
-      const dest = this._nearestStationTo(stations, home);
-      if (!dest || !dest.pos) return null; // only one station → nowhere to haul to
+      // The Helios departures stage outside the berth with their cargo already aboard.
+      const departing = isHeliosStationTraffic(ent);
+      const dest = departing ? target : this._nearestStationTo(stations, home);
+      if (!dest?.pos) return null;
       return {
-        kind: 'hauler', sectorId,
+        kind: 'hauler',
+        sectorId,
+        ...(departing ? { speed: TRAFFIC_ROLES[role].speed, commissionS: 0, loadS: 0, departS: 0 } : {}),
         route: [
           { id: 'origin:' + stationIdentity(home), pos: { x: home.pos.x, z: home.pos.z }, label: 'Origin' },
           { id: 'dest:' + stationIdentity(dest), pos: { x: dest.pos.x, z: dest.pos.z }, label: 'Destination' },
@@ -1226,8 +1230,7 @@ export const trafficJobOps = {
     // single-named-contact rule below ignores her slot, so the sector's picked contact (Mira or
     // Kess) still appears alongside her.
     this._ensureCinderRunCourierFixture(sectorId, sector, stations, list);
-    this._ensureHeliosArclightFixture(sectorId, sector, stations, list);
-    this._ensureHeliosTankerFixture(sectorId, sector, stations, list);
+    this._ensureHeliosStationTraffic(sectorId, sector, stations, list);
     this._ensureHeliosCustomsFixture(sectorId, sector, stations, list);
     this._ensureHeliosMemorialTourist(sectorId, sector, stations, list);
     // Already have a live named contact? (The courier's dedicated fixture slot does not count.)

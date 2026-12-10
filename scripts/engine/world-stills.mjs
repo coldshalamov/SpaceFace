@@ -48,6 +48,7 @@ export const STILLS = [
   { id: 'foundry-r1-t900', replay: 'swarm-r1', tick: 900, covers: 'Foundry round 1 fight' },
   { id: 'boss-iron-maw-t800', replay: 'boss-iron_maw', tick: 800, covers: 'Swarm boss, Iron Maw round' },
   { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside Helios with the ringed planet in view', look: { stationOffset: { id: 'station_helios', x: -145, z: -25 } } },
+  { id: 'adv-helios-traffic', replay: 'adv-sector-traffic', tick: 75, covers: 'Helios arrivals and departures across the opening apron' },
   { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
   // Verb stills (scripts/engine/world-stills/stages.mjs): the same replays with the moment a verb leaves behind staged
   // over them, so a look job can name a frame. Stage events fire inside capture(), after settle (host.mjs).

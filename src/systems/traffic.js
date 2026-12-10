@@ -199,6 +199,23 @@ const SPEED = 28;              // wu/s — slow, reads as a heavy freighter
 export const DOCK_RANGE = 60;         // how close before "docking" (trading)
 export const TRADE_INTERVAL_S = 8;    // min seconds between trades per freighter (staggered)
 const POCKET_CLUSTER_R = 420;  // first freighters cluster near a pocket station for sensor density
+// The apron has two freight departures and two lighter arrivals from Coalition HQ.
+const HELIOS_STATION_TRAFFIC_PREFIX = 'helios:station-traffic:';
+const HELIOS_STATION_TRAFFIC = [
+  { role: 'arclight', x: -92, z: -115, inbound: false, speed: 10, scanLabel: 'HELIOS ARCLIGHT' },
+  { role: 'tanker', x: 85, z: -118, inbound: false, speed: 8, scanLabel: 'VOLATILES TANKER' },
+  { role: 'shuttle', x: -62, z: -234, inbound: true, speed: 15 },
+  { role: 'courier', x: 66, z: -232, inbound: true, speed: 18 },
+];
+
+export function isHeliosStationTraffic(entity) {
+  return entity?.data?.identityKey?.startsWith(HELIOS_STATION_TRAFFIC_PREFIX) === true;
+}
+function isHeliosStationTrafficStop(station) {
+  const id = stationIdentity(station);
+  return id === 'station_helios' || id === 'station_coalition';
+}
+
 // R16: no ambient hull is seated this close to the player (station seats mirror to the far apron).
 const TRAFFIC_PLAYER_CLEAR_WU = 400;
 
@@ -3057,7 +3074,7 @@ export const traffic = {
       const eligibleRoles = new Set(hook.eligibleRoles || []);
       const available = this.state.traffic.freighters
         .map((rec) => ({ rec, entity: liveEntity(this.state, rec && rec.id) }))
-        .filter(({ rec, entity }) => rec && entity
+        .filter(({ rec, entity }) => rec && entity && !isHeliosStationTraffic(entity)
           && !(entity.data && (entity.data.jobId
             || entity.data.namedLaneContactId
             || entity.data.worldSiteTrafficHookId
@@ -3188,7 +3205,7 @@ export const traffic = {
       const eligibleRoles = new Set(hook.eligibleRoles || []);
       const available = this.state.traffic.freighters
         .map((rec) => ({ rec, entity: liveEntity(this.state, rec && rec.id) }))
-        .filter(({ rec, entity }) => rec && entity
+        .filter(({ rec, entity }) => rec && entity && !isHeliosStationTraffic(entity)
           && !(entity.data && (entity.data.jobId
             || entity.data.namedLaneContactId
             || entity.data.worldSiteTrafficHookId
@@ -3305,115 +3322,51 @@ export const traffic = {
     this._stampNamedLaneContact(ent, contact);
   },
 
-  // PQ-193.07: one Helios Arclight on the start sector so the player can find the rare heavy.
-  // Own traffic role and body. Never remaps hauler/Span or Atlas. Position is hash-stable so
-  // this fixture does not consume the ambient traffic RNG stream.
-  _ensureHeliosArclightFixture(sectorId, sector, stations, list) {
-    if (sectorId !== 'sector_helios_prime') return;
-    const def = TRAFFIC_ROLES.arclight;
-    if (!def) return;
-    for (const rec of list) {
-      if (rec && rec.role === 'arclight') return;
-      const entity = liveEntity(this.state, rec && rec.id);
-      if (entity && entity.data && entity.data.trafficRole === 'arclight') return;
-    }
-    if (!this.helpers || !this.helpers.spawnEntity || !stations || !stations.length) return;
-    const station = this._pocketStation(stations, sectorId) || stations[0];
-    if (!station || !station.pos) return;
-    const seed = (this.state.meta && this.state.meta.seed) || 1;
-    const ang = ((hash32(seed, 'helios_arclight_spawn', sectorId) >>> 0) / 0xffffffff) * Math.PI * 2;
-    const r = 168;
-    const pos = this._apronSeatAwayFromPlayer(station.pos, ang, r); // R16
-    const laneFaction = (sector && sector.factionId) || 'faction_free';
-    const spec = makeShipEntitySpec(def.ship, {
-      team: def.team,
-      factionId: laneFaction,
-      pos,
-      ai: {
-        archetype: def.archetype,
-        passive: true,
-        spawnContext: 'convoy_civilian',
-      },
-    });
-    this._resolveSpawnClearance(spec);
-    const ent = this.helpers.spawnEntity(spec);
-    if (!ent) return;
-    this._stampTrafficDurableIdentity(ent, sectorId, 'arclight', def, 700);
-    ent.data.trafficRole = 'arclight';
-    ent.data.role = 'arclight';
-    ent.data.trafficLabel = def.label;
-    ent.data.scanLabel = 'HELIOS ARCLIGHT';
-    const target = this._nearestStationTo(stations, station) || station;
-    const manifest = this._assignManifest(ent, 'arclight', target, sectorId);
-    this._watchSpawnedTraffic(ent);
-    this._active.push(ent.id);
-    const rec = {
-      id: ent.id,
-      role: 'arclight',
-      targetId: target.id,
-      waitT: 0,
-      nextTradeT: 3,
-      orbitPhase: ang,
-      dockSeq: 0,
-      manifest,
-    };
-    list.push(rec);
-    this._maybeAssignJob(ent, 'arclight', station, target, stations, sectorId);
-  },
+  _ensureHeliosStationTraffic(sectorId, sector, stations, list) {
+    if (sectorId !== 'sector_helios_prime' || !this.helpers?.spawnEntity) return;
+    const helios = stations.find(station => stationIdentity(station) === 'station_helios');
+    const coalition = stations.find(station => stationIdentity(station) === 'station_coalition');
+    if (!helios || !coalition) return;
+    const seed = this.state.meta?.seed || 1;
 
-  // PQ-193.08: one volatiles tanker on Helios as a rare extra. Own role and body.
-  // Does not consume the ambient RNG stream or steal Span / Atlas / Arclight.
-  _ensureHeliosTankerFixture(sectorId, sector, stations, list) {
-    if (sectorId !== 'sector_helios_prime') return;
-    const def = TRAFFIC_ROLES.tanker;
-    if (!def) return;
-    for (const rec of list) {
-      if (rec && rec.role === 'tanker') return;
-      const entity = liveEntity(this.state, rec && rec.id);
-      if (entity && entity.data && entity.data.trafficRole === 'tanker') return;
+    for (const { role, x, z, inbound, speed, scanLabel } of HELIOS_STATION_TRAFFIC) {
+      const identityKey = HELIOS_STATION_TRAFFIC_PREFIX + role;
+      const worldRecordId = stableRecordId(seed, sectorId, RECORD_KIND.CONVOY, identityKey);
+      if (this.state.world?.records?.byId?.[worldRecordId]
+          || entityWithWorldRecord(this.state, worldRecordId)
+          || list.some(rec => rec && (rec.worldRecordId === worldRecordId
+            || (scanLabel && rec.role === role)))) continue;
+
+      const target = inbound ? helios : coalition;
+      const pos = { x: helios.pos.x + x, z: helios.pos.z + z };
+      const rot = Math.atan2(target.pos.z - pos.z, target.pos.x - pos.x);
+      const def = TRAFFIC_ROLES[role];
+      const spec = makeShipEntitySpec(def.ship, {
+        team: def.team,
+        factionId: sector.factionId || 'faction_free',
+        pos,
+        rot,
+        ai: { archetype: def.archetype, passive: true, spawnContext: 'convoy_civilian' },
+      });
+      // The shift is already moving when Adventure opens. Live re-entry still uses the
+      // ordinary watched-spawn clearance and arrival wake.
+      spec.vel = { x: Math.cos(rot) * speed, z: Math.sin(rot) * speed };
+      Object.assign(spec.data, { worldRecordId, identityKey, durable: true });
+      this._resolveSpawnClearance(spec);
+      const ent = this.helpers.spawnEntity(spec);
+      if (!ent) continue;
+
+      this._stampTrafficDurableIdentity(ent, sectorId, role, def, list.length);
+      if (scanLabel) ent.data.scanLabel = scanLabel;
+      const manifest = this._assignManifest(ent, role, target, sectorId);
+      this._watchSpawnedTraffic(ent);
+      this._active.push(ent.id);
+      list.push({
+        id: ent.id, role, worldRecordId, targetId: target.id, waitT: 0, nextTradeT: inbound ? 0 : 3,
+        orbitPhase: 0, dockSeq: 0, manifest,
+      });
+      if (!inbound) this._maybeAssignJob(ent, role, helios, target, stations, sectorId);
     }
-    if (!this.helpers || !this.helpers.spawnEntity || !stations || !stations.length) return;
-    const station = this._pocketStation(stations, sectorId) || stations[0];
-    if (!station || !station.pos) return;
-    const seed = (this.state.meta && this.state.meta.seed) || 1;
-    const ang = ((hash32(seed, 'helios_tanker_spawn', sectorId) >>> 0) / 0xffffffff) * Math.PI * 2;
-    const r = 220;
-    const pos = this._apronSeatAwayFromPlayer(station.pos, ang, r); // R16
-    const laneFaction = (sector && sector.factionId) || 'faction_free';
-    const spec = makeShipEntitySpec(def.ship, {
-      team: def.team,
-      factionId: laneFaction,
-      pos,
-      ai: {
-        archetype: def.archetype,
-        passive: true,
-        spawnContext: 'convoy_civilian',
-      },
-    });
-    this._resolveSpawnClearance(spec);
-    const ent = this.helpers.spawnEntity(spec);
-    if (!ent) return;
-    this._stampTrafficDurableIdentity(ent, sectorId, 'tanker', def, 710);
-    ent.data.trafficRole = 'tanker';
-    ent.data.role = 'tanker';
-    ent.data.trafficLabel = def.label;
-    ent.data.scanLabel = 'VOLATILES TANKER';
-    const target = this._nearestStationTo(stations, station) || station;
-    const manifest = this._assignManifest(ent, 'tanker', target, sectorId);
-    this._watchSpawnedTraffic(ent);
-    this._active.push(ent.id);
-    const rec = {
-      id: ent.id,
-      role: 'tanker',
-      targetId: target.id,
-      waitT: 0,
-      nextTradeT: 3,
-      orbitPhase: ang,
-      dockSeq: 0,
-      manifest,
-    };
-    list.push(rec);
-    this._maybeAssignJob(ent, 'tanker', station, target, stations, sectorId);
   },
 
   // PQ-193.08: one inspection cutter on Helios as a rare extra. Ambient customs only —
@@ -3697,7 +3650,9 @@ export const traffic = {
                   : passengerItinerary.destinationStationId) || this._pickStation(stations))
           : role === 'express'
             ? (this._expressDestinationFromItinerary(stations, d.itinerary) || this._pickStation(stations))
-            : this._pickStation(stations))
+            : isHeliosStationTraffic(e)
+              ? this._nearestStationTo(stations.filter(isHeliosStationTrafficStop), e)
+              : this._pickStation(stations))
         : null;
       // Preserve durable cargo manifest across rematerialize / continuous handoff (M2).
       let manifest = d.cargoManifest || null;
@@ -4225,8 +4180,10 @@ export const traffic = {
       for (let i = 0; i < activeTraffic.length; i++) {
         const entity = activeTraffic[i];
         const slot = entity && entity.data && entity.data.activityActorSlotId;
-        if (slot && CERES_ACTIVITY_CAST_BY_SLOT_ID.has(slot)) trafficUrgent.push(entity);
-        else trafficRest.push(entity);
+        // Station services need to see the apron edge promptly to brake under flight physics.
+        if (isHeliosStationTraffic(entity) || (slot && CERES_ACTIVITY_CAST_BY_SLOT_ID.has(slot))) {
+          trafficUrgent.push(entity);
+        } else trafficRest.push(entity);
       }
       const trafficSlice = takeNearWorkSlice(state, 'traffic', trafficRest);
       for (let i = 0; i < trafficSlice.length; i++) trafficUrgent.push(trafficSlice[i]);
@@ -4256,7 +4213,8 @@ export const traffic = {
         this._reactPlayerNearMiss(e, rec, stations, state, player);
         continue;
       }
-      if (hasLivePlayer && entityNeedsAiThink(e, state) === false) continue;
+      const stationTraffic = isHeliosStationTraffic(e);
+      if (!stationTraffic && hasLivePlayer && entityNeedsAiThink(e, state) === false) continue;
       // Retire only this exact rescue hull's old unleased generic tender assignment. Until
       // that owner releases it, the normal job and violence branches remain authoritative.
       if (rec.role === 'rescue' && e.data?.jobId) this._releaseLegacyRescueJob(e, rec);
@@ -4340,7 +4298,7 @@ export const traffic = {
       if (rec.role === 'rescue') { if (this._stepRescue(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // rescue craft responding to distress/survivor
       // Miners/escorts/haulers keep last intent on skipped ticks. Hostiles still plan every tick.
       // _ambientPlanGate is the allocation-free mirror of shouldAmbientHaulerPlan (above).
-      if (!this._ambientPlanGate(state.tick, e, trafficPlanOpts)) continue;
+      if (!stationTraffic && !this._ambientPlanGate(state.tick, e, trafficPlanOpts)) continue;
       if (role.seeks === 'asteroid') { this._stepMiner(e, rec, stations, state); this._syncTrafficRecordToData(e, rec); continue; } // miner
       if (role.escorts) { this._stepEscort(e, rec, list, state); this._syncTrafficRecordToData(e, rec); continue; }       // convoy escort
       if (rec.role === 'tug') { if (this._stepTug(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // tug assisting disabled ship
@@ -4350,7 +4308,9 @@ export const traffic = {
       if (!target || !target.alive) {
         target = role.express
           ? this._pickExpressDestination(stations, null)
-          : this._pickStation(stations);
+          : stationTraffic
+            ? this._nearestStationTo(stations.filter(isHeliosStationTrafficStop), e)
+            : this._pickStation(stations);
         rec.targetId = target ? target.id : null;
         if (!target) continue;
         if (role.express) {
@@ -4363,6 +4323,7 @@ export const traffic = {
       if (rec.waitT > 0) {
         rec.waitT -= dt;
         setIntent(e, 0, 0, false, false, null, e.rot);
+        if (stationTraffic) e.data.intent.brake = true;
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
@@ -4372,7 +4333,9 @@ export const traffic = {
       const dz = target.pos.z - e.pos.z;
       const dist = Math.hypot(dx, dz);
       const aimAngle = Math.atan2(dz, dx);
-      if (dist < DOCK_RANGE) {
+      // The station ring is solid. These craft turn at the outer apron, clear of the hull.
+      const dockRange = stationTraffic ? Math.max(DOCK_RANGE, (target.data?.dockRadius || 0) + e.radius) : DOCK_RANGE;
+      if (dist < dockRange) {
         // arrived: emit owner-safe freight arrival (manifest → stock pressure), wait, re-route
         rec.nextTradeT -= dt;
         if (rec.nextTradeT <= 0 && role.trades) {
@@ -4383,9 +4346,11 @@ export const traffic = {
           rec.nextTradeT = TRADE_INTERVAL_S + this._rng() * 6;
         }
         rec.waitT = 2.5 + this._rng() * 2;
-        const nextTarget = role.express
-          ? this._pickExpressDestination(stations, target)
-          : this._pickStation(stations);
+        const nextTarget = stationTraffic
+          ? (this._nearestStationTo(stations.filter(isHeliosStationTrafficStop), target) || target)
+          : role.express
+            ? this._pickExpressDestination(stations, target)
+            : this._pickStation(stations);
         rec.targetId = nextTarget.id;
         if (role.express) {
           // Each completed leg advances the durable itinerary while retaining stable ship identity.
@@ -4394,6 +4359,7 @@ export const traffic = {
             (state.world && state.world.currentSectorId) || 'unknown', rec.dockSeq | 0);
         }
         setIntent(e, 0, 0, false, false, null, aimAngle);
+        if (stationTraffic) e.data.intent.brake = true;
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
@@ -4420,6 +4386,7 @@ export const traffic = {
       const boost = expressBoost || !!(drive && drive.boost);
       const aim = aimAngle + (drive && drive.aimAngleOffset ? drive.aimAngleOffset : 0);
       setIntent(e, 0, throttleZ, boost, false, null, aim);
+      if (stationTraffic) e.data.intent.brake = false;
       this._syncTrafficRecordToData(e, rec);
       // V3 reads this intent and applies real thrust. Traffic never writes velocity, so a latched
       // player receives only the Rapier constraint pull and whatever momentum the liner earns.
