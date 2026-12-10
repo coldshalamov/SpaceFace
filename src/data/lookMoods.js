@@ -246,6 +246,33 @@ export const LOOK_MOODS = deepFreeze({
     rig: { keyHex: 0xffddaf, rimHex: 0x82c7ff, fillHex: 0x84a9d2, ambientHex: 0x5b6b84 },
   },
 
+  // A boss round in the same Foundry (fh2-look-world-boss-arena-entry-look): foundry's numbers with
+  // four moves, so the row is foundry plus those moves and nothing else. No sector wears it. The
+  // Foundry set enters it over 1.2 s while a boss hull is in the hall and leaves it when the boss falls
+  // (src/render/arenaSets/foundryBossLook.js), and dims the hall's own stored light with it: a closed
+  // hall takes none of the scene rig, so that light, not `ambientGain`, is what darkens the room.
+  boss_hall: {
+    surface: {
+      shadowTint: [0.58, 0.72, 1.10],
+      // The lit side of every hull takes the furnace key: half way from the shop key to 0xff7a30,
+      // the same move as `keyHex` below. The rig is resolved per sector profile, not per live mood,
+      // so this is where a key tint reaches the screen during the round.
+      lightTint: [1.08, 0.79, 0.60],
+      rim: [0.34, 0.72, 1.00],
+      rimStrength: 0.58,
+      rockFill: 0.12,
+      rockRim: 0.08,
+    },
+    post: {
+      grade: 0.27, vignette: 0.169,
+      highlightTint: [1.08, 1.01, 0.91],
+      shadowTint: [0.90, 0.98, 1.06],
+      bloomTint: [1.12, 0.95, 0.79],
+      saturation: 1.22,
+    },
+    rig: { keyHex: 0xffac70, rimHex: 0x82c7ff, fillHex: 0x84a9d2, ambientHex: 0x5b6b84, ambientGain: 0.45 },
+  },
+
   // The Rift's accretion glow is the key and rim. The surface shader's grazing fill stays cold.
   lagrange_core: {
     surface: {

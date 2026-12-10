@@ -32,6 +32,8 @@ import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.
 import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints } from './foundryStencils.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
+import { createFoundryBossLook } from './foundryBossLook.js';
+import { bossOf } from '../../systems/capitalBossRecord.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
@@ -187,6 +189,19 @@ function useDeckShadowFilter(material) {
 export function isFoundrySetEntry(event, arenaId, runKind = null) {
   return arenaId === FOUNDRY_ARENA_ID
     && (event === 'swarm:arenaEntered' || (event === 'sector:enter' && runKind === 'survival'));
+}
+
+/**
+ * The hall's lamp set reads one tint cell (fh2-look-world-boss-arena-entry-look): every lens material
+ * shares the cell, so one write moves them all and no lamp object changes.
+ */
+function useLampTint(material, tint) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.foundryLampTint = tint;
+    shader.fragmentShader = `uniform vec3 foundryLampTint;\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= foundryLampTint;');
+  };
+  material.customProgramCacheKey = () => 'foundry-lamp-tint-v1';
 }
 
 function freezeStaticMatrix(object) {
@@ -1133,12 +1148,20 @@ function* createFoundrySetSteps(scene, {
     useDeckShadowFilter(floor);
     useDeckShadowFilter(grout);
   }
+  // One tint cell for every lamp lens in the hall (work lamps, bank markers, door and press lamps). A
+  // boss round moves it white to furnace amber; white the rest of the time, so the lenses are unchanged.
+  const lampTint = { value: new THREE.Vector3(1, 1, 1) };
+  const bossLook = createFoundryBossLook();
+  let bossHulls = 0;
+  let pilotFlying = false;
+  let runRound = null;
   const fixtures = {
     hot: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.furnaceCore).multiplyScalar(3.4) })),
     // Lenses sit in a dark housing (foundryLevelArchitecture's lamp rows) and read as warm glass,
     // not as a blown-out card: just above the paint ceiling, and the bloom carries the glow.
     lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15) })),
   };
+  useLampTint(fixtures.lamp, lampTint);
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
   const machineBox = own(buildMachineBoxGeometry());
@@ -1303,6 +1326,7 @@ function* createFoundrySetSteps(scene, {
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
   const pressLampMaterial = own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  useLampTint(pressLampMaterial, lampTint);
   const pressLamps = own(blocks(root, 'Foundry press lamps', simpleBox, pressLampMaterial,
     LIVE_PRESS_LAMP_ROWS, false, false));
   const livePresses = LIVE_PRESS_LAYOUT.map(({ press }, ramIndex) => ({
@@ -1569,6 +1593,16 @@ function* createFoundrySetSteps(scene, {
       }
     },
     installBanks(entities, wave = 0) {
+      // The boss hulls in the hall (fh2-look-world-boss-arena-entry-look): live hulls carrying the one
+      // boss record. Read here, where the set already holds the room's rows every frame.
+      runRound = wave;
+      bossHulls = 0;
+      pilotFlying = false;
+      for (const entity of entities) {
+        if (!entity || entity.alive === false) continue;
+        if (entity.isPlayer === true) pilotFlying = true;
+        else if (bossOf(entity)) bossHulls++;
+      }
       // 1) The hall: find its centre once from any live hall piece (pos minus hall-local seat).
       if (!hallFound || hallAnchorEntity?.alive === false) {
         hallFound = false;
@@ -1702,6 +1736,9 @@ function* createFoundrySetSteps(scene, {
     frame(dt, membrane, options = {}) {
       const { simTime, flashReduce = false } = options;
       elapsed += dt;
+      // A boss round: the hall's lamps go furnace amber and its own light dims with the mood.
+      const boss = bossLook.step(dt, bossHulls, pilotFlying, runRound, { flashReduce });
+      lampTint.value.set(boss.lamp[0], boss.lamp[1], boss.lamp[2]);
       if (membrane) membrane.toLocal(center, local);
       else { local.x = center.x; local.z = center.z; }
       if (root.position.x !== local.x || root.position.y !== 0 || root.position.z !== local.z) {
@@ -1742,9 +1779,9 @@ function* createFoundrySetSteps(scene, {
         if (hallFound) lightElapsed += dt;
         syncStoredLightSpace();
         storedLight.dials.set(Math.min(1, lightElapsed / 1.2),
-          1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell,
+          (1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell) * boss.fire,
           gateDoor?.open ?? 0);
-        storedLight.housePulse.value = housePulse > 0 && !flashReduce ? 1.15 : 1;
+        storedLight.housePulse.value = (housePulse > 0 && !flashReduce ? 1.15 : 1) * boss.house;
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {
           let level = 0;
@@ -1771,6 +1808,7 @@ function* createFoundrySetSteps(scene, {
     dispose() {
       if (disposed) return;
       disposed = true;
+      bossLook.reset();
       publishFloorPaintVisibility = null;
       publishBankSightlineCutaway = null;
       setBackdropSuppressed(owner, false);
