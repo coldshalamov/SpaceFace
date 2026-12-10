@@ -226,6 +226,67 @@ test('unload-home: a hostile in calm range keeps the push from queueing mid-figh
   assert.ok(h.storage.getItem('sf.save.auto'), 'the delayed push lands once calm');
 }));
 
+test('unload-home: a load that rewinds playtime re-anchors the cadence instead of inheriting the old attempt stamp', async () => withHarness(async (h) => {
+  save.update(1 / 60, h.state); // anchor at 1200
+  save._lastAutosavePlaytime = 4950; // a milestone write 50 s ago: interval not due, home push due
+  h.state.meta.playtimeS = 5000;
+  save.update(1 / 60, h.state);
+  assert.equal(save._autosavePending?.reason, 'unload-home', 'calm push accepted at 5000 (anchor and attempt stamp move there)');
+  await h.drain();
+
+  const foe = hostile(50, 400);
+  h.state.entities.set(50, foe);
+  h.state.meta.playtimeS = 5100;
+  save.update(1 / 60, h.state);
+  assert.equal(save._autosavePending, null, 'the due attempt at 5100 is blocked by the calm gate');
+
+  // Load an older save: restore stamps _lastAutosavePlaytime with the loaded playtime (1200)
+  // and the loaded run is calm. The re-anchor branch must drop the 5100 attempt stamp, or the
+  // once-per-second attempt guard rejects every push until playtime climbs back past 5100.
+  foe.alive = false;
+  h.state.meta.playtimeS = 1200;
+  save._lastAutosavePlaytime = 1200;
+  save.update(1 / 60, h.state);
+  assert.equal(save._autosavePending, null, 'the rewound timeline re-anchors without queueing');
+  h.state.meta.playtimeS = 1229;
+  save.update(1 / 60, h.state);
+  assert.equal(save._autosavePending, null, 'too soon on the loaded timeline');
+  h.state.meta.playtimeS = 1230;
+  save.update(1 / 60, h.state);
+  assert.equal(save._autosavePending?.reason, 'unload-home', 'push queues at rewind+30, not at the old attempt stamp');
+  await h.drain();
+  assert.ok(h.storage.getItem('sf.save.auto'), 'the rewound-timeline push lands');
+}));
+
+test('unload-home: deleting the autosave emits save:deleted and the holder cannot resurrect it on close', async () => withHarness(async (h) => {
+  const { createUnloadHomeHolder } = extractHolder();
+  const holder = createUnloadHomeHolder(h.storage, 'sf.save.auto');
+  // The exact main.js wiring, pinned by source below: auto deletion clears the holder.
+  h.bus.on('save:deleted', (payload) => {
+    if (payload && payload.slot === 'auto') holder.clear();
+  });
+
+  save.update(1 / 60, h.state);
+  h.state.meta.playtimeS = 1230;
+  save.update(1 / 60, h.state);
+  await h.drain();
+  const raw = h.storage.getItem('sf.save.auto');
+  assert.ok(raw, 'a pushed autosave exists to delete');
+  holder.capture(raw);
+
+  save.deleteSlot('quick');
+  assert.equal(holder.has, true, 'deleting another slot does not retire the autosave holder');
+
+  save.deleteSlot('auto');
+  const deleted = h.events.filter((e) => e.name === 'save:deleted').map((e) => e.payload);
+  assert.deepEqual(deleted, [{ slot: 'quick' }, { slot: 'auto' }],
+    'deleteSlot emits save:deleted per deleted slot through the live bus');
+  assert.equal(h.storage.getItem('sf.save.auto'), null, 'the autosave slot is deleted');
+  assert.equal(holder.has, false, 'the holder was cleared by the deletion');
+  assert.equal(holder.flush(), false, 'closing now flushes nothing');
+  assert.equal(h.storage.getItem('sf.save.auto'), null, 'the deleted save is not resurrected locally');
+}));
+
 test('unload-home: a previous-shape save still passes the same envelope reader as the pushed bytes', async () => withHarness(async (h) => {
   const previousShape = fs.readFileSync(new URL('./fixtures/saves/continue-v17-free.json', import.meta.url), 'utf8');
   assert.equal(save._prepareEnvelopeString(previousShape).ok, true,
@@ -372,6 +433,28 @@ test('unload-home holder: flush never overwrites a newer stored save, and replac
   assert.equal(JSON.parse(storage.getItem('sf.save.auto')).data.marker, 'held');
 });
 
+test('unload-home holder: clear() retires held bytes — a loaded other run flushes nothing of the prior run', () => {
+  const { createUnloadHomeHolder } = extractHolder();
+  const storage = memoryStorage();
+  const holder = createUnloadHomeHolder(storage, 'sf.save.auto');
+  // The exact main.js wiring, pinned by source below: any load clears the holder.
+  const onLoaded = () => holder.clear();
+
+  holder.capture(envelopeAt('2026-12-10T00:00:30.000Z', 'prior-run'));
+  onLoaded();
+  assert.equal(holder.has, false, 'loading another run empties the holder');
+  storage.writes.length = 0;
+  assert.equal(holder.flush(), false, 'closing after the load flushes nothing');
+  assert.equal(storage.writes.length, 0, 'no write touches storage');
+  assert.equal(storage.getItem('sf.save.auto'), null, 'prior-run bytes never land');
+
+  // A fresh capture in the loaded run works again.
+  const fresh = envelopeAt('2026-12-10T00:02:00.000Z', 'loaded-run');
+  holder.capture(fresh);
+  assert.equal(holder.flush(), true, 'the loaded run\'s own snapshot flushes normally');
+  assert.equal(storage.getItem('sf.save.auto'), fresh);
+});
+
 test('unload-home: main.js wires capture, pagehide, beforeunload and the dead-worker quit flush', () => {
   const captureAt = MAIN_SOURCE.indexOf("bus.on('save:completed'");
   assert.ok(captureAt > 0, 'main captures autosave bytes when an autosave completes');
@@ -386,6 +469,12 @@ test('unload-home: main.js wires capture, pagehide, beforeunload and the dead-wo
     'beforeunload flushes the holder before runtime teardown closes the lane');
   assert.match(MAIN_SOURCE, /if \(noLane\) \{\s*unloadHome\.flush\(\);/,
     'an Electron quit with a dead worker still flushes the holder');
+  assert.match(MAIN_SOURCE, /bus\.on\('save:loaded', \(\) => \{ unloadHome\.clear\(\); \}\);/,
+    'loading a save clears the holder so a prior run\'s bytes can never flush');
+  assert.match(MAIN_SOURCE, /bus\.on\('save:deleted', \(payload\) => \{\s*if \(payload && payload\.slot === 'auto'\) unloadHome\.clear\(\);\s*\}\);/,
+    'deleting the autosave clears the holder so close cannot resurrect it');
+  assert.match(SAVE_SOURCE, /this\.bus\?\.\emit\?\.\('save:deleted', \{ slot \}\);/,
+    'deleteSlot emits save:deleted through the live bus (bridged to main in the worker lane)');
   // The Electron close path itself is the landed prepare-quit bridge: preload exposes
   // onPrepareQuit, the shell asks through it, and main.js answers via the save owner.
   assert.match(PRELOAD_SOURCE, /onPrepareQuit\(handler\)/, 'preload exposes the prepare-quit request');

@@ -140,6 +140,7 @@ function createUnloadHomeHolder(storage, autosaveKey) {
     capture(raw) {
       if (typeof raw === 'string' && raw) held = raw;
     },
+    clear() { held = null; },
     get has() { return held != null; },
     flush() {
       if (held == null) return false;
@@ -418,6 +419,12 @@ async function bootBody(handoff = null) {
     bus.on('save:completed', (payload) => {
       if (!payload || payload.slot !== 'auto') return;
       try { unloadHome.capture(globalThis.localStorage?.getItem(autosaveStorageKey)); } catch (_) { /* storage unavailable: holder stays empty */ }
+    });
+    // Held bytes belong to the run that wrote them. Loading another run or deleting the
+    // autosave retires them, so an unload flush can never resurrect a superseded save.
+    bus.on('save:loaded', () => { unloadHome.clear(); });
+    bus.on('save:deleted', (payload) => {
+      if (payload && payload.slot === 'auto') unloadHome.clear();
     });
     // The shell's normal close waits for the existing exit-save owner and queued mirrors.
     window.spacefaceShell?.onPrepareQuit?.(async () => {

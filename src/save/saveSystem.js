@@ -1098,7 +1098,10 @@ export const save = {
     const playtimeS = st && st.meta && st.meta.playtimeS;
     if (!Number.isFinite(playtimeS)) return false;
     if (this._lastUnloadHomePlaytimeS == null || playtimeS < this._lastUnloadHomePlaytimeS) {
+      // Re-anchor (first flight, or a load rewound playtime): the attempt stamp belongs to the
+      // old timeline — keeping it would reject every push until playtime climbs back past it.
       this._lastUnloadHomePlaytimeS = playtimeS;
+      this._lastUnloadHomeAttemptPlaytimeS = null;
       return false;
     }
     const lastWriteS = Math.max(this._lastAutosavePlaytime || 0, this._lastUnloadHomePlaytimeS);
@@ -3808,6 +3811,9 @@ export const save = {
         ...(slot === AUTOSAVE_SLOT ? { [OLDER_AUTOSAVE_KEY]: null } : null),
         [INDEX_KEY]: JSON.stringify(idx),
       });
+      // The main-thread unload-home holder must learn a deleted autosave is gone, or its
+      // unload flush would resurrect the deleted save from held bytes.
+      this.bus?.emit?.('save:deleted', { slot });
     } catch (err) { /* ignore */ }
   },
 
