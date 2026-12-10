@@ -1511,7 +1511,9 @@ export function swarmCastPackages(wave, bossOverride) {
     packages.push({
       atTick: Number.isInteger(spec.atTick) ? spec.atTick : (solo ? SWARM_DEBUT_TICKS : index * 12),
       gateGroup: resolved[index],
-      role: (SWARM_ROSTER.find((r) => r.enemyId === spec.enemyId) || {}).role || 'pressure',
+      role: typeof spec.role === 'string' && spec.role
+        ? spec.role
+        : (SWARM_ROSTER.find((r) => r.enemyId === spec.enemyId) || {}).role || 'pressure',
       enemyId: spec.enemyId,
       count,
       batchSize: count,

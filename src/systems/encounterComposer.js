@@ -51,6 +51,7 @@ export function composeEncounter(recipe) {
         enemyId: c.enemyId,
         count: c.count | 0,
         ...(Number.isFinite(c.weaponDamageMult) ? { weaponDamageMult: c.weaponDamageMult } : {}),
+        ...(typeof c.role === 'string' && c.role ? { role: c.role } : {}),
       }));
     if (!cast.length) throw new TypeError(`composeEncounter(${recipe.id}): group ${g} has no cast`);
     const formation = ENCOUNTER_FORMATIONS.includes(src.formation) ? src.formation : 'river';
@@ -62,7 +63,8 @@ export function composeEncounter(recipe) {
       formation, cost: castCost(cast) }));
     for (let i = 0; i < cast.length; i++) {
       const pkg = { enemyId: cast[i].enemyId, count: cast[i].count, ...entrance, formation, groupId: id, jobs,
-        ...(Number.isFinite(cast[i].weaponDamageMult) ? { weaponDamageMult: cast[i].weaponDamageMult } : {}) };
+        ...(Number.isFinite(cast[i].weaponDamageMult) ? { weaponDamageMult: cast[i].weaponDamageMult } : {}),
+        ...(typeof cast[i].role === 'string' && cast[i].role ? { role: cast[i].role } : {}) };
       if (i > 0) {
         // The rest of the group follows its lead on the same bearing, a beat behind.
         delete pkg.gateIndex; delete pkg.debut; delete pkg.staged;

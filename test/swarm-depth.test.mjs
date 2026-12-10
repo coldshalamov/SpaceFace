@@ -127,9 +127,9 @@ test('SWARM-06: the wager multipliers stack on their own legs only', () => {
   assert.deepEqual(swarmThreatMutatorIds(['thick_pack']), []);
 });
 
-test('SWARM-06: affixes begin at Zone 3, or wave 1 under any live threat', () => {
-  assert.equal(SWARM_AFFIX_FROM_WAVE, 21);
-  assert.equal(swarmAffixFromWave([]), 21);
+test('SWARM-06: affixes begin at round 6, or wave 1 under any live threat (rule changed: fh2-feel-swarm-curve-16)', () => {
+  assert.equal(SWARM_AFFIX_FROM_WAVE, 6);
+  assert.equal(swarmAffixFromWave([]), 6);
   assert.equal(swarmAffixFromWave(['fast_lane']), 1);
   // The seeded pick is deterministic and always lands inside the catalog.
   const a = swarmAffixFor(0x51e7a2);

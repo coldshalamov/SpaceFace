@@ -1,4 +1,4 @@
-// SWARM-06 — the veteran band: from Zone 5 a seeded share of affixed hulls carry a second,
+// SWARM-06 — the veteran band: from round 16 a seeded share of the round's one champion carry a second,
 // always-distinct affix. Two behaviors on one marked body — never a bigger hull, never a
 // hotter gun. The harness drives the real stamp path the way the wave planner's bodies do.
 import assert from 'node:assert/strict';
@@ -73,11 +73,24 @@ function stampChampions(h, count, wave) {
   return bodies;
 }
 
+/** One champion per wave across a span — the census the one-per-round law reads (rule changed: fh2-feel-swarm-curve-16). */
+function censusChampions(h, fromWave, toWave) {
+  const bodies = [];
+  for (let wave = fromWave; wave <= toWave; wave++) {
+    const b = body(100000 + wave, wave, { champion: true });
+    h.state.entities.set(b.id, b);
+    bodies.push(b);
+    swarmElites.update(DT, h.state);
+  }
+  for (let i = 0; i < 24; i++) swarmElites.update(DT, h.state);
+  return bodies;
+}
+
 /** A veteran whose SECOND slot carries `affixId` — scans seeds through the real stamp path. */
 function findVeteranSecond(affixId, { maxSeed = 60, wave = 60, per = 48 } = {}) {
   for (let seed = 1; seed <= maxSeed; seed++) {
     const h = harness({ seed, wave });
-    const bodies = stampChampions(h, per, wave);
+    const bodies = censusChampions(h, 16, 110);
     const hit = bodies.find((b) => b.data.swarmAffix2 === affixId);
     if (hit) return { h, body: hit };
   }
@@ -94,13 +107,13 @@ function isolate(h, ...keep) {
 
 /* ---- the law --------------------------------------------------------------- */
 
-test('the veteran band is a bounded climb that opens at Zone 5', () => {
+test('the veteran band is a bounded climb that opens at round 16 (rule changed: fh2-feel-swarm-curve-16)', () => {
   assert.equal(validateSwarmThreats().ok, true, validateSwarmThreats().issues.join('; '));
-  assert.equal(SWARM_AFFIX_VETERAN_FROM_WAVE, 41);
-  assert.equal(swarmAffixVeteranPct(40), 0, 'below the gate the band is shut');
-  assert.equal(swarmAffixVeteranPct(41), 20);
-  assert.equal(swarmAffixVeteranPct(50), 29);
-  assert.equal(swarmAffixVeteranPct(61), 40, 'the climb stops at the cap');
+  assert.equal(SWARM_AFFIX_VETERAN_FROM_WAVE, 16);
+  assert.equal(swarmAffixVeteranPct(15), 0, 'below the gate the band is shut');
+  assert.equal(swarmAffixVeteranPct(16), 20);
+  assert.equal(swarmAffixVeteranPct(25), 29);
+  assert.equal(swarmAffixVeteranPct(36), 40, 'the climb stops at the cap');
   assert.equal(swarmAffixVeteranPct(200), 40, 'and never passes it');
   assert.equal(swarmAffixVeteranPct('nope'), 0);
 });
@@ -123,8 +136,8 @@ test('the pair law never doubles a trick and reaches every partner', () => {
 
 /* ---- (a) pre-band waves are byte-identical ---------------------------------- */
 
-test('pre-band waves stamp byte-identical: same seed, same single affix, never a second', () => {
-  for (const wave of [21, 30, 40]) {
+test('pre-band waves stamp byte-identical: same seed, same single affix on the one champion, never a second', () => {
+  for (const wave of [6, 10, 15]) {
     // swarmElites is a singleton — stamp each harness before the next init steals it.
     const a = harness({ seed: 73311, wave });
     const bodiesA = stampChampions(a, 30, wave);
@@ -134,7 +147,8 @@ test('pre-band waves stamp byte-identical: same seed, same single affix, never a
       assert.equal(bodiesA[i].data.swarmAffix, bodiesB[i].data.swarmAffix, `w${wave} body ${i}`);
       assert.equal(bodiesA[i].data.swarmAffixWave, bodiesB[i].data.swarmAffixWave);
       assert.equal(bodiesA[i].data.swarmAffix2, undefined, `wave ${wave} stays pre-band`);
-      assert.ok(SWARM_AFFIX_BY_ID[bodiesA[i].data.swarmAffix], 'every champion carries one trick');
+      assert.equal(bodiesA[i].data.swarmAffix != null, i === 0, 'one champion per round: only the first eligible hull carries a trick');
+      if (i === 0) assert.ok(SWARM_AFFIX_BY_ID[bodiesA[i].data.swarmAffix], 'the one champion carries one trick');
     }
     const affixEvents = (h) => h.emitted
       .filter((e) => e.event === 'swarm:affix')
@@ -152,7 +166,7 @@ test('pre-band waves stamp byte-identical: same seed, same single affix, never a
 
 test('band waves mark a seeded minority with two distinct, deterministic affixes', () => {
   const h = harness({ seed: 73311, wave: 50 });
-  const bodies = stampChampions(h, 60, 50);
+  const bodies = censusChampions(h, 16, 90);
   const veterans = bodies.filter((b) => b.data.swarmAffix2 != null);
   assert.ok(veterans.length > 0, 'the band yields veterans');
   assert.ok(veterans.length < bodies.length, 'a marked minority, never the whole room');
@@ -170,7 +184,7 @@ test('band waves mark a seeded minority with two distinct, deterministic affixes
   assert.ok(vetEvent.payload.name2, 'the second name travels for any readout');
   // Determinism: the same seed stamps the same veterans every replay.
   const again = harness({ seed: 73311, wave: 50 });
-  const bodies2 = stampChampions(again, 60, 50);
+  const bodies2 = censusChampions(again, 16, 90);
   assert.deepEqual(
     bodies2.map((b) => [b.data.swarmAffix, b.data.swarmAffix2 ?? null]),
     bodies.map((b) => [b.data.swarmAffix, b.data.swarmAffix2 ?? null]),
@@ -204,7 +218,7 @@ test('a second-slot volatile still detonates; a second-slot splitter still burst
   spl.h.bus.emit('entity:killed', { id: spl.body.id, killerId: 'raider-9' });
   const wasps = spl.h.spawned.filter((s) => s.data && s.data.swarmSplit === true);
   assert.equal(wasps.length, 2, 'the burst still pays two wasps');
-  for (const w of wasps) assert.equal(w.data.runWave, 60);
+  for (const w of wasps) assert.equal(w.data.runWave, spl.body.data.runWave);
 });
 
 test('second-slot auras still run: a magnet drags chips, a commander feeds shields', () => {
@@ -249,9 +263,9 @@ test('both halves of a veteran pair are live on the same body', () => {
 
 test('no stamped body ever carries the same trick twice', () => {
   for (const seed of [73311, 5, 42, 909]) {
-    for (const wave of [41, 50, 60]) {
+    for (const wave of [16, 30, 50]) {
       const h = harness({ seed, wave });
-      const bodies = stampChampions(h, 40, wave);
+      const bodies = censusChampions(h, wave, wave + 40);
       for (const b of bodies) {
         if (b.data.swarmAffix2 == null) continue;
         assert.notEqual(b.data.swarmAffix, b.data.swarmAffix2, `seed ${seed} w${wave}`);
@@ -270,23 +284,28 @@ test('eligibility is unchanged: champions and elite-role only, fodder never', ()
   for (const b of [champ, elite, fodder]) h.state.entities.set(b.id, b);
   swarmElites.update(DT, h.state);
   assert.ok(champ.data.swarmAffix, 'the champion is still marked');
-  assert.ok(elite.data.swarmAffix, 'the elite-role body is still marked');
+  assert.equal(elite.data.swarmAffix, undefined, 'one champion per round (rule changed): the second eligible hull stays clean');
+  const eliteOnly = harness({ seed: 99, wave: 50 });
+  const solo = body(4, 50, { champion: false, role: 'elite' });
+  eliteOnly.state.entities.set(4, solo);
+  swarmElites.update(DT, eliteOnly.state);
+  assert.ok(solo.data.swarmAffix, 'an elite-role body is marked when it is the round first eligible hull');
   assert.equal(fodder.data.swarmAffix, undefined, 'chaff stays clean at any wave');
   assert.equal(fodder.data.swarmAffix2, undefined);
-  // A zone-4 boss wave stays single-affix — the band opens at 41, not before.
-  const h2 = harness({ seed: 99, wave: 40 });
-  const boss = body(9, 40, { champion: true });
+  // A round-15 boss wave stays single-affix — the band opens at 16, not before.
+  const h2 = harness({ seed: 99, wave: 15 });
+  const boss = body(9, 15, { champion: true });
   h2.state.entities.set(9, boss);
   swarmElites.update(DT, h2.state);
   assert.ok(boss.data.swarmAffix);
-  assert.equal(boss.data.swarmAffix2, undefined, 'the zone-4 boss keeps one trick');
+  assert.equal(boss.data.swarmAffix2, undefined, 'the round-15 boss keeps one trick');
 });
 
 /* ---- (e) two behaviors, never bigger numbers --------------------------------- */
 
 test('veterans carry a second behavior, never a bigger hull, shield mult, or gun', () => {
   const h = harness({ seed: 73311, wave: 55 });
-  const bodies = stampChampions(h, 80, 55);
+  const bodies = censusChampions(h, 16, 100);
   const veterans = bodies.filter((b) => b.data.swarmAffix2 != null);
   assert.ok(veterans.length > 0, 'veterans exist at wave 55');
   const plain = bodies.filter((b) => b.data.swarmAffix2 == null);
@@ -315,12 +334,12 @@ test('armoured_elites buys early affixes but never early veterans', () => {
   const early = harness({ seed: 73311, threats: ['armoured_elites'], wave: 5 });
   const earlyBodies = stampChampions(early, 30, 5);
   for (const b of earlyBodies) {
-    assert.ok(b.data.swarmAffix, 'the wager still brings the vocabulary early');
+    if (b.id === earlyBodies[0].id) assert.ok(b.data.swarmAffix, 'the wager still brings the vocabulary early'); else assert.equal(b.data.swarmAffix, undefined, 'one champion per round under the wager');
     assert.equal(b.data.swarmAffix2, undefined, 'the band still waits for deep waves');
     assert.equal(b.hullMax, 150, 'the plating leg is unchanged');
   }
   const late = harness({ seed: 73311, threats: ['armoured_elites'], wave: 55 });
-  const lateBodies = stampChampions(late, 80, 55);
+  const lateBodies = censusChampions(late, 16, 90);
   const vets = lateBodies.filter((b) => b.data.swarmAffix2 != null);
   assert.ok(vets.length > 0, 'the band still arrives under the wager');
   for (const v of vets) {

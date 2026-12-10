@@ -10,16 +10,17 @@
 //     champions. A body gets the stamp once — `data.swarmThreatStamped` — so a late
 //     reinforcement reads the same wager the opening burst did.
 //
-//   * ELITE AFFIXES (§6.4). From Zone 3 — and any wave while a Threat is on — champions and
-//     elite-role bodies carry one named trick, picked by a seeded hash of run seed + wave +
-//     stamp ordinal so the same run meets the same tricked hulls every time:
+//   * ELITE AFFIXES (§6.4). From round 6 — and any wave while a Threat is on — ONE champion
+//     per round (the first boss or elite-role body stamped) carries one named trick, picked
+//     by a seeded hash of run seed + wave + stamp ordinal so the same run meets the same
+//     tricked hull every time; every other hull stays clean:
 //       shielded  — a bubble eats the first hits; pop it
 //       splitter  — bursts into two wasps on death
 //       volatile  — explodes on death; chain fuel, rewards throwing it into the pack
 //       magnetic  — drags the run's credit chips off the field and eats them
 //       commander — hardens the hulls flying near it
 //       hasted    — runs a third faster than its kin
-//     From Zone 5 the veteran band doubles a seeded share of marked hulls: a second, always
+//     From round 16 the veteran band doubles a seeded share of those champions: a second,
 //     distinct trick on `data.swarmAffix2` — two behaviors, never a bigger number.
 //     The scan runs on a cheap cadence; the kill/impact effects are receipt-driven.
 //
@@ -522,6 +523,7 @@ export const swarmElites = {
     this._rideAcceleration = { ax: 0, az: 0, tick: 0 };
     this._scanIn = 0;
     this._affixOrdinal = 0;
+    this._affixStampedWaves = new Set();
     this._chain = 0;
     this._scavengerKills = 0;
     this._ramAt = new Map();
@@ -608,7 +610,8 @@ export const swarmElites = {
   },
 
   /**
-   * An elite is a champion or an elite-role body past the affix floor wave. The hash keeps the
+   * One champion per round: the first boss or elite-role body past the affix floor carries
+   * the round's one named trick; later eligible bodies in the same wave stay clean. The hash keeps the
    * pick off the spawn path — a body the wave carried in from the last round reads the same
    * ordinal order it would have had, and two waves' stamps can never collide.
    */
@@ -623,6 +626,10 @@ export const swarmElites = {
     data.swarmAffixChecked = true;
     if (wave < affixFloor) return;
     if (data.boss == null && data.runRole !== 'elite') return;
+    // One named champion per round — the first eligible body stamped for this wave wins.
+    if (!this._affixStampedWaves) this._affixStampedWaves = new Set();
+    if (this._affixStampedWaves.has(wave)) return;
+    this._affixStampedWaves.add(wave);
     const ordinal = this._affixOrdinal++;
     const seed = Number.isInteger(run.seed) ? run.seed : 1;
     // The rider's and diver's roads are the room's own field law, and those two rows sit last
@@ -635,7 +642,7 @@ export const swarmElites = {
     if (!affix || !SWARM_AFFIX_BY_ID[affix]) return;
     data.swarmAffix = affix;
     data.swarmAffixWave = wave;
-    // The veteran band (§6.4): from Zone 5 a seeded share of affixed hulls roll a second,
+    // The veteran band (§6.4): from round 16 a seeded share of champions roll a second,
     // distinct trick — two behaviors on one body, never a bigger hull or a hotter gun. The
     // roll rides its own salts so band waves can never shift the primary pick, and the wave
     // gate is absolute — a live Threat brings affixes early, never the band.

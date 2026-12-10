@@ -234,12 +234,12 @@ test('swarmElites: affix stamps keep the aura lane exact and the aura gate agree
   const holders = (e) => !!(e.data && ['magnetic', 'commander'].some((a) => e.data.swarmAffix === a || e.data.swarmAffix2 === a));
   withVerify(() => {
     const bodies = [];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60; i++) { const wave = 12 + i;
       const e = sim.spawn({ type: 'ship', team: 2, pos: { x: i * 30, z: 0 }, vel: { x: 0, z: 0 }, radius: 7, mass: 30,
-        hull: 60, hullMax: 60, data: { runCohort: 'survival', boss: { kind: 'swarm', wave: 12 }, runWave: 12 } });
+        hull: 60, hullMax: 60, data: { runCohort: 'survival', boss: { kind: 'swarm', wave }, runWave: wave } });
       bodies.push(e);
       elites._stampAffix(state, run, e, 0);
-      // Every stamp is synced: the lane equals the walk after each one (the verify mode throws on a miss).
+      // One champion per wave (rule changed: fh2-feel-swarm-curve-16): bodies stamp one per wave; every stamp is synced — the lane equals the walk after each one.
       const lane = queryTagged(state, SWARM_AURA_TAG, [], 'map').map((x) => x.id);
       const walk = walkEntityQuery(state, holders, [], 'map').map((x) => x.id);
       assert.deepEqual(lane, walk, `aura lane after stamp ${i}`);

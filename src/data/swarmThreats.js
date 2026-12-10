@@ -8,10 +8,11 @@
 //     elite plating). Nothing here touches the player's numbers — pressure stays concurrency,
 //     never inflation, same law as the stakes.
 //
-//   * AFFIXES are the elite vocabulary (§6.4): from Zone 3 — and any wave while a Threat is
-//     on — champions and elite-role bodies carry one named trick. The pick is a seeded hash of
-//     seed + wave + body ordinal: the same run meets the same tricked hulls every time, and the
-//     tricks feed the room-kill grammar, not just hit points.
+//   * AFFIXES are the elite vocabulary (§6.4): from round 6 — and any wave while a Threat is
+//     on — ONE champion per round (a boss or elite-role body) carries one named trick; every
+//     other hull stays clean. The pick is a seeded hash of seed + wave + body ordinal: the
+//     same run meets the same tricked hull every time, and the trick feeds the room-kill
+//     grammar, not just hit points.
 //
 // Pure frozen data + pure functions. No bus, no RNG, no DOM.
 
@@ -47,9 +48,9 @@ export const SWARM_THREAT_BY_ID = Object.freeze(Object.fromEntries(
 ));
 
 /**
- * Elite affixes (§6.4). The trick each marked hull carries; the effect each one plays lives
- * with the swarm-elites runtime. `fromWave` is the natural onset — affixes start with Zone 3,
- * and any live Threat card brings them early.
+ * Elite affixes (§6.4). The trick the round's one marked champion carries; the effect it
+ * plays lives with the swarm-elites runtime. `fromWave` is the natural onset — affixes start
+ * at round 6, and any live Threat card brings them early.
  */
 export const SWARM_AFFIXES = Object.freeze([
   Object.freeze({ id: 'shielded', name: 'Shielded', blurb: 'A bubble eats the first hits — pop it.' }),
@@ -70,18 +71,17 @@ export const SWARM_AFFIX_BY_ID = Object.freeze(Object.fromEntries(
   SWARM_AFFIXES.map((row) => [row.id, row]),
 ));
 
-/** Zone 3's first wave — the wave affixes start on without a Threat (§6.4). */
-export const SWARM_AFFIX_FROM_WAVE = 21;
+/** Round 6 — the first round whose one champion carries a named affix without a Threat (§6.4). */
+export const SWARM_AFFIX_FROM_WAVE = 6;
 
 /**
- * The veteran band — the escalation the late run was missing. From Zone 5's first wave a
- * seeded share of affixed hulls carry a SECOND affix: two tricks on one body, never a
- * bigger hull or a hotter gun. The odds open at BASE, climb STEP a wave, and stop at MAX —
- * a marked minority, so meeting one still reads as the exception it is. A live Threat does
- * not move the gate: the wager bought the early vocabulary, not the band — depth still
- * earns the second trick by wave.
+ * The veteran band — the escalation the late run was missing. From round 16 a seeded share
+ * of the round's one affixed champion carries a SECOND affix: two tricks on one body, never
+ * a bigger hull or a hotter gun. The odds open at BASE, climb STEP a wave, and stop at MAX.
+ * Rounds 6-15 therefore carry exactly one named affix. A live Threat does not move the gate:
+ * the wager bought the early vocabulary, not the band — depth still earns the second trick.
  */
-export const SWARM_AFFIX_VETERAN_FROM_WAVE = 41;
+export const SWARM_AFFIX_VETERAN_FROM_WAVE = 16;
 export const SWARM_AFFIX_VETERAN_BASE_PCT = 20;
 export const SWARM_AFFIX_VETERAN_PCT_PER_WAVE = 1;
 export const SWARM_AFFIX_VETERAN_MAX_PCT = 40;
@@ -181,7 +181,7 @@ export function swarmThreatMutatorIds(ids) {
 }
 
 /**
- * The wave affixes may start on for this run: Zone 3 in an honest run, wave 1 under any live
+ * The wave affixes may start on for this run: round 6 in an honest run, wave 1 under any live
  * Threat — the wager bought the hard vocabulary early.
  */
 export function swarmAffixFromWave(threatIds) {

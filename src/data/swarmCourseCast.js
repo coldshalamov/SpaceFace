@@ -145,6 +145,11 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
 const W = (enemyId, weight) => ({ enemyId, weight });
 const P = (enemyId, count, extra = {}) => ({ enemyId, count, ...extra });
 
+// ONE NAMED CHAMPION PER ROUND (fh2-feel-swarm-curve-16): from round 6 each non-boss round
+// promotes exactly one count-1 opening package with `role: 'elite'` — the hull swarmElites
+// marks with the round's one named affix. Boss rounds need no promotion: the champion package
+// is that hull. Rounds already fielding elite-canonical hulls (corsairs, lawmen) also need
+// none — the stamp path affixes only the first eligible body per wave either way.
 export const SWARM_COURSE_CAST = Object.freeze([
   // ROUNDS 1–10 ARE COMPOSED RECIPES (R19, 03_COMBAT §9A.3): each is a cast of jobs with an
   // entrance and a formation, built by the one encounter composer, named in plain words and
@@ -214,7 +219,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     // Wall with chaff: the first Bruiser commits alone; then three Bruisers charge with their own
     // Wasps trailing on the same bearing — sidestep and the charge bowls its own pack.
     groups: [
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { staged: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'bruiser_brawler', count: 1, role: 'elite' }], entrance: { staged: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 3 }, { enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
         entrance: { gateIndex: 4, atTick: 252 }, formation: 'escort' },
@@ -223,7 +228,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
     // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
     groups: [
-      { cast: [{ enemyId: 'lancer_sniper', count: 1 }], entrance: { staged: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'lancer_sniper', count: 1, role: 'elite' }], entrance: { staged: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 24 }, formation: 'river' },
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'line' },
@@ -233,7 +238,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   recipeRound(8, [W('mine_layer_jackal', 6), W('detonator_dart', 3), W('wasp_swarmer', 3)], {
     // Deny + Burst: Darts through a minefield — a gift to anyone who Shoves.
     groups: [
-      { cast: [{ enemyId: 'mine_layer_jackal', count: 1 }], entrance: { debut: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'mine_layer_jackal', count: 1, role: 'elite' }], entrance: { debut: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'mine_layer_jackal', count: 4 }, { enemyId: 'detonator_dart', count: 3 }],
         entrance: { gateIndex: 4, atTick: 252 }, formation: 'arc' },
@@ -242,7 +247,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   recipeRound(9, [W('tether_control_raider', 6), W('bruiser_brawler', 2), W('wasp_swarmer', 3)], {
     // Seize + Wall: the rope holds you while the Bruiser lines up its charge.
     groups: [
-      { cast: [{ enemyId: 'tether_control_raider', count: 1 }], entrance: { debut: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'tether_control_raider', count: 1, role: 'elite' }], entrance: { debut: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'tether_control_raider', count: 4 }, { enemyId: 'bruiser_brawler', count: 3 }],
         entrance: { gateIndex: 4, atTick: 252 }, formation: 'escort' },
@@ -258,7 +263,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 11 — a Warden shielding gunners: the dome's first sighting rides the gunner line's own
   // gate so the link is live from the moment it lands, not a lone hull waiting for a pack.
   castRound(11, [W('lancer_sniper', 5), W('wasp_swarmer', 4), W('warden_escort', 3)], [
-    P('warden_escort', 1, { gateIndex: 0, atTick: 0, debut: true }),
+    P('warden_escort', 1, { gateIndex: 0, atTick: 0, debut: true, role: 'elite' }),
     P('lancer_sniper', 4, { gateIndex: 0, atTick: 0 }),
     P('lancer_sniper', 3, { gateIndex: 2, atTick: 12 }),
     P('wasp_swarmer', 6, { gateIndex: 4, atTick: 24 }),
@@ -274,7 +279,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 13 — Ghosts. Ordinary Wasps open; one shimmer alone on the debut beat — the arena
   // dims (C01-05) and the rest of the cold pack follows behind it.
   castRound(13, [W('quiet_ghost', 7), W('wasp_swarmer', 3)], [
-    P('quiet_ghost', 1, { debut: true }),
+    P('quiet_ghost', 1, { debut: true, role: 'elite' }),
     P('wasp_swarmer', 3, { gateIndex: 0, atTick: 0 }),
     P('wasp_swarmer', 3, { gateIndex: 2, atTick: 12 }),
     P('wasp_swarmer', 3, { gateIndex: 4, atTick: 24 }),
@@ -284,7 +289,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 14 — Anchor Controllers: fodder and a Corsair escort open, the first anchor stages
   // alone on the debut beat, then the pinning detail behind it.
   castRound(14, [W('field_anchor_controller', 6), W('wasp_swarmer', 3), W('corsair_raider', 2)], [
-    P('field_anchor_controller', 1, { debut: true }),
+    P('field_anchor_controller', 1, { debut: true, role: 'elite' }),
     P('wasp_swarmer', 4, { gateIndex: 0, atTick: 0 }),
     P('wasp_swarmer', 4, { gateIndex: 2, atTick: 12 }),
     P('corsair_raider', 4, { gateIndex: 4, atTick: 24 }),
@@ -309,7 +314,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // room fields the big answers — Bruisers and Anchors open as the something-big,
   // the first screen stages alone on the debut beat, its battery line behind it.
   castRound(17, [W('pd_screen_escort', 5), W('bruiser_brawler', 4), W('field_anchor_controller', 3), W('wasp_swarmer', 2)], [
-    P('pd_screen_escort', 1, { debut: true }),
+    P('pd_screen_escort', 1, { debut: true, role: 'elite' }),
     P('bruiser_brawler', 3, { gate: 'nw', atTick: 0 }),
     P('field_anchor_controller', 3, { gate: 'ne', atTick: 12 }),
     P('wasp_swarmer', 8, { gate: 'rear', atTick: 24 }),
@@ -318,7 +323,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 18 — Reavers: the pack that steals your Scrap, with Wasps to scatter when a
   // caller dies.
   castRound(18, [W('reaver_pirate', 7), W('wasp_swarmer', 4)], [
-    P('reaver_pirate', 4, { gateIndex: 0, atTick: 0 }),
+    P('reaver_pirate', 1, { gateIndex: 0, atTick: 0, role: 'elite' }),
+    P('reaver_pirate', 3, { gateIndex: 0, atTick: 0 }),
     P('reaver_pirate', 3, { gateIndex: 2, atTick: 12 }),
     P('reaver_pirate', 3, { gateIndex: 4, atTick: 24 }),
     P('wasp_swarmer', 9, { gateIndex: 6, atTick: 36 }),
@@ -352,7 +358,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 22 — every enemy is tethered to another (the pairing rope is C01-05's mechanic):
   // a mixed pack — everything on the floor is somebody's partner.
   castRound(22, [W('wasp_swarmer', 4), W('choir_zealot', 4), W('tether_control_raider', 4), W('reaver_pirate', 3)], [
-    P('wasp_swarmer', 6, { gate: 'front', atTick: 0 }),
+    P('wasp_swarmer', 1, { gate: 'front', atTick: 0, role: 'elite' }),
+    P('wasp_swarmer', 5, { gate: 'front', atTick: 0 }),
     P('choir_zealot', 5, { gate: 'rear', atTick: 12 }),
     P('reaver_pirate', 4, { gate: 'nw', atTick: 24 }),
     P('tether_control_raider', 4, { gate: 'se', atTick: 36 }),
@@ -360,7 +367,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 23 — Zealots in rings: one arrival on every bearing at once — the ring is the
   // formation. One of them is the singer, and the room's Choir twist runs its guard link.
   castRound(23, [W('choir_zealot', 8), W('wasp_swarmer', 2)], [
-    P('choir_zealot', 3, { gate: 'nw', atTick: 0 }),
+    P('choir_zealot', 1, { gate: 'nw', atTick: 0, role: 'elite' }),
+    P('choir_zealot', 2, { gate: 'nw', atTick: 0 }),
     P('choir_zealot', 3, { gate: 'ne', atTick: 0 }),
     P('choir_zealot', 2, { gate: 'se', atTick: 0 }),
     P('choir_zealot', 2, { gate: 'sw', atTick: 0 }),
@@ -389,7 +397,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // each dome is the other's ward — over a gunner line and fodder.
   castRound(26, [W('lancer_sniper', 5), W('warden_escort', 4), W('wasp_swarmer', 3)], [
     P('lancer_sniper', 4, { gateIndex: 0, atTick: 0 }),
-    P('warden_escort', 2, { gate: 'same', atTick: 0, staged: true }),
+    P('warden_escort', 1, { gate: 'same', atTick: 0, staged: true, role: 'elite' }),
+    P('warden_escort', 1, { gate: 'same', atTick: 0, staged: true }),
     P('lancer_sniper', 4, { gateIndex: 2, atTick: 12 }),
     P('wasp_swarmer', 9, { gate: 'rear', atTick: 24 }),
   ]),
@@ -397,7 +406,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // the lane (rideFreight) and the room's Tailgate twist keeps it seated for the whole pass;
   // the pack it rides through is the rest of the cast.
   castRound(27, [W('bruiser_brawler', 5), W('wasp_swarmer', 4), W('corsair_raider', 3)], [
-    P('bruiser_brawler', 1, { staged: true }),
+    P('bruiser_brawler', 1, { staged: true, role: 'elite' }),
     P('wasp_swarmer', 6, { gateIndex: 0, atTick: 0 }),
     P('wasp_swarmer', 6, { gateIndex: 2, atTick: 12 }),
     P('corsair_raider', 6, { gateIndex: 4, atTick: 24 }),
@@ -429,7 +438,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
   // 29 — then the gates all open together: every door on one tick (the 40 s hold and
   // its countdown are C01-05's mechanic; the cast's gate set is the composition).
   castRound(29, [W('wasp_swarmer', 5), W('choir_zealot', 3), W('reaver_pirate', 3), W('corsair_raider', 2)], [
-    P('wasp_swarmer', 3, { gate: 'nw', atTick: 0 }),
+    P('wasp_swarmer', 1, { gate: 'nw', atTick: 0, role: 'elite' }),
+    P('wasp_swarmer', 2, { gate: 'nw', atTick: 0 }),
     P('wasp_swarmer', 3, { gate: 'ne', atTick: 0 }),
     P('choir_zealot', 2, { gate: 'se', atTick: 0 }),
     P('choir_zealot', 2, { gate: 'sw', atTick: 0 }),

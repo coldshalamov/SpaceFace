@@ -19,13 +19,14 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { capitalOrderKey } from '../src/ai/capitalBossOrders.js';
 import { SWARM_RULESET, swarmBossFor } from '../src/data/swarmMode.js';
+import { swarmElites } from '../src/systems/swarmElites.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
 const ARENA = 'helios_core';
 
-function boot(wave, ruleset = SWARM_RULESET) {
+function boot(wave, ruleset = SWARM_RULESET, withElites = false) {
   const state = createGameState(SEED);
   const raw = createBus();
   const emitted = [];
@@ -71,7 +72,8 @@ function boot(wave, ruleset = SWARM_RULESET) {
   survivalWave.init(ctx);
   const capSys = createProductionCapitalBossEncounters();
   capSys.init(ctx);
-  return { state, bus, emitted, spawned, capSys };
+  if (withElites) swarmElites.init(ctx);
+  return { state, bus, emitted, spawned, capSys, elitesOn: withElites };
 }
 
 function tick(h, n = 1) {
@@ -80,6 +82,7 @@ function tick(h, n = 1) {
     h.state.simTime += DT;
     survivalWave.update(DT);
     h.capSys.update(DT);
+    if (h.elitesOn) swarmElites.update(DT);
   }
 }
 
@@ -273,4 +276,31 @@ test('the scored Gauntlet finale runs the Regent score, each act and plate once'
   assert.equal(named(h, WAVE_CLEARED_SEAM).length, 1);
   h.bus.emit('run:ended', {});
   assert.equal(fightStore(h).fights[fight.fightId], undefined);
+});
+
+test('one named champion from round 6: none at round 5, exactly one at rounds 6 and 16 (fh2-feel-swarm-curve-16)', () => {
+  const affixed = (h) => cohort(h).filter((e) => typeof e.data.swarmAffix === 'string');
+  const five = boot(5, SWARM_RULESET, true);
+  startWave(five, 5);
+  tick(five, 300);
+  assert.equal(affixed(five).length, 0, 'the round 5 boss carries no named affix yet');
+
+  for (const wave of [6, 16]) {
+    const h = boot(wave, SWARM_RULESET, true);
+    startWave(h, wave);
+    tick(h, 300);
+    const marked = affixed(h);
+    assert.equal(marked.length, 1, `round ${wave} fields exactly one affixed champion`);
+    assert.ok(marked[0].data.boss != null || marked[0].data.runRole === 'elite',
+      `round ${wave} champion is a boss or elite-role hull`);
+  }
+});
+
+test('every course round plans, and from round 6 the opening fields an affix-eligible champion', () => {
+  for (let wave = 1; wave <= 30; wave++) {
+    const plan = planFor(wave);
+    if (wave < 6) continue;
+    const eligible = plan.packages.filter((p) => p.champion === true || p.role === 'elite');
+    assert.ok(eligible.length >= 1, `round ${wave} opening fields a boss or elite-role hull for the one named champion`);
+  }
 });
