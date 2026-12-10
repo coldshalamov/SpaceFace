@@ -1,6 +1,5 @@
 // Cryo Graveyard + Storm Lattice authored dressing: the warm hulk docks + coolant/heat
-// props, the conductor pylon ring + graph wires + orbiting relays, and the wave-10 boss roles
-// (manifold_warden / grid_tyrant) dressed on the shared dreadnought hull.
+// props, the conductor pylon ring + graph wires + orbiting relays, and each room's champion.
 //
 // These tests prove: the roomSpec key carries the law's extra authored shape on
 // survivalArena:installed; zero-strength occupancy markers never grow generic pylons; relays
@@ -24,6 +23,7 @@ import {
 } from '../src/systems/stormLatticeArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
+import { authoredPreloadPlanForEntity } from '../src/render/partsLibrary.js';
 import { mines } from '../src/systems/mines.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -327,30 +327,37 @@ test('materializeWaveBatch stamps the .09 dressing kinds', () => {
   assert.equal(h.state.entities.get(storm.spawnedIds[0]).data.bossDressing.kind, 'grid_tyrant');
 });
 
-test('manifold_warden dressing carries four tumbling arms on a collar and releases on kill', () => {
-  const dressing = createLawArenaDressing();
-  const entity = {
-    id: 'boss-c', type: 'ship', alive: true, radius: 60,
-    data: { bossDressing: { kind: 'manifold_warden' } },
-  };
+test('the Cryo champion uses the three Manifold Warden hull tiers on the live route', () => {
+  const h = boot();
+  const wave = 5;
+  installRun(h, { wave, arenaId: CRYO_ARENA_ID, ruleset: 'swarm' });
+  const plan = planWave({ seed: SEED, wave, arenaId: CRYO_ARENA_ID, ruleset: 'swarm' });
+  const champion = plan.packages.find((entry) => entry.champion);
+  assert.ok(champion);
+  const receipt = materializeWaveBatch({ state: h.state, helpers: h.helpers }, {
+    ...champion,
+    ownerId: 'survival-wave:5:champion',
+    level: plan.level,
+    seed: SEED,
+    wave,
+    arenaId: CRYO_ARENA_ID,
+    swarm: true,
+    bossName: plan.swarm.bossLabel,
+    capitalBoss: Boolean(plan.swarm.bossScoreId),
+    capitalEncounterId: plan.swarm.bossScoreId,
+  });
+  const boss = h.state.entities.get(receipt.spawnedIds[0]);
+  assert.equal(boss.data.boss.name, 'Manifold Warden');
+  assert.equal(boss.data.bossDressing.kind, 'manifold_warden');
+  assert.deepEqual(authoredPreloadPlanForEntity(boss).hull, ['wholeships/manifold_warden.glb']);
+  assert.deepEqual(authoredPreloadPlanForEntity(boss, { lodLevel: 'lod1' }).hull, ['wholeships/manifold_warden_lod1.glb']);
+  assert.deepEqual(authoredPreloadPlanForEntity(boss, { lodLevel: 'lod2' }).hull, ['wholeships/manifold_warden_lod2.glb']);
+
   const mesh = bossMesh();
-  dressing.updateBossDressing(entity, mesh, 0, 1 / 60, {});
-  const group = mesh.userData.hull.children.find((c) => c.name === 'manifold_warden_dressing');
-  assert.ok(group, 'dressing attached under the hull');
-  const collar = group.children.find((c) => c.name === 'manifold_collar');
-  const arms = collar.children.filter((c) => c.name === 'manifold_arm');
-  assert.equal(arms.length, 4);
-  const armBase = arms[0].rotation.x;
-  for (let i = 1; i <= 90; i++) dressing.updateBossDressing(entity, mesh, i / 60, 1 / 60, {});
-  assert.ok(collar.rotation.x !== 0, 'collar rolls');
-  assert.ok(Math.abs(arms[0].rotation.x - armBase) > 1e-3, 'arms gimbal');
-  for (const m of meshesUnder(group)) {
-    assert.ok(m.geometry.type !== 'PlaneGeometry' && m.type !== 'Sprite', 'real geometry');
-  }
-  entity.alive = false;
-  dressing.updateBossDressing(entity, mesh, 2, 1 / 60, {});
-  for (let i = 0; i < 10; i++) dressing.updateBossDressing(entity, mesh, 2.2 + i * 0.1, 0.1, {});
-  assert.equal(mesh.userData.hull.children.find((c) => c.name === 'manifold_warden_dressing'), undefined);
+  const dressing = createLawArenaDressing();
+  dressing.updateBossDressing(boss, mesh, 1, 1 / 60, { arenaId: CRYO_ARENA_ID });
+  assert.equal(mesh.userData.hull.getObjectByName('manifold_warden_dressing'), undefined);
+  dressing.prune(new Set());
 });
 
 test('grid_tyrant dressing orbits four relay drones around the hull', () => {

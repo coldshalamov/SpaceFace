@@ -9216,6 +9216,66 @@
       "note": "Forge ring-and-core hull for the Tidal Engine in the Lagrange Crucible."
     },
     {
+      "id": "wholeship_manifold_warden",
+      "assetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+      "category": "wholeships",
+      "priority": "P0",
+      "file": "wholeships/manifold_warden.glb",
+      "lodFamily": {
+        "lod0": "wholeships/manifold_warden.glb",
+        "lod1": "wholeships/manifold_warden_lod1.glb",
+        "lod2": "wholeships/manifold_warden_lod2.glb"
+      },
+      "status": "integration_candidate",
+      "wiringStatus": "live_cryo_drift_boss",
+      "textureSize": 1024,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical"
+      },
+      "hooks": [
+        "HOOK_DRIVE_CORE",
+        "HOOK_NAV_PORT",
+        "HOOK_NAV_STARBOARD"
+      ],
+      "mount": "origin",
+      "note": "Forge pressure-block hull with three amber-ringed heat stacks for the Cryo Drift boss.",
+      "bytes": 2081680,
+      "tris": 36764,
+      "bounds": {
+        "min": [
+          -33.599998474121094,
+          -7.150000095367432,
+          -12.899999618530273
+        ],
+        "max": [
+          33.599998474121094,
+          8.380060195922852,
+          12.899999618530273
+        ],
+        "dimensionsM": [
+          67.19999694824219,
+          15.530060291290283,
+          25.799999237060547
+        ]
+      },
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ]
+    },
+    {
       "id": "wholeship_saucer_production_v1",
       "assetId": "SF_SAUCER_PRODUCTION_V1",
       "category": "wholeships",

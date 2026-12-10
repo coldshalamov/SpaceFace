@@ -133,6 +133,7 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "enemy-hull|hive_hulk|ship_leviathan|dreadnought_enemy",
   "enemy-hull|lancer_sniper|ship_wasp|sniper_lance",
   "enemy-hull|last_argument|ship_leviathan|last_argument",
+  "enemy-hull|manifold_warden",
   "enemy-hull|mine_layer_jackal|ship_drifter|jackal_rack",
   "enemy-hull|mirrorjaw_foreman|ship_bastion|bruiser_armor",
   "enemy-hull|mule_trader|ship_mule|trader_haul",
@@ -623,7 +624,7 @@ export function archetypeKeyOf(entity) {
     || (defId && type !== 'wreck' && type !== 'asteroid' && type !== 'pickup' && type !== 'station');
   if (shipShaped) {
     const bossKind = data.bossDressing && typeof data.bossDressing === 'object' ? str(data.bossDressing.kind) : null;
-    if (bossKind === 'tidal_engine') push('enemy-hull|tidal_engine');
+    if (bossKind) push(`enemy-hull|${bossKind}`);
     if (defId === 'ship_hornet' && str(data.appearance && data.appearance.variantId) === 'customs_cutter') {
       push('enemy-hull|customs_cutter|ship_hornet|customs_prow');
     }

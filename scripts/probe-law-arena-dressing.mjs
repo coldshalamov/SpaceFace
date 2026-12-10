@@ -152,8 +152,7 @@ function bossDressingState(page, groupName) {
     if (!group) return { mesh: true, group: false };
     const drums = [];
     group.traverse((n) => {
-      if (n.name === 'chain_winch_drum'
-        || n.name === 'manifold_collar' || n.name === 'tyrant_drone_ring') {
+      if (n.name === 'chain_winch_drum' || n.name === 'tyrant_drone_ring') {
         drums.push(n.rotation.x);
       }
     });
@@ -308,20 +307,12 @@ async function main() {
   record('WARDEN SPAWN', !!(cySpawn.boss && cySpawn.boss.dressing
     && cySpawn.boss.dressing.kind === 'manifold_warden'),
     JSON.stringify(cySpawn.boss && cySpawn.boss.dressing));
-  await page.waitForFunction(() => {
-    const e = window.__lawBoss;
-    return e && e.mesh && e.mesh.parent;
-  }, null, { timeout: 120000 });
-  await page.waitForTimeout(1600);
-  const warden = await bossDressingState(page, 'manifold_warden_dressing');
-  const armCount = await page.evaluate(() => {
-    const e = window.__lawBoss;
-    let arms = 0;
-    if (e && e.mesh) e.mesh.traverse((n) => { if (n.name === 'manifold_arm') arms += 1; });
-    return arms;
-  });
-  record('WARDEN RIG', !!(warden.group && warden.underHull && armCount === 4),
-    `underHull=${warden.underHull} arms=${armCount}`);
+  const wardenAuthored = await page.waitForFunction(() => {
+    const mesh = window.__lawBoss?.mesh;
+    return !!mesh?.parent && mesh.userData.authoredSlots?.hull?.some((url) =>
+      /\/wholeships\/manifold_warden(?:_lod[12])?\.glb$/.test(url));
+  }, null, { timeout: 120000 }).then(() => true).catch(() => false);
+  record('WARDEN HULL', wardenAuthored, 'Cryo champion admits its authored manifold body');
 
   await page.screenshot({ path: `${ROOT}.devshots/law-arena-dressing/cryo.png` });
   console.log('  shot  .devshots/law-arena-dressing/cryo.png');

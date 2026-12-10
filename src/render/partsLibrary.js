@@ -2131,9 +2131,9 @@ function placeStampEnvelopeBounds(entity, bounds, boundary) {
 
 /** Source-origin fit shared by raw and packaged Ceres hull composition. */
 export function wholeShipHullPlacement(record) {
-  // The ring's diameter is the full 120 WU at the boss's radius of 60.
-  if (record.assetId === BOSS_HULL_BY_DRESSING_KIND.tidal_engine.assetId) {
-    return { position: [0, 0, 0], targetLength: 2, label: 'Hull' };
+  const bossHull = Object.values(BOSS_HULL_BY_DRESSING_KIND).find((hull) => hull.assetId === record.assetId);
+  if (bossHull) {
+    return { position: [0, 0, 0], targetLength: bossHull.targetLength, label: 'Hull' };
   }
   const towlineId = /^SF_SHIP_TOWLINE_(MARA|ODO|KIT)/.exec(String(record.assetId))?.[1]?.toLowerCase();
   const scale = towlineId ? 1 / towlineCrewRadius(towlineId)
@@ -2159,8 +2159,12 @@ export function wholeShipVisualForEntity(entity, options = {}) {
   if (isMothlightTender(entity)) return liveWholeShipSelection('wholeships/mothlight.glb','SF_SHIP_MOTHLIGHT_TENDER','mothlight');
   if (isKilnbackEntity(entity)) return liveWholeShipSelection('wholeships/kilnback.glb','SF_SHIP_KILNBACK','kilnback');
   if (isScissorwakeEntity(entity)) return liveWholeShipSelection('wholeships/scissorwake.glb','SF_SHIP_SCISSORWAKE','scissorwake');
-  // The Iron Maw's own body. Its chunks, halves, slugs and scrap carry the encounter id too; only the hull is a ship.
-  if (entity?.type === 'ship' && isIronMawEntity(entity)) return liveWholeShipSelection('wholeships/iron_maw.glb','SF_SHIP_IRON_MAW','iron_maw');
+  // A law arena can give its champion its own body while inheriting the Iron Maw's fight score.
+  // Only ships qualify here: the Maw's chunks, halves, slugs and scrap carry the encounter id too.
+  if (entity?.type === 'ship' && isIronMawEntity(entity)
+      && !Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, entity.data.bossDressing?.kind)) {
+    return liveWholeShipSelection('wholeships/iron_maw.glb', 'SF_SHIP_IRON_MAW', 'iron_maw');
+  }
   if (isTowlineCrewEntity(entity)) {
     const family='towline_'+entity.data.towlineMemberId;
     return liveWholeShipSelection('wholeships/'+family+'.glb',entity.data.authoredAssetId,family);
@@ -13410,7 +13414,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   if (hullRecord && isSableVennEntity(entity)) root.userData.sableVennAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isIlexArkEntity(entity)) root.userData.ilexArkAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isKilnbackEntity(entity)) root.userData.kilnbackAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
-  if (hullRecord && entity?.type === 'ship' && isIronMawEntity(entity)) root.userData.ironMawAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
+  if (hullRecord?.assetId === 'SF_SHIP_IRON_MAW') root.userData.ironMawAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isScissorwakeEntity(entity)) root.userData.scissorwakeAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isTowlineCrewEntity(entity)) root.userData.towlineAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isPalletJackEntity(entity)) root.userData.palletJackAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};

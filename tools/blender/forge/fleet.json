@@ -1634,6 +1634,14 @@
       "part_id": "wholeship_tidal_engine",
       "root": "TIDAL_ENGINE",
       "note": "fh2 tidal-engine hull: thick Foundry-steel torus with an open core cage, four lit spokes and a hazard-banded central core drum; the Lagrange Crucible boss body."
+    },
+    "manifold_warden": {
+      "layout": "player",
+      "file": "manifold_warden",
+      "asset_id": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+      "part_id": "wholeship_manifold_warden",
+      "root": "MANIFOLD_WARDEN",
+      "note": "Cryo Drift boss hull with frosted cold-steel plates and three amber-ringed heat stacks."
     }
   }
 }

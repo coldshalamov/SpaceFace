@@ -116,7 +116,7 @@ const WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID = Object.freeze({
 const WHOLE_SHIP_LOD_FAMILY_BY_FILE = Object.freeze(Object.fromEntries([
   ['wholeships/ashline_dart.glb', Object.freeze({lod0:'wholeships/ashline_dart.glb',lod1:'wholeships/ashline_dart_lod1.glb',lod2:'wholeships/ashline_dart_lod2.glb'})],
   ['wholeships/ashline_rig.glb', Object.freeze({lod0:'wholeships/ashline_rig.glb',lod1:'wholeships/ashline_rig_lod1.glb',lod2:'wholeships/ashline_rig_lod2.glb'})],
-  ...['kilnback', 'scissorwake', 'towline_mara', 'towline_odo', 'towline_kit', 'pallet_jack', 'mothlight', 'tidal_engine'].map((family) => [
+  ...['kilnback', 'scissorwake', 'towline_mara', 'towline_odo', 'towline_kit', 'pallet_jack', 'mothlight', 'tidal_engine', 'manifold_warden'].map((family) => [
     `wholeships/${family}.glb`, Object.freeze({lod0:`wholeships/${family}.glb`,lod1:`wholeships/${family}_lod1.glb`,lod2:`wholeships/${family}_lod2.glb`}),
   ]),
   ['wholeships/ilex_ark.glb', Object.freeze({lod0:'wholeships/ilex_ark.glb',lod1:'wholeships/ilex_ark_lod1.glb',lod2:'wholeships/ilex_ark_lod2.glb'})],
@@ -436,14 +436,19 @@ export const BOSS_HULL_BY_DRESSING_KIND = Object.freeze({
   tidal_engine: Object.freeze({
     file: 'wholeships/tidal_engine.glb',
     assetId: 'SF_WHOLESHIP_TIDAL_ENGINE',
+    targetLength: 2, // Full 120 WU diameter at the Engine's radius of 60.
+  }),
+  manifold_warden: Object.freeze({
+    file: 'wholeships/manifold_warden.glb',
+    assetId: 'SF_WHOLESHIP_MANIFOLD_WARDEN',
+    targetLength: 2.4, // 67.2 WU at radius 28, 1.2× the Iron Kraken's main body diameter.
   }),
 });
 
 /** Select ordinary families only; callers own any special-actor precedence. */
 export function ordinaryWholeShipVisualForEntity(entity, options = {}) {
   const data = entity && entity.data || {};
-  // The Lagrange boss's ring hull is chosen by its arena dressing kind, before the shared
-  // hostile/silhouette/def tables that would otherwise resolve the dreadnought body.
+  // Arena bosses with their own hull resolve it before the shared dreadnought.
   const bossKind = data.bossDressing && data.bossDressing.kind;
   const bossHull = Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, bossKind) ? BOSS_HULL_BY_DRESSING_KIND[bossKind] : null;
   if (bossHull) {

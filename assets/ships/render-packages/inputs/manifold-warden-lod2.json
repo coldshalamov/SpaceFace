@@ -1,0 +1,308 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_manifold_warden_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.manifold-warden-lod2",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "manifold-warden-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/manifold-warden-lod2",
+    "releaseAssetId": "wholeship_manifold_warden_lod2",
+    "releaseBytes": 411080,
+    "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+    "rootNode": "MANIFOLD_WARDEN_LOD2_ROOT",
+    "runtimeAssetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 21,
+    "id": "wholeship_manifold_warden_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 36,
+    "release": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb",
+    "releaseBytes": 411080,
+    "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+    "source": "assets/ships/parts/wholeships/manifold_warden_lod2.glb",
+    "sourceBytes": 536560,
+    "sourceSha256": "3c653880791d17f2df97b1ce57ef4162be54feaa5b32fe25704e6d55d128b7a0",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.manifold-warden-lod2.root"
+      }
+    ],
+    "assetId": "sf.render.manifold-warden-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.manifold-warden-lod2.collision",
+        "nodeId": "sf.render.manifold-warden-lod2.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.manifold-warden-lod2.mesh.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.manifold-warden-lod2.mesh.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.manifold-warden-lod2.mesh.lod0-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-ceramic-frost",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Ceramic_frost",
+        "node": "LOD0_Ceramic_frost",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.mesh.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.manifold-warden-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.manifold-warden-lod2.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "MANIFOLD_WARDEN_LOD2_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.manifold-warden-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 411080,
+    "sha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+    "uri": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb"
+  }
+}

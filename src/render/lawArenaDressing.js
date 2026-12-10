@@ -16,8 +16,8 @@
 //
 //   BOSS — the wave-10 boss of a law arena is a ROLE over the shared dreadnought hull
 //   (`bossRole` in the arena module); materializeWaveBatch stamps data.bossDressing with the
-//   role id. Tidal Engine uses its own Forge body. Chain Tug gets the aft winch array;
-//   Manifold Warden its four coolant arms; Grid Tyrant a relay-drone
+//   role id. Tidal Engine and Manifold Warden use their own Forge bodies. Chain Tug gets
+//   the aft winch array; Grid Tyrant a relay-drone
 //   ring; the Asteroid Mill's seam_crusher wears the opposed grind wheels and their ore train;
 //   the Hive's queen_warden carries the brood clutch and its attendant ring. Same lifecycle
 //   contract as forgeRegentCrown.js: lazy bind under mesh.userData.hull, build-in, idle
@@ -62,7 +62,7 @@ import { freezeStaticChildMatrices } from './staticChildMatrices.js';
 
 const LAW_ARENA_IDS = new Set([LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID]);
 const BOSS_DRESSING_KINDS = new Set([
-  'chain_tug', 'manifold_warden', 'grid_tyrant', 'seam_crusher', 'queen_warden',
+  'chain_tug', 'grid_tyrant', 'seam_crusher', 'queen_warden',
   'quarry_overseer', 'exchange_enforcer',
 ]);
 const ARENA_CHAMPION_DRESSING = Object.freeze({
@@ -84,11 +84,8 @@ const SHUTTER_SWEEP_PERIOD_S = 6.5;   // matches the authored calm half of the s
 const JAW_SLAM_FRAC = 0.22;           // first 22% of surge carries the stroke; the rest is hold
 const MOUTH_ROLLER_RATE = 2.4;
 const MOUTH_ROLLER_RATE_REDUCED = 0.5;
-const VANE_RATE = 0.7;
-const VANE_RATE_REDUCED = 0.16;
 const WINCH_RATE = 0.45;
 const WINCH_RATE_REDUCED = 0.12;
-const GIMBAL_RATE = 0.5;          // manifold_warden arm tumble
 const ORBIT_RATE = 0.4;           // grid_tyrant drone ring
 const RELAY_SPARK_RATE = 5.0;     // storm relay beam flicker cadence
 const GRIND_RATE = 0.55;          // normal turn for room grinders and seam_crusher wheels
@@ -1043,103 +1040,6 @@ function buildChainTug(radiusWu, sink) {
   return { group, drums, seamMesh: seam, seamMat, hook };
 }
 
-let manifoldHousing = null;
-
-function manifoldHousingGeometry(source) {
-  if (manifoldHousing) return manifoldHousing;
-  const geometry = source.clone();
-  geometry.name = 'sf-manifold-housing';
-  const positions = geometry.attributes.position;
-  const normals = geometry.attributes.normal;
-  const colors = new Float32Array(positions.count * 3);
-  const shell = new THREE.Color(0x283440);
-  const flutes = new THREE.Color(0x687780);
-  const recess = new THREE.Color(0x141c24);
-  const edge = new THREE.Color(0x536473);
-  const color = new THREE.Color();
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i);
-    const z = positions.getZ(i);
-    if (Math.abs(normals.getY(i)) > 0.9) {
-      color.copy(x * x + z * z > 0.5 ? edge : recess);
-    } else {
-      // The flutes follow the drum axis. Preserve the indexed shell and its silhouette.
-      const stripe = 0.5 + 0.5 * Math.cos(5 * Math.atan2(z, x));
-      const accent = positions.getY(i) < 0 ? 0.20 : 0.45;
-      color.copy(shell).lerp(flutes, stripe * accent);
-    }
-    color.toArray(colors, i * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.userData.spacefaceSharedAsset = true;
-  manifoldHousing = geometry;
-  return geometry;
-}
-
-/**
- * Manifold Warden (Cryo): four sleek articulated frost/heat radiator booms on a compact dark
- * dorsal rotor hub — `arms: 4`, `method: 'tumbling_subsystems'`.
- */
-function buildManifoldWarden(radiusWu, sink) {
-  const shared = sharedAssets();
-  const housingGeometry = manifoldHousingGeometry(shared.cylGeo);
-  const housingFinish = arenaMaterials().threeValue;
-  const coldSeam = cloneEmissive(shared.tideMat, sink);
-  const hotSeam = cloneEmissive(shared.emberMat, sink);
-  const group = new THREE.Group();
-  group.name = 'manifold_warden_dressing';
-  const collar = new THREE.Group();
-  collar.name = 'manifold_collar';
-  collar.position.set(radiusWu * 0.04, radiusWu * 0.34, 0);
-  group.add(collar);
-  // Compact dark gunmetal spine rotor hub (low profile, zero toy-hat silhouette).
-  const hub = mesh(housingGeometry, housingFinish, 'manifold_collar_ring');
-  hub.rotation.z = Math.PI / 2;
-  hub.scale.set(radiusWu * 0.16, radiusWu * 0.20, radiusWu * 0.16);
-  collar.add(hub);
-  const arms = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const arm = new THREE.Group();
-    arm.name = 'manifold_arm';
-    arm.rotation.x = a;
-    collar.add(arm);
-    const boom = mesh(shared.boxGeo, shared.metalMat, 'manifold_boom');
-    boom.scale.set(radiusWu * 0.065, radiusWu * 0.38, radiusWu * 0.065);
-    boom.position.y = radiusWu * 0.34;
-    arm.add(boom);
-    const pod = mesh(housingGeometry, housingFinish, 'manifold_pod');
-    pod.scale.set(radiusWu * 0.085, radiusWu * 0.18, radiusWu * 0.085);
-    pod.position.y = radiusWu * 0.54;
-    arm.add(pod);
-    const tip = mesh(shared.boxGeo, i % 2 ? hotSeam : coldSeam, 'manifold_tip');
-    tip.scale.set(radiusWu * 0.075, radiusWu * 0.055, radiusWu * 0.075);
-    tip.position.y = radiusWu * 0.65;
-    arm.add(tip);
-    arms.push({ arm, phase: a });
-  }
-  const seam = mesh(shared.boxGeo, coldSeam, 'manifold_seam');
-  seam.position.set(radiusWu * -0.26, radiusWu * 0.30, 0);
-  seam.scale.set(radiusWu * 0.29, radiusWu * 0.029, radiusWu * 0.065);
-  group.add(seam);
-  const drums = [{ drum: collar, dir: 1 }];
-  markAnimated(collar, ...arms.map((a) => a.arm)); // drums roll the collar; tick gimbals the arms
-  return {
-    group, drums, seamMat: coldSeam,
-    tick(rec, simTime, dt, reduced, calmFlash) {
-      // Tumbling subsystems: each arm gimbals on its own phase; the hot tips breathe
-      // counter-phase against the cold seam the generic driver writes.
-      const rate = reduced ? 0.15 : GIMBAL_RATE;
-      for (let i = 0; i < arms.length; i++) {
-        arms[i].arm.rotation.x = arms[i].phase + Math.sin(simTime * rate + arms[i].phase) * 0.3;
-      }
-      hotSeam.emissiveIntensity = calmFlash
-        ? 0.6
-        : 0.55 + 0.35 * Math.max(0, Math.sin(simTime * 1.7 + Math.PI));
-    },
-  };
-}
-
 /**
  * Grid Tyrant (Storm): armored high-voltage substation mast with crossed arc-horn arms plus
  * four compact armored relay drones orbiting cleanly on cantilevered trusses.
@@ -1463,7 +1363,6 @@ function buildExchangeEnforcer(radiusWu, sink) {
 
 const BOSS_BUILDERS = {
   chain_tug: buildChainTug,
-  manifold_warden: buildManifoldWarden,
   grid_tyrant: buildGridTyrant,
   seam_crusher: buildSeamCrusher,
   queen_warden: buildQueenWarden,
@@ -1471,9 +1370,7 @@ const BOSS_BUILDERS = {
   exchange_enforcer: buildExchangeEnforcer,
 };
 
-// Per-kind [normal, reduced] drum rates — the kind's own motion signature. Kinds absent
-// here ride the default vane rates used by Manifold Warden.
-const VANE_SPIN = Object.freeze([VANE_RATE, VANE_RATE_REDUCED]);
+// Per-kind [normal, reduced] drum rates.
 const BOSS_SPIN_RATES = Object.freeze({
   chain_tug: Object.freeze([WINCH_RATE, WINCH_RATE_REDUCED]),
   grid_tyrant: Object.freeze([ORBIT_RATE, ORBIT_RATE * 0.3]),
@@ -2402,7 +2299,7 @@ export function createLawArenaDressing() {
       rec.phase = 'release';
       rec.releaseClock = 0;
     }
-    const spin = BOSS_SPIN_RATES[kind] || VANE_SPIN;
+    const spin = BOSS_SPIN_RATES[kind];
     const spinRate = reduced ? spin[1] : spin[0];
 
     if (rec.phase === 'build' || rec.phase === 'spin') {

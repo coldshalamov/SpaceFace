@@ -10865,6 +10865,69 @@
       "metadataUrl": "assets/ships/release/render-packages/tidal-engine-lod2/render-package.json",
       "releaseSha256": "1eeaea59a1679fce7131682019875c93649e73092bad8c9671f7964188e4804e",
       "releaseBytes": 423756
+    },
+    {
+      "key": "manifold-warden",
+      "assetId": "sf.render.manifold-warden",
+      "runtimeAssetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_manifold_warden",
+      "sourceUrl": "assets/ships/release/parts/wholeships/manifold_warden.glb",
+      "sceneRoot": true,
+      "dynamicNameIncludes": [
+        "HOOK_DRIVE",
+        "HOOK_NAV",
+        "HOOK_SECONDARY",
+        "HOOK_SENSOR",
+        "HOOK_ARMOR"
+      ],
+      "outputDir": "assets/ships/release/render-packages/manifold-warden",
+      "metadataUrl": "assets/ships/release/render-packages/manifold-warden/render-package.json",
+      "releaseSha256": "ee7947ea268143d35d72560905b6e5e3b5fd4f1a0b26d325fdd8c094e6b3971d",
+      "releaseBytes": 817020
+    },
+    {
+      "key": "manifold-warden-lod1",
+      "assetId": "sf.render.manifold-warden-lod1",
+      "runtimeAssetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_manifold_warden_lod1",
+      "sourceUrl": "assets/ships/release/parts/wholeships/manifold_warden_lod1.glb",
+      "rootNode": "MANIFOLD_WARDEN_LOD1_ROOT",
+      "dynamicNameIncludes": [
+        "HOOK_DRIVE",
+        "HOOK_NAV",
+        "HOOK_SECONDARY",
+        "HOOK_SENSOR",
+        "HOOK_ARMOR"
+      ],
+      "outputDir": "assets/ships/release/render-packages/manifold-warden-lod1",
+      "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod1/render-package.json",
+      "releaseSha256": "d111b3edc1c449ae7ef4019c07f0ea2ae2d107e09d17f1b592c50002e602c0df",
+      "releaseBytes": 528500
+    },
+    {
+      "key": "manifold-warden-lod2",
+      "assetId": "sf.render.manifold-warden-lod2",
+      "runtimeAssetId": "SF_WHOLESHIP_MANIFOLD_WARDEN",
+      "kind": "ship",
+      "slot": "hull",
+      "releaseAssetId": "wholeship_manifold_warden_lod2",
+      "sourceUrl": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb",
+      "rootNode": "MANIFOLD_WARDEN_LOD2_ROOT",
+      "dynamicNameIncludes": [
+        "HOOK_DRIVE",
+        "HOOK_NAV",
+        "HOOK_SECONDARY",
+        "HOOK_SENSOR",
+        "HOOK_ARMOR"
+      ],
+      "outputDir": "assets/ships/release/render-packages/manifold-warden-lod2",
+      "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod2/render-package.json",
+      "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+      "releaseBytes": 411080
     }
   ]
 }

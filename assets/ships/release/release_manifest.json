@@ -7133,6 +7133,48 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 46,
       "contractNodeCount": 23
+    },
+    {
+      "id": "wholeship_manifold_warden",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/manifold_warden.glb",
+      "release": "assets/ships/release/parts/wholeships/manifold_warden.glb",
+      "sourceSha256": "48c1263ecf380a5898451dfc069a4fa768073d1a76e3d3547aab9a595836b59d",
+      "releaseSha256": "ee7947ea268143d35d72560905b6e5e3b5fd4f1a0b26d325fdd8c094e6b3971d",
+      "sourceBytes": 2081680,
+      "releaseBytes": 817020,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 40,
+      "contractNodeCount": 22
+    },
+    {
+      "id": "wholeship_manifold_warden_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/manifold_warden_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/manifold_warden_lod1.glb",
+      "sourceSha256": "3c8eaf042a93c4cca6c1574a4e386148a60216d80f4ffeef5167193c510da4ef",
+      "releaseSha256": "d111b3edc1c449ae7ef4019c07f0ea2ae2d107e09d17f1b592c50002e602c0df",
+      "sourceBytes": 947264,
+      "releaseBytes": 528500,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 39,
+      "contractNodeCount": 22
+    },
+    {
+      "id": "wholeship_manifold_warden_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/manifold_warden_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/manifold_warden_lod2.glb",
+      "sourceSha256": "3c653880791d17f2df97b1ce57ef4162be54feaa5b32fe25704e6d55d128b7a0",
+      "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
+      "sourceBytes": 536560,
+      "releaseBytes": 411080,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 36,
+      "contractNodeCount": 21
     }
   ]
 }

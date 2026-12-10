@@ -264,7 +264,6 @@ test('bosses with procedural hardware keep their ring-free dressing', () => {
     ['ceres_belt', null, 'quarry_overseer_dressing'],
     ['tethys_hub', null, 'exchange_enforcer_dressing'],
     ['cinder_sluice', 'chain_tug', 'chain_tug_dressing'],
-    ['cryo_drift', 'manifold_warden', 'manifold_warden_dressing'],
     ['storm_lattice', 'grid_tyrant', 'grid_tyrant_dressing'],
     ['asteroid_mill', 'seam_crusher', 'seam_crusher_dressing'],
     ['the_hive', 'queen_warden', 'queen_warden_dressing'],
