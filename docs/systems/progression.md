@@ -67,7 +67,7 @@ Both doors show a Line Class plate on each new class. Swarm also keeps a profile
 - **Re-roll:** `PILOT_REROLL_SCRAP = 150` from the run purse. It is refused when nothing is eligible.
 - **Banking cap:** a level banks a pick only while `pilotPicksRemaining` exceeds the banked count.
 - **The three cards:** rule 1, a card from the deepest branch (Swarm: only past 2 points). Rule 2, a card from a branch that partners the live build (`pilotBuildBranchIds`, `pilotSynergyBranches`, `PILOT_BUILD_PARTNERS`). Rule 3, a wild card weighted by `PILOT_WILD_UNUSED_BRANCH_WEIGHT = 4` toward unused branches. No duplicates. Fewer than three come back when eligibility runs short.
-- **Swarm level curve:** `RUN_XP_LEVEL_BASE = 24`, `RUN_XP_LEVEL_STEP = 22`. Total XP to reach level L is `(L-1)*24 + (L-1)(L-2)/2*22`.
+- **Swarm level curve:** the par-keyed table `RUN_XP_TABLE` in `src/core/runState.js` (fh2-feel-swarm-curve-19, replacing the old base 24/step 22 formula). At par income (`killXpFor(1)` = 3 per budgeted body + the `64 + 14 × round` clear, exposed as `swarmParXpThroughRound` in `src/data/swarmCourseCast.js`) a run ends round 1 at level 3, round 10 at level 13 (12 ranks — god mode), round 15 at 17, round 20 at 20, round 30 at 25. Past the table each level costs the last step plus a growing step.
 - **Swarm XP:** `KILL_XP_BASE = 2` plus the victim's level, `SWARM_BOSS_KILL_XP = 100`, and a clear pays `64 + 14 * wave` XP (`swarmRewards`).
 - **Adventure curve:** `ADVENTURE_XP_POINT_BASE = 100`, `ADVENTURE_XP_POINT_STEP = 60`. Point n costs `100 + 60*(n-1)` XP. One award is capped at `ADVENTURE_XP_AWARD_CAP = 1000`.
 - **Respec:** `ADVENTURE_RESPEC_BASE_CR = 2000` plus `ADVENTURE_RESPEC_PER_POINT_CR = 400` per point spent. Docked only. Skills in `granted` stay.

@@ -87,15 +87,31 @@ export const RUN_PHASE_TRANSITIONS = Object.freeze({
   ]),
 });
 
-// Run levelling (CRU-014, retuned OVH-01a / design/overhaul/04_SWARM.md §3 and 06 §2.3). XP per
-// level grows linearly — no curve table nobody can read. The constants are sized against the LIVE
-// award sites, not the older design figures: a Swarm kill pays 3 XP (`killXpFor(1)` in
-// survivalRewards) and a wave clear pays 64 + 14 × the wave (swarmRewards). With those payouts a
-// typical paced run reaches level 2 ≈25 s into round 1, level 6 at the end of round 3 and level 14
-// at the end of round 10 (04_SWARM §3), as pinned in test/ovh-01a-pilot-tree.test.mjs. Pure: no
-// state, no RNG.
-export const RUN_XP_LEVEL_BASE = 24;
-export const RUN_XP_LEVEL_STEP = 22;
+// Run levelling (fh2-feel-swarm-curve-19): a TABLE keyed to par XP per round, replacing the old
+// linear formula (base 24, step 22: level 6 by round 3 but level 14 by round 10 — a fast front and
+// a flat middle). Par is the live gun-only income: a Swarm kill pays 3 XP (`killXpFor(1)` in
+// survivalRewards) and a round clear pays 64 + 14 × the round (swarmRewards), over the approved
+// round budgets in swarmCourseCast.js (`swarmParXpThroughRound` there reconstructs the same
+// cumulative figures and test/swarm-xp-ramp.test.mjs pins the two together). At par a run ends
+// round 1 at level 3 (two picks banked for the first break), gains a level at nearly every break
+// through round 10 (level 13 — GOD_RANK_TOTAL 12 = level − 1 ranks), then tapers: level 17 at
+// round 15, 20 at round 20, 25 at round 30. Room kills pay 2.5× the gun rate live, so using the
+// room levels a run faster than par. Pure: no state, no RNG.
+export const RUN_XP_TABLE = Object.freeze([
+  0, // level 1
+  54, 108, // levels 2–3: both land with round 1's clear (cumulative par 108)
+  248, // level 4 at round 2
+  331, 414, // levels 5–6 at round 3
+  606, 794, 1020, 1266, 1532, 1818, 2088, // levels 7–13 at rounds 4–10 (god mode, rank 12, at 13)
+  2510, 2933, 3355, 3777, // levels 14–17, reaching 17 at round 15
+  4472, 5166, 5861, // levels 18–20, reaching 20 at round 20
+  6922, 7983, 9044, 10105, 11166, // levels 21–25, reaching 25 at round 30
+]);
+// Past the authored table (endless rounds past 30) each further level costs the last table step
+// plus a step that grows by this much per level, so the curve stays monotone and finite to solve.
+const RUN_XP_BEYOND_GROWTH = 53;
+const RUN_XP_BEYOND_BASE_STEP = RUN_XP_TABLE[RUN_XP_TABLE.length - 1]
+  - RUN_XP_TABLE[RUN_XP_TABLE.length - 2];
 
 // The XP sources 04_SWARM.md §3 names, as one figure each (starting values; tune by play). The
 // award sites (kills, chains, round clears, bosses) wire these in the node-effects packets; the
@@ -112,8 +128,10 @@ export const RUN_XP_SOURCES = Object.freeze({
 /** Total XP required to have REACHED `level`. Level 1 costs nothing. */
 export function runXpForLevel(level) {
   const l = Number.isInteger(level) && level > 1 ? level : 1;
-  const steps = l - 1;
-  return steps * RUN_XP_LEVEL_BASE + (steps * (steps - 1) / 2) * RUN_XP_LEVEL_STEP;
+  if (l <= RUN_XP_TABLE.length) return RUN_XP_TABLE[l - 1];
+  const n = l - RUN_XP_TABLE.length; // steps past the last authored level
+  const last = RUN_XP_TABLE[RUN_XP_TABLE.length - 1];
+  return last + n * RUN_XP_BEYOND_BASE_STEP + RUN_XP_BEYOND_GROWTH * (n * (n + 1) / 2);
 }
 
 /** Level earned by a total XP figure. Monotone, starts at 1, never returns 0 or a fraction. */
@@ -121,22 +139,33 @@ export function runLevelForXp(xp) {
   const total = Number.isFinite(xp) && xp > 0 ? Math.floor(xp) : 0;
   if (total <= 0) return 1;
 
-  // runXpForLevel(level) is a quadratic in steps = level - 1. Solve that quadratic first,
-  // then correct the at-most-one-step floating-point rounding error. This keeps large imported
-  // run scores from spending millions of iterations walking the level table.
-  const quadratic = RUN_XP_LEVEL_STEP / 2;
-  const linear = RUN_XP_LEVEL_BASE - quadratic;
-  const halfLinearOverQuadratic = linear / (2 * quadratic);
-  const steps = Math.max(0, Math.floor(
-    Math.sqrt(total / quadratic + halfLinearOverQuadratic ** 2) - halfLinearOverQuadratic,
-  ));
-  let level = steps + 1;
+  // Authored levels: walk the table (25 entries) for the highest threshold the total reaches.
+  let level = 1;
+  for (let i = 1; i < RUN_XP_TABLE.length; i++) {
+    if (RUN_XP_TABLE[i] > total) break;
+    level = i + 1;
+  }
+  if (total < RUN_XP_TABLE[RUN_XP_TABLE.length - 1]) return level;
+
+  // Past the table the cost is quadratic in steps beyond it: solve that first (so a huge imported
+  // score never walks level by level), then correct the at-most-one-step rounding error.
+  const last = RUN_XP_TABLE[RUN_XP_TABLE.length - 1];
+  const extra = total - last;
+  const a = RUN_XP_BEYOND_GROWTH / 2;
+  const b = RUN_XP_BEYOND_BASE_STEP + RUN_XP_BEYOND_GROWTH / 2;
+  // Scale the discriminant when extra is so large that 4·a·extra itself would overflow.
+  const discSq = b * b + 4 * a * extra;
+  const disc = Number.isFinite(discSq)
+    ? Math.sqrt(discSq)
+    : Math.sqrt(extra) * Math.sqrt(4 * a + (b * b) / extra);
+  const n = Math.max(0, Math.floor((-b + disc) / (2 * a)));
+  level = RUN_XP_TABLE.length + n;
 
   // For values so large that the level cost itself overflows, the finite quadratic estimate is
   // still the only useful answer; avoid an unbounded correction loop in that regime.
-  if (Number.isSafeInteger(level) && Number.isFinite(runXpForLevel(level))) {
-    while (level > 1 && runXpForLevel(level) > total) level -= 1;
-    while (level + 1 !== level && runXpForLevel(level + 1) <= total) level += 1;
+  if (Number.isFinite(runXpForLevel(level))) {
+    for (let guard = 0; guard < 8 && level > 1 && runXpForLevel(level) > total; guard++) level -= 1;
+    for (let guard = 0; guard < 8 && level + 1 !== level && runXpForLevel(level + 1) <= total; guard++) level += 1;
   }
   return level;
 }

@@ -54,7 +54,7 @@ test('the flag keeps the side rooms reachable on the door', () => {
 
 import { createPilotCardsView } from '../src/ui/pilotCards.js';
 import { createGameState } from '../src/core/gameState.js';
-import { RUN_XP_LEVEL_BASE } from '../src/core/runState.js';
+import { runXpForLevel } from '../src/core/runState.js'; // fh2-feel-swarm-curve-19 table (was RUN_XP_LEVEL_BASE)
 import { runSession } from '../src/systems/runSession.js';
 
 class FakeEl {
@@ -152,7 +152,7 @@ test('a Swarm level-up banks mid-flight and the hand is dealt in the breath', ()
     bus.emit('run:transitionRequested', { expectedPhase, nextPhase, reason: 'test', tick: 0 });
   }
 
-  bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, reason: 'kill', wave: 1 });
+  bus.emit('run:awardRequested', { xp: runXpForLevel(2), reason: 'kill', wave: 1 });
   assert.equal(state.run.level, 2, 'the level really rises');
   assert.equal(state.run.pilot.banked, 1, 'the pick is banked at once');
   assert.equal(state.run.pilot.offer, null, 'mid-flight: no hand is dealt or shown');

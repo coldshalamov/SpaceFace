@@ -78,6 +78,38 @@ export function swarmRoundBudget(wave) {
   return w >= 1 && w <= SWARM_ROUND_BUDGET.length ? SWARM_ROUND_BUDGET[w - 1] : 0;
 }
 
+// PAR XP PER ROUND (fh2-feel-swarm-curve-19) — the income the run XP table in
+// src/core/runState.js is keyed to: every budgeted body killed by guns at `killXpFor(1)` = 3 XP
+// (survivalRewards; Swarm bodies are level 1 at every wave), plus the round-clear purse
+// 64 + 14 × round (swarmRewards). Par is a floor, not a forecast: a room kill pays 2.5× live
+// (SWARM_ROOM_KILL_PAY in survivalRewards) and a boss kill pays SWARM_BOSS_KILL_XP on top, so a
+// run that uses the room levels faster than par. test/swarm-xp-ramp.test.mjs reconstructs these
+// figures from the live award sites and pins them to this table, so it cannot drift silently.
+export const SWARM_PAR_KILL_XP = 3;
+export const SWARM_PAR_CLEAR_XP_BASE = 64;
+export const SWARM_PAR_CLEAR_XP_PER_ROUND = 14;
+
+/** Par XP one course round pays at gun pace — rounds 1-30, else 0 (past the course). */
+export function swarmParXpForRound(wave) {
+  const w = Number.isInteger(wave) ? wave : 0;
+  if (w < 1 || w > SWARM_ROUND_BUDGET.length) return 0;
+  return swarmRoundBudget(w) * SWARM_PAR_KILL_XP
+    + SWARM_PAR_CLEAR_XP_BASE + SWARM_PAR_CLEAR_XP_PER_ROUND * w;
+}
+
+/** Cumulative par XP through the end of `round` (rounds past 30 add nothing here). */
+export function swarmParXpThroughRound(round) {
+  const r = Number.isInteger(round) && round > 0 ? Math.min(round, SWARM_ROUND_BUDGET.length) : 0;
+  let total = 0;
+  for (let w = 1; w <= r; w++) total += swarmParXpForRound(w);
+  return total;
+}
+
+/** Par XP per course round, index 0 = round 1. */
+export const SWARM_PAR_XP_PER_ROUND = Object.freeze(
+  SWARM_ROUND_BUDGET.map((_, i) => swarmParXpForRound(i + 1)),
+);
+
 function spec(entry) {
   return Object.freeze(entry);
 }

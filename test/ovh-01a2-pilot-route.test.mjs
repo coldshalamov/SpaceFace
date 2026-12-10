@@ -10,7 +10,9 @@ import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRunState, RUN_XP_LEVEL_BASE, RUN_XP_LEVEL_STEP } from '../src/core/runState.js';
+import { createRunState, runXpForLevel } from '../src/core/runState.js';
+// fh2-feel-swarm-curve-19: awards below use runXpForLevel thresholds/deltas from the par-keyed
+// table, replacing the deleted RUN_XP_LEVEL_BASE/STEP linear amounts.
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 // The worker lane's read model — the canonical mirror src/core/simLaneMain.js applies on the
 // main side. Proven at the differ level, like test/domain-differ-node-lifecycle.test.mjs.
@@ -27,10 +29,6 @@ const withAllCardsLive = (fn) => withPilotLiveNodesForTest(ALL_PILOT_CARDS, fn);
 
 function boot(seed = 1) {
   const state = createGameState(seed);
-  // Most of this file exercises the owner's dealing rules; Pick at once keeps the historical
-  // immediate hand so those rules can be tested without walking every run through a draft first.
-  // SWARM-FIRST-RUN-1 owns the default breath-timing proof.
-  state.settings.gameplay.pilotPickAtOnce = true;
   const raw = createBus();
   const emitted = [];
   const bus = {
@@ -38,6 +36,12 @@ function boot(seed = 1) {
     emit(event, payload) {
       emitted.push({ event, payload });
       raw.emit(event, payload);
+      // Hands deal at the round break only. Most of this file tests the dealing rules, so a level-up
+      // award here is followed by the break (`draft`) that deals the hand; SWARM-FIRST-RUN-1 owns the
+      // proof that a fight never shows one.
+      if (event === 'run:awardRequested' && payload && payload.xp && state.run.pilot && state.run.pilot.banked > 0) {
+        raw.emit('run:transitioned', { phase: 'draft' });
+      }
     },
   };
   runSession.init({ state, bus });
@@ -63,7 +67,7 @@ test('Pick at once deals exactly once at the level-up, with no offer open', () =
   assert.equal(harness.state.run.pilot.offer, null, 'no offer before the first level');
 
   // Exactly the level-2 threshold: the commit banks a pick and the owner deals once.
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, reason: 'kill' });
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), reason: 'kill' });
   assert.equal(harness.state.run.level, 2);
   assert.equal(harness.state.run.pilot.banked, 1);
   const offered = named(harness.emitted, 'run:pilotOffered');
@@ -73,7 +77,7 @@ test('Pick at once deals exactly once at the level-up, with no offer open', () =
   const dealtHand = harness.state.run.pilot.offer.cards;
 
   // The rest of the level-3 cost: one more pick banked, no second deal.
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE + RUN_XP_LEVEL_STEP, reason: 'kill' });
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(3) - runXpForLevel(2), reason: 'kill' });
   assert.equal(harness.state.run.level, 3);
   assert.equal(harness.state.run.pilot.banked, 2);
   assert.equal(named(harness.emitted, 'run:pilotOffered').length, 1, 'an open offer is not replaced');
@@ -88,7 +92,7 @@ test('a second banked pick deals after the first choice', () => withAllCardsLive
   const harness = boot(22);
   beginSwarm(harness, 22);
   // Level 3 from scratch: two picks banked, one hand dealt.
-  harness.bus.emit('run:awardRequested', { xp: 2 * RUN_XP_LEVEL_BASE + RUN_XP_LEVEL_STEP, reason: 'kill' });
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(3), reason: 'kill' });
   assert.equal(harness.state.run.pilot.banked, 2);
   assert.equal(named(harness.emitted, 'run:pilotOffered').length, 1);
   const firstHand = harness.state.run.pilot.offer.cards;
@@ -114,7 +118,7 @@ test('a level-up never promises a pick the tree cannot give', () => {
   const harness = boot(23);
   withPilotLiveNodesForTest([], () => {
   beginSwarm(harness, 23);
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, reason: 'kill' });
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), reason: 'kill' });
   assert.equal(harness.state.run.level, 2, 'the level still rises');
   assert.equal(harness.state.run.pilot.banked, 0, 'but no pick is banked with nothing to take');
   assert.equal(harness.state.run.pilot.offer, null);
@@ -122,7 +126,7 @@ test('a level-up never promises a pick the tree cannot give', () => {
   });
   // Once cards exist, the next level banks and deals at once.
   withAllCardsLive(() => {
-    harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE + RUN_XP_LEVEL_STEP, reason: 'kill' });
+    harness.bus.emit('run:awardRequested', { xp: runXpForLevel(3) - runXpForLevel(2), reason: 'kill' });
   });
   assert.equal(harness.state.run.pilot.banked, 1);
   assert.equal(named(harness.emitted, 'run:pilotOffered').length, 1);
@@ -134,7 +138,7 @@ test('only live nodes are ever dealt — draw, re-roll and choose', () => {
   withPilotLiveNodesForTest(live, () => {
     const harness = boot(24);
     beginSwarm(harness, 24);
-    harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, credits: 1000, reason: 'kill' });
+    harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 1000, reason: 'kill' });
     const hand = harness.state.run.pilot.offer.cards;
     assert.equal(hand.length, 3);
     for (const id of hand) assert.ok(live.includes(id), `dealt ${id} is live`);
@@ -159,7 +163,7 @@ test('only live nodes are ever dealt — draw, re-roll and choose', () => {
 test('the two intents route to the owner, and refusals are said in words', () => withAllCardsLive(() => {
   const harness = boot(25);
   beginSwarm(harness, 25);
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, credits: 1000, reason: 'kill' });
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 1000, reason: 'kill' });
   assert.equal(harness.state.run.pilot.offer.cards.length, 3, 'a hand waits');
 
   // The reroll intent reaches the owner's purse and redraws.
@@ -186,7 +190,7 @@ test('the two intents route to the owner, and refusals are said in words', () =>
   assert.equal(named(harness.emitted, 'run:pilotRerollRejected').at(-1).payload.reason, 'no_offer');
 
   // An out-of-range index on a live hand is its own refusal.
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE + RUN_XP_LEVEL_STEP, reason: 'kill' });
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(3) - runXpForLevel(2), reason: 'kill' });
   harness.bus.emit('run:pilotCardRequested', { index: 7 });
   assert.equal(named(harness.emitted, 'run:pilotCardRejected').at(-1).payload.reason, 'invalid_index');
   assert.equal(named(harness.emitted, 'run:pilotCardChosen').length, 1, 'nothing was applied');
@@ -209,10 +213,10 @@ test('two runs with the same seed and inputs deal identical hands', () => withAl
     beginSwarm(harness, 4242);
     const hands = [];
     const awards = [
-      { xp: RUN_XP_LEVEL_BASE, credits: 400, reason: 'kill' },
-      { xp: RUN_XP_LEVEL_BASE + RUN_XP_LEVEL_STEP, reason: 'kill' },
+      { xp: runXpForLevel(2), credits: 400, reason: 'kill' },
+      { xp: runXpForLevel(3) - runXpForLevel(2), reason: 'kill' },
       { credits: 150, reason: 'purse' },
-      { xp: RUN_XP_LEVEL_BASE + 2 * RUN_XP_LEVEL_STEP, reason: 'kill' },
+      { xp: runXpForLevel(4) - runXpForLevel(3), reason: 'kill' },
     ];
     for (const award of awards) {
       harness.bus.emit('run:awardRequested', award);

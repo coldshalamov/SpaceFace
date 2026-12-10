@@ -339,6 +339,9 @@ export const runSession = {
     // earned in a run outlives the run.
     if (next.kind !== 'adventure') next.pilot = createPilotProgress();
     if (resumePilot) next.pilot = resumePilot;
+    // A new run has had no round break yet: the two-hands-per-break count starts at zero, never
+    // carrying a previous run's count into this run's opening draft.
+    this._handsThisBreak = 0;
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
     // opens with the hands the rounds before N would have dealt, banked before the first round
     // arms. The opening draft is the deal moment (the transitioned listener above deals the

@@ -13,8 +13,6 @@ import { test } from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
-  RUN_XP_LEVEL_BASE,
-  RUN_XP_LEVEL_STEP,
   RUN_XP_SOURCES,
   createPilotProgress,
   createRunState,
@@ -142,8 +140,11 @@ test('data shape: six shared combat branches plus three Adventure-only work bran
     'Guns', 'Knockback', 'Line', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
   ]);
   assert.deepEqual(PILOT_BRANCHES.filter((b) => b.adventureOnly).map((b) => b.id), ['trader', 'prospector', 'builder']);
-  // One node is door-flagged: Telekinesis. Swarm owns it from round one, so only Adventure takes it.
-  assert.deepEqual(PILOT_NODES.filter((node) => node.adventureOnly).map((node) => node.id), ['conjurer_telekinesis']);
+  // Three nodes are door-flagged: Telekinesis (Swarm owns it from round one), plus Ricochet and
+  // Heavy Slugs, whose Swarm slots the ranked cards took — only Adventure still deals them.
+  // (Pin updated from the single-node list, which the ranked-card landing left stale.)
+  assert.deepEqual(PILOT_NODES.filter((node) => node.adventureOnly).map((node) => node.id),
+    ['gunner_ricochet', 'bruiser_heavy_slugs', 'conjurer_telekinesis']);
 });
 
 test('tier gates: 2 / 4 / 6 points in-branch with the point in hand; Stealth nodes need the Cloak', () => withAllCardsLive(() => {
@@ -648,7 +649,7 @@ test('choose applies an evolution without granting branch points, and refuses a 
 test('reroll costs Scrap from the run purse, redraws, and refuses when broke', () => withAllCardsLive(() => {
   const harness = boot(13);
   beginSwarm(harness, 13);
-  harness.bus.emit('run:awardRequested', { credits: 1000, xp: RUN_XP_LEVEL_BASE, reason: 'test' });
+  harness.bus.emit('run:awardRequested', { credits: 1000, xp: runXpForLevel(2), reason: 'test' });
   assert.equal(harness.state.run.pilot.banked, 1);
   // The level-up already dealt a hand (OVH-01a2); a direct owner draw replaces it.
   drawPilotOffer(harness.state);
@@ -704,24 +705,29 @@ test('level-ups bank one pick each, and only runs that can level carry a pilot',
   assert.deepEqual(harness.state.run.pilot, createPilotProgress(), 'a begun Swarm run carries a fresh pilot record');
   assert.equal(validateRunState(harness.state.run).ok, true);
 
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, reason: 'kill' });
+  // fh2-feel-swarm-curve-19: the linear base/step pins (level 2 at 24 XP, level 4 at 138) are
+  // replaced by the par-keyed table — level 2 at 54 XP, level 3 at 108 (round 1's par total).
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), reason: 'kill' });
   assert.equal(harness.state.run.level, 2);
   assert.equal(harness.state.run.pilot.banked, 1);
   const levelUps = named(harness.emitted, 'run:levelUp');
   assert.equal(levelUps.length, 1);
   assert.equal(levelUps[0].payload.banked, 1);
 
-  // No new level, no new bank.
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, reason: 'kill' });
-  assert.equal(harness.state.run.level, 2);
-  assert.equal(harness.state.run.pilot.banked, 1);
-  assert.equal(named(harness.emitted, 'run:levelUp').length, 1);
-
-  // A big award crossing two levels banks both picks at once (level 4 costs 138 total).
-  harness.bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE * 2 + RUN_XP_LEVEL_STEP * 3, reason: 'boss' });
-  assert.equal(harness.state.run.level, 4);
-  assert.equal(harness.state.run.pilot.banked, 3);
+  // The rest of level 3's cost banks the second pick; a further 1 XP banks nothing.
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(3) - runXpForLevel(2), reason: 'kill' });
+  assert.equal(harness.state.run.level, 3);
+  assert.equal(harness.state.run.pilot.banked, 2);
+  harness.bus.emit('run:awardRequested', { xp: 1, reason: 'kill' });
+  assert.equal(harness.state.run.level, 3);
+  assert.equal(harness.state.run.pilot.banked, 2);
   assert.equal(named(harness.emitted, 'run:levelUp').length, 2);
+
+  // A big award crossing two levels banks both picks at once (level 5 costs 331 total).
+  harness.bus.emit('run:awardRequested', { xp: runXpForLevel(5) - harness.state.run.xp, reason: 'boss' });
+  assert.equal(harness.state.run.level, 5);
+  assert.equal(harness.state.run.pilot.banked, 4);
+  assert.equal(named(harness.emitted, 'run:levelUp').length, 3);
   t.diagnostic(`curve: level 2 at ${runXpForLevel(2)} xp, level 4 at ${runXpForLevel(4)} xp`);
 
   // Adventure never levels here: no pilot record, awards refused, envelope still valid.
@@ -815,12 +821,13 @@ test('the swarm door never offers the work branches; Adventure offers all nine',
 }));
 
 // ---------------------------------------------------------------------------
-// The XP curve against the LIVE payouts (OVH-01a #2). RUN_XP_SOURCES above is the design's
-// starting table, but the shipped Swarm award sites pay more: survivalRewards awards
-// killXpFor(victim.data.level), which is 3 XP on every Swarm body because swarmLevel() is 1 at
-// every wave, and swarmMode's swarmRewards pays 64 + 14 × wave for the clear (DEMO-SWARM-BUDGET-
-// 1-R2 lifted the purse so the approved round budgets' fewer bodies do not slow the pacing).
-// The curve must hold 04_SWARM §3's checkpoints against THAT income, not the unwired table.
+// The XP curve against the LIVE payouts (OVH-01a #2; fh2-feel-swarm-curve-19 replaced the old
+// linear formula and its checkpoints — "level 6 at the end of round 3" under base 24/step 22 —
+// with the par-keyed table). RUN_XP_SOURCES above is the design's starting table, but the shipped
+// Swarm award sites pay more: survivalRewards awards killXpFor(victim.data.level), which is
+// 3 XP on every Swarm body because swarmLevel() is 1 at every wave, and swarmMode's swarmRewards
+// pays 64 + 14 × wave for the clear. The table is keyed to THAT income (swarmCourseCast's
+// swarmParXpThroughRound mirrors it), not the unwired table.
 // ---------------------------------------------------------------------------
 
 const LIVE_ROUND_SECONDS = 40; // 04 §1: thirty rounds inside 20–25 min
@@ -866,12 +873,14 @@ function liveXpAt(events, time) {
   return xp;
 }
 
-test('XP curve holds the 04 §3 checkpoints against the LIVE award sites', (t) => {
+test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE award sites', (t) => {
   assert.deepEqual(RUN_XP_SOURCES, {
     GUN_KILL: 1, ROOM_KILL: 2.5, CHAIN_LINK_STEP: 0.5, ROUND_CLEAR_PER_ROUND: 10, BOSS: 100,
   }, 'the design starting table is unchanged (its award sites are another packet)');
-  assert.equal(RUN_XP_LEVEL_BASE, 24);
-  assert.equal(RUN_XP_LEVEL_STEP, 22);
+  // fh2-feel-swarm-curve-19 replaces the linear pins (base 24, step 22 — level 2 at 24 XP,
+  // level 14 at the end of round 10) with the par-keyed table: level 2 at 54, level 3 at 108.
+  assert.equal(runXpForLevel(2), 54, 'new table: level 2 costs 54 XP (was 24 under base/step)');
+  assert.equal(runXpForLevel(3), 108, 'new table: level 3 costs round 1 par income exactly');
 
   // The live income itself, pinned so a later award-site change cannot silently break the curve.
   assert.equal(swarmLevel(1), 1);
@@ -891,27 +900,30 @@ test('XP curve holds the 04 §3 checkpoints against the LIVE award sites', (t) =
   const crossing = events.find(([, xp]) => xp >= runXpForLevel(2))[0];
 
   // The arithmetic, printed for the receipt.
-  t.diagnostic(`level 2 crossing: ${crossing.toFixed(2)} s into round 1 (target ≈25 s)`);
-  for (const round of [1, 3, 10, 20, 30]) {
+  t.diagnostic(`level 2 crossing: ${crossing.toFixed(2)} s into round 1 (the clear purse moment)`);
+  for (const round of [1, 2, 3, 10, 15, 20, 30]) {
     t.diagnostic(`round ${round}: cumulative ${atRoundEnd(round).toFixed(0)} xp -> level ${levelAt(round)}`
-      + ' (targets: ~6 by 3, ~14 by 10, ~26 by 20, ~32 by 30)');
+      + ' (targets: 3 by 1, 4 by 2, 6 by 3, 13 by 10, 17 by 15, 20 by 20, 25 by 30)');
   }
-  t.diagnostic(`end of round 10 income: ${atRoundEnd(10)} xp; level 14 costs ${runXpForLevel(14)}`
-    + ` (base ${RUN_XP_LEVEL_BASE}, step ${RUN_XP_LEVEL_STEP})`);
+  t.diagnostic(`end of round 10 income: ${atRoundEnd(10)} xp; level 13 costs ${runXpForLevel(13)},`
+    + ` level 14 costs ${runXpForLevel(14)}`);
 
-  // 04 §3's checkpoints, against the live payouts.
-  assert.ok(crossing >= 20 && crossing <= 30, `level 2 ≈ 25 s into round 1 (got ${crossing.toFixed(2)} s)`);
-  assert.equal(Number(crossing.toFixed(2)), 25.33, 'pinned: the eighth body (8 × 3 XP = the level-2 price)');
-  assert.ok(Math.abs(levelAt(3) - 6) <= 1, `~6 by round 3 (got ${levelAt(3)})`);
-  assert.equal(levelAt(3), 6, 'pinned: level 6 at the end of round 3');
-  assert.ok(Math.abs(levelAt(10) - 14) <= 1, `~14 by round 10 (got ${levelAt(10)})`);
-  assert.equal(levelAt(10), 14, 'pinned: level 14 at the end of round 10 — the 04 §3 checkpoint '
-    + 'holds under the approved round budgets because the clear purse carries the round pacing '
-    + '(approved round budgets in swarmCourseCast.js, director 2026-11-20)');
+  // The fh2-feel-swarm-curve-19 checkpoints at par, against the live payouts. These replace the
+  // old pins ("level 6 at the end of round 3" survives by coincidence of the new table;
+  // "level 14 at the end of round 10" does not — god mode, 12 ranks = level − 1, lands at 13).
+  assert.equal(Number(crossing.toFixed(2)), 40,
+    'new table pin: level 2 (54 XP) is crossed by round 1\'s clear purse, so round 1 ends with '
+    + 'two banked picks — replacing the old 25.33 s eighth-body crossing');
+  const checkpoints = [[1, 3], [2, 4], [3, 6], [4, 7], [5, 8], [6, 9], [7, 10], [8, 11], [9, 12],
+    [10, 13], [15, 17], [20, 20], [30, 25]];
+  for (const [round, level] of checkpoints) {
+    assert.equal(levelAt(round), level, `pinned: level ${level} at the end of round ${round} at par`);
+  }
   assert.equal(atRoundEnd(10), 2088, 'pinned live income through round 10 — 226 budgeted bodies '
-    + '× 3 XP plus the lifted purses (approved round budgets in swarmCourseCast.js, director 2026-11-20)');
+    + '× 3 XP plus the clear purses (approved round budgets in swarmCourseCast.js, director 2026-11-20)');
+  assert.equal(atRoundEnd(30), 11166, 'pinned live income through round 30 at par');
 
-  // Sanity for the curve function itself under the retuned constants.
+  // Sanity for the curve function itself under the new table.
   assert.equal(runLevelForXp(runXpForLevel(9)), 9);
   assert.equal(runLevelForXp(runXpForLevel(9) - 1), 8);
 });
