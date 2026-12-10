@@ -250,6 +250,8 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
   Object.freeze({ source: 'assets/characters/ruckus/ruckus-lod1.glb', destination: 'assets/characters/ruckus/ruckus-lod1.glb' }),
   Object.freeze({ source: 'assets/characters/ruckus/ruckus-lod2.glb', destination: 'assets/characters/ruckus/ruckus-lod2.glb' }),
   Object.freeze({ source: 'assets/characters/ruckus/pressure-core.glb', destination: 'assets/characters/ruckus/pressure-core.glb' }),
+  // The title plate's spray-smiley tag (titleDoorsLayouts.js) is fetched by URL on every launch.
+  Object.freeze({ source: 'assets/brand/punk-smiley-spray-white.png', destination: 'assets/brand/punk-smiley-spray-white.png' }),
   // The authored audio tree ships: SAMPLE_MANIFEST sfx, bark_* register clips, and music beds
   // are all fetched from assets/audio/** at runtime (sampleLibrary.js, barkVoice.js).
   // Omitting it silently degrades the retail build to synth-only voices.
