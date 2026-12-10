@@ -16,6 +16,10 @@ import {
   CameraDirectorMode,
   createCameraDirector,
 } from '../src/render/cameraDirector.js';
+import { createBus } from '../src/core/eventBus.js';
+import { CAMERA_FRAMING_CONFIG } from '../src/data/cameraFraming.js';
+import { feel } from '../src/render/feel.js';
+import { requestDockCameraLook } from '../src/ui/uiRoot.js';
 
 const DT = 1 / 60;
 const VIEW = Object.freeze({
@@ -180,11 +184,67 @@ function stepN(director, n, state, player, view = VIEW) {
   return frame;
 }
 
+// fh2-feel-frame camera-look-callers: every look kind below is requested the way the
+// game requests it — through its live producer (feel's bus subscriptions for the
+// entrance/hero/break/death beats, uiRoot's dock beat) into a real director — never
+// by calling requestLook by hand. The fake controller captures each producer's verbatim
+// request and forwards it to the real queue, so producer wiring and queue answers are
+// both under test. DOM seams are stubbed exactly as cx-019's feel rig stubs them.
+function producerRig({ withBoss = true } = {}) {
+  const player = entity(1, 0, 0, { radius: 8, type: 'ship' });
+  const boss = entity(2, 120, 0, { radius: 20, type: 'ship' });
+  boss.data = { boss: { kind: 'swarm', wave: 3 } };
+  const director = createCameraDirector();
+  director.syncFollow(0, 0, 144);
+  const requests = [];
+  let pushes = 0;
+  const ctrl = {
+    requestLook(req) { requests.push(req); return director.requestLook(req); },
+    hold() { return true; },
+    pushZoom() { pushes++; },
+  };
+  const entities = new Map([[player.id, player]]);
+  if (withBoss) entities.set(boss.id, boss);
+  const state = {
+    mode: 'flight',
+    playerId: 1,
+    simTime: 0,
+    tick: 0,
+    run: { kind: 'survival', ruleset: 'swarm', wave: 3 },
+    entities,
+    settings: { video: { fov: 50, motionReduce: false }, accessibility: { flashReduce: false } },
+    ui: { screenStack: [], docked: false },
+    world: { frameOrigin: { x: 0, z: 0 }, frameOriginSeq: 0 },
+    player: {
+      targetId: null,
+      tether: { active: false, targetId: null },
+      telekinesis: { phase: 'idle' },
+      masslineImpacts: null,
+    },
+    camera: { zoom: 144, tilt: 60 },
+    input: {},
+    render: { cameraCtrl: ctrl },
+  };
+  const bus = createBus();
+  const host = Object.create(feel);
+  host._injectStyle = () => {};
+  host._mountVignette = () => {};
+  host._ensureVignette = () => null;
+  host._ensureHullCrit = () => null;
+  host._updateSpeedLines = () => {};
+  const edge = { style: {}, isConnected: true };
+  host._ensureEdge = () => edge;
+  host.init({ state, bus });
+  host._edgeEl = edge;
+  return { state, player, boss, bus, host, director, requests, pushes: () => pushes };
+}
+
 test('look kinds: the brief priorities and holds are the table defaults', () => {
   assert.equal(CAMERA_LOOK_KINDS.bossEntrance.priority, 3);
   assert.equal(CAMERA_LOOK_KINDS.heroBeat.priority, 2);
   assert.equal(CAMERA_LOOK_KINDS.dock.priority, 2);
-  assert.equal(CAMERA_LOOK_KINDS.scripted.priority, 1);
+  assert.equal(CAMERA_LOOK_KINDS.scripted, undefined,
+    'the scripted row had no named producer in any brief, so the row goes');
   assert.equal(CAMERA_LOOK_KINDS.death.priority, 3);
   assert.equal(CAMERA_LOOK_KINDS.death.holdS, 1.2);
   assert.equal(CAMERA_LOOK_KINDS.death.sticky, true);
@@ -195,12 +255,18 @@ test('look kinds: the brief priorities and holds are the table defaults', () => 
 });
 
 test('a boss break look is answered verbatim, holds on the subject fit, then returns', () => {
-  const { player, other, state } = lookScene();
-  const director = freshDirector();
-  assert.equal(
-    director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 }),
-    true,
-  );
+  const { player, boss, state, bus, host, director, requests } = producerRig();
+  boss.alive = false; // bossDown fires once every boss body is dead
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  state.entities.delete(boss.id); // may be reaped before the next presented frame
+  host.frame(DT, state, DT);
+  assert.equal(requests.length, 1, 'the break producer asks exactly once');
+  assert.equal(requests[0].kind, 'bossBreak');
+  assert.equal(requests[0].subject, boss, 'the subject is captured at emit time, before the reap');
+  assert.equal(requests[0].priority, 3);
+  assert.equal(requests[0].holdS, CAMERA_FRAMING_CONFIG.bossFraming.breakHoldS);
+  assert.equal(requests[0].returnS, CAMERA_FRAMING_CONFIG.bossFraming.breakReturnS);
+  const other = boss;
   let frame = director.step(DT, state, player, VIEW);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
   const active = director.lookState().active;
@@ -227,9 +293,12 @@ test('a boss break look is answered verbatim, holds on the subject fit, then ret
 });
 
 test('a null-subject boss break widens by the kind factor and returns', () => {
-  const { player, state } = lookScene();
-  const director = freshDirector();
-  director.requestLook({ kind: 'bossBreak', subject: null, priority: 3, holdS: 0.9, returnS: 0.6 });
+  // No boss body in the graph at bossDown: the producer asks with a null subject.
+  const { player, state, bus, host, director, requests } = producerRig({ withBoss: false });
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  host.frame(DT, state, DT);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].subject, null);
   let frame = stepN(director, 30, state, player);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
   assert.ok(frame.zoom > VIEW.followZoom * 1.04,
@@ -244,20 +313,19 @@ test('a null-subject boss break widens by the kind factor and returns', () => {
 });
 
 test('a higher priority look preempts a lower active one and the loser never resumes', () => {
-  const { player, other, state } = lookScene();
-  const left = entity(3, -120, 0, { radius: 20, type: 'ship' });
-  state.entities.set(left.id, left);
-  const director = freshDirector();
-  director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+  const { player, boss, state, bus, host, director } = producerRig();
+  bus.emit('combat:shattered', { pos: { x: -150, z: 0 }, count: 6 });
   let frame = stepN(director, 30, state, player);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
   assert.equal(director.lookState().active.kind, 'heroBeat');
-  assert.ok(frame.focusX > 10, 'the hero look is on its subject');
+  assert.ok(frame.focusX < -10, 'the hero look is on the shatter position');
 
-  director.requestLook({ kind: 'bossBreak', subject: left, priority: 3, holdS: 0.9, returnS: 0.6 });
+  boss.alive = false;
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  host.frame(DT, state, DT);
   frame = stepN(director, 30, state, player);
   assert.equal(director.lookState().active.kind, 'bossBreak', 'priority 3 preempts priority 2');
-  assert.ok(frame.focusX < -10, `the frame moved to the boss-break subject (focusX ${frame.focusX.toFixed(1)})`);
+  assert.ok(frame.focusX > 10, `the frame moved to the boss-break subject (focusX ${frame.focusX.toFixed(1)})`);
 
   let sawFollow = false;
   for (let i = 0; i < 200 && !sawFollow; i++) {
@@ -273,10 +341,12 @@ test('a higher priority look preempts a lower active one and the loser never res
 test('a held lock outranks a hero look: it queues, activates on unlock, and drops after the wait', () => {
   // Activates once the lock drops, inside the wait window.
   {
-    const { player, other, state } = lookScene();
-    const director = freshDirector();
-    state.player.targetId = other.id;
-    director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+    const { player, boss, state, bus, director, requests } = producerRig();
+    state.player.targetId = boss.id;
+    bus.emit('combat:shattered', { pos: { x: 150, z: 30 }, count: 6 });
+    assert.equal(requests.length, 1, 'the shatter producer asks for the hero beat');
+    assert.equal(requests[0].kind, 'heroBeat');
+    assert.deepEqual(requests[0].subject.pos, { x: 150, z: 30 }, 'subject is the kill position');
     let frame = stepN(director, 30, state, player);
     assert.equal(frame.mode, CameraDirectorMode.FOLLOW, 'the lock keeps the frame');
     assert.equal(director.lookState().active, null);
@@ -287,10 +357,9 @@ test('a held lock outranks a hero look: it queues, activates on unlock, and drop
   }
   // Still locked past the wait: the look drops instead of ambushing a later fight.
   {
-    const { player, other, state } = lookScene();
-    const director = freshDirector();
-    state.player.targetId = other.id;
-    director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+    const { player, boss, state, bus, director } = producerRig();
+    state.player.targetId = boss.id;
+    bus.emit('combat:shattered', { pos: { x: 150, z: 30 }, count: 6 });
     stepN(director, Math.ceil((CAMERA_LOOK_WAIT_S + 0.2) / DT), state, player);
     assert.equal(director.lookState().waiting, 0, 'a look waits at most the brief window, then drops');
     state.player.targetId = null;
@@ -300,21 +369,40 @@ test('a held lock outranks a hero look: it queues, activates on unlock, and drop
 });
 
 test('boss entrance is the one fight look a held lock does not outrank', () => {
-  const { player, other, state } = lookScene();
-  const director = freshDirector();
-  state.player.targetId = other.id;
-  director.requestLook({ kind: 'bossEntrance', subject: other });
+  // bossIntro fires at plan time, before the hull lands: the producer arms, and
+  // frame() fires the look the moment the champion hull exists.
+  const { player, boss, state, bus, host, director, requests } = producerRig({ withBoss: false });
+  bus.emit('swarm:bossIntro', { name: 'Champion', line: 'Here comes the champion.', wave: 3 });
+  host.frame(DT, state, DT);
+  assert.equal(requests.length, 0, 'no entrance look before the hull lands');
+  state.entities.set(boss.id, boss);
+  state.player.targetId = boss.id; // even locked on it, the entrance takes its beat
+  host.frame(DT, state, DT);
+  assert.equal(requests.length, 1, 'the landing fires exactly one entrance look');
+  assert.equal(requests[0].kind, 'bossEntrance');
+  assert.equal(requests[0].subject, boss, 'subject is the champion hull');
   const frame = stepN(director, 10, state, player);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
   assert.equal(director.lookState().active.kind, 'bossEntrance');
   assert.equal(director.lookState().active.priority, 3, 'the kind table supplies the brief priority');
+
+  // An arm whose wave moves on dies with its wave instead of ambushing a later round.
+  const stale = producerRig({ withBoss: false });
+  stale.bus.emit('swarm:bossIntro', { name: 'Champion', line: '', wave: 3 });
+  stale.state.run.wave = 4;
+  stale.host.frame(DT, stale.state, DT);
+  stale.state.entities.set(stale.boss.id, stale.boss);
+  stale.host.frame(DT, stale.state, DT);
+  assert.equal(stale.requests.length, 0, 'a stale entrance arm never fires');
 });
 
 test('death holds the last composition exactly, then stays held until cancelled', () => {
-  const { player, state } = lookScene();
-  const director = freshDirector();
+  const { player, state, bus, director, requests } = producerRig();
   stepN(director, 5, state, player);
-  director.requestLook({ kind: 'death', subject: null, priority: 3 });
+  bus.emit('player:death', {});
+  assert.equal(requests.length, 1, 'the death producer asks for the death look');
+  assert.equal(requests[0].kind, 'death');
+  assert.equal(requests[0].priority, 3);
   const moved = { ...VIEW, followX: 500, followZ: 300, followZoom: 200 };
   const frame = stepN(director, 180, state, player, moved);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
@@ -359,18 +447,21 @@ test('rest recentres on the ship over followSettleS while the hand is open, then
 });
 
 test('a full queue drops the weakest waiting look for a stronger one', () => {
-  const { player, other, state } = lookScene();
-  const director = freshDirector();
-  state.player.targetId = other.id; // lock queues everything below boss entrance
-  assert.equal(director.requestLook({ kind: 'scripted', subject: other }), true);
-  assert.equal(director.requestLook({ kind: 'scripted', subject: other }), true);
-  assert.equal(director.requestLook({ kind: 'heroBeat', subject: other }), true);
-  assert.equal(director.requestLook({ kind: 'dock', subject: other }), true);
-  assert.equal(director.requestLook({ kind: 'scripted', subject: other }), false,
-    'a fifth equal look is refused, not allocated');
-  assert.equal(director.requestLook({ kind: 'bossBreak', subject: other }), true,
-    'priority 3 evicts the weakest waiting look');
+  const { player, boss, state, bus, host, director } = producerRig({ withBoss: false });
+  state.player.targetId = boss.id; // lock queues every producer's look below the entrance
+  const shatter = () => bus.emit('combat:shattered', { pos: { x: 10, z: 0 }, count: 1 });
+  shatter();
+  shatter();
+  assert.equal(requestDockCameraLook(state, false), true);
+  assert.equal(requestDockCameraLook(state, false), true);
   assert.equal(director.lookState().waiting, 4);
+  shatter();
+  assert.equal(director.lookState().waiting, 4,
+    'a fifth equal-priority look is refused, not allocated');
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  host.frame(DT, state, DT);
+  assert.equal(director.lookState().waiting, 4,
+    'priority 3 evicts the weakest waiting look');
   state.player.targetId = null;
   const frame = director.step(DT, state, player, VIEW);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
@@ -391,9 +482,10 @@ test('with an empty queue a held lock frames exactly as before (follow pose unto
 });
 
 test('a look suppressed mid-ease by a lock resumes from the lock pose, never the stale entry', () => {
-  const { player, other, state } = lookScene();
-  const director = freshDirector();
-  director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 });
+  const { player, boss: other, state, bus, host, director } = producerRig();
+  other.alive = false;
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  host.frame(DT, state, DT);
   let frame = stepN(director, 12, state, player);
   assert.equal(frame.mode, CameraDirectorMode.LOOK);
   const midBlend = director.lookState().active.blend;
@@ -426,13 +518,14 @@ test('a look suppressed mid-ease by a lock resumes from the lock pose, never the
 });
 
 test('mutual kill: death queued behind a boss break promotes on the completion tick, not expiry', () => {
-  const { player, other, state } = lookScene();
-  const director = freshDirector();
+  const { player, boss: other, state, bus, host, director } = producerRig();
   // Both looks are queued at t=0: the boss break (hold 0.9 + return 0.6 = 1.5 s)
   // completes on the very step (91 at 60 Hz) where the death waiter's 1.5 s expiry
   // first trips — expiry must be judged after promotion, or death dies that tick.
-  director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 });
-  director.requestLook({ kind: 'death', subject: null, priority: 3 });
+  other.alive = false;
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  host.frame(DT, state, DT);
+  bus.emit('player:death', {});
   assert.equal(director.lookState().waiting, 2);
 
   let frame = null;
@@ -455,12 +548,13 @@ test('mutual kill: death queued behind a boss break promotes on the completion t
 });
 
 test('a waiter queued behind a suppressed active ages out during the suppression, no resurrection on unlock', () => {
-  const { player, other, state } = lookScene();
-  const director = freshDirector();
-  director.requestLook({ kind: 'bossBreak', subject: other, priority: 3, holdS: 0.9, returnS: 0.6 });
+  const { player, boss: other, state, bus, host, director } = producerRig();
+  other.alive = false;
+  bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+  host.frame(DT, state, DT);
   stepN(director, 5, state, player);
   assert.equal(director.lookState().active.kind, 'bossBreak');
-  director.requestLook({ kind: 'heroBeat', subject: other, priority: 2, holdS: 0.8, returnS: 0.35 });
+  bus.emit('combat:shattered', { pos: { x: 120, z: 0 }, count: 6 });
   stepN(director, 30, state, player); // 0.5 s unsuppressed: the waiter is 0.5 s old
   assert.equal(director.lookState().waiting, 1);
 
@@ -485,6 +579,32 @@ test('a waiter queued behind a suppressed active ages out during the suppression
   assert.equal(sawHeroBeat, false, 'the aged-out waiter never resurrects after unlock');
   assert.ok(sawFollow, 'the resumed break still returns to follow');
   assert.equal(director.lookState().active, null);
+});
+
+test('dock through its producer: widens by the dock factor, returns, and reduced motion skips it', () => {
+  const { player, state, director, requests, pushes } = producerRig();
+  assert.equal(requestDockCameraLook(state, false), true, 'the dock beat queues');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].kind, 'dock');
+  assert.equal(requests[0].subject, null);
+  assert.equal(pushes(), 0, 'no second zoom writer: the queue owns the dock look');
+  let frame = stepN(director, 30, state, player);
+  assert.equal(frame.mode, CameraDirectorMode.LOOK);
+  assert.equal(director.lookState().active.kind, 'dock');
+  assert.ok(frame.zoom > VIEW.followZoom * 1.1,
+    `the dock beat widens by the kind factor (zoom ${frame.zoom.toFixed(1)} vs follow ${VIEW.followZoom})`);
+  let sawFollow = false;
+  for (let i = 0; i < 160 && !sawFollow; i++) {
+    frame = director.step(DT, state, player, VIEW);
+    sawFollow = frame.mode === CameraDirectorMode.FOLLOW;
+  }
+  assert.ok(sawFollow, 'the dock look returns to the follow frame');
+  assert.equal(frame.zoom, VIEW.followZoom);
+
+  // Reduced motion: uiRoot's beat is skipped entirely, as the old push-zoom was.
+  const reduced = producerRig();
+  assert.equal(requestDockCameraLook(reduced.state, true), false);
+  assert.equal(reduced.requests.length, 0);
 });
 
 test('trip count sanity: the constants leave ordinary double-takes untouched', () => {

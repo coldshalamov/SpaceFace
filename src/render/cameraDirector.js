@@ -3,6 +3,7 @@ import { entityWeaponBlocked } from '../combat/runtime.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from '../ui/navigationWaypoint.js';
+import { pilotInterruptsHeliosArrival } from '../runtime/adventureArrival.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM } from './tabletopPolicy.js';
 import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
@@ -11,6 +12,7 @@ import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_WORKFLEET } from '../data/ceresWorkfleet.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 // The combat zoom ceiling is defined in tabletopPolicy.js (the shared, Three-free
 // framing policy the sim-lane projector also reads) and re-exported here so the
@@ -68,7 +70,7 @@ export const CameraDirectorMode = Object.freeze({
   FOLLOW: 'FOLLOW',
   FOCUS_PAIR: 'FOCUS_PAIR',
   TETHER_PAIR: 'TETHER_PAIR',
-  // fh2-feel-frame-10: one queued look (boss entrance/break, hero beat, dock, scripted,
+  // fh2-feel-frame-10: one queued look (boss entrance/break, hero beat, dock,
   // death, rest) owns the frame through the request queue below. Empty queue = no LOOK
   // frame anywhere, so lock/pair framing above is byte-identical when nothing asks.
   LOOK: 'LOOK',
@@ -97,8 +99,8 @@ export const CAMERA_DIRECTOR_GOVERNOR_LOCK_S = 4.0;
 
 // fh2-feel-frame-10 — the one camera request queue (R23). Other systems ask for a look
 // through requestLook({ kind, subject, priority, holdS, returnS }); the director answers
-// one at a time. Priorities per the brief: boss entrance 3, hero beat 2, dock 2, scripted
-// 1, plus the landed bossBreak seam (frame-34: priority 3, hold 0.9, return 0.6, read from
+// one at a time. Priorities per the brief: boss entrance 3, hero beat 2, dock 2,
+// plus the landed bossBreak seam (frame-34: priority 3, hold 0.9, return 0.6, read from
 // the one data row so caller and queue can never drift) and the two sticky kinds — death
 // (the frame HOLDS its last composition, no fit change, until a new life) and rest (the
 // hand of 3 / round end: ease to the ship over followSettleS and stay). A higher priority
@@ -120,9 +122,9 @@ export const CAMERA_LOOK_KINDS = Object.freeze({
   }),
   heroBeat: Object.freeze({ priority: 2, holdS: 0.5, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0 }),
   dock: Object.freeze({ priority: 2, holdS: 0.9, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0.25 }),
-  scripted: Object.freeze({ priority: 1, holdS: 0.8, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0.1 }),
   death: Object.freeze({ priority: 3, holdS: 1.2, returnS: 0, zoomFactor: 0, sticky: true }),
   rest: Object.freeze({ priority: 3, holdS: 0, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0, sticky: true }),
+  framing: Object.freeze({ priority: 0, holdS: 4, returnS: LOOK_FOLLOW_SETTLE_S, zoomFactor: 0 }),
 });
 const LOOK_BYPASS_FIGHT_KINDS = new Set(['bossEntrance', 'death', 'rest']);
 
@@ -643,7 +645,7 @@ function requiredZoomForEntity(
 
 function cameraThreatCandidates(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.shipLike)) {
+  if (entityIndexLane(state, 'shipLike')) {
     return index.shipLike;
   }
   return state && state.entities && typeof state.entities.values === 'function'
@@ -801,7 +803,8 @@ export function createCameraDirector() {
   }
 
   function requestLook(req = {}) {
-    const kind = typeof req.kind === 'string' && req.kind ? req.kind : 'scripted';
+    // Every live producer names its kind; a kindless request takes the hero-beat row.
+    const kind = typeof req.kind === 'string' && req.kind ? req.kind : 'heroBeat';
     const spec = CAMERA_LOOK_KINDS[kind] || null;
     const priority = clamp(finiteOr(Number(req.priority), spec ? spec.priority : 1), 0, 3);
     const holdS = Math.max(0, finiteOr(Number(req.holdS), spec ? spec.holdS : 0.8));
@@ -974,7 +977,7 @@ export function createCameraDirector() {
         rec.elapsedS += advDt;
         if (rec.elapsedS >= Math.max(rec.returnS, 1e-3)) freeLookRecord(lookActiveIdx);
       } else if (rec.phase === 'hold') {
-        rec.elapsedS += frameDt;
+        if (rec.kind !== 'framing' || state?.mode === 'flight') rec.elapsedS += frameDt;
         if (rec.elapsedS >= rec.holdS) {
           rec.phase = 'return';
           rec.elapsedS = 0;
@@ -1038,12 +1041,16 @@ export function createCameraDirector() {
     return output;
   }
 
-  function reset(focusX = 0, focusZ = 0, zoom = DEFAULT_ZOOM) {
+  function reset(focusX = 0, focusZ = 0, zoom = DEFAULT_ZOOM, preserveWaitingFraming = false) {
     lastTetherTick = -Infinity;
     industrialCandidate = null; industrialHeldS = 0; industrialZoomOverride = null;
     industrialZoomRevision = null;
     industrialCutter = null; industrialCutterScanAt = -Infinity;
-    for (let i = 0; i < lookSlots.length; i++) freeLookRecord(i);
+    for (let i = 0; i < lookSlots.length; i++) {
+      const rec = lookSlots[i];
+      if (preserveWaitingFraming && rec.kind === 'framing' && rec.phase === 'waiting') continue;
+      freeLookRecord(i);
+    }
     return syncFollow(focusX, focusZ, zoom);
   }
 
@@ -1133,6 +1140,12 @@ export function createCameraDirector() {
       const frameDt = clamp(finiteOr(dt, 0), 0, 0.1);
       if (!initialized) reset(followX, followZ, followZoom);
       clockS += frameDt;
+
+      const framingIdx = findLookRecord('framing');
+      if (framingIdx >= 0 && state?.mode === 'flight'
+        && pilotInterruptsHeliosArrival(state.input, lookSlots[framingIdx].subjectRef?.inputSequence ?? 0)) {
+        freeLookRecord(framingIdx);
+      }
 
       const photo = state && state.render && state.render.photoMode;
       if (photo && photo.active) {
@@ -1379,6 +1392,16 @@ export function createCameraDirector() {
           desiredZ = Number.isFinite(view.playerLocalZ) ? view.playerLocalZ : followZ;
           desiredZoom = followZoom;
           required = followZoom;
+        } else if (rec.kind === 'framing' && rec.subjectRef?.pos) {
+          const { pos, screenX, focusZOffset, distance } = rec.subjectRef;
+          globalToFrame(pos, frameOrigin, lookB);
+          // The chase camera looks down +Z, so screen-right is world -X.
+          desiredZoom = clamp(distance * Math.tan(DEFAULT_FOV * Math.PI / 360) / tanHalfFov,
+            CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
+          const depth = desiredZoom - focusZOffset * cosTilt;
+          desiredX = lookB.x + (2 * screenX - 1) * depth * tanHalfFov * aspect;
+          desiredZ = lookB.z + focusZOffset;
+          required = desiredZoom;
         } else {
           const subject = resolveLookSubject(state, rec);
           if (subject && playerValid && subject.pos
@@ -1422,7 +1445,7 @@ export function createCameraDirector() {
           rec.blend = k;
         } else {
           const easeInS = rec.kind === 'rest' ? Math.max(rec.returnS, 1e-3) : CAMERA_DIRECTOR_EASE_S;
-          const k = smoothstep01(rec.elapsedS / easeInS);
+          const k = rec.kind === 'framing' ? 1 : smoothstep01(rec.elapsedS / easeInS);
           poseX = rec.entryX + (desiredX - rec.entryX) * k;
           poseZ = rec.entryZ + (desiredZ - rec.entryZ) * k;
           poseZoom = rec.entryZoom + (desiredZoom - rec.entryZoom) * k;

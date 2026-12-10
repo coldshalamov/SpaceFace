@@ -393,6 +393,20 @@ function isWorkerDockPresentationWaitingForMirror(owner, token, stationId) {
     && (uiState.docked !== true || uiState.dockedStationId !== stationId));
 }
 
+/**
+ * The dock camera beat, through the one camera request queue (fh2-feel-frame
+ * camera-look-callers): the queue's dock row widens the shot 25% for the same
+ * 0.9 s the old pushZoom(0.25, 0.9) spent, then returns to the follow frame —
+ * one owner of looks instead of a second zoom writer. Reduced motion skips
+ * the beat, exactly as the push-zoom did. Returns true when the beat queued.
+ */
+export function requestDockCameraLook(state, reducedDock) {
+  if (reducedDock) return false;
+  const camCtrl = state && state.render && state.render.cameraCtrl;
+  if (!camCtrl || typeof camCtrl.requestLook !== 'function') return false;
+  return camCtrl.requestLook({ kind: 'dock', subject: null }) === true;
+}
+
 export function scheduleDockedStationPresentation(owner, stationId, present, releaseFade, options = {}) {
   const delayMs = Number.isFinite(options && options.delayMs) ? Math.max(0, options.delayMs) : 400;
   if (!owner) return 0;
@@ -1546,14 +1560,13 @@ export const ui = {
         try { this._warmScreen('station'); } catch (e) { console.error(e); }
       }
 
-      // Dock fly-in: drive a scripted push-zoom via the camera controller instead of the old
-      // hard-set on state.camera.zoom (which fought the dynamic-zoom damping and snapped). The
-      // pushZoom widens the view ~25% over the fade so the approach reads as a committed fly-in,
-      // then eases back on its own. The dock sound is the audio system's own on dock:docked
-      // (audioSystem._onDocked: the re-tuned sfx_dock_clunk swell, then a low confirm); no UI cue
-      // here, or the chime plays twice (Frontend Task C §1.2).
-      const camCtrl = this.state.render && this.state.render.cameraCtrl;
-      if (camCtrl && typeof camCtrl.pushZoom === 'function' && !reducedDock) camCtrl.pushZoom(0.25, 0.9);
+      // Dock fly-in: the queue's dock look widens the view ~25% over the fade so the
+      // approach reads as a committed fly-in, then returns to the follow frame on its
+      // own (fh2-feel-frame camera-look-callers — requestDockCameraLook owns the beat;
+      // the old direct pushZoom writer is gone). The dock sound is the audio system's
+      // own on dock:docked (audioSystem._onDocked: the re-tuned sfx_dock_clunk swell,
+      // then a low confirm); no UI cue here, or the chime plays twice (Frontend Task C §1.2).
+      requestDockCameraLook(this.state, reducedDock);
 
       const dockToken = scheduleDockedStationPresentation(this, stationId, (finish) => {
         dockWord.hidden = true;

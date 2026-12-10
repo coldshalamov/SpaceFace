@@ -446,6 +446,7 @@ export const feel = {
     this._swarmHeroHoldCooldownS = 0;
     this._pendingSwarmBossBeat = null;
     this._pendingSwarmBossSubject = null;
+    this._pendingSwarmBossEntrance = null;
     this._unsubs = [];              // _subscribe listener offs — drained by destroy()
     this._velocityDriveScratch = {};
     this._regionCrossfadeScratch = {};
@@ -1016,12 +1017,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('run:started', () => {
       this._pendingSwarmBossBeat = null;
       this._pendingSwarmBossSubject = null;
+      this._pendingSwarmBossEntrance = null;
       this._swarmHeroHoldCooldownS = 0;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     });
     bus.on('run:ended', () => {
       this._pendingSwarmBossBeat = null;
       this._pendingSwarmBossSubject = null;
+      this._pendingSwarmBossEntrance = null;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     });
     bus.on('swarm:bossDown', (payload) => {
@@ -1032,6 +1035,25 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       // bossDown fires only once every boss body is dead, and the body may be reaped before the
       // next presented frame: capture the (dead) subject now, while it is still in the graph.
       this._pendingSwarmBossSubject = this._bossBodyForWave(run.wave);
+    });
+    // Champion arrival (fh2-feel-frame camera-look-callers): bossIntro fires when the wave is
+    // planned — before the hull lands — so arm the entrance here and let frame() resolve the
+    // champion hull the moment it exists, then ask the queue for the bossEntrance look.
+    bus.on('swarm:bossIntro', (payload) => {
+      const run = state.run;
+      if (run?.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return;
+      const wave = Number.isInteger(payload?.wave) ? payload.wave : run.wave;
+      if (wave !== run.wave) return;
+      this._pendingSwarmBossEntrance = wave;
+    });
+    // A TK shatter kill (combat:shattered, emitted by the shatter owner with the kill
+    // position) earns the hero-beat look at that position, through the queue only.
+    bus.on('combat:shattered', (payload) => {
+      if (!payload || !payload.pos || !Number.isFinite(payload.pos.x) || !Number.isFinite(payload.pos.z)) return;
+      if (this.state.mode !== 'flight' || !this._modalClear()) return;
+      const ctrl = this.state.render && this.state.render.cameraCtrl;
+      if (!ctrl || typeof ctrl.requestLook !== 'function') return;
+      ctrl.requestLook({ kind: 'heroBeat', subject: { pos: { x: payload.pos.x, z: payload.pos.z } } });
     });
     // CX-113 — the Iron Maw's hull takes the swallow as a drawn 6% swell on the same squash
     // owner as CX-018 gap 1. Firebox flare and seam fire are the overlay's own receipt.
@@ -1412,6 +1434,22 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return true;
   },
 
+  /**
+   * Boss-entrance look (fh2-feel-frame camera-look-callers, via the one queue): the room
+   * introduces its champion with a short fit on the hull, then the shot returns to the
+   * player. Unlike the break beat there is no mid-throw refusal — the director's queue
+   * ranks the entrance above a held lock/Line by design (the introduction is the beat).
+   * The kind row owns priority/hold/return; this only names the subject.
+   */
+  _bossEntranceLook(subject) {
+    const st = this.state;
+    if (!st || st.mode !== 'flight' || !this._modalClear()) return false;
+    const ctrl = st.render && st.render.cameraCtrl;
+    if (!ctrl || typeof ctrl.requestLook !== 'function') return false;
+    ctrl.requestLook({ kind: 'bossEntrance', subject: subject || null, priority: 3 });
+    return true;
+  },
+
   /** HARMONY-FIX 5 (R23): every field-of-view change asks the camera gate; only the player's own
    *  acts (boost, jump) are admitted, one beat per 250 ms. Hits, kills, collisions, moments are not. */
   _postFov(deg, cause) {
@@ -1458,6 +1496,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
   _resetBeats() {
     this._pendingSwarmBossBeat = null;
     this._pendingSwarmBossSubject = null;
+    this._pendingSwarmBossEntrance = null;
   },
 
   // The render submission owner reads this lease before any stage/prewarm/world draw.
@@ -1485,6 +1524,21 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
     // R10: let the impact frame draw first, then hold the chase briefly while simulation runs.
     this._swarmHeroHoldCooldownS = Math.max(0, this._swarmHeroHoldCooldownS - frameDt);
+    // Champion entrance: the intro arms at plan time; fire once the live champion hull
+    // exists (it lands at wave start, on its own schedule). Stays armed across the
+    // gap, and dies with its wave — a stale arm never ambushes a later round.
+    if (this._pendingSwarmBossEntrance !== null) {
+      const wave = this._pendingSwarmBossEntrance;
+      const st = this.state;
+      if (!st || st.run?.wave !== wave) {
+        this._pendingSwarmBossEntrance = null;
+      } else {
+        const subject = this._bossBodyForWave(wave);
+        if (subject && subject.alive !== false && this._bossEntranceLook(subject)) {
+          this._pendingSwarmBossEntrance = null;
+        }
+      }
+    }
     if (this._pendingSwarmBossBeat !== null) {
       const wave = this._pendingSwarmBossBeat;
       const subject = this._pendingSwarmBossSubject;
