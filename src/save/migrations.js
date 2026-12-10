@@ -4,6 +4,11 @@
 // and re-runnable; a throw aborts the load (no partial mutation of live state — we migrate a
 // candidate copy first).
 //
+// The chain must be contiguous: exactly one step from every version in
+// [OLDEST_SUPPORTED_SAVE_VERSION, CURRENT_VERSION) to the next. assertMigrationChainContiguous
+// runs at module load so a gap fails loudly in tests/dev instead of silently loading unmigrated
+// data; runMigrations also refuses (returns false) if a step is ever missing at load time.
+//
 // CURRENT_VERSION lives in src/data/saveVersion.js (the single source of truth) and is re-exported
 // here for convenience.
 // When the schema changes: bump CURRENT_VERSION in saveVersion.js and append { from:N-1, to:N, fn }.
@@ -28,7 +33,9 @@ import {
 } from '../data/pilotAdventure.js';
 import { builderSkillsCovering } from '../data/pilotWork.js';
 import { PILOT_NODES, PILOT_EVOLUTIONS, PILOT_BRANCHES } from '../data/pilotTree.js';
-export { CURRENT_VERSION } from '../data/saveVersion.js';
+import { validateCinderglassJob } from '../features/cinderglassJob/persistence.js';
+import { CURRENT_VERSION } from '../data/saveVersion.js';
+export { CURRENT_VERSION };
 
 function finiteXZ(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -689,6 +696,49 @@ export const MIGRATIONS = [
     },
   },
 ];
+
+// The oldest envelope version this build can still load. readSaveVersion rejects anything
+// below 1, and v1 saves migrate all the way up (see the fixture ladder test).
+export const OLDEST_SUPPORTED_SAVE_VERSION = 1;
+
+/**
+ * First version whose outgoing step is missing, duplicated, mis-targeted or not runnable,
+ * or a stray step outside the ladder; null when the chain is contiguous from
+ * OLDEST_SUPPORTED_SAVE_VERSION up to currentVersion.
+ */
+export function migrationChainGap(migrations = MIGRATIONS, currentVersion = CURRENT_VERSION) {
+  for (let v = OLDEST_SUPPORTED_SAVE_VERSION; v < currentVersion; v++) {
+    const steps = migrations.filter((m) => m && m.from === v);
+    if (steps.length !== 1 || steps[0].to !== v + 1 || typeof steps[0].fn !== 'function') return v;
+  }
+  const stray = migrations.find((m) => !m || !Number.isInteger(m.from)
+    || m.from < OLDEST_SUPPORTED_SAVE_VERSION || m.from >= currentVersion);
+  if (stray) return Number.isInteger(stray?.from) ? stray.from : OLDEST_SUPPORTED_SAVE_VERSION;
+  return null;
+}
+
+/** Throws naming the first gap; returns true when the chain is contiguous. Runs at module load. */
+export function assertMigrationChainContiguous(migrations = MIGRATIONS, currentVersion = CURRENT_VERSION) {
+  const gap = migrationChainGap(migrations, currentVersion);
+  if (gap != null) {
+    throw new Error(
+      `save migration chain gap at v${gap}->v${gap + 1}: every version `
+      + `${OLDEST_SUPPORTED_SAVE_VERSION}..${currentVersion} needs exactly one migration step`,
+    );
+  }
+  return true;
+}
+
+assertMigrationChainContiguous();
+
+/**
+ * The cinderglass feature's migrate: its saved job (inside world) must validate before the
+ * chain runs, whichever version the envelope started at. Throws 'cinderglass_invalid_save'
+ * on a bad record; runMigrations turns that into a refused load instead of a raw throw.
+ */
+export function migrateCinderglassJob(data) {
+  if (!validateCinderglassJob(data?.world?.cinderglassJob)) throw new Error('cinderglass_invalid_save');
+}
 
 // v23→v24 lookup: authored stack size per static commodity; persistent story items stack 1.
 const PERSISTENT_STACK_IDS = new Set(PERSISTENT_CARGO.map((c) => c.id));

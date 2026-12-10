@@ -10,7 +10,6 @@ import {
   saveStoreSignature,
   saveStoreSignatureAfterWrite,
 } from './saveStoreGeneration.js';
-import { validateCinderglassJob } from '../features/cinderglassJob/persistence.js';
 import { cinderglassJobFlagsForSave } from '../features/cinderglassJob/physical.js';
 import { normalizeSurveyMemory } from '../data/surveyCartography.js';
 import {
@@ -48,7 +47,7 @@ import { FENCES } from '../data/fences.js';
 // Three already ships fflate (MIT). The existing gzip save wrapper lets the exit lane
 // compress synchronously when localStorage is full; unload cannot await a worker.
 import { gzipSaveEnvelopeSync, decodeSaveEnvelopeForWriter } from './saveSyncGzip.js';
-import { MIGRATIONS, CURRENT_VERSION } from './migrations.js';
+import { MIGRATIONS, CURRENT_VERSION, migrateCinderglassJob } from './migrations.js';
 import { createScreenMemory } from '../ui/screenMemory.js';
 import { normalizeWatchlist } from '../ui/watchlist.js';
 import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
@@ -9365,19 +9364,23 @@ export function readSaveVersion(version, currentVersion = CURRENT_VERSION) {
 }
 
 // Run the ordered migration chain from `fromVer` up to CURRENT_VERSION, mutating `data` in place.
-// Returns false if a migration throws (caller aborts the load without touching live state).
-// Exported for the migration-ladder proof.
+// Returns false if the cinderglass migrate rejects the data, if a migration throws, or if the
+// chain has a gap at `fromVer` (caller aborts the load without touching live state or the slot:
+// a half-migrated save is never loaded as-is). Exported for the migration-ladder proof.
 export function runMigrations(data, fromVer) {
-  if (!validateCinderglassJob(data?.world?.cinderglassJob)) throw new Error('cinderglass_invalid_save');
+  try { migrateCinderglassJob(data); } catch (err) { console.error('[save] cinderglass job invalid', err); return false; }
   let v = fromVer | 0;
   let guard = 0;
   while (v < CURRENT_VERSION && guard++ < 64) {
     const step = MIGRATIONS.find((m) => m.from === v);
-    if (!step) break; // no path forward; load as-is (best effort)
+    if (!step) {
+      console.error('[save] migration chain gap at v' + v + ': refusing to load unmigrated data');
+      return false;
+    }
     try { step.fn(data); } catch (err) { console.error('[save] migration ' + v + '→' + step.to, err); return false; }
     v = step.to;
   }
-  return true;
+  return v === CURRENT_VERSION;
 }
 
 function hasRestorablePlayer(data) {
