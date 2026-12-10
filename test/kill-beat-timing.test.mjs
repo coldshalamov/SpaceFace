@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { audio, resolveKillMassVoice } from '../src/audio/audioSystem.js';
+import { core } from '../src/core/coreSystem.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { combat } from '../src/systems/combat.js';
+import { swarmChain } from '../src/systems/swarmChain.js';
 import { vfx, KILL_BEAT_RECIPES, killBeatRecipe } from '../src/render/vfx.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
@@ -46,15 +52,56 @@ function makeHarness() {
     combat: { entities: {}, statusNextPendingSeq: 0 },
   };
   const bus = createBus();
+  return { ...watchFireballs({ state, bus, helpers: { player: () => player } }), wreck, scene };
+}
+
+function watchFireballs(ctx) {
+  const { state, bus } = ctx;
   const system = Object.create(vfx);
-  system.init({ state, bus, helpers: { player: () => player } });
+  system.init(ctx);
   const queued = [];
   const original = system._queueExplosion.bind(system);
   system._queueExplosion = (p, classId, radius, cause) => {
     queued.push({ p, classId, radius, cause, at: state.simTime });
     return original(p, classId, radius, cause);
   };
-  return { system, state, bus, wreck, queued, scene };
+  return { system, state, bus, queued };
+}
+
+function liveFlight(t, kind) {
+  const state = createGameState(4);
+  state.mode = 'flight';
+  state.run = kind === 'survival'
+    ? { ...createRunState({ kind, ruleset: 'swarm' }), phase: 'active', arenaId: 'helios_core', wave: 1 }
+    : createRunState({ kind });
+  state.settings.video.particleQuality = 'low';
+  state.render = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), interpolationAlpha: 1 };
+  const ctx = { state, bus: createBus(), helpers: {} };
+  const lifetime = Object.create(core);
+  const combatSystem = Object.create(combat);
+  const chain = Object.create(swarmChain);
+  lifetime.init(ctx);
+  combatSystem.init(ctx);
+  chain.init(ctx);
+  state.playerId = ctx.helpers.spawnEntity({ type: 'ship', team: 0, pos: { x: 0, z: 0 } }).id;
+  const render = watchFireballs(ctx);
+  const host = Object.create(audio);
+  host.init(ctx);
+  const played = [];
+  host.play = (id, opts) => played.push({ id, ...opts });
+  t.after(() => {
+    host.destroy();
+    render.system.destroy();
+    chain.destroy();
+    lifetime.destroy();
+    resetWorldFrame();
+  });
+  const spawn = (type, mass, x) => ctx.helpers.spawnEntity({
+    type, mass, team: 1, radius: 12, pos: { x, z: 40 },
+    data: { runCohort: kind === 'survival' ? 'survival' : null },
+  });
+  const kill = (body) => combatSystem.kill(body, state.playerId, { origin: { kind: 'weapon' } });
+  return { ...render, ctx, lifetime, played, spawn, kill };
 }
 
 const killAt = (id, x = 100) => Object.freeze({
@@ -129,8 +176,7 @@ test('the entity:killed route runs one beat: small hull explodes on the event, n
   assert.equal(queued.length, 1, 'no second beat at the old 0.4 s mark or later');
 });
 
-test('the kill voice waits for the presenting fireball even while the audio clock advances', async (t) => {
-  const { audio } = await import('../src/audio/audioSystem.js');
+test('the kill voice waits for the presenting fireball even while the audio clock advances', (t) => {
   t.after(resetWorldFrame);
   for (const [mass, classId] of [[16, 'small'], [50, 'ordinary'], [120, 'heavy'], [300, 'capital']]) {
     resetWorldFrame();
@@ -164,4 +210,68 @@ test('the kill voice waits for the presenting fireball even while the audio cloc
     assert.equal(played[0].at, host.rt.ctx.currentTime);
     assert.deepEqual(played[0].position, payload.pos);
   }
+});
+
+test('the corpse sweep leaves combat-killed stations, drones and wrecks to the kill voice', (t) => {
+  const { system, state, bus, ctx, lifetime, played, spawn, kill } = liveFlight(t, 'adventure');
+  state.simTime = 1;
+  const due = [];
+  bus.installCommittedPresentationCapture((event, receipt) => {
+    if (event !== 'entity:killed') return false;
+    due.push(receipt);
+    return true;
+  });
+  const station = spawn('station', 300, 100);
+  const drone = spawn('drone', 16, 200);
+  const wreck = spawn('wreck', 16, 300);
+  const removed = spawn('wreck', 16, 400);
+  kill(station);
+  kill(drone);
+  kill(wreck);
+  ctx.helpers.removeEntity(removed.id, { reason: 'salvage' });
+  lifetime.lifetimeSweep(DT, state);
+  bus.flush();
+  assert.deepEqual(played.map(({ id, position }) => [id, position.x]), [['sfx_explosion_small', 400]]);
+
+  beginWorldFrame({ presentedS: 1.13 });
+  for (const receipt of due) bus.emitCommittedPresentation('entity:killed', receipt);
+  tick(system, state, 1.13);
+  assert.deepEqual(played.slice(1).map(({ id, position }) => [id, position.x]), [
+    ['sfx.killCapital', 100], ['sfx.killLightConfirmed', 200], ['sfx.killLightConfirmed', 300],
+  ]);
+});
+
+test('late light and heavy kill cues catch up to contact and their Swarm confirmations climb', (t) => {
+  const { system, state, bus, queued, played, spawn, kill } = liveFlight(t, 'survival');
+  const due = [];
+  bus.installCommittedPresentationCapture((event, receipt) => {
+    if (event !== 'entity:killed') return false;
+    due.push(receipt);
+    return true;
+  });
+  const playKill = (mass, at, deliveredAt) => {
+    state.simTime = at;
+    state.tick = Math.round(at * 60);
+    const body = spawn('ship', mass, 100 + state.tick);
+    kill(body);
+    beginWorldFrame({ presentedS: deliveredAt });
+    bus.emitCommittedPresentation('entity:killed', due.shift());
+  };
+
+  playKill(170, 1, 1.065);
+  assert.equal(played.length, 0, 'the heavy offset has not elapsed');
+  beginWorldFrame({ presentedS: 1.08 });
+  tick(system, state, 1.1);
+  assert.equal(played.length, 1, 'the offset ends 80 ms from contact');
+  playKill(16, 1.2, 1.27);
+  playKill(16, 1.4, 1.47);
+  playKill(170, 1.6, 1.7);
+  assert.deepEqual(queued.map(({ classId }) => classId), ['heavy', 'small', 'small', 'heavy']);
+  assert.deepEqual(played.map(({ id }) => id), [
+    'sfx.killHeavyConfirmed', 'sfx.killLightConfirmed', 'sfx.killLightConfirmed', 'sfx.killHeavyConfirmed',
+  ]);
+  const lightRate = resolveKillMassVoice({ mass: 16 }).rate;
+  const heavyRate = resolveKillMassVoice({ mass: 170 }).rate;
+  assert.deepEqual(played.map(({ rate }, index) => rate / (index === 1 || index === 2 ? lightRate : heavyRate)),
+    [1.012, 1.024, 1.036, 1.048]);
 });

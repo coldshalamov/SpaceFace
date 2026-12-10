@@ -957,6 +957,10 @@ export const combat = {
     const targetHostileToPlayer = lethal && typeof lethal.targetHostileToPlayer === 'boolean'
       ? lethal.targetHostileToPlayer
       : !!isHostileToPlayer(t, player && player.team, state);
+    // The sweep can deliver the removal before the fireball, so keep the combat reason with the body.
+    if (t.type === 'station' || t.type === 'drone' || t.type === 'wreck') {
+      this.helpers?.removeEntity?.(t.id, { reason: 'combat_killed' });
+    }
     t.alive = false;
     const killedByPlayer = killerId === state.playerId;
     // Mission targets settle through missions' synchronous entity:killed listener. Paying their
@@ -1010,7 +1014,8 @@ export const combat = {
       // The collision partner — law's witness sightline must not let it occlude its own kill.
       impactorId: killImpactorId(lethal),
       impactorGeneration: killImpactorGeneration(lethal),
-      ...(lethal?.hitTick == null ? null : { tick: lethal.hitTick, simTime: lethal.hitSimTime }),
+      ...(lethal?.hitTick == null ? null : { tick: lethal.hitTick }),
+      simTime: lethal?.hitSimTime ?? state.simTime,
       ...(lethal?.origin?.kind === 'collision' && lethal?.packet?.source?.chainWitness
         ? { chainWitness: lethal.packet.source.chainWitness } : {}),
       presentation,

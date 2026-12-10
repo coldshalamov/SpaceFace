@@ -67,12 +67,12 @@ function flight(t, kind) {
     beginWorldFrame({ presentedS: presentedTick / 60, wallDt: 1 / 60 });
     hud.update(1 / 60, state);
   };
-  const kill = (tick, mass = 16, killerId = player.id) => {
+  const kill = (tick, mass = 16, killerId = player.id, bountyCr = 0) => {
     step(tick);
     const id = state.nextEntityId++;
     const victim = {
       id, mass, radius: 8, type: 'ship', alive: true, team: 1, pos: { x: id * 80, z: -4 },
-      data: { runCohort: kind === 'survival' ? 'survival' : null, stuntThreat: { baseScore: 120 } },
+      data: { runCohort: kind === 'survival' ? 'survival' : null, bountyCr, stuntThreat: { baseScore: 120 } },
     };
     state.entities.set(id, victim);
     combatSystem.kill(victim, killerId, { origin: { kind: 'weapon' } });
@@ -111,6 +111,26 @@ test('Swarm paints score alone on a single kill and adds one stencil on the thir
   assert.match(word.node.style.transform, new RegExp(`translate\\(${400 + third.pos.x}px,`));
   step(202);
   assert.deepEqual(visible(), []);
+  state.settings.video.arcadeEffects = 'off';
+  kill(203);
+  step(207);
+  assert.deepEqual(visible(), [], 'the Swarm setting still hides the score popup');
+});
+
+test('Adventure shows the bounty at the destroyed body with Swarm arcade effects off', (t) => {
+  const { state, step, kill, visible } = flight(t, 'adventure');
+  state.settings.video.arcadeEffects = 'off';
+  state.settings.video.motionReduce = true;
+  const victim = kill(60, 16, state.playerId, 25);
+  step(62);
+  assert.deepEqual(visible(), []);
+  step(63);
+  const [popup] = visible();
+  assert.equal(popup?.text, '+25 CR');
+  assert.deepEqual(popup.pos, victim.pos);
+  const transform = popup.node.style.transform;
+  step(75);
+  assert.equal(popup.node.style.transform, transform, 'reduced motion keeps the popup anchored');
 });
 
 test('the plough producer stops at contact and an Adventure hero gets one stencil after 60 ms', (t) => {

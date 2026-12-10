@@ -6183,8 +6183,15 @@ export const audio = {
     const roomKill = body.band !== 'capital' && isEnvironmentalKillPayload(p, this.state.playerId);
     const signatureBundle = !roomKill && killedByPlayer && body.recipeId === 'sfx.killMedium';
     let recipeId = body.recipeId;
+    let rate = body.rate;
     if (roomKill) recipeId = 'sfx_room_kill_punch';
-    else if (signatureBundle) recipeId = signature.recipeId;
+    else if (signatureBundle) {
+      recipeId = signature.recipeId;
+      rate = swarmKillPitch(rt && rt._swarmChain);
+    } else if (killedByPlayer && (body.band === 'light' || body.band === 'heavy')) {
+      recipeId = body.band === 'light' ? 'sfx.killLightConfirmed' : 'sfx.killHeavyConfirmed';
+      rate *= swarmKillPitch(rt && rt._swarmChain);
+    }
     if (body.hush && ctx) {
       this._duckMusic(undefined, { source: 'collision' });
       this._triggerHush({ kind: body.hush, pos: p.pos });
@@ -6192,7 +6199,7 @@ export const audio = {
     this.play(recipeId, {
       position: p.presentation?.position || p.pos,
       gain: roomKill ? 0.85 : body.gain,
-      rate: signatureBundle ? swarmKillPitch(rt && rt._swarmChain) : body.rate,
+      rate,
       critical: killedByPlayer,
       primary: killedByPlayer,
     });
@@ -6203,10 +6210,9 @@ export const audio = {
     // Roster clears (prepareRun / discardPreparedNewGameScene) emit one destroyed per entity for
     // teardown bookkeeping — they are not deaths: skip the explosion voices + station hush that
     // would otherwise burst behind the loading veil against the old player position.
-    if (p.reason === 'run_reset') return;
-    // Only ships/drones/wrecks get an explosion here; asteroids handled via asteroid:destroyed,
-    // projectiles/pickups/fx are silent. entity:killed already covered combat kills, so keep this
-    // to non-ship physical destructions to avoid doubling.
+    if (p.reason === 'run_reset' || p.reason === 'combat_killed') return;
+    // The combat fireball owns its kill voice. This path covers other physical removals of
+    // drones, wrecks and stations. Asteroids have their own asteroid:destroyed handler.
     if (p.type === 'drone' || p.type === 'wreck' || p.type === 'station') {
       this.play(p.type === 'station' ? 'sfx_explosion_large' : 'sfx_explosion_small', { position: p.pos, gain: 0.8 });
       if (p.type === 'station') this._triggerHush({ kind: 'structure', pos: p.pos });

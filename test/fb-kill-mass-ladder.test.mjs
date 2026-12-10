@@ -94,13 +94,13 @@ test('the kill handler plays one mass-keyed death voice', () => {
   const { host, played, hushes } = killedHost();
   host._onKilled({ id: 'wasp-1', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
   const ids = played.map((row) => row.id);
-  assert.deepEqual(ids, ['sfx.killLight']);
+  assert.deepEqual(ids, ['sfx.killLightConfirmed']);
   assert.equal(hushes.length, 0, 'a small kill never hushes the room');
 
   played.length = 0;
   host._onKilled({ id: 'bruiser-1', killerId: 'player', mass: 240, type: 'ship', pos: { x: 0, z: 0 } });
   const heavyIds = played.map((row) => row.id);
-  assert.deepEqual(heavyIds, ['sfx.killHeavy']);
+  assert.deepEqual(heavyIds, ['sfx.killHeavyConfirmed']);
   assert.equal(hushes.length, 0, 'a non-capital bruiser still does not hush');
 
   // A mid-mass kill blends — and an NPC brawl keeps the body while dropping the confirm.
@@ -135,9 +135,9 @@ test('per-target admission holds the 40 ms law', () => {
   // The handler honors the book: a same-tick re-kill of the same id is dropped.
   const { host, played } = killedHost();
   host._onKilled({ id: 'dupe', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
-  const firstCount = played.filter((row) => row.id === 'sfx.killLight').length;
+  const firstCount = played.filter((row) => row.id === 'sfx.killLightConfirmed').length;
   host._onKilled({ id: 'dupe', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
-  const secondCount = played.filter((row) => row.id === 'sfx.killLight').length;
+  const secondCount = played.filter((row) => row.id === 'sfx.killLightConfirmed').length;
   assert.equal(firstCount, 1);
   assert.equal(secondCount, 1, 'the duplicate kill inside the window adds no second voice');
 });

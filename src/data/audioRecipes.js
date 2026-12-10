@@ -1895,6 +1895,20 @@ export const RECIPES = [
     filterType: 'bandpass', filterFreq: 1050, filterQ: 2.2,
   },
   {
+    id: 'sfx.killLightConfirmed',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_kill_sine', 'sfx_kill_crackle', 'sfx_kill_confirm'],
+    gainMult: 0.92,
+  },
+  {
+    id: 'sfx.killHeavyConfirmed',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_kill_noise', 'sfx_kill_crackle', 'sfx_kill_confirm'],
+    gainMult: 1.18,
+  },
+  {
     id: 'sfx.killConfirmed',
     category: 'explosion',
     type: 'layered',

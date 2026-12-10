@@ -361,10 +361,10 @@ export const swarmJuiceHud = {
     if (!visible) {
       const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
       if (this._stamp && simNow >= this._stamp.until) this._stamp = null;
-      const flightEffects = !!run && st.mode === 'flight' && !st.ui?.docked && this._level !== 'off';
-      const showImpact = flightEffects && run.kind === 'adventure'
+      const flight = !!run && st.mode === 'flight' && !st.ui?.docked;
+      const showImpact = flight && run.kind === 'adventure'
         && (this._impactPending.length > 0 || this._popups.length > 0);
-      const showStamp = flightEffects && !!this._stamp;
+      const showStamp = flight && this._level !== 'off' && !!this._stamp;
       if (!showImpact && !showStamp) {
         this._clearImpactPopups();
         this._hide();
@@ -382,7 +382,8 @@ export const swarmJuiceHud = {
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
-      this._paintImpactPopups(worldNowFor(st), this._level === 'reduced');
+      const reduced = !!(st.settings?.video?.motionReduce || st.settings?.accessibility?.flashReduce);
+      this._paintImpactPopups(worldNowFor(st), reduced);
       return;
     }
     const dom = this._ensureDom();
