@@ -1,13 +1,8 @@
 // Anchor-relative yaw assist.
 //
-// A tether is only a physical rope. This helper owns one optional convenience: while the pilot
-// holds the orbit chord (forward + a turn direction) and the line is measurably swinging like an
-// orbit, trim yaw to the live ship-to-anchor angular rate plus a bounded correction that keeps
-// the nose on the swing's tangent. The line's own rotation is the only direction authority —
-// a faster swing simply asks for a faster turn — so a boost or a whipped heading can never
-// outrun a capture trigger, and heading error never drops the assist back to manual mid-swing.
-// Ordinary tethered flight stays untouched: a line that is not rotating like an orbit (towing,
-// riding, hanging, drifting radially) fails the swing test and steering stays fully manual.
+// A held turn can capture an existing taut swing. The captured rate and radius belong to
+// that attachment until the pilot takes the helm back. The rope still owns the constraint;
+// the assist only asks the hull's thrusters to trim the orbit.
 
 export const ORBIT_ASSIST_TUNING_V1 = Object.freeze({
   id: 'orbitAssist.tuning.v1',
@@ -24,25 +19,16 @@ export const ORBIT_ASSIST_STRENGTH = Object.freeze({
 });
 
 /**
- * Engagement gate. The assist may only own yaw while the pilot is asking for the orbit AND the
- * line is physically behaving like one:
- *
- * - chordDwellS: forward + a turn direction held continuously for this long reads as deliberate
- *   spin intent, not a passing maneuver tap on a tethered hull.
- * - minSwingRate: the ship-to-anchor line must actually be rotating. A parked tether or a
- *   straight drift never qualifies.
- * - minTangentiality: the ship-relative motion must run ACROSS the line, not along it. This is
- *   the towing guard — a dragged load's relative velocity lies along the rope, an orbiting
- *   hull's velocity lies around it — and it cannot misfire from heading, aim, or key sign.
- * - continuation* thresholds plus graceS give the engaged state hysteresis: a stall at the top
- *   of a pump, a flicked stick, or a momentarily slack line cannot bounce the assist off and on.
- *
- * Engagement memory ({ chordT, graceT, direction }) is caller-owned entity state, passed in via
- * `options.engage` and returned on every telemetry packet — the helper stays pure per tick.
+ * Direct turn and deliberate aim have their own entry dwells on a taut line. Slack and
+ * Swing Drive keep the forward-plus-turn chord and its grace window. Both require actual
+ * tangential motion, so towing and an idle line cannot capture. The caller owns the
+ * transient engagement memory and passes it back on the next fixed step.
  */
 export const ORBIT_ASSIST_ENGAGE_V1 = Object.freeze({
   id: 'orbitAssist.engage.v2',
   chordDwellS: 0.4,
+  heldTurnDwellS: 0.12,
+  aimTurnDwellS: 0.20,
   graceS: 0.6,
   minSwingRate: 0.05,
   continuationSwingRate: 0.025,
@@ -50,13 +36,14 @@ export const ORBIT_ASSIST_ENGAGE_V1 = Object.freeze({
   continuationTangentiality: 0.35,
   // The assist trims and holds a swing the pilot is already flying — it must not rotate a
   // backwards-facing hull onto a tangent unbidden. Entry requires the nose inside the
-  // swing's forward half (a radial-facing hull at exactly 90° still counts); the engaged
-  // state itself keeps riding through boosts and stalls on the grace hysteresis.
+  // swing's forward half (a radial-facing hull at exactly 90° still counts). A hold
+  // continues beyond the entry angle while the pilot still commands it.
   captureHalfAngleRad: Math.PI / 2,
   // An aim-derived lateral is a proportional error signal, not a held key: helm deadband is
   // under a degree, so cursor noise reads as a nonzero turn direction on every orbit. Only a
   // genuinely off-nose aim counts as holding the orbit chord's turn direction.
   aimChordMin: 0.3,
+  aimReleaseS: 0.25,
   // Pull-away escape for aim steering. A parked cursor's sign flickers behind the hull every
   // half revolution, so sign alone can never mean reversal — but a cursor that is MOVING
   // against the swing can only be the pilot taking the helm back. Sustained past the yank
@@ -151,12 +138,16 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   if (input.brake || options.controlsBlocked) return inactive('manual-override');
 
   const forward = finite(options.flightIntent && options.flightIntent.forward);
+  const linePhase = options.tether.phase;
+  const lineLoaded = linePhase === 'capture' || linePhase === 'loaded' || linePhase === 'overload';
   const fromAim = !!(options.flightIntent && options.flightIntent.lateralFromAim);
   const lateral = finite(options.flightIntent && options.flightIntent.lateral);
   const lateralMag = Math.abs(lateral);
-  const aimAngle = Number.isFinite(Number(options.flightIntent && options.flightIntent.aimAngle))
-    ? Number(options.flightIntent.aimAngle) : null;
-  let selectedDirection = Math.sign(lateral);
+  const aimAngle = Number.isFinite(options.flightIntent?.aimAngle) ? options.flightIntent.aimAngle : null;
+  const aimRate = aimAngle != null && memory.aim != null
+    ? wrapAngle(aimAngle - memory.aim) / dt : 0;
+  const manualDirection = Math.abs(lateral) > ORBIT_ASSIST_TUNING_V1.minIntent ? Math.sign(lateral) : 0;
+  let selectedDirection = lineLoaded && !fromAim ? manualDirection : Math.sign(lateral);
   // Swing Drive's commitment is a turn sign, not a force. It fills a stick that is not
   // already steering so forward thrust can be yawed onto the tangent the dash just bought,
   // even while the line is still slack and carrySwing has nothing taut to follow.
@@ -168,16 +159,29 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
     intentFromCommit = true;
   }
 
-  // No chord (forward + a turn direction): the pilot still gets the swing carried for them.
-  // The dwell only accrues while the turn direction is deliberate: a held key or stick
-  // deflection, a swing-drive commit, or an aim cursor pulled genuinely off the nose —
-  // deadband noise on a fixed cursor must never arm the assist.
-  const chord = forward > ORBIT_ASSIST_TUNING_V1.minIntent && selectedDirection !== 0;
-  const deliberate = intentFromCommit
-    || (fromAim ? lateralMag >= ORBIT_ASSIST_ENGAGE_V1.aimChordMin : selectedDirection !== 0);
-  const arming = chord && deliberate && !(memory.escapeT > 0);
-  const chordT = arming ? memory.chordT + dt : 0;
-  if (!chord) return carrySwing(options, input, strength, dt, memory, inactive, aimAngle);
+  const minIntent = ORBIT_ASSIST_TUNING_V1.minIntent;
+  const aimedTurn = fromAim && lateralMag >= ORBIT_ASSIST_ENGAGE_V1.aimChordMin;
+  const canHold = lineLoaded && !input.boost && !options.tether.reeling && !options.tether.payingOut;
+  const held = canHold && memory.hold?.targetId === options.tether.targetId
+    && memory.hold.attachmentId === options.tether.attachmentId ? memory.hold : null;
+  const sameControl = held && (held.fromAim ? fromAim
+    : !fromAim && manualDirection === Math.sign(held.rate));
+  const aimNeutralS = held?.fromAim && lateralMag <= minIntent ? held.aimNeutralS + dt : 0;
+  // A parked cursor crosses the nose briefly on every revolution. Only a sustained
+  // neutral aim ends that hold; a released key ends a direct hold immediately.
+  const maintaining = sameControl && aimNeutralS < ORBIT_ASSIST_ENGAGE_V1.aimReleaseS;
+  const heldIntent = canHold && !intentFromCommit && (fromAim
+    ? aimedTurn && (forward > minIntent || Math.abs(aimRate) > minIntent)
+    : manualDirection !== 0);
+  const steeringChord = (!canHold || intentFromCommit) && forward > minIntent && selectedDirection !== 0;
+  const deliberateChord = intentFromCommit || !fromAim || aimedTurn;
+  const arming = (heldIntent || (steeringChord && deliberateChord)) && !(memory.escapeT > 0);
+  const armingDirection = heldIntent && !fromAim ? manualDirection : 0;
+  const chordT = arming ? (memory.armingDirection == null || memory.armingDirection === armingDirection
+    ? memory.chordT : 0) + dt : 0;
+  if (!heldIntent && !maintaining && !steeringChord) {
+    return carrySwing(options, input, strength, dt, memory, inactive, aimAngle);
+  }
 
   const host = options.host;
   const anchor = options.anchor;
@@ -192,10 +196,8 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   const rHatX = rx / radius;
   const rHatZ = rz / radius;
 
-  // d(theta)/dt = cross(radius, relativeVelocity) / |radius|^2. That one kinematic
-  // relationship is the whole detector: a shorter line or faster swing requests more yaw; a
-  // longer line or slower swing requests less. Heading error only brings the nose onto the
-  // swing's tangent, then falls to zero and leaves the exact angular-rate feed-forward term.
+  // d(theta)/dt = cross(radius, relativeVelocity) / |radius|^2. This is the
+  // rate carried by an unsteered swing and the starting rate for a new hold.
   const orbitalYawRate = (rx * relVz - rz * relVx) / (radius * radius);
   const swingRate = Math.abs(orbitalYawRate);
   // |relV . t̂| / |relV|: 1 reads as the hull travelling around the anchor, 0 as the hull
@@ -213,7 +215,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   const swingDirection = swingRate > ORBIT_ASSIST_ENGAGE_V1.continuationSwingRate
     ? Math.sign(orbitalYawRate)
     : memory.direction;
-  const tracked = swingDirection !== 0 ? swingDirection : selectedDirection;
+  const tracked = maintaining ? Math.sign(held.rate) : swingDirection || selectedDirection;
 
   const tangentX = -rHatZ * tracked;
   const tangentZ = rHatX * tracked;
@@ -249,9 +251,6 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   // can never mean reversal — but a cursor MOVING against the swing is unambiguously the
   // pilot taking the helm back. Sustained past the yank window it drops the assist and holds
   // it out for the escape window; the chord dwell cannot refill while the escape runs.
-  const prevAim = Number.isFinite(memory.aim) ? memory.aim : null;
-  const aimRate = aimAngle != null && prevAim != null
-    ? wrapAngle(aimAngle - prevAim) / dt : 0;
   const yank = fromAim && tracked !== 0 && Math.abs(aimRate) >= ORBIT_ASSIST_ENGAGE_V1.aimYankRate
     && Math.sign(aimRate) === -tracked;
   const counterT = yank ? finite(memory.counterT, 0) + dt : 0;
@@ -264,20 +263,25 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
     aim: aimAngle != null ? aimAngle : memory.aim,
     counterT,
     escapeT,
+    armingDirection,
   });
 
   // Entry requires the nose inside the swing's forward half: the assist trims and holds a
-  // swing the pilot is already flying, it never spins a backwards-facing hull onto a tangent
-  // unbidden. Continuation rides the grace hysteresis instead, so a boost or a stall that
-  // throws the nose past the gate mid-orbit no longer drops the line tracking.
+  // swing the pilot is already flying. Once captured, the stored intent owns the
+  // recovery even if the nose is knocked past the entry angle.
+  const counterTurn = !fromAim && manualDirection !== 0 && swingDirection !== 0
+    && manualDirection !== swingDirection;
+  const dwell = heldIntent
+    ? fromAim ? ORBIT_ASSIST_ENGAGE_V1.aimTurnDwellS : ORBIT_ASSIST_ENGAGE_V1.heldTurnDwellS
+    : ORBIT_ASSIST_ENGAGE_V1.chordDwellS;
   const freshEngage = swingLive
-    && (chordT >= ORBIT_ASSIST_ENGAGE_V1.chordDwellS || intentFromCommit)
-    && (intentFromCommit
-      || Math.abs(headingError) <= ORBIT_ASSIST_ENGAGE_V1.captureHalfAngleRad)
+    && (chordT >= dwell || intentFromCommit)
+    && (intentFromCommit || Math.abs(headingError) <= ORBIT_ASSIST_ENGAGE_V1.captureHalfAngleRad)
     && !escaped;
-  if (!freshEngage && (!(memory.graceT > 0) || escaped)) {
+  const steeringContinuation = steeringChord && memory.graceT > 0;
+  if (counterTurn || escaped || (!freshEngage && !maintaining && !steeringContinuation)) {
     const out = inactive(
-      escaped ? 'pilot-escape'
+      counterTurn ? 'manual-override' : escaped ? 'pilot-escape'
         : swingLive && Math.abs(headingError) > ORBIT_ASSIST_ENGAGE_V1.captureHalfAngleRad
           ? 'off-tangent'
           : swingLive ? 'arming' : 'swing-absent',
@@ -294,27 +298,52 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
     return out;
   }
 
-  // A deliberate counter-key still owns the tick: while the swing is really turning, a held turn
-  // direction opposing it means the pilot is reversing by hand, so yaw stays fully manual. Aim
-  // intent is exempt — the helm cursor sweeps behind the hull mid-orbit and its sign flickers;
-  // its escape is the pull-away above instead. A swing-drive commit fill is not a held key.
-  const heldDirection = Math.sign(lateral);
-  if (!fromAim && heldDirection !== 0 && swingDirection !== 0 && heldDirection !== swingDirection) {
-    const out = inactive('manual-override',
-      engageMemory(Math.max(0, memory.graceT - dt), Math.max(0, finite(memory.escapeT, 0) - dt)));
-    Object.assign(out.telemetry, sharedTelemetry, {
-      alignmentYawRate: 0,
-      desiredYawRate: finite(input.turn) * hullMaxYawRate,
-    });
-    return out;
-  }
-
   const trimLimit = hullMaxYawRate * ORBIT_ASSIST_TUNING_V1.maxHeadingCorrectionRateFraction;
+  const restLength = sharedTelemetry.restLength;
+  const sameLength = maintaining && Math.abs(restLength - held.restLength) < 1e-3;
+  const settledSwing = Math.abs(radialSpeed) <= Math.max(2, radius * 0.02);
+  const hold = canHold && !intentFromCommit ? {
+    targetId: options.tether.targetId,
+    attachmentId: options.tether.attachmentId,
+    fromAim,
+    aimNeutralS,
+    restLength,
+    radius: sameLength ? held.radius : settledSwing && linePhase !== 'capture' ? radius : null,
+    radiusSettleS: sameLength ? held.radiusSettleS : 0,
+    rate: sameLength ? held.rate : tracked * Math.min(swingRate,
+      hullMaxYawRate * ORBIT_SWING_TRACK_MARGIN, ORBIT_LINE_YAW_LOCK.absoluteYawCap * ORBIT_SWING_TRACK_MARGIN),
+    yawTrim: sameLength ? held.yawTrim : 0,
+    radialTrim: sameLength ? held.radialTrim : 0,
+    speedTrim: sameLength ? held.speedTrim : 0,
+  } : null;
+  let acceleration = null;
+  if (hold) {
+    // Carry the chosen rate through the rope's first catch. Radial damping lets the
+    // spring settle at that rate before recording a radius, so the assist does not
+    // ask the thrusters to sustain a temporary peak in rope stretch.
+    if (hold.radius == null) {
+      hold.radiusSettleS = settledSwing ? hold.radiusSettleS + dt : 0;
+      if (hold.radiusSettleS >= ORBIT_ASSIST_ENGAGE_V1.heldTurnDwellS) hold.radius = radius;
+    }
+    const radiusError = hold.radius == null ? 0 : hold.radius - radius;
+    const speedError = Math.abs(hold.rate) * radius - tangentialSpeed;
+    hold.yawTrim = clamp(hold.yawTrim + headingError * dt * 0.7 * strengthScale, -trimLimit, trimLimit);
+    hold.radialTrim = clamp(hold.radialTrim + radiusError * dt * 0.7, -25, 25);
+    hold.speedTrim = clamp(hold.speedTrim + speedError * dt * 1.2, -25, 25);
+    const radialAccel = radiusError * 2 - radialSpeed * 2.8 + hold.radialTrim;
+    const tangentAccel = speedError * 3 + Math.abs(hold.rate) * radialSpeed + hold.speedTrim;
+    acceleration = {
+      x: rHatX * radialAccel + tangentX * tangentAccel,
+      z: rHatZ * radialAccel + tangentZ * tangentAccel,
+    };
+  }
   const alignmentYawRate = clamp(headingError
-    / (ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS / strengthScale), -trimLimit, trimLimit);
-  const linePhase = String(options.tether.phase || 'slack');
-  const lineLoaded = linePhase === 'capture' || linePhase === 'loaded' || linePhase === 'overload';
-  const rawDesiredYawRate = orbitalYawRate + alignmentYawRate;
+    / (ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS / strengthScale) + (hold?.yawTrim ?? 0), -trimLimit, trimLimit);
+  // Use the captured rate as the base yaw command. During a speed disturbance, add only a
+  // bounded correction for the difference in tangent motion so angular and translational
+  // recovery do not pull the nose away from the line.
+  const rateError = hold ? clamp((orbitalYawRate - hold.rate) * 0.5, -trimLimit * 0.5, trimLimit * 0.5) : 0;
+  const rawDesiredYawRate = (hold?.rate ?? orbitalYawRate) + alignmentYawRate + rateError;
   const desiredYawRate = clamp(rawDesiredYawRate, -maxYawRate, maxYawRate);
   const turn = desiredYawRate / maxYawRate;
   const anchorMass = positive(anchor.mass, positive(anchor.physicsBody && anchor.physicsBody.mass, 0));
@@ -323,11 +352,13 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
 
   return {
     active: true,
-    input: { ...input, turn },
+    input: { ...input, turn, ...(acceleration && { orbitAcceleration: acceleration }) },
     telemetry: {
       ...sharedTelemetry,
       intentSource: intentFromCommit ? 'swing-drive' : 'flight',
       alignmentYawRate,
+      ...(hold && { targetAngularRate: hold.rate, rateError }),
+      ...(hold?.radius != null && { targetRadius: hold.radius }),
       desiredYawRate,
       turnIntent: turn,
       saturated: desiredYawRate !== rawDesiredYawRate,
@@ -340,6 +371,8 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
         aim: aimAngle != null ? aimAngle : memory.aim,
         counterT,
         escapeT: 0,
+        armingDirection,
+        hold,
       },
       reason: lineLoaded ? 'engaged' : 'line-slack',
     },
@@ -433,9 +466,11 @@ function normalizeEngageMemory(value) {
   const m = value && typeof value === 'object' ? value : {};
   return {
     chordT: Math.max(0, finite(m.chordT, 0)),
+    armingDirection: m.armingDirection ?? null,
+    hold: m.hold || null,
     graceT: Math.max(0, finite(m.graceT, 0)),
     direction: Math.sign(finite(m.direction, 0)),
-    aim: Number.isFinite(Number(m.aim)) ? Number(m.aim) : null,
+    aim: Number.isFinite(m.aim) ? m.aim : null,
     counterT: Math.max(0, finite(m.counterT, 0)),
     escapeT: Math.max(0, finite(m.escapeT, 0)),
   };

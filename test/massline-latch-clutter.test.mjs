@@ -700,11 +700,7 @@ test('clutter matrix: each scripted aim case latches the geometrically correct t
     { name: 'cursor on cargo pod 10', aim: { x: 70, z: -15 }, expected: 10, cursor: true },
     { name: 'cursor on wreck 11', aim: { x: 65, z: 20 }, expected: 11, cursor: true },
     { name: 'cursor on enemy 12', aim: { x: 120, z: 5 }, expected: 12, cursor: true },
-    // POLISH-LATCH-1: wreck 11 at (65,20) sits ~1.3 deg off the player->14 aim ray (blocking 14
-    // along the chord). Under the aim-ray intent model, when 14 denies 'blocked', the clear body
-    // directly on the aim ray and nearer to the ship (wreck 11) beats asteroid 18 (18.4 deg off
-    // the ray with the cursor 28 wu outside its surface).
-    { name: 'cursor on asteroid 14 (hull-blocked by wreck 11)', aim: { x: 180, z: 60 }, expected: 11, cursor: true },
+    { name: 'cursor on asteroid 14 (hull-blocked by wreck 11)', aim: { x: 180, z: 60 }, denied: 14, cursor: true },
     { name: 'cursor on asteroid 18', aim: { x: 200, z: 0 }, expected: 18, cursor: true },
     { name: 'cursor on cargo pod 17', aim: { x: 160, z: 0 }, expected: 17, cursor: true },
     { name: 'cursor on enemy 16', aim: { x: 175, z: -55 }, expected: 16, cursor: true },
@@ -723,8 +719,14 @@ test('clutter matrix: each scripted aim case latches the geometrically correct t
     // Then press.
     fireLatch(h);
     const latched = h.events.latched[0]?.targetId;
-    assert.equal(latched, c.expected,
-      `case "${c.name}": expected latch on ${c.expected}, got ${latched} (published ${published})`);
+    if (c.denied != null) {
+      assert.equal(latched, undefined, c.name);
+      assert.equal(h.events.denied[0]?.targetId, c.denied, c.name);
+      assert.equal(h.events.denied[0]?.reason, 'blocked', c.name);
+    } else {
+      assert.equal(latched, c.expected,
+        `case "${c.name}": expected latch on ${c.expected}, got ${latched} (published ${published})`);
+    }
   }
 });
 

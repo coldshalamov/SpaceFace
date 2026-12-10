@@ -70,6 +70,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
         rightY: round4(touch.axes && touch.axes.rightY),
       },
       actions: out,
+      ...(frame?.linePointer && { linePointer: frame.linePointer }),
       cancelledRoles: frame && frame.cancelledRoles ? Array.from(frame.cancelledRoles) : [],
       activityPending: touch._activityPending === true,
     };

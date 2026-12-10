@@ -6,9 +6,7 @@
 // the acquisition receipt (the aim tag's source) and a tetherFire press consumes it, exactly the
 // path a Swarm run takes. No game boot.
 //
-// Lead decision under test: in a Swarm run a throwable hostile anywhere in the acquisition cone
-// outranks room solids, payloads and pickups; they still win only when no throwable hostile is in
-// the cone. Adventure selection is unchanged.
+// Direct pointer picks have priority. A miss still gets the existing Swarm help.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -203,20 +201,15 @@ test('AIM-01 sweep: steering toward the room (turn intent)', () => {
   sweep({ title: 'SWARM — steering toward the solids', turnIntent: 0.5 });
 });
 
-test('in a Swarm run the throwable Wasp wins every normal aim error (<=45u)', () => {
+test('a direct Wasp paint and an empty-space miss both keep the Wasp when there is no closer pointer body', () => {
   for (const intent of [0, 0.5]) {
-    for (const [dirName, dir] of DIRECTIONS) {
-      for (const offset of OFFSETS.filter((o) => o <= 45)) {
-        const h = makeHarness({ swarm: true, turnIntent: intent });
-        const aim = { x: WASP_POS.x + dir.x * offset, z: WASP_POS.z + dir.z * offset };
-        const r = winners(h, aim);
-        assert.equal(r.latch, WASP_ID,
-          `swarm, turn=${intent} offset ${offset} ${dirName}: the throwable hostile must win the latch`);
-        assert.equal(r.tag, WASP_ID,
-          `swarm, turn=${intent} offset ${offset} ${dirName}: the aim tag must name the Wasp`);
-        assert.equal(r.tagLabel, 'Wasp Swarmer');
-        assert.equal(h.state.masslineAcquisition.selected.status, 'ready');
-      }
+    for (const aim of [{ x: 160, z: 0 }, { x: 125, z: 0 }, { x: 120, z: 0 }]) {
+      const h = makeHarness({ swarm: true, turnIntent: intent });
+      const r = winners(h, aim);
+      assert.equal(r.latch, WASP_ID);
+      assert.equal(r.tag, WASP_ID);
+      assert.equal(r.tagLabel, 'Wasp Swarmer');
+      assert.equal(h.state.masslineAcquisition.selected.status, 'ready');
     }
   }
 });
@@ -240,12 +233,14 @@ test('with no hostile in the cone the nearest valid body still wins as before', 
   assert.equal(r.tag, r.latch, 'the aim tag names the same winner');
 });
 
-test('an in-range hostile elsewhere cannot steal a deliberate pickup or anchor paint in Swarm', () => {
+test('an in-range hostile cannot steal deliberate pickup or anchor paint, including a denied anchor', () => {
   for (const id of [10, 20]) {
     const h = makeHarness();
     const painted = h.state.entities.get(id);
+    if (id === 20) painted.pos = { x: 75, z: -175 }; // an isolated cell in this fixture
     const result = winners(h, painted.pos);
     assert.equal(result.tag, id);
-    assert.equal(result.latch, id);
+    if (h.state.masslineAcquisition.selected.status === 'ready') assert.equal(result.latch, id);
+    else assert.equal(result.latch, null, 'a denied pointer pick never switches to a hostile');
   }
 });

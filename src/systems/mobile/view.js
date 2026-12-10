@@ -368,6 +368,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     if (target.closest?.('.mf-edge')) { eat(e); openWheel(); teach('powers'); return; }
     let button = target.closest?.('[data-role]');
     let role = button?.dataset.role;
+    let pointsAtWorld = false;
     if (!role) {
       // These bounded text panes are real scroll surfaces on a phone, not empty flight
       // space. Exempt only a pane that actually overflows; short text still flies through.
@@ -381,11 +382,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       const { w } = size();
       const inLeft = hand() === 'left' ? e.clientX > w * (1 - LEFT_ZONE) : e.clientX < w * LEFT_ZONE;
       role = inLeft ? (model.stick ? 'pinch' : 'stick') : 'fire';
-      button = role === 'fire' ? gunKey : null;
+      pointsAtWorld = role === 'fire';
+      button = pointsAtWorld ? gunKey : null;
     }
     if (role === 'stick' || role === 'pinch') taught = true;
     const { w, h } = size(), radius = stickRadius(w, h, Number(config().scale) || 1);
-    if (!model.begin(e.pointerId, role, e.clientX, e.clientY, e.timeStamp, radius)) { eat(e); return; }
+    if (!model.begin(e.pointerId, role, e.clientX, e.clientY, e.timeStamp, radius, pointsAtWorld)) { eat(e); return; }
     eat(e);
     const capture = button || doc.getElementById('gl-canvas') || root;
     try { capture.setPointerCapture(e.pointerId); captures.set(e.pointerId, capture); } catch {}

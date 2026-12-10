@@ -50,7 +50,9 @@ test('live forward-plus-turn reversal immediately obeys the held key across the 
 
 test('a backwards-facing tethered swing trims onto the tangent, bounded and the short way', () => {
   for (const direction of [-1, 1]) {
-    const run = fixture({ direction, rot: -direction * Math.PI / 2 });
+    const run = fixture({ direction, rot: direction * Math.PI / 2 });
+    assert.equal(run.step().assist.active, true);
+    run.player.rot = -direction * Math.PI / 2;
     const result = run.step();
     assert.equal(result.assist.active, true,
       'a real swing keeps tracking at any heading error — no cone can drop it');
@@ -78,21 +80,26 @@ test('near-tangent orbital trim remains useful, bounded, and inside the hull yaw
   }
 });
 
-test('turn without forward and opposite-key recovery remain direct manual commands', () => {
+test('a counter-turn clears the hold and the re-held turn captures without thrust', () => {
   for (const direction of [-1, 1]) {
     const run = fixture({ direction, rot: direction * Math.PI / 2 });
-    run.step();
+    assert.equal(run.step().assist.active, true);
     run.state.input.moveZ = 0;
-    for (const turn of [-direction, direction, 0]) {
-      run.state.input.turnIntent = turn;
-      const result = run.step();
-      if (turn !== 0) {
-        assert.equal(result.assist.active, false);
-        assert.equal(Math.sign(result.command.control.torque.y), turn);
-      } else {
-        assert.equal(result.assist.carry, true, 'unsteered carry follows actual swing without heading capture');
-        assert.ok(Math.abs(result.assist.desiredYawRate - direction * 30 / 120) < 1e-9);
-      }
-    }
+    run.state.input.turnIntent = -direction;
+    const counter = run.step();
+    assert.equal(counter.assist.active, false);
+    assert.equal(Math.sign(counter.command.control.torque.y), -direction);
+
+    run.state.input.turnIntent = direction;
+    const arming = run.step();
+    assert.equal(arming.assist.active, false, 'changing directions restarts the hold dwell');
+    let held;
+    for (let i = 0; i < 9; i++) held = run.step();
+    assert.equal(held.assist.targetAngularRate, direction * 30 / 120);
+
+    run.state.input.turnIntent = 0;
+    const released = run.step();
+    assert.equal(released.assist.carry, true, 'unsteered carry follows the swing');
+    assert.equal(released.assist.targetAngularRate, undefined, 'releasing the turn clears the held rate');
   }
 });

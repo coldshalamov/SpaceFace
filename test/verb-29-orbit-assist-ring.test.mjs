@@ -26,7 +26,7 @@ function fakeDom() {
 
 const w2s = (q) => ({ x: q.x + 720, y: q.z + 450, onScreen: true });
 
-function fixture(orbitAssist = { active: true, radius: 140, reason: 'engaged', direction: 1 }) {
+function fixture(orbitAssist = { active: true, radius: 144, targetRadius: 140, reason: 'engaged', direction: 1 }) {
   const entities = new Map();
   entities.set(1, {
     id: 1, type: 'ship', alive: true, pos: { x: 360, z: -200 }, vel: { x: 0, z: 0 },

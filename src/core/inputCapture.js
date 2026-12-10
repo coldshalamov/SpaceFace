@@ -183,27 +183,40 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
     d.tetherAttachment = captureDisplayedLineIdentity(state);
     if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
     if (!d.tetherAttachment) {
-      // Only a painted mark rides the press (it can confirm a latch). With nothing painted the press
-      // carries no picture, so the sim's own acquisition, which honours the Shift-Tab lock, decides.
-      if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
-        const mark = state.render.getSubmittedLineMark();
-        if (mark) { d.tetherPreview = mark; return d; }
-      }
       const preview = aimSample === undefined ? state?.masslineAcquisition : null;
       const input = state?.input;
-      const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
-        ...input.aimWorld,
-        active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
-          && !(input.autoFire && input.autoAim?.targetId != null),
-      });
+      const aim = (typeof aimSample === 'function' ? aimSample() : aimSample)
+        || (input && 'tetherPointer' in input ? input.tetherPointer || { active: false } : null)
+        || (input?.aimWorld && {
+          ...input.aimWorld,
+          active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
+            && !(input.autoFire && input.autoAim?.targetId != null),
+        });
+      // Use the pictured life while the pointer is still in the same place. A move followed by
+      // F before the next draw carries the press point for the sim's next pick instead.
+      const mark = massline2Flag('enabled') && state?.render?.getSubmittedLineMark?.();
+      if (mark && sameLineAim(mark.aim, aim)) {
+        d.tetherPreview = mark;
+        return d;
+      }
       d.tetherPreview = {
         ...preview,
-        selected: preview?.selected ? { ...preview.selected } : null,
+        selected: preview?.selected && sameLineAim(preview.aim, aim) ? { ...preview.selected } : null,
         aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
       };
     }
   }
   return d;
+}
+
+function sameLineAim(previous, current) {
+  if (!previous || !current) return true;
+  if (previous.active !== current.active) return false;
+  if (current.active !== true) return true;
+  if ([previous.screenX, previous.screenY, current.screenX, current.screenY].every(Number.isFinite)) {
+    return previous.screenX === current.screenX && previous.screenY === current.screenY;
+  }
+  return previous.x === current.x && previous.z === current.z;
 }
 
 export function flightKeyUpDescriptor(event) {

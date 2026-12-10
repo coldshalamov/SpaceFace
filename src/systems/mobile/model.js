@@ -24,7 +24,7 @@ export class MobileGestures {
   constructor() {
     this.pointers = new Map(); this.stick = null; this.wheel = null; this.wheelPage = 0;
     this.pulses = []; this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null;
-    this.activity = false; this.cancelSerial = 0; this.cancelledRoles = new Set();
+    this.linePoint = null; this.activity = false; this.cancelSerial = 0; this.cancelledRoles = new Set();
     // The Boost key above the left stick is a tap latch: the left thumb has to come back to the
     // stick, so holding a button with it would stop the turn. The stick's own past-the-ring boost
     // stays as the thumb-down gesture; either one lights the same flight.boost.
@@ -34,11 +34,12 @@ export class MobileGestures {
     this.pinch = null;     // { a, b, d0 } — the live gesture: pointer ids and the armed distance
     this.pinchBase = null; // { a, b, d0 } — the candidate pair's baseline distance at landing
   }
-  begin(id, role, x, y, ms, radius = 70) {
+  begin(id, role, x, y, ms, radius = 70, pointsAtWorld = false) {
     if (![x, y, ms, radius].every(Number.isFinite) || this.pointers.has(id)) return false;
     if ([...this.pointers.values()].some(p => p.role === role)) return false;
     const p = { id, role, ox: x, oy: y, x, y, started: ms, last: ms, path: 0,
-      radius, boost: false, beyondS: 0, heldS: 0, moved: false, suppressed: false };
+      radius, pointsAtWorld, boost: false, beyondS: 0, heldS: 0, moved: false, suppressed: false };
+    if (pointsAtWorld) this.linePoint = { x, y };
     this.pointers.set(id, p); if (role === 'stick') this.stick = p;
     if (role === 'stick' || role === 'pinch') {
       const mate = [...this.pointers.values()].find(q => q !== p && (q.role === 'stick' || q.role === 'pinch'));
@@ -49,6 +50,7 @@ export class MobileGestures {
   move(id, x, y, ms) {
     const p = this.pointers.get(id);
     if (!p || ![x, y, ms].every(Number.isFinite) || ms < p.last) return false;
+    if (p.pointsAtWorld && !p.suppressed && (x !== p.x || y !== p.y)) this.linePoint = { x, y };
     p.path += Math.hypot(x - p.x, y - p.y); p.x = x; p.y = y; p.last = ms;
     if (Math.hypot(x - p.ox, y - p.oy) > 10) p.moved = true;
     if (this.pinchBase && !this.pinch && (id === this.pinchBase.a || id === this.pinchBase.b)) {
@@ -82,6 +84,7 @@ export class MobileGestures {
     }
     // Sub-frame taps survive one fixed tick; cancellation is NEVER a tap.
     if (!cancel && !p.suppressed && (p.role === 'fire' || p.role === 'tether') && !p.sampled) this.pulse(p.role);
+    if (cancel && p.pointsAtWorld) this.linePoint = null;
     if (cancel) { this.cancelledRoles.add(p.role); this.pulses = this.pulses.filter(a => a !== p.role); }
     if (p === this.stick) this.stick = null;
     this.pointers.delete(id);
@@ -115,7 +118,7 @@ export class MobileGestures {
   reset() {
     this.pointers.clear(); this.stick = null; this.wheel = null; this.pulses.length = 0;
     this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null; this.boostLatch = false;
-    this.pinch = null; this.pinchBase = null;
+    this.pinch = null; this.pinchBase = null; this.linePoint = null;
     this.cancelSerial++; this.activity = true; this.cancelledRoles.clear();
   }
   sample(dt) {

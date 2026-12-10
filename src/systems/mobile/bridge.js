@@ -56,6 +56,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
   const legacyTick = touch.tick.bind(touch), legacyClear = touch._clearTouchState.bind(touch);
   let view = null, host = null, detach = null, frame = NEUTRAL(), unsubDock = null, unsubGuide = null;
   let lastContext = '', lastTick = -1, allowedLastTick = false, previousHolds = {};
+  let previousLinePoint = null, linePointer = null;
   let observedTouch = false, stopDiscovery = null;
   const cfg = () => state?.settings?.controls?.touch || {};
   let lastVibrateAtS = -Infinity;
@@ -277,6 +278,16 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     if (frame.cancelledRoles?.has('tether')) neutralize('tether');
     const p = live.entities?.get?.(live.playerId);
     const width = win?.innerWidth || 1280, height = win?.innerHeight || 800;
+    const linePoint = allowed ? model.linePoint : null;
+    if (linePoint !== previousLinePoint) {
+      previousLinePoint = linePoint;
+      const world = linePoint && ctx.helpers?.raycastToPlane?.({
+        x: linePoint.x / width * 2 - 1, y: 1 - linePoint.y / height * 2,
+      });
+      linePointer = Number.isFinite(world?.x) && Number.isFinite(world?.z)
+        ? { x: world.x, z: world.z, active: true } : null;
+    }
+    frame.linePointer = linePointer;
     const direction = !chase && frame.flight.magnitude > 0
       ? screenDirection(frame.flight.x, frame.flight.y, ctx.helpers, p, width, height) : null;
     const drive = chase ? racingTouchDrive(frame.flight)

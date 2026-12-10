@@ -27,12 +27,12 @@ for(const scene of [{name:'asleep',vel:{x:0,z:0},settle:240}])test('Swarm: Shift
  try{
   globalThis.document=doc;globalThis.window=win;win.innerWidth=1280;win.innerHeight=800;Object.assign(win,{setInterval,clearInterval,setTimeout,clearTimeout,performance,requestAnimationFrame:()=>0});win.cancelAnimationFrame=()=>{};win.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
   main.render=main.render||{};/* the live page paints no mark for this rock: the press must still rope the selected object */ main.render.getSubmittedLineMark=()=>null;
-  lane=createSimLaneRuntime({state:main,bus,registry:{},helpers:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',channelFactory:()=>({onMessage(fn){receive=fn},post(msg){posts.push(msg)},terminate(){}})});
+  lane=createSimLaneRuntime({state:main,bus,registry:{},helpers:{raycastToPlane(ndc,out){out.x=ndc.x*250;out.z=-ndc.y*200;return out;}},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',channelFactory:()=>({onMessage(fn){receive=fn},post(msg){posts.push(msg)},terminate(){}})});
   const init=posts.shift(),leanH=createLeanWorkerHarness({init,host:host.host});stepHook.fn=leanH.onStep;
   // The production worker has no window: give the in-process host its own inert one so it does not also hear the page's keys (the lane is the only key path).
   const win2=Object.assign(new Target(),{innerWidth:1280,innerHeight:800,setInterval,clearInterval,setTimeout,clearTimeout,performance,requestAnimationFrame:()=>0,cancelAnimationFrame(){},getComputedStyle:win.getComputedStyle,matchMedia:win.matchMedia});globalThis.window=win2;
   const ready=await asWorker(()=>host.init({...init,scenarioContract:contract}));globalThis.window=win;receive(structuredClone({kind:'ready',seq:init.seq,...ready,leanTransport:leanH.ready}));await lane.readyPromise;
-  const {state,runtime}=host.host;state.mode='flight';host.host.registry.get('world').enterSector('sector_ceres_belt');
+  const {state,runtime}=host.host;state.mode=main.mode='flight';host.host.registry.get('world').enterSector('sector_ceres_belt');
   const player=runtime.spawn({type:'ship',isPlayer:true,team:0,hull:100,hullMax:100,pos:{x:0,z:0},data:{defId:'ship_kestrel',fittings:[],intent:{},ai:{}}});state.playerId=player.id;
   const rock=runtime.spawn({type:'asteroid',team:0,hull:100,hullMax:100,mass:40,radius:6,pos:{x:104,z:0},vel:{x:scene.vel.x,z:scene.vel.z},data:{swarmArenaDebris:true,placeId:'x_pebble'}});
   const other=runtime.spawn({type:'asteroid',team:0,hull:100,hullMax:100,mass:40,radius:6,pos:{x:0,z:130},vel:{x:0,z:0},data:{swarmArenaDebris:true,placeId:'x_pebble'}});
@@ -72,7 +72,9 @@ for(const scene of [{name:'asleep',vel:{x:0,z:0},settle:240}])test('Swarm: Shift
   assert.notEqual(state.player.targetId,rock.id,'the thrown rock is no longer the pick (selection '+state.player.targetId+')');
   assert.equal(state.player.targetAssistDisabled,assistBefore,'the throw left the assist switch as the pilot had it');
   // The cursor goes over the OTHER rock and F is pressed again: the new rope must take the rock under the cursor.
-  const op=state.entities.get(other.id).pos;main.input=main.input||{};main.input.aimWorld={x:op.x,z:op.z,active:true};main.input.aimIntentActive=true;
+  const op=state.entities.get(other.id).pos;
+  win.dispatch('mousemove',{type:'mousemove',clientX:(op.x/250+1)*640,
+   clientY:(1+op.z/200)*400,target:doc.body,movementX:0,movementY:0});
   key('keydown','KeyF');await flush();
   for(let i=0;i<90;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));if(i%10===0)await flush();}
   await flush();

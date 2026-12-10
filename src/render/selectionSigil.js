@@ -37,7 +37,7 @@ import { contactHailAvailability } from '../data/contactHail.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
 import { presentedXZ } from './frameView.js';
-import { latchTargetWithinReach } from '../ui/line/model.js';
+import { latchTargetWithinReach, lineAcquisition } from '../ui/line/model.js';
 import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
@@ -171,7 +171,10 @@ export function resolveSelectionSigil(state) {
   if (r) {
     // A hostile lock is the aim, never the rope's pick (F ropes something else and throws it there).
     r.reach = (r.klass === SIGIL_CLASS.CARGO || r.hailGlyph === true) ? selectionReach(state, r.id) : null;
-    r.fKey = ropeKeyIsF(state);
+    // Keep the selection ring on its own target. Its F stencil is a Line prompt,
+    // so it must agree with the separate bracket when a pointer owns the latch.
+    const pick = lineAcquisition(state)?.selected;
+    r.fKey = (!pick?.pointerPick || (r.id === pick.targetId && pick.status === 'ready')) && ropeKeyIsF(state);
   }
   return r;
 }

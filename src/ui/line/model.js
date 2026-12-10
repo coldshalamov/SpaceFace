@@ -465,7 +465,7 @@ export function latchTargetWithinReach(state, player, target) {
 // radius the yaw-rate feed-forward is computed against. Idle/engaged resolves off `active`.
 export function resolveOrbitAssistRing(state, player) {
   const oa = player && player._flightFrame && player._flightFrame.orbitAssist;
-  if (!oa || oa.active !== true || !(Number(oa.radius) > 0)) return null;
+  if (!oa || oa.active !== true || !(Number(oa.targetRadius ?? oa.radius) > 0)) return null;
   const tether = state && state.player && state.player.tether;
   const anchor = tether && tether.targetId != null && state.entities
     && typeof state.entities.get === 'function'
@@ -473,7 +473,7 @@ export function resolveOrbitAssistRing(state, player) {
   if (!anchor || anchor.alive === false || !anchor.pos
     || !Number.isFinite(anchor.pos.x) || !Number.isFinite(anchor.pos.z)) return null;
   return {
-    radius: Number(oa.radius),
+    radius: Number(oa.targetRadius ?? oa.radius),
     x: anchor.pos.x,
     z: anchor.pos.z,
     direction: oa.direction,

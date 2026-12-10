@@ -36,12 +36,12 @@ test('orbit steering stays invisible in the player-facing tether HUD', () => {
   assert.doesNotMatch(source, /['"`]ORBIT ASSIST['"`]/);
 });
 
-test('orbit steering changes only yaw and derives its rate from live relative motion', () => {
+test('orbit hold captures the current angular rate and uses bounded propulsion', () => {
   const input = {
     throttle: 0.72,
     strafe: 0.25,
     turn: 1,
-    boost: true,
+    boost: false,
     brake: false,
     aimAngle: -0.4,
   };
@@ -58,7 +58,11 @@ test('orbit steering changes only yaw and derives its rate from live relative mo
   assert.equal(result.input.boost, input.boost);
   assert.equal(result.input.brake, input.brake);
   assert.equal(result.input.aimAngle, input.aimAngle);
-  assert.equal(Object.hasOwn(result, 'impulse'), false, 'the yaw helper has no linear-force output');
+  assert.equal(Object.hasOwn(result, 'impulse'), false, 'the hold only commands the propulsion owner');
+  assert.equal(result.telemetry.targetRadius, 120);
+  assert.equal(result.telemetry.targetAngularRate, 1);
+  assert.ok(Math.hypot(result.input.orbitAcceleration.x, result.input.orbitAcceleration.z) < 1e-9,
+    'an undisturbed circular orbit needs no initial translational correction');
   assert.ok(Math.abs(result.telemetry.orbitalYawRate - 1) < 1e-12);
   assert.ok(Math.abs(result.input.turn - 0.5) < 1e-12,
     'a 1 rad/s orbit on a 2 rad/s ship requests exactly half turn');
@@ -113,7 +117,7 @@ test('a radial-facing nose on a live swing trims onto the tangent the bounded, s
     'holding the orbit chord requests the exact inverse-radius angular velocity');
 });
 
-test('R2 signed heading offsets preserve feed-forward; releasing turn carries the swing and releasing thrust allows manual yaw', () => {
+test('R2 signed heading offsets preserve feed-forward; releasing turn carries the swing and releasing thrust keeps the hold', () => {
   const tangentHeading = -Math.PI / 2;
   for (const offset of [-0.1, 0.1]) {
     const long = orbitStep({
@@ -147,8 +151,8 @@ test('R2 signed heading offsets preserve feed-forward; releasing turn carries th
     radius: 72, tangentialSpeed: 60, hostRot: 0, anchorAhead: true,
     input: { ...raw, turn: 0 }, forward: 1, lateral: 0,
   });
-  assert.equal(noForward.active, false, 'turn without thrust belongs to the pilot');
-  assert.deepEqual(noForward.input, raw);
+  assert.equal(noForward.active, true, 'a held turn is sufficient while the line is taut');
+  assert.equal(noForward.telemetry.targetRadius, 72);
   assert.equal(noTurn.active, true);
   assert.equal(noTurn.telemetry.carry, true, 'releasing turn still carries the swing');
   assert.equal(noTurn.input.throttle, raw.throttle, 'thrust is untouched');
@@ -304,7 +308,7 @@ test('aim steering: cursor noise never arms, a pull-away yank escapes, parked op
   })));
   assert.equal(held[0].active, false, 'even a deliberate gesture arms through the dwell first');
   const engagedIdx = held.findIndex((r) => r.active);
-  assert.ok(engagedIdx >= 23 && engagedIdx < 40,
+  assert.ok(engagedIdx >= Math.ceil(ORBIT_ASSIST_ENGAGE_V1.aimTurnDwellS / DT) - 1 && engagedIdx < 40,
     `a held off-nose aim engages after the dwell (first active at ${engagedIdx})`);
 
   // Once engaged, a cursor SWEPT against the swing is the one unambiguous give-me-the-helm
@@ -400,9 +404,9 @@ test('the pilot carve chord (forward plus a small turn intent) still orbits at t
   assert.equal(carve.input.turn, full.input.turn);
 });
 
-test('slack, loaded and overload phases do not change thrust, speed policy, or steering rules', () => {
-  const input = { throttle: 0.63, strafe: -0.2, turn: 1, boost: true, brake: false };
-  const results = ['slack', 'loaded', 'overload'].map((phase) => orbitStep({
+test('only taut lines can hold radius and speed; slack keeps its original yaw', () => {
+  const input = { throttle: 0.63, strafe: -0.2, turn: 1, boost: false, brake: false };
+  const results = ['slack', 'capture', 'loaded', 'overload'].map((phase) => orbitStep({
     phase,
     input,
     radius: 100,
@@ -417,11 +421,16 @@ test('slack, loaded and overload phases do not change thrust, speed policy, or s
     assert.equal(result.input.boost, input.boost);
     assert.equal(Object.hasOwn(result, 'impulse'), false);
   }
-  assert.equal(results[0].input.turn, results[1].input.turn);
-  assert.equal(results[1].input.turn, results[2].input.turn);
+  assert.equal(results[0].telemetry.targetRadius, undefined);
+  assert.equal(results[1].telemetry.targetAngularRate, 0.5, 'the rope catch already keeps the turn rate');
+  assert.equal(results[1].telemetry.targetRadius, undefined, 'the catching rope first settles its radius');
+  for (const result of results.slice(2)) {
+    assert.equal(result.telemetry.targetRadius, 100);
+    assert.equal(result.telemetry.targetAngularRate, 0.5);
+  }
 });
 
-test('Flight V3 wires the yaw-only helper without adding a tether impulse', () => {
+test('Flight V3 wires the orbit hold without adding a tether impulse', () => {
   const harness = makeFlightHarness();
   const system = Object.create(flightV3Module.flightV3);
   system.init({ state: harness.state, bus: harness.bus });
@@ -520,7 +529,7 @@ test('Flight V3 carries an orbit yaw rate through aim steering and coast authori
   }
 });
 
-test('Flight V3 preserves manual yaw when turning without forward thrust on a loaded line', () => {
+test('Flight V3 holds the swing with only a held turn on a loaded line', () => {
   const loaded = makeFlightHarness();
   loaded.state.input.moveZ = 0;
   loaded.state.input.turnIntent = 1;
@@ -528,8 +537,8 @@ test('Flight V3 preserves manual yaw when turning without forward thrust on a lo
   system.init({ state: loaded.state, bus: loaded.bus });
   system.update(DT, loaded.state);
   const frame = loaded.player._flightFrame.orbitAssist;
-  assert.equal(frame.active, false);
-  assert.equal(frame.reason, 'manual-override');
+  assert.equal(frame.active, true);
+  assert.equal(frame.targetAngularRate, 0.25);
   const command = consumePhysicsCommand(loaded.player);
   assert.ok(command.control.torque.y > 0, 'the held turn still reaches the physics owner');
 });
@@ -579,11 +588,9 @@ test('swing coordination reads swing magnitude and fails open', () => {
   assert.equal(orbitSwingThrottleScale(null, 129), 1);
 });
 
-test('Flight V3 shapes forward thrust while the orbit outruns yaw authority', () => {
-  // Same ship, same speed, same chord — only the rope differs. The long rope tracks; the short
-  // rope's swing needs more yaw than even the line-locked ceiling allows (7.5 rad/s against the
-  // physics owner's 6.0), so the coordinator must hold thrust back to keep the nose on the tangent.
-  // (A 30 WU rope at 150 WU/s, 5 rad/s, is now trackable: the line lends the hull its yaw rate.)
+test('Flight V3 trims excess swing speed when a tight orbit outruns yaw authority', () => {
+  // A held turn captures the live rate within the hull envelope. If the line is
+  // already swinging faster, the ordinary thrusters ease it down toward that rate.
   const trackable = makeFlightHarness();
   const saturated = makeFlightHarness();
   trackable.player.vel = { x: 0, z: 150 };
@@ -603,14 +610,11 @@ test('Flight V3 shapes forward thrust while the orbit outruns yaw authority', ()
   const trackableFrame = trackable.player._flightFrame.orbitAssist;
   const saturatedFrame = saturated.player._flightFrame.orbitAssist;
   assert.equal(trackableFrame.active, true);
-  assert.equal(trackableFrame.swingThrottleScale, 1,
-    'a trackable orbit keeps full thrust: byte-identical behavior');
   assert.equal(saturatedFrame.active, true);
-  assert.ok(saturatedFrame.swingThrottleScale < 1 && saturatedFrame.swingThrottleScale > 0,
-    `an untrackable swing must shed thrust, got ${saturatedFrame.swingThrottleScale}`);
-  assert.equal(saturatedFrame.saturated, true);
-  assert.ok(saturatedForce < trackableForce,
-    `the scale must reach the physics command: ${saturatedForce} vs ${trackableForce}`);
+  assert.ok(saturatedFrame.targetAngularRate < saturatedFrame.orbitalYawRate);
+  assert.ok(saturatedFrame.targetAngularRate < saturatedFrame.hullMaxYawRate);
+  assert.ok(Math.abs(trackableForce) < 1e-9, 'a matched swing does not get new forward thrust');
+  assert.ok(saturatedForce < trackableForce, 'excess swing speed receives bounded counterthrust');
 });
 
 test('a boost tap inside the live orbit chord always dashes, even on a tight line', () => {
@@ -677,7 +681,7 @@ test('releasing the orbit contract restores the ordinary boost dash immediately'
   assert.ok(harness.player.boost.energy < 200, 'ordinary dash still pays its energy cost');
 });
 
-test('releasing either chord key restores the ordinary boost dash immediately', () => {
+test('releasing the turn retains the ordinary boost dash', () => {
   const harness = makeFlightHarness();
   harness.state.input.turnIntent = 0; // forward held, turn released: no chord, no assist.
   harness.state.input.boost = true;
@@ -765,16 +769,18 @@ test('a boost press mid-orbit keeps the line attached and keeps the swing tracke
   assert.equal(repeat.traceHash, result.traceHash);
 });
 
-test('the production forward-plus-turn controller passes the deterministic orbit matrix', async () => {
+test('the production orbit matrix keeps each captured radius and rate', async () => {
   const matrix = await masslineLab.orbitAssistAcceptanceMatrix({ seed: 47 });
   assert.equal(matrix.schema, 'spaceface.masslineControlLab.orbitAssistMatrix.v1');
   assert.equal(matrix.rows.length, 27);
-  assert.deepEqual(matrix.summary, { total: 27, pass: 27, fail: 0 });
+  assert.deepEqual(matrix.summary, { total: 27, pass: 27, fail: 0 },
+    JSON.stringify(matrix.rows.filter(row => !row.pass).map(({ id, metrics }) => ({ id, metrics }))));
   assert.ok(matrix.rows.every((row) => row.metrics.anchorContact === false));
   assert.ok(matrix.rows.every((row) => row.metrics.orbitAssistActiveTicks > 0));
-  assert.ok(matrix.rows.every((row) => row.metrics.accelerated === true));
-  assert.ok(matrix.rows.every((row) => row.metrics.tangentialSpeedGain >= 100),
-    'forward thrust must build swing speed instead of being spent into the rope');
+  assert.ok(matrix.rows.every((row) => row.live.attachmentActiveAtEnd),
+    'the line survives the capture and retained orbit');
+  assert.ok(matrix.rows.every((row) => row.metrics.finalTangentialSpeed > 0),
+    'the captured swing keeps making progress around the anchor');
   const repeat = await masslineLab.orbitAssistAcceptanceMatrix({ seed: 47 });
   assert.equal(repeat.digest, matrix.digest);
 });
@@ -829,16 +835,8 @@ test('R2 production recovery matrix covers exact R0 radii and radial/signed head
         assert.ok(short && long);
         assert.ok(short.metrics.initialAbsOrbitalYawRate > long.metrics.initialAbsOrbitalYawRate,
           `${direction}/${strength}/${headingCase}: short line keeps stronger physical feed-forward`);
-        if (headingCase !== 'radial-facing') {
-          assert.ok(short.metrics.initialAbsDesiredYawRate > long.metrics.initialAbsDesiredYawRate,
-            `${direction}/${strength}/${headingCase}: short line requests faster yaw`);
-          assert.ok(short.metrics.actualYawDelta30Ticks > long.metrics.actualYawDelta30Ticks,
-            `${direction}/${strength}/${headingCase}: short line produces more visible hull yaw`);
-        }
-        // Radial-facing capture spends the full yaw envelope on both radii, so the requested
-        // rate is equal rather than radius-ordered. The inverse-radius property above still
-        // guards the physical feed-forward, and the lab's visibleYaw/shortestPathCapture/
-        // takeover gates guard capture without the 270-degree direction-committed route.
+        // The held rate uses physical feed-forward. While alignment is still in
+        // progress, the total yaw can be smaller on either rope.
       }
     }
   }

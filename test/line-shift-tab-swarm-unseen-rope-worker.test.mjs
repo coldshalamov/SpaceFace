@@ -152,9 +152,9 @@ const nativeAsleep = (runtime, e) => {
   return !!(rec && rec.body && typeof rec.body.isSleeping === 'function' && rec.body.isSleeping());
 };
 
-// Shift-Tab a body, park a Wasp under the cursor, press F with no pointer motion. Returns what the Line did.
-async function shiftTabThenF(h, pickBody, { nTabs = 8 } = {}) {
-  const { state, main, bus, runtime, tick, flush, simBus, player } = h;
+// Shift-Tab a body, then paint the selected body or the Wasp through the live cursor projection.
+async function shiftTabThenF(h, pickBody, { nTabs = 8, pointAtFoe = false } = {}) {
+  const { state, main, bus, runtime, tick, flush, simBus, player, view } = h;
   const body = pickBody();
   assert.ok(body, 'a body to select');
   const doc = globalThis.document, win = globalThis.window;
@@ -169,35 +169,40 @@ async function shiftTabThenF(h, pickBody, { nTabs = 8 } = {}) {
     const foe = runtime.spawn({ type: 'ship', team: 1, hull: 100, hullMax: 100, mass: 10, radius: 5,
       pos: { x: player.pos.x - (body.pos.x - player.pos.x) / away * 70, z: player.pos.z - (body.pos.z - player.pos.z) / away * 70 },
       data: { defId: 'ship_wasp', enemyId: 'wasp', fittings: [], intent: {}, ai: { hostileTeams: [0] } } });
-    let cur = { x: body.pos.x, z: body.pos.z };
-    const pin = () => { const wi = state.input || (state.input = {}); wi.aimWorld = { x: cur.x, z: cur.z, active: true }; wi.aimIntentActive = true; };
-    const at = (x, z) => ({ clientX: (x / 500 + 1) * 640, clientY: (1 + z / 300) * 400 });
-    win.dispatch('mousemove', { type: 'mousemove', ...at(Math.max(-499, Math.min(499, cur.x)), Math.max(-299, Math.min(299, cur.z))), target: doc.body, movementX: 0, movementY: 0 });
-    pin(); await flush(12, 1);
-    for (let n = 0; n < nTabs && state.player.targetId !== body.id; n++) { pin(); key('keydown', 'Tab', true); key('keyup', 'Tab', true); await flush(12, 1); pin(); await tick(2); }
+    view.x = player.pos.x;
+    view.z = player.pos.z;
+    const moveTo = ({ x, z }) => win.dispatch('mousemove', { type: 'mousemove',
+      clientX: ((x - view.x) / 500 + 1) * 640, clientY: (1 + (z - view.z) / 300) * 400,
+      target: doc.body, movementX: 0, movementY: 0,
+    });
+    moveTo(body.pos);
+    await flush(12, 1);
+    for (let n = 0; n < nTabs && state.player.targetId !== body.id; n++) {
+      key('keydown', 'Tab', true); key('keyup', 'Tab', true); await flush(12, 1); await tick(2);
+    }
     assert.equal(state.player.targetId, body.id, 'Shift-Tab selected the body');
     assert.equal(state.player.targetKind, 'object');
     const evs = [];
     for (const n of ['tether:latched', 'tether:latchDenied', 'tether:released']) simBus.on(n, (p) => evs.push(n + ':' + JSON.stringify(p).slice(0, 300)));
-    cur = { x: foe.pos.x, z: foe.pos.z }; pin();
+    if (pointAtFoe) moveTo(foe.pos);
     key('keydown', 'KeyF'); await flush(12, 1);
-    for (let i = 0; i < 40; i++) { pin(); await tick(2); }
+    for (let i = 0; i < 40; i++) await tick(2);
     const tether = state.player.tether;
     const out = { body, foe, tether, evs, selectedAfter: state.player.targetId, release: async () => { key('keyup', 'KeyF'); await flush(12, 1); } };
     return out;
   } finally { input.dispose(); }
 }
 
-test('Swarm: Shift-Tab a sleeping gate-court rock, a Wasp under the cursor, F with no pointer motion ropes the selected rock', async () => {
+test('Swarm: F ropes the Wasp under the cursor and leaves the sleeping gate-court rock selected', async () => {
   await withSwarmRoom(async (h) => {
     const { state, runtime, tick, settle, player } = h;
     const t0 = state.simTime;
     while (state.simTime - t0 < 21) await tick(60);
     await settle();
     const r = await shiftTabThenF(h, () => gateCourtRocks(state).filter((e) => e.physicsSleeping === true && nativeAsleep(runtime, e))
-      .sort((a, b) => Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) - Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z))[0]);
+      .sort((a, b) => Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) - Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z))[0], { pointAtFoe: true });
     assert.ok(r.tether && r.tether.active, 'F latched something; ' + r.evs.join(' | '));
-    assert.equal(r.tether.targetId, r.body.id, `F roped the selected rock ${r.body.id}, not ${r.tether.targetId}; events ${r.evs.join(' | ')}`);
+    assert.equal(r.tether.targetId, r.foe.id, 'F roped the pointed Wasp; ' + r.evs.join(' | '));
     assert.equal(state.player.targetId, r.body.id, 'the selection survived the press');
     await r.release();
   });

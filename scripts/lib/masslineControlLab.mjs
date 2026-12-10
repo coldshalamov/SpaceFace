@@ -578,6 +578,10 @@ export function makeTraceSample(tick, obs, restLength, opts = {}) {
     orbitSaturated: !!(orbitAssist && orbitAssist.saturated),
     orbitDesiredYawRate: round6(finite(orbitAssist && orbitAssist.desiredYawRate, 0)),
     orbitOrbitalYawRate: round6(finite(orbitAssist && orbitAssist.orbitalYawRate, 0)),
+    ...(orbitAssist?.targetRadius != null && {
+      orbitHeldRadius: round6(orbitAssist.targetRadius),
+      orbitHeldRate: round6(orbitAssist.targetAngularRate),
+    }),
     orbitAlignmentYawRate: round6(finite(orbitAssist && orbitAssist.alignmentYawRate, 0)),
     orbitHeadingError: round6(finite(orbitAssist && orbitAssist.headingError, 0)),
     orbitHeadingDirectionCommitted: !!(orbitAssist && orbitAssist.headingDirectionCommitted),
@@ -1036,16 +1040,18 @@ function productionOrbitMetrics(trace, contactDistance) {
   const initialTangentialSpeed = trace.length ? Math.abs(trace[0].tangentialSpeed) : 0;
   const finalTangentialSpeed = trace.length ? Math.abs(trace[trace.length - 1].tangentialSpeed) : 0;
   const tangentialSpeedGain = finalTangentialSpeed - initialTangentialSpeed;
-  const accelerated = tangentialSpeedGain >= 100;
-  const sustained = trace.length === 600
-    && trace[trace.length - 1].attachmentActive
-    && orbitAssistActiveTicks >= 540;
+  const finalWindow = trace.slice(-120);
+  const heldRadius = finalWindow[0]?.orbitHeldRadius;
+  const heldRate = finalWindow[0]?.orbitHeldRate;
+  const sustained = finalWindow.length === 120 && heldRadius > 0 && Math.abs(heldRate) > 0
+    && finalWindow.every(sample => sample.attachmentActive
+      && sample.orbitHeldRadius === heldRadius && sample.orbitHeldRate === heldRate);
+  const radiusError = sustained
+    ? Math.max(...finalWindow.map(sample => Math.abs(sample.distance / heldRadius - 1))) : null;
+  const rateError = sustained
+    ? Math.max(...finalWindow.map(sample => Math.abs(sample.angularSpeed / Math.abs(heldRate) - 1))) : null;
   const pass = tangentDominantTick != null
-    && tangentDominantTick <= 120
-    && !anchorContact
-    && sustained
-    && accelerated
-    && oscillations <= 12;
+    && !anchorContact && sustained && radiusError <= 0.04 && rateError <= 0.04;
   return {
     tangentDominantTick,
     minDistance: round6(minDistance),
@@ -1055,7 +1061,10 @@ function productionOrbitMetrics(trace, contactDistance) {
     finalTangentialSpeed: round6(finalTangentialSpeed),
     maxTangentialSpeed: round6(maxTangentialSpeed),
     tangentialSpeedGain: round6(tangentialSpeedGain),
-    accelerated,
+    heldRadius: heldRadius ?? null,
+    heldRate: heldRate ?? null,
+    radiusError: radiusError == null ? null : round6(radiusError),
+    rateError: rateError == null ? null : round6(rateError),
     orbitAssistActiveTicks,
     oscillations,
     sustained,

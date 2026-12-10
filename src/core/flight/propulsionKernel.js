@@ -438,7 +438,7 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   const controlLimits = input.brake ? reactionBrakeLimits(profile) : limits;
   const localVelocity = worldToLocal(body.vel, axes);
 
-  const manualLocal = manualThrustLocal(input, limits, localVelocity, profile);
+  const manualLocal = manualThrustLocal(input, limits, profile, axes);
   const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
 
   const assist = reactionAssistAcceleration(body, axes, input, profile, false);
@@ -513,6 +513,7 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
 // Mutates manualLocal.forward in place and returns telemetry (null when the governor has no
 // opinion this tick).
 function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt) {
+  if (input.orbitAcceleration) return null;
   const reverseCap = manualReverseCap(input, profile);
   if (reverseCap > 0) {
     const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
@@ -689,12 +690,12 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
 
   const error = sub2(targetVelocity, body.vel);
   const response = positive(profile.responseHz, 4.5);
-  const raw = scale2(error, response);
+  const raw = input.orbitAcceleration ? { ...input.orbitAcceleration } : scale2(error, response);
   const speed = length2(body.vel);
   // A lowered boost cap must not turn a gravimetric velocity servo into an automatic brake.
   // Keep lateral steering authority, but let existing overspeed coast unless the pilot commands
   // a turn past 90 degrees or presses the brake.
-  if (!input.brake && speed > maxSpeed && speed > EPS
+  if (!input.orbitAcceleration && !input.brake && speed > maxSpeed && speed > EPS
     && dot2(targetVelocity, body.vel) >= -EPS) {
     const along = dot2(raw, body.vel) / speed;
     if (along < 0) {
@@ -773,7 +774,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   };
   const limits = reactionLimits(rcsProfile, 1);
   const localVelocity = worldToLocal(body.vel, axes);
-  const manualLocal = manualThrustLocal(manualInput, limits, localVelocity, rcsProfile);
+  const manualLocal = manualThrustLocal(manualInput, limits, rcsProfile, axes);
   const governor = manualReverseCap(manualInput, rcsProfile) > 0
     ? applySpeedGovernor(manualLocal, manualInput, limits, localVelocity, rcsProfile, dt) : null;
   const assist = reactionAssistAcceleration(body, axes, manualInput, rcsProfile, false);
@@ -857,7 +858,9 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
 }
 
 function stepTorch(body, input, profile, runtime, environment, dt) {
-  const desiredSpool = clamp(Math.max(Math.abs(input.throttle), input.boost ? 1 : 0), 0, 1);
+  const orbitForward = input.orbitAcceleration
+    ? Math.max(0, worldToLocal(input.orbitAcceleration, localAxes(body.rot)).forward) / positive(profile.mainAccel, 60) : 0;
+  const desiredSpool = clamp(Math.max(Math.abs(input.throttle), input.boost ? 1 : 0, orbitForward), 0, 1);
   const spool = approach(
     clamp(finite(runtime.spool, 0), 0, 1),
     desiredSpool,
@@ -889,7 +892,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   const controlLimits = input.brake ? reactionBrakeLimits(effective) : limits;
   const localVelocity = worldToLocal(body.vel, axes);
   const assist = reactionAssistAcceleration(body, axes, input, effective, false);
-  const manualLocal = manualThrustLocal(input, limits, localVelocity, effective);
+  const manualLocal = manualThrustLocal(input, limits, effective, axes);
   const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, effective, dt);
   const local = clampLocalAcceleration({
     forward: manualLocal.forward + assist.local.forward,
@@ -969,7 +972,9 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
     trimLocal.forward = clamp(-localVelocity.forward / horizon, -limits.reverse, limits.forward);
     trimLocal.lateral = clamp(-localVelocity.lateral / horizon, -limits.strafe, limits.strafe);
   }
-  const trim = localToWorld(trimLocal, axes);
+  const trim = input.orbitAcceleration
+    ? localToWorld(clampLocalAcceleration(worldToLocal(sub2(input.orbitAcceleration, sailWorld), axes), limits), axes)
+    : localToWorld(trimLocal, axes);
   let accel = add2(add2(sailWorld, trim), environmentalDragAcceleration(body, environment));
 
   const yaw = computeYawControl(body, input, profile, dt);
@@ -1000,6 +1005,9 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
 }
 
 function reactionAssistAcceleration(body, axes, input, profile, forceBrake) {
+  if (input.orbitAcceleration && !forceBrake) {
+    return { accel: zero2(), local: { forward: 0, lateral: 0 }, reason: 'orbit-hold' };
+  }
   const mode = normalizeAssistMode(input.assistMode);
   const settings = profile.assist || {};
   const deadInput = positive(settings.deadInput, 0.025);
@@ -1346,10 +1354,9 @@ function reactionLimits(profile, boostMult) {
   return scaleTranslationLimits(reactionLimitsUnscaled(profile, boostMult));
 }
 
-function manualThrustLocal(input, limits, localVelocity, profile) {
-  const assist = profile.assist || {};
-  const deadInput = positive(assist.deadInput, 0.025);
-  const releaseSpeed = positive(assist.brakeReleaseSpeed, 1.2);
+function manualThrustLocal(input, limits, profile, axes) {
+  if (input.orbitAcceleration) return clampLocalAcceleration(worldToLocal(input.orbitAcceleration, axes), limits);
+  const deadInput = positive(profile.assist?.deadInput, 0.025);
   let throttle = input.throttle;
   let strafe = input.strafe;
 
@@ -1371,7 +1378,6 @@ function manualThrustLocal(input, limits, localVelocity, profile) {
     // an explicit stop still suppresses translation rather than fighting a reverse controller.
     if (Math.abs(throttle) > deadInput) throttle = 0;
     if (Math.abs(strafe) > deadInput) strafe = 0;
-    void releaseSpeed;
   }
 
   return {
@@ -1660,6 +1666,8 @@ function normalizeInput(input = {}, out = null, subs = null) {
   // Standard scheme: the nose follows the cursor and thrust never slows the turn (listed here so
   // the rebuilt packet keeps it).
   o.aimSteered = input.aimSteered === true;
+  o.orbitAcceleration = Number.isFinite(input.orbitAcceleration?.x) && Number.isFinite(input.orbitAcceleration?.z)
+    ? input.orbitAcceleration : null;
   o.orbitYawRate = Number.isFinite(input.orbitYawRate) ? input.orbitYawRate : null;
   return o;
 }

@@ -2110,6 +2110,7 @@ export function createSimLaneRuntime({
   let blurReleasePending = false;
   let lastGamepadFrame = null, lastGamepadPrompt = null, lastGamepadGeneration = -1;
   let lastCursorX = null, lastCursorZ = null, lastCursorGeneration = -1;
+  let lastTetherX = null, lastTetherZ = null;
   let lastCameraFrame = null, lastCameraGeneration = -1;
   // The sink's return value is what the caller receives — for rpc descriptors
   // that is a promise resolved/rejected off the wire ack (laneRpc callers
@@ -3092,17 +3093,17 @@ export function createSimLaneRuntime({
     lastCameraFrame = frame; lastCameraGeneration = lifecycleGeneration;
   }
 
-  function raycastCursor(sx = cursorScreen.x, sy = cursorScreen.y) {
+  function raycastCursor(sx = cursorScreen.x, sy = cursorScreen.y, physical = false) {
     // Camera/galactic-origin geometry belongs to presentation. The worker has
     // no renderer raycast helper: recompute at every presentation/input boundary,
     // even when the cursor has not moved, and ship changed world coordinates.
     if (!helpers || typeof helpers.raycastToPlane !== 'function') return;
     const size = viewportSize();
     const mouse = state.settings?.controls?.mouse || {};
-    const sensitivity = normalizePadSensitivity(mouse.sensitivity);
-    const centered = state.input?.autoFire || sx == null;
+    const sensitivity = physical ? 1 : normalizePadSensitivity(mouse.sensitivity);
+    const centered = (!physical && state.input?.autoFire) || sx == null;
     cursorNdc.x = centered || size.w <= 0 ? 0 : (sx / size.w * 2 - 1) * sensitivity;
-    cursorNdc.y = centered || size.h <= 0 ? 0 : (1 - sy / size.h * 2) * sensitivity * (mouse.invertY ? -1 : 1);
+    cursorNdc.y = centered || size.h <= 0 ? 0 : (1 - sy / size.h * 2) * sensitivity * (!physical && mouse.invertY ? -1 : 1);
     return helpers.raycastToPlane(cursorNdc, cursorHit);
   }
 
@@ -3130,14 +3131,34 @@ export function createSimLaneRuntime({
       : null;
   }
 
+  function captureTetherPointer(projected) {
+    if (state.mode !== 'flight' || state.input?.autoFire || state.render?.contextRecovery?.simPaused
+      || cursorScreen.x == null || cursorScreen.y == null) return { active: false };
+    const hit = projected === undefined ? raycastCursor(undefined, undefined, true) : projected;
+    return Number.isFinite(hit?.x) && Number.isFinite(hit?.z)
+      ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }
+      : { active: false };
+  }
+
   function appendCursorProjection(commands, force = false) {
+    const mouse = state.settings?.controls?.mouse;
+    const sharedRay = !mouse?.invertY && normalizePadSensitivity(mouse?.sensitivity) === 1;
+    // Keep the last renderer ray on the existing gun projection. The Line can reuse
+    // that ray when the pilot has no sensitivity or invert transform.
+    const rawLine = sharedRay ? null : captureTetherPointer();
     const hit = raycastCursor();
-    if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) {
-      if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === hit.x && lastCursorZ === hit.z) return;
-      pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'cursorProjection', x: hit.x, z: hit.z } });
-      commands.push(...envelopeRing.drain());
-      lastCursorX = hit.x; lastCursorZ = hit.z; lastCursorGeneration = lifecycleGeneration;
-    }
+    const x = Number.isFinite(hit?.x) ? hit.x : null;
+    const z = Number.isFinite(hit?.z) ? hit.z : null;
+    const tetherPointer = rawLine || captureTetherPointer(hit ?? null);
+    const tetherX = tetherPointer.x ?? null;
+    const tetherZ = tetherPointer.z ?? null;
+    if (x == null && z == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;
+    if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === x && lastCursorZ === z
+      && lastTetherX === tetherX && lastTetherZ === tetherZ) return;
+    pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'cursorProjection', x, z, tetherPointer } });
+    commands.push(...envelopeRing.drain());
+    lastTetherX = tetherX; lastTetherZ = tetherZ;
+    lastCursorX = x; lastCursorZ = z; lastCursorGeneration = lifecycleGeneration;
   }
 
   function freezeSnapshot() {
@@ -3428,7 +3449,7 @@ export function createSimLaneRuntime({
         if (now - lastKeyRepeatShipAtMs < DOM_REPEAT_HEARTBEAT_MS) return;
         lastKeyRepeatShipAtMs = now;
       }
-      const desc = flightKeyDownDescriptor(st, e, captureCursorAim);
+      const desc = flightKeyDownDescriptor(st, e, captureTetherPointer);
       if (repeat && desc && typeof desc === 'object') desc.repeat = true;
       laneDomEvent(desc);
     });

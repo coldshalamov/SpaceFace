@@ -611,22 +611,24 @@ export const flightV3 = {
       if (orbitAssist.active) {
         input = orbitAssist.input;
         input.orbitYawRate = orbitAssist.telemetry.desiredYawRate;
-        // A nose still swinging onto the tangent must not thrust across (or against) the orbit
-        // it is chasing: forward throttle follows cos(heading error) while the assist steers.
-        const headingGate = orbitHeadingThrustGate(orbitAssist.telemetry);
-        if (headingGate < 1 && input.throttle > 0) {
-          input = { ...input, throttle: input.throttle * headingGate };
-        }
-        // Swing/yaw coordination: the yaw helper is exact only while the nose can turn as fast
-        // as the line swings. Past that (short rope, boost, fast hull) an unthrottled orbit pegs
-        // yaw at the envelope while the nose lags 100°+ behind the tangent — uncontrolled
-        // circling. Holding forward thrust at the trackable swing keeps the requested rate the
-        // exact inverse-radius feed-forward. Unsaturated orbits read scale 1: untouched.
-        orbitSwingScale = orbitSwingThrottleScale(
-          orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
-        );
-        if (orbitSwingScale < 1 && input.throttle > 0) {
-          input = { ...input, throttle: input.throttle * orbitSwingScale };
+        if (!input.orbitAcceleration) {
+          // A nose still swinging onto the tangent must not thrust across (or against) the orbit
+          // it is chasing: forward throttle follows cos(heading error) while the assist steers.
+          const headingGate = orbitHeadingThrustGate(orbitAssist.telemetry);
+          if (headingGate < 1 && input.throttle > 0) {
+            input = { ...input, throttle: input.throttle * headingGate };
+          }
+          // Swing/yaw coordination: the yaw helper is exact only while the nose can turn as fast
+          // as the line swings. Past that (short rope, boost, fast hull) an unthrottled orbit pegs
+          // yaw at the envelope while the nose lags 100°+ behind the tangent — uncontrolled
+          // circling. Holding forward thrust at the trackable swing keeps the requested rate the
+          // exact inverse-radius feed-forward. Unsaturated orbits read scale 1: untouched.
+          orbitSwingScale = orbitSwingThrottleScale(
+            orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
+          );
+          if (orbitSwingScale < 1 && input.throttle > 0) {
+            input = { ...input, throttle: input.throttle * orbitSwingScale };
+          }
         }
       }
       // FB-001: the pursuit-slot assist, reachable as an opt-in assisted-flight option beside
@@ -1453,7 +1455,7 @@ function craftOrbitAssistStep(state, entity, body, anchor, rawInput, input, teth
       forward,
       lateral: finite(rawInput && (rawInput.turnIntent ?? rawInput.turn)),
       lateralFromAim: !!(rawInput && rawInput.turnIntentFromAim),
-      aimAngle: Number.isFinite(Number(rawInput && rawInput.aimAngle)) ? Number(rawInput.aimAngle) : null,
+      aimAngle: Number.isFinite(rawInput?.aimAngle) ? rawInput.aimAngle : null,
     },
     commitDirection,
     engage: entity._orbitAssistEngage || null,
@@ -1537,6 +1539,8 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   // with W held as without. The input owner marks an aim-steered turn; the kernel then skips the
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
   o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
+  o.orbitAcceleration = undefined;
+  o.orbitYawRate = undefined;
   // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
   o.rendezvous = !isPlayer && raw.rendezvous ? raw.rendezvous : undefined;
   o.manualReverse = false;

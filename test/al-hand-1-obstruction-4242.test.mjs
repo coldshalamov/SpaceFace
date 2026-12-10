@@ -249,7 +249,7 @@ function liveRock(id, pos, overrides = {}) {
 
 // ── §1 blocked Wasp, then the 30 WU sidestep ───────────────────────────────────────────────────
 
-test('AL-HF-08 §1: a rock between the ship and the Wasp blocks the latch; a 30 WU sidestep opens it', () => {
+test('AL-HF-08 §1: the targeted Wasp shows its blocked Line until a 30 WU sidestep clears it', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
   const rock = dormantRock(h); // (45,0), visual radius 12 — dead on the line to the wasp
@@ -259,11 +259,9 @@ test('AL-HF-08 §1: a rock between the ship and the Wasp blocks the latch; a 30 
   assert.equal(obstructedAt(h, wasp), true,
     'the open ship→Wasp segment passes through the rock');
 
-  // The Wasp is not a latchable candidate; the foreground rock may legitimately stand as the
-  // selected target instead (selection semantics are unchanged by admission).
   step(h, { cursor: true, aim: wasp.pos });
-  assert.notEqual(h.state.masslineAcquisition?.selected?.targetId, wasp.id,
-    'a blocked Wasp cannot be the selected candidate');
+  assert.equal(h.state.masslineAcquisition?.selected?.targetId, wasp.id);
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'blocked');
 
   // Move ONLY the player sideways. Aim precisely at the Wasp and press.
   h.p.pos.x = 0;
@@ -382,15 +380,15 @@ test('preview obstruction keeps the whole candidate batch for an injected provid
   assert.equal(h.events.denied.length, 0, 'a rock off the line never denies the press');
 });
 
-test('AL-HF-08 §3: a tetherable foreground rock stands as the pick while the Wasp stays blocked', () => {
+test('AL-HF-08 §3: a precise Wasp pick refuses while the foreground rock blocks the Line', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
-  const rock = dormantRock(h);
-
+  dormantRock(h);
   step(h, { cursor: true, aim: wasp.pos });
-  assert.equal(h.state.masslineAcquisition?.selected?.targetId, rock.id,
-    'the existing picker keeps the foreground rock as the valid selected target');
-  assert.equal(obstructedAt(h, wasp), true, 'the Wasp remains a blocked target');
+  assert.equal(h.state.masslineAcquisition?.selected?.targetId, wasp.id);
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'blocked');
+  step(h, { cursor: true, aim: wasp.pos, latch: true });
+  assert.deepEqual(h.events.denied.at(-1), { targetId: wasp.id, reason: 'blocked' });
 
   h.p.pos.z = 30;
   step(h, { cursor: true, aim: wasp.pos, latch: true });
@@ -851,8 +849,7 @@ test('AL-HF-08 §9: the seed-4242 obstruction sequence replays identically', () 
     });
 
     const rockRadius = 10 + Math.round(rng() * 4); // 10..14
-    // A tetherable rock dead on the line is the pick the sight shows (see §3); the press then
-    // latches that rock, and after the sidestep the aimed Wasp.
+    // The pointer keeps naming the Wasp. The first press is denied until the sidestep.
     dormantRock(h, {
       pos: { x: 40 + Math.round(rng() * 10), z: 0 },
       radius: rockRadius,
@@ -899,7 +896,8 @@ test('AL-HF-08 §9: the seed-4242 obstruction sequence replays identically', () 
   const first = runOnce();
   const second = runOnce();
   assert.deepEqual(second, first, 'both runs produce the same receipts, attachments and events');
-  assert.notEqual(first.receipts[0].selected?.targetId, 2, 'the sight shows the dead-centre rock first, never a silent swap to the Wasp');
+  assert.deepEqual(first.receipts[0].selected, { targetId: 2, status: 'blocked', reason: 'blocked' });
+  assert.deepEqual(first.denied[0], { targetId: 2, reason: 'blocked' });
   assert.equal(first.latched.length, 1, 'nothing latches until the sidestep opens the Wasp');
   assert.equal(first.latched.at(-1)?.targetId, 2, 'and ends on a real Wasp latch after the sidestep');
   assert.ok(first.attachments.some((entry) => entry.state === 'broken'),

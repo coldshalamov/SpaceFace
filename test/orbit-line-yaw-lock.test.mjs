@@ -114,14 +114,13 @@ test('a held counter-key during a live swing is manual yaw, not a flipped assist
   assert.equal(reversed.input.turn, -1, 'the raw key reaches the hull untouched');
 });
 
-test('a swing stall inside the grace window keeps the remembered direction', () => {
-  // Was engaged on a +1 swing; the line has nearly stalled (omega below the continuation floor),
-  // so the remembered direction — not the near-zero instantaneous rate — owns the tangent.
-  const stalled = orbitStep({ radius: 120, speed: 1, engage: { chordT: 5, graceT: 0.5, direction: 1 } });
+test('a brief swing stall keeps the established rate and direction while the turn is held', () => {
+  const captured = orbitStep({ radius: 120, speed: 60 });
+  const stalled = orbitStep({ radius: 120, speed: 1, engage: captured.telemetry.engage });
   assert.equal(stalled.active, true);
   assert.equal(stalled.telemetry.direction, 1);
-  assert.ok(stalled.telemetry.engage.graceT < 0.5 && stalled.telemetry.engage.graceT > 0,
-    'a stalled swing drains grace instead of refilling it');
+  assert.equal(stalled.telemetry.targetAngularRate, captured.telemetry.targetAngularRate);
+  assert.ok(stalled.telemetry.targetAngularRate > stalled.telemetry.orbitalYawRate);
 });
 
 test('a chord held on a non-swinging line is ordinary yaw — towing never reads as an orbit', () => {
