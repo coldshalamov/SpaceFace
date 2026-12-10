@@ -114,11 +114,11 @@ test('the live lane heartbeat gives recovery two restart attempts at the active 
     let receive;
     const lane = createSimLaneRuntime({
       state, bus, registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
-      channel: {
+      channelFactory: () => ({
         post: (message) => posts.push(message),
         onMessage: (callback) => { receive = callback; },
         terminate() {},
-      },
+      }),
     });
     t.after(() => lane.close());
     const init = posts[0];
