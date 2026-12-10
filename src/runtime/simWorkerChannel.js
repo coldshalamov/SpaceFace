@@ -1,5 +1,5 @@
-// The one owner of the simulation worker's birth: spawn, first message and
-// spawn clock. main.js starts the worker as its module evaluates, during
+// The one owner of the simulation worker's birth: spawn and first message.
+// main.js starts the worker as its module evaluates, during
 // game-graph streaming behind the already-mounted title (the earliest point
 // main.js owns; the title chunk itself never spawns), stores the channel on
 // ctx, and bootBody hands that same channel to createSimLaneRuntime — one
@@ -8,7 +8,6 @@
 // built without either reuses the live singleton, else this module's
 // browser channel.
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
-import { wallNowMs } from '../core/wallNow.js';
 import { fetchBootText } from './bootFetch.js';
 import { createSharedPoseTable } from '../core/simPoseTable.js';
 import { createRenderTable } from '../core/renderTable.js';
@@ -17,38 +16,8 @@ import { createSimEventRingBuffer } from '../core/simEventRing.js';
 import { createLaneSabJournalArena } from '../core/simLaneJournal.js';
 import { collectLocalSharedStoreKeys } from '../save/sharedPlayerStore.js';
 
-// The worker rehearsal's existing wall budget (rehearseSimWorkload's default
-// in scripts/lib/simRehearsal.mjs). The budget clock starts at spawn, so a
-// Launch pressed right after spawn waits out what remains of it and
-// a Launch after it waits for nothing. The rehearsal itself is unchanged
-// inside the worker (it runs during init and ready still gates Launch).
-export const SIM_WORKER_PREPARE_BUDGET_MS = 6000;
 // Pre-boot queue room for prepare + init + a shutdown that races boot.
 export const SIM_WORKER_PRE_BOOT_QUEUE_CAP = 3;
-
-/** Milliseconds of the spawn-time rehearsal budget still owed at `nowMs`. */
-export function simWorkerRehearsalRemainingMs({
-  spawnedAtMs, nowMs, budgetMs = SIM_WORKER_PREPARE_BUDGET_MS,
-} = {}) {
-  if (!Number.isFinite(spawnedAtMs) || !Number.isFinite(nowMs)) return 0;
-  return Math.max(0, budgetMs - Math.max(0, nowMs - spawnedAtMs));
-}
-
-/**
- * Resolve once the spawn-time rehearsal budget has elapsed: a Launch at t=0
- * waits the remaining budget, a Launch after it resolves at once. A missing
- * spawn clock (injected test channels) resolves at once — ready still gates.
- */
-export function waitForSimWorkerRehearsalBudget({
-  spawnedAtMs,
-  nowMs = wallNowMs(),
-  budgetMs = SIM_WORKER_PREPARE_BUDGET_MS,
-  setTimer = setTimeout,
-} = {}) {
-  const remaining = simWorkerRehearsalRemainingMs({ spawnedAtMs, nowMs, budgetMs });
-  if (remaining <= 0) return Promise.resolve();
-  return new Promise((resolve) => { setTimer(resolve, remaining); });
-}
 
 // ---- init at title (fh2 …07) --------------------------------------------------------
 // The whole init payload is built here at spawn, while the title is still up:
@@ -331,7 +300,7 @@ export function getSimWorkerChannel() {
  * path if prepare never posts.
  */
 export function startSimWorker({
-  channelFactory, WorkerImpl, url, now = wallNowMs,
+  channelFactory, WorkerImpl, url,
   profile = 'production', bootRehearsal = true, scenarioContract = null, contractPromise = null,
   initFields = null, censusUrl = null, censusFetchText = null,
 } = {}) {
@@ -339,11 +308,7 @@ export function startSimWorker({
   const channel = typeof channelFactory === 'function'
     ? channelFactory()
     : createBrowserChannel({ WorkerImpl, url });
-  const spawnedAtMs = now();
   liveSimWorkerChannel = channel;
-  channel.spawnedAtMs = spawnedAtMs;
-  channel.rehearsalRemainingMs = (nowMs = now()) => simWorkerRehearsalRemainingMs({ spawnedAtMs, nowMs });
-  channel.waitForRehearsalBudget = (options = {}) => waitForSimWorkerRehearsalBudget({ spawnedAtMs, ...options });
   const terminateChannel = typeof channel.terminate === 'function' ? channel.terminate.bind(channel) : null;
   channel.terminate = () => {
     if (liveSimWorkerChannel === channel) liveSimWorkerChannel = null;

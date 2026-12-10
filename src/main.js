@@ -187,7 +187,10 @@ export function workerRecoveryCheckpoint(state, slot, startingSwarm) {
       ghostHash: startingSwarm.ghostHash,
     };
   }
-  if (state.mode === 'menu') return null;
+  // No menu guard on the slot branch: the recovery tracker only yields a slot for a
+  // load already in flight (Continue pressed, restore not yet committed) or a durable
+  // save of the current run, and loading mode has not landed yet in that window.
+  // A null slot still recovers nothing, exactly as at the idle title.
   const run = state.run;
   if (run?.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return slot ? { slot } : null;
   return {

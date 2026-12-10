@@ -2,8 +2,8 @@
 // one worker spawn. Through the live producer (a fake Worker behind the real
 // browser channel, and a real lane built on that channel): prepare is the
 // first message, init follows it after the worker boot handshake, spawning
-// twice returns the same channel, and the spawn-time rehearsal budget gates
-// Launch only while it still has time left.
+// twice returns the same channel, and Launch gates on the ready reply alone
+// (the rehearsal already ran inside the worker before that reply).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -11,12 +11,9 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
-  SIM_WORKER_PREPARE_BUDGET_MS,
   createBrowserChannel,
   getSimWorkerChannel,
-  simWorkerRehearsalRemainingMs,
   startSimWorker,
-  waitForSimWorkerRehearsalBudget,
 } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { waitForSimLaneLaunch } from '../src/core/simLaneLaunchWait.js';
@@ -50,8 +47,8 @@ function fakeWorkerRig(t) {
     workers,
     spawned,
     WorkerImpl: FakeWorker,
-    start(now = () => 0, extra = {}) {
-      const channel = startSimWorker({ WorkerImpl: FakeWorker, now, ...extra });
+    start(extra = {}) {
+      const channel = startSimWorker({ WorkerImpl: FakeWorker, ...extra });
       spawned.push(channel);
       return channel;
     },
@@ -80,15 +77,13 @@ test('prepare plus init plus shutdown queue before worker boot without throwing,
 test('spawning twice returns the same channel and constructs one worker', (t) => {
   const rig = fakeWorkerRig(t);
   const first = rig.start();
-  const second = rig.start(() => 9999);
+  const second = rig.start();
   assert.equal(second, first);
   assert.equal(rig.workers.length, 1);
-  assert.equal(first.spawnedAtMs, 0, 'the spawn clock is the first spawn, not the repeat call');
   first.terminate();
-  const third = rig.start(() => 5000);
+  const third = rig.start();
   assert.notEqual(third, first);
   assert.equal(rig.workers.length, 2, 'a terminated channel may spawn afresh');
-  assert.equal(third.spawnedAtMs, 5000);
   third.terminate();
 });
 
@@ -96,7 +91,7 @@ test('with a contract promise, prepare posts only once it resolves and carries t
   const rig = fakeWorkerRig(t);
   let resolveContract;
   const contractPromise = new Promise((resolve) => { resolveContract = resolve; });
-  const channel = rig.start(() => 0, { contractPromise });
+  const channel = rig.start({ contractPromise });
   const worker = rig.workers[0];
   worker.emit({ kind: 'boot', workerDataPresent: false });
   assert.deepEqual(worker.delivered, [], 'no prepare crosses before the contract lands');
@@ -188,61 +183,56 @@ test('a lane built on the frame-zero channel sends init after prepare and spawns
   lane.close();
 });
 
-test('the spawn-time rehearsal budget: a Launch at t=0 waits it out, a Launch after it waits nothing', async () => {
-  assert.equal(SIM_WORKER_PREPARE_BUDGET_MS, 6000, 'the existing rehearsal budget, unchanged');
-  assert.equal(simWorkerRehearsalRemainingMs({ spawnedAtMs: 0, nowMs: 0 }), 6000);
-  assert.equal(simWorkerRehearsalRemainingMs({ spawnedAtMs: 0, nowMs: 2000 }), 4000);
-  assert.equal(simWorkerRehearsalRemainingMs({ spawnedAtMs: 0, nowMs: 6000 }), 0);
-  assert.equal(simWorkerRehearsalRemainingMs({ spawnedAtMs: 0, nowMs: 20_000 }), 0);
-  assert.equal(simWorkerRehearsalRemainingMs({ spawnedAtMs: undefined, nowMs: 0 }), 0,
-    'no spawn clock (injected test lane) owes no wait');
+test('launch gate opens on the ready reply before the 6 s timer; still times out when the worker never answers', async () => {
+  // The live wiring in main.js gates Launch on the ready promise alone:
+  // no spawn-time rehearsal timer sits between the reply and the press.
+  const main = read('src/main.js');
+  assert.doesNotMatch(main, /waitForSimWorkerRehearsalBudget|SIM_WORKER_PREPARE_BUDGET_MS/,
+    'main no longer waits out a spawn-time budget at Launch');
+  assert.match(main, /readyPromise: simLaneReadyPromise,/,
+    'main hands the real launch gate the ready reply alone');
 
-  // Launch at t=0 through the real launch gate, on a fake clock.
+  // Ready path, through the real launch gate on a fake clock: the reply
+  // opens the gate at once. The only timer scheduled is the ceiling
+  // (180 s, as in main) — never fired, and no 6 s timer exists.
   const timers = [];
   let proceeded = false;
+  let failed = null;
   waitForSimLaneLaunch({
-    readyPromise: Promise.all([
-      Promise.resolve({ ok: true }),
-      waitForSimWorkerRehearsalBudget({
-        spawnedAtMs: 0, nowMs: 0,
-        setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-      }),
-    ]).then(([ready]) => ready),
+    readyPromise: Promise.resolve({ ok: true }),
     isClosed: () => false,
-    timeoutMs: 60_000,
-    setTimer: (fn) => { timers.push({ fn, launchGate: true }); return 999; },
+    timeoutMs: 180_000,
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimer: () => {},
     onReady: () => { proceeded = true; },
-    onFail: (why) => { proceeded = `failed:${why}`; },
+    onFail: (why) => { failed = why; },
   });
   for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.equal(proceeded, false, 'a t=0 Launch still waits for the remaining rehearsal budget');
-  assert.deepEqual(timers.filter((x) => !x.launchGate).map((x) => x.ms), [6000]);
-  timers.find((x) => !x.launchGate).fn();
-  for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.equal(proceeded, true, 'the Launch proceeds once the budget has elapsed');
+  assert.equal(proceeded, true, 'the Launch proceeds on the ready reply, before any timer');
+  assert.equal(failed, null, 'a ready reply never fails the gate');
+  assert.deepEqual(timers.map((x) => x.ms), [180_000],
+    'only the failure-ceiling timer is scheduled — no 6 s rehearsal wait');
 
-  // Launch after the budget: resolves with no timer at all.
-  let scheduled = 0;
-  let proceededLate = false;
+  // Never-answer path: the same gate still times out, and only then fails.
+  const silentTimers = [];
+  let proceededSilent = false;
+  let failedSilent = null;
   waitForSimLaneLaunch({
-    readyPromise: Promise.all([
-      Promise.resolve({ ok: true }),
-      waitForSimWorkerRehearsalBudget({
-        spawnedAtMs: 0, nowMs: 20_000,
-        setTimer: () => { scheduled++; return 1; },
-      }),
-    ]).then(([ready]) => ready),
+    readyPromise: new Promise(() => {}),
     isClosed: () => false,
-    timeoutMs: 60_000,
-    setTimer: () => 2,
+    timeoutMs: 180_000,
+    setTimer: (fn, ms) => { silentTimers.push({ fn, ms }); return silentTimers.length; },
     clearTimer: () => {},
-    onReady: () => { proceededLate = true; },
-    onFail: (why) => { proceededLate = `failed:${why}`; },
+    onReady: () => { proceededSilent = true; },
+    onFail: (why) => { failedSilent = why; },
   });
   for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.equal(scheduled, 0, 'no budget timer is scheduled after the budget');
-  assert.equal(proceededLate, true, 'a Launch after the budget proceeds at once');
+  assert.equal(proceededSilent, false, 'a silent worker never opens the gate');
+  assert.equal(failedSilent, null, 'the gate has not failed before its ceiling');
+  assert.equal(silentTimers.length, 1, 'the ceiling timer is the one failure path');
+  silentTimers[0].fn();
+  assert.equal(failedSilent, 'timeout', 'a worker that never answers times out');
+  assert.equal(proceededSilent, false, 'the timeout does not launch underneath the failure');
 });
 
 test('the worker rehearses on prepare before init, and init skips the second rehearsal', { timeout: 120_000 }, async (t) => {
