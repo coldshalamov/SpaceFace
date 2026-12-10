@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { scanner } from '../src/systems/scanner.js';
 import { snapshotSimState, canonicalStringify } from '../src/core/simSnapshot.js';
 import { save } from '../src/save/saveSystem.js';
+import { defaultPlayer } from '../src/core/gameState.js';
 
 // fh2-feel-frame-32: the scanner publishes who you are hailing as
 // `state.player.hailTargetId` (entity id or null) so render/UI readers never touch
@@ -207,6 +208,31 @@ test('the mirror is omitted from the sim snapshot hash surface', () => {
   bare.player.hailTargetId = undefined;
   const bareSnapshot = snapshotSimState(bare);
   assert.equal(canonicalStringify(snapshot.player), canonicalStringify(bareSnapshot.player));
+});
+
+test('the fresh player record (New Game seam) starts the mirror at strict null', () => {
+  const fresh = defaultPlayer();
+  assert.equal(Object.hasOwn(fresh, 'hailTargetId'), true);
+  assert.equal(fresh.hailTargetId, null);
+});
+
+test('serialize -> restore with no live offer rebuilds the mirror at strict null', () => {
+  const state = baseState(patrol());
+  const { bus } = mount(state);
+  requestHail(bus);
+  assert.equal(state.player.hailTargetId, 'patrol-1');
+
+  const saveSystem = Object.create(save);
+  saveSystem.state = state;
+  const saved = saveSystem._serializePlayer();
+  assert.equal(Object.hasOwn(saved, 'hailTargetId'), false, 'the saved record never carries the mirror');
+
+  // The restore rebuilds the player record in place over the fresh defaults; a key
+  // absent from both the defaults and the save would be deleted outright (undefined,
+  // not null). The mirror must survive the rebuild as strict null.
+  saveSystem._restorePlayer(saved);
+  assert.equal(Object.hasOwn(state.player, 'hailTargetId'), true);
+  assert.equal(state.player.hailTargetId, null);
 });
 
 test('the mirror is not saved: the player save record drops it (live producer)', () => {

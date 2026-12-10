@@ -31,6 +31,10 @@ export function defaultPlayer() {
     // as the mass/volume readout floor until ships.js writes the real derived stats.
     cargo: { slots: [], slotCount: 12, items: {}, usedVolume: 0, usedMass: 0, capVolume: 250, capMass: 60 },
     targetId: null,
+    // The scanner's hail mirror (scanner.js _contactHail setter): an entity id while a
+    // hail is live, else null. Declared here so the fresh record, New Game replacement
+    // and the save-restore rebuild all carry the key at null — never saved, never hashed.
+    hailTargetId: null,
     fireGroups: { 1: [], 2: [] },
     boostActive: false,
     insurance: { rate: 0.6, deductibleCr: 500, insuredModules: false, lastStationId: null },
