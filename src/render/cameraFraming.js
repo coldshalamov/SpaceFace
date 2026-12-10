@@ -878,7 +878,9 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       out.targetId = null;
       return out;
     }
-    const bowlBall = gyre.phase === 'launching' && framingState.gyreCoreId != null
+    // Any non-live phase: 'launching' lasts only the windup+burst ticks while the ball flies
+    // on in 'off', so the ball is tracked by its launched id, not by the phase name.
+    const bowlBall = framingState.gyreCoreId != null
       && gyre.launchedId === framingState.gyreCoreId
       && Number.isFinite(gyre.ballPos?.x) && Number.isFinite(gyre.ballPos?.z);
     if (bowlBall) {

@@ -108,23 +108,32 @@ test('an old launched ball does not start a new Gyre camera composition', () => 
 });
 
 for (const axis of ['x', 'z']) {
-  test(`the first launched +${axis.toUpperCase()} ball's three-hit payoff stays framed for 1.6 seconds`, () => {
+  test(`the first launched +${axis.toUpperCase()} ball's payoff stays framed through its flight after the launch phase ends`, () => {
     const { state, controller, player } = fixture(axis);
     const g = state.gyreSnare;
     g.corePos[axis] = 200;
     steps(controller, 300);
-    g.phase = 'launching';
     g.launchedId = g.coreId;
     g.ballPos = { ...g.corePos };
-    for (let tick = 1; tick <= 90; tick++) {
-      g.ballPos[axis] = 200 + 326 * Math.min(tick / 65, 1);
-      g.ballVx = axis === 'x' && tick <= 65 ? 326 / (65 * DT) : 0;
-      g.ballVz = axis === 'z' && tick <= 65 ? 326 / (65 * DT) : 0;
+    // The real launch timeline (src/data/gyreSnare.js): a 6-tick windup coil plus a 5-tick
+    // burst in phase 'launching' (<=11 ticks), then the phase drops to 'off' while the ball
+    // flies on at launchSpeed 520 WU/s. The framing must track the ball through the 'off'
+    // flight for the rest of the 1.6 s release window, not just while 'launching'.
+    const SPEED = 520;
+    let travelled = 0;
+    for (let tick = 1; tick <= 11 + 48; tick++) {
+      g.phase = tick <= 11 ? 'launching' : 'off';
+      const moving = tick > 6; // the windup coil holds the clump; the burst ticks move it
+      if (moving) travelled += SPEED * DT;
+      g.ballPos[axis] = 200 + travelled;
+      g.ballVx = axis === 'x' && moving ? SPEED : 0;
+      g.ballVz = axis === 'z' && moving ? SPEED : 0;
       controller.follow(DT);
-      if (tick === 65 || tick === 90) {
-        assert.equal(controller.zoomDiagnostics().framing.gyreBowl, true, 'the launched ball owns the framing fit');
+      const offTick = tick - 11;
+      if (tick === 11 || offTick === 24 || offTick === 48) {
+        assert.equal(controller.zoomDiagnostics().framing.gyreBowl, true, `the launched ball owns the framing fit at tick ${tick} (phase ${g.phase})`);
         const edge = projectedExtent(controller.obj, g.ballPos, 64);
-        assert.ok(edge < .98, `ball at tick ${tick} must be visible: edge=${edge}, zoom=${controller.zoomDiagnostics().dynamicZoom}`);
+        assert.ok(edge < .98, `ball at tick ${tick} (phase ${g.phase}) must be visible: edge=${edge}, zoom=${controller.zoomDiagnostics().dynamicZoom}`);
         assert.ok(projectedExtent(controller.obj, player.pos, player.radius) < .95, 'ship remains visible');
       }
       assert.ok(controller.zoomDiagnostics().dynamicZoom <= GYRE_BOWL_COMPOSITION_ZOOM_MAX);
@@ -132,5 +141,6 @@ for (const axis of ['x', 'z']) {
     assert.equal(state.camera.zoom, 144);
     steps(controller, 600);
     assert.ok(controller.zoomDiagnostics().dynamicZoom < 145, 'returns home despite the old ball remaining alive');
+    assert.equal(controller.zoomDiagnostics().framing.gyreBowl, false, 'the bowl fit expires with the release window');
   });
 }
