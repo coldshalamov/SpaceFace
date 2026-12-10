@@ -1005,12 +1005,36 @@ function playerTeam(state) {
   return player && player.team != null ? player.team : 0;
 }
 
-function compareEntityIds(a, b) {
-  const as = String(a.id);
-  const bs = String(b.id);
-  if (as < bs) return -1;
-  if (as > bs) return 1;
-  return 0;
+// Decorate-once id sorts (fh2-engine-sim-34): the String(id) key is computed
+// once per element into reused scratch, never per comparison. The order is the
+// identical lexicographic String(id) order (stable for equal keys), so every
+// toy pass and discharge sees the same sequence the old comparator produced.
+const _arenaIdSortKeys = [];
+const _arenaIdSortOrder = [];
+const _arenaIdSortValues = [];
+const _arenaSortDists = [];
+
+function sortArenaBodiesById(list) {
+  const n = list.length;
+  if (n < 2) return list;
+  const keys = _arenaIdSortKeys;
+  const order = _arenaIdSortOrder;
+  const values = _arenaIdSortValues;
+  keys.length = n;
+  order.length = n;
+  values.length = n;
+  for (let i = 0; i < n; i++) {
+    values[i] = list[i];
+    order[i] = i;
+    keys[i] = String(list[i].id);
+  }
+  order.sort((a, b) => {
+    const ka = keys[a];
+    const kb = keys[b];
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+  for (let i = 0; i < n; i++) list[i] = values[order[i]];
+  return list;
 }
 
 function liveArenaBodies(state) {
@@ -1037,7 +1061,7 @@ function liveArenaBodies(state) {
       list.push(entity);
     }
   }
-  list.sort(compareEntityIds);
+  sortArenaBodiesById(list);
   return list;
 }
 
@@ -1096,7 +1120,7 @@ function liveProjectiles(state) {
       list.push(entity);
     }
   }
-  list.sort(compareEntityIds);
+  sortArenaBodiesById(list);
   return list;
 }
 
@@ -3078,11 +3102,32 @@ export const survivalArena = {
       && (e.type === 'ship' || e.type === 'drone') && state.entities?.get(e.id) === e
       && Number.isSafeInteger(e.occupantGeneration) && Number.isFinite(e.pos?.x) && Number.isFinite(e.pos?.z)
       && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) >= STORM_ISLAND_RADIUS);
-    candidates.sort((a, b) => {
-      const da = (a.pos.x - at.x) ** 2 + (a.pos.z - at.z) ** 2;
-      const db = (b.pos.x - at.x) ** 2 + (b.pos.z - at.z) ** 2;
-      return da - db || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
-    });
+    const stormCount = candidates.length;
+    if (stormCount > 1) {
+      const dists = _arenaSortDists;
+      const keys = _arenaIdSortKeys;
+      const order = _arenaIdSortOrder;
+      const values = _arenaIdSortValues;
+      dists.length = stormCount;
+      keys.length = stormCount;
+      order.length = stormCount;
+      values.length = stormCount;
+      for (let i = 0; i < stormCount; i++) {
+        const e = candidates[i];
+        values[i] = e;
+        order[i] = i;
+        dists[i] = (e.pos.x - at.x) ** 2 + (e.pos.z - at.z) ** 2;
+        keys[i] = String(e.id);
+      }
+      order.sort((a, b) => {
+        const d = dists[a] - dists[b];
+        if (d) return d;
+        const ka = keys[a];
+        const kb = keys[b];
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+      for (let i = 0; i < stormCount; i++) candidates[i] = values[order[i]];
+    }
     const extras = candidates.slice(0, STORM_DISCHARGE_MAX_EXTRAS)
       .map(entity => ({ entity, life: entity.occupantGeneration }));
     const graph = this._stormDischargeGraph(state, at, extras);

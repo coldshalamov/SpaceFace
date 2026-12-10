@@ -2453,7 +2453,7 @@ export const fields = {
     if (bodies.length >= 2) {
       // Id-sorted: the pair scan, the ledger keys and the emission order are then identical on
       // every replay of the same seed regardless of Set insertion history.
-      bodies.sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
+      sortByPrecomputedId(bodies, strictEntityIdSortKey);
       if (bodies.length > WELL_GRIND.maxPairBodies) bodies.length = WELL_GRIND.maxPairBodies;
       for (let i = 0; i < bodies.length; i++) {
         const a = bodies[i];
@@ -3194,10 +3194,48 @@ const _held = [];
 const _heldSet = new Set();
 const _releasedIds = [];
 
-function cmpEntityId(a, b) {
-  const x = a && a.id != null ? String(a.id) : '';
-  const y = b && b.id != null ? String(b.id) : '';
-  return x < y ? -1 : x > y ? 1 : 0;
+// Decorate-once id sorts (fh2-engine-sim-34): the String(id) key is computed
+// once per element into reused scratch, never per comparison. The order is the
+// identical lexicographic String(id) order (stable for equal keys), so every
+// consumer sees the same sequence the old per-comparison comparators produced.
+const _idSortKeys = [];
+const _idSortOrder = [];
+const _idSortValues = [];
+const _watchScratch = [];
+
+function entityIdSortKey(entity) {
+  return entity && entity.id != null ? String(entity.id) : '';
+}
+
+function strictEntityIdSortKey(entity) {
+  return String(entity.id);
+}
+
+function rawIdSortKey(id) {
+  return String(id);
+}
+
+function sortByPrecomputedId(list, keyOf) {
+  const n = list.length;
+  if (n < 2) return list;
+  const keys = _idSortKeys;
+  const order = _idSortOrder;
+  const values = _idSortValues;
+  keys.length = n;
+  order.length = n;
+  values.length = n;
+  for (let i = 0; i < n; i++) {
+    values[i] = list[i];
+    order[i] = i;
+    keys[i] = keyOf(list[i]);
+  }
+  order.sort((a, b) => {
+    const ka = keys[a];
+    const kb = keys[b];
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+  for (let i = 0; i < n; i++) list[i] = values[order[i]];
+  return list;
 }
 
 function createFamilyShell() {
@@ -3651,7 +3689,7 @@ export function readFieldFamily(input, shell) {
       _held.push(entity);
     }
   }
-  _held.sort(cmpEntityId);
+  sortByPrecomputedId(_held, entityIdSortKey);
   let pinCount = 0;
   for (let i = 0; i < _held.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
     const entity = _held[i];
@@ -3664,7 +3702,10 @@ export function readFieldFamily(input, shell) {
   }
   const watch = input && input.pinWatch;
   if (watch) {
-    const sortedWatch = watch.slice().sort(cmpEntityId);
+    const sortedWatch = _watchScratch;
+    sortedWatch.length = 0;
+    for (let i = 0; i < watch.length; i++) sortedWatch.push(watch[i]);
+    sortByPrecomputedId(sortedWatch, entityIdSortKey);
     for (let i = 0; i < sortedWatch.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
       const entity = sortedWatch[i];
       if (!entity || _heldSet.has(entity) || _heldSet.has(String(entity.id))) continue;
@@ -3682,7 +3723,7 @@ export function readFieldFamily(input, shell) {
       if (!_heldSet.has(id) && !_heldSet.has(String(id))) _releasedIds.push(id);
     });
   }
-  _releasedIds.sort((a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));
+  sortByPrecomputedId(_releasedIds, rawIdSortKey);
   for (let i = 0; i < _releasedIds.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
     const id = _releasedIds[i];
     const entity = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
