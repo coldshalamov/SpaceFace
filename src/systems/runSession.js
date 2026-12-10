@@ -338,6 +338,23 @@ export const runSession = {
     // earned in a run outlives the run.
     if (next.kind !== 'adventure') next.pilot = createPilotProgress();
     if (resumePilot) next.pilot = resumePilot;
+    // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
+    // opens with the hands the rounds before N would have dealt, banked before the first round
+    // arms. The opening draft is the deal moment (the transitioned listener above deals the
+    // first hand and each pick deals the next while picks remain), drawn from state.rng by the
+    // ordinary hand rules — first hand always carries +1 Shot. Capped at the picks the tree
+    // still holds, exactly like a level-up bank, so a deep checkpoint never promises a pick
+    // that cannot be dealt. A resumed run keeps its own pilot record and banks nothing extra;
+    // a Round-1 start banks nothing. Zero Scrap and every other opening fact stay as authored.
+    if (!resumePilot && next.kind === 'survival' && isSwarmRuleset(ruleset) && startWave > 1) {
+      const room = Math.max(0, pilotPicksRemaining(next.pilot, pilotDoorForRun(next), next.ruleset));
+      const catchUpHands = Math.min(startWave - 1, room);
+      if (catchUpHands > 0) {
+        next.pilot.banked += catchUpHands;
+        if (!next.telemetry || typeof next.telemetry !== 'object') next.telemetry = {};
+        next.telemetry.catchUpHands = catchUpHands;
+      }
+    }
     if (next.kind === 'survival') {
       // A resume keeps the interrupted run's own practice flag — the door's payload may not name it.
       next.practice = request?.practice === true
