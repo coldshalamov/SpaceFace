@@ -575,20 +575,12 @@ export function maybePromptMotionChoice(settings, root, osReduced) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// FIRST LIGHT — the calm opening offer on the real title screen (build-map row 473).
+// FIRST LIGHT preset — the calm bundle, applied whole from Settings > Access only.
 //
-// A stranger's first screen should be able to hand them a legible, still game once, before they have
-// any reason to go looking through Settings. This is an OFFER and never a default: nothing changes
-// until the player accepts, the marker records only that the question was ASKED, and every key it
-// writes stays individually editable in Settings > Access afterwards.
-//
-// It is deliberately separate from the INF-007 motion question above: that one is asked only when
-// the OS requests reduced motion, and its Full/Reduce contract is untouched. A player who says yes
-// here simply gets both — the calmer motion answer AND the rest of the bundle.
-//
-// Scope discipline: this never touches audio levels, bindings, assists, quality settings, UI scale or
-// gameplay numbers, and it adds no simulation state (it is a presentation preference, like its
-// neighbours). A missing marker means "not yet offered", so every existing profile is offered once.
+// There is no title-screen offer: the title never stops a new player with a modal. The preset
+// stays in Settings › Access (applyFirstLightPreset) and every key it writes stays individually
+// editable there afterwards. It never touches audio levels, bindings, assists, quality settings,
+// UI scale or gameplay numbers, and it adds no simulation state (a presentation preference).
 // ---------------------------------------------------------------------------------------------------
 
 /** The exact opt-in bundle. Frozen: a call site must not hand-tune half of it. */
@@ -600,17 +592,6 @@ export const FIRST_LIGHT_PRESET = Object.freeze({
   captionSize: 'large',
   captionBackground: true,
 });
-
-/**
- * Never: the title does not stop a new player with a modal (design/overhaul/08_INTERFACE.md §2,
- * director 2026-11-18 — the captured first frame after boot was a dialog titled "First light" that no
- * stranger could read). The calm preset stays whole in Settings › Access (applyFirstLightPreset), and
- * the boot itself never asks about motion either — the first screen is the main menu (ledger A2).
- * Kept as a function so every caller keeps its shape.
- */
-export function shouldOfferFirstLight(_settings) {
-  return false;
-}
 
 /**
  * Apply the first-light bundle and mark it as the player's answer. Returns true when it ran.
