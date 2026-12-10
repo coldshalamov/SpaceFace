@@ -536,10 +536,13 @@ export const newGameScreen = {
     body.appendChild(seedField.wrap);
     // The launch is one press with sensible defaults (Wren, Standard, Teach me, a random universe):
     // pilot name, difficulty, first flight and the seed fold under a closed Options word. The hull
-    // choice is the stage's own picture and stays out. Closed details are not rendered, so Tab and
-    // the pad skip them; open, every field is an ordinary Tab stop.
+    // choice is the stage's own picture and stays out. The folded fields stay out of Tab and pad
+    // order until the fold opens; the Options summary itself is the stop that opens it, so it
+    // carries an explicit tab stop for the pad focus list to admit.
     const options = el('details', 'sf-ng-options');
     const optionsSum = el('summary', 'k-word k-word--emph sf-ng-options__sum', 'Options');
+    optionsSum.tabIndex = 0;
+    optionsSum.setAttribute('tabindex', '0');
     options.appendChild(optionsSum);
     for (const node of [...body.children]) { if (node !== starterField.wrap) options.appendChild(node); }
     body.insertBefore(options, body.firstChild);

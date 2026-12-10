@@ -1280,6 +1280,33 @@ export const saveLoadScreen = {
 
   _render(ctx) {
     if (!refs) return;
+    // A repaint rebuilds the slot list (and the stage actions), detaching whatever held
+    // focus — the save:slotsValidated receipt lands while the player is arrowing the
+    // rows, and their highlight simply vanished to <body>. Remember the focused slot
+    // row (or stage action word) so its replacement can take the same focus below;
+    // focus anywhere else (the persistent foot words, the name field) is left alone.
+    const activeBefore = typeof document !== 'undefined' ? document.activeElement : null;
+    let focusSlot = null;
+    let focusAction = null;
+    if (activeBefore && refs.list) {
+      let candidateSlot = null;
+      let candidateAction = null;
+      let inList = false;
+      let inActions = false;
+      for (let node = activeBefore; node; node = node.parentNode) {
+        if (node === refs.list) inList = true;
+        if (refs.actions && node === refs.actions) inActions = true;
+        if (candidateSlot == null && node.dataset && node.dataset.id != null && node.classList
+          && typeof node.classList.contains === 'function' && node.classList.contains('k-row')) {
+          candidateSlot = String(node.dataset.id);
+        }
+        if (candidateAction == null && node.dataset && node.dataset.action) {
+          candidateAction = String(node.dataset.action);
+        }
+      }
+      if (inList) focusSlot = candidateSlot;
+      if (inActions) focusAction = candidateAction;
+    }
     this._slSig = this._slInputs(ctx);
     const slots = readSlots(ctx);
     const saveAllowed = canSave(ctx);
@@ -1421,6 +1448,18 @@ export const saveLoadScreen = {
       refs.list = list;
     }
     this._renderStage(ctx);
+    // Hand the focus the repaint detached to its replacement: the same slot's new row,
+    // or (when that slot is gone) the selected row; a rebuilt stage word by its action.
+    if (focusSlot && refs.list && typeof refs.list.querySelectorAll === 'function') {
+      const now = Array.from(refs.list.querySelectorAll('.k-row'));
+      const row = now.find((entry) => String((entry.dataset && entry.dataset.id) || '') === focusSlot)
+        || now.find((entry) => String((entry.dataset && entry.dataset.id) || '') === String(refs.selected || ''));
+      if (row && typeof row.focus === 'function') row.focus();
+    } else if (focusAction && refs.actions && typeof refs.actions.querySelectorAll === 'function') {
+      const word = Array.from(refs.actions.querySelectorAll('.k-word'))
+        .find((entry) => String((entry.dataset && entry.dataset.action) || '') === focusAction);
+      if (word && typeof word.focus === 'function') word.focus();
+    }
   },
 
   _select(ctx, id, { quiet = false } = {}) {

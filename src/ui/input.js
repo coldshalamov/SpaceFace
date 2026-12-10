@@ -1705,6 +1705,59 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // cards and hijacked cycleTarget as a card verb. A/B choose; d-pad/stick up-down moves the
     // highlight. Nothing below (dock, map, cycleTarget) may fire through a live decision.
     // A modal screen above the deck keeps input (the decision is hidden under it anyway).
+    // The radio log lives outside the screen stack, so without this seat the pad fell through
+    // to flight input (B shoved, the stick steered) while the log was up. B closes it, A
+    // presses the focused control, left/right walk its buttons, up/down scrolls the messages.
+    if (!modalOpen && state.ui?.commsBacklogOpen) {
+      if (gp.actions.cancel?.pressed) {
+        bus.emit('ui:closeComms');
+        _nav.up = _nav.down = _nav.left = _nav.right = false;
+        _nav.holdT = 0;
+        _nav.repeatT = 0;
+        return;
+      }
+      const backlogEl = document.querySelector('#sf-comm-backlog');
+      if (gp.actions.accept?.pressed) {
+        activateFocused(backlogEl);
+        bus.emit('ui:confirm', {});
+      }
+      const backlogList = backlogEl?.querySelector?.('.sf-comm-backlog__list');
+      for (const dir of ['up', 'down', 'left', 'right']) {
+        if (!navNow[dir]) {
+          _nav[dir] = false;
+          continue;
+        }
+        const edge = !_nav[dir];
+        _nav[dir] = true;
+        if (dir === 'up' || dir === 'down') {
+          let step = edge;
+          if (!edge) {
+            _nav.holdT += dt;
+            if (_nav.holdT >= _nav.initialDelay + _nav.repeatT) {
+              _nav.repeatT += _nav.repeatDelay;
+              step = true;
+            }
+          } else {
+            _nav.holdT = 0;
+            _nav.repeatT = 0;
+          }
+          if (step && backlogList) {
+            const beforeTop = backlogList.scrollTop;
+            backlogList.scrollTop = beforeTop + (dir === 'down' ? PAD_SCROLL_STEP_PX : -PAD_SCROLL_STEP_PX);
+            if (backlogList.scrollTop !== beforeTop) {
+              bus.emit('ui:navigate', {});
+              bus.emit('audio:cue', { id: 'hover' });
+            }
+          }
+        } else if (edge) {
+          moveFocus(dir, backlogEl);
+          bus.emit('ui:navigate', {});
+          bus.emit('audio:cue', { id: 'hover' });
+        }
+      }
+      return;
+    }
+
     const promptDeck = getPromptDeck();
     const cargoPanel = !modalOpen && state.ui?.cargoPanelOpen
       ? document.querySelector('#hud .sf-bag.is-open, #hud .sf-cargo-panel.open') : null;
