@@ -689,7 +689,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
           rows[o + RENDER_ROW.X], rows[o + RENDER_ROW.Y], rows[o + RENDER_ROW.Z],
           rows[o + RENDER_ROW.ROT], rows[o + RENDER_ROW.BANK], rows[o + RENDER_ROW.PITCH],
           rows[o + RENDER_ROW.VX], rows[o + RENDER_ROW.VZ], rows[o + RENDER_ROW.ANG],
-          rows[o + RENDER_ROW.HULL], rows[o + RENDER_ROW.SHIELD])) copied++;
+          rows[o + RENDER_ROW.HULL], rows[o + RENDER_ROW.SHIELD],
+          rows[o + RENDER_ROW.THROTTLE])) copied++;
       }
       stats.tableRowsCopied += copied;
       // A row the ring has not presented yet (its spawn record is still unread) is copied on a

@@ -507,7 +507,7 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
  * fraction (the table is ahead of the vitals); the next vitals row puts the exact value back.
  * Returns true when anything changed.
  */
-export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, hullFraction, shieldFraction) {
+export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, hullFraction, shieldFraction, throttle) {
   if (!row || !row.pos) return false;
   let changed = false;
   if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
@@ -536,6 +536,13 @@ export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, ang
     const own = row.shield / shieldMax;
     const ownClamped = own < 0 ? 0 : (own > 1 ? 1 : own);
     if (Math.abs(ownClamped - shieldFraction) > 1e-9) { row.shield = shieldFraction * shieldMax; changed = true; }
+  }
+  // Commanded throttle off the render-table row: the facade carries no _flightFrame, so
+  // this is the plume resolver's only throttle truth for a worker-fed ship. Written only
+  // when the table supplied one; a caller without the column leaves the row untouched.
+  if (Number.isFinite(throttle) && row.presentationThrottle !== throttle) {
+    row.presentationThrottle = throttle;
+    changed = true;
   }
   return changed;
 }

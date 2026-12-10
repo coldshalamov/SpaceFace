@@ -371,11 +371,19 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + 18] = shieldMax > 0 ? clamp01(finiteOr(e.shield) / shieldMax) : 0;
     // Drive state from the reads the renderer already makes (vfx _engineDriveFor / _actuatorsFor):
     // kernel throttle telemetry, the boosting flag, and the applied reverse actuator.
+    // Kernel-flown craft carry no throttle on their frame; their slewed command rides
+    // data.propulsionRuntime.cmdThrottle (the same source the remote-engine audio reads),
+    // so it publishes here or a facade row would read a burning ship as coasting.
     const frame = e._flightFrame;
     let throttle = 0;
+    let frameThrottle = false;
     if (frame) {
-      if (Number.isFinite(frame.throttle)) throttle = frame.throttle;
-      else if (Number.isFinite(frame.commandedThrottle)) throttle = frame.commandedThrottle;
+      if (Number.isFinite(frame.throttle)) { throttle = frame.throttle; frameThrottle = true; }
+      else if (Number.isFinite(frame.commandedThrottle)) { throttle = frame.commandedThrottle; frameThrottle = true; }
+    }
+    if (!frameThrottle) {
+      const cmd = e.data && e.data.propulsionRuntime && e.data.propulsionRuntime.cmdThrottle;
+      if (Number.isFinite(cmd)) throttle = cmd;
     }
     rows[o + 19] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
     rows[o + 20] = e.flags && e.flags.boosting ? 1 : 0;
