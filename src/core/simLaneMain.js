@@ -67,7 +67,7 @@ import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
 const WORLD_HOLD_PLATE_MS = 200;
 import { flattenEventPayload, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
-import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
+import { createBrowserChannel, getSimWorkerChannel } from '../runtime/simWorkerChannel.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
@@ -499,6 +499,7 @@ export function createSimLaneRuntime({
   bus,
   flags,
   onInputCommandSnapshot,
+  channel: injectedChannel,
   channelFactory,
   helpers,
   clockMode,
@@ -522,12 +523,18 @@ export function createSimLaneRuntime({
   for (const w of resolved.warnings) console.warn(`[simLane] ${w}`);
   console.info('[simLane] worker lane active — the sim realm runs the whole authoritative step');
 
-  // Worker channel first: a host without Worker support (or a construction-
-  // time throw) degrades to the in-process sim while state is still untouched
-  // — boot-time main fallback for the explicit diagnostic lane.
+  // Worker channel first: the frame-zero channel main.js spawned and handed
+  // over wins (no second spawn here); tests keep injecting channelFactory;
+  // a direct caller reuses simWorkerChannel's live singleton before falling
+  // back to its browser channel. A host without Worker support (or a
+  // construction-time throw) degrades to the in-process sim while state is
+  // still untouched — boot-time main fallback for the explicit diagnostic lane.
   let channel;
   try {
-    channel = (typeof channelFactory === 'function' ? channelFactory : createBrowserChannel)();
+    channel = injectedChannel
+      ?? (typeof channelFactory === 'function' ? channelFactory() : null)
+      ?? getSimWorkerChannel()
+      ?? createBrowserChannel();
   } catch (error) {
     console.warn(`[simLane] worker construction failed — in-process sim serves: ${(error && error.message) || error}`);
     return null;
@@ -4139,81 +4146,3 @@ export function createSimLaneRuntime({
   return ownedRuntime;
 }
 
-// The channel contract simLaneMain consumes. A browser Worker is the default;
-// a verification lane (node twin) may inject an adapter with the same surface:
-//   post(msg, transfer?) / onMessage(cb) / onError(cb) / terminate()
-function createBrowserChannel() {
-  const worker = new Worker(
-    // Retail path resolves workers/wholeSimBrowserWorker.js against the document
-    // base (the bundle emits it as a shared-chunk ESM program — same esbuild
-    // call as main so vendored deps dedupe); dev keeps the raw-module
-    // ./wholeSimBrowserWorker.js sibling.
-    runtimeWorkerUrl('simLane', import.meta.url),
-    { type: 'module' },
-  );
-  const messageHandlers = [];
-  const errorHandlers = [];
-  const preBootMessages = [];
-  let workerBooted = false;
-  let workerTerminated = false;
-  // In a shared realm replies never arrive here (the frame drains the reply ring); this
-  // carries setup traffic, and every reply only where the realm has no SharedArrayBuffer.
-  worker.onmessage = (event) => {
-    const msg = event && event.data;
-    // The worker posts `boot` only after its onmessage handler is installed.
-    // Hold the first init (and a possible close-before-ready shutdown) until
-    // that handshake, so module evaluation cannot consume a directive before
-    // the worker has a receiver. The normal seq-keyed ready/error contract is
-    // unchanged; the caller's existing startup deadline still bounds this wait.
-    if (msg?.kind === 'boot' && !workerBooted) {
-      workerBooted = true;
-      for (const { msg: queued, transfer } of preBootMessages.splice(0)) {
-        try { worker.postMessage(queued, transfer); }
-        catch (error) {
-          for (const h of errorHandlers) {
-            try { h(error); } catch (_) {}
-          }
-          break;
-        }
-      }
-    }
-    for (const h of messageHandlers) {
-      try { h(msg); } catch (_) { /* handler faults are caller bugs */ }
-    }
-  };
-  worker.onerror = (event) => {
-    const error = (event && (event.error || event.message)) || 'worker error';
-    if (errorHandlers.length) event?.preventDefault?.();
-    for (const h of errorHandlers) {
-      try { h(error); } catch (_) {}
-    }
-  };
-  // Deserialization failures (a postMessage payload the structured-clone pass
-  // could not materialize — e.g. a mis-bound SAB descriptor) arrive here, not
-  // on onerror/onmessage. Surface them through the same error path so they
-  // quarantine the lane instead of dropping silently.
-  worker.onmessageerror = (event) => {
-    for (const h of errorHandlers) {
-      try { h(new Error(`worker message deserialization failed: ${(event && event.type) || 'messageerror'}`)); } catch (_) {}
-    }
-  };
-  return {
-    post(msg, transfer = []) {
-      if (workerTerminated) throw new Error('sim worker channel is terminated');
-      if (workerBooted) { worker.postMessage(msg, transfer); return; }
-      // Before ready, current callers can queue only init plus a close-triggered
-      // shutdown. Keep this seam bounded and fail through the existing caller
-      // error path if that invariant ever changes.
-      if (preBootMessages.length >= 2) throw new Error('sim worker pre-boot message queue is full');
-      preBootMessages.push({ msg, transfer });
-    },
-    onMessage(cb) { messageHandlers.push(cb); },
-    onError(cb) { errorHandlers.push(cb); },
-    terminate() {
-      workerTerminated = true;
-      preBootMessages.length = 0;
-      try { worker.terminate(); } catch (_) {}
-    },
-    raw: worker,
-  };
-}
