@@ -6,7 +6,7 @@ This map is a low-context starting point. It does not replace `build_map.md`, `A
 
 1. Current user direction.
 2. `design/VISION.md` and [`design/overhaul/00_RULINGS.md`](../overhaul/00_RULINGS.md) — the owner's words and the rulings that settle conflicts.
-3. `design/overhaul/` — the plan of record; `design/game/09-20` beneath it.
+3. `design/overhaul/` — design truth (rulings and per-area design pages); `design/game/09-20` beneath it.
 4. `ARCHITECTURE.md` — determinism, single writers, update ownership, browser/Electron parity.
 5. `build_map.md` (chunks) and `design/program/` (`INFERENCE_LANES.md` as the execution contract) — dispatch and acceptance truth.
 5. Current active packet.

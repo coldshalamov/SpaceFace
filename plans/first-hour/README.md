@@ -55,7 +55,8 @@ would build, sized for this engine. The built-but-off list (`catalog/built-but-o
 There are no waves and no schedule. Take any open job whose `dependsOn` have all landed and whose files nobody in
 `NOW.md` is rewriting; among those, highest `playerValue` first (experience first: UX, stability, performance, then
 cosmetics). Independent jobs run in parallel. Never two jobs on one file at once. Build to the brief, land it on and
-wired in with the replaced code deleted, end the subject with `[fh2:<id>]`, commit only your own paths. Check to the
+wired in with the replaced code deleted. If your brief says to commit, end the subject with `[fh2:<id>]` and commit only
+your own paths; otherwise the director lands it. Check to the
 risk tier and stop. A job that fails twice: write two lines under "Changed approach" in its brief and move on.
 
 ## Standing direction (not orders)

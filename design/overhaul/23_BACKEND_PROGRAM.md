@@ -1,6 +1,6 @@
 # 23 — The backend program, ranked by return
 
-2026-11-29. Plan of record for making SpaceFace run like a shipped game. **Work top to bottom.** Each row is ranked
+2026-11-29. Reference for making SpaceFace run like a shipped game (the work list is `plans/first-hour/fh2-jobs.json`; this page is not an order). Rows were ranked top to bottom. Each row is ranked
 by expected return per unit of cost, where cost includes the expected cost of regressions:
 `net return ≈ player value ÷ (build cost + P(regression) × cleanup cost)`. Rows near the top are cheap,
 nearly risk-free and unblock the rest; rows further down are larger and riskier and only start once their guards

@@ -14,8 +14,7 @@
 - Setting, story, and content source material: `worldbuilding/` (canon files own prose).
 - Visual asset craft and review: `visual-assets/`, `UI_VISUAL_ITERATION.md`.
 
-Whole-program status belongs on [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md);
-work plans on [`build_map.md`](../build_map.md) and the INFERENCE board; architectural decisions in
+Whole-program status and work plans belong on `plans/first-hour/` (`fh2-jobs.json`, `fh2-status.mjs`); architectural decisions in
 repo-root `ARCHITECTURE.md` or `design/adr/`.
 
 ## Truth and maintenance rules

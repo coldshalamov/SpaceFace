@@ -1,4 +1,4 @@
-# 25 — The first hour, made professional (lead's plan of record, 2026-11-30 → 2026-12-01 evening)
+# 25 — The first hour, made professional (historical reference, not a plan; the work list is plans/first-hour/fh2-jobs.json; written 2026-11-30 → 2026-12-01 evening)
 
 Lead: Claude Opus (director seat). Owner, 2026-11-30: he plays the game in front of people tomorrow evening.
 **The first hour must look and feel like a professional release.** Performance, hitches, loading and *nothing

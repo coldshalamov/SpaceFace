@@ -43,14 +43,14 @@ lands it.
 
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
-- The plan of record is [`plans/first-hour/`](plans/first-hour/README.md): the front door.
+- The front door is [`plans/first-hour/`](plans/first-hour/README.md), the only plan.
   The work list is `fh2-jobs.json` (status from `fh2-status.mjs`), with one build brief per job in `briefs/`. Architecture law is
   [`INVARIANTS.md`](design/program/engine/INVARIANTS.md) beside
   [`TARGET.md`](design/program/engine/TARGET.md). What the game is (`01`) and the owner's rulings (`00`)
   stay in [`design/overhaul/`](design/overhaul/README.md); for freezes, hitches, frame rate, and flight
   responsiveness, use the [playable-flight spec](design/overhaul/10_ENGINE.md).
 - No other file opens a work queue. `build_map.md`, `design/program/codex/`, the INFERENCE board and
-  `design/overhaul/25`/`26` are older plans: read them for facts about the code, never for orders.
+  `design/overhaul/23`-`26` are older plans: read them for facts about the code, never for orders.
 - History, not instructions: every retired packet, handoff, review, old board and superseded plan
   lives in **git history** — retrieve it by commit; the working tree keeps none. An old document may
   name paths that no longer exist or rules that are void; trust the live tree and
@@ -160,8 +160,8 @@ reviewers failed work for missing evidence, which bought more captures; finished
   keep every replay exact. Nobody spends hours on float forensics against the old engine again.
 - **The 90-minute rule.** An agent that has not committed a change to the game after 90 minutes is stopped;
   the lead changes the approach, not the budget.
-- **One agent per area.** At most one writer in the simulation, one in render, one in screens, one in assets,
-  plus the two VM lanes. Agents never share files, so nobody debugs someone else's half-done work.
+- **Never two writers on one file.** Jobs with no shared files and met `dependsOn` run in parallel. Jobs that move
+  simulation replays land one at a time so the lead can re-record; everything else is free to run beside them.
 - **No new plan documents.** Findings go straight into build briefs, plan jobs or a lane order.
 
 ## Checking your work

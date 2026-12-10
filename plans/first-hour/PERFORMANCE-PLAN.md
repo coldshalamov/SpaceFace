@@ -1,4 +1,7 @@
-# SpaceFace performance plan (plan of record, 2026-12-09)
+# SpaceFace performance plan (standing direction, 2026-12-09)
+
+This page is the design behind the `fh2-perf-*` jobs, not a queue or a schedule. The work list is `fh2-jobs.json`; order comes
+only from each job's `dependsOn`. Stage numbers name content; "day" and "hour" marks are rough sizes, not deadlines.
 
 Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp picture, on the reference laptop
 (Core Ultra 7 155U, Intel integrated graphics, 1920x1080 60 Hz, default Balanced preset). The job list is
