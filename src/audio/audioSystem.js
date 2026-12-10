@@ -16,6 +16,7 @@
 // Early events before the first user gesture are dropped (one-shots) or remembered as desired
 // loop/alarm state and (re)started once audio resumes.
 
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
 import { castPortraitFor } from '../ui/speakerCard.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
@@ -124,7 +125,7 @@ import {
 } from './themeMatrix.js';
 import { scoreNoteHz, PHASE_QUANTIZE_BARS } from './scoreDirector.js';
 import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
-import { cachedBarkBuffer, barkPlaybackRate } from './barkPcmCache.js';
+import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
 import { applyOutputMix, heatScoreLift, stationIdentNotes } from './outputMix.js';
 import { createThreatEar } from './threatEar.js';
 import { bindTrailerScore } from './trailerScore.js';
@@ -780,7 +781,7 @@ export const AUDIO_WAVE_FIGHT_THREAT = 0.6;
 
 export function audioCommittedHostileCount(state, player, range = AUDIO_COMMITTED_THREAT_RANGE_WU, scratch = [], maxCount = Infinity) {
   if (!state || !player || !player.pos) return 0;
-  const fallback = (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 && state.entityIndex.ships) || state.entityList || [];
+  const fallback = (entityIndexMarked(state.entityIndex) && state.entityIndex.ships) || state.entityList || [];
   const candidates = queryNearbyEntities(state, player.pos, range, scratch, fallback);
   const myTeam = player.team;
   const px = player.pos.x;
@@ -847,7 +848,7 @@ export function resolveAudioWorkPresence(state, player, scratch = []) {
   if (!state || !player || !player.pos) {
     return Object.freeze({ working: false, actors: 0, presence: 0 });
   }
-  const fallback = (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 && state.entityIndex.ships) || state.entityList || [];
+  const fallback = (entityIndexMarked(state.entityIndex) && state.entityIndex.ships) || state.entityList || [];
   const candidates = queryNearbyEntities(state, player.pos, AUDIO_WORK_RADIUS_WU, scratch, fallback);
   const px = player.pos.x;
   const pz = player.pos.z;
@@ -1582,7 +1583,7 @@ export function resolveImpactDamageVoice(payload, target) {
 
 export function audioNearbyHostileCount(state, player, range = 1200, scratch = [], maxCount = Infinity) {
   if (!state || !player || !player.pos) return 0;
-  const fallback = (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 && state.entityIndex.ships) || state.entityList || [];
+  const fallback = (entityIndexMarked(state.entityIndex) && state.entityIndex.ships) || state.entityList || [];
   const candidates = queryNearbyEntities(state, player.pos, range, scratch, fallback);
   const myTeam = player.team;
   const px = player.pos.x;
@@ -1870,6 +1871,10 @@ export const BARK_CHATTER = Object.freeze({
 
 /** Same instructor line inside this window keys the mic once (a retried beat re-emits the text). */
 export const INSTRUCTOR_REPEAT_WINDOW_S = 8;
+
+/** Cold instructor cue waits at most this long for its worker-rendered buffer before the
+ *  register sample fallback speaks (worker failure only; the line still starts promptly). */
+export const INSTRUCTOR_BUFFER_WAIT_MS = 150;
 
 // W1: forged hero forms shift their weapon voice into a distinct register — Wrecking Ball
 // cracks deeper, Pinball ticks brighter, Skewer colder, Sunlance heavier, Ricochet Saw a
@@ -3567,6 +3572,17 @@ export const audio = {
       });
     });
     bus.on('audio:cue', (p) => this._onCue(p));
+    // Seam-split cue routing: spawnFracturePieces emits hull:fractured, then the fracture
+    // cue, then (medium+) wreck:split. Stamp the class here so _onCue can leave the sub
+    // to the split receipt's class-graded layer and voice only the noise on that path.
+    bus.on('hull:fractured', (p) => {
+      if (this.rt) {
+        this.rt._seamFractureCue = {
+          tick: this.state && Number.isFinite(this.state.tick) ? this.state.tick : null,
+          hullClass: p && p.hullClass,
+        };
+      }
+    });
     // HAZARD-TOW-1: the Arc Coil's low loop rides the mode edge from the sim
     // (src/systems/hazardTotems.js). The coil id keys the voice, so two coils never share one.
     bus.on('hazard:totemHum', (p) => {
@@ -3879,6 +3895,7 @@ export const audio = {
     this._instructorLastText = '';
     this._instructorLastAtS = -Infinity;
     this._instructorClearAt = -Infinity;
+    this._instructorChain = Promise.resolve();
     const rt = this.rt;
     if (!rt) return;
     rt._lifecycleSuspended = true;
@@ -8836,29 +8853,44 @@ export const audio = {
     const SQUELCH_RELEASE_S = 0.07;
     const BREATH_S = 0.12;
     const span = BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS + SQUELCH_RELEASE_S + BREATH_S;
-    const t0 = Number.isFinite(this._instructorClearAt) && this._instructorClearAt > now
-      ? this._instructorClearAt
-      : now;
+    // Reserve the repeat slot now (a retried beat emitted while this line waits for its
+    // buffer still collapses); the mic slot itself is taken at schedule time below.
     this._instructorLastText = text;
     this._instructorLastAtS = now;
-    this._instructorClearAt = t0 + span;
-    this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain * 0.8, startTime: t0, captionOwned: true });
-    this.play(resolved.recipeId, {
-      captionOwned: true,
-      gain: resolved.gain,
-      rate: barkPlaybackRate(resolved),
-      barkPcmBuffer: ctx && ctx.state === 'running' && !this._isMuted()
-        ? cachedBarkBuffer(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), resolved) : null,
-      barkSampleId: resolved.sampleId,
-      critical: true,
-      duckSeconds: span + COMMS_DUCK.releasePadS,
-      startTime: t0 + BARK_PUNCT.keyLeadS,
-    });
-    this.play('sfx_comms_squelch_tail', {
-      captionOwned: true,
-      gain: BARK_PUNCT.tailGain * 0.8,
-      startTime: t0 + BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS,
-    });
+    // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
+    // voice and then hold silence for the rest of the line. Wait (bounded) for the worker's
+    // rendered buffer and schedule key, body and tail together; the sample fallback stays
+    // only for worker failure. The render request starts now, beside any line ahead of us
+    // in the chain, so the wait never stacks behind another line's wait.
+    const bufferPromise = ctx.state === 'running' && !this._isMuted()
+      ? requestBarkBufferWithin(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), resolved, INSTRUCTOR_BUFFER_WAIT_MS)
+      : Promise.resolve(null);
+    const schedule = async () => {
+      const barkPcmBuffer = await bufferPromise;
+      if (rt._destroyed || this.rt !== rt) return;
+      const at = ctx.currentTime;
+      const t0 = Number.isFinite(this._instructorClearAt) && this._instructorClearAt > at
+        ? this._instructorClearAt
+        : at;
+      this._instructorClearAt = t0 + span;
+      this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain * 0.8, startTime: t0, captionOwned: true });
+      this.play(resolved.recipeId, {
+        captionOwned: true,
+        gain: resolved.gain,
+        rate: barkPlaybackRate(resolved),
+        barkPcmBuffer,
+        barkSampleId: resolved.sampleId,
+        critical: true,
+        duckSeconds: span + COMMS_DUCK.releasePadS,
+        startTime: t0 + BARK_PUNCT.keyLeadS,
+      });
+      this.play('sfx_comms_squelch_tail', {
+        captionOwned: true,
+        gain: BARK_PUNCT.tailGain * 0.8,
+        startTime: t0 + BARK_PUNCT.keyLeadS + speechDur + BARK_PUNCT.tailPadS,
+      });
+    };
+    this._instructorChain = (this._instructorChain || Promise.resolve()).then(schedule, schedule);
   },
 
   _onVisualEventAudio(payload) {
@@ -8992,7 +9024,7 @@ export const audio = {
     // Juice emits presentation:vfxCue then audio:cue with the same id. Unmapped juice ids used
     // to collapse to a UI click on top of the visual-event recipe; the visual-event path owns them.
     if (resolveVisualEventCue(id) && !Object.hasOwn(AUDIO_CUE_TO_RECIPE, id) && !Object.hasOwn(AUDIO_RECIPE_BY_ID, id)) return;
-    const rid = resolveAudioCueRecipeId(id);
+    let rid = resolveAudioCueRecipeId(id);
     if (!rid) return;
     const opts = (cue && typeof cue === 'object') ? cue : {};
     // While the mine owns the ear its own synthesized voice replaces the flight-mix recipe for
@@ -9067,6 +9099,17 @@ export const audio = {
     // the sector key. The authored interval (heavy 0.8, climb ladder) stays the shape.
     const keyedClimb = id === 'swarm.slamStinger' || id === 'swarm.chainTier';
     const onGrid = ratedMoment || keyedClimb;
+    // Seam split: the split receipt owns the class-graded sub, so the accompanying
+    // fracture cue contributes only its noise layer. The stamp is consumed by the cue
+    // it arrived with; light hulls (no split receipt) and lone cues keep the full break.
+    if (id === 'presentation.mining.fracture_break' && rid === 'sfx_mining_fracture_break' && this.rt) {
+      const stamp = this.rt._seamFractureCue;
+      const tick = this.state && Number.isFinite(this.state.tick) ? this.state.tick : null;
+      if (stamp && tick != null && stamp.tick === tick) {
+        this.rt._seamFractureCue = null;
+        if (stamp.hullClass && stamp.hullClass !== 'light') rid = 'sfx_mining_fracture_noise';
+      }
+    }
     const voice = this.play(rid, {
       gain: opts.gain == null ? 0.8 : opts.gain,
       position: opts.position || null,
