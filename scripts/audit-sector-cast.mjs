@@ -299,7 +299,6 @@ function inspectBackendReadiness() {
   const upgrade = read('src/render/authoredUpgradePolicy.js') || '';
   const lod = read('src/render/wholeShipLodPolicy.js') || '';
   const canon = read('src/render/programCanon.js') || '';
-  const pbc = read('src/render/programBinaryCache.js') || '';
   const bloom = read('src/render/bloom.js') || '';
   const dedupe = read('src/render/imageSourceDedupe.js') || '';
   const embeddedKtx2 = read('src/render/embeddedKtx2Textures.js') || '';
@@ -325,7 +324,6 @@ function inspectBackendReadiness() {
     wholeShipLodRuntimeDemotion: matchNum(lod, /WHOLE_SHIP_LOD_RUNTIME_DEMOTION\s*=\s*([^;]+);/),
     programCanonSkipsBatchedMesh: /isBatchedMesh\s*===\s*true\)\s*return\s+null/.test(canon),
     programCanonSpecimenLimit: matchNum(canon, /SPECIMEN_LIMIT\s*=\s*([^;]+);/),
-    deadProgramBinaryCachePresent: /WEBGL_get_program_binary/.test(pbc),
     bloomUnreadyDrawGuardPresent: /function unreadyDrawGuard\(/.test(bloom),
     bloomCompileFailOpenMs: matchNum(bloom, /COMPILE_REFUSAL_FAIL_OPEN_MS\s*=\s*([^;]+);/),
     dedupeMissesOnDetachedOwner: !/acquireCanonicalBankTexture/.test(embeddedKtx2)

@@ -27,7 +27,6 @@ import {
   packPresentationWorldToFence,
 } from '../src/render/snapshotFence.js';
 import { canonicalizeSurfaceProgramFamilyKey } from '../src/render/illustratedSurface.js';
-import { installProgramBinaryCache } from '../src/render/programBinaryCache.js';
 import {
   shouldFreezeFlightSubmit,
   shouldSkipFlightDraw,
@@ -410,7 +409,7 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   const renderer = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
   assert.doesNotMatch(renderer, /_opaqueBatchEnabled|opaqueMaterialBatch/);
   assert.match(renderer, /drainAfterPresentCompile/);
-  assert.match(renderer, /installProgramBinaryCache/);
+  assert.doesNotMatch(renderer, /installProgramBinaryCache/, 'the dead shader binary cache stays deleted; Chromium owns program persistence');
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
   // admissions — pin the guarded form so the recook path still cannot reach it.
   assert.match(renderer, /if \(!recook && this\._simHelpers\) requestDecodeRunwayPromote\(state, this\._simHelpers\)/);
@@ -439,12 +438,6 @@ test('dirty journal uses generation-skipped typed bitsets', () => {
   beginDirtyTick(state, 2);
   assert.equal(isDirty(state, 12, DIRTY.POSE), false);
 });
-
-test('program binary cache is a no-op without WEBGL_get_program_binary', () => {
-  assert.deepEqual(installProgramBinaryCache(null), { ok: false, reason: 'no-gl' });
-  assert.equal(installProgramBinaryCache({ linkProgram() {} }).ok, false);
-});
-
 
 test('still NPCs do not need a flight command; live intent or residual motion does', () => {
   assert.equal(npcFlightNeedsCommand({

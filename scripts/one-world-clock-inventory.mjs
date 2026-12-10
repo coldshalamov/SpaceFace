@@ -64,7 +64,6 @@ export const BASE_ALLOW = {
   'pipelineAutoFlushPolicy.js': { wall: THROTTLE },
   'precompile.js': { wall: TELEMETRY },
   'presentationPublisher.js': { wall: '4 ms frame-budget slice pacing during the apply pass' },
-  'programBinaryCache.js': { wall: 'cache entry timestamp' },
   'runtime/hiddenSubtreeLifecycle.js': { wall: THROTTLE },
   'runtime/openingAdmissionPlanning.js': { wall: TELEMETRY },
   'runtime/shadowDepthStage.js': { wall: 'shadow warm-up timing and retry throttle' },

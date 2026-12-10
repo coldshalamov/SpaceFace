@@ -41,10 +41,7 @@ test('the title block has no private pacing: no 150 ms poll, no setTimeout yield
   assert.equal(title.includes("name === 'title-interactive'"), false);
 });
 
-test('allow-list: programBinaryCache reads LINK_STATUS only after COMPLETION_STATUS; pipelineReadiness reads no program parameter', () => {
-  const cache = read('src/render/programBinaryCache.js');
-  assert.ok(cache.indexOf('COMPLETION_STATUS_KHR') < cache.indexOf('gl.getProgramParameter(program, gl.LINK_STATUS)'),
-    'the completion poll must come before the first link-status read');
+test('allow-list: pipelineReadiness reads no program parameter', () => {
   // pipelineReadiness only mentions LINK_STATUS inside an error string.
   assert.equal(read('src/render/pipelineReadiness.js').includes('getProgramParameter('), false);
 });

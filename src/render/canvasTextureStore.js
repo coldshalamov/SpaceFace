@@ -3,7 +3,7 @@
 // textures on the main thread — its header measures ~49 MB + 12.3 MB of scratch allocations
 // for one 1024px fbm pass — and visualFactory keeps every texture alive precisely because
 // generation is the costly part. This module persists the built canvases as lossless PNG
-// blobs in IndexedDB keyed by the texture key, mirroring programBinaryCache: the first boot
+// blobs in IndexedDB keyed by the texture key: the first boot
 // builds and backfills, later boots preload the stored set while the loading screens play and
 // the builders never run. Same pixels by construction (PNG is lossless and the builders are
 // pure given their args and seed), so nothing visible changes.
