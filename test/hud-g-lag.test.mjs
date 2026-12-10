@@ -298,12 +298,6 @@ function mountTestFixture(options = {}) {
   hudRoot.id = 'hud';
   doc.body.appendChild(hudRoot);
 
-  const aimReticle = doc.createElement('div');
-  aimReticle.id = 'aim-reticle';
-  const reticleSvg = doc.createElement('svg');
-  aimReticle.appendChild(reticleSvg);
-  doc.body.appendChild(aimReticle);
-
   globalThis.document = doc;
   globalThis.window = {
     innerWidth: 1920,
@@ -424,7 +418,6 @@ function mountTestFixture(options = {}) {
     doc,
     hudRoot,
     alertsRoot,
-    aimReticle,
     player,
     state,
     bus,
@@ -592,10 +585,9 @@ test('HUD elements experience optical G-lag during violent bank turns and recove
     assert.ok(turningOffset.x < -1.5, `turn should produce leftward optical lag, got ${turningOffset.x}`);
     assert.ok(turningOffset.x >= -5.5, `must be strictly bounded, got ${turningOffset.x}`);
 
-    // Verify aim-reticle inner element has the translate3d transform applied
-    const reticleInner = fx.aimReticle.firstElementChild;
-    assert.ok(reticleInner, 'reticle inner element exists');
-    assert.match(reticleInner.style.transform, /translate3d\(-?\d+\.\d+px,/);
+    // fh2-feel-frame-16: there is no DOM aim reticle to paint — the fixture mounts none and
+    // the HUD must run the turn (and the lag above) without looking one up.
+    assert.equal(fx.doc.getElementById('aim-reticle'), null, 'no aim-reticle element exists');
 
     // Stop turning and settle for 1.2s (75 frames)
     fx.player.angVel = 0;

@@ -19,23 +19,9 @@ export const HUD_CSS = `
   #hud > * { pointer-events:none; }
   #hud > .sf-cargo-panel { pointer-events:auto; }
   #hud > .sf-rightdock, #hud > .sf-command-deck, #hud > .sf-overview { pointer-events:auto; }
-  body.ui-modal-open #aim-reticle,
   body.ui-modal-open #pilot-portrait { display:none !important; }
   body.ui-modal-open #alerts,
   body.ui-modal-open #toasts { opacity:0 !important; pointer-events:none !important; }
-
-  /* Aim feedback follows the mouse; the labeled combat-stick sight stays at center. */
-  #aim-reticle { transition:none; }
-  #aim-reticle svg * { filter:none !important; }
-  #aim-reticle .sf-reticle-shape--bracket { display:none; }
-  #aim-reticle[data-mode="auto"] .sf-reticle-shape--open { display:none; }
-  #aim-reticle[data-mode="auto"] .sf-reticle-shape--bracket { display:block; }
-  .sf-reticle-mode-label { display:none; position:absolute; top:100%; left:50%;
-    transform:translateX(-50%); white-space:nowrap; font-family:var(--dp-face-etch);
-    font-size:var(--dp-fs-data); color:var(--dp-ink); background:var(--dp-void); padding:2px 6px; }
-  #aim-reticle[data-mode="auto"] .sf-reticle-mode-label { display:block; }
-  #aim-reticle.autofire > svg { animation:sf-reticlepulse 1.4s ease-in-out infinite alternate; }
-  @keyframes sf-reticlepulse { from { opacity:.88; } to { opacity:1; } }
 
   /* ===== bottom-left: ship schematic + thin micro-bars (Tactical Visor §3C) ===== */
   /* Container is now chromeless — no panel background, border, or blur. */
@@ -675,30 +661,6 @@ export const HUD_CSS = `
   .sf-momentum-sink[data-relation="hostile"] .sf-momentum-sink__axis::after { border-color:var(--sf-hostile); }
   .sf-momentum-sink[data-relation="hostile"] .sf-momentum-sink__label { color:var(--sf-hostile); }
 
-  /* Lead pip (BP-02 combat ceiling) — world-space marker showing where to aim so a shot fired NOW
-     intercepts the moving target. A hollow reticle-ring the player walks their crosshair onto. Tints
-     amber→green as the crosshair converges (solved via the SAME lead solver the guns use). */
-  .sf-leadpip { position:absolute; left:0; top:0; width:22px; height:22px; pointer-events:none; z-index:13;
-    opacity:0; visibility:hidden; will-change:transform;
-    transition:opacity .1s ease, visibility 0s linear .1s;
-    --pip-glow:255,196,84; }
-  .sf-leadpip.visible { visibility:visible; opacity:.92; transition:opacity .1s ease; }
-  .sf-leadpip.on-solution { --pip-glow:120,240,150; }
-  .sf-leadpip__svg { width:100%; height:100%; overflow:visible; }
-  .sf-leadpip__full, .sf-leadpip__arc {
-    fill:none; stroke:var(--hud-cyan); stroke-width:1.6; vector-effect:non-scaling-stroke; }
-  .sf-leadpip__arc { stroke-linecap:round; }
-  .sf-leadpip.on-solution .sf-leadpip__full { opacity:1; }
-  .sf-leadpip.on-solution .sf-leadpip__arc { opacity:0; }
-  .sf-leadpip:not(.on-solution) .sf-leadpip__full { opacity:0; }
-  .sf-leadpip:not(.on-solution) .sf-leadpip__arc { opacity:1; }
-  .sf-leadpip__tick { stroke:var(--hud-cyan); stroke-width:1.5; stroke-linecap:round; }
-  /* Blocked (packet 02): the pip is struck through and quiet — the slash is the shape cue. */
-  .sf-leadpip__deny { display:none; stroke:var(--sf-hostile); stroke-width:1.8; stroke-linecap:round; }
-  .sf-leadpip[data-denial="blocked"] .sf-leadpip__deny { display:inline; }
-  .sf-leadpip[data-denial="blocked"] .sf-leadpip__full,
-  .sf-leadpip[data-denial="blocked"] .sf-leadpip__arc { opacity:.5; }
-
   /* LINE TARGET tag (packet 02, src/combat/targetTruth.js) — a word with a mark, anchored under the
      hull the Massline has claimed the guns for when that hull is NOT the selection. The mark is a
      hairline running into a diamond node (the line landing on a body), so the tag reads without
@@ -878,10 +840,7 @@ export const HUD_CSS = `
     .sf-discovery-plate__kicker { color:CanvasText; }
   }
   @media (forced-colors: active) {
-    .sf-leadpip__svg { filter:none; }
-    .sf-leadpip__full, .sf-leadpip__arc, .sf-leadpip__tick { stroke:CanvasText; }
     .sf-aimtag { color:CanvasText; text-shadow:none; forced-color-adjust:none; }
-    .sf-leadpip__deny { stroke:CanvasText; }
     .sf-threat-halo__slot--arc .sf-threat-halo__arc {
       color:CanvasText; forced-color-adjust:none;
     }
@@ -1970,7 +1929,6 @@ export const HUD_CSS = `
   .sf-lockring .sf-lockring__fill { stroke:var(--k-bone-38); }
   .sf-lockring__label { font-family:var(--k-text); font-size:var(--dp-fs-data); color:var(--k-bone-62); }
   .sf-lockdiamond__inner { color:var(--k-text-live); }
-  .sf-leadpip__full, .sf-leadpip__arc, .sf-leadpip__tick { stroke:var(--k-text-live); }
   .sf-gravity-mark__ring { border-color:var(--k-text-live); }
   .sf-gravity-mark__core { background:var(--k-text-live); }
   .sf-gravity-mark__label, .sf-momentum-sink__label { font-family:var(--k-text); font-size:var(--dp-fs-data); }
@@ -2836,13 +2794,7 @@ export const HUD_CSS = `
   #hud #sf-onboarding .sf-ob-hint, #hud #sf-onboarding .sf-ob-flavor { color:var(--hud-muted); }
   #hud #sf-onboarding .sf-ob-progress { color:var(--dp-lamp); }
 
-  /* --- aim reticle: the gunsight is the lamp, not a stray blue. CSS paint outranks the SVG's
-         presentation attributes (uiRoot.js RETICLE_SVG), so the art stays one shared source. --- */
-  #aim-reticle .sf-reticle-shape { stroke:var(--dp-lamp); }
-  #aim-reticle > svg > circle { fill:var(--dp-lamp-hot); }
-  #aim-reticle > svg { filter:drop-shadow(0 0 3px var(--dp-lamp-bloom-soft)); }
-
-  /* --- world marks near the reticle ride the lamp ramp. The lock instrument is stage-voiced
+  /* --- world marks ride the lamp ramp. The lock instrument is stage-voiced
          (bone rest → paper tracking → Hand locked, red only for an actual missile threat), so
          the ramp is restated per stage at this sheet-winning specificity rather than as one
          flat base that would pin every stage to the lamp. --- */
@@ -2861,7 +2813,6 @@ export const HUD_CSS = `
   #hud .sf-lockdiamond[data-stage="tracking"] .sf-lockdiamond__inner { color:var(--dp-phos); }
   #hud .sf-lockdiamond[data-stage="locked"] .sf-lockdiamond__inner { color:var(--dp-lamp); }
   #hud .sf-lockdiamond.locked-tgt .sf-lockdiamond__inner { color:var(--k-red); }
-  #hud .sf-leadpip__full, #hud .sf-leadpip__arc, #hud .sf-leadpip__tick { stroke:var(--dp-lamp); }
   #hud .sf-gravity-mark__ring { border-color:var(--hud-paper); }
   #hud .sf-gravity-mark__core { background:var(--hud-paper); }
   #hud .sf-gravity-mark__label, #hud .sf-momentum-sink__label { color:var(--hud-paper); }
@@ -3348,8 +3299,6 @@ export const HUD_CSS = `
     #hud #sf-wpnstat { background:Canvas; background-image:none; border:1px solid CanvasText; box-shadow:none; forced-color-adjust:none; }
     #hud .sf-band-hud__button { background:ButtonFace; background-image:none; color:ButtonText; border:1px solid ButtonText; box-shadow:none; }
     #hud .sf-band-hud__button:focus-visible { outline:2px solid Highlight; outline-offset:2px; }
-    #aim-reticle .sf-reticle-shape { stroke:CanvasText; }
-    #aim-reticle > svg > circle { fill:CanvasText; }
   }
 
   /* ===== receipt decay: the line's remaining life as a hairline (Signal Toasts step) =====
@@ -3398,8 +3347,7 @@ export const HUD_CSS = `
 
   /* --- Flight HUD attention contract: ONE attribute (data-hud-attention="teach|fight|calm")
          owns secondary chrome visibility. In fight and teach, keep the flight screen quiet. --- */
-  #aim-reticle { z-index:9; }
-  #hud .sf-lockdiamond, #hud .sf-leadpip, #hud .sf-aimtag { z-index:5; }
+  #hud .sf-lockdiamond, #hud .sf-aimtag { z-index:5; }
   #hud > .sf-leftcontext, #hud .sf-rightdock, #hud .orr-hud-cluster { z-index:14; }
   #hud .sf-vtape { display:none !important; }
   #hud .sf-stableload, #hud .sf-hudphase { display:none !important; }

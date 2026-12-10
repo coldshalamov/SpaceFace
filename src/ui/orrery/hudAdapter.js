@@ -550,6 +550,9 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     armor: finite(p.armorHp), armorMax: finite(p.armorMax, 0),
     energy: finite(p.cap), energyMax: finite(p.capMax, 0),
     heat: finite(heat && heat.frac),
+    // Autofire: the heat row carries the one short word AUTO while the combat stick owns fire
+    // (there is no DOM gunsight pulse any more — fh2-feel-frame-16).
+    autoFire: !!(state && state.input && state.input.autoFire),
     // W2-1: the lock the gauge must name — flightCluster reads these to show the countdown.
     heatLocked: !!(heat && heat.locked),
     heatOverheated: !!(heat && heat.overheated),

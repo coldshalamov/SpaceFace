@@ -1101,8 +1101,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const heatPct = Math.round(heatF * 100);
     const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
       ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
-    if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
-    else setText(heatVal, `${heatPct}%${heatLockSuffix}`);
+    const heatAutoSuffix = d.autoFire === true ? ' AUTO' : '';
+    if (heatRoll) heatRoll.set(heatPct, heatLockSuffix + heatAutoSuffix);
+    else setText(heatVal, `${heatPct}%${heatLockSuffix}${heatAutoSuffix}`);
     readouts?.setHeat(heatF);
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
     const heatSlotList = Array.isArray(d.heatSlots) ? d.heatSlots : EMPTY_LIST;

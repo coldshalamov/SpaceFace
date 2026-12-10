@@ -19,7 +19,6 @@ import { mountWhyReveal } from './whyReveal.js';
 import { createUiInput } from './input.js';
 import { isConfirmOpen, bindConfirmBus } from './confirm.js';
 import { setPromptScheme, setPromptBindings } from './controlPrompts.js';
-import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { ensureHudStylesheet } from './views/hudStylesheet.js';
 import { isHostileToPlayer, isWreckLike, SCANNER_CONTACT_RANGE } from '../systems/scanner.js';
 import { targetDisplayName } from './targetPanel.js';
@@ -66,23 +65,6 @@ import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
 import { installStationExitGate } from './station/stationHubModel.js';
 
 export { saveErrorText };
-
-// Clean inline UI art (replaces the captioned reference-sheet .jpg assets that rendered text).
-const RETICLE_SVG = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;overflow:visible">
-  <g class="sf-reticle-shape sf-reticle-shape--open" fill="none" stroke="#4f8fdd" stroke-width="2" stroke-linecap="round">
-    <circle cx="50" cy="50" r="30" opacity="0.85"/>
-    <circle cx="50" cy="50" r="40" opacity="0.18"/>
-    <line x1="50" y1="6" x2="50" y2="20"/><line x1="50" y1="80" x2="50" y2="94"/>
-    <line x1="6" y1="50" x2="20" y2="50"/><line x1="80" y1="50" x2="94" y2="50"/>
-  </g>
-  <g class="sf-reticle-shape sf-reticle-shape--bracket" fill="none" stroke="#4f8fdd" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="50" y1="34" x2="50" y2="42"/><line x1="50" y1="58" x2="50" y2="66"/>
-    <line x1="34" y1="50" x2="42" y2="50"/><line x1="58" y1="50" x2="66" y2="50"/>
-    <path d="M26 34h12V22"/><path d="M74 34H62V22"/>
-    <path d="M26 66h12v12"/><path d="M74 66H62v12"/>
-  </g>
-  <circle cx="50" cy="50" r="3" fill="#4f8fdd"/>
-</svg>`;
 
 // Presentation owns the pointer's location independently of transient gameplay input.
 // Menus, focus release and input fences clear input.pointerScreen.active without moving
@@ -133,7 +115,7 @@ export function flightReticlePosition(state, width, height, visualPointer) {
   return { x: pointer.x, y: pointer.y };
 }
 
-// CONTROLLER-1: stick aim has no mouse pointer — the reticle is the projected aimWorld the
+// CONTROLLER-1: stick aim has no mouse pointer — the sight is the projected aimWorld the
 // input system already places at the stick's deflection distance (and eases onto a hostile
 // under the soft assist). Clamped at the screen edge so the crosshair never vanishes when
 // the aim point drifts off-frame. Exported so tests can pin the projection directly.
@@ -1087,21 +1069,10 @@ export const ui = {
 
     this.windowTitle = installWindowTitle(document, { bus: this.bus, read: () => readWindowTitleView(this.state) });
 
-    // === UI: aiming reticle ===
-    // (The pilot-helmet avatar was removed — it read as a first-person-visor motif that doesn't fit
-    // this third-person chase-cam game, and it sat on every screen as an unexplained symbol.)
-    // The native target cursor owns ordinary mouse flight. This independent DOM marker
-    // carries the centered combat-stick and pad sight, outside HUD effects.
-    const reticle = document.createElement('div');
-    reticle.id = 'aim-reticle';
-    reticle.dataset.mode = 'manual';
-    reticle.innerHTML = RETICLE_SVG;
-    reticle.setAttribute('aria-hidden', 'true');
-    const reticleModeLabel = document.createElement('span');
-    reticleModeLabel.className = 'sf-reticle-mode-label';
-    reticle.appendChild(reticleModeLabel);
+    // No DOM gunsight: the world pointer (render/targetReticle.js) is the one aiming mark.
+    // This block only owns the native cursor's mode (mouse image, stick, or the world pointer
+    // taking over) and the combat-stick deflection widget below.
     const hudRoot = document.getElementById('hud');
-    document.getElementById('ui-root').appendChild(reticle);
     const flightPointer = createFlightPointerTracker(window, document);
     const nativeCursor = installNativeFlightCursor(document);
 
@@ -1109,7 +1080,6 @@ export const ui = {
       flightPointer.destroy();
       nativeCursor.destroy();
       document.body.classList.remove('sf-flight-cursor', 'sf-flight-pointer', 'sf-flight-pointer-world');
-      reticle.remove();
       this._syncFlightCursor = null;
       this._destroyFlightCursor = null;
     };
@@ -1123,26 +1093,17 @@ export const ui = {
     let lastStickTransform = null;
     let lastStickActive = null;
 
-    let lastReticleX = NaN;
-    let lastReticleY = NaN;
-    let lastReticleDisplay = null;
     let lastWorldPointer = false;
-    let lastReticleMode = null;
     let lastCursorMode = null;
 
     // Bind-sheet copy lives in Help / Settings. The flight windshield no longer mounts a key laundry.
     setPromptScheme(this.state && this.state.settings && this.state.settings.gameplay
       && this.state.settings.gameplay.controlScheme);
     setPromptBindings(this.state);
-    const refreshReticleModeLabel = () => {
-      reticleModeLabel.textContent = `Combat stick · ${resolveActionLabel(this.state, 'autoFire')} to exit`;
-    };
-    refreshReticleModeLabel();
     this.bus.on('settings:changed', () => {
       setPromptScheme(this.state && this.state.settings && this.state.settings.gameplay
         && this.state.settings.gameplay.controlScheme);
       setPromptBindings(this.state);
-      refreshReticleModeLabel();
       // Read the applied palette after the settings listeners update accessibility classes.
       queueMicrotask(() => nativeCursor.refresh());
     });
@@ -1152,7 +1113,7 @@ export const ui = {
       const autoTarget = !!(visible && st && st.input && st.input.autoFire);
       const viewW = typeof innerWidth === 'number' ? innerWidth : 0;
       const viewH = typeof innerHeight === 'number' ? innerHeight : 0;
-      // CONTROLLER-1: a live pad-aim stick outranks any parked mouse pointer — the reticle
+      // CONTROLLER-1: a live pad-aim stick outranks any parked mouse pointer — the sight
       // tracks the projected aimWorld the sim already authored.
       const padPosition = autoTarget ? null : padAimReticlePosition(this, st, viewW, viewH);
       const position = padPosition
@@ -1160,8 +1121,8 @@ export const ui = {
       const flightStick = st && st.input && st.input.autoTargetVector;
       // Tick-independent pointer-lock watchdog: the sim-side reconcile stops while a menu
       // freezes ticks, so a lock held — or granted late — outside pure-flight+G-mode would
-      // otherwise strand the player with no OS cursor (hidden by the lock) and no reticle
-      // (hidden with the HUD). This sync runs every render frame in every UI state, so the
+      // otherwise strand the player with no OS cursor (hidden by the lock) and no world
+      // pointer (hidden with the HUD). This sync runs every render frame in every UI state, so the
       // invariant cannot stick; the mode itself is untouched and re-acquires on the next
       // canvas mousedown.
       if (typeof document !== 'undefined' && document.pointerLockElement
@@ -1169,16 +1130,13 @@ export const ui = {
         && typeof document.exitPointerLock === 'function') {
         try { document.exitPointerLock(); } catch (_) { /* best effort: the next frame retries */ }
       }
-      // `reticle` created above is the only element with id 'aim-reticle': the old
-      // getElementById could only ever resolve to it (or nothing) — skip the per-frame lookup.
-      const reticleEl = reticle;
       // Only combat-stick mode hides the native pointer for a centered sight. Ordinary
       // flight always selects the native target image, even before the first mouse event
       // or after a transient focus/input reset. Windows/browser owns its actual position.
-      // Pad aim keeps the reticle alive without a focused mouse pointer; the DOM marker is
-      // the crosshair, so the OS cursor hides (stick mode) while the stick is steering it.
+      // Pad aim needs no focused mouse pointer: the OS cursor hides (stick mode) while the
+      // stick is steering the sight.
       const targetCursorVisible = !!(reticleAlive && position
-        && (flightPointer.pointer.focused || padPosition) && reticleEl.isConnected);
+        && (flightPointer.pointer.focused || padPosition));
       const cursorMode = padPosition && visible ? 'stick'
         : flightCursorMode(st, visible, targetCursorVisible);
       if (lastCursorMode !== cursorMode) {
@@ -1193,23 +1151,6 @@ export const ui = {
       if (worldPointer !== lastWorldPointer) {
         lastWorldPointer = worldPointer;
         document.body.classList.toggle('sf-flight-pointer-world', worldPointer);
-      }
-      const nextReticleDisplay = targetCursorVisible ? 'block' : 'none';
-      if (lastReticleDisplay !== nextReticleDisplay) {
-        lastReticleDisplay = nextReticleDisplay;
-        reticleEl.style.display = nextReticleDisplay;
-      }
-      const nextReticleMode = st && st.input && st.input.autoFire ? 'auto'
-        : (padPosition ? 'pad' : 'manual');
-      if (lastReticleMode !== nextReticleMode) {
-        lastReticleMode = nextReticleMode;
-        reticleEl.dataset.mode = nextReticleMode;
-      }
-      // Soft-assist cue: the reticle eases onto a hostile — tint it hot so the pull reads.
-      const assistOn = !!(padPosition && st && st.input && st.input.aimAssistTargetId != null);
-      if (assistOn !== (reticleEl.dataset.assist === '1')) {
-        if (assistOn) reticleEl.dataset.assist = '1';
-        else delete reticleEl.dataset.assist;
       }
       const nextStickDisplay = autoTarget ? 'block' : 'none';
       if (lastStickDisplay !== nextStickDisplay) {
@@ -1230,18 +1171,6 @@ export const ui = {
           lastStickActive = stickActive;
           autoTargetFlightStick.classList.toggle('is-active', stickActive);
         }
-      }
-      const x = position && position.x;
-      const y = position && position.y;
-      if (position && (!Number.isFinite(lastReticleX) || Math.abs(x - lastReticleX) > 0.1
-        || !Number.isFinite(lastReticleY) || Math.abs(y - lastReticleY) > 0.1)) {
-        const next = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%)`;
-        if (reticleEl._sfHudTransform !== next) {
-          reticleEl._sfHudTransform = next;
-          reticleEl.style.transform = next;
-        }
-        lastReticleX = x;
-        lastReticleY = y;
       }
       if (!visible) return;
     };

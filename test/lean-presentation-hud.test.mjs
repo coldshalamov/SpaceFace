@@ -37,6 +37,10 @@ class HudText {
   constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
   get textContent() { return this._text; }
   set textContent(value) { this._text = String(value); }
+  // A real Text node's data IS its text: the cluster's rolling percent writes suffixes
+  // (the AUTO word included) through data, so the fake must mirror it into textContent.
+  get data() { return this._text; }
+  set data(value) { this._text = String(value); }
 }
 
 class HudElement {
@@ -299,10 +303,6 @@ function mountLeanFixture({ motionReduce = false } = {}) {
   const hudRoot = doc.createElement('div');
   hudRoot.id = 'hud';
   doc.body.appendChild(hudRoot);
-  const aimReticle = doc.createElement('div');
-  aimReticle.id = 'aim-reticle';
-  aimReticle.appendChild(doc.createElement('svg'));
-  doc.body.appendChild(aimReticle);
   const alertsRoot = doc.createElement('div');
   alertsRoot.id = 'alerts';
   doc.body.appendChild(alertsRoot);
@@ -366,7 +366,7 @@ function mountLeanFixture({ motionReduce = false } = {}) {
   };
   const hud = createHud({ bus, state, helpers });
   return {
-    doc, hudRoot, aimReticle, player, state, bus, hud,
+    doc, hudRoot, player, state, bus, hud,
     record: hud.getPresentationLean(),
     // The production path: uiRoot calls frame(dt, true), so the HUD's own scheduler carries the
     // readouts, mission tracker, context row and target card on a real (advancing) clock.
@@ -533,7 +533,7 @@ test('lean: nothing changes -> zero DOM writes, and the families skip', () => {
     const writes = countDomWrites(fx.doc, () => fx.steps(30));
     assert.deepEqual(realWrites(writes), [], `a settled lean frame must not repaint: ${realWrites(writes).slice(0, 8).join(', ')}`);
     const after = HUD_FAMILIES.map((_, i) => fx.record.stats(i));
-    for (const name of ['RETICLE', 'GLOC', 'READOUTS', 'MISSION_TRACKER', 'CONTEXT_ROW']) {
+    for (const name of ['GLOC', 'READOUTS', 'MISSION_TRACKER', 'CONTEXT_ROW']) {
       const i = HUD_FAMILY[name];
       assert.ok(after[i].skips > before[i].skips, `${name} must skip while its inputs hold still`);
     }
@@ -634,21 +634,35 @@ test('lean: the G-LOC vignette fades, then sleeps (display none after 220 ms) an
   }
 });
 
-test('lean: the reticle keeps its optical g-lag on the 0.25 px grid and settles to the plain form', () => {
+test('lean: optical g-lag still steps with no DOM reticle to paint (fh2-feel-frame-16)', () => {
   const fx = mountLeanFixture();
   try {
-    const inner = fx.aimReticle.firstElementChild;
+    assert.equal(fx.doc.getElementById('aim-reticle'), null, 'no aim-reticle element exists');
     fx.steps(5);
     fx.player.angVel = 3.5;
     fx.steps(15);
-    const m = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px,0\) scale\(1\.000\)/.exec(inner.style.transform);
-    assert.ok(m, `turning lags the crosshair: ${inner.style.transform}`);
-    const x = Number(m[1]);
+    const x = fx.hud.getGLagOffset().x;
     assert.ok(x < -1.25, `the lag leans away from the turn, got ${x}`);
-    assert.equal(Number.isInteger(x * 4), true, 'the painted offset sits on the 0.25 px grid');
     fx.player.angVel = 0;
     fx.steps(90);
-    assert.equal(inner.style.transform, 'scale(1.000)', 'a settled crosshair returns to the plain transform');
+    assert.deepEqual(fx.hud.getGLagOffset(), { x: 0, y: 0 }, 'a settled spring returns to exactly zero');
+  } finally {
+    fx.restore();
+  }
+});
+
+test('lean: autofire puts the one word AUTO on the weapon heat row and takes it away', () => {
+  const fx = mountLeanFixture();
+  try {
+    const heatTexts = () => fx.hudRoot.querySelectorAll('.orr-value').map((n) => n.textContent).join('|');
+    fx.steps(10);
+    assert.ok(!heatTexts().includes('AUTO'), `no AUTO word while autofire is off: ${heatTexts()}`);
+    fx.state.input.autoFire = true;
+    fx.steps(10);
+    assert.ok(heatTexts().includes('AUTO'), `the heat row says AUTO under autofire: ${heatTexts()}`);
+    fx.state.input.autoFire = false;
+    fx.steps(10);
+    assert.ok(!heatTexts().includes('AUTO'), `the AUTO word leaves with autofire: ${heatTexts()}`);
   } finally {
     fx.restore();
   }

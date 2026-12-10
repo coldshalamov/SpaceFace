@@ -225,7 +225,7 @@ test('HUD-POWER-BAR: readRailModel marks unowned bomb rack absent so no empty so
   assert.equal(ord['4'].hidden, true, 'unowned power has no tile on the bar');
 });
 
-test('HUD-POWER-BAR: Field Build calm proximity and aim-cursor layering stay below HUD panels', () => {
+test('HUD-POWER-BAR: Field Build calm proximity holds and no DOM gunsight or lead pip remains in the flight CSS', () => {
   const emptyCalm = baseState({ simTime: 240 });
   assert.equal(hasNearbyClaimableOrOwnedBody(emptyCalm), false);
   const rock = { id: 77, type: 'asteroid', alive: true, radius: 32, pos: { x: 240, y: 0, z: 0 }, data: {} };
@@ -236,7 +236,9 @@ test('HUD-POWER-BAR: Field Build calm proximity and aim-cursor layering stay bel
   assert.equal(hasNearbyClaimableOrOwnedBody(emptyCalm), false);
 
   const hudCss = fs.readFileSync(new URL('../styles/hud-flight.generated.css', import.meta.url), 'utf8');
-  assert.match(hudCss, /#aim-reticle\s*\{\s*z-index:\s*9;/, 'aim reticle sits under #hud panels');
-  assert.match(hudCss, /#hud\s+\.sf-lockdiamond,\s*#hud\s+\.sf-leadpip,\s*#hud\s+\.sf-aimtag\s*\{\s*z-index:\s*5;/);
+  // fh2-feel-frame-16: the DOM gunsight and lead pip are deleted — neither selector may return.
+  assert.doesNotMatch(hudCss, /#aim-reticle/, 'no DOM gunsight CSS remains');
+  assert.doesNotMatch(hudCss, /\.sf-leadpip/, 'no DOM lead-pip CSS remains');
+  assert.match(hudCss, /#hud\s+\.sf-lockdiamond,\s*#hud\s+\.sf-aimtag\s*\{\s*z-index:\s*5;/);
   assert.match(hudCss, /#hud\s*>\s*\.sf-leftcontext,\s*#hud\s+\.sf-rightdock,\s*#hud\s+\.orr-hud-cluster\s*\{\s*z-index:\s*14;/);
 });

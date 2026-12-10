@@ -110,7 +110,6 @@ import {
   objectiveVisible,
 } from './objectiveRecall.js';
 import { mountRadarKit } from './views/flightInstruments.js';
-import { computeLeadPipOverlay, primaryProjSpeed, hasBallisticWeapon } from '../ai/gunnery.js';
 import {
   createTargetTruth, projectTargetTruth, SELECTION_STATUS, TARGET_REASON,
 } from '../combat/targetTruth.js';
@@ -1579,10 +1578,6 @@ const TELL_OBSTACLE_OWNERS = new Set([
   'vitals', 'hud-rail', 'orrery', 'radar', 'caption', 'flight-caption',
   'receipt', 'alert', 'swarm-callout', 'touch-control', 'responsive-overlay',
 ]);
-// The lead pip's open chevron (.sf-leadpip__arc) opens to the left of its 22-unit box, at 180°.
-// The pose pass rotates that open side to face the aim reticle, as the old arc's gap did.
-const LEAD_PIP_GAP_CENTER_OFFSET = Math.PI;
-
 export function doctrineTellKind(payload) {
   if (!payload) return null;
   // Hostile-hands phases specialize the shared kinds: a charging enemy's throw and the mass it
@@ -2691,7 +2686,7 @@ export function createHud(ctx, alerts) {
   // FR-1: prograde (velocity-vector) tick. An always-on, unlabeled read of where inertia carries
   // the ship if thrust cuts now — projected through the authoritative worldToScreen, never a magic
   // screen anchor. It is a gauge (constant size, never animates) that fades out near rest. When it
-  // and the centered aim reticle diverge, you can read "facing vs travel" without instruments.
+  // and the centered sight diverge, you can read "facing vs travel" without instruments.
   const proTick = document.createElement('div');
   proTick.className = 'sf-protick';
   // The wrapper keeps the 8x2 anchor box and its heading rotation (the placement contract is
@@ -2905,20 +2900,6 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  // Lead pip (BP-02) — world-space "aim here" marker at the ballistic lead solution for the current
-  // target. Player-only HUD; solved via the same lead model the guns use (src/ai/gunnery.js).
-  const leadPip = document.createElement('div');
-  leadPip.className = 'sf-leadpip';
-  leadPip.innerHTML =
-    `<svg class="sf-leadpip__svg" viewBox="0 0 22 22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
-      // Diamond + open aiming chevron instead of a circle reticle (owner 2026-11-23).
-      `<polygon class="sf-leadpip__full" points="11,3 19,11 11,19 3,11"/>` +
-      `<path class="sf-leadpip__arc" d="M6.5 4.5 L11 3 L17.5 9.5 M17.5 12.5 L11 19 L6.5 17.5"/>` +
-      `<line class="sf-leadpip__tick" x1="11" y1="2.2" x2="11" y2="5.4"/>` +
-      `<line class="sf-leadpip__tick" x1="2.2" y1="11" x2="5.4" y2="11"/>` +
-      // Packet 02: drawn only while the shot line is BLOCKED (shape, not colour: a struck-through pip)
-      `<line class="sf-leadpip__deny" x1="3.6" y1="18.4" x2="18.4" y2="3.6"/>` +
-    `</svg>`;
   // W2: Adventure sense pips — a fixed pool of six lightweight badges riding the nearest
   // sensed hostiles: ? with a filling suspicion fuse, ! on the fresh spot, RET on the walk home.
   const sensePips = [];
@@ -2991,12 +2972,11 @@ export function createHud(ctx, alerts) {
       setDisplay(pip, true, 'block');
     }
   }
-  const leadPipArc = leadPip.querySelector('.sf-leadpip__arc');
   // Packet 02 target truth. ONE projection (src/combat/targetTruth.js) says what is selected and
-  // what the guns will actually address; the bracket, the pip and this tag all read it. When the
+  // what the guns will actually address; the bracket and this tag both read it. When the
   // Massline owns the guns the effective hull can differ from the selection, and a confident
-  // bracket or pip on the selected hull would lie — so that hull wears a small GUNS tag
-  // (shape + words, never colour alone) and the lead pip rides it with the tether-constrained solve.
+  // bracket on the selected hull would lie — so that hull wears a small GUNS tag
+  // (shape + words, never colour alone).
   const targetTruth = createTargetTruth();
   const lineTargetTag = document.createElement('div');
   lineTargetTag.className = 'sf-aimtag';
@@ -3044,25 +3024,6 @@ export function createHud(ctx, alerts) {
   const contactMarkScreen = { x: 0, y: 0, onScreen: false };
   const contactMarkEdgeWorld = { x: 0, y: 0, z: 0 };
   const contactMarkEdgeScreen = { x: 0, y: 0, onScreen: false };
-  // The pip reads the sim's one lead (`state.player.aimLead` = offset from the target, published every
-  // flight tick by combat/aimPoint.js): the same point the guns fire at. It is drawn on the target's
-  // presented hull plus (dx, dz), and hidden when the lead is not valid or belongs to another lock.
-  // The HUD solves no lead of its own. (frameView.js will swap the presented-position source later.)
-  const noLead = Object.freeze({ valid: false });
-  const simLead = { valid: true, x: 0, z: 0, angle: 0 };
-  const simLeadSolution = (shooter, target) => {
-    const rec = state.player && state.player.aimLead;
-    if (!rec || rec.valid !== true || !target || rec.targetId !== target.id || state.player.targetId !== target.id) return noLead;
-    const anchor = presentedEntityAnchor(target) || target.pos;
-    if (!anchor) return noLead;
-    simLead.x = anchor.x + rec.dx;
-    simLead.z = anchor.z + rec.dz;
-    simLead.angle = Math.atan2(simLead.z - shooter.pos.z, simLead.x - shooter.pos.x);
-    return simLead;
-  };
-  // Shared hidden verdict: computeLeadPipOverlay is only called with a live target; the
-  // no-target path below runs every frame and never mutates the verdict (visible/x/y reads).
-  const leadPipHidden = Object.freeze({ visible: false });
   const threatHalo = createThreatHalo(root, { bus: ctx.bus, lean: true });
   const flightMarkerSource = {
     root,
@@ -3085,8 +3046,6 @@ export function createHud(ctx, alerts) {
     lockDiamond,
     gravityMarkOverlays,
     momentumSinkOverlays,
-    leadPip,
-    leadPipArc,
     sensePips,
     lineTargetTag,
     lineTargetText,
@@ -3735,16 +3694,6 @@ export function createHud(ctx, alerts) {
   on('ui:closeCargo', () => cargoBag.close());
   hudUnsubscribers.push(() => cargoBag.destroy());
 
-  // Reticle accuracy bloom: the crosshair expands with sustained fire and contracts when cool — a
-  // classic combat-readability cue. Driven by the player's own combat:fire events; _recoilBloom
-  // spikes on each shot and decays each frame. Applied as a scale on the reticle's inner SVG (not
-  // the reticle div, whose transform centers it — scaling the div would recenter awkwardly).
-  let _recoilBloom = 0;   // 0 = rested (scale 1), up to ~1 (scale ~1.25) under sustained fire
-  on('combat:fire', (p) => {
-    if (!p || p.ownerId !== state.playerId) return;
-    _recoilBloom = Math.min(1, _recoilBloom + 0.35);
-  });
-
   // WANTED indicator (V2 §20b / cut-list #15): a persistent red alert when the player's heat is
   // above the lawful-engagement threshold. Event-driven from the heat system's heat:changed.
   // INF-077: the alert traces the heat to its convicting incident (see wantedReason.js) —
@@ -3989,7 +3938,6 @@ export function createHud(ctx, alerts) {
       _latchToken += 1; // cancel a latch re-add scheduled just before the player vanished
       setClass(lockDiamond, 'visible', false);
       setDisplay(targetEdge, false);
-      setClass(leadPip, 'visible', false);
       setClass(lineTargetTag, 'visible', false);
       hideContactMarks(0);
       updateGravityMarkOverlays(null);
@@ -4163,58 +4111,21 @@ export function createHud(ctx, alerts) {
     updateGravityMarkOverlays(p);
     updateMomentumSinkOverlays(p);
 
-    // ---- Lead pip (BP-02) — pure gate in gunnery; HUD only applies screen coords ----
-    // The opts literal stays per-call: helpers.worldToScreen is rebound on renderer
-    // regeneration, so a mount-time capture would go stale (the hidden verdict is shared).
-    // Packet 02: the pip belongs on the hull the guns address (the effective target, or a selected
-    // hostile when assist is off), not on the selection when the line has claimed the guns.
+    // The hull the guns address (the effective target, or a selected hostile when assist is
+    // off), not the selection when the line has claimed the guns. There is no DOM lead pip:
+    // the world lead glyph (render/targetReticle.js) is the one lead mark.
     const leadId = truth.leadTargetId;
     const leadEnt = leadId == null ? null : (leadId === tid ? tgt : resolveWorldPresentationEntity(state, leadId));
-    const leadAnchor = leadEnt && leadEnt.alive ? presentedEntityAnchor(leadEnt) : null;
-    const pipOverlay = leadAnchor ? computeLeadPipOverlay(p, leadEnt, state, {
-      worldToScreen: helpers.worldToScreen,
-      isHostileToPlayer,
-      leadSolution: simLeadSolution,
-      hasBallisticWeapon,
-      primaryProjSpeed,
-    }) : leadPipHidden;
-    if (pipOverlay.visible) {
-      stampMarkLive(leadPip);
-      setClass(leadPip, 'visible', true);
-      setHudScreenTransform(leadPip, pipOverlay.x, pipOverlay.y);
-      setClass(leadPip, 'on-solution', pipOverlay.onSolution);
-      const innerPip = leadPip._sfInner || (leadPip._sfInner = leadPip.firstElementChild);
-      if (innerPip) {
-        setLagTranslate(innerPip, opticalGLag.x * 1.05, opticalGLag.y * 1.05);
-      }
-      if (leadPipArc && !pipOverlay.onSolution) {
-        const pointer = state.input && state.input.pointerScreen;
-        const fallbackX = ((typeof window !== 'undefined' && Number.isFinite(window.innerWidth))
-          ? window.innerWidth
-          : 1280) * 0.5;
-        const fallbackY = ((typeof window !== 'undefined' && Number.isFinite(window.innerHeight))
-          ? window.innerHeight
-          : 720) * 0.5;
-        const reticleX = pointer && pointer.active && Number.isFinite(pointer.x) ? pointer.x : fallbackX;
-        const reticleY = pointer && pointer.active && Number.isFinite(pointer.y) ? pointer.y : fallbackY;
-        const angleRad = Math.atan2(reticleY - pipOverlay.y, reticleX - pipOverlay.x);
-        const rotateDeg = ((angleRad - LEAD_PIP_GAP_CENTER_OFFSET) * 180 / Math.PI).toFixed(2);
-        setSvgAttr(leadPipArc, 'transform', `rotate(${rotateDeg} 11 11)`);
-      }
-    } else {
-      setClass(leadPip, 'visible', markStillLive(leadPip));
-    }
-    // Blocked at the point of intent: the straight shot to the hull the pip rides, judged by the same
+    // Blocked at the point of intent: the straight shot to that hull, judged by the same
     // line-of-sight witness and shield-panel intercept the shot obeys (combat/contactClassifier.js).
     if (overlayTick) gunLineBlocked = !!(leadEnt && leadEnt.alive && gunLineDenial(state, p, leadEnt));
     if (!leadEnt) gunLineBlocked = false;
-    setAttr(leadPip, 'data-denial', gunLineBlocked ? 'blocked' : 'none');
     const lineTagWords = gunLineBlocked ? 'GUNS BLOCKED' : 'GUNS';
     setText(lineTargetText, lineTagWords);
     // The GUNS tag: shown only when the guns address a hull that is NOT the selection (the Line
     // has claimed them), so the player is never left reading a confident mark on the wrong ship.
     // It sits under the hull, else over it, and never on an instrument: with neither side clear
-    // it drops its words and the lead pip alone rides the hull.
+    // it drops its words.
     let tagShown = false;
     const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
     if ((lineDivergent || (gunLineBlocked && leadEnt && leadEnt.id === tid)) && helpers.worldToScreen) {
@@ -4230,7 +4141,7 @@ export function createHud(ctx, alerts) {
           const below = effProj.y + hullPx;
           const above = effProj.y - hullPx - WORLD_TAG_H_PX;
           // The hull's own centre inside an instrument (the player's schematic) drops the
-          // words the same way a blocked seat does. The lead pip stays on the hull.
+          // words the same way a blocked seat does.
           const centreBlocked = worldTagCenterCovered(effX, effProj.y, worldTagAvoid.get());
           const effY = centreBlocked ? null
             : (worldTagClear(effX - tagW / 2, below, tagW, WORLD_TAG_H_PX) ? below
@@ -4262,7 +4173,6 @@ export function createHud(ctx, alerts) {
   // ---------------------------------------------------------------------------
   let lowShieldActive = false, lowHullActive = false, lowFuelActive = false, fuelWarnArmed = false;
   let bingoFuelActive = false;
-  let elReticle = null;
   let cachedNavStationId = null;
   let cachedNavEntity = null;
   let cachedNavListLength = -1;
@@ -4931,15 +4841,6 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  let reticleLookedAt = -Infinity;
-  function resolveReticle() {
-    if (elReticle) return;
-    const now = performance.now();
-    if (now - reticleLookedAt < 1000) return;
-    reticleLookedAt = now;
-    elReticle = document.getElementById('aim-reticle');
-  }
-
   function updateTargetArcs() {
     // Packet 02: health rings follow the identity- and sensor-true selection (no rings on a hull
     // the player's sensors cannot see, none on a recycled number).
@@ -5159,7 +5060,7 @@ export function createHud(ctx, alerts) {
       lastObservedPlayerHull = p.hull;
     }
     {
-      // Hull-hit tracking above and the bloom decay below step on every tick; the chip
+      // Hull-hit tracking above steps on every tick; the chip
       // adoption keeps its own once-a-second count. The attention, job, chrome and tether paint
       // runs when its inputs moved, while the line is held (its load animates), or at 2 Hz.
       if (++adoptCommsTicks % 10 === 1) adoptCommsChrome();
@@ -5179,15 +5080,6 @@ export function createHud(ctx, alerts) {
       setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
       if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
-    // Reticle accuracy bloom: decay _recoilBloom toward 0. Sustained fire expands the crosshair
-    // (1 -> 1.25); it contracts as you stop. Purely cosmetic readability.
-    //
-    // HUD-RATE-1: the bloom is computed here but PAINTED by the reticle's own every-frame writer
-    // below, together with the optical G-lag offset. Two writers took turns on the same element's
-    // transform — this tick wrote `scale(1.000)` and the frame wrote `none` — so a settled
-    // crosshair changed its transform twice a frame for no visible difference. One writer, one
-    // transform, one write per actual change.
-    _recoilBloom = Math.max(0, _recoilBloom - dtS * 2.2);
   }
 
   function paintSlowTetherReadouts(tether, latching, ml, resolvedAttention) {
@@ -5237,8 +5129,6 @@ export function createHud(ctx, alerts) {
       syncSwarmGlanceChrome(isSwarmGlass(state));
     }
     updateTetherFeedback(tether, latching, ml);
-    const auto = !!(state.input && state.input.autoFire);
-    if (elReticle) setClass(elReticle, 'autofire', auto);
   }
 
   let leanTrackerWp = null;
@@ -5597,30 +5487,6 @@ export function createHud(ctx, alerts) {
     hudLean.ran(HUD_FAMILY.GLOC);
     return true;
   }
-  // The crosshair paints the g-lag offset at its 0.25 px quantum and the bloom at 0.001: the
-  // spring still steps every frame on raw values, only the write waits for a visible change.
-  // Painting the quantised offset (not the raw one) is what lets a settled spring land exactly on
-  // the plain `scale(1.000)` form instead of freezing a sub-quantum residue on the glass.
-  const reticleLeanOpts = { suffix: '', plain: '' };
-  let reticleLeanEl = null;
-  function paintReticleLean(reticleInner) {
-    const qx = quantiseHudInput(opticalGLag.x, HUD_QUANTA.gLagPx);
-    const qy = quantiseHudInput(opticalGLag.y, HUD_QUANTA.gLagPx);
-    const qb = Math.round(_recoilBloom * 0.25 * 1000);
-    if (reticleLeanEl !== reticleInner) { reticleLeanEl = reticleInner; hudLean.invalidate(HUD_FAMILY.RETICLE); }
-    hudLean.put(HUD_SLOT.gLagX, qx);
-    hudLean.put(HUD_SLOT.gLagY, qy);
-    hudLean.put(HUD_SLOT.bloom, qb);
-    hudLean.put(HUD_SLOT.reticleEl, hudLean.intern(reticleInner));
-    if (!hudLean.due(HUD_FAMILY.RETICLE)) return;
-    hudLean.ran(HUD_FAMILY.RETICLE);
-    const bloomScale = (1 + qb / 1000).toFixed(3);
-    reticleLeanOpts.suffix = ` scale(${bloomScale})`;
-    reticleLeanOpts.plain = `scale(${bloomScale})`;
-    const x = qx === -Infinity ? 0 : qx * HUD_QUANTA.gLagPx;
-    const y = qy === -Infinity ? 0 : qy * HUD_QUANTA.gLagPx;
-    setLagTranslate(reticleInner, x, y, reticleLeanOpts);
-  }
   function updateFlightCargoBarFamily() {
     if (!hudLean.due(HUD_FAMILY.CARGO_BAR)) return;
     hudLean.ran(HUD_FAMILY.CARGO_BAR);
@@ -5677,7 +5543,6 @@ export function createHud(ctx, alerts) {
       ? state.entities.get(state.playerId)
       : null;
     captureLeanFrame(p, frameDt);
-    resolveReticle();
     const swarmTells = isSwarmGlass(state);
     // Lean: a frame with no live tell skips the whole pass (the pass itself has nothing to place).
     if (!swarmTells && anyLiveTell()) updateDoctrineTells(frameDt, false);
@@ -5735,12 +5600,6 @@ export function createHud(ctx, alerts) {
           }
         }
       }
-    }
-
-    resolveReticle();
-    const reticleInner = elReticle && (elReticle._sfInner || (elReticle._sfInner = elReticle.firstElementChild));
-    if (reticleInner) {
-      paintReticleLean(reticleInner);
     }
 
     // ORRERY Cluster: ordnance on the readouts scheduler job, speed/drift every frame; its own
