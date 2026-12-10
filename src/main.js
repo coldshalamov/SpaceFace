@@ -11,7 +11,7 @@ import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, pu
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
 import {
-  collectSimInitStorageKeys, startSimWorker, waitForSimWorkerRehearsalBudget,
+  collectSimInitStorageKeys, startSimWorker,
 } from './runtime/simWorkerChannel.js';
 import { createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
 import { RACING_RECORD_STORAGE_KEY } from './systems/racingSteer.js';
@@ -761,13 +761,10 @@ async function bootBody(handoff = null) {
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'Readying your ship' });
         waitForSimLaneLaunch({
-          // Launch also waits out what remains of the spawn-time rehearsal
-          // budget: a press on the first title frame waits about 6 s from
-          // spawn, a later press waits nothing (readyPromise still gates).
-          readyPromise: Promise.all([
-            simLaneReadyPromise,
-            waitForSimWorkerRehearsalBudget({ spawnedAtMs: simWorkerChannel?.spawnedAtMs }),
-          ]).then(([ready]) => ready),
+          // Launch gates on the ready reply alone: it already follows the
+          // worker's rehearsal and initialisation. The timeout below stays
+          // only as the failure path for a worker that never answers.
+          readyPromise: simLaneReadyPromise,
           timeoutMs: SIM_WORKER_START_CEILING_MS,
           isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
           onReady: () => { simLaneStartWaiting = false; startNewGameTransition(preparedOpeningRoom); },
