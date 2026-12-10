@@ -9,7 +9,7 @@ import { orbitHeadingThrustGate, stepAnchorRelativeOrbitAssist } from '../src/co
 import { STARTER_FIELD_ID, STARTER_FIELD_MACHINE, STARTER_FIELD_SECTOR_ID } from '../src/data/environmentalMachinery.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { zoneAt } from '../src/data/sectorZones.js';
-import { chaseCompositionMotionScale, resolveChaseComposition } from '../src/render/camera.js';
+import { chaseCompositionMotionScale } from '../src/render/camera.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { createBus } from '../src/core/eventBus.js';
 
@@ -157,41 +157,11 @@ test('swing drive: death, respawn, and Continue drop a commit that the wreck no 
   assert.equal(system._swingCommit, null);
 });
 
-test('chase camera leans toward a valid release meeting and keeps that lean under reduced motion', () => {
-  const player = { id: 1, pos: { x: 0, z: 0 }, alive: true, team: 0, hull: 100 };
-  const entities = new Map([[1, player]]);
-  const aimed = {
-    entities,
-    massline2: { throw: { solution: { valid: true, predicted: { x: 200, z: 0 } }, selfSolution: null } },
-  };
-  const composed = resolveChaseComposition(aimed, player, { x: 0, z: 0 });
-  assert.equal(composed.hasReleaseFocus, true);
-  assert.ok(Math.abs(composed.x - 80) < 1e-6, `40% of 200, capped under 140 (x=${composed.x})`);
-  assert.ok(Math.abs(composed.z) < 1e-6);
-
-  const far = {
-    entities,
-    massline2: { throw: { solution: { valid: true, predicted: { x: 1000, z: 0 } } } },
-  };
-  const capped = resolveChaseComposition(far, player, { x: 0, z: 0 });
-  assert.ok(Math.abs(capped.x - 140) < 1e-6, 'a far meeting cannot pull the frame off the hull');
-
-  const missed = {
-    entities,
-    massline2: { throw: { solution: { valid: false, predicted: { x: 200, z: 0 } } } },
-  };
-  const honest = resolveChaseComposition(missed, player, { x: 0, z: 0 });
-  assert.equal(honest.hasReleaseFocus, false);
-  assert.equal(honest.x, 0);
-
-  const plain = resolveChaseComposition({ entities }, player, { x: 0, z: 0 });
-  assert.equal(plain.hasReleaseFocus, false);
-  assert.equal(plain.x, 0);
-
-  assert.equal(chaseCompositionMotionScale({ hasReleaseFocus: true }, true), 1);
+test('reduced motion softens decorative chase bias, never an active attacker (fh2-feel-frame-08 new rule: the release-meeting lean is deleted — a throw tail is framed by the framing subject, not a chase bias)', () => {
   assert.equal(chaseCompositionMotionScale({ hasActiveAttacker: true }, true), 1);
   assert.equal(chaseCompositionMotionScale({ hasTetherFocus: true }, true), 0.35);
   assert.equal(chaseCompositionMotionScale({ hasReleaseFocus: false }, false), 1);
+  assert.equal(chaseCompositionMotionScale({}, true), 0.35);
 });
 
 test('Helios starter yard: the claim cracker sits in the starter rocks, a short hop from the station', () => {

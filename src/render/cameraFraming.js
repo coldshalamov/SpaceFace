@@ -1350,7 +1350,7 @@ export function stepCameraFraming(
   // 2b. Group fit (fh2-feel-frame-07): the pack widening the legacy chase backstop used to
   //     own. Members are this scan's attackers inside GROUP_FIT_RANGE_WU plus per-member
   //     sticky holds (0.8 s) so a juggled targetId cannot pump the frame — the same hold
-  //     semantics resolveChaseComposition ran. Priority is absolute: any Line subject
+  //     semantics the deleted chase composition ran. Priority is absolute: any Line subject
   //     (latched swing, telekinesis aim, live Gyre snare, held lock/hail, flyby lease,
   //     throw tail) owns the frame and group fit stands down entirely; the director queue in
   //     camera.js sits above this whole step and overrides it when it owns the picture.

@@ -21,8 +21,8 @@ import { CameraDirectorMode } from '../src/render/cameraDirector.js';
 import {
   createChaseCamera,
   playerHasActiveAttackerFraming,
-  resolveChaseComposition,
 } from '../src/render/camera.js';
+import { tableChaseFraming, tableWorldToScreen } from '../src/render/tabletopPolicy.js';
 
 // The chase camera constructor reads a viewport for aspect; the pure policy under test does not.
 globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
@@ -103,7 +103,7 @@ test('SF-218: containment warms during the recover ease after a hostile release'
   state.player.tether.active = false; // RELEASE beside the second attacker
 
   let recoverFrames = 0;
-  let minZoomAtRecoverEnd = 0;
+  let recoverZoom = 0;
   let ndcAtRecoverEnd = 0;
   for (let i = 0; i < 240; i++) {
     camera.follow(DT);
@@ -111,15 +111,15 @@ test('SF-218: containment warms during the recover ease after a hostile release'
     const mode = diag.director ? diag.director.mode : null;
     if (mode === CameraDirectorMode.RECOVER) {
       recoverFrames++;
-      minZoomAtRecoverEnd = diag.contextMinZoom;
+      recoverZoom = Math.hypot(camera.obj.position.x - state.camera.focus.x, camera.obj.position.y, camera.obj.position.z - state.camera.focus.z);
       ndcAtRecoverEnd = bodyNdc(camera.obj, state.camera.focus, second).ndc;
     }
   }
   assert.ok(recoverFrames >= 15, `release eases through RECOVER (got ${recoverFrames} frames)`);
   assert.ok(
-    minZoomAtRecoverEnd > 40,
-    `containment must already be warming when RECOVER hands over (got ${minZoomAtRecoverEnd.toFixed(1)}; ` +
-      'the pre-fix dead window held it at exactly 0)',
+    recoverZoom > 100,
+    `containment must already be warming when RECOVER hands over (live zoom ${recoverZoom.toFixed(1)}; ` +
+      'the pre-fix dead window held the ordinary frame at rest distance)',
   );
   assert.ok(
     ndcAtRecoverEnd < 1.25,
@@ -178,8 +178,11 @@ test('SF-218: releasing with no threat nearby relaxes to the old quiet behavior'
   for (let i = 0; i < 60; i++) {
     camera.follow(DT);
     const diag = camera.zoomDiagnostics();
-    assert.equal(diag.contextMinZoom, 0, 'no threat, no containment floor');
-    assert.equal(diag.contextZoomBias, 0, 'no threat, no context zoom bias');
+    // fh2-feel-frame-08 new rule: the contextMinZoom/contextZoomBias diagnostic husks
+    // are deleted; quiet framing is read from the framing output itself.
+    assert.equal(diag.framing.groupFit, false, 'no threat, no group-fit floor');
+    assert.equal(diag.framing.groupFitZoom, 0, 'no threat, no group-fit zoom');
+    assert.ok(diag.dynamicZoom <= diag.baseZoom * 1.01 + 1e-6, 'no threat, the frame does not widen');
   }
 });
 
@@ -237,22 +240,18 @@ test('SF-219: the landmark body never becomes threat composition', () => {
   const withPlace = stateWith(player, [attacker, station]);
   const withoutPlace = stateWith(player, [attacker]);
 
-  const composedWith = resolveChaseComposition(withPlace, player, { x: 0, z: 0 }, VIEW);
-  const composedWithout = resolveChaseComposition(withoutPlace, player, { x: 0, z: 0 }, VIEW);
-
-  assert.equal(composedWith.composedThreatId, attacker.id, 'only the attacker composes');
-  assert.equal(composedWith.nearbyEnemies, 1, 'the station is not counted as an enemy');
+  // fh2-feel-frame-08: settled framing reads through the lane projector (the one
+  // group-fit solver); the landmark is not a composable threat type, so the settled
+  // focus and distance are bit-identical with the place present.
+  const VP = { width: 1600, height: 1000 };
+  const framedWith = tableChaseFraming(withPlace, VP);
+  const framedWithout = tableChaseFraming(withoutPlace, VP);
   assert.deepEqual(
-    {
-      x: composedWith.x, z: composedWith.z,
-      minZoom: composedWith.minZoom, zoomBias: composedWith.zoomBias,
-    },
-    {
-      x: composedWithout.x, z: composedWithout.z,
-      minZoom: composedWithout.minZoom, zoomBias: composedWithout.zoomBias,
-    },
-    'composition is bit-identical with the landmark present — no decorative centering on the place',
+    { x: framedWith.focusX, z: framedWith.focusZ, distance: framedWith.distance },
+    { x: framedWithout.focusX, z: framedWithout.focusZ, distance: framedWithout.distance },
+    'settled framing is bit-identical with the landmark present — no decorative centering on the place',
   );
+  assert.equal(tableWorldToScreen(withPlace, VP, attacker.pos).onScreen, true, 'only the attacker is framed');
 });
 
 // ── D86(b) carry: the attacker-framing channel answers a real contact ────────
@@ -261,15 +260,16 @@ test('D86(b): attacker framing publishes a real armed lock as live combat contex
   const player = ship(1, 0, 0, 0, { radius: 7 });
   const armed = ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
   const ambient = ship(3, 130, 15, 1, { combat: { targetId: null, lockTarget: null } });
+  const VP = { width: 1600, height: 1000 };
 
   const combatState = stateWith(player, [armed]);
   assert.equal(playerHasActiveAttackerFraming(combatState, player), true, 'armed lock is live framing');
-  const composed = resolveChaseComposition(combatState, player, { x: 0, z: 0 }, VIEW);
-  assert.equal(composed.hasActiveAttacker, true);
-  assert.equal(composed.composedThreatId, armed.id);
-  assert.ok(composed.minZoom > 0, 'a real attacker demands its containment floor');
+  const armedDistance = tableChaseFraming(combatState, VP).distance;
 
   const ambientState = stateWith(player, [ambient]);
   assert.equal(playerHasActiveAttackerFraming(ambientState, player), false, 'quiet traffic is not framing');
-  assert.equal(resolveChaseComposition(ambientState, player, { x: 0, z: 0 }, VIEW).hasActiveAttacker, false);
+  const ambientDistance = tableChaseFraming(ambientState, VP).distance;
+  const calmDistance = tableChaseFraming(stateWith(player, []), VP).distance;
+  assert.ok(armedDistance > ambientDistance && ambientDistance >= calmDistance,
+    `a real attacker demands its containment floor past ambient context (armed ${armedDistance.toFixed(1)} > ambient ${ambientDistance.toFixed(1)} >= calm ${calmDistance.toFixed(1)})`);
 });

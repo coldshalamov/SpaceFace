@@ -14,7 +14,7 @@ import {
   restoreFeatureMaps,
   snapshotFeatureMaps,
 } from '../src/data/featureFlags.js';
-import { resolveChaseComposition } from '../src/render/camera.js';
+import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
 
 const SEEDS = [4242, 8008];
 const DT = 1 / 60;
@@ -179,8 +179,10 @@ async function runWitnessedKillSplit(seed) {
       }
     }
 
-    const focus = resolveChaseComposition(state, player, player.pos, { followZoom: 72 });
-    const camera = perspectiveCameraForFocus(focus, focus.minZoom || 72);
+    // fh2-feel-frame-08: the composed frame is read through the lane projector, which
+    // calls the one group-fit solver directly (resolveChaseComposition deleted).
+    const lane = tableChaseFraming(state, { width: 1280, height: 720 });
+    const camera = perspectiveCameraForFocus({ x: lane.focusX, z: lane.focusZ }, lane.distance || 72);
 
     for (const chaser of chasers) {
       const d = Math.hypot(chaser.pos.x - player.pos.x, chaser.pos.z - player.pos.z);

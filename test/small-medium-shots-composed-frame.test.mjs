@@ -14,8 +14,11 @@ import { projectileFlightPlan } from '../src/combat/projectileFlight.js';
 import {
   clampFocusToPlayerSafeRect,
   COMPOSITION_ZOOM_MAX,
-  resolveChaseComposition,
+  playerHasActiveAttackerFraming,
 } from '../src/render/camera.js';
+import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
+// fh2-feel-frame-08: the composed frame is the lane projector's settled framing
+// (tableChaseFraming -> the one group-fit solver); resolveChaseComposition is deleted.
 import { mulberry32 } from '../src/core/rng.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { weapons } from '../src/systems/weapons.js';
@@ -264,23 +267,22 @@ for (const seed of SEEDS) {
           meta: { seed },
         };
 
-        const comp = resolveChaseComposition(state, player, player.pos, cameraView);
-
+        const lane = tableChaseFraming(state, { width: 1600, height: 900 });
         assert.ok(
-          comp.hasActiveAttacker,
+          playerHasActiveAttackerFraming(state, player),
           `Attacker at max range ${maxFiringDistance} must be composed as active attacker`
         );
         assert.ok(
-          comp.minZoom <= COMPOSITION_ZOOM_MAX,
-          `minZoom (${comp.minZoom}) must stay inside COMPOSITION_ZOOM_MAX (${COMPOSITION_ZOOM_MAX})`
+          lane.distance <= COMPOSITION_ZOOM_MAX,
+          `settled distance (${lane.distance}) must stay inside COMPOSITION_ZOOM_MAX (${COMPOSITION_ZOOM_MAX})`
         );
-
+        const comp = { x: lane.focusX, z: lane.focusZ };
         const safeFocus = clampFocusToPlayerSafeRect(comp, player, {
-          zoom: comp.minZoom,
+          zoom: lane.distance,
           fov: FOV,
           aspect: ASPECT,
         });
-        const camera = perspectiveCameraForFocus(safeFocus, comp.minZoom);
+        const camera = perspectiveCameraForFocus(safeFocus, lane.distance);
 
         // Assert player is visible
         assertPointProjectedVisible(camera, player.pos, `Player with threat at angle ${angle.toFixed(2)}`);
@@ -389,13 +391,14 @@ for (const seed of SEEDS) {
       // (exempt wpn_disc_launcher_m — see the composed-frame sweep: its 420 range is authored
       // ricochet flight reach, and this fixture fires at 0.9x that reach, beyond the ceiling)
       if (weaponDef.id !== 'wpn_disc_launcher_m') {
-        const comp = resolveChaseComposition(state, player, player.pos, cameraView);
+        const lane = tableChaseFraming(state, { width: 1600, height: 900 });
+        const comp = { x: lane.focusX, z: lane.focusZ };
         const safeFocus = clampFocusToPlayerSafeRect(comp, player, {
-          zoom: comp.minZoom,
+          zoom: lane.distance,
           fov: FOV,
           aspect: ASPECT,
         });
-        const camera = perspectiveCameraForFocus(safeFocus, comp.minZoom);
+        const camera = perspectiveCameraForFocus(safeFocus, lane.distance);
 
         assertPointProjectedVisible(
           camera,

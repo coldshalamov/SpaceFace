@@ -19,8 +19,8 @@ import {
 import {
   createChaseCamera,
   clampFocusToPlayerSafeRect,
-  resolveChaseComposition,
 } from '../src/render/camera.js';
+import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
 import { createCameraDirector, CameraDirectorMode } from '../src/render/cameraDirector.js';
 import { attachStationHlod } from '../src/render/hlod.js';
 import { render } from '../src/render/renderer.js';
@@ -351,14 +351,14 @@ test('camera follow uses frame-local target; relative composition preserved at f
   assert.ok(Math.abs(cam.obj.position.x) < LOCAL_BOUND + 200);
   assert.ok(Math.abs(cam.obj.position.z) < LOCAL_BOUND + 200);
 
-  // Composition relative offsets identical whether computed in global or local (affine).
-  const focusG = { x: LARGE_GLOBAL.x, z: LARGE_GLOBAL.z };
-  const compGlobal = resolveChaseComposition(state, player, focusG);
-  const playerLocal = { pos: globalToFrame(player.pos, LARGE_ORIGIN) };
-  // After camera membrane, composition should still bias toward threat in the same relative sense.
-  const relGx = compGlobal.x - player.pos.x;
-  const relGz = compGlobal.z - player.pos.z;
-  assert.ok(Math.hypot(relGx, relGz) > 0.5 || !compGlobal.hasThreatFocus);
+  // Settled lane framing at a far origin stays anchored to the player in global
+  // space (fh2-feel-frame-08 new rule: the lane projector calls the group-fit solver
+  // directly — there is no frame-local/global composition pair left to drift apart).
+  const lane = tableChaseFraming(state, { width: 1920, height: 1080 });
+  const relGx = lane.focusX - player.pos.x;
+  const relGz = lane.focusZ - player.pos.z;
+  assert.ok(Math.hypot(relGx, relGz) < 500,
+    `lane focus stays on the far-origin player (rel ${relGx.toFixed(1)},${relGz.toFixed(1)})`);
 
   // Rebase continuity: reprojectFrame shifts focus by delta; entity globals unchanged.
   const beforeFocus = { x: focus.x, z: focus.z };

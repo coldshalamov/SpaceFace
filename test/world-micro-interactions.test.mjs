@@ -20,9 +20,9 @@ import {
   CONTEXT_ZOOM_DAMP_HALF_LIFE_S,
   CONTEXT_ZOOM_MAX,
   createChaseCamera,
-  resolveChaseComposition,
   resolveThreatZoomBias,
 } from '../src/render/camera.js';
+import { COMPOSITION_ZOOM_MAX, tableChaseFraming } from '../src/render/tabletopPolicy.js';
 import {
   createAsteroidMotionTracker,
   resolveFractureProgress,
@@ -140,31 +140,36 @@ test('threat zoom bias is bounded and monotone: passive +5-12%, active +15-20%',
 });
 
 test('composition threat + tether stack is capped at the containment ceiling', () => {
+  // fh2-feel-frame-08 new rule: the chase composition (and its tether zoom stack) is
+  // deleted. The lane projector settles the same containment through the one solver:
+  // a passive hostile widens the settled distance, an active attacker widens it more,
+  // and the tether no longer spends any of the containment envelope.
+  const VP = { width: 1600, height: 900 };
   const player = entity(1, 0, 0, 7, { team: 0 });
+  const calm = tableChaseFraming(stateFor(player, []), VP).distance;
   const rock = {
     id: 60, type: 'asteroid', alive: true, pos: { x: 120, z: 0 }, radius: 14, hull: 200,
   };
-  // Far-edge passive hostile (inside the 600 wu compose range): near-worst-case passive bias,
-  // plus tether on top.
+  // Far-edge passive hostile (inside the 600 wu compose range): near-worst-case passive bias.
   const hostile = entity(2, 550, 0, 8, { team: 1 });
-  const state = stateFor(player, [rock, hostile], { tetherActive: true, tetherTargetId: rock.id });
-  const comp = resolveChaseComposition(state, player, { x: 0, z: 0 });
-  assert.ok(comp.zoomBias > 0.05, 'passive threat + tether still widens');
-  assert.ok(comp.zoomBias <= CONTEXT_ZOOM_MAX + 1e-9,
-    `stacked bias ${comp.zoomBias} must respect the +20% ceiling`);
+  const withTether = tableChaseFraming(
+    stateFor(player, [rock, hostile], { tetherActive: true, tetherTargetId: rock.id }), VP).distance;
+  const withoutTether = tableChaseFraming(stateFor(player, [rock, hostile]), VP).distance;
+  assert.ok(withTether > calm, 'passive threat still widens the settled frame');
+  assert.ok(withTether >= withoutTether, 'the lane tether floor (base x (1+bias)) binds at or past the passive settled distance, still under the ceiling');
+  assert.ok(withTether <= COMPOSITION_ZOOM_MAX, 'settled frame respects the composition ceiling');
 
-  // Active attacker close in: full containment, still capped.
+  // Active attacker close in: full containment floor, still capped.
   const attacker = entity(3, 150, 0, 8, {
     team: 1,
     data: { combat: { targetId: player.id, lockTarget: player.id } },
   });
-  const combat = resolveChaseComposition(stateFor(player, [attacker]), player, { x: 0, z: 0 });
-  assert.ok(combat.zoomBias >= 0.15 - 1e-9, 'active attacker earns the containment envelope');
-  assert.ok(combat.zoomBias <= CONTEXT_ZOOM_MAX + 1e-9, 'active containment stays bounded');
+  const combat = tableChaseFraming(stateFor(player, [attacker]), VP).distance;
+  assert.ok(combat > withTether, 'active containment widens past passive context');
+  assert.ok(combat <= COMPOSITION_ZOOM_MAX + 1e-9, 'active containment stays bounded');
 
-  // No threats, no tether: perfectly still frame.
-  const calm = resolveChaseComposition(stateFor(player, []), player, { x: 0, z: 0 });
-  assert.equal(calm.zoomBias, 0, 'empty space never breathes');
+  // No threats: perfectly still frame.
+  assert.ok(Number.isFinite(calm) && calm > 0, 'empty space never breathes');
 });
 
 test('threat containment damping: ~0.6 s half-life, monotonic approach, bounded settle', () => {

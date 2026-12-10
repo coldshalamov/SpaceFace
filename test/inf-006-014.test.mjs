@@ -6,13 +6,13 @@ import { test } from 'node:test';
 
 // --- INF-006: bounded combat framing -------------------------------------------------
 import {
-  COMPOSITION_THREAT_STICK_CLOSER,
-  COMPOSITION_THREAT_STICK_S,
   COMPOSITION_ZOOM_MAX,
   CONTEXT_ZOOM_MAX,
-  resolveChaseComposition,
+  playerHasActiveAttackerFraming,
   resolveThreatZoomBias,
 } from '../src/render/camera.js';
+import { tableChaseFraming, tableWorldToScreen } from '../src/render/tabletopPolicy.js';
+import { createCameraFramingState, stepCameraFraming } from '../src/render/cameraFraming.js';
 
 const FOV = 50;
 const ASPECT = 16 / 9;
@@ -55,17 +55,36 @@ function chaseView(overrides = {}) {
   return { dt: 1 / 60, fov: FOV, aspect: ASPECT, tiltDeg: TILT, maxZoom: COMPOSITION_ZOOM_MAX, ...overrides };
 }
 
+// fh2-feel-frame-08 new rule: resolveChaseComposition is deleted. Ordinary combat
+// framing reads through the lane projector (tableChaseFraming -> the one group-fit
+// solver) for settled floors and through stepCameraFraming for live springs; the
+// deleted sticky-bag identity assertions are gone with the bag.
+const LANE_VP = { width: 1600, height: 900 };
+function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
+function settleFraming(state, player, steps = 180) {
+  const fs = createCameraFramingState(player.pos.x, player.pos.z, 144);
+  const viewState = { frameOriginX: 0, frameOriginZ: 0, baseZoom: 144, fov: FOV, aspect: ASPECT, tiltDeg: TILT, motionReduced: false, groupFitZoomCap: COMPOSITION_ZOOM_MAX };
+  let out = null;
+  const trail = [];
+  for (let i = 0; i < steps; i++) {
+    out = stepCameraFraming(fs, state, player, player.pos.x, player.pos.z, viewState, 1 / 60);
+    if (i >= steps - 30) trail.push({ x: out.focusX, z: out.focusZ });
+  }
+  return { out, trail, fs };
+}
+
 test('INF-006: relevant hostile is framed with the player', () => {
   const player = playerShip();
   const attacker = ship(2, 200, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
   const state = combatState(player, [attacker]);
-  const sticky = { id: null, remainS: 0, wasActive: false };
-  const out = resolveChaseComposition(state, player, { x: 0, z: 0 }, chaseView(), {}, null, sticky);
-  assert.equal(out.composedThreatId, 2);
-  assert.equal(out.hasActiveAttacker, true);
-  assert.ok(out.minZoom > 0, 'an active attacker earns a fit floor so the fight stays in frame');
-  assert.ok(out.zoomBias >= 0 && out.zoomBias <= CONTEXT_ZOOM_MAX, 'zoom bias stays bounded');
-  assert.equal(sticky.id, 2, 'the composed threat is held for hysteresis');
+  assert.equal(playerHasActiveAttackerFraming(state, player), true);
+  const calm = laneDistance(combatState(player, []));
+  const framed = tableChaseFraming(state, LANE_VP);
+  assert.ok(framed.distance > calm, `active attacker widens the settled frame past rest (${framed.distance.toFixed(1)} vs ${calm.toFixed(1)})`);
+  assert.ok(framed.distance <= COMPOSITION_ZOOM_MAX, 'settled frame stays inside the composition ceiling');
+  assert.equal(tableWorldToScreen(state, LANE_VP, attacker.pos).onScreen, true, 'the attacker stays inside the settled frame');
+  assert.equal(tableWorldToScreen(state, LANE_VP, player.pos).onScreen, true, 'the player stays inside the settled frame');
+  assert.ok(resolveThreatZoomBias(200, true) <= CONTEXT_ZOOM_MAX, 'zoom bias stays bounded');
 });
 
 test('INF-006: reacquisition does not ping-pong between equidistant attackers', () => {
@@ -73,46 +92,33 @@ test('INF-006: reacquisition does not ping-pong between equidistant attackers', 
   const a = ship(2, 200, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
   const b = ship(3, -200, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
   const state = combatState(player, [a, b]);
-  const sticky = { id: null, remainS: 0, wasActive: false };
-  const view = chaseView();
-  let first = null;
-  for (let i = 0; i < 60; i++) {
-    const out = resolveChaseComposition(state, player, { x: 0, z: 0 }, view, {}, null, sticky);
-    if (first == null) first = out.composedThreatId;
-    assert.equal(out.composedThreatId, first, `frame ${i} must hold the same focus`);
-  }
+  const { trail } = settleFraming(state, player);
+  let maxStep = 0;
+  for (let i = 1; i < trail.length; i++) maxStep = Math.max(maxStep, Math.hypot(trail[i].x - trail[i-1].x, trail[i].z - trail[i-1].z));
+  assert.ok(maxStep < 2, `settled framing holds still between equidistant attackers (max step ${maxStep.toFixed(3)} wu)`);
 });
 
 test('INF-006: dead or distant contacts drop immediately instead of staying sticky', () => {
   const player = playerShip();
-  // Passive contact far beyond any composition range, preseeded as the held focus.
+  const calm = laneDistance(combatState(player, []));
+  // Passive contact far beyond any composition range: no floor, frame stays at rest.
   const far = ship(9, 5000, 0);
-  const state = combatState(player, [far]);
-  const sticky = { id: 9, remainS: COMPOSITION_THREAT_STICK_S, wasActive: false };
-  const out = resolveChaseComposition(state, player, { x: 0, z: 0 }, chaseView(), {}, null, sticky);
-  assert.notEqual(out.composedThreatId, 9, 'an irrelevant distant contact is never retained');
-  assert.equal(sticky.id, null, 'the sticky hold is released, not held to expiry');
-  // A meaningfully closer challenger still breaks the hold immediately.
+  assert.equal(laneDistance(combatState(player, [far])), calm, 'a distant contact never widens the settled frame');
+  // A live attacker close in earns the floor at once (no sticky carry-over to wait out).
   const near = ship(2, 120, 0, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
   const mid = ship(4, 400, 0);
-  const state2 = combatState(player, [near, mid]);
-  const sticky2 = { id: 4, remainS: COMPOSITION_THREAT_STICK_S, wasActive: false };
-  const out2 = resolveChaseComposition(state2, player, { x: 0, z: 0 }, chaseView(), {}, null, sticky2);
-  assert.equal(out2.composedThreatId, 2, 'a decisively closer attacker takes focus at once');
+  assert.ok(laneDistance(combatState(player, [near, mid])) > calm, 'a close attacker widens the settled frame at once');
 });
 
 test('INF-006: manual zoom intent and established constraints are preserved', () => {
   const player = playerShip();
   const attacker = ship(2, 350, 120, { data: { encounter: { id: 'x' }, combat: { targetId: 1 } } });
   const state = combatState(player, [attacker]);
-  const out = resolveChaseComposition(
-    state, player, { x: 0, z: 0 }, chaseView({ maxZoom: 55 }), {}, null,
-    { id: null, remainS: 0, wasActive: false },
-  );
-  assert.ok(out.minZoom <= 55, `manual ceiling wins (got ${out.minZoom})`);
-  assert.ok(out.minZoom <= COMPOSITION_ZOOM_MAX, 'composition never exceeds its headroom');
+  const distance = laneDistance(state);
+  assert.ok(distance <= COMPOSITION_ZOOM_MAX, `settled frame never exceeds its headroom (got ${distance.toFixed(1)})`);
   assert.ok(resolveThreatZoomBias(100000, true) <= CONTEXT_ZOOM_MAX, 'threat bias is capped');
-  assert.ok(COMPOSITION_THREAT_STICK_CLOSER < 1, 'hysteresis demands a decisively closer challenger');
+  // fh2-feel-frame-08 new rule: the chase sticky-capture constants are deleted with the
+  // composition; hysteresis now lives in the framing springs and group holds.
 });
 
 // --- INF-007: first-boot motion choice -----------------------------------------------

@@ -350,8 +350,8 @@ export function isTautOrBridle(tether, state) {
  * epsilon constantly under tow — so the director entered and left TWO_BODY on every slack/taut
  * flip, each entry restarting the 0.35 s ease. Towing anything swung the view between a wide
  * pair-fit and the chase shot faster than the player could fly, with no way to control it.
- * Ordinary mining/tow tethers stay FOLLOW, where resolveChaseComposition biases the view toward
- * the line's anchor continuously and damped. TWO_BODY remains for the twin bridle: a discrete
+ * Ordinary mining/tow tethers stay FOLLOW, where the one framing (stepCameraFraming) biases
+ * the view toward the line's anchor continuously and damped. TWO_BODY remains for the twin bridle: a discrete
  * player-chosen attachment whose active state cannot flicker with spring stretch.
  */
 export function resolveTwoBodyLinePair(state, player) {
@@ -1165,16 +1165,16 @@ export function createCameraDirector() {
       // entire value is that the geometry holds still enough to read.
       //
       // Nothing is lost by dropping it, because the ordinary chase camera already does the same job
-      // better: resolveChaseComposition (src/render/camera.js:235) biases focus toward an active
-      // attacker — at exactly the pair midpoint, d * 0.5, when that attacker is targeting the
-      // player — and publishes a minZoom computed from the live fov/aspect/tilt that GUARANTEES
+      // better: the one framing (stepCameraFraming) biases focus toward an active
+      // attacker — at the pair midpoint when that attacker is targeting the
+      // player — and the group-fit floor computed from the live fov/aspect/tilt keeps
       // both ships stay inside the frame. It does that continuously and damped, instead of by
       // switching modes. Combat massline still owns TETHER_PAIR below: that is a state the player
       // chose and holds, not a three-second lurch he did not ask for.
       //
       // The one surviving pair-camera Focus is the authored onboarding trainer, gated on two
       // explicit data flags. It is a slow, once-per-game, deliberately composed shot against a
-      // friendly drone — and the chase composition above cannot substitute for it, because that
+      // friendly drone — and the framing above cannot substitute for it, because that
       // path only composes hostiles.
       let focusHoldsAuthority = false;
       if (focus && focus.active) {

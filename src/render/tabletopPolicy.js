@@ -517,14 +517,6 @@ export function glassHalfExtents(zoom, fovDeg, aspect, tiltDeg = 60) {
 const THREAT_COMPOSE_RANGE = 600;
 const THREAT_COMPOSE_MAX_BIAS = 70;
 const THREAT_COMPOSE_FRACTION = 0.08;
-const TETHER_COMPOSE_MAX_BIAS = 64;
-const TETHER_COMPOSE_FRACTION = 0.12;
-// The throw solver already names where the released body meets its target. Lean the chase
-// focus part of the way there so the thing about to be hit stays in the same frame as the
-// hull. Capped so a far solution cannot yank the picture off the ship; the safe-rect clamp
-// still keeps the hull on screen. This is functional framing, like an active attacker.
-const RELEASE_MEETING_FRACTION = 0.4;
-const RELEASE_MEETING_MAX_BIAS = 140;
 
 /**
  * Reduced motion softens decorative chase bias. An attacker, a gyre, and a live release
@@ -545,8 +537,6 @@ const THREAT_ZOOM_BASE = 0.05;
 const THREAT_ZOOM_RANGE = 0.07;
 const ACTIVE_THREAT_ZOOM_BASE = 0.15;
 const ACTIVE_THREAT_ZOOM_RANGE = 0.05;
-const TETHER_ZOOM_BASE = 0.03;
-const TETHER_ZOOM_RANGE = 0.06;
 
 /**
  * Pure threat-containment zoom bias. `distanceWu` is the composed threat's distance from the
@@ -563,8 +553,6 @@ export function resolveThreatZoomBias(distanceWu, active) {
 // U13: slightly tighter than the 0.80 pair contract so an active attacker stays readable inside the
 // 10% margin even when safe-rect clamping and dodge lead compete for focus.
 const ACTIVE_ATTACKER_SAFE_NDC = 0.55;
-export const COMPOSITION_BIAS_LERP = 1.6;
-export const COMPOSITION_BIAS_SLEW = 90;
 // Threat-containment damping: 0.6 s half-life (ln2/λ = 0.6). Exponential damp never overshoots,
 // so the widened frame glides out and settles — no throttle pulsing, no aggressive snapping.
 export const CONTEXT_ZOOM_DAMP_HALF_LIFE_S = 0.6;
@@ -585,7 +573,6 @@ export const ACTIVE_ATTACKER_LOOKAHEAD_SCALE = 0.6;
 // the composition bias slews between anchors. Hold the current anchor briefly unless a challenger
 // is meaningfully closer or a new active attacker appears.
 export const COMPOSITION_THREAT_STICK_S = 0.80;
-export const COMPOSITION_THREAT_STICK_CLOSER = 0.85; // INF-006 hysteresis: challenger must be < 85% of sticky distance
 // B3b group fit: with one or more hostiles attacking, single-threat composition leaves every
 // attacker but the composed pair off-frame — and even a lone attacker holding past ~330 zoom's
 // depth reach stays invisible. The group pass fits the player plus every active attacker inside
@@ -603,7 +590,6 @@ export const CAMERA_DIRECTOR_COMBAT_MAX_ZOOM = 528;
 // fights out to ~420 wu diagonal, which needs ~420+ of camera distance in the foreshortened depth
 // axis. Manual zoom stays at CAMERA_ZOOM_MAX; only an active-attacker fit spends the extra headroom.
 export const COMPOSITION_ZOOM_MAX = Math.max(CAMERA_ZOOM_MAX, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM);
-const GROUP_FIT_ZOOM_CAP = COMPOSITION_ZOOM_MAX;
 export const GROUP_FIT_RANGE_WU = CAMERA_DIRECTOR_COMBAT_MAX_ZOOM;
 // Group members are fitted inside the visible frame (the metric's own measure), not the 0.55
 // safe rect the single-attacker path guarantees — a furball spread only needs to stay on screen.
@@ -614,22 +600,6 @@ export const GYRE_COMPOSITION_ZOOM_MAX = 640;
 export const GYRE_COMPOSITION_RELEASE_S = 1.6;
 export const GYRE_BOWL_COMPOSITION_ZOOM_MAX = 840;
 export const GROUP_MEMBER_STICK_S = COMPOSITION_THREAT_STICK_S;
-const _groupFitScratchByOwner = new WeakMap();
-const _groupFitDefaultOwner = {};
-function groupFitScratch(owner) {
-  let scratch = _groupFitScratchByOwner.get(owner);
-  if (!scratch) {
-    scratch = { attackers: [], members: [], byId: new Map(), focus: { x: 0, z: 0 }, candidate: [], coords: [], groupFit: { focusX: 0, focusZ: 0, minZoom: 0, active: false, memberCount: 0 } };
-    _groupFitScratchByOwner.set(owner, scratch);
-  }
-  scratch.attackers.length = 0;
-  scratch.members.length = 0;
-  scratch.byId.clear();
-  return scratch;
-}
-// The speed-zoom target is evaluated every frame from a smoothed speed (time constant below),
-// not from raw per-frame velocity. The old 8 Hz re-sample (kept as a compat constant) stepped
-// the target 6–7 times across the starter's 0.8 s spin-up, which the faster ZOOM_LERP exposed
 // as a pulsing zoom.
 export const SPEED_ZOOM_SPEED_SMOOTHING_S = 0.1;
 export const SPEED_ZOOM_SAMPLE_INTERVAL = 0.125; // legacy: sampling is now per-frame on the smoothed speed.
@@ -870,8 +840,8 @@ function extendCompositionMinZoom(minZoom, item, fx, fz, tanHalf, aspect, tilt, 
 }
 
 // ── Group fit solver (fh2-feel-frame-07) ─────────────────────────────────────
-// The B3b pack fit, lifted out of resolveChaseComposition below (fh2-feel-frame-08 deletes
-// that caller; fh2-feel-frame-09 deletes composeGyre's fitGroupFocus): with one or
+// The B3b pack fit, lifted out of the deleted chase composition (fh2-feel-frame-08):
+// the framing's Gyre subject replaced the legacy gyre fit (fh2-feel-frame-09) —
 // more hostiles attacking, fit the player plus every attacker inside GROUP_FIT_RANGE_WU into
 // the frame — centroid focus, a fit-all zoom floor, farthest member dropped past the cap
 // rather than zooming the fight to miniatures. Members are fitted inside the visible frame
@@ -879,8 +849,8 @@ function extendCompositionMinZoom(minZoom, item, fx, fz, tanHalf, aspect, tilt, 
 // focus is constrained to the chase safe-rect geometry around the player (the same 0.52/0.46
 // rect clampFocusToPlayerSafeRect applies), so a fit computed here survives that clamp.
 // Pure numeric solver: callers collect members (the framing threat scan on the live route,
-// resolveChaseComposition on the lane/test route until fh2-feel-frame-08) and apply the
-// answer; this module owns the math exactly once.
+// the lane projector's settled scan below) and apply the answer; this module owns
+// the math exactly once.
 
 function fitGroupFocusPoints(members, playerRadius, px, pz, gx, gz, zoom, tanHalf, aspect, tilt, out) {
   const sinTilt = Math.sin(tilt), cosTilt = Math.cos(tilt);
@@ -1034,36 +1004,6 @@ export function resolveGroupFit(input, out = null) {
   }
 }
 
-// fitGroupFocus remains below only for composeGyre (fh2-feel-frame-09 deletes the gyre
-// branch and this helper with it).
-function fitGroupFocus(members, player, gx, gz, zoom, tanHalf, aspect, tilt, out) {
-  const sinTilt = Math.sin(tilt), cosTilt = Math.cos(tilt);
-  const ky = tanHalf * GROUP_FIT_NDC, kx = ky * aspect, k = kx * cosTilt;
-  const safeX = Math.max(14, SAFE_VIEW_X * tanHalf * 0.72 * aspect * zoom);
-  const safeZ = Math.max(22, SAFE_VIEW_Z * tanHalf * 0.72 * zoom);
-  const positiveZ = sinTilt - ky * cosTilt, negativeZ = -sinTilt - ky * cosTilt;
-  let minZ = -safeZ, maxZ = safeZ, minX = -Infinity, maxX = Infinity;
-  for (let i = -1; i < members.length; i++) {
-    const item = i < 0 ? player : members[i];
-    const x = item.pos.x - player.pos.x, z = item.pos.z - player.pos.z;
-    const radius = Math.max(0, finiteOr(item.radius, 4));
-    const reach = ky * zoom - radius * (1 + ky);
-    if (positiveZ > 0) minZ = Math.max(minZ, z - reach / positiveZ);
-    else if (positiveZ < 0) maxZ = Math.min(maxZ, z - reach / positiveZ);
-    else if (reach < 0) return false;
-    maxZ = Math.min(maxZ, z - reach / negativeZ);
-    const halfX = kx * (zoom + cosTilt * z - radius) - radius;
-    minX = Math.max(minX, x - halfX);
-    maxX = Math.min(maxX, x + halfX);
-  }
-  maxZ = Math.min(maxZ, (maxX - minX) / (2 * k), (safeX - minX) / k, (maxX + safeX) / k);
-  if (minZ > maxZ) return false;
-  const z = Math.max(minZ, Math.min(maxZ, gz - player.pos.z));
-  const lo = Math.max(-safeX, minX + k * z), hi = Math.min(safeX, maxX - k * z);
-  out.x = player.pos.x + Math.max(lo, Math.min(hi, gx - player.pos.x));
-  out.z = player.pos.z + z;
-  return true;
-}
 
 export function resolveCombatCompositionZoomCap(player, view = {}) {
   const r = Number(player && player.radius);
@@ -1084,98 +1024,6 @@ export function resolveCombatCompositionZoomCap(player, view = {}) {
   );
 }
 
-function createGyreCompositionMemory() {
-  return {
-    playerId: null, remaining: 0, payload: false, coreId: null,
-    mouth: { pos: { x: 0, z: 0 }, radius: 0 },
-    core: { pos: { x: 0, z: 0 }, radius: 0 },
-    mouthX: 0, mouthZ: 0, coreX: 0, coreZ: 0,
-    members: [], focus: { x: 0, z: 0 },
-  };
-}
-
-// Extends the ordinary combat-composition result, using the same projection fit and safe
-// player rectangle. The remembered offsets are presentation-only and never enter the save.
-function composeGyre(state, player, view, result, memory) {
-  const g = state.gyreSnare;
-  let bowlLeadX = 0, bowlLeadZ = 0;
-  const live = g && (g.phase === 'beaming' || g.phase === 'holding')
-    && Number.isFinite(g.maw?.x) && Number.isFinite(g.maw?.z);
-  if (memory.playerId !== player.id) {
-    memory.playerId = player.id;
-    memory.remaining = 0;
-  }
-  if (live) {
-    memory.remaining = g.coreId != null ? GYRE_COMPOSITION_RELEASE_S : 0.4;
-    memory.mouthX = g.maw.x - player.pos.x;
-    memory.mouthZ = g.maw.z - player.pos.z;
-    memory.mouth.radius = Math.max(0, finiteOr(g.endRadius, 86)) + 10;
-    memory.payload = g.coreId != null && Number.isFinite(g.corePos?.x) && Number.isFinite(g.corePos?.z);
-    memory.coreId = g.coreId;
-    if (memory.payload) {
-      memory.coreX = g.corePos.x - player.pos.x;
-      memory.coreZ = g.corePos.z - player.pos.z;
-      memory.core.radius = Math.max(0, finiteOr(g.clumpRadius, 0)) + 10;
-    }
-  } else {
-    memory.remaining = Math.max(0, memory.remaining - Math.max(0, finiteOr(view.dt, 0)));
-    // Keep this hold's first bowling payoff, never switch to a different surviving ball.
-    if (memory.remaining > 0 && memory.payload && g?.launchedId === memory.coreId
-        && Number.isFinite(g.ballPos?.x) && Number.isFinite(g.ballPos?.z)) {
-      const dx = g.ballPos.x - player.pos.x, dz = g.ballPos.z - player.pos.z;
-      if (Math.hypot(dx, dz) <= 700) {
-        // Open ahead of the moving ball so the existing zoom-rate limit reaches the impact
-        // before the projectile does. The look-ahead is short and cannot chase a distant ball.
-        const dt = Math.max(1 / 240, finiteOr(view.dt, 1 / 60));
-        bowlLeadX = finiteOr(g.ballVx, (dx - memory.coreX) / dt) * .3;
-        bowlLeadZ = finiteOr(g.ballVz, (dz - memory.coreZ) / dt) * .3;
-        const lead = Math.hypot(bowlLeadX, bowlLeadZ);
-        if (lead > 100) { bowlLeadX *= 100 / lead; bowlLeadZ *= 100 / lead; }
-        memory.coreX = dx;
-        memory.coreZ = dz;
-      }
-    }
-  }
-  result.hasGyreFocus = live || memory.remaining > 0;
-  result.hasGyreBowlFocus = result.hasGyreFocus && !live && memory.payload;
-  result.maxZoom = 0;
-  if (!result.hasGyreFocus) return;
-  const px = player.pos.x, pz = player.pos.z;
-  memory.mouth.pos.x = px + memory.mouthX;
-  memory.mouth.pos.z = pz + memory.mouthZ;
-  memory.core.pos.x = px + memory.coreX + bowlLeadX;
-  memory.core.pos.z = pz + memory.coreZ + bowlLeadZ;
-  memory.members.length = 0;
-  memory.members.push(memory.mouth);
-  if (memory.payload) memory.members.push(memory.core);
-  const fov = Math.max(10, Math.min(140, finiteOr(view.baseFov, finiteOr(view.fov, 50))));
-  const tanHalf = Math.tan(fov * Math.PI / 360);
-  const aspect = Math.max(0.45, finiteOr(view.aspect, 16 / 9));
-  const tilt = Math.max(1, Math.min(89, finiteOr(view.tiltDeg, 60))) * Math.PI / 180;
-  const bowling = !live && memory.payload;
-  const gx = px + (bowling ? memory.coreX : memory.mouthX) * 0.5;
-  const gz = pz + (bowling ? memory.coreZ : memory.mouthZ) * 0.5;
-  const zoomCap = bowling ? GYRE_BOWL_COMPOSITION_ZOOM_MAX : GYRE_COMPOSITION_ZOOM_MAX;
-  let lo = CAMERA_ZOOM_MIN, hi = zoomCap;
-  for (let i = 0; i < 12; i++) {
-    const mid = (lo + hi) * 0.5;
-    if (fitGroupFocus(memory.members, player, gx, gz, mid, tanHalf, aspect, tilt, memory.focus)) hi = mid;
-    else lo = mid;
-  }
-  let fitted = fitGroupFocus(memory.members, player, gx, gz, hi, tanHalf, aspect, tilt, memory.focus);
-  if (!fitted && bowling) {
-    // At the ceiling, spend the frame on the real ball rather than its predicted seat.
-    memory.core.pos.x = px + memory.coreX;
-    memory.core.pos.z = pz + memory.coreZ;
-    fitted = fitGroupFocus(memory.members, player, gx, gz, hi, tanHalf, aspect, tilt, memory.focus);
-  }
-  if (fitted) {
-    result.x = memory.focus.x;
-    result.z = memory.focus.z;
-  }
-  result.minZoom = Math.max(result.minZoom, hi);
-  result.maxZoom = zoomCap;
-}
 
 function cameraThreatCandidates(state) {
   const shipLike = entityIndexLane(state, 'shipLike');
@@ -1185,386 +1033,6 @@ function cameraThreatCandidates(state) {
     : [];
 }
 
-/**
- * Optional sticky bag for dense-scene threat thrash (U13). Mutated in place by resolveChaseComposition
- * when provided by the live chase camera. Pure callers (checks/tests) omit it and get frame-instant
- * selection exactly as before.
- *
- *   sticky = { id: null|entityId, remainS: number, wasActive: boolean }
- */
-export function resolveChaseComposition(state, player, focus, view = {}, out = null, tetherOut = null, sticky = null) {
-  const result = out || {};
-  let fx = focus && Number.isFinite(focus.x) ? focus.x : (player && player.pos ? player.pos.x : 0);
-  let fz = focus && Number.isFinite(focus.z) ? focus.z : (player && player.pos ? player.pos.z : 0);
-  let nearbyEnemies = 0;
-  let nearestThreat = null;
-  let nearestThreatD2 = Infinity;
-  let activeAttacker = null;
-  let activeAttackerD2 = Infinity;
-  let nearestThreatTied = false;
-  let activeAttackerTied = false;
-  let zoomBias = 0;
-
-  if (!state || !player || !player.pos || !state.entities || typeof state.entities.values !== 'function') {
-    result.x = fx;
-    result.z = fz;
-    result.nearbyEnemies = nearbyEnemies;
-    result.hasThreatFocus = false;
-    delete result.hasActiveAttacker;
-    result.hasTetherFocus = false;
-    result.hasReleaseFocus = false;
-    result.hasGyreFocus = false;
-    result.maxZoom = 0;
-    result.zoomBias = zoomBias;
-    result.minZoom = 0;
-    result.composedThreatId = null;
-    return result;
-  }
-
-  const leasedTargetId = readFlybyLeaseTargetId(state);
-  const groupScratch = groupFitScratch(sticky || out || _groupFitDefaultOwner);
-  const attackersInRange = groupScratch.attackers;
-  let groupBaseX = fx;
-  let groupBaseZ = fz;
-
-  // Combat composes player + nearest threat instead of only following the player.
-  // Distance + combat-lock before isHostileToPlayer: far non-attackers (the quiet majority)
-  // never pay the scanner hostility walk. Active locks and in-range ambient threats still do.
-  const composeRange2 = THREAT_COMPOSE_RANGE * THREAT_COMPOSE_RANGE;
-  const groupFitRange2 = GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU;
-  for (const e of cameraThreatCandidates(state)) {
-    if (e === player) continue;
-    if (!isComposableThreatType(e) || e.alive === false || e.hull <= 0 || !e.pos) continue;
-    const dx = e.pos.x - player.pos.x;
-    const dz = e.pos.z - player.pos.z;
-    const d2 = dx * dx + dz * dz;
-    const attacksPlayer = combatCanShootPlayer(state, e, player)
-      || (leasedTargetId != null && e.id === leasedTargetId);
-    if (!attacksPlayer && d2 >= composeRange2) continue;
-    if (!isHostileToPlayer(e, player.team, state)) continue;
-    if (attacksPlayer && d2 <= groupFitRange2) {
-      attackersInRange.push(e);
-    }
-    if (attacksPlayer && d2 < activeAttackerD2) {
-      activeAttacker = e;
-      activeAttackerD2 = d2;
-      activeAttackerTied = false;
-    } else if (activeAttacker && attacksPlayer && d2 === activeAttackerD2) {
-      activeAttackerTied = true;
-    }
-    if (d2 < composeRange2) {
-      nearbyEnemies++;
-      if (d2 < nearestThreatD2) {
-        nearestThreat = e;
-        nearestThreatD2 = d2;
-        nearestThreatTied = false;
-      } else if (nearestThreat && d2 === nearestThreatD2) {
-        nearestThreatTied = true;
-      }
-    }
-  }
-
-  if (activeAttackerTied || nearestThreatTied) {
-    // Reconciliation can rebuild shipLike from swap-removed entityList order, while the legacy scan
-    // used Map insertion order. Resolve all exact ties in one conditional Map pass so the first-wins
-    // contract stays exact without turning a symmetric formation into repeated full-map scans.
-    let resolvedActive = activeAttackerTied ? null : activeAttacker;
-    let resolvedNearest = nearestThreatTied ? null : nearestThreat;
-    for (const e of state.entities.values()) {
-      if (e === player) continue;
-      if (!isComposableThreatType(e) || e.alive === false || e.hull <= 0 || !e.pos) continue;
-      const dx = e.pos.x - player.pos.x;
-      const dz = e.pos.z - player.pos.z;
-      const d2 = dx * dx + dz * dz;
-      const attacksPlayer = combatCanShootPlayer(state, e, player)
-        || (leasedTargetId != null && e.id === leasedTargetId);
-      // Same prefilter as the primary scan: far non-attackers cannot be the tied winner.
-      if (!attacksPlayer && d2 !== nearestThreatD2 && d2 !== activeAttackerD2) continue;
-      if (!isHostileToPlayer(e, player.team, state)) continue;
-      if (activeAttackerTied && !resolvedActive && attacksPlayer && d2 === activeAttackerD2) {
-        resolvedActive = e;
-      }
-      if (nearestThreatTied && !resolvedNearest && d2 === nearestThreatD2) {
-        resolvedNearest = e;
-      }
-      if (resolvedActive && resolvedNearest) break;
-    }
-    if (resolvedActive) activeAttacker = resolvedActive;
-    if (resolvedNearest) nearestThreat = resolvedNearest;
-  }
-
-  // U13 sticky composition: hold the prior composed threat briefly so a dense furball does not slew
-  // the chase bias between near-equidistant attackers every frame. Active attackers still win over
-  // passive nearest, and a meaningfully closer challenger breaks the hold immediately.
-  let composedThreat = activeAttacker || nearestThreat;
-  let composedThreatD2 = activeAttacker ? activeAttackerD2 : nearestThreatD2;
-  let composedIsActive = !!activeAttacker;
-  if (sticky && state.entities && typeof state.entities.get === 'function') {
-    const dtStick = Math.max(0, finiteOr(view.dt, 0));
-    if (sticky.remainS > 0) sticky.remainS = Math.max(0, sticky.remainS - dtStick);
-    const held = sticky.id != null ? state.entities.get(sticky.id) : null;
-    const heldAlive = !!(held && held.alive !== false && held.hull > 0 && held.pos
-      && isComposableThreatType(held) && isHostileToPlayer(held, player.team, state) && (((held.pos.x - player.pos.x) ** 2 + (held.pos.z - player.pos.z) ** 2) <= THREAT_COMPOSE_RANGE * THREAT_COMPOSE_RANGE || combatCanShootPlayer(state, held, player)));
-    if (heldAlive) {
-      const heldD2 = (held.pos.x - player.pos.x) ** 2 + (held.pos.z - player.pos.z) ** 2;
-      const challenger = activeAttacker || nearestThreat;
-      const challengerD2 = activeAttacker ? activeAttackerD2 : nearestThreatD2;
-      const closerBreak = challenger && challenger !== held
-        && challengerD2 < heldD2 * COMPOSITION_THREAT_STICK_CLOSER * COMPOSITION_THREAT_STICK_CLOSER;
-      const heldIsActive = combatCanShootPlayer(state, held, player)
-        || (leasedTargetId != null && held.id === leasedTargetId);
-      const activeUpgrade = activeAttacker && activeAttacker !== held && !heldIsActive;
-      if (sticky.remainS > 0 && !closerBreak && !activeUpgrade) {
-        composedThreat = held;
-        composedThreatD2 = heldD2;
-        composedIsActive = heldIsActive;
-      } else if (composedThreat) {
-        sticky.id = composedThreat.id;
-        sticky.remainS = COMPOSITION_THREAT_STICK_S;
-        sticky.wasActive = composedIsActive;
-      } else {
-        sticky.id = null;
-        sticky.remainS = 0;
-        sticky.wasActive = false;
-      }
-    } else if (composedThreat) {
-      sticky.id = composedThreat.id;
-      sticky.remainS = COMPOSITION_THREAT_STICK_S;
-      sticky.wasActive = composedIsActive;
-    } else {
-      sticky.id = null;
-      sticky.remainS = 0;
-      sticky.wasActive = false;
-    }
-  }
-
-  if (composedThreat && composedThreatD2 > 1) {
-    const d = Math.sqrt(composedThreatD2);
-    // A contact actively attacking the player is functional context, not ambient composition.
-    // Bias near the pair midpoint; passive hostiles keep the restrained ordinary chase nudge.
-    const bias = composedIsActive
-      ? d * 0.5
-      : Math.min(THREAT_COMPOSE_MAX_BIAS, d * THREAT_COMPOSE_FRACTION);
-    fx += ((composedThreat.pos.x - player.pos.x) / d) * bias;
-    fz += ((composedThreat.pos.z - player.pos.z) / d) * bias;
-    zoomBias = Math.max(zoomBias, resolveThreatZoomBias(d, composedIsActive));
-  }
-
-  const tetherAnchor = resolveTetherCompositionAnchor(state, player, tetherOut);
-  if (tetherAnchor) {
-    const dx = tetherAnchor.x - player.pos.x;
-    const dz = tetherAnchor.z - player.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 1) {
-      const bias = Math.min(TETHER_COMPOSE_MAX_BIAS, d * TETHER_COMPOSE_FRACTION);
-      fx += (dx / d) * bias;
-      fz += (dz / d) * bias;
-      groupBaseX += (dx / d) * bias;
-      groupBaseZ += (dz / d) * bias;
-      zoomBias = Math.min(CONTEXT_ZOOM_MAX, zoomBias + TETHER_ZOOM_BASE + clamp01(d / THREAT_COMPOSE_RANGE) * TETHER_ZOOM_RANGE);
-    }
-  }
-
-  let minZoom = 0;
-  // minZoom / safe-rect geometry must use the player's authored base FOV, never the feel-layer FOV
-  // punch. Punching the projection is spectacle; letting it reframe combat composition is thrash.
-  const compositionFov = Math.max(10, Math.min(140, finiteOr(view.baseFov, finiteOr(view.fov, 50))));
-  const tanHalf = Math.tan(compositionFov * Math.PI / 360);
-  const aspect = Math.max(0.45, finiteOr(view.aspect, 16 / 9));
-  const tilt = Math.max(1, Math.min(89, finiteOr(view.tiltDeg, 60))) * Math.PI / 180;
-  const compositionZoomCap = Math.max(CAMERA_ZOOM_MIN, Math.min(GROUP_FIT_ZOOM_CAP, finiteOr(view.maxZoom, GROUP_FIT_ZOOM_CAP)));
-  if (composedIsActive && composedThreat && player.pos) {
-    // Fit against the biased composition focus AND against the player position. The chase follow
-    // may safe-rect-clamp focus back toward the ship after this returns; a minZoom computed only
-    // at the ideal midpoint would then under-zoom and crop the attacker (U13 dense-scene miss).
-    const px = player.pos.x;
-    const pz = player.pos.z;
-    minZoom = extendCompositionMinZoom(minZoom, player, fx, fz, tanHalf, aspect, tilt);
-    minZoom = extendCompositionMinZoom(minZoom, composedThreat, fx, fz, tanHalf, aspect, tilt);
-    minZoom = extendCompositionMinZoom(minZoom, player, px, pz, tanHalf, aspect, tilt);
-    minZoom = extendCompositionMinZoom(minZoom, composedThreat, px, pz, tanHalf, aspect, tilt);
-    minZoom = Math.min(CAMERA_ZOOM_MAX, compositionZoomCap, minZoom);
-  }
-
-  // Row 485 (ROCK-ARENAS): the published Line rating opens the frame. rockCore writes a
-  // 0..1 open bias (state.rockCore.cameraZoomFloor); it widens the composition floor toward
-  // the group-fit cap as the katamari rating grows, never narrows the frame, and is inert
-  // while the owner is absent or the rating is T0.
-  const lineOpen = finiteOr(state?.rockCore?.cameraZoomFloor, 0);
-  if (lineOpen > 0 && player.pos) {
-    minZoom = Math.max(minZoom, Math.min(compositionZoomCap,
-      CAMERA_ZOOM_MIN + lineOpen * (compositionZoomCap - CAMERA_ZOOM_MIN)));
-  }
-
-  // B3b group fit: two or more hostiles attacking at once share the frame. The composed focus
-  // moves halfway toward the group centroid (player weighted double — mirrors the pair-midpoint
-  // rule for a single attacker) and minZoom grows to fit every member. A per-member sticky hold
-  // keeps a just-stopped attacker composed for GROUP_MEMBER_STICK_S so targetId juggling cannot
-  // pump the frame. If the whole group will not fit under GROUP_FIT_ZOOM_CAP the farthest member
-  // is dropped and the fit recomputed — the out-of-frame attacker stays the metric's problem,
-  // not the camera's.
-  if (attackersInRange.length || (sticky && sticky.holds instanceof Map && sticky.holds.size)) {
-    const dtGroup = Math.max(0, finiteOr(view.dt, 0));
-    const groupSet = groupScratch.byId;
-    for (const e of attackersInRange) groupSet.set(e.id, e);
-    if (sticky && typeof state.entities.get === 'function') {
-      if (!(sticky.holds instanceof Map)) sticky.holds = new Map();
-      for (const id of sticky.holds.keys()) {
-        const remain = sticky.holds.get(id);
-        const next = remain - dtGroup;
-        if (next <= 0) sticky.holds.delete(id); else sticky.holds.set(id, next);
-      }
-      for (const id of sticky.holds.keys()) {
-        if (groupSet.has(id)) continue;
-        const held = state.entities.get(id);
-        if (held && held !== player && held.alive !== false && held.hull > 0 && held.pos
-          && isComposableThreatType(held) && isHostileToPlayer(held, player.team, state)
-          && ((held.pos.x - player.pos.x) ** 2 + (held.pos.z - player.pos.z) ** 2)
-            <= GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU) {
-          groupSet.set(id, held);
-        }
-      }
-      for (const e of attackersInRange) sticky.holds.set(e.id, GROUP_MEMBER_STICK_S);
-      for (const id of sticky.holds.keys()) {
-        const held = state.entities.get(id);
-        if (!held || held.alive === false || held.hull <= 0 || !held.pos
-          || !isHostileToPlayer(held, player.team, state)) {
-          sticky.holds.delete(id);
-        }
-      }
-    }
-    if (groupSet.size >= 1) {
-      // fh2-feel-frame-07: the group-fit math is the shared resolveGroupFit solver above
-      // (re-exported by cameraFraming, whose step runs it on the live route). This legacy
-      // caller keeps supplying its collected members, seed focus, group base and cap until
-      // fh2-feel-frame-08 deletes resolveChaseComposition; outputs are unchanged.
-      const coords = groupScratch.coords;
-      let ci = 0;
-      for (const e of groupSet.values()) {
-        let c = coords[ci];
-        if (!c) { c = { x: 0, z: 0, radius: 0 }; coords[ci] = c; }
-        c.x = e.pos.x;
-        c.z = e.pos.z;
-        c.radius = Math.max(0, finiteOr(e.radius, 4));
-        ci++;
-      }
-      coords.length = ci;
-      const solved = resolveGroupFit({
-        playerX: player.pos.x, playerZ: player.pos.z, playerRadius: player.radius,
-        members: coords,
-        seedX: fx, seedZ: fz, groupBaseX, groupBaseZ,
-        minZoomSeed: minZoom, hasActiveAttacker: composedIsActive,
-        zoomCap: compositionZoomCap, tanHalf, aspect, tiltRad: tilt,
-      }, groupScratch.groupFit);
-      if (solved && solved.active) {
-        fx = solved.focusX;
-        fz = solved.focusZ;
-        minZoom = solved.minZoom;
-      }
-    }
-  }
-
-  let hasReleaseFocus = false;
-  const meeting = releaseMeetingPoint(state);
-  if (meeting && player.pos) {
-    const mx = meeting.x - player.pos.x;
-    const mz = meeting.z - player.pos.z;
-    const md = Math.hypot(mx, mz);
-    if (md > 1) {
-      const bias = Math.min(RELEASE_MEETING_MAX_BIAS, md * RELEASE_MEETING_FRACTION);
-      fx += (mx / md) * bias;
-      fz += (mz / md) * bias;
-      hasReleaseFocus = true;
-    }
-  }
-
-  result.x = fx;
-  result.z = fz;
-  result.nearbyEnemies = nearbyEnemies;
-  result.hasThreatFocus = !!nearestThreat || !!composedThreat;
-  result.hasActiveAttacker = composedIsActive;
-  result.hasTetherFocus = !!tetherAnchor;
-  result.hasReleaseFocus = hasReleaseFocus;
-  result.zoomBias = Math.min(CONTEXT_ZOOM_MAX, zoomBias);
-  result.minZoom = minZoom;
-  result.composedThreatId = composedThreat ? composedThreat.id : null;
-  const gyreOwner = sticky || result;
-  if (state.gyreSnare || gyreOwner.gyreComposition) {
-    const gyreMemory = gyreOwner.gyreComposition || (gyreOwner.gyreComposition = createGyreCompositionMemory());
-    composeGyre(state, player, view, result, gyreMemory);
-  } else {
-    result.hasGyreFocus = false;
-    result.maxZoom = 0;
-  }
-  attackersInRange.length = 0;
-  groupScratch.members.length = 0;
-  groupScratch.byId.clear();
-  return result;
-}
-
-function releaseMeetingPoint(state) {
-  const throwState = state && state.massline2 && state.massline2.throw;
-  if (!throwState) return null;
-  const solution = throwState.solution;
-  if (solution && solution.valid === true && finitePlanarPoint(solution.predicted)) return solution.predicted;
-  const self = throwState.selfSolution;
-  if (self && self.valid === true && finitePlanarPoint(self.predicted)) return self.predicted;
-  return null;
-}
-
-function finitePlanarPoint(point) {
-  return !!(point && Number.isFinite(point.x) && Number.isFinite(point.z));
-}
-
-function resolveTetherCompositionAnchor(state, player, out = null) {
-  if (!state || !player || !state.entities || typeof state.entities.get !== 'function') return null;
-
-  let x = 0;
-  let z = 0;
-  let weightTotal = 0;
-  const attachments = state.combat && state.combat.attachments && state.combat.attachments.byId;
-  if (attachments) {
-    for (const attachmentId in attachments) {
-      if (!Object.prototype.hasOwnProperty.call(attachments, attachmentId)) continue;
-      const attachment = attachments[attachmentId];
-      if (!attachment || attachment.state !== 'active') continue;
-      let otherId = null;
-      if (attachment.ownerId === player.id) otherId = attachment.targetId;
-      else if (attachment.targetId === player.id) otherId = attachment.ownerId;
-      if (otherId == null) continue;
-
-      const other = state.entities.get(otherId);
-      if (!other || !other.alive || !other.pos) continue;
-      const isPayload = other.type === 'payload' || !!(other.data && other.data.tetherPayload);
-      const weight = isPayload ? 1.35 : 1.0;
-      x += other.pos.x * weight;
-      z += other.pos.z * weight;
-      weightTotal += weight;
-    }
-  }
-
-  // Ordinary mining/massline: state.player.tether is the HUD-facing authority and may be present
-  // before combat.attachments is mirrored. Use it so modest tether composition + threat context
-  // still work when the director intentionally stays on FOLLOW for non-hostile latches.
-  if (weightTotal <= 0) {
-    const tether = state.player && state.player.tether;
-    if (tether && tether.active && tether.targetId != null) {
-      const other = state.entities.get(tether.targetId);
-      if (other && other.alive !== false && other.pos
-        && Number.isFinite(other.pos.x) && Number.isFinite(other.pos.z)) {
-        const result = out || {};
-        result.x = other.pos.x;
-        result.z = other.pos.z;
-        return result;
-      }
-    }
-    return null;
-  }
-  const result = out || {};
-  result.x = x / weightTotal;
-  result.z = z / weightTotal;
-  return result;
-}
 
 // ---- lane world->screen projection -----------------------------------------
 // The whole-sim worker (simLane=worker / in-process simLane=main) has no renderer
@@ -1631,6 +1099,8 @@ const _laneSafeOpts = { zoom: 0, fov: 50, aspect: 16 / 9 };
 const _laneSafeOut = { x: 0, z: 0, clamped: false };
 const _lanePlayerProxy = { pos: { x: 0, z: 0 } };
 const _laneView = { fov: 50, baseFov: 50, aspect: 16 / 9, tiltDeg: 60, dt: 1 / 60, maxZoom: 0 };
+const _laneGroupCoords = [];
+const _laneGroupFit = { focusX: 0, focusZ: 0, minZoom: 0, active: false, memberCount: 0 };
 
 /**
  * The chase camera's settled FOLLOW-mode framing for a sim-lane state, derived
@@ -1756,8 +1226,16 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     }
   }
 
-  // Composition. The seed focus is galactic-global like the live call site;
-  // the returned bias is an offset, so converting back is a same-space subtract.
+  // Composition (fh2-feel-frame-08): the settled derivation reads the one framing
+  // solver — resolveGroupFit above, the same solver stepCameraFraming runs on the
+  // live route (re-exported by cameraFraming) — instead of the deleted chase
+  // composition. A static policy->framing edge breaks contactHail init order
+  // (fh2-feel-frame-07, verified), so the lane calls the solver directly here.
+  // The pair seed and 0.55 pair-containment floor below are the solver's input
+  // contract (the same seed the framing passes), not a second composition:
+  // whenever an attacker is in group range the focus and floor settle to the
+  // solver's answer. The seed focus is galactic-global like the live call site,
+  // so the returned bias is a same-space offset.
   _laneView.fov = baseFov;
   _laneView.baseFov = baseFov;
   _laneView.aspect = aspect;
@@ -1766,19 +1244,94 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   _laneView.maxZoom = playerValid ? resolveCombatCompositionZoomCap(player, _laneView) : 0;
   _laneFocusSeed.x = fx + ox;
   _laneFocusSeed.z = fz + oz;
-  const composition = playerValid
-    ? resolveChaseComposition(state, player, _laneFocusSeed, _laneView)
-    : null;
-  const scale = chaseCompositionMotionScale(composition, motionReduced);
-  const biasX = composition ? (composition.x - _laneFocusSeed.x) * scale : 0;
-  const biasZ = composition ? (composition.z - _laneFocusSeed.z) * scale : 0;
-  const contextZoomBias = composition ? (composition.zoomBias || 0) * scale : 0;
-  const contextMinZoom = composition ? Math.max(0, finiteOr(composition.minZoom, 0)) : 0;
-  const contextZoomCap = Math.max(
-    finiteOr(_laneView.maxZoom, 0),
-    composition ? finiteOr(composition.maxZoom, 0) : 0,
-    contextMinZoom,
-  );
+  let biasX = 0;
+  let biasZ = 0;
+  let contextZoomBias = 0;
+  let contextMinZoom = 0;
+  let contextZoomCap = Math.max(finiteOr(_laneView.maxZoom, 0), 0);
+  if (playerValid) {
+    const tiltRad = tiltDeg * Math.PI / 180;
+    const tanHalf = Math.tan(baseFov * Math.PI / 360);
+    const zoomCap = Math.max(CAMERA_ZOOM_MIN, Math.min(COMPOSITION_ZOOM_MAX, finiteOr(_laneView.maxZoom, COMPOSITION_ZOOM_MAX)));
+    const leasedTargetId = readFlybyLeaseTargetId(state);
+    const seedX = _laneFocusSeed.x;
+    const seedZ = _laneFocusSeed.z;
+    let fx2 = seedX;
+    let fz2 = seedZ;
+    let nearestThreat = null;
+    let nearestThreatD2 = Infinity;
+    let activeAttacker = null;
+    let activeAttackerD2 = Infinity;
+    const coords = _laneGroupCoords;
+    let ci = 0;
+    const composeRange2 = THREAT_COMPOSE_RANGE * THREAT_COMPOSE_RANGE;
+    const groupRange2 = GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU;
+    for (const e of cameraThreatCandidates(state)) {
+      if (e === player) continue;
+      if (!isComposableThreatType(e) || e.alive === false || e.hull <= 0 || !e.pos) continue;
+      const dx = e.pos.x - player.pos.x;
+      const dz = e.pos.z - player.pos.z;
+      const d2 = dx * dx + dz * dz;
+      const attacksPlayer = combatCanShootPlayer(state, e, player)
+        || (leasedTargetId != null && e.id === leasedTargetId);
+      if (!attacksPlayer && d2 >= composeRange2) continue;
+      if (!isHostileToPlayer(e, player.team, state)) continue;
+      if (attacksPlayer && d2 <= groupRange2) {
+        let c = coords[ci];
+        if (!c) { c = { x: 0, z: 0, radius: 0 }; coords[ci] = c; }
+        c.x = e.pos.x;
+        c.z = e.pos.z;
+        c.radius = Math.max(0, finiteOr(e.radius, 4));
+        ci++;
+      }
+      if (attacksPlayer && d2 < activeAttackerD2) { activeAttacker = e; activeAttackerD2 = d2; }
+      if (d2 < composeRange2 && d2 < nearestThreatD2) { nearestThreat = e; nearestThreatD2 = d2; }
+    }
+    coords.length = ci;
+    const composedThreat = activeAttacker || nearestThreat;
+    const composedD2 = activeAttacker ? activeAttackerD2 : nearestThreatD2;
+    const composedActive = !!activeAttacker;
+    let zoomBias = 0;
+    if (composedThreat && composedD2 > 1) {
+      const d = Math.sqrt(composedD2);
+      const bias = composedActive ? d * 0.5 : Math.min(THREAT_COMPOSE_MAX_BIAS, d * THREAT_COMPOSE_FRACTION);
+      fx2 += ((composedThreat.pos.x - player.pos.x) / d) * bias;
+      fz2 += ((composedThreat.pos.z - player.pos.z) / d) * bias;
+      zoomBias = resolveThreatZoomBias(d, composedActive);
+    }
+    let minZoom = 0;
+    if (composedActive && composedThreat && player.pos) {
+      minZoom = extendCompositionMinZoom(minZoom, player, fx2, fz2, tanHalf, aspect, tiltRad);
+      minZoom = extendCompositionMinZoom(minZoom, composedThreat, fx2, fz2, tanHalf, aspect, tiltRad);
+      minZoom = extendCompositionMinZoom(minZoom, player, player.pos.x, player.pos.z, tanHalf, aspect, tiltRad);
+      minZoom = extendCompositionMinZoom(minZoom, composedThreat, player.pos.x, player.pos.z, tanHalf, aspect, tiltRad);
+      minZoom = Math.min(CAMERA_ZOOM_MAX, zoomCap, minZoom);
+    }
+    const lineOpen = finiteOr(state?.rockCore?.cameraZoomFloor, 0);
+    if (lineOpen > 0 && player.pos) {
+      minZoom = Math.max(minZoom, Math.min(zoomCap, CAMERA_ZOOM_MIN + lineOpen * (zoomCap - CAMERA_ZOOM_MIN)));
+    }
+    if (coords.length) {
+      const solved = resolveGroupFit({
+        playerX: player.pos.x, playerZ: player.pos.z, playerRadius: player.radius,
+        members: coords,
+        seedX: fx2, seedZ: fz2, groupBaseX: seedX, groupBaseZ: seedZ,
+        minZoomSeed: minZoom, hasActiveAttacker: composedActive,
+        zoomCap, tanHalf, aspect, tiltRad,
+      }, _laneGroupFit);
+      if (solved && solved.active) {
+        fx2 = solved.focusX;
+        fz2 = solved.focusZ;
+        minZoom = solved.minZoom;
+      }
+    }
+    const scale = chaseCompositionMotionScale({ hasActiveAttacker: composedActive }, motionReduced);
+    biasX = (fx2 - seedX) * scale;
+    biasZ = (fz2 - seedZ) * scale;
+    contextZoomBias = Math.min(CONTEXT_ZOOM_MAX, zoomBias) * scale;
+    contextMinZoom = Math.max(0, minZoom);
+    contextZoomCap = Math.max(finiteOr(_laneView.maxZoom, 0), contextMinZoom);
+  }
 
   // follow() zoom assembly, settled: base * speed * (1 + context), floored by
   // combat containment, the boost settle factor, then the containment

@@ -20,8 +20,13 @@ import { test } from 'node:test';
 import {
   createChaseCamera,
   playerHasActiveAttackerFraming,
-  resolveChaseComposition,
 } from '../src/render/camera.js';
+import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
+const LANE_VP = { width: 1600, height: 1000 };
+// fh2-feel-frame-08: settled containment reads through the lane projector (the one
+// group-fit solver the deleted chase composition delegated to); damage demotion is
+// measured on its settled distance, not the deleted composition record.
+function laneDistance(state) { return tableChaseFraming(state, LANE_VP).distance; }
 
 // The chase camera constructor reads a viewport for aspect; the pure policy under test does not.
 globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
@@ -91,17 +96,13 @@ test('SF-223: hull damage alone never demotes an armed attacker (endangered stay
   const fresh = ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
   const wounded = ship(2, 120, 15, 1, { hull: 12, combat: { targetId: 1, lockTarget: 1 } });
   const player = ship(1, 0, 0, 0, { radius: 7 });
-
   const freshState = stateWith(player, [fresh]);
   const woundedState = stateWith(player, [wounded]);
-
-  const freshComp = resolveChaseComposition(freshState, player, { x: 0, z: 0 }, VIEW);
-  const woundedComp = resolveChaseComposition(woundedState, player, { x: 0, z: 0 }, VIEW);
-
-  assert.equal(woundedComp.hasActiveAttacker, true, 'a wounded armed attacker is still attacking');
+  const freshDist = laneDistance(freshState);
+  const woundedDist = laneDistance(woundedState);
   assert.equal(
-    woundedComp.minZoom, freshComp.minZoom,
-    `containment identical for hull 100 (${freshComp.minZoom.toFixed(2)}) and hull 12 (${woundedComp.minZoom.toFixed(2)}) — damage never buys a smaller threat`,
+    woundedDist, freshDist,
+    `containment identical for hull 100 (${freshDist.toFixed(2)}) and hull 12 (${woundedDist.toFixed(2)}) — damage never buys a smaller threat`,
   );
   assert.equal(playerHasActiveAttackerFraming(woundedState, player), true);
 });
@@ -110,37 +111,24 @@ test('SF-223: a genuinely disarmed attacker demotes to passive context, not invi
   const player = ship(1, 0, 0, 0, { radius: 7 });
   const disabled = ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } });
   const state = stateWith(player, [disabled]);
-  // The combat kernel's own disarm channel: weapons capability false (heat/subsystem damage).
   state.combat.entities = { [disabled.id]: { capabilities: { weapon: false } } };
-
-  const composed = resolveChaseComposition(state, player, { x: 0, z: 0 }, VIEW);
-  assert.equal(composed.hasActiveAttacker, false, 'disarmed is not an active attacker');
-  assert.equal(composed.hasThreatFocus, true, 'but it is still composed as visible context');
-  assert.equal(composed.composedThreatId, disabled.id);
-  assert.equal(playerHasActiveAttackerFraming(state, player), false);
-
-  // Repair transition: clearing the disarm restores the active framing — no stale demotion.
+  const armedDist = laneDistance(stateWith(player, [ship(2, 120, 15, 1, { combat: { targetId: 1, lockTarget: 1 } })]));
+  const disarmedDist = laneDistance(state);
+  assert.equal(playerHasActiveAttackerFraming(state, player), false, 'disarmed is not an active attacker');
+  assert.ok(disarmedDist < armedDist,
+    `disarmed demotes past the active floor but stays framed context (disarmed ${disarmedDist.toFixed(1)} < armed ${armedDist.toFixed(1)})`);
   delete state.combat.entities;
-  const repaired = resolveChaseComposition(state, player, { x: 0, z: 0 }, VIEW);
-  assert.equal(repaired.hasActiveAttacker, true, 'repair returns the active containment');
   assert.equal(playerHasActiveAttackerFraming(state, player), true);
+  assert.equal(laneDistance(state), armedDist, 'repair returns the active containment');
 });
 
 test('SF-223: a dead attacker drops out of composition entirely; no ghost framing', () => {
   const player = ship(1, 0, 0, 0, { radius: 7 });
   const wreck = ship(2, 120, 15, 1, { alive: false, hull: 0, combat: { targetId: 1, lockTarget: 1 } });
   const state = stateWith(player, [wreck]);
-
-  const composed = resolveChaseComposition(state, player, { x: 0, z: 0 }, VIEW);
-  assert.equal(composed.hasThreatFocus, false);
-  assert.equal(composed.hasActiveAttacker, false);
-  assert.equal(composed.nearbyEnemies, 0);
-  assert.equal(composed.composedThreatId, null);
-  assert.equal(composed.minZoom, 0);
   assert.equal(playerHasActiveAttackerFraming(state, player), false);
+  assert.equal(laneDistance(state), laneDistance(stateWith(player, [])), 'a dead attacker publishes no floor');
 });
-
-// ── SF-225: the scripted tighten must not spend the containment floor ────────
 
 function flyInRun(abeamX, withAttacker = true) {
   const player = ship(1, 0, 0, 0, { radius: 7 });
@@ -150,7 +138,7 @@ function flyInRun(abeamX, withAttacker = true) {
   camera.snapToPlayer();
   for (let i = 0; i < 180; i++) camera.follow(DT); // containment settles
   const settled = withAttacker ? bodyNdc(camera.obj, state.camera.focus, attacker) : { ndc: 0, zoom: 0 };
-  const settledDiag = camera.zoomDiagnostics();
+    // fh2-feel-frame-08 new rule: the containment floor is the lane settled distance
   camera.pushZoom(-0.45, 1.2); // the dock fly-in uiRoot performs
   let worstNdc = 0;
   let tightestZoom = Infinity;
@@ -161,7 +149,7 @@ function flyInRun(abeamX, withAttacker = true) {
     }
     tightestZoom = Math.min(tightestZoom, camera.zoomDiagnostics().dynamicZoom);
   }
-  return { settled, settledFloor: settledDiag.contextMinZoom, worstNdc, tightestZoom };
+    return { settled, settledFloor: withAttacker ? laneDistance(state) : 0, worstNdc, tightestZoom };
 }
 
 test('SF-225: the dock fly-in under fire holds the containment floor (the comparison defect)', () => {
@@ -190,7 +178,7 @@ test('SF-225: the kill kiss also respects the containment floor', () => {
   const camera = createChaseCamera(state);
   camera.snapToPlayer();
   for (let i = 0; i < 180; i++) camera.follow(DT);
-  const floor = camera.zoomDiagnostics().contextMinZoom;
+  const floor = laneDistance(state); // fh2-feel-frame-08: husk diagnostic deleted; floor is the lane settled distance
   const zoomAtKiss = camera.zoomDiagnostics().dynamicZoom;
   camera.pushZoom(-0.04, 0.25); // killCam: a 4% tighten must not cut the NEXT threat
   let tightest = Infinity;

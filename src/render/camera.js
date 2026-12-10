@@ -67,8 +67,6 @@ import {
   playerHasActiveAttackerFraming,
   resolveCombatCompositionZoomCap,
   DEFAULT_ZOOM,
-  CONTEXT_ZOOM_LERP,
-  COMPOSITION_BIAS_LERP,
   LOOKAHEAD_LEAD_S,
   LOOKAHEAD_LEAD_MAX_WU,
   LOOKAHEAD_LEAD_SMOOTHING_S,
@@ -80,7 +78,6 @@ export {
   CONTEXT_ZOOM_DAMP_HALF_LIFE_S,
   ACTIVE_ATTACKER_LOOKAHEAD_SCALE,
   COMPOSITION_THREAT_STICK_S,
-  COMPOSITION_THREAT_STICK_CLOSER,
   CAMERA_ZOOM_MIN,
   CAMERA_ZOOM_MAX,
   COMPOSITION_ZOOM_MAX,
@@ -105,7 +102,6 @@ export {
   resolveInitialChaseZoom,
   playerHasActiveAttackerFraming,
   resolveCombatCompositionZoomCap,
-  resolveChaseComposition,
 } from './tabletopPolicy.js';
 
 // M2 floating origin: chase focus / camera pose are frame-local. Entity.pos stays galactic-global.
@@ -554,14 +550,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   };
   let _compositionBiasX = 0;
   let _compositionBiasZ = 0;
-  // CX-019: Flyby Focus (fh2-feel-frame-06) and group fit (fh2-feel-frame-07) are framing-owned.
-  // These legacy bias channels are retained only as decay-to-zero diagnostics for the retired
-  // chase-composition override; nothing writes a live target into them any more.
-  let _legacyBiasX = 0;
-  let _legacyBiasZ = 0;
-  let _contextZoomBias = 0;
-  let _contextMinZoom = 0;
-  let _contextZoomCap = COMPOSITION_ZOOM_MAX;
   let _dynamicNear = cam.near;
   // U13 sticky composed-threat bag — keeps dense furball bias from thrashing every frame.
   const _compositionSticky = { id: null, remainS: 0, wasActive: false };
@@ -622,8 +610,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _speedZoomDisplayed = 1;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
-    _legacyBiasX = 0;
-    _legacyBiasZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
     resetCameraGlide(_glide);
     _exceptionalHold = 0;
@@ -799,9 +785,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         speedZoomFactor: _speedZoomFactor,
         speedZoomDisplayed: _speedZoomDisplayed,
         speedEmaWu: _speedZoomSpeedEma,
-        contextZoomBias: _contextZoomBias,
-        contextMinZoom: _contextMinZoom,
-        contextZoomCap: _contextZoomCap,
         boostZoomFactor: _boostZoomFactor,
         pushZoom: _pushZoom,
         holdS: _holdT,
@@ -809,8 +792,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         velocityLeadZ: _velocityLeadZ,
         compositionBiasX: _compositionBiasX,
         compositionBiasZ: _compositionBiasZ,
-        legacyBiasX: _legacyBiasX,
-        legacyBiasZ: _legacyBiasZ,
         boostLag: _boostLag,
         latchSpringX: _latchSpring.x,
         latchSpringZ: _latchSpring.z,
@@ -1142,8 +1123,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // the zoom and biased the focus for a pack that cannot fit the band
         // (framingOut.groupFit), subordinate to any Line/lock/flyby subject inside the
         // framing and to the director queue below. The legacy chase-composition override
-        // that replaced focus/zoom here is deleted, and no branch of this controller calls
-        // resolveChaseComposition any more (fh2-feel-frame-08 removes the function).
+        // that replaced focus/zoom here is deleted (fh2-feel-frame-08).
         // Give the director view a complete picture first — its own fits depend on the cap.
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
@@ -1151,14 +1131,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.tiltDeg = c.tilt || 60;
         _directorView.dt = frameDt;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
-        // Decay the retired legacy bias/min-zoom channels to zero so diagnostics settle;
-        // the framing step above owns every live zoom floor now.
-        _legacyBiasX = damp(_legacyBiasX, 0, COMPOSITION_BIAS_LERP, frameDt);
-        _legacyBiasZ = damp(_legacyBiasZ, 0, COMPOSITION_BIAS_LERP, frameDt);
-        if (Math.abs(_legacyBiasX) < 0.01) _legacyBiasX = 0;
-        if (Math.abs(_legacyBiasZ) < 0.01) _legacyBiasZ = 0;
-        _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
-        if (_contextMinZoom < 0.01) _contextMinZoom = 0;
 
         // Speed and boost survive the CX-019 rewrite inside the same ±zoomBand envelope as the
         // fight-extent zoom. The resting frame is the calibrated CHASE_ZOOM_DEFAULT (the old
@@ -1184,7 +1156,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           frameDt,
           isMotionReduced(state),
         );
-        _contextZoomBias = 0;
 
         _directorView.followX = framingOut.focusX;
         _directorView.followZ = framingOut.focusZ;
@@ -1214,7 +1185,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (directorOwnsComposition) {
           fx = _directorFrame.focusX;
           fz = _directorFrame.focusZ;
-          _contextMinZoom = 0;
           if (recoverEase || _directorFrame.mode === CameraDirectorMode.TETHER_PAIR) {
             const clampedDir = clampFocusToCentralView(
               fx,
