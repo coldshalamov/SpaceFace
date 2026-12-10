@@ -15,6 +15,11 @@
 - **Deletes:** Nothing here (the procedural builders go with the loader job in the same wave).
 - **Done means on:** The two GLBs ship in the release manifest; a player meets them when `fh2-feel-environment-totem-glb-loader` lands in the same wave, with no fallback arm kept. No flag, no default-off switch (`test/no-new-off-switches.test.mjs`).
 - **Check:** world-stills lab still of both objects; node --test on the hazard vfx and release manifest tests (git grep -l -E "hazardArcVfx|release_manifest" -- test). Never a game boot.
-- **Budget:** 90 minutes. **Seat:** lane
+- **Lead amendment (12-09, verified at HEAD):**
+  1. **Seat: deepseek Forge route.** Author via Blender/Forge scripted loop (tools/blender/forge/ships/<id>.py), fleet-look stills judged over ≥3 critique rounds. No ember model work.
+  2. **Split dispatch — MODEL NOW, PUBLISH LATER:** curve-24's DeepSeek publish is in flight on shared manifest/pilots files (single-runner). This dispatch authors source scripts + part GLBs under `assets/ships/parts/wholeships/` (or forge parts convention you trace) and fleet-look-judges them, committing ONLY source scripts + part GLBs. Do NOT run publish.mjs, do NOT edit release_manifest.json/parts_manifest.json/render packages in this dispatch — publish is a follow-up dispatch after curve-24 lands (lead tickets it). Done-means-on for THIS dispatch = models exist, look right, ready to publish; release rows come with publish dispatch.
+  3. **Origin/anchor contract pinned:** match procedural roots — foot y=-0.92r, top y=+0.5r (hazardArcVfx.js:267-272, hazardFireVfx.js:161-166; r=24 => 48 WU across, height 30 coil). Brazier flames stay procedural instanced fan at fixed anchors (hazardFireVfx.js:181-200) — GLB must expose named flame anchor positions/materials the wave-5 loader can bind; emissive ONLY core band (coil, 0x86ccff) and rim (brazier, 0xff7a1a); body 0x2b3036, copper 0xb4693a. Name emissive nodes/materials explicitly in report.
+  4. **Check corrected:** world-stills cannot show unwired GLB — use `node scripts/fleet-look.mjs --file=<glb> --views=inspect,close,top` per object, open PNGs. One material atlas shared with Foundry kit (kit COLORS/shared textures per SKILL), ≤3000 tris each (forge prop budget ~15k fine), ≤1 spray tag/object, no torus (banded cylinder drum).
+- **Budget:** 90 minutes. **Seat:** deepseek (amended, model-only dispatch)
 - **Depends on:** none
 - **Wave:** 4
