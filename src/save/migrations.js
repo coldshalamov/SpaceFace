@@ -666,12 +666,13 @@ export const MIGRATIONS = [
     to: 30,
     // Adventure ship fittings hold primitive ranks (fh2-feel-swarm-curve-27): the pilot record
     // gains `fitted` ({primitiveId: rank} — the same ranked primitives Swarm drafts per run,
-    // bought and fitted persistently). The active ship's trait fittings convert at the rank they
-    // already carried (Twin/Triad rig → +1 Shot rank 2, Bank Shot → Bounce, Piercing Core →
-    // Pierce, Incendiary Payload → Flame), and the four Adventure single-use nodes that duplicated
-    // Bounce/Knockback/Long Reel/Wide Mind move onto fitted ranks at their old promises
-    // (ricochet → Bounce 1, heavy_slugs → Knockback 1, long_reel → Long Reel 2 = +50%,
+    // bought and fitted persistently). Only the four Adventure single-use Pilot Tree nodes that
+    // duplicated Bounce/Knockback/Long Reel/Wide Mind move onto fitted ranks at their old
+    // promises (ricochet → Bounce 1, heavy_slugs → Knockback 1, long_reel → Long Reel 2 = +50%,
     // wide_mind → Wide Mind 2 = +2 boxes) and leave the node list; their spent points stay spent.
+    // The active ship's trait rigs (Twin/Triad, Bank Shot, Piercing Core, Incendiary Payload)
+    // are NOT copied into the pilot-wide record: they stay hull fittings, so stripping one in
+    // Shipworks or switching hulls stops it firing (CX-fh2-fix-v29-rig-migration).
     // A record with no pilot stays pilot-less (v26 law). Pure + idempotent: re-running max-folds
     // the same conversions into the same record.
     fn(data) {
@@ -680,17 +681,7 @@ export const MIGRATIONS = [
       if (!player || typeof player !== 'object' || Array.isArray(player)) return;
       if (!Object.hasOwn(player, 'pilot') || player.pilot == null) return;
       let pilot = normalizeAdventurePilot(player.pilot);
-      const owned = Array.isArray(player.ownedShips) ? player.ownedShips : null;
-      const activeIndex = Number.isInteger(player.activeShipIndex) ? player.activeShipIndex : 0;
-      const activeShip = owned && owned[activeIndex] && typeof owned[activeIndex] === 'object'
-        ? owned[activeIndex] : null;
-      let fittings = activeShip && Array.isArray(activeShip.fittings) ? activeShip.fittings : null;
-      if (!fittings) {
-        const entity = data.entities && data.entities.player;
-        fittings = entity && typeof entity === 'object' && entity.data && typeof entity.data === 'object'
-          && Array.isArray(entity.data.fittings) ? entity.data.fittings : [];
-      }
-      pilot = { ...pilot, fitted: fittedFromLegacyAdventure(pilot, fittings) };
+      pilot = { ...pilot, fitted: fittedFromLegacyAdventure(pilot) };
       pilot.nodes = pilot.nodes.filter((id) => !Object.hasOwn(ADVENTURE_FITTED_LEGACY_NODES, id));
       player.pilot = normalizeAdventurePilot(pilot);
     },

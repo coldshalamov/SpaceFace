@@ -37,7 +37,8 @@
 //      exists is removed and its paid point is refunded (banked rises), never lost
 //      (fh2-engine-boot-save-input-38).
 // v30: Adventure ship fittings hold primitive ranks — player.pilot gains `fitted`
-//      ({primitiveId: rank}); the active ship's trait fittings and the four single-use
-//      duplicate nodes (Ricochet, Heavy Slugs, Long Reel, Wide Mind) convert onto fitted ranks
-//      at the power they already carried (fh2-feel-swarm-curve-27).
+//      ({primitiveId: rank}); the four single-use duplicate Pilot Tree nodes (Ricochet,
+//      Heavy Slugs, Long Reel, Wide Mind) convert onto fitted ranks at the power they
+//      already carried, while the active ship's trait rigs stay hull fittings
+//      (fh2-feel-swarm-curve-27, corrected by CX-fh2-fix-v29-rig-migration).
 export const CURRENT_VERSION = 30;

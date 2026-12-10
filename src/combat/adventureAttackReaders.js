@@ -70,9 +70,10 @@ export function attackModifiersFromFit(entity, weapon) {
 
 /**
  * Adventure: fitted equipment plus the pilot's fitted primitive ranks (fh2-feel-swarm-curve-27 —
- * the same ranked traits Swarm drafts per run, bought and fitted for good). A fitted rank and the
- * same rig still bolted to the hull are one rank heard once — the migration folds the rig's rank
- * into the fitted record — so the two merge per trait at the higher rank, never summed.
+ * the same ranked traits Swarm drafts per run, bought and fitted for good). Fitted ranks are the
+ * pilot's own skills and ride every hull; a hull rig's rank lives only in the ship's fittings, so
+ * stripping the rig stops it firing. When both are present they are one rank heard once, so the
+ * two merge per trait at the higher rank, never summed.
  * Survival: fitted equipment plus the run draft note, so a ship you brought keeps its identity;
  * the Adventure fitted record never leaks into a Swarm run's pilot.
  */

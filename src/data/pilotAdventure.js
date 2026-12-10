@@ -11,8 +11,8 @@
 // A level is one point: level 1 holds none, level 11 holds ten.
 
 import {
-  SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID,
-  SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID,
+  SWARM_RANK_BOUNCE_ID, SWARM_RANK_KNOCK_ID,
+  SWARM_RANK_TRAITS, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID,
   swarmRankCapFor, swarmRankCardIds,
 } from './swarmRanks.js';
 
@@ -42,15 +42,6 @@ export const ADVENTURE_FITTED_LEGACY_NODES = Object.freeze({
   // The node promised +50% reach and +2 boxes: two ranked steps each, the same numbers.
   rigger_long_reel: Object.freeze([SWARM_RANK_LONG_REEL_ID, 2]),
   conjurer_wide_mind: Object.freeze([SWARM_RANK_WIDE_ID, 2]),
-});
-
-/** Old ship trait fittings, converted to fitted ranks (Twin/Triad carry the rank-2 rig). */
-export const ADVENTURE_FITTED_LEGACY_TRAITS = Object.freeze({
-  mod_twin_mount: Object.freeze([SWARM_RANK_SHOT_ID, 2]),
-  mod_triad_mount: Object.freeze([SWARM_RANK_SHOT_ID, 2]),
-  mod_bank_shot: Object.freeze([SWARM_RANK_BOUNCE_ID, 1]),
-  mod_piercing_core: Object.freeze([SWARM_RANK_PIERCE_ID, 1]),
-  mod_incendiary_payload: Object.freeze([SWARM_RANK_FLAME_ID, 1]),
 });
 
 /** A fitted record made safe: only known primitives, positive integer ranks at their caps. */
@@ -86,10 +77,15 @@ export function adventureFittedAttackStacks(pilot) {
 
 /**
  * The fitted record a pre-v30 pilot record converts to: its own fitted ranks, max-folded with the
- * ranks its legacy single-use nodes and its active ship's trait fittings already granted. Pure;
- * the v29→v30 migration calls this, then drops the legacy nodes (their points stay spent).
+ * ranks its legacy single-use Pilot Tree nodes already granted. Pure; the v29→v30 migration calls
+ * this, then drops the legacy nodes (their points stay spent).
+ *
+ * Ship gear is deliberately NOT folded in: a trait rig bolted to the active hull (Bank Shot, Twin
+ * Mount, …) stays a hull fitting, read through the ship's fittings alone. Copying it into the
+ * pilot-wide fitted record would keep firing on every hull after the rig is stripped in Shipworks
+ * or the pilot switches ships (CX-fh2-fix-v29-rig-migration).
  */
-export function fittedFromLegacyAdventure(pilot, fittings) {
+export function fittedFromLegacyAdventure(pilot) {
   const out = normalizeAdventureFitted(pilot && pilot.fitted);
   const fold = (row) => {
     if (!row) return;
@@ -98,9 +94,6 @@ export function fittedFromLegacyAdventure(pilot, fittings) {
   };
   const nodes = pilot && Array.isArray(pilot.nodes) ? pilot.nodes : [];
   for (const id of nodes) fold(ADVENTURE_FITTED_LEGACY_NODES[id]);
-  if (Array.isArray(fittings)) {
-    for (const id of fittings) fold(ADVENTURE_FITTED_LEGACY_TRAITS[id]);
-  }
   return normalizeAdventureFitted(out);
 }
 

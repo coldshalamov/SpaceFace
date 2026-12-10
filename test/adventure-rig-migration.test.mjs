@@ -1,10 +1,11 @@
-// fh2-feel-swarm-curve-27: Adventure ship fittings hold primitive ranks. A v29 save whose pilot
-// holds the four single-use duplicate nodes (Ricochet, Heavy Slugs, Long Reel, Wide Mind) and
-// whose active ship carries the trait rigs (Twin Mount, Bank Shot, Piercing Core, Incendiary
-// Payload) loads with the same power as fitted primitive ranks on the pilot record, the legacy
-// nodes gone, points still spent — and the live Adventure compile plus the knockback / reel /
-// mind readers all read those fitted ranks. Loading twice changes nothing, and a Swarm run
-// never inherits the Adventure fitted record.
+// fh2-feel-swarm-curve-27, corrected by CX-fh2-fix-v29-rig-migration: Adventure ship fittings
+// hold primitive ranks. A v29 save whose pilot holds the four single-use duplicate nodes
+// (Ricochet, Heavy Slugs, Long Reel, Wide Mind) loads with those skills as fitted primitive
+// ranks on the pilot record, the legacy nodes gone, points still spent — while the active
+// ship's trait rigs (Twin Mount, Bank Shot, Piercing Core, Incendiary Payload) stay hull
+// fittings and are never copied pilot-wide, so stripping a rig stops it firing. The live
+// Adventure compile plus the knockback / reel / mind readers read both sources. Loading
+// twice changes nothing, and a Swarm run never inherits the Adventure fitted record.
 // Run: node --test test/adventure-rig-migration.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,21 +35,19 @@ function prepare(envelope) {
 }
 
 const EXPECTED_FITTED = {
-  gunner_plus_shot: 2, // Twin Mount rig rank 2
-  gunner_bounce: 1, // Bank Shot rig, and the Ricochet node at the same rank
-  gunner_pierce: 1, // Piercing Core rig
-  gunner_flame: 1, // Incendiary Payload rig
+  // Pilot Tree skills only. The hull's Twin/Bank/Pierce/Flame rigs stay fittings on the ship.
+  gunner_bounce: 1, // Ricochet node
   bruiser_knockback: 1, // Heavy Slugs node
   conjurer_wide_mind_rank: 2, // Wide Mind node's +2 boxes
   rigger_long_reel_rank: 2, // Long Reel node's +50%
 };
 
-test('the v29 rig fixture walks v29→current: fittings and legacy nodes become fitted ranks', () => {
+test('the v29 rig fixture walks v29→current: legacy nodes become fitted ranks, rigs stay on the hull', () => {
   const envelope = fixture();
   assert.equal(envelope.version, CURRENT_VERSION - 1, 'fixture predates the fitted-rank migration');
   const data = prepare(envelope).data;
 
-  assert.deepEqual(data.player.pilot.fitted, EXPECTED_FITTED, 'ranks equal the old fittings and nodes');
+  assert.deepEqual(data.player.pilot.fitted, EXPECTED_FITTED, 'fitted ranks equal the old Pilot Tree skills only');
   assert.deepEqual(data.player.pilot.nodes, ['gunner_steady_hands'], 'the four duplicate nodes moved off the tree');
   assert.deepEqual(data.player.pilot.points, { gunner: 2, bruiser: 1, rigger: 1, conjurer: 1 },
     'spent points stay spent — fitted ranks are not a refund');
@@ -88,28 +87,32 @@ test('the Adventure compile reads fitted ranks through the shared compiler (live
   const state = { playerId: 1, player: { pilot }, run: null };
   const playerEntity = { id: 1, data: { fittings: [] } };
 
-  // Fitted ranks alone (no ship rigs) compile the same gun the old fittings did.
+  // Fitted ranks alone (no ship rigs) carry only the pilot's own skills: the Ricochet node's
+  // Bounce. The Twin/Pierce/Flame power was hull gear and stays with the hull.
   const modifiers = collectAttackModifiers(state, playerEntity, gun);
   const byId = Object.fromEntries(modifiers);
-  assert.equal(byId.mod_twin_mount, 2, '+1 Shot rank 2 from the fitted record');
-  assert.equal(byId.mod_bank_shot, 1, 'Bounce rank 1');
-  assert.equal(byId.mod_piercing_core, 1, 'Pierce rank 1');
-  assert.equal(byId.mod_incendiary_payload, 1, 'Flame rank 1');
+  assert.equal(byId.mod_bank_shot, 1, 'Bounce rank 1 from the Ricochet skill');
+  assert.equal(byId.mod_twin_mount, undefined, 'no Twin rig fitted, no second bolt');
+  assert.equal(byId.mod_piercing_core, undefined, 'no Piercing Core rig fitted');
+  assert.equal(byId.mod_incendiary_payload, undefined, 'no Incendiary Payload rig fitted');
 
   const { spec, ok, issues } = compileFittedAttackSpec(state, playerEntity, gun.id);
   assert.equal(ok, true, JSON.stringify(issues));
-  assert.equal(spec.emitter.rootCount, 3, 'three bolts abreast, as the Twin Mount rig threw');
+  assert.equal(spec.emitter.rootCount, 1, 'one bolt without the Twin rig');
   assert.equal(spec.trajectory.bounces, 1, 'the Ricochet promise, through the spec bounce');
-  assert.equal(spec.propagation.pierce, 1);
-  assert.ok(spec.payload.some((p) => p.kind === 'status' && p.statusId === 'status_burning'),
-    'Flame sets the target alight');
+  assert.equal(spec.propagation.pierce, 0);
+  assert.equal(spec.payload.some((p) => p.kind === 'status' && p.statusId === 'status_burning'), false,
+    'no Flame rig, no burning');
 
-  // With the rigs still fitted on the hull, trait caps keep one system: same spec, no stacking.
+  // With the rigs fitted on the hull, the same gun compiles whole again — and trait caps keep
+  // one system: the rig's Bounce and the fitted Bounce do not stack.
   const rigged = { id: 1, data: { fittings: ['mod_twin_mount', 'mod_bank_shot', 'mod_piercing_core', 'mod_incendiary_payload'] } };
   const merged = compileAttackSpec({ weapon: gun, modifiers: collectAttackModifiers(state, rigged, gun) });
-  assert.equal(merged.spec.emitter.rootCount, 3, 'rig + fitted rank do not double the volley');
-  assert.equal(merged.spec.trajectory.bounces, 1);
+  assert.equal(merged.spec.emitter.rootCount, 3, 'three bolts abreast, as the Twin Mount rig threw');
+  assert.equal(merged.spec.trajectory.bounces, 1, 'rig + fitted Bounce do not double the bounce');
   assert.equal(merged.spec.propagation.pierce, 1);
+  assert.ok(merged.spec.payload.some((p) => p.kind === 'status' && p.statusId === 'status_burning'),
+    'Flame sets the target alight');
 
   // A hostile never reads the player's fitted ranks.
   const hostile = { id: 2, data: { fittings: [] } };

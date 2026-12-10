@@ -21,6 +21,7 @@
 
 import { counted } from '../core/numberFormat.js';
 import { pilotLiveNodeIds } from './pilotLive.js';
+import { ADVENTURE_FITTED_LEGACY_NODES, adventureFittedRank } from './pilotAdventure.js';
 import {
   SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
@@ -378,6 +379,21 @@ export function lockedPilotNodeIds(pilot) {
   return locked;
 }
 
+// Adventure nodes whose effect readers grant the promise from the fitted rank alone
+// (tetherReachScale / telekinesisMaxBoxes read the fitted rank first and never add the node's
+// promise on top): once the v29→v30 migration has moved Long Reel / Wide Mind onto fitted
+// rank 2, buying the node again could only spend a second point for nothing, so the migrated
+// rank counts as already satisfying the node. Ricochet / Heavy Slugs deliberately stay
+// buyable — their node effects in weapons.js are separate fallbacks the fitted rank does not
+// replace (CX-fh2-fix-v29-rig-migration).
+const FITTED_SATISFIED_NODE_IDS = new Set(['rigger_long_reel', 'conjurer_wide_mind']);
+
+function fittedRankSatisfiesNode(card, pilot, door) {
+  if (!card || door !== 'adventure' || !FITTED_SATISFIED_NODE_IDS.has(card.id)) return false;
+  const legacy = ADVENTURE_FITTED_LEGACY_NODES[card.id];
+  return !!legacy && adventureFittedRank(pilot, legacy[0]) >= legacy[1];
+}
+
 // Swarm owns telekinesis from round one, so a node that builds on that root is never held back by it.
 function needMet(card, taken, door) {
   if (taken.has(card.needs)) return true;
@@ -396,6 +412,7 @@ export function isPilotCardEligible(card, pilot, door) {
   if (!pilotLiveNodeIds().has(card.id)) return false;
   const taken = new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []);
   if (taken.has(card.id) && pilotRankIn(pilot, card.id) >= pilotCardMaxRank(card, door)) return false;
+  if (fittedRankSatisfiesNode(card, pilot, door)) return false;
   if (lockedPilotNodeIds(pilot).has(card.id)) return false;
   if (card.kind === 'evolution') {
     if (pilotTotalPoints(pilot) < PILOT_EVOLUTION_TOTAL_POINTS_FLOOR) return false;
@@ -423,6 +440,7 @@ export function pilotNodeStanding(card, pilot, door) {
   const taken = Array.isArray(pilot?.nodes) && pilot.nodes.includes(card.id)
     && pilotRankIn(pilot, card.id) >= pilotCardMaxRank(card, door);
   if (taken) return { state: 'taken', needs: '' };
+  if (fittedRankSatisfiesNode(card, pilot, door)) return { state: 'taken', needs: '' };
   if (card.kind === 'evolution') {
     const names = card.requires.map((b) => (BRANCH_BY_ID.get(b) || { name: b }).name);
     const short = card.requires.filter((b) => heldIn(pilot, b) < PILOT_EVOLUTION_BRANCH_POINTS);
@@ -486,6 +504,8 @@ export function pilotPicksRemaining(pilot, door, ruleset) {
       count += Math.max(0, pilotCardMaxRank(node, door) - pilotRankIn(pilot, node.id));
       continue;
     }
+    // A node the migrated fitted rank already satisfies holds no pick either.
+    if (fittedRankSatisfiesNode(node, pilot, door)) continue;
     const group = bendGroupOf.get(node.id);
     if (group != null) {
       if ([...PILOT_BEND_GROUPS[group].bends].some((id) => taken.has(id)) || groupsOpen.has(group)) continue;

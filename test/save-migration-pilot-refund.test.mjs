@@ -25,10 +25,10 @@ function prepare(envelope) {
   return prepared;
 }
 
-// v30 (fh2-feel-swarm-curve-27) adds the fitted record: this fixture's active ship carries the
-// triad rig in its fittings, which v28 renamed to the twin rig, so the +1 Shot primitive lands
-// at the twin rig's rank 2. The pilot holds none of the four legacy duplicate nodes, so nothing
-// else moves.
+// v30 (fh2-feel-swarm-curve-27, corrected by CX-fh2-fix-v29-rig-migration) adds the fitted
+// record: only legacy Pilot Tree nodes convert onto it. This fixture's pilot holds none of the
+// four legacy duplicate nodes, so fitted stays empty — the triad rig v28 renamed to the twin
+// rig remains a hull fitting on the ship, never a pilot-wide rank.
 const EXPECTED_PILOT = {
   schema: 1,
   xp: 1960,
@@ -44,7 +44,7 @@ const EXPECTED_PILOT = {
   granted: ['builder_tight_packing'],
   banked: 3,
   respecs: 0,
-  fitted: { gunner_plus_shot: 2 },
+  fitted: {},
 };
 
 test('the v26 pilot fixture walks v26→current: refunds land and the feel migrations apply', () => {
