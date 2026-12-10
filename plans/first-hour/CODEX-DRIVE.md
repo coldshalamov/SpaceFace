@@ -6,6 +6,25 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 14:15: round-2 calls.**
+  - **The Foundry gatehouse reveal stays first.** It is the opening moment. Close `fh2-feel-environment-foundry-first-frame`
+    by decision; do not rerun it.
+  - **Manager A: your list is exhausted, so your pool is now the tidy list below, in order.** Codex and Ember as usual;
+    all tier 1-2.
+    1. `test/swarm-juice-hitstop-rearm.test.mjs`: rewrite "champion defeat owns one 50 ms chase hold" to the new rule
+       (one 45 ms world stop through timeBeats, no camera hold), with that rule named in the test message.
+    2. The comms strip (`fh2-gap-comms-line`) uses hard-coded Space/R keys. Make it read the player's bindings and the
+       active pad, as every other prompt does.
+    3. Regenerate `src/ui/gameGraphModules.js` (`node scripts/gen-game-graph-waves.mjs`) so the new audio worker modules
+       preload.
+    4. The leftover `src/render/renderer.js` time-beats hunk (`_timeBeats` → `lifecycle.onDestroy`): commit it if its
+       tests pass, otherwise drop only that hunk.
+    5. The red Twin-row draft test from curve-09b, and the pickup "collection resolves…" test: fix the code or rewrite the
+       pin to today's rule, whichever is right.
+    6. Curve-30 announces a clear twice (tally plus objective banner) in later rounds. Keep one: the stencilled clear.
+  - **Sim freeze at 15:00 as planned.** After 15:00, no job that moves a replay. The lead re-records 47-A and the
+    behaviour-lock replays then.
+
 - **12-10 13:25: new pools for D and E (the Show list is done).** These pools replace the 09:25 note for D and E.
   - **Manager D: early bug sweep first, then Manager C's overflow.**
     - First, shoot every first-hour screen with `node scripts/ui-bench.mjs --shot=<id>`: title, setup, armory, Swarm
