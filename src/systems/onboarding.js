@@ -77,7 +77,6 @@ import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { chargeableLotOwnerId } from './lawSecurity.js';
 import {
   FIRST_TRADE_CONTRACT,
-  FIRST_TRADE_CONTRACT_DEST_STATION_ID,
   FIRST_TRADE_CONTRACT_SOURCE,
 } from '../data/economyContractTemplates.js';
 import { gateTollFor } from '../data/travelChoices.js';
@@ -362,7 +361,9 @@ export const BEATS = [
   },
 ];
 // The ticket beat is the last one the pilot acts on: accepting its offer hands them the ship.
+const DOCK_BEAT_INDEX = BEATS.findIndex((beat) => beat.key === 'dock');
 const TICKET_BEAT_INDEX = BEATS.findIndex((beat) => beat.key === 'ticket');
+const FREE_BEAT_INDEX = BEATS.findIndex((beat) => beat.key === 'free');
 
 // The step strip shows the four beats the pilot acts on; 'free' is the end of the strip.
 const TRACKER_BEAT_KEYS = Object.freeze(['rope', 'raider', 'dock', 'ticket']);
@@ -653,7 +654,7 @@ export const onboarding = {
         this.state.player.hints.firstStation = true;
       }
       this._dockEpoch = (this._dockEpoch || 0) + 1;
-      this._creditEarlyBerth();
+      this._creditEarlyBerth(p);
       this._retireArrivedBerthCourse(p);
       this._onBeatEvent('dock:docked', p);
       // A berth arrival after the rail still earns the rack pointer — during the rail the B5
@@ -1715,6 +1716,22 @@ export const onboarding = {
     if (typeof d.choiceStationId === 'string') ob.choiceStationId = d.choiceStationId; else delete ob.choiceStationId;
     if (Array.isArray(d.choiceOfferIds)) ob.choiceOfferIds = d.choiceOfferIds.slice(); else delete ob.choiceOfferIds;
     if (d.recommendedMissionId != null) ob.recommendedMissionId = d.recommendedMissionId; else delete ob.recommendedMissionId;
+    // The retired flight lessons resume in space. A legacy berth stamp alone never
+    // means that the pilot is standing at the board or has seen its ticket.
+    if (rawBeatKey !== savedBeatKey && (savedBeatKey === 'dock' || savedBeatKey === 'ticket')) {
+      ob.beatAction = '';
+      const { boards, active, starterJobStep } = st.missions || {};
+      const starterOnBoard = boards?.station_helios?.slots?.some((offer) => offer?.source === 'starterJob');
+      const starterTaken = active?.some((job) => job?.source === 'starterJob')
+        || Object.values(starterJobStep || {}).some((step) => step > 0);
+      if (savedBeatKey === 'ticket' || d.starterStep === STARTER_TICKET_OFFERED
+        || ob.choiceOfferIds?.length > 0 || ob.beatDoneAt.ticket != null || starterOnBoard || starterTaken) {
+        ob.currentBeat = FREE_BEAT_INDEX;
+      } else {
+        delete ob.beatDoneAt.dock;
+        delete ob.recommendedMissionId;
+      }
+    }
     ob.deferredMissionId = d.deferredMissionId != null ? d.deferredMissionId : null;
     // Absolute simulation timestamps survive: a restored caption resumes its window, never restarts it.
     ob.trackerCaptions = sanitizeTrackerCaptions(d.trackerCaptions);
@@ -1771,6 +1788,12 @@ export const onboarding = {
     if (st.settings?.gameplay?.tutorialHints === false) {
       this._resumeMainTutorial = false;
       return false;
+    }
+    const ticketInFlight = ob.currentBeat === TICKET_BEAT_INDEX && !st.ui?.docked;
+    if (this._resumeMainTutorial && (ob.currentBeat === FREE_BEAT_INDEX || ticketInFlight)) {
+      this._resumeMainTutorial = false;
+      this._finish();
+      return true;
     }
     let resumed = false;
     const rescue = ob.rescue;
@@ -1995,9 +2018,20 @@ export const onboarding = {
     // A reordered route can put lessons this pilot already completed ahead of the current beat.
     while (nextIndex < BEATS.length && ob.beatDoneAt[BEATS[nextIndex].key] != null) nextIndex += 1;
     if (nextIndex >= BEATS.length) return;
-    // A paused berth may offer the ticket immediately; every other beat needs the undocked rail
-    // and its ordinary silence gate.
-    if (opts.atBerth && nextIndex !== TICKET_BEAT_INDEX) return;
+    if (nextIndex === TICKET_BEAT_INDEX) {
+      const { missions, ui } = this.state;
+      const starterActive = missions?.active?.some((job) => job?.source === 'starterJob' && job.status === 'active');
+      const ticketOffered = missions?.boards?.station_helios?.slots?.some((offer) =>
+        offer?.source === 'starterJob' && offer.params?.starterStep === 1);
+      if (starterActive || !ticketOffered) {
+        nextIndex = FREE_BEAT_INDEX;
+      } else if (!opts.atBerth && (!ui?.docked || ui.dockedStationId !== 'station_helios')) {
+        // An early visit can post the ticket, but accepting it still takes a trip to its board.
+        delete ob.beatDoneAt.dock;
+        nextIndex = DOCK_BEAT_INDEX;
+      }
+    }
+    if (opts.atBerth && nextIndex < TICKET_BEAT_INDEX) return;
     // Rescue-opening gate (PQ-163.00): while a rescue verb is current, the drill beat it gates
     // waits. The rescue speaks through the same one-voice chokepoint, so the ≥4 s cadence the
     // silence gate enforces below already covers the rescue line — no second timer needed.
@@ -2034,7 +2068,6 @@ export const onboarding = {
     }
     else if (beat.key === 'raider') this._enterRaidBeat();
     else if (beat.key === 'dock') this._setObjectiveWaypoint(true);
-    else if (beat.key === 'ticket') this._offerTicket();
     else if (beat.key === 'free') this._finish();
   },
 
@@ -2067,7 +2100,7 @@ export const onboarding = {
 
   _onMissionAccepted(payload) {
     const ob = this.state.onboarding;
-    if (!ob) return;
+    if (!ob || ob.finished) return;
     if (this._awaitingRestoredBerthContract) {
       this._finish();
       return;
@@ -2076,35 +2109,23 @@ export const onboarding = {
       this._finish();
       return;
     }
-    const beat = ob && BEATS[ob.currentBeat];
-    const railWasLive = !!(ob.active && !ob.finished);
+    if (!ob.active || payload.missionId == null) return;
+    const beat = BEATS[ob.currentBeat];
     if (payload.source === FIRST_TRADE_CONTRACT_SOURCE && beat && (beat.key === 'dock' || beat.key === 'ticket')) {
       ob.recommendedMissionId = payload.missionId || null;
     }
-    // A choice-beat accept supersedes any first-dock job waiting for the rail. Clear it before
-    // either the beat's own DONE resolution or the explicit finish below can hand nav backwards.
-    if (railWasLive && beat && beat.key === 'ticket' && payload.missionId != null) ob.deferredMissionId = null;
-    if (beat) this._onBeatEvent('mission:accepted', payload);
-    // The rail yields to real work only at the choice beat. A job taken while earlier beats still
-    // have teaching to do waits in deferredMissionId; the rail keeps the objective marker until
-    // _finish releases navigation to that job.
-    if (railWasLive && (!beat || beat.key !== 'ticket') && payload.missionId != null) {
-      ob.deferredMissionId = payload.missionId;
-      const wp = this.state.nav && this.state.nav.waypoint;
-      if (wp && wp.kind === 'mission' && !wp.onboarding) {
-        this.state.nav.waypoint = null;
-        this.bus.emit('nav:waypoint', null);
-      }
-      this._setObjectiveWaypoint(true);
+    // The same handoff releases a job taken at the ticket beat or held through earlier lessons.
+    ob.deferredMissionId = payload.missionId;
+    if (beat?.key === 'ticket') {
+      this._onBeatEvent('mission:accepted', payload);
       return;
     }
-    if (!beat) return;
-    if (railWasLive) this._finish();
-    if (railWasLive && payload.missionId != null && this.state.ui) this.state.ui.trackedMissionId = payload.missionId;
-    const missions = this.registry && this.registry.get && this.registry.get('missions');
-    if (railWasLive && payload.missionId != null && missions && typeof missions.releaseOnboardingNavigation === 'function') {
-      missions.releaseOnboardingNavigation(payload.missionId);
+    const wp = this.state.nav && this.state.nav.waypoint;
+    if (wp && wp.kind === 'mission' && !wp.onboarding) {
+      this.state.nav.waypoint = null;
+      this.bus.emit('nav:waypoint', null);
     }
+    this._setObjectiveWaypoint(true);
   },
 
   // X-04 — the first trade run carries its own toll math: the out leg is priced by the
@@ -2182,16 +2203,6 @@ export const onboarding = {
       const home = gateTollFor(this._sectorById(this._runOriginSectorId(run))) || 0;
       this._showHint('firstTradePaid', `Paid ${pay}. Keep ${home} for the gate home.`, {});
     }
-    const ob = this.state.onboarding;
-    const beat = ob && BEATS[ob.currentBeat];
-    if (!ob || !beat || beat.key !== 'dock') return;
-    if (payload.source !== FIRST_TRADE_CONTRACT_SOURCE) return;
-    if (ob.recommendedMissionId && payload.missionId !== ob.recommendedMissionId) return;
-    // Legacy saves only: a rail saved on B4 with the delivery already accepted. The current rail
-    // resolves B4 at the berth and finishes on the accept, so this path never runs for new runs.
-    ob.choiceStationId = this.state.ui && this.state.ui.dockedStationId
-      || FIRST_TRADE_CONTRACT_DEST_STATION_ID;
-    this._onBeatEvent('recommended:completed', payload);
   },
 
   _contract47aSampleTarget() {
@@ -2221,7 +2232,8 @@ export const onboarding = {
     const rockTableau = beat.key === 'rope' && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
     const spent = rockTableau && ob.beatDoneAt[beat.key] != null;
     const rockLatch = rockTableau && eventName === 'tether:latched';
-    for (const fu of (rockLatch || spent ? [] : (beat.followups || []))) {
+    const raidLatch = eventName === 'raid:latched'; // the wing's withdrawal is the line on completion
+    for (const fu of (rockLatch || spent || raidLatch ? [] : (beat.followups || []))) {
       if (fu.on !== eventName) continue;
       const fkey = beat.key + ':' + fu.on;
       if (ob.firedFollowups[fkey]) continue;
@@ -2250,14 +2262,9 @@ export const onboarding = {
       resolved = true; // R16: roped is the answer; flying away resolves in _resolveRaidDone
     } else if (done === 'mission:accepted' && eventName === 'mission:accepted') {
       resolved = !!(payload && payload.missionId != null);
-    } else if (done === 'docked' && (eventName === 'dock:docked' || eventName === 'recommended:completed')) {
-      // B4 resolves at the berth: selling, fitting and choosing the next job are local. The
-      // choice beat opens its offers at this station, beside the authored Tethys run.
-      // The dock intent names the berth; uiRoot commits ui.dockedStationId after this listener.
-      const stationId = (payload && payload.stationId) || (this.state.ui && this.state.ui.dockedStationId);
-      if (stationId) ob.choiceStationId = stationId;
-      resolved = eventName === 'recommended:completed' || !!stationId;
-      if (resolved) ob.starterStep = STARTER_TICKET_OFFERED;
+    } else if (done === 'docked' && eventName === 'dock:docked') {
+      // The intent names the station before the UI commits the berth.
+      resolved = payload?.stationId === 'station_helios';
     }
     // Movement, heat recovery, distance, and ore collection resolve from deterministic state reads.
     if (resolved) {
@@ -2269,16 +2276,15 @@ export const onboarding = {
     }
   },
 
-  // A pilot who docks before the rail asks for the berth has done the berth: record it so the
-  // rail never sends them back to a station they already visited (the skip in _tryAdvanceBeat
-  // passes over beats with a DONE stamp). The current beat resolves through its own DONE path.
-  _creditEarlyBerth() {
+  // Post the ticket on an early Helios visit, while the pilot can still take it.
+  // The current dock beat resolves through its own DONE path.
+  _creditEarlyBerth(payload) {
+    if (payload?.stationId !== 'station_helios') return;
     const ob = this.state && this.state.onboarding;
     if (!ob || !ob.active || ob.finished || !ob.beatDoneAt || ob.beatDoneAt.dock != null) return;
-    const berthIndex = BEATS.findIndex((beat) => beat.key === 'dock');
-    if (berthIndex < 0 || ob.currentBeat >= berthIndex) return;
+    if (ob.currentBeat >= DOCK_BEAT_INDEX) return;
     ob.beatDoneAt.dock = this.state.simTime || 0;
-    ob.starterStep = STARTER_TICKET_OFFERED;
+    this._offerTicket();
   },
 
   // "[E] Fly to berth" lays a course to the station. Once the ship has docked there the course is
@@ -2365,7 +2371,8 @@ export const onboarding = {
   },
 
   _finish() {
-    const ob = this.state.onboarding; if (!ob) return;
+    const ob = this.state.onboarding;
+    if (!ob || ob.finished) return;
     this._awaitingRestoredBerthContract = false;
     this._removeTrainingActors();
     this._removeRescueActors();
@@ -2374,9 +2381,11 @@ export const onboarding = {
     if (ob.rescue) ob.rescue.active = false;
     if (ob.raid) ob.raid.active = false;
     // Read by isOpeningSettling: the first job keeps the harbour calm for a few minutes of flight.
-    if (ob.finished !== true && ob.active === true) ob.finishedAt = this.state.simTime || 0;
+    if (ob.active === true) ob.finishedAt = this.state.simTime || 0;
     ob.finished = true;
     ob.active = false; // tutorial mode ends permanently (spec2/03 B5)
+    ob.currentBeat = FREE_BEAT_INDEX;
+    ob.beatAction = '';
     // Captions live only for the tutorial's lifetime.
     if (Array.isArray(ob.trackerCaptions)) ob.trackerCaptions.length = 0;
     this._clearObjectiveWaypoint();
@@ -2814,8 +2823,6 @@ export const onboarding = {
     }
   },
 
-  // B5: surface three side-by-side offers (HAUL/BOUNTY/SURVEY) through the ordinary mission
-  // authority. No parallel tutorial jobs: these offers accept, track, pay, and receipt normally.
   // The dock beat puts the hull's starter ticket on the Helios board at once: the board build
   // posts the active hull's chain step 1 at the head of the board.
   _offerTicket() {
@@ -2823,9 +2830,9 @@ export const onboarding = {
     const ob = st.onboarding;
     if (!ob) return;
     ob.starterStep = STARTER_TICKET_OFFERED;
-    const stationId = ob.choiceStationId || st.ui && st.ui.dockedStationId || 'station_helios';
+    ob.choiceStationId = 'station_helios';
     const missions = this.registry && this.registry.get && this.registry.get('missions');
-    if (missions && typeof missions.ensureBoard === 'function') missions.ensureBoard(stationId);
+    if (missions && typeof missions.ensureBoard === 'function') missions.ensureBoard(ob.choiceStationId);
   },
 
   _rescue() {
@@ -4076,7 +4083,6 @@ export const onboarding = {
         category: 'hostile',
         ttl: 5,
       });
-      this._sayTutorial("Keep swinging. He can't hold aim.");
     }
     this._onBeatEvent('raid:latched', payload);
   },
