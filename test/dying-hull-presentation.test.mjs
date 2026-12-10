@@ -1,6 +1,7 @@
 // The presenter side of the dying hull: the kill already played its ONE beat (see
-// kill-beat-timing.test.mjs); the sim's failing-hull window only trails smoke and vents from the
-// real wreck. The rupture event never starts an explosion.
+// kill-beat-timing.test.mjs); the sim's failing-hull window ramps smoke -> venting sparks ->
+// fire on the real wreck (stage 4 of the one body ladder). The rupture event never starts
+// an explosion.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -137,6 +138,120 @@ test('the trail emits smoke while the hull fails, stops when the body is gone, a
   state.simTime = 1.9;
   system.update(DT);
   assert.equal(system._dyingHulls.length, 0);
+});
+
+test('the dying ramp: smoke from t0, sparks from 35% of the window, fire from 65%, rising to the rupture', () => {
+  const { system, state, bus, wreck } = makeHarness();
+  bus.emit('dyingHull:begin', {
+    wreckId: wreck.id, victimId: KILL.id, markerId: 'm', killedAt: 1, ruptureAt: 3.0, windowS: 2.0, tier: 'medium',
+    mass: 40, radius: 12, pos: { x: 100, z: 40 }, vel: { x: 60, z: 0 },
+  });
+  bus.flush?.();
+  assert.equal(system._dyingHulls.length, 1);
+  // Observe the live recipe decisions; the smoke seam itself stays real.
+  let smoke = 0;
+  let sparks = 0;
+  const fires = [];
+  const realSmoke = system._emitDamageSmoke.bind(system);
+  system._emitDamageSmoke = (e, frac, dt) => { if (e.id === wreck.id) smoke += 1; return realSmoke(e, frac, dt); };
+  system._emitDyingSputter = () => { sparks += 1; };
+  const realSprite = system._spawnSprite.bind(system);
+  system._spawnSprite = (kind, x, y, z, life, w, h, alpha, rot, color, ...rest) => {
+    // Dying fire licks ride at y=-0.42 on the hull seam; ambient wreck wisps (a separate
+    // pre-existing cue) ride higher, so they never count as ramp fire.
+    if (kind === 4 && Math.abs(y + 0.42) < 0.01 && Math.hypot(x - wreck.pos.x, z - wreck.pos.z) < wreck.radius * 3) {
+      fires.push({ t: state.simTime, h, color });
+    }
+    return realSprite(kind, x, y, z, life, w, h, alpha, rot, color, ...rest);
+  };
+  const drive = (fromFrame, toFrame) => {
+    for (let i = fromFrame; i <= toFrame; i++) { state.simTime = 1 + i * DT; system.update(DT); }
+  };
+  // 0–33% of the 2 s window: smoke only.
+  drive(0, 40);
+  assert.ok(smoke > 0, `smoke from t0 (${smoke})`);
+  assert.equal(sparks, 0, 'no venting sparks before 35% of the window');
+  assert.equal(fires.length, 0, 'no fire before 65% of the window');
+  // 35–60%: sparks vent, still no fire.
+  drive(41, 72);
+  assert.ok(sparks > 0, `sparks vent from 35% (${sparks})`);
+  assert.equal(fires.length, 0, 'still no fire before 65% of the window');
+  // 65% to the rupture: fire joins and rises (bigger licks, whitening near the end).
+  drive(73, 116);
+  assert.ok(fires.length > 0, `fire from 65% (${fires.length})`);
+  assert.ok(fires[fires.length - 1].h > fires[0].h, `fire grows toward the rupture (${fires[0].h} -> ${fires[fires.length - 1].h})`);
+  assert.ok(fires.some((f) => f.color === '#fff0bd' && f.t > 2.7), 'the late licks whiten as the hull lets go');
+  assert.equal(system._dyingHulls.length, 1, 'the trail is still live until the rupture event lands');
+});
+
+test('at most six dying hulls are staged; the rest keep smoke only', () => {
+  const { system, state, bus, wreck } = makeHarness();
+  const wrecks = [wreck];
+  for (let k = 0; k < 7; k++) {
+    const w = {
+      id: 60 + k, type: 'wreck', alive: true, pos: { x: 300 + k * 200, z: 40 }, vel: { x: 0, z: 0 },
+      rot: 0.4, radius: 12, mass: 40, data: { killedAt: 1 },
+    };
+    wrecks.push(w);
+    state.entities.set(w.id, w);
+    state.entityList.push(w);
+  }
+  for (const w of wrecks) {
+    bus.emit('dyingHull:begin', {
+      wreckId: w.id, victimId: KILL.id, markerId: `m${w.id}`, killedAt: 1, ruptureAt: 3.0, windowS: 2.0, tier: 'medium',
+      mass: 40, radius: 12, pos: { x: w.pos.x, z: w.pos.z }, vel: { x: 0, z: 0 },
+    });
+  }
+  bus.flush?.();
+  assert.equal(system._dyingHulls.length, 8, 'all eight trails are tracked');
+  const smokeById = new Map();
+  const sparkById = new Map();
+  const fireById = new Map();
+  const realSmoke = system._emitDamageSmoke.bind(system);
+  system._emitDamageSmoke = (e, frac, dt) => { smokeById.set(e.id, (smokeById.get(e.id) || 0) + 1); return realSmoke(e, frac, dt); };
+  system._emitDyingSputter = (w) => { sparkById.set(w.id, (sparkById.get(w.id) || 0) + 1); };
+  const realSprite = system._spawnSprite.bind(system);
+  system._spawnSprite = (kind, x, y, z, life, wI, h, alpha, rot, color, ...rest) => {
+    if (kind === 4 && Math.abs(y + 0.42) < 0.01) {
+      let best = null; let bestD = 60;
+      for (const w of wrecks) { const d = Math.hypot(x - w.pos.x, z - w.pos.z); if (d < bestD) { bestD = d; best = w; } }
+      if (best) fireById.set(best.id, (fireById.get(best.id) || 0) + 1);
+    }
+    return realSprite(kind, x, y, z, life, wI, h, alpha, rot, color, ...rest);
+  };
+  // Straight through the spark and fire thresholds (35% at t=1.7, 65% at t=2.3).
+  for (let i = 0; i <= 116; i++) { state.simTime = 1 + i * DT; system.update(DT); }
+  for (const w of wrecks) assert.ok((smokeById.get(w.id) || 0) > 0, `hull ${w.id} keeps its smoke`);
+  for (const w of wrecks.slice(0, 6)) {
+    assert.ok((sparkById.get(w.id) || 0) > 0, `staged hull ${w.id} vents sparks`);
+    assert.ok((fireById.get(w.id) || 0) > 0, `staged hull ${w.id} licks fire`);
+  }
+  for (const w of wrecks.slice(6)) {
+    assert.equal(sparkById.get(w.id) || 0, 0, `hull ${w.id} past the staged cap vents no sparks`);
+    assert.equal(fireById.get(w.id) || 0, 0, `hull ${w.id} past the staged cap catches no fire`);
+  }
+});
+
+test('small (light) hulls are untouched by the dying trail', () => {
+  const { system, state, bus, wreck } = makeHarness();
+  let smoke = 0;
+  const realSmoke = system._emitDamageSmoke.bind(system);
+  system._emitDamageSmoke = (e, frac, dt) => { smoke += 1; return realSmoke(e, frac, dt); };
+  bus.emit('dyingHull:begin', {
+    wreckId: wreck.id, victimId: KILL.id, markerId: 'm', killedAt: 1, ruptureAt: 1.55, windowS: 0.55, tier: 'light',
+    mass: 16, radius: 12, pos: { x: 100, z: 40 }, vel: { x: 60, z: 0 },
+  });
+  bus.flush?.();
+  assert.equal(system._dyingHulls.length, 0, 'a light hull starts no staged trail');
+  for (let i = 0; i <= 40; i++) { state.simTime = 1 + i * DT; system.update(DT); }
+  assert.equal(smoke, 0, 'and emits no dying smoke');
+  // The gate is tier-scoped: a medium hull on the same wreck still trails.
+  bus.emit('dyingHull:begin', {
+    wreckId: wreck.id, victimId: KILL.id, markerId: 'm2', killedAt: 2, ruptureAt: 4.0, windowS: 2.0, tier: 'medium',
+    mass: 40, radius: 12, pos: { x: 100, z: 40 }, vel: { x: 60, z: 0 },
+  });
+  bus.flush?.();
+  assert.equal(system._dyingHulls.length, 1, 'a medium hull still starts its trail');
 });
 
 test('audio fuse follows the dying record and falls back to the fixed 0.4 s', () => {

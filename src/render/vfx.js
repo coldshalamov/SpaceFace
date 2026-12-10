@@ -1037,7 +1037,15 @@ const DYING_TRAIL_SLACK_S = 0.35;
 const DYING_TRAIL_FALLBACK_S = 0.4;
 const DYING_TRAIL_CADENCE_S = 0.034;
 const DYING_TRAIL_CADENCE_REDUCED_S = 0.07;
+// Tracked dying trails (smoke included); the oldest drops out past this many.
 const DYING_TRAIL_CAP = 12;
+// Stage-4 ramp inside the throwable window: smoke from t0 (the damage-stages seam), venting
+// sparks join at this window fraction, fire licks join — and keep growing — at the next.
+const DYING_SPARK_AT = 0.35;
+const DYING_FIRE_AT = 0.65;
+// At most this many dying hulls carry the full staged recipe (sparks + fire) at once; hulls
+// past the cap keep smoke only. Light hulls never start a trail at all (medium and up only).
+const DYING_STAGED_CAP = 6;
 
 // Feature 19 gate transit sweep: seven cyan streaks marching bow→stern over ~0.55 s while the
 // ship crosses the throat — the "light sweeps the hull" read without a full-screen flash.
@@ -6129,6 +6137,8 @@ export const vfx = {
    */
   _onDyingHullBegin(p) {
     if (!p || p.wreckId == null) return;
+    // Medium and up only: a light hull burst on the kill beat and gets no staged trail.
+    if ((p.tier || 'light') === 'light') return;
     const list = this._dyingHulls || (this._dyingHulls = []);
     if (list.length >= DYING_TRAIL_CAP) list.shift();
     const now = Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0);
@@ -6140,7 +6150,7 @@ export const vfx = {
       windowS: Math.max(0.1, Number(p.windowS) || DYING_TRAIL_FALLBACK_S),
       tier: p.tier || 'light',
       acc: 0,
-      sputters: 0,
+      ventIndex: 0,
     });
   },
 
@@ -6160,10 +6170,12 @@ export const vfx = {
   },
 
   /**
-   * Smoke and venting from the failing hull itself, scaled to how far through the failure it is.
-   * Reuses the wounded-ship damage smoke (critical band) on the real wreck body, plus two hot
-   * nozzle sputters off the stern. Reduced motion keeps the location + state cue (sparser trail,
-   * no sputter streaks).
+   * Stage-4 dying recipe on the failing hull itself, ramped by how far through its throwable
+   * window it is: smoke from t0 (the damage-stages seam, severity rising with progress), venting
+   * sparks from DYING_SPARK_AT, fire licks from DYING_FIRE_AT growing to the rupture. At most
+   * DYING_STAGED_CAP hulls (the earliest begun) carry sparks + fire; the rest keep smoke only,
+   * so a massacre stays inside the pooled budget — three emitters per hull, no new pool.
+   * Reduced motion keeps the location + state cue (sparser smoke, no sparks or fire).
    */
   _updateDyingHulls(dt) {
     const list = this._dyingHulls;
@@ -6179,17 +6191,29 @@ export const vfx = {
         continue;
       }
       const progress = Math.max(0, Math.min(1, (now - d.startedAt) / d.windowS));
+      // List order is begin order: the first DYING_STAGED_CAP hulls are staged (full recipe),
+      // any beyond keep smoke only.
+      const staged = i < DYING_STAGED_CAP;
       d.acc += dt;
       if (d.acc >= cadence) {
         d.acc = 0;
-        // wounded (<40%) at the start of the window, "death's door" by the end
+        // Smoke from t0, on the damage-stages seam: wounded (~22%) at the start of the window,
+        // "death's door" by the end.
         this._emitDamageSmoke(wreck, 0.22 * (1 - progress), cadence);
-        // VANQUISH-1: while the hull is still failing, fire licks out of the breach rather than
-        // waiting for one clean burst at the end. One narrow pooled combustion card every other
-        // smoke cadence keeps the flame attached to the moving, tumbling wreck; the pattern is
-        // keyed to the wreck id, so replaying the same kill licks in the same places.
+        // Venting sparks join once the failure is a third through its window (staged hulls
+        // only): a short hot sputter off the stern every fourth smoke cadence.
+        d.ventIndex = (d.ventIndex || 0) + 1;
+        if (!reduced && staged && progress >= DYING_SPARK_AT && (d.ventIndex & 3) === 0) {
+          this._emitDyingSputter(wreck);
+        }
+        // VANQUISH-1 fire licks, now staged: from DYING_FIRE_AT of the window they lick out of
+        // the breach and keep growing (size, life, whitening) to the rupture, rather than
+        // waiting for one clean burst at the end or burning from the first second. One narrow
+        // pooled combustion card every other smoke cadence keeps the flame attached to the
+        // moving, tumbling wreck; the pattern is keyed to the wreck id, so replaying the same
+        // kill licks in the same places.
         d.fireIndex = (d.fireIndex || 0) + 1;
-        if (!reduced && (d.fireIndex & 1) === 0) {
+        if (!reduced && staged && progress >= DYING_FIRE_AT && (d.fireIndex & 1) === 0) {
           const serial = hashVfxId(d.wreckId);
           const r = Math.max(2, wreck.radius || 4);
           const heading = Number.isFinite(wreck.rot) ? wreck.rot : 0;
@@ -6207,16 +6231,11 @@ export const vfx = {
           this._spawnSprite(SPR_COMBUSTION, px, -0.42, pz,
             0.20 + progress * 0.10,
             r * 0.09 * tierScale, r * (0.24 + progress * 0.12) * tierScale,
-            0.48 + progress * 0.18, 0, progress > 0.65 ? '#fff0bd' : '#ff8f32',
+            0.48 + progress * 0.18, 0, progress > 0.85 ? '#fff0bd' : '#ff8f32',
             vx * 0.58 + Math.cos(outAngle) * outward,
             vz * 0.58 + Math.sin(outAngle) * outward,
             2.25, outAngle);
         }
-      }
-      const due = d.sputters === 0 ? progress >= 0.12 : d.sputters === 1 ? progress >= 0.55 : false;
-      if (due) {
-        d.sputters++;
-        if (!reduced) this._emitDyingSputter(wreck);
       }
     }
   },
