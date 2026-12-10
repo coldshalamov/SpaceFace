@@ -1,8 +1,9 @@
-// First autosave at the opening's end: tutorial:finished (Adventure) and
-// swarm:openingBeatEnded request one 'opening' autosave per run through the ordinary
-// writer (calm gate + Progress saved receipt unchanged); run:waveCleared writes only
-// when the dirty journal holds facts. No save-shape change: 'opening' is a transient
-// timing reason, never persisted.
+// First autosave at the opening's end (Adventure only): tutorial:finished requests one
+// 'opening' autosave per run through the ordinary writer (calm gate + Progress saved
+// receipt unchanged). No save-shape change: 'opening' is a transient timing reason,
+// never persisted. Swarm is deliberately not subscribed here: survival runs are
+// campaign-suppressed (PQ-133) and Swarm pilot banking already persists through
+// survivalRecords' own crucible store.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -10,7 +11,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { save } from '../src/save/saveSystem.js';
 import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
 import { handleSaveWorkerRequest } from '../src/save/saveWorker.js';
-import { SAVE_JOURNAL_EVENT } from '../src/save/saveDirtyJournal.js';
 
 const KEYS = ['state', 'bus', 'helpers', 'registry', '_scheduleAutosaveWork', '_createSaveWorker',
   '_hasPlayerEntity', '_autosavePending', '_autosaveInFlight', '_autosaveGeneration',
@@ -142,7 +142,6 @@ test('tutorial:finished lands one opening autosave, once per run', async () => w
   assert.ok(h.storage.getItem('sf.save.auto'), 'the autosave slot is written');
 
   h.bus.emit('tutorial:finished', {});
-  h.bus.emit('swarm:openingBeatEnded', { wave: 1 });
   assert.equal(save._autosavePending, null, 'a second opening signal in the same run requests nothing');
   await h.drain();
   assert.equal(h.completed(), 1, 'still exactly one write');
@@ -154,12 +153,17 @@ test('tutorial:finished lands one opening autosave, once per run', async () => w
   assert.equal(h.completed(), 2);
 }));
 
-test('swarm:openingBeatEnded requests the same opening autosave', async () => withHarness(async (h) => {
+test('Swarm signals request no campaign autosave here: pilot banking is survivalRecords\u2019 own store', async () => withHarness(async (h) => {
+  // No subscription: neither the Swarm opening beat nor a wave clear writes a campaign
+  // slot from the save system. (Swarm pilot points/nodes/banked persist via
+  // survivalRecords writeSwarmResume/saveCrucibleMeta — a different owner, not this one.)
+  h.bus.emit('save:dirty', { kind: 4, payload: { source: 'test' } });
   h.bus.emit('swarm:openingBeatEnded', { wave: 1, reason: 'acted' });
-  assert.equal(save._autosavePending?.reason, 'opening');
+  h.bus.emit('run:waveCleared', { wave: 1 });
+  assert.equal(save._autosavePending, null, 'Swarm events never request an autosave from the save system');
   await h.drain();
-  assert.equal(h.completed(), 1);
-  assert.ok(h.storage.getItem('sf.save.auto'));
+  assert.equal(h.completed(), 0);
+  assert.equal(h.storage.getItem('sf.save.auto'), null);
 }));
 
 test('opening autosave never lands mid-fight: the calm gate holds the same job', async () => withHarness(async (h) => {
@@ -177,35 +181,30 @@ test('opening autosave never lands mid-fight: the calm gate holds the same job',
   assert.ok(h.storage.getItem('sf.save.auto'));
 }));
 
-test('campaign-suppressed runs stay suppressed: no opening or wave-clear write reaches a slot', async () => withHarness(async (h) => {
+test('campaign-suppressed runs stay suppressed: the opening autosave is refused', async () => withHarness(async (h) => {
   h.state.run = { kind: 'survival', phase: 'active', wave: 1 };
   h.bus.emit('tutorial:finished', {});
-  h.bus.emit('swarm:openingBeatEnded', { wave: 1 });
-  h.bus.emit('save:dirty', { kind: SAVE_JOURNAL_EVENT.PLAYER, payload: { source: 'test' } });
-  h.bus.emit('run:waveCleared', { wave: 1 });
   assert.equal(save._autosavePending, null, 'PQ-133: a survival run never autosaves to a campaign slot');
   await h.drain();
   assert.equal(h.completed(), 0);
   assert.equal(h.storage.getItem('sf.save.auto'), null);
 }));
 
-test('run:waveCleared writes only when the dirty journal has changes', async () => withHarness(async (h) => {
-  h.bus.emit('run:waveCleared', { wave: 1 });
-  assert.equal(save._autosavePending, null, 'an empty dirty journal writes nothing');
-  await h.drain();
-  assert.equal(h.completed(), 0);
-
-  // Live producer path: a durable fact through the save:dirty bus event.
-  h.bus.emit('save:dirty', { kind: SAVE_JOURNAL_EVENT.PLAYER, payload: { source: 'test' } });
-  assert.ok(save._dirtyJournalPending() > 0, 'the journal holds the fact');
-  h.bus.emit('run:waveCleared', { wave: 1 });
-  assert.equal(save._autosavePending?.reason, 'wave_cleared');
+test('latch resets on restore: a loaded campaign gets its own first opening autosave', async () => withHarness(async (h) => {
+  h.bus.emit('tutorial:finished', {});
   await h.drain();
   assert.equal(h.completed(), 1);
-  assert.ok(h.storage.getItem('sf.save.auto'));
+  assert.equal(save._openingAutosaveRequested, true, 'latch set by the first campaign');
 
-  h.bus.emit('run:waveCleared', { wave: 2 });
-  assert.equal(save._autosavePending, null, 'the successful write acknowledged the journal; nothing new to bank');
+  // _beginRestoreSequence is the seam every load runs (saveSystem load path) — the second
+  // campaign must not inherit the first campaign's latch.
+  save._beginRestoreSequence();
+  assert.equal(save._openingAutosaveRequested, false, 'restore clears the latch');
+
+  h.bus.emit('tutorial:finished', {});
+  assert.equal(save._autosavePending?.reason, 'opening', 'the loaded campaign may take its first autosave');
+  await h.drain();
+  assert.equal(h.completed(), 2);
 }));
 
 test('the opening autosave bytes pass the real load gate unchanged (no shape change, no migration)', async () => withHarness(async (h) => {

@@ -593,18 +593,14 @@ export const save = {
       if ((Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
     });
     bus.on('story:beatAdvanced', () => this.requestAutosave('story'));
-    // First-autosave opening: the opening beat ends (Adventure tutorial finished, or the Swarm
-    // opening beat) — one autosave, once per run, through the ordinary writer so the existing
-    // calm gate holds it until the room is quiet and the existing receipt says Progress saved.
-    // Quitting in the first minutes then costs nothing. In a campaign-suppressed run
-    // (survival/lab, PQ-133) requestAutosave still refuses: no Swarm envelope reaches a slot.
+    // First-autosave opening (Adventure only): the opening beat ends (tutorial finished) â€”
+    // one autosave, once per run, through the ordinary writer so the existing calm gate holds
+    // it until the room is quiet and the existing receipt says Progress saved. Quitting in the
+    // first minutes then costs nothing. Swarm has no subscription here, on purpose: a survival
+    // run is campaign-suppressed (PQ-133) and its pilot banking already persists through
+    // survivalRecords' own crucible store (writeSwarmResume pilot points/nodes/banked at the
+    // draft-open after a wave clear; saveCrucibleMeta unlocks on the record path).
     bus.on('tutorial:finished', () => this._requestOpeningAutosave());
-    bus.on('swarm:openingBeatEnded', () => this._requestOpeningAutosave());
-    // A cleared wave banks durable facts only when the dirty journal actually holds some;
-    // an empty journal writes nothing. Same writer, same suppression gates.
-    bus.on('run:waveCleared', () => {
-      if (this._dirtyJournalPending() > 0) this.requestAutosave('wave_cleared', { force: true });
-    });
     // HUD placement is a setting (the settings store writes it); it records its journal entry for
     // the next save but never triggers one by itself.
     bus.on('hud:layoutChanged', (payload) => {
@@ -3972,16 +3968,6 @@ export const save = {
     return true;
   },
 
-  _dirtyJournalPending() {
-    const journal = this._dirtyJournal;
-    if (!journal) return 0;
-    if (Number.isFinite(journal.pending)) return journal.pending;
-    try {
-      const boundary = typeof journal.peek === 'function' ? journal.peek() : null;
-      return boundary && Array.isArray(boundary.entries) ? boundary.entries.length : 0;
-    } catch { return 0; }
-  },
-
   _scheduleAutosaveWork(callback, retry = false, delayMs = undefined) {
     return setTimeout(callback, Number.isFinite(delayMs) ? delayMs : (retry ? 120 : 0));
   },
@@ -4419,6 +4405,7 @@ export const save = {
     this._cancelCeresEntityReferenceRestore();
     this._cancelCeresAttachmentRestore();
     this._cancelActiveAutosave('superseded');
+    this._openingAutosaveRequested = false;
     const previous = Number.isSafeInteger(this._restoreSequence) ? this._restoreSequence : 0;
     this._restoreSequence = previous + 1;
     const workers = this._activeSaveWorkers ? [...this._activeSaveWorkers] : [];
