@@ -107,6 +107,7 @@ const BOOT_FONT_SPECS = [
   '500 12px "Spline Sans Mono"',
   '400 12px "Archivo"',
   '400 12px "Bricolage Grotesque"',
+  '800 28px "SpaceFace Stencil"',
 ];
 
 async function awaitBootFonts({ doc, timeoutMs = 1500 } = {}) {

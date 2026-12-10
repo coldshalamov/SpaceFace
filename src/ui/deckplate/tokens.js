@@ -157,6 +157,7 @@ export const DECKPLATE_TOKENS_CSS = `
         vendored file, and no fallback family has a width floor below 75. ── */
   --dp-face-etch:"Archivo", "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
   --dp-face-display:"Archivo", "Bricolage Grotesque", system-ui, sans-serif;
+  --dp-face-stencil:"SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif;
   --dp-face-read:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small

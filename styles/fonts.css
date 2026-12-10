@@ -24,6 +24,18 @@
   font-display:swap; src:url("/styles/fonts/archivo-var-latin-ext-standard-normal.woff2") format("woff2");
   unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
+/* fh2: SpaceFace Stencil — Archivo variable instanced at wght 800 / wdth 112
+   (styles/fonts/vendor-stencil-face.py), bridges cut, subset to Latin display
+   characters. Display is block on purpose: round titles wait on
+   document.fonts.load('800 28px "SpaceFace Stencil"') instead of flashing a
+   fallback wordmark. The .sf-stencil utility below is only the fallback for
+   an uncut rebuild (skia-pathops unavailable); the shipped face is cut. */
+@font-face { font-family:"SpaceFace Stencil"; font-style:normal; font-weight:800;
+  font-display:block; src:url("/styles/fonts/spaceface-stencil.woff2") format("woff2"); }
+.sf-stencil { letter-spacing:.04em;
+  -webkit-mask-image:repeating-linear-gradient(to bottom, #000 0 calc(.5em - 1px), transparent calc(.5em - 1px) .5em);
+  mask-image:repeating-linear-gradient(to bottom, #000 0 calc(.5em - 1px), transparent calc(.5em - 1px) .5em); }
+
 /* PQ-187.02: verified three-axis Bricolage Grotesque. */
 @font-face {
   font-family: 'Bricolage Grotesque';

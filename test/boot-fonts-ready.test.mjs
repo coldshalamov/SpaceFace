@@ -134,7 +134,7 @@ test('live boot: hung fonts add at most the cap, then the title mounts', async (
 test('the preloaded font files are exactly the declared faces minus latin-ext', () => {
   const normalise = (p) => p.trim().replace(/^\.\//, '').replace(/^\//, '');
   const declared = [...FONTS_CSS.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((m) => normalise(m[1]));
-  assert.equal(declared.length, 5, 'five shipped files are declared');
+  assert.equal(declared.length, 6, 'six shipped files are declared (five text faces plus SpaceFace Stencil)');
   const expected = declared.filter((p) => !p.includes('latin-ext')).sort();
   const preloaded = [...INDEX_HTML.matchAll(/<link\b[^>]*\bas="font"[^>]*>/g)]
     .map((tag) => normalise(tag[0].match(/href="([^"]+)"/)[1]))
@@ -142,9 +142,14 @@ test('the preloaded font files are exactly the declared faces minus latin-ext', 
   assert.deepEqual(preloaded, expected, 'preload list matches fonts.css src files minus latin-ext');
 });
 
-test('every declared face keeps font-display:swap so text shows even if a file is missing', () => {
+test('every declared text face keeps font-display:swap so text shows even if a file is missing', () => {
+  // fh2 exception: SpaceFace Stencil is font-display:block on purpose — round
+  // titles wait on document.fonts.load('800 28px "SpaceFace Stencil"') rather
+  // than flashing a fallback wordmark. The five text faces stay swap.
   const faces = FONTS_CSS.match(/@font-face/g) ?? [];
   const swaps = FONTS_CSS.match(/font-display\s*:\s*swap/g) ?? [];
-  assert.equal(faces.length, 5);
-  assert.equal(swaps.length, faces.length);
+  const blocks = FONTS_CSS.match(/font-display\s*:\s*block/g) ?? [];
+  assert.equal(faces.length, 6);
+  assert.equal(swaps.length, 5);
+  assert.equal(blocks.length, 1, 'only the stencil display face blocks');
 });
