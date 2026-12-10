@@ -1167,9 +1167,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _compositionBiasX = framingOut.threatBiasX + framingOut.lineBiasX;
         _compositionBiasZ = framingOut.threatBiasZ + framingOut.lineBiasZ;
 
-        // Flyby Focus and group fit remain the legacy composition's job; the new framing owns the
-        // ordinary threat lean and the Line. Consume only its containment outputs, and only when it
-        // asks for more than the new framing: a live Focus lease or a threat group that will not fit.
+        // Group fit remains the legacy composition's job (fh2-feel-frame-07 moves it); the Flyby
+        // lease is framing-owned since fh2-feel-frame-06 (a subject of stepCameraFraming, below
+        // Line/TK/lock). Consume only the legacy containment outputs, and only when it asks for
+        // more than the new framing: a threat group that will not fit in the band.
         // Give the composition a complete view first — its group-fit zoom depends on the real cap.
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
@@ -1196,7 +1197,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           null,
           _compositionSticky,
         );
-        const leaseActive = !!(state.player && state.player.flybyFocus && state.player.flybyFocus.active);
         const groupFitZoom = composition ? Math.max(0, finiteOr(composition.minZoom, 0)) : 0;
         // Only a group that genuinely needs more than double the player's base distance overrides
         // the preferred ±zoomBand. A normal 1-2 attacker fight stays inside the new framing's band;
@@ -1211,8 +1211,13 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           && composition.hasActiveAttacker
           && groupFitZoom > currentBaseZoom * 2
           && framingOut.imminentThreatCount === 0;
+        // While the flyby subject owns the pair (fh2-feel-frame-06) the legacy override must not
+        // replace the framing focus: a far lease sits outside framing's imminent set, so the
+        // legacyActiveThreat backstop would otherwise fire on the same contact and fight the
+        // flyby spring. The backstop resumes the frame the lease ends.
         const needsLegacyContainment = !gyreActiveNow
-          && (leaseActive || groupOverBand || legacyActiveThreat);
+          && !framingOut.flybyFit
+          && (groupOverBand || legacyActiveThreat);
         if (needsLegacyContainment) {
           const compositionScale = chaseCompositionMotionScale(composition, isMotionReduced(state));
           // The old composition returns an absolute galactic focus that balances player and the
@@ -1397,8 +1402,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // The player's hull must never enter the instrument panel or minimap boxes because of
           // the camera's own offset (CX-019 proof 3). This is the shipped safe-rect owner, restored.
           // A live Line owns the frame (both ends must stay in view), so its swing is exempt: the
-          // Line framing test is the stronger containment there. A Tab lock is a bounded pull, so the
-          // HUD-safe rect still applies to it.
+          // Line framing test is the stronger containment there. A flyby pair fit is exempt the
+          // same way (fh2-feel-frame-06): it is solved at the framing's own clamped focus, and
+          // re-clamping here would pull the focus off that fit and crop the leased contact. A Tab
+          // lock is a bounded pull, so the HUD-safe rect still applies to it.
           if (!framingOut.lineActive || framingOut.lockFit) {
             _safeFocusInputScratch.x = fx;
             _safeFocusInputScratch.z = fz;

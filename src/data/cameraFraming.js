@@ -138,6 +138,17 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     minSpeedWu: 40,       // below this speed the thrown body no longer owns the frame
   }),
 
+  // Flyby Focus lease (fh2-feel-frame-06): a live lease (state.player.flybyFocus, granted by
+  // src/systems/flybyFocus.js on pass geometry) is one more subject of this framing — the leased
+  // contact takes the lock's two-point fit (minimum-hull ceiling, frame insets) at the Line's
+  // midpoint weights, gliding in over settleS and easing home over returnS when the lease ends.
+  // It never runs while the player holds the Line, telekinesis aim or a lock: the player wins.
+  flybyFraming: Object.freeze({
+    enabled: true,
+    settleS: 0.45, // glide onto the leased pair
+    returnS: 0.6,  // ease home when the lease expires
+  }),
+
   // Player containment law: player ship stays inside the central 70% of the view in 100% of frames.
   // Central 70% = NDC [-0.70, +0.70]; clamp inside 0.65 NDC so hull radius + tilt stay well inside.
   playerSafeZone: Object.freeze({

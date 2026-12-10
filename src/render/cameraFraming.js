@@ -442,6 +442,9 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     lineLastRadius: 0,
     lineLastTargetId: null,
     tkReturnRemainS: 0,
+    // Flyby lease return hold (fh2-feel-frame-06): while a lease owns the frame this holds the
+    // return settle; after expiry it counts down so the line spring eases home at returnS.
+    flybyReturnRemainS: 0,
     // Throw-release tail (fh2-feel-frame-11): the lead thrown body is the frame's second point
     // until impact, slow flight or the duration cap. Armed by noteThrowRelease (the camera
     // controller's release receipts), ended by noteThrowImpact or the stepper's own clocks.
@@ -451,7 +454,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, throwTail: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, hailHold: false, tk: false, flyby: false, throwTail: false, largeSubject: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
     _large: { x: 0, z: 0, radius: 0, large: false },
     _lineZoom: { zoom: 0, fitsAtBase: false, fitsAtMax: true, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
@@ -481,6 +484,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       largeSubject: false,
       throwTailActive: false,
       throwTargetId: null,
+      flybyFit: false,
+      flybyTargetId: null,
     },
   };
 }
@@ -504,6 +509,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.throwTargetId = null;
   framingState.throwRemainS = 0;
   framingState.throwImpacted = false;
+  framingState.flybyReturnRemainS = 0;
   framingState.output.focusX = fx;
   framingState.output.focusZ = fz;
   framingState.output.zoom = z;
@@ -526,6 +532,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.largeSubject = false;
   framingState.output.throwTailActive = false;
   framingState.output.throwTargetId = null;
+  framingState.output.flybyFit = false;
+  framingState.output.flybyTargetId = null;
   return framingState;
 }
 
@@ -694,6 +702,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.hailHold = false;
   out.largeSubject = false;
   out.tk = false;
+  out.flyby = false;
   out.throwTail = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
@@ -808,7 +817,37 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
     }
   }
 
-  // 1c. Throw release (fh2-feel-frame-11): the lead thrown body is the frame's second point
+  // 1c. Flyby Focus lease (fh2-feel-frame-06): the game's own pointing at a closing contact
+  //     (state.player.flybyFocus, granted by src/systems/flybyFocus.js on pass geometry) is one
+  //     more subject of this framing — same two-point fit as a lock, at the Line's midpoint
+  //     weights, on the flyby spring timing. Priority is Line > telekinesis > lock > flyby: it
+  //     never runs while the player holds any of those. A stale lease naming a non-ship hull or a
+  //     contact that is neither hostile nor the flagged onboarding trainer fails closed here,
+  //     exactly as the sigil and the lease producer read it. The throw tail below keeps its
+  //     clock paused under a lease (it only runs when reached) and resumes when the lease ends.
+  const flybyCfg = config.flybyFraming;
+  const flybyLease = state.player && state.player.flybyFocus;
+  if (!targetEntity && flybyLease && flybyLease.active === true && flybyLease.targetId != null
+    && flybyLease.targetId !== player.id
+    && (!flybyCfg || flybyCfg.enabled !== false)) {
+    const leasedEnt = resolveEntityById(state, flybyLease.targetId);
+    if (leasedEnt && (leasedEnt.type === 'ship' || leasedEnt.type === 'drone')
+      && (isHostileToPlayer(leasedEnt, player.team, state)
+        || (leasedEnt.data && leasedEnt.data.onboardingTraining === true
+          && leasedEnt.data.trainingFocusEligible === true))) {
+      out.active = true;
+      out.latched = false;
+      out.flyby = true;
+      out.x = _presented.x - frameOriginX;
+      out.z = _presented.z - frameOriginZ;
+      out.radius = Math.max(0, finiteOr(leasedEnt.radius, 6));
+      out.blend = 1;
+      out.targetId = leasedEnt.id;
+      return out;
+    }
+  }
+
+  // 1d. Throw release (fh2-feel-frame-11): the lead thrown body is the frame's second point
   //     through the Line fit until it lands. A lock above already took the frame (the throw is
   //     aimed at it), so the throw clock only runs here, with no latch, aim or lock held; when
   //     a lock drops mid-flight the tail resumes. Ends at impact (noteThrowImpact), slow flight
@@ -910,6 +949,7 @@ export function stepCameraFraming(
     state, player, px, pz, frameOriginX, frameOriginZ, framingState, step, cfg, framingState._line,
   );
   const lockFit = line.active && line.selection && !line.tk;
+  const flybyFit = line.active && line.flyby === true;
   // The lock's hull-size ceiling is known before the bias, so the bias can be capped by what the
   // ceiling frame can show: the ship never settles further out than lockShipNdcCap from centre.
   const lockCeilingFor = (radius) => {
@@ -926,13 +966,17 @@ export function stepCameraFraming(
   // ship and the thrown body may not shrink below the readable size while the shot follows it.
   let throwCeilingZoom = CAMERA_ZOOM_CEILING;
   if (line.throwTail) throwCeilingZoom = lockCeilingFor(line.radius);
+  // The flyby lease takes the lock's minimum-hull ceiling (frame-02): the smaller of ship and
+  // leased contact may not shrink below readable size while the lesson holds the frame.
+  let flybyCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (flybyFit) flybyCeilingZoom = lockCeilingFor(line.radius);
   // Large subject (boss framing): a lock or latched Line on a boss-sized hull frames the
   // engagement edge, never the whole hull. One clamp on the fitted anchor and radius, before the
   // bias, extent and fit all read the same point — no second path. The telekinesis pointer and
   // the release tail keep their existing anchors. The reference span is the fit's maximum visible
   // half-span (at its zoom ceiling); ground span scales linearly with zoom.
-  if (line.active && !line.tk && (line.latched || lockFit)) {
-    const fitMaxZoom = lockFit ? lockCeilingZoom : baseZoom * Math.max(1, line.maxMult);
+  if (line.active && !line.tk && (line.latched || lockFit || flybyFit)) {
+    const fitMaxZoom = lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : baseZoom * Math.max(1, line.maxMult);
     const maxHalfSpan = Math.max(screenW, screenH) * 0.5 * (fitMaxZoom / baseZoom);
     const largeScratch = framingState._large || (framingState._large = { x: 0, z: 0, radius: 0, large: false });
     const clamped = resolveLargeSubjectAnchor(px, pz, line.x, line.z, line.radius, maxHalfSpan, cfg, largeScratch);
@@ -942,6 +986,7 @@ export function stepCameraFraming(
       line.radius = clamped.radius;
       line.largeSubject = true;
       if (lockFit) lockCeilingZoom = lockCeilingFor(line.radius);
+      if (flybyFit) flybyCeilingZoom = lockCeilingFor(line.radius);
     }
   }
   let targetLineBiasX = 0;
@@ -980,11 +1025,19 @@ export function stepCameraFraming(
   if (line.tk) framingState.tkReturnRemainS = tkCfgS.returnHoldS;
   else if (framingState.tkReturnRemainS > 0) framingState.tkReturnRemainS = Math.max(0, framingState.tkReturnRemainS - step);
   const tkReturning = !line.tk && framingState.tkReturnRemainS > 0;
+  // Flyby lease timing (fh2-feel-frame-06): its own glide in (settleS) and ease home (returnS)
+  // after the lease ends, mirroring the telekinesis return hold above.
+  const flybyCfgS = cfg.flybyFraming || { settleS: 0.45, returnS: 0.6 };
+  if (flybyFit) framingState.flybyReturnRemainS = Math.max(0, finiteOr(flybyCfgS.returnS, 0.6));
+  else if (framingState.flybyReturnRemainS > 0) framingState.flybyReturnRemainS = Math.max(0, framingState.flybyReturnRemainS - step);
+  const flybyReturning = !flybyFit && framingState.flybyReturnRemainS > 0;
   stepCriticalSpring2D(
     framingState.lineSpring,
     targetLineBiasX,
     targetLineBiasZ,
     tkReturning ? tkCfgS.returnSettleS
+      : flybyFit ? Math.max(1e-3, finiteOr(flybyCfgS.settleS, 0.45))
+      : flybyReturning ? Math.max(1e-3, finiteOr(flybyCfgS.returnS, 0.6))
       : (motionReduced ? cfg.springs.lineSettleS * cfg.springs.reducedMotionLineSettleScale : cfg.springs.lineSettleS),
     step,
     cfg.springs.maxFocusSpeedWu,
@@ -1167,8 +1220,13 @@ export function stepCameraFraming(
   // A live Line owns the composition. The ordinary central-player clamp would pull the focus back
   // toward the hull before the zoom has opened, making the containment solve self-defeating; the
   // exact Line fit below keeps the player even safer than that clamp once both ends fit.
-  const targetFocusX = line.active ? rawFocusX : clampedTarget.x;
-  const targetFocusZ = line.active ? rawFocusZ : clampedTarget.z;
+  // A flyby fit is solved at the clamped focus, not the raw midpoint: the central-70% clamp will
+  // pull the focus back toward the ship at the live zoom, and a fit solved at the midpoint would
+  // then crop the leased contact. Solving at the clamped point converges to the fixed point where
+  // the ship sits at the clamp boundary and both ends fit. (A latched Line keeps the raw focus:
+  // its fit is the stronger containment and it owns the frame unclamped.)
+  const targetFocusX = line.active && !flybyFit ? rawFocusX : clampedTarget.x;
+  const targetFocusZ = line.active && !flybyFit ? rawFocusZ : clampedTarget.z;
 
   // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.
   //    Smoothly zoom out over ~0.8 s when fight extent exceeds 80% of the view, clamped within ±zoomBand.
@@ -1225,15 +1283,17 @@ export function stepCameraFraming(
     const lineZoom = requiredLineSwingZoom(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
-      cfg.lineFraming.safeNdc, lockFit ? 0 : cfg.lineFraming.arcMarginFraction,
-      lockFit ? lockCeilingZoom : line.throwTail ? throwCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
-      lockFit ? getFrameInsets() : null,
+      cfg.lineFraming.safeNdc, (lockFit || flybyFit) ? 0 : cfg.lineFraming.arcMarginFraction,
+      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : line.throwTail ? throwCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
+      (lockFit || flybyFit) ? getFrameInsets() : null,
     );
-    if (lockFit) targetOffFrame = lineZoom.fitsAtMax === false;
+    if (lockFit || flybyFit) targetOffFrame = lineZoom.fitsAtMax === false;
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
   }
   const zoomMaxBound = lockFit
     ? Math.max(lockCeilingZoom, baseZoom * (1 + zoomBand))
+    : flybyFit
+    ? Math.max(flybyCeilingZoom, baseZoom * (1 + zoomBand))
     : line.throwTail
     ? Math.max(throwCeilingZoom, baseZoom * (1 + zoomBand))
     : line.active
@@ -1245,6 +1305,10 @@ export function stepCameraFraming(
     ? tkCfgS.zoomOutSettleS
     : tkReturning && targetZoom < framingState.zoomSpring.value
     ? tkCfgS.returnSettleS
+    : flybyFit && targetZoom > framingState.zoomSpring.value
+    ? Math.max(1e-3, finiteOr(flybyCfgS.settleS, 0.45))
+    : flybyReturning && targetZoom < framingState.zoomSpring.value
+    ? Math.max(1e-3, finiteOr(flybyCfgS.returnS, 0.6))
     : line.selection && targetZoom > framingState.zoomSpring.value
     ? cfg.selectionFraming.zoomOutSettleS
     : targetZoom > framingState.zoomSpring.value
@@ -1283,7 +1347,8 @@ export function stepCameraFraming(
     cfg,
     framingState._clamp,
   );
-  const lineOwnsFocus = line.active && !lockFit;
+  // A flyby fit is clamped like a lock fit: the central-70% ship law outranks the midpoint pull.
+  const lineOwnsFocus = line.active && !lockFit && !flybyFit;
   out.focusX = lineOwnsFocus ? rawFinalX : finalClamp.x;
   out.focusZ = lineOwnsFocus ? rawFinalZ : finalClamp.z;
   out.zoom = liveZoom;
@@ -1307,6 +1372,8 @@ export function stepCameraFraming(
   out.hailHold = lockFit && line.hailHold === true;
   out.throwTailActive = line.throwTail === true;
   out.throwTargetId = line.throwTail ? line.targetId : null;
+  out.flybyFit = flybyFit;
+  out.flybyTargetId = flybyFit ? line.targetId : null;
 
   return out;
 }

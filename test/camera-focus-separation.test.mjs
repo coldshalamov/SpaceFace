@@ -39,6 +39,7 @@ import {
   resolveCombatCompositionZoomCap,
   resolveChaseComposition,
 } from '../src/render/camera.js';
+import { setFrameInsets } from '../src/render/frameInsets.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { flybyFocus, pickFlybyTarget } from '../src/systems/flybyFocus.js';
@@ -1230,9 +1231,11 @@ test('a Focus lease cannot promote a non-hostile contact into threat composition
 
 test('granting a Focus lease moves the live camera continuously, never with a cut', () => {
   // The design constraint on the fix above: Focus must never seize the camera. Keeping the pair on
-  // screen is allowed to move the frame, but only through the composition the chase camera already
-  // runs — bias slew-limited to COMPOSITION_BIAS_SLEW (90 wu/s) and damped, zoom eased at ZOOM_LERP.
-  // A takeover would show up here as a single frame that jumps.
+  // screen is allowed to move the frame, but only as the authored critically damped glide of the
+  // one framing (fh2-feel-frame-06: settle 0.45 s). That spring peaks at roughly
+  // travel x (settle rate / e) x dt — about 6.5 wu in one 60 Hz frame over this ~120 wu glide —
+  // starting from rest and never reversing. A takeover/cut would show up here as a teleport step
+  // comparable to the whole travel, or a direction reversal mid-glide.
   globalThis.window = { innerWidth: 1600, innerHeight: 900 };
   const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
   const leased = entity(9, 240, 40, 8, {
@@ -1273,6 +1276,8 @@ test('granting a Focus lease moves the live camera continuously, never with a cu
   let prevZoom = effectiveZoom();
   let maxFocusStep = 0;
   let maxZoomStep = 0;
+  let prevProgress = 0;
+  let maxRetreatWu = 0;
   // The authored lease is three sim-seconds long; hold it for that window.
   for (let i = 0; i < Math.ceil(3 / DT); i++) {
     camera.follow(DT);
@@ -1280,6 +1285,12 @@ test('granting a Focus lease moves the live camera continuously, never with a cu
     maxFocusStep = Math.max(maxFocusStep,
       Math.hypot(state.camera.focus.x - prevX, state.camera.focus.z - prevZ));
     maxZoomStep = Math.max(maxZoomStep, Math.abs(zoom - prevZoom));
+    // Progress along the glide direction (player -> leased contact): a critically damped spring
+    // from rest never runs backwards.
+    const progress = state.camera.focus.x * 240 + state.camera.focus.z * 40;
+    // Direction length |(240,40)| ~ 243 wu: express any retreat in world units along the glide.
+    maxRetreatWu = Math.max(maxRetreatWu, (prevProgress - progress) / 243);
+    prevProgress = progress;
     prevX = state.camera.focus.x;
     prevZ = state.camera.focus.z;
     prevZoom = zoom;
@@ -1287,15 +1298,184 @@ test('granting a Focus lease moves the live camera continuously, never with a cu
 
   assert.equal(camera.composition().mode, CameraDirectorMode.FOLLOW,
     'the lease still takes no pair mode — composition, not seizure');
-  assert.ok(maxFocusStep <= 1.6,
-    `focus never jumps: largest single-frame step was ${maxFocusStep} wu (slew allows 1.5)`);
-  assert.ok(maxZoomStep <= 6,
-    `zoom never cuts: largest single-frame step was ${maxZoomStep} wu`);
-  const framed = {
-    focusX: state.camera.focus.x, focusZ: state.camera.focus.z, zoom: effectiveZoom(),
+  assert.ok(maxFocusStep <= 8,
+    `focus never cuts: largest single-frame step was ${maxFocusStep.toFixed(2)} wu ` +
+    '(critically damped 0.45 s glide peaks near 6.5 wu/frame over this travel)');
+  assert.ok(maxRetreatWu <= 2,
+    `the glide never meaningfully reverses toward the player mid-lease (worst retreat ${maxRetreatWu.toFixed(2)} wu as zoom and clamp settle together)`);
+  assert.ok(maxZoomStep <= 9,
+    `zoom never cuts: largest single-frame step was ${maxZoomStep.toFixed(2)} wu ` +
+    '(same spring timing as the focus glide)');
+  // True projection through the live camera (the nearest-depth helper above overstates edges).
+  camera.obj.updateMatrixWorld(true);
+  assertProjectedVisible(camera.obj, player, 'player after the lease window');
+  assertProjectedVisible(camera.obj, leased, 'leased contact after the lease window');
+});
+
+// ---------------------------------------------------------------------------
+// fh2-feel-frame-06: the flyby lease is a subject of the one framing. The pair fit the legacy
+// chase composition used to own for a lease (midpoint bias + zoom floor) now comes out of
+// stepCameraFraming itself — same two-point fit as a lock, flyby spring timing — and the chase
+// camera no longer applies the legacy lease bias on top of it.
+// ---------------------------------------------------------------------------
+
+function chaseRigFor(player, others, options = {}) {
+  globalThis.window = { innerWidth: 1600, innerHeight: 900 };
+  const state = stateFor(player, others, options);
+  state.settings = { video: { fov: FOV } };
+  state.camera = { zoom: TACTICAL_ZOOM, tilt: TILT, lookAhead: 18, lerp: 6, trauma: 0 };
+  state.input = { aimWorld: null };
+  state.world = { frameOrigin: { x: 0, z: 0 }, frameOriginSeq: 0 };
+  const camera = createChaseCamera(state);
+  camera.snapToPlayer();
+  return { state, camera };
+}
+
+test('a producer-granted flyby lease frames the pair through the one framing, then eases home', () => {
+  const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
+  // Geometry-only lease: closing fast, but fighting someone else — the lease alone must frame it.
+  const leased = entity(9, 240, 40, 8, {
+    team: 1,
+    vel: { x: -180, z: -30 },
+    data: {
+      encounter: { id: 'camera-lease-framing' },
+      combat: { targetId: 777, lockTarget: 777 },
+      weapons: [{ id: 'wpn_test' }],
+    },
+  });
+  const { state, camera } = chaseRigFor(player, [leased]);
+
+  // Drive the real producer: flybyFocus arms the lease on this pass geometry.
+  const bus = createBus();
+  const timeEffects = createTimeEffects(state);
+  const leaseSystem = Object.assign({}, flybyFocus);
+  leaseSystem.init({ state, bus, timeEffects });
+  leaseSystem.update(DT, state);
+  assert.equal(state.player.flybyFocus.active, true, 'producer armed the lease on the closing pass');
+  assert.equal(state.player.flybyFocus.targetId, leased.id);
+
+  for (let i = 0; i < 150; i++) camera.follow(DT);
+  const diag = camera.zoomDiagnostics();
+  const framing = diag.framing;
+  assert.equal(framing.flybyFit, true, 'the lease is a framing subject now, not a legacy override');
+  assert.equal(framing.flybyTargetId, leased.id);
+  assert.equal(framing.lockFit, false, 'no lock is held; the lease owns the pair fit itself');
+  assert.equal(diag.legacyBiasX, 0, 'the legacy chase bias no longer applies to a lease');
+  assert.equal(diag.legacyBiasZ, 0);
+  // Midpoint weights: 0.5 x 240 wu toward the leased contact (plus the separate threat lean).
+  assert.ok(framing.lineBiasX > 90, `pair midpoint bias settled (${framing.lineBiasX.toFixed(1)})`);
+  // The pair fit widens past the ordinary ±15% fight band, bounded by the min-hull ceiling.
+  assert.ok(framing.targetZoom > TACTICAL_ZOOM * 1.15,
+    `lease target zoom ${framing.targetZoom.toFixed(1)} beats the ordinary band`);
+  assert.ok(framing.targetZoom <= 330, 'the min-hull ceiling bounds the lease fit');
+  assert.ok(Math.abs(state.camera.focus.x) > 60,
+    `frame carries both ships toward the midpoint (${state.camera.focus.x.toFixed(1)})`);
+  // True projection through the live camera: both hulls fully on screen under the flyby fit.
+  camera.obj.updateMatrixWorld(true);
+  assertProjectedVisible(camera.obj, player, 'player under the flyby fit');
+  assertProjectedVisible(camera.obj, leased, 'leased contact under the flyby fit');
+
+  // Lease expiry (through the producer) returns the ordinary fit.
+  state.simTime = state.player.flybyFocus.until + 0.01;
+  leaseSystem.update(DT, state);
+  assert.equal(state.player.flybyFocus.active, false, 'producer expired the lease');
+  for (let i = 0; i < 180; i++) camera.follow(DT);
+  const after = camera.zoomDiagnostics().framing;
+  assert.equal(after.flybyFit, false, 'expiry releases the flyby subject');
+  assert.equal(after.flybyTargetId, null);
+  assert.ok(Math.abs(after.lineBiasX) < 3 && Math.abs(after.lineBiasZ) < 3,
+    `pair bias eased home (${after.lineBiasX.toFixed(1)}, ${after.lineBiasZ.toFixed(1)})`);
+  assert.ok(Math.abs(state.camera.focus.x) < 30,
+    `focus returns to the player (${state.camera.focus.x.toFixed(1)})`);
+});
+
+test('a held Line or lock outranks a flyby lease: the player wins', () => {
+  // Line latched on one hostile while a lease names another.
+  {
+    const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
+    const roped = entity(8, -160, 60, 8, { team: 1 });
+    const leased = entity(9, 240, 40, 8, { team: 1 });
+    const { state, camera } = chaseRigFor(player, [roped, leased], {
+      tetherActive: true,
+      tetherTargetId: roped.id,
+      focusActive: true,
+      focusTargetId: leased.id,
+    });
+    assert.equal(state.player.tether.active, true);
+    for (let i = 0; i < 90; i++) camera.follow(DT);
+    const framing = camera.zoomDiagnostics().framing;
+    assert.equal(framing.lineLatched, true, 'the latched Line owns the swing');
+    assert.equal(framing.flybyFit, false, 'the lease never runs under a latched Line');
+    assert.equal(framing.flybyTargetId, null);
+  }
+  // Tab lock held on one hostile while a lease names another.
+  {
+    const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
+    const locked = entity(8, -140, -40, 8, { team: 1 });
+    const leased = entity(9, 240, 40, 8, { team: 1 });
+    const { state, camera } = chaseRigFor(player, [locked, leased], {
+      targetId: locked.id,
+      focusActive: true,
+      focusTargetId: leased.id,
+    });
+    state.player.targetKind = 'hostile';
+    for (let i = 0; i < 90; i++) camera.follow(DT);
+    const framing = camera.zoomDiagnostics().framing;
+    assert.equal(framing.lockFit, true, 'the held lock owns the pair fit');
+    assert.equal(framing.flybyFit, false, 'the lease never runs under a held lock');
+    assert.equal(framing.flybyTargetId, null);
+  }
+});
+
+test('a stale lease on an asteroid or a non-hostile contact never becomes a flyby subject', () => {
+  {
+    const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
+    const rock = {
+      id: 52, type: 'asteroid', alive: true, hull: 200,
+      pos: { x: 120, z: 0 }, radius: 15, vel: { x: 0, z: 0 },
+    };
+    const { camera } = chaseRigFor(player, [rock], { focusActive: true, focusTargetId: rock.id });
+    for (let i = 0; i < 60; i++) camera.follow(DT);
+    const framing = camera.zoomDiagnostics().framing;
+    assert.equal(framing.flybyFit, false, 'an asteroid lease fails closed in framing');
+    assert.equal(framing.flybyTargetId, null);
+  }
+  {
+    const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
+    const trader = entity(5, 120, 30, 8, { team: 1, data: { ai: { archetype: 'trader' } } });
+    const { camera } = chaseRigFor(player, [trader], { focusActive: true, focusTargetId: trader.id });
+    for (let i = 0; i < 60; i++) camera.follow(DT);
+    const framing = camera.zoomDiagnostics().framing;
+    assert.equal(framing.flybyFit, false, 'a lease cannot promote a non-hostile into the pair fit');
+    assert.equal(framing.flybyTargetId, null);
+  }
+});
+
+test('the flyby pair fit respects the HUD frame insets like a lock fit', () => {
+  const settleTargetZoom = (insets) => {
+    setFrameInsets(insets);
+    const player = entity(1, 0, 0, 7, { team: 0, vel: { x: 0, z: 0 }, maxSpeed: 120 });
+    const leased = entity(9, 0, -180, 8, { team: 1 });
+    const { camera } = chaseRigFor(player, [leased], {
+      focusActive: true,
+      focusTargetId: leased.id,
+    });
+    for (let i = 0; i < 150; i++) camera.follow(DT);
+    return camera.zoomDiagnostics().framing;
   };
-  assertInFocusMargin(player, framed, 0.9, 'player after the lease window');
-  assertInFocusMargin(leased, framed, 0.9, 'leased contact after the lease window');
+  try {
+    const zero = settleTargetZoom({ top: 0, bottom: 0, left: 0, right: 0 });
+    assert.equal(zero.flybyFit, true, 'the southern lease takes the pair fit');
+    assert.ok(zero.lineBiasZ < -60,
+      `south midpoint weight pulls the frame south (${zero.lineBiasZ.toFixed(1)})`);
+    const inset = settleTargetZoom({ top: 0, bottom: 0.3, left: 0, right: 0 });
+    assert.equal(inset.flybyFit, true);
+    assert.ok(inset.targetZoom > zero.targetZoom,
+      `bottom inset widens the fit (${zero.targetZoom.toFixed(1)} -> ${inset.targetZoom.toFixed(1)})`);
+    assert.ok(inset.targetZoom <= 330, 'still bounded by the min-hull ceiling');
+  } finally {
+    setFrameInsets({ top: 0, bottom: 0.14, left: 0, right: 0 });
+  }
 });
 
 test('hostile ship combat tether still uses TETHER_PAIR pair framing', () => {
