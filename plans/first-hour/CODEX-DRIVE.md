@@ -6,6 +6,17 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 09:20: SPEED FIRST. `NOW.md` REPLACES CLAIMS.**
+  - The board is `NOW.md` at the repo root (untracked). Before a builder starts, the manager adds the line
+    `HH:MM <manager>/<seat> <job id> <files>`, and deletes it when the job ends.
+  - Read `NOW.md` only to avoid starting a job another agent is already on. Stop writing `.devshots/claims/`
+    files (old ones may be deleted).
+  - **The only lock is `game-lock` for a full game boot,** one agent at a time. Everything else runs freely:
+    tests, check:sim, stills, builds.
+  - **Every builder packet carries this line, verbatim:** "Other agents are editing this checkout right now. See
+    NOW.md. Their half-done edits are normal: don't be alarmed, don't revert them, don't wait for them. Commit
+    only your own hunks. If a conflict breaks your work, fix it in your next tool call and keep going."
+  - Favour throughput: keep every builder slot full, review fast, and land.
 - **12-10 09:05: AWARENESS, NOT LOCKS (owner: the rules were too rigid).** This note overrides every blocking rule
   below: the claim checks, "only claimed files block", the dirty-file rule and the 8-claim cap.
   - **Claims are notices, not locks.** Write `.devshots/claims/<id>` (your manager and the job's files) so others
