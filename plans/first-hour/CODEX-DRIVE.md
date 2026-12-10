@@ -6,6 +6,20 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 15:30: A and C join the bug hunt (B rests; its list is blocked).** Same method as D and E: read-only `codexro`
+  hunts over today's commits, then one builder per real player-facing finding. Do not overlap D (sim, flight,
+  combat, save, input) or E (render, UI, audio, camera).
+  - **Manager A: boot, loading, settings, Electron, and the web build.** Cold start to title, title to first fight in
+    each door, Continue, settings changes taking effect, quality presets, and the 60 fps cap path. Also
+    `test/model-truth-prompts.test.mjs`, red at HEAD on the "Press E to dock again" toast: fix the code or the pin,
+    whichever is right.
+  - **Manager C: the Swarm run end to end, as a player meets it today.** Hand, ranks, champions with tricks, Tumbler,
+    pair names, the clear tally, rank-up, Run Over, and the first-hour Adventure episodes. Hunt contradictions
+    between today's many Swarm commits: two announcements at once, a word hiding another, a card that does nothing.
+    One builder per real fix.
+  - Off limits as before: the tether, orbit and aim code. **No new features. No new jobs after 16:00;** fixes in
+    flight finish by 17:15.
+
 - **12-10 15:10: the golden re-record moves to ~16:50.** The tether fix and the sweep's bug fixes still land after
   15:00 and will move replays, so re-recording now would just be redone. Until then, a sim fix's gate is
   `check:sim:quick` twice with the same hash. The full check:sim and the behaviour-lock reds are known and expected
