@@ -3071,6 +3071,9 @@ export const vfx = {
     add('combat:fire', (p) => this._onFire(p), { committedPresentation: true });
     add('combat:beamStop', (p) => this._onBeamStop(p), { committedPresentation: true });
     add('projectile:hit', committedImpact((p) => this._onProjectileHit(p)), { committedPresentation: true });
+    // Rank bounce flash (fh2-feel-swarm-curve-08): the sim announces every spec bounce with its
+    // surface normal; the weapon presenter draws the one short fan at that point.
+    add('projectile:bounced', committedImpact((p) => { if (this._weaponPresenter) this._weaponPresenter.handleBounce(p); }));
     add('projectile:bank', (p) => this._onArcadeBankShot(p, 'projectile:bank'));
     add('projectile:ricochet', (p) => this._onArcadeBankShot(p, 'projectile:ricochet'));
     add('combat:bankShot', (p) => this._onArcadeBankShot(p, 'combat:bankShot'));
