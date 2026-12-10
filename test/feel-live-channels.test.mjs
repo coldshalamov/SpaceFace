@@ -414,9 +414,10 @@ test('velocityLanguage exports neither flag name — the flags are gone', () => 
   assert.equal('IS_BROWSER' in velocityLanguage, false);
 });
 
-// ---- 6. the export contract (brief §3, exact).
+// ---- 6. the export contract (brief §3, exact; extended by fh2-feel-verbs-flight-never-ignores
+// with the stun-spark cadence/status list and the gun-family hull nudge).
 
-test('feel.js exports exactly the section-3 list', () => {
+test('feel.js exports exactly the section-3 list plus the flight-honesty additions', () => {
   const expected = [
     'COLLISION_DELTA_V_FLOOR',
     'COLLISION_DELTA_V_REF',
@@ -427,11 +428,14 @@ test('feel.js exports exactly the section-3 list', () => {
     'EDGE_STATIC_TINT',
     'FOV_PUNCH_CAP',
     'FOV_PUNCH_RISE_RATE',
+    'GUN_HULL_NUDGE_BY_FAMILY',
     'SL_ALPHA_MAX',
     'SL_FLOW_MAX',
     'SL_LEN_SCALE_MAX',
     'SL_OPACITY_MAX',
     'SL_STREAK_MAX',
+    'STUN_SPARK_INTERVAL_S',
+    'STUN_STATUS_IDS',
     'VIG_FLASH_DECAY',
     'VIG_FLASH_HOLD_S',
     'VIG_FLASH_RISE_PER_S',
@@ -441,15 +445,18 @@ test('feel.js exports exactly the section-3 list', () => {
     'addFovPunch',
     'damageVignettePeak',
     'feel',
+    'isStunStatusId',
     'photoModeFeelPresentation',
     'resolveCollisionFeel',
     'resolveDamageVignetteProfile',
+    'resolveGunHullNudge',
     'resolveHullBlowFeel',
     'screenShakeScale',
     'speedLineCenterGate',
     'speedLineDrive',
     'stepDamageVignette',
     'stepFovPunch',
+    'stepStunSparkCadence',
     'traumaFromContact',
   ];
   assert.deepEqual(Object.keys(feelModule).sort(), expected);
