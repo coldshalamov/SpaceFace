@@ -10,6 +10,9 @@ export const RUNTIME_WORKERS = Object.freeze([
   // retail entry under workers/ so the deployment root resolves it.
   Object.freeze({ id: 'simLane', source: 'src/core/wholeSimBrowserWorker.js',
     output: 'workers/wholeSimBrowserWorker.js', type: 'module', format: 'esm' }),
+  // Audio PCM renders (composed sector beds, bark utterances) off the main thread.
+  Object.freeze({ id: 'audioPcm', source: 'src/audio/audioPcmWorker.js',
+    output: 'workers/audioPcmWorker.js', type: 'module', format: 'esm' }),
 ]);
 
 export function runtimeWorkerUrl(id, moduleUrl, options = {}) {
