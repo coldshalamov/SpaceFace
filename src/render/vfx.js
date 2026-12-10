@@ -7663,6 +7663,7 @@ export const vfx = {
       sheath: 0,
     });
     const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = mat.name;
     mesh.frustumCulled = false;
     mesh.renderOrder = 10;
     mesh.visible = false;
@@ -7681,6 +7682,7 @@ export const vfx = {
       sheath: 1,
     });
     const glow = new THREE.Mesh(glowGeo, glowMat);
+    glow.name = glowMat.name;
     glow.frustumCulled = false;
     glow.renderOrder = 9;
     glow.visible = false;
@@ -7704,6 +7706,7 @@ export const vfx = {
       sheath: 0.6,
     });
     const band = new THREE.Mesh(bandGeo, bandMat);
+    band.name = bandMat.name;
     band.frustumCulled = false;
     band.renderOrder = 11;
     band.visible = false;
@@ -7721,25 +7724,7 @@ export const vfx = {
     // real radial falloff for the cost of one vertex-colour attribute — the same white-core /
     // coloured-surround structure the rope has, at the point where the force is applied. It is now
     // the ONLY attachment marker, so it carries the whole "the line is biting here" read.
-    const anchorCoreGeo = new THREE.CircleGeometry(0.42, 32);
-    anchorCoreGeo.rotateX(-Math.PI / 2);
-    {
-      const vertCount = anchorCoreGeo.attributes.position.count;
-      const falloff = new Float32Array(vertCount * 3);
-      falloff[0] = 1; falloff[1] = 1; falloff[2] = 1;   // fan centre
-      anchorCoreGeo.setAttribute('color', new THREE.BufferAttribute(falloff, 3));
-    }
-    const anchorCoreMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#a6f0ff'),
-      vertexColors: true,
-      transparent: true, opacity: 0.74,
-      depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      forceSinglePass: true,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-    });
-    const anchorCore = new THREE.Mesh(anchorCoreGeo, anchorCoreMat);
-    anchorCore.frustumCulled = false;
-    anchorCore.renderOrder = 13;
+    const anchorCore = createTetherAnchorCore();
     anchorCore.visible = false;
     this._scene.add(anchorCore);
 
@@ -18287,25 +18272,15 @@ const VFX_SALVO_SECTIONS = [
         group, 6, undefined, undefined, undefined, undefined, ctx.vfxTextures?.flipbookTextures,
       );
       resetInstancedSpriteBuckets(spriteBatches);
-      writeInstancedSprite(spriteBatches, false, {
-        x: -3, y: 1.5, z: -6, scale: 5, opacity: 0.8, roll: 0, r: 1, g: 0.85, b: 0.5,
-      });
-      writeInstancedSprite(spriteBatches, false, {
-        x: 0, y: 1.5, z: -6, scale: 7, opacity: 0.6, roll: 0.4, r: 1, g: 0.5, b: 0.25,
-      });
-      writeInstancedSprite(spriteBatches, true, {
-        x: 3, y: 1.5, z: -6, scale: 8, opacity: 0.8, roll: 0, r: 0.4, g: 0.8, b: 1,
-      });
-      writeInstancedSprite(spriteBatches, true, {
-        x: 6, y: 1.5, z: -6, scale: 9, opacity: 0.65, roll: 0.2, r: 0.55, g: 0.96, b: 1,
-      });
-      writeInstancedSprite(spriteBatches, 'smoke', {
-        x: 0, y: 1.2, z: -9, scale: 6, opacity: 0.5, roll: 0.7, r: 0.24, g: 0.21, b: 0.19,
-      });
-      writeInstancedSprite(spriteBatches, 'combustion', {
-        x: 6, y: 1.2, z: -9, scale: 5, scaleX: 8, scaleY: 4, opacity: 0.65,
-        roll: 0.35, r: 1, g: 0.34, b: 0.08,
-      });
+      // The factory also creates the authored fire, smoke, ring, spark and live Line wisp.
+      // Give each a drawable instance; a zero-count bucket keeps its material invisible.
+      const kinds = [false, true, 'smoke', 'combustion'];
+      for (const bucket of Object.values(spriteBatches.flip || {})) kinds.push(bucket.id);
+      const sample = { x: -6, y: 1.5, z: -8, scale: 4, opacity: 0.7, roll: 0, r: 1, g: 0.8, b: 0.55, phase: 0.25 };
+      for (const kind of kinds) {
+        writeInstancedSprite(spriteBatches, kind, sample);
+        sample.x += 1.5;
+      }
       commitInstancedSpriteBuckets(spriteBatches);
     },
   },
@@ -18377,19 +18352,22 @@ const VFX_SALVO_SECTIONS = [
   {
     label: 'tether-cables-beams',
     build(group, ctx) {
-      // Combat-only pools mint lazily on their first event — the snarl cable's lit flat-shading
-      // instanced program, the NPC service-cable massline ribbon program, and the sustained-beam
-      // core/sheath onBeforeCompile variants all used to link inside a presented combat frame.
-      // A specimen in the salvo resolves each exact program key; the pool itself stays lazy.
+      // The snarl uses a lit instanced mesh. Player and service cables share the ribbon shader,
+      // and the player's vertex-colored hitch has its own program. Stage an actual ribbon span.
       const tetherWarm = new TetherWebFx(group, (x, z, out) => { out.x = x; out.z = z; return out; });
       tetherWarm.mesh.setMatrixAt(0, new THREE.Matrix4());
       tetherWarm.mesh.count = 1;
       tetherWarm.mesh.instanceMatrix.needsUpdate = true;
       tetherWarm.mesh.visible = true;
-      const npcCableWarm = new NpcCableFx(group, (x, z, out) => { out.x = x; out.z = z; return out; }, null);
-      if (npcCableWarm.cables && npcCableWarm.cables[0] && npcCableWarm.cables[0].group) {
-        npcCableWarm.cables[0].group.visible = true;
-      }
+      const centerline = createMasslineCenterline(1);
+      writeMasslineCenterline(centerline, { ax: -4, az: -8, dx: 8, dz: 0, px: 0, pz: 1, segments: 1 });
+      const ribbon = createMasslineRibbonSurface(1);
+      writeMasslineRibbonSurface(ribbon, centerline, 0.12, 1.5);
+      const cable = new THREE.Mesh(ribbon.geometry, createMasslineRibbonMaterial({ name: 'sf-tether-core' }));
+      cable.frustumCulled = false;
+      const hitch = createTetherAnchorCore();
+      hitch.position.set(4, 1.5, -8);
+      group.add(cable, hitch);
       group.add(createPersistentBeamPrecompileMeshes(THREE));
     },
   },
@@ -18880,6 +18858,26 @@ function presentationStyle(color0, color1, spriteKind, overrides = {}) {
     forceNeonEnergy: overrides.forceNeonEnergy ?? null,
     forceNeonLightPeak: overrides.forceNeonLightPeak ?? null,
   };
+}
+
+function createTetherAnchorCore() {
+  const geometry = new THREE.CircleGeometry(0.42, 32);
+  geometry.rotateX(-Math.PI / 2);
+  const falloff = new Float32Array(geometry.attributes.position.count * 3);
+  falloff[0] = 1; falloff[1] = 1; falloff[2] = 1; // fan centre
+  geometry.setAttribute('color', new THREE.BufferAttribute(falloff, 3));
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#a6f0ff'),
+    vertexColors: true,
+    transparent: true, opacity: 0.74,
+    depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    forceSinglePass: true,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 13;
+  return mesh;
 }
 
 function setTetherCableVisible(cable, visible) {
