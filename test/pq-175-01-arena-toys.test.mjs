@@ -320,7 +320,7 @@ test('crusher: surge slams a resting body past the crumple speed and calm leaves
   calm.system.destroy();
 });
 
-test('Lagrange throat pulls inward through native commands and credits an already thrown hull', t => {
+test('Lagrange throat pulls inward through native commands and credits a thrown hull after a quarter-second dwell', t => {
   const h = boot(LAGRANGE_ARENA_ID, 1, SEED, 'swarm');
   t.after(() => h.system.destroy());
   const throat = h.toys.find(toy => toy.fieldKind === 'well');
@@ -344,17 +344,27 @@ test('Lagrange throat pulls inward through native commands and credits an alread
   assert.equal(thrown.hull, 300);
 
   h.system._deferredFields = null;
-  h.system._tickToys(DT, h.state);
+  h.tick();
   const [eastPull] = consumePhysicsCommand(east).impulses;
   const [northPull] = consumePhysicsCommand(north).impulses;
   assert.ok(eastPull.x < 0 && eastPull.z === 0 && northPull.z > 0 && northPull.x === 0);
   assert.ok(Math.abs(eastPull.x + northPull.z) < 1e-8);
   assert.deepEqual(east.vel, { x: 0, z: 0 });
   assert.equal(consumePhysicsCommand(outside), null);
-  assert.equal(outside.hull, 300);
-  assert.ok(thrown.hull < 300);
-  const [crush] = h.emitted.filter(event => event.event === 'combat:crushed');
-  assert.equal(crush.payload.attackerId, h.state.playerId);
+
+  h.tick(13);
+  assert.equal(thrown.hull, 300, 'the hull has spent less than a quarter second inside');
+  assert.ok(!h.emitted.some(event => event.event === 'lagrange:swallowed'));
+
+  h.tick(2);
+  assert.equal(thrown.hull, 0, 'the thrown hull is consumed after dwelling inside the throat');
+  assert.equal(east.hull, 300, 'the throat spares a hull the pilot did not throw');
+  assert.equal(outside.hull, 300, 'a hull outside the throat is safe');
+  const crushes = h.emitted.filter(event => event.event === 'combat:crushed');
+  assert.deepEqual(crushes.map(({ payload }) => [payload.entityId, payload.attackerId]),
+    [[thrown.id, h.state.playerId]]);
+  const swallowed = h.emitted.filter(event => event.event === 'lagrange:swallowed');
+  assert.deepEqual(swallowed.map(({ payload }) => payload.id), [thrown.id]);
 });
 
 test('Lagrange furnace ignites the translated annular lip at the canonical burn cadence', t => {

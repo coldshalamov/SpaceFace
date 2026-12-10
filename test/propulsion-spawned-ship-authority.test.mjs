@@ -202,19 +202,22 @@ test('the default new game spawns a ship that resolves to a REAL catalogue drive
   assert.ok(profile.combatSpeed > 0, 'the resolved drive must publish a positive governed speed');
 });
 
-test('the player ship accelerates and stops 15% faster than its catalogue drive', () => {
-  const { profile } = player();
+test('the starter ship combines player translation response with its authored helm', () => {
+  const { entity, profile } = player();
   const catalog = PROPULSION_PROFILES.drive_reaction_m;
   const scale = PLAYER_TRANSLATION_RESPONSIVENESS;
+  const { yawControl } = SHIPS.find(hull => hull.id === entity.data.defId);
   assert.equal(profile.id, catalog.id);
   assert.equal(profile.combatSpeed, catalog.combatSpeed,
     'top speed stays on the authored drive; only the time to get there and stop changes');
-  assert.equal(profile.maxYawRate, catalog.maxYawRate, 'yaw ceiling is not part of the translation feel bump');
+  approxEqual(profile.maxYawRate, catalog.maxYawRate * yawControl.rateMult, 'the hull sets the yaw ceiling');
   approxEqual(profile.mainAccel, catalog.mainAccel * scale, 'player mainAccel');
   approxEqual(profile.reverseAccel, catalog.reverseAccel * scale, 'player reverseAccel');
   approxEqual(profile.strafeAccel, catalog.strafeAccel * scale, 'player strafeAccel');
-  approxEqual(profile.yawAccel, catalog.yawAccel * PLAYER_YAW_AUTHORITY, 'player yaw accel authority');
-  approxEqual(profile.yawBrake, catalog.yawBrake * PLAYER_YAW_AUTHORITY, 'player yaw brake authority');
+  approxEqual(profile.yawAccel, catalog.yawAccel * yawControl.accelMult * PLAYER_YAW_AUTHORITY,
+    'player yaw acceleration combines hull tuning and player authority');
+  approxEqual(profile.yawBrake, catalog.yawBrake * yawControl.brakeMult * PLAYER_YAW_AUTHORITY,
+    'player yaw braking combines hull tuning and player authority');
   // Gap Report F1: the settle horizons are no longer shrunk by the player factor — a shorter
   // player horizon is what turned an off-throttle release into braking.
   approxEqual(profile.assist.stopHorizonS, catalog.assist.stopHorizonS, 'player stop horizon stays authored');
@@ -563,20 +566,12 @@ test('the real ship spawns with a funded, bounded boost/dash pool', () => {
   );
 });
 
-test('every hull has twice its original boost meter and a matching recharge cadence', () => {
-  const priorMax = {
-    ship_kestrel: 100, ship_pelican: 70, ship_wasp: 110, ship_mule: 130,
-    ship_drifter: 110, ship_hornet: 130, ship_ironback: 60, ship_hawser: 80,
-    ship_bastion: 100, ship_atlas: 160, ship_ranger: 140, ship_warden: 90,
-    ship_colossus: 80, ship_leviathan: 70, ship_saucer: 180,
-  };
-  assert.equal(SHIPS.length, Object.keys(priorMax).length);
+test('each hull spawns with its authored boost capacity and twice its base recharge rate', () => {
   for (const hull of SHIPS) {
     const spec = makeShipEntitySpec(hull.id, { isPlayer: true });
-    assert.equal(spec.boost.max, priorMax[hull.id] * 2, `${hull.id} capacity`);
+    assert.equal(spec.boost.max, hull.boost.max, `${hull.id} carries its authored capacity`);
     assert.equal(spec.boost.energy, spec.boost.max, `${hull.id} starts full`);
-    assert.ok(spec.boost.max / spec.boost.regenRate <= priorMax[hull.id] / hull.boost.regenRate + 0.01,
-      `${hull.id} full recharge should take no longer than before`);
+    assert.equal(spec.boost.regenRate, hull.boost.regenRate * 2, `${hull.id} base recharge`);
   }
 });
 

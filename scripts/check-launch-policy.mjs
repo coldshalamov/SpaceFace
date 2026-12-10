@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGameState } from '../src/core/gameState.js';
 import { auditTimeScaleWriters, formatTimeScaleFindings } from './lib/timeScaleWriterAudit.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -208,11 +209,16 @@ assert.ok(
 );
 assert.ok(loadingProgressIndex >= 0,
   'Save restore must publish a visible loading state before destructive restore work begins');
-assert.match(
-  main,
-  /bus\.on\('game:new',[\s\S]*const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*runTransitionGuard\.begin\('new-game'\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startNewGameTransition\)[\s\S]*startNewGameTransition\(\)/,
-  'New Game must defer its entire generation/start operation while destructive save restore owns the route',
-);
+const newGameRoute = main.match(/^([ \t]*)bus\.on\('game:new',\s*\(opts\)\s*=>\s*\{([\s\S]*?)^\1\}\);/m)?.[2] ?? '';
+assert.match(newGameRoute,
+  /const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{\s*const transitionToken\s*=\s*runTransitionGuard\.begin\('new-game'\)/,
+  'New Game must reserve its generation inside the startup callback');
+assert.match(newGameRoute,
+  /const startWhenSimLaneReady\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?if \(!simLaneRuntime\)\s*\{\s*startNewGameTransition\(preparedOpeningRoom\);\s*return;\s*\}[\s\S]*?onReady:\s*\(\)\s*=>\s*\{[^}]*\bstartNewGameTransition\(preparedOpeningRoom\);/,
+  'New Game must enter the same transition from main-lane startup and worker readiness');
+assert.match(newGameRoute,
+  /const saveSystem\s*=\s*registry\.get\('save'\);\s*if \(saveSystem && typeof saveSystem\.deferRunTransition === 'function'\s*&& saveSystem\.deferRunTransition\(startWhenSimLaneReady\)\)\s*return;\s*startWhenSimLaneReady\(\);\s*$/,
+  'New Game must defer the entire worker-readiness and startup operation while destructive save restore owns the route');
 assert.match(
   main,
   // 2026-09-30 1c762988d (perf wave 4 restore guards) grew the helper body: it now inherits an
@@ -278,12 +284,9 @@ for (const assetRoot of ['assets/cinematics', 'assets/ui', 'assets/ships']) {
 }
 assert.ok(isPackagedRoot('build/web', packageFiles), 'Electron package files must include the canonical build/web payload');
 
-const gameState = read('src/core/gameState.js');
-assert.match(
-  gameState,
-  /gameplay:\s*\{[^}]*physicsBackend:\s*'rapier-dynamic'[^}]*aiBackend:\s*'sg06-tactical'[^}]*\}/s,
-  'Default game state must boot the canonical physics, AI, and flight backends'
-);
+const { settings: { gameplay } } = createGameState(1);
+assert.equal(gameplay.physicsBackend, 'rapier-dynamic', 'Default game state must boot canonical physics');
+assert.equal(gameplay.aiBackend, 'sg06-tactical', 'Default game state must boot canonical AI');
 
 const settingsScreen = read('src/ui/screens/settings.js');
 for (const label of ['Physics backend', 'Flight controller', 'AI backend']) {
