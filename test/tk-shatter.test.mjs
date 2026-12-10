@@ -277,6 +277,32 @@ test('a cryo shard striking a hull deals its stamped 15 percent through collisio
   } finally { h.cleanup(); }
 });
 
+test('a cryo shard grazing a wreck under the consequence limit deals nothing and does not throw', () => {
+  const h = boot(repeat(SWARM_RANK_MIND_ID, 3));
+  try {
+    boxAndThrow(h);
+    slamIntoAsteroid(h, 50);
+    const shard = h.shardsOf(2)[0];
+    assert.ok(shard, 'shatter produced shards');
+    const wreck = h.helpers.spawnEntity({
+      type: 'wreck', team: 2, pos: { x: 900, z: 900 }, vel: { x: 0, z: 0 }, angVel: 0,
+      radius: 12, mass: 16, hull: 100, hullMax: 100, collides: true, data: {},
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, shape: 'ball', material: 'wreck' },
+    });
+    const tick = h.state.tick;
+    // A shard settling against salvage: momentum under the kernel's consequence limit, so the
+    // resolver hands back no receipt for the wreck branch to route through.
+    const payload = {
+      pos: { x: 905, z: 900 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 0.5,
+      tick, kind: 'contact', aId: wreck.id, bId: shard.id,
+    };
+    const cause = { actorId: h.state.playerId, weaponId: null, tag: 'telekinesis', appliedTick: tick };
+    assert.doesNotThrow(() => h.consequences._resolveContact(wreck, shard, payload, 0.5, tick, cause, false));
+    assert.equal(h.packets.filter((p) => p.targetId === wreck.id).length, 0, 'no damage routes for a graze under the limit');
+    assert.equal(wreck.hull, 100, 'the salvage is untouched');
+  } finally { h.cleanup(); }
+});
+
 test('the same frozen throw produces the same shards (determinism)', () => {
   const run = () => {
     const h = boot(repeat(SWARM_RANK_MIND_ID, 3));

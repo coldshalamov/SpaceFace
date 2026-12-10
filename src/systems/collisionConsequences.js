@@ -481,8 +481,10 @@ export const collisionConsequences = {
           preSolveClosingSpeed: payload.preSolveClosingSpeed, wreckDamageOnly: true,
         });
         const shardDamage = shatterContactDamageOf(other);
-        const damage = shardDamage != null ? shardDamage
-          : receipt ? scaledImpactForHotDebris(receipt, other, state) : 0;
+        // A shard's stamp scales a real consequence: under the kernel's momentum limit there is
+        // no receipt to route through, so that graze deals nothing, as for any other body.
+        const damage = receipt
+          ? (shardDamage != null ? shardDamage : scaledImpactForHotDebris(receipt, other, state)) : 0;
         if (damage > 0) this._routeImpactDamage(target, other, receipt, damage);
       }
       // OVH-01c1 — a wreck carries no fracture slam, so its pilot kill flushes here.
