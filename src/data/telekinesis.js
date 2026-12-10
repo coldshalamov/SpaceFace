@@ -12,7 +12,7 @@
 
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import { pilotHas, activePilotRecord } from './pilotTree.js';
-import { SWARM_RANK_MAX, pilotRankIn } from './swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, pilotRankIn } from './swarmRanks.js';
 import { SWARM_RULESET } from './swarmRuleset.js';
 
 /** The Powers-branch pilot node that grants telekinesis in Adventure (Swarm owns it from round 1). */
@@ -45,6 +45,13 @@ export const WIDE_MIND_NODE_ID = 'conjurer_wide_mind';
 export const COLD_GRIP_NODE_ID = 'conjurer_cold_grip';
 /** Cold Grip: seconds a boxed body is held (stopped, no control) before the throw. */
 export const TELEKINESIS_COLD_GRIP_S = 2;
+/** Strong Mind rank at which Cold Grip engages and thrown bodies leave frozen (fh2 tk-fire-freeze). */
+export const TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK = 3;
+/** The burning status a Flame-held box lights: the same id a Flame gun hit schedules. */
+export const TELEKINESIS_BURNING_STATUS_ID = 'status_burning';
+/** Seconds a boxed body burns at Flame rank 1; each rank above adds two (3, 5, 7 s). */
+export const TELEKINESIS_FLAME_BURN_BASE_S = 3;
+export const TELEKINESIS_FLAME_BURN_PER_RANK_S = 2;
 /** A drag shorter than this on either axis is a tap, not a box. */
 export const TELEKINESIS_MIN_EDGE_WU = 12;
 /** The budget never concentrates below this total area: the bullet ceiling. */
@@ -89,13 +96,42 @@ export function telekinesisRechargeS(level) {
  * rank 3, so level 4; Adventure takes it once), never past the table.
  */
 export function telekinesisLevelFor(state) {
-  const ranks = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), STRONG_MIND_NODE_ID));
-  return Math.min(TELEKINESIS_LEVELS.length, 1 + ranks);
+  return Math.min(TELEKINESIS_LEVELS.length, 1 + telekinesisStrongMindRank(state));
 }
 
-/** Does this pilot hold boxed bodies still (Cold Grip)? */
+/** Strong Mind rank in the record in force now (Swarm run pilot, else the Adventure pilot), capped. */
+export function telekinesisStrongMindRank(state) {
+  return Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), STRONG_MIND_NODE_ID));
+}
+
+/** Flame rank in the record in force now, capped: the same count the Flame gun spread reads. */
+export function telekinesisFlameRank(state) {
+  return Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_FLAME_ID));
+}
+
+/** Burn ticks a boxed body takes at one Flame rank: 3 s plus 2 s per rank above 1, 0 at rank 0. */
+export function telekinesisFlameBurnTicksForRank(rank) {
+  const r = Math.max(0, Math.min(SWARM_RANK_MAX, Math.trunc(finite(rank, 0))));
+  return r >= 1 ? (TELEKINESIS_FLAME_BURN_BASE_S + TELEKINESIS_FLAME_BURN_PER_RANK_S * (r - 1)) * 60 : 0;
+}
+
+/** Burn ticks a Flame-held box lights on entry for this pilot (0 without Flame). */
+export function telekinesisFlameBurnTicks(state) {
+  return telekinesisFlameBurnTicksForRank(telekinesisFlameRank(state));
+}
+
+/**
+ * Does this pilot hold boxed bodies still (Cold Grip)? The Adventure Cold Grip node, or Strong
+ * Mind at rank 3 (telekinesis level 4): a maxed Mind build grabs cold without the node card.
+ */
 export function telekinesisHasColdGrip(state) {
-  return pilotHas(state, COLD_GRIP_NODE_ID);
+  return pilotHas(state, COLD_GRIP_NODE_ID)
+    || telekinesisStrongMindRank(state) >= TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK;
+}
+
+/** Does this pilot leave thrown bodies frozen (cryo-locked through their flight)? Strong Mind 3. */
+export function telekinesisReleasesFrozen(state) {
+  return telekinesisStrongMindRank(state) >= TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK;
 }
 
 /** Boxes this pilot may draw in one cast. */

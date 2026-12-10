@@ -25,10 +25,13 @@ import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { momentDetector } from './momentDetector.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
-  TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
+  TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, TELEKINESIS_BURNING_STATUS_ID,
+  telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
+  telekinesisFlameBurnTicks, telekinesisReleasesFrozen,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
   telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
 } from '../data/telekinesis.js';
+import { applyCryoLock } from '../combat/cryoLock.js';
 
 const LAST_CAST_IDS_MAX = 32;
 // While a body stays boxed its hold has no end of its own: a far 'until' and a long tick budget, both
@@ -175,6 +178,7 @@ export const telekinesis = {
           if (tk.boxes.length < telekinesisMaxBoxes(state)) {
             tk.boxes.push(box);
             if (telekinesisHasColdGrip(state)) this._coldGrip(state, box);
+            this._igniteBoxed(state, box);
           }
         } else if (tk.boxes.length === 0) {
           // A tap with no box and no drag leaves at once, the tap that opened aim included: hold and
@@ -262,6 +266,47 @@ export const telekinesis = {
     _bodies.length = 0;
   },
 
+  // Flame (fh2 tk-fire-freeze): a body a freshly closed box catches catches fire on entry, for
+  // 3 s plus 2 s per Flame rank above 1, refreshed by each further box over it. Same status,
+  // stacks (one) and attacker as a Flame gun hit; only the duration differs. No Flame, no work.
+  // The status owner refuses the burn while cryo-locked and cryo clears it, so fire and freeze
+  // cancel in the owner's rules, not here.
+  _igniteBoxed(state, box) {
+    const durationTicks = telekinesisFlameBurnTicks(state);
+    if (!durationTicks) return;
+    const kernel = this._kernel();
+    if (!kernel) return;
+    telekinesisBoxQuery(box, _query);
+    queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
+      collisionRadii: true,
+      contains: (body) => telekinesisBoxCatches(box, body),
+    });
+    for (let i = 0; i < _bodies.length; i++) {
+      const body = _bodies[i];
+      if (!telekinesisEligible(body, state.playerId)) continue;
+      const runtime = ensureCombatant(state, body, kernel.catalog);
+      kernel.statuses.schedule(body, runtime, {
+        id: TELEKINESIS_BURNING_STATUS_ID, stacks: 1, durationTicks,
+      }, { attackerId: state.playerId, actionId: null });
+    }
+    _bodies.length = 0;
+  },
+
+  // Strong Mind 3 (fh2 tk-fire-freeze): a thrown body leaves cryo-locked, frozen through its
+  // flight. applyCryoLock owns the lock's id, stacks and duration; the schedule is the same one
+  // the volatile-cryo and tether-web emitters use, credited to the pilot. _coldRelease (run by
+  // _leave right after the throw) still restamps the boxed hold on top.
+  _freezeThrown(state, body, kernel) {
+    const locked = applyCryoLock({
+      vx: Number(body.vel && body.vel.x) || 0,
+      vz: Number(body.vel && body.vel.z) || 0,
+    }, 1);
+    const runtime = ensureCombatant(state, body, kernel.catalog);
+    kernel.statuses.schedule(body, runtime, {
+      id: locked.statusId, stacks: locked.stacks, durationTicks: locked.durationTicks,
+    }, { attackerId: state.playerId, actionId: null });
+  },
+
   _enter(state, tk) {
     tk.phase = 'aim';
     tk.boxes.length = 0;
@@ -308,6 +353,7 @@ export const telekinesis = {
       kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
       provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
     };
+    const freezeKernel = telekinesisReleasesFrozen(state) ? this._kernel() : null;
     for (let b = 0; b < boxes.length; b++) {
       const box = boxes[b];
       telekinesisBoxQuery(box, _query);
@@ -324,6 +370,7 @@ export const telekinesis = {
         const delivery = deliverPhysicalImpulseDetailed(state, body, _impulse, evidence, _impulseOptions);
         if (!delivery.accepted) continue;
         creditTelekinesis(state, body, _impulse);
+        if (freezeKernel) this._freezeThrown(state, body, freezeKernel);
         thrown++;
         if (ids.length < LAST_CAST_IDS_MAX) ids.push(body.id);
       }
