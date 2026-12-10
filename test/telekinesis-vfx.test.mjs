@@ -1,23 +1,35 @@
-// Telekinesis presentation (src/render/telekinesisVfx.js), driven with a hand-built state: the lit
-// boxes, the brackets on exactly the bodies the sim's own catch test selects, the throw vector and
-// predicted paths, the slow-time grey-out uniform, and the release flash. Nothing here boots a game.
+// Telekinesis presentation (src/render/telekinesisVfx.js), driven with a hand-built state: the
+// spray-painted boxes clipped to the frame-inset rectangle, the brackets on the box corners and on
+// exactly the bodies the sim's own catch test selects, the throw vector and predicted paths, the
+// slow-time grey-out uniform, and the release flash. Nothing here boots a game.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import {
-  SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, createTelekinesisVfx, slowTimeDepth, telekinesisHeat,
-  telekinesisHeatColor,
+  SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, createTelekinesisVfx, slowTimeDepth,
 } from '../src/render/telekinesisVfx.js';
-import { TELEKINESIS_SCALE, telekinesisCatches, telekinesisEligible, telekinesisDensity } from '../src/data/telekinesis.js';
+import { frameInsetNdcRect, getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
+import { TELEKINESIS_SCALE, telekinesisCatches, telekinesisEligible } from '../src/data/telekinesis.js';
+
+// The one cream and its dark under-stroke, as authored in telekinesisVfx.js.
+const CREAM = [0.98, 0.94, 0.82];
+const UNDER_STROKE = [0.10, 0.09, 0.07];
+const near = (a, b) => Math.abs(a - b) < 1e-4;
+function quadRgba(mesh, q) {
+  const c = mesh.geometry.attributes.color.array;
+  const o = q * 16;
+  return { rgb: [c[o], c[o + 1], c[o + 2]], a: [c[o + 3], c[o + 7], c[o + 11], c[o + 15]] };
+}
+function isRgb(rgb, want) { return near(rgb[0], want[0]) && near(rgb[1], want[1]) && near(rgb[2], want[2]); }
 
 const PLAYER_ID = 1;
 const ent = (id, x, z, mass = 16, radius = 10, type = 'ship') => ({ id, type, mass, radius, pos: { x, z } });
 
-function rig({ aim = { x: 0, z: 0 }, lastCast = null } = {}) {
+function rig({ aim = { x: 0, z: 0 }, lastCast = null, raycast = null } = {}) {
   const scene = new THREE.Scene();
   const target = new EventTarget();
-  const vfx = createTelekinesisVfx({ THREE, scene, eventTarget: target });
+  const vfx = createTelekinesisVfx({ THREE, scene, eventTarget: target, raycast });
   const entities = new Map();
   const state = {
     playerId: PLAYER_ID,
@@ -57,7 +69,7 @@ test('idle telekinesis draws nothing, leaves the grey-out at zero and allocates 
   r.vfx.dispose();
 });
 
-test('a lit panel and four edge strips per box; the box counts are the sim mirror', () => {
+test('a box is a 6 percent cream fill under segmented spray strokes over a dark under-stroke', () => {
   const r = rig();
   r.state.player.telekinesis.phase = 'aim';
   r.state.player.telekinesis.boxes = [
@@ -65,7 +77,31 @@ test('a lit panel and four edge strips per box; the box counts are the sim mirro
   ];
   assert.equal(r.tick(), true);
   assert.equal(r.mesh(GLOW).visible, true);
-  assert.equal(r.quads(r.mesh(GLOW)), 2 * 5, 'a panel plus four strips each');
+  const mesh = r.mesh(GLOW);
+  const quads = r.quads(mesh);
+  assert.ok(quads > 2 * 5, 'spray segments, not one hairline strip per edge');
+  // Both batches draw over the crates and the world: depth test off, marks above the panel batch.
+  assert.equal(mesh.material.depthTest, false);
+  assert.equal(mesh.material.blending, THREE.NormalBlending, 'normal blending so the under-stroke reads');
+  assert.equal(mesh.renderOrder, 40);
+  assert.equal(r.mesh(MARKS).renderOrder, 41);
+  // The fill is the first quad of the first box: 6 percent cream.
+  const fill = quadRgba(mesh, 0);
+  assert.ok(isRgb(fill.rgb, CREAM), 'fill is cream');
+  assert.ok(near(fill.a[0], 0.06), `fill holds at 6 percent (${fill.a[0]})`);
+  // Every spray quad is cream or the dark under-stroke; overspray fades to a zero-alpha vertex and
+  // the core alpha varies cell to cell (the hashed rough edge).
+  let dark = 0; let overspray = 0; const coreAlphas = new Set();
+  for (let q = 0; q < quads; q++) {
+    const { rgb, a } = quadRgba(mesh, q);
+    assert.ok(isRgb(rgb, CREAM) || isRgb(rgb, UNDER_STROKE), `quad ${q} is cream or under-stroke`);
+    if (isRgb(rgb, UNDER_STROKE)) dark++;
+    if (a.some((v) => v === 0) && a.some((v) => v > 0)) overspray++;
+    if (isRgb(rgb, CREAM) && a.every((v) => v === a[0]) && a[0] > 0.5) coreAlphas.add(Math.round(a[0] * 1000));
+  }
+  assert.ok(dark > 0, 'dark under-stroke segments under the cream core');
+  assert.ok(overspray > 0, 'overspray falloff quads fade to zero');
+  assert.ok(coreAlphas.size > 2, `rough hashed core alpha varies per segment (${coreAlphas.size} values)`);
   r.vfx.dispose();
 });
 
@@ -82,19 +118,34 @@ test('brackets land on exactly the bodies the shared catch test selects, never t
     .filter((b) => telekinesisEligible(b, PLAYER_ID) && telekinesisCatches(tk.boxes, b)).length;
   assert.equal(expected, 2);
   assert.equal(r.vfx._debug.bodies.n, expected);
-  assert.equal(r.quads(r.mesh(MARKS)), expected * 8, 'four corners, two strokes each, no ring');
+  // Body brackets (8 each) plus the box's own corner brackets (8): L corners, never a ring.
+  assert.equal(r.quads(r.mesh(MARKS)), expected * 8 + 8, 'body brackets plus box corner brackets, no ring');
   r.vfx.dispose();
 });
 
-test('brightness follows density on a log scale: tiny is hot white-amber, big is a faint cool wash', () => {
-  const tiny = telekinesisHeat(telekinesisDensity([{ x0: 0, z0: 0, x1: 48, z1: 48 }]));
-  const ref = telekinesisHeat(telekinesisDensity([{ x0: 0, z0: 0, x1: 160, z1: 160 }]));
-  const big = telekinesisHeat(telekinesisDensity([{ x0: 0, z0: 0, x1: 600, z1: 400 }]));
-  assert.ok(tiny > ref && ref > big);
-  assert.ok(tiny > 0.95 && big < 0.2);
-  const hot = telekinesisHeatColor(tiny, [0, 0, 0]); const wash = telekinesisHeatColor(big, [0, 0, 0]);
-  assert.ok(hot[0] > 0.9 && hot[1] > 0.85, 'hot reads white-amber');
-  assert.ok(hot[0] + hot[1] + hot[2] > wash[0] + wash[1] + wash[2], 'the wash is dimmer than the hot box');
+test('one cream throughout: a tiny box and a huge box spray the identical cream at the identical fill', () => {
+  const sample = (box) => {
+    const r = rig();
+    r.state.player.telekinesis.phase = 'aim';
+    r.state.player.telekinesis.boxes = [box];
+    r.tick();
+    const mesh = r.mesh(GLOW);
+    const fill = quadRgba(mesh, 0);
+    let maxCore = 0;
+    for (let q = 0; q < r.quads(mesh); q++) {
+      const { rgb, a } = quadRgba(mesh, q);
+      assert.ok(isRgb(rgb, CREAM) || isRgb(rgb, UNDER_STROKE), 'no heat colour at any box size');
+      if (isRgb(rgb, CREAM)) maxCore = Math.max(maxCore, a[0]);
+    }
+    r.vfx.dispose();
+    return { fill, maxCore };
+  };
+  const tiny = sample({ x0: 0, z0: 0, x1: 48, z1: 48 });
+  const big = sample({ x0: 0, z0: 0, x1: 600, z1: 400 });
+  assert.ok(isRgb(tiny.fill.rgb, CREAM) && isRgb(big.fill.rgb, CREAM), 'same cream fill');
+  assert.ok(near(tiny.fill.a[0], 0.06) && near(big.fill.a[0], 0.06), 'same 6 percent fill at both sizes');
+  assert.ok(tiny.maxCore > 0.5 && tiny.maxCore <= 0.9 + 1e-6, `tiny core peaks within 0.9 (${tiny.maxCore})`);
+  assert.ok(big.maxCore > 0.5 && big.maxCore <= 0.9 + 1e-6, `big core peaks within 0.9 (${big.maxCore})`);
 });
 
 test('the left drag draws the vector and one path per caught body; a heavy that barely moves reads muted', () => {
@@ -120,8 +171,9 @@ test('the left drag draws the vector and one path per caught body; a heavy that 
   r.tick(60);
   const arrowAlpha = r.mesh(MARKS).geometry.attributes.color.array;
   const n = r.quads(r.mesh(MARKS));
-  assert.ok(n >= 8, 'brackets still drawn');
-  const bracketAlpha = arrowAlpha[3];
+  assert.ok(n >= 16, 'box corner brackets plus body brackets still drawn');
+  // The first body bracket follows the box's eight corner-bracket quads in the marks batch.
+  const bracketAlpha = arrowAlpha[8 * 16 + 3];
   assert.ok(bracketAlpha < 0.6, 'a heavy that barely moves is muted');
   r.vfx.dispose();
 });
@@ -161,7 +213,7 @@ test('without an exposed pacing scale the grey-out eases in about 0.2 s and out 
   r.vfx.dispose();
 });
 
-test('the panel breathes while aiming and holds still under reduced motion', () => {
+test('the fill holds at 6 percent while aiming, with or without reduced motion (no breathing, no heat ramp)', () => {
   const sample = (reduced) => {
     const r = rig();
     r.state.player.telekinesis.phase = 'aim';
@@ -172,10 +224,12 @@ test('the panel breathes while aiming and holds still under reduced motion', () 
       seen.push(r.mesh(GLOW).geometry.attributes.color.array[3]);
     }
     r.vfx.dispose();
-    return Math.max(...seen) - Math.min(...seen);
+    return seen;
   };
-  assert.ok(sample(false) > 0.005, 'breathing moves the brightness');
-  assert.equal(sample(true), 0, 'reduced motion holds it');
+  for (const reduced of [false, true]) {
+    const seen = sample(reduced);
+    assert.ok(seen.every((v) => near(v, 0.06)), `fill alpha pinned at 0.06 (${seen[0]})`);
+  }
 });
 
 test('a dragged right-press shows a dimmer rubber-band; a released box stays lit until the sim box lands', () => {
@@ -185,16 +239,18 @@ test('a dragged right-press shows a dimmer rubber-band; a released box stays lit
   r.click('mousedown', 2, 0, 0);
   r.state.input.aimWorld.x = 120; r.state.input.aimWorld.z = 90;
   r.tick();
-  assert.equal(r.quads(r.mesh(GLOW)), 5);
+  const during = r.quads(r.mesh(GLOW));
+  assert.ok(during > 5, 'the rubber band is a sprayed box, not a hairline');
   const full = r.mesh(GLOW).geometry.attributes.color.array[3];
+  assert.ok(near(full, 0.06 * 0.45), `the rubber band fill is dimmed (${full})`);
   r.click('mouseup', 2, 120, 90);
   r.tick();
-  assert.equal(r.quads(r.mesh(GLOW)), 5, 'the released drag is drawn at once, before any sim tick');
+  assert.equal(r.quads(r.mesh(GLOW)), during, 'the released drag is drawn at once, before any sim tick');
   const held = r.mesh(GLOW).geometry.attributes.color.array[3];
   assert.ok(held > full, 'a placed box is brighter than the rubber band');
   tk.boxes = [{ x0: 0, z0: 0, x1: 120, z1: 90 }];
   r.tick();
-  assert.equal(r.quads(r.mesh(GLOW)), 5, 'no double panel once the sim box lands');
+  assert.equal(r.quads(r.mesh(GLOW)), during, 'no double panel once the sim box lands');
   r.vfx.dispose();
 });
 
@@ -207,7 +263,7 @@ test('Backspace while aiming clears every box at once, before the sim has ticked
   r.state.input.aimWorld.x = 300; r.state.input.aimWorld.z = 80;
   r.click('mouseup', 2, 300, 80);
   r.tick();
-  assert.equal(r.quads(r.mesh(GLOW)), 10, 'one mirrored box and one released box');
+  assert.ok(r.quads(r.mesh(GLOW)) > 10, 'one mirrored box and one released box, both sprayed');
   const key = new Event('keydown'); key.code = 'Backspace';
   r.target.dispatchEvent(key);
   r.tick();
@@ -216,6 +272,41 @@ test('Backspace while aiming clears every box at once, before the sim has ticked
   r.tick();
   assert.equal(r.quads(r.mesh(GLOW)), 0);
   r.vfx.dispose();
+});
+
+test('nothing draws under the HUD panels: the box is clipped to the frame-inset rectangle', () => {
+  const before = { ...getFrameInsets() };
+  // A camera that maps the whole NDC square onto a 1000x1000 world square, top of screen at z=0.
+  const raycast = (ndc, out) => { out.x = (ndc.x + 1) / 2 * 1000; out.z = (1 - ndc.y) / 2 * 1000; return out; };
+  let rect = null; let fillMaxZ = -Infinity; let maxZ = -Infinity; let crossing = 0; let below = -1;
+  try {
+    setFrameInsets({ top: 0, bottom: 0.2, left: 0.1, right: 0.1 });
+    rect = frameInsetNdcRect({});
+    const r = rig({ raycast });
+    const tk = r.state.player.telekinesis;
+    tk.phase = 'aim';
+    // The uncovered world rect is x 100..900, z 0..800; this box runs 100 past the bottom inset.
+    tk.boxes = [{ x0: 200, z0: 600, x1: 400, z1: 900 }];
+    r.tick();
+    const pos = r.mesh(GLOW).geometry.attributes.position.array;
+    const n = r.quads(r.mesh(GLOW));
+    for (let i = 0; i < n * 12; i += 3) if (pos[i + 2] > maxZ) maxZ = pos[i + 2];
+    for (let v = 0; v < 4; v++) fillMaxZ = Math.max(fillMaxZ, pos[v * 3 + 2]);
+    crossing = n;
+    // A box wholly under the bottom panel draws nothing at all.
+    tk.boxes = [{ x0: 200, z0: 850, x1: 400, z1: 950 }];
+    r.tick(60);
+    below = r.quads(r.mesh(GLOW));
+    r.vfx.dispose();
+  } finally {
+    setFrameInsets(before);
+  }
+  assert.ok(near(rect.left, -0.8) && near(rect.right, 0.8) && near(rect.bottom, -0.6) && near(rect.top, 1),
+    `inset NDC rect (${JSON.stringify(rect)})`);
+  assert.ok(crossing > 5, 'the visible part of the crossing box still sprays');
+  assert.ok(near(fillMaxZ, 800), `the fill stops at the inset boundary (${fillMaxZ})`);
+  assert.ok(maxZ < 810, `no spray runs deep under the panel (max z ${maxZ})`);
+  assert.equal(below, 0, 'a box wholly under the bottom panel draws nothing');
 });
 
 test('a cast flashes and collapses the panels in about 150 ms and streaks the thrown bodies, then goes quiet', () => {
@@ -230,7 +321,7 @@ test('a cast flashes and collapses the panels in about 150 ms and streaks the th
   tk.lastCast = { tick: 77, boxes: [{ x0: 0, z0: 0, x1: 100, z1: 100 }], dir: { x: 1, z: 0 }, ids: [2] };
   assert.equal(r.tick(16), true);
   assert.equal(r.vfx._debug.collapse.n, 1);
-  assert.equal(r.quads(r.mesh(GLOW)), 5, 'the collapsing panel and its strips');
+  assert.ok(r.quads(r.mesh(GLOW)) > 5, 'the collapsing sprayed panel and its strokes');
   assert.equal(r.quads(r.mesh(MARKS)), 1, 'one streak on the thrown body');
   for (let i = 0; i < 4; i++) r.tick(60);
   assert.equal(r.vfx._debug.collapse.n, 0);

@@ -33,3 +33,18 @@ export function setFrameInsets(rec) {
 export function getFrameInsets() {
   return record;
 }
+
+/**
+ * The uncovered part of the screen as an NDC rectangle ({left, right, bottom, top} in -1..1, y up),
+ * written into `out` (allocated by the caller once, reused every frame). Screen-space drawers such as
+ * the telekinesis box project these four corners onto the ground plane and draw only inside them, so
+ * nothing runs under the HUD panels.
+ */
+export function frameInsetNdcRect(out, insets = record) {
+  const o = out || {};
+  o.left = -1 + insets.left * 2;
+  o.right = 1 - insets.right * 2;
+  o.bottom = -1 + insets.bottom * 2;
+  o.top = 1 - insets.top * 2;
+  return o;
+}

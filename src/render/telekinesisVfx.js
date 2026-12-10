@@ -2,12 +2,17 @@
 // sim's `state.player.telekinesis` say, and never writes sim state.
 //
 // What the player sees while aiming:
-//   - each box is a lit panel on the floor of the world with bright edge strips (never a ring). Its
-//     brightness follows the budget density on a log scale: a tiny box is hot white-amber, a big one a
-//     faint cool wash. It breathes slowly; reduced motion holds it still.
+//   - each box is hand-sprayed on the floor of the world, never a ring: a 6 percent cream fill under
+//     four spray strokes on the very rectangle the fill covers (one edge, not a fill edge plus a
+//     stroke edge). A stroke is a 3 px cream core (0.9 alpha) over a dark under-stroke, with a hashed
+//     rough alpha edge and a 6 px overspray falloff; the sizes are nominal 720p pixels (see WU_PER_PX).
+//     One cream throughout: box size never recolours the panel. The stroke, fill and brackets are
+//     clipped segment by segment to the frame-inset rectangle (`getFrameInsets()`), so the box never
+//     runs under the HUD panels, and both batches draw depth-test-off over the crates and the world.
 //   - a dimmer panel follows the cursor from the right-press point while right mouse is held.
-//   - every body the boxes catch wears four corner brackets in the panel colour. The catch test is
-//     the sim's own (`telekinesisCatches` + `telekinesisEligible`), so what lights up is what flies.
+//   - the box corners and every body the boxes catch wear 18 px corner brackets in the same cream.
+//     The catch test is the sim's own (`telekinesisCatches` + `telekinesisEligible`), so what lights
+//     up is what flies.
 //   - during the left drag: a stick with an arrowhead from the press point to the cursor, and each
 //     caught body's straight predicted path (deltaV x 0.5 s) ending in an arrowhead. Bodies that
 //     barely move (heavies) read muted grey.
@@ -21,6 +26,7 @@
 
 import * as timeEffects from '../core/timeEffects.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
+import { frameInsetNdcRect, getFrameInsets } from './frameInsets.js';
 import {
   TELEKINESIS_MAX_BOXES,
   TELEKINESIS_BASE_BOXES,
@@ -31,7 +37,6 @@ import {
   telekinesisBoxQuery,
   telekinesisCatches,
   telekinesisDeltaV,
-  telekinesisDensity,
   telekinesisDirection,
   telekinesisEligible,
 } from '../data/telekinesis.js';
@@ -43,11 +48,23 @@ export const SLOW_TIME_GREY = 0.65;
 
 const MAX_BODIES = 32;
 const MAX_STREAKS = 24;
-const GLOW_QUADS = 96;
+// Spray strokes are segmented along each edge (overspray + under-stroke + core per segment), so the
+// panel batch is sized for six boxes of long edges, not the old five quads a box.
+const GLOW_QUADS = 4096;
 const MARK_QUADS = 512;
 const PANEL_Y = 0.25;
 const MARK_Y = 1.2;
-const EDGE_HALF_WU = 0.9;
+// Nominal 720p scale: 1 px ≈ 0.6 world units (the scale the authored 1.8 wu edge strip already read
+// at as a 3 px stroke). All spray/bracket sizes below are the brief's pixel sizes times this.
+const WU_PER_PX = 0.6;
+const STROKE_HALF_WU = 1.5 * WU_PER_PX;    // the 3 px cream core
+const UNDER_HALF_WU = 2.5 * WU_PER_PX;     // the dark under-stroke the core sits on
+const OVERSPRAY_HALF_WU = 4.5 * WU_PER_PX; // 3 px of falloff past the core on each side (6 px total)
+const BRACKET_ARM_WU = 18 * WU_PER_PX;     // the 18 px corner-bracket arms
+const SPRAY_SEG_WU = 11;                   // one hash cell per ~18 nominal px along a stroke
+const SPRAY_MIN_SEGS = 4;
+const SPRAY_MAX_SEGS = 20;
+const FILL_ALPHA = 0.06;                   // inside fill: 6 percent cream
 const BRACKET_HALF_WU = 0.6;
 const PATH_HALF_WU = 0.5;
 const STICK_HALF_WU = 0.7;
@@ -62,43 +79,32 @@ const COLLAPSE_S = 0.15;
 const STREAK_S = 0.35;
 const RECORD_MAX_S = 15;         // a released box the sim never confirms is dropped after this many wall seconds
 const CATCH_QUERY_S = 1 / 20;    // the caught set is re-queried at 20 Hz; poses refresh every frame
-const BREATH_PERIOD_S = 2.6;
 const RUBBER_DIM = 0.45;
 const MAX_WALL_DT = 0.1;
 
-// One warm family: a faint wash of low amber for a big box, amber, then hot white-amber for a tiny one.
-const COOL = [0.80, 0.52, 0.22];
-const AMBER = [1.0, 0.68, 0.24];
-const HOT = [1.0, 0.94, 0.78];
+// One cream throughout (no heat colouring by box size), plus the dark under-stroke it is sprayed over.
+const CREAM = [0.98, 0.94, 0.82];
+const UNDER_STROKE = [0.10, 0.09, 0.07];
 const MUTED = [0.56, 0.59, 0.65];
-const STICK = [1.0, 0.86, 0.55];
 
 function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-function lerp(a, b, t) { return a + (b - a) * t; }
 
-/** 0 = a huge faint box, 1 = a tiny hot one. Log scale over the density range the rulebook produces. */
 // The boxes this pilot may hold: the sim publishes it on the cast record (Wide Mind adds two).
 function boxLimit(tk) {
   const n = tk && tk.maxBoxes;
   return n > 0 && n <= TELEKINESIS_MAX_BOXES ? n : TELEKINESIS_BASE_BOXES;
 }
 
-export function telekinesisHeat(density) {
-  const d = Number.isFinite(density) && density > 0 ? density : 1;
-  return clamp01((Math.log10(d) + 1.3) / 2.3);
-}
-
-/** Panel colour for a heat value, written into `out` ([r, g, b]). */
-export function telekinesisHeatColor(heat, out) {
-  const t = clamp01(heat);
-  if (t < 0.55) {
-    const k = t / 0.55;
-    out[0] = lerp(COOL[0], AMBER[0], k); out[1] = lerp(COOL[1], AMBER[1], k); out[2] = lerp(COOL[2], AMBER[2], k);
-  } else {
-    const k = (t - 0.55) / 0.45;
-    out[0] = lerp(AMBER[0], HOT[0], k); out[1] = lerp(AMBER[1], HOT[1], k); out[2] = lerp(AMBER[2], HOT[2], k);
-  }
-  return out;
+/**
+ * Deterministic 0..1 hash of a stroke parameter (box, edge, segment): the spray roughness. Integer
+ * mix, no texture and no per-frame seed, so a placed box's rough edge holds still while it is aimed.
+ */
+function sprayHash(n) {
+  let h = (Math.imul(n >>> 0, 374761393) + 668265263) >>> 0;
+  h = (h ^ (h >> 13)) >>> 0;
+  h = Math.imul(h, 1274126177) >>> 0;
+  h = (h ^ (h >> 16)) >>> 0;
+  return h / 4294967296;
 }
 
 /** 0..1 how deep slow time is. Prefers the eased pacing scale the clock host exposes. */
@@ -189,8 +195,69 @@ export function createTelekinesisVfx({
     };
     return batch;
   }
-  const glow = makeBatch(GLOW_QUADS, { additive: true, y: PANEL_Y, depthTest: true, renderOrder: 40 });
+  // Both batches draw after the crates and the world with the depth test off, so the sprayed box reads
+  // over everything it covers. Normal blending (not additive) so the dark under-stroke reads as paint.
+  const glow = makeBatch(GLOW_QUADS, { additive: false, y: PANEL_Y, depthTest: false, renderOrder: 40 });
   const marks = makeBatch(MARK_QUADS, { additive: false, y: MARK_Y, depthTest: false, renderOrder: 41 });
+
+  // ---- frame-inset clip: the ground rectangle the uncovered screen projects to, recomputed per frame
+  // from the camera as drawn now (the camera moves under a held drag). Corners outside the inset
+  // rectangle are never drawn: the fill is intersected with it and every stroke segment is clipped
+  // to it, so the box stops at the HUD panels instead of running underneath them. Without a raycast
+  // there is no camera to project with, so nothing is clipped (tests without a camera, headless seams).
+  const clip = { ok: false, x0: 0, z0: 0, x1: 0, z1: 0 };
+  const clipNdcRect = { left: -1, right: 1, bottom: -1, top: 1 };
+  const clipNdc = { x: 0, y: 0 };
+  const clipHit = { x: 0, z: 0 };
+  const clipCornersX = [0, 0, 0, 0];
+  const clipCornersY = [0, 0, 0, 0];
+  // Liang-Barsky segment clip against `clip`, endpoints written back through these scratch values.
+  let clipAx = 0; let clipAz = 0; let clipBx = 0; let clipBz = 0;
+  const clipEdges = [0, 0, 0, 0];
+  const clipBounds = [0, 0, 0, 0];
+  function clipSegmentToFrame(x0, z0, x1, z1) {
+    let t0 = 0; let t1 = 1;
+    const dx = x1 - x0; const dz = z1 - z0;
+    // [p, q] per slab edge: boundary crossed at t = q / p.
+    const edges = clipEdges; const bounds = clipBounds;
+    edges[0] = -dx; edges[1] = dx; edges[2] = -dz; edges[3] = dz;
+    bounds[0] = x0 - clip.x0; bounds[1] = clip.x1 - x0; bounds[2] = z0 - clip.z0; bounds[3] = clip.z1 - z0;
+    for (let i = 0; i < 4; i++) {
+      const p = edges[i]; const q = bounds[i];
+      if (p === 0) { if (q < 0) return false; continue; }
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    clipAx = x0 + dx * t0; clipAz = z0 + dz * t0;
+    clipBx = x0 + dx * t1; clipBz = z0 + dz * t1;
+    return true;
+  }
+  function computeFrameClip() {
+    clip.ok = false;
+    if (!raycast) return;
+    frameInsetNdcRect(clipNdcRect, getFrameInsets());
+    let minX = Infinity; let minZ = Infinity; let maxX = -Infinity; let maxZ = -Infinity;
+    clipCornersX[0] = clipNdcRect.left; clipCornersX[1] = clipNdcRect.right;
+    clipCornersX[2] = clipNdcRect.right; clipCornersX[3] = clipNdcRect.left;
+    clipCornersY[0] = clipNdcRect.bottom; clipCornersY[1] = clipNdcRect.bottom;
+    clipCornersY[2] = clipNdcRect.top; clipCornersY[3] = clipNdcRect.top;
+    for (let i = 0; i < 4; i++) {
+      clipNdc.x = clipCornersX[i]; clipNdc.y = clipCornersY[i];
+      const h = raycast(clipNdc, clipHit);
+      if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return;
+      if (h.x < minX) minX = h.x;
+      if (h.x > maxX) maxX = h.x;
+      if (h.z < minZ) minZ = h.z;
+      if (h.z > maxZ) maxZ = h.z;
+    }
+    if (!(minX < maxX && minZ < maxZ)) return;
+    clip.x0 = minX; clip.z0 = minZ; clip.x1 = maxX; clip.z1 = maxZ;
+    clip.ok = true;
+  }
+  function insideFrameClip(x, z) {
+    return !clip.ok || (x >= clip.x0 && x <= clip.x1 && z >= clip.z0 && z <= clip.z1);
+  }
 
   // ---- main-thread cursor and button tracking (the sim's aimWorld lags at 0.1x slow time) ----
   const screen = { x: 0, y: 0, has: false };
@@ -297,7 +364,6 @@ export function createTelekinesisVfx({
   const queryOut = [];
   const queryCenter = { center: { x: 0, z: 0 }, radius: 0 };
   let queryClock = 1;
-  const color = [1, 1, 1];
   const frame = { player: null, level: 1, playerId: null };
 
   // The caught set is the sim's: the same spatial query (so dormant field rocks count), then the
@@ -332,13 +398,12 @@ export function createTelekinesisVfx({
 
   // release animation: panels collapse along the throw, thrown bodies streak
   const collapse = {
-    n: 0, t: 0, dirX: 1, dirZ: 0, heat: 0,
+    n: 0, t: 0, dirX: 1, dirZ: 0,
     box: boxPool.slice(0, TELEKINESIS_MAX_BOXES).map(() => ({ x0: 0, z0: 0, x1: 0, z1: 0 })),
   };
   const streaks = [];
   for (let i = 0; i < MAX_STREAKS; i++) streaks.push({ id: null, age: STREAK_S, dirX: 1, dirZ: 0 });
   let seenCast = undefined; // lastCast.tick last seen (undefined = first sight: never flash on load)
-  let breath = 0;
   let easedDepth = 0;
   let drew = false;
 
@@ -353,7 +418,6 @@ export function createTelekinesisVfx({
         collapse.n++;
       }
       collapse.dirX = dir.x; collapse.dirZ = dir.z; collapse.t = 0;
-      collapse.heat = telekinesisHeat(telekinesisDensity(cb));
     }
     const ids = cast.ids;
     if (ids && dir) {
@@ -365,15 +429,81 @@ export function createTelekinesisVfx({
     void entities;
   }
 
-  function drawPanel(x0, z0, x1, z1, heat, strength, breathMul, flashMul) {
-    telekinesisHeatColor(heat, color);
-    const fill = (0.05 + 0.34 * heat) * strength * breathMul * flashMul;
-    const edge = (0.34 + 0.66 * heat) * strength * breathMul * flashMul;
-    glow.quad(x0, z0, x1, z0, x1, z1, x0, z1, color[0], color[1], color[2], fill, fill, fill, fill);
-    glow.seg(x0, z0, x1, z0, EDGE_HALF_WU, color[0], color[1], color[2], edge);
-    glow.seg(x1, z0, x1, z1, EDGE_HALF_WU, color[0], color[1], color[2], edge);
-    glow.seg(x1, z1, x0, z1, EDGE_HALF_WU, color[0], color[1], color[2], edge);
-    glow.seg(x0, z1, x0, z0, EDGE_HALF_WU, color[0], color[1], color[2], edge);
+  // One sprayed stroke along (x0,z0)->(x1,z1): segmented so the hashed stroke parameter can roughen
+  // the alpha and width cell by cell. Per segment, back to front: overspray falloff on both sides
+  // (alpha fading to zero at the outer vertex), the dark under-stroke, then the cream core at up to
+  // 0.9 alpha. Segments are clipped to the frame-inset rectangle, so a stroke that runs under a HUD
+  // panel simply stops at the panel instead of drawing underneath it.
+  function drawSprayEdge(x0, z0, x1, z1, seed, strength) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1e-6 || strength <= 0) return;
+    const ux = (x1 - x0) / len; const uz = (z1 - z0) / len;
+    const nx = -uz; const nz = ux;
+    let segs = Math.round(len / SPRAY_SEG_WU);
+    if (segs < SPRAY_MIN_SEGS) segs = SPRAY_MIN_SEGS;
+    if (segs > SPRAY_MAX_SEGS) segs = SPRAY_MAX_SEGS;
+    for (let s = 0; s < segs; s++) {
+      let ax = x0 + (x1 - x0) * (s / segs); let az = z0 + (z1 - z0) * (s / segs);
+      let bx = x0 + (x1 - x0) * ((s + 1) / segs); let bz = z0 + (z1 - z0) * ((s + 1) / segs);
+      if (clip.ok && !clipSegmentToFrame(ax, az, bx, bz)) continue;
+      if (clip.ok) { ax = clipAx; az = clipAz; bx = clipBx; bz = clipBz; }
+      const base = seed * 131 + s * 3;
+      const hWidth = sprayHash(base);
+      const hAlpha = sprayHash(base + 1);
+      const hOver = sprayHash(base + 2);
+      const coreHalf = STROKE_HALF_WU * (0.68 + 0.58 * hWidth);
+      const coreA = 0.9 * strength * (0.58 + 0.42 * hAlpha);
+      const overA = 0.38 * strength * (0.3 + 0.7 * hOver);
+      // Overspray: inner vertices carry the cell's alpha, outer vertices fade to zero.
+      glow.quad(ax + nx * coreHalf, az + nz * coreHalf, bx + nx * coreHalf, bz + nz * coreHalf,
+        bx + nx * OVERSPRAY_HALF_WU, bz + nz * OVERSPRAY_HALF_WU, ax + nx * OVERSPRAY_HALF_WU, az + nz * OVERSPRAY_HALF_WU,
+        CREAM[0], CREAM[1], CREAM[2], overA, overA, 0, 0);
+      glow.quad(ax - nx * coreHalf, az - nz * coreHalf, bx - nx * coreHalf, bz - nz * coreHalf,
+        bx - nx * OVERSPRAY_HALF_WU, bz - nz * OVERSPRAY_HALF_WU, ax - nx * OVERSPRAY_HALF_WU, az - nz * OVERSPRAY_HALF_WU,
+        CREAM[0], CREAM[1], CREAM[2], overA, overA, 0, 0);
+      glow.seg(ax, az, bx, bz, UNDER_HALF_WU * (0.85 + 0.35 * hWidth),
+        UNDER_STROKE[0], UNDER_STROKE[1], UNDER_STROKE[2], 0.55 * strength);
+      glow.seg(ax, az, bx, bz, coreHalf, CREAM[0], CREAM[1], CREAM[2], coreA);
+    }
+  }
+
+  // A sprayed box: 6 percent cream fill on the rectangle, the four spray strokes on that same
+  // rectangle's edges (the one cut-out edge), and bright corner brackets in the marks batch.
+  // `seed` keeps a placed box's spray pattern still frame to frame.
+  function drawBox(x0, z0, x1, z1, strength, seed) {
+    let fx0 = x0; let fz0 = z0; let fx1 = x1; let fz1 = z1;
+    if (clip.ok) {
+      fx0 = Math.max(fx0, clip.x0); fz0 = Math.max(fz0, clip.z0);
+      fx1 = Math.min(fx1, clip.x1); fz1 = Math.min(fz1, clip.z1);
+    }
+    if (fx1 > fx0 && fz1 > fz0) {
+      const fill = FILL_ALPHA * strength;
+      glow.quad(fx0, fz0, fx1, fz0, fx1, fz1, fx0, fz1, CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+    }
+    drawSprayEdge(x0, z0, x1, z0, seed * 4 + 0, strength);
+    drawSprayEdge(x1, z0, x1, z1, seed * 4 + 1, strength);
+    drawSprayEdge(x1, z1, x0, z1, seed * 4 + 2, strength);
+    drawSprayEdge(x0, z1, x0, z0, seed * 4 + 3, strength);
+    const arm = Math.min(BRACKET_ARM_WU, 0.45 * Math.min(Math.abs(x1 - x0), Math.abs(z1 - z0)));
+    if (arm >= 1) {
+      const a = 0.95 * strength;
+      if (insideFrameClip(x0, z0)) {
+        marks.seg(x0, z0, x0 + arm, z0, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(x0, z0, x0, z0 + arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      }
+      if (insideFrameClip(x1, z0)) {
+        marks.seg(x1, z0, x1 - arm, z0, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(x1, z0, x1, z0 + arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      }
+      if (insideFrameClip(x1, z1)) {
+        marks.seg(x1, z1, x1 - arm, z1, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(x1, z1, x1, z1 - arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      }
+      if (insideFrameClip(x0, z1)) {
+        marks.seg(x0, z1, x0 + arm, z1, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(x0, z1, x0, z1 - arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      }
+    }
   }
 
   // A box mid-collapse: each corner slides along the throw direction toward (and past) the leading edge.
@@ -394,22 +524,23 @@ export function createTelekinesisVfx({
       cx[i] = midX + dx * u2 + px * narrow;
       cz[i] = midZ + dz * u2 + pz * narrow;
     }
-    telekinesisHeatColor(collapse.heat, color);
     const fade = 1 - k;
-    // The flash scales with the box's own heat: a big faint wash gives a faint flash, never a white-out.
-    const flash = reduced ? 1 : 1 + 1.6 * fade * (0.25 + 0.75 * collapse.heat);
-    const fill = (0.2 + 0.5 * fade) * flash;
-    const edge = (0.9 * fade + 0.1) * flash;
-    glow.quad(cx[0], cz[0], cx[1], cz[1], cx[2], cz[2], cx[3], cz[3], color[0], color[1], color[2], fill, fill, fill, fill);
+    // The release flash is the same cream spray, brighter than the held 6 percent fill and fading
+    // with the collapse; reduced motion keeps it at the held strength (no flash multiplier).
+    const flash = reduced ? 1 : 1 + 1.6 * fade;
+    const fill = Math.min(1, (0.06 + 0.5 * fade) * (reduced ? 1 : flash * 0.45));
+    glow.quad(cx[0], cz[0], cx[1], cz[1], cx[2], cz[2], cx[3], cz[3], CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+    const strength = Math.min(1, (0.9 * fade + 0.1) * (reduced ? 1 : 0.55 + 0.45 * flash));
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) & 3;
-      glow.seg(cx[i], cz[i], cx[j], cz[j], EDGE_HALF_WU, color[0], color[1], color[2], edge);
+      drawSprayEdge(cx[i], cz[i], cx[j], cz[j], 900 + i, strength);
     }
   }
 
   function drawBrackets(x, z, r, rgb, alpha) {
     const e = r * 1.25 + 2.5;
-    const arm = Math.max(3, e * 0.5);
+    // The same 18 px arms as the box corners, capped so a small body's arms stay on its own square.
+    const arm = Math.min(BRACKET_ARM_WU, Math.max(3, e * 0.75));
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sz = -1; sz <= 1; sz += 2) {
         const px = x + sx * e; const pz = z + sz * e;
@@ -424,7 +555,7 @@ export function createTelekinesisVfx({
   }
 
   const mutedColor = MUTED;
-  const stickColor = STICK;
+  const stickColor = CREAM;
 
   function drawStreak(entities, s, wallDt, reduced) {
     s.age += wallDt;
@@ -442,7 +573,7 @@ export function createTelekinesisVfx({
     const tnx = -s.dirZ * tail; const tnz = s.dirX * tail;
     const a = 0.85 * fade;
     marks.quad(tx + tnx, tz + tnz, hx + nx, hz + nz, hx - nx, hz - nz, tx - tnx, tz - tnz,
-      HOT[0], HOT[1], HOT[2], 0, a, a, 0);
+      CREAM[0], CREAM[1], CREAM[2], 0, a, a, 0);
   }
 
   return {
@@ -491,11 +622,10 @@ export function createTelekinesisVfx({
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = depth * SLOW_TIME_GREY;
 
       glow.reset(); marks.reset();
+      computeFrameClip();
       const entities = state && state.entities && typeof state.entities.get === 'function' ? state.entities : null;
 
       if (aiming) {
-        breath = reduced ? 0 : (breath + wallDt / BREATH_PERIOD_S) % 1;
-        const breathMul = reduced ? 1 : 1 + 0.14 * Math.sin(breath * Math.PI * 2);
         updateCursor();
         reseatRightCorner();
         // boxes: the sim's, then the one being dragged (or just released and not yet in the mirror)
@@ -535,11 +665,9 @@ export function createTelekinesisVfx({
         }
         if (extra) boxes.push(extra);
 
-        const density = telekinesisDensity(boxes);
-        const heat = boxes.length ? telekinesisHeat(density) : 0;
         for (let i = 0; i < boxes.length; i++) {
           const b = boxes[i];
-          drawPanel(b.x0, b.z0, b.x1, b.z1, heat, b === extra ? extraStrength : 1, breathMul, 1);
+          drawBox(b.x0, b.z0, b.x1, b.z1, b === extra ? extraStrength : 1, i);
         }
 
         // caught bodies (re-queried at 20 Hz, poses refreshed every frame)
@@ -553,12 +681,11 @@ export function createTelekinesisVfx({
             gatherCaught(state);
           } else refreshPoses(entities);
         }
-        telekinesisHeatColor(heat, color);
         const vf = left.held ? left : (tk.vectorFrom || null);
         const dir = vf && cursor.ok ? telekinesisDirection(vf, cursor, null) : null;
         for (let i = 0; i < bodies.n; i++) {
           const muted = dir && mutedBody(i);
-          drawBrackets(bodies.x[i], bodies.z[i], bodies.r[i], muted ? mutedColor : color, muted ? 0.5 : 0.95);
+          drawBrackets(bodies.x[i], bodies.z[i], bodies.r[i], muted ? mutedColor : CREAM, muted ? 0.5 : 0.95);
         }
         if (dir) {
           // the vector, press point to cursor, then every body's straight path
@@ -566,11 +693,10 @@ export function createTelekinesisVfx({
           marks.seg(vf.x, vf.z, tipX - dir.x * ARROW_LEN_WU * 0.5, tipZ - dir.z * ARROW_LEN_WU * 0.5,
             STICK_HALF_WU, stickColor[0], stickColor[1], stickColor[2], 0.9);
           marks.arrow(tipX, tipZ, dir.x, dir.z, ARROW_LEN_WU * 1.3, ARROW_HALF_WU * 1.2, stickColor[0], stickColor[1], stickColor[2], 0.95);
-          telekinesisHeatColor(heat, color);
           for (let i = 0; i < bodies.n; i++) {
             const muted = mutedBody(i);
             const len = Math.min(PATH_MAX_WU, bodies.dv[i] * PATH_SECONDS);
-            const rgb = muted ? mutedColor : color;
+            const rgb = muted ? mutedColor : CREAM;
             const a = muted ? 0.4 : 0.85;
             const sx = bodies.x[i] + dir.x * (bodies.r[i] * 1.25 + 2.5);
             const sz = bodies.z[i] + dir.z * (bodies.r[i] * 1.25 + 2.5);
