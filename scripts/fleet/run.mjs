@@ -248,7 +248,7 @@ if (devin) {
   // the full-access sandbox to read the local checkout. Implementation packets still stay inside
   // the shared checkout rather than creating worktrees, with exact file ownership doing collision control.
   cmd = process.execPath;
-  const sandbox = backend === 'codexro' ? 'danger-full-access' : 'workspace-write';
+  const sandbox = 'danger-full-access'; // 12-10: Windows workspace-write falls back to read-only and the worker cannot read or write the checkout
   cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
 } else if (backend === 'flash') {
   cmd = AGY;
