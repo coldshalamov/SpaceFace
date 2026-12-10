@@ -13395,5 +13395,333 @@
     "wave": 4,
     "playerValue": 4,
     "risk": 3
+  },
+  {
+    "id": "fh2-show-contact-glyphs",
+    "title": "Contact roster shows empty-square glyphs after ALLY/HOSTILE",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/hud.js",
+      "src/ui/contactCensus.js",
+      "src/ui/galaxyMap.js",
+      "test/hud-contact-glyphs.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-helios-traffic",
+    "title": "Helios stock traffic shows only one civilian ship",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/systems/adventureTraffic.js",
+      "scripts/engine/world-stills.mjs",
+      "test/adventure-traffic.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 45,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-credits-raw-key",
+    "title": "Credits lists the raw package key 'rapier.rs'",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/screens/credits.js",
+      "src/data/credits.js",
+      "test/credits-screen.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 20,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
+  },
+  {
+    "id": "fh2-show-asteroid-hologram",
+    "title": "Foreground asteroid in Helios looks like a translucent blue-white hologram",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/asteroid/",
+      "src/render/materials/asteroidMaterial.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-engine-audio-remote",
+    "title": "Nearby NPC engines are near-silent while accelerating",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/audio/audioSystem.js",
+      "test/audio-npc-engine.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 35,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-perf-posture-note",
+    "title": "Settings tells integrated graphics to use High performance (30 cap) and the frame cap picker skips 45",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/screens/settings.js",
+      "test/settings-video-note.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 25,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
+  },
+  {
+    "id": "fh2-show-stale-frame-hashes",
+    "title": "UI frame-reference hashes stale for outfittingGuidance",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "design/frontend/budgets.json",
+      "design/frontend/source-manifest.json",
+      "test/sfq-b064-fit-felt.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 25,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
+  },
+  {
+    "id": "fh2-show-red-at-head",
+    "title": "Tests red at HEAD: lagrange throat, launch-policy New Game defer, 47-A golden, propulsion yaw ceiling",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "test/",
+      "scripts/check-launch-policy.mjs",
+      "test/propulsion-authority.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-first-light-answerer",
+    "title": "First-light offer flag is written but never read, and the route script still installs an old answerer",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/main.js",
+      "src/systems/devSectorJump.js",
+      "scripts/player-truth/routes.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 40,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-reload-deadline",
+    "title": "A second window Reload after a timed-out reload hangs forever; GPU-lost during load wastes the retry",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "electron/main.cjs",
+      "test/electron-reload.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-show-swarm-worker-death",
+    "title": "Worker death in Swarm round 1 dumps the player on the title, recovered Swarm skips the armory stop",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/main.js",
+      "test/swarm-recovery.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 50,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 3
+  },
+  {
+    "id": "fh2-show-warm-shader-samples",
+    "title": "Loading warms only 3 shader variants so new effects hitch on first use",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/vfx.js",
+      "test/vfx-warm-samples.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 45,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-legacy-cpu-trail",
+    "title": "Old CPU trail renderer is still initialised next to the GPU trails",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/vfx.js",
+      "test/vfx-trails.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 35,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-physics-doc-stale",
+    "title": "docs/systems/physics.md still describes the deleted free-flight integrator",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "docs/systems/physics.md"
+    ],
+    "dependsOn": [],
+    "budgetMin": 15,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
+  },
+  {
+    "id": "fh2-show-ui-bench-time",
+    "title": "ui-bench does not know --time so stills of timed screens ignore the flag",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "scripts/lib/uiBenchBatch.mjs",
+      "test/ui-bench-args.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 25,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
+  },
+  {
+    "id": "fh2-show-parts-library-import",
+    "title": "partsLibrary imports BOSS_HULL_BY_DRESSING_KIND that HEAD lacks",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "assets",
+    "seat": "lane",
+    "files": [
+      "src/data/partsLibrary.js",
+      "test/parts-library.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-show-settings-tabs-look",
+    "title": "Settings Gameplay, Audio and Controls tabs were never opened and looked at this week",
+    "area": "show",
+    "side": "feel",
+    "kind": "fix",
+    "brief": "plans/first-hour/CODEX-DRIVE.md#show-list",
+    "lane": "screens",
+    "seat": "lane",
+    "files": [
+      "src/ui/screens/settings.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 30,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
   }
 ]
