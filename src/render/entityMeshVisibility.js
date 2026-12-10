@@ -99,6 +99,30 @@ export function retainShownSurvivalGlass(options = {}) {
   return options.survival === true && retainShownCameraGlass(options);
 }
 
+// The one "is it on screen" predicate (fh2-engine-render-in-flight-build-queue-delete).
+//
+// `entity.mesh` proves only that a root is bound: pending, held and runway roots
+// carry one while drawing nothing. The renderer submit sweeps are the sole
+// writer here — they note each row's submitted verdict as they apply it, bind
+// notes the bound root's restored visibility, and unbind clears the id so a
+// recycled id never inherits its predecessor's drawn verdict. Readers that
+// meant "drawn" (never "bound") ask bodyDrawn(id) instead of testing .mesh.
+const drawnBodyIds = new Set();
+
+export function noteBodyDrawn(id, drawn) {
+  if (id == null) return false;
+  if (drawn === true) {
+    drawnBodyIds.add(id);
+    return true;
+  }
+  drawnBodyIds.delete(id);
+  return false;
+}
+
+export function bodyDrawn(id) {
+  return id != null && drawnBodyIds.has(id);
+}
+
 export function applyEntityMeshVisibility(mesh, submit) {
   if (!mesh) return false;
   const next = submit !== false;

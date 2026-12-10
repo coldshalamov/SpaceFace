@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import {
   applyBoundMeshVisibility,
   applyEntityMeshVisibility,
+  bodyDrawn,
+  noteBodyDrawn,
   retainShownCameraGlass,
   retainShownSurvivalGlass,
   shouldSubmitEntityMesh,
@@ -270,4 +272,31 @@ test('live entity view sync hides off-runway roots through the helper', async ()
     'the live-glass submit override reaches the visibility rule');
   assert.equal((source.match(/_submitVisibilityOptions\.ledgerRow\s*=\s*!!\(packedFlags & PRESENTATION_FLAGS\.LEDGER\) \|\| isPresentationLedgerRow\(entity\)/g) || []).length, 2,
     'both submit sites tell the visibility rule which roots are far/field/dressing ledger rows');
+});
+
+test('bodyDrawn follows the submit verdict the renderer applies, not mesh binding', () => {
+  // The producer sequence both renderer submit sweeps run per row: verdict ->
+  // applyEntityMeshVisibility -> noteBodyDrawn(id, mesh.visible !== false).
+  const mesh = { visible: true };
+  const submitRow = (id, options) => {
+    const wantsVisible = shouldSubmitEntityMesh(options);
+    applyEntityMeshVisibility(mesh, wantsVisible);
+    noteBodyDrawn(id, mesh.visible !== false);
+  };
+  submitRow(9101, { authoredPending: true });
+  assert.equal(bodyDrawn(9101), false,
+    'a bound root still decoding its authored body is not drawn, though its mesh exists');
+  submitRow(9101, { authoredPending: false });
+  assert.equal(bodyDrawn(9101), true, 'the submitted row is drawn');
+  submitRow(9101, { hidden: true });
+  assert.equal(bodyDrawn(9101), false, 'a later refused submit clears the verdict');
+  // Unbind clears under the mark owner's id, so a recycled id starts undrawn.
+  submitRow(9101, {});
+  assert.equal(bodyDrawn(9101), true);
+  noteBodyDrawn(9101, false);
+  assert.equal(bodyDrawn(9101), false);
+  assert.equal(bodyDrawn(null), false);
+  assert.equal(bodyDrawn(undefined), false);
+  noteBodyDrawn(null, true);
+  assert.equal(bodyDrawn(null), false, 'a null id never records a verdict');
 });

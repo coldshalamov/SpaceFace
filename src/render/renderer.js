@@ -545,8 +545,10 @@ import { countShadowReceivers, createShadowReceiverTally, noteShadowPolicyChange
 import {
   applyBoundMeshVisibility,
   applyEntityMeshVisibility,
+  bodyDrawn,
   isAuthoredPendingStatus,
   isProtectedEntityMesh,
+  noteBodyDrawn,
   retainShownCameraGlass,
   shouldSubmitEntityMesh,
 } from './entityMeshVisibility.js';
@@ -3335,6 +3337,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
           residencyHeld: data[RESIDENCY_HELD] === true,
           hidden: _streamCensusHidden(mesh),
           mesh: !!mesh,
+          drawn: bodyDrawn(entity.id),
           visible: !!(mesh && mesh.visible !== false),
           authoredAssetState: data.authoredAssetState || null,
           presentationTier: entity.activity && entity.activity.presentationTier || null,
@@ -27796,6 +27799,10 @@ export const render = {
         // (a stranded rekeyed entry) would otherwise strip a different live
         // binding's claims while the true ones leak.
         const releaseId = marked ? mesh.userData.sfBoundEntityId : entityId;
+        // A live binding's unbind ends its drawn verdict (a rebind re-notes
+        // the new root right after; a mismatched stale caller never reaches
+        // this gate, so it cannot clear the mark owner's verdict).
+        if (releaseId != null) noteBodyDrawn(releaseId, false);
         releasePooledPresentationTextures(mesh, releaseId, this);
         // A pooled mesh must not carry a stale residency hold into its next binding:
         // drop the queue entry and release the hold before the mark is recycled.
@@ -27809,6 +27816,8 @@ export const render = {
         delete mesh.userData.sfBoundEntityId;
         delete mesh.userData.presentationEntityId;
       }
+    } else if (entityId != null) {
+      noteBodyDrawn(entityId, false);
     }
     this._releaseNemesisHullPresentation?.(mesh, entityId);
     const machinery = this.state?.entities?.get(entityId);
@@ -30222,6 +30231,7 @@ export const render = {
         }
         applyBoundMeshVisibility(m, old ? old.visible : true,
           !!(m.userData && m.userData[RESIDENCY_HELD] === true));
+        noteBodyDrawn(id, m.visible !== false);
         record.committed = true;
       } catch (error) {
         m.visible = false;
@@ -30943,6 +30953,7 @@ export const render = {
           syncResolvingMarker(mesh, this.state);
           const doomedChanged = applyEntityMeshVisibility(mesh, false);
           if (doomedChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
+          noteBodyDrawn(entityId, false);
           if (mesh.userData && mesh.userData.asteroidInstanceBody) {
             mesh.userData.asteroidInstanceViewCulled = true;
           }
@@ -31036,6 +31047,7 @@ export const render = {
         const visibilityChanged = !(!posed && protectedRoot)
           && applyEntityMeshVisibility(mesh, wantsVisible);
         if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
+        noteBodyDrawn(entityId, mesh.visible !== false);
         if (!retainShown && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
         }
@@ -31402,6 +31414,7 @@ export const render = {
         const visibilityChanged = !(!posed && protectedRoot)
           && applyEntityMeshVisibility(mesh, wantsVisible);
         if (visibilityChanged) this._persistentSubmitLanes.markDirty(entityId, 'visibility');
+        noteBodyDrawn(entityId, mesh.visible !== false);
         // PERF-HOT-03: a credit chip that actually submits this frame joins the instanced batch
         // pass at the end of the sweep — four draw calls for every chip on the field instead of
         // four per chip. The batch hides the chip's part leaves in the same pass that copies
@@ -31410,6 +31423,7 @@ export const render = {
             && this._creditChipSubmittable) {
           if (this._scrapClearFlight && this._scrapClearFlight.isClaimed(entityId, userData.presentationOccupantGeneration)) {
             applyEntityMeshVisibility(mesh, false);
+            noteBodyDrawn(entityId, false);
           } else {
             this._creditChipSubmittable.push(mesh);
           }
