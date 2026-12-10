@@ -7,6 +7,7 @@ import { ensurePerfRuntime, perfNow } from './perfRuntime.js';
 import { ensureFrameTruth, frameTruthRequestedByParam, resolveSimGapSchedule, createSimGapGate } from './frameTruth.js';
 import { ensureHitchRecorder } from './hitchRecorder.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
+import { opaqueSortStats } from '../render/opaqueStateSort.js';
 import { createRuntimeWitness, createInertRuntimeWitness, collectRuntimeWitnessSample } from './runtimeWitness.js';
 import {
   HITCH_CATCHUP_STEPS,
@@ -1581,6 +1582,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     let perf = null;
     let renderedSnapshot = false;
     let completedPresentation = false;
+    let programSwitches = null;
     let deferredCompatibilityReply = false;
     const frameGeneration = lifecycleGeneration;
     let frameDt = restoring ? 0 : (now - last) / 1000;
@@ -1727,10 +1729,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (capSkip) diagnostics.frameCapSkips++;
       let submittedPacket = false;
       if (!skipPresentation && !capSkip) {
+        const switchesBefore = opaqueSortStats.switches;
         try {
           presentationFrame.presentElapsedS = presentedElapsedS;
           presentedElapsedS = 0;
           renderedSnapshot = presentLastCompletedSnapshot(frameDt, restoring, perf, fixedDt, rawFrameDt);
+          if (renderedSnapshot) programSwitches = opaqueSortStats.switches - switchesBefore;
           presentationMs = diagnostics.lastPresentMs;
           completedPresentation = true;
           // One line every ten live seconds for the launch log (the owner's real frame rate).
@@ -1870,6 +1874,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         // E10 frame truth: one preallocated ring row per presented frame. Every probe
         // read here already exists; a missing one records as 0 and never aborts the loop.
         // Player bundles run this too: the frame-truth ring is inert there, but the hitch recorder's worst-frame ring is always on.
+        const paceActive = !restoring && state.mode === 'flight' && state.timeScale > 0
+          && !state.ui?.docked && !flightVeilHeld() && !worldHoldPlateVisible();
+        if (!paceActive) hitchRecorder.interruptFlightTiming();
         if (renderedSnapshot || diagnostics.stepsThisFrame > 0) {
           const hitchCostStart = measureNow();
           const laneSample = simulationRunner.getFrameTruthSample?.(frameTruthLaneScratch) || null;
@@ -1929,6 +1936,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           const sample = frameTruthIngestScratch;
           sample.frameDtMs = frameDt * 1000;
           sample.rawFrameDtMs = rawFrameDt * 1000;
+          sample.frameWallMs = now;
+          sample.framePresented = renderedSnapshot;
+          sample.presentationEpoch = frameGeneration;
+          sample.paceActive = paceActive;
           sample.callbackMs = measureNow() - callbackStart;
           sample.presentMs = presentationMs;
           if (perf && typeof perf.readFrameSample === 'function') {
@@ -1942,6 +1953,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.uiMs = frameTruthPerfScratch.uiMs;
             sample.vfxMs = frameTruthPerfScratch.vfxMs;
             sample.feelMs = frameTruthPerfScratch.feelMs;
+            sample.inputToPhotonMs = frameTruthPerfScratch.inputToPhotonMs;
+            sample.inputStampMs = frameTruthPerfScratch.inputStampMs;
           }
           sample.steps = diagnostics.stepsThisFrame;
           sample.simTimeS = state.simTime;
@@ -1951,6 +1964,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           sample.workerStepsMs = laneSample ? laneSample.workerStepsMs : null;
           sample.workerPackMs = laneSample ? laneSample.workerPackMs : null;
           sample.applyMs = laneSample ? laneSample.applyMs : null;
+          sample.simStepP99Ms = laneSample?.simStepP99Ms ?? null;
+          sample.wakeLateP99Ms = laneSample?.wakeLateP99Ms ?? null;
           sample.stallMs = laneSample ? laneSample.stallMs : null;
           sample.playoutDelayMs = playout ? playout.delayMs : null;
           sample.extrapolateMs = playout ? playout.extrapolateMs : null;
@@ -1978,6 +1993,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
               : (Array.isArray(renderInfo.programs) ? renderInfo.programs.length
                 : (renderInfo.memory && Number.isFinite(renderInfo.memory.programs) ? renderInfo.memory.programs : null)))
             : null;
+          sample.programSwitches = programSwitches;
           sample.popIn = popIn;
           sample.lane = lane;
           sample.transport = clockOwner;

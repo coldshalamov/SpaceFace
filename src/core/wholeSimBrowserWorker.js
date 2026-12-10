@@ -33,6 +33,7 @@ import {
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
 } from './clock.js';
 import { readTimeEaseMs } from './timeEffects.js';
+import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
@@ -1279,6 +1280,8 @@ const fixedClock = new FixedStepClock();
 // Wall-time pacing shaped by the time-effects request's easeMs (telekinesis slow time eases in
 // and out instead of snapping). localClock.scale is always the TARGET; the ramp is the live rate.
 const pacingRamp = new PacingRamp(1);
+const wakeLateTiming = createTimingHistogram();
+const sessionStepTimingRequest = { sessionOnly: true };
 
 function localNowMs() {
   return clockNowMs();
@@ -1847,7 +1850,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
     owedTicks: localPerfRound(fixedClock.owedTicks),
     perfWindow: localPerf.lastWindow,
-    flightStep: replyDetail ? flightStepDiagnostics() : null,
+    flightStep: replyDetail ? flightStepDiagnostics(sessionStepTimingRequest) : null,
+    wakeLateP99Ms: replyDetail ? timingPercentile(wakeLateTiming, 0.99) : null,
     continueAdmission: continueAdmissionDisposition,
     requiredOutcomes: replyDetail && combatDrawTransport ? { ...requiredOutcomes.getStats(),
       posted: postedOutcomeSequence, postFailures: outcomePostFailures } : null,
@@ -1987,6 +1991,7 @@ function scheduleLocalClock() {
     localClock.lastWakeLateMs = Math.max(0, localNowMs() - wake.dueAtMs);
     localClock.lastWakeViaTask = !!wake.token;
     if (!isCurrent()) return;
+    observeTiming(wakeLateTiming, localClock.lastWakeLateMs);
     localClock.consecutiveTaskWakes = wake.token ? localClock.consecutiveTaskWakes + 1 : 0;
     localClock.deadlineMs = nextLocalClockDeadline(localClock.deadlineMs, localNowMs());
     // Keep at most one autonomous tick queued. When the worker is busy, a

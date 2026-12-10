@@ -23,6 +23,7 @@ import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import { takeModelTruthCensusBytes } from '../data/modelTruth.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { noteHitchTelemetryEvent } from './hitchTelemetry.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
   combatCueRidesLeadClock,
@@ -206,6 +207,9 @@ function collectLaneSaveStorage(relayFallback = null, authoritativeFallback = nu
   return out;
 }
 
+const AUTO_SAVE_KEY = `${STORAGE_KEYS.savePrefix}auto`;
+const AUTO_RECOVERY_KEY = `${STORAGE_KEYS.recoveryPrefix}auto`;
+
 // Worker save writes ride on the next reply. Keep the relay per-operation so one malformed or
 // quota-blocked write cannot suppress later operations, and keep clear scoped to SpaceFace keys.
 function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null, onCheck = null) {
@@ -225,8 +229,14 @@ function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null,
     relayFallback.set(key, { value, baseline, baselineKnown });
   };
   for (const op of ops) {
+    if (!op) continue;
+    // The worker's save receipt measures worker time. Time the actual localStorage work
+    // on this thread and attribute only operations identified with the autosave slot.
+    const autosave = (op.op === 'set' && (op.key === AUTO_SAVE_KEY
+      || op.key === AUTO_RECOVERY_KEY || op.key === STORAGE_KEYS.olderAutosaveKey))
+      || (op.op === 'check' && op.value && Object.hasOwn(op.value, AUTO_SAVE_KEY));
+    const started = autosave ? nowMs() : 0;
     try {
-      if (!op) continue;
       if (op.op === 'retire' && Array.isArray(op.value)) {
         for (const patch of op.value) {
           for (const [key, rejected] of Object.entries(patch || {})) {
@@ -296,6 +306,8 @@ function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null,
       } else if (op?.op === 'remove' && isSharedPlayerStoreKey(op.key)) {
         retainFailedWrite(op.key, null);
       }
+    } finally {
+      if (autosave) noteHitchTelemetryEvent('autosaveMain', { durationMs: nowMs() - started });
     }
   }
 }
@@ -950,8 +962,13 @@ export function createSimLaneRuntime({
     return source;
   }
   const poseReader = createPoseTableReader();
+  const flightActionReceiptLimit = 128;
   const flightActionReceipts = [];
   let flightActionSequence = 0;
+  let presentedActionSequence = 0;
+  const actionPictureSeq = new Float64Array(flightActionReceiptLimit);
+  const actionPictureTick = new Float64Array(flightActionReceiptLimit);
+  const actionPictureAt = new Float64Array(flightActionReceiptLimit);
   let invalidFlightActionBatches = 0;
   let requiredOutcomeAdmissionRefusals = 0;
   let requiredGameplayFactsReceived = 0;
@@ -986,7 +1003,7 @@ export function createSimLaneRuntime({
 
   function receiveFlightActionReceipts(msg) {
     const records = msg.records;
-    if (laneClosed || !Array.isArray(records) || records.length === 0 || records.length > 128) return;
+    if (laneClosed || !Array.isArray(records) || records.length === 0 || records.length > flightActionReceiptLimit) return;
     if (!records.every((record, index) => record?.sequence === flightActionSequence + index + 1
         && (record.status === 'applied' || record.status === 'rejected')
         && Number.isSafeInteger(record.context) && Number.isSafeInteger(record.tick))) {
@@ -995,7 +1012,40 @@ export function createSimLaneRuntime({
     }
     flightActionSequence = records.at(-1).sequence;
     flightActionReceipts.push(...records);
-    if (flightActionReceipts.length > 128) flightActionReceipts.splice(0, flightActionReceipts.length - 128);
+    if (flightActionReceipts.length > flightActionReceiptLimit) {
+      flightActionReceipts.splice(0, flightActionReceipts.length - flightActionReceiptLimit);
+    }
+    // The shared draw packet may reach the window before the matching receipt message.
+    for (const record of records) {
+      const slot = record.sequence % flightActionReceiptLimit;
+      if (actionPictureSeq[slot] !== record.sequence) continue;
+      notePresentedAction(record, actionPictureTick[slot], actionPictureAt[slot]);
+      actionPictureSeq[slot] = 0;
+    }
+  }
+
+  function notePresentedAction(record, tick, submittedAtMs) {
+    if (record.status === 'applied' && record.tick <= tick && Number.isFinite(record.capturedAt)) {
+      state.hitchRecorder?.noteInputToPhoton(submittedAtMs - record.capturedAt);
+    }
+  }
+
+  function noteFlightPictureInputs(receipt) {
+    const end = receipt.resolvedInputSequence;
+    if (!Number.isSafeInteger(end) || end <= presentedActionSequence) return;
+    const first = Math.max(presentedActionSequence + 1, end - flightActionReceiptLimit + 1);
+    const firstReceived = flightActionSequence - flightActionReceipts.length + 1;
+    for (let seq = first; seq <= end; seq++) {
+      const record = flightActionReceipts[seq - firstReceived];
+      if (record) notePresentedAction(record, receipt.coverageTick, receipt.submittedAtMs);
+      else if (seq > flightActionSequence) {
+        const slot = seq % flightActionReceiptLimit;
+        actionPictureSeq[slot] = seq;
+        actionPictureTick[slot] = receipt.coverageTick;
+        actionPictureAt[slot] = receipt.submittedAtMs;
+      }
+    }
+    presentedActionSequence = end;
   }
 
   function receivePoseTransfer(msg) {
@@ -2291,6 +2341,7 @@ export function createSimLaneRuntime({
       heartbeatSilences: bounded(d.heartbeatSilences),
       heartbeatSilenceMs: bounded(d.heartbeatSilenceMs, Number.MAX_SAFE_INTEGER),
       owedTicks: bounded(d.owedTicks, Number.MAX_SAFE_INTEGER),
+      wakeLateP99Ms: bounded(d.wakeLateP99Ms),
       continueAdmission: d.continueAdmission ? {
         status: typeof d.continueAdmission.status === 'string' ? d.continueAdmission.status.slice(0, 64) : null,
         source: d.continueAdmission.source,
@@ -2318,6 +2369,7 @@ export function createSimLaneRuntime({
         missingPhysics: bounded(d.flightStep.missingPhysics),
         publicationFailures: bounded(d.flightStep.publicationFailures),
         publicationError: typeof d.flightStep.publicationError === 'string' ? d.flightStep.publicationError.slice(0, 240) : null,
+        simStepP99Ms: bounded(d.flightStep.simStepP99Ms),
       } : workerClockLastDiagnostics?.flightStep ?? null,
       requiredOutcomes: d.requiredOutcomes ? {
         epoch: bounded(d.requiredOutcomes.epoch),
@@ -2660,6 +2712,7 @@ export function createSimLaneRuntime({
     if (lean && frameBoundary) {
       try { globalThis.__sfLeanWire = lean.diagnostics().wireHealth || null; } catch (_) { /* probe surface only */ }
     }
+    const applyStarted = frameBoundary ? nowMs() : 0;
     try {
       const slot = lean.readTable();
       if (slot) noteLeanTableClock(slot);
@@ -2668,6 +2721,8 @@ export function createSimLaneRuntime({
       failLane(`sim worker lean apply failed: ${(error && error.message) || error}`,
         error && error.stack ? String(error.stack) : null);
       return;
+    } finally {
+      if (frameBoundary) workerApplyMs = nowMs() - applyStarted;
     }
     if (lean.hasPendingWork()) armLeanDrainTimer(frameOwnsReplyApply() ? REPLY_FRAME_FALLBACK_MS : 16);
     // A frame keeps one slow fallback armed for when frames stop (a ring-only turn carries no
@@ -3628,9 +3683,9 @@ export function createSimLaneRuntime({
       presentCombatOnDrawnClock();
     },
     onPictureSubmitted(receipt) {
-      if (laneClosed || !ready || !requiredOutcomes || !currentDrawAdmission()
-          || !receipt) return;
-      if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(receipt))) acknowledgeRequiredOutcomes();
+      if (laneClosed || !ready || !currentDrawAdmission() || !receipt) return;
+      noteFlightPictureInputs(receipt);
+      if (requiredOutcomes?.cover(outcomeCoverageWithPresentedClock(receipt))) acknowledgeRequiredOutcomes();
     },
     interpolationAlpha() {
       assertLaneOpen();
@@ -3779,6 +3834,8 @@ export function createSimLaneRuntime({
       sample.workerStepsMs = work ? work.stepsMs : null;
       sample.workerPackMs = work ? work.packMs : null;
       sample.applyMs = workerApplyMs;
+      sample.simStepP99Ms = workerClockLastDiagnostics?.flightStep?.simStepP99Ms ?? null;
+      sample.wakeLateP99Ms = workerClockLastDiagnostics?.wakeLateP99Ms ?? null;
       // MEASURE-SPLIT-1 fix 9: per-reply apply split (fold / reconcile / event
       // replay). Scalars into caller-owned scratch: zero allocation. The slow
       // ring itself rides getDiagnostics().workerSlowApplies (already exported).

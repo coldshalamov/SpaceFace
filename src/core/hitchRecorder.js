@@ -5,6 +5,7 @@
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
 import { classifyRingFrame, HITCH_RING_CLASSES } from './hitchClassifier.js';
 import { bootLedger } from './loadSession.js';
+import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 
 // The worst-frame ring is the player-build part: always on, a typed-array ring, written with the
 // session summary when the page hides or unloads. Everything else (frame-truth traces, the
@@ -35,6 +36,10 @@ export const HITCH_BROWSER_REPORT_LIMIT = 3;
 const COST_RING_SIZE = 1800;
 const HOST_MEMORY_POLL_MS = 1000;
 const REPORT_MAX_BROWSER_CHARS = 12 * 1024 * 1024;
+const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches'];
+const PACE_WINDOW_MS = 10_000;
+const PACE_SAMPLE_INTERVAL_MS = 16;
+const PACE_SAMPLES = Math.ceil(PACE_WINDOW_MS / PACE_SAMPLE_INTERVAL_MS) + 2;
 
 function nowMs() {
   return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
@@ -252,11 +257,30 @@ export function ensureHitchRecorder(state, options = {}) {
   const ringTick = new Uint32Array(HITCH_RING_SIZE);
   const ringSteps = new Uint8Array(HITCH_RING_SIZE);
   const ringClass = new Uint8Array(HITCH_RING_SIZE);
+  const ringAutosaveMs = new Float32Array(HITCH_RING_SIZE);
+  const ringLanes = PROOF_LANES.map(() => new Float32Array(HITCH_RING_SIZE));
+  const frameTiming = createTimingHistogram(64, 1);
+  const laneTiming = PROOF_LANES.map((key) => key.endsWith('Ms')
+    ? createTimingHistogram() : createTimingHistogram(4096, 1));
+  const inputTiming = createTimingHistogram();
+  let lastInputStamp = null;
+  let lastPresentedAtMs = null;
+  let proofEpoch = null;
+  let simStepP99Ms = null;
+  let wakeLateP99Ms = null;
+  let autosaveMainMs = 0;
+  let pendingAutosaveMs = 0;
+  const paceTimes = new Float64Array(PACE_SAMPLES);
+  const paceTicks = new Float64Array(PACE_SAMPLES);
+  let paceFirst = 0;
+  let paceCount = 0;
+  let paceLastTick = 0;
+  let worstTicksPerSecond = null;
   let ringCount = 0;
   let ringMinSlot = 0;
   let ringMinMs = 0;
   const ringClassCounts = new Uint32Array(HITCH_RING_CLASSES.length);
-  const ringCtx = { programDelta: 0, uploadEvents: 0, heapDropMB: 0 };
+  const ringCtx = { programDelta: 0, uploadEvents: 0, heapDropMB: 0, autosaveMs: 0 };
   let ringFrames = 0;
   let ringTotalMs = 0;
   let ringOverFrames = 0;
@@ -274,6 +298,55 @@ export function ensureHitchRecorder(state, options = {}) {
     for (let i = 1; i < ringCount; i++) if (ringMs[i] < ringMs[slot]) slot = i;
     ringMinSlot = slot;
     ringMinMs = ringMs[slot];
+  }
+
+  function noteWorldPace(sample, wallMs) {
+    const tick = sample.tick;
+    if (sample.paceActive === false || !Number.isFinite(tick) || tick < paceLastTick) paceCount = 0;
+    if (sample.paceActive === false || !Number.isFinite(tick)) return;
+    paceLastTick = tick;
+    const cutoff = wallMs - PACE_WINDOW_MS;
+    while (paceCount > 1 && paceTimes[(paceFirst + 1) % PACE_SAMPLES] <= cutoff) {
+      paceFirst = (paceFirst + 1) % PACE_SAMPLES;
+      paceCount--;
+    }
+    if (paceCount && paceTimes[paceFirst] <= cutoff) {
+      const ticksPerSecond = (tick - paceTicks[paceFirst]) * 1000 / (wallMs - paceTimes[paceFirst]);
+      if (worstTicksPerSecond === null || ticksPerSecond < worstTicksPerSecond) worstTicksPerSecond = ticksPerSecond;
+    }
+    const last = (paceFirst + paceCount - 1 + PACE_SAMPLES) % PACE_SAMPLES;
+    if (paceCount && wallMs - paceTimes[last] < PACE_SAMPLE_INTERVAL_MS) return;
+    const slot = (paceFirst + paceCount) % PACE_SAMPLES;
+    paceTimes[slot] = wallMs;
+    paceTicks[slot] = tick;
+    paceCount++;
+  }
+
+  function noteProofFrame(sample, wallNow) {
+    if (sample.presentationEpoch !== proofEpoch) {
+      proofEpoch = sample.presentationEpoch;
+      paceCount = 0;
+      lastPresentedAtMs = null;
+    }
+    if (sample.paceActive !== false && sample.framePresented !== false) {
+      const at = sample.frameWallMs;
+      if (!Number.isFinite(at)) observeTiming(frameTiming, sample.rawFrameDtMs);
+      else {
+        if (lastPresentedAtMs !== null) observeTiming(frameTiming, at - lastPresentedAtMs);
+        lastPresentedAtMs = at;
+      }
+    }
+    for (let i = 0; i < PROOF_LANES.length; i++) {
+      const lane = PROOF_LANES[i];
+      if (sample.framePresented !== false || lane === 'applyMs') observeTiming(laneTiming[i], sample[lane]);
+    }
+    if (Number.isFinite(sample.simStepP99Ms)) simStepP99Ms = sample.simStepP99Ms;
+    if (Number.isFinite(sample.wakeLateP99Ms)) wakeLateP99Ms = sample.wakeLateP99Ms;
+    if (Number.isFinite(sample.inputStampMs) && sample.inputStampMs !== lastInputStamp) {
+      lastInputStamp = sample.inputStampMs;
+      recorder.noteInputToPhoton(sample.inputToPhotonMs);
+    }
+    noteWorldPace(sample, Number.isFinite(sample.frameWallMs) ? sample.frameWallMs : wallNow);
   }
 
   function noteRingFrame(sample, frameMs, wallNow) {
@@ -300,6 +373,12 @@ export function ensureHitchRecorder(state, options = {}) {
     ringTick[slot] = Number.isFinite(sample.tick) && sample.tick > 0 ? sample.tick : 0;
     ringSteps[slot] = Math.min(255, Math.max(0, Number(sample.steps) || 0));
     ringClass[slot] = cls;
+    ringAutosaveMs[slot] = ringCtx.autosaveMs;
+    for (let i = 0; i < PROOF_LANES.length; i++) {
+      const lane = PROOF_LANES[i];
+      const value = sample.framePresented !== false || lane === 'applyMs' ? sample[lane] : null;
+      ringLanes[i][slot] = Number.isFinite(value) ? value : NaN;
+    }
     if (ringCount === HITCH_RING_SIZE) findRingMin();
   }
 
@@ -315,9 +394,7 @@ export function ensureHitchRecorder(state, options = {}) {
     const worstMs = Math.round(ringWorstMs * 10) / 10;
     const writtenAtIso = new Date().toISOString();
     // Wave proof: the one record the lead-boot checklist reads (scripts/engine/read-proof.mjs).
-    // Hitch classes, boot spans and the renderer-owned draw-miss counters the shared state
-    // already carries — read here, at write time, from the state this recorder was given.
-    // No frame-truth data (inert in player builds), no second path into the renderer.
+    // Player builds share the live frame sample with frame truth, whose own trace is dev-only.
     let drawMisses = null;
     const misses = state.render && state.render.drawMisses;
     if (misses && typeof misses === 'object') {
@@ -326,7 +403,17 @@ export function ensureHitchRecorder(state, options = {}) {
         const value = Number(misses[key]);
         if (Number.isFinite(value)) drawMisses[key] = Math.max(0, Math.trunc(value));
       }
+      drawMisses.hiddenAgain = Number.isFinite(misses.hiddenAgain) ? Math.max(0, Math.trunc(misses.hiddenAgain)) : null;
     }
+    const cpuLanes = {};
+    for (let i = 0; i < PROOF_LANES.length; i++) {
+      const timing = laneTiming[i];
+      cpuLanes[PROOF_LANES[i]] = {
+        p50: timingPercentile(timing, 0.50), p95: timingPercentile(timing, 0.95), max: timing.max,
+      };
+    }
+    const video = state.settings?.video;
+    const frameCap = state.render?.frameCap ?? video?.frameCap;
     return {
       schema: HITCH_RING_SCHEMA,
       sessionId: ringSessionId,
@@ -350,21 +437,45 @@ export function ensureHitchRecorder(state, options = {}) {
         meanFps,
         framesOver25ms: ringOverFrames,
         worstMs,
+        presetId: video?.qualityPreset ?? null,
+        frameCap: Number.isFinite(frameCap) ? frameCap : null,
+        frameTime: {
+          binWidthMs: frameTiming.binWidth,
+          bins: Array.from(frameTiming.counts),
+          p50Ms: timingPercentile(frameTiming, 0.50),
+          p95Ms: timingPercentile(frameTiming, 0.95),
+          p99Ms: timingPercentile(frameTiming, 0.99),
+        },
+        cpuLanes,
+        worldPace: worstTicksPerSecond === null ? null : worstTicksPerSecond / 60,
+        worldTicksPerSecond: worstTicksPerSecond,
+        simStepP99Ms,
+        wakeLateP99Ms,
+        inputToPhotonP95Ms: timingPercentile(inputTiming, 0.95),
+        autosaveMainMs,
         classCounts: { ...classes },
         drawMisses,
         bootSpans: spans,
       },
       // The page's launch-stage table: names and kinds become strings only here, at write time.
       boot: { spans },
-      worst: order.map((i) => ({
-        ms: Math.round(ringMs[i] * 10) / 10,
-        callbackMs: Math.round(ringCallbackMs[i] * 10) / 10,
-        stallMs: Math.round(ringStallMs[i] * 10) / 10,
-        atMs: Math.round(ringWallMs[i]),
-        tick: ringTick[i],
-        steps: ringSteps[i],
-        class: HITCH_RING_CLASSES[ringClass[i]],
-      })),
+      worst: order.map((i) => {
+        const row = {
+          ms: Math.round(ringMs[i] * 10) / 10,
+          callbackMs: Math.round(ringCallbackMs[i] * 10) / 10,
+          stallMs: Math.round(ringStallMs[i] * 10) / 10,
+          atMs: Math.round(ringWallMs[i]),
+          tick: ringTick[i],
+          steps: ringSteps[i],
+          class: HITCH_RING_CLASSES[ringClass[i]],
+          autosaveMainMs: ringAutosaveMs[i],
+        };
+        for (let lane = 0; lane < PROOF_LANES.length; lane++) {
+          const value = ringLanes[lane][i];
+          row[PROOF_LANES[lane]] = Number.isFinite(value) ? value : null;
+        }
+        return row;
+      }),
     };
   }
 
@@ -420,7 +531,11 @@ export function ensureHitchRecorder(state, options = {}) {
 
   function installRingWriters() {
     if (!win || typeof win.addEventListener !== 'function') return;
-    const hidden = () => { if (win.document?.visibilityState === 'hidden') writeRingReport('visibilitychange'); };
+    const hidden = () => {
+      if (win.document?.visibilityState !== 'hidden') return;
+      writeRingReport('visibilitychange');
+      recorder.interruptFlightTiming();
+    };
     const unload = () => { writeRingReport('beforeunload'); };
     try {
       win.document?.addEventListener('visibilitychange', hidden);
@@ -583,6 +698,10 @@ export function ensureHitchRecorder(state, options = {}) {
   function noteTelemetry(kind, detail) {
     if (!kind) return;
     if (kind === 'packageUploadCommit' || kind === 'gpuTextureUpload') ringUploadEvents++;
+    if (kind === 'autosaveMain' && Number.isFinite(detail?.durationMs) && detail.durationMs >= 0) {
+      pendingAutosaveMs += detail.durationMs;
+      autosaveMainMs = Math.max(autosaveMainMs, pendingAutosaveMs);
+    }
     if (!dev) return;
     const clean = sanitizeDetail(kind, detail);
     if (clean && Number.isFinite(clean.telemetryPerformanceMs)) {
@@ -631,6 +750,15 @@ export function ensureHitchRecorder(state, options = {}) {
       pushCost(ms);
     },
 
+    noteInputToPhoton(ms) {
+      observeTiming(inputTiming, ms);
+    },
+
+    interruptFlightTiming() {
+      lastPresentedAtMs = null;
+      paceCount = 0;
+    },
+
     observeFrame(sample, nowOverride) {
       if (destroyed || !sample) return;
       const started = Number.isFinite(nowOverride) ? nowOverride : clock();
@@ -663,12 +791,15 @@ export function ensureHitchRecorder(state, options = {}) {
       }
       ringCtx.uploadEvents = ringUploadEvents;
       ringUploadEvents = 0;
+      ringCtx.autosaveMs = pendingAutosaveMs;
+      pendingAutosaveMs = 0;
 
       const hitchMs = Math.max(
         Number.isFinite(sample.rawFrameDtMs) ? sample.rawFrameDtMs : 0,
         Number.isFinite(sample.callbackMs) ? sample.callbackMs : 0,
       );
       noteRingFrame(sample, hitchMs, started);
+      noteProofFrame(sample, started);
       if (dev && hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {
         lastAutoSaveAtMs = started;
         // Let this callback finish ingesting the hitch frame before the rare export copies the ring.

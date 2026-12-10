@@ -184,7 +184,7 @@ test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, an
   let now = 1000;
   // Player build: no dev tooling, same recorder.
   const recorder = ensureHitchRecorder({ frameTruth, entities: new Map() }, { frameTruth, windowTarget: win, nowMs: () => now, devTooling: false });
-  const expectCounts = { other: 0, compile: 0, upload: 0, gc: 0, catchUp: 0, workerStall: 0 };
+  const expectCounts = { other: 0, compile: 0, upload: 0, gc: 0, catchUp: 0, workerStall: 0, autosave: 0 };
   const worst = [];
   let programs = 10;
   recorder.observeFrame({ rawFrameDtMs: 16.7, callbackMs: 8, programCount: programs }, now); // baseline program count
@@ -243,4 +243,211 @@ test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, an
 test('the recorder is no longer dev-gated: a bare state gets the real ring', async () => {
   const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/core/hitchRecorder.js', import.meta.url), 'utf8'));
   assert.ok(!/createInertHitchRecorder/.test(src));
+});
+
+test('600 presented frames feed the player proof and the comparison CLI', async () => {
+  const { LessEqualDepth } = await import('three');
+  const { createPresentationRunner } = await import('../src/core/presentationRunner.js');
+  const { ensureFrameTruth } = await import('../src/core/frameTruth.js');
+  const { ensureHitchRecorder } = await import('../src/core/hitchRecorder.js');
+  const { createOpaqueStateSort } = await import('../src/render/opaqueStateSort.js');
+  const { createLiveFlightStep } = await import('../src/runtime/liveFlightStep.js');
+  const frames = [];
+  const saved = [];
+  const state = {
+    mode: 'flight', timeScale: 1, tick: 0, simTime: 0, accumulator: 0, ui: {},
+    render: { displayHz: 60, diagnostics: { info: { render: { calls: 80 } } } },
+    settings: { video: { qualityPreset: 'medium', frameCap: 60, vsync: false } },
+  };
+  let now = 1000;
+  let stepClock = 0;
+  const step = createLiveFlightStep({
+    now: () => stepClock,
+    step() { state.simTime = ++state.tick / 60; stepClock += 12; return 'gameplay'; },
+    currentTick: () => state.tick,
+    nativeCompleted: () => true,
+    publish: () => true,
+  });
+  const sorter = createOpaqueStateSort({ properties: { get: (material) => material } });
+  const materialA = { id: 1, depthFunc: LessEqualDepth, currentProgram: { id: 1 } };
+  const materialB = { id: 2, depthFunc: LessEqualDepth, currentProgram: { id: 2 } };
+  const draws = [materialA, materialB, materialA].map((material) => ({ material, renderOrder: 0, z: 0 }));
+  const recorder = ensureHitchRecorder(state, { frameTruth: ensureFrameTruth(state), devTooling: false,
+    nowMs: () => now, shell: { saveHitchReport(payload) { saved.push(payload); } } });
+  const runner = createPresentationRunner(state, {
+    get: () => null,
+    renderUpdate() {
+      if (state.timeScale === 0) return false;
+      sorter(draws);
+      state.perfRuntime.recordPhase('renderPrepare', 2);
+      state.perfRuntime.recordPhase('renderDraw', 4);
+      state.perfRuntime.recordPhase('vfx', 1);
+      state.perfRuntime.recordPhase('feel', 0.5);
+      state.perfRuntime.recordPhase('ui', 1.5);
+    },
+  }, {
+    advance() {
+      if (state.timeScale === 0) return { steps: 0, accumulator: 0 };
+      step.advance(1 / 60);
+      return { steps: 1, accumulator: 0 };
+    },
+    interpolationAlpha: () => 0,
+    consumeLatestCompletedTick(out) {
+      out.tick = state.tick;
+      out.inputCommandSeq = state.tick;
+      out.inputWallMs = now - 22;
+      out.lifecycleGeneration = 0;
+      return 1;
+    },
+    getFrameTruthSample(out) {
+      out.simStepP99Ms = step.diagnostics({ sessionOnly: true }).simStepP99Ms;
+      return out;
+    },
+  }, {
+    requestFrame(callback) { frames.push(callback); return frames.length; },
+    cancelFrame() { frames.length = 0; }, nowMs: () => now, perfNow: () => now,
+    visibilityTarget: null, focusTarget: null, lifecyclePort: null, inputResumeTarget: null,
+  });
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-proof-compare-'));
+  try {
+    for (let i = 0; i < 600; i++) {
+      now += i < 560 ? 20 : i < 594 ? 30 : 45;
+      frames.shift()(now);
+      if (i === 559) recorder.writeRing('before');
+    }
+    recorder.writeRing('after');
+    const report = JSON.parse(saved[1].json);
+    const { proof } = report;
+    assert.equal(proof.frames, 600);
+    assert.equal(proof.frameTime.bins.length, 64);
+    assert.equal(proof.frameTime.bins[20], 559);
+    assert.equal(proof.frameTime.bins[30], 34);
+    assert.equal(proof.frameTime.bins[45], 6);
+    assert.deepEqual([proof.frameTime.p50Ms, proof.frameTime.p95Ms, proof.frameTime.p99Ms], [20, 30, 45]);
+    assert.deepEqual(proof.cpuLanes, {
+      renderPrepareMs: { p50: 2, p95: 2, max: 2 }, renderDrawMs: { p50: 4, p95: 4, max: 4 },
+      vfxMs: { p50: 1, p95: 1, max: 1 }, feelMs: { p50: 0.5, p95: 0.5, max: 0.5 },
+      uiMs: { p50: 1.5, p95: 1.5, max: 1.5 }, applyMs: { p50: null, p95: null, max: null },
+      drawCalls: { p50: 80, p95: 80, max: 80 }, programSwitches: { p50: 1, p95: 1, max: 1 },
+    });
+    assert.equal(report.worst[0].renderDrawMs, 4);
+    assert.equal(report.worst[0].programSwitches, 1);
+    assert.equal(proof.presetId, 'medium');
+    assert.equal(proof.frameCap, 60);
+    assert.equal(proof.simStepP99Ms, 12);
+    assert.equal(proof.inputToPhotonP95Ms, 22);
+    assert.ok(proof.worldTicksPerSecond < 49 && proof.worldTicksPerSecond > 47);
+    assert.equal(proof.worldPace, proof.worldTicksPerSecond / 60);
+    const beforePath = path.join(dir, 'before.json');
+    const afterPath = path.join(dir, 'after.json');
+    writeFileSync(beforePath, JSON.stringify(JSON.parse(saved[0].json).proof));
+    writeFileSync(afterPath, saved[1].json);
+    const out = execFileSync(process.execPath, ['scripts/engine/read-proof.mjs', '--compare', beforePath, afterPath], {
+      cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8',
+    });
+    assert.match(out, /frame time \(ms\): p50=20\.0 \(\+0\.0\)  p95=30\.0 \(\+10\.0\)  p99=45\.0 \(\+25\.0\)/);
+    assert.match(out, /programSwitches  p50=1 \(\+0\)/);
+    assert.match(out, /simStepP99Ms: 12\.00/);
+    assert.match(out, /inputToPhotonP95Ms: 22\.00/);
+    state.timeScale = 0;
+    frames.shift()(now += 20);
+    frames.shift()(now += 15_000);
+    state.timeScale = 1;
+    frames.shift()(now += 20);
+    const resumed = recorder.ringReport().proof;
+    assert.deepEqual(resumed.frameTime.bins, proof.frameTime.bins);
+    assert.equal(resumed.worldPace, proof.worldPace);
+  } finally {
+    runner.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('worker storage and first covering pictures feed autosave and input timing', async (t) => {
+  const { createBus } = await import('../src/core/eventBus.js');
+  const { createSimLaneRuntime } = await import('../src/core/simLaneMain.js');
+  const { ensureHitchRecorder } = await import('../src/core/hitchRecorder.js');
+  const { createLeanWorkerHarness, pumpLane } = await import('../scripts/test-kit/leanWorkerHarness.mjs');
+  const { createFlightActionLedger } = await import('../src/runtime/flightActionLedger.js');
+  const frameTruth = { noteEvent() {} };
+  const state = { frameTruth, entities: new Map(), entityList: [], settings: {}, meta: { seed: 1 },
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } };
+  const posts = [];
+  let receive;
+  const lane = createSimLaneRuntime({ state, helpers: {}, registry: {}, bus: createBus(),
+    flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
+    channelFactory: () => ({ post: (message) => posts.push(message), onMessage: (handler) => { receive = handler; }, terminate() {} }),
+  });
+  lane.readyPromise.catch(() => {});
+  t.after(() => lane.close());
+  const harness = createLeanWorkerHarness({ init: posts[0], host: null });
+  let now = 1000;
+  const recorder = ensureHitchRecorder(state, { devTooling: false, nowMs: () => now });
+  t.after(() => recorder.destroy());
+  const stored = new Map();
+  t.mock.method(performance, 'now', () => now);
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    setItem(key, value) { stored.set(key, value); now += 30; },
+    getItem: (key) => stored.get(key) ?? null,
+  } });
+  t.after(() => {
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else delete globalThis.localStorage;
+  });
+  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, leanTransport: harness.ready });
+  await lane.readyPromise;
+  harness.publish({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60,
+    storageOps: [{ op: 'set', key: 'sf.save.auto', value: 'saved' }],
+  }, { deliver: receive });
+  pumpLane(lane);
+  assert.equal(stored.get('sf.save.auto'), 'saved');
+  const actions = createFlightActionLedger();
+  const capturedAt = performance.timeOrigin + now;
+  const sequence = actions.issue({ action: 'fire', pressed: true, source: 'mouse', capturedAt });
+  actions.take(sequence, 1);
+  actions.commit(1);
+  lane.runner.onPictureSubmitted({ coverageTick: 1, resolvedInputSequence: sequence, submittedAtMs: capturedAt + 18 });
+  lane.runner.onPictureSubmitted({ coverageTick: 2, resolvedInputSequence: sequence, submittedAtMs: capturedAt + 38 });
+  receive({ kind: 'flightActionReceipts', records: actions.pull() });
+  recorder.observeFrame({ rawFrameDtMs: 40, callbackMs: 8 }, now);
+  recorder.observeFrame({ rawFrameDtMs: 40, callbackMs: 8 }, now += 40);
+  const written = recorder.writeRing('relay');
+  assert.equal(written.proof.autosaveMainMs, 30);
+  assert.equal(written.proof.classCounts.autosave, 1);
+  assert.equal(written.worst.find((row) => row.class === 'autosave').autosaveMainMs, 30);
+  assert.equal(written.proof.inputToPhotonP95Ms, 18);
+});
+
+test('the proof uses fixed storage across 600 frames in a quiet process', () => {
+  const childSource = `
+    import { ensureHitchRecorder } from './src/core/hitchRecorder.js';
+    let now = 0;
+    const frameTruth = { noteEvent() {} };
+    const row = { callbackMs: 8, steps: 1, renderPrepareMs: 2, renderDrawMs: 4, drawCalls: 80 };
+    function drive(recorder, count) {
+      for (let i = 0; i < count; i++) {
+        row.tick = i + 1;
+        row.rawFrameDtMs = i % 10 ? 20 : 40;
+        now += row.rawFrameDtMs;
+        recorder.observeFrame(row, now);
+      }
+    }
+    const opts = { nowMs: () => now, devTooling: false };
+    const warm = ensureHitchRecorder({ frameTruth }, opts);
+    drive(warm, 2400);
+    warm.destroy();
+    const recorder = ensureHitchRecorder({ frameTruth }, opts);
+    global.gc();
+    const before = process.memoryUsage();
+    drive(recorder, 600);
+    global.gc();
+    const after = process.memoryUsage();
+    console.log(JSON.stringify({ buffers: after.arrayBuffers - before.arrayBuffers, heap: after.heapUsed - before.heapUsed }));
+  `;
+  const result = JSON.parse(execFileSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', childSource], {
+    cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8',
+  }));
+  assert.equal(result.buffers, 0);
+  assert.ok(result.heap < 64 * 1024, `600 frames retained ${result.heap} heap bytes`);
 });

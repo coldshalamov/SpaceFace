@@ -1,4 +1,6 @@
 /** Commit the authored step and publish its view as separate operations. */
+import { createTimingHistogram, observeTiming, timingPercentile } from '../core/timingHistogram.js';
+
 const DEFAULT_TIMING_SAMPLE_LIMIT = 4096;
 const COMPLETE_STEP_BUDGET_MS = 8;
 const COMPLETE = 1;
@@ -28,6 +30,7 @@ export function createLiveFlightStep({
   const timingEnds = new Float64Array(timingSampleLimit);
   const timingDurations = new Float64Array(timingSampleLimit);
   const timingPhases = new Uint8Array(timingSampleLimit);
+  const sessionStepTiming = createTimingHistogram();
   let timingCount = 0;
   let lastDiscardedEnd = -Infinity;
 
@@ -37,8 +40,10 @@ export function createLiveFlightStep({
     if (timingCount >= timingSampleLimit) lastDiscardedEnd = timingEnds[slot];
     timingCount++;
     timingEnds[slot] = endMs;
-    timingDurations[slot] = endMs - startMs;
+    const elapsed = endMs - startMs;
+    timingDurations[slot] = elapsed;
     timingPhases[slot] = kind;
+    if (kind === COMPLETE) observeTiming(sessionStepTiming, elapsed);
   }
 
   function timingWindow(fromMs, toMs) {
@@ -136,7 +141,9 @@ export function createLiveFlightStep({
     diagnostics: (window = null) => ({
       ...watermarks,
       fault: fault?.message ?? null,
-      ...(window ? timingWindow(window.fromMs, window.toMs) : null),
+      ...(window?.sessionOnly
+        ? { simStepP99Ms: timingPercentile(sessionStepTiming, 0.99) }
+        : window ? timingWindow(window.fromMs, window.toMs) : null),
     }),
   };
 }

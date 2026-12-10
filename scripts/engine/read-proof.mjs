@@ -4,6 +4,7 @@
 //   node scripts/engine/read-proof.mjs <hitch-ring.json>   (a saved session log)
 //   node scripts/engine/read-proof.mjs <proof.json>        (an extracted proof record)
 //   node scripts/engine/read-proof.mjs                     (newest ring log in the player save dir)
+//   node scripts/engine/read-proof.mjs --compare <before.json> <after.json>
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import { listHitchReports } from '../read-hitch-report.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const WAVE_PROOF_SCHEMA = 'spaceface.waveProof.v1';
 
-const DRAW_MISS_KEYS = ['popIn', 'overflow', 'lateBuild', 'lateCompile'];
+const DRAW_MISS_KEYS = ['popIn', 'overflow', 'lateBuild', 'lateCompile', 'hiddenAgain'];
 
 function num(value, digits = 0) {
   return Number.isFinite(value) ? value.toFixed(digits) : '—';
@@ -23,8 +24,8 @@ function drawMissesOf(proof) {
   if (!misses || typeof misses !== 'object') return null;
   const out = {};
   for (const key of DRAW_MISS_KEYS) {
-    const value = Number(misses[key]);
-    out[key] = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+    const value = misses[key];
+    out[key] = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : null;
   }
   return out;
 }
@@ -51,34 +52,77 @@ export function extractWaveProof(input) {
       framesOver25ms: input.framesOver25ms,
       worstMs: input.worstMs,
       classCounts: input.classCounts && typeof input.classCounts === 'object' ? input.classCounts : {},
-      drawMisses: drawMissesOf(input) ? drawMissesOf(input) : null,
+      drawMisses: drawMissesOf(input),
       bootSpans: Array.isArray(input.boot?.spans) ? input.boot.spans : [],
     };
   }
   throw new Error('not a SpaceFace session log (no proof record and not a hitch-ring report)');
 }
 
-export function formatWaveProof(input, { file = null } = {}) {
+export function formatWaveProof(input, { file = null, before = null, beforeFile = null } = {}) {
   const proof = extractWaveProof(input);
+  const baseline = before ? extractWaveProof(before) : null;
+  const metric = (value, previous, digits = 0, overflowAt = Infinity) => {
+    const current = num(value, digits);
+    if (Number.isFinite(value) && value >= overflowAt) return `≥${current}`;
+    if (!Number.isFinite(value) || !Number.isFinite(previous) || previous >= overflowAt) return current;
+    const delta = value - previous;
+    return `${current} (${delta < 0 ? '' : '+'}${num(delta, digits)})`;
+  };
   const classes = proof.classCounts && typeof proof.classCounts === 'object' ? proof.classCounts : {};
   const classText = Object.entries(classes)
-    .map(([name, count]) => `${name}=${num(Number(count))}`)
+    .map(([name, count]) => `${name}=${metric(count, baseline?.classCounts?.[name])}`)
     .join(' ');
   const misses = drawMissesOf(proof);
+  const baselineMisses = drawMissesOf(baseline);
   const spans = Array.isArray(proof.bootSpans) ? proof.bootSpans : [];
   const lines = [];
   lines.push(`Wave proof${file ? `: ${file}` : ''}`);
+  if (baseline) lines.push(`Compared with ${beforeFile || baseline.sessionId || 'baseline'} (change in parentheses)`);
   lines.push(
     `session ${proof.sessionId || 'unknown'}  started ${proof.startedAtIso || 'unknown'}`
     + `  written ${proof.writtenAtIso || 'unknown'}  reason ${proof.reason || 'unknown'}`,
   );
+  const header = `preset=${proof.presetId || '—'}  frameCap=${num(proof.frameCap)} Hz`;
+  lines.push(baseline
+    ? `${header}  (baseline preset=${baseline.presetId || '—'} frameCap=${num(baseline.frameCap)} Hz)`
+    : header);
   lines.push(
-    `frames ${num(proof.frames)}  over25ms ${num(proof.framesOver25ms)}  worst ${num(proof.worstMs, 1)}ms`
-    + `  meanFps ${num(proof.meanFps, 1)}  sessionSeconds ${num(proof.sessionSeconds, 1)}`,
+    `frames ${metric(proof.frames, baseline?.frames)}  over25ms ${metric(proof.framesOver25ms, baseline?.framesOver25ms)}`
+    + `  worst hitch ${metric(proof.worstMs, baseline?.worstMs, 1)}ms  sessionSeconds ${num(proof.sessionSeconds, 1)}`,
   );
+  const frame = proof.frameTime;
+  const oldFrame = baseline?.frameTime;
+  const overflowAt = Array.isArray(frame?.bins) ? (frame.bins.length - 2) * frame.binWidthMs : Infinity;
+  const frameMetric = (key) => metric(frame?.[key], oldFrame?.[key], 1, overflowAt);
+  lines.push(`frame time (ms): p50=${frameMetric('p50Ms')}  p95=${frameMetric('p95Ms')}  p99=${frameMetric('p99Ms')}`);
+  if (Array.isArray(frame?.bins) && Number.isFinite(frame.binWidthMs)) {
+    const oldBins = oldFrame?.binWidthMs === frame.binWidthMs && oldFrame.bins?.length === frame.bins.length
+      ? oldFrame.bins : null;
+    const bins = [];
+    for (let i = 0; i < frame.bins.length; i++) {
+      if (!frame.bins[i] && !oldBins?.[i]) continue;
+      const label = i === frame.bins.length - 1
+        ? `>${(i - 1) * frame.binWidthMs}` : String(i * frame.binWidthMs);
+      bins.push(`${label}=${metric(frame.bins[i], oldBins?.[i])}`);
+    }
+    lines.push(`frame histogram (ms bin upper bounds, overflow last): ${bins.join(' ') || '(empty)'}`);
+  }
+  lines.push('CPU lanes and draw counters:');
+  for (const [key, lane] of Object.entries(proof.cpuLanes || {})) {
+    const previous = baseline?.cpuLanes?.[key];
+    const digits = key.endsWith('Ms') ? 2 : 0;
+    lines.push(`  ${key}  p50=${metric(lane.p50, previous?.p50, digits)}  p95=${metric(lane.p95, previous?.p95, digits)}  max=${metric(lane.max, previous?.max, digits)}`);
+  }
+  if (!proof.cpuLanes) lines.push('  (not recorded)');
+  lines.push(`worldPace (worst 10 s): ${metric(proof.worldPace, baseline?.worldPace, 3)}  ticks/s=${metric(proof.worldTicksPerSecond, baseline?.worldTicksPerSecond, 2)}`);
+  for (const key of ['simStepP99Ms', 'wakeLateP99Ms', 'inputToPhotonP95Ms']) {
+    lines.push(`${key}: ${metric(proof[key], baseline?.[key], 2)}`);
+  }
+  lines.push(`autosaveMainMs (max per callback interval): ${metric(proof.autosaveMainMs, baseline?.autosaveMainMs, 2)}`);
   lines.push(`hitch classes: ${classText || '(none)'}`);
   lines.push(misses
-    ? `drawMisses: ${DRAW_MISS_KEYS.map((key) => `${key}=${misses[key]}`).join(' ')}`
+    ? `drawMisses: ${DRAW_MISS_KEYS.map((key) => `${key}=${metric(misses[key], baselineMisses?.[key])}`).join(' ')}`
     : 'drawMisses: not recorded (renderer counters absent this session)');
   lines.push('boot stages:');
   if (!spans.length) lines.push('  (none recorded)');
@@ -107,24 +151,26 @@ export function findLatestProofFile(dir) {
 }
 
 function usage() {
-  return 'Usage: node scripts/engine/read-proof.mjs [hitch-ring.json | proof.json]';
+  return 'Usage: node scripts/engine/read-proof.mjs [hitch-ring.json | proof.json]\n'
+    + '       node scripts/engine/read-proof.mjs --compare before.json after.json';
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invoked) {
   try {
-    const arg = process.argv[2] ? path.resolve(ROOT, process.argv[2]) : null;
-    const target = arg || findLatestProofFile();
-    if (!target) {
-      console.error(`${usage()}\n\nno hitch-ring session log with a proof record found in the player save dir`);
-      process.exitCode = 1;
-    } else if (!existsSync(target)) {
-      console.error(`${usage()}\n\nfile not found: ${target}`);
-      process.exitCode = 1;
-    } else {
-      const report = JSON.parse(readFileSync(target, 'utf8'));
-      console.log(formatWaveProof(report, { file: target }));
+    const args = process.argv.slice(2);
+    const compare = args[0] === '--compare';
+    if (compare ? args.length !== 3 : args.length > 1) throw new Error('expected one session log or two with --compare');
+    const beforeFile = compare ? path.resolve(ROOT, args[1]) : null;
+    const arg = compare ? args[2] : args[0];
+    const file = arg ? path.resolve(ROOT, arg) : findLatestProofFile();
+    if (!file) throw new Error('no hitch-ring session log with a proof record found in the player save dir');
+    for (const input of compare ? [beforeFile, file] : [file]) {
+      if (!existsSync(input)) throw new Error(`file not found: ${input}`);
     }
+    const before = compare ? JSON.parse(readFileSync(beforeFile, 'utf8')) : null;
+    const report = JSON.parse(readFileSync(file, 'utf8'));
+    console.log(formatWaveProof(report, { file, before, beforeFile }));
   } catch (error) {
     console.error(`${usage()}\n\n${error && error.message || error}`);
     process.exitCode = 1;

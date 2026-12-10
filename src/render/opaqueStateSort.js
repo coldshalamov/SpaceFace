@@ -35,8 +35,7 @@ function byState(a, b) {
     || (a.__sfMaterialKey - b.__sfMaterialKey) || (a.z - b.z) || (a.__sfOrder - b.__sfOrder);
 }
 
-// Bench counters (fh2-perf-frame-bench): the world-stills `time` bench reads the per-frame
-// delta of these to report opaque program switches. Counting only — the sorted order above
+// The session proof and world-stills bench read per-frame deltas. Counting only, the sorted order above
 // never reads them, and a switch is one adjacent pair in the final list whose program ids
 // differ (barrier draws included: binding a different program for one is still a bind).
 // Module-level because the renderer creates the sorter; the host reads the shared object.
@@ -68,7 +67,6 @@ export function createOpaqueStateSort(renderer) {
     for (let i = 0; i < n; i++) {
       const item = list[start + i];
       item.__sfOrder = i;
-      item.__sfProgramKey = programIdFor(props, item.material);
       // One material can draw as several program variants (instanced bucket and direct leaf):
       // keep each variant's draws together so they do not ping-pong between programs.
       item.__sfMaterialKey = (item.materialVariant | 0) * 0x1000000 + (item.material.id & 0xffffff);
@@ -85,7 +83,9 @@ export function createOpaqueStateSort(renderer) {
     let start = 0;
     const n = list.length;
     for (let i = 0; i < n; i++) {
-      if (isBarrier(list[i].material)) {
+      const item = list[i];
+      item.__sfProgramKey = programIdFor(props, item.material);
+      if (isBarrier(item.material)) {
         sortRange(list, start, i);
         start = i + 1;
       }
@@ -93,7 +93,7 @@ export function createOpaqueStateSort(renderer) {
     sortRange(list, start, n);
     let switches = 0, prevProgram = 0;
     for (let i = 0; i < n; i++) {
-      const program = programIdFor(props, list[i].material);
+      const program = list[i].__sfProgramKey;
       if (i > 0 && program !== prevProgram) switches++;
       prevProgram = program;
     }

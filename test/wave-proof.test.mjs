@@ -89,9 +89,9 @@ test('a synthetic player session writes one proof record through the real hitch 
     assert.equal(proof.frames, 7);
     assert.equal(proof.framesOver25ms, 6);
     assert.equal(proof.worstMs, 40);
-    assert.deepEqual(proof.classCounts, { other: 1, compile: 1, upload: 1, gc: 1, catchUp: 1, workerStall: 1 });
+    assert.deepEqual(proof.classCounts, { other: 1, compile: 1, upload: 1, gc: 1, catchUp: 1, workerStall: 1, autosave: 0 });
     assert.deepEqual(proof.classCounts, report.classCounts);
-    assert.deepEqual(proof.drawMisses, { popIn: 2, overflow: 1, lateBuild: 4, lateCompile: 4 });
+    assert.deepEqual(proof.drawMisses, { popIn: 2, overflow: 1, lateBuild: 4, lateCompile: 4, hiddenAgain: null });
     const span = proof.bootSpans.find((row) => row.name === 'waveProofTestStage');
     assert.ok(span, 'the begun and ended boot stage is in the proof');
     assert.equal(span.ms, 250);
