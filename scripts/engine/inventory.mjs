@@ -69,7 +69,7 @@ for (const f of allSrc) {
 }
 
 // entry points: main + index.html, runtime workers, `new URL(..., import.meta.url)` workers, lab pages
-const { RUNTIME_WORKERS } = await import(pathToFileURL(join(ROOT, 'src/render/runtimeWorkers.js')).href);
+const { RUNTIME_WORKERS } = await import(pathToFileURL(join(ROOT, 'src/core/runtimeWorkerUrls.js')).href);
 const entries = new Map();
 const addEntry = (f, kind) => { if (srcSet.has(f) && !entries.has(f)) entries.set(f, kind); };
 addEntry('src/main.js', 'main');

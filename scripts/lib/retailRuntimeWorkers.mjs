@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, mkdir, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import { RUNTIME_WORKERS } from '../../src/render/runtimeWorkers.js';
+import { RUNTIME_WORKERS } from '../../src/core/runtimeWorkerUrls.js';
 
 // Syntax floor, not a claim that every device meeting it has enough GPU memory.
 export const RETAIL_BROWSER_TARGETS = Object.freeze(['chrome110', 'safari16']);

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { pinVercelReleaseHtml, vercelReleaseBase, VERCEL_RELEASE_HOST_PATTERN } from '../scripts/lib/vercelReleaseBase.mjs';
-import { runtimeWorkerUrl, RUNTIME_WORKERS } from '../src/render/runtimeWorkers.js';
+import { runtimeWorkerUrl, RUNTIME_WORKERS } from '../src/core/runtimeWorkerUrls.js';
 
 const oldHost = 'spaceface-play-demo-md1aaeje0-robin-gattis-projects.vercel.app';
 const newHost = 'spaceface-play-demo-n6l6lzzcq-robin-gattis-projects.vercel.app';
@@ -88,11 +88,11 @@ test('old-page lazy modules and real worker entries stay pinned across an alias 
 });
 
 test('the real worker helper consumes the compiled release identity and keeps local builds unchanged', async () => {
-  const source = readFileSync(new URL('../src/render/runtimeWorkers.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/core/runtimeWorkerUrls.js', import.meta.url), 'utf8');
   for (const hostname of [undefined, oldHost]) {
     const releaseBase = vercelReleaseBase(hostname);
     const { outputFiles } = await build({
-      stdin: { contents: source, resolveDir: fileURLToPath(new URL('../src/render', import.meta.url)), sourcefile: 'runtimeWorkers.js' },
+      stdin: { contents: source, resolveDir: fileURLToPath(new URL('../src/core', import.meta.url)), sourcefile: 'runtimeWorkerUrls.js' },
       bundle: true, write: false, format: 'esm', platform: 'browser',
       define: { __SPACEFACE_PRODUCTION__: 'true', __SPACEFACE_RELEASE_BASE__: JSON.stringify(releaseBase) },
     });

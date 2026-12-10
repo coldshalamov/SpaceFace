@@ -13,7 +13,7 @@
 // GLB back inside the result so the stock parse still runs on the same bytes. When workers are
 // unavailable the prepass resolves to the input buffer untouched, which is the stock path.
 import { activeDecodeClass, resolveDecodeTaskBudgetLimit, sharedDecodeTaskBudget } from './decodeTaskBudget.js';
-import { runtimeWorkerUrl } from './runtimeWorkers.js';
+import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 
 const WORKER_NAME = 'spaceface-glb-prepass';
 const REQUEST_TIMEOUT_MS = 20_000;

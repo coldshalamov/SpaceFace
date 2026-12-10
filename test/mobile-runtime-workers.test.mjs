@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGlbPrepasser } from '../src/render/glbPrepass.js';
 import { createDecodeTaskBudget } from '../src/render/decodeTaskBudget.js';
-import { runtimeAssetUrl, runtimeWorkerUrl, RUNTIME_WORKERS } from '../src/render/runtimeWorkers.js';
+import { runtimeAssetUrl, runtimeWorkerUrl, RUNTIME_WORKERS } from '../src/core/runtimeWorkerUrls.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };

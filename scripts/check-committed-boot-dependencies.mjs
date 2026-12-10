@@ -23,7 +23,7 @@ if (!vm.SourceTextModule) {
   process.exit(result.status ?? 1);
 }
 
-const workerCatalog = 'src/render/runtimeWorkers.js';
+const workerCatalog = 'src/core/runtimeWorkerUrls.js';
 
 function registeredWorkers(source) {
   // Runtime workers use calculated URLs, so their declared sources are separate graph roots.

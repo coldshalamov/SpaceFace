@@ -59,6 +59,13 @@ test('the title chunk statically imports no simulation, system, AI, combat, rend
   assert.ok(!seen.has('src/main.js'), 'main.js is reached only by the dynamic import after the stream');
 });
 
+test('the runtime worker URL catalog statically imports no renderer code', () => {
+  const catalog = 'src/core/runtimeWorkerUrls.js';
+  assert.ok(existsSync(new URL(`../${catalog}`, import.meta.url)), 'the core catalog exists');
+  const offenders = [...walkStatic([catalog]).keys()].filter((file) => file.startsWith('src/render/'));
+  assert.deepEqual(offenders, [], 'the worker URL catalog can load without the renderer');
+});
+
 // ---- 2. index.html: title preloads only -----------------------------------------------------------------------
 test('index.html preloads the title closure and no game module', () => {
   const html = read('index.html');

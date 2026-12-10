@@ -7,13 +7,7 @@
 // (or a fake Worker here) and keep their immediate-init contract; a lane
 // built without either reuses the live singleton, else this module's
 // browser channel.
-//
-// Adapted 2026-12-10: the 06a move of the worker URL table to src/core has
-// not landed, so the table is still read from src/render/runtimeWorkers.js.
-// This module is imported only by main.js and simLaneMain.js (both already
-// in the game graph), never by the title chunk, so the title closure is
-// unchanged. When 06a lands, only the import below moves.
-import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
+import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { wallNowMs } from '../core/wallNow.js';
 
 // The worker rehearsal's existing wall budget (rehearseSimWorkload's default
@@ -57,8 +51,7 @@ export function createBrowserChannel({ WorkerImpl, url } = {}) {
   const worker = new WorkerCtor(
     // Retail path resolves workers/wholeSimBrowserWorker.js against the document
     // base (the bundle emits it as a shared-chunk ESM program — same esbuild
-    // call as main so vendored deps dedupe); dev keeps the raw-module
-    // ./wholeSimBrowserWorker.js sibling.
+    // call as main so vendored deps dedupe). Dev uses the raw source URL.
     url ?? runtimeWorkerUrl('simLane', import.meta.url),
     { type: 'module' },
   );
