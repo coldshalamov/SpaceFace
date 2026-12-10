@@ -50,7 +50,7 @@ import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, 
 import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
-import { injectOrrerySettings, dressSettingsPane, attachSpotlight, snapFold, foldRows, nextFoldTop } from '../orrery/settingsLayouts.js';
+import { injectOrrerySettings, dressSettingsPane, attachSpotlight, snapFold, foldRows, nextFoldTop, FOLD_BAND } from '../orrery/settingsLayouts.js';
 import { createSettingsPreview, STEERING_SCHEMES } from '../orrery/settingsPreview.js';
 // PRO-08: the touch overlay's own vocabulary lives with the overlay, so the Settings rows and the
 // DOM builder can never disagree about what a legal scale or layout is.
@@ -65,9 +65,9 @@ import {
 import { requestUiFrame } from '../uiFrameClock.js';
 
 const TOUCH_LAYOUT_LABELS = Object.freeze({
-  standard: 'Right hand — gun and Line on the right; the stick appears where you touch',
-  lefty: 'Left hand — gun, Line, and powers mirrored',
-  compact: 'Compact — smaller pads, pulled in from the edges',
+  standard: 'Right hand',
+  lefty: 'Left hand',
+  compact: 'Compact',
 });
 
 const SETTINGS_SHEET_ID = 'of-settings-css';
@@ -677,6 +677,7 @@ export const settingsScreen = {
     const pane = el('div', 'k-stage k-stage--scroll sf-settings-pane fh-plate fh-plate--sunk');
     pane.id = 'sf-settings-pane';
     pane.setAttribute('role', 'tabpanel');
+    pane.style.scrollPaddingTop = `${FOLD_BAND}px`;
     const hang = el('div', 'k-hang');
     const rail = el('div', 'of-settings-rail fh-rail');
     rail.setAttribute('aria-hidden', 'true');
@@ -710,8 +711,9 @@ export const settingsScreen = {
     rootEl.appendChild(more);
     const syncMore = () => {
       const left = (Number(pane.scrollHeight) || 0) - (Number(pane.scrollTop) || 0) - (Number(pane.clientHeight) || 0);
-      more.classList.toggle('is-on', left > 36);
-      pane.classList.toggle('has-more', left > 36);
+      const hasMore = left > 1;
+      more.classList.toggle('is-on', hasMore);
+      pane.classList.toggle('has-more', hasMore);
     };
     // The visible list ends on a row bottom: re-cut it at build and whenever the screen or pane resizes (never on scroll).
     const refit = () => { snapFold(pane); syncMore(); };
@@ -723,9 +725,16 @@ export const settingsScreen = {
     if (typeof pane.addEventListener === 'function') {
       pane.addEventListener('scroll', syncMore, { passive: true });
       more.addEventListener('click', () => {
-        // page down to the next row top, so the list rests on a whole row
-        const top = nextFoldTop(foldRows(pane).tops, pane.scrollTop, pane.clientHeight);
-        pane.scrollTo({ top: top === null ? pane.scrollHeight : top, behavior: 'smooth' });
+        const { scrollTop, scrollHeight, clientHeight } = pane;
+        // Keep the first new row below the upper fade. If the rest fits, reveal the end in one step.
+        const remaining = scrollHeight - clientHeight - scrollTop;
+        const top = remaining > clientHeight - FOLD_BAND
+          ? nextFoldTop(foldRows(pane).tops, scrollTop, clientHeight)
+          : null;
+        pane.scrollTo({
+          top: top === null ? scrollHeight : top - FOLD_BAND,
+          behavior: 'smooth',
+        });
       });
       if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(refit); ro.observe(pane); ro.observe(rootEl); }
       if (typeof MutationObserver === 'function') { new MutationObserver(() => requestUiFrame(syncMore)).observe(pane, { childList: true }); }
@@ -1543,7 +1552,7 @@ export const settingsScreen = {
       () => readTouchOverlayConfig(s).layout,
       (mode) => commitTouchOverlay({ layout: normalizeTouchLayout(mode) }));
     // The phone deck is a floating stick plus gun, tether, and the powers wheel.
-    build.note('Touch empty space and drag to fly. Gun and Line sit under one thumb; swipe the powers handle for the rest. Auto-enabled on touch devices.');
+    build.note('Touch empty space and drag to fly. Gun and Line sit on the right by default. Left hand mirrors the controls, and Compact uses smaller pads farther from the edges. Swipe the powers handle for more actions. Auto-enabled on touch devices.');
     // PQ-164.02: one Deck/trackpad row. Gestures write the existing Massline key seams
     // (Space latch, W/S reel, Y throw, G-stroke) — they do not add a second grammar.
     const deckHeader = build.header(STEAM_DECK_HEADER);
