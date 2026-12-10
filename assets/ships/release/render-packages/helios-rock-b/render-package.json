@@ -1582,9 +1582,7 @@
       }
     ],
     "materialProfileRoles": {
-      "ceramic": 3,
-      "geology": 10,
-      "glass": 3
+      "geology": 16
     },
     "materialProfiles": [
       {
@@ -1595,12 +1593,12 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -1620,12 +1618,12 @@
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -1645,12 +1643,12 @@
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 14,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -1671,7 +1669,7 @@
     "nodeCount": 19,
     "primitives": [
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           3.4122272729873657,
           0,
@@ -1693,7 +1691,7 @@
         "name": "LOD0_CANOPY",
         "planIndex": 3,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod0"
         }
       },
@@ -1806,7 +1804,7 @@
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           3.413109064102173,
           0,
@@ -1828,7 +1826,7 @@
         "name": "LOD1_CANOPY",
         "planIndex": 8,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod1"
         }
       },
@@ -1941,7 +1939,7 @@
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           3.405795097351074,
           0,
@@ -1963,7 +1961,7 @@
         "name": "LOD2_CANOPY",
         "planIndex": 13,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod2"
         }
       },
@@ -2080,7 +2078,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_rock_b.glb"
   },
-  "runtimeHash": "af5d4388f2c59cf06f390b355341b47101280081f717fee84710091daec54204",
+  "runtimeHash": "0b2a0e31fd09dc0ad3d82aeae68c6539fe98e1d4d479a1756a6863cc7b4b1a39",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

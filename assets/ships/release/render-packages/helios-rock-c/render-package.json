@@ -1582,8 +1582,7 @@
       }
     ],
     "materialProfileRoles": {
-      "ceramic": 3,
-      "geology": 10,
+      "geology": 13,
       "signal": 3
     },
     "materialProfiles": [
@@ -1595,7 +1594,7 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -1620,7 +1619,7 @@
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -1645,7 +1644,7 @@
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2080,7 +2079,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_rock_c.glb"
   },
-  "runtimeHash": "ce3937adc86eeafdf7b5f90d1adc6ed2b328466b621feafe565e41caf7dd50b8",
+  "runtimeHash": "33d1a917cea68cbd694dfd417c654598f3a2a705de0bf80f5dde4dfb0c7f8b0a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
