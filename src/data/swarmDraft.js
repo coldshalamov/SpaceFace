@@ -33,6 +33,12 @@ import { SWARM_RANK_MAX, SWARM_RANK_PLATING_HULL, SWARM_RANK_PLATING_ID, swarmRu
 
 export const SWARM_DRAFT_SCHEMA_VERSION = 1;
 
+export const SWARM_TUMBLER_OFFER = Object.freeze({
+  id: 'tumbler', defId: 'wpn_tumbler_m', verb: 'Tumble',
+  kind: 'verb', shape: null, fromWave: 4,
+  blurb: 'Hits spin enemies into the pack behind them.',
+});
+
 /**
  * The trait pool. Verb-shape cards lead. Number cards stay at the tail so the audit can name them.
  */
@@ -179,11 +185,7 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
     kind: 'verb', shape: null, fromWave: 4,
     blurb: 'The shot flies out and carves back through you — a hit each way.',
   },
-  {
-    id: 'tumbler', defId: 'wpn_tumbler_m', verb: 'Tumble',
-    kind: 'verb', shape: null, fromWave: 4,
-    blurb: 'Hits spin enemies into the pack behind them.',
-  },
+  SWARM_TUMBLER_OFFER,
 ]);
 
 /** Every defId this pool can offer, for validators and tests. */

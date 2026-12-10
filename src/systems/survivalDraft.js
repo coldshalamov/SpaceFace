@@ -61,6 +61,7 @@ import { buildSlotList, fits, getDerivedStats } from './ships.js';
 import { swarmHullPrice } from '../data/swarmCatalog.js';
 import {
   SWARM_BOMB_OFFERS,
+  SWARM_TUMBLER_OFFER,
   SWARM_CALLIN_CATALOG,
   SWARM_HULL_PATCH,
   SWARM_PACT_ONE_HULL,
@@ -953,6 +954,33 @@ export const survivalDraft = {
       reason: applied.ok ? 'picked' : applied.reason,
       offers,
     });
+    return true;
+  },
+
+  tumblerPilotOffer() {
+    const run = liveSurvivalRun(this.state);
+    if (run?.phase !== 'draft' || !isSwarmRuleset(run.ruleset) || run.wave < SWARM_TUMBLER_OFFER.fromWave) return null;
+    const ships = this._ships();
+    if (!ships) return null;
+    const challenge = compileChallenge(run.seed, run.arenaMutators, run.ruleset);
+    if (filterDraftOffers([SWARM_TUMBLER_OFFER], challenge).length === 0) return null;
+    const { hullId, fittings } = this._activeLoadout();
+    const { offers } = offerDraft({ hullId, fittings, wave: run.wave, ruleset: run.ruleset, pool: 'authored', count: 100 });
+    const offer = offers.find((entry) => entry.id === SWARM_TUMBLER_OFFER.id);
+    if (!offer || ships.moduleFitBlocker({
+      slotIndex: offer.slotIndex, def: MODULE_DEF_BY_ID.get(offer.defId), swarmGrant: true,
+    })) return null;
+    return offer;
+  },
+
+  takeTumblerPilotOffer(cards) {
+    const offer = this.tumblerPilotOffer();
+    if (!offer || !this._applyOffer(offer, { drawnFittings: null, swarmGrant: true }).ok) return false;
+    const { wave } = this.state.run;
+    this._noteModifier({
+      kind: 'weapon', offerId: offer.id, verb: offer.verb, defId: offer.defId,
+      slotIndex: offer.slotIndex, replaced: offer.replaces, wave,
+    }, { wave, offered: cards, picked: offer.id });
     return true;
   },
 
@@ -2171,14 +2199,13 @@ export const survivalDraft = {
    * Grant then fit through the ships owner. This is the same route the outfitting UI and the
    * Combat Lab setup take; there is no Survival-only fitting path.
    */
-  _applyOffer(offer) {
+  _applyOffer(offer, { drawnFittings = this._draftInput?.fittings, swarmGrant = false } = {}) {
     const run = liveSurvivalRun(this.state);
     if (isNoOpDuplicateOffer(offer, heldDefIds(this.state), run && run.ruleset)) {
       return { ok: false, reason: 'duplicate' };
     }
-    const drawn = this._draftInput && Array.isArray(this._draftInput.fittings) ? this._draftInput.fittings : null;
     const live = this._activeLoadout();
-    if (drawn && live && JSON.stringify(drawn) !== JSON.stringify(live.fittings || [])) {
+    if (Array.isArray(drawnFittings) && JSON.stringify(drawnFittings) !== JSON.stringify(live.fittings)) {
       return { ok: false, reason: 'stale_fit' };
     }
     const ships = this._ships();
@@ -2187,7 +2214,7 @@ export const survivalDraft = {
     }
     const def = MODULE_DEF_BY_ID.get(offer.defId);
     if (def && typeof ships.moduleFitBlocker === 'function') {
-      const blocker = ships.moduleFitBlocker({ slotIndex: offer.slotIndex, def });
+      const blocker = ships.moduleFitBlocker({ slotIndex: offer.slotIndex, def, swarmGrant });
       if (blocker) return { ok: false, reason: 'fit_refused' };
     }
     const player = this.state && this.state.player;
@@ -2208,7 +2235,7 @@ export const survivalDraft = {
       this._dropGranted(inventory, before);
       return { ok: false, reason: 'grant_missing' };
     }
-    const fitted = ships.fitModule({ slotIndex: offer.slotIndex, instanceId: instance.instanceId });
+    const fitted = ships.fitModule({ slotIndex: offer.slotIndex, instanceId: instance.instanceId, swarmGrant });
     if (!fitted) {
       this._dropGranted(inventory, before);
       return { ok: false, reason: 'fit_refused' };

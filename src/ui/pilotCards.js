@@ -18,7 +18,8 @@
 
 import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord } from '../data/pilotTree.js';
 import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
-import { swarmLegendaryById } from '../data/swarmDraft.js';
+import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
+import { fittingName } from '../data/survivalDraft.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
@@ -111,6 +112,19 @@ function swarmLegendaryRowOf(id) {
 
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
 export function pilotCardFace(state, id) {
+  if (id === SWARM_TUMBLER_OFFER.id) {
+    return {
+      id,
+      name: fittingName(SWARM_TUMBLER_OFFER.defId),
+      text: SWARM_TUMBLER_OFFER.blurb,
+      kind: 'weapon',
+      frame: 'standard',
+      tag: 'Weapon',
+      ...BRANCH_LOOK.gunner,
+      branches: [{ id: 'gunner' }],
+      branchLine: 'Fits immediately',
+    };
+  }
   const card = getPilotCard(id);
   const legendaryRow = card ? null : swarmLegendaryRowOf(id);
   if (!card && !legendaryRow) return null;
@@ -471,7 +485,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     icon.innerHTML = dpIcon(face.icon, 24);
     const where = make(doc, 'span', 'pc__where');
     const branchLine = make(doc, 'span', 'pc__branch');
-    if (face.kind === 'evolution' || face.kind === 'legendary') {
+    if (face.kind !== 'node') {
       branchLine.textContent = face.branchLine;
     } else {
       const b = face.branches[0];
@@ -479,7 +493,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     where.appendChild(branchLine);
     let pipsNode = null;
-    if (face.kind !== 'evolution' && face.kind !== 'legendary') {
+    if (face.kind === 'node') {
       // A ranked card counts its own ladder (●●○); every other card counts its branch's points.
       // The held-ranks strip builds its pip rows with the same buildPips.
       const held = face.rank ? face.rank.held : face.branches[0].points;

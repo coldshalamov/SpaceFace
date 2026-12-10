@@ -53,6 +53,7 @@ import { swarmPilotHasActed } from './swarmSafety.js';
 import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
+  SWARM_TUMBLER_OFFER,
   drawSwarmLegendaryForHand,
   ownedSwarmLegendaryIds,
   swarmLegendaryByOfferId,
@@ -233,6 +234,7 @@ export const runSession = {
     if (this.state?.run && typeof this.state.run === 'object') RUN_LIFETIMES.set(this.state.run, {});
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || null;
+    this.registry = ctx.registry || null;
     this._unsubs = [];
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:beginRequested', (payload) => this.begin(payload)));
@@ -244,12 +246,11 @@ export const runSession = {
     this._unsubs.push(this.bus.on('run:transitioned', (payload) => {
       if (payload && payload.phase === 'draft') {
         // A hand carried into this break (sent away with Later last round) is this break's
-        // first hand: it counts toward the two, so the break never deals a third. At the
-        // round-5 boss break that carried hand is the boss hand: it gains the forced
-        // legendary in its wild slot instead of blocking the deal (see below).
+        // first hand: it counts toward the two, so the break never deals a third. It also
+        // gets this break's special wild card (the Tumbler or the boss trophy) when owed.
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
-        this._injectBossLegendaryIntoCarriedHand();
+        this._refreshCarriedHandWildSlot(carried);
         this._dealPilotHand();
       }
     }));
@@ -883,29 +884,35 @@ export const runSession = {
       if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
       return committed;
     }
-    const card = getPilotCard(cards[index]);
+    const pickedId = cards[index];
+    const card = getPilotCard(pickedId);
     // The offer may be stale — a bend taken mid-offer locks its siblings, and the live set may
     // have changed under a frozen hand — so the choose re-runs the same pure eligibility gate
     // the draw used rather than trusting the drawn list.
-    if (!card || !isPilotCardEligible(card, run.pilot, pilotDoorForRun(run))) {
-      this._emit('run:pilotCardRejected', { index, nodeId: cards[index], reason: 'not_eligible' });
+    const accepted = pickedId === SWARM_TUMBLER_OFFER.id
+      ? this.registry?.get('survivalDraft')?.takeTumblerPilotOffer(cards)
+      : card && isPilotCardEligible(card, run.pilot, pilotDoorForRun(run));
+    if (!accepted) {
+      this._emit('run:pilotCardRejected', { index, nodeId: pickedId, reason: 'not_eligible' });
       return false;
     }
-    const next = forkRun(run, 'pilot');
+    // The equipment pick records its fit on the run before we consume the banked pick.
+    const next = forkRun(this._pilotRun(state), 'pilot');
     if (!next) return false;
-    next.pilot.nodes.push(card.id);
-    if (card.kind !== 'evolution') {
-      next.pilot.points[card.branch] = (next.pilot.points[card.branch] || 0) + 1;
+    const branch = card && card.kind !== 'evolution' ? card.branch : null;
+    if (card) next.pilot.nodes.push(card.id);
+    if (branch) {
+      next.pilot.points[branch] = (next.pilot.points[branch] || 0) + 1;
     }
     next.pilot.banked = Math.max(0, next.pilot.banked - 1);
     next.pilot.offer = null;
     const committed = this._commitRun(next, 'run:pilotCardChosen', {
-      nodeId: card.id,
-      branch: card.kind === 'evolution' ? null : card.branch,
+      nodeId: pickedId,
+      branch,
       banked: next.pilot.banked,
     }, ['pilot']);
-    if (committed) this._emitNodeTaken('swarm', card);
-    if (committed && isSwarmRankCardId(card.id)) {
+    if (committed && card) this._emitNodeTaken('swarm', card);
+    if (committed && isSwarmRankCardId(pickedId)) {
       this._emit('run:primitiveRanked', { id: card.id, rank: pilotRankIn(next.pilot, card.id), total: swarmRankTotal(next) });
     }
     // Picking past the boss legendary spends the trophy: skipped is not carried to the
@@ -1094,9 +1101,8 @@ export const runSession = {
    *     as used for the wild slot too, so the three cards spread rather than repeat one direction.
    * Fewer than three come back when eligibility runs short; [] when nothing is eligible; null
    * only when the state carries no seeded rng stream (deterministic runs draw deterministically
-   * or not at all). No card is ever duplicated or drawn outside `eligiblePilotCards` — with one
-   * named exception from round 6: the wild slot can carry a rare legendary instead (job 12), and
-   * the round-5 boss hand always does (job 34, forced off the boss-clear flag).
+   * or not at all). The wild slot can carry the Tumbler at the round-four break, a forced
+   * legendary at the round-five boss break, or a rare legendary from round six.
    */
   _drawPilotCards(state, run) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
@@ -1213,7 +1219,11 @@ export const runSession = {
       && (carriedBossLegendary
         || (Number.isInteger(run.wave) && run.wave === SWARM_BOSS_FIRST));
     const legendaryOfferId = drawSwarmLegendaryForHand(run, rng, bossReward ? { forced: true } : undefined);
-    const pilotCardsWanted = legendaryOfferId ? 2 : 3;
+    const tumblerOfferId = !this._handsThisBreak || pilot.offer?.cards.includes(SWARM_TUMBLER_OFFER.id)
+      ? this._roundFourTumblerOfferId(run)
+      : null;
+    const wildOfferId = legendaryOfferId || tumblerOfferId;
+    const pilotCardsWanted = wildOfferId ? 2 : 3;
     while (pickedIds.length < pilotCardsWanted) {
       const rest = eligible.filter((card) => !pickedIds.includes(card.id));
       if (rest.length === 0) break;
@@ -1226,7 +1236,7 @@ export const runSession = {
       }
       pickedIds.push(choice.id);
     }
-    if (legendaryOfferId && pickedIds.length < 3) pickedIds.push(legendaryOfferId);
+    if (wildOfferId && pickedIds.length < 3) pickedIds.push(wildOfferId);
     return pickedIds;
   },
 
@@ -1244,32 +1254,24 @@ export const runSession = {
     this._bossLegendaryPending = true;
   },
 
-  /**
-   * CX-fh2-fix-boss-legendary-carried-hand — at the round-5 boss break, a hand carried in
-   * with Later is that break's boss hand. The open offer would otherwise block the forced
-   * legendary deal (_dealPilotHand refuses while an offer stands) and the trophy would die
-   * with the next ordinary pick. So the forced legendary takes the carried hand's wild
-   * (last) slot here, drawn on state.rng exactly like the dealt boss hand draws it; the
-   * flag then clears only when this hand resolves (choosePilotCard). A hand that already
-   * carries a legendary (sent away with Later at the boss break itself) is left alone, and
-   * a short hand gains the legendary as its last card rather than losing a slot. No carried
-   * hand, no pending trophy, or no legendary left to deal: nothing is drawn or changed.
-   */
-  _injectBossLegendaryIntoCarriedHand() {
-    if (this._bossLegendaryPending !== true) return false;
-    const run = this._pilotRun(this.state);
-    if (!run || !run.pilot.offer || run.pilot.banked <= 0) return false;
-    if (!isSwarmRuleset(run.ruleset) || run.wave !== SWARM_BOSS_FIRST) return false;
-    const cards = run.pilot.offer.cards;
-    if (!Array.isArray(cards) || cards.length === 0) return false;
-    if (cards.some((id) => swarmLegendaryByOfferId(id))) return false;
-    const rng = this.state && typeof this.state.rng === 'function' ? this.state.rng : null;
-    if (!rng) return false;
-    const legendaryOfferId = drawSwarmLegendaryForHand(run, rng, { forced: true });
-    if (!legendaryOfferId) return false;
+  _roundFourTumblerOfferId(run) {
+    if (!isSwarmRuleset(run.ruleset) || run.phase !== 'draft' || run.wave !== SWARM_TUMBLER_OFFER.fromWave) return null;
+    return this.registry?.get('survivalDraft')?.tumblerPilotOffer()?.id ?? null;
+  },
+
+  /** Later carries a hand into the next break, where it can gain the break's special wild card. */
+  _refreshCarriedHandWildSlot(run) {
+    const cards = run?.pilot.offer?.cards;
+    if (!cards?.length || run.pilot.banked <= 0 || !isSwarmRuleset(run.ruleset)) return false;
+    let offerId = this._roundFourTumblerOfferId(run);
+    if (this._bossLegendaryPending === true && run.wave === SWARM_BOSS_FIRST
+      && !cards.some((id) => swarmLegendaryByOfferId(id)) && typeof this.state.rng === 'function') {
+      offerId = drawSwarmLegendaryForHand(run, this.state.rng, { forced: true });
+    }
+    if (!offerId || cards.includes(offerId)) return false;
     const nextCards = [...cards];
-    if (nextCards.length < 3) nextCards.push(legendaryOfferId);
-    else nextCards[nextCards.length - 1] = legendaryOfferId;
+    if (nextCards.length < 3) nextCards.push(offerId);
+    else nextCards[nextCards.length - 1] = offerId;
     const next = forkRun(run, 'pilot');
     if (!next) return false;
     next.pilot.offer = {
