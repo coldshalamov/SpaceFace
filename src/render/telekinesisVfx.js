@@ -508,6 +508,54 @@ export function createTelekinesisVfx({
 
   // A box mid-collapse: each corner slides along the throw direction toward (and past) the leading edge.
   const cx = [0, 0, 0, 0]; const cz = [0, 0, 0, 0];
+  // Scratch polygons for clipping the collapse fill quad to the frame-inset rectangle
+  // (Sutherland–Hodgman against the four clip planes; a quad clipped by a rect has at most 8 vertices).
+  const fillPolyAX = new Float64Array(8); const fillPolyAZ = new Float64Array(8);
+  const fillPolyBX = new Float64Array(8); const fillPolyBZ = new Float64Array(8);
+  function clipFillPlane(srcX, srcZ, n, dstX, dstZ, plane) {
+    const bound = plane === 0 ? clip.x0 : plane === 1 ? clip.x1 : plane === 2 ? clip.z0 : clip.z1;
+    const onX = plane < 2;
+    const keepNeg = plane === 1 || plane === 3; // planes 1/3 keep coord <= bound, 0/2 keep coord >= bound
+    let m = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + n - 1) % n;
+      const cxv = srcX[i]; const czv = srcZ[i];
+      const pxv = srcX[j]; const pzv = srcZ[j];
+      const cc = onX ? cxv : czv;
+      const pc = onX ? pxv : pzv;
+      const curIn = keepNeg ? cc <= bound : cc >= bound;
+      const prevIn = keepNeg ? pc <= bound : pc >= bound;
+      if (curIn !== prevIn) {
+        const t = (bound - pc) / (cc - pc);
+        dstX[m] = pxv + (cxv - pxv) * t; dstZ[m] = pzv + (czv - pzv) * t; m++;
+      }
+      if (curIn) { dstX[m] = cxv; dstZ[m] = czv; m++; }
+    }
+    return m;
+  }
+  // The collapse fill, intersected with the frame-inset rectangle exactly like the held box fill:
+  // clipped at the boundary, and skipped entirely when the quad lies wholly outside it (the bright
+  // release flash must never wash under a HUD panel either). Without a clip it is the plain quad.
+  function drawClippedFill(fill) {
+    if (!clip.ok) {
+      glow.quad(cx[0], cz[0], cx[1], cz[1], cx[2], cz[2], cx[3], cz[3], CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+      return;
+    }
+    for (let i = 0; i < 4; i++) { fillPolyAX[i] = cx[i]; fillPolyAZ[i] = cz[i]; }
+    let srcX = fillPolyAX; let srcZ = fillPolyAZ;
+    let dstX = fillPolyBX; let dstZ = fillPolyBZ;
+    let n = 4;
+    for (let plane = 0; plane < 4 && n > 0; plane++) {
+      n = clipFillPlane(srcX, srcZ, n, dstX, dstZ, plane);
+      const tx = srcX; srcX = dstX; dstX = tx;
+      const tz = srcZ; srcZ = dstZ; dstZ = tz;
+    }
+    if (n < 3) return;
+    for (let i = 1; i + 1 < n; i++) {
+      glow.quad(srcX[0], srcZ[0], srcX[i], srcZ[i], srcX[i + 1], srcZ[i + 1], srcX[i + 1], srcZ[i + 1],
+        CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+    }
+  }
   function drawCollapsing(b, k, reduced) {
     const dx = collapse.dirX; const dz = collapse.dirZ;
     const midX = (b.x0 + b.x1) / 2; const midZ = (b.z0 + b.z1) / 2;
@@ -529,7 +577,7 @@ export function createTelekinesisVfx({
     // with the collapse; reduced motion keeps it at the held strength (no flash multiplier).
     const flash = reduced ? 1 : 1 + 1.6 * fade;
     const fill = Math.min(1, (0.06 + 0.5 * fade) * (reduced ? 1 : flash * 0.45));
-    glow.quad(cx[0], cz[0], cx[1], cz[1], cx[2], cz[2], cx[3], cz[3], CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+    drawClippedFill(fill);
     const strength = Math.min(1, (0.9 * fade + 0.1) * (reduced ? 1 : 0.55 + 0.45 * flash));
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) & 3;
@@ -544,6 +592,9 @@ export function createTelekinesisVfx({
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sz = -1; sz <= 1; sz += 2) {
         const px = x + sx * e; const pz = z + sz * e;
+        // Same gate as the box corner brackets: a corner outside the frame insets draws no arms,
+        // so a caught body at the screen edge never paints L-arms under a HUD panel.
+        if (!insideFrameClip(px, pz)) continue;
         marks.seg(px + sx * BRACKET_HALF_WU, pz, px - sx * arm, pz, BRACKET_HALF_WU, rgb[0], rgb[1], rgb[2], alpha);
         marks.seg(px, pz + sz * BRACKET_HALF_WU, px, pz - sz * arm, BRACKET_HALF_WU, rgb[0], rgb[1], rgb[2], alpha);
       }

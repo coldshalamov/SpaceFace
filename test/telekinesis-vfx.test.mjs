@@ -279,6 +279,9 @@ test('nothing draws under the HUD panels: the box is clipped to the frame-inset 
   // A camera that maps the whole NDC square onto a 1000x1000 world square, top of screen at z=0.
   const raycast = (ndc, out) => { out.x = (ndc.x + 1) / 2 * 1000; out.z = (1 - ndc.y) / 2 * 1000; return out; };
   let rect = null; let fillMaxZ = -Infinity; let maxZ = -Infinity; let crossing = 0; let below = -1;
+  let bracketBodies = -1; let bracketQuads = -1; let bracketMaxZ = -Infinity;
+  let collapseQuads = -1; let collapseFillAlpha = 0; let collapseMaxZ = -Infinity; let collapseBoundary = false;
+  let collapseOutsideQuads = -1; let collapseOutsideMarks = -1;
   try {
     setFrameInsets({ top: 0, bottom: 0.2, left: 0.1, right: 0.1 });
     rect = frameInsetNdcRect({});
@@ -297,7 +300,38 @@ test('nothing draws under the HUD panels: the box is clipped to the frame-inset 
     tk.boxes = [{ x0: 200, z0: 850, x1: 400, z1: 950 }];
     r.tick(60);
     below = r.quads(r.mesh(GLOW));
+    // A caught body straddling the bottom inset (centre z=790, bracket corners at z=752.5 and
+    // 827.5): only the inside corners may draw arms; the bottom box corners are outside too.
+    tk.boxes = [{ x0: 200, z0: 700, x1: 400, z1: 900 }];
+    r.entities.set(2, ent(2, 300, 790, 16, 28));
+    r.tick(60);
+    bracketBodies = r.vfx._debug.bodies.n;
+    bracketQuads = r.quads(r.mesh(MARKS));
+    const mpos = r.mesh(MARKS).geometry.attributes.position.array;
+    for (let i = 0; i < bracketQuads * 12; i += 3) if (mpos[i + 2] > bracketMaxZ) bracketMaxZ = mpos[i + 2];
     r.vfx.dispose();
+    // A release collapse crossing the inset: its bright fill is clipped at the inset line, and a
+    // collapse wholly under the panel draws neither fill nor strokes.
+    const c = rig({ raycast });
+    const ctk = c.state.player.telekinesis;
+    ctk.phase = 'aim'; ctk.boxes = [{ x0: 200, z0: 600, x1: 400, z1: 900 }];
+    c.tick();
+    ctk.phase = 'idle'; ctk.boxes = [];
+    ctk.lastCast = { tick: 77, boxes: [{ x0: 200, z0: 600, x1: 400, z1: 900 }], dir: { x: 1, z: 0 }, ids: [] };
+    c.tick(16);
+    collapseQuads = c.quads(c.mesh(GLOW));
+    collapseFillAlpha = c.mesh(GLOW).geometry.attributes.color.array[3];
+    const cpos = c.mesh(GLOW).geometry.attributes.position.array;
+    for (let i = 0; i < collapseQuads * 12; i += 3) {
+      if (cpos[i + 2] > collapseMaxZ) collapseMaxZ = cpos[i + 2];
+      if (near(cpos[i + 2], 800)) collapseBoundary = true;
+    }
+    for (let i = 0; i < 10 && c.vfx._debug.collapse.n > 0; i++) c.tick(60);
+    ctk.lastCast = { tick: 78, boxes: [{ x0: 200, z0: 850, x1: 400, z1: 950 }], dir: { x: 1, z: 0 }, ids: [] };
+    c.tick(16);
+    collapseOutsideQuads = c.quads(c.mesh(GLOW));
+    collapseOutsideMarks = c.quads(c.mesh(MARKS));
+    c.vfx.dispose();
   } finally {
     setFrameInsets(before);
   }
@@ -307,6 +341,16 @@ test('nothing draws under the HUD panels: the box is clipped to the frame-inset 
   assert.ok(near(fillMaxZ, 800), `the fill stops at the inset boundary (${fillMaxZ})`);
   assert.ok(maxZ < 810, `no spray runs deep under the panel (max z ${maxZ})`);
   assert.equal(below, 0, 'a box wholly under the bottom panel draws nothing');
+  assert.equal(bracketBodies, 1, 'the straddling body is caught');
+  // 2 inside box corners + 2 inside body corners, two arms each; every outside corner gated off.
+  assert.equal(bracketQuads, 8, 'no bracket arms from corners under the panel');
+  assert.ok(bracketMaxZ < 800, `no bracket vertex under the panel (max z ${bracketMaxZ})`);
+  assert.ok(collapseQuads > 5, 'the crossing collapse still draws its clipped fill and strokes');
+  assert.ok(collapseFillAlpha > 0.3, `the crossing collapse fill still flashes (${collapseFillAlpha})`);
+  assert.ok(collapseBoundary, 'the collapse fill stops at the inset line');
+  assert.ok(collapseMaxZ <= 800.001, `no collapse spray under the panel (max z ${collapseMaxZ})`);
+  assert.equal(collapseOutsideQuads, 0, 'a collapse wholly under the panel draws no fill or strokes');
+  assert.equal(collapseOutsideMarks, 0, 'a collapse wholly under the panel draws no marks');
 });
 
 test('a cast flashes and collapses the panels in about 150 ms and streaks the thrown bodies, then goes quiet', () => {
