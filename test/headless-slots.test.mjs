@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isHeadlessCommand, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
 
-test('replays, the sim check and the test runner are headless; boots, browsers and plain scripts are not', () => {
+test('replays, the sim checks, ui-bench stills and the test runner are headless; boots, game browsers and plain scripts are not', () => {
   const yes = [
     ['node', 'scripts/engine/behaviour-lock.mjs', 'check', '--jobs=2'],
     ['node', 'scripts/engine/behaviour-lock.mjs', 'record', '--jobs=2', '--dir=.devshots/lock/x'],
@@ -15,6 +15,9 @@ test('replays, the sim check and the test runner are headless; boots, browsers a
     ['node', '--import', './scripts/test-kit/register.mjs', '--test', 'test/a.test.mjs'],
     ['npm', 'run', '-s', 'check:sim'],
     ['npm', 'run', 'check:sim'],
+    ['npm', 'run', '-s', 'check:sim:quick'],
+    ['node', 'scripts/ui-bench.mjs', '--shot=pause'],
+    ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/ui/a.js', '--', 'node', 'scripts/ui-bench.mjs', '--shot=title'],
     ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/a.js', '--', 'node', 'scripts/engine/behaviour-lock.mjs', 'check'],
     ['node', 'scripts/test-kit/own-tree.mjs', '--own=', '--', 'node', '--import', './scripts/test-kit/register.mjs', '--test', 't.mjs'],
     ['node', 'scripts\\engine\\behaviour-lock.mjs', 'check'],

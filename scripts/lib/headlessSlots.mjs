@@ -28,6 +28,9 @@ export function isHeadlessCommand(cmd) {
       return split > 0 && isHeadlessCommand(a.slice(split + 1));
     }
     if (entry === 'scripts/engine/behaviour-lock.mjs' || entry === 'scripts/sf-sim.mjs') return true;
+    // ui-bench shoots one screen over a still in headless Chromium: no game boot, so it takes a slot (12-10: it was
+    // queueing behind full boots and stalling the whole fleet).
+    if (entry === 'scripts/ui-bench.mjs') return true;
     // node [flags] --test [files]: the test runner. A flag after a script path belongs to that script.
     for (let i = 1; i < a.length; i++) {
       if (a[i] === '--test') return true;
@@ -39,7 +42,7 @@ export function isHeadlessCommand(cmd) {
   if (isNpm(a[0])) {
     const run = a.indexOf('run');
     const name = run >= 0 ? a.slice(run + 1).find((x) => !x.startsWith('-')) : null;
-    return name === 'check:sim';
+    return name === 'check:sim' || name === 'check:sim:quick';
   }
   return false;
 }
