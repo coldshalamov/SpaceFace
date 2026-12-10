@@ -1190,7 +1190,7 @@ const _allowCastScratch = {
   castRadius: 0,
   castBand: null,
 };
-const _overheadCuesOptions = { reducedMotion: false, reducedFlash: false, simTime: 0 };
+const _overheadCuesOptions = { reducedFlash: false };
 // Stand-in for syncEntityViews rows whose world record never resolved to a live entity —
 // _shadowPolicyOptions only reads .id, so one frozen-shape object replaces the old
 // per-entity `{ type: typeName }` allocation.
@@ -8575,6 +8575,8 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   disposeRendererMeshRoots(owner, scene, disposeGpu);
   disposeBolusView(owner, { disposeGpu });
   disposeMarrowCone(owner, { disposeGpu });
+  owner._overheadCues?.dispose();
+  owner._overheadCues = null;
   if (owner._nocturne) {
     owner._nocturne.dispose({ disposeGpu });
     owner._nocturne = null;
@@ -10527,10 +10529,7 @@ export const render = {
     }
     if (this._crucibleGhostPresentation) this._crucibleGhostPresentation.attach(scene);
     if (this._phaseBlinkPresentation) this._phaseBlinkPresentation.attach(scene, this.bus);
-    // The nozzle-cooldown PointLight is part of the scene's visible light COUNT, which three bakes
-    // into every material's program key. Mounting it lazily on first slipstream activity raised the
-    // count 8→9 mid-flight and relinked every lit material inside bloomScene (~10.7 s brick).
-    // Mount now — before the opening compile — so every program is keyed on the settled count.
+    // Register the Hitch's logical lights with the scene's fixed Nocturne pool.
     if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
     this._assetResidency = getAssetResidency(renderer, {
       maxGpuBytes: GOVERNOR_RESIDENCY_BYTE_CEILING,
@@ -30871,7 +30870,7 @@ export const render = {
       ? this._resolvePresentationPoseAlpha(selectedSnapshot, selectedPrevious, alpha) : alpha;
     let transformed = 0;
     let fullSynced = 0;
-    let slipstreamSeen = false;
+    let overheadCuesSeen = false;
     let lodChecked = 0;
     let hlodDetailedVisible = 0;
     let hlodProxyVisible = 0;
@@ -31546,14 +31545,6 @@ export const render = {
               globalForgeCrown.updateForgeCrown(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
               globalLawArenaDressing.updateBossDressing(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
             }
-            if (isPlayer && this.scene) {
-              slipstreamSeen = true;
-              if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
-              _overheadCuesOptions.reducedMotion = _worldSiteA11y.reducedMotion;
-              _overheadCuesOptions.reducedFlash = _worldSiteA11y.reducedFlash;
-              _overheadCuesOptions.simTime = simTime;
-              this._overheadCues.sync(entity, mesh, frameDt, this.state, _overheadCuesOptions);
-            }
           } else if (typeName === 'projectile') {
             globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
           } else if (typeName === 'asteroid') {
@@ -31596,6 +31587,13 @@ export const render = {
             globalShipMicroMotion.updateDeathSpiral(entity, mesh, simTime, frameDt, _worldSiteA11y);
             globalInfrastructureMotion.updateWreckMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
           }
+        }
+        // The lights follow the presented pose even when hitstop holds the animation clock.
+        if (isPlayer && this.scene) {
+          overheadCuesSeen = true;
+          if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
+          _overheadCuesOptions.reducedFlash = _worldSiteA11y.reducedFlash || !!settings.video?.flashReduce;
+          this._overheadCues.sync(entity, mesh, presFrameDt, this.state, _overheadCuesOptions);
         }
         // CX-018 Gap 1: restrained metallic impact compression on struck bodies (owned by feel.js,
         // drawn only; idle bodies take a single Map.get + WeakMap.get).
@@ -31686,7 +31684,10 @@ export const render = {
     // Match the guarded preamble and batch submit; the rest of this frame must still publish.
     if (this._creditChipSubmittable) this._creditChipSubmittable.length = 0;
 
-    if (!slipstreamSeen) writeSlipstreamState(this.state, false, 0);
+    if (!overheadCuesSeen) {
+      if (this._overheadCues) this._overheadCues.sync(null, null, presFrameDt, this.state);
+      else writeSlipstreamState(this.state, false, 0);
+    }
 
     if (this._assetResidency && typeof this._assetResidency.advanceVisibilityHysteresis === 'function') {
       this._assetResidency.advanceVisibilityHysteresis();

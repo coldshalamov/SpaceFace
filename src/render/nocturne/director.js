@@ -112,6 +112,10 @@ export class NocturneDirector {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return 0;
     const distance2 = p.distanceToSquared(this._cameraPosition);
     const range = Math.max(1, finite(source.range, 1));
+    // A spot illuminates a patch around its aim point. Its cutoff only bounds the beam's length.
+    const footprint = source.type === 'spot'
+      ? clamp(p.distanceTo(source.target) * Math.tan(clamp(source.angle, 0.025, Math.PI / 2 - 0.01)), 1, range)
+      : range;
     if (kindFor(source) !== 'directional') {
       if (!source.critical && source.priority < 4 && distance2 > (this.maxDistance + range) ** 2) return 0;
       this._sphere.center.copy(p);
@@ -121,8 +125,8 @@ export class NocturneDirector {
     let projected = 1;
     if (camera) {
       this._viewPosition.copy(p).applyMatrix4(camera.matrixWorldInverse);
-      projected = range * Math.abs(camera.projectionMatrix.elements[5]);
-      if (camera.isPerspectiveCamera) projected /= Math.max(range * 0.25, -this._viewPosition.z);
+      projected = footprint * Math.abs(camera.projectionMatrix.elements[5]);
+      if (camera.isPerspectiveCamera) projected /= Math.max(footprint * 0.25, -this._viewPosition.z);
       projected = clamp(projected * projected, 0.015, 6);
     }
     const priority = clamp(finite(source.priority, 2), 0, 4);
@@ -131,8 +135,8 @@ export class NocturneDirector {
     // Near the action a source's own reach is the yardstick: a pool of light a hull-length from the
     // player outranks a bigger lamp across the arena. Without a focus the camera distance rules.
     const falloff = this._hasFocus
-      ? 1 + (p.distanceTo(this._focus) / (range * 1.5)) ** 2
-      : 1 + Math.sqrt(distance2) / (range * 4);
+      ? 1 + (p.distanceTo(this._focus) / (footprint * 1.5)) ** 2
+      : 1 + Math.sqrt(distance2) / (footprint * 4);
     let score = projected * energy * (2 ** priority) * Math.max(0.001, finite(source.importance, 1)) / falloff;
     if (source.critical || priority >= 4) score = 1e6 + score * 4;
     for (const slot of this.slots) if (slot.source === source || slot.pending === source) { score *= 1 + this.hysteresis; break; }

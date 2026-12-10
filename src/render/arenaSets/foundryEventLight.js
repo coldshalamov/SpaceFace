@@ -33,6 +33,9 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     // A gun's flash: short and small, lighting the deck and nearby walls for a few frames.
     spec = { colorHex: 0xffe8c8, intensity: 0.35, ttl: 0.12 };
     radius = clamp(distance * 0.4, 16, 56);
+  } else if (eventKind === 'player_key') {
+    spec = { colorHex: 0xffd9a0, intensity: 0.5, ttl: Infinity };
+    radius = 44;
   } else if (eventKind === 'slag') {
     // Slag landing: a hot orange splash that lingers a little.
     spec = { colorHex: 0xff7a2a, intensity: 0.9, ttl: 0.4 };
@@ -58,7 +61,7 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
   };
 }
 
-/** Camera-local splat field for violent Foundry events. RGB is intensity-weighted linear HDR colour, stored half float so nothing clips. */
+/** Camera-local splat field for moving and transient Foundry lights. RGB is intensity-weighted linear HDR colour, stored half float. */
 export function createFoundryEventLight() {
   const width = FOUNDRY_EVENT_WIDTH;
   const height = FOUNDRY_EVENT_HEIGHT;

@@ -1,8 +1,5 @@
 /**
- * Nozzle cooldown light, and the drift slipstream state the audio hiss reads.
- *
- * The light is one warm pool under the player's bells so nearby rock and dock faces pick up the
- * cooldown.
+ * The Hitch's key light, nozzle cooldown light and drift slipstream state for the audio hiss.
  *
  * The drawn cold-gas slipstream ribbons that used to live here are removed. They were two white
  * eight-segment strips with a sine curl, laid off the hull along the slide, and they read as a
@@ -10,22 +7,39 @@
  * STATE is still published every frame, because audioSystem keys its drift hiss off it.
  */
 
-import * as THREE from 'three';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { globalShipMicroMotion } from './shipMicroMotion.js';
 import { createSceneLight } from './nocturne/bridge.js';
+import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { sampleBellThermal, writeSlipstreamState } from '../presentation/flightOverheadMath.js';
+
+// Foundry caches the splats by spec identity. Reuse both accessibility variants across frames.
+const PLAYER_KEY_GROUND = Object.freeze(foundryGroundEventSpec('player_key'));
+const PLAYER_KEY_GROUND_REDUCED = Object.freeze(foundryGroundEventSpec('player_key', null, { intensityScale: 0.5 }));
+const PLAYER_KEY_INTENSITY = 580.8;
 
 export function createFlightOverheadPresentation(scene) {
   const bellSample = { r: 0, g: 0, b: 0, intensity: 0 };
-  // A logical light on the shared pool (src/render/dynamicLightPool.js); it never mounts a GPU light.
+  // Both logical lights use the scene's fixed pool (src/render/dynamicLightPool.js).
   const light = createSceneLight(scene, 'engine:cooldown', 'point', { color: 0xfff1e0, range: 26, priority: 1 });
   light.name = 'nozzle-cooldown-light';
   light.visible = true;
+  const playerKey = createSceneLight(scene, 'player:key', 'point', { color: PLAYER_KEY_GROUND.colorHex, range: 60, priority: 1 });
+  const playerKeySource = playerKey._nocturneSource;
 
   return {
     light,
     sync(entity, mesh, _dt, state, a11y) {
       const flashReduce = !!(a11y && a11y.reducedFlash);
+      playerKeySource.ground = flashReduce ? PLAYER_KEY_GROUND_REDUCED : PLAYER_KEY_GROUND;
+      // The Foundry floor sees pooled points as well. Use its splat alone for the Hitch's light.
+      playerKeySource.enabled = !(state?.run?.kind === 'survival' && state.run.arenaId === FOUNDRY_ARENA_ID);
+      if (mesh) {
+        playerKey.position.set(mesh.position.x, 1.35, mesh.position.z);
+        playerKey.intensity = flashReduce ? PLAYER_KEY_INTENSITY * 0.5 : PLAYER_KEY_INTENSITY;
+      } else {
+        playerKey.intensity = 0;
+      }
       const rec = entity && entity.id != null ? globalShipMicroMotion.peekRecord(entity.id) : null;
       const slip = rec && rec.slipstream;
       writeSlipstreamState(state, !!(slip && slip.active), slip ? slip.intensity : 0);
@@ -60,6 +74,7 @@ export function createFlightOverheadPresentation(scene) {
 
     dispose() {
       light.dispose();
+      playerKey.dispose();
     },
   };
 }
