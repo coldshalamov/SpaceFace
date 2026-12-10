@@ -30,7 +30,7 @@ function fixture() {
   const context = vm.createContext({ setTimeout, clearTimeout, performance,
     reportBootWork() {}, yieldToBrowser: () => Promise.resolve(), getLoadSession });
   vm.runInContext(`${readinessSource}\n${releaseSource}\n`
-    + 'globalThis.api = { waitForOpeningFirstPicture, waitForCurrentRenderPipelines, '
+    + 'globalThis.api = { waitForOpeningFirstPicture, '
     + 'createOpeningLoadingAdmission, observePipelineAdmission, '
     + 'freezeOpeningGraphPublication, releaseOpeningGraphPublication };', context);
   const { api } = context;
@@ -62,8 +62,6 @@ function fixture() {
     },
     drainOpeningSubmissionPlan: async () => { calls.push('submission'); return { ok: true }; },
     prepareOpeningGpuResources: async () => { calls.push('resources'); return { skipped: false }; },
-    captureOpeningPipelinePlan: () => { calls.push('pipeline:capture'); return {}; },
-    drainOpeningPipelinePlan: async () => { calls.push('pipeline:drain'); },
   });
   return { api, owner, state, calls,
     start: options => api.waitForOpeningFirstPicture(state,  options) };
@@ -117,13 +115,4 @@ test('overlapping launch callers still join the same queued mesh entry', async (
   assert.equal(await first, true);
   assert.equal(f.calls.filter(call => call === 'begin').length, 1);
   assert.equal(f.calls.filter(call => call === 'seal').length, 1);
-});
-
-test('ordinary nonloading pipeline warmup still skips opening mesh and picture work', async () => {
-  const f = fixture();
-  f.state.mode = 'flight';
-  assert.equal(await f.api.waitForCurrentRenderPipelines(f.state), true);
-  assert.deepEqual(f.calls, ['pipeline:capture', 'pipeline:drain', 'capture', 'submission']);
-  assert.equal(getLoadSession(f.state.render).holds.graphPublicationFrozen, false);
-  assert.equal(getLoadSession(f.owner).opening.loadingAdmission ?? undefined, undefined);
 });

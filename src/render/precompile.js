@@ -47,7 +47,6 @@ import { createActionPrimitivePrecompileMesh } from './vfx/actionPrimitives.js';
 export { visiblePointLightBudget };
 import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { opticCellBodyMaterial } from './opticCellPresentation.js';
-import { createDynamicBufferCoordinator } from './dynamicBufferRanges.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { compileScenePipelinesForRenderTarget } from './bloom.js';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
@@ -394,31 +393,6 @@ const openingKeepAliveByRenderer = new WeakMap();
 // also marks probes the global warm disposed, so it cannot say "still retained").
 const openingRetainedKeysByRenderer = new WeakMap();
 
-export async function precompilePipelines(renderer, scene, camera, options = {}) {
-  if (!renderer || !scene || !camera || typeof renderer.compileAsync !== 'function') {
-    return { skipped: true, reason: 'compileAsync unavailable' };
-  }
-  const sector = options && options.sector || null;
-  const includeGlobalPipelines = !sector || options.includeGlobalPipelines === true;
-  const compiledShipKeys = compiledShipKeysFor(renderer);
-  const shipSpecs = (sector ? shipSpecsForSector(sector) : allShipSpecsForPrecompile())
-    .filter((spec) => !compiledShipKeys.has(spec.key));
-
-  if (!shipSpecs.length && (!includeGlobalPipelines || globalPipelinesCompiledByRenderer.has(renderer))) {
-    return { skipped: true, reason: 'already compiled' };
-  }
-  if (!sector && globalPrecompilePromiseByRenderer.has(renderer)) {
-    return globalPrecompilePromiseByRenderer.get(renderer);
-  }
-
-  const generation = precompileGenerationFor(renderer);
-  const run = precompileNow(
-    renderer, scene, camera, shipSpecs, includeGlobalPipelines, compiledShipKeys, generation, options,
-  );
-  if (!sector) return rememberGlobalPrecompile(renderer, run);
-  return run;
-}
-
 async function precompileNow(
   renderer, scene, camera, shipSpecs, includeGlobalPipelines, compiledShipKeys, generation, options = {},
 ) {
@@ -603,57 +577,6 @@ async function precompileNow(
       }
     }
     disposeObject(staging);
-  }
-}
-
-/**
- * Force first-touch GPU buffer uploads for the resident scene graph under the load shell.
- * Staging probes must already be detached so their synthetic attributes are not uploaded.
- *
- * Host `preparePipelines` is intentionally not invoked here: callers pass it as a per-probe
- * exact-target compile for staging subjects, and the live scene is admitted separately via
- * `compileCurrentPipelines` after authored visuals commit. This path only owns bufferData warm.
- */
-async function warmResidentSceneGpuBuffers(renderer, scene, camera, options = {}, yieldToMain = yieldToBrowser) {
-  if (typeof yieldToMain === 'function') await yieldToMain();
-
-  // When no host prepare hook is driving admission, compile resident materials directly so the
-  // subsequent draw does not also pay first-use program links on the same frame as bufferData.
-  if (typeof options.preparePipelines !== 'function' && typeof renderer.compileAsync === 'function') {
-    try {
-      await compileScenePipelinesSafely(renderer, scene, camera, scene);
-    } catch (_) { /* best-effort; buffer warm below still runs */ }
-  }
-
-  if (typeof options.warmPostProcess === 'function') {
-    const result = await options.warmPostProcess();
-    return { warmed: result !== false, mode: 'warmPostProcess' };
-  }
-  if (typeof renderer.render !== 'function') {
-    return { warmed: false, mode: 'unavailable' };
-  }
-
-  const previousTarget = typeof renderer.getRenderTarget === 'function'
-    ? renderer.getRenderTarget()
-    : null;
-  const coordinator = scene && scene.isScene === true
-    ? createDynamicBufferCoordinator(scene)
-    : null;
-  let epoch = null;
-  try {
-    if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(null);
-    // Continue/New Game warmup used to render without a coordinator epoch. THREE's first
-    // InstancedMesh bufferData then looked like an unsolicited upload and retired the owner.
-    if (coordinator && typeof coordinator.arm === 'function') epoch = coordinator.arm();
-    renderer.render(scene, camera);
-    return { warmed: true, mode: 'renderer.render' };
-  } finally {
-    if (epoch != null && coordinator && typeof coordinator.disarm === 'function') {
-      coordinator.disarm(epoch);
-    }
-    if (typeof renderer.setRenderTarget === 'function') {
-      renderer.setRenderTarget(previousTarget || null);
-    }
   }
 }
 
@@ -1167,50 +1090,6 @@ function rememberGlobalPrecompile(renderer, run) {
   });
   globalPrecompilePromiseByRenderer.set(renderer, tracked);
   return tracked;
-}
-
-async function warmResidentSceneWithShadowPipelines(
-  renderer, scene, camera, retainedRoot, options = {}, yieldToMain = yieldToBrowser,
-) {
-  const shadowRoot = retainedRoot?.getObjectByName('SF_Precompile_ShadowDepth_KeepAlive') || null;
-  const retainedParent = shadowRoot?.parent || null;
-  const restoreShadowState = beginDirectionalShadowWarm(renderer, scene);
-  if (shadowRoot) {
-    shadowRoot.removeFromParent();
-    scene.add(shadowRoot);
-  }
-  try {
-    return await warmResidentSceneGpuBuffers(renderer, scene, camera, options, yieldToMain);
-  } finally {
-    restoreShadowState();
-    if (shadowRoot) {
-      shadowRoot.removeFromParent();
-      if (retainedParent) retainedParent.add(shadowRoot);
-    }
-  }
-}
-
-function beginDirectionalShadowWarm(renderer, scene) {
-  const shadowMap = renderer?.shadowMap;
-  let keyLight = null;
-  if (shadowMap && scene) {
-    scene.traverseVisible((object) => {
-      if (!keyLight && object.isDirectionalLight) keyLight = object;
-    });
-  }
-  if (!shadowMap || !keyLight) return () => {};
-  const previousEnabled = shadowMap.enabled;
-  const previousCastShadow = keyLight.castShadow;
-  shadowMap.enabled = true;
-  keyLight.castShadow = true;
-  // castShadow is a light-census signature term — the flip and the restore both
-  // mint distinct live sets, so each write bumps the census epoch.
-  noteShadowCensusLightMutation();
-  return () => {
-    shadowMap.enabled = previousEnabled;
-    keyLight.castShadow = previousCastShadow;
-    noteShadowCensusLightMutation();
-  };
 }
 
 export async function prepareDirectionalShadowPipelineVariant(

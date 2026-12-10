@@ -1797,33 +1797,6 @@ function installUnreadyDrawGuard(renderer) {
   bindContext();
   const guardNow = typeof renderer.__sfDrawGuardNow === 'function'
     ? renderer.__sfDrawGuardNow : unreadyGuardNowMs;
-  const canSelectPresentedProgram = inner.spacefaceSelectsPresentedProgram === true;
-  let rejectedExactProgram = null;
-  function admitSelectedProgram(program, properties, abandoned, recordRejection = true) {
-    if (!program) return false;
-    if (abandoned || !program.program || retiredProgramWrappers.has(program)) {
-      if (recordRejection) rejectedExactProgram = program;
-      return false;
-    }
-    const generation = drawGuardCtxRecord?.generation ?? 0;
-    if (properties.__sfSelectedReadyProgram === program
-        && properties.__sfSelectedReadyHandle === program.program
-        && properties.__sfSelectedReadyGeneration === generation) return true;
-    if (programWrapperDead(drawGuardGl, program)) {
-      if (recordRejection) rejectedExactProgram = program;
-      return false;
-    }
-    if (typeof program.isReady === 'function') {
-      try { if (program.isReady() !== true) return false; } catch (_) { return false; }
-    }
-    properties.__sfSelectedReadyProgram = program;
-    properties.__sfSelectedReadyHandle = program.program;
-    properties.__sfSelectedReadyGeneration = generation;
-    return true;
-  }
-  const admitFallbackProgram = (program, properties, abandoned) =>
-    admitSelectedProgram(program, properties, abandoned, false);
-
   function queueDrawProgramAdmission(object, material) {
     const data = material.userData || (material.userData = {});
     const queue = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
@@ -1944,8 +1917,7 @@ function installUnreadyDrawGuard(renderer) {
     // texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn: the proof
     // answered all of them once and its stamp is still exact for this draw.
     let leanClean = false;
-    if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch
-        && !(canSelectPresentedProgram && globalThis.__sfRfx?.exactPresentedProgramSelection === true)) {
+    if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch) {
       if (object.__sfLeanProven) {
         const kind = leanPassKind(renderer);
         const entry = leanDrawProven(renderer, object, geometry, material, kind);
@@ -1997,13 +1969,11 @@ function installUnreadyDrawGuard(renderer) {
     // child count before its first draw — that draw would link the driver program inside
     // the presented frame (measured: 5 in-frame links in one flight). A linked program's
     // isReady() is a cached boolean in three, so the settled cost is one properties read.
-    const exactSelection = canSelectPresentedProgram && material && presented && !renderer.__sfExactTargetTouch
-      && globalThis.__sfRfx?.exactPresentedProgramSelection === true;
     // TEXTURE-LATE-1: nothing is drawn before its textures. A material whose map three cannot
     // sample yet (no image, still decoding/transcoding, or no GPU copy on this renderer) would
     // draw its raw color factor — the owner's "reflective gold, then the textures blip in".
-    // This runs before the exact-selection draw below, so a refused map can never have already
-    // submitted pixels. A body already on the glass keeps its last proven material instead of
+    // This runs before drawing, so a refused map cannot have submitted pixels.
+    // A body already on the glass keeps its last proven material instead of
     // blinking out; a body that has never drawn simply arrives on the frame its maps are proven.
     if (presented && !renderer.__sfExactTargetTouch && material && presentedColor && residency
         && renderer.__sfTextureAdmission !== false) {
@@ -2045,8 +2015,7 @@ function installUnreadyDrawGuard(renderer) {
           && !materialTextureFault(fallback, renderer)
           && !preparePresentedDraw(renderer, geometry, fallback);
         if (fallbackDrawable) {
-          const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
-            exactSelection ? admitFallbackProgram : undefined);
+          const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group);
           if (fallbackResult !== false) {
             residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
             renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
@@ -2063,24 +2032,13 @@ function installUnreadyDrawGuard(renderer) {
         residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: true });
       }
     }
-    let result;
-    let deadProgram = null;
-    if (exactSelection && !uploadBlocked) {
-      const previousRejection = rejectedExactProgram;
-      rejectedExactProgram = null;
-      try {
-        result = inner.call(this, camera, scene, geometry, material, object, group, admitSelectedProgram);
-        deadProgram = rejectedExactProgram;
-      } finally {
-        rejectedExactProgram = previousRejection;
-      }
-    }
     if (presented && !renderer.__sfExactTargetTouch && material) {
       const props = renderer.properties;
       // A native renderer can identify which program missed offscreen admission.
-      let compiled = !uploadBlocked && (!exactSelection || result !== false);
+      let compiled = !uploadBlocked;
+      let deadProgram = null;
       try {
-        if (!uploadBlocked && !exactSelection && props && typeof props.get === 'function') {
+        if (compiled && props && typeof props.get === 'function') {
           const rec = props.get(material);
           const current = rec && rec.currentProgram;
           if (current) {
@@ -2170,14 +2128,13 @@ function installUnreadyDrawGuard(renderer) {
           // The new material still needs its program: queue admission while the old
           // material keeps the body on screen, or the swap would never converge.
           if (!uploadBlocked) queueDrawProgramAdmission(object, material);
-          const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
-            exactSelection ? admitFallbackProgram : undefined);
+          const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group);
           if (fallbackResult !== false) {
             renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
             if (gated) residency.noteDrawn(object, geometry, fallback);
             return fallbackResult;
           }
-          if (!exactSelection && !uploadBlocked) return fallbackResult;
+          if (!uploadBlocked) return fallbackResult;
         }
         if (uploadBlocked) {
           residency?.noteRefusedDraw?.(object, 'presented-detach');
@@ -2190,14 +2147,11 @@ function installUnreadyDrawGuard(renderer) {
         renderer.__sfCompileRefusalCount = (renderer.__sfCompileRefusalCount | 0) + 1;
         if (gated) residency.noteRefusedDraw?.(object, 'program-not-linked');
         queueDrawProgramAdmission(object, material);
-        if (exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
       }
     }
-    if (!exactSelection) {
-      result = admitExactTouchProgram
-        ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
-        : inner.call(this, camera, scene, geometry, material, object, group);
-    }
+    const result = admitExactTouchProgram
+      ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
+      : inner.call(this, camera, scene, geometry, material, object, group);
     // Keep the last successful color material for the same geometry and draw group.
     if (result !== false && presentedColor && object && material) {
       if (object.__sfPresentedMaterialGeometry !== geometry) {
@@ -2225,7 +2179,7 @@ function installUnreadyDrawGuard(renderer) {
   }
   renderer.__sfUnreadyDrawGuardInner = inner;
   renderer.__sfUnreadyDrawGuardFn = unreadyDrawGuard;
-  unreadyDrawGuard.spacefaceSelectsPresentedProgram = canSelectPresentedProgram;
+  unreadyDrawGuard.spacefaceSelectsPresentedProgram = inner.spacefaceSelectsPresentedProgram === true;
   renderer.renderBufferDirect = unreadyDrawGuard;
   renderer.__sfUnreadyDrawGuardWrapped = true;
 }

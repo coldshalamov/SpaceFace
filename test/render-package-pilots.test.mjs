@@ -382,155 +382,135 @@ test('retail Three keeps clip-depth ordering for meshes, instance bounds and spr
   renderer.dispose();
 });
 
-test('retail exact presented program selection preserves ordered passes, handback and context recovery', () => {
-  function run(exact) {
-    const prior = globalThis.__sfRfx;
-    globalThis.__sfRfx = { ...prior, exactPresentedProgramSelection: exact };
-    const canvas = createEventCanvas();
-    const context = createDeterministicWebGl2Context(canvas);
-    let links = 0;
-    let programOrdinal = 0;
-    let activeProgram;
-    let activeDraw;
-    let drawLog = [];
-    context.linkProgram = () => { links++; };
-    context.createProgram = () => ({ ordinal: ++programOrdinal });
-    context.useProgram = (program) => { activeProgram = program; };
-    context.drawElements = () => { drawLog.push([...activeDraw, activeProgram.ordinal]); };
-    const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
-    const scene = new RetailTHREE.Scene();
-    const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
-    camera.position.z = 5;
-    const light = new RetailTHREE.DirectionalLight();
-    light.position.z = 4;
-    light.castShadow = true;
-    light.shadow.mapSize.set(4, 4);
-    renderer.shadowMap.enabled = true;
-    scene.add(light, light.target);
-    const geometry = new RetailTHREE.BoxGeometry();
-    const oldMaterial = new RetailTHREE.MeshStandardMaterial();
-    const nextMaterial = new RetailTHREE.MeshLambertMaterial();
-    const newActorMaterial = new RetailTHREE.MeshBasicMaterial();
-    const normalMaterial = new RetailTHREE.MeshNormalMaterial();
-    const colorTarget = new RetailTHREE.WebGLRenderTarget(8, 8);
-    const normalTarget = new RetailTHREE.WebGLRenderTarget(8, 8);
-    const mesh = (name, material, x) => {
-      const object = new RetailTHREE.Mesh(geometry, material);
-      object.position.x = x;
-      object.onBeforeRender = () => { activeDraw = [renderer.__sfGraphNormalPass ? 'normal' : 'color', name]; };
-      object.onBeforeShadow = () => { activeDraw = ['shadow', name]; };
-      return object;
-    };
-    const pilot = mesh('pilot', oldMaterial, -1);
-    const escort = mesh('escort', oldMaterial, 1);
-    const arrival = mesh('arrival', newActorMaterial, 0);
-    pilot.userData.authoredAssetState = 'authored';
-    arrival.userData.authoredAssetState = 'authored';
-    pilot.renderOrder = 1;
-    escort.renderOrder = 2;
-    arrival.renderOrder = 3;
-    pilot.castShadow = true;
-    scene.add(pilot, escort);
-    let now = 0;
-    const queued = [];
-    renderer.__sfDrawGuardNow = () => now;
-    renderer.userData = { spacefaceQueuePipelineAdmission: object => { queued.push(object); } };
-    const guard = createUnreadyDrawableGuard(renderer);
-    let propertyReads = 0;
-    const readProperties = renderer.properties.get;
-    renderer.properties.get = (key) => {
-      if (key?.isMaterial) propertyReads++;
-      return readProperties(key);
-    };
-    function frame({ presented = true, mutate, normals = true } = {}) {
-      drawLog = [];
-      renderer.setRenderTarget(colorTarget);
-      if (presented) guard.hide(scene, colorTarget);
-      try {
-        mutate?.();
-        const captured = renderer.renderAndCaptureList(scene, camera);
-        if (normals && captured) {
-          scene.overrideMaterial = normalMaterial;
-          renderer.__sfGraphNormalPass = true;
-          renderer.setRenderTarget(normalTarget);
-          renderer.renderCapturedList(scene, camera, captured);
-        }
-        return drawLog;
-      } finally {
-        scene.overrideMaterial = null;
-        renderer.__sfGraphNormalPass = false;
-        if (presented) guard.restore();
-      }
-    }
-
+test('retail presented draws preserve ordered passes, material swaps and context recovery', () => {
+  const canvas = createEventCanvas();
+  const context = createDeterministicWebGl2Context(canvas);
+  let links = 0;
+  let programOrdinal = 0;
+  let activeProgram;
+  let activeDraw;
+  let drawLog = [];
+  context.linkProgram = () => { links++; };
+  context.createProgram = () => ({ ordinal: ++programOrdinal });
+  context.useProgram = (program) => { activeProgram = program; };
+  context.drawElements = () => { drawLog.push([...activeDraw, activeProgram.ordinal]); };
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+  const scene = new RetailTHREE.Scene();
+  const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.z = 5;
+  const light = new RetailTHREE.DirectionalLight();
+  light.position.z = 4;
+  light.castShadow = true;
+  light.shadow.mapSize.set(4, 4);
+  renderer.shadowMap.enabled = true;
+  scene.add(light, light.target);
+  const geometry = new RetailTHREE.BoxGeometry();
+  const oldMaterial = new RetailTHREE.MeshStandardMaterial();
+  const nextMaterial = new RetailTHREE.MeshLambertMaterial();
+  const newActorMaterial = new RetailTHREE.MeshBasicMaterial();
+  const normalMaterial = new RetailTHREE.MeshNormalMaterial();
+  const colorTarget = new RetailTHREE.WebGLRenderTarget(8, 8);
+  const normalTarget = new RetailTHREE.WebGLRenderTarget(8, 8);
+  const mesh = (name, material, x) => {
+    const object = new RetailTHREE.Mesh(geometry, material);
+    object.position.x = x;
+    object.onBeforeRender = () => { activeDraw = [renderer.__sfGraphNormalPass ? 'normal' : 'color', name]; };
+    object.onBeforeShadow = () => { activeDraw = ['shadow', name]; };
+    return object;
+  };
+  const pilot = mesh('pilot', oldMaterial, -1);
+  const escort = mesh('escort', oldMaterial, 1);
+  const arrival = mesh('arrival', newActorMaterial, 0);
+  pilot.userData.authoredAssetState = 'authored';
+  arrival.userData.authoredAssetState = 'authored';
+  pilot.renderOrder = 1;
+  escort.renderOrder = 2;
+  arrival.renderOrder = 3;
+  pilot.castShadow = true;
+  scene.add(pilot, escort);
+  let now = 0;
+  const queued = [];
+  renderer.__sfDrawGuardNow = () => now;
+  renderer.userData = { spacefaceQueuePipelineAdmission: object => { queued.push(object); } };
+  const guard = createUnreadyDrawableGuard(renderer);
+  function frame({ presented = true, mutate, normals = true } = {}) {
+    drawLog = [];
+    renderer.setRenderTarget(colorTarget);
+    if (presented) guard.hide(scene, colorTarget);
     try {
-      frame({ presented: false });
-      frame();
-      const beforeWarm = propertyReads;
-      const steady = frame();
-      const warmReads = propertyReads - beforeWarm;
-      assert.deepEqual(steady.map(([pass, name]) => [pass, name]), [
-        ['shadow', 'pilot'], ['color', 'pilot'], ['color', 'escort'], ['normal', 'pilot'], ['normal', 'escort'],
-      ]);
-
-      const beforeSwap = links;
-      const handback = frame({ mutate: () => { pilot.material = nextMaterial; }, normals: false });
-      assert.deepEqual(handback.map(([pass, name]) => [pass, name]), steady.slice(0, 3).map(([pass, name]) => [pass, name]),
-        'a pending fit still draws the body in place');
-      assert.equal(links, beforeSwap + 1, 'a manifest miss links the correct material once and is counted');
-      assert.notEqual(handback[1][2], steady[1][2], 'the draw uses the new correct material, not the old fallback');
-      assert.deepEqual(queued, [pilot]);
-      frame({ presented: false });
-      const fitted = frame();
-      assert.equal(fitted.find(([pass, name]) => pass === 'color' && name === 'pilot')[2], handback[1][2]);
-
-      const beforeArrival = links;
-      // Add after the scene readiness scan to exercise the real late-draw assertion.
-      let refused, released;
-      renderer.setRenderTarget(colorTarget);
-      guard.hide(scene, colorTarget);
-      try {
-        scene.add(arrival);
-        refused = frame({ presented: false, normals: false });
-        assert.equal(refused.some(([, name]) => name === 'arrival'), true,
-          'a near body is never blanked while its missed program links');
-        assert.equal(links, beforeArrival + 1);
-        now = 1600;
-        released = frame({ presented: false, normals: false });
-      } finally {
-        scene.remove(arrival);
-        guard.restore();
+      mutate?.();
+      const captured = renderer.renderAndCaptureList(scene, camera);
+      if (normals && captured) {
+        scene.overrideMaterial = normalMaterial;
+        renderer.__sfGraphNormalPass = true;
+        renderer.setRenderTarget(normalTarget);
+        renderer.renderCapturedList(scene, camera, captured);
       }
-      assert.equal(released.some(([pass, name]) => pass === 'color' && name === 'arrival'), true);
-      assert.equal(renderer.__sfCompileFailOpen | 0, 0, 'there is no delayed fail-open path');
-      assert.equal(links, beforeArrival + 1);
-
-      retireScenePipelineReadinessPrograms(renderer);
-      canvas.emit('webglcontextlost', { preventDefault() {} });
-      assert.deepEqual(frame(), [], 'a lost context still refuses the draw');
-      canvas.emit('webglcontextrestored');
-      const beforeRecovery = links;
-      assert.deepEqual(frame().map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));
-      assert.ok(links > beforeRecovery, 'restored missing variants link once rather than blanking the body');
-      frame({ presented: false });
-      const recovered = frame();
-      assert.deepEqual(recovered.map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));
-      assert.ok(recovered.every(([, , program]) => program > fitted.at(-1)[2]));
-      return { steady, handback, fitted, refused, released, recovered, warmReads };
+      return drawLog;
     } finally {
-      for (const resource of [geometry, oldMaterial, nextMaterial, newActorMaterial, normalMaterial, colorTarget, normalTarget]) {
-        resource.dispose();
-      }
-      renderer.dispose();
-      if (prior === undefined) delete globalThis.__sfRfx;
-      else globalThis.__sfRfx = prior;
+      scene.overrideMaterial = null;
+      renderer.__sfGraphNormalPass = false;
+      if (presented) guard.restore();
     }
   }
 
-  const { warmReads: baselineReads, ...baseline } = run(false);
-  const { warmReads: candidateReads, ...candidate } = run(true);
-  assert.deepEqual(candidate, baseline);
-  assert.equal(baselineReads - candidateReads, baseline.steady.length, 'each stable draw skips one redundant material-property read');
+  try {
+    frame({ presented: false });
+    frame();
+    const steady = frame();
+    assert.deepEqual(steady.map(([pass, name]) => [pass, name]), [
+      ['shadow', 'pilot'], ['color', 'pilot'], ['color', 'escort'], ['normal', 'pilot'], ['normal', 'escort'],
+    ]);
+
+    const beforeSwap = links;
+    const handback = frame({ mutate: () => { pilot.material = nextMaterial; }, normals: false });
+    assert.deepEqual(handback.map(([pass, name]) => [pass, name]), steady.slice(0, 3).map(([pass, name]) => [pass, name]),
+      'a pending fit still draws the body in place');
+    assert.equal(links, beforeSwap + 1, 'a manifest miss links the correct material once and is counted');
+    assert.notEqual(handback[1][2], steady[1][2], 'the draw uses the new correct material, not the old fallback');
+    assert.deepEqual(queued, [pilot]);
+    frame({ presented: false });
+    const fitted = frame();
+    assert.equal(fitted.find(([pass, name]) => pass === 'color' && name === 'pilot')[2], handback[1][2]);
+
+    const beforeArrival = links;
+    // Add after the scene readiness scan to exercise the real late-draw assertion.
+    let refused, released;
+    renderer.setRenderTarget(colorTarget);
+    guard.hide(scene, colorTarget);
+    try {
+      scene.add(arrival);
+      refused = frame({ presented: false, normals: false });
+      assert.equal(refused.some(([, name]) => name === 'arrival'), true,
+        'a near body is never blanked while its missed program links');
+      assert.equal(links, beforeArrival + 1);
+      now = 1600;
+      released = frame({ presented: false, normals: false });
+    } finally {
+      scene.remove(arrival);
+      guard.restore();
+    }
+    assert.equal(released.some(([pass, name]) => pass === 'color' && name === 'arrival'), true);
+    assert.equal(renderer.__sfCompileFailOpen | 0, 0, 'there is no delayed fail-open path');
+    assert.equal(links, beforeArrival + 1);
+
+    retireScenePipelineReadinessPrograms(renderer);
+    canvas.emit('webglcontextlost', { preventDefault() {} });
+    assert.deepEqual(frame(), [], 'a lost context still refuses the draw');
+    canvas.emit('webglcontextrestored');
+    const beforeRecovery = links;
+    assert.deepEqual(frame().map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));
+    assert.ok(links > beforeRecovery, 'restored missing variants link once rather than blanking the body');
+    frame({ presented: false });
+    const recovered = frame();
+    assert.deepEqual(recovered.map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));
+    assert.ok(recovered.every(([, , program]) => program > fitted.at(-1)[2]));
+  } finally {
+    for (const resource of [geometry, oldMaterial, nextMaterial, newActorMaterial, normalMaterial, colorTarget, normalTarget]) {
+      resource.dispose();
+    }
+    renderer.dispose();
+  }
 });
 
 test('retail Three reuses reflected programs across material disposal with bounded retention', () => {

@@ -15,38 +15,10 @@ import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.j
 import { resolveTouchDrawableSession } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { cookLiveSceneGpu } from '../src/render/liveSceneCook.js';
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
-import { waitForCurrentRenderPipelines, waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
+import { waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
-
-test('loading waitForCurrentRenderPipelines drains optional post-opening pipelines after the exact plan', async () => {
-  const timeline = [];
-  const state = {
-    mode: 'loading',
-    render: stageLoadSession({
-      'promises.pipelinePrecompile': Promise.resolve(),
-      captureOpeningSubmissionPlan: () => {
-        timeline.push('exact:capture');
-        return { complete: true, firstPlayablePipelineSet: { complete: true } };
-      },
-      drainOpeningSubmissionPlan: async () => {
-        timeline.push('exact:drain');
-      },
-      preparePostOpeningPipelines: async () => {
-        timeline.push('post-opening');
-        return { skipped: false };
-      },
-    }),
-  };
-
-  assert.equal(await waitForCurrentRenderPipelines(state), true);
-  assert.deepEqual(timeline, ['exact:capture', 'exact:drain', 'post-opening']);
-  assert.equal(typeof getLoadSession(state).promises.postOpeningPipelines?.then, 'function');
-  assert.equal(typeof getLoadSession(state).promises.liveSceneCook?.then, 'function');
-  assert.equal(state.render.liveSceneCook.skipped, true);
-  assert.equal(state.render.liveSceneCook.reason, 'no-live-scene');
-});
 
 test('cookLiveSceneGpu compiles and uploads the live scene subjects', async () => {
   const calls = [];
@@ -102,21 +74,6 @@ test('flight mode refuses a live-scene cook so dummy mid-flight prewarm stays de
   });
   assert.equal(result.skipped, true);
   assert.equal(result.reason, 'not-loading');
-});
-
-test('post-opening drain is optional so existing loading mocks without it still pass', async () => {
-  const state = {
-    mode: 'loading',
-    render: stageLoadSession({
-      'promises.pipelinePrecompile': Promise.resolve(),
-      captureOpeningSubmissionPlan: () => ({
-        complete: true,
-        firstPlayablePipelineSet: { complete: true },
-      }),
-      drainOpeningSubmissionPlan: async () => {},
-    }),
-  };
-  assert.equal(await waitForCurrentRenderPipelines(state), true);
 });
 
 test('standard materials pick up the live PMREM so compile and first bloom share the env key', () => {
@@ -282,28 +239,6 @@ test('GPU residency recooks the live scene with a real present after maps land',
   assert.equal(typeof getLoadSession(state).promises.liveScenePresent?.then, 'function');
 });
 
-test('pipeline warmup does not whole-scene 1x1 when prepareLiveSectorBeforeFlight will cook', async () => {
-  const cooked = [];
-  const state = {
-    mode: 'loading',
-    render: stageLoadSession({
-      'promises.pipelinePrecompile': Promise.resolve(),
-      captureOpeningSubmissionPlan: () => ({
-        complete: true,
-        firstPlayablePipelineSet: { complete: true },
-      }),
-      drainOpeningSubmissionPlan: async () => {},
-      prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
-      cookLiveSceneGpu: async () => {
-        cooked.push('warmup-whole-scene');
-        return { skipped: false, liveScene: true };
-      },
-    }),
-  };
-  assert.equal(await waitForCurrentRenderPipelines(state), true);
-  assert.deepEqual(cooked, []);
-});
-
 test('GPU residency prefers a live-sector upgrade drain before the present cook', async () => {
   const timeline = [];
   const state = {
@@ -360,7 +295,7 @@ test('admission queues compiles during loading and retries the starting sector a
     'loading still bypasses the broad authored-root watermark');
   assert.match(renderer, /if \(subject\) void admitSubjectPipelines\(subject/);
   assert.match(renderer, /opening\.pendingPostOpeningSector/);
-  assert.match(renderer, /preparePostOpeningPipelines/);
+  assert.match(renderer, /await state\.render\.preparePostOpeningPipelines\(\)/);
   assert.match(renderer, /live-scene-cook-owns-next-sector/);
   assert.match(renderer, /cookLiveSceneGpu/);
   assert.match(renderer, /revealSubjectForCompile/);
@@ -430,12 +365,9 @@ test('admission queues compiles during loading and retries the starting sector a
   // markSubjectPipelinesPending latches strict-true admission and counts co-held roots before
   // releasing the latch (accab5a30: residency waits for upload settle, not just compile).
   assert.match(renderer, /markSubjectPipelinesPending[\s\S]{0,300}?pending === true[\s\S]{0,200}?data\.pipelinesPending = true/);
-  assert.match(readiness, /preparePostOpeningPipelines/);
-  assert.match(readiness, /liveScenePresentReady/);
+  assert.match(readiness, /promises\.liveScenePresent = presentCook/);
   assert.match(readiness, /prepareLiveSectorBeforeFlight/);
-  assert.match(readiness, /typeof render.prepareLiveSectorBeforeFlight !== 'function'/);
   assert.match(readiness, /Same-sector F9 recook skips the opening 1x1/);
-  assert.match(readiness, /Recapturing first-picture compiled 37 extra programs/);
   assert.match(renderer, /session-recook-keep-gpu/);
   assert.match(renderer, /reattachResidentGpuMeshes/);
   assert.match(renderer, /restored hulls showed status missing/);
