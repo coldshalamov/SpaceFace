@@ -13,6 +13,8 @@ import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotB
 import { createTimeEffects } from '/src/core/timeEffects.js';
 import * as THREE from 'three';
 import { render } from '/src/render/renderer.js';
+import { applyQualityPreset } from '/src/core/videoSettingsDefaults.js';
+import { opaqueSortStats, resetOpaqueSortStats } from '/src/render/opaqueStateSort.js';
 import { visualFactoryFallbackCount } from '/src/render/visualFactory.js';
 import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/src/render/partsLibrary.js';
 import { resetWorldFrame } from '/src/render/worldFrame.js';
@@ -244,6 +246,10 @@ export const api = {
     // WS_RESOLUTION=720|1080|native picks the player's Render resolution setting for this still.
     const wsResolution = window.__wsFlags && window.__wsFlags.resolution;
     if (wsResolution && rt.state.settings && rt.state.settings.video) rt.state.settings.video.resolution = wsResolution === 'native' ? 'native' : Number(wsResolution);
+    // The frame bench (world-stills `time`) pins the player's Balanced preset before init,
+    // so the numbers describe the shipped default picture, not whatever a profile carried.
+    const wsPreset = window.__wsFlags && window.__wsFlags.preset;
+    if (wsPreset && rt.state.settings) applyQualityPreset(rt.state.settings, String(wsPreset));
     if (window.__wsFlags && window.__wsFlags.graph && rt.state.settings && rt.state.settings.video) rt.state.settings.video.renderGraph = true; // WS_GRAPH=1: the High preset's render graph route
     // WS_DECAL=concord|frontier|industrial|borrowed_time paints the player's hull with that decal, as history wear would.
     const wsDecal = window.__wsFlags && window.__wsFlags.decal;
@@ -413,6 +419,94 @@ export const api = {
         programs: info.programs ? info.programs.length : prog, geometries: info.memory.geometries, textures: info.memory.textures,
         lights: lights.length, lightKinds: lights.sort().join(',') },
       fallbacks: visualFactoryFallbackCount.count,
+    };
+  },
+
+  /**
+   * The frame bench (fh2-perf-frame-bench): time `frames` frozen presented frames on the
+   * settled still — prepareFrame and drawPreparedFrame separately, wall-clocked with the
+   * real clock (the stepped clock owns performance.now while it is on). Counters are the
+   * ones a render job can move: GL draw calls in the frame, opaque program switches
+   * (counted inside opaqueStateSort, read as a per-frame delta), matrixWorld recomputes
+   * (Object3D.updateMatrixWorld entries that had work: needsUpdate or force), scene object
+   * count, and JS heap growth per frame across the measured loop (gc'd at both ends when
+   * the page was launched with --expose-gc). Warmup frames run untimed first so first-use
+   * program links and uploads are not charged to the steady frame. Call after settle().
+   */
+  benchTime({ frames = 240, warmup = 30 } = {}) {
+    const r = S.rt.state.render;
+    const info = r.renderer.info;
+    const pct = (values, p) => {
+      if (!values.length) return null;
+      const sorted = [...values].sort((a, b) => a - b);
+      return +sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))].toFixed(3);
+    };
+    const summary = (values) => ({
+      p50: pct(values, 50), p95: pct(values, 95),
+      mean: values.length ? +(values.reduce((a, b) => a + b, 0) / values.length).toFixed(3) : null,
+    });
+    let sceneObjects = 0;
+    r.scene.traverse(() => { sceneObjects++; });
+    const bufferSize = r.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const heapNow = () => (typeof performance !== 'undefined' && performance.memory ? performance.memory.usedJSHeapSize : null);
+    const heapCollect = () => { try { if (typeof globalThis.gc === 'function') globalThis.gc(); } catch (_) { /* advisory */ } };
+    const heapGc = typeof globalThis.gc === 'function';
+    // Count matrixWorld recomputes for the bench only; restored before returning.
+    const proto = THREE.Object3D.prototype;
+    const originalUpdateMatrixWorld = proto.updateMatrixWorld;
+    let matrixRecomputes = 0;
+    proto.updateMatrixWorld = function countRecompute(force) {
+      if (this.matrixWorldNeedsUpdate || force) matrixRecomputes++;
+      return originalUpdateMatrixWorld.call(this, force);
+    };
+    const wasAutoReset = info.autoReset;
+    const prepareMs = [], drawMs = [], drawCalls = [], programSwitches = [], matrixUpdates = [];
+    resetOpaqueSortStats();
+    info.autoReset = false;
+    heapCollect();
+    const heapBefore = heapNow();
+    try {
+      for (let k = 0; k < warmup + frames; k++) {
+        clock.t = 1e7 + k * (1000 / 60); // frozen presentation step, as settle() leaves it
+        const switchesBefore = opaqueSortStats.switches;
+        const matrixBefore = matrixRecomputes;
+        const t0 = clock.real();
+        render.prepareFrame(1, DT);
+        poseMaw(); followShift();
+        const t1 = clock.real();
+        info.reset();
+        render.drawPreparedFrame();
+        const t2 = clock.real();
+        if (k >= warmup) {
+          prepareMs.push(t1 - t0);
+          drawMs.push(t2 - t1);
+          drawCalls.push(info.render.calls);
+          programSwitches.push(opaqueSortStats.switches - switchesBefore);
+          matrixUpdates.push(matrixRecomputes - matrixBefore);
+        }
+      }
+    } finally {
+      proto.updateMatrixWorld = originalUpdateMatrixWorld;
+      info.autoReset = wasAutoReset;
+    }
+    heapCollect();
+    const heapAfter = heapNow();
+    return {
+      frames, warmup,
+      preset: (S.rt.state.settings && S.rt.state.settings.video && S.rt.state.settings.video.qualityPreset) || null,
+      buffer: { width: bufferSize.x, height: bufferSize.y },
+      prepareFrameMs: summary(prepareMs),
+      drawPreparedFrameMs: summary(drawMs),
+      drawCalls: summary(drawCalls),
+      programSwitchesPerFrame: summary(programSwitches),
+      opaqueDrawsPerFrame: opaqueSortStats.draws / Math.max(1, frames),
+      matrixWorldUpdatesPerFrame: summary(matrixUpdates),
+      sceneObjects,
+      programs: info.programs ? info.programs.length : null,
+      heap: {
+        beforeBytes: heapBefore, afterBytes: heapAfter, gcAvailable: heapGc,
+        growthPerFrameBytes: heapBefore != null && heapAfter != null ? Math.round((heapAfter - heapBefore) / Math.max(1, frames)) : null,
+      },
     };
   },
 };

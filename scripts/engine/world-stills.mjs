@@ -7,6 +7,11 @@
 //   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
 //        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
+//   node scripts/engine/world-stills.mjs time [--only=id,id] [--resolution=720,1080]
+//        (fh2-perf-frame-bench: 240 frozen presented frames per still at the Balanced preset,
+//         1920x1080 viewport unless WS_VIEWPORT says otherwise; p50/p95 prepare+draw ms, draw
+//         calls, opaque program switches, scene objects, matrixWorld updates, heap/frame;
+//         JSON to .devshots/world-stills/time-bench.json, one TIME line per still)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss   (frame the live capital boss's mouth, not the player)
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss --maw=open   (look-dev: hold the Iron Maw's jaw open)
@@ -54,6 +59,26 @@ export const STILLS = [
   { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },
 ];
 
+/** The frame bench's fixed stills (fh2-perf-frame-bench): the crowded Foundry fight early and
+ *  late, the round-1 fight, and open-space Adventure traffic. The brief named the round-1 row
+ *  `swarm-r1-t900`; the still table calls it `foundry-r1-t900`, so the alias resolves to it. */
+export const TIME_IDS = ['foundry-r12-t300', 'foundry-r12-t700', 'foundry-r1-t900', 'adv-helios-traffic-t800'];
+export const TIME_ID_ALIASES = { 'swarm-r1-t900': 'foundry-r1-t900' };
+
+export function stillForTimeId(id) {
+  const resolved = TIME_ID_ALIASES[id] || id;
+  return STILLS.find((s) => s.id === resolved) || null;
+}
+
+export function timeStillsFor(onlyArg) {
+  if (!onlyArg) return STILLS.filter((s) => TIME_IDS.includes(s.id));
+  return String(onlyArg).split(',').map((raw) => {
+    const still = stillForTimeId(raw.trim());
+    if (!still) throw new Error(`time: unknown still id ${raw.trim()} (known: ${[...TIME_IDS, ...Object.keys(TIME_ID_ALIASES)].join(', ')})`);
+    return still;
+  });
+}
+
 /** Hand-built spec for a space-level Swarm start (no behaviour-lock replay exists for these arenas). The host
  *  (host.mjs buildArenaStartScene) turns boot.kind 'arena-start' into a sandbox survival launch in that arena. */
 export function arenaStartSpec(arenaId) {
@@ -93,7 +118,10 @@ const CHROMIUM_ARGS = process.env.WS_SOFTWARE ? SOFTWARE_ARGS : GPU_ARGS;
 async function shootGroup(server, pw, replay, stills, log, flags = {}) {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   const spec = specForStill(stills[0], manifest);
-  const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
+  // The frame bench asks for an explicit GC at its heap sample points; ordinary stills keep
+  // the plain launch flags so their pictures stay comparable with recorded ones.
+  const chromiumArgs = flags.time ? [...CHROMIUM_ARGS, '--js-flags=--expose-gc'] : CHROMIUM_ARGS;
+  const browser = await pw.chromium.launch({ headless: true, args: chromiumArgs });
   const out = [];
   try {
     // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
@@ -125,6 +153,11 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
       await page.evaluate(() => window.__WS__.attach());
       const settle = await page.evaluate(() => window.__WS__.settle());
+      if (flags.time) {
+        const bench = await page.evaluate((n) => window.__WS__.benchTime({ frames: n, warmup: 30 }), Number(flags.frames) > 0 ? Number(flags.frames) : 240);
+        out.push({ still, digest, pop, facts, settle, bench });
+        continue;
+      }
       const cap = await page.evaluate(() => window.__WS__.capture());
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
@@ -257,6 +290,43 @@ async function main() {
   const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
+  if (command === 'time') {
+    // One fixed bench (fh2-perf-frame-bench): Balanced preset, 1920x1080 viewport, display
+    // buffer size unless --resolution asks for 720/1080 rows explicitly. Runs on the ordinary
+    // stills route (own browser per still); the sim+renderer realm is this page's, so it
+    // benches prepare+draw, never the worker publication path.
+    if (!process.env.WS_VIEWPORT) process.env.WS_VIEWPORT = '1920x1080';
+    let timeWanted;
+    try { timeWanted = timeStillsFor(typeof argv.only === 'string' ? argv.only : null); }
+    catch (e) { console.log(String(e.message || e)); process.exitCode = 2; return; }
+    const resolutions = typeof argv.resolution === 'string' ? argv.resolution.split(',').map((s) => s.trim()).filter(Boolean)
+      : process.env.WS_RESOLUTION ? [process.env.WS_RESOLUTION] : [null];
+    const frames = Number(argv.frames) > 0 ? Number(argv.frames) : 240;
+    const rows = [];
+    for (const resolution of resolutions) {
+      const flags = { time: true, preset: 'medium', frames, ...(resolution ? { resolution } : {}) };
+      const results = await runAll(timeWanted, flags);
+      for (const r of results) {
+        const row = {
+          id: r.still.id, replay: r.still.replay || null, tick: r.still.tick,
+          viewport: process.env.WS_VIEWPORT || '1920x1080',
+          resolution: resolution || 'display-default',
+          ...(r.error ? { error: r.error } : { bench: r.bench }),
+        };
+        rows.push(row);
+        if (r.error) { console.log(`TIME ${row.id} res=${row.resolution}: ERROR ${r.error}`); continue; }
+        const b = r.bench;
+        console.log(`TIME ${row.id} res=${row.resolution} buffer=${b.buffer.width}x${b.buffer.height} preset=${b.preset} prepare p50=${b.prepareFrameMs.p50}ms p95=${b.prepareFrameMs.p95}ms draw p50=${b.drawPreparedFrameMs.p50}ms p95=${b.drawPreparedFrameMs.p95}ms calls=${b.drawCalls.p50} switches=${b.programSwitchesPerFrame.p50} scene=${b.sceneObjects} matrix=${b.matrixWorldUpdatesPerFrame.p50} heap/frame=${b.heap.growthPerFrameBytes}B programs=${b.programs}`);
+      }
+    }
+    const artifact = join(WORK, 'time-bench.json');
+    mkdirSync(WORK, { recursive: true });
+    writeFileSync(artifact, JSON.stringify({ schema: 'spaceface.frameBench.v1', generatedAt: new Date().toISOString(), frames, rows }, null, 1) + '\n');
+    const failures = rows.filter((r) => r.error).length;
+    console.log(`TIME ${rows.length} rows, ${failures} errors -> ${artifact}`);
+    process.exitCode = failures ? 1 : 0;
+    return;
+  }
   const t0 = Date.now();
   const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_GRAPH ? { graph: true } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
   const results = await runAll(wanted, lookFlags);
@@ -297,5 +367,5 @@ async function main() {
 }
 if (command === 'check' && process.exitCode) { /* set above */ }
 if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
-if (['record', 'check', 'show', 'compare'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
-console.log('usage: world-stills.mjs record|check|show');
+if (['record', 'check', 'show', 'compare', 'time'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+console.log('usage: world-stills.mjs record|check|show|time');

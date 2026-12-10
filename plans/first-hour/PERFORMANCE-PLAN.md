@@ -48,6 +48,28 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
 All projected sim savings are arithmetic from the recorded breakdown, not measurements of finished work. Stage 1
 produces the first current readings and the numbers get written back here.
 
+**Frame bench baseline (fh2-perf-frame-bench, 2026-12-10).** `node scripts/engine/world-stills.mjs time
+--resolution=720,1080`: 240 frozen presented frames per still after settle and 30 warmup, Balanced preset
+(`medium`), 1920x1080 viewport, on this laptop iGPU through the game lock. p50/p95 CPU ms per frame; counters
+(draw calls, opaque program switches counted inside `opaqueStateSort`, matrixWorld recomputes) were identical
+within every run. Heap growth per frame 0 B in all rows (GC'd sample at both ends). The drawing buffer measured
+1920x1080 at both resolutions (the display-size buffer; the resolution setting picks the content raster), so the
+720/1080 split is a content-size split, not a buffer split. The machine was busy with other lanes during the
+reading: treat p95 spikes as noise, and note scene/calls move a little between separate boots as async authored
+admission lands (worst: foundry-r12-t300). Reproduce with the same command; JSON lands in
+`.devshots/world-stills/time-bench.json`.
+
+| Still | Res | prepare p50/p95 ms | draw p50/p95 ms | calls | switches | scene objects | matrixWorld/frame |
+|---|---|---|---|---|---|---|---|
+| foundry-r12-t300 | 720 | 7.62 / 13.78 | 6.79 / 13.41 | 62 | 11 | 596 | 78 |
+| foundry-r12-t700 | 720 | 6.99 / 8.58 | 5.55 / 7.36 | 70 | 11 | 646 | 226 |
+| foundry-r1-t900 | 720 | 5.59 / 8.21 | 6.23 / 8.54 | 120 | 16 | 798 | 269 |
+| adv-helios-traffic-t800 | 720 | 5.35 / 6.86 | 7.90 / 10.13 | 99 | 12 | 1153 | 339 |
+| foundry-r12-t300 | 1080 | 6.84 / 22.44 | 5.90 / 23.87 | 71 | 12 | 440 | 78 |
+| foundry-r12-t700 | 1080 | 7.87 / 14.10 | 5.73 / 10.07 | 78 | 13 | 644 | 226 |
+| foundry-r1-t900 | 1080 | 4.64 / 6.88 | 4.36 / 6.66 | 82 | 12 | 781 | 268 |
+| adv-helios-traffic-t800 | 1080 | 4.54 / 5.25 | 6.99 / 8.24 | 97 | 12 | 1130 | 319 |
+
 ## 3. Work stages
 
 The owner's frame is bound by the main thread (drawPreparedFrame 15.75 ms, prepare 8.19, a 100 ms task in round 12). A

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { createOpaqueStateSort, __test } from '../src/render/opaqueStateSort.js';
+import { createOpaqueStateSort, opaqueSortStats, resetOpaqueSortStats, __test } from '../src/render/opaqueStateSort.js';
 
 // Fake renderer.properties: material -> { currentProgram: { id } }.
 function rendererWith(programs) {
@@ -41,6 +41,22 @@ test('renderOrder still orders inside a segment (big occluders first, under-laye
   const list = [item('grout', grout, 0, 1), item('plate', plate, 0, 0)];
   sort(list);
   assert.deepEqual(list.map((i) => i.name), ['plate', 'grout']);
+});
+
+test('bench counters count sorts, draws and adjacent program switches (fh2-perf-frame-bench)', () => {
+  const a = mat(); const b = mat();
+  const sort = createOpaqueStateSort(rendererWith(new Map([[a, 7], [b, 3]])));
+  resetOpaqueSortStats();
+  // Sorted order is b (program 3) then the two a draws (program 7): exactly one switch.
+  sort([item('a1', a, 9), item('b', b, 5), item('a2', a, 2)]);
+  assert.equal(opaqueSortStats.sorts, 1);
+  assert.equal(opaqueSortStats.draws, 3);
+  assert.equal(opaqueSortStats.switches, 1);
+  assert.equal(opaqueSortStats.lastSwitches, 1);
+  assert.equal(opaqueSortStats.lastDraws, 3);
+  assert.equal(sort.stats, opaqueSortStats);
+  resetOpaqueSortStats();
+  assert.equal(opaqueSortStats.switches, 0);
 });
 
 test('called as a plain comparator by an unpatched three it keeps traversal order', () => {

@@ -35,6 +35,21 @@ function byState(a, b) {
     || (a.__sfMaterialKey - b.__sfMaterialKey) || (a.z - b.z) || (a.__sfOrder - b.__sfOrder);
 }
 
+// Bench counters (fh2-perf-frame-bench): the world-stills `time` bench reads the per-frame
+// delta of these to report opaque program switches. Counting only — the sorted order above
+// never reads them, and a switch is one adjacent pair in the final list whose program ids
+// differ (barrier draws included: binding a different program for one is still a bind).
+// Module-level because the renderer creates the sorter; the host reads the shared object.
+export const opaqueSortStats = { sorts: 0, draws: 0, switches: 0, lastSwitches: 0, lastDraws: 0 };
+
+export function resetOpaqueSortStats() {
+  opaqueSortStats.sorts = 0;
+  opaqueSortStats.draws = 0;
+  opaqueSortStats.switches = 0;
+  opaqueSortStats.lastSwitches = 0;
+  opaqueSortStats.lastDraws = 0;
+}
+
 function programIdFor(props, material) {
   if (!props || typeof props.get !== 'function' || !material) return 0;
   const rec = props.get(material);
@@ -76,9 +91,21 @@ export function createOpaqueStateSort(renderer) {
       }
     }
     sortRange(list, start, n);
+    let switches = 0, prevProgram = 0;
+    for (let i = 0; i < n; i++) {
+      const program = programIdFor(props, list[i].material);
+      if (i > 0 && program !== prevProgram) switches++;
+      prevProgram = program;
+    }
+    opaqueSortStats.sorts++;
+    opaqueSortStats.draws += n;
+    opaqueSortStats.switches += switches;
+    opaqueSortStats.lastSwitches = switches;
+    opaqueSortStats.lastDraws = n;
   }
   // Read by the vendored WebGLRenderList.sort: hand over the whole list instead of a comparator.
   opaqueStateSort.sortsWholeList = true;
+  opaqueStateSort.stats = opaqueSortStats;
   return opaqueStateSort;
 }
 
