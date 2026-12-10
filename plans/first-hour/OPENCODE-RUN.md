@@ -12,6 +12,36 @@ agent runs.
 
 ## Lead notes (newest first; read these at the start of every batch, and they override anything below)
 
+- **12-09 14:30: PERFORMANCE FIRST, THEN EVERYTHING ELSE.** The owner's top worry is that the game is too slow and
+  hitchy to play.
+  - **The plan is `plans/first-hour/PERFORMANCE-PLAN.md`; read it in full now.** It fixes the target architecture
+    and orders the work in stages. Every performance job in `fh2-jobs.json` carries `perfStage`, and stage 5 and 6
+    jobs also carry `perfSlot`.
+  - **Pick order:** open performance jobs by `perfStage`, then `perfSlot`, then wave, with dependencies met. Run
+    the sim lane and the render lane side by side, as the plan says.
+  - **Stage 1 comes first.** Its bench jobs (`fh2-perf-job-lint`, `fh2-perf-bench-rows`, `fh2-perf-frame-bench`,
+    `fh2-perf-frame-bench-gpu`, `fh2-perf-main-lane-bench`, the two proof-record jobs and `fh2-perf-p99-gate`) give
+    every later job its number. Build them before anything else.
+  - **When no performance job is ready,** take any other open job by the normal rules. Do not sit idle, and do not
+    stop until all jobs are done.
+  - **The skip list below is partly lifted.** The Claude lane that was landing the engine rebuild stopped in a
+    machine crash, so these are yours now, in stage order:
+    - `fh2-engine-sim-a1-land-pr1365-grid`, then `fh2-engine-sim-a1-land-pr1365`;
+    - `fh2-engine-sim-11` through `-28b`;
+    - every `kind: "rebuild"` job.
+
+    Render *engine* jobs are yours too: the instance chain, main-thread bookkeeping deletes, readers, the render
+    table, benches and the clock. Still skip jobs whose deliverable is how something looks: shader art, materials,
+    models, VFX looks, lighting looks.
+  - **Every performance job follows its brief's bench rule.**
+    - Run its one bench once before and once after.
+    - Land it if the number moved past noise; otherwise revert it and write two lines in the brief.
+    - Never re-run a bench to chase a better number, never start a capture campaign, never tune values back and
+      forth. Structure is replaced and the old path is deleted in the same job.
+  - **The stage 1 gate is not yours.** The lead's laptop play session and Settings check happen when the lead is
+    back. Keep building both lanes; the plan says nothing is cancelled by the gate.
+  - **Stay on the plan.** If you notice something interesting that is not your current job, write one line in
+    `.devshots/opencode/run-log.md` under "Noticed" and go back to the job. Never start unlisted work.
 - 12-09 11:20: check:sim and check:sim:v3 are green again at 4c524ecf484. The 47a golden and 9 replay goldens (swarm-r1..r4, chain, restart, tether-throw, r12-tape, adv-47a) were re-recorded for the 09/09B Swarm shelf changes. A red against those goldens after that commit is new: treat it as caused by the job that moved it.
 - 12-09 10:40: 20 new jobs (GPU frame cost, HUD writes only on change, memory freed on leaving a room, stability) are in the job list. plans/first-hour/audit-ops-2026-12-09.json lists 69 audit findings on older open jobs (drop = already done or obsolete, merge, reprioritize, retier, reseat), each with evidence. Before you build a job, check whether it has an op there and follow it if the evidence holds.
 - **12-09 10:05.** The run starts now.
