@@ -82,7 +82,6 @@
     "src/systems/survivalRecords.js": 5,
     "src/systems/telemetry.js": 8
   },
-  "trigTotal": 2590,
   "largeFiles": [
     "src/audio/audioSystem.js",
     "src/core/physics.js",

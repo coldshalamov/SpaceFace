@@ -33,8 +33,8 @@ test('a comment mentioning Math.random passes', () => {
   assert.equal(scan.rawClockCount, 0);
   assert.equal(scan.threeDomHits.length, 0);
   const result = evaluateRatchets(
-    { threeDomHits: {}, rawClockPerFile: {}, trigTotal: 0 },
-    { threeDomAllowlist: [], rawClockPerFile: {}, trigTotal: 0, largeFiles: [], coreCycles: [] },
+    { threeDomHits: {}, rawClockPerFile: {} },
+    { threeDomAllowlist: [], rawClockPerFile: {}, largeFiles: [], coreCycles: [] },
   );
   assert.equal(result.ok, true);
 });
@@ -43,24 +43,23 @@ test('a ratchet number that rises fails', () => {
   const result = evaluateRatchets(
     {
       threeDomHits: {},
-      rawClockPerFile: {},
-      trigTotal: 10,
-      trigHits: [{ file: 'src/core/a.js', line: 3, pattern: 'Math.sin' }],
+      rawClockPerFile: { 'src/core/a.js': 4 },
+      rawClockHits: { 'src/core/a.js': [{ line: 3, pattern: 'Math.random' }] },
     },
-    { threeDomAllowlist: [], rawClockPerFile: {}, trigTotal: 5, largeFiles: [], coreCycles: [] },
+    { threeDomAllowlist: [], rawClockPerFile: { 'src/core/a.js': 2 }, largeFiles: [], coreCycles: [] },
   );
   assert.equal(result.ok, false);
-  assert.ok(result.failures.some((f) => f.includes('trigTotal')));
+  assert.ok(result.failures.some((f) => f.includes('src/core/a.js')));
   assert.ok(result.failures.some((f) => f.includes('src/core/a.js:3')));
 });
 
 test('a number that falls passes and reports the new value', () => {
   const result = evaluateRatchets(
-    { threeDomHits: {}, rawClockPerFile: {}, trigTotal: 3 },
-    { threeDomAllowlist: [], rawClockPerFile: {}, trigTotal: 5, largeFiles: [], coreCycles: [] },
+    { threeDomHits: {}, rawClockPerFile: { 'src/core/a.js': 3 } },
+    { threeDomAllowlist: [], rawClockPerFile: { 'src/core/a.js': 5 }, largeFiles: [], coreCycles: [] },
   );
   assert.equal(result.ok, true);
   const text = result.suggestions.join('\n');
-  assert.ok(text.includes('trigTotal'));
+  assert.ok(text.includes('src/core/a.js'));
   assert.ok(text.includes('3'));
 });

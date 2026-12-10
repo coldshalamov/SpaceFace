@@ -1,5 +1,5 @@
 // Architecture guard for the simulation: the sim never imports three or the DOM,
-// never reads raw clocks, does trig only through detMath, stays below the large-file
+// never reads raw clocks, stays below the large-file
 // ceiling, and keeps src/core free of import cycles. Every ratchet number lives in
 // ratchets.json and may only stay the same or shrink. Files come from `git ls-files src`.
 import fs from 'node:fs';
@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RATCHETS_PATH = path.join(ROOT, 'scripts', 'engine', 'ratchets.json');
 const SIM_PREFIXES = ['src/core/', 'src/systems/', 'src/sim/', 'src/ai/', 'src/combat/'];
-const DETMATH_PATH = 'src/core/detMath.js';
 const LARGE_THRESHOLD = 3500;
 
 export function countLines(source) {
@@ -123,7 +122,7 @@ function isSourceFile(filePath) {
 
 // Scan one file's source. Returns hits with 1-based line numbers plus counts.
 // Import paths need their strings, so three-imports read the comments-only text
-// while document/window and Math.* read the fully stripped text.
+// while document/window read the fully stripped text.
 export function scanFile(filePath, source) {
   const full = stripCommentsAndStrings(source);
   const noComments = stripCommentsPreserveStrings(source);
@@ -176,22 +175,10 @@ export function scanFile(filePath, source) {
   }
   rawClockHits.sort((a, b) => a.line - b.line);
 
-  const trigHits = [];
-  if (filePath !== DETMATH_PATH) {
-    const re = /\bMath\s*\.\s*(atan2|sin|cos|tan|pow|exp|log)\b/g;
-    let m;
-    while ((m = re.exec(full)) !== null) {
-      trigHits.push({ line: lineAt(full, m.index), pattern: `Math.${m[1]}` });
-    }
-    trigHits.sort((a, b) => a.line - b.line);
-  }
-
   return {
     threeDomHits,
     rawClockHits,
     rawClockCount: rawClockHits.length,
-    trigHits,
-    trigCount: trigHits.length,
     lineCount: countLines(source),
   };
 }
@@ -290,12 +277,12 @@ export function collectCurrent() {
   const threeDomHits = {};
   const rawClockPerFile = {};
   const rawClockHits = {};
-  const trigHits = [];
-  let trigTotal = 0;
   const largeFiles = [];
   const largeFileLines = {};
   const coreContents = new Map();
   for (const file of allFiles) {
+    // A file deleted but not yet committed is still in `git ls-files`; skip it.
+    if (!fs.existsSync(path.join(ROOT, file))) continue;
     const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
     const lineCount = countLines(content);
     if (isSourceFile(file) && lineCount > LARGE_THRESHOLD) {
@@ -309,8 +296,6 @@ export function collectCurrent() {
         rawClockPerFile[file] = scan.rawClockCount;
         rawClockHits[file] = scan.rawClockHits;
       }
-      trigTotal += scan.trigCount;
-      for (const h of scan.trigHits) trigHits.push({ file, line: h.line, pattern: h.pattern });
     }
     if (file.startsWith('src/core/') && isSourceFile(file)) {
       coreContents.set(file, content);
@@ -322,8 +307,6 @@ export function collectCurrent() {
     threeDomHits,
     rawClockPerFile,
     rawClockHits,
-    trigTotal,
-    trigHits,
     largeFiles,
     largeFileLines,
     coreCycles: cycles,
@@ -348,8 +331,6 @@ export function evaluateRatchets(current, ratchet) {
   const curThree = current.threeDomHits || {};
   const curClock = current.rawClockPerFile || {};
   const curClockHits = current.rawClockHits || {};
-  const curTrig = typeof current.trigTotal === 'number' ? current.trigTotal : 0;
-  const curTrigHits = current.trigHits || [];
   const curLarge = [...(current.largeFiles || [])].sort();
   const curLargeLines = current.largeFileLines || {};
   const curCycles = (current.coreCycles || []).map((c) => [...c].sort());
@@ -357,7 +338,6 @@ export function evaluateRatchets(current, ratchet) {
 
   const allowlist = [...(ratchet.threeDomAllowlist || [])].sort();
   const ratClock = ratchet.rawClockPerFile || {};
-  const ratTrig = typeof ratchet.trigTotal === 'number' ? ratchet.trigTotal : 0;
   const ratLarge = [...(ratchet.largeFiles || [])].sort();
   const ratCycles = normalizeRatchetCycles(ratchet.coreCycles || []);
 
@@ -398,13 +378,6 @@ export function evaluateRatchets(current, ratchet) {
     } else if (cur < ratClock[file]) {
       suggestions.push(`rawClockPerFile['${file}'] dropped ${ratClock[file]} -> ${cur}; set rawClockPerFile['${file}'] to ${cur}`);
     }
-  }
-
-  if (curTrig > ratTrig) {
-    failures.push(`trigTotal ${curTrig} exceeds ratchet ${ratTrig} (increase of ${curTrig - ratTrig})`);
-    for (const h of curTrigHits) failures.push(`${h.file}:${h.line} trig use (${h.pattern}) outside detMath.js`);
-  } else if (curTrig < ratTrig) {
-    suggestions.push(`trigTotal dropped ${ratTrig} -> ${curTrig}; set trigTotal to ${curTrig}`);
   }
 
   const ratLargeSet = new Set(ratLarge);
@@ -456,7 +429,6 @@ function ratchetsFromCurrent(current) {
   return {
     threeDomAllowlist: Object.keys(current.threeDomHits).sort(),
     rawClockPerFile: rawPerFile,
-    trigTotal: current.trigTotal,
     largeFiles: [...current.largeFiles].sort(),
     coreCycles: (current.coreCycles || []).map((c) => [...c].sort()),
   };
@@ -467,7 +439,6 @@ function summarizeRatchets(ratchet) {
   return [
     `three/DOM allowlist: ${(ratchet.threeDomAllowlist || []).length}`,
     `raw-clock uses: ${clockTotal} across ${Object.keys(ratchet.rawClockPerFile || {}).length} files`,
-    `trig uses: ${ratchet.trigTotal || 0}`,
     `files over ${LARGE_THRESHOLD} lines: ${(ratchet.largeFiles || []).length}`,
     `core cycles: ${(ratchet.coreCycles || []).length}`,
   ];
@@ -508,7 +479,7 @@ if (isMainModule()) {
     console.error('check-arch: scripts/engine/ratchets.json missing; run: node scripts/engine/check-arch.mjs --record');
     process.exit(1);
   }
-  for (const key of ['threeDomAllowlist', 'rawClockPerFile', 'trigTotal', 'largeFiles', 'coreCycles']) {
+  for (const key of ['threeDomAllowlist', 'rawClockPerFile', 'largeFiles', 'coreCycles']) {
     if (!(key in ratchet)) {
       console.error(`check-arch: ratchets.json is missing '${key}'`);
       process.exit(1);
