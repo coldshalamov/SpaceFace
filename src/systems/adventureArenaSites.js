@@ -14,6 +14,7 @@
 import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { cinderSluicePhase, CINDER_SLUICE_SITE_ID } from '../data/environmentalMachinery.js';
+import { updateAdventureEpisodes } from './adventureEpisodes.js';
 
 export const ADVENTURE_ARENA_SITE_RADIUS = 520;
 
@@ -235,6 +236,10 @@ export function updateAdventureArenaSites(state, bus, dt, helpers) {
   const player = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
   if (!player || !player.pos) return;
+  // Episode rings (fh2-content-first-hour-episode-frame) ride this same tick slot, ahead of
+  // the site-radius gate below: an episode ring is wider than a site's activation radius and
+  // a spawned cast must keep tracking after the player flies out of the ring.
+  updateAdventureEpisodes(state, bus, dt, helpers);
   const docked = !!(state.ui && (state.ui.docked === true || state.ui.dockedStationId != null));
 
   const bag = siteWorldBag(state);
