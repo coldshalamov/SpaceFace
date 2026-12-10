@@ -72,31 +72,86 @@ export function createWorkerRestartSession(view) {
 // Recovery follows the newest durable save — manual (quick/numbered) or autosave alike —
 // not merely the slot that was loaded. Completions carry the envelope stamp so a receipt
 // that settles late for an older capture never replaces newer progress.
+//
+// Every durable slot of the current campaign stays a candidate, so deleting the newest
+// save (from the pause menu's save screen) falls back to the newest slot that still
+// survives instead of stranding the player at the title. A committed restore starts a
+// new campaign's candidate set at the loaded slot; reloading the same slot keeps it.
+// The slot named by a game:load press (Continue, Load Game) is held as pending until
+// its restore commits, fails or the run exits — a worker death in that window recovers
+// the slot the player actually pressed, not the previous campaign's save.
 export function trackWorkerRecoverySlot(bus) {
-  let slot = null;
-  let savedAtMs = null;
-  const clear = () => { slot = null; savedAtMs = null; };
+  const candidates = new Map(); // slot -> { stampMs, seq }
+  let choice = null;
+  let pending = null;
+  let seq = 0;
+  const clear = () => { candidates.clear(); choice = null; pending = null; };
   const stampMsOf = (value) => {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     const ms = Date.parse(value ?? '');
     return Number.isFinite(ms) ? ms : null;
   };
+  const remember = (slot, stampMs) => {
+    const known = candidates.get(slot);
+    const keptStamp = stampMs !== null && known?.stampMs !== null && known?.stampMs !== undefined
+      ? Math.max(stampMs, known.stampMs)
+      : (stampMs ?? known?.stampMs ?? null);
+    candidates.set(slot, { stampMs: keptStamp, seq: ++seq });
+    return keptStamp;
+  };
+  const newestSurviving = () => {
+    let best = null;
+    let bestStamp = -Infinity;
+    let bestSeq = -1;
+    for (const [slot, candidate] of candidates) {
+      const stamp = candidate.stampMs ?? -Infinity;
+      if (stamp > bestStamp || (stamp === bestStamp && candidate.seq > bestSeq)) {
+        best = slot; bestStamp = stamp; bestSeq = candidate.seq;
+      }
+    }
+    return best;
+  };
   bus.on('game:new', clear);
   bus.on('game:exitToMenu', clear);
+  bus.on('game:load', (payload) => {
+    const slot = payload?.slot;
+    // 'latest' is an alias the tracker cannot resolve; the menus that press
+    // Continue/Load Game always name the concrete slot.
+    if (typeof slot === 'string' && slot && slot !== 'latest') pending = slot;
+  });
   bus.on('save:restoreCommitted', (receipt) => {
     if (!receipt?.slot) return;
-    slot = receipt.slot;
-    savedAtMs = null;
+    pending = null;
+    if (receipt.slot !== choice) {
+      const stampMs = candidates.get(receipt.slot)?.stampMs ?? null;
+      candidates.clear();
+      candidates.set(receipt.slot, { stampMs, seq: ++seq });
+    } else {
+      remember(receipt.slot, candidates.get(receipt.slot)?.stampMs ?? null);
+    }
+    choice = receipt.slot;
   });
   bus.on('save:completed', (receipt) => {
     if (!receipt?.slot) return;
     const stampMs = stampMsOf(receipt.savedAt);
-    if (stampMs !== null) {
-      if (savedAtMs !== null && stampMs < savedAtMs) return;
-      savedAtMs = stampMs;
-    }
-    slot = receipt.slot;
+    const choiceStamp = choice ? (candidates.get(choice)?.stampMs ?? null) : null;
+    remember(receipt.slot, stampMs);
+    // A receipt that settles late for an older capture stays a surviving
+    // candidate but never replaces the newer choice.
+    if (stampMs !== null && choiceStamp !== null && stampMs < choiceStamp) return;
+    choice = receipt.slot;
   });
-  bus.on('save:deleted', (receipt) => { if (receipt?.slot === slot) clear(); });
-  return () => slot;
+  bus.on('save:error', (receipt) => {
+    if (!pending) return;
+    // The deferred-restore catch reports the generic 'latest' alias for the
+    // load already in flight; a named slot only fails its own pending load.
+    if (receipt?.slot === pending || receipt?.slot === 'latest') pending = null;
+  });
+  bus.on('save:deleted', (receipt) => {
+    if (!receipt?.slot) return;
+    candidates.delete(receipt.slot);
+    if (pending === receipt.slot) pending = null;
+    if (choice === receipt.slot) choice = newestSurviving();
+  });
+  return () => pending ?? choice;
 }

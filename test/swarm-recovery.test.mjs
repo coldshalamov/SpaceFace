@@ -113,3 +113,12 @@ test('a failure before the Swarm boot reply can recover the accepted launch', as
   assert.equal(recovered.survivalSetup.hullId, 'ship_hornet');
   assert.equal(recovered.swarmThreats, undefined, 'Draftless cannot suppress the recovery armory');
 });
+
+test('worker recovery at the menu still carries a load slot already in flight', () => {
+  const state = createGameState(47);
+  assert.equal(state.mode, 'menu');
+  // Continue pressed but loading mode has not landed yet: the slot the player
+  // picked must survive into the checkpoint, not strand them at the title.
+  assert.deepEqual(runtime.workerRecoveryCheckpoint(state, 'manual-2'), { slot: 'manual-2' });
+  assert.equal(runtime.workerRecoveryCheckpoint(state, null), null, 'no slot still recovers nothing at the idle title');
+});
