@@ -588,7 +588,7 @@ import {
   causeSilhouetteSegments,
 } from './vfx/effectsCause.js';
 import { godRankShipParams } from './shipMicroMotion.js';
-import { swarmRankTotal } from '../data/swarmRanks.js';
+import { isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
 import { resolveAdditionalActionVfxReceipt } from './vfx/actionEventRecipes.js';
 import { spawnCausalStructuralBurst } from './combat/causalStructuralBurst.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
@@ -3247,7 +3247,12 @@ export const vfx = {
     add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p));
     add('massSeed:stakeCast', (p) => this._ensurePowerFx()?.stakeCast(p, this.state));
     add('pilot:levelUp', (p) => this._ensurePowerFx()?.levelUp(p, this.state));
-    add('pilot:nodeTaken', (p) => this._ensurePowerFx()?.nodeTaken(p, this.state));
+    add('pilot:nodeTaken', (p) => {
+      // Ranked Swarm cards already flare the hull in the family colour on `swarm:rankUp`
+      // (fh2-feel-verbs-rank-up-moment); the legacy branch burst would double-flash the pick.
+      if (p && p.door === 'swarm' && isSwarmRankCardId(p.nodeId)) return;
+      this._ensurePowerFx()?.nodeTaken(p, this.state);
+    });
     add('fields:plowLaunched', (p) => this._ensurePowerFx()?.plowLaunched(p, this.state));
     add('massSeed:staked', (p) => this._ensurePowerFx()?.staked(p, this.state));
     add('massSeed:stakeReleased', (p) => this._powerFx?.stakeReleased(p, this.state));

@@ -40,7 +40,7 @@
 //
 // Fragment fill, not record count, is what a big soft sprite costs: forty large smoke puffs can
 // cost more than 4,000 sparks, and the count caps above cannot see that. A spawn-time cover
-// ledger (ring of 16 x 100 ms buckets indexed by expiry, no allocation) charges each spawn
+// ledger (ring of 64 x 100 ms buckets indexed by expiry, no allocation) charges each spawn
 // size0 x peak-size projected to scene pixels (one camera pixels-per-world-unit cached per
 // frame by the owner) against the preset budget in videoSettingsDefaults (poolCoverBudget).
 // Sparks and embers are tiny and are never dropped by cover; puff/streak/shard spawns clamp
@@ -110,12 +110,12 @@ const STRIDE = 28; // 7 x vec4 per record
 const EPOCH_REBASE_S = 900;
 // Residents probed (from a rotating cursor) for the weakest one when a family is saturated.
 const EVICT_PROBE = 16;
-// Cover ledger: 16 buckets of 100 ms indexed by expiry time (cover releases at the end of its
-// expiry bucket). A life longer than the 1.6 s window releases cover at the window edge; the
-// longest-lived family (ember, 2.4 s) is also one of the cheapest per sprite.
-export const GPU_PARTICLE_COVER_BUCKETS = 16;
+// Cover ledger: 64 buckets of 100 ms indexed by expiry time (cover releases at the end of its
+// expiry bucket). The ring is sized for the longest charged life plus a bucket — the capital
+// explosion-residue puff ((2.6 + 3 x 0.4) x 1.45 ~= 5.51 s) — so a charge lands in its actual
+// expiry bucket and can never wrap into the slot being swept while its sprite is still drawn.
+export const GPU_PARTICLE_COVER_BUCKETS = 64;
 export const GPU_PARTICLE_COVER_BUCKET_S = 0.1;
-const COVER_WINDOW_S = GPU_PARTICLE_COVER_BUCKETS * GPU_PARTICLE_COVER_BUCKET_S;
 // A spawn whose admission priority is above the ambient default (0.5 in
 // src/presentation/vfxAdmissionPriority.js) is a hero moment: it may exceed the cover budget
 // by this factor, never the reverse (existing slot eviction already only yields from the
@@ -882,8 +882,14 @@ export class GpuParticlePool {
 
   _coverCharge(amount, life) {
     if (!(amount > 0)) return;
-    const span = Math.min(Math.max(0, Number(life) || 0), COVER_WINDOW_S);
-    const bucket = Math.floor((this.clock + span) / GPU_PARTICLE_COVER_BUCKET_S);
+    const span = Math.max(0, Number(life) || 0);
+    const nowBucket = Math.floor(this.clock / GPU_PARTICLE_COVER_BUCKET_S);
+    // Charge to the actual expiry bucket; an over-long life saturates at the last bucket
+    // ahead instead of wrapping around the ring into a slot the sweep is about to clear.
+    const bucket = Math.min(
+      Math.floor((this.clock + span) / GPU_PARTICLE_COVER_BUCKET_S),
+      nowBucket + GPU_PARTICLE_COVER_BUCKETS - 1,
+    );
     const index = ((bucket % GPU_PARTICLE_COVER_BUCKETS) + GPU_PARTICLE_COVER_BUCKETS) % GPU_PARTICLE_COVER_BUCKETS;
     this._coverBuckets[index] += amount;
     this._coverTotal += amount;

@@ -11,6 +11,9 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { runSession } from '../src/systems/runSession.js';
+import { withPilotLiveNodesForTest, PILOT_LIVE_NODE_IDS } from '../src/data/pilotLive.js';
+import { SWARM_RANK_BOUNCE_ID } from '../src/data/swarmRanks.js';
 import { vfx } from '../src/render/vfx.js';
 import {
   RANK_UP_FAMILY_COLOURS,
@@ -137,4 +140,49 @@ test('a ranking receipt with no id flares nothing and words nothing', () => {
   } finally {
     h.destroy();
   }
+});
+
+test('a ranked pick through runSession: one hull flare, no legacy nodeTaken burst; unranked keeps the burst', () => {
+  withPilotLiveNodesForTest([...PILOT_LIVE_NODE_IDS], () => {
+    const h = boot(404);
+    try {
+      const fx = h.vfxSystem._powerFx;
+      assert.ok(fx, 'the VFX kit is warmed by init');
+      runSession.init({ state: h.state, bus: h.bus, helpers: {} });
+      h.state.tick = 0;
+      h.state.simTime = 0;
+      h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 5 });
+      for (const [from, to] of [['loadout', 'arena_intro'], ['arena_intro', 'wave_intro'], ['wave_intro', 'active']]) {
+        h.bus.emit('run:transitionRequested', { expectedPhase: from, nextPhase: to, reason: 'test', tick: 0 });
+      }
+      h.state.simTime = 2;
+      h.state.tick = 120;
+      const playerId = h.state.playerId;
+      assert.ok(playerId != null, 'the run has a player ship');
+      const pick = (id) => {
+        h.state.run.pilot = { ...h.state.run.pilot, banked: 1, offer: { cards: [id], rerolls: 0 } };
+        return runSession.choosePilotCard(h.state, 0);
+      };
+
+      const sparksBefore = fx.stats.particles;
+      assert.equal(pick(SWARM_RANK_BOUNCE_ID), true);
+      const nodeTaken = h.named('pilot:nodeTaken');
+      assert.equal(nodeTaken.length, 1, 'runSession still emits its nodeTaken receipt');
+      assert.equal(nodeTaken[0].payload.door, 'swarm');
+      assert.equal(nodeTaken[0].payload.nodeId, SWARM_RANK_BOUNCE_ID);
+      assert.equal(h.named('swarm:rankUp').length, 1, 'exactly one flare announcement');
+      const flare = rankUpFlareState(playerId, 2, false);
+      assert.ok(flare && flare.level > 0.9, 'one hull flare on the ranked pick');
+      assert.equal(fx.stats.particles, sparksBefore, 'no legacy branch burst for a ranked card');
+
+      assert.equal(rankUpFlareState(playerId, 2.26, false), null, 'the flare has expired');
+      assert.equal(pick('gunner_steady_hands'), true);
+      assert.equal(h.named('pilot:nodeTaken').length, 2);
+      assert.equal(h.named('swarm:rankUp').length, 1, 'an unranked card announces no flare');
+      assert.equal(rankUpFlareState(playerId, 2, false), null);
+      assert.ok(fx.stats.particles > sparksBefore, 'an unranked pick keeps the legacy nodeTaken burst');
+    } finally {
+      h.destroy();
+    }
+  });
 });

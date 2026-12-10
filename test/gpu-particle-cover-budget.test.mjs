@@ -126,9 +126,25 @@ test('streaks clamp too, the ledger returns to zero, and 600 spawn ticks allocat
   assert.equal(buckets.length, GPU_PARTICLE_COVER_BUCKETS);
   assert.equal(pool.stats, stats, 'stats stay one preallocated object');
 
-  pool.advance(2);
+  pool.advance(2.6);
   close(pool.coverTotal(), 0, 1e-6);
-  assert.ok(buckets.every((value) => value === 0), 'every bucket released after 2 s of event time');
+  assert.ok(buckets.every((value) => value === 0), 'every bucket released once the longest ember life has expired');
+  pool.dispose();
+  sheet.dispose();
+});
+
+test('a 3 s puff stays charged for its full life, not freed at the first bucket boundary', () => {
+  const { pool, sheet } = makePool(poolCoverBudgetForPreset('high')); // 6.0, admits unclamped
+  pool.advance(0.025);
+  const slot = pool.spawnPuff(0, 0, 0, 0, 0, 3.0, 4, 10, 0.5, 0, 0.3, 0.3, 0.3, 0, 0.5, 1, 0);
+  assert.notEqual(slot, -1);
+  close(pool.coverTotal(), 0.4);
+  pool.advance(0.11); // clock 0.135: past the 0.1 s boundary the old 16-bucket wheel freed it on
+  close(pool.coverTotal(), 0.4);
+  pool.advance(2.7); // clock 2.835, puff still drawn
+  close(pool.coverTotal(), 0.4);
+  pool.advance(0.4); // clock 3.235, past the end of its expiry bucket (3.1)
+  close(pool.coverTotal(), 0, 1e-6);
   pool.dispose();
   sheet.dispose();
 });
