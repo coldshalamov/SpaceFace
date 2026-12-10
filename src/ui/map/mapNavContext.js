@@ -424,6 +424,85 @@ export function resolveMapNavContext(input = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Accepted-episode goal (fh2-content-first-hour-episode-goal-marker)
+//
+// An accepted, uncleared episode has no objective op arming a waypoint, so the flight HUD used
+// to have nothing to point at: same-sector it hid the marker, cross-sector only the generic
+// mission-destination gate fallback fired (and the episode offer's destination sector is Helios,
+// not the ring's). The board-card seam (`episodeRingMarkers` on the ribbon record) already names
+// each such episode and its authored site centre; this resolves ONE of those records into the
+// physical fix the HUD arrow can fly at, using the same first-leg rule the chart's NEXT LEG row
+// uses: same sector -> the site centre itself; another sector -> the first hop toward it (the
+// first leg of the plotted `world.computeRoute` record when the caller hands one in, else the
+// caller's live gate fix). Pure model: no DOM, no route planning, no invented positions — a
+// cross-sector goal with no resolvable hop still returns its record with `pos: null`, honestly
+// unpointable, exactly like `resolveCrossSectorGateFix` with no live gate entity.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * @param {{
+ *   markers?: readonly object[],          episodeRingMarkers records, first usable one wins
+ *   currentSectorId?: string|null,
+ *   legs?: readonly {from?:string,to?:string}[]|null,  plotted computeRoute legs, if any
+ *   gateFix?: {pos?:{x:number,z:number}|null, label?:string, sectorId?:string|null}|null,
+ *   sectorNames?: Map<string,string>|Record<string,string>|null,
+ * }} [input]
+ * @returns {Readonly<object>|null} never throws; null when no marker can be a goal here
+ */
+export function resolveEpisodeGoal(input = {}) {
+  const src = input && typeof input === 'object' ? input : {};
+  const markers = Array.isArray(src.markers) ? src.markers : [];
+  const currentSectorId = src.currentSectorId ? String(src.currentSectorId) : null;
+  if (!markers.length || !currentSectorId) return null;
+  const marker = markers[0];
+  if (!marker || typeof marker !== 'object' || !marker.episodeId || !marker.sectorId) return null;
+  const sectorNames = src.sectorNames || null;
+  const base = {
+    episodeId: String(marker.episodeId),
+    label: String(marker.label || marker.placeName || 'Episode'),
+    placeName: marker.placeName ? String(marker.placeName) : null,
+    sectorId: String(marker.sectorId),
+    radiusWu: Number.isFinite(Number(marker.radiusWu)) ? Number(marker.radiusWu) : null,
+  };
+  if (String(marker.sectorId) === currentSectorId) {
+    const center = readXZ(marker.center);
+    // No authored centre, no invented fix: a same-sector episode we cannot point at stays absent.
+    if (!center) return null;
+    return Object.freeze({
+      ...base,
+      kind: 'episode-site',
+      pos: Object.freeze(center),
+      gateSectorId: null,
+      gateLabel: null,
+    });
+  }
+  const gateFix = src.gateFix && typeof src.gateFix === 'object' ? src.gateFix : null;
+  const legs = (Array.isArray(src.legs) ? src.legs : []).filter(Boolean);
+  const firstLeg = legs.length ? legs[0] : null;
+  const firstLegTo = firstLeg && firstLeg.to
+    && (!firstLeg.from || String(firstLeg.from) === currentSectorId)
+    ? String(firstLeg.to)
+    : null;
+  let gateSectorId = null;
+  let gateLabel = null;
+  let gatePos = null;
+  if (gateFix && gateFix.sectorId && (!firstLegTo || String(gateFix.sectorId) === firstLegTo)) {
+    gateSectorId = String(gateFix.sectorId);
+    gateLabel = gateFix.label ? String(gateFix.label) : null;
+    gatePos = readXZ(gateFix.pos);
+  }
+  if (!gateSectorId && firstLegTo) gateSectorId = firstLegTo;
+  if (!gateLabel && gateSectorId) gateLabel = `Gate → ${sectorDisplayName(gateSectorId, sectorNames)}`;
+  return Object.freeze({
+    ...base,
+    kind: 'episode-gate',
+    pos: gatePos ? Object.freeze(gatePos) : null,
+    gateSectorId,
+    gateLabel,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Framing controls
 // ---------------------------------------------------------------------------------------------
 

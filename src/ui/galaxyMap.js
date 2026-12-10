@@ -7772,6 +7772,10 @@ _stepAnimation(now) {
       // show one at all when the ship is not making way — never a fabricated arrival time.
       playerSpeedWUs: vel ? Math.hypot(vel.x || 0, vel.z || 0) : 0,
       sectorNames: SECTOR_NAME_BY_ID,
+      // Accepted-episode ring markers (fh2-content-first-hour-episode-goal-marker): the live
+      // state feeds the one landed producer, so the ribbon record this draw site already reads
+      // every frame carries them instead of the empty default. Presentation only.
+      episodes: { state },
     });
   },
 

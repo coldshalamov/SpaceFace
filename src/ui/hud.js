@@ -64,7 +64,8 @@ import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
 import { formatDistance, formatTravelReadout } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
-import { plottedRouteEngageTeach } from './map/mapRouteRibbon.js';
+import { plottedRouteEngageTeach, episodeRingMarkers } from './map/mapRouteRibbon.js';
+import { resolveEpisodeGoal } from './map/mapNavContext.js';
 import { coreText } from './localizedCoreCopy.js';
 import { localizeText } from '../localization/sourceText.js';
 import { journeyActForBeat, journeyActLabel, journeyActStoryClosed, journeyActTrackerLabel } from '../data/journeyActs.js';
@@ -73,7 +74,7 @@ import { isRunSealed } from '../core/runSeal.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SEMANTIC_PALETTE, getMotionReduced, getFlashReduced } from './accessibility.js';
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
-import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from './navigationWaypoint.js';
+import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation, resolveCrossSectorGateFix } from './navigationWaypoint.js';
 import { createVisorDockCue } from './orrery/visorDockCue.js';
 import { createFlightHelm, noteUndockForBerthOffer } from './flightHelm.js';
 import { createCargoBag } from './cargoBag.js';
@@ -790,6 +791,43 @@ export function objectiveMarkerLabel(label) {
 export function objectiveMarkerLine(state, label, travel) {
   if (isSwarmGlass(state)) return null;
   return `GOAL · ${objectiveMarkerLabel(label)} · ${travel.distanceText} · ${travel.etaText}`;
+}
+
+/**
+ * The episode objective source for the marker arrow (fh2-content-first-hour-episode-goal-marker):
+ * an accepted, uncleared episode has no objective op, so its authored site centre becomes the
+ * goal — in-sector the arrow points at the ring, cross-sector at the first gate toward it, and
+ * the label follows the fix. The records come from the one landed producer (`episodeRingMarkers`
+ * on the ribbon record: shipped table rows, accepted in `missions.active`, uncleared in the
+ * `missions.episodes` cleared bag), never a second episode lookup. Priority mirrors the arrow's
+ * own: the tracked mission's episode first, then the episode on the candidate mission, then the
+ * first marker in table order. Presentation only — this never arms a waypoint or plots a route.
+ *
+ * @returns {Readonly<object>|null} a `resolveEpisodeGoal` record, or null when no episode goal
+ *   belongs on this screen (Swarm glass, not taken, cleared, or no authored centre in-sector)
+ */
+export function episodeObjectiveSource(state, markers) {
+  if (!state || isSwarmGlass(state)) return null;
+  const currentSectorId = state.world && state.world.currentSectorId;
+  if (!currentSectorId) return null;
+  const records = Array.isArray(markers) ? markers : episodeRingMarkers({ state });
+  if (!records.length) return null;
+  const active = (state.missions && state.missions.active) || [];
+  const jobFor = (marker) => active.find((job) => job && (
+    String(job.episodeId || (job.params && job.params.episodeId) || job.sourceOfferId || '')
+    === String(marker.episodeId)));
+  const trackedId = state.ui && state.ui.trackedMissionId;
+  const marker =
+    records.find((record) => trackedId && jobFor(record) && jobFor(record).id === trackedId)
+    || records.find((record) => active[0] && jobFor(record) === active[0])
+    || records[0];
+  if (!marker) return null;
+  return resolveEpisodeGoal({
+    markers: [marker],
+    currentSectorId,
+    legs: state.nav && state.nav.route && Array.isArray(state.nav.route.legs) ? state.nav.route.legs : null,
+    gateFix: resolveCrossSectorGateFix(state, marker.sectorId),
+  });
 }
 
 function mtMarkerLine(state, wp, suffix = '') {
@@ -5888,6 +5926,20 @@ export function createHud(ctx, alerts) {
     if (!wp && m) {
       wp = m.waypoint || m.targetPos || (m.objectives && m.objectives[0] && m.objectives[0].pos) || null;
       wpLabel = wpLabel || m.title || m.name || 'Mission';
+    }
+    if (!wp) {
+      // Accepted-episode goal (fh2-content-first-hour-episode-goal-marker): no ordinary fix
+      // exists for a taken episode, so its site centre (in-sector) or the first gate toward it
+      // (cross-sector) becomes the arrow's fix, through the one objective marker path. Checked
+      // before the generic destination gate below: an episode offer's own destSectorId is the
+      // board's sector, not the ring's, so the generic fix would point at the wrong trip.
+      const episodeGoal = episodeObjectiveSource(state);
+      if (episodeGoal && episodeGoal.pos) {
+        wp = episodeGoal.pos;
+        wpLabel = episodeGoal.kind === 'episode-gate'
+          ? (episodeGoal.gateLabel || episodeGoal.label)
+          : episodeGoal.label;
+      }
     }
     if (!wp) {
       // Cross-sector objective with no local fix: point the arrow at the physical gate that
