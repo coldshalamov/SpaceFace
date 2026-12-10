@@ -4,7 +4,7 @@ import { bindEntityTransform, releaseEntityTransform } from './transformTable.js
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
-import { hasActiveSpatialHash } from './spatialQuery.js';
+import { buildStepSpatialQuery, hasActiveSpatialHash, recordStepSpatialSpawn } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
 import { packCombatTable } from './combatTable.js';
@@ -465,6 +465,7 @@ export const core = {
       entities.set(id, e);
       noteEntityMapAdd(entities, e, hadKey);
       state.entityList.push(e);
+      recordStepSpatialSpawn(state, e);
       noteEntityListPush(state.entityList, e);
       appendEntityIndex(index, e);
       markEntityIndexSourceSynced(index, state.entityList);
@@ -764,6 +765,7 @@ export const core = {
     const index = ensureEntityIndex(state);
     reconcileEntityIndexSource(index, state.entityList);
     refreshVolatileEntityIndex(index, state);
+    if (state.mode === 'flight') buildStepSpatialQuery(state);
     beginDirtyTick(state, state.tick);
     // index.movables is append-gated by isMovableEntity. Re-checking every tick re-entered
     // isDynamicPhysicsBodyEntity → authoredPhysicsBody/defaultDynamic on the quiet preStep
