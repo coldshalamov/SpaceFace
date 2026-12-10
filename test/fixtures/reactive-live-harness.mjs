@@ -1,16 +1,18 @@
-// Scores authored scenes through the reactiveMatter system and the SG-02 owner.
-// Impulses are queued with queuePhysicsImpulse. Joints are owner.createAttachment.
-// This file does not integrate, separate, or solve a hitch spring.
+// Test harness: scores a live-bodies picture through the reactiveMatter system
+// and the SG-02 owner. Impulses are queued with queuePhysicsImpulse. Joints are
+// owner.createAttachment. This file does not integrate, separate, or solve a
+// hitch spring. (Extracted from the deleted sample-scene runner in
+// src/matter/reactive/liveSession.js; the authored configurations it scored
+// are gone, the live-system driving stays as test infrastructure.)
 
-import { createGameState } from '../../core/gameState.js';
-import { createBus } from '../../core/eventBus.js';
-import { createSg02DynamicBodyOwner } from '../../core/sg02DynamicBodyOwner.js';
-import { createFieldKernel } from '../../core/fields/fieldKernel.js';
-import { REACTIVE_DT } from '../../data/reactiveMatter/budgets.js';
-import { configurationById, REACTIVE_CONFIGURATION_IDS } from '../../data/reactiveMatter/configurations.js';
-import { installReactiveEntity, reactiveMatter } from '../../systems/reactiveMatter.js';
-import { liveSpringOptions } from '../../combat/attachments.js';
-import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
+import { createGameState } from '../../src/core/gameState.js';
+import { createBus } from '../../src/core/eventBus.js';
+import { createSg02DynamicBodyOwner } from '../../src/core/sg02DynamicBodyOwner.js';
+import { createFieldKernel } from '../../src/core/fields/fieldKernel.js';
+import { REACTIVE_DT } from '../../src/data/reactiveMatter/budgets.js';
+import { installReactiveEntity, reactiveMatter } from '../../src/systems/reactiveMatter.js';
+import { liveSpringOptions } from '../../src/combat/attachments.js';
+import { ATTACHMENT_DEFS } from '../../src/data/combatDefs.js';
 
 const MASSLINE_DEF = ATTACHMENT_DEFS.find((row) => row.id === 'attachment_massline');
 
@@ -158,74 +160,6 @@ function snapshotOf(state, world) {
     chemicalInjected: world.chemicalInjected,
     reactionCount: world.reactionCount,
   };
-}
-
-export async function runConfiguration(id, opts = {}) {
-  const spec = configurationById(id);
-  const { state, system } = boot(spec, opts);
-  const ticks = opts.ticks == null ? spec.ticks : opts.ticks;
-  const dt = opts.dt || REACTIVE_DT;
-  const owner = await openOwner(state, dt);
-  system.physicsPort = owner;
-  const samples = [];
-  const cues = [];
-  let lawEvals = 0;
-  let maxReactions = 0;
-  const peakStored = {};
-  try {
-    for (let i = 0; i < ticks; i++) {
-      const result = system.update(dt, state);
-      owner.syncFromEntities(state.entityList);
-      owner.step(dt);
-      lawEvals += result.lawEvals;
-      if (result.reactions.length > maxReactions) maxReactions = result.reactions.length;
-      for (let c = 0; c < result.cues.length; c++) cues.push(result.cues[c]);
-      const world = state.reactiveMatterWorld;
-      for (const body of world.bodies.values()) {
-        peakStored[body.id] = Math.max(peakStored[body.id] || 0, body.stored);
-      }
-      samples.push(sampleOf(state, world, result.reactions.length));
-    }
-    const world = state.reactiveMatterWorld;
-    return {
-      id,
-      kind: spec.kind,
-      crosses: spec.crosses,
-      families: spec.families,
-      world,
-      state,
-      samples,
-      cues,
-      lawEvals,
-      maxReactions,
-      peakStored,
-      creditsGranted: world.creditsGranted,
-      chemicalInjected: world.chemicalInjected,
-      reactionCount: world.reactionCount,
-      snapshot: snapshotOf(state, world),
-    };
-  } finally {
-    system.destroy();
-    owner.dispose();
-  }
-}
-
-export function listConfigurationIds() {
-  return REACTIVE_CONFIGURATION_IDS;
-}
-
-export function probeSolid(run, x, z) {
-  const world = run.world || run;
-  const entities = run.state ? run.state.entityList : [];
-  let hit = null;
-  for (let i = 0; i < entities.length; i++) {
-    const entity = entities[i];
-    const law = world.bodies?.get(entity.id);
-    if (law && (law.phase === 'fractured' || law.solid === false || law.collides === false)) continue;
-    if (!entity.collides || !(entity.radius > 0)) continue;
-    if (Math.hypot(entity.pos.x - x, entity.pos.z - z) <= entity.radius) hit = entity.id;
-  }
-  return hit;
 }
 
 export async function runLiveBodies(spec) {

@@ -5,25 +5,18 @@ import { join } from 'node:path';
 import { PLAYER_EXTERNAL_RESPONSE } from '../src/core/physicalResponse.js';
 import { DEFAULT_MASSLINE_DEF } from '../src/core/constraints/masslineController.js';
 import { ENVIRONMENT_MATERIALS } from '../src/data/environmentMaterials.js';
-import {
-  REACTIVE_BUDGETS,
-  REACTIVE_FAMILIES,
-  REACTIVE_MARKERS,
-  REACTIVE_MODELS,
-  REACTIVE_STEP_ORDER,
-  MARKER_MIN_LEGIBLE_RADIUS,
-  familyRecord,
-  reactiveFamilyHint,
-} from '../src/data/reactiveMatter/index.js';
-import { REACTIVE_MATTER_INVENTORY } from '../src/matter/reactive/inventory.js';
+import { REACTIVE_BUDGETS, REACTIVE_STEP_ORDER } from '../src/data/reactiveMatter/budgets.js';
+import { REACTIVE_FAMILIES, familyRecord, reactiveFamilyHint } from '../src/data/reactiveMatter/families.js';
+import { MARKER_MIN_LEGIBLE_RADIUS, REACTIVE_MARKERS } from '../src/data/reactiveMatter/markers.js';
+import { REACTIVE_MODELS } from '../src/data/reactiveMatter/models.js';
+import { stepReactiveMatter } from '../src/matter/reactive/step.js';
 import {
   addHitch,
   addMachine,
   createReactiveWorld,
   spawnReactiveBody,
-  stepReactiveMatter,
-} from '../src/matter/reactive/index.js';
-import { runLiveBodies } from '../src/matter/reactive/liveSession.js';
+} from '../src/matter/reactive/world.js';
+import { runLiveBodies } from './fixtures/reactive-live-harness.mjs';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -51,7 +44,6 @@ test('models stay frozen and the step order is the documented one', () => {
   const before = JSON.stringify(REACTIVE_MODELS);
   assert.throws(() => { REACTIVE_MODELS.ferro_crate.mass = 1; });
   assert.equal(JSON.stringify(REACTIVE_MODELS), before);
-  assert.deepEqual(REACTIVE_STEP_ORDER, REACTIVE_MATTER_INVENTORY.stepOrder);
   assert.equal(REACTIVE_FAMILIES.volatile.impulseCap, 720);
 });
 
@@ -293,10 +285,6 @@ test('reactive sources do not import three, Math.random, or wall time', () => {
   assert.equal(system.includes('queuePhysicsImpulse'), true);
   assert.equal(system.includes('attachment.targetId'), true);
   assert.equal(system.includes('integrateWitness'), false);
-  const matter = readFileSync('src/matter/reactive/liveSession.js', 'utf8');
-  assert.equal(matter.includes('integrateWitness'), false);
-  assert.equal(matter.includes('separateSolids'), false);
-  assert.equal(matter.includes('applyHitches'), false);
   const step = readFileSync('src/matter/reactive/step.js', 'utf8');
   assert.equal(step.includes('performance.now'), false);
   assert.equal(DEFAULT_MASSLINE_DEF.maxImpulse > 0, true);

@@ -11,7 +11,7 @@ import { world } from '../src/systems/world.js';
 import { economy } from '../src/systems/economy.js';
 import { heat } from '../src/systems/heat.js';
 import { missions } from '../src/systems/missions.js';
-import { createMercyServiceSystem } from '../src/response/mercyService/index.js';
+import { createMercyServiceSystem } from '../src/response/mercyService/runtime.js';
 import { createWreckCourtSystem, buildAdventureOffer } from '../src/systems/wreckCourt.js';
 import { isEnvironmentalBody } from '../src/core/physicalResponse.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../src/combat/physicalEffects.js';

@@ -9,7 +9,7 @@
 // WHICH "signature" this is (three unrelated vocabularies already exist in the tree):
 //   • NOT src/systems/ambushSignatures.js — those are encounter TELLS telegraphed before an
 //     encounterDirector ambush fires.
-//   • NOT src/systems/signatureAdapters.js — those are AUDIO cue signatures (tether.strain etc).
+//   • NOT the deleted audio-cue signature adapters (tether.strain etc).
 //   • NOT a duplicate of asteroidFormationModel.js `sensorSignature` — that is the DORMANT rock's
 //     own loudness (mass + material only). It is the BACKGROUND term this model sits on top of.
 //

@@ -7,8 +7,8 @@
 // wrong one downstream is the live review hazard here:
 //   • NOT src/systems/ambushSignatures.js. Those are deterministic passive TELLS placed before an
 //     encounterDirector ambush fires, revealed through scan:pulse. Encounter telegraph.
-//   • NOT src/systems/signatureAdapters.js. Those are AUDIO cue signatures (tether.strain,
-//     mining.seam_chime, sensor.lock) over src/presentation/cueRecipesSignatures.js. Sound design.
+//   • NOT the deleted audio-cue signature adapters. Those were AUDIO cue signatures
+//     (tether.strain, mining.seam_chime, sensor.lock). Sound design.
 //   • NOT a duplicate of asteroidFormationModel.js `sensorSignature`. THAT is the DORMANT rock's
 //     natural loudness — mass and material only. It knows nothing of hollowing, machines, power or
 //     transport. It is the BACKGROUND term this model sits on top of, and it is accepted here as

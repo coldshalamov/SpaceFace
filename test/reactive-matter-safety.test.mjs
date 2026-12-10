@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PLAYER_EXTERNAL_RESPONSE } from '../src/core/physicalResponse.js';
 import { DEFAULT_MASSLINE_DEF } from '../src/core/constraints/masslineController.js';
-import { REACTIVE_BUDGETS, REACTIVE_MODELS } from '../src/data/reactiveMatter/index.js';
+import { REACTIVE_BUDGETS } from '../src/data/reactiveMatter/budgets.js';
+import { REACTIVE_MODELS } from '../src/data/reactiveMatter/models.js';
+import { stepReactiveMatter } from '../src/matter/reactive/step.js';
 import {
   addMachine,
   claimReactiveSalvage,
@@ -13,9 +15,8 @@ import {
   reapReactiveWorld,
   saveReactiveWorld,
   spawnReactiveBody,
-  stepReactiveMatter,
-} from '../src/matter/reactive/index.js';
-import { runLiveBodies } from '../src/matter/reactive/liveSession.js';
+} from '../src/matter/reactive/world.js';
+import { runLiveBodies } from './fixtures/reactive-live-harness.mjs';
 import { REEL_SPEED } from '../src/systems/reactiveMatter.js';
 
 function heatWorld(seed = 9) {

@@ -11,7 +11,10 @@ import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { disposeDetachedObject, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
-import { boardIncidents, createMercyServiceSystem, MERCY_DT, MERCY_MODELS } from '../src/response/mercyService/index.js';
+import { boardIncidents } from '../src/response/mercyService/incidents.js';
+import { MERCY_DT } from '../src/response/mercyService/constants.js';
+import { MERCY_MODELS } from '../src/response/mercyService/models.js';
+import { createMercyServiceSystem } from '../src/response/mercyService/runtime.js';
 import { missions } from '../src/systems/missions.js';
 
 async function boot({ missionOwner = false, pos = { x: -50, z: 0 } } = {}) {
