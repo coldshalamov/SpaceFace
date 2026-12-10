@@ -10,6 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { runSession } from '../src/systems/runSession.js';
+import { survivalDraft } from '../src/systems/survivalDraft.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
   SURVIVAL_WAVE_INTRO_TICKS,
@@ -460,17 +461,27 @@ test('a swarm refit wave gives BOTH the card and the bench, in that order', () =
   assert.equal(seen[tenth + 1], 'w10:refit', 'and the bench came straight after the card');
 });
 
-test('at the Bench the player controls when the next round begins', () => {
-  const h = boot(); beginSwarm(h, { startWave: 10 });
+test('at the Bench the player controls when the next round begins', (t) => {
+  const h = boot();
+  survivalDraft.init(h.ctx);
+  t.after(() => survivalDraft.destroy());
+  beginSwarm(h, { startWave: 10 });
   for (let i = 0; i < 4000 && h.state.run.phase !== 'draft'; i++) {
     if (i % 6 === 0) killOne(h); tick(h);
   }
   tick(h, 1000);
   assert.equal(h.state.run.wave, 10);
   assert.equal(h.state.run.phase, 'draft');
-  h.bus.emit('run:draftResolved', {}); tick(h, 5);
-  assert.equal(h.state.run.phase, 'refit', 'the shop, then the refit bench');
-  h.bus.emit('run:refitClosed', {}); tick(h, 300);
+  for (let hand = 0; hand < 2; hand++) {
+    assert.ok(h.state.run.pilot.offer, 'the checkpoint deals its banked picks at the break');
+    h.bus.emit('run:pilotCardRequested', { index: 0 });
+  }
+  assert.equal(h.state.run.pilot.offer, null, 'both hands for this break are resolved');
+  h.bus.emit('run:draftPickRequested', { offerId: null }); tick(h, 5);
+  assert.equal(h.state.run.phase, 'refit', 'after the banked hands and shop are resolved, the refit bench opens');
+  tick(h, 1000);
+  assert.equal(h.state.run.phase, 'refit', 'the refit bench waits for the player to launch');
+  h.bus.emit('run:refitCloseRequested', {}); tick(h, 300);
   assert.equal(h.state.run.wave, 11);
 });
 
