@@ -12,11 +12,13 @@
 import { SHIPS } from './ships.js';
 
 /**
- * THE SHIP DECISION. The whole feature sits behind this one constant. OFF: no coil spawns, nothing
- * subscribes to a fight, no rng is drawn and no entity id moves. Flip it to `true` to ship it ON.
+ * THE SHIP DECISION — made: the feature ships ON. `true` is the default, so the Arc Coil and the
+ * Fire Brazier stand in the Foundry from the first frame with no setting touched. (Set it back to
+ * `false` and nothing spawns, subscribes to a fight, draws rng or moves an entity id.)
  *
- * For captures without editing code: `state.settings.gameplay.hazardTotems = true` (written through
- * the lane's settings command, so it reaches the sim worker) or `SF_HAZARD_TOTEMS=1` in a Node harness.
+ * For captures without editing code: `state.settings.gameplay.hazardTotems = false` (written through
+ * the lane's settings command, so it reaches the sim worker) or `SF_HAZARD_TOTEMS=0` in a Node harness
+ * turns it off.
  */
 export const HAZARD_TOTEMS_DEFAULT_ON = true;
 
