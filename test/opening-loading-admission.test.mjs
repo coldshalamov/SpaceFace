@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { applyFirstPlayablePaintRelease, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
+import { applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 import { collectFirstFlightLayerDrawables } from '../src/render/latePipelineAdmission.js';
@@ -1030,7 +1030,7 @@ test('actual paint releases only the main hold and preserves pause or worker slo
   effects.clear('runtime:pause'); assert.equal(state.timeScale, .35);
 });
 
-test('a completed exact first picture preserves the existing optional handoff hold', async () => {
+test('a completed exact first picture keeps publication deferred until the veil lifts', async () => {
   const { state } = fixture();
   await waitForOpeningFirstPicture(state);
   state.mode = 'flight';
@@ -1040,9 +1040,13 @@ test('a completed exact first picture preserves the existing optional handoff ho
   const held = ensureLoadSession(owner, state);
   held.opening.loadingAdmission = {};
   held.picture.preparedLeaves = new WeakMap();
+  held.veil.holdsSim = true;
   applyFirstPlayablePaintRelease(owner);
-  assert.deepEqual(resumeCalls, [[]], 'the existing hold is consulted without a force override');
-  assert.notEqual(owner._postOpeningPipelineAdmissionReleased, true);
+  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), false);
+  assert.deepEqual(resumeCalls, []);
+  held.veil.holdsSim = false;
+  assert.equal(releaseDeferredPipelineAdmissionsAfterVeil(owner), true);
+  assert.deepEqual(resumeCalls, [[{ force: true }]]);
   assert.equal(getLoadSession(owner).opening.loadingAdmission, null);
 });
 

@@ -2,25 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-import {
-  FIRST_FLIGHT_PIPELINE_HOLD_S,
-  shouldDeferPipelineAutoFlush,
-} from '../src/render/pipelineAutoFlushPolicy.js';
+import { shouldDeferPipelineAutoFlush } from '../src/render/pipelineAutoFlushPolicy.js';
 
-test('pipeline auto-flush matches the pre-campaign released-punches-through formula', () => {
+test('pipeline auto-flush can resume on the first playable frame', () => {
   assert.equal(shouldDeferPipelineAutoFlush({
     postOpeningReleased: false,
     firstPlayableFrameAt: null,
     mode: 'loading',
-    simTime: 0,
   }), true, 'unreleased loading defers');
 
   assert.equal(shouldDeferPipelineAutoFlush({
     postOpeningReleased: false,
     firstPlayableFrameAt: 12.5,
     mode: 'flight',
-    simTime: 0.5,
-  }), true, 'unreleased first-flight hold still defers');
+    simTime: 0,
+  }), false, 'the playable stamp releases the loading policy immediately');
 
   assert.equal(shouldDeferPipelineAutoFlush({
     postOpeningReleased: true,
@@ -33,8 +29,8 @@ test('pipeline auto-flush matches the pre-campaign released-punches-through form
     postOpeningReleased: true,
     firstPlayableFrameAt: 12.5,
     mode: 'flight',
-    simTime: FIRST_FLIGHT_PIPELINE_HOLD_S,
-  }), false, 'released after the hold does not defer');
+    simTime: 0,
+  }), false, 'the post-opening pass has released the lane');
 });
 
 test('live renderer wires the shipped defer policy', async () => {

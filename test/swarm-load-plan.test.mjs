@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { createSectorArchetypeBank, stackCastItems } from '../src/render/sectorArchetypeBank.js';
 import { DEADLINE_CLASS, RESOURCE_STATE, createResidencyPlanTable } from '../src/render/residencyManager.js';
 import { levelStackFor } from '../src/render/contentManifest.js';
-import { swarmOpeningWaits } from '../src/render/pipelineReadiness.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 
 const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -59,16 +58,9 @@ test('progress only moves forward as keys decode, and a failed key opens the gat
   assert.equal(last, 1);
 });
 
-test('the opening cook starts when the plan gate is open; phones also wait for the arena tail', () => {
-  assert.deepEqual(swarmOpeningWaits({ gateOpen: false, phone: false }), { mayStartCook: false, mayResolve: true });
-  assert.deepEqual(swarmOpeningWaits({ gateOpen: true, phone: false }), { mayStartCook: true, mayResolve: true });
-  assert.deepEqual(swarmOpeningWaits({ gateOpen: true, phone: true, tailSettled: false }), { mayStartCook: true, mayResolve: false });
-  assert.deepEqual(swarmOpeningWaits({ gateOpen: true, phone: true, tailSettled: true }), { mayStartCook: true, mayResolve: true });
-});
-
 test('the survival opening awaits the run plan before the arena cook', () => {
   const castAt = readinessSource.indexOf("startPhase('cast-decode')");
-  const cookAt = readinessSource.indexOf('await awaited(waitForOpeningGpuResources(state', castAt);
+  const cookAt = readinessSource.indexOf('render.prepareLiveSectorBeforeFlight({ isActive })', castAt);
   assert.ok(castAt > 0 && cookAt > castAt, 'the cast decode is awaited before GPU resources are waited on');
   assert.ok(readinessSource.includes('promises.swarmCastLoad'));
 });

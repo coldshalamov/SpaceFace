@@ -304,9 +304,9 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /waitForOpeningCompositionSettled/);
   assert.match(renderer, /warmupLiveFlightEffects/);
   assert.doesNotMatch(renderer, /openingSubmissionValidation\?\.ok !== false/);
-  assert.match(renderer, /hold-deferred-through-first-flight/);
+  assert.doesNotMatch(renderer, /FIRST_FLIGHT_DEFERRED_HOLD_SECONDS|FIRST_FLIGHT_PIPELINE_HOLD_S/);
   assert.match(renderer, /deferAutoFlush: \(\) => shouldDeferPipelineAutoFlush\(/,
-    'the broad admission tail stays deferred while the veil holds the first-control window');
+    'the opening controls automatic flush until its own drain');
   assert.doesNotMatch(renderer, /admissions flush now, so their per-object admission draws land under the veil/);
   assert.match(renderer, /holdFirstFlightStreaming/);
   assert.match(renderer, /holdAuthoredUpgradeQueueForFirstFlight/);
@@ -315,7 +315,7 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /held-first-flight/);
   assert.match(renderer, /runArrivalMaterialization/);
   assert.match(renderer, /sectorShellAdmission/);
-  assert.match(renderer, /firstFlightResidencyHoldUntil/);
+  assert.match(renderer, /firstFlightResidencyUntil = sim \+ SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS/);
   assert.match(renderer, /collectFirstFlightEffectRoots/);
   assert.match(renderer, /collectVfxGpuResidencyRoots/);
   assert.match(renderer, /Count-0 combat pools|first and leave count-0 combat pools/);

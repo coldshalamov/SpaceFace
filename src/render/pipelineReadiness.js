@@ -1,5 +1,5 @@
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';
-import { getLoadSession } from '../core/loadSession.js';
+import { getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTaskBudget.js';
 import { reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
@@ -7,7 +7,6 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
-import { isMobileRenderContext } from './renderCapabilityProfile.js';
 
 function gpuContextIsLost(state) {
   const render = state && state.render;
@@ -63,17 +62,6 @@ async function waitUntilSettled(promise) {
 }
 
 /** A launch snapshots entity references, never reusable ids or the world's growing work queue. */
-/**
- * The two waits a Swarm opening makes around its run load, as data so they can be pinned without a boot.
- * The cook may start only once the run's Plan gate is open (every cast file decoded or failed). The
- * opening may resolve once the cook is done and, on a phone, the deferred arena tail has settled too: a
- * desktop never waits on the tail (it runs after the first picture), a phone's tail would otherwise
- * compete with the first touch controls.
- */
-export function swarmOpeningWaits({ gateOpen = false, phone = false, tailSettled = false } = {}) {
-  return { mayStartCook: gateOpen === true, mayResolve: phone !== true || tailSettled === true };
-}
-
 export function createOpeningLoadingAdmission({ entities = [], isRequired = () => false, isActive = () => true } = {}) {
   const required = new Set([...entities].filter(isRequired));
   const work = new Set();
@@ -329,6 +317,13 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       return render.beginOpeningLoadingAdmission?.();
     }));
     assertActive();
+    // The Swarm Plan owns cast decode for the whole run, before either GPU cook entry.
+    const castLoad = state.run?.kind === 'survival' && getLoadSession(render).promises.swarmCastLoad;
+    if (castLoad?.handle?.ready) {
+      startPhase('cast-decode');
+      await awaited(Promise.resolve(castLoad.handle.ready).catch(() => null));
+      assertActive();
+    }
     // Main calls this gate after its library and visual prerequisites. Per-subject work
     // starts earlier, but the broad cook must census/freeze their committed composition.
     let sectorReceipt;
@@ -380,25 +375,9 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       }
       sectorReceipt = exactOpeningReceipts.get(cooked?.exactOpeningReceipt);
     } else if (state.run?.kind === 'survival') {
-      // A Swarm run is one load of one Plan, started at game:scenePrepared so it decoded while the
-      // player shopped in the Armory. The cook waits for that Plan's gate (a failed file counts as open
-      // and keeps the procedural body); no timer decides it.
-      const castLoad = getLoadSession(render).promises.swarmCastLoad;
-      if (castLoad && castLoad.handle && castLoad.handle.ready) {
-        startPhase('cast-decode');
-        await awaited(Promise.resolve(castLoad.handle.ready).catch(() => null));
-        assertActive();
-      }
       startPhase('current-sector');
       const cooked = await awaited(waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true }));
       assertActive();
-      const tail = render.swarmFirstPictureTail;
-      if (tail && typeof tail.then === 'function'
-          && !swarmOpeningWaits({ gateOpen: true, phone: isMobileRenderContext(), tailSettled: false }).mayResolve) {
-        startPhase('arena-tail');
-        await awaited(Promise.resolve(tail).catch(() => null));
-        assertActive();
-      }
       if (cooked !== true) throw new Error(getLoadSession(render).census.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
     }
     const prepareExactPicture = async () => {
@@ -472,41 +451,29 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       });
       if (!classification.ready) throw new Error(classification.reason || 'opening GPU resources are not ready');
       rememberRequiredPackageAdmission(render, generation, classification);
-      // PERF-04 — post-picture warm work (effect exemplars, specimen twins, spawn
-      // cohorts) rides the paced admission lane behind the seal instead of the strict
-      // census: the picture must stay cheap, so those entries deliberately do not
-      // join the exact plan. Anything still queued or in flight when the picture is
-      // declared pushes its program during presented flight — the
-      // mid_flight_shader_compilation anomaly the renderer.info probe counts as soon
-      // as mode flips. Drain the recorded pending set behind the shell before
-      // latching the picture ready: looped so work issued mid-drain is captured too,
-      // and bounded so a stuck remainder degrades to its old first-draw cost instead
-      // of wedging the opening.
+      // The full cook normally admits the late cohort before parking its warm roots.
+      // Keep-GPU restores and exact-only paths reach the same gate here.
+      const postOpening = getLoadSession(render).promises.postOpeningPipelines
+        ?? render.preparePostOpeningPipelines?.();
+      if (postOpening) {
+        startPhase('post-opening-pipelines');
+        await postOpening;
+        assertActive();
+      }
+      // Exact residency and late attachments can enqueue more work after that pass.
+      // Drain each captured cohort before handing control to flight.
       if (typeof render.drainPendingPipelineAdmissions === 'function') {
         const warmDrainStarted = ledgerNow();
-        const warmDrainDeadline = warmDrainStarted + 4000;
-        let warmDrainOutcome = 'resolved';
-        let warmDrainPending = 0;
-        try {
-          for (;;) {
-            assertActive();
-            const remainingMs = warmDrainDeadline - ledgerNow();
-            if (remainingMs <= 0) { warmDrainOutcome = 'timeout'; break; }
-            const drained = await render.drainPendingPipelineAdmissions({
-              timeoutMs: remainingMs,
-              stale: () => !isActive(),
-            });
-            if (drained && drained.superseded === true) { warmDrainOutcome = 'superseded'; break; }
-            warmDrainPending = Number(drained && drained.remainingCount) || 0;
-            if (warmDrainPending === 0 || (drained && drained.skipped === true)) break;
-          }
-        } catch (drainError) {
-          warmDrainOutcome = 'error';
+        for (;;) {
+          assertActive();
+          const drained = await render.drainPendingPipelineAdmissions({
+            ignoreInactive: true,
+            stale: () => !isActive(),
+          });
+          assertActive();
+          if (!drained?.remainingCount || drained.skipped === true) break;
         }
-        assertActive();
-        recordPhase('opening.warmPipelineDrain', warmDrainStarted, warmDrainOutcome, {
-          pending: warmDrainPending || undefined,
-        });
+        recordPhase('opening.warmPipelineDrain', warmDrainStarted, 'resolved');
       }
       if (currentReceipt && getLoadSession(render).picture.plan !== sectorReceipt.plan) {
         throw new Error('opening submission plan changed after strict sector admission');
@@ -527,6 +494,10 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         // Only the rejected cook is retired here. The renderer's promise has already unwound.
         getLoadSession(render).promises.openingLiveSector = null;
         if (sectorContextLost) {
+          const session = getLoadSession(render);
+          if (session.veil.hardGateFailure?.name === 'post-opening-pipelines') {
+            session.veil.hardGateFailure = null;
+          }
           openingSectorContextLosses.set(promise, {
             recovery, recoveryGeneration, recoveryLosses,
             isCurrent: () => ownsLoadingWorld() && render.contextRecovery === recovery
@@ -1289,7 +1260,13 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
     });
     if (stale && stale()) return { ...result(), superseded: true };
     flushQueuedThrough(plan.watermark, 'captured');
-    const completions = Promise.all(entries.map((entry) => entry.completion));
+    const completions = Promise.all(entries.map(({ completion }) => (
+      options.ignoreInactive === true
+        ? completion.catch((error) => {
+          if (error?.name !== 'AbortError') throw error;
+        })
+        : completion
+    )));
     if (timeoutMs == null) {
       await completions;
     } else {
@@ -1629,7 +1606,7 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
     () => { veil().hardGates.delete(gate); },
     (error) => {
       const live = veil();
-      live.hardGates.delete(gate);
+      if (!live.hardGates.delete(gate)) return;
       const failure = { name: gate.name, error, fatal: gate.fatal, generation: gate.generation };
       if (gate.fatal) live.hardGateFailure = live.hardGateFailure || failure;
       else {
@@ -1640,6 +1617,18 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
     },
   );
   return promise;
+}
+
+/** Own the post-opening compile promise and its loading-card stage for this launch. */
+export function registerPostOpeningPipelineGate(render, prepare) {
+  const session = getLoadSession(render);
+  const work = Promise.resolve().then(prepare);
+  session.promises.postOpeningPipelines = work;
+  watchOpeningHandles(session);
+  return registerHardAdmissionGate(render, 'post-opening-pipelines', work, {
+    generation: render.admissionRunGeneration ?? null,
+    fatal: true,
+  });
 }
 
 /**

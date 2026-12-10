@@ -14,7 +14,7 @@ import { wallNowMs } from './wallNow.js';
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
   'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
-  'authoredGpuAdmission', 'openingGpuResidency', 'liveScenePresent',
+  'authoredGpuAdmission', 'openingGpuResidency', 'liveScenePresent', 'postOpeningPipelines',
 ]);
 
 // ---- Boot stage ledger: every launch names and times the waits a player sits through ----
@@ -34,6 +34,7 @@ export const BOOT_STEP_TABLE = Object.freeze({
   authoredGpuAdmission: { kind: 'decode', label: 'Loading ships' },
   openingGpuResidency: { kind: 'upload', label: 'Loading ships' },
   liveScenePresent: { kind: 'draw', label: 'Almost there' },
+  postOpeningPipelines: { kind: 'compile', label: 'Compiling shaders' },
   plan: { kind: 'compute', label: 'Getting the ship ready' },
   sim: { kind: 'compute', label: 'Getting the ship ready' },
   save: { kind: 'fetch', label: 'Opening your save' },
@@ -190,7 +191,7 @@ export function writeBootMark(name, detail) {
 const watchedOpeningHandles = new WeakMap();
 const watchedSessionHandles = new WeakMap();
 
-/** Watch the seven opening-admission promises once each; safe to call every frame. */
+/** Watch the opening-admission promises once each; safe to call every frame. */
 export function watchOpeningHandles(session, ledger = bootLedger) {
   const promises = session && session.promises;
   if (!promises) return;
@@ -268,7 +269,7 @@ function createPromises() {
 function createHolds() {
   return {
     deferMeshStreaming: false, firstFlightDeferred: true, firstFlightDeferredUntil: null,
-    firstFlightResidencyUntil: undefined, graphPublicationGate: null, graphPublicationFrozen: false,
+    firstFlightResidencyUntil: null, graphPublicationGate: null, graphPublicationFrozen: false,
     vfxFrozen: false, waitForGraphPublicationRelease: null, sectorShellAdmission: false,
     sectorShellAdmissionSerial: null,
   };
@@ -546,10 +547,6 @@ export function ensureLoadSession(owner, state, options = {}) {
 export function replaceLoadSession(owner, state, { reason = 'replaced', keepGpu = false, generation = null, kind = 'launch' } = {}) {
   const prev = peekSession(owner) || peekSession(state);
   const next = createLoadSession({ generation, kind, keepGpu });
-  // A fresh opening owns no residency hold until its sector:enter stamps one. An untouched
-  // (never-swapped) session reads undefined, which holdFirstFlightStreaming treats as the default
-  // 20 s hold; a swapped one reads null (no hold), as the old explicit reset did.
-  next.holds.firstFlightResidencyUntil = null;
   if (keepGpu === true && prev) {
     for (const key of Object.keys(next.picture)) {
       if (PICTURE_NOT_CARRIED.includes(key)) continue;

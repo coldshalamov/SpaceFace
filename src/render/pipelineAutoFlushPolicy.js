@@ -12,8 +12,6 @@ import {
   shouldContinueAdmissionSlice,
 } from './admissionSliceBudget.js';
 
-export const FIRST_FLIGHT_PIPELINE_HOLD_S = 20;
-
 export const ADMISSION_SLICE_UNCLOCKED_YIELD_CAP = 6;
 export const LIVING_MACHINE_FLOOR = 0.35;
 export const CRUCIBLE_POLE_SPECIMEN_CAP = 48;
@@ -33,21 +31,15 @@ export function shouldDeferPipelineAutoFlush({
   postOpeningReleased = false,
   firstPlayableFrameAt = null,
   mode = null,
-  simTime = 0,
-  holdSeconds = FIRST_FLIGHT_PIPELINE_HOLD_S,
   continueRestore = false,
 } = {}) {
-  // Live formula as of the pre-campaign dirty tree: once post-opening
-  // admission is released, auto-flush is allowed. Unreleased opening still
-  // defers while loading, until first playable, or through the first-flight hold.
+  // The explicit opening drain owns queued work until it releases the lane.
   if (postOpeningReleased === true) return false;
   // Continue already knows its saved-sector working set from the envelope. Its restore is the
   // menu/loading dwell in which that tail can compile; deferring it merely moves the same links
   // into the serial post-exact warm drain after the picture is otherwise ready.
   if (continueRestore === true && mode === 'loading') return false;
-  return mode === 'loading'
-    || !Number.isFinite(firstPlayableFrameAt)
-    || (Number(simTime) || 0) < holdSeconds;
+  return mode === 'loading' || !Number.isFinite(firstPlayableFrameAt);
 }
 
 /**
