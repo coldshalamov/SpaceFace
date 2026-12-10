@@ -1,15 +1,13 @@
-// SEED-SW-14 — the armory's stacking passive: repeat copies pile the effect, the row shows the
-// held stack, the copies ride the run's ledger (never the Hangar profile), and the stack caps.
+// SEED-SW-14, retired by fh2-feel-swarm-curve-06: the armory's stacking passive shelf
+// (plated_hull copies on the run ledger) is gone. Plating is a ranked hand card now — the
+// weld reads the pilot node count, and the shelf sells no passive row. This file pins the
+// replacement: no passive offer, and each Plating rank welds its plate exactly once.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import {
-  SWARM_PASSIVE_STACK_MAX,
-  swarmPassiveById,
-  swarmPassiveCount,
-} from '../src/data/swarmDraft.js';
+import { SWARM_RANK_PLATING_HULL } from '../src/data/swarmRanks.js';
 import { fields } from '../src/systems/fields.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
@@ -22,8 +20,8 @@ import { swarmElites } from '../src/systems/swarmElites.js';
 
 const SEED = 4242;
 const ARENA = 'helios_core';
-// The per-copy grant is the catalog row's authored number — the pin follows it, never a second copy.
-const PER_COPY = swarmPassiveById('plated_hull').perCopyHull;
+// The per-rank grant is the ranked card's authored number — the pin follows it, never a second copy.
+const PER_RANK = SWARM_RANK_PLATING_HULL;
 
 function makeHarness() {
   const state = createGameState(SEED);
@@ -79,50 +77,27 @@ function openDraft(h, wave = 5, credits = 5000) {
   return survivalDraft.currentOffers();
 }
 
-test('SW-14: the armory sells the stack, each copy applies its effect once, and the stack caps', () => {
+test('SW-14 retired: the shelf sells no passive, and Plating ranks weld once each', () => {
   const h = makeHarness();
-  let offers = openDraft(h);
-  const row = offers.find((r) => r.id === 'passive_plated_hull');
-  assert.ok(row, 'the passive is on the shelf');
-  assert.match(row.slotLabel, /stack 0\/5/);
+  const offers = openDraft(h);
+  assert.ok(!offers.some((r) => r.id === 'passive_plated_hull' || r.service === 'passive'),
+    'the passive shelf is gone from the armory');
   const baseHull = h.player.hullMax;
 
-  h.bus.emit('run:draftPickRequested', { offerId: 'passive_plated_hull' });
-  assert.equal(swarmPassiveCount(h.state.run, 'plated_hull'), 1, 'one copy on the ledger');
-
-  // The effect host applies the stack on the arena tick: one copy, one plate.
+  // The effect host welds the rank record on the arena tick: one rank, one plate.
+  h.state.run.pilot = h.state.run.pilot || { points: {}, nodes: [], banked: 0, offer: null };
+  h.state.run.pilot.nodes = [...(h.state.run.pilot.nodes || []), 'juggernaut_plating'];
   h.state.run.phase = 'active';
   h.state.mode = 'flight';
   swarmElites.update(1 / 60);
-  assert.equal(h.player.hullMax, baseHull + PER_COPY, 'one copy, one plate of hull');
+  assert.equal(h.player.hullMax, baseHull + PER_RANK, 'one Plating rank, one plate of hull');
 
-  // Later visits stack again; the cap holds at five. Each visit walks the lawful
-  // active -> draft transition, which re-opens the shelf (the spent set lives one visit).
-  for (let visit = 0; visit < SWARM_PASSIVE_STACK_MAX - 1; visit += 1) {
-    h.state.run.phase = 'active';
-    h.state.run.wave = 5 * (visit + 2); // each visit is the next shop round (every fifth, R3)
-    h.bus.emit('run:transitionRequested', { expectedPhase: 'active', nextPhase: 'draft', reason: 't', tick: 0 });
-    assert.ok(survivalDraft.currentOffers().some((r) => r.id === 'passive_plated_hull'), `visit ${visit} offers the stack`);
-    h.bus.emit('run:draftPickRequested', { offerId: 'passive_plated_hull' });
-  }
-  assert.equal(swarmPassiveCount(h.state.run, 'plated_hull'), SWARM_PASSIVE_STACK_MAX,
-    'one copy per visit up to the cap');
+  h.state.run.pilot.nodes.push('juggernaut_plating');
   swarmElites.update(1 / 60);
-  assert.equal(h.player.hullMax, baseHull + PER_COPY * SWARM_PASSIVE_STACK_MAX,
-    'each copy applied exactly once, capped at five');
+  assert.equal(h.player.hullMax, baseHull + PER_RANK * 2, 'the second rank welds a second plate');
+  swarmElites.update(1 / 60);
+  assert.equal(h.player.hullMax, baseHull + PER_RANK * 2, 'the weld holds steady, never double-applies');
   assert.ok(h.player.hull <= h.player.hullMax, 'the hull never reads above its plated frame');
-});
-
-test('SW-14: the copies ride the run ledger, not the Hangar profile', () => {
-  const h = makeHarness();
-  openDraft(h);
-  h.bus.emit('run:draftPickRequested', { offerId: 'passive_plated_hull' });
-  const row = h.state.run.modifiers.find((r) => r.kind === 'swarm_passive');
-  assert.ok(row, 'the purchase is a run record');
-  assert.equal(row.passiveId, 'plated_hull');
-  assert.equal(h.state.player.ownedShips === undefined || Array.isArray(h.state.player.ownedShips), true);
-  assert.equal(JSON.stringify(h.state.player.fittings ?? null), JSON.stringify(h.state.player.fittings ?? null),
-    'no fitting writes');
-  assert.equal(h.state.run.modifiers.some((r) => r.kind === 'swarm_passive'), true,
-    'the stack lives on run.modifiers');
+  assert.ok(!h.state.run.modifiers.some((r) => r.kind === 'swarm_passive'),
+    'no passive copy was ever written to the run ledger');
 });

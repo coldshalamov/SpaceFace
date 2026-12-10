@@ -22,8 +22,9 @@
 import { counted } from '../core/numberFormat.js';
 import { pilotLiveNodeIds } from './pilotLive.js';
 import {
-  SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
-  SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID, pilotRankIn,
+  SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
+  SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID, pilotRankIn,
 } from './swarmRanks.js';
 
 function snake(name) {
@@ -86,6 +87,7 @@ const GUNNER = branchNodes('gunner', [
   [1, 'Bounce', SWARM_RANK_STEPS[SWARM_RANK_BOUNCE_ID][0], rankedExtra(SWARM_RANK_BOUNCE_ID)],
   [1, 'Pierce', SWARM_RANK_STEPS[SWARM_RANK_PIERCE_ID][0], rankedExtra(SWARM_RANK_PIERCE_ID)],
   [1, 'Flame', SWARM_RANK_STEPS[SWARM_RANK_FLAME_ID][0], rankedExtra(SWARM_RANK_FLAME_ID)],
+  [1, 'Rapid Fire', SWARM_RANK_STEPS[SWARM_RANK_RAPID_ID][0], rankedExtra(SWARM_RANK_RAPID_ID)],
   [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.'],
   [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.'],
   [2, 'Drum', 'Your heat bar is twice as long. Keep firing.'],
@@ -107,7 +109,10 @@ const BRUISER = branchNodes('bruiser', [
 ]);
 
 const RIGGER = branchNodes('rigger', [
-  [1, 'Long Reel', 'Your Line reaches half again as far.'],
+  // Adventure keeps the single-use +50% node; Swarm's ranked Long Reel (curve-06) rides beside it
+  // under its own id, the way Bounce rides beside Adventure's Ricochet (curve-01b).
+  [1, 'Long Reel', 'Your Line reaches half again as far.', { adventureOnly: true }],
+  [1, 'Long Reel', SWARM_RANK_STEPS[SWARM_RANK_LONG_REEL_ID][0], rankedExtra(SWARM_RANK_LONG_REEL_ID)],
   [1, 'Quick Latch', 'Up close, your Line grabs the instant you press.'],
   [2, 'Sweet Spot', 'The lit window lasts twice as long; throws inside leave faster.'],
   [2, 'Hummingbird', 'Orbiting an anchor, your ship moves and fires a third faster.'],
@@ -121,7 +126,8 @@ const CONJURER = branchNodes('conjurer', [
   // that build on it count as unlocked in Swarm (see needMet).
   [1, 'Telekinesis', 'Right mouse: time almost stops. Box what you want, drag an arrow, and throw it all.', { adventureOnly: true, minLevel: 3 }],
   [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MAX }],
-  [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis' }],
+  [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
+  [1, 'Wide Mind', SWARM_RANK_STEPS[SWARM_RANK_WIDE_ID][0], { needs: 'conjurer_telekinesis', ...rankedExtra(SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX) }],
   [1, 'Cold Grip', 'Boxed bodies stop dead and lose control for two seconds, ready for the throw.', { needs: 'conjurer_telekinesis' }],
   [1, 'Quick Cast', 'Every power comes back a quarter sooner.'],
   [1, 'Wide Bore', 'Every power reaches further and covers more ground.'],

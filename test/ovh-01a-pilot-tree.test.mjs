@@ -115,7 +115,9 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   assert.deepEqual(counts, {
     // 2026-12-08: the ranked primitives joined: Guns +1 Shot, Bounce, Pierce, Flame; Knockback;
     // Ramming Plating and Shield (Strong Mind is the existing Powers node, now ranked).
-    gunner: 11, bruiser: 8, rigger: 7, conjurer: 15, juggernaut: 11, ghost: 6,
+    // curve-06: Rapid Fire joined Guns, and ranked Wide Mind / Long Reel ride beside their
+    // Adventure nodes under their own ids (one extra row each in conjurer and rigger).
+    gunner: 12, bruiser: 8, rigger: 8, conjurer: 16, juggernaut: 11, ghost: 6,
     trader: 8, prospector: 8, builder: 8,
   });
   assert.equal(new Set(PILOT_NODES.map((node) => node.id)).size, PILOT_NODES.length, 'ids are unique');
@@ -140,11 +142,11 @@ test('data shape: six shared combat branches plus three Adventure-only work bran
     'Guns', 'Knockback', 'Line', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
   ]);
   assert.deepEqual(PILOT_BRANCHES.filter((b) => b.adventureOnly).map((b) => b.id), ['trader', 'prospector', 'builder']);
-  // Three nodes are door-flagged: Telekinesis (Swarm owns it from round one), plus Ricochet and
-  // Heavy Slugs, whose Swarm slots the ranked cards took — only Adventure still deals them.
+  // Door-flagged nodes: Telekinesis (Swarm owns it from round one), plus Ricochet, Heavy Slugs,
+  // Long Reel and Wide Mind, whose Swarm slots the ranked cards took — only Adventure deals them.
   // (Pin updated from the single-node list, which the ranked-card landing left stale.)
   assert.deepEqual(PILOT_NODES.filter((node) => node.adventureOnly).map((node) => node.id),
-    ['gunner_ricochet', 'bruiser_heavy_slugs', 'conjurer_telekinesis']);
+    ['gunner_ricochet', 'bruiser_heavy_slugs', 'rigger_long_reel', 'conjurer_telekinesis', 'conjurer_wide_mind']);
 });
 
 test('tier gates: 2 / 4 / 6 points in-branch with the point in hand; Stealth nodes need the Cloak', () => withAllCardsLive(() => {

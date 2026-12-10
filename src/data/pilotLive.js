@@ -22,6 +22,9 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'bruiser_knockback',
   'juggernaut_plating',
   'juggernaut_shield',
+  'gunner_rapid_fire',
+  'conjurer_wide_mind_rank',
+  'rigger_long_reel_rank',
   // Knockback
   'bruiser_heavy_slugs',
   'bruiser_stagger',

@@ -75,7 +75,7 @@ function branchRead(state, branchId) {
 // Powers branch bends all of them.
 const BEND_POWER_ID = Object.freeze({ pull: 'pull', shove: 'shove', pin: 'pin', bomb: 'bomb', rig: 'plow' });
 const POWER_OF_CARD = Object.freeze({
-  conjurer_telekinesis: 'telekinesis', conjurer_strong_mind: 'telekinesis', conjurer_wide_mind: 'telekinesis',
+  conjurer_telekinesis: 'telekinesis', conjurer_strong_mind: 'telekinesis', conjurer_wide_mind: 'telekinesis', conjurer_wide_mind_rank: 'telekinesis',
   conjurer_cold_grip: 'telekinesis', conjurer_shatter: 'telekinesis', conjurer_kindling: 'telekinesis',
   conjurer_avalanche: 'plow',
 });

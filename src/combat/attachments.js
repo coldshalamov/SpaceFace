@@ -6,7 +6,10 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { createMasslineRuntime, stepMassline, scaleMasslineDefForClass } from '../core/constraints/masslineController.js';
 import { SIM_DT } from '../core/sim.js';
 import { massline2Flag } from '../data/featureFlags.js';
-import { pilotHas } from '../data/pilotTree.js';
+import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
+import {
+  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
+} from '../data/swarmRanks.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { trainingWheelsHold } from '../onboarding/trainingWheels.js';
 
@@ -188,17 +191,19 @@ function baseTetherMaxLength(def) {
 }
 
 /**
- * PT-FIX-C item 2 — rigger_long_reel: the line reaches 50 % further for the pilot who holds the
- * node. This is the ONE scale every reach reader shares — the policy maxLength stamped on the
- * attachment (and through it the Rapier joint's rest-length clamp) and tetherGameplay's
- * acquisition/latch/pair checks multiply the same number, so a 500 WU latch stops being clamped
- * back to 390 by the physics contract. Player-only: the pilot record is the player's own, and an
- * NPC owner never matches it.
+ * PT-FIX-C item 2 — the line's reach scale, the ONE number every reach reader shares: the policy
+ * maxLength stamped on the attachment (and through it the Rapier joint's rest-length clamp) and
+ * tetherGameplay's acquisition/latch/pair checks multiply the same number, so a 500 WU latch
+ * stops being clamped back to 390 by the physics contract. Player-only: the pilot record is the
+ * player's own, and an NPC owner never matches it.
+ * Swarm's ranked Long Reel adds 25% per rank; the Adventure node rigger_long_reel keeps its
+ * single +50% promise (curve-06: two doors, two magnitudes, one scale reader).
  */
 export function tetherReachScale(state, owner) {
-  return state && owner && owner.id === state.playerId && pilotHas(state, 'rigger_long_reel')
-    ? 1.5
-    : 1;
+  if (!state || !owner || owner.id !== state.playerId) return 1;
+  const ranked = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_LONG_REEL_ID));
+  if (ranked > 0) return 1 + ranked * SWARM_RANK_LONG_REEL_PER_RANK;
+  return pilotHas(state, 'rigger_long_reel') ? 1.5 : 1;
 }
 
 function effectiveTetherMaxLength(def, owner, state = null) {

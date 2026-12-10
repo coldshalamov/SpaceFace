@@ -73,7 +73,10 @@ import {
 } from '../combat/attackSpec.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
-import { pilotHas } from '../data/pilotTree.js';
+import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
+import {
+  SWARM_RANK_RAPID_ID, SWARM_RANK_RAPID_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
+} from '../data/swarmRanks.js';
 import { gunFamilyOf, rockKickSpeed } from '../data/gunFamilies.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
@@ -539,8 +542,16 @@ function npcWeaponsSubsystemQuiet(state) {
 
 // Overdrive shortens the player gun's cooldown only. Heat and capacitor still charge in full.
 // A01-05 Taps ride the same axis: overbore/hair_trigger bend the run's own rate, player guns only.
+// Rapid Fire (curve-06) rides it too: +12% per rank held on the run's pilot record, the card
+// that replaced the retired gun_cycler passive shelf. Player guns only, like every scale here.
+export function swarmRapidFireScale(state) {
+  if (!state) return 1;
+  const rank = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_RAPID_ID));
+  return 1 + rank * SWARM_RANK_RAPID_PER_RANK;
+}
+
 function armedCooldown(playerGun, rof, fallback, state = null) {
-  const scale = playerGun ? swarmChainFireRateScale() * swarmModFireRateScale(state) : 1;
+  const scale = playerGun ? swarmChainFireRateScale() * swarmModFireRateScale(state) * swarmRapidFireScale(state) : 1;
   const effective = rof > 0 ? rof * scale : 0;
   return effective > 0 ? 1 / effective : fallback;
 }

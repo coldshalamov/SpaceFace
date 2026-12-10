@@ -14,9 +14,12 @@
 //   Shield    -> swarmElites upkeep (shieldMax)
 //   Plating   -> swarmPassiveHullBonus   (swarmDraft, welded by swarmElites)
 //   Strong Mind -> telekinesisLevelFor   (telekinesis), one table row per rank
+//   Wide Mind -> telekinesisMaxBoxes     (telekinesis), +1 box per rank to the cast maximum
+//   Long Reel -> tetherReachScale        (combat/attachments), +25% reach per rank
+//   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank
 
 export const SWARM_RANK_MAX = 3;
-/** Hull each Plating rank adds: the same number the Plated Hull passive uses. */
+/** Hull each Plating rank adds. */
 export const SWARM_RANK_PLATING_HULL = 14;
 /** Impulse each Knockback rank adds to a gun's hit, as a fraction of the base. */
 export const SWARM_RANK_KNOCK_PER_RANK = 0.35;
@@ -37,6 +40,30 @@ export const SWARM_RANK_SHIELD_ID = 'juggernaut_shield';
 export const SWARM_RANK_KNOCK_ID = 'bruiser_knockback';
 export const SWARM_RANK_PLATING_ID = 'juggernaut_plating';
 export const SWARM_RANK_MIND_ID = 'conjurer_strong_mind';
+/**
+ * Wide Mind stops at rank 2: the cast already holds four boxes and the most any cast can hold
+ * is six (telekinesis TELEKINESIS_MAX_BOXES), so a third rank would sell a box it cannot lay.
+ * The ranked card carries its own id: the Adventure node conjurer_wide_mind keeps its single
+ * +2-box promise there, exactly as gunner_ricochet kept Adventure's bounce while gunner_bounce
+ * took Swarm's ranked one (fh2-feel-swarm-curve-01b).
+ */
+export const SWARM_RANK_WIDE_MAX = 2;
+export const SWARM_RANK_WIDE_ID = 'conjurer_wide_mind_rank';
+/** Long Reel's ranked id; the Adventure node rigger_long_reel keeps its +50% promise there. */
+export const SWARM_RANK_LONG_REEL_ID = 'rigger_long_reel_rank';
+/** Line reach each Long Reel rank adds, as a fraction of the base reach. */
+export const SWARM_RANK_LONG_REEL_PER_RANK = 0.25;
+/** Rapid Fire: the card that replaces the retired gun_cycler passive shelf. */
+export const SWARM_RANK_RAPID_ID = 'gunner_rapid_fire';
+/** Gun rate each Rapid Fire rank adds, as a fraction of the authored rate. */
+export const SWARM_RANK_RAPID_PER_RANK = 0.12;
+
+/** One card's rank cap: Shot and Wide Mind stop early (each for its own stated reason), the rest run to SWARM_RANK_MAX. */
+export function swarmRankCapFor(id) {
+  if (id === SWARM_RANK_SHOT_ID) return SWARM_RANK_SHOT_MAX;
+  if (id === SWARM_RANK_WIDE_ID) return SWARM_RANK_WIDE_MAX;
+  return SWARM_RANK_MAX;
+}
 
 /** Card id -> the attack trait whose rank it feeds (one run pick = one trait rank). */
 export const SWARM_RANK_TRAITS = Object.freeze({
@@ -89,6 +116,20 @@ export const SWARM_RANK_STEPS = Object.freeze({
     'Throws launch 340 instead of 260. Recharge 7 s, down from 8.',
     'Throws launch 430 instead of 340. Recharge 6 s, down from 7.',
     'Throws launch 540 instead of 430. Recharge 5 s, down from 6.',
+  ]),
+  [SWARM_RANK_WIDE_ID]: Object.freeze([
+    'One more box in a cast: five.',
+    'One more box in a cast: six, the most a cast can hold.',
+  ]),
+  [SWARM_RANK_LONG_REEL_ID]: Object.freeze([
+    'Your Line reaches a quarter farther.',
+    'Your Line reaches a quarter farther again.',
+    'Your Line reaches a quarter farther again, the last stretch.',
+  ]),
+  [SWARM_RANK_RAPID_ID]: Object.freeze([
+    'Your guns fire an eighth faster.',
+    'Your guns fire an eighth faster again.',
+    'Your guns fire an eighth faster again, flat out.',
   ]),
 });
 
@@ -150,8 +191,6 @@ export function swarmRankAttackStacks(run) {
 /** The sum of held ranks that counts as god mode. Nobody else hard-codes it. */
 export const GOD_RANK_TOTAL = 12;
 
-const WIDE_MIND_ID = 'conjurer_wide_mind';
-const LONG_REEL_ID = 'rigger_long_reel';
 const SPIN_UP_ID = 'gunner_spin_up';
 
 /** Per ranked card: which family it is and which Pilot branch it scores for. */
@@ -164,6 +203,9 @@ export const SWARM_RANK_META = Object.freeze({
   [SWARM_RANK_PLATING_ID]: Object.freeze({ family: 'body', branch: 'juggernaut' }),
   [SWARM_RANK_SHIELD_ID]: Object.freeze({ family: 'body', branch: 'juggernaut' }),
   [SWARM_RANK_MIND_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_RANK_WIDE_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_RANK_LONG_REEL_ID]: Object.freeze({ family: 'line', branch: 'rigger' }),
+  [SWARM_RANK_RAPID_ID]: Object.freeze({ family: 'gun', branch: 'gunner' }),
 });
 
 /** Combinations, each said once and read both ways: [a, b, the plain line for the pair]. */
@@ -173,8 +215,8 @@ export const SWARM_RANK_PAIRS = Object.freeze([
   [SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Knocked ships fly on fire.'],
   [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt sets a whole line alight.'],
   [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Thrown bodies hit harder and fly further.'],
-  [SWARM_RANK_MIND_ID, WIDE_MIND_ID, 'More boxes, each thrown harder.'],
-  [SWARM_RANK_MIND_ID, LONG_REEL_ID, 'Reel far, throw hard.'],
+  [SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, 'More boxes, each thrown harder.'],
+  [SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Reel far, throw hard.'],
   [SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Shield soaks the first hits; plating keeps you flying.'],
   [SPIN_UP_ID, SWARM_RANK_SHOT_ID, 'A wound-up gun fires every bolt faster.'],
 ]);
@@ -196,7 +238,7 @@ export function partnersOf(id) {
 export function swarmRankTotal(run) {
   let total = 0;
   for (const id of RANKED_IDS) {
-    total += Math.min(id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX, swarmRunRank(run, id));
+    total += Math.min(swarmRankCapFor(id), swarmRunRank(run, id));
   }
   return total;
 }
@@ -204,30 +246,32 @@ export function swarmRankTotal(run) {
 /** May this ranked card take one more rank in this run? */
 export function canRank(run, id) {
   if (!RANKED_IDS.has(id)) return false;
-  const cap = id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX;
-  return swarmRunRank(run, id) < cap;
+  return swarmRunRank(run, id) < swarmRankCapFor(id);
 }
 
 /* ------------------------------------------------------------------------- *
  * The build's sayable name (fh2-content-first-hour-build-name): skill made
- * identity. Families are the landed ranked families only (gun, mind, body);
- * the rope family joins when its cards land ranked (curve-06). The picker
- * reads the live rank record — capped per card (Shot 2, the rest 3) — sums
- * each family, and names the top two families held. Ties settle
- * gun > mind > body, stated here so every caller agrees.
+ * identity. Families are the landed ranked families (gun, line, mind, body);
+ * the line family joined when Long Reel landed ranked (curve-06). The picker
+ * reads the live rank record — capped per card (Shot and Wide Mind 2, the
+ * rest 3) — sums each family, and names the top two families held. Ties
+ * settle gun > line > mind > body, stated here so every caller agrees.
  * ------------------------------------------------------------------------- */
 
-/** Family order for build-name ties: gun beats mind beats body. */
-export const SWARM_BUILD_FAMILY_ORDER = Object.freeze(['gun', 'mind', 'body']);
+/** Family order for build-name ties: gun beats line beats mind beats body. */
+export const SWARM_BUILD_FAMILY_ORDER = Object.freeze(['gun', 'line', 'mind', 'body']);
 
 /** The sayable names: pair rows keyed `family+family` in tie order, singles, and the bare case. */
 export const SWARM_BUILD_NAMES = Object.freeze({
   pair: Object.freeze({
+    'gun+line': 'Reel and Rattle',
     'gun+mind': 'Hail of Knives',
     'gun+body': 'Iron Rain',
+    'line+mind': 'Long Thought',
+    'line+body': 'Anchor Man',
     'mind+body': 'Calm Hull',
   }),
-  single: Object.freeze({ gun: 'Gunline', mind: 'Mindful', body: 'Bulwark' }),
+  single: Object.freeze({ gun: 'Gunline', line: 'Reeler', mind: 'Mindful', body: 'Bulwark' }),
   bare: 'Bare Hull',
 });
 
@@ -240,15 +284,14 @@ function buildNameRankOf(runOrPilot, id) {
 
 /**
  * The name of the build in a run (or pilot) record: the top two ranked
- * families by capped rank total, ties gun > mind > body. No ranked card
+ * families by capped rank total, ties gun > line > mind > body. No ranked card
  * held is 'Bare Hull'. Distinct from survivalResults' buildNameFor, which
  * names a run from its draft verbs — this one names the ranked commitment.
  */
 export function pickBuildName(runOrPilot) {
-  const totals = { gun: 0, mind: 0, body: 0 };
+  const totals = { gun: 0, line: 0, mind: 0, body: 0 };
   for (const [id, meta] of Object.entries(SWARM_RANK_META)) {
-    const cap = id === SWARM_RANK_SHOT_ID ? SWARM_RANK_SHOT_MAX : SWARM_RANK_MAX;
-    totals[meta.family] += Math.min(cap, buildNameRankOf(runOrPilot, id));
+    totals[meta.family] += Math.min(swarmRankCapFor(id), buildNameRankOf(runOrPilot, id));
   }
   const tie = (a, b) => SWARM_BUILD_FAMILY_ORDER.indexOf(a) - SWARM_BUILD_FAMILY_ORDER.indexOf(b);
   const held = SWARM_BUILD_FAMILY_ORDER

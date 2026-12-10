@@ -113,8 +113,8 @@ test('rank pips read the cap from the card, and the composes line names the held
   const pierce = pilotCardFace(held, 'gunner_pierce');
   assert.equal(pierce.composes.line, 'Every bolt in the spread pierces.');
 
-  // A partner pair where neither side is ranked (Strong Mind / Wide Mind) reads the same way.
-  const wide = pilotCardFace(runState({ nodes: ['conjurer_strong_mind'] }), 'conjurer_wide_mind');
+  // Strong Mind / ranked Wide Mind (curve-06: the ranked card carries its own id) reads the same way.
+  const wide = pilotCardFace(runState({ nodes: ['conjurer_strong_mind'] }), 'conjurer_wide_mind_rank');
   assert.deepEqual(wide.composes, { id: 'conjurer_strong_mind', name: 'Strong Mind', line: 'More boxes, each thrown harder.' });
 
   // The stylesheet sizes a cap-4 and cap-5 pip row instead of clipping it.

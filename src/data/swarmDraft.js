@@ -335,91 +335,22 @@ export function ownedSwarmLegendaryIds(run) {
 
 export const SWARM_CALLIN_RECORD_KIND = 'swarm_callin';
 
-// ── the stacking passives (SEED-SW-14) ────────────────────────────────────────────────────────
+// ── the Plating rank weld ─────────────────────────────────────────────────────────────────────
 //
-// A stacking passive is SPENT STOCK of a room effect: the armory sells repeat copies of one
-// passive (each copy applies its effect exactly once — the effect readers multiply by the held
-// count), the stack caps small, and the copies ride the run's own modifier ledger as
-// `swarm_passive` records — never the Hangar profile, which stays earned profile gear.
-
-export const SWARM_PASSIVE_RECORD_KIND = 'swarm_passive';
-
-/** The stack cap: a passive is a rack, not a vault. */
-export const SWARM_PASSIVE_STACK_MAX = 5;
-
-export const SWARM_PASSIVE_CATALOG = Object.freeze([
-  Object.freeze({
-    id: 'plated_hull',
-    offerId: 'passive_plated_hull',
-    name: 'Plated Hull',
-    verb: 'Plate',
-    price: 48,
-    fromWave: 1,
-    perCopyHull: 14,
-    blurb: '+14 hull per plate, stacked to five. Scrap welded straight onto the frame.',
-  }),
-  Object.freeze({
-    // SWARM-08 — the second rack on the passive shelf: a faster gun cycle per copy. The
-    // weapons system reads the count through swarmPassiveFireRateScale the same way the
-    // elite weld reads plated_hull — one reader, one ledger, no second truth.
-    id: 'gun_cycler',
-    offerId: 'passive_gun_cycler',
-    name: 'Gun Cycler',
-    verb: 'Cycle',
-    price: 54,
-    fromWave: 2,
-    perCopyRofPct: 0.06,
-    blurb: '+6% gun cycle per coil, stacked to five. A hotter hammer on the same trigger.',
-  }),
-]);
-
-const PASSIVE_BY_ID = new Map(SWARM_PASSIVE_CATALOG.map((entry) => [entry.id, entry]));
-
-/** The catalog row for one passive id, or null. */
-export function swarmPassiveById(id) {
-  return typeof id === 'string' ? (PASSIVE_BY_ID.get(id) || null) : null;
-}
-
-/** How many copies of one passive THIS run holds (sum across ledger rows). */
-export function swarmPassiveCount(run, passiveId) {
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return 0;
-  if (typeof passiveId !== 'string' || !PASSIVE_BY_ID.has(passiveId)) return 0;
-  if (run.ruleset !== SWARM_RULESET) return 0;
-  const modifiers = Array.isArray(run.modifiers) ? run.modifiers : [];
-  let total = 0;
-  for (const record of modifiers) {
-    if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
-    if (record.kind !== SWARM_PASSIVE_RECORD_KIND || record.passiveId !== passiveId) continue;
-    const n = Number(record.count);
-    if (Number.isFinite(n) && n > 0) total += Math.floor(n);
-  }
-  return total;
-}
+// Plating is a ranked hand card (swarmRanks): +14 hull per rank off the pilot node count, the
+// one record every rank reads. The old stacking-passive shelf (plated_hull, gun_cycler) is
+// retired (fh2-feel-swarm-curve-06): no catalog, no ledger copies, no second truth — swarmElites
+// welds this bonus and weapons reads Rapid Fire ranks for cadence instead.
 
 /**
- * The hull bonus the run's plated-hull stack grants: once per copy up to the rack cap —
- * `count × perCopyHull`, the same shape the fire-rate sibling keeps. The catalog row is the
- * one authored source of the number; the effect host (swarmElites) reads it through here.
+ * The hull bonus the run's Plating ranks grant: +SWARM_RANK_PLATING_HULL per rank held, capped
+ * at the rank cap. The effect host (swarmElites) reads it through here; the name stays because
+ * it is the one hull-bonus read every Plating caller already shares.
  */
 export function swarmPassiveHullBonus(run) {
-  const entry = PASSIVE_BY_ID.get('plated_hull');
-  const stacks = Math.min(SWARM_PASSIVE_STACK_MAX, swarmPassiveCount(run, 'plated_hull'));
-  // The level-up hand's Plating rank welds the same plate (the same number) per rank taken.
   const ranks = run && run.ruleset === SWARM_RULESET
     ? Math.min(SWARM_RANK_MAX, swarmRunRank(run, SWARM_RANK_PLATING_ID)) : 0;
-  return (entry ? stacks * entry.perCopyHull : 0) + ranks * SWARM_RANK_PLATING_HULL;
-}
-
-/**
- * The rate-of-fire factor the run's gun-cycler stack grants, once per copy: ×1.06 per coil,
- * ×1.3 at the rack cap. The weapons cooldown path multiplies this over the overdrive rate —
- * heat and capacitor still charge in full, so the gift is cadence only, never a free magazine.
- */
-export function swarmPassiveFireRateScale(run) {
-  const entry = PASSIVE_BY_ID.get('gun_cycler');
-  if (!entry) return 1;
-  const coils = Math.min(SWARM_PASSIVE_STACK_MAX, swarmPassiveCount(run, 'gun_cycler'));
-  return 1 + coils * entry.perCopyRofPct;
+  return ranks * SWARM_RANK_PLATING_HULL;
 }
 
 

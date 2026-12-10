@@ -213,7 +213,7 @@ export const swarmElites = {
    * The scan is cheap — a bounded cadence over a bounded room, never a per-entity allocs pass.
    */
   update(dt) {
-    this._maintainPassiveStack(this.state);
+    this._maintainPlatingRanks(this.state);
     this._maintainShieldRanks(this.state);
     // A01-05 — the Forge/Tap ledger's stateful copies (hull, mass, boost, spool,
     // forged names, Hot Core burn) share this same per-tick slot.
@@ -893,14 +893,6 @@ export const swarmElites = {
    * scales the hit; a per-pair beat keeps a grinding contact honest instead of per-tick.
    */
   /**
-   * SEED-SW-14 — the armory's stacking passive applies once per copy: the plated-hull stack
-   * tops the player's frame by the held count, and buying a plate heals the plate it added.
-   * The stack rides the run's own ledger (never the Hangar profile) and caps at the rack cap;
-   * the elite plating above is the same weld for the same reason. The grant itself is the
-   * catalog's — `swarmPassiveHullBonus` reads count × perCopyHull from the plated_hull row, so
-   * no second copy of the number lives here.
-   */
-  /**
    * The Shield rank card: +12 max shield per rank, welded to the live frame. A refit that
    * rebuilds shieldMax from the hull drops the bonus, so the weld is re-based on whatever
    * the frame reads now and re-applied.
@@ -925,7 +917,13 @@ export const swarmElites = {
     rec.applied = bonus;
   },
 
-  _maintainPassiveStack(state) {
+  /**
+   * The Plating rank card: +14 hull per rank off the pilot node count, welded to the live
+   * frame (buying a rank heals the plate it added). `swarmPassiveHullBonus` is the one read
+   * of the number, so no second copy lives here. The bonus joins the Glass Cannon base at
+   * one seam (playerModifiers, via addSwarmHullMaxBonus).
+   */
+  _maintainPlatingRanks(state) {
     const run = liveSwarmRun(state);
     if (!run) return;
     const playerId = state.playerId;
@@ -933,11 +931,11 @@ export const swarmElites = {
       ? state.entities.get(playerId) : null;
     if (!player || player.alive === false || !Number.isFinite(player.hullMax)) return;
     const bonus = swarmPassiveHullBonus(run);
-    const applied = state.swarmPassiveHullApplied;
+    const applied = state.swarmPlatingHullApplied;
     if (applied === bonus) return;
     if (applied == null) {
-      state.swarmPassiveHullApplied = bonus;
-      state.swarmPassiveHullBase = player.hullMax;
+      state.swarmPlatingHullApplied = bonus;
+      state.swarmPlatingHullBase = player.hullMax;
       if (bonus > 0) {
         const gained = addSwarmHullMaxBonus(player, bonus);
         player.hull = Math.min(player.hullMax, player.hull + gained);
@@ -951,11 +949,11 @@ export const swarmElites = {
         const gained = addSwarmHullMaxBonus(player, delta);
         player.hull = Math.min(player.hullMax, player.hull + gained);
       } else {
-        addSwarmHullMaxBonus(player, delta, state.swarmPassiveHullBase || 0);
+        addSwarmHullMaxBonus(player, delta, state.swarmPlatingHullBase || 0);
         player.hull = Math.min(player.hull, player.hullMax);
       }
     }
-    state.swarmPassiveHullApplied = bonus;
+    state.swarmPlatingHullApplied = bonus;
   },
 
   _onImpact(payload) {

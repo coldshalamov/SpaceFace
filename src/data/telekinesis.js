@@ -12,7 +12,7 @@
 
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import { pilotHas, activePilotRecord } from './pilotTree.js';
-import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, pilotRankIn } from './swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX, pilotRankIn } from './swarmRanks.js';
 import { SWARM_RULESET } from './swarmRuleset.js';
 
 /** The Powers-branch pilot node that grants telekinesis in Adventure (Swarm owns it from round 1). */
@@ -134,8 +134,14 @@ export function telekinesisReleasesFrozen(state) {
   return telekinesisStrongMindRank(state) >= TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK;
 }
 
-/** Boxes this pilot may draw in one cast. */
+/**
+ * Boxes this pilot may draw in one cast. Swarm's ranked Wide Mind adds one box per rank from the
+ * base, capped at the existing cast maximum (its card stops at rank 2, swarmRanks). The Adventure
+ * node's single +2 promise is untouched: a pilot holding conjurer_wide_mind still draws six.
+ */
 export function telekinesisMaxBoxes(state) {
+  const ranked = Math.min(SWARM_RANK_WIDE_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_WIDE_ID));
+  if (ranked > 0) return Math.min(TELEKINESIS_MAX_BOXES, TELEKINESIS_BASE_BOXES + ranked);
   return pilotHas(state, WIDE_MIND_NODE_ID) ? TELEKINESIS_MAX_BOXES : TELEKINESIS_BASE_BOXES;
 }
 
