@@ -60,6 +60,36 @@ export function creditsPlayerLine(text) {
   return String(text || '').replace(/\bMassline\b/g, 'Rope');
 }
 
+/**
+ * Readable player names for the libraries the reel credits, keyed by the package name the data
+ * carries. The package key stays in the data (the generator reads it from package.json); only
+ * what the player reads changes. Rapier's bare host is kept off the reel: "Rapier physics" says
+ * it, and "rapier.rs" reads as a file.
+ */
+const LIBRARY_DISPLAY = {
+  '@dimforge/rapier3d-compat': { name: 'Rapier physics', role: 'physics engine', author: 'Dimforge', showHost: false },
+  '@elemaudio/web-renderer': { name: 'Elementary Audio', role: 'audio renderer' },
+  '@floating-ui/dom': { name: 'Floating UI', role: 'positioning for floating panels' },
+  'electron-updater': { name: 'Electron Updater', role: 'app updates' },
+  three: { name: 'Three.js', role: '3D rendering' },
+  'three-mesh-bvh': { name: 'Three Mesh BVH', role: 'fast mesh raycasting' },
+  'three.quarks': { name: 'Three Quarks', role: 'particle effects' },
+};
+
+/** Display name (and role) for a library row or a notice heading ("<package> <version>"). */
+export function creditsLibraryDisplay(rawName) {
+  const text = String(rawName || '').trim();
+  const versioned = text.match(/^(.*?)\s+(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$/);
+  const hit = LIBRARY_DISPLAY[versioned ? versioned[1] : text];
+  if (!hit) return { name: text, role: '', author: '', showHost: true };
+  return {
+    name: versioned ? `${hit.name} ${versioned[2]}` : hit.name,
+    role: hit.role || '',
+    author: hit.author || '',
+    showHost: hit.showHost !== false,
+  };
+}
+
 /** A homepage as a place, not a link: no protocol, no "www.", no trailing slash or #readme. */
 export function creditsHost(url) {
   const raw = String(url || '').trim();
@@ -90,10 +120,11 @@ function staticRows(items, ariaLabel) {
  * word, so the reel reads as credits and not as a wall of legal capitals.
  */
 function noticeBlock(notice) {
+  const display = creditsLibraryDisplay(notice.name);
   const block = el('section', 'of-credits-notice fh-plate fh-plate--paper orr-cr-line');
-  const head = el('h2', 'k-t-emph', notice.name);
+  const head = el('h2', 'k-t-emph', display.name);
   block.appendChild(head);
-  block.appendChild(el('p', 'k-caps fh-legend', notice.license));
+  block.appendChild(el('p', 'k-caps fh-legend', `Licence: ${notice.license}`));
   const paragraphs = String(notice.text || '').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
   const copyright = paragraphs.find((p) => /^copyright\b|\(c\)|©/i.test(p) && p.length < 240)
     || paragraphs.find((p) => p.length < 240 && !/^-+$/.test(p) && !/^[A-Z0-9 ,.'"()\-]+$/.test(p)
@@ -107,7 +138,7 @@ function noticeBlock(notice) {
     const unfold = el('button', 'orr-cr-unfold', 'Read the licence');
     unfold.type = 'button';
     unfold.setAttribute('aria-expanded', 'false');
-    const fullId = `orr-cr-full-${String(notice.name || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+    const fullId = `orr-cr-full-${String(display.name || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
     full.id = fullId;
     unfold.setAttribute('aria-controls', fullId);
     unfold.addEventListener('click', () => {
@@ -295,9 +326,14 @@ export const creditsScreen = {
           sec.appendChild(staticRows(c.type.map((t) => ({ name: t.name, sub: t.role, value: t.author })), 'Type'));
           break;
         case 'libraries':
-          sec.appendChild(staticRows(c.libraries.map((l) => ({
-            name: l.name, sub: [l.version, l.author, creditsHost(l.homepage)].filter(Boolean).join(' · '), value: l.license,
-          })), 'Libraries'));
+          sec.appendChild(staticRows(c.libraries.map((l) => {
+            const display = creditsLibraryDisplay(l.name);
+            return {
+              name: display.name,
+              sub: [display.role, l.version, display.author || l.author, display.showHost ? creditsHost(l.homepage) : ''].filter(Boolean).join(' · '),
+              value: l.license,
+            };
+          })), 'Libraries');
           break;
         case 'assets':
           sec.appendChild(staticRows((c.assets || []).map((a) => ({
