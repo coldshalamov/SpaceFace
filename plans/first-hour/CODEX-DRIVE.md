@@ -26,11 +26,11 @@ edits it while managers run, and the newest version wins.
       `node scripts/fleet/run.mjs CX-<id> <seat> --timeout-min=<budget+20> > .devshots/codex-drive/<id>.log 2>&1 &`.
     - Keep your builder count full. While builders run, review whichever one finished first.
     - Never wait on one builder while another slot is idle.
-    - Two builders never hold the same file: check claims and `git status --short` before you start each one.
+    - Two builders never hold the same file: check every claimed job's files before you start each one. A file that is dirty but not named by a claimed job does not block: the builder commits only its own hunks (`own-commit.sh begin` before its first edit).
+    - **Global cap: 8 builders on the machine.** Before you start a builder, count `ls .devshots/claims | wc -l`. At 8 or more, review instead of starting one.
   - **Review stays to the tier** (the review step of the loop below), with these changes for speed:
     - The manager reads every diff itself.
-    - Tier 3 also gets one refutation: `codexro` for code Ember wrote, or `ember11` for code Codex wrote (a
-      read-only packet asking it to refute the commit).
+    - Tier 3 also gets one `codexro` refutation (a read-only packet asking it to refute the commit).
     - Tier 1 gets no second reviewer.
     - One fix round, then land or revert.
   - **check:sim queues on the game lock.** Batch it: run it once after two or three sim commits land, not once
@@ -39,7 +39,11 @@ edits it while managers run, and the newest version wins.
     counter or bench row where the brief has one (taken once), and on review. It is not judged on frame timings
     from this machine.
   - **Log** every job in `.devshots/codex-drive/log.md` with `seat=`, `fixes=` and `reverted=`.
-  - **Stop condition.** Start no new job after 17:00. At 17:15, land or revert whatever is open, release your
+  - **Cutoffs.** Start no tier 3 job and no sim-lane job after 15:30. Start no job at all after 17:00.
+  - **Not today:** `fh2-engine-sim-a1-land-pr1365` and every job that depends on it, which holds the AI chain (its
+    port moved replays outside the band, not just timing). Also not today: `fh2-perf-native-default`; the lead
+    makes the 1080 call himself.
+  - **Stop condition.** At 17:15, land or revert whatever is open, release your
     claims and return.
 - **12-10, after the machine crash.** Three jobs were mid-build when the machine went down:
   `fh2-engine-boot-save-input-40-first-run-graphics-preset`, `fh2-engine-sim-48b` and
@@ -53,7 +57,7 @@ edits it while managers run, and the newest version wins.
 
 1. **Pick.** Run `node plans/first-hour/fh2-status.mjs --json`. From the open jobs in your lane, keep those where:
    - every `dependsOn` id has landed;
-   - none of the job's `files` show in `git status --short`, because another agent is mid-edit there;
+   - none of the job's `files` is named by a claimed job (an unclaimed dirty file is a stale leftover: build over it; own-commit commits only your own hunks);
    - there is no claim file `.devshots/claims/<id>`.
 
    Order them by `perfStage` (lowest first; jobs without one come after all perf jobs), then `perfSlot`, then
@@ -88,11 +92,11 @@ edits it while managers run, and the newest version wins.
      is deleted when the brief says so.
    - Tier 2: also check that a test drives the live producer, and that the brief's Done-when holds on the ordinary
      route.
-   - Tier 3: also run `node scripts/fleet/game-lock.mjs run -- npm run -s check:sim:quick` twice (the hashes must
-     match). Run a second, read-only review by Codex: `run.mjs CX-<id>-R codexro`, with a packet asking it to refute
-     the commit.
-   - Perf jobs: the brief's one bench must show the number moved past noise (before vs after, once each). If it did
-     not, revert.
+   - Tier 3: also a read-only Codex refutation: `run.mjs CX-<id>-R codexro`, with a packet asking it to refute the
+     commit. For sim commits, the manager runs `node scripts/fleet/game-lock.mjs run -- npm run -s check:sim` once
+     per two or three landed sim commits. If it is red, the newest sim commit is the suspect: revert it, then rerun.
+   - Perf jobs: the structure named in the brief is in, the old path is gone, and any headless counter or bench row
+     the brief names moved the right way (read once). Never judged on frame timings from this machine.
    - **Over-engineering is a finding.** Flag new abstractions, configuration or flags the brief did not ask for,
      handling for off-route edge cases, test matrices, or more than about twice the code the deliverable needs.
      The fix is "delete it".
@@ -122,8 +126,10 @@ edits it while managers run, and the newest version wins.
 - Run tests against HEAD plus your edits:
   `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test <at most 8 files>`.
   Anything that boots the game or runs a sim check goes through `node scripts/fleet/game-lock.mjs run -- <cmd>`.
-- Performance jobs: run the brief's one bench once before and once after, and report both numbers. Never re-run to
-  chase a number, never start a capture campaign, never tune values back and forth.
+- Performance jobs: no timing captures on this machine (it is too noisy). Land the structure the brief names with
+  the old path deleted, and report the brief's counter or bench row once if it has a headless one. Never re-run to
+  chase a number, and never tune values back and forth.
+- Do not run check:sim yourself; the manager batches it. Run only your focused tests.
 - A moved sim golden you did not intend: report the replay and the hash, then stop. A test that was red before
   you started is not yours.
 - **The budget is hard.** At the budget, commit what is green and wired in, or revert your own edits and report two
@@ -184,7 +190,7 @@ Each manager takes jobs from the top of its own list (skipping any not yet ready
 1. `fh2-perf-edge-aa` (render, r2, 90 min, perf 3)
 2. `fh2-perf-bloom-size-table` (render, r2, 70 min, perf 3)
 3. `fh2-engine-render-wide-receivers-last` (render, r2, 45 min, perf 7)
-4. `fh2-perf-native-default` (render, r2, 60 min, perf 3)
+4. ~~`fh2-perf-native-default`~~ (lead only) (render, r2, 60 min, perf 3)
 5. `fh2-perf-graph-no-normal-pass` (render, r2, 90 min, perf 7)
 6. `fh2-engine-render-particle-overdraw-budget` (render, r2, 60 min, perf 7)
 7. `fh2-engine-render-ship-lod-all-hulls` (render, r2, 80 min, perf 7)
