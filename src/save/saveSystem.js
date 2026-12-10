@@ -2727,7 +2727,9 @@ export const save = {
             this.state.meta.lastSavedAt = envelope.savedAt;
             this._noteWriteOutcome(slot, timing);
           }
-          this.bus.emit('save:completed', timing);
+          // Carry the envelope stamp on the completion so consumers can tell a late
+          // receipt for an older capture from genuinely newer progress.
+          this.bus.emit('save:completed', envelope?.savedAt ? { ...timing, savedAt: envelope.savedAt } : timing);
           return true;
         } else {
           const failure = localOnly && local?.ok !== true ? 'local_storage_write_failed' : 'shared_store_write_failed';

@@ -69,13 +69,34 @@ export function createWorkerRestartSession(view) {
 }
 
 // A previous campaign's autosave must never open when a new pilot or a Swarm run loses its lane.
+// Recovery follows the newest durable save — manual (quick/numbered) or autosave alike —
+// not merely the slot that was loaded. Completions carry the envelope stamp so a receipt
+// that settles late for an older capture never replaces newer progress.
 export function trackWorkerRecoverySlot(bus) {
   let slot = null;
-  const clear = () => { slot = null; };
+  let savedAtMs = null;
+  const clear = () => { slot = null; savedAtMs = null; };
+  const stampMsOf = (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const ms = Date.parse(value ?? '');
+    return Number.isFinite(ms) ? ms : null;
+  };
   bus.on('game:new', clear);
   bus.on('game:exitToMenu', clear);
-  bus.on('save:restoreCommitted', (receipt) => { if (receipt?.slot) slot = receipt.slot; });
-  bus.on('save:completed', (receipt) => { if (receipt?.slot === 'auto') slot = 'auto'; });
+  bus.on('save:restoreCommitted', (receipt) => {
+    if (!receipt?.slot) return;
+    slot = receipt.slot;
+    savedAtMs = null;
+  });
+  bus.on('save:completed', (receipt) => {
+    if (!receipt?.slot) return;
+    const stampMs = stampMsOf(receipt.savedAt);
+    if (stampMs !== null) {
+      if (savedAtMs !== null && stampMs < savedAtMs) return;
+      savedAtMs = stampMs;
+    }
+    slot = receipt.slot;
+  });
   bus.on('save:deleted', (receipt) => { if (receipt?.slot === slot) clear(); });
   return () => slot;
 }
