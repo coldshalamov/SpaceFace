@@ -13,7 +13,6 @@ import {
 } from '../src/ui/crucibleLaunch.js';
 import { PHASE_BLINK, phaseBlinkCommitCost } from '../src/data/phaseBlink.js';
 import { stepPhaseBlink } from '../src/systems/phaseBlink.js';
-import { crucibleCombatLines } from '../src/ui/crucibleCombatReadout.js';
 import { COMBAT_LAB_SURFACE_STARTERS } from '../src/data/combatLab.js';
 
 test('Veil Step is a public legal Crucible package and leaves the default kit unchanged', () => {
@@ -121,23 +120,4 @@ test('Veil Step refuses an unaffordable release without changing position and ex
   assert.deepEqual(ship.pos, start, 'a failed energy check does not snap the ship');
   assert.equal(bus.events.some((event) => event.name === 'ship:phaseBlink'), false);
   assert.ok(bus.events.some((event) => event.name === 'toast' && event.payload.text.includes('needs more energy')));
-});
-
-test('Crucible readout names the Veil hold/release binding and current energy refusal', () => {
-  const ship = player(20);
-  const state = stateFor(ship);
-  const line = () => crucibleCombatLines(state).find((entry) => entry.id === 'veil-step');
-  assert.equal(line().status, 'cooldown');
-  // G18-02 (b931aac851) taught one key set in both doors: boost left L-Shift/R-Shift for Space, and
-  // this readout prints the live binding rather than a hard-coded key.
-  assert.match(line().text, /hold Shift to aim · release to jump · needs 42 energy/);
-
-  ship.boost.energy = 70;
-  ship._phaseBlink = { aiming: true, active: true, dist: 120, readyAt: 0 };
-  assert.equal(line().status, 'armed');
-  // Tests follow df01ea648d: plain units everywhere — the Veil Step's reach reads in metres.
-  assert.match(line().text, /120 m · release to jump/);
-  ship.boost.energy = 1;
-  assert.equal(line().status, 'cooldown');
-  assert.match(line().text, /needs 48 energy to release/);
 });

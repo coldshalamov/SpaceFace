@@ -14,7 +14,6 @@ import { createKiteCornerScreen } from '../orrery/kiteCornerProgram.js';
 //     Departure Check with the actual issues + jump-to-fix, then "Launch anyway".
 //   · Cargo hold manifest  → the Hold vital opens the manifest (qty + what the station pays).
 //   · First-dock handoff   → the opening docked route shows the 3-step guidance as a row of words.
-import { stationOperationToSurface } from '../commandDeckRefitHooks.js';
 import { createCommandDock } from './dock.js';
 import { mountLawFineDesk } from './lawFineDesk.js';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
@@ -73,6 +72,12 @@ import { counted, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { isChoiceDock, stationArrivalDestination } from '../../presentation/stationBerthStage.js';
 
+
+// The dock's view name for an operation id: identity except the Bar, which reads as Contacts.
+const STATION_OPERATION_TO_VIEW = Object.freeze({
+  market: 'market', shipworks: 'shipworks', industry: 'industry',
+  contracts: 'contracts', factions: 'factions', bar: 'contacts', ledger: 'ledger',
+});
 
 export function stationReceiptOverlapsControls(receiptRect, controls) {
   return [...(controls || [])].some((el) => {
@@ -889,7 +894,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (!leavingKite && prev && typeof prev.onHide === 'function') { try { prev.onHide(); } catch (_) {} }
     activeId = id;
     app.dataset.operation = id;
-    const view = stationOperationToSurface(id) || id;
+    const view = STATION_OPERATION_TO_VIEW[id] || id;
     app.dataset.view = view;
     if (rootEl && rootEl.dataset) {
       rootEl.dataset.operation = id;

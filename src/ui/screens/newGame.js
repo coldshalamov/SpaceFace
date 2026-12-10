@@ -35,8 +35,6 @@ import { hullPosterUrl } from '../hullPosters.js';
 import { armCallbackAfterPresent } from '../../render/compilePresentSlice.js';
 import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
-import { capPins, platePins, channelPins }
-  from '../kit/computedMaterial.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 
 // PQ-156.00: the catalog owns the three starter hulls; Hitch stays the default pick so a
@@ -54,28 +52,12 @@ const DIFFICULTIES = [
   ['ironman', 'Ironman', 'Veteran combat. Death ends the run.'],
 ];
 const DEFAULT_DIFFICULTY = 'standard';
-// The sheet's stage zoom for the new-game hull (Task B §1.1).
-const STAGE_ZOOM = 1.1;
 // the hull alone inside its ring stands closer: it fills about two thirds of the ring's width
 const STAGE_ZOOM_RING = 1.55;
 // The loading shell fades in over 0.8 s (#boot-overlay in styles/intro.css); after Launch the stage
 // hull's WebGL context is freed once the shell covers the stage.
 const STAGE_HULL_RELEASE_MS = 900;
 
-const FH_KEY = {
-  primary: { file: 'key.primary', width: '18px', minW: '132px', minH: '44px', pad: '0 16px', font: '16px' },
-  hazard: { file: 'key.hazard', width: '18px', minW: '96px', minH: '32px', pad: '0 12px', font: '12px' },
-  legend: { file: 'key.legend', width: '14px', minW: '72px', minH: '32px', pad: '0 10px', font: '12px' },
-  small: { file: 'key.small', width: '12px', minW: '72px', minH: '28px', pad: '0 8px', font: '12px' },
-};
-const FH_PLATE = {
-  sunk: { file: 'plate.bench.sunk.png', width: '24px', slice: '24 fill' },
-  edge: { file: 'plate.edge.small.png', width: '16px', slice: '16 fill' },
-};
-
-function fhUrl(rel) {
-  return new URL(`../../../assets/ui/kit/assets/${rel}`, import.meta.url).href;
-}
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;
 }
@@ -92,158 +74,35 @@ function pin(node, props) {
   }
   return node;
 }
-// ORRERY (design/frontend/ORRERY.md §6 New game): the Field Hardware paint helpers below pinned raster
-// plates, key sprites and etched tiles inline with !important, which no sheet can answer. Under ORRERY
-// they only mark each node for the composition sheet (src/ui/orrery/screenLayouts.js, .orr-newgame)
-// and pin nothing, so every id, class hook, Tab stop and handler stays exactly as it was.
-const ORRERY = true;
+// ORRERY (design/frontend/ORRERY.md §6 New game): the paint helpers only mark each node for the
+// composition sheet (src/ui/orrery/screenLayouts.js, .orr-newgame) and pin nothing, so every id,
+// class hook, Tab stop and handler stays exactly as it was. The pre-ORRERY inline-pin branches are gone.
 function installShell(root) {
-  if (ORRERY) { root.classList.add('fh-shell', 'orr-newgame'); return; }
-  root.classList.add('fh-shell');
-  pin(root, { background: 'transparent', 'border-width': '0', 'box-shadow': 'none' });
+  root.classList.add('fh-shell', 'orr-newgame');
 }
 function hairline() {
-  if (ORRERY) { const gap = el('div', 'orr-ng-gap'); gap.setAttribute('aria-hidden', 'true'); return gap; }
-  const rule = el('hr', 'k-rule fh-hairline');
-  return pin(rule, {
-    border: '0',
-    height: '4px',
-    background: 'url("' + fhUrl('tiles/tile.etch.hairline.png') + '") repeat-x left center',
-    'background-color': 'transparent',
-    margin: '12px 0',
-  });
+  const gap = el('div', 'orr-ng-gap'); gap.setAttribute('aria-hidden', 'true'); return gap;
 }
 function paintMarking(node) {
   if (!node) return node;
-  if (ORRERY) { node.classList.add('orr-ng-title'); return node; }
-  node.classList.add('fh-title');
-  return pin(node, {
-    'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 900, 'wdth' 125",
-    'letter-spacing': 'var(--fh-track-display)',
-    'text-transform': 'uppercase',
-    'line-height': '0.9',
-    color: 'var(--fh-text)',
-  });
+  node.classList.add('orr-ng-title'); return node;
 }
 function paintLegend(node, lit = false) {
   if (!node) return node;
-  if (ORRERY) { node.classList.add('orr-ng-label'); return node; }
-  node.classList.add('fh-legend');
-  return pin(node, {
-    'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 600, 'wdth' 62",
-    'letter-spacing': 'var(--fh-track-legend)',
-    'text-transform': 'uppercase',
-    'font-size': 'var(--fh-size-fine)',
-    color: lit ? 'var(--fh-legend-lit)' : 'var(--fh-legend-rest)',
-    margin: '0',
-  });
+  node.classList.add('orr-ng-label'); return node;
 }
 function paintPlate(node, variant = 'sunk', extra = {}) {
   if (!node) return node;
-  if (ORRERY) { node.classList.add('orr-ng-caption'); return node; }
-  const spec = FH_PLATE[variant] || FH_PLATE.sunk;
-  node.classList.add('fh-plate', variant === 'edge' ? 'fh-plate--edge' : 'fh-plate--sunk');
-  if (forcedColorsActive()) {
-    return pin(node, {
-      'border-image-source': 'none', 'border-width': '1px', 'border-style': 'solid',
-      background: 'transparent', ...extra,
-    });
-  }
-  return pin(node, {
-    ...platePins(variant, spec.width),
-    'box-sizing': 'border-box',
-    padding: '8px 12px',
-    ...extra,
-  });
+  node.classList.add('orr-ng-caption'); return node;
 }
 function paintInput(input) {
   if (!input) return input;
-  if (ORRERY) { input.classList.add('orr-ng-input'); return input; }
-  input.classList.add('fh-input');
-  const apply = (state) => {
-    if (forcedColorsActive()) {
-      pin(input, { 'border-image-source': 'none', 'border-bottom': '1px solid CanvasText', background: 'transparent' });
-      return;
-    }
-    pin(input, {
-      ...channelPins(state, '12px'),
-      color: 'var(--fh-text)',
-      'min-height': '40px',
-      padding: '0 8px',
-      'box-sizing': 'border-box',
-    });
-  };
-  apply('rest');
-  if (input.dataset.fhBound !== '1') {
-    input.dataset.fhBound = '1';
-    input.addEventListener('focus', () => apply('focus'));
-    input.addEventListener('blur', () => apply('rest'));
-  }
-  return input;
+  input.classList.add('orr-ng-input'); return input;
 }
 function paintKey(button, kind = 'legend') {
   if (!button) return button;
-  if (ORRERY) {
-    button.classList.add('k-word', 'orr-ng-key', 'orr-ng-key--' + kind);
-    button._fhSync = () => {};
-    return button;
-  }
-  const spec = FH_KEY[kind] || FH_KEY.legend;
-  button.classList.add('k-word', 'fh-key', 'fh-key--' + kind);
-  const apply = (state) => {
-    if (forcedColorsActive()) {
-      pin(button, {
-        'border-image-source': 'none', 'border-width': '1px', 'border-style': 'solid',
-        background: 'transparent', color: 'CanvasText',
-      });
-      return;
-    }
-    // A key's width, type and ink are the keycap's (the deckplate sheet); the pin keeps its footprint.
-    pin(button, {
-      display: 'inline-flex',
-      // a choice segment fills its slot in the selector track; every other key is its own width
-      ...(kind === 'legend' ? {} : { width: 'max-content' }),
-      'max-width': '100%',
-      'min-width': spec.minW,
-      'min-height': spec.minH,
-      // a key's padding is the sheet's (room for its lamp); a legend tab keeps the kit's
-      ...(kind === 'legend' ? { padding: spec.pad } : {}),
-      'font-size': spec.font,
-      'text-transform': 'uppercase',
-      // a rail word sets flush left (data-key-align); every other key centres its legend
-      'justify-content': button.dataset.keyAlign || 'center',
-      'align-items': 'center',
-      'box-sizing': 'border-box',
-      ...capPins(kind, state, spec.width),
-    });
-  };
-  const sync = () => {
-    const disabled = button.getAttribute('aria-disabled') === 'true' || button.disabled;
-    const lit = button.getAttribute('aria-pressed') === 'true' || button.getAttribute('aria-selected') === 'true';
-    apply(disabled ? 'disabled' : (kind === 'legend' && lit ? 'lit' : 'rest'));
-  };
-  button._fhSync = sync;
-  if (button.dataset.fhBound !== '1') {
-    button.dataset.fhBound = '1';
-    button.addEventListener('pointerenter', () => {
-      if (button.getAttribute('aria-disabled') === 'true' || button.disabled) return;
-      apply(kind === 'legend' && button.getAttribute('aria-pressed') === 'true' ? 'lit' : 'hover');
-    });
-    button.addEventListener('pointerleave', sync);
-    button.addEventListener('pointerdown', () => {
-      if (button.getAttribute('aria-disabled') === 'true' || button.disabled) return;
-      apply(kind === 'legend' ? 'hover' : 'pressed');
-    });
-    button.addEventListener('pointerup', sync);
-    button.addEventListener('focus', () => {
-      if (button.getAttribute('aria-disabled') === 'true' || button.disabled) return;
-      apply('hover');
-    });
-    button.addEventListener('blur', sync);
-  }
-  sync();
+  button.classList.add('k-word', 'orr-ng-key', 'orr-ng-key--' + kind);
+  button._fhSync = () => {};
   return button;
 }
 function syncKeys(root) {
@@ -552,7 +411,7 @@ export const newGameScreen = {
     // ORRERY: difficulty is a four-stop scale with the amber index, stood on end — the form
     // column is narrower than four grown names on one line, so the ruler stacks a station per
     // line and every word keeps the column's whole width (D136).
-    if (ORRERY && !isPhoneLayout()) this._diffDial = createStopScale({ row: diffWords, width: 340, axis: 'y' });
+    if (!isPhoneLayout()) this._diffDial = createStopScale({ row: diffWords, width: 340, axis: 'y' });
     body.appendChild(hairline());
 
     // Arrow bridges for the Tab-invisible starter row: Down from the pilot name or Up from the
@@ -631,9 +490,8 @@ export const newGameScreen = {
     newSeed.addEventListener('click', () => { if (launching) return; seed.value = randomSeedText(ctx); syncSeedHint(); cue('confirm'); this._emitEmbarkSpec(); });
     seedRow.appendChild(seed); seedRow.appendChild(newSeed);
     seedField.wrap.appendChild(seedRow);
-    const seedDesc = el('p', 'k-t-fine k-38', ORRERY
-      ? 'Blank is a random universe; a seed always deals the same contracts and markets.'
-      : 'Leave blank for a random universe. The same seed always produces the same contracts and markets.');
+    const seedDesc = el('p', 'k-t-fine k-38',
+      'Blank is a random universe; a seed always deals the same contracts and markets.');
     seedDesc.id = 'sf-ng-seed-desc';
     seedField.wrap.appendChild(seedDesc);
     // A seed the game cannot use must say so at the field: anything that is not 1–10 digits
@@ -771,19 +629,17 @@ export const newGameScreen = {
       for (const [slot, moduleName, defSize, defId] of starterLoadoutRows(starter)) {
         const li = el('li');
         const word = el('span', 'k-t-body k-62 fh-legend', moduleName);
-        if (ORRERY) {
-          const m = /^(.*\S)\s+([SMLX]{1,2})$/.exec(String(moduleName));
-          const displayName = m ? m[1] : String(moduleName);
-          const sizeCode = (m && m[2]) || defSize || '';
-          word.textContent = displayName;
-          if (sizeCode) {
-            const size = el('small', 'orr-ng-size', sizeCode);
-            size.title = 'Size ' + sizeCode;
-            word.appendChild(size);
-          }
-          const note = STARTER_UTILITY_NOTES[defId];
-          if (note) word.appendChild(el('span', 'orr-ng-mod-note', note));
+        const m = /^(.*\S)\s+([SMLX]{1,2})$/.exec(String(moduleName));
+        const displayName = m ? m[1] : String(moduleName);
+        const sizeCode = (m && m[2]) || defSize || '';
+        word.textContent = displayName;
+        if (sizeCode) {
+          const size = el('small', 'orr-ng-size', sizeCode);
+          size.title = 'Size ' + sizeCode;
+          word.appendChild(size);
         }
+        const note = STARTER_UTILITY_NOTES[defId];
+        if (note) word.appendChild(el('span', 'orr-ng-mod-note', note));
         word.setAttribute('aria-disabled', 'true');
         word.title = slot;
         paintLegend(word);
@@ -847,93 +703,91 @@ export const newGameScreen = {
     stage.appendChild(caption);
     // ORRERY: the left column holds the pilot's choices; the hull's choice, what it carries, its
     // numbers and the run it opens are about the hull, so they read at the hull.
-    if (ORRERY) {
-      caption.append(loadoutField.wrap, route);
-      // P1 — the six-stat sheet beside the hull, so the starter choice is a character decision:
-      // the same six 1–10 bars the dock and THE SHIP print, with the engineering numbers behind
-      // their own Details door. The old Mass/Thrust/Line arcs are gone: they were a second, raw
-      // answer beside the sheet.
-      ensureShipSheetStyles();
-      const sheetHost = el('div', 'sf-ng-sheet');
-      caption.appendChild(sheetHost);
-      this._paintStarterSheet = (starter) => {
-        const card = starterAirCard(starter);
-        // TRAITS-UI-1 continue #2: Adventure's door compares the same trio, so the six bars span
-        // the offered set (the same `shipStatSheet()` readings; only the presentation scale
-        // moves) and the starter's one-line strength/weakness sits under them.
-        const comparison = NEW_GAME_STARTERS.map((entry) => starterAirCard(entry).sheet).filter(Boolean);
-        sheetHost.innerHTML = shipSheetHtml(card.sheet, {
-          compact: true,
-          comparison,
-          verdict: starter.summary || '',
-        });
-        const rootSheet = sheetHost.querySelector('[data-sfs]');
-        const sheetWordEl = sheetHost.querySelector('.sfs__word');
-        if (sheetWordEl) sheetWordEl.textContent = starter.tag || starterRoleLabel(starter);
-        const list = rootSheet && rootSheet.querySelector('.sfs__stats');
-        const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
-        const clearStatMeaning = () => {
-          if (meaningEl) {
-            meaningEl.textContent = '';
-            meaningEl.hidden = true;
-          }
-          if (list) for (const row of list.querySelectorAll('.sfs__stat')) row.classList.remove('is-active');
-        };
-        const showStatMeaning = (row) => {
-          if (!row || !meaningEl) return;
-          const text = row.getAttribute('data-sfs-stat-meaning') || '';
-          meaningEl.textContent = text;
-          meaningEl.hidden = !text;
-          if (list) for (const other of list.querySelectorAll('.sfs__stat')) other.classList.toggle('is-active', other === row);
-        };
-        clearStatMeaning();
-        if (list) {
-          list.addEventListener('pointerover', (ev) => {
-            const row = ev.target && ev.target.closest && ev.target.closest('[data-sfs-stat]');
-            if (row) showStatMeaning(row);
-          });
-          list.addEventListener('pointerleave', clearStatMeaning);
+    caption.append(loadoutField.wrap, route);
+    // P1 — the six-stat sheet beside the hull, so the starter choice is a character decision:
+    // the same six 1–10 bars the dock and THE SHIP print, with the engineering numbers behind
+    // their own Details door. The old Mass/Thrust/Line arcs are gone: they were a second, raw
+    // answer beside the sheet.
+    ensureShipSheetStyles();
+    const sheetHost = el('div', 'sf-ng-sheet');
+    caption.appendChild(sheetHost);
+    this._paintStarterSheet = (starter) => {
+      const card = starterAirCard(starter);
+      // TRAITS-UI-1 continue #2: Adventure's door compares the same trio, so the six bars span
+      // the offered set (the same `shipStatSheet()` readings; only the presentation scale
+      // moves) and the starter's one-line strength/weakness sits under them.
+      const comparison = NEW_GAME_STARTERS.map((entry) => starterAirCard(entry).sheet).filter(Boolean);
+      sheetHost.innerHTML = shipSheetHtml(card.sheet, {
+        compact: true,
+        comparison,
+        verdict: starter.summary || '',
+      });
+      const rootSheet = sheetHost.querySelector('[data-sfs]');
+      const sheetWordEl = sheetHost.querySelector('.sfs__word');
+      if (sheetWordEl) sheetWordEl.textContent = starter.tag || starterRoleLabel(starter);
+      const list = rootSheet && rootSheet.querySelector('.sfs__stats');
+      const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
+      const clearStatMeaning = () => {
+        if (meaningEl) {
+          meaningEl.textContent = '';
+          meaningEl.hidden = true;
         }
+        if (list) for (const row of list.querySelectorAll('.sfs__stat')) row.classList.remove('is-active');
       };
-      this._paintStats = (starter) => {
-        if (this._paintStarterSheet) this._paintStarterSheet(starter);
-        this._lastStarter = starter;
+      const showStatMeaning = (row) => {
+        if (!row || !meaningEl) return;
+        const text = row.getAttribute('data-sfs-stat-meaning') || '';
+        meaningEl.textContent = text;
+        meaningEl.hidden = !text;
+        if (list) for (const other of list.querySelectorAll('.sfs__stat')) other.classList.toggle('is-active', other === row);
       };
-      // the hull choice as a turntable round the ship's base: the three hulls stand on its front arc
-      // as their rendered hero art, the amber index riding the ring to the chosen one
-      const pick = el('div', 'orr-ng-pick');
-      pick.appendChild(starterField.wrap);
-      rootEl.appendChild(pick);
-      const art = {};
-      for (const s of NEW_GAME_STARTERS) { const url = hullPosterUrl(s.shipId, 'hero'); if (url) art['starter:' + s.id] = url; }
-      // a carousel: the chosen hull stands front-centre under its render, the others at the ring's rear ends
-      const heroBox = el('div', 'orr-ng-hero-box');
-      heroBox.setAttribute('aria-hidden', 'true');
-      stage.appendChild(heroBox);
-      // SPIN THE YARD: drag the ring; each hull's mass sets how it answers; release settles and picks
-      const mass = {};
-      for (const s of NEW_GAME_STARTERS) mass['starter:' + s.id] = starterAirCard(s).massT;
-      // Phones show the produced hull portrait and full-width measured dials. Do not mount a
-      // second hidden WebGL model carousel behind the phone's ordinary hull-choice row.
-      this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !isPhoneLayout(),
-        onModelsReady: (ok) => { stage.classList.toggle('orr-ng--models', !!ok); },
-        onTurn: (i0, i1, f) => {
-          // the poster crossfade between two hulls; the six-stat sheet is repainted on settle
-          stage.style.setProperty('--ng-spin-mix', (Math.min(f, 1 - f) * 2).toFixed(3));
-          // With the circular turntable ring removed, rear carousel miniatures have no rim to sit on
-          // and clip behind the hero hull. Keep only the front hull visible cleanly on the stage.
-          if (typeof rootEl.querySelectorAll === 'function') {
-            for (const m of rootEl.querySelectorAll('.orr-yard__model')) {
-              const z = Number(m.style && m.style.zIndex) || 0;
-              m.classList.toggle('is-rear', z < 60);
-            }
+      clearStatMeaning();
+      if (list) {
+        list.addEventListener('pointerover', (ev) => {
+          const row = ev.target && ev.target.closest && ev.target.closest('[data-sfs-stat]');
+          if (row) showStatMeaning(row);
+        });
+        list.addEventListener('pointerleave', clearStatMeaning);
+      }
+    };
+    this._paintStats = (starter) => {
+      if (this._paintStarterSheet) this._paintStarterSheet(starter);
+      this._lastStarter = starter;
+    };
+    // the hull choice as a turntable round the ship's base: the three hulls stand on its front arc
+    // as their rendered hero art, the amber index riding the ring to the chosen one
+    const pick = el('div', 'orr-ng-pick');
+    pick.appendChild(starterField.wrap);
+    rootEl.appendChild(pick);
+    const art = {};
+    for (const s of NEW_GAME_STARTERS) { const url = hullPosterUrl(s.shipId, 'hero'); if (url) art['starter:' + s.id] = url; }
+    // a carousel: the chosen hull stands front-centre under its render, the others at the ring's rear ends
+    const heroBox = el('div', 'orr-ng-hero-box');
+    heroBox.setAttribute('aria-hidden', 'true');
+    stage.appendChild(heroBox);
+    // SPIN THE YARD: drag the ring; each hull's mass sets how it answers; release settles and picks
+    const mass = {};
+    for (const s of NEW_GAME_STARTERS) mass['starter:' + s.id] = starterAirCard(s).massT;
+    // Phones show the produced hull portrait and full-width measured dials. Do not mount a
+    // second hidden WebGL model carousel behind the phone's ordinary hull-choice row.
+    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !isPhoneLayout(),
+      onModelsReady: (ok) => { stage.classList.toggle('orr-ng--models', !!ok); },
+      onTurn: (i0, i1, f) => {
+        // the poster crossfade between two hulls; the six-stat sheet is repainted on settle
+        stage.style.setProperty('--ng-spin-mix', (Math.min(f, 1 - f) * 2).toFixed(3));
+        // With the circular turntable ring removed, rear carousel miniatures have no rim to sit on
+        // and clip behind the hero hull. Keep only the front hull visible cleanly on the stage.
+        if (typeof rootEl.querySelectorAll === 'function') {
+          for (const m of rootEl.querySelectorAll('.orr-yard__model')) {
+            const z = Number(m.style && m.style.zIndex) || 0;
+            m.classList.toggle('is-rear', z < 60);
           }
-        } });
-    }
+        }
+      } });
     rootEl.appendChild(stage);
     // the hull alone inside its ring (ORRERY 6): the stage is the instrument, not a photograph of a dock
     // ORRERY: the produced poster is the hero (the live mount showed a different pose and light of the same ship)
-    this.hull = createStageHull(stage, { rootEl, zoom: ORRERY ? STAGE_ZOOM_RING : STAGE_ZOOM, dock: !ORRERY, live: !ORRERY });
+    this.hull = createStageHull(stage, { rootEl, zoom: STAGE_ZOOM_RING, dock: false, live: false });
 
     // Foot: Back, then Launch (the one primary word) — Launch stays the LAST footer button because
     // the capture matrix, the atlas, the review probe and the localization check all reach it as

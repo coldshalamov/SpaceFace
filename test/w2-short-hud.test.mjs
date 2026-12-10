@@ -10,7 +10,7 @@ import {
 import { VISOR_HUD_CSS } from '../src/ui/orrery/visorHudSkin.js';
 import { VISOR_INSTRUMENTS_CSS } from '../src/ui/orrery/visorInstruments.js';
 import { mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
-import { previewOrdnanceState } from '../src/ui/orrery/flightPreview.js';
+import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 import { enableHtmlMarkup } from './helpers/fake-dom-markup.mjs';
 

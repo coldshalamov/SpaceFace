@@ -10,6 +10,7 @@
 // (A dial was tried first: four labelled stops on a dial narrow enough for a form column put the two
 // middle labels on top of each other, and the needle crossed the hull art. A scale keeps every
 // station a full column apart.)
+import { ensureStyle } from '../kit/style.js';
 import { svg } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -21,12 +22,6 @@ const CSS = `
 .orr-stopscale > svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .orr-stopscale > .orr-stopscale__row { position:absolute !important; inset:0; width:auto !important; margin:0 !important; padding:0 !important; display:block !important; }
 .orr-stopscale > .orr-stopscale__row > li { position:absolute; margin:0; transform:translateX(-50%); list-style:none; text-align:center; }
-.orr-stoparc { position:relative; width:var(--orr-arc-w, 560px); height:var(--orr-arc-h, 220px); }
-.orr-stoparc > svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
-.orr-stoparc > .orr-stoparc__row { position:absolute !important; inset:0; width:100% !important; margin:0 !important; padding:0 !important; display:block !important; }
-.orr-stoparc > .orr-stoparc__row > li { position:absolute; margin:0; transform:translateX(-50%); list-style:none; text-align:center; }
-.orr-stoparc > .orr-stoparc__row > li.orr-stoparc__station--first { transform:translateX(-10%); }
-.orr-stoparc > .orr-stoparc__row > li.orr-stoparc__station--last { transform:translateX(-90%); }
 .orr-turntable { position:absolute; inset:0; pointer-events:none; z-index:3; }
 .orr-turntable > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .orr-turntable > .orr-turntable__row { position:absolute !important; inset:0; width:auto !important; margin:0 !important; padding:0 !important; display:block !important; }
@@ -65,13 +60,7 @@ html.sf-reduce-motion .orr-stopscale__art { transition:none; }
 html.sf-reduce-motion .orr-turntable--carousel > .orr-turntable__row > li, html.sf-reduce-motion .orr-turntable--carousel > .orr-turntable__art { transition:none; }
 `;
 
-function injectStyle(doc) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
+
 
 /**
  * The shared turntable / stop-scale material, injected on its own. A screen that mounts the yard
@@ -81,7 +70,7 @@ function injectStyle(doc) {
 export function injectOrreryTurntableStyles(doc = globalThis.document) {
   if (!doc) return;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
 }
 
 /**
@@ -100,7 +89,7 @@ export function createStopScale({ row, width = 460, art = null, artSize = 72, ax
     return { el: null, update() {}, dispose() {} };
   }
   injectOrrery();
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const vertical = axis === 'y';
   const hasArt = !!art && !vertical;
   const ruleY = hasArt ? artSize + 26 : 16;
@@ -312,117 +301,6 @@ export function createStopScale({ row, width = 460, art = null, artSize = 72, ax
 export const createStopDial = createStopScale;
 
 /**
- * Stop ARC: the wide form, for a stage rather than a form column. Stations ride an upward arc with a
- * visible hub beneath it; the amber Hand rises from the hub to the chosen station; each station can
- * carry produced art (a hull's holo plan view) with its word above it. Same contract as the scale:
- * it seats the screen's own buttons and follows aria-pressed.
- */
-export function createStopArc({ row, width = 560, radius = 160, span = 84, art = null, artSize = 46, overshoot = 8 } = {}) {
-  const doc = (row && row.ownerDocument) || globalThis.document;
-  if (!row || !doc || typeof doc.createElementNS !== 'function' || !row.parentNode) {
-    return { el: null, update() {}, dispose() {} };
-  }
-  injectOrrery();
-  injectStyle(doc);
-  const H = radius + 58;
-  const cx = width / 2;
-  const cy = H - 18;
-  const wrap = doc.createElement('div');
-  wrap.className = 'orr-stoparc';
-  wrap.style.setProperty('--orr-arc-w', `${width}px`);
-  wrap.style.setProperty('--orr-arc-h', `${H}px`);
-  row.parentNode.insertBefore(wrap, row);
-  const face = svg('svg', { class: 'orr-svg', viewBox: `0 0 ${width} ${H}`, 'aria-hidden': 'true' });
-  wrap.appendChild(face);
-  wrap.appendChild(row);
-  row.classList.add('orr-stoparc__row');
-  const items = () => [...row.children].filter((li) => li.querySelector && li.querySelector('button'));
-  const n = Math.max(1, items().length);
-  const step = n > 1 ? span / (n - 1) : 0;
-  const angles = Array.from({ length: n }, (_, i) => -span / 2 + step * i);
-  const pt = (r, a) => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)];
-  const arcPath = (r, a0, a1) => { const [x0, y0] = pt(r, a0); const [x1, y1] = pt(r, a1); return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
-  const a0 = -span / 2 - overshoot;
-  const a1 = span / 2 + overshoot;
-  // weight, not wire: the dial is a luminous band with a crisp edge, its scale ticks inside it, an inner band
-  face.appendChild(svg('path', { d: arcPath(radius, a0, a1), class: 'orr-band', style: '--orr-w-band:10px; --orr-band-a:.1' }));
-  face.appendChild(svg('path', { d: arcPath(radius, a0, a1), class: 'orr-edge', style: '--orr-edge-a:.62; --orr-w-edge:1.75px' }));
-  const fine = [];
-  for (let a = a0 + 2; a < a1; a += 3) { const [x0, y0] = pt(radius - 7, a); const [x1, y1] = pt(radius - 13, a); fine.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)}`); }
-  face.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .36)' }));
-  face.appendChild(svg('path', { d: arcPath(radius * 0.42, a0, a1), class: 'orr-band', style: '--orr-w-band:5px; --orr-band-a:.05' }));
-  const stationTicks = angles.map((a) => {
-    const [x0, y0] = pt(radius - 10, a); const [x1, y1] = pt(radius + 8, a);
-    const t = svg('path', { d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)}`, class: 'orr-core orr-hi', 'stroke-width': 2.4 });
-    face.appendChild(t);
-    return t;
-  });
-  const tail = svg('path', { d: '', fill: 'var(--dp-hand, #f2b950)', opacity: '.8' });
-  const bloom = svg('path', { d: '', class: 'orr-bloom orr-hand', 'stroke-width': 9, opacity: '.22' });
-  const blade = svg('path', { d: '', fill: 'var(--dp-hand, #f2b950)' });
-  const hub = svg('g');
-  hub.append(
-    svg('circle', { cx, cy, r: 10, fill: 'var(--dp-hand, #f2b950)' }),
-    svg('circle', { cx, cy, r: 10, fill: 'none', stroke: 'rgb(236 230 216)', 'stroke-width': 1.4 }),
-    svg('circle', { cx, cy, r: 3.4, fill: 'rgb(255 244 214)' }),
-  );
-  const beadBloom = svg('circle', { r: 8, fill: 'var(--dp-hand, #f2b950)', opacity: '.22' });
-  const bead = svg('circle', { r: 3.4, fill: 'var(--dp-hand-hot, #ffd98c)' });
-  face.append(tail, bloom, blade, hub, beadBloom, bead);
-  const paint = (deg) => {
-    const [tx, ty] = pt(radius - 4, deg);
-    const [lx, ly] = [cx + 3.2 * Math.cos(deg * Math.PI / 180), cy + 3.2 * Math.sin(deg * Math.PI / 180)];
-    const [rx, ry] = [cx - 3.2 * Math.cos(deg * Math.PI / 180), cy - 3.2 * Math.sin(deg * Math.PI / 180)];
-    blade.setAttribute('d', `M ${lx.toFixed(1)} ${ly.toFixed(1)} L ${tx.toFixed(1)} ${ty.toFixed(1)} L ${rx.toFixed(1)} ${ry.toFixed(1)} Z`);
-    bloom.setAttribute('d', `M ${cx} ${cy} L ${tx.toFixed(1)} ${ty.toFixed(1)}`);
-    const [kx, ky] = pt(-18, deg);
-    tail.setAttribute('d', `M ${(cx + 5 * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${(cy + 5 * Math.sin(deg * Math.PI / 180)).toFixed(1)} L ${kx.toFixed(1)} ${ky.toFixed(1)} L ${(cx - 5 * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${(cy - 5 * Math.sin(deg * Math.PI / 180)).toFixed(1)} Z`);
-    for (const b of [bead, beadBloom]) { b.setAttribute('cx', tx.toFixed(1)); b.setAttribute('cy', ty.toFixed(1)); }
-  };
-  const spring = createSpring({ value: angles[0], preset: { k: 190, c: 15 }, onUpdate: paint });
-  paint(angles[0]);
-  const arts = [];
-  items().forEach((li, i) => {
-    li.classList.toggle('orr-stoparc__station--first', i === 0);
-    li.classList.toggle('orr-stoparc__station--last', i === n - 1);
-    const [sx, sy] = pt(radius, angles[i]);
-    const action = li.querySelector('button').dataset.action;
-    const hasArt = !!(art && art[action]);
-    // a word stands outside the dial on its own station's radius (a word above a station crowds its neighbours)
-    // a word near the top stands outside the dial on its station's radius; a station low on the dial hangs its
-    // word just under the station (a horizontal word beside a steep arc would cross it or leave the column)
-    const low = Math.abs(angles[i]) > 45;
-    const [wx, wy] = pt(radius + 28, angles[i]);
-    li.style.left = `${(hasArt ? sx : low ? sx : wx).toFixed(1)}px`;
-    li.style.top = `${(hasArt ? sy - artSize - 62 : low ? sy + 12 : wy - 12).toFixed(1)}px`;
-    if (hasArt) {
-      const img = doc.createElement('div');
-      img.className = 'orr-stopscale__art';
-      Object.assign(img.style, { left: `${sx.toFixed(1)}px`, top: `${(sy - 18 - artSize / 2).toFixed(1)}px`, width: `${artSize}px`, height: `${artSize}px`, backgroundImage: `url("${art[action]}")` });
-      wrap.insertBefore(img, row);
-      arts[i] = img;
-    }
-  });
-  let current = -1;
-  function update({ instant = false } = {}) {
-    let idx = items().findIndex((li) => li.querySelector('button[aria-pressed="true"]'));
-    if (idx < 0) idx = 0;
-    if (idx === current && !instant) return;
-    current = idx;
-    spring.set(angles[idx], { instant });
-    stationTicks.forEach((t, i) => { t.setAttribute('class', `orr-core ${i === idx ? 'orr-hand' : 'orr-hi'}`); t.setAttribute('opacity', i === idx ? '1' : '.5'); });
-    arts.forEach((img, i) => { if (img) img.classList.toggle('is-on', i === idx); });
-  }
-  let mo = null;
-  if (typeof MutationObserver === 'function') {
-    mo = new MutationObserver(() => update());
-    mo.observe(row, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
-  }
-  update({ instant: true });
-  return { el: wrap, update, dispose() { spring.stop(); if (mo) mo.disconnect(); } };
-}
-
-/**
  * Station ROW: the flowing form, for rows of produced-art choices (mode, build, arena tiles). The row
  * keeps its own flex flow -- each choice keeps its art and its word -- and loses its card; a ruled
  * line of light runs under the row with a tick under every choice, and the amber index slides to
@@ -435,7 +313,7 @@ export function createStationRow({ row } = {}) {
     return { el: null, update() {}, dispose() {} };
   }
   injectOrrery();
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   row.classList.add('orr-stationrow');
   const face = svg('svg', { class: 'orr-svg orr-stationrow__rule', 'aria-hidden': 'true' });
   row.appendChild(face);
@@ -525,7 +403,7 @@ export function createTurntable({ row, host, anchor, art = null, artWidth = 150,
     return { el: null, update() {}, dispose() {} };
   }
   injectOrrery();
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const wrap = doc.createElement('div');
   wrap.className = carousel ? 'orr-turntable orr-turntable--carousel' : 'orr-turntable';
   const face = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true' });

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountOrreryCluster, readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
-import { previewOrdnanceState } from '../src/ui/orrery/flightPreview.js';
+import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 import { enableHtmlMarkup } from './helpers/fake-dom-markup.mjs';
 

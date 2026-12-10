@@ -85,6 +85,7 @@ import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
 import { powerStripEntries } from '../powerRail.js';
+import { createHeldRanksStrip } from '../pilotCards.js';
 import { swarmDoorExotic, swarmDoorSheetForStarterId, swarmDoorStarterCards } from '../swarmDoorTraits.js';
 import { reducedMotion as orreryMotionReduced } from '../orrery/motion.js';
 import { cabinetDailySnapshot, createCabinetAttract, createCabinetEntryBand, renderCabinetBoard } from '../swarmCabinet.js';
@@ -4804,6 +4805,10 @@ export const crucibleResultsScreen = {
     }
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);
+    // What the run held, one line under the build (fh2-feel-swarm-curve-31): the ranked picks
+    // sayable at a glance. Absent when the run held none — the plate then reads as before.
+    const heldStrip = createHeldRanksStrip(doc, ctx?.state?.run || { pilot });
+    if (heldStrip && !heldStrip.hidden) plate.appendChild(heldStrip);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {

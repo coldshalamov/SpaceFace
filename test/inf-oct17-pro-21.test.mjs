@@ -181,7 +181,7 @@ test('the real UI root installs a state-driven title without a command bar or HU
     assert.equal(doc.title, value);
     assert.doesNotMatch(doc.title, /4242|_|ent_player|fps|tick/i);
   };
-  assert.equal(owner.commandBar, null);
+  assert.equal(owner.commandBar ?? null, null, 'no command bar is installed');
   assert.equal(doc.body.querySelector('[data-k="sector"]'), null);
   expectTitle('SpaceFace');
 

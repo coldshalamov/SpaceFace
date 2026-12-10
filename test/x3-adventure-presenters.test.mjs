@@ -11,7 +11,7 @@ import { masslineHud, releaseVerdictCopy } from '../src/ui/masslineHud.js';
 import { createDiscoveryPlate } from '../src/ui/discoveryPlate.js';
 import { createComms } from '../src/ui/comms.js';
 import { mountOrreryCluster, readClusterModel } from '../src/ui/orrery/hudAdapter.js';
-import { previewOrdnanceState } from '../src/ui/orrery/flightPreview.js';
+import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 /** A small DOM stub: enough for the presenters' own subtrees and their injected style sheets. */

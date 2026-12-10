@@ -5,7 +5,7 @@
 // replacement is a compact non-diegetic direction cue: one short wedge pointing back at the
 // source. It is not a target marker, a label, or a sentence — no text, no hull-shaped plate, no
 // bordered box. Exact attacker/weapon copy remains in the single anchored LAST IMPACT receipt
-// (commandBar.js), while this surface answers only the time-critical question: where did that
+// while this surface answers only the time-critical question: where did that
 // come from? No damage numbers, speech, modal, or sim mutation lives here.
 
 import { getFlashReduced, getMotionReduced } from './accessibility.js';

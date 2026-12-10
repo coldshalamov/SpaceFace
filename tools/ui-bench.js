@@ -591,9 +591,33 @@ function seedPilotTreeShot(shot) {
   state.run.pilot = { points, nodes: nodes.slice(), banked: 0, offer: null };
 }
 
+// fh2-feel-swarm-curve-31: the brief's example build — Shot 3, Bounce 2, Pierce 1, Flame 2 —
+// held in the run's pilot record the way the run owner leaves it, so the held-ranks strip
+// (pause brief, Run Over plate) is in the photograph, not just in a unit test.
+const BENCH_HELD_RANK_NODES = Object.freeze([
+  'gunner_plus_shot', 'gunner_plus_shot', 'gunner_plus_shot',
+  'gunner_bounce', 'gunner_bounce',
+  'gunner_pierce',
+  'gunner_flame', 'gunner_flame',
+]);
+function seedHeldRanksPilot() {
+  state.run.pilot = {
+    points: { gunner: 8 },
+    nodes: [...BENCH_HELD_RANK_NODES],
+    banked: 0,
+    offer: null,
+  };
+  state.run.level = BENCH_HELD_RANK_NODES.length + 1;
+}
+
 function seedCrucibleShot(screenId, shot) {
   if (screenId === 'pilotTree') {
     seedPilotTreeShot(shot);
+    return;
+  }
+  if (screenId === 'pause' && shot.heldRanks) {
+    seedCrucibleRun(state, { ruleset: 'swarm', phase: 'active', wave: 4, credits: 640, score: 1180 });
+    seedHeldRanksPilot();
     return;
   }
   if (screenId === 'pilotCards') {
@@ -678,6 +702,9 @@ function seedCrucibleShot(screenId, shot) {
     const combo = createComboState();
     combo.gunKills = BENCH_CRUCIBLE_RESULT.kills;
     state.stunts = { ...(state.stunts || {}), schemaVersion: 2, combo };
+    // fh2-feel-swarm-curve-31: the run-over shot ends holding ranked picks, so the plate's
+    // held-ranks strip under the build line is what a player who built Shot/Bounce meets.
+    if (shot.heldRanks && state.run) seedHeldRanksPilot();
     return;
   }
   const ruleset = params.get('ruleset') || shot.ruleset || null;

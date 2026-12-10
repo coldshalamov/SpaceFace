@@ -42,7 +42,6 @@ below the 12px floor to force a desktop composition into a smaller frame.
   adapters that normalize their bus events into `offerDecision` specs; they own no DOM, no keys,
   no placement. Receipts never go on the deck. Styling: `styles/prompt-deck.css` on the glass
   tokens (no backdrop-filter — flight floor §7).
-- `commandDeckRefit.js` — additive presentation/interaction layer (PR #113). Does not own transactions.
 - `hud.js` — always-mounted flight HUD. Attention pass: `design/HUD_FLIGHT_ATTENTION.md`.
 - `input.js` here is UI input; `src/systems/input.js` owns the sim contract.
 - `asteroid/` is live Asteroid Works (`drill` screen). `screens/drill.js` is a helper, not the shell.

@@ -165,7 +165,6 @@ import { createCrewPrompt } from './crewPrompt.js';
 import { createEncounterChoicePrompt } from './encounterChoicePrompt.js';
 import { createLawfulInspectionPrompt } from './lawfulInspectionPrompt.js';
 import { createPromptDeck } from './promptDeck.js';
-import { createCommandBar } from './commandBar.js';
 import { createToasts } from './toasts.js';
 import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
@@ -804,7 +803,6 @@ export const ui = {
     if (this.screenManager && typeof this.screenManager.destroy === 'function') this.screenManager.destroy();
     this.screenManager = null;
     this.manager = null;
-    this._cinematicInputFence = null;
     this._titleFlowDisposed = false;
     this.ctx = ctx;
     this.state = ctx.state;
@@ -1087,17 +1085,6 @@ export const ui = {
 
     this.worldObject = createWorldObjectInteraction(ctx, this.screenManager);
 
-    // Command Bar — a persistent top-center resource strip (hull/shield/energy/heat/cargo/credits/
-    // role/sector). It is a FOURTH permanent anchor that duplicates the bottom-left schematic vitals
-    // and the bottom-center cargo/credits/role chips, and it competes with the one-voice channel.
-    // HUD three-anchor law (SPEC3-36, Option A — design/revamp/HUD_THREE_ANCHOR.md): retire it in
-    // flight; its data already lives in the anchors + contextual chips. Kept imported + flag-gated
-    // (NOT deleted) as the ready skeleton for the deferred SPEC3-36 shared screen-header (Option B) —
-    // that header belongs in the #screens layer (screenManager), not #ui-root. Flip to true only
-    // when that screen-layer header work lands. (Not in featureFlags.js: that registry is combat/
-    // determinism-scoped and orchestrator-owned; this is a UI-layout toggle.)
-    const COMMAND_BAR_IN_FLIGHT = false;
-    this.commandBar = COMMAND_BAR_IN_FLIGHT ? createCommandBar(ctx) : null;
     this.windowTitle = installWindowTitle(document, { bus: this.bus, read: () => readWindowTitleView(this.state) });
 
     // === UI: aiming reticle ===
@@ -1318,7 +1305,6 @@ export const ui = {
     // FIRST-PICTURE-1: no splash, no gate — land on the title as soon as
     // the boot shell hands off. One boot sequence, then the title.
     this._cinematicTeardown = null;
-    this._cinematicInputFence = null;
     setTimeout(() => {
       showMainMenuWhenReady();
     }, 80);
@@ -2390,7 +2376,6 @@ export const ui = {
     this.manager = null;
     if (typeof this._confirmBusOff === 'function') { try { this._confirmBusOff(); } catch (_) {} }
     this._confirmBusOff = null;
-    this._cinematicInputFence = null;
     this._cinematicActive = false;
     this._pendingMainMenu = false;
     this.disposeHudOverlays();

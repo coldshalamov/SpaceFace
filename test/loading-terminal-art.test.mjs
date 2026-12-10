@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTerminalArtwork, bootstrapLoadingTerminal } from '../src/ui/loadingTerminalArt.js';
+import { createTerminalArtwork } from '../src/ui/loadingTerminalArt.js';
 
 test('createTerminalArtwork returns stable control interface', () => {
   const fakeCanvas = {
@@ -36,13 +36,4 @@ test('createTerminalArtwork returns stable control interface', () => {
   instance.updateProgress({ progress: 0.5, id: 'stage_test' });
   instance.stop();
   instance.destroy();
-});
-
-test('bootstrapLoadingTerminal handles missing elements gracefully', () => {
-  const fakeDoc = {
-    getElementById: (id) => null,
-  };
-
-  const instance = bootstrapLoadingTerminal(fakeDoc);
-  assert.equal(instance, null);
 });

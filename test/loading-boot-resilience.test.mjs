@@ -95,9 +95,8 @@ function withBrowserGlobals(run, { workerCtor } = {}) {
 }
 
 test('initialising the same canvas twice does not throw', { skip }, async () => {
-  // THE BUG. index.html runs an inline module calling bootstrapLoadingTerminal(), and main.js
-  // separately calls createLoadingPresenter -> createTerminalArtwork on the SAME element.
-  // bootstrapLoadingTerminal guards against re-entry; the direct factory call did not, so the
+  // THE BUG (historical). Two callers used to initialise the same canvas through different
+  // entry points, and the direct factory call had no re-entry guard, so the
   // second call re-transferred an already-transferred canvas, fell into its own "graceful"
   // fallback, and threw InvalidStateError out of boot. hideBootOverlay() then never ran.
   const { createTerminalArtwork } = await import('../src/ui/loadingTerminalArt.js');

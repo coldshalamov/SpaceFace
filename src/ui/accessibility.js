@@ -152,7 +152,7 @@ export const SEMANTIC_PALETTE = {
   shield:   { color: '#4f8fdd', cssVar: '--sf-shield',   shape: 'bar',      icon: '◇', glyph: 'shield',      label: 'Shield' },
   energy:   { color: '#d4b45f', cssVar: '--sf-energy',   shape: 'bar',      icon: '↯', glyph: 'energy',      label: 'Energy (cap)' },
   // NOTE: armor IS a real stat — entities carry armorHp/armorMax and combat/damage.js consumes
-  // them; the command bar pins an ARMR row (commandBar.js). The non-armor bars (energy=cap, heat,
+  // them; hull/shield/armor are the vitals. The non-armor bars (energy=cap, heat,
   // boost) are listed alongside hull/shield/armor for completeness.
   heat:     { color: '#ff8a3d', cssVar: '--sf-warn',     shape: 'bar',      icon: '≋', glyph: 'heat',        label: 'Heat' },
   boost:    { color: '#c98cff', cssVar: '--sf-cargo',    shape: 'bar',      icon: '»', glyph: 'boost',       label: 'Boost' },

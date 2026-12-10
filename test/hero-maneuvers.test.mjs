@@ -14,7 +14,6 @@ import { reservePhaseBlinkEnergy } from '../src/systems/phaseBlink.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createBus } from '../src/core/eventBus.js';
-import { crucibleCombatLines } from '../src/ui/crucibleCombatReadout.js';
 import { COMBAT_LAB_SURFACE_STARTERS } from '../src/data/combatLab.js';
 import {
   buildCrucibleRetryRequest, clearCrucibleSetup, crucibleSetupFor, lastCrucibleSetup, requestCrucibleRun,
@@ -135,9 +134,6 @@ test('Pinball Rush is a legal public starter fitting and excludes a simultaneous
     assert.equal(s.state.heroManeuverReadModel.mode, 'pinball');
     assert.equal(s.state.heroManeuverReadModel.status, 'armed');
     assert.equal(s.state.heroManeuverReadModel.targetName, `Hostile ${s.target.id}`);
-    const rail = crucibleCombatLines(s.state).find(row => row.id === 'pinball-rush');
-    assert.equal(rail.status, 'armed');
-    assert.match(rail.text, /hold.*release.*ready/i);
     s.state.player.ownedShips[0].fittings.push('mod_boomerang_run');
     s.maneuvers.update(1 / 60, s.state);
     assert.equal(pinballRushReadiness(s.state).reason, 'fit_one_hero_maneuver');
@@ -186,22 +182,6 @@ test('a Veil plus Pinball Shift hold is refused before either real flight owner 
     s.maneuvers.destroy();
     s.close();
   }
-});
-
-test('Crucible Pinball readout trusts the worker projection when private sim inputs are absent', () => {
-  const player = { alive: true };
-  const state = {
-    run: { kind: 'survival', phase: 'active' },
-    mode: 'flight',
-    player: { ownedShips: [{ fittings: ['mod_pinball_rush'] }] },
-    playerId: 7,
-    entities: new Map([[7, player]]),
-    heroManeuverReadModel: { mode: 'pinball', phase: 'ready', status: 'armed',
-      reason: 'ready', text: 'ready · Needle · 28 cap', targetName: 'Needle' },
-  };
-  const row = crucibleCombatLines(state).find(line => line.id === 'pinball-rush');
-  assert.equal(row.status, 'armed');
-  assert.match(row.text, /ready · Needle/);
 });
 
 test('newGame synchronously clears an active Pinball lease and its worker status', () => {
@@ -306,8 +286,6 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     maneuvers.update(1 / 60, state);
     assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'pinball_charge');
     assert.equal(player.boost.energy, 100, 'charging reserves no dash energy');
-    const chargingLine = crucibleCombatLines(state).find(row => row.id === 'pinball-rush');
-    assert.match(chargingLine.text, /charging/i, 'the worker readmodel gives the live charge state to the fitted ability rail');
     for (let i = 0; i < 24; i++) {
       state.tick += 1;
       state.simTime += 1 / 60;
@@ -1026,25 +1004,6 @@ test('late return obstruction refuses phase adoption and leaves the pilot at the
   }
 });
 
-test('Crucible rail names the live lock, rebindable Bomb command, and current refusal', () => {
-  const s = prepareScenario();
-  try {
-    const line = () => crucibleCombatLines(s.state).find(row => row.id === 'boomerang-bomb-run');
-    // G18-02's one set of keys: Bomb lives on its hotbar seat 4 alone (the old Y charge-throw
-    // alias is gone), and the rail still names the live lock, readiness and rack selection.
-    assert.match(line().text, /lock a hostile · 4 · ready.*bomb_frag/i);
-    s.state.player.targetId = null;
-    s.state.tick = 6;
-    s.state.simTime += 0.1;
-    s.maneuvers.update(1 / 60, s.state);
-    assert.equal(line().status, 'cooldown');
-    assert.match(line().text, /lock a hostile/);
-  } finally {
-    s.maneuvers.destroy();
-    s.close();
-  }
-});
-
 test('the readiness refusal and live maneuver status use the worker-owned readmodel', () => {
   const s = prepareScenario();
   try {
@@ -1060,8 +1019,6 @@ test('the readiness refusal and live maneuver status use the worker-owned readmo
     assert.ok(Math.abs(readout.cost - 111.2) < 1e-8);
     assert.ok(Math.abs(readout.bankBoostCost - 85) < 1e-8);
     assert.ok(Math.abs(readout.energyRequired - 196.2) < 1e-8);
-    assert.equal(crucibleCombatLines(s.state).find(row => row.id === 'boomerang-bomb-run').text,
-      `Boomerang Run · ${readout.targetName} · physical bank · bomb reserved`);
   } finally {
     s.maneuvers.destroy();
     s.close();

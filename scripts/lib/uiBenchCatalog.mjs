@@ -13,7 +13,7 @@ export const BACKDROPS = Object.freeze({
  *  `drill` / `base` pick the populated seeds (seedDrillShot / seedBaseShot). `defeat` picks the
  *  Game Over fixture (seedGameOverShot): 'populated' mounts a real buildDefeatReceipt plate,
  *  'empty' the clean state. `seed` overrides the run seed a shot writes into state.meta.seed.
- *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number}[]} */
+ *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number, heldRanks?: boolean}[]} */
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
@@ -21,7 +21,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'mainMenu', screen: 'mainMenu', backdrop: 'title' },
   { id: 'new-game', screen: 'newGame', backdrop: 'title' },
   { id: 'newGame', screen: 'newGame', backdrop: 'title' },
-  { id: 'pause', screen: 'pause', backdrop: 'title' },
+  // fh2-feel-swarm-curve-31: a Swarm run mid-flight holding ranked picks, so the held-ranks
+  // strip under the brief stats is in the photograph (tools/ui-bench.js seedCrucibleShot).
+  { id: 'pause', screen: 'pause', backdrop: 'title', heldRanks: true },
   { id: 'physicsVenues', screen: 'physicsVenues', backdrop: 'space' },
   { id: 'raceBoard', screen: 'raceBoard', backdrop: 'space' },
   { id: 'settings', screen: 'settings', backdrop: 'title' },
@@ -230,6 +232,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'crucible-results-early', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', early: true },
   // C01-03: the round-30 Swarm win (THE PIT IS YOURS / Take the win / Keep going).
   { id: 'crucible-results-win', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', win: true },
+  // fh2-feel-swarm-curve-31: the Run Over plate carrying its held-ranks strip under the build.
+  { id: 'run-over', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
 
   { id: 'asteroid-works', screen: 'drill', backdrop: 'world', drill: 'claimed' },
   { id: 'drill', screen: 'drill', backdrop: 'world' },

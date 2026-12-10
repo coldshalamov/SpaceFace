@@ -673,15 +673,6 @@ test('recovery never resurrects a dock latch on the revived hull', () => {
   assert.equal(player.alive, true);
 });
 
-test('persistent command strip wires armor and a named, anchored impact receipt', () => {
-  const source = readFileSync(new URL('../src/ui/commandBar.js', import.meta.url), 'utf8');
-  assert.match(source, /data-k="armor"/);
-  assert.match(source, /data-k="impact"/);
-  assert.match(source, /buildDamageReadout/);
-  assert.match(source, /role="status"/);
-  assert.doesNotMatch(source, /aria-live="assertive"/);
-});
-
 test('after-action screen offers recovery-berth continue and load routes with pointer and focus semantics', () => {
   const source = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
   assert.match(source, /Continue from the recovery dock/);

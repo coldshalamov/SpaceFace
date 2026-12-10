@@ -76,8 +76,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/orrery/crucibleResultsLayouts.js',
   'src/ui/orrery/deathDial.js',
   'src/ui/orrery/drillLayouts.js',
-  'src/ui/orrery/flightInstruments.js',
-  'src/ui/orrery/flightPreview.js',
   'src/ui/orrery/footprintDial.js',
   'src/ui/orrery/footprintLayouts.js',
   'src/ui/orrery/game-overLayouts.js',

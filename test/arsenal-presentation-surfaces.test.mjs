@@ -10,7 +10,7 @@ import { POWER_PAGES } from '../src/systems/mobile/catalog.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 import { currentDenial, denialLine, mountArsenalDenials } from '../src/ui/arsenalDenials.js';
-import { previewOrdnanceState } from '../src/ui/orrery/flightPreview.js';
+import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { WEAPONS } from '../src/data/weapons.js';
 import { MODULES } from '../src/data/modules.js';
 import { ADVENTURE_COLLISION_DIVIDEND, ADVENTURE_TRAIT_MAP } from '../src/data/adventureTraitMap.js';

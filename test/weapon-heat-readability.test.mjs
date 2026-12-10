@@ -1,12 +1,11 @@
 // OVH-08b / W2-1 — heat you can read: 0.6 amber threshold, per-gun lock detection,
-// per-gun lock audio clack, and combat readout cooling state.
+// per-gun lock audio clack.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { HEAT_AMBER_BAND, weaponHeatSummary } from '../src/ui/weaponHeat.js';
 import { resolveDryFireReadiness } from '../src/audio/audioSystem.js';
-import { crucibleCombatLines } from '../src/ui/crucibleCombatReadout.js';
 
 test('OVH-08b: weaponHeatSummary exposes the 0.6 amber band and per-mount _lockUntil state', () => {
   assert.equal(HEAT_AMBER_BAND, 0.6);
@@ -27,32 +26,6 @@ test('OVH-08b: weaponHeatSummary exposes the 0.6 amber band and per-mount _lockU
   assert.equal(locked.overheated, true);
   assert.equal(locked.lockedWeaponId, 'wpn_autocannon_m');
   assert.ok(Math.abs(locked.lockRemainingS - 0.8) < 1e-6);
-});
-
-test('OVH-08b: crucibleCombatLines treats a per-gun _lockUntil mount as cooling, not armed', () => {
-  const lockedState = {
-    simTime: 25.0,
-    playerId: 1,
-    run: { kind: 'survival', phase: 'active' },
-    player: {
-      activeShipIndex: 0,
-      ownedShips: [{ fittings: ['wpn_pulse_laser_s', 'mod_bank_shot'] }],
-    },
-    entities: new Map([[1, {
-      id: 1,
-      alive: true,
-      cap: 100,
-      data: {
-        weapons: [{ defId: 'wpn_pulse_laser_s', _cooldown: 0, _heat: 80, heatMax: 100, _lockUntil: 25.9 }],
-        derived: { cap: 100 },
-      },
-    }]]),
-  };
-  const out = crucibleCombatLines(lockedState);
-  const bankRow = out.find((r) => r.id === 'mod_bank_shot');
-  assert.ok(bankRow, 'bank-shot readiness row must appear for a projectile gun');
-  assert.equal(bankRow.status, 'cooldown');
-  assert.match(bankRow.text, /cooling$/);
 });
 
 test('OVH-08b: resolveDryFireReadiness clacks during per-gun _lockUntil', () => {
