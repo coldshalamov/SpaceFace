@@ -28,6 +28,10 @@ import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { ENCLOSED_SKY_ARENA_IDS } from '../data/combatLabSetups.js';
 import { withSectorLandmark } from './sectorLandmarkBackground.js';
 import {
+  HARBOUR_UNDERLAY_RELEASE_ROOT, syncHarbourUnderlay, updateHarbourUnderlay,
+} from './harbourUnderlay.js';
+import { loadAuthoredPart } from './assetLoader.js';
+import {
   resolveBackgroundComposition,
   resolveBackgroundStructure,
   resolveBackgroundPaintedSky,
@@ -3554,8 +3558,12 @@ export class SpaceBackground {
   // --------------------------------------------------------------------------
   update(frameDt, bgTime, camPos) {
     // A closed hall has no sky or planet bounce.
-    if (this.syncBackdropVisibility()) return;
+    const backdropHidden = this.syncBackdropVisibility();
+    if (this._harbourUnderlay) this._harbourUnderlay.group.visible = !backdropHidden;
+    if (backdropHidden) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
+    if (this._harbourUnderlay) updateHarbourUnderlay(this._harbourUnderlay, dt,
+      this.scene && this.scene.fog ? this.scene.fog.color : null);
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;
     const cz = Number.isFinite(camPos.z) ? camPos.z : 0;
@@ -3965,6 +3973,17 @@ export class SpaceBackground {
     this.backgroundComposition = resolveBackgroundComposition(visualProfile);
     this.backgroundStructure = resolveBackgroundStructure(visualProfile);
     this.deepFieldRecipe = withSectorLandmark(resolveDeepFieldStructureRecipe(this.backgroundStructure), id);
+    // Harbour depth dressing (render-only, world-anchored): mounts the sector's
+    // underlay row when it has one, disposes it when the sector moves on.
+    this._harbourUnderlay = syncHarbourUnderlay(this.scene, id, {
+      previous: this._harbourUnderlay,
+      backgroundColor: this.scene && this.scene.fog ? this.scene.fog.color : null,
+      loadPart: this.renderer ? (part) => loadAuthoredPart(
+        `${HARBOUR_UNDERLAY_RELEASE_ROOT}${part.file}`, {
+          renderer: this.renderer, slot: 'place', optional: true,
+          residencyRole: 'packaged-decode-runway', sectorId: id,
+        }) : null,
+    });
     this._structureCoverage = estimatePhenomenonCoverage(this.backgroundStructure);
     const targetNebulaOpacity = Math.max(0, Math.min(0.45,
       Number(visualProfile && visualProfile.background && visualProfile.background.nebulaOpacity) || 0));

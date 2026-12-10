@@ -1,4 +1,5 @@
 import { getSectorWayOfLife } from '../data/sectorWayOfLife.js';
+import { harbourUnderlayRow } from './harbourUnderlay.js';
 
 const recipes = new WeakMap();
 
@@ -15,6 +16,9 @@ export function withSectorLandmark(recipe, sectorId) {
     id: `${recipe.id}:${sectorId}:landmark`,
     landmarkSource: identity.landmark,
     structures: Object.freeze([]),
+    // Dressing hook: sectors with a harbour underlay carry its data row on the
+    // recipe. The world-space mount itself lives in harbourUnderlay.js.
+    harbourUnderlay: harbourUnderlayRow(sectorId),
   });
   bySector.set(sectorId, result);
   return result;
