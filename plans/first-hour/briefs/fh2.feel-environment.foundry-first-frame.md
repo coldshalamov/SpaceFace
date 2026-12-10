@@ -19,3 +19,7 @@
 - **Wave:** 1
 
 Absorbs `fh2-content-first-hour-round1-first-frame` (same Round 1 opening). Also carry the tighter Swarm zoom already ruled for the round-1 camera and one latchable rock at about 150 WU from the player. No cycling machine is added to round 1; the coil is the machine in frame. Its brief is deleted.
+
+## Changed approach
+- Second attempt (d030d19adae, reverted 09:55) set distance 650 on the cast, but the gatehouse bay seating (FOUNDRY-HALL-1) still places round-1 arrivals, so the player saw no change and the plan hash moved. 600 and 650 are both off-screen at normal zoom.
+- Next: the lead decides whether the gatehouse reveal stays; only then change the entrance, together with the round-1 zoom job.
