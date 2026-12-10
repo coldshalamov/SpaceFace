@@ -1,0 +1,114 @@
+// Adventure episodes: one composed fight at one world place, entered by flying into its ring
+// (advisor call 2 / R16). This file owns only the record shape and the shipped table. The
+// runner (fh2-content-first-hour-episode-frame, src/systems/adventureEpisodes.js) consumes a
+// row through `episodeForSite` and builds its cast with `composeEncounter(recipe)` later;
+// nothing here calls the composer.
+//
+// Row shape, frozen:
+//   { id, name, sectorId, siteId, ring: { radiusWu }, recipe, champion, kilnLine,
+//     rewardItemId, rewardCr, requires }
+//   recipe   — a composeEncounter recipe: { groups: [{ cast: [{ enemyId, count }],
+//              formation?, entrance? }] }. Validated structurally here, built by the runner.
+//   champion — { affixId, ...extra hull fields } | null.
+//   requires — episode ids that must already be cleared to arm this one.
+//
+// The table ships with zero rows; yard-raid-round and sluice-run-episode add theirs. Freeze
+// every nested part of a row you add (row, ring, recipe and its groups/cast, champion, requires).
+// Clearing an episode is save progress, not table state: `mission_save.episodes` starts as {}
+// (registered in src/data/firstHourProfileKeys.js) and gains `{ clearedAt: simTime }` per id.
+
+export const ADVENTURE_EPISODES = Object.freeze([]);
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.length > 0;
+}
+
+/**
+ * Authoring check for one episode row. Returns problem strings, each naming the broken
+ * field; an empty array means the row is valid. Pure: the row is never mutated.
+ */
+export function validateEpisode(row) {
+  if (!isPlainObject(row)) return ['episode: a plain record is required'];
+  const issues = [];
+  const label = isNonEmptyString(row.id) ? row.id : 'episode';
+  const fail = (field, problem) => issues.push(`${label}.${field}: ${problem}`);
+
+  for (const field of ['id', 'name', 'sectorId', 'siteId']) {
+    if (!isNonEmptyString(row[field])) fail(field, 'a non-empty string is required');
+  }
+
+  if (!isPlainObject(row.ring)) {
+    fail('ring', 'a plain object with a positive radiusWu is required');
+  } else if (!(Number.isFinite(row.ring.radiusWu) && row.ring.radiusWu > 0)) {
+    fail('ring.radiusWu', 'a finite number above zero is required');
+  }
+
+  if (!isPlainObject(row.recipe)) {
+    fail('recipe', 'a plain object with at least one group is required');
+  } else if (!Array.isArray(row.recipe.groups) || row.recipe.groups.length === 0) {
+    fail('recipe.groups', 'at least one group is required');
+  } else {
+    row.recipe.groups.forEach((group, gi) => {
+      if (!isPlainObject(group)) {
+        fail(`recipe.groups[${gi}]`, 'a plain object is required');
+        return;
+      }
+      if (!Array.isArray(group.cast) || group.cast.length === 0) {
+        fail(`recipe.groups[${gi}].cast`, 'at least one cast entry is required');
+      } else {
+        group.cast.forEach((entry, ci) => {
+          if (!isPlainObject(entry) || !isNonEmptyString(entry.enemyId)) {
+            fail(`recipe.groups[${gi}].cast[${ci}].enemyId`, 'a non-empty string is required');
+          }
+          if (!isPlainObject(entry) || !(Number.isInteger(entry.count) && entry.count >= 1)) {
+            fail(`recipe.groups[${gi}].cast[${ci}].count`, 'a positive integer is required');
+          }
+        });
+      }
+      if (group.formation !== undefined && !isNonEmptyString(group.formation)) {
+        fail(`recipe.groups[${gi}].formation`, 'a non-empty string is required when present');
+      }
+      if (group.entrance !== undefined && !isPlainObject(group.entrance)) {
+        fail(`recipe.groups[${gi}].entrance`, 'a plain object is required when present');
+      }
+    });
+  }
+
+  if (row.champion !== null) {
+    if (!isPlainObject(row.champion)) {
+      fail('champion', 'null or a plain object with an affixId is required');
+    } else if (!isNonEmptyString(row.champion.affixId)) {
+      fail('champion.affixId', 'a non-empty string is required');
+    }
+  }
+
+  if (typeof row.kilnLine !== 'string') fail('kilnLine', 'a string is required');
+  if (!(row.rewardItemId === null || isNonEmptyString(row.rewardItemId))) {
+    fail('rewardItemId', 'a non-empty string, or null for no item reward, is required');
+  }
+  if (!(Number.isInteger(row.rewardCr) && row.rewardCr >= 0)) {
+    fail('rewardCr', 'a non-negative integer is required');
+  }
+
+  if (!Array.isArray(row.requires)) {
+    fail('requires', 'an array of episode ids is required');
+  } else if (row.requires.some((entry) => !isNonEmptyString(entry))) {
+    fail('requires', 'every entry must be a non-empty episode id');
+  }
+
+  return issues;
+}
+
+/**
+ * The shipped episode at a world site, or undefined when the site holds none. The runner
+ * calls this with one argument; `rows` is the seam tests and later tables use. First match
+ * wins — two rows at one site are an authoring error the table tests must catch.
+ */
+export function episodeForSite(siteId, rows = ADVENTURE_EPISODES) {
+  if (!isNonEmptyString(siteId) || !Array.isArray(rows)) return undefined;
+  return rows.find((row) => isPlainObject(row) && row.siteId === siteId);
+}
