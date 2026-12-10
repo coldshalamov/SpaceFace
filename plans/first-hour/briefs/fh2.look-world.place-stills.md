@@ -15,6 +15,11 @@
 - **Deletes:** Nothing.
 - **Done means on:** The stills tool; every look job below shoots them.
 - **Check:** `node --test test/world-stills-stages.test.mjs`; each new stage opened by eye.
+- **Lead correction (12-09, verified at HEAD — overrides dependency/test/plumbing lines above):**
+  1. **Dependency void:** fh2-feel-verbs-verb-stills was REVERTED (eb7988da3d) — `test/world-stills-stages.test.mjs` and `scripts/engine/world-stills/stages.mjs` do NOT exist at HEAD despite status-tool "landed". Create test fresh; do not assume stages.mjs precedents.
+  2. **Non-replay plumbing is the real work (brief understated):** host `start(spec)` (host.mjs:100) accepts only behaviour-lock manifest entries and world-stills.mjs:53 looks replay up in manifest — new non-replay stages (lagrange-start, cryo-start) throw today. Add the spec path: extend host/world-stills to accept arena-start specs (buildArenaStartScene-style sandbox config hand-built via sandboxSetup arenaId read at sandboxSetup.js:458; swarmLaunchConfig has no arena param, harness.js:24/35 hardcodes helios_core — do not edit harness, hand-build config in host path).
+  3. **Dual size:** tool takes one viewport per run via WS_VIEWPORT (world-stills.mjs:59) — run each new stage TWICE (1280x720 and 1920x1080), no code change needed for sizes.
+  4. adv-helios-station-t500 is a still id whose replay is adv-sector-traffic (900 ticks; t300/t500 valid) — brief fallback covers it.
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-feel-verbs-verb-stills
 - **Wave:** 1
