@@ -1030,17 +1030,21 @@ test('boss framing: a boss break issues one look that returns, never mid-throw',
   }
 
   // Request-queue seam: when the controller offers requestLook, the break takes it verbatim.
+  // The real receipt fires only once every boss body is dead, and the body may be reaped before
+  // the next presented frame — so the subject is captured at emit time and survives both.
   {
     const { state, cam, bus, feelHost } = makeRig({ zoom: 144 });
     state.run = { kind: 'survival', ruleset: 'swarm', wave: 3 };
     const boss = spawnHostile(state, 88, 300, 0, 0, 0, { radius: 120 });
     boss.data.boss = { kind: 'swarm', wave: 3 };
+    boss.alive = false;
     const looks = [];
     cam.requestLook = (req) => { looks.push(req); };
     let pushes = 0;
     const origPush = cam.pushZoom;
     cam.pushZoom = (f, d, o) => { pushes++; return origPush(f, d, o); };
     bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+    state.entities.delete(boss.id);
     feelHost.frame(DT, state, DT);
     assert.equal(looks.length, 1, 'the break takes the requestLook seam exactly once');
     assert.equal(looks[0].kind, 'bossBreak');

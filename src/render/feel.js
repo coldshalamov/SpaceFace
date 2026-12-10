@@ -445,6 +445,7 @@ export const feel = {
     this._deathBellFrameHoldS = 0; // framebuffer lease, drained only by presentation frameDt
     this._swarmHeroHoldCooldownS = 0;
     this._pendingSwarmBossBeat = null;
+    this._pendingSwarmBossSubject = null;
     this._unsubs = [];              // _subscribe listener offs — drained by destroy()
     this._velocityDriveScratch = {};
     this._regionCrossfadeScratch = {};
@@ -1014,11 +1015,13 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('mode:changed', () => { this.isDeathBellFrameHeld(state); });
     bus.on('run:started', () => {
       this._pendingSwarmBossBeat = null;
+      this._pendingSwarmBossSubject = null;
       this._swarmHeroHoldCooldownS = 0;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     });
     bus.on('run:ended', () => {
       this._pendingSwarmBossBeat = null;
+      this._pendingSwarmBossSubject = null;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     });
     bus.on('swarm:bossDown', (payload) => {
@@ -1026,6 +1029,9 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (run?.kind !== 'survival' || !isSwarmRuleset(run.ruleset) || payload?.wave !== run.wave) return;
       if (this._swarmHeroHoldCooldownS > 0) return;
       this._pendingSwarmBossBeat = run.wave;
+      // bossDown fires only once every boss body is dead, and the body may be reaped before the
+      // next presented frame: capture the (dead) subject now, while it is still in the graph.
+      this._pendingSwarmBossSubject = this._bossBodyForWave(run.wave);
     });
     // CX-113 — the Iron Maw's hull takes the swallow as a drawn 6% swell on the same squash
     // owner as CX-018 gap 1. Firebox flare and seam fire are the overlay's own receipt.
@@ -1353,12 +1359,16 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return ctrl.hold(Math.min(HS_CAMERA_HOLD_MAX, seconds), cause) !== false;
   },
 
-  /** The Swarm champion hull a boss-down receipt belongs to, if it is still in the entity graph. */
+  /**
+   * The Swarm champion hull a boss-down receipt belongs to, if it is still in the entity graph.
+   * No alive filter: bossDown fires exactly when the census reaches alive===0, so the subject is
+   * a dead body at capture time. Callers capture it at emit time (see the bossDown handler).
+   */
   _bossBodyForWave(wave) {
     const ents = this.state && this.state.entities;
     if (!ents || typeof ents.values !== 'function' || wave == null) return null;
     for (const e of ents.values()) {
-      if (e && e.alive !== false && e.data && e.data.boss
+      if (e && e.data && e.data.boss
         && e.data.boss.kind === 'swarm' && e.data.boss.wave === wave) return e;
     }
     return null;
@@ -1443,6 +1453,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
   _resetBeats() {
     this._pendingSwarmBossBeat = null;
+    this._pendingSwarmBossSubject = null;
   },
 
   // The render submission owner reads this lease before any stage/prewarm/world draw.
@@ -1472,13 +1483,15 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     this._swarmHeroHoldCooldownS = Math.max(0, this._swarmHeroHoldCooldownS - frameDt);
     if (this._pendingSwarmBossBeat !== null) {
       const wave = this._pendingSwarmBossBeat;
+      const subject = this._pendingSwarmBossSubject;
       this._pendingSwarmBossBeat = null;
+      this._pendingSwarmBossSubject = null;
       const st = this.state;
       if (st.run?.wave === wave && st.mode === 'flight' && this._modalClear()
         && !getLoadSession(st.render)?.holds.sectorShellAdmission && !photoModeFeelPresentation(st).silencePunch
         && arcadeEffectsLevel(st.settings) === 'full' && this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'bossBreak')) {
         this._swarmHeroHoldCooldownS = SWARM_HERO_HOLD_REARM_S;
-        this._bossBreakLook(this._bossBodyForWave(wave));
+        this._bossBreakLook(subject);
       }
     }
 
