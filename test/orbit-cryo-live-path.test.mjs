@@ -334,6 +334,7 @@ test('orbit contacts on the live kernel schedule Cryo Lock without writing veloc
     const pose = t.fieldsSys._orbitWorld.nodes[0];
     raider.pos.x = pose.x;
     raider.pos.z = pose.z;
+    t.state.spatialHash.rebuild(t.state.entityList);
     const before = { vx: raider.vel.x, vz: raider.vel.z };
     t.sim.step();
     assert.equal(raider.vel.x, before.vx);

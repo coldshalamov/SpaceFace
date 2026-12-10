@@ -20,8 +20,10 @@ import {
   stepOrbitWorld,
   trySpawnOrbitNodes,
 } from '../combat/orbitNodes.js';
-import { queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
-import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { appendProximityHullSupplements, queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
+import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { physicsPartitionEpoch } from '../world/activityRuntime.js';
+import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 const HOST_TYPES = new Set(['ship', 'drone']);
 
@@ -133,8 +135,18 @@ function statusIdsOf(state, entity) {
   return Object.keys(bag);
 }
 
-function orbitTargets(state, host) {
-  const list = indexedShipLikeScan(state);
+function orbitTargets(fieldsSys, state, world, host, pose) {
+  let reach = 0;
+  for (const node of world.nodes) {
+    if (node.hostId == null || node.hostId === host.id) {
+      reach = Math.max(reach, Math.abs(node.radius) + node.effectRadius);
+    }
+  }
+  const scratch = fieldsSys._orbitTargetScratch || (fieldsSys._orbitTargetScratch = []);
+  const list = queryNearbyEntities(state, pose, reach, scratch, indexedShipLikeScan(state));
+  if (list === scratch) {
+    appendProximityHullSupplements(state, scratch, physicsPartitionEpoch(), collidesFlipEpoch());
+  }
   const out = [];
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
@@ -144,6 +156,7 @@ function orbitTargets(state, host) {
     if (host && host.team != null && entity.team === host.team) continue;
     const pos = entity.pos || {};
     const vel = entity.vel || {};
+    if (Math.abs(finite(pos.x) - pose.x) > reach || Math.abs(finite(pos.z) - pose.z) > reach) continue;
     out.push({
       id: entity.id,
       pos: { x: finite(pos.x), z: finite(pos.z) },
@@ -155,6 +168,7 @@ function orbitTargets(state, host) {
       statuses: statusIdsOf(state, entity),
     });
   }
+  scratch.length = 0;
   return out;
 }
 
@@ -295,7 +309,7 @@ export function syncOrbitRuntime(fieldsSys, state) {
       const spawned = trySpawnOrbitNodes(world, parent, spec, pose, { tick, simTime });
       assignOrbitFieldTeam(world, spawned.spawned, hostEntity);
     }
-    const targets = orbitTargets(state, hostEntity);
+    const targets = orbitTargets(fieldsSys, state, world, hostEntity, pose);
     const stepped = stepOrbitWorld(world, pose, simTime, targets);
     const events = stepped && Array.isArray(stepped.events) ? stepped.events : [];
     for (let e = 0; e < events.length; e++) allEvents.push(events[e]);
