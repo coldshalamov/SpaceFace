@@ -369,10 +369,12 @@ export const swarmJuiceHud = {
     if (!visible) {
       // fh2-feel-verbs-mastery-marks — a first stamps in Adventure too: outside a Swarm run
       // the stamp is the only piece this layer paints, alone, in flight, never docked, and
-      // never under Arcade effects Off.
+      // never under Arcade effects Off. Deliberately NO phase term: Adventure flight rides
+      // the `inactive` envelope sentinel (createRunState default; runSession.begin only
+      // stamps non-adventure runs), so gating on phase hid every Adventure stamp unseen.
       const stampNow = Number.isFinite(st.simTime) ? st.simTime : 0;
       const stampLive = !!this._stamp && stampNow < this._stamp.until
-        && !!run && run.phase !== 'inactive' && st.mode === 'flight'
+        && !!run && st.mode === 'flight'
         && !(st.ui && st.ui.docked) && this._level !== 'off';
       if (!stampLive) {
         if (this._stamp && stampNow >= this._stamp.until) this._stamp = null;

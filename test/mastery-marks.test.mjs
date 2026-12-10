@@ -17,13 +17,18 @@ import {
 } from '../src/systems/swarmJuice.js';
 import { SWARM_MASTERY_STAMP_TTL_S, swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 
-function boot({ kind = 'survival', ruleset = 'swarm' } = {}) {
+function boot({ kind = 'survival', ruleset = 'swarm', touchEnvelope = true } = {}) {
   const state = createGameState(9);
   state.mode = 'flight';
   state.simTime = 2;
   state.run = createRunState({ kind, ruleset, seed: 4242 });
-  state.run.phase = 'active';
-  state.run.wave = 3;
+  // Adventure flight never leaves the default envelope (phase 'inactive' is its in-flight
+  // sentinel; runSession.begin stamps only non-adventure runs) — the regression boot must
+  // leave it untouched so the stamp paint path meets the real Adventure shape.
+  if (touchEnvelope) {
+    state.run.phase = 'active';
+    state.run.wave = 3;
+  }
   const raw = createBus();
   const emitted = [];
   const bus = {
@@ -130,9 +135,16 @@ test('hero-beat feats request no sound and no stop; the other three play one qui
 });
 
 test('the stamp reaches the HUD model top-centre for 0.9 s, in Swarm and in Adventure', (t) => {
-  for (const run of [{ kind: 'survival', ruleset: 'swarm' }, { kind: 'adventure', ruleset: null }]) {
+  for (const run of [
+    { kind: 'survival', ruleset: 'swarm' },
+    { kind: 'adventure', ruleset: null, touchEnvelope: false },
+  ]) {
     const h = boot(run);
     t.after(h.cleanup);
+    if (run.kind === 'adventure') {
+      assert.equal(h.state.run.phase, 'inactive',
+        'Adventure boot leaves the envelope untouched: phase stays the inactive in-flight sentinel');
+    }
     h.state.simTime = 5;
     h.bus.emit('feat:earned', { id: 'plough_kill', wave: 6 });
     assert.equal(stamps(h).length, 1, `${run.kind} door stamps`);
@@ -145,6 +157,60 @@ test('the stamp reaches the HUD model top-centre for 0.9 s, in Swarm and in Adve
     swarmJuice.destroy();
     swarmJuiceHud.destroy();
   }
+});
+
+test('Adventure regression: the untouched inactive envelope paints the stamp through update', (t) => {
+  const h = boot({ kind: 'adventure', ruleset: null, touchEnvelope: false });
+  assert.equal(h.state.run.phase, 'inactive',
+    'the real Adventure flight envelope: phase inactive, never stamped active');
+
+  // Minimal fake document so update()'s paint path runs headless (the shim shape the
+  // machine-kill-word rig uses for this HUD): elements only need append/remove/text/hidden.
+  class FakeEl {
+    constructor(tag) {
+      this.tagName = tag; this.children = []; this.className = ''; this.textContent = '';
+      this.hidden = false; this.dataset = {}; this.style = {}; this.parentNode = null; this.id = '';
+    }
+    appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
+    removeChild(child) {
+      const i = this.children.indexOf(child);
+      if (i >= 0) this.children.splice(i, 1);
+      child.parentNode = null;
+      return child;
+    }
+    setAttribute() {}
+    remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  }
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    head: new FakeEl('head'),
+    body: new FakeEl('body'),
+    createElement: (tag) => new FakeEl(tag),
+    getElementById: () => null,
+  };
+  t.after(() => {
+    h.cleanup();
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  });
+
+  h.state.simTime = 5;
+  h.bus.emit('feat:earned', { id: 'first_throw', wave: 1 });
+  assert.equal(stamps(h).length, 1, 'Adventure feat stamps at the detector');
+  swarmJuiceHud.update(1 / 60, h.state);
+  const dom = swarmJuiceHud._dom;
+  assert.ok(dom && dom.stamp, 'update built the stamp node');
+  assert.equal(dom.root.hidden, false, 'the root shows for the stamp alone outside Swarm');
+  assert.equal(dom.stamp.hidden, false,
+    'REGRESSION: stamp visible on Adventure flight despite phase inactive (was _hide() every frame)');
+  assert.equal(dom.stamp.textContent, 'FIRST THROW', 'the painted stamp carries its text');
+  assert.equal(dom.hero.hidden, true, 'the stamp paints alone: no Swarm furniture beside it');
+  assert.equal(dom.slam.hidden, true, 'the stamp paints alone: no slam beside it');
+
+  h.state.simTime = 5 + SWARM_MASTERY_STAMP_TTL_S + 0.01;
+  swarmJuiceHud.update(1 / 60, h.state);
+  assert.equal(swarmJuiceHud._stamp, null, 'the stamp expires on schedule through update');
+  assert.equal(dom.root.hidden, true, 'the root hides again once the stamp is spent');
 });
 
 test('a stamp receipt with no text never reaches the model', (t) => {
