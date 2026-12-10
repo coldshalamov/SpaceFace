@@ -3,9 +3,9 @@
 // Runs a REAL fight through the same host the sim worker uses (createSimHost: command drain, the
 // production step, journal, read-model diff, reply packing), in Node, with a busy deterministic
 // hand: thrust held, turns, the trigger held at the nearest enemy, powers tapped. No window, no
-// GPU, no game lock. One tick per directive, each timed.
+// GPU. Run through scripts/fleet/game-lock.mjs on the shared machine. One tick per directive, each timed.
 //
-//   node scripts/bench-sim-fight.mjs --scene=swarm6|swarm12|adventure [--steps=3600] [--warm=900]
+//   node scripts/bench-sim-fight.mjs --scene=swarm6|swarm12|adventure [--steps=3600] [--warm=900] [--crowd=N]
 //        [--profile]            per-system table (ms per step) over the measured span
 //        [--budget]             the exact counters the budget gate reads (run with node --expose-gc and a large
 //                               semi-space; scripts/engine/budget-check.mjs does that): bytes allocated, entity-list
@@ -61,6 +61,7 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
 if (argv.help === true) {
   console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
+  --crowd=N                     Top the Swarm room to N AI ships (effective maximum 40)
   --steps=3600 --warm=900          Measured and warm-up steps
   --weapon=<id>                   Fit one weapon using the existing ships owner
   --status-stats                  Burning stack/spread bounds and kills by cause
@@ -109,6 +110,7 @@ const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : []
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
+const CROWD = Number(argv.crowd || 0);
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
@@ -147,7 +149,7 @@ const entityQueryModule = await loadArmModule('../src/core/entityQuery.js');
 const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
-const { materializeWaveBatch } = await loadArmModule('../src/systems/waveMaterialization.js');
+const { materializeWaveBatch, SURVIVAL_COHORT_TAG } = await loadArmModule('../src/systems/waveMaterialization.js');
 const { waveOwnerId } = await loadArmModule('../src/systems/survivalWave.js');
 const { WEAPONS: WEAPON_ROWS } = await loadArmModule('../src/data/weapons.js');
 const weaponDefs = new Map((WEAPON_ROWS || []).map((row) => [row.id, row]));
@@ -616,6 +618,40 @@ function createOrdinaryReplyPolicy() {
   };
 }
 
+const CROWD_MIX = Object.freeze(['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate', 'wasp_swarmer',
+  'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper']);
+const CROWD_GATES = Object.freeze(['nw', 'ne', 'se', 'sw']);
+
+function crowdAiShips(state) {
+  let n = 0;
+  for (const e of state.entityList) {
+    if (e && e.alive !== false && e.type === 'ship' && e.data && e.data.runCohort === SURVIVAL_COHORT_TAG) n++;
+  }
+  return n;
+}
+
+function topUpCrowd(h, target) {
+  // Use the spawn budget's hard ceiling and the live wave materializer.
+  const effective = Math.min(40, Math.floor(target));
+  const state = h.state;
+  if (state.spawnBudget && Number.isFinite(state.spawnBudget.max) && state.spawnBudget.max < 40) state.spawnBudget.max = 40;
+  const ctx = { state, registry: h.registry, bus: h.bus, helpers: h.runtime.getHelpers() };
+  let admitted = 0;
+  let aiShips = crowdAiShips(state);
+  for (let batch = 0; aiShips < effective && batch < 16 && ctx.helpers.spawnBudget.available() > 0; batch++) {
+    const receipt = materializeWaveBatch(ctx, {
+      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, effective - aiShips),
+      wave: state.run.wave, seed: 73311, gateGroup: CROWD_GATES[batch % CROWD_GATES.length],
+      ownerId: 'survival-wave:bench-crowd-topup', packageIndex: 90, batchIndex: batch,
+    });
+    if (receipt.admitted > 0) {
+      admitted += receipt.admitted;
+      aiShips = crowdAiShips(state);
+    }
+  }
+  return { requested: target, effective, admitted, aiShips };
+}
+
 async function runArm(label, flags) {
   setSimCoreFlags(flags);
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
@@ -649,6 +685,7 @@ async function runArm(label, flags) {
     if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
       await send(TAPE ? 1 : 4);
     }
+    if (swarmRound && CROWD > 0) out.crowd = topUpCrowd(h, CROWD);
 
     // --ranks=shot:3,bounce:3,pierce:3 stands the ranked level-up cards in the run's pilot record
     // (ids as src/data/swarmRanks.js names them), so the tick cost of a max-rank build is measurable.
@@ -1195,6 +1232,7 @@ if (COMPARE) {
     const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
+    if (CROWD > 0) args.push(`--crowd=${CROWD}`);
     if (HASH || SOURCE_AB) args.push('--hash');
     if (!ORDINARY_REPLIES) args.push('--full-replies');
     if (MORTAL) args.push('--mortal');
@@ -1295,6 +1333,10 @@ if (COMPARE) {
   console.log(line(res));
   if (res.budgetRows) console.log('BUDGET_ROWS ' + JSON.stringify(res.budgetRows));
   if (!EMIT_RESULT) {
+    if (res.crowd) {
+      const { requested, effective, admitted, aiShips } = res.crowd;
+      console.log(`crowd: requested ${requested}, capped target ${effective}, admitted ${admitted}, starting AI ships ${aiShips}`);
+    }
     console.log(`steps >16.7 ms: ${res.over16} / ${res.ticks} (${r2((res.over16 / Math.max(1, res.ticks)) * 100)} %)`);
     console.log(`steps >33 ms: ${res.over33} / ${res.ticks} (${r2((res.over33 / Math.max(1, res.ticks)) * 100)} %)`);
   }
