@@ -434,7 +434,9 @@ const RO = `html ${RUN_OVER_SCREEN}`;
 const PHONE_RO = `html[data-sf-mobile="1"][data-sf-phone="1"] ${RUN_OVER_SCREEN}`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
-  background:linear-gradient(90deg, rgb(9 9 10 / .95) 0%, rgb(9 9 10 / .9) 44%, rgb(9 9 10 / .62) 100%) !important;
+  /* the hall's warm shadow under the plate (set from FOUNDRY_LIGHT at mount; the fallback
+     is the same mixed colour) — the pause surface sits in the Foundry, not over it */
+  background:linear-gradient(90deg, color-mix(in srgb, var(--hall-shadow, #2a190d) 95%, transparent) 0%, color-mix(in srgb, var(--hall-shadow, #2a190d) 90%, transparent) 44%, color-mix(in srgb, var(--hall-shadow, #2a190d) 62%, transparent) 100%) !important;
   color:var(--dp-ink, #ffffff); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${RO}::before, ${RO}::after { display:none !important; }
@@ -465,8 +467,9 @@ ${RO} .sf-runover__main { margin:0; font:600 18px/1.35 var(--dp-face-read, "Inst
 ${RO} .sf-runover__detail { margin:4px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
 ${RO} .sf-runover__figures { margin-top:20px; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; }
 ${RO} .sf-runover__figure { margin:0; padding:12px 16px; display:flex; flex-direction:column; gap:4px;
-  /* the finish: each figure sits in a recessed well (shared --dp-fin-* vocabulary) */
-  background:rgb(13 13 14 / .9); border:1px solid rgb(255 255 255 / .08); border-radius:8px;
+  /* the finish: each figure sits in a recessed well (shared --dp-fin-* vocabulary) on a
+     hall-shadow plate with a furnace-warm rim */
+  background:color-mix(in srgb, var(--hall-shadow, #2a190d) 88%, black); border:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 22%, transparent); border-radius:8px;
   box-shadow:var(--dp-fin-well); }
 ${RO} .sf-runover__fig-head { display:flex; align-items:baseline; gap:6px; min-width:0; }
 ${RO} .sf-runover__n { font:800 40px/1 var(--dp-face-display, "Archivo", sans-serif); font-variant-numeric:tabular-nums;
@@ -489,7 +492,7 @@ ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read,
 /* The first-tap action stays in view while the report scrolls in its original reading order. */
 ${RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0; margin-top:24px; padding:8px;
   display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
-  background:rgb(12 12 13); border-top:1px solid rgb(255 255 255 / .14); }
+  background:color-mix(in srgb, var(--hall-shadow, #2a190d) 92%, black); border-top:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 26%, transparent); }
 ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; align-items:center; justify-content:center; gap:16px;
   cursor:pointer; border:0; border-radius:8px; color:#121213; background:#f2b950;
   font:700 20px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;

@@ -31,6 +31,20 @@ function normalizeCount(count) {
     : 0;
 }
 
+// The board breathes with the furnace: a slow, flicker-free warm pulse of amplitude
+// 0.15 read from the same sustained-light row the hall's event light gains from
+// (foundrySet's dials.y is ~1 at rest and ~1.68 at a full surge). No timer of its
+// own — the caller feeds the fused gain each frame and the board rides it: resting
+// at 0.85, back to full warmth as the furnace swells.
+export const FOUNDRY_TALLY_PULSE_AMPLITUDE = 0.15;
+
+export function tallyBoardPulseAt(sustainedGain) {
+  const swell = Number.isFinite(sustainedGain)
+    ? Math.min(1, Math.max(0, (sustainedGain - 1) / 0.68))
+    : 0;
+  return 1 - FOUNDRY_TALLY_PULSE_AMPLITUDE * (1 - swell);
+}
+
 export function createFoundryTallyBoard(root, own) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -115,5 +129,11 @@ export function createFoundryTallyBoard(root, own) {
     texture.needsUpdate = true;
   };
   update(0, 0);
-  return { update, setVisible(visible) { board.visible = !!visible; } };
+  const setPulse = (scale) => {
+    if (disposed) return;
+    const s = Number.isFinite(scale) ? Math.min(1.15, Math.max(0, scale)) : 1;
+    // Warm shift grows as the pulse rests: dimmer reads deeper orange, never grey.
+    material.color.setRGB(s, s * 0.97, s * 0.92);
+  };
+  return { update, setPulse, setVisible(visible) { board.visible = !!visible; } };
 }

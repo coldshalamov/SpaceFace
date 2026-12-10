@@ -28,7 +28,7 @@ import { createFoundryStoredLightDirection } from './foundryStoredLightDirection
 import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
-import { createFoundryTallyBoard } from './foundryTallyBoard.js';
+import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
 import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints } from './foundryStencils.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
@@ -1764,6 +1764,9 @@ function* createFoundrySetSteps(scene, {
         storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }
+      // The tally board rides the same sustained row as the hall light above: one
+      // gain, no second clock. Reduced flash holds the board steady at full warmth.
+      tallyBoard?.setPulse(flashReduce || !storedLight ? 1 : tallyBoardPulseAt(storedLight.dials.y));
     },
     dispose() {
       if (disposed) return;

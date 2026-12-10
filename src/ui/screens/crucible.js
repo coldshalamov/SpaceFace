@@ -10,6 +10,7 @@
 
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
+import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { todayRankedRuns } from '../../chronicler/recordsWall.js';
 import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
@@ -4718,11 +4719,19 @@ export const crucibleResultsScreen = {
     this._runOverKind = kind;
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = kind;
+    // The frame wears the hall's light: furnace warmth over its warm shadow, set once
+    // at mount from the same FOUNDRY_LIGHT row that lights the deck.
+    if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
+      const hall = runOverHallVars();
+      rootEl.style.setProperty('--hall-warm', hall.warm);
+      rootEl.style.setProperty('--hall-shadow', hall.shadow);
+    }
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
     const headWrap = el('header', `sf-runover__head${kind === 'defeat' ? ' sf-runover__head--defeat' : ''}`);
-    // The X-eyed face is the "you died" mark; a win or an early exit does not wear it.
-    if (kind === 'defeat') headWrap.appendChild(createBrandMark(doc, 'death', { spray: true }));
+    // One punk-smiley stencil on every plate, in flow above the title — never over the
+    // text. The death plate sprays it in; the other endings carry the same tag still.
+    headWrap.appendChild(createBrandMark(doc, 'death', { spray: kind === 'defeat' }));
     const headCopy = el('div', 'sf-runover__head-copy');
     const title = el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat);
     title.id = 'sf-crucible-results-title';
@@ -5223,6 +5232,20 @@ export function swarmPlateKind(result) {
   if (result.outcome === 'extracted' && !result.circuit) return 'extracted';
   if (resultWinOffers(result)) return 'win';
   return null;
+}
+
+/** The hall's two colours for the Run Over frame: the furnace warmth, and a warm shadow
+ *  mixed from it over near-black. Set on the plate root at mount (the stylesheet carries
+ *  the same values as fallbacks) so the pause surface sits in the hall's own light. */
+function runOverHallVars() {
+  const hex = (r, g, b) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const warm = FOUNDRY_LIGHT.furnace.color;
+  const wr = (warm >> 16) & 255, wg = (warm >> 8) & 255, wb = warm & 255;
+  const mix = (fg, bg) => 0.12 * fg + 0.88 * bg;
+  return {
+    warm: hex(wr, wg, wb),
+    shadow: hex(mix(wr, 13), mix(wg, 10), mix(wb, 7)),
+  };
 }
 
 /** The plate's one title word per ending (the stylesheet sets the case). */

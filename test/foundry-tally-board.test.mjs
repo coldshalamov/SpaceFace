@@ -10,7 +10,8 @@ import { createChaseCamera } from '../src/render/camera.js';
 import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import {
-  createFoundryTallyBoard, FOUNDRY_TALLY_BOARD_LAYOUT,
+  createFoundryTallyBoard, FOUNDRY_TALLY_BOARD_LAYOUT, FOUNDRY_TALLY_PULSE_AMPLITUDE,
+  tallyBoardPulseAt,
 } from '../src/render/arenaSets/foundryTallyBoard.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
 import { SWARM_CAMERA_ZOOM } from '../src/ui/crucibleFocus.js';
@@ -283,6 +284,54 @@ test('texture filtering, dirty-check redraw gating, input clamping and disposal 
   api.update(29, 12);
   assert.equal(canvas.draws.length, 4);
   assert.equal(texture.version, vDisposed);
+});
+
+test('the tally pulse rides the sustained row within its 0.15 bounds and warms without thrashing the canvas', t => {
+  // Pure row: rest (gain 1) sits at 1 - amplitude, a full surge (1.68) returns to 1,
+  // and anything unusable or out of range clamps instead of blowing out or vanishing.
+  assert.equal(FOUNDRY_TALLY_PULSE_AMPLITUDE, 0.15);
+  assert.ok(Math.abs(tallyBoardPulseAt(1) - 0.85) < 1e-9);
+  assert.ok(Math.abs(tallyBoardPulseAt(1.68) - 1) < 1e-9);
+  assert.ok(Math.abs(tallyBoardPulseAt(1.34) - 0.925) < 1e-9);
+  assert.ok(Math.abs(tallyBoardPulseAt(NaN) - 0.85) < 1e-9);
+  assert.ok(Math.abs(tallyBoardPulseAt(-4) - 0.85) < 1e-9);
+  assert.ok(Math.abs(tallyBoardPulseAt(99) - 1) < 1e-9);
+  let prev = -1;
+  for (let gain = 1; gain <= 1.68; gain += 0.04) {
+    const pulse = tallyBoardPulseAt(gain);
+    assert.ok(pulse >= prev && pulse >= 0.85 && pulse <= 1, `monotone in-bounds at gain ${gain}: ${pulse}`);
+    prev = pulse;
+  }
+
+  installFakeDocument(t);
+  const root = new THREE.Group();
+  const owned = new Set();
+  const api = createFoundryTallyBoard(root, resource => (owned.add(resource), resource));
+  const board = root.getObjectByName("Kiln's tally board");
+  const material = board.material;
+  assert.deepEqual([material.color.r, material.color.g, material.color.b], [1, 1, 1], 'board mounts at full warmth');
+
+  // Resting pulse: dimmer and warmer (blue falls fastest), canvas texture untouched.
+  const texture = material.map;
+  const version = texture.version;
+  api.setPulse(tallyBoardPulseAt(1));
+  assert.ok(Math.abs(material.color.r - 0.85) < 1e-9);
+  assert.ok(Math.abs(material.color.g - 0.85 * 0.97) < 1e-9);
+  assert.ok(Math.abs(material.color.b - 0.85 * 0.92) < 1e-9);
+  assert.equal(texture.version, version, 'pulse never redraws the canvas');
+
+  // Surge returns to full; runaway and non-finite inputs clamp to the same ceiling.
+  api.setPulse(tallyBoardPulseAt(1.68));
+  assert.ok(Math.abs(material.color.r - 1) < 1e-9);
+  api.setPulse(5);
+  assert.ok(Math.abs(material.color.r - 1.15) < 1e-9, 'pulse clamps at the 1.15 ceiling');
+  api.setPulse(NaN);
+  assert.ok(Math.abs(material.color.r - 1) < 1e-9, 'non-finite pulse falls back to full warmth');
+
+  // Disposal freezes the pulse where it stood.
+  for (const resource of owned) resource.dispose();
+  api.setPulse(0.85);
+  assert.ok(Math.abs(material.color.r - 1) < 1e-9, 'disposed board ignores further pulses');
 });
 
 test('Foundry set keeps the tally board frozen on steady frames, hides it in the bay and disposes cleanly', t => {
