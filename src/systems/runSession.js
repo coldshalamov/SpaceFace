@@ -244,9 +244,12 @@ export const runSession = {
     this._unsubs.push(this.bus.on('run:transitioned', (payload) => {
       if (payload && payload.phase === 'draft') {
         // A hand carried into this break (sent away with Later last round) is this break's
-        // first hand: it counts toward the two, so the break never deals a third.
+        // first hand: it counts toward the two, so the break never deals a third. At the
+        // round-5 boss break that carried hand is the boss hand: it gains the forced
+        // legendary in its wild slot instead of blocking the deal (see below).
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
+        this._injectBossLegendaryIntoCarriedHand();
         this._dealPilotHand();
       }
     }));
@@ -905,8 +908,11 @@ export const runSession = {
     if (committed && isSwarmRankCardId(card.id)) {
       this._emit('run:primitiveRanked', { id: card.id, rank: pilotRankIn(next.pilot, card.id), total: swarmRankTotal(next) });
     }
-    // Picking past the boss legendary spends the trophy: skipped is not carried to the next hand.
-    if (committed) this._bossLegendaryPending = false;
+    // Picking past the boss legendary spends the trophy: skipped is not carried to the
+    // next hand. The flag dies only when the hand carrying it resolves — a pick from a
+    // hand with no legendary in it (the carried hand taken before the boss break could
+    // inject into it) leaves the trophy armed for the break's deal.
+    if (committed && cards.some((id) => swarmLegendaryByOfferId(id))) this._bossLegendaryPending = false;
     // A second banked pick gets a fresh hand the moment this choice commits, up to two hands a break.
     if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
     return committed;
@@ -1197,10 +1203,15 @@ export const runSession = {
     // fh2-feel-swarm-curve-34 — at the round-5 boss break the same slot is forced: the
     // boss-clear flag (`swarm:bossDown` at the first boss round) spends its chance roll. The
     // flag is cleared by the pick that follows the hand, so a re-roll keeps the trophy and a
-    // skipped legendary is never carried into another hand.
+    // skipped legendary is never carried into another hand. A boss hand sent away with Later
+    // and re-rolled at a later break keeps the trophy too: the hand being redrawn already
+    // carries it, and a re-roll does not resolve the hand.
+    const carriedBossLegendary = !!(run.pilot && run.pilot.offer && Array.isArray(run.pilot.offer.cards)
+      && run.pilot.offer.cards.some((id) => swarmLegendaryByOfferId(id)));
     const bossReward = this._bossLegendaryPending === true
       && isSwarmRuleset(run.ruleset)
-      && Number.isInteger(run.wave) && run.wave === SWARM_BOSS_FIRST;
+      && (carriedBossLegendary
+        || (Number.isInteger(run.wave) && run.wave === SWARM_BOSS_FIRST));
     const legendaryOfferId = drawSwarmLegendaryForHand(run, rng, bossReward ? { forced: true } : undefined);
     const pilotCardsWanted = legendaryOfferId ? 2 : 3;
     while (pickedIds.length < pilotCardsWanted) {
@@ -1231,6 +1242,44 @@ export const runSession = {
     const run = this._liveRun();
     if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return;
     this._bossLegendaryPending = true;
+  },
+
+  /**
+   * CX-fh2-fix-boss-legendary-carried-hand — at the round-5 boss break, a hand carried in
+   * with Later is that break's boss hand. The open offer would otherwise block the forced
+   * legendary deal (_dealPilotHand refuses while an offer stands) and the trophy would die
+   * with the next ordinary pick. So the forced legendary takes the carried hand's wild
+   * (last) slot here, drawn on state.rng exactly like the dealt boss hand draws it; the
+   * flag then clears only when this hand resolves (choosePilotCard). A hand that already
+   * carries a legendary (sent away with Later at the boss break itself) is left alone, and
+   * a short hand gains the legendary as its last card rather than losing a slot. No carried
+   * hand, no pending trophy, or no legendary left to deal: nothing is drawn or changed.
+   */
+  _injectBossLegendaryIntoCarriedHand() {
+    if (this._bossLegendaryPending !== true) return false;
+    const run = this._pilotRun(this.state);
+    if (!run || !run.pilot.offer || run.pilot.banked <= 0) return false;
+    if (!isSwarmRuleset(run.ruleset) || run.wave !== SWARM_BOSS_FIRST) return false;
+    const cards = run.pilot.offer.cards;
+    if (!Array.isArray(cards) || cards.length === 0) return false;
+    if (cards.some((id) => swarmLegendaryByOfferId(id))) return false;
+    const rng = this.state && typeof this.state.rng === 'function' ? this.state.rng : null;
+    if (!rng) return false;
+    const legendaryOfferId = drawSwarmLegendaryForHand(run, rng, { forced: true });
+    if (!legendaryOfferId) return false;
+    const nextCards = [...cards];
+    if (nextCards.length < 3) nextCards.push(legendaryOfferId);
+    else nextCards[nextCards.length - 1] = legendaryOfferId;
+    const next = forkRun(run, 'pilot');
+    if (!next) return false;
+    next.pilot.offer = {
+      cards: nextCards,
+      rerolls: Number.isInteger(run.pilot.offer.rerolls) ? run.pilot.offer.rerolls : 0,
+    };
+    return this._commitRun(next, 'run:pilotOffered', {
+      cards: nextCards,
+      banked: next.pilot.banked,
+    }, ['pilot']);
   },
 
   // ── Named combos (fh2-feel-swarm-curve-32) ─────────────────────────────────────────────
