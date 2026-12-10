@@ -14,6 +14,14 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { presentedXZ } from './frameView.js';
 import { selectionSigilDrawn } from './selectionSigil.js';
 import { getFrameInsets } from './frameInsets.js';
+// Group-fit solver (fh2-feel-frame-07): the pure pack-fit math is exported from
+// tabletopPolicy (the Three-free policy module the sim-lane projector shares) because a
+// static tabletopPolicy -> cameraFraming edge reorders module init and breaks contactHail
+// (TRAFFIC_ROLES TDZ) on the camera.js entry. Framing already reached tabletopPolicy
+// transitively via selectionSigil -> presentationSources; this direct edge only completes
+// it earlier. The live group fit runs in stepCameraFraming below, re-exported here.
+import { resolveGroupFit, GROUP_FIT_RANGE_WU, GROUP_MEMBER_STICK_S } from './tabletopPolicy.js';
+export { resolveGroupFit, GROUP_FIT_RANGE_WU };
 
 // Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
 // For a unit step from rest, (1 + w*t) * exp(-w*t) = 0.10 at w*t = 3.88972017 (90% settled).
@@ -433,6 +441,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     focusSpring: createCriticalSpring2D(0, 0),
     leadSpring: createCriticalSpring2D(0, 0),
     threatSpring: createCriticalSpring2D(0, 0),
+    groupSpring: createCriticalSpring2D(0, 0),
     lineSpring: createCriticalSpring2D(0, 0),
     zoomSpring: createCriticalSpring(initialZoom),
     // Smooth release tail for "the Line frames the swing" on wrecking-ball throws.
@@ -451,6 +460,12 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     throwTargetId: null,
     throwRemainS: 0,
     throwImpacted: false,
+    // Group fit (fh2-feel-frame-07): per-member sticky holds (id -> remainS) ported from the
+    // legacy composition bag, plus reused attacker/member scratch rows for resolveGroupFit.
+    groupHolds: new Map(),
+    _groupAttackers: [],
+    _groupWork: [],
+    _groupFit: { focusX: 0, focusZ: 0, minZoom: 0, active: false, memberCount: 0 },
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
@@ -486,6 +501,11 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       throwTargetId: null,
       flybyFit: false,
       flybyTargetId: null,
+      groupFit: false,
+      groupFitZoom: 0,
+      groupFitMemberCount: 0,
+      groupFocusX: 0,
+      groupFocusZ: 0,
     },
   };
 }
@@ -499,6 +519,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   resetCriticalSpring2D(framingState.focusSpring, 0, 0);
   resetCriticalSpring2D(framingState.leadSpring, 0, 0);
   resetCriticalSpring2D(framingState.threatSpring, 0, 0);
+  if (framingState.groupSpring) resetCriticalSpring2D(framingState.groupSpring, 0, 0);
+  if (framingState.groupHolds) framingState.groupHolds.clear();
   resetCriticalSpring2D(framingState.lineSpring, 0, 0);
   resetCriticalSpring(framingState.zoomSpring, z);
   framingState.lineTailRemainS = 0;
@@ -534,6 +556,11 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.throwTargetId = null;
   framingState.output.flybyFit = false;
   framingState.output.flybyTargetId = null;
+  framingState.output.groupFit = false;
+  framingState.output.groupFitZoom = 0;
+  framingState.output.groupFitMemberCount = 0;
+  framingState.output.groupFocusX = 0;
+  framingState.output.groupFocusZ = 0;
   return framingState;
 }
 
@@ -1061,6 +1088,19 @@ export function stepCameraFraming(
   const rangeScreens = cfg.threatBias.rangeScreens;
   const maxConsidered = Math.min(cfg.threatBias.maxThreatsConsidered, threats.length);
   const threatProj = framingState._proj;
+  // Group-fit inputs collected in this same scan (fh2-feel-frame-07): hostiles inside the
+  // legacy 600 WU compose range (the nearby count the over-band gate reads) and attackers
+  // inside GROUP_FIT_RANGE_WU (actively shooting at the player, or the flyby lease contact —
+  // the lease promotion the legacy composition kept for this move). The scan previously
+  // skipped everything past 1.2 screens before the hostility read; the 600 WU disc is the
+  // wider gate that replaces it, still a cheap distance prefilter for the quiet majority.
+  const groupAttackers = framingState._groupAttackers;
+  let groupAttackerCount = 0;
+  let nearbyHostileCount = 0;
+  let nearestAttackerD2 = Infinity;
+  let nearestAttackerX = px;
+  let nearestAttackerZ = pz;
+  let nearestRadius = playerRadius;
 
   if (state && player && player.pos) {
     for (const ent of threatCandidates(state)) {
@@ -1076,8 +1116,12 @@ export function stepCameraFraming(
       const sx = dx / screenW;
       const sz = dz / screenH;
       const screenDist = Math.hypot(sx, sz);
-      if (screenDist > rangeScreens) continue;
+      const dist2Wu = dx * dx + dz * dz;
+      const inThreatRange = screenDist <= rangeScreens;
+      const inNearbyRange = dist2Wu < 600 * 600;
+      if (!inThreatRange && !inNearbyRange) continue;
       if (!isHostileToPlayer(ent, player.team, state)) continue;
+      if (inNearbyRange) nearbyHostileCount++;
 
       const combat = ent.data && ent.data.combat;
       const locked = !!(combat && (combat.targetId === player.id || combat.lockTarget === player.id))
@@ -1092,7 +1136,30 @@ export function stepCameraFraming(
       const intentFire = !!(ent.data && ent.data.intent && ent.data.intent.fire && locked);
       const imminent = intentFire || leased || locked || etaS <= cfg.threatBias.imminentTimeS;
 
-      if (imminent) imminentCount++;
+      // imminentThreatCount stays the in-range threat-pool count (the legacy active-threat
+      // gate reads "outside the imminent set" as exactly a far attacker like this one).
+      if (imminent && inThreatRange) imminentCount++;
+
+      // Group-fit membership: an attacker is locked on the player with a working weapon, or
+      // is the flyby-lease contact (the same promotion the legacy composition applied).
+      if ((locked || leased) && dist2Wu <= GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU) {
+        let slot = groupAttackers[groupAttackerCount++];
+        if (!slot) {
+          slot = { id: null, x: 0, z: 0, radius: 0 };
+          groupAttackers[groupAttackerCount - 1] = slot;
+        }
+        slot.id = ent.id;
+        slot.x = tx;
+        slot.z = tz;
+        slot.radius = radius;
+        if (dist2Wu < nearestAttackerD2) {
+          nearestAttackerD2 = dist2Wu;
+          nearestAttackerX = tx;
+          nearestAttackerZ = tz;
+          nearestRadius = radius;
+        }
+      }
+      if (!inThreatRange) continue;
 
       // Perspective-aware screen-fraction offset and edge urgency: world +X maps to -ndcX,
       // world +Z maps to +ndcY, and NDC ±1 is ±0.5 screens from center.
@@ -1163,6 +1230,137 @@ export function stepCameraFraming(
     cfg.springs.maxFocusSpeedWu,
   );
 
+  // 2b. Group fit (fh2-feel-frame-07): the pack widening the legacy chase backstop used to
+  //     own. Members are this scan's attackers inside GROUP_FIT_RANGE_WU plus per-member
+  //     sticky holds (0.8 s) so a juggled targetId cannot pump the frame — the same hold
+  //     semantics resolveChaseComposition ran. Priority is absolute: any Line subject
+  //     (latched swing, telekinesis aim, held lock/hail, flyby lease, throw tail) or a live
+  //     Gyre snare owns the frame and group fit stands down entirely; the director queue in
+  //     camera.js sits above this whole step and overrides it when it owns the picture.
+  //     The legacy live gate is preserved: the fit only widens past the ordinary band when
+  //     it needs more than double the base distance AND (a dense pack: fight extent past
+  //     the frame with >= 3 nearby hostiles, or a lone active attacker outside the imminent
+  //     set). Entry/exit glide through groupSpring + the zoom spring below.
+  const currentAttackerCount = groupAttackerCount;
+  const groupFitOut = framingState._groupFit;
+  groupFitOut.active = false;
+  groupFitOut.memberCount = 0;
+  groupFitOut.minZoom = 0;
+  let groupGatePass = false;
+  if (currentAttackerCount > 0 || framingState.groupHolds.size > 0) {
+    const holds = framingState.groupHolds;
+    for (const [holdId, holdRemain] of holds) {
+      const next = holdRemain - step;
+      if (next <= 0) holds.delete(holdId);
+      else holds.set(holdId, next);
+    }
+    for (let i = 0; i < currentAttackerCount; i++) {
+      holds.set(groupAttackers[i].id, GROUP_MEMBER_STICK_S);
+    }
+    const work = framingState._groupWork;
+    work.length = 0;
+    for (let i = 0; i < currentAttackerCount; i++) work.push(groupAttackers[i]);
+    let poolCount = currentAttackerCount;
+    for (const holdId of holds.keys()) {
+      let isCurrent = false;
+      for (let i = 0; i < currentAttackerCount; i++) {
+        if (groupAttackers[i].id === holdId) { isCurrent = true; break; }
+      }
+      if (isCurrent) continue;
+      const held = state && state.entities && typeof state.entities.get === 'function'
+        ? state.entities.get(holdId) : null;
+      if (!held || held === player || held.alive === false || held.hull <= 0 || !held.pos
+        || (held.type !== 'ship' && held.type !== 'drone')
+        || !isHostileToPlayer(held, player.team, state)) {
+        holds.delete(holdId);
+        continue;
+      }
+      const hx = held.pos.x - frameOriginX;
+      const hz = held.pos.z - frameOriginZ;
+      const hdx = hx - px;
+      const hdz = hz - pz;
+      if (hdx * hdx + hdz * hdz > GROUP_FIT_RANGE_WU * GROUP_FIT_RANGE_WU) continue;
+      let slot = groupAttackers[poolCount++];
+      if (!slot) {
+        slot = { id: null, x: 0, z: 0, radius: 0 };
+        groupAttackers[poolCount - 1] = slot;
+      }
+      slot.id = holdId;
+      slot.x = hx;
+      slot.z = hz;
+      slot.radius = Math.max(0, finiteOr(held.radius, 4));
+      work.push(slot);
+    }
+    const hasNearestAttacker = nearestAttackerD2 < Infinity;
+    if (!line.active && !(state && state.gyreSnare) && work.length > 0) {
+      const groupTanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+      // Single-attacker seed = the legacy pair midpoint (player + nearest attacker) / 2.
+      const seedX = hasNearestAttacker ? px + (nearestAttackerX - px) * 0.5 : px;
+      const seedZ = hasNearestAttacker ? pz + (nearestAttackerZ - pz) * 0.5 : pz;
+      // Pair seed: the legacy solver's minZoomSeed was its active-pair containment floor
+      // (0.55 safe NDC, fit at both the pair midpoint and the player, capped at the 330
+      // manual ceiling) — a lone far attacker must widen to that floor, not merely to the
+      // looser 0.95 group fit. Ported from extendCompositionMinZoom.
+      let pairSeed = 0;
+      const groupCap = clamp(finiteOr(view.groupFitZoomCap, GROUP_FIT_RANGE_WU), CAMERA_ZOOM_FLOOR, GROUP_FIT_RANGE_WU);
+      if (hasNearestAttacker) {
+        const tiltRad = tiltDeg * Math.PI / 180;
+        const sinT = Math.sin(tiltRad), cosT = Math.cos(tiltRad);
+        const pairNeed = (ix, iz, ir, fx, fz) => {
+          const dxa = Math.abs(ix - fx);
+          const dza = Math.abs(iz - fz);
+          return Math.max(
+            cosT * dza + ir + (dxa + ir) / (groupTanHalf * aspect * 0.55),
+            cosT * dza + ir + (sinT * dza + ir) / (groupTanHalf * 0.55),
+          );
+        };
+        let need = pairNeed(px, pz, playerRadius, seedX, seedZ);
+        need = Math.max(need, pairNeed(nearestAttackerX, nearestAttackerZ, nearestRadius, seedX, seedZ));
+        need = Math.max(need, pairNeed(px, pz, playerRadius, px, pz));
+        need = Math.max(need, pairNeed(nearestAttackerX, nearestAttackerZ, nearestRadius, px, pz));
+        pairSeed = Math.min(330, groupCap, need);
+      }
+      resolveGroupFit({
+        playerX: px, playerZ: pz, playerRadius,
+        members: work,
+        seedX, seedZ, groupBaseX: px, groupBaseZ: pz,
+        minZoomSeed: pairSeed,
+        hasActiveAttacker: currentAttackerCount > 0,
+        zoomCap: clamp(finiteOr(view.groupFitZoomCap, GROUP_FIT_RANGE_WU), CAMERA_ZOOM_FLOOR, GROUP_FIT_RANGE_WU),
+        tanHalf: groupTanHalf, aspect, tiltRad: tiltDeg * Math.PI / 180,
+      }, groupFitOut);
+      if (groupFitOut.active && groupFitOut.minZoom > baseZoom * 2) {
+        // Provisional fight extent at the player-centred frame (the legacy gate read the
+        // extent at the biased focus; player-centred is the conservative superset and is
+        // what the extent step below recomputes for output).
+        let provMaxAbs = 0;
+        const provProj = framingState._proj;
+        const provInclude = (ax, az, ar) => {
+          projectGroundPointNdc(ax, az, px, pz, baseZoom, fov, aspect, tiltDeg, provProj);
+          if (!(provProj.depth > 1)) return;
+          const rNX = ar / (provProj.depth * groupTanHalf * aspect);
+          const rNY = ar / (provProj.depth * groupTanHalf);
+          const edge = Math.max(
+            Math.abs(provProj.ndcX - rNX), Math.abs(provProj.ndcX + rNX),
+            Math.abs(provProj.ndcY - rNY), Math.abs(provProj.ndcY + rNY));
+          if (edge > provMaxAbs) provMaxAbs = edge;
+        };
+        provInclude(px, pz, playerRadius);
+        for (let i = 0; i < threatCount; i++) provInclude(threats[i].x, threats[i].z, threats[i].radius);
+        groupGatePass = (provMaxAbs > 1 && nearbyHostileCount >= 3)
+          || (currentAttackerCount > 0 && imminentCount === 0);
+      }
+    }
+  }
+  stepCriticalSpring2D(
+    framingState.groupSpring,
+    groupGatePass ? groupFitOut.focusX - px : 0,
+    groupGatePass ? groupFitOut.focusZ - pz : 0,
+    cfg.springs.zoomOutSettleS,
+    step,
+    cfg.springs.maxFocusSpeedWu,
+  );
+
   // 3. Approach B: Velocity lead-ahead up to 18% of the screen in the travel direction.
   let targetLeadX = 0;
   let targetLeadZ = 0;
@@ -1212,8 +1410,14 @@ export function stepCameraFraming(
     step,
     cfg.springs.maxFocusSpeedWu,
   );
-  const rawFocusX = framingState.playerSpring.x + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x;
-  const rawFocusZ = framingState.playerSpring.z + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z;
+  // A passing group fit owns the focus outright (the legacy override replaced the biased
+  // focus with player + pack bias): player anchor + group spring only, no lead/threat pull.
+  const rawFocusX = groupGatePass
+    ? framingState.playerSpring.x + framingState.groupSpring.x
+    : framingState.playerSpring.x + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x;
+  const rawFocusZ = groupGatePass
+    ? framingState.playerSpring.z + framingState.groupSpring.z
+    : framingState.playerSpring.z + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z;
   const clampedTarget = clampFocusToCentralView(
     rawFocusX, rawFocusZ, px, pz, framingState.zoomSpring.value, fov, aspect, tiltDeg, cfg, framingState._clamp,
   );
@@ -1225,8 +1429,8 @@ export function stepCameraFraming(
   // then crop the leased contact. Solving at the clamped point converges to the fixed point where
   // the ship sits at the clamp boundary and both ends fit. (A latched Line keeps the raw focus:
   // its fit is the stronger containment and it owns the frame unclamped.)
-  const targetFocusX = line.active && !flybyFit ? rawFocusX : clampedTarget.x;
-  const targetFocusZ = line.active && !flybyFit ? rawFocusZ : clampedTarget.z;
+  const targetFocusX = groupGatePass ? clampedTarget.x : line.active && !flybyFit ? rawFocusX : clampedTarget.x;
+  const targetFocusZ = groupGatePass ? clampedTarget.z : line.active && !flybyFit ? rawFocusZ : clampedTarget.z;
 
   // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.
   //    Smoothly zoom out over ~0.8 s when fight extent exceeds 80% of the view, clamped within ±zoomBand.
@@ -1290,6 +1494,11 @@ export function stepCameraFraming(
     if (lockFit || flybyFit) targetOffFrame = lineZoom.fitsAtMax === false;
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
   }
+  // Group fit floor (section 2b): the pack fit may exceed the ±band ceiling up to its cap;
+  // the zoom spring glides there on the ordinary zoom-out settle and back on zoom-in.
+  if (groupGatePass) {
+    zoomMultiplier = Math.max(zoomMultiplier, groupFitOut.minZoom / baseZoom);
+  }
   const zoomMaxBound = lockFit
     ? Math.max(lockCeilingZoom, baseZoom * (1 + zoomBand))
     : flybyFit
@@ -1299,7 +1508,8 @@ export function stepCameraFraming(
     : line.active
     ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult)
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
-  const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR, zoomMaxBound);
+  const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR,
+    groupGatePass ? Math.max(zoomMaxBound, groupFitOut.minZoom) : zoomMaxBound);
 
   const zoomSettleS = line.tk && targetZoom > framingState.zoomSpring.value
     ? tkCfgS.zoomOutSettleS
@@ -1374,6 +1584,11 @@ export function stepCameraFraming(
   out.throwTargetId = line.throwTail ? line.targetId : null;
   out.flybyFit = flybyFit;
   out.flybyTargetId = flybyFit ? line.targetId : null;
+  out.groupFit = groupGatePass;
+  out.groupFitZoom = groupGatePass ? groupFitOut.minZoom : 0;
+  out.groupFitMemberCount = groupGatePass ? groupFitOut.memberCount : 0;
+  out.groupFocusX = groupFitOut.focusX;
+  out.groupFocusZ = groupFitOut.focusZ;
 
   return out;
 }

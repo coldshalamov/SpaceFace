@@ -613,13 +613,13 @@ const GROUP_FIT_NDC = 0.95;
 export const GYRE_COMPOSITION_ZOOM_MAX = 640;
 export const GYRE_COMPOSITION_RELEASE_S = 1.6;
 export const GYRE_BOWL_COMPOSITION_ZOOM_MAX = 840;
-const GROUP_MEMBER_STICK_S = COMPOSITION_THREAT_STICK_S;
+export const GROUP_MEMBER_STICK_S = COMPOSITION_THREAT_STICK_S;
 const _groupFitScratchByOwner = new WeakMap();
 const _groupFitDefaultOwner = {};
 function groupFitScratch(owner) {
   let scratch = _groupFitScratchByOwner.get(owner);
   if (!scratch) {
-    scratch = { attackers: [], members: [], byId: new Map(), focus: { x: 0, z: 0 }, candidate: [] };
+    scratch = { attackers: [], members: [], byId: new Map(), focus: { x: 0, z: 0 }, candidate: [], coords: [], groupFit: { focusX: 0, focusZ: 0, minZoom: 0, active: false, memberCount: 0 } };
     _groupFitScratchByOwner.set(owner, scratch);
   }
   scratch.attackers.length = 0;
@@ -869,20 +869,173 @@ function extendCompositionMinZoom(minZoom, item, fx, fz, tanHalf, aspect, tilt, 
   );
 }
 
-function groupMemberZoomNeed(item, player, gx, gz, zoom, tanHalf, aspect, tilt) {
+// ── Group fit solver (fh2-feel-frame-07) ─────────────────────────────────────
+// The B3b pack fit, lifted out of resolveChaseComposition below (fh2-feel-frame-08 deletes
+// that caller; fh2-feel-frame-09 deletes composeGyre's fitGroupFocus): with one or
+// more hostiles attacking, fit the player plus every attacker inside GROUP_FIT_RANGE_WU into
+// the frame — centroid focus, a fit-all zoom floor, farthest member dropped past the cap
+// rather than zooming the fight to miniatures. Members are fitted inside the visible frame
+// (GROUP_FIT_NDC), not the 0.55 safe rect the single-attacker pair path guarantees, and the
+// focus is constrained to the chase safe-rect geometry around the player (the same 0.52/0.46
+// rect clampFocusToPlayerSafeRect applies), so a fit computed here survives that clamp.
+// Pure numeric solver: callers collect members (the framing threat scan on the live route,
+// resolveChaseComposition on the lane/test route until fh2-feel-frame-08) and apply the
+// answer; this module owns the math exactly once.
+
+function fitGroupFocusPoints(members, playerRadius, px, pz, gx, gz, zoom, tanHalf, aspect, tilt, out) {
+  const sinTilt = Math.sin(tilt), cosTilt = Math.cos(tilt);
+  const ky = tanHalf * GROUP_FIT_NDC, kx = ky * aspect, k = kx * cosTilt;
   const safeX = Math.max(14, SAFE_VIEW_X * tanHalf * 0.72 * aspect * zoom);
   const safeZ = Math.max(22, SAFE_VIEW_Z * tanHalf * 0.72 * zoom);
-  const fx = player.pos.x + Math.max(-safeX, Math.min(safeX, gx - player.pos.x));
-  const fz = player.pos.z + Math.max(-safeZ, Math.min(safeZ, gz - player.pos.z));
-  const dx = item.pos.x - fx;
-  const dz = item.pos.z - fz;
-  const r = Math.max(0, finiteOr(item.radius, 4));
+  const positiveZ = sinTilt - ky * cosTilt, negativeZ = -sinTilt - ky * cosTilt;
+  let minZ = -safeZ, maxZ = safeZ, minX = -Infinity, maxX = Infinity;
+  for (let i = -1; i < members.length; i++) {
+    const isPlayer = i < 0;
+    const x = (isPlayer ? px : members[i].x) - px;
+    const z = (isPlayer ? pz : members[i].z) - pz;
+    const radius = Math.max(0, finiteOr(isPlayer ? playerRadius : members[i].radius, 4));
+    const reach = ky * zoom - radius * (1 + ky);
+    if (positiveZ > 0) minZ = Math.max(minZ, z - reach / positiveZ);
+    else if (positiveZ < 0) maxZ = Math.min(maxZ, z - reach / positiveZ);
+    else if (reach < 0) return false;
+    maxZ = Math.min(maxZ, z - reach / negativeZ);
+    const halfX = kx * (zoom + cosTilt * z - radius) - radius;
+    minX = Math.max(minX, x - halfX);
+    maxX = Math.min(maxX, x + halfX);
+  }
+  maxZ = Math.min(maxZ, (maxX - minX) / (2 * k), (safeX - minX) / k, (maxX + safeX) / k);
+  if (minZ > maxZ) return false;
+  const z = Math.max(minZ, Math.min(maxZ, gz - pz));
+  const lo = Math.max(-safeX, minX + k * z), hi = Math.min(safeX, maxX - k * z);
+  out.x = px + Math.max(lo, Math.min(hi, gx - px));
+  out.z = pz + z;
+  return true;
+}
+
+function groupMemberZoomNeedPoint(mx, mz, mr, px, pz, gx, gz, zoom, tanHalf, aspect, tilt) {
+  const safeX = Math.max(14, SAFE_VIEW_X * tanHalf * 0.72 * aspect * zoom);
+  const safeZ = Math.max(22, SAFE_VIEW_Z * tanHalf * 0.72 * zoom);
+  const fx = px + Math.max(-safeX, Math.min(safeX, gx - px));
+  const fz = pz + Math.max(-safeZ, Math.min(safeZ, gz - pz));
+  const dx = mx - fx;
+  const dz = mz - fz;
+  const r = Math.max(0, finiteOr(mr, 4));
   return -Math.cos(tilt) * dz + r + Math.max(
     (Math.abs(dx) + r) / (tanHalf * aspect * GROUP_FIT_NDC),
     (Math.sin(tilt) * Math.abs(dz) + r) / (tanHalf * GROUP_FIT_NDC),
   );
 }
 
+const _groupFitOne = [];
+const _groupFitOneFocus = { x: 0, z: 0 };
+
+/**
+ * Solve the pack group fit. `input`: {playerX, playerZ, playerRadius, members:[{x,z,radius}],
+ * seedX, seedZ (pair/tether-biased focus, the single-member target), groupBaseX, groupBaseZ
+ * (member-centroid base), minZoomSeed, hasActiveAttacker, zoomCap, tanHalf, aspect, tiltRad}.
+ * `members` is caller scratch: the solver filters and drops farthest members in place.
+ * Writes {focusX, focusZ, minZoom, active, memberCount} into `out` (persistent scratch owned
+ * by the caller) and returns it. minZoom is already maxed with minZoomSeed when active.
+ */
+export function resolveGroupFit(input, out = null) {
+  const dst = out || { focusX: 0, focusZ: 0, minZoom: 0, active: false, memberCount: 0 };
+  dst.active = false;
+  dst.memberCount = 0;
+  dst.minZoom = 0;
+  dst.focusX = 0;
+  dst.focusZ = 0;
+  if (!input || !Array.isArray(input.members) || input.members.length === 0) return dst;
+  const work = input.members;
+  const px = finiteOr(input.playerX, 0);
+  const pz = finiteOr(input.playerZ, 0);
+  const playerRadius = finiteOr(input.playerRadius, 4);
+  const seedX = finiteOr(input.seedX, px);
+  const seedZ = finiteOr(input.seedZ, pz);
+  const groupBaseX = finiteOr(input.groupBaseX, px);
+  const groupBaseZ = finiteOr(input.groupBaseZ, pz);
+  const minZoomSeed = Math.max(0, finiteOr(input.minZoomSeed, 0));
+  const zoomCap = Math.max(1, finiteOr(input.zoomCap, GROUP_FIT_RANGE_WU));
+  const tanHalf = Math.max(1e-6, finiteOr(input.tanHalf, Math.tan(50 * Math.PI / 360)));
+  const aspect = Math.max(0.01, finiteOr(input.aspect, 16 / 9));
+  const tilt = finiteOr(input.tiltRad, 60 * Math.PI / 180);
+  const hasActiveAttacker = input.hasActiveAttacker === true;
+  const scratch = dst._scratch || (dst._scratch = { x: 0, z: 0 });
+
+  // Keep only members individually fittable at the cap (legacy candidate pass, at groupBase).
+  let w = 0;
+  for (let r = 0; r < work.length; r++) {
+    _groupFitOne[0] = work[r];
+    _groupFitOne.length = 1;
+    if (fitGroupFocusPoints(_groupFitOne, playerRadius, px, pz, groupBaseX, groupBaseZ, zoomCap, tanHalf, aspect, tilt, _groupFitOneFocus)) {
+      work[w++] = work[r];
+    }
+  }
+  work.length = w;
+  if (work.length === 0) return dst;
+
+  for (;;) {
+    let cx = px * 2;
+    let cz = pz * 2;
+    let weight = 2;
+    for (let i = 0; i < work.length; i++) { cx += work[i].x; cz += work[i].z; weight += 1; }
+    cx /= weight;
+    cz /= weight;
+    const gx = work.length === 1 ? seedX : groupBaseX + (cx - px) * 0.5;
+    const gz = work.length === 1 ? seedZ : groupBaseZ + (cz - pz) * 0.5;
+    let neediest = null;
+    let neediestNeed = groupMemberZoomNeedPoint(px, pz, playerRadius, px, pz, gx, gz, zoomCap, tanHalf, aspect, tilt);
+    for (let i = 0; i < work.length; i++) {
+      const e = work[i];
+      const need = groupMemberZoomNeedPoint(e.x, e.z, e.radius, px, pz, gx, gz, zoomCap, tanHalf, aspect, tilt);
+      if (need > neediestNeed) { neediestNeed = need; neediest = e; }
+    }
+    if (neediestNeed > zoomCap && hasActiveAttacker
+      && fitGroupFocusPoints(work, playerRadius, px, pz, gx, gz, zoomCap, tanHalf, aspect, tilt, scratch)) {
+      let lo = Math.min(minZoomSeed, zoomCap), hi = zoomCap;
+      for (let step = 0; step < 14; step++) {
+        const mid = (lo + hi) * 0.5;
+        if (fitGroupFocusPoints(work, playerRadius, px, pz, gx, gz, mid, tanHalf, aspect, tilt, scratch)) hi = mid;
+        else lo = mid;
+      }
+      fitGroupFocusPoints(work, playerRadius, px, pz, gx, gz, hi, tanHalf, aspect, tilt, scratch);
+      dst.focusX = scratch.x;
+      dst.focusZ = scratch.z;
+      dst.minZoom = Math.max(minZoomSeed, hi);
+      dst.active = true;
+      dst.memberCount = work.length;
+      return dst;
+    }
+    if (neediestNeed <= zoomCap || work.length <= 1) {
+      if (neediestNeed <= zoomCap) {
+        let lo = 0, hi = zoomCap;
+        for (let step = 0; step < 14; step++) {
+          const mid = (lo + hi) * 0.5;
+          let required = groupMemberZoomNeedPoint(px, pz, playerRadius, px, pz, gx, gz, mid, tanHalf, aspect, tilt);
+          for (let i = 0; i < work.length; i++) {
+            const e = work[i];
+            required = Math.max(required, groupMemberZoomNeedPoint(e.x, e.z, e.radius, px, pz, gx, gz, mid, tanHalf, aspect, tilt));
+          }
+          if (required <= mid) hi = mid; else lo = mid;
+        }
+        dst.focusX = gx;
+        dst.focusZ = gz;
+        dst.minZoom = Math.max(minZoomSeed, hi);
+        dst.active = true;
+        dst.memberCount = work.length;
+      }
+      return dst;
+    }
+    if (!neediest) return dst;
+    const index = work.indexOf(neediest);
+    if (index < 0) return dst;
+    for (let i = index; i < work.length - 1; i++) work[i] = work[i + 1];
+    work.length--;
+    if (work.length === 0) return dst;
+  }
+}
+
+// fitGroupFocus remains below only for composeGyre (fh2-feel-frame-09 deletes the gyre
+// branch and this helper with it).
 function fitGroupFocus(members, player, gx, gz, zoom, tanHalf, aspect, tilt, out) {
   const sinTilt = Math.sin(tilt), cosTilt = Math.cos(tilt);
   const ky = tanHalf * GROUP_FIT_NDC, kx = ky * aspect, k = kx * cosTilt;
@@ -1281,72 +1434,32 @@ export function resolveChaseComposition(state, player, focus, view = {}, out = n
       }
     }
     if (groupSet.size >= 1) {
-      const members = groupScratch.members;
-      const candidate = groupScratch.candidate;
+      // fh2-feel-frame-07: the group-fit math is the shared resolveGroupFit solver above
+      // (re-exported by cameraFraming, whose step runs it on the live route). This legacy
+      // caller keeps supplying its collected members, seed focus, group base and cap until
+      // fh2-feel-frame-08 deletes resolveChaseComposition; outputs are unchanged.
+      const coords = groupScratch.coords;
+      let ci = 0;
       for (const e of groupSet.values()) {
-        candidate[0] = e;
-        if (fitGroupFocus(candidate, player, groupBaseX, groupBaseZ, compositionZoomCap, tanHalf, aspect, tilt, groupScratch.focus)) members.push(e);
+        let c = coords[ci];
+        if (!c) { c = { x: 0, z: 0, radius: 0 }; coords[ci] = c; }
+        c.x = e.pos.x;
+        c.z = e.pos.z;
+        c.radius = Math.max(0, finiteOr(e.radius, 4));
+        ci++;
       }
-      candidate.length = 0;
-      for (; members.length;) {
-        let cx = player.pos.x * 2;
-        let cz = player.pos.z * 2;
-        let w = 2;
-        for (const e of members) { cx += e.pos.x; cz += e.pos.z; w += 1; }
-        cx /= w;
-        cz /= w;
-        const gx = members.length === 1 ? fx : groupBaseX + (cx - player.pos.x) * 0.5;
-        const gz = members.length === 1 ? fz : groupBaseZ + (cz - player.pos.z) * 0.5;
-        // Fit target = the safe-rect clamp's own geometry: a member is on screen when it sits
-        // inside the full frame around the composed focus, or — worst case, the focus clamped
-        // all the way back to the player's safe edge — inside the full frame around that edge.
-        // The edge only helps toward the member when the composed focus lies on its side.
-        let neediest = null;
-        let neediestNeed = groupMemberZoomNeed(player, player, gx, gz, compositionZoomCap, tanHalf, aspect, tilt);
-        // The composed frame's real ground-plane reach: horizontal spans the full FOV×aspect;
-        // depth spans the FOV foreshortened by the tilt. The safe-rect clamp can pull the focus
-        // back to the player's safe edge, so the reachable envelope around the player is
-        // frame-half + safe edge on the side the focus leans toward.
-        for (const e of members) {
-          const need = groupMemberZoomNeed(e, player, gx, gz, compositionZoomCap, tanHalf, aspect, tilt);
-          if (need > neediestNeed) { neediestNeed = need; neediest = e; }
-        }
-        if (neediestNeed > compositionZoomCap && composedIsActive
-          && fitGroupFocus(members, player, gx, gz, compositionZoomCap, tanHalf, aspect, tilt, groupScratch.focus)) {
-          let lo = Math.min(minZoom, compositionZoomCap), hi = compositionZoomCap;
-          for (let step = 0; step < 14; step++) {
-            const mid = (lo + hi) * 0.5;
-            if (fitGroupFocus(members, player, gx, gz, mid, tanHalf, aspect, tilt, groupScratch.focus)) hi = mid;
-            else lo = mid;
-          }
-          fitGroupFocus(members, player, gx, gz, hi, tanHalf, aspect, tilt, groupScratch.focus);
-          fx = groupScratch.focus.x;
-          fz = groupScratch.focus.z;
-          minZoom = Math.max(minZoom, hi);
-          break;
-        }
-        if (neediestNeed <= compositionZoomCap || members.length <= 1) {
-          // Only spend zoom that can actually frame the member — a lone attacker beyond the
-          // composition ceiling is left out rather than pulling the fight to miniatures.
-          if (neediestNeed <= compositionZoomCap) {
-            let lo = 0, hi = compositionZoomCap;
-            for (let step = 0; step < 14; step++) {
-              const mid = (lo + hi) * 0.5;
-              let required = groupMemberZoomNeed(player, player, gx, gz, mid, tanHalf, aspect, tilt);
-              for (const e of members) required = Math.max(required, groupMemberZoomNeed(e, player, gx, gz, mid, tanHalf, aspect, tilt));
-              if (required <= mid) hi = mid; else lo = mid;
-            }
-            fx = gx;
-            fz = gz;
-            minZoom = Math.max(minZoom, hi);
-          }
-          break;
-        }
-        if (!neediest) break;
-        const index = members.indexOf(neediest);
-        if (index < 0) break;
-        for (let i = index; i < members.length - 1; i++) members[i] = members[i + 1];
-        members.length--;
+      coords.length = ci;
+      const solved = resolveGroupFit({
+        playerX: player.pos.x, playerZ: player.pos.z, playerRadius: player.radius,
+        members: coords,
+        seedX: fx, seedZ: fz, groupBaseX, groupBaseZ,
+        minZoomSeed: minZoom, hasActiveAttacker: composedIsActive,
+        zoomCap: compositionZoomCap, tanHalf, aspect, tiltRad: tilt,
+      }, groupScratch.groupFit);
+      if (solved && solved.active) {
+        fx = solved.focusX;
+        fz = solved.focusZ;
+        minZoom = solved.minZoom;
       }
     }
   }

@@ -571,8 +571,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   };
   let _compositionBiasX = 0;
   let _compositionBiasZ = 0;
-  // CX-019: the legacy composition still owns Flyby Focus and group fit. Its bias is carried
-  // separately from the new framing's threat/Line bias so the two cannot clobber each other.
+  // CX-019: Flyby Focus (fh2-feel-frame-06) and group fit (fh2-feel-frame-07) are framing-owned.
+  // These legacy bias channels are retained only as decay-to-zero diagnostics for the retired
+  // chase-composition override; nothing writes a live target into them any more.
   let _legacyBiasX = 0;
   let _legacyBiasZ = 0;
   let _gyreBiasX = 0;
@@ -629,6 +630,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     aspect: cam.aspect,
     tiltDeg: c.tilt || 60,
     motionReduced: false,
+    groupFitZoomCap: COMPOSITION_ZOOM_MAX,
   };
   const _centralClampScratch = { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
   const _screenOffsetClampScratch = { x: 0, z: 0, clamped: false, screenFraction: 0, projection: {} };
@@ -1125,6 +1127,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.aspect = cam.aspect;
         _framingView.tiltDeg = c.tilt || 60;
         _framingView.motionReduced = isMotionReduced(state);
+        // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
+        // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX.
+        _framingView.groupFitZoomCap = resolveCombatCompositionZoomCap(p, {
+          fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt || 60,
+        });
         _framingView.anchorVelocityScale = worldDt > 0 && wallStepDt > 0 ? worldDt / wallStepDt : 0;
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
         // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
@@ -1167,93 +1174,30 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _compositionBiasX = framingOut.threatBiasX + framingOut.lineBiasX;
         _compositionBiasZ = framingOut.threatBiasZ + framingOut.lineBiasZ;
 
-        // Group fit remains the legacy composition's job (fh2-feel-frame-07 moves it); the Flyby
-        // lease is framing-owned since fh2-feel-frame-06 (a subject of stepCameraFraming, below
-        // Line/TK/lock). Consume only the legacy containment outputs, and only when it asks for
-        // more than the new framing: a threat group that will not fit in the band.
-        // Give the composition a complete view first — its group-fit zoom depends on the real cap.
+        // Group fit is framing-owned (fh2-feel-frame-07): stepCameraFraming already widened
+        // the zoom and biased the focus for a pack that cannot fit the band
+        // (framingOut.groupFit), subordinate to any Line/lock/flyby subject inside the
+        // framing and to the director queue below. The legacy chase-composition override
+        // that replaced focus/zoom here is deleted; resolveChaseComposition now runs on
+        // this route only inside the gyre branch (fh2-feel-frame-08/09 remove the rest).
+        // Give the director view a complete picture first — its own fits depend on the cap.
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
         _directorView.aspect = cam.aspect;
         _directorView.tiltDeg = c.tilt || 60;
         _directorView.dt = frameDt;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
-        // Seed at the player, not at the current (already biased) focus: the composition's bias is
-        // relative to the player-centred base, and seeding it with its own output would chase a
-        // moving target. The returned difference is the absolute offset the legacy frame wants.
-        // Gyre SNARE owns the frame when it is live. Calling the legacy composition here as well
-        // would double-step its release timer (the gyre branch below calls it again), shortening
-        // the 1.6 s bowling payoff by half. Skip it and let the gyre branch be the only caller.
         const gyreActiveNow = !!(state.gyreSnare
           || (_compositionSticky.gyreComposition && _compositionSticky.gyreComposition.remaining > 0));
-        _compositionFocusScratch.x = p.pos.x;
-        _compositionFocusScratch.z = p.pos.z;
-        const composition = gyreActiveNow ? null : resolveChaseComposition(
-          state,
-          p,
-          _compositionFocusScratch,
-          _directorView,
-          _compositionScratch,
-          null,
-          _compositionSticky,
-        );
-        const groupFitZoom = composition ? Math.max(0, finiteOr(composition.minZoom, 0)) : 0;
-        // Only a group that genuinely needs more than double the player's base distance overrides
-        // the preferred ±zoomBand. A normal 1-2 attacker fight stays inside the new framing's band;
-        // the legacy group fit is the containment backstop for a crowd that cannot fit there.
-        const groupOverBand = !!composition
-          && groupFitZoom > currentBaseZoom * 2
-          && framingOut.fightExtent > 1
-          && composition.nearbyEnemies >= 3;
-        // An active attacker outside the new framing's imminent set is exactly the old containment
-        // contract: keep the thing shooting at you visible even while you work a utility tether.
-        const legacyActiveThreat = !!composition
-          && composition.hasActiveAttacker
-          && groupFitZoom > currentBaseZoom * 2
-          && framingOut.imminentThreatCount === 0;
-        // While the flyby subject owns the pair (fh2-feel-frame-06) the legacy override must not
-        // replace the framing focus: a far lease sits outside framing's imminent set, so the
-        // legacyActiveThreat backstop would otherwise fire on the same contact and fight the
-        // flyby spring. The backstop resumes the frame the lease ends.
-        const needsLegacyContainment = !gyreActiveNow
-          && !framingOut.flybyFit
-          && (groupOverBand || legacyActiveThreat);
-        if (needsLegacyContainment) {
-          const compositionScale = chaseCompositionMotionScale(composition, isMotionReduced(state));
-          // The old composition returns an absolute galactic focus that balances player and the
-          // leased/grouped bodies. Carry it as an offset from the player, not as a delta on the new
-          // framing's already-biased focus (that would double-bias and push the player to the edge).
-          const desiredBiasX = (composition.x - p.pos.x) * compositionScale;
-          const desiredBiasZ = (composition.z - p.pos.z) * compositionScale;
-          _legacyBiasX = dampSlewed(
-            _legacyBiasX,
-            desiredBiasX,
-            COMPOSITION_BIAS_LERP,
-            COMPOSITION_BIAS_SLEW,
-            frameDt,
-          );
-          _legacyBiasZ = dampSlewed(
-            _legacyBiasZ,
-            desiredBiasZ,
-            COMPOSITION_BIAS_LERP,
-            COMPOSITION_BIAS_SLEW,
-            frameDt,
-          );
-          framingOut.focusX = _playerLocalScratch.x + _legacyBiasX;
-          framingOut.focusZ = _playerLocalScratch.z + _legacyBiasZ;
-          _contextMinZoom = damp(_contextMinZoom, groupFitZoom, CONTEXT_ZOOM_LERP, frameDt);
-          _contextZoomCap = Math.max(COMPOSITION_ZOOM_MAX, groupFitZoom, _contextMinZoom);
-        } else {
-          _legacyBiasX = damp(_legacyBiasX, 0, COMPOSITION_BIAS_LERP, frameDt);
-          _legacyBiasZ = damp(_legacyBiasZ, 0, COMPOSITION_BIAS_LERP, frameDt);
-          if (Math.abs(_legacyBiasX) < 0.01) _legacyBiasX = 0;
-          if (Math.abs(_legacyBiasZ) < 0.01) _legacyBiasZ = 0;
-          // Gyre SNARE owns _contextMinZoom through its own branch below; do not fight it with a
-          // second damper toward zero in the same frame.
-          if (!gyreActiveNow) {
-            _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
-            if (_contextMinZoom < 0.01) _contextMinZoom = 0;
-          }
+        // Decay the retired legacy bias/min-zoom channels to zero so diagnostics settle and
+        // the gyre branch alone owns _contextMinZoom while the snare is live.
+        _legacyBiasX = damp(_legacyBiasX, 0, COMPOSITION_BIAS_LERP, frameDt);
+        _legacyBiasZ = damp(_legacyBiasZ, 0, COMPOSITION_BIAS_LERP, frameDt);
+        if (Math.abs(_legacyBiasX) < 0.01) _legacyBiasX = 0;
+        if (Math.abs(_legacyBiasZ) < 0.01) _legacyBiasZ = 0;
+        if (!gyreActiveNow) {
+          _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
+          if (_contextMinZoom < 0.01) _contextMinZoom = 0;
         }
 
         // Speed and boost survive the CX-019 rewrite inside the same ±zoomBand envelope as the

@@ -296,3 +296,128 @@ test('H3: chase follow keeps an active attacker inside the pair safe frame durin
   assert.ok(ndc <= 0.80 + 1e-3,
     `active attacker must stay in pair safe frame during dodge (ndc=${ndc.toFixed(3)}, zoom=${zoom.toFixed(1)})`);
 });
+
+// ── G: group fit lives in the framing (fh2-feel-frame-07) ─────────────────────
+
+function attackerShip(id, x, z, radius = 6) {
+  return ship(id, x, z, 1, { combat: { targetId: 1, lockTarget: 1 }, radius });
+}
+
+function settleChase(state, frames = 300) {
+  const camera = createChaseCamera(state);
+  camera.snapToPlayer();
+  for (let i = 0; i < frames; i++) camera.follow(DT);
+  camera.obj.updateMatrixWorld(true);
+  return camera;
+}
+
+function bodyNdc(camera, focus, ent) {
+  const v = new THREE.Vector3(ent.pos.x, 0, ent.pos.z).project(camera);
+  return v;
+}
+
+test('G1: a dense attacking pack widens the live frame through framing group fit and keeps every member on screen', () => {
+  globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const pack = [
+    attackerShip(2, -210, 40),
+    attackerShip(3, 190, -110),
+    attackerShip(4, 30, 210),
+  ];
+  const state = stateWith(player, pack);
+  const camera = settleChase(state);
+
+  const diag = camera.zoomDiagnostics();
+  assert.equal(diag.framing.groupFit, true,
+    `dense pack must engage framing group fit (groupFitZoom=${diag.framing.groupFitZoom})`);
+  assert.ok(diag.framing.groupFitZoom > 144 * 2,
+    `group fit must widen past double base zoom (got ${diag.framing.groupFitZoom.toFixed(1)})`);
+  assert.ok(diag.framing.groupFitZoom <= COMPOSITION_ZOOM_MAX + 1e-6,
+    `group fit stays inside the composition ceiling (got ${diag.framing.groupFitZoom.toFixed(1)})`);
+  assert.ok(diag.framing.groupFitMemberCount >= 3,
+    `all three pack members are fitted (got ${diag.framing.groupFitMemberCount})`);
+  const zoom = effectiveZoom(camera.obj, state.camera.focus);
+  assert.ok(zoom > 144 * 2, `live displayed zoom ${zoom.toFixed(1)} must pass double base`);
+  for (const ent of pack) {
+    const ndc = bodyNdc(camera.obj, state.camera.focus, ent);
+    assert.ok(Math.abs(ndc.x) <= 1.0 + 1e-3 && Math.abs(ndc.y) <= 1.0 + 1e-3,
+      `pack member ${ent.id} must stay on screen (ndc=${ndc.x.toFixed(2)},${ndc.y.toFixed(2)})`);
+  }
+  assert.equal(diag.legacyBiasX, 0, 'the retired legacy bias stays at zero under framing group fit');
+  assert.equal(diag.legacyBiasZ, 0, 'the retired legacy bias stays at zero under framing group fit');
+});
+
+test('G2: a flyby lease and a latched Line each outrank group fit (no second composition pass fights them)', () => {
+  globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
+  const mkPack = () => [
+    attackerShip(2, -210, 40),
+    attackerShip(3, 190, -110),
+    attackerShip(4, 30, 210),
+  ];
+
+  // Flyby lease on pack member 2: the lease pair owns the frame, group fit stands down.
+  {
+    const player = ship(1, 0, 0, 0, { radius: 7 });
+    const state = stateWith(player, mkPack());
+    state.player.flybyFocus = { active: true, targetId: 2 };
+    const camera = settleChase(state, 180);
+    const diag = camera.zoomDiagnostics();
+    assert.equal(diag.framing.flybyFit, true, 'leased contact owns the pair fit');
+    assert.equal(diag.framing.groupFit, false, 'group fit must not fight the flyby lease');
+    assert.equal(diag.framing.groupFitZoom, 0);
+  }
+
+  // Latched swing Line: the Line owns the frame, group fit stands down.
+  {
+    const player = ship(1, 0, 0, 0, { radius: 7 });
+    const rock = {
+      id: 9, type: 'asteroid', alive: true, hull: 100,
+      pos: { x: 90, z: 20 }, vel: { x: 0, z: 0 }, radius: 14,
+      data: { tetherPayload: true },
+    };
+    const state = stateWith(player, [rock, ...mkPack()]);
+    state.player.tether = { active: true, targetId: rock.id };
+    const camera = settleChase(state, 180);
+    const diag = camera.zoomDiagnostics();
+    assert.equal(diag.framing.lineActive, true, 'latched Line owns the swing frame');
+    assert.equal(diag.framing.groupFit, false, 'group fit must not fight the latched Line');
+  }
+});
+
+test('G3: group fit never spends past the composition ceiling on a pack at the edge of its range', () => {
+  globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const pack = [
+    attackerShip(2, -400, 0),
+    attackerShip(3, 400, 0),
+    attackerShip(4, 0, 400),
+  ];
+  const state = stateWith(player, pack);
+  const camera = settleChase(state);
+
+  const diag = camera.zoomDiagnostics();
+  const zoom = effectiveZoom(camera.obj, state.camera.focus);
+  assert.ok(zoom <= COMPOSITION_ZOOM_MAX + 1e-6,
+    `displayed zoom ${zoom.toFixed(1)} must stay inside the composition ceiling`);
+  if (diag.framing.groupFit) {
+    assert.ok(diag.framing.groupFitZoom <= COMPOSITION_ZOOM_MAX + 1e-6,
+      `group fit zoom ${diag.framing.groupFitZoom.toFixed(1)} must stay inside the ceiling`);
+  }
+});
+
+test('G4: the same pack through the legacy lane composition resolves to the same group-fit floor', () => {
+  // resolveChaseComposition delegates to the one solver (fh2-feel-frame-07); the lane
+  // projector and this legacy caller must agree with the framing floor on identical input.
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const a = attackerShip(2, -210, 40);
+  const b = attackerShip(3, 190, -110);
+  const c = attackerShip(4, 30, 210);
+  const state = stateWith(player, [a, b, c]);
+  const composition = resolveChaseComposition(state, player, { x: 0, z: 0 }, {
+    fov: FOV, baseFov: FOV, aspect: ASPECT, tiltDeg: TILT, dt: DT,
+  });
+  assert.ok(composition.minZoom > 144 * 2,
+    `legacy composition floor must pass double base for the dense pack (got ${composition.minZoom.toFixed(1)})`);
+  assert.ok(composition.minZoom <= COMPOSITION_ZOOM_MAX + 1e-6,
+    `legacy floor stays inside the ceiling (got ${composition.minZoom.toFixed(1)})`);
+});
