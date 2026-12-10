@@ -1947,6 +1947,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       'run:draftRerolled',      // paid or Hangar/Gambler re-deal
       'run:draftResolved',      // completed modifier choice
       'run:pilotOffered',       // first or replacement hand
+      'run:pilotOfferRerolled', // paid re-roll: new hand and lower purse in the same reply
       'run:pilotCardChosen',    // taken rank and banked count for the confirmation
       'run:partialBanked',      // successful extraction bank from the refit panel
       'run:draftPickRejected',
