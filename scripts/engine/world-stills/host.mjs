@@ -622,7 +622,7 @@ export const api = {
       r.scene.traverse((o) => { if (o.isLight && o.visible) lights.push(o.type); });
       const prog = (info.programs || []).map((p) => p.name || p.cacheKey?.slice(0, 20)).length;
       return {
-        submittedFrame, png,
+        submittedFrame, postPath: render._lastWorldRasterPath, png,
         staged: { name: S.stageName, held: held.length, holdFrames: hold },
         draw: { calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines,
           programs: info.programs ? info.programs.length : prog, geometries: info.memory.geometries, textures: info.memory.textures,
@@ -640,21 +640,23 @@ export const api = {
       submittedFrame = (r.worldSubmittedFrames | 0) > before;
     }
     // A fixed count of extra frames, so presentation motion is always the same number of steps from the same pose.
-    let png = r.renderer.domElement.toDataURL('image/png');
     for (let k = 0; k < 3; k++) {
       render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
       for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; prep(); drawFollowed(); }
     }
     // One last frame with fresh counters so the draw list describes a single frame.
     render._shadowMapDirty = true;
+    const before = r.worldSubmittedFrames | 0;
     info.reset(); clock.t += 1000 / 60; prep(); drawFollowed();
-    png = r.renderer.domElement.toDataURL('image/png');
+    submittedFrame = (r.worldSubmittedFrames | 0) > before;
+    const png = r.renderer.domElement.toDataURL('image/png');
     info.autoReset = wasAuto;
     const lights = [];
     r.scene.traverse((o) => { if (o.isLight && o.visible) lights.push(o.type); });
     const prog = (info.programs || []).map((p) => p.name || p.cacheKey?.slice(0, 20)).length;
     return {
       submittedFrame,
+      postPath: render._lastWorldRasterPath,
       png,
       draw: { calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines,
         programs: info.programs ? info.programs.length : prog, geometries: info.memory.geometries, textures: info.memory.textures,
@@ -677,9 +679,16 @@ export const api = {
     const capability = gpu?.getCapability();
     const bufferSize = native.getDrawingBufferSize(new THREE.Vector2());
     const buffer = { width: bufferSize.x, height: bufferSize.y };
-    const content = render.bloom?.readContentSize() ?? buffer;
+    const postPath = render._lastWorldRasterPath;
+    const graphTarget = postPath === 'renderGraph' ? render._renderGraph?.sceneTarget : null;
+    const content = graphTarget ? { width: graphTarget.width, height: graphTarget.height }
+      : render.bloom?.readContentSize() ?? buffer;
     const preset = S.rt.state.settings.video.qualityPreset;
-    const report = { adapter, preset, content, buffer, frames, warmup, samples: [] };
+    const report = { adapter, preset, postPath, content, buffer, frames, warmup, samples: [] };
+    if (window.__wsFlags?.graph && !graphTarget) {
+      report.samples.push({ hide: null, error: `Requested graph, but renderer presented via ${postPath}` });
+      return report;
+    }
     if (!capability?.available) {
       report.samples.push({ hide: null, error: capability?.reason || 'GPU timer unavailable' });
       return report;

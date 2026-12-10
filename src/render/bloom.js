@@ -79,6 +79,12 @@ const BALANCED_BLOOM_MAX_LEVELS = 2;
 // together cover 1/51 of the scene's pixels, and they are what turns a lit strip into neon — a
 // light that spills tens of pixels, not two.
 const BLOOM_WIDE_PYRAMID_LEVELS = 4;
+export const BLOOM_KNEE = 0.10;
+
+export function bloomLevelCountForSize(width, height, tier) {
+  if ((width >> 1) < 320 || (height >> 1) < 180) return 1;
+  return tier >= 2 ? BLOOM_WIDE_PYRAMID_LEVELS : 1;
+}
 // A scene pass slower than this is a brick, not a frame. 200 ms is ~12 dropped frames at 60 Hz —
 // far past anything ordinary rendering explains, so it never fires in healthy play.
 const BRICK_WARN_MS = 200;
@@ -245,6 +251,32 @@ export function probePackedHdrCapability(renderer) {
     return { supported: true, reason: 'framebuffer-complete', framebufferStatus: status };
   } catch (_) {
     return packedHdrProbeFailure('target-probe-threw');
+  } finally {
+    try { renderer.setRenderTarget(previousTarget || null); } catch (_) {}
+    target.dispose();
+  }
+}
+
+export function resolvePostSceneSampleCount(renderer, request, planMax, targetOptions) {
+  const caps = renderer.capabilities;
+  const samples = Math.min(Math.max(0, request | 0), planMax ?? Infinity, caps?.maxSamples ?? 0);
+  if (!(samples > 0) || caps?.isWebGL2 !== true) return 0;
+  const gl = renderer.getContext?.();
+  if (!gl || typeof gl.checkFramebufferStatus !== 'function'
+      || !Number.isFinite(gl.FRAMEBUFFER) || !Number.isFinite(gl.FRAMEBUFFER_COMPLETE)
+      || typeof renderer.initRenderTarget !== 'function'
+      || typeof renderer.setRenderTarget !== 'function'
+      || typeof renderer.getRenderTarget !== 'function') return 0;
+
+  // Prove the selected color format with depth and the same sample count as the live target.
+  const previousTarget = renderer.getRenderTarget();
+  const target = new THREE.WebGLRenderTarget(4, 4, { ...targetOptions, samples });
+  try {
+    renderer.initRenderTarget(target);
+    renderer.setRenderTarget(target);
+    return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE ? samples : 0;
+  } catch (_) {
+    return 0;
   } finally {
     try { renderer.setRenderTarget(previousTarget || null); } catch (_) {}
     target.dispose();
@@ -484,7 +516,8 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     float grainAmount,
     float grainFrame
   ) {
-    vec3 hdr = max(scene, vec3(0.0)) * exposure;
+    vec3 spill = max(bloom, vec3(0.0)) * uLookBloomTint;
+    vec3 hdr = (max(scene, vec3(0.0)) + spill) * exposure;
     // The house curve is PBR Neutral (toneNeutral 1); the ACES fit + shoulder are only evaluated
     // when a mood blends toward them. The branch is uniform for the whole draw.
     float toneNeutral = clamp(uLookToneNeutral, 0.0, 1.0);
@@ -502,8 +535,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     }
     vec3 color = mix(clamp(hdr, 0.0, 1.0), filmic, acesAmount);
     // Broad perceptual value steps unify photographed sky and authored 3D. Blend the
-    // shoulders so movement does not turn into flickering hard posterization. Do this
-    // before additive bloom, keeping the luminous history continuous and the void black.
+    // shoulders so movement does not turn into flickering hard posterization.
     float inkY = dot(color, vec3(0.2126, 0.7152, 0.0722));
     float inkValue = sqrt(max(inkY, 0.0));
     float inkStep = inkValue * 7.0;
@@ -513,9 +545,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     float inkMix = 0.24 * uLookInk * smoothstep(0.035, 0.12, inkValue);
     float inkPaint = mix(inkValue, inkBand, inkMix);
     color *= (inkY > 0.00001 ? inkPaint * inkPaint / inkY : 1.0);
-    vec3 spill = max(bloom, vec3(0.0)) * uLookBloomTint;
-    spill /= 1.0 + max(spill.r, max(spill.g, spill.b));
-    color = applySpacePostPresentation(max(color + spill * (1.0 - color * 0.65), vec3(0.0)),
+    color = applySpacePostPresentation(color,
       uv, gradeAmount, toeAmount, vignetteAmount);
     vec3 srgb = spaceLinearToSrgb(color);
     if (grainAmount > 0.001) {
@@ -1509,13 +1539,24 @@ export function bloomChainWeights(levels) {
   return { scatter, composite: raw > 0 ? target / raw : 0 };
 }
 
-// Composite: tonemap the scene first, THEN add strength-scaled multi-scale bloom on top. Adding bloom
-// before ACES saturated highlights and made the strength slider appear dead (1% looked like 100%).
-// Pyramid energy runs hot, so uBloomNorm reins it in before uStrength scales the halo perceptually.
-// Coarser pyramid levels are folded into the finest active level before the composite.
-// Optional color grade, vignette, and film grain are independent presentation controls. They default
-// off: selective bloom must never imply a full-screen color or texture treatment. ACES lives here (not
-// on renderer.toneMapping) so the bloom-on/off paths stay in sync — see COLOR-MANAGEMENT INVARIANT.
+// The integrated preset's scene-luma detail is applied to the composed color in the same pass.
+export const POST_UNSHARP_GLSL = /* glsl */`
+  uniform float uSharpen;
+  uniform vec2 uSceneTexel;
+
+  vec3 sharpenSpacePostColor(vec3 color, vec3 scene, sampler2D source, vec2 uv, vec2 uvMax) {
+    if (uSharpen <= 0.001) return color;
+    vec3 blur = (
+      texture2D(source, clamp(uv + vec2(uSceneTexel.x, 0.0), vec2(0.0), uvMax)).rgb +
+      texture2D(source, clamp(uv - vec2(uSceneTexel.x, 0.0), vec2(0.0), uvMax)).rgb +
+      texture2D(source, clamp(uv + vec2(0.0, uSceneTexel.y), vec2(0.0), uvMax)).rgb +
+      texture2D(source, clamp(uv - vec2(0.0, uSceneTexel.y), vec2(0.0), uvMax)).rgb
+    ) * 0.25;
+    float detail = dot(scene - blur, vec3(0.2126, 0.7152, 0.0722));
+    return clamp(color + detail * uSharpen, 0.0, 1.0);
+  }
+`;
+
 const COMPOSITE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
@@ -1533,10 +1574,8 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uGrade;     // color-grade blend 0..1 (0 = off, 1 = full cyberpunk-noir LUT)
   uniform float uToe;       // lifted black floor 0..0.06 (0 = true blacks, the default)
   uniform float uGrainFrame;
-  uniform float uSharpen; // 0 = off (default picture); >0 = cheap unsharp after compose
-  uniform vec2 uSceneTexel; // 1/allocated scene size (WebGL1-safe; no textureSize)
-
   ${SPACE_POST_PRESENTATION_GLSL}
+  ${POST_UNSHARP_GLSL}
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
 
   uniform vec2 uUvScale;   // contentSize / allocatedSize for tScene / pyramid sub-rects
@@ -1571,26 +1610,7 @@ const COMPOSITE_FRAG = /* glsl */`
       scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
       uGrade, uToe, uVignette, uGrain, uGrainFrame
     );
-    // Opt-in sharpen for renderScale < 1 (integrated preset). Neighbour average unsharp —
-    // no extra RT. uSharpen defaults to 0 so the shipped picture is byte-identical. The taps
-    // read the scene inside the content sub-rect (sceneUv space); uSceneTexel is one allocated
-    // texel so the neighbourhood stays one content pixel even under dyn-res.
-    if (uSharpen > 0.001) {
-      vec2 texel = uSceneTexel;
-      vec3 blur = (
-        texture2D(tScene, clamp(sceneUv + vec2(texel.x, 0.0), vec2(0.0), uUvScale)).rgb +
-        texture2D(tScene, clamp(sceneUv - vec2(texel.x, 0.0), vec2(0.0), uUvScale)).rgb +
-        texture2D(tScene, clamp(sceneUv + vec2(0.0, texel.y), vec2(0.0), uUvScale)).rgb +
-        texture2D(tScene, clamp(sceneUv - vec2(0.0, texel.y), vec2(0.0), uUvScale)).rgb
-      ) * 0.25;
-      // Unsharp mask on scene luma: center against neighbours, both in the same linear space,
-      // so a flat field contributes exactly zero. Applying that edge term to the composed color
-      // sharpens without re-tonemapping the neighbourhood.
-      float sharpLuma = dot(scene, vec3(0.2126, 0.7152, 0.0722));
-      float blurLuma = dot(blur, vec3(0.2126, 0.7152, 0.0722));
-      color = clamp(color + (sharpLuma - blurLuma) * uSharpen, 0.0, 1.0);
-    }
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(sharpenSpacePostColor(color, scene, tScene, sceneUv, uUvScale), 1.0);
   }
 `;
 
@@ -2704,7 +2724,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   // let ordinary lit surfaces — paint at its 0.74 ceiling, bright sky bodies — feed the pyramid
   // from 0.75 up, which is what blurred hard edges that should stay crisp. At 0.10 the bright-pass
   // edge is sharp: spill begins just under the threshold, so only HDR emissives (>1.0) cross it.
-  const knee = 0.10;
+  const knee = BLOOM_KNEE;
   let exposure = 1.0;
   let aces = 1.0; // 1 = ACES filmic by default
   const defaultPresentation = resolvePostPresentation();
@@ -2799,44 +2819,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   // a silently broken target. Init-only / preset-switch cost (one tiny probe target), never
   // per-frame.
   function resolveSceneSampleCount(request) {
-    const caps = renderer.capabilities;
     const requested = Number.isFinite(request)
       ? Math.max(0, request | 0)
       : BALANCED_BLOOM_MSAA_SAMPLES;
-    if (requested <= 0) return 0;
-    // Post-chain plan clamp: scene samples are 0 on every preset but High (the plan's null row).
-    const planMax = postChainPlan.sceneSamples;
-    const effectiveRequest = planMax == null ? requested : Math.min(requested, planMax);
-    if (effectiveRequest <= 0) return 0;
-    if (!caps || caps.isWebGL2 !== true) return 0;
-    const maxSamples = Number.isFinite(caps.maxSamples) ? caps.maxSamples : 0;
-    const samples = Math.min(effectiveRequest, maxSamples);
-    if (samples <= 0) return 0;
-    return probeMultisampleSceneTarget(samples) ? samples : 0;
-  }
-
-  function probeMultisampleSceneTarget(samples) {
-    const gl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
-    if (!gl || typeof gl.checkFramebufferStatus !== 'function'
-      || !Number.isFinite(Number(gl.FRAMEBUFFER))
-      || !Number.isFinite(Number(gl.FRAMEBUFFER_COMPLETE))) return false;
-    if (typeof renderer.initRenderTarget !== 'function'
-      || typeof renderer.setRenderTarget !== 'function'
-      || typeof renderer.getRenderTarget !== 'function') return false;
-    let target = null;
-    const previousTarget = renderer.getRenderTarget();
-    try {
-      // Same descriptor family as the real scene target (HalfFloat + depth), sample count aside.
-      target = new THREE.WebGLRenderTarget(4, 4, { ...sceneRtOpts, samples });
-      renderer.initRenderTarget(target);
-      renderer.setRenderTarget(target);
-      return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    } catch (_) {
-      return false;
-    } finally {
-      try { renderer.setRenderTarget(previousTarget || null); } catch (_) {}
-      if (target) target.dispose();
-    }
+    return resolvePostSceneSampleCount(renderer, requested, postChainPlan.sceneSamples, sceneRtOpts);
   }
 
   function selectPackedHdrMode() {
@@ -2866,11 +2852,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   function distortionAllocH() { return Math.max(1, H >> distortionShift()); }
 
   function levelCountForSize(w, h) {
-    const halfW = Math.max(1, w >> 1);
-    const halfH = Math.max(1, h >> 1);
-    const cap = Math.max(1, Math.min(BALANCED_BLOOM_MAX_LEVELS, maxLevelsCap | 0));
-    if (halfW < 320 || halfH < 180) return 1;
-    return cap >= 2 ? BLOOM_WIDE_PYRAMID_LEVELS : cap;
+    return bloomLevelCountForSize(w, h, maxLevelsCap);
   }
 
   // LOOK-04: the pyramid is allocated at full halo depth whatever the quality tier, and the tier only
@@ -3646,6 +3628,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   }
 
   function renderDownsamplePass(tier1) {
+    // Keep bright-pass eligibility in exposed units while the pyramid stores scene radiance.
+    downsampleMat.uniforms.uThreshold.value = threshold / exposure;
+    downsampleMat.uniforms.uKnee.value = knee / exposure;
     if (compactBloom) {
       // Use the retained quarter-resolution level directly on budget-constrained sets.
       // Two-source-texel spacing keeps the filter's footprint proportional to the target.
@@ -3659,7 +3644,6 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       downsampleMat.uniforms.uTexel.value.set(divisor / (2 * W), divisor / (2 * H));
       downsampleMat.uniforms.uUvScale.value.set(contentW / W, contentH / H);
       downsampleMat.uniforms.uUvOffset.value.set(0, 0);
-      downsampleMat.uniforms.uThreshold.value = threshold;
       downsampleMat.uniforms.uBright.value = 1;
       blit(downsampleMat, target, width, height);
       if (tier1) tier1.countRenderPassPixels(width * height, 'bloom-downsample');
@@ -3683,7 +3667,6 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       downsampleMat.uniforms.uTexel.value.set(texelSpacing / allocW, texelSpacing / allocH);
       downsampleMat.uniforms.uUvScale.value.set(srcContentW / allocW, srcContentH / allocH);
       downsampleMat.uniforms.uUvOffset.value.set(0, 0);
-      downsampleMat.uniforms.uThreshold.value = threshold;
       downsampleMat.uniforms.uBright.value = (i === 0) ? 1.0 : 0.0;
       blit(downsampleMat, down[i], dstContentW, dstContentH);
       if (tier1) tier1.countRenderPassPixels(dstContentW * dstContentH, 'bloom-downsample');

@@ -10266,6 +10266,7 @@ export const render = {
             this._activeShadowCamera = null;
             this._nocturne?.director.invalidate();
             this._nocturne?.atmosphere?.rebuild();
+            this._renderGraph?.refreshTargetFormat();
             // Refill context-derived background/planet render targets in place. Their visible mesh and
             // texture identities stay stable; no old-context object is disposed through the new GL.
             if (this.spaceBg && typeof this.spaceBg.onContextRestore === 'function') this.spaceBg.onContextRestore();
@@ -10983,9 +10984,6 @@ export const render = {
       globalThis.__sfDrawCensus.arm = (on) => drawCensus.arm(on);
     }
     try {
-      const bootGpuTier = state.render?.gpu?.tier;
-      const bootIntegrated = bootGpuTier === 'integrated' || bootGpuTier === 'software';
-      const bootPreset = state.settings?.video?.qualityPreset;
       this.bloom = createBloom(renderer, drawSize.x, drawSize.y, {
         getPerf: () => state.perfRuntime,
         getGpuTimers: () => this._gpuFrameOrigin ? this._gpuTimers : null,
@@ -10996,7 +10994,7 @@ export const render = {
         // context + quality preset), capability clamped/proved inside bloom. `_syncPostOptions`
         // re-publishes it on quality-preset switches.
         sceneSamples: this._resolvePostSceneSamples(),
-        packedHdr: bootIntegrated && bootPreset !== 'high' ? 'all' : 'off',
+        packedHdr: this._resolvePostPackedHdr(),
       });
       // The scene renders at the Render resolution inside the display-sized buffer; CAS reconstructs it.
       // Seed that at boot — a below-res first frame must not wait for a resize.
@@ -26603,21 +26601,23 @@ export const render = {
     return preset === 'low' || preset === 'integrated' || preset === 'igpu60';
   },
 
-  // Geometry AA (MSAA) eligibility for the bloom route's scene target: hardware contexts only,
-  // and only on quality presets that are not budgeted for weak silicon. This is the ELIGIBILITY
-  // decision only — bloom's own capability gate still clamps the request to the context's
-  // maxSamples (WebGL2) and proves the multisample framebuffer complete, collapsing to the
-  // shipped single-sample target on any failure.
+  // Only High on eligible discrete hardware requests MSAA. The target owner proves the
+  // framebuffer and keeps FXAA if that proof fails.
   _resolvePostSceneSamples() {
+    if (this.state?.settings?.video?.qualityPreset !== 'high') return 0;
     const gpu = this.state && this.state.render && this.state.render.gpu;
     // SwiftShader/llvmpipe (or an undetected tier) never pays the multisample resolve.
     if (!gpu || gpu.software === true || gpu.tier !== 'discrete') return 0;
     // Second screen for detectGpu's known integrated/unknown shapes that leak into the
     // 'discrete' class (see POST_MSAA_UNSAFE_RENDERER_RE above).
     if (POST_MSAA_UNSAFE_RENDERER_RE.test(gpu.renderer || '')) return 0;
-    // MSAA is a medium/high posture on discrete-class hardware only.
-    if (this._budgetPostQualityPreset()) return 0;
     return 4;
+  },
+
+  _resolvePostPackedHdr() {
+    const tier = this.state?.render?.gpu?.tier;
+    const preset = this.state?.settings?.video?.qualityPreset;
+    return (tier === 'integrated' || tier === 'software') && preset !== 'high' ? 'all' : 'off';
   },
 
   _postOptionsSignature(norm, video = {}, sceneSamples = 0) {
@@ -26638,6 +26638,8 @@ export const render = {
       // Preset switches can move MSAA without touching bloomLevels (medium→igpu60 keeps 2), so
       // the resolved sample count must participate or the cache would serve the stale routing.
       Number.isFinite(sceneSamples) ? (sceneSamples | 0) : 0,
+      video.qualityPreset,
+      video.renderGraph === true ? 1 : 0,
       video.ao === false ? 0 : 1,
     ].join('|');
   },
@@ -26719,7 +26721,7 @@ export const render = {
     if (this.renderer) {
       this.renderer.toneMappingExposure = transitionExposure;
     }
-    if (this._renderGraph) {
+    if (this._renderGraph && transitionVideo.renderGraph === true) {
       const graphOptions = this._sectorPostTransition.graphOptions;
       graphOptions.bloom = options.bloom !== false;
       graphOptions.bloomStrength = options.bloomStrength;
@@ -26730,11 +26732,6 @@ export const render = {
       graphOptions.vignette = options.vignette;
       graphOptions.toe = options.toe;
       graphOptions.grain = options.grain;
-      const video = (this.state && this.state.settings && this.state.settings.video) || {};
-      if (video.renderGraph === true) {
-        graphOptions.ao = video.ao !== false;
-        graphOptions.renderScale = this.state?.render?.worldContentScale ?? 1;
-      }
       this._renderGraph.setOptions(graphOptions);
     }
   },
@@ -26781,9 +26778,7 @@ export const render = {
     const vd = (this.state && this.state.settings && this.state.settings.video) || {};
     const norm = this._applySectorPost(this._normalizePostVideo(vd));
     const sceneSamples = this._resolvePostSceneSamples();
-    const gpuTier = this.state?.render?.gpu?.tier;
-    const integratedTier = gpuTier === 'integrated' || gpuTier === 'software';
-    const packedHdr = integratedTier && vd.qualityPreset !== 'high' ? 'all' : 'off';
+    const packedHdr = this._resolvePostPackedHdr();
     const compactBloom = !!this._foundrySet && vd.qualityPreset === 'low';
     const sig = this._postOptionsSignature(norm, vd, sceneSamples)
       + (compactBloom ? '|compact-bloom' : '')
@@ -26816,24 +26811,14 @@ export const render = {
     if (this.renderer) {
       this.renderer.toneMappingExposure = displayExposure;
     }
-    if (this._renderGraph) {
+    if (this._renderGraph && vd.renderGraph === true) {
       const graphOpts = {
-        bloom: norm.bloom !== false,
-        bloomStrength: norm.bloomStrength,
-        bloomThreshold: norm.bloomThreshold,
-        exposure: displayExposure,
-        acesToneMapping: norm.acesToneMapping,
-        grade: norm.grade,
-        vignette: norm.vignette,
-        toe: norm.toe,
+        ...postOpts,
+        qualityPreset: vd.qualityPreset,
+        ao: vd.qualityPreset === 'high' && vd.ao !== false,
+        renderScale: this.state?.render?.worldContentScale ?? 1,
         grain: norm.grain ?? 0,
       };
-      // An allocated-but-unselected graph is dormant. Defer its size-owning fields until selection
-      // so a slider/window change cannot churn an unused target set (the enable path calls onResize).
-      if (vd.renderGraph === true) {
-        graphOpts.ao = vd.ao !== false;
-        graphOpts.renderScale = this.state?.render?.worldContentScale ?? 1;
-      }
       this._renderGraph.setOptions(graphOpts);
     }
   },
@@ -36981,7 +36966,7 @@ export const render = {
     if (this._renderGraph && this.state?.settings?.video?.renderGraph === true) {
       const video = this.state?.settings?.video || {};
       this._renderGraph.setOptions({
-        ao: video.ao !== false,
+        ao: video.qualityPreset === 'high' && video.ao !== false,
         renderScale: this.state?.render?.worldContentScale ?? 1,
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
@@ -37032,7 +37017,12 @@ export const render = {
     const post = this._applySectorPost(this._normalizePostVideo(video), sectorPost);
     return {
       enabled: true,
-      ao: video.ao !== false,
+      ao: video.qualityPreset === 'high' && video.ao !== false,
+      qualityPreset: video.qualityPreset,
+      packedHdr: this._resolvePostPackedHdr(),
+      bloomLevels: post.bloomLevels,
+      compactBloom: !!this._foundrySet && video.qualityPreset === 'low',
+      sharpen: post.sharpen === true,
       bloom: post.bloom !== false,
       renderScale: this.state?.render?.worldContentScale ?? 1,
       bloomStrength: post.bloomStrength,
@@ -37052,13 +37042,18 @@ export const render = {
     if (this._renderGraphUnavailable) return false;
     try {
       const drawSize = this.viewport ? { x: this.viewport.width * (this.renderer.getPixelRatio() || 1), y: this.viewport.height * (this.renderer.getPixelRatio() || 1) } : { x: 1280, y: 720 };
-      this._renderGraph = new SpaceRenderGraph(this.renderer, { ...this._worldGraphOptions(), drawCensus: this._drawCensus });
+      this._renderGraph = new SpaceRenderGraph(this.renderer, {
+        sceneSamples: this._resolvePostSceneSamples(),
+        ...this._worldGraphOptions(),
+        drawCensus: this._drawCensus,
+      });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
       // Expose for diagnostics + the energy-materials depth binding path.
       this.state.render.renderGraph = this._renderGraph;
       this.state.render.renderGraphUnavailable = false;
       this._renderGraphFallbackReason = null;
       this._syncPostOptions(true);
+      this._nocturne?.attachGraph(this._renderGraph);
       return true;
     } catch (err) {
       console.warn('[render] SpaceRenderGraph unavailable, falling back to bloom:', err);

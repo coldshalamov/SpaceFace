@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OneFactor, PerspectiveCamera, Scene } from 'three';
+import { HalfFloatType, OneFactor, PerspectiveCamera, Scene, UnsignedInt101111Type } from 'three';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/bloom.js';
 
@@ -176,7 +176,7 @@ test('unavailable AO/shadows do not mint phantom timings and a failed draw close
 
 test('a world submission requires a fresh fullscreen result under both Three counter modes', () => {
   for (const autoReset of [true, false]) {
-    for (const refused of ['ao', 'bloom', 'composite', 'before-screen', 'none']) {
+    for (const refused of ['ao', 'bloom', 'composite', 'before-screen', 'present', 'none']) {
       let target = 'previous';
       const info = { autoReset, render: { frame: 1, calls: 12 } };
       let graph;
@@ -190,7 +190,8 @@ test('a world submission requires a fresh fullscreen result under both Three cou
         renderQuadPass(scene) {
           const material = scene.children[0].material;
           const name = material === graph.compositeMaterial ? 'composite'
-            : (material === graph.bloomDownsampleMaterial || material === graph.bloomUpsampleMaterial) ? 'bloom' : 'ao';
+            : (material === graph.bloomDownsampleMaterial || material === graph.bloomUpsampleMaterial) ? 'bloom'
+            : material === graph.casMaterial ? 'present' : 'ao';
           passes.push(name);
           assert.equal(scene.userData.spacefaceFullscreenPass, true);
           if (name === 'composite' && refused === 'before-screen') return;
@@ -202,7 +203,8 @@ test('a world submission requires a fresh fullscreen result under both Three cou
       graph = new SpaceRenderGraph(renderer, { ao: true, bloom: true, bloomStrength: 1 });
       try {
         assert.equal(graph.render(new Scene(), new PerspectiveCamera()), refused === 'none');
-        assert.equal(passes.at(-1), refused === 'none' || refused === 'before-screen' ? 'composite' : refused);
+        const last = refused === 'none' ? 'present' : refused === 'before-screen' ? 'composite' : refused;
+        assert.equal(passes.at(-1), last);
         assert.equal(target, 'previous');
         assert.equal(renderer.autoClear, false);
       } finally { graph.dispose(); }
@@ -227,6 +229,57 @@ test('the render graph uses the canonical bloom kernel exports and one folded bl
     assert.equal(graph.bloomUpsampleMaterial.blendDst, OneFactor);
     assert.equal(graph.compositeMaterial.fragmentShader.includes('tBloom1'), false, 'no second composite chain');
     assert.equal(graph.diagnostics().bloomKernelParity, true);
+  } finally {
+    graph.dispose();
+  }
+});
+
+test('the graph draws the Balanced packed-HDR plan and proves High MSAA before skipping FXAA', () => {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const draws = [];
+  let bound = null;
+  let sampleProbeComplete = false;
+  const renderer = {
+    isWebGLRenderer: true,
+    capabilities: { isWebGL2: true, maxSamples: 4 },
+    getRenderTarget: () => bound,
+    setRenderTarget: (target) => { bound = target; },
+    initRenderTarget() {},
+    getContext: () => ({
+      FRAMEBUFFER: 0x8D40, FRAMEBUFFER_COMPLETE: 0x8CD5,
+      getExtension: () => ({}),
+      checkFramebufferStatus: () => (!bound.samples || sampleProbeComplete ? 0x8CD5 : 0x8CDD),
+    }),
+    clear() {},
+    render() {},
+    renderQuadPass(quad) { draws.push(quad.children[0].material); },
+  };
+  const graph = new SpaceRenderGraph(renderer, {
+    qualityPreset: 'medium', ao: false, packedHdr: 'all', sceneSamples: 4, bloomStrength: 1,
+  });
+  try {
+    graph.setSize(1920, 1080);
+    assert.equal(graph.render(scene, camera), true);
+    assert.equal(graph.sceneTarget.samples, 0);
+    assert.equal(graph.sceneTarget.texture.type, UnsignedInt101111Type);
+    assert.equal(graph.bloomTargets[0].texture.type, UnsignedInt101111Type);
+    assert.equal(graph.bloomTargets[0].width, 480);
+    assert.equal(draws.length, 9, 'seven bloom draws, composite and FXAA');
+    assert.equal(draws.at(-1), graph.casMaterial);
+
+    graph.setOptions({ qualityPreset: 'high', packedHdr: 'off' });
+    assert.equal(graph.render(scene, camera), true);
+    assert.equal(graph.sceneTarget.texture.type, HalfFloatType);
+    assert.equal(graph.sceneTarget.samples, 0);
+    assert.equal(draws.at(-1), graph.casMaterial, 'an incomplete High MSAA target keeps FXAA');
+
+    sampleProbeComplete = true;
+    graph.refreshTargetFormat();
+    assert.equal(graph.render(scene, camera), true);
+    assert.equal(graph.sceneTarget.samples, 4);
+    assert.equal(graph.bloomTargets[0].width, 960);
+    assert.equal(draws.at(-1), graph.compositeMaterial);
   } finally {
     graph.dispose();
   }

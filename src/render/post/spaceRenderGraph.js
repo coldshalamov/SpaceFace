@@ -12,16 +12,25 @@
 import * as THREE from 'three';
 import {
   BLOOM_DOWNSAMPLE_FRAG,
+  BLOOM_KNEE,
   BLOOM_PYRAMID_NORM,
   BLOOM_UPSAMPLE_FRAG,
   bloomChainWeights,
+  bloomLevelCountForSize,
   DEFAULT_BLOOM_STRENGTH,
   DEFAULT_POST_PRESENTATION,
+  normalizePackedHdrMode,
+  PACKED_HDR_MODE,
+  packedHdrTargetOptions,
   POST_GRAIN_FPS,
+  POST_UNSHARP_GLSL,
+  probePackedHdrCapability,
   resolveEffectiveSectorPost,
+  resolvePostSceneSampleCount,
   SPACE_POST_PRESENTATION_GLSL,
 } from '../bloom.js';
-import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, createCasUniforms, resolveFxaaActive } from '../cas.js';
+import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, casSupportsScaling, createCasUniforms, resolveFxaaActive } from '../cas.js';
+import { planForPreset } from './postChainPlan.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
@@ -246,26 +255,28 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform vec2 uPresentationScale; // presentation pixels per composite pixel (CAS input can be smaller)
 
   ${SPACE_POST_PRESENTATION_GLSL}
+  ${POST_UNSHARP_GLSL}
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
   void main() {
-    vec4 distortion = texture2D(tDistortion, vUv);
-    // DistortionField stores signed UV offsets in half-float RG.
-    // The blue envelope masks inactive clear pixels.
-    vec2 warp = distortion.xy
-      * step(1e-5, distortion.z) * uDistortion;
-    vec2 uv = clamp(vUv + warp, vec2(0.0), vec2(1.0));
+    vec2 uv = vUv;
+    if (uDistortion > 0.5) {
+      vec3 distortion = texture2D(tDistortion, uv).rgb;
+      uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
+    }
     vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
-    float ao = texture2D(tAo, vUv).r;
     // The canonical chain has already tent-upsampled every level into tBloom0.
-    vec3 bloom = texture2D(tBloom0,vUv).rgb * uBloomW0;
+    vec3 bloom = vec3(0.0);
+    if (uBloomW0 != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomW0;
     // AO modulates surfaces. Participating-media radiance is composed afterwards, in linear HDR,
     // so the surface-only approximation cannot darken light scattered in front of those surfaces.
-    vec3 aoScene = composeNocturneAtmosphere(scene * mix(1.0, ao, uAoStrength), uv, uv);
+    if (uAoStrength > 0.0) scene *= mix(1.0, texture2D(tAo, uv).r, uAoStrength);
+    scene = composeNocturneAtmosphere(scene, uv, uv);
     vec3 spill = bloom * uBloomStrength * uBloomNorm;
-    gl_FragColor = vec4(composeSpacePostPresentation(
-      aoScene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
+    vec3 color = composeSpacePostPresentation(
+      scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
       uGrade, uToe, uVignette, uGrain, uGrainFrame
-    ), 1.0);
+    );
+    gl_FragColor = vec4(sharpenSpacePostColor(color, scene, tScene, uv, vec2(1.0)), 1.0);
   }
 `;
 
@@ -278,11 +289,13 @@ export class SpaceRenderGraph {
       enabled: options.enabled !== false,
       ao: options.ao !== false,
       bloom: post.bloom !== false,
-      renderScale: clamp(finite(options.renderScale, 1), 0.5, 1),
+      renderScale: clamp(finite(options.renderScale, 1), 0.2, 1),
       aoScale: clamp(finite(options.aoScale, 0.5), 0.25, 1),
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
-      bloomKnee: finite(options.bloomKnee, 0.10),
+      bloomKnee: finite(options.bloomKnee, BLOOM_KNEE),
+      bloomLevels: finite(options.bloomLevels, 2),
+      compactBloom: options.compactBloom === true,
       aoStrength: finite(options.aoStrength, 0.72),
       exposure: post.exposure,
       acesToneMapping: post.acesToneMapping,
@@ -290,12 +303,13 @@ export class SpaceRenderGraph {
       toe: post.toe,
       vignette: post.vignette,
       grain: post.grain,
-      // MSAA eligibility from the renderer (mirrors bloom's sceneSamples): >0 retires FXAA.
+      qualityPreset: options.qualityPreset,
+      packedHdr: options.packedHdr,
+      sharpen: options.sharpen,
       sceneSamples: Math.max(0, Number(options.sceneSamples) || 0),
     };
     this.width = 1;
     this.height = 1;
-    this.time = 0;
     this.capabilities = Object.freeze({
       webgl2: !!renderer.capabilities.isWebGL2,
       halfFloat: true,
@@ -346,6 +360,7 @@ export class SpaceRenderGraph {
       uGrade:this.options.grade, uToe:this.options.toe,
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
       uPresentationScale:new THREE.Vector2(1, 1),
+      uSceneTexel: new THREE.Vector2(1, 1), uSharpen: 0,
     });
     // Present pass target: below display size the composite lands here and FidelityFX CAS
     // reconstructs it to the canvas; at native size on a single-sampled scene target the
@@ -400,9 +415,14 @@ export class SpaceRenderGraph {
     const previousRenderScale = this.options.renderScale;
     const previousAoScale = this.options.aoScale;
     const previousAo = this.options.ao;
+    const previousPlan = this.postPlan;
+    const previousBloomDivisor = previousPlan && this._firstBloomDivisor();
+    const previousSamples = this.sceneSamples;
+    const previousPacked = this.packedHdrMode;
     Object.assign(this.options, patch);
+    this.postPlan = planForPreset(this.options.qualityPreset);
     this.options.ao = this.options.ao !== false;
-    this.options.renderScale = clamp(finite(this.options.renderScale, 1), 0.5, 1);
+    this.options.renderScale = clamp(finite(this.options.renderScale, 1), 0.2, 1);
     this.options.aoScale = clamp(finite(this.options.aoScale, 0.5), 0.25, 1);
     const post = resolveEffectiveSectorPost(this.options, null, POST_DEFAULTS);
     this.options.bloom = post.bloom !== false;
@@ -423,34 +443,47 @@ export class SpaceRenderGraph {
     u.uToe.value = finite(this.options.toe, 0);
     u.uVignette.value = finite(this.options.vignette, 0);
     u.uGrain.value = finite(this.options.grain, 0);
-    this.bloomDownsampleMaterial.uniforms.uThreshold.value = finite(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold);
-    this.bloomDownsampleMaterial.uniforms.uKnee.value = finite(this.options.bloomKnee, 0.10);
-    // Strength zero disables the pass just like the hard toggle. Do not retain four
-    // half-float targets for a pyramid that cannot contribute to the composite.
-    const bloomActive = this._bloomActive();
-    this.compositeMaterial.uniforms.uBloomW0.value = bloomActive ? bloomChainWeights((this.bloomTargets && this.bloomTargets.length) || 4).composite : 0;
-    if (!bloomActive && this.bloomTargets && this.bloomTargets.length > 0) {
-      for (const target of this.bloomTargets) target.dispose();
-      this.bloomTargets = [];
-    } else if (bloomActive && this.sceneTarget
-        && this.bloomTargets && this.bloomTargets.length === 0) {
-      const rw = this._scaledWidth();
-      const rh = this._scaledHeight();
-      let bw = Math.max(1, rw >> 1), bh = Math.max(1, rh >> 1);
-      for (let i = 0; i < 4; i++) {
-        this.bloomTargets.push(hdrTarget(bw, bh, false, 0));
-        bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1);
-      }
-    }
+    u.uSharpen.value = this.options.sharpen === true ? 0.35 : clamp(finite(this.options.sharpen, 0), 0, 1);
+    this._resolveTargetFormat();
     if (this.sceneTarget && (previousRenderScale !== this.options.renderScale
-      || previousAoScale !== this.options.aoScale || previousAo !== this.options.ao)) {
+      || previousAoScale !== this.options.aoScale || previousAo !== this.options.ao
+      || previousPlan !== this.postPlan || previousSamples !== this.sceneSamples
+      || previousPacked !== this.packedHdrMode || previousBloomDivisor !== this._firstBloomDivisor())) {
       this._allocate();
+    } else if (this.sceneTarget) {
+      this._syncBloomTargets();
     }
+  }
+
+  _resolveTargetFormat() {
+    const packed = normalizePackedHdrMode(this.options.packedHdr);
+    const requestedSamples = this.options.sceneSamples | 0;
+    if (packed !== this._requestedPackedHdr) {
+      this._requestedPackedHdr = packed;
+      this.packedHdrMode = packed !== PACKED_HDR_MODE.OFF && probePackedHdrCapability(this.renderer).supported
+        ? packed : PACKED_HDR_MODE.OFF;
+    }
+    const sceneMode = this.packedHdrMode === PACKED_HDR_MODE.ALL ? PACKED_HDR_MODE.ALL : PACKED_HDR_MODE.OFF;
+    const planSamples = this.postPlan.sceneSamples;
+    if (sceneMode === this._sceneMode && requestedSamples === this._requestedSamples
+        && planSamples === this._planSamples) return;
+    this._sceneMode = sceneMode;
+    this._requestedSamples = requestedSamples;
+    this._planSamples = planSamples;
+    this.sceneSamples = resolvePostSceneSampleCount(this.renderer, requestedSamples, planSamples, packedHdrTargetOptions(sceneMode, true));
+  }
+
+  refreshTargetFormat() {
+    const previousPacked = this.packedHdrMode;
+    const previousSamples = this.sceneSamples;
+    this._requestedPackedHdr = undefined;
+    this._requestedSamples = undefined;
+    this._resolveTargetFormat();
+    if (previousPacked !== this.packedHdrMode || previousSamples !== this.sceneSamples) this._allocate();
   }
 
   render(scene, camera, frame = {}, gpu = null, gpuOrigin = null, worldGuard = null) {
     const renderer = this.renderer;
-    this.time = finite(frame.time, this.time + finite(frame.dt, 1/60));
     const previousTarget = renderer.getRenderTarget();
     const previousAutoClear = renderer.autoClear;
     const previousOverride = scene.overrideMaterial;
@@ -492,8 +525,7 @@ export class SpaceRenderGraph {
         finally { if (timedBloom) gpu.end(); }
       }
       this._renderDistortion(camera, gpu, gpuOrigin);
-      // FB-085: the grade is the LAST stage. Off — the default — composite lands on the output
-      // directly and the graph runs exactly the passes it ran before this stage existed.
+      // Photo grade runs on composed color before the optional CAS/FXAA presentation.
       const filtersOn = this._photoFiltersActive();
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
       try {
@@ -504,7 +536,7 @@ export class SpaceRenderGraph {
         const present = cas || fxaa;
         const presented = present ? this._ensureCasTarget() : finalTarget;
         this.compositeMaterial.uniforms.uPresentationScale.value.set(
-          cas ? this.width / this.sceneTarget.width : 1, cas ? this.height / this.sceneTarget.height : 1);
+          present ? this.width / presented.width : 1, present ? this.height / presented.height : 1);
         if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : presented) === false) {
           return false;
         }
@@ -564,6 +596,7 @@ export class SpaceRenderGraph {
     this.atmosphere = pass || null;
     this._atmosphereCamera = null;
     if (this.atmosphere) {
+      this.atmosphere.setScaleCap?.(this.postPlan.atmosphereScaleCap);
       this.atmosphere.setSize(this.sceneTarget.width, this.sceneTarget.height);
       this.atmosphere.invalidateHistory('render-graph-attached');
     }
@@ -611,16 +644,12 @@ export class SpaceRenderGraph {
 
   /** The full-res intermediate the grade reads. Allocated only while the stage is on. */
   _ensureGradeTarget() {
+    const w = this._casScales() ? this.sceneTarget.width : this.width;
+    const h = this._casScales() ? this.sceneTarget.height : this.height;
     if (!this.gradeTarget
-      || this.gradeTarget.width !== this._scaledWidth()
-      || this.gradeTarget.height !== this._scaledHeight()) {
+      || this.gradeTarget.width !== w || this.gradeTarget.height !== h) {
       if (this.gradeTarget) this.gradeTarget.dispose();
-      this.gradeTarget = hdrTarget(
-        this._scaledWidth(),
-        this._scaledHeight(),
-        false,
-        0,
-      );
+      this.gradeTarget = hdrTarget(w, h);
       this.gradeTarget.texture.name = 'SpaceRenderGraph:PhotoGrade';
     }
     return this.gradeTarget;
@@ -655,7 +684,7 @@ export class SpaceRenderGraph {
       acesToneMapping: this.options.acesToneMapping !== false,
       grade: finite(this.options.grade, 0),
       toe: finite(this.options.toe, 0),
-      vignette: finite(this.options.vignette, 0),
+      vignette: this.compositeMaterial.uniforms.uVignette.value,
       grain: finite(this.options.grain, 0),
       grainSource: 'quantized-interleaved-gradient',
       grainFps: POST_GRAIN_FPS,
@@ -682,7 +711,8 @@ export class SpaceRenderGraph {
       fxaaActive: this._fxaaActive(),
       fxaaEdgeThreshold: FXAA_EDGE_THRESHOLD,
       fxaaSubpixel: FXAA_SUBPIXEL,
-      sceneSamples: Number(this.options.sceneSamples) || 0,
+      sceneSamples: this.sceneSamples,
+      packedHdrMode: this.packedHdrMode,
       distortionProducers: this._distortionProducerLiveCount,
       temporal: false,
       capabilities: this.capabilities,
@@ -692,7 +722,8 @@ export class SpaceRenderGraph {
   openingProgramMaterials() {
     const materials = [this.compositeMaterial, this.casMaterial];
     if (this.options.ao) materials.push(this.aoMaterial, this.blurMaterial);
-    if (this._bloomActive()) materials.push(this.bloomDownsampleMaterial, this.bloomUpsampleMaterial);
+    if (this._bloomActive()) materials.push(this.bloomDownsampleMaterial);
+    if (this.bloomTargets.length > 1) materials.push(this.bloomUpsampleMaterial);
     if (this._photoFiltersActive()) materials.push(this.gradeMaterial);
     if (this.atmosphere) materials.push(...this.atmosphere.openingProgramMaterials());
     return materials;
@@ -887,16 +918,19 @@ export class SpaceRenderGraph {
     const renderer = this.renderer;
     const levels = this.bloomTargets.length;
     const down = this.bloomDownsampleMaterial.uniforms;
+    const exposure = this.options.exposure;
+    down.uThreshold.value = this.options.bloomThreshold / exposure;
+    down.uKnee.value = this.options.bloomKnee / exposure;
     let source = this.sceneTarget.texture;
     let sourceW = this.sceneTarget.width;
     let sourceH = this.sceneTarget.height;
     for (let i = 0; i < levels; i++) {
       const target = this.bloomTargets[i];
       down.tDiffuse.value = source;
-      down.uTexel.value.set(1 / sourceW, 1 / sourceH);
+      const spacing = i === 0 ? this._firstBloomDivisor() / 2 : 1;
+      down.uTexel.value.set(spacing / sourceW, spacing / sourceH);
       down.uUvScale.value.set(1, 1);
       down.uUvOffset.value.set(0, 0);
-      down.uThreshold.value = this.options.bloomThreshold;
       down.uBright.value = i === 0 ? 1 : 0;
       if (!this.quad.render(renderer, this.bloomDownsampleMaterial, target)) return false;
       if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
@@ -938,7 +972,10 @@ export class SpaceRenderGraph {
       : this.blackBloomTexture;
     u.uDistortion.value = this._distortionLive ? 1 : 0;
     u.uBloomStrength.value = this._effectiveBloomStrength();
-    u.uGrainFrame.value = Math.floor(this.time * POST_GRAIN_FPS);
+    if (this.options.grain > 0.001) {
+      const timeS = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+      u.uGrainFrame.value = Math.floor(timeS * POST_GRAIN_FPS);
+    }
     const ok = this.quad.render(this.renderer, this.compositeMaterial, outputTarget);
     if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'composite');
     return ok;
@@ -963,11 +1000,29 @@ export class SpaceRenderGraph {
     return this._effectiveBloomStrength() > 0.0001;
   }
 
+  _firstBloomDivisor() {
+    return this.options.compactBloom ? 4 : this.postPlan.bloomFirstLevelDivisor;
+  }
+
+  _syncBloomTargets() {
+    const levels = !this._bloomActive() ? 0 : this.options.compactBloom ? 1
+      : bloomLevelCountForSize(this.width, this.height, this.options.bloomLevels);
+    while (this.bloomTargets.length > levels) this.bloomTargets.pop().dispose();
+    const divisor = this._firstBloomDivisor();
+    for (let i = this.bloomTargets.length; i < levels; i++) {
+      const scale = divisor * (1 << i);
+      const w = Math.max(1, Math.floor(this.sceneTarget.width / scale));
+      const h = Math.max(1, Math.floor(this.sceneTarget.height / scale));
+      this.bloomTargets.push(hdrTarget(w, h, false, 0, this.packedHdrMode));
+    }
+  }
+
   _allocate() {
     this._disposeTargets();
     const rw = this._scaledWidth();
     const rh = this._scaledHeight();
-    this.sceneTarget = hdrTarget(rw, rh, true, this.capabilities.webgl2 ? 4 : 0);
+    this.sceneTarget = hdrTarget(rw, rh, true, this.sceneSamples, this._sceneMode);
+    this.compositeMaterial.uniforms.uSceneTexel.value.set(1 / rw, 1 / rh);
     this.aoTarget = null;
     this.aoBlurTarget = null;
     if (this.options.ao) {
@@ -976,22 +1031,16 @@ export class SpaceRenderGraph {
       this.aoTarget = ldrTarget(aw, ah);
       this.aoBlurTarget = ldrTarget(aw, ah);
     }
-    // Bloom pyramid only exists while the option is on: composite binds blackBloomTexture
-    // with zero strength while disabled, so the levels are pure dead memory then. Same
-    // live-toggle treatment as the AO targets above.
     this.bloomTargets = [];
-    if (this._bloomActive()) {
-      let bw = Math.max(1, rw >> 1), bh = Math.max(1, rh >> 1);
-      for (let i=0; i<4; i++) {
-        this.bloomTargets.push(hdrTarget(bw,bh,false,0));
-        bw = Math.max(1,bw>>1); bh = Math.max(1,bh>>1);
-      }
-    }
-    const dw = Math.max(1, rw >> 1);
-    const dh = Math.max(1, rh >> 1);
+    this._syncBloomTargets();
+    const dw = Math.max(1, Math.floor(rw / this.postPlan.distortionDivisor));
+    const dh = Math.max(1, Math.floor(rh / this.postPlan.distortionDivisor));
     this.distortionTarget = hdrTarget(dw, dh, false, 0);
     this.distortionTarget.texture.name = 'SpaceRenderGraph:Distortion';
-    if (this.atmosphere) this.atmosphere.setSize(rw, rh);
+    if (this.atmosphere) {
+      this.atmosphere.setScaleCap?.(this.postPlan.atmosphereScaleCap);
+      this.atmosphere.setSize(rw, rh);
+    }
   }
 
   _forEachDistortionProducer(fn) {
@@ -1038,12 +1087,11 @@ export class SpaceRenderGraph {
   }
 
   _scaledWidth() {
-    // Never below half the buffer: CAS reconstructs at most 4x the input area.
-    return Math.max(1, Math.ceil(this.width / 2), Math.floor(this.width * this.options.renderScale));
+    return Math.max(1, Math.round(this.width * this.options.renderScale));
   }
 
   _scaledHeight() {
-    return Math.max(1, Math.ceil(this.height / 2), Math.floor(this.height * this.options.renderScale));
+    return Math.max(1, Math.round(this.height * this.options.renderScale));
   }
 
   _casActive() {
@@ -1051,19 +1099,19 @@ export class SpaceRenderGraph {
       && (this.sceneTarget.width < this.width || this.sceneTarget.height < this.height);
   }
 
-  // FXAA takes the present pass when the raster equals the buffer and no MSAA ran: the
-  // renderer's resolved scene-sample eligibility (options.sceneSamples, mirroring bloom)
-  // or this graph's own multisampled scene target both retire it. Below native, CAS owns
-  // the pass instead — resolveFxaaActive's size equality already excludes that case.
+  _casScales() {
+    return this._casActive() && casSupportsScaling(this.sceneTarget.width, this.sceneTarget.height, this.width, this.height);
+  }
+
+  // Only a proven multisampled scene target can retire FXAA at native size.
   _fxaaActive() {
     if (!this.sceneTarget) return false;
-    const samples = Math.max(this.sceneTarget.samples || 0, Number(this.options.sceneSamples) || 0);
-    return resolveFxaaActive(this.sceneTarget.width, this.sceneTarget.height, this.width, this.height, samples);
+    return resolveFxaaActive(this.sceneTarget.width, this.sceneTarget.height, this.width, this.height, this.sceneTarget.samples);
   }
 
   _ensureCasTarget() {
-    const w = this.sceneTarget.width;
-    const h = this.sceneTarget.height;
+    const w = this._casScales() ? this.sceneTarget.width : this.width;
+    const h = this._casScales() ? this.sceneTarget.height : this.height;
     if (!this.casTarget || this.casTarget.width !== w || this.casTarget.height !== h) {
       if (this.casTarget) this.casTarget.dispose();
       recordPostRenderTargetAllocation('renderGraph:cas');
@@ -1225,12 +1273,10 @@ function solidTexture(r, g, b, a) {
   return texture;
 }
 
-function hdrTarget(width,height,depth,samples) {
+function hdrTarget(width, height, depth = false, samples = 0, packedMode = PACKED_HDR_MODE.OFF) {
   recordPostRenderTargetAllocation('renderGraph:hdr');
-  const target = new THREE.WebGLRenderTarget(width,height,{
-    type:THREE.HalfFloatType, format:THREE.RGBAFormat,
-    minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter,
-    depthBuffer:depth, stencilBuffer:false, samples:samples||0,
+  const target = new THREE.WebGLRenderTarget(width, height, {
+    ...packedHdrTargetOptions(packedMode, depth), samples,
   });
   target.texture.name = 'SpaceRenderGraph:HDR';
   if (depth) {

@@ -58,7 +58,7 @@ test('prepareResources links every opening program material, with or without CAS
   }
 });
 
-test('graph FXAA gate: native single-sampled only — MSAA eligibility or a sampled target retires it', () => {
+test('graph FXAA gate: only actual scene samples retire FXAA on a native raster', () => {
   const graphWith = ({ sceneW = 1280, sceneH = 720, samples = 0, sceneSamples = 0 } = {}) => Object.assign(
     Object.create(SpaceRenderGraph.prototype), {
       width: 1280, height: 720,
@@ -68,5 +68,5 @@ test('graph FXAA gate: native single-sampled only — MSAA eligibility or a samp
   assert.equal(graphWith()._fxaaActive(), true, 'native raster on a single-sampled target anti-aliases');
   assert.equal(graphWith({ sceneW: 640, sceneH: 360 })._fxaaActive(), false, 'below native is CAS territory');
   assert.equal(graphWith({ samples: 4 })._fxaaActive(), false, 'a multisampled scene target already anti-aliases');
-  assert.equal(graphWith({ sceneSamples: 4 })._fxaaActive(), false, 'renderer MSAA eligibility retires FXAA');
+  assert.equal(graphWith({ sceneSamples: 4 })._fxaaActive(), true, 'an unfulfilled MSAA request keeps FXAA');
 });

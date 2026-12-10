@@ -689,8 +689,8 @@ test('AO and zero/off bloom skip their pass families without skipping presentati
   assert.equal(renders.length, 3, 'zero strength also skips every bloom pass (scene, composite, FXAA present)');
   assert.equal(graph.diagnostics().bloomPasses, 0);
   graph.setOptions({ bloomStrength: 0.5 });
-  assert.equal(graph.diagnostics().bloomLevels, 4,
-    'turning bloom strength back on must recreate its pyramid');
+  assert.equal(graph.diagnostics().bloomLevels, 1,
+    'turning bloom strength back on recreates the small-raster bloom plan');
   graph.dispose();
 });
 

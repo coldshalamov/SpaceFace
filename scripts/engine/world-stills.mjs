@@ -7,12 +7,14 @@
 //   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
 //        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
+//        --mean-tolerance=N asserts bloom vs graph parity in 8-bit RGB on the selected stills.
 //   node scripts/engine/world-stills.mjs time [--only=id,id] [--resolution=720,1080]
 //        (fh2-perf-frame-bench: 240 frozen presented frames per still at the Balanced preset,
 //         1920x1080 viewport unless WS_VIEWPORT says otherwise; p50/p95 prepare+draw ms, draw
 //         calls, opaque program switches, scene objects, matrixWorld updates, heap/frame;
 //         JSON to .devshots/world-stills/time-bench.json, one TIME line per still)
 //   node scripts/engine/world-stills.mjs gpu [<id>] [--hide=particles|actors|deck|atmosphere]
+//        WS_GRAPH=1 measures the graph with the same Balanced scene and warmup.
 //        (Balanced at 1920x1080; WS_RESOLUTION=720 or 1080 restricts the default two rows per still)
 //        (per-pass and same-frame total GPU p50/p95 in .devshots/world-stills/gpu-bench.json)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
@@ -30,6 +32,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { startBenchServer } from '../lib/benchServer.mjs';
 import { loadPlaywright } from '../lib/load-playwright.mjs';
 
@@ -181,7 +184,7 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       const cap = await page.evaluate(() => window.__WS__.capture());
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
-      out.push({ still, digest, pop, facts, settle, submittedFrame: cap.submittedFrame, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+      out.push({ still, digest, pop, facts, settle, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
   } finally { await browser.close(); }
@@ -232,8 +235,29 @@ function diffPngs(expectedBuf, actualBuf) {
 
 const drawText = (d) => `${d.calls} calls ${d.triangles} tris ${d.programs} programs ${d.lights} lights`;
 
+function ownTreeSourceOverlay() {
+  const snapshot = process.env.OWNTREE_DIR;
+  if (!snapshot) return null;
+  // The Node loader already reads this snapshot. Serve those same runtime files to Chromium.
+  const paths = JSON.parse(readFileSync(join(snapshot, 'files.json'), 'utf8'));
+  const files = paths.filter((path) => /^(src|scripts\/lib|styles|vendor)\//.test(path)
+    && (!path.startsWith('vendor/') || /^vendor\/three\.(module|core)\.js$/.test(path)))
+    .map((path) => {
+      const body = readFileSync(join(snapshot, 'tree', path));
+      return { path, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex'), contentBase64: body.toString('base64') };
+    });
+  if (files.length === 0) return null;
+  const rows = files.map(({ path, sha256, bytes }) => [path, sha256, bytes].join('\0')).sort();
+  return {
+    schema: 'spaceface.sourceBaseline.v1',
+    sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(),
+    sourceOverlayDigest: createHash('sha256').update(rows.join('\0')).digest('hex'),
+    files,
+  };
+}
+
 async function runAll(wanted, flags = {}) {
-  const server = await startBenchServer();
+  const server = await startBenchServer({ sourceOverlay: ownTreeSourceOverlay() });
   const pw = await loadPlaywright();
   const groups = new Map();
   for (const s of wanted) groups.set(s.id, [s]);
@@ -249,7 +273,9 @@ async function runAll(wanted, flags = {}) {
         results.push(...got); break;
       }
       catch (error) {
-        const msg = String(error.message || error).split(String.fromCharCode(10))[0].slice(0, 200);
+        const message = String(error.message || error).split('\n');
+        const site = message.find((line) => /^\s+at https?:|^\s+at .* \(https?:/.test(line));
+        const msg = [message[0].slice(0, 200), site?.trim()].filter(Boolean).join(' ');
         if (flags.gpu || attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
         console.log(`  retry ${stills[0].id}: ${msg}`);
         await new Promise((r) => setTimeout(r, 4000));
@@ -269,6 +295,7 @@ function parseFlags(spec) {
 
 function comparePngs(aBuf, bBuf, label) {
   const a = PNG.sync.read(aBuf), b = PNG.sync.read(bBuf);
+  if (a.width !== b.width || a.height !== b.height) throw new Error('Compared stills have different raster dimensions');
   const w = a.width, h = a.height;
   const out = new PNG({ width: w * 3, height: h });
   let changed = 0, max = 0, sum = 0;
@@ -287,19 +314,29 @@ function comparePngs(aBuf, bBuf, label) {
 
 async function compare(specA, specB, wanted) {
   const A = parseFlags(specA), B = parseFlags(specB);
+  const tolerance = argv['mean-tolerance'] === undefined ? null : Number(argv['mean-tolerance']);
+  if (tolerance !== null && (typeof argv['mean-tolerance'] !== 'string'
+      || !Number.isFinite(tolerance) || tolerance < 0 || !wanted.length || process.env.WS_NORENDER)) {
+    throw new Error('--mean-tolerance needs a nonnegative number and at least one rendered still');
+  }
   const dir = join(WORK, 'compare'); mkdirSync(dir, { recursive: true });
   const t0 = Date.now();
   const ra = await runAll(wanted, A), rb = await runAll(wanted, B);
   let bad = 0;
-  for (const x of ra) {
-    const y = rb.find((r) => r.still.id === x.still.id), id = x.still.id;
-    if (x.error || !y || y.error) { bad++; console.log(`ERROR ${id}  ${x.error || (y && y.error) || 'missing'}`); continue; }
+  for (const { id } of wanted) {
+    const x = ra.find((r) => r.still.id === id), y = rb.find((r) => r.still.id === id);
+    if (!x || x.error || !y || y.error) { bad++; console.log(`ERROR ${id}  ${x?.error || y?.error || 'missing'}`); continue; }
     const c = comparePngs(x.png, y.png);
     const file = join(dir, `${id}__${specA}-vs-${specB}.png`.replace(/[^\w.+=-]/g, '_'));
     writeFileSync(file, c.png);
-    const same = x.pop.digest === y.pop.digest;
+    const same = x.digest === y.digest;
     const dl = ['calls', 'triangles', 'programs'].map((k) => `${k} ${x.draw[k]}->${y.draw[k]}`).join(', ');
-    console.log(`${id}  score ${c.pct.toFixed(3)}% px changed, mean delta ${c.mean.toFixed(3)}, max ${c.max}  [${dl}]${same ? '' : '  SIM DIFFERS between settings'}  ${file}`);
+    console.log(`${id}  ${x.postPath}->${y.postPath}, ${c.pct.toFixed(3)}% px changed, mean delta ${c.mean.toFixed(3)}, max ${c.max}  [${dl}]${same ? '' : '  SIM DIFFERS between settings'}  ${file}`);
+    if (tolerance !== null && (!x.settle.settled || !y.settle.settled || !x.submittedFrame || !y.submittedFrame || !same
+        || x.postPath !== 'bloom' || y.postPath !== 'renderGraph' || c.mean > tolerance)) {
+      bad++;
+      console.error(`FAIL ${id}: expected submitted bloom and graph frames from the same replay with mean RGB delta <= ${tolerance}`);
+    }
   }
   console.log(`COMPARE ${specA} vs ${specB}: ${ra.length} stills, ${bad} errors, ${((Date.now() - t0) / 1000).toFixed(0)}s wall. Panels are A | B | difference.`);
   process.exitCode = bad ? 1 : 0;
@@ -321,7 +358,9 @@ async function runGpuBench() {
   const stills = (id ? [id] : GPU_IDS).map(stillForTimeId);
   const rows = [];
   for (const res of resolution ? [resolution] : ['720', '1080']) {
-    const results = await runAll(stills, { gpu: true, preset: 'medium', resolution: res, hide });
+    const results = await runAll(stills, { gpu: true, preset: 'medium', resolution: res, hide,
+      ...(process.env.WS_GRAPH === '1' ? { graph: true } : {}),
+    });
     for (const result of results) {
       const { still, bench, error } = result;
       const row = { id: still.id, tick: still.tick, resolution: res, viewport: process.env.WS_VIEWPORT,
@@ -332,8 +371,8 @@ async function runGpuBench() {
         console.error(`${label} ERROR ${error}`);
         continue;
       }
-      const { adapter, preset, content, buffer, samples } = bench;
-      console.log(`${label} preset=${preset} content=${content.width}x${content.height} buffer=${buffer.width}x${buffer.height} adapter=${adapter}`);
+      const { adapter, preset, postPath, content, buffer, samples } = bench;
+      console.log(`${label} preset=${preset} post=${postPath} content=${content.width}x${content.height} buffer=${buffer.width}x${buffer.height} adapter=${adapter}`);
       for (const sample of samples) {
         const name = `${label} hide=${sample.hide ?? 'none'}`;
         if (sample.error) {
