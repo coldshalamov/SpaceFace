@@ -116,6 +116,7 @@ export {
 };
 import { createLiveGeometryAdmissionQueue } from './liveGeometryAdmission.js';
 import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
+import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming } from '../runtime/adventureArrival.js';
 import { createCameraGate, createShakeAdmission } from './shakeAdmission.js';
 import {
   clearanceCellInRange,
@@ -2657,7 +2658,17 @@ function tailCameraFollow(worldDt, frameAlpha, presented, cameraFrameDt) {
   // World-attached camera motion takes the world frame; the steered framing (and Photo's
   // free camera, while the world is paused) takes the wall present step (camera.js).
   this.cam.follow(worldDt, frameAlpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
+  placeHeliosArrivalPlanet(this);
   this._updateCameraOccluders(worldDt);
+}
+function placeHeliosArrivalPlanet(owner) {
+  const arrival = owner.state.render.heliosArrival;
+  if (!arrival || arrival.planetPlaced || arrival.enterEpoch !== owner.state.world?.enterSerial
+    || owner.cam.lookState()?.active?.kind !== 'framing') return;
+  arrival.planetPlaced = owner.spaceBg?.placeSignaturePlanet(owner.cam.obj, HELIOS_ARRIVAL_PLANET_SCREEN_X) === true;
+  if (arrival.planetPlaced && owner.state.mode === 'loading') {
+    owner.spaceBg.update(0, owner._bgTime, owner.cam.obj.position);
+  }
 }
 function tailContactShadowPool() {
   // CX-182: arena floors use laid outline shadows owned by floorMarks, never round blob discs.
@@ -20875,7 +20886,12 @@ export const render = {
       });
     });
     onBus('camera:zoom', payload => cam.applyZoomCommand(payload));
-    onBus('game:started', () => { if (cam.endDeathCam) cam.endDeathCam(); if (cam.snapToPlayer) cam.snapToPlayer(); });
+    onBus('game:started', () => {
+      cam.endDeathCam();
+      // Sector entry already snapped and queued the opening view under the launch veil.
+      const arrival = state.render.heliosArrival;
+      if (!arrival || arrival.enterEpoch !== state.world?.enterSerial) cam.snapToPlayer();
+    });
     onBus('save:loaded', () => { cam.endDeathCam(); cam.snapToRestoredPlayer(); });
     onBus('player:respawn', () => {
       if (cam.endDeathCam) cam.endDeathCam();
@@ -21006,6 +21022,7 @@ export const render = {
     // so a blind clearAllMeshes(keepPlayer) used to wipe the station/asteroids and leave the player
     // alone in empty space. reconcileMeshes() removes only meshes for entities that are gone.
     onBus('game:new', (opts = {}) => {
+      state.render.heliosArrival = null;
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
       vf.clearReadyPackagedBodies('game-new');
@@ -21510,6 +21527,7 @@ export const render = {
         // rotating residency disposed programs the kept meshes still referenced
         // (headed reattach run68 TDR / CONTEXT_LOST ~0.5s after instant enter).
         if (cam.snapToPlayer) cam.snapToPlayer();
+        heliosArrivalFraming(state, { sectorId: exactSectorId, enterEpoch }, cam);
         getLoadSession(this).opening.pendingPostOpeningSector = null;
         reattachResidentGpuMeshes(this);
         // Keep the reconcile armed: restore reissues entity ids, so the kept set may not cover
@@ -21551,6 +21569,7 @@ export const render = {
       // boundary. Its resident graph is not rebaked here; continuous authored work stays on the
       // spatial runway so a whole-sector decode/shader batch cannot compete with the crossing frame.
       this._applySectorLook(sector);
+      heliosArrivalFraming(state, { sectorId: exactSectorId, enterEpoch }, cam);
       this._updateHazardVisuals(sector);
       if (state.mode === 'loading' && sector) getLoadSession(this).opening.pendingPostOpeningSector = sector;
       if (state.mode !== 'loading' && continuous !== true && exactSectorId) {
@@ -32914,6 +32933,7 @@ export const render = {
     tryPresentedCall(this, 'camera-follow', () => {
       if (this.cam && typeof this.cam.follow === 'function') {
         this.cam.follow(0, undefined, undefined, this._cameraClearanceAt, undefined, this._foundrySet?.center);
+        placeHeliosArrivalPlanet(this);
       }
     });
     // This is the same pose/visibility seam as prepareFrame(), intentionally without residency

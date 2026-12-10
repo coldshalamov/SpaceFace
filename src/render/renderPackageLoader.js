@@ -1171,6 +1171,20 @@ class LoadedRenderPackage {
       };
 
       const planNodes = [root];
+      if (this.assetId === 'sf.render.helios-trade-hub') {
+        const template = this.#plan.entries[0].source;
+        for (const { source } of this.#plan.entries) {
+          if (!source.isMesh || !/^LOD0_Light_Berth_\d+_.*_floodlamp$/.test(source.name)) continue;
+          // The flight-static batch merges these meshes. Keep the lens centers for the berth-light census.
+          if (!source.geometry.boundingBox) source.geometry.computeBoundingBox();
+          const lens = new THREE.Object3D();
+          lens.name = source.name;
+          source.geometry.boundingBox.getCenter(lens.position);
+          template.worldToLocal(source.localToWorld(lens.position));
+          root.add(lens);
+          planNodes.push(lens);
+        }
+      }
       for (const primitive of prepared.primitives) {
         const object = new THREE.Mesh(primitive.geometry, primitive.material);
         object.name = primitive.name || `FlightPrimitive_${planNodes.length}`;

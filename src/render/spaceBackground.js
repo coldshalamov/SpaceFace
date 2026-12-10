@@ -3931,6 +3931,21 @@ export class SpaceBackground {
   // at the membership seam. The old background remains resident while the palette/intensity/nebula
   // controls ease over 1.5 seconds. Star positions and distant heroes are world presentation, not a
   // sector-local screen wipe; their ordinary settled refresh path is allowed to run after the seam.
+  placeSignaturePlanet(camera, screenX) {
+    const hero = this._signatureHeroAnchor;
+    if (hero?.kind !== 'planet' || !hero.screenNdc) return false;
+    const anchor = screenNdcToParallaxAnchor(camera, 2 * screenX - 1, hero.screenNdc[1],
+      camera.position, { bgY: this.bgY, heroDepth: HERO_DEPTH });
+    if (!anchor) return false;
+    hero.bx = anchor.bx;
+    hero.bz = anchor.bz;
+    if (this.planets[0]?.spec !== hero) {
+      this._clearResidentHeroes();
+      this._spawnPlanet(hero);
+    }
+    return true;
+  }
+
   onSectorEnter(sector, visualProfile = null) {
     const id = sector && sector.id;
     if (!id) return;

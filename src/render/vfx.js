@@ -516,6 +516,7 @@ import {
   StationBerthLightLayer,
   writeBerthSplatGeometry,
 } from './stationBerthLights.js';
+import { HELIOS_STATION_ID } from '../runtime/adventureArrival.js';
 import {
   ENGINE_WASH_RANGE_WU,
   ENGINE_WASH_SURFACE_KINDS,
@@ -9645,6 +9646,12 @@ export const vfx = {
     const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
     const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
     const selected = selectBerthFixtures(fixtures, pl.x, pl.z, BERTH_FLOOD_MAX_LIVE);
+    let arrivalAge = Infinity;
+    const arrival = this.state.render?.heliosArrival;
+    if (arrival && arrival.enterEpoch === this.state.world?.enterSerial) {
+      if (this.state.mode === 'flight') arrival.lightStartS ??= t;
+      arrivalAge = t - (arrival.lightStartS ?? Infinity);
+    }
     const isSelected = (key) => {
       for (let i = 0; i < selected.length; i++) if (selected[i].key === key) return true;
       return false;
@@ -9681,9 +9688,18 @@ export const vfx = {
     for (let i = 0; i < selected.length; i++) {
       const fixture = selected[i];
       const preset = berthFloodPreset(fixture.ownerClass);
-      const level = berthFloodEnvelope(envelopes.get(fixture.key) || 0, true, dt);
-      envelopes.set(fixture.key, level);
+      const level = berthFloodEnvelope(envelopes.get(fixture.key) || 0, true, dt,
+        fixture.stationId === HELIOS_STATION_ID ? arrivalAge : Infinity, fixture.berth);
       let slot = this._findSustainedEventLight(fixture.key);
+      if (level === 0) {
+        if (slot) {
+          this._retireEventLightSlot(slot);
+          held--;
+        }
+        envelopes.delete(fixture.key);
+        continue;
+      }
+      envelopes.set(fixture.key, level);
       if (!slot) {
         slot = held < BERTH_FLOOD_MAX_LIVE ? this._claimEventLightSlot(preset.priority, fixture.key) : null;
         if (!slot) {

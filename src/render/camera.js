@@ -585,7 +585,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _centralClampScratch = { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
   const _screenOffsetClampScratch = { x: 0, z: 0, clamped: false, screenFraction: 0, projection: {} };
 
-  function snapToEntity(p) {
+  function snapToEntity(p, preserveWaitingFraming = false) {
     if (!p || !p.pos || !Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return false;
     const frameOrigin = readFrameOrigin(state, _frameOriginScratch);
     globalToFrame(p.pos, frameOrigin, _playerLocalScratch);
@@ -613,7 +613,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     cam.lookAt(c.focus.x, 0, c.focus.z);
     _lookAtCache.eyeX = NaN;
     cam.updateMatrixWorld(true);
-    _directorFrame = cameraDirector.reset(px, pz, _dynamicZoom);
+    _directorFrame = cameraDirector.reset(px, pz, _dynamicZoom, preserveWaitingFraming);
     _snappedPlayerId = p.id;
     return true;
   }
@@ -692,7 +692,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     setZoom(z, pilotControlled = true) {
       const next = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(z, c.zoom || DEFAULT_ZOOM)));
       if (next !== c.zoom) _industrialZoomRevision++;
-      if (pilotControlled) foundryOpening.dismiss(state.run);
+      if (pilotControlled) {
+        cameraDirector.cancelLookKind('framing');
+        foundryOpening.dismiss(state.run);
+      }
       c.zoom = next;
       lastOpeningZoomRequest = next;
     },
@@ -919,8 +922,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     follow(dt, alphaParam, presentedLocal, clearanceAt, wallDt, foundryCenter) {
       trailerStaging.step(this);
       // Phone pinch writes the request directly so it can use the phone's wider zoom range.
-      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight' && state.render && getLoadSession(state.render).veil.liftCost?.release === true) {
-        foundryOpening.dismiss(state.run);
+      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight') {
+        cameraDirector.cancelLookKind('framing');
+        if (state.render && getLoadSession(state.render).veil.liftCost?.release === true) foundryOpening.dismiss(state.run);
       }
       lastOpeningZoomRequest = c.zoom;
       const worldDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1 / 15) : 0;
@@ -937,6 +941,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // photo mode exits) is an idempotent no-op on the graph.
       syncPhotoFilterStage(state);
       if (photo && photo.active && photo.freeCamera !== false) {
+        cameraDirector.cancelLookKind('framing');
         foundryOpening.dismiss(state.run);
         _racingBlend.mix = 0;
         stepPhotoFreeCamera(photo, state.input, wallStepDt);
@@ -976,7 +981,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       let recoverEase = false;
       if (p && p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)) {
         if (_snappedPlayerId !== p.id || !Number.isFinite(c.focus.x) || !Number.isFinite(c.focus.z)) {
-          snapToEntity(p);
+          snapToEntity(p, true);
         }
         // Frame-local player target: composition biases stay relative (global deltas === local deltas).
         // Prefer the exact pose the hull was drawn at this frame (the presented mesh position); the
@@ -1023,7 +1028,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const focusGap = Math.hypot(c.focus.x - fx, c.focus.z - fz);
         if (_directorFrame.mode === CameraDirectorMode.FOLLOW
           && focusGap > Math.max(320, _dynamicZoom * 2.6)) {
-          snapToEntity(p);
+          // Adventure seats the pilot after sector:enter, before the opening look starts.
+          snapToEntity(p, true);
           // snapToEntity wrote the scratch from the raw pos; restore the presented anchor.
           resolvePlayerAnchorLocal(
             p,
