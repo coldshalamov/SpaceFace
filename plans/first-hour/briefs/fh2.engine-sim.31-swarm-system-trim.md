@@ -14,6 +14,12 @@
 - **Deletes:** No-op system updates in the Swarm queue.
 - **Done means on:** On: the Swarm queue is the trimmed one. No flag, no default-off switch.
 - **Check:** node --test test/swarm-scope-noop.test.mjs and the manifest tests; check:sim and lock through own-tree (replay-exact). Replay-exact: every replay and the check:sim golden stay unchanged; a moved hash is a bug in this job.
+- **Lead correction (12-09, verified at HEAD):**
+  1. **Drop `gyreHud`** — phantom: no file/declaration at HEAD (stale inventory/comment only).
+  2. **Plants (b) already landed** (door lists, sector activation, 6Hz stride: 658b833/ea2aef/1cae9a7) — verify/prove only in test, do not rebuild plantsRuntime.
+  3. **Item (c) mostly stays ALWAYS** (expected, name in report): titles stunt-witness sweep (titles.js:691), chronicler ingests/publishes in Swarm (chronicler.js:219), voiceArbiter steps queue (voiceArbiter.js:995) all do Swarm work — rescope only if per-system 120-tick no-op proof actually passes.
+  4. **30/30b pattern governs:** SYSTEM_IDLE/hasWork landed; five faction owners stay COMBAT_FLIGHT+sleep (manifest:935-942) — do not rescope them. Swarm presentation owners (survivalHud, swarmJuiceHud, crucibleFocus — presentationRegistry:62) must NOT blanket-rescope to ADVENTURE; exclude via worker partition/hasWork path instead (their DOM work stays presentation-side, worker queue drops them).
+  5. Replay-exact stands (jobs-v2 movesSim:true is stale): moved hash = bug, revert that rescope. Own files clean; neighbouring dirty HUDs are unrelated ensureStyle refactor — own-tree serves HEAD, never adopt.
 - **Budget:** 80 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-30, fh2-engine-sim-30b
 - **Wave:** 2
