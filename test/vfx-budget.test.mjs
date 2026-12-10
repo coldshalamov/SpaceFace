@@ -134,9 +134,7 @@ test('QuarksVfxSystem scales burst counts and caps additive particles under vfxB
   const q = new QuarksVfxSystem();
   q.attach(scene);
   q.setBudgetActive(true);
-  for (let i = 0; i < 20; i++) q.spawnImpact(0, 0, 0, 0, 1, 0, false, 3);
-  assert.ok(q.impactSpall.particleNum <= VFX_BUDGET.quarksAdditiveCaps.impactSpall,
-    `impactSpall (${q.impactSpall.particleNum}) capped at ${VFX_BUDGET.quarksAdditiveCaps.impactSpall}`);
+  for (let i = 0; i < 20; i++) q.spawnShieldImpact(0, 0, 0, 0, 1, 0);
   for (let i = 0; i < 20; i++) q.spawnShieldBreak(0, 0, 0, 24);
   assert.ok(q.shieldShards.particleNum <= VFX_BUDGET.quarksAdditiveCaps.shieldShards,
     `shieldShards (${q.shieldShards.particleNum}) capped at ${VFX_BUDGET.quarksAdditiveCaps.shieldShards}`);

@@ -1,6 +1,7 @@
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { explosionRuptureFamily } from '../combat/explosionRupture.js';
 import { explosionPattern01, explosionPatternSigned } from '../combat/phasedExplosions.js';
+import { hash32 } from '../../core/rng.js';
 
 // destruction_light port palette, as plain frozen RGB records. The explosion-phase capture
 // harnesses drive the emitters through a prototype facade that has no THREE.Color scratch
@@ -8,8 +9,6 @@ import { explosionPattern01, explosionPatternSigned } from '../combat/phasedExpl
 // allocation-free without touching shared scratch state.
 const DESTRUCTION_LIGHT_JET_CORE = Object.freeze({ r: 0xdf / 255, g: 0xf2 / 255, b: 1.0 });
 const DESTRUCTION_LIGHT_JET_TAIL = Object.freeze({ r: 0x2f / 255, g: 0x6c / 255, b: 1.0 });
-const DESTRUCTION_LIGHT_CINDER_CORE = Object.freeze({ r: 1.0, g: 0xd9 / 255, b: 0xa0 / 255 });
-const DESTRUCTION_LIGHT_CINDER_TAIL = Object.freeze({ r: 0x7a / 255, g: 0x1f / 255, b: 0x04 / 255 });
 // Mineral debris cools the way stone does: a pale freshly-split face that darkens to rock,
 // never an ember. Matte radiance — lit matter, not a firework.
 const DESTRUCTION_MINERAL_CHIP_CORE = Object.freeze({ r: 0xe9 / 255, g: 0xe2 / 255, b: 0xcf / 255 });
@@ -38,14 +37,7 @@ export function createExplosionPresentationMethods({
   SPR_RING,
 }) {
   return {
-  // destruction_light port (VFX NEXT recipe): the beats that make a light hull's death
-  // specifically a SHIP dying rather than a generic fireball — the drive over-runs for a moment
-  // and dumps one directional jet back along the hull's own heading before it cuts, and a few
-  // cinders outlive the flash. The recipe's "not a small heavy explosion" structure (no pressure
-  // front, no secondaries, breakup as the body) is already the live small/ordinary phased path;
-  // these are the ship-specific beats that path lacked. Deterministic off the entry serial like
-  // every explosion-phase element — never Math.random in this emitter. Capital hulls keep their
-  // own beat sheet untouched.
+  // A light hull's drive vents once through the stern before it cuts.
   _emitDestructionLightBeats(entry, scale, reduced) {
     if (!entry || entry.classId === 'capital') return;
     const x = entry.x;
@@ -76,19 +68,7 @@ export function createExplosionPresentationMethods({
       this._spawnSprite(SPR_FLASH, sternX, 0.85, sternZ, 0.14,
         2.8 * scale, 0.6 * scale, reduced ? 0.45 : 0.78, 0, '#eaf6ff', vx * 0.25, vz * 0.25, 1.6, jetAngle);
     }
-    // Long cinders drifting on the inherited velocity: the part of a light death still on screen
-    // a second later — what makes a firefight leave a trace.
-    const cinders = reduced ? 3 : 6;
-    const baseAngle = Math.atan2(entry.dirZ, entry.dirX);
-    for (let k = 0; k < cinders; k++) {
-      const a = baseAngle + explosionPatternSigned(serial, 'ignition', k, 29) * 1.6;
-      const s2 = (30 + explosionPattern01(serial, 'ignition', k, 30) * 105) * (reduced ? 0.55 : 1);
-      this._spawnParticle(x, z,
-        vx * 0.85 + Math.cos(a) * s2, vz * 0.85 + Math.sin(a) * s2,
-        1.25 + explosionPattern01(serial, 'ignition', k, 31) * 1.45,
-        1.35 * scale, 0.25 * scale,
-        DESTRUCTION_LIGHT_CINDER_CORE, DESTRUCTION_LIGHT_CINDER_TAIL, 0.45, 0, 0, a, 0.75);
-    }
+
   },
 
   // A kill is an event: a tight hot flash for a beat, a fireball sized to what was hit,
@@ -203,46 +183,6 @@ export function createExplosionPresentationMethods({
         this._spawnSprite(SPR_FLASH, x, 1.6, z, 0.09, rupS0, rupS1, 0.78, 0,
           '#ffe6ba', vx * 0.22, vz * 0.22, 1, dirAngle + 0.7);
       }
-      // Glowing chunks of the ship: readable at gameplay scale, cooling from white-gold to ember,
-      // and carrying the victim's travel momentum downrange.
-      const chunks = capital ? 12 : (entry.classId === 'heavy' ? 9 : (entry.classId === 'small' ? 7 : 8));
-      const contactAngle = collisionCrush && entry.hasNormal
-        ? Math.atan2(entry.normalZ || 0, entry.normalX || 1) + Math.PI
-        : dirAngle;
-      for (let k = 0; k < chunks; k++) {
-        const spread = collisionCrush ? Math.PI * 0.58 : Math.PI;
-        const a = contactAngle + (explosionPatternSigned(entry.serial, 'rupture', k, 61) * spread);
-        const spd = (32 + explosionPattern01(entry.serial, 'rupture', k, 62) * 76) * Math.min(2.2, diameter / 38);
-        this._spawnParticle(x, z, vx * (collisionCrush ? 0.86 : 0.84) + Math.cos(a) * spd,
-          vz * (collisionCrush ? 0.86 : 0.84) + Math.sin(a) * spd,
-          (capital ? 1.65 : 1.35) + explosionPattern01(entry.serial, 'rupture', k, 63) * (capital ? 1.35 : 1.0),
-          (3.0 + explosionPattern01(entry.serial, 'rupture', k, 64) * 2.4) * Math.min(2, diameter / 46 + 0.65), 1.0,
-          DESTRUCTION_LIGHT_CINDER_CORE, DESTRUCTION_LIGHT_CINDER_TAIL, 0.42, 0, 0, a, 0.88);
-      }
-      // Fast directional spark/shrapnel streaks aligned along resultant (ship + blast) velocity.
-      if (typeof this._spawnProjectileTrailStreak === 'function') {
-        const streakCount = reduced ? 3 : (capital ? 8 : 6);
-        const hullScale = Math.max(0.95, Math.min(2.2, r / 10));
-        for (let k = 0; k < streakCount; k++) {
-          const a = contactAngle + explosionPatternSigned(entry.serial, 'rupture', k, 81) * (collisionCrush ? 1.55 : Math.PI);
-          const sp = (46 + explosionPattern01(entry.serial, 'rupture', k, 82) * 74) * Math.min(1.8, hullScale);
-          const rvx = vx * 0.86 + Math.cos(a) * sp;
-          const rvz = vz * 0.86 + Math.sin(a) * sp;
-          const rspd = Math.hypot(rvx, rvz) || 1;
-          const rax = rvx / rspd;
-          const raz = rvz / rspd;
-          this._spawnProjectileTrailStreak(
-            x + rax * r * 0.25, 0.72, z + raz * r * 0.25,
-            0.22 + explosionPattern01(entry.serial, 'rupture', k, 83) * 0.16,
-            (0.28 + explosionPattern01(entry.serial, 'rupture', k, 84) * 0.22) * hullScale,
-            (6.5 + explosionPattern01(entry.serial, 'rupture', k, 85) * 6.5) * hullScale,
-            reduced ? 0.48 : 0.90,
-            k % 2 === 0 ? '#fff0c4' : '#ff9f46',
-            rvx * 0.72, rvz * 0.72,
-            rax, raz, 0.84,
-          );
-        }
-      }
       // CX-182: Foundry deck scorches are owned exclusively by src/render/floorMarks.js
       // (single 512-mark instanced ring alive for the whole run). HullScorchPool remains for
       // hull-attached battle scars only.
@@ -264,7 +204,29 @@ export function createExplosionPresentationMethods({
     }
   },
 
+  _spawnExplosionEmbers(entry) {
+    const pool = this._leanEffects;
+    if (!pool || this._tableVfxCulled(entry.x, entry.z)) return;
+    const local = this._toLocalXZ(entry.x, entry.z, this._spawnLocalXZ);
+    const massScale = Math.max(0, Math.min(1, ((entry.mass ?? 16) - 16) / (200 - 16)));
+    const count = 10 + Math.round(8 * massScale);
+    const travel = this.state?.settings?.video?.motionReduce ? 0.5 : 1;
+    const angle = Math.atan2(entry.dirZ, entry.dirX);
+    for (let i = 0; i < count; i++) {
+      const seed = hash32(entry.serial, i);
+      const a = angle + explosionPatternSigned(entry.serial, 'rupture', i, 61) * Math.PI;
+      const speed = (18 + explosionPattern01(entry.serial, 'rupture', i, 62) * 52) * travel;
+      const lift = (22 + explosionPattern01(entry.serial, 'rupture', i, 63) * 38) * travel;
+      pool.spawnEmber(local.x, 0.7, local.z,
+        (entry.targetVelocityX || 0) * 0.8 + Math.cos(a) * speed, lift,
+        (entry.targetVelocityZ || 0) * 0.8 + Math.sin(a) * speed, seed);
+    }
+  },
+
   _emitExplosionPhase(phase, entry) {
+    if (phase === 'debris' && explosionRuptureFamily(entry) !== 'mineral') {
+      this._spawnExplosionEmbers(entry);
+    }
     if (this._explosionRupture?.emitPhase(phase, entry, this.state?.settings)) {
       // Solid spall remains in the existing debris phase. Primary material is now a fracture
       // fan, armor throat, open reactor cavity or rolling fuel sheet; never stacked ball lobes.
@@ -353,28 +315,6 @@ export function createExplosionPresentationMethods({
         reduced ? 0.72 : 1.0, 0.0, '#ffffff',
         entry.dirX * 2, entry.dirZ * 2, isSmall ? 1.8 : 2.25, dirAngle);
       if (isSmall) {
-        // A compact body's identity is a hot asymmetric snap and departing fragments. Full motion
-        // gets a three-point biased envelope plus one offset combustion lobe so the event survives
-        // the ordinary chase camera; reduced mode retains its accepted quieter two-fragment fallback.
-        // Neither path borrows the ordinary shock ring.
-        const fragmentCount = reduced ? 2 : 3;
-        for (let k = 0; k < fragmentCount; k++) {
-          const angleOffset = reduced
-            ? (k === 0 ? -0.46 : 0.46)
-            : (k === 0 ? -0.72 : (k === 1 ? 0.08 : 0.58));
-          const a = dirAngle + angleOffset;
-          this._spawnProjectileTrailStreak(
-            x + Math.cos(a) * r * 0.04, 0.23,
-            z + Math.sin(a) * r * 0.04,
-            reduced ? 0.30 : 0.38 + k * 0.03,
-            (reduced ? 0.09 : 0.11) * scale,
-            (reduced ? 2.8 : 4.3 + k * 0.35) * scale,
-            reduced ? 0.34 : (k === 1 ? 0.78 : 0.68),
-            k === 0 ? '#fff0c0' : '#ff8a38',
-            Math.cos(a) * (reduced ? 18 : 22 + k * 2) * scale,
-            Math.sin(a) * (reduced ? 18 : 22 + k * 2) * scale,
-            Math.cos(a), Math.sin(a));
-        }
         if (!reduced) {
           const lobeAngle = dirAngle - 0.34;
           this._spawnSprite(SPR_COMBUSTION,
@@ -430,9 +370,6 @@ export function createExplosionPresentationMethods({
           internalRoll + centered * 0.24
             + explosionPatternSigned(entry.serial, phase, k, 2) * 0.18);
       }
-      this._impactParticleCone(baseX, baseZ, dirAngle + side * 0.8, 0.86, 8, 25,
-        Math.round((reduced ? 3 : 5) * burst * scale), 0.38, 0.42 * scale,
-        '#ffe0a0', '#6a1608', 1.5);
       return;
     }
 
@@ -500,20 +437,7 @@ export function createExplosionPresentationMethods({
           entry.dirZ * (3 + explosionPattern01(entry.serial, phase, k, 6) * 5) * scale
             + tangentZ * normalized * 3,
           1.08 + explosionPattern01(entry.serial, phase, k, 7) * 0.30, roll);
-        const tongueCount = entry.classId === 'capital' ? 2 : 1;
-        if (k < tongueCount) {
-          const debrisAngle = dirAngle + (k ? 0.42 : -0.28)
-            + explosionPatternSigned(entry.serial, phase, k, 8) * 0.12;
-          this._spawnProjectileTrailStreak(
-            x + Math.cos(debrisAngle) * r * 0.10, 0.24,
-            z + Math.sin(debrisAngle) * r * 0.10,
-            0.36 + explosionPattern01(entry.serial, phase, k, 9) * 0.16,
-            r * 0.012 * scale,
-            r * scale * (0.24 + explosionPattern01(entry.serial, phase, k, 10) * 0.14),
-            reduced ? 0.20 : 0.34, k % 2 ? '#ff7a2c' : '#ffd08a',
-            Math.cos(debrisAngle) * (10 + explosionPattern01(entry.serial, phase, k, 11) * 10) * scale,
-            Math.sin(debrisAngle) * (10 + explosionPattern01(entry.serial, phase, k, 11) * 10) * scale);
-        }
+
       }
       // A normal-blended, lopsided cooling sheath preserves the rupture silhouette when reduced
       // flash shortens additive combustion. It expands slowly, stays directional, and cannot read
@@ -527,12 +451,6 @@ export function createExplosionPresentationMethods({
         reduced ? '#a65335' : '#7e3e2d',
         entry.dirX * 1.8 + tangentX * 0.7, entry.dirZ * 1.8 + tangentZ * 0.7,
         2.15, dirAngle + 0.31);
-      this._impactParticleCone(x, z, dirAngle,
-        entry.classId === 'capital' ? 1.55 : (entry.classId === 'small' ? 1.15 : 1.42),
-        14, entry.classId === 'capital' ? 42 : 36,
-        Math.round((entry.classId === 'capital' ? 10 : 6) * burst * scale * (reduced ? 0.62 : 1)),
-        entry.classId === 'capital' ? 0.72 : 0.52, 0.36 * scale,
-        '#ffe3a0', '#65301d', 1.35);
       // Rupture heat. Two compact white cores offset along the tear axis (never centred, so they
       // cannot rebuild the radial flower the phase is written to avoid). Brightness carries the
       // energy and the combustion cards carry the shape; neither job is done by making the orange
@@ -581,61 +499,6 @@ export function createExplosionPresentationMethods({
     }
 
     if (phase === 'debris') {
-      // Debris is made of narrow moving fragments carrying the victim's travel momentum plus
-      // outward burst velocity so the wreck scatter sweeps downrange instead of hovering in place.
-      const vx = Number.isFinite(entry.targetVelocityX) ? entry.targetVelocityX : 0;
-      const vz = Number.isFinite(entry.targetVelocityZ) ? entry.targetVelocityZ : 0;
-      const fanCount = Math.max(3, Math.round((entry.classId === 'capital' ? 14 : isSmall ? 6 : 9)
-        * burst * (reduced ? 0.65 : 1)));
-      const fanSpread = entry.classId === 'capital' ? 1.92 : 1.62;
-      for (let k = 0; k < fanCount; k++) {
-        const normalized = fanCount > 1 ? k / (fanCount - 1) - 0.5 : 0;
-        const a = dirAngle + normalized * fanSpread
-          + explosionPatternSigned(entry.serial, phase, k, 0) * 0.11;
-        const speed = (entry.classId === 'capital' ? 18 : 15)
-          + explosionPattern01(entry.serial, phase, k, 1) * (entry.classId === 'capital' ? 38 : 28);
-        const rvx = vx * 0.80 + Math.cos(a) * speed * scale;
-        const rvz = vz * 0.80 + Math.sin(a) * speed * scale;
-        const rspd = Math.hypot(rvx, rvz) || 1;
-        const rax = rvx / rspd;
-        const raz = rvz / rspd;
-        const longLived = entry.classId === 'capital' && k % 4 === 0;
-        this._spawnProjectileTrailStreak(
-          x + rax * r * 0.14, 0.42, z + raz * r * 0.14,
-          (longLived ? 1.75 : (entry.classId === 'capital' ? 0.96 : 0.72))
-            + explosionPattern01(entry.serial, phase, k, 2) * 0.34,
-          (0.14 + explosionPattern01(entry.serial, phase, k, 3) * 0.10) * scale,
-          (1.8 + explosionPattern01(entry.serial, phase, k, 4)
-            * (entry.classId === 'capital' ? 2.4 : 1.7)) * scale,
-          reduced ? 0.28 : (0.52 + explosionPattern01(entry.serial, phase, k, 5) * 0.26),
-          k % 3 === 0 ? '#ffe6b5' : '#e07a3d',
-          rvx, rvz,
-          rax, raz);
-      }
-      if (entry.classId === 'capital') {
-        const reverseCount = reduced ? 2 : 4;
-        for (let k = 0; k < reverseCount; k++) {
-          const normalized = reverseCount > 1 ? k / (reverseCount - 1) - 0.5 : 0;
-          const a = dirAngle + Math.PI + normalized * 1.18
-            + explosionPatternSigned(entry.serial, phase, k, 6) * 0.10;
-          const speed = 12 + explosionPattern01(entry.serial, phase, k, 7) * 26;
-          const rvx = vx * 0.45 + Math.cos(a) * speed;
-          const rvz = vz * 0.45 + Math.sin(a) * speed;
-          const rspd = Math.hypot(rvx, rvz) || 1;
-          this._spawnProjectileTrailStreak(x, 0.38, z,
-            1.0 + explosionPattern01(entry.serial, phase, k, 8) * 0.44,
-            (0.11 + explosionPattern01(entry.serial, phase, k, 9) * 0.08) * scale,
-            (1.4 + explosionPattern01(entry.serial, phase, k, 10) * 1.6) * scale,
-            reduced ? 0.22 : 0.42,
-            k % 2 ? '#c45b2f' : '#e2c197', rvx, rvz,
-            rvx / rspd, rvz / rspd);
-        }
-      }
-      this._impactParticleCone(x, z, dirAngle, fanSpread,
-        14, entry.classId === 'capital' ? 48 : 36,
-        Math.round((entry.classId === 'capital' ? 10 : 6) * burst * (reduced ? 0.6 : 1)),
-        entry.classId === 'capital' ? 1.25 : 0.9, 0.48 * scale,
-        '#f2d2a2', '#33231c', 0.65);
       return;
     }
 
@@ -681,19 +544,7 @@ export function createExplosionPresentationMethods({
           1.18 + explosionPattern01(entry.serial, phase, k, 6) * 0.54,
           a + explosionPatternSigned(entry.serial, phase, k, 7) * 0.28);
       }
-      // A few slow cooling fragments keep the source direction legible inside the residue without
-      // turning the smoke into identical circular puffs or extending gameplay obstruction.
-      const emberCount = entry.classId === 'capital' ? (reduced ? 2 : 4) : 2;
-      for (let k = 0; k < emberCount; k++) {
-        const a = dirAngle + (k - (emberCount - 1) * 0.5) * 0.52
-          + explosionPatternSigned(entry.serial, phase, k, 8) * 0.12;
-        this._spawnProjectileTrailStreak(x, 0.18, z,
-          entry.classId === 'capital' ? 1.65 + k * 0.11 : 0.78 + k * 0.08,
-          0.045 * scale, (0.72 + k * 0.23) * scale,
-          reduced ? 0.13 : 0.23, k % 2 ? '#a64b2c' : '#d78a52',
-          Math.cos(a) * (4 + k * 1.8), Math.sin(a) * (4 + k * 1.8),
-          Math.cos(a), Math.sin(a));
-      }
+
     }
   },
 

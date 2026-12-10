@@ -133,15 +133,13 @@ test('transient glow, flipbook, and gas settings cap HDR/opacity and stay readab
   const entry = { x: 16, z: -5, radius: 14, classId: 'ordinary', sourceType: 'ship', serial: 1, dirX: 1, dirZ: 0 };
   function capture(phase, settings = {}) {
     const spawned = [];
-    let particles = 0;
     const host = {
       ...methods,
       state: { settings },
       _spawnSprite: (...args) => spawned.push(args),
-      _spawnParticle: () => { particles++; },
     };
     host._emitPaintedExplosionBody(phase, entry);
-    return { spawned, particles };
+    return { spawned };
   }
   const ignition = capture('ignition');
   const flash = ignition.spawned.find((a) => a[0] === kinds.SPR_FLASH);
@@ -151,12 +149,10 @@ test('transient glow, flipbook, and gas settings cap HDR/opacity and stay readab
   assert.ok(Math.abs(y) <= 2 && life <= 0.12, 'ignition is seated at the hull and clears immediately');
   assert.ok(startSize < endSize && endSize < 24, 'ignition grows only within the local hull scale');
   assert.ok(opacity > 0 && opacity <= 1 && endOpacity === 0, 'the local punch fades out');
-  assert.ok(ignition.particles > 0, 'the shared light death method emits its cinders');
 
   const reduced = capture('ignition', { video: { flashReduce: true } });
   const reducedFlash = reduced.spawned.find((a) => a[0] === kinds.SPR_FLASH);
   assert.ok(reducedFlash[7] > 0 && reducedFlash[7] < opacity && reducedFlash[7] <= 0.65);
-  assert.ok(reduced.particles > 0 && reduced.particles < ignition.particles, 'reduced flash keeps a smaller readable beat');
 
   const smoke = capture('residue').spawned.filter((a) => a[0] === kinds.SPR_PUFF);
   assert.equal(smoke.length, 2);

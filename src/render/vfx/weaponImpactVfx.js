@@ -19,6 +19,8 @@ import { gunFamilyOf } from '../../data/gunFamilies.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 import { worldNowFor } from '../worldFrame.js';
+import { hash32 } from '../../core/rng.js';
+import { spawnImpactSparks } from './combatContactVfx.js';
 
 // The VFX instance remains the event, beam, and shared-pool owner. These methods render its
 // existing weapon-fire and impact pictures without a second pool or lifecycle.
@@ -84,11 +86,15 @@ export function createWeaponImpactVfxMethods({
             if (!reduced) {
               this._spawnSprite(SPR_COMBUSTION, x, 0.38, z, 0.18, 0.8, 2.0,
                 0.76, 0, '#ffd68a', dx * 3, dz * 3, 1.2, back + variation * 0.6);
-              for (let i = 0; i < 5; i++) {
-                const a = back + (i - 2) * 0.48 + (variation - 0.5) * 0.4;
-                const vx = Math.cos(a), vz = Math.sin(a), speed = 18 + 24 * (0.5 + 0.5 * Math.sin(n + i * 2.1));
-                this._spawnProjectileTrailStreak(x, 0.30, z, 0.20 + variation * 0.08, 0.12 + (i % 2) * 0.04, 2.6 + variation,
-                  0.78, i % 2 ? '#ff7730' : '#fff0a8', vx * speed, vz * speed, vx, vz);
+              const pool = this._leanEffects;
+              if (pool && !this._tableVfxCulled(x, z)) {
+                const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+                for (let i = 0; i < 5; i++) {
+                  const a = back + (i - 2) * 0.48 + (variation - 0.5) * 0.4;
+                  const speed = 18 + 24 * (0.5 + 0.5 * Math.sin(n + i * 2.1));
+                  pool.spawnEmber(local.x, 0.3, local.z, Math.cos(a) * speed, 12 + i * 4, Math.sin(a) * speed,
+                    hash32(p.ownerId, p.beamKey, n, i));
+                }
               }
               this._eventLight({ x, z }, 'impact', { color: '#ff381c', peak: 2.8, decay: 7, distance: 24, sizeMul: 1.25 });
             }
@@ -358,33 +364,6 @@ export function createWeaponImpactVfxMethods({
       || profile.mode === 'penetration-streak'
       || profile.mode === 'concussive-slam'
       || profile.mode === 'radial-shove';
-    if (presenterHit && !keepLegacyHit) {
-      if (presenterHit.sparks) {
-        const approach = p && (p.approach || p.dir) || null;
-        let ax = approach && Number(approach.x) || 0;
-        let az = approach && Number(approach.z) || 0;
-        const approachLen = Math.hypot(ax, az) || 1;
-        ax /= approachLen;
-        az /= approachLen;
-        let nx = p && p.normal && Number(p.normal.x);
-        let nz = p && p.normal && Number(p.normal.z);
-        if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.hypot(nx, nz) < 1e-6) {
-          nx = -ax || 1;
-          nz = -az;
-        }
-        const normalAngle = Math.atan2(nz, nx);
-        this._impactParticleCone(
-          pos.x + nx * 0.42 * scale, pos.z + nz * 0.42 * scale,
-          normalAngle, 0.72, 18, 42,
-          Math.max(2, Math.round((profile.fragmentCount || 4) * (this._burst || 1) * 0.8)),
-          (profile.life || 0.16) * 1.15,
-          recipe.hull.sparkScale || 0.85,
-          profile.coreColor, profile.accentColor, 2.6,
-        );
-      }
-      this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield);
-      return;
-    }
     const approach = p && (p.approach || p.dir) || null;
     let ax = approach && Number(approach.x) || 0;
     let az = approach && Number(approach.z) || 0;
@@ -406,8 +385,19 @@ export function createWeaponImpactVfxMethods({
     // residue a fraction of a world unit along the outward normal while keeping the gouge attached.
     const surfaceX = pos.x + nx * 0.42 * scale;
     const surfaceZ = pos.z + nz * 0.42 * scale;
-    const shieldColor = this._shieldColor(fid);
-    const materialColor = hitShield ? shieldColor : profile.accentColor;
+    const reducedSparks = this._isReduced();
+    const sparkEnergy = Math.max(0, p.damage ?? p.amount ?? 18);
+    const sparkCount = (2 + sparkEnergy / 8) * (recipe.hull.sparks ? 1 : 0.65) * (reducedSparks ? 0.5 : 1);
+    const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
+    if (contact) contact.sparksPictured = true;
+    if (!this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed)) {
+      const reach = Math.min(1.8, (0.8 + sparkEnergy / 150) * (recipe.hull.sparkScale || 1))
+        * (reducedSparks ? 0.65 : 1);
+      this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.05, 18 * reach, 60 * reach,
+        sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
+    }
+    if (presenterHit && !keepLegacyHit) return;
+    const materialColor = hitShield ? this._shieldColor(fid) : profile.accentColor;
     const burst = this._burst || 1;
 
     // HIT-FEEL-1 — the surface answers as the material it is. The family branches below make a
@@ -442,8 +432,6 @@ export function createWeaponImpactVfxMethods({
       this._impactPartialAdmission = false;
       if (materialPictured && contact) contact.damagePictured = true;
     }
-
-    this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield);
 
     switch (profile.mode) {
       case 'proximity-burst': {
@@ -480,10 +468,6 @@ export function createWeaponImpactVfxMethods({
             Math.cos(a) * speed, Math.sin(a) * speed,
             Math.cos(a), Math.sin(a));
         }
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, Math.PI * 2,
-          16, 48, Math.max(12, Math.round(profile.fragmentCount * burst * 0.8)),
-          profile.life * 1.35, 1.15 * scale,
-          profile.coreColor, '#6b5545', 1.65);
         break;
       }
       case 'penetration-streak': {
@@ -508,10 +492,6 @@ export function createWeaponImpactVfxMethods({
             profile.life * 2.05, 0.28 * scale, 5.2 * scale, 0.58, '#6cbfe8',
             nx * 6, nz * 6, nx, nz);
         }
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 0.46, 48, 86,
-          Math.max(railReduced ? 2 : 3, Math.round(profile.fragmentCount * burst * (railReduced ? 0.35 : 0.65))),
-          railReduced ? 0.16 : 0.24, 0.88,
-          '#ffffff', '#70808a', 3.2);
         break;
       }
       case 'thermal-splash': {
@@ -536,9 +516,6 @@ export function createWeaponImpactVfxMethods({
             0.30 * scale, (2.7 + Math.random() * 2.0) * scale, 0.64, profile.accentColor,
             Math.cos(a) * (9 + Math.random() * 10), Math.sin(a) * (9 + Math.random() * 10));
         }
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.35, 10, 30,
-          Math.round(profile.fragmentCount * burst * 0.55), profile.life, 1.45,
-          profile.coreColor, '#4a1608', 1.35);
         // Normal-blended cooling plasma remains attached after the additive tongues peel away.
         this._spawnSprite(SPR_PUFF,
           surfaceX - ax * 0.45 * scale, 0.08, surfaceZ - az * 0.45 * scale,
@@ -562,9 +539,6 @@ export function createWeaponImpactVfxMethods({
             Math.cos(ignitionAngle) * 4, Math.sin(ignitionAngle) * 4,
             k === 0 ? 1.6 : 2.2, ignitionAngle);
         }
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.65, 24, 58,
-          Math.round(profile.fragmentCount * burst * 0.7), 0.52, 1.55,
-          '#f0d0a4', '#41362e', 1.8);
         this._spawnSprite(SPR_PUFF, surfaceX - ax * 1.3, 0, surfaceZ - az * 1.3,
           profile.life * 1.1, 2.0 * scale, 6.2 * scale, 0.42, 0, '#554038',
           -ax * 7, -az * 7, 2.4, Math.atan2(-az, -ax));
@@ -576,13 +550,6 @@ export function createWeaponImpactVfxMethods({
           profile.life * 1.45, 1.45 * scale, 5.3 * scale, 0.34, 0, '#5f463c',
           -ax * 4 + missileTangentX * 2.2, -az * 4 + missileTangentZ * 2.2,
           2.75, Math.atan2(-az, -ax) - 0.32);
-        for (let k = 0; k < 4; k++) {
-          const fragmentAngle = normalAngle + (k - 1.5) * 0.36;
-          this._spawnProjectileTrailStreak(surfaceX, 0.18, surfaceZ,
-            0.40 + k * 0.04, 0.10 * scale, (1.9 + k * 0.34) * scale,
-            0.62, k % 2 ? '#d09a62' : '#ffe1b2',
-            Math.cos(fragmentAngle) * (15 + k * 3), Math.sin(fragmentAngle) * (15 + k * 3));
-        }
         break;
       }
       case 'disruption-arcs': {
@@ -593,7 +560,6 @@ export function createWeaponImpactVfxMethods({
             0.10 * scale, (2.6 + Math.abs(offset) * 2.2) * scale, 0.78,
             offset < 0 ? profile.coreColor : materialColor, Math.cos(a) * 20, Math.sin(a) * 20);
         }
-        this._impactParticleCone(pos.x, pos.z, normalAngle, 1.3, 18, 36, profile.fragmentCount * burst, 0.20, 1.0, '#ffffff', materialColor, 3.8);
         break;
       }
       case 'sustained-contact': {
@@ -612,9 +578,6 @@ export function createWeaponImpactVfxMethods({
             Math.cos(scintillationAngle) * (8 + Math.abs(side) * 5),
             Math.sin(scintillationAngle) * (8 + Math.abs(side) * 5));
         }
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 0.52, 16, 28,
-          Math.max(1, Math.round(profile.fragmentCount * burst * 0.5)), profile.life * 1.8,
-          0.65, profile.coreColor, materialColor, 3.4);
         break;
       }
       case 'ion-sting': {
@@ -635,9 +598,6 @@ export function createWeaponImpactVfxMethods({
           surfaceZ + stingTangentZ * 0.12 * scale,
           profile.life * 0.85, 0.12 * scale, 2.4 * scale, 0.58, profile.accentColor,
           stingTangentX * 8, stingTangentZ * 8, stingTangentX, stingTangentZ);
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 0.72, 18, 42,
-          Math.max(2, Math.round(profile.fragmentCount * burst * 0.8)), profile.life * 1.15,
-          0.85, profile.coreColor, '#1a4a78', 2.6);
         break;
       }
       case 'concussive-slam': {
@@ -676,12 +636,7 @@ export function createWeaponImpactVfxMethods({
               profile.accentColor, 0, 0, 3.0, normalAngle);
           }
         }
-        // 4 — debris kick + wide spark cone thrown back along the approach (spall reads as
-        // "hit from over there"), with short trails on the largest fragments only.
-        this._impactParticleCone(surfaceX, surfaceZ, reflectAngle, slamReduced ? 0.55 : 0.85, 34, 97,
-          Math.max(slamReduced ? 3 : 6, Math.round(profile.fragmentCount * burst * (slamReduced ? 0.35 : 0.8))),
-          slamReduced ? 0.28 : 0.5, 1.5,
-          '#fffaf0', profile.accentColor, 2.2);
+        // 4 — the largest fragments leave short trails back along the approach.
         const debrisCount = slamReduced ? 2 : 4;
         for (let k = 0; k < debrisCount; k++) {
           const a = slamReduced
@@ -710,8 +665,7 @@ export function createWeaponImpactVfxMethods({
       }
       case 'radial-shove': {
         // Impulse-mine / charge family: shock sheets and ribbons along the real signed shove,
-        // never a spherical ring. Projectile-hit uses the inbound approach; charge detonation
-        // feeds the same helper with one record per victim.
+        // never a spherical ring. Projectile-hit uses the inbound approach.
         const shoveReduced = resolveVfxAccessibilityProfile(
           this.state && this.state.settings,
         ).flashOpacityScale < 1;
@@ -725,19 +679,9 @@ export function createWeaponImpactVfxMethods({
         break;
       }
       default: {
-        // Kinetic/autocannon: an attached incidence gouge and tight cool-metal fragment fan.
+        // Kinetic/autocannon: an attached incidence gouge.
         this._spawnProjectileTrailStreak(surfaceX, 0.2, surfaceZ,
           0.26, 0.30 * scale, 4.2 * scale, 0.96, profile.coreColor, 0, 0, ax, az);
-        for (let k = 0; k < 4; k++) {
-          const fragmentAngle = normalAngle + (k - 1.5) * 0.24;
-          this._spawnProjectileTrailStreak(surfaceX, 0.16, surfaceZ,
-            0.28 + k * 0.03, 0.10 * scale, (1.8 + k * 0.34) * scale,
-            0.68, k % 2 ? '#9c9388' : '#ffe0ad',
-            Math.cos(fragmentAngle) * (15 + k * 4), Math.sin(fragmentAngle) * (15 + k * 4));
-        }
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.05, 28, 74,
-          Math.round(profile.fragmentCount * burst * 0.7), profile.life * 1.5, 1.05,
-          '#fff2d4', '#5b5650', 2.8);
         break;
       }
     }
@@ -766,19 +710,13 @@ export function createWeaponImpactVfxMethods({
     );
   },
 
-  // One directional shock sheet + ribbon + cone along a REAL signed shove. Used by impulse-charge
-  // detonation (one record per victim) and the radial-shove projectile family. Never invents a
-  // global axis when several directions exist, and never emits SPR_RING.
+  // A directional shock sheet and ribbon follow each signed shove.
   _emitDirectionalShoveSheets(origin, shoves, profile, reduced, sizeScale = 1) {
     if (!origin || !profile) return;
     const list = Array.isArray(shoves) ? shoves : [];
     const n = Math.min(list.length, IMPULSE_SHOVE_RENDER_CAP);
     const scale = Math.max(0.7, sizeScale);
     const life = (profile.life || 0.36) * (reduced ? 0.7 : 1);
-    const fragments = Math.max(
-      reduced ? 2 : 4,
-      Math.round((profile.fragmentCount || 12) / Math.max(1, n) * (reduced ? 0.35 : 0.7)),
-    );
     for (let i = 0; i < n; i++) {
       const row = list[i];
       let dx = Number(row && row.dx);
@@ -808,16 +746,11 @@ export function createWeaponImpactVfxMethods({
         reduced ? Math.max(2.4, reach * 0.55) : reach,
         reduced ? 0.48 : 0.74, profile.accentColor,
         dx * (reduced ? 10 : 22), dz * (reduced ? 10 : 22), dx, dz);
-      this._impactParticleCone(
-        origin.x, origin.z, angle, reduced ? 0.45 : 0.85,
-        reduced ? 12 : 18, reduced ? 28 : 48,
-        fragments, reduced ? 0.18 : 0.32, 0.9 * scale,
-        profile.coreColor, profile.accentColor, 2.2);
     }
   },
 
   // Kinetic armor spall — the signature of a solid slug meeting plate: 3-4 bright metal shards
-  // shed along the round's travel line plus a couple of hot sparks. Tumbling reads as the slight
+  // shed along the round's travel line. Tumbling reads as the slight
   // cross-axis scatter on each streak; nothing here collides, simulates, or lives past ~0.5 s.
   _emitArmorSpall(pos, p, scale = 1) {
     if (!pos || !this._scene) return;
@@ -849,20 +782,14 @@ export function createWeaponImpactVfxMethods({
         dx * speed, dz * speed, dx, dz,
       );
     }
-    this._c0.set('#fff2d4'); this._c1.set('#8a6a3c');
-    for (let k = 0; k < (reduced ? 1 : 2); k++) {
-      const a = Math.atan2(az, ax) + (Math.random() - 0.5) * 1.4;
-      const sp = 20 + Math.random() * 26;
-      this._spawnParticle(pos.x, pos.z, Math.cos(a) * sp, Math.sin(a) * sp,
-        0.14 + Math.random() * 0.12, 0.9, 0, this._c0, this._c1, 1.6, 0, 0);
-    }
+
   },
 
   // Grazing kinetic skip: an acute-angle round glances off angled plate and carries on
   // as a directional spark burst plus a skipping tracer leader. Presentation-only — no sim
   // event, no new projectile, no ArcadeStructural bank burst (those stay combat-owned).
   // Explicit contact geometry only: a fallen-back normal always reads head-on anyway.
-  _emitRicochetIfGrazing(pos, p, recipe, scale, hitShield) {
+  _emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed) {
     if (hitShield) return false;
     const variant = recipe && recipe.variant;
     if (variant !== 'autocannon' && variant !== 'flak'
@@ -881,7 +808,6 @@ export function createWeaponImpactVfxMethods({
     const skip = resolveRicochet(ax, az, nx, nz, this._ricochetScratch);
     if (!skip) return false;
     const reduced = this._isReduced();
-    const burst = this._burst || 1;
     const nlen = Math.hypot(nx, nz) || 1;
     const sx = pos.x + (nx / nlen) * 0.42 * scale;
     const sz = pos.z + (nz / nlen) * 0.42 * scale;
@@ -893,8 +819,7 @@ export function createWeaponImpactVfxMethods({
     const second = ricochetSecondPath(skip.graze, terminated);
     this._impactParticleCone(sx, sz, reflectAngle, 0.42,
       55 * speedScale, 120 * speedScale,
-      Math.max(4, Math.round(9 * burst * (reduced ? 0.5 : 1))),
-      0.3, 0.9, '#ffffff', '#ff7a2a', 2.2);
+      sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
     if (second && second.showOutgoing) {
       this._spawnProjectileTrailStreak(sx, 0.22, sz, 0.3, 0.14 * scale, 7.5 * scale, 0.85,
         '#fff6e8', skip.rx * 90 * speedScale, skip.rz * 90 * speedScale, skip.rx, skip.rz);
@@ -906,17 +831,12 @@ export function createWeaponImpactVfxMethods({
     return true;
   },
 
-  _impactParticleCone(x, z, base, spread, speedMin, speedMax, count, life, size, color0, color1, drag) {
-    this._c0.set(color0);
-    this._c1.set(color1);
-    const n = Math.max(1, count | 0);
-    for (let k = 0; k < n; k++) {
-      const a = base + (Math.random() - 0.5) * spread;
-      const speed = speedMin + Math.random() * Math.max(0, speedMax - speedMin);
-      this._spawnParticle(x, z, Math.cos(a) * speed, Math.sin(a) * speed,
-        life * (0.78 + Math.random() * 0.44), size * (0.72 + Math.random() * 0.48), 0,
-        this._c0, this._c1, drag, 0, 0);
-    }
+  _impactParticleCone(x, z, base, spread, speedMin, speedMax, count, seed, y = 0.3) {
+    const pool = this._leanEffects;
+    if (!pool || this._tableVfxCulled(x, z)) return;
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    spawnImpactSparks(pool, local.x, y, local.z, base, spread, speedMin, speedMax, count, seed,
+      this._isReduced() ? 0.5 : 1);
   },
 
   // A weak-point hit is a material event, not another generic damage bloom. The exposed hull opens

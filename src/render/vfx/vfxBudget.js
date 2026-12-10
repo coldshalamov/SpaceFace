@@ -49,7 +49,6 @@ export const VFX_BUDGET = Object.freeze({
   // Quarks 3D mesh particles: bounded live ceilings for additive bursts and scaled burst counts.
   quarksBurstScale: 0.55,
   quarksAdditiveCaps: Object.freeze({
-    impactSpall: 44,
     shieldShards: 36,
     muzzleSparks: 28,
     damageVenting: 18,

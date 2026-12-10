@@ -88,7 +88,7 @@ test('live pulse fire skips the legacy SPR_FLASH muzzle path', () => {
   assert.equal(streaks.length, 0, 'pulse must not fall back to a trail-streak muzzle');
 });
 
-test('pulse hull hits keep a cyan spark cone; shield hits write bubble contact instead', () => {
+test('pulse hull and shield contacts each submit one bounded spark fan', () => {
   const system = Object.create(vfx);
   system._scene = {};
   system._burst = 1;
@@ -101,7 +101,7 @@ test('pulse hull hits keep a cyan spark cone; shield hits write bubble contact i
   system._spawnSprite = (...args) => sprites.push(args);
   system._spawnProjectileTrailStreak = () => {};
   system._weaponPresenter = {
-    handleHit(_payload, hitShield) { return { sparks: !hitShield }; },
+    handleHit() { return true; },
   };
   system._onProjectileHit({
     weaponId: 'wpn_pulse_laser_s',
@@ -115,9 +115,6 @@ test('pulse hull hits keep a cyan spark cone; shield hits write bubble contact i
 
   cones.length = 0;
   system._ent = () => ({ shield: 40 });
-  system._weaponPresenter = {
-    handleHit(_payload, hitShield) { return { sparks: !hitShield }; },
-  };
   system._onProjectileHit({
     weaponId: 'wpn_pulse_laser_s',
     pos: { x: 10, z: 20 },
@@ -125,7 +122,7 @@ test('pulse hull hits keep a cyan spark cone; shield hits write bubble contact i
     normal: { x: -1, z: 0 },
     targetId: 'tgt',
   });
-  assert.equal(cones.length, 0, 'shield contact is the bubble, not a spark cone in empty space');
+  assert.equal(cones.length, 1, 'the shield surface feeds one spark fan alongside its bubble contact');
 });
 
 test('reduced destruction prunes cost without replacing or disabling phased identity', () => {
@@ -142,10 +139,12 @@ test('reduced destruction prunes cost without replacing or disabling phased iden
     system._flashLight = () => {};
     const phases = new Map();
     for (const event of EXPLOSION_SCHEDULES[classId].events) {
-      const cues = { sprites: 0, streaks: 0, cones: 0 };
+      const cues = { sprites: 0, streaks: 0, embers: 0 };
       system._spawnSprite = () => { cues.sprites++; };
       system._spawnProjectileTrailStreak = () => { cues.streaks++; };
-      system._impactParticleCone = () => { cues.cones++; };
+      system._tableVfxCulled = () => false;
+      system._toLocalXZ = (x, z) => ({ x, z });
+      system._leanEffects = { spawnEmber() { cues.embers++; } };
       system._emitExplosionPhase(event.phase, {
         classId,
         serial: 73,

@@ -322,7 +322,7 @@ export class WeaponVfxPresenter {
   handleHit(payload, hitShield) {
     const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
     const pos = payload && payload.pos;
-    if (!pos) return { sparks: false };
+    if (!pos) return false;
     const world = this.toLocalXZ(pos.x, pos.z, _local);
     const nx = finiteOr(payload.normal && Number(payload.normal.x), 1);
     const nz = finiteOr(payload.normal && Number(payload.normal.z), 0);
@@ -482,15 +482,8 @@ export class WeaponVfxPresenter {
         });
       }
     }
-    if (this.quarks) {
-      this.quarks.spawnImpact(
-        world.x, y, world.z,
-        nx, 0.1, nz,
-        !!hitShield,
-        (recipe && recipe.flight && recipe.flight.boltVariant) || 0,
-      );
-    }
-    return { sparks: !hitShield && recipe.hull.sparks };
+    if (hitShield) this.quarks?.spawnShieldImpact(world.x, y, world.z, nx, 0.1, nz);
+    return true;
   }
 
   /** World units covered by one screen pixel at (x, y, z); 0 until a camera has been seen. */

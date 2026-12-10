@@ -54,7 +54,8 @@ import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
-import { CombatContactVfx, emitCombatShatter } from './vfx/combatContactVfx.js';
+import { hash32 } from '../core/rng.js';
+import { CombatContactVfx, emitCombatShatter, spawnCollisionSparks } from './vfx/combatContactVfx.js';
 import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
 import {
@@ -4533,25 +4534,6 @@ export const vfx = {
     const normalAngle = Math.atan2(nz, nx);
     const hitRead = impactRead(p);
     const impulseAngle = impactAxisAngle(hitRead);
-    // OVH-06b: a spark spray leaves the hit point along the shot's REFLECTION off the plate, three
-    // seeded streaks fanned a little either side. Bare hull and armor only; a held shield has its own read.
-    if ((p.hullHit || p.armorHit) && p.weaponId !== 'wpn_incinerator_m' && bodyHitEnabled() && normalSigned && p.approach
-      && (Number(p.approach.x) || Number(p.approach.z))) {
-      reflectAxis(Number(p.approach.x) || 0, Number(p.approach.z) || 0, nx, nz, _bodyReflectOut);
-      const sprayKey = (this.state && this.state.tick | 0) + (tgt && Number(tgt.id) | 0) * 31;
-      const sprayReduced = this._isReduced();
-      for (let k = 0; k < 3; k++) {
-        const fan = seedSigned(p.attackerId, sprayKey, 101 + k) * 0.5;
-        const c = Math.cos(fan); const sn = Math.sin(fan);
-        const rx = _bodyReflectOut.x * c - _bodyReflectOut.z * sn;
-        const rz = _bodyReflectOut.x * sn + _bodyReflectOut.z * c;
-        const speed = 26 + seed01(p.attackerId, sprayKey, 111 + k) * 30;
-        this._spawnProjectileTrailStreak(pos.x + nx * 0.4, 0.3, pos.z + nz * 0.4,
-          0.2 + seed01(p.attackerId, sprayKey, 121 + k) * 0.1, 0.1, 2.2 + k * 0.6,
-          sprayReduced ? 0.45 : 0.9, p.armorHit ? '#ffe9c4' : '#ffb870',
-          rx * speed, rz * speed, rx, rz);
-      }
-    }
     if (impactProfile.family === 'beam') {
       if (this._combatBeams && p.weaponId !== 'wpn_incinerator_m') this._combatBeams.retarget(p, this._t);
       const cueKey = p.weaponId === 'wpn_incinerator_m' && p.origin?.beamKey
@@ -4581,6 +4563,19 @@ export const vfx = {
     // authored structural sheet and pooled light are already on screen for this contact.
     const primaryPicture = contact == null || contact.damagePictured !== true;
     if (contact && primaryPicture) contact.damagePictured = true;
+    if (p.weaponId && (p.hullHit || p.armorHit || p.shieldAbsorbed)
+      && impactProfile.family === 'beam' && (!contact || !contact.sparksPictured)) {
+      if (contact) contact.sparksPictured = true;
+      const reduced = this._isReduced();
+      const count = (2 + Math.max(0, p.amount || 0) / 8) * (reduced ? 0.5 : 1);
+      const seed = hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick);
+      const lateral = Math.hypot(nx, nz) > 1e-6;
+      if (lateral && p.approach) reflectAxis(p.approach.x || 0, p.approach.z || 0, nx, nz, _bodyReflectOut);
+      const angle = lateral && p.approach ? Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x) : normalAngle;
+      const reach = reduced ? 0.65 : 1;
+      this._impactParticleCone(pos.x + nx * 0.4, pos.z + nz * 0.4, angle, lateral ? 1.05 : Math.PI * 2,
+        18 * reach, 55 * reach, count, seed);
+    }
     // NOTE: on combat:damage, `p.type` is the DAMAGE type (kinetic/energy/…), not a shield flag — so
     // the shield branch keys off `shieldAbsorbed` (authoritative: true when any shield HP absorbed
     // damage this hit) plus `brokeShield` (shield HP just hit zero). Both trigger shield VFX.
@@ -4637,7 +4632,6 @@ export const vfx = {
       // contact normal really does face the side the round came from — so the spall fan is
       // reflected off the ACTUAL incoming path rather than blown symmetrically off the surface.
       // The `_impactParticleCone` fallback below runs only if the structural mount is unavailable;
-      // it is the generic Math.random cone this recipe replaces.
       _impactOpts.vx = (p.approach && Number(p.approach.x)) || 0;
       _impactOpts.vy = 0;
       _impactOpts.vz = (p.approach && Number(p.approach.z)) || 0;
@@ -4657,14 +4651,14 @@ export const vfx = {
         impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
-      if (!armored && primaryPicture && !playerContact && normalSigned) {
+      if (!armored && primaryPicture && !playerContact && normalSigned && !contact?.sparksPictured) {
         // The cone is the mount-unavailable fallback; with no measured axis it would aim at a
         // fabricated +X, so a directionless armor tick refuses it (SFQ-B183). A player contact
         // never falls back to this fixed-palette cone: its own group admission keeps the primary
         // structure, and a fully saturated pool draws residue instead of a generic replacement.
         const count = Math.max(5, Math.min(10, Math.round(8 * (this._burst || 1))));
         this._impactParticleCone(pos.x, pos.z, normalAngle, 0.82, 24, 56, count,
-          0.23, 0.82, '#f6ead2', '#514c46', 2.8);
+          hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick));
       }
       this._spawnProjectileTrailStreak(pos.x, 0.16, pos.z, 0.17, 0.18, 2.2,
         0.44, '#b7aa96', 0, 0, nx, nz);
@@ -4703,15 +4697,14 @@ export const vfx = {
         impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts,
       );
       this._impactPartialAdmission = false;
-      if (!breached && primaryPicture && !playerContact && normalSigned) {
+      if (!breached && primaryPicture && !playerContact && normalSigned && !contact?.sparksPictured) {
         // An aimed cone needs a measured direction: the impulse axis when the hit carries one,
         // else the contact axis rebuilt above from the receipt geometry. With neither, no cone
         // draws — atan2(0,0) = 0 would aim one at a fabricated +X (SFQ-B183). Player contacts are
         // exempt: a refused player contact must never be replaced by this generic cone.
         const coneAngle = hitRead.signed ? impulseAngle : normalAngle;
         this._impactParticleCone(pos.x, pos.z, coneAngle, 0.95, 9, 24,
-          Math.max(3, Math.round(5 * (this._burst || 1))), 0.48, 0.78,
-          '#ffb36a', '#3a1710', 1.2);
+          Math.max(3, Math.round(5 * (this._burst || 1))), hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick));
       }
       // MORTAL BLOW — the strike that emptied the hull (before.hull > 0, after.hull <= 0) reads
       // as its own event at the contact, before the kill receipt's overload flare opens: the
@@ -4742,9 +4735,7 @@ export const vfx = {
             _mortalBlowPlan.pierceLife, 0.14, victimRadius * 1.15,
             0.72, '#eaf6ff', ex * 30, ez * 30, ex, ez,
             playerContact ? contactPriority : undefined);
-          // ...and the exit tears a small spall cone through the wound the round made.
-          this._impactParticleCone(exitXw, exitZw, Math.atan2(ez, ex), 0.6, 18, 44, 6,
-            0.2, 0.6, '#f6ead2', '#514c46', 1.6);
+
         }
       }
       if (isMortalBlowContact(p)) {
@@ -5729,22 +5720,9 @@ export const vfx = {
     // NPC/terrain scrape, and a player-facing contact admits per primitive group.
     const admission = this._collisionAdmission(p, severity);
     const playerContact = isPlayerFacingVfxAdmission(admission);
-    const pairCount = reduced ? 1 : 2;
-    if (!seated) {
-    this._c0.set('#fff4dc');
-    this._c1.set('#8b6b4b');
-    for (let pair = 0; pair < pairCount; pair++) {
-      const angleOffset = 0.22 + pair * 0.18
-        + explosionPatternSigned(serial, 'terrain-spall', pair, 21) * 0.06;
-      const speed = ((reduced ? 9 : 14)
-        + explosionPattern01(serial, 'terrain-spall', pair, 22) * (reduced ? 5 : 12)) * mag;
-      for (let half = 0; half < 2; half++) {
-        const angle = base + angleOffset + half * Math.PI;
-        this._spawnParticle(p.pos.x, p.pos.z, Math.cos(angle) * speed, Math.sin(angle) * speed,
-          reduced ? 0.20 : 0.30, reduced ? 0.65 : 0.9, 0,
-          this._c0, this._c1, 2.6, 0, 0, angle, (reduced ? 1.8 : 2.6) * mag);
-      }
-    }
+    if (this._leanEffects && !this._tableVfxCulled(p.pos.x, p.pos.z)) {
+      const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
+      spawnCollisionSparks(this._leanEffects, local, p, base, reduced, serial);
     }
     // Opposed tangent scars and dust tongues keep the contact axis readable without inventing an
     // outward half-space or escalating a routine solver contact into damage/control/destruction.
@@ -5915,7 +5893,7 @@ export const vfx = {
     const scaledRadius = scaleDeathExplosionRadius(victim.radius, death.tier);
     // The ONE kill beat: flash core + hull white-out now, the explosion at event time + the
     // class offset. The resolved record is the one decision point for how this death presents.
-    this._fireKillBeat(p, death.classId, scaledRadius, death.cause);
+    this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass);
   },
 
   /**
@@ -5923,7 +5901,7 @@ export const vfx = {
    * event's own frame; the phased explosion starts now for small hulls and at event time + the
    * class offset for larger ones. No overload window, no second detonation. Presentation only.
    */
-  _fireKillBeat(p, classId, scaledRadius, cause) {
+  _fireKillBeat(p, classId, scaledRadius, cause, mass) {
     const now = Number.isFinite(this.state && worldNowFor(this.state))
       ? worldNowFor(this.state) : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
@@ -5933,15 +5911,15 @@ export const vfx = {
     }
     const recipe = killBeatRecipe(classId);
     if (!(recipe.offsetS > 0)) {
-      this._queueExplosion(p, classId, scaledRadius, cause);
+      this._queueExplosion(p, classId, scaledRadius, cause, mass);
       return;
     }
     const list = this._pendingDetonations;
     let rec = null;
     for (let i = 0; i < list.length; i++) if (!list[i].active) { rec = list[i]; break; }
     if (!rec) {
-      if (list.length >= KILL_BEAT_POOL_MAX) { this._queueExplosion(p, classId, scaledRadius, cause); return; }
-      rec = { active: false, at: 0, p: null, classId: null, radius: 0, cause: null };
+      if (list.length >= KILL_BEAT_POOL_MAX) { this._queueExplosion(p, classId, scaledRadius, cause, mass); return; }
+      rec = { active: false, at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0 };
       list.push(rec);
     }
     this._pendingDetonationsQuietEmpty = false;
@@ -5951,6 +5929,7 @@ export const vfx = {
     rec.classId = classId;
     rec.radius = scaledRadius;
     rec.cause = cause;
+    rec.mass = mass;
   },
 
   /** Frame-one feedback: a hard white hull-shaped white-out plus a hot flash core. */
@@ -5978,7 +5957,7 @@ export const vfx = {
         rec.active = false;
         const payload = rec.p;
         rec.p = null;
-        this._queueExplosion(payload, rec.classId, rec.radius, rec.cause);
+        this._queueExplosion(payload, rec.classId, rec.radius, rec.cause, rec.mass);
       } else {
         anyActive = true;
       }
@@ -6200,7 +6179,7 @@ export const vfx = {
     return emitted;
   },
 
-  _queueExplosion(p, classId, radiusOverride, causeOverride) {
+  _queueExplosion(p, classId, radiusOverride, causeOverride, mass) {
     if (!this._scene || !this._explosions) return false;
     // The rupture owner supplies cause-specific cooling matter. The legacy volume envelope is
     // only a fallback; stacking it here made every rock, fuel tank and reactor the same puff.
@@ -6257,6 +6236,7 @@ export const vfx = {
     });
     if (entry) {
       entry.materialId = sourceMaterial;
+      entry.mass = mass ?? p?.mass ?? p?.entity?.mass;
       entry.hasDirection = !!(direction && Number.isFinite(direction.x)
         && Number.isFinite(direction.z) && Math.hypot(direction.x, direction.z) > 1e-8);
     }
@@ -10936,16 +10916,18 @@ export const vfx = {
       const dx = miner.pos.x - pos.x, dz = miner.pos.z - pos.z;
       if (dx * dx + dz * dz > 1) backA = Math.atan2(dz, dx);
     }
-    this._c0.set(col); this._c1.set(col);
-    const n = Math.max(2, Math.round(5 * (this._burst || 1)));
-    for (let k = 0; k < n; k++) {
-      // Ejection off the work face toward the miner, with two tangential cutting lobes.
-      const a = backA != null
-        ? backA + (k % 2 ? 0.65 : -0.65) + (Math.random() - 0.5) * 0.3
-        : Math.random() * Math.PI * 2;
-      const sp = 16 + Math.random() * 18;
-      this._spawnParticle(pos.x, pos.z, Math.cos(a) * sp, Math.sin(a) * sp,
-        0.16 + Math.random() * 0.12, 0.45, 0.0, this._c0, this._c1, 2.5, 0.2, 0, a, 2.8);
+    const pool = this._leanEffects;
+    if (pool && !this._tableVfxCulled(pos.x, pos.z)) {
+      const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
+      const count = this._isReduced() ? 3 : 5;
+      for (let i = 0; i < count; i++) {
+        const seed = hash32(p.sourceEntityId, targetId, p.tick ?? this.state?.tick, i);
+        const jitter = (seed & 255) / 255;
+        const a = backA == null ? jitter * Math.PI * 2
+          : backA + (i % 2 ? 0.65 : -0.65) + (jitter - 0.5) * 0.3;
+        const speed = 16 + ((seed >>> 8) & 255) / 255 * 18;
+        pool.spawnSpark(local.x, 0.2, local.z, Math.cos(a) * speed, 3 + i, Math.sin(a) * speed, seed);
+      }
     }
     // Bright contact flash — bigger, punchier
     this._spawnSprite(SPR_FLASH, pos.x, 0, pos.z, 0.18, 2.8, 5.8, 0.85, 0.0, col, 0, 0);
@@ -12960,14 +12942,13 @@ export const vfx = {
             ca * 1.1 + wobble() * 0.5, sa * 1.1 + wobble() * 0.5);
         }
         // Embers: hot flecks thrown off the breach while the fire is live.
-        if (pic.burn > 0.4) {
-          const ea = a + (Math.random() - 0.5) * 0.9;
-          this._spawnSprite(SPR_COMBUSTION,
-            bx, 0.4, bz,
-            0.45 + Math.random() * 0.4, 0.3 * rs, 1.1 * rs,
-            0.62 * pic.burn, 0, '#ffd9a0',
-            Math.cos(ea) * (7 + Math.random() * 6), Math.sin(ea) * (7 + Math.random() * 6),
-            2.2, ea);
+        if (pic.burn > 0.4 && this._leanEffects) {
+          const seed = hash32(e.id, slot);
+          const ea = a + seedSigned(e.id, slot, 1) * 0.45;
+          const speed = 7 + seed01(e.id, slot, 2) * 6;
+          const local = this._toLocalXZ(bx, bz, this._spawnLocalXZ);
+          this._leanEffects.spawnEmber(local.x, 0.4, local.z,
+            Math.cos(ea) * speed, 18 + seed01(e.id, slot, 3) * 8, Math.sin(ea) * speed, seed);
         }
       }
       emitted++;
@@ -16297,6 +16278,7 @@ export const vfx = {
         lightPriority: 0,
         lightSerial: -1,
         damagePictured: false,
+        sparksPictured: false,
       };
       map.set(key, record);
     }
@@ -17056,8 +17038,6 @@ export const vfx = {
   // c0/c1 are the color scratch pair; we reuse this._c0/_c1 like the other emitters.
   _SMOKE_GREY: '#3a3a40',
   _SMOKE_DARK: '#18181c',
-  _EMBER_HOT: '#ff7a2c',
-  _EMBER_DIM: '#7a2a10',
   // Ribbon trails for medium-large ships: maintained per entity, updated each trail tick
   _ribbonTrails: null,
   // NPC wake fleet batch — one BufferGeometry + one program for every batched ribbon lane
@@ -17443,45 +17423,25 @@ export const vfx = {
         );
       }
 
-      // critical-only hot embers: bright orange sparks that flicker out fast — reads as "this ship
-      // is about to die" without needing a health bar. Sparse so it doesn't spam the pool.
-      // Wounded hulls throw them at the wound seat itself.
-      if (severe > 0.55 && Math.random() < 0.5) {
-        this._c0.set(this._EMBER_HOT); this._c1.set(this._EMBER_DIM);
-        const ea = Math.random() * Math.PI * 2;
-        const es = 10 + Math.random() * 16;
-        this._spawnParticle(
-          sx, sz,
-          Math.cos(ea) * es, Math.sin(ea) * es,
-          0.35, 1.0, 0.2,
-          this._c0, this._c1,
-          2.5, 1.0 + Math.random() * 1.5, 6.0 + Math.random() * 4.0,
-        );
-      }
-
       // OVH-06b damage ladder. <=60%: the smoke above. <=30%: sparks off the wound seat.
       // <=10%: flame at the seat. Seeded from the body id and the trail frame, so the same
       // moment draws the same picture and nothing here touches state.rng or Math.random.
-      if (bodyTier >= BODY_TIER_SPARKS) {
+      if (bodyTier >= BODY_TIER_SPARKS && this._leanEffects) {
+        const local = this._toLocalXZ(sx, sz, this._spawnLocalXZ);
         const rates = tierEmitRates(bodyTier);
         const frameKey = this._trailFrameIndex | 0;
         const flashReduced = this._isReduced();
         if (seed01(e.id, frameKey, 41 + k) < rates.spark / 24 * (flashReduced ? 0.5 : 1)) {
           const a = seedSigned(e.id, frameKey, 51 + k) * Math.PI;
           const sp = 14 + seed01(e.id, frameKey, 61 + k) * 22;
-          this._spawnProjectileTrailStreak(sx, 0.3, sz, 0.22, 0.11, 2.6 + severe * 1.6,
-            flashReduced ? 0.5 : 0.9, '#ffc873',
-            Math.cos(a) * sp + vx, Math.sin(a) * sp + vz, Math.cos(a), Math.sin(a));
+          this._leanEffects.spawnSpark(local.x, 0.3, local.z, Math.cos(a) * sp + vx, 6,
+            Math.sin(a) * sp + vz, hash32(e.id, frameKey, k, 'wound'), flashReduced ? 0.5 : 0.85);
         }
         if (bodyTier >= BODY_TIER_FIRE && seed01(e.id, frameKey, 71 + k) < rates.fire / 24) {
-          this._c0.set('#ff9a3a'); this._c1.set('#4a1a0a');
           const fa = seedSigned(e.id, frameKey, 81 + k) * 0.6;
-          this._spawnParticle(
-            sx, sz,
-            vx + Math.cos(fa) * 3, vz + Math.sin(fa) * 3,
-            0.34, 2.4, 0.6, this._c0, this._c1,
-            1.6, 0.8, 7.0 + seed01(e.id, frameKey, 91 + k) * 3.0,
-          );
+          this._leanEffects.spawnEmber(local.x, 0.8, local.z, vx + Math.cos(fa) * 3,
+            16 + seed01(e.id, frameKey, 91 + k) * 10, vz + Math.sin(fa) * 3,
+            hash32(e.id, frameKey, k, 'fire'));
         }
       }
     }

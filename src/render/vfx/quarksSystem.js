@@ -175,34 +175,6 @@ export class QuarksVfxSystem {
     }
 
     // -------------------------------------------------------------
-    // 1. Hull Impact Spall — molten armor darts.
-    // Long 4-sided darts flung along the contact normal; white-hot at separation, dragging hard
-    // and cooling through orange to a dead ember. No tumble: a dart holds its flight axis.
-    // -------------------------------------------------------------
-    const spallGeo = facet(new THREE.ConeGeometry(0.09, 0.7, 4));
-    spallGeo.rotateX(Math.PI / 2);
-    this.impactSpall = new ParticleSystem({
-      duration: 1,
-      looping: false,
-      startLife: new IntervalValue(0.22, 0.55),
-      startSpeed: new IntervalValue(14, 34),
-      startSize: new IntervalValue(0.45, 1.35),
-      startColor: new ColorRange(new THREE.Vector4(1, 1, 1, 1), new THREE.Vector4(1, 0.85, 0.62, 1)),
-      worldSpace: true,
-      emissionOverTime: new ConstantValue(0),
-      shape: new ConeEmitter({ radius: 0.05, angle: 0.65 }),
-      material: additiveDonor(),
-      renderMode: RenderMode.Mesh,
-      instancingGeometry: spallGeo,
-      behaviors: [
-        new ColorOverLife(heatGradient([[3.4, 2.7, 1.7, 0], [1.9, 0.55, 0.1, 0.45], [0.22, 0.04, 0.01, 1]])),
-        new SizeOverLife(lifeCurve(0.65, 1.15, 1.0, 0.45)),
-        new SpeedOverLife(lifeCurve(1.0, 0.55, 0.3, 0.16)),
-        new Noise(new ConstantValue(5), new ConstantValue(0.35)),
-      ],
-    });
-
-    // -------------------------------------------------------------
     // 2. Shield Shards — hexagonal field glass.
     // Bowed broken lattice edges retain the shield structure with open centres.
     // Cyan stress cools quickly while their slow tumble leaves the body visible.
@@ -529,7 +501,6 @@ export class QuarksVfxSystem {
 
     // Register all systems to root and renderer
     const allSystems = [
-      this.impactSpall,
       this.shieldShards,
       this.muzzleSparks,
       this.casingEjection,
@@ -555,7 +526,6 @@ export class QuarksVfxSystem {
     // which would crush the HDR gradient stops before bloom ever sees them. Opt the additive
     // energy batches out of tone mapping; scene-lit solid families stay on ACES.
     const energySystems = [
-      this.impactSpall,
       this.shieldShards,
       this.muzzleSparks,
       this.retroVenting,
@@ -825,9 +795,9 @@ export class QuarksVfxSystem {
   }
 
   /**
-   * Spawns impact response tailored by target surface and weapon family.
+   * Spawns the glass of a shield contact. Hull sparks use the shared GPU particle pool.
    */
-  spawnImpact(x, y, z, nx, ny, nz, hitShield = false, variant = 0) {
+  spawnShieldImpact(x, y, z, nx, ny, nz) {
     if (!this.scene) return;
     this._scratchPos.set(x, y, z);
     this._scratchDir.set(nx, ny, nz).normalize();
@@ -835,12 +805,7 @@ export class QuarksVfxSystem {
     this._scratchQuat.setFromUnitVectors(_vForward, this._scratchDir);
     this._scratchMatrix.compose(this._scratchPos, this._scratchQuat, _scaleOne);
 
-    if (hitShield) {
-      this._spawnAdditiveBudgeted(this.shieldShards, 'shieldShards', 10, this._scratchMatrix);
-    } else {
-      const count = variant === 2 ? 16 : (variant === 3 ? 20 : 10);
-      this._spawnAdditiveBudgeted(this.impactSpall, 'impactSpall', count, this._scratchMatrix);
-    }
+    this._spawnAdditiveBudgeted(this.shieldShards, 'shieldShards', 10, this._scratchMatrix);
   }
 
   /**
@@ -1032,7 +997,6 @@ export class QuarksVfxSystem {
 
   reset() {
     this.flow.clear();
-    this.impactSpall.particleNum = 0;
     this.shieldShards.particleNum = 0;
     this.muzzleSparks.particleNum = 0;
     this.casingEjection.particleNum = 0;
@@ -1062,7 +1026,7 @@ export class QuarksVfxSystem {
     // themselves hold merged instanced geometry + generated ShaderMaterials that three.quarks
     // never frees, so they need an explicit dispose or every presenter teardown leaks them.
     for (const sys of [
-      this.impactSpall, this.shieldShards, this.muzzleSparks, this.casingEjection,
+      this.shieldShards, this.muzzleSparks, this.casingEjection,
       this.retroVenting, this.miningEjecta, this.collisionSpall, this.damageVenting,
       this.shrapnel, this.iceSpall, this.crystalShards, this.cargoDebris,
     ]) {

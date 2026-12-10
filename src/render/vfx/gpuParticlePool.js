@@ -65,6 +65,20 @@ export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
 export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff', 'spark', 'ember']);
 
+const scenePools = new WeakMap();
+const sceneFloors = new WeakMap();
+
+export function gpuParticlePoolForScene(scene) {
+  return scenePools.get(scene);
+}
+
+// The set can mount before the deferred VFX pool. Keep the height on the scene's lifetime.
+export function setSceneParticleFloor(scene, y) {
+  if (y === null) sceneFloors.delete(scene);
+  else sceneFloors.set(scene, y);
+  scenePools.get(scene)?.setFloorPlane(y);
+}
+
 // Keep the live trail and smoke caps. Shards take the remaining room after the two hot families.
 const FAMILY_CAPACITY = Object.freeze({ shard: 2648, streak: 96, puff: 256, spark: 1800, ember: 1200 });
 const SPARK_DRAG = 1.2;
@@ -725,6 +739,10 @@ export class GpuParticlePool {
     const floorUniform = { value: new THREE.Vector2() };
     families.spark.material.uniforms.uGpFloor = floorUniform;
     families.ember.material.uniforms.uGpFloor = floorUniform;
+    if (scene) {
+      scenePools.set(scene, this);
+      this.setFloorPlane(sceneFloors.get(scene) ?? null);
+    }
     this.clock = 0; // owner effects clock, seconds
     this.epoch = 0; // stored times are clock - epoch
     this.shiftX = 0;
@@ -832,7 +850,7 @@ export class GpuParticlePool {
   }
 
   /** One impact spark. Pass hash32(eventId, index) as the per-particle seed. */
-  spawnSpark(x, y, z, vx, vy, vz, seed) {
+  spawnSpark(x, y, z, vx, vy, vz, seed, intensity = 1) {
     const family = this.families.spark;
     const slot = this._claim(family);
     if (slot < 0) return -1;
@@ -840,7 +858,7 @@ export class GpuParticlePool {
     const life = 0.25 + jitter * 0.45;
     const width = 0.18 + jitter * 0.14;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, -SPARK_GRAVITY, 0, SPARK_DRAG, life,
-      width, width, 0, 0, SPARK_START.r, SPARK_START.g, SPARK_START.b, 1,
+      width, width, 0, 0, SPARK_START.r * intensity, SPARK_START.g * intensity, SPARK_START.b * intensity, 1,
       SPARK_END.r, SPARK_END.g, SPARK_END.b, 0, jitter, 1);
     return slot;
   }
@@ -1188,6 +1206,7 @@ export class GpuParticlePool {
   }
 
   dispose() {
+    if (scenePools.get(this.scene) === this) scenePools.delete(this.scene);
     for (const family of this.familyList()) {
       // Releasing an owner can throw mid-publication; the coordinator then still owns its callback,
       // and one failed release must not strand the other families' GL resources.

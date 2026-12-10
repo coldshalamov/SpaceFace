@@ -4,6 +4,84 @@ import * as THREE from 'three';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 import { ForceParticleFlow } from '../src/render/vfx/forceParticleFlow.js';
 import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
+import { projectileHitPayload } from '../src/core/physics.js';
+import { buildKillPresentationReceipt } from '../src/systems/combat.js';
+import { createFoundrySet, FOUNDRY_DECK_Y } from '../src/render/arenaSets/foundrySet.js';
+import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
+import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
+import { vfx } from '../src/render/vfx.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+import { createWeaponVfxPresenter } from '../src/render/weapons/presenter.js';
+
+function combatVfxFixture(t, scene) {
+  const pool = createGpuParticlePool(scene);
+  t.after(() => pool.dispose());
+  const system = Object.assign(Object.create(vfx), {
+    state: { entities: new Map(), playerId: 1, tick: 60, simTime: 1 },
+    _scene: scene, _leanEffects: pool, _spawnLocalXZ: {},
+    _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
+    _spawnParticle: () => assert.fail('the hot particle burst must use its GPU family'),
+    _spawnSprite() {}, _eventLight() {}, _emitJuiceCue() {},
+    _admitAndSpawnArcadeStructural() {}, _composeImpact() {},
+  });
+  return { system, pool };
+}
+
+test('weapon hits and deck contacts feed the bounded GPU spark family using the mounted Foundry plane', (t) => {
+  const scene = new THREE.Scene();
+  const hall = createFoundrySet(scene);
+  t.after(() => hall.dispose());
+  const { system, pool } = combatVfxFixture(t, scene);
+  assert.deepEqual(pool.families.spark.material.uniforms.uGpFloor.value.toArray(), [FOUNDRY_DECK_Y, 1]);
+  system._emitCombatContact = () => true;
+  system._noteHullScarFromContact = () => {};
+  const target = { id: 2, type: 'ship', pos: { x: 5, z: 0 }, vel: { x: 0, z: 0 } };
+  system.state.entities.set(target.id, target);
+  system._weaponPresenter = createWeaponVfxPresenter({ state: system.state, scene });
+  t.after(() => system._weaponPresenter.dispose());
+  const hit = projectileHitPayload({ id: 8, ownerId: 1, vel: { x: 300, z: 0 },
+    data: { weaponId: 'wpn_autocannon_s', damage: 400 } }, target, { x: 4, z: 0 });
+  system._onProjectileHit(hit);
+  assert.equal(pool.liveCount('spark'), 24, 'the presenter route emits one bounded fan');
+  pool.clear();
+
+  system._onFloorLanding({ entityId: target.id, x: 0, y: FOUNDRY_DECK_Y, z: 0, speed: 100, mass: 140 });
+  const lightContact = pool.liveCount('spark');
+  const lightRadiance = pool.families.spark.data[16];
+  pool.clear();
+  system._onFloorLanding({ entityId: target.id, x: 0, y: FOUNDRY_DECK_Y, z: 0, speed: 100, mass: 210 });
+  assert.equal(lightContact, 6);
+  assert.equal(pool.liveCount('spark'), 9, '50% more mass at the same speed gives 50% more sparks');
+  assert.ok(pool.families.spark.data[16] > lightRadiance, 'heavier contact starts at a higher radiance');
+  hall.dispose();
+  assert.deepEqual(pool.families.spark.material.uniforms.uGpFloor.value.toArray(), [0, 0]);
+});
+
+test('the kill lifecycle publishes one GPU ember burst scaled by the victim mass retained across the kill delay', (t) => {
+  const scene = new THREE.Scene();
+  const { system, pool } = combatVfxFixture(t, scene);
+  system._explosions = new PhasedExplosionLifecycle();
+  system._pendingDetonations = [];
+  system._explosionRupture = new ExplosionRupture(scene);
+  t.after(() => system._explosionRupture.dispose());
+  system._noteKillHandoff = () => {};
+  system._ensurePowerFx = () => null;
+  for (const [id, mass, emberCount] of [[2, 16, 10], [3, 220, 18]]) {
+    const target = { id, type: 'ship', mass, radius: 12, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+    system.state.entities.set(id, target);
+    system._onKilled({ id, type: target.type, killerId: 1, pos: target.pos,
+      presentation: buildKillPresentationReceipt(system.state, target, 1) });
+    system.state.entities.delete(id);
+    system.state.simTime += 1;
+    system._updatePendingDetonations();
+    system._explosions.update(1.1, (phase, entry) => system._emitExplosionPhase(phase, entry));
+    pool.advance(1 / 60);
+    pool.commit();
+    assert.equal(pool.families.ember.mesh.count, emberCount);
+    system._explosions.clear();
+    pool.clear();
+  }
+});
 
 const sample = flow => flow.system.particles.slice(0, flow.live).map(p => [
   p.position.x, p.position.y, p.position.z, p.life, p.size.x, p.size.y,

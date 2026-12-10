@@ -20,8 +20,8 @@ test('origin shifts skip published-empty particle batches but preserve pending a
     q.flow.batch.update = function (...args) { flowCalls++; return flowUpdate.apply(this, args); };
     q.reproject(3, -2);
     assert.equal(nativeCalls, 0); assert.equal(flowCalls, 0);
-    q.spawnImpact(4, 1, 6, 1, 0, 0);
-    const nativeParticle = q.impactSpall.particles[0], beforeX = nativeParticle.position.x;
+    q.spawnShieldImpact(4, 1, 6, 1, 0, 0);
+    const nativeParticle = q.shieldShards.particles[0], beforeX = nativeParticle.position.x;
     q.reproject(3, -2);
     assert.equal(nativeParticle.position.x, beforeX + 3);
     assert.ok(nativeCalls > 0, 'newly spawned, not-yet-published particles are uploaded');
@@ -37,8 +37,8 @@ test('origin shifts skip published-empty particle batches but preserve pending a
     q.reproject(3, -2);
     assert.equal(nativeCalls, 1, 'stale published instances are cleared even when no particles remain');
     assert.equal(q.renderer.batches[0].geometry.instanceCount, 0);
-    q.reset(); nativeCalls = 0; q.spawnImpact(7, 1, 9, 1, 0, 0);
-    const reused = q.impactSpall.particles[0], reusedX = reused.position.x;
+    q.reset(); nativeCalls = 0; q.spawnShieldImpact(7, 1, 9, 1, 0, 0);
+    const reused = q.shieldShards.particles[0], reusedX = reused.position.x;
     q.reproject(-4, 2);
     assert.equal(reused.position.x, reusedX - 4); assert.ok(nativeCalls > 0, 'reused pool republishes');
   } finally { q.dispose(); }
@@ -96,13 +96,8 @@ test('QuarksVfxSystem attaches to scene, spawns 3D particle bursts, and disposes
   assert.ok(quarks.renderer.parent === scene, 'renderer should be attached to scene');
   assert.ok(quarks.root.parent === scene, 'emitters root should be attached to scene');
 
-  // 1. Spawn impact spall (hull hit)
-  quarks.spawnImpact(5, 0, 10, 0, 0, 1, false, 2);
-  quarks.update(0.016);
-  assert.ok(quarks.impactSpall.particleNum > 0, 'impact spall particles should be live');
-
-  // 2. Spawn shield shards (shield hit & break)
-  quarks.spawnImpact(5, 0, 10, 0, 0, 1, true, 0);
+  // Shield glass remains a Quarks family after hull sparks move to the shared GPU pool.
+  quarks.spawnShieldImpact(5, 0, 10, 0, 0, 1);
   quarks.spawnShieldBreak(0, 0, 0, 24);
   quarks.update(0.016);
   assert.ok(quarks.shieldShards.particleNum > 0, 'shield shard particles should be live');
@@ -139,7 +134,6 @@ test('QuarksVfxSystem attaches to scene, spawns 3D particle bursts, and disposes
   assert.ok(quarks.shrapnel.particleNum > 0, 'shrapnel particles should be live');
 
   quarks.reset();
-  assert.equal(quarks.impactSpall.particleNum, 0);
   assert.equal(quarks.shieldShards.particleNum, 0);
   assert.equal(quarks.muzzleSparks.particleNum, 0);
   assert.equal(quarks.casingEjection.particleNum, 0);
@@ -166,7 +160,7 @@ test('QuarksVfxSystem families carry designed material languages, not flat primi
   // Energy families keep HDR headroom: the generated batch material must not tone-map the
   // gradient stops back below 1.0 before bloom sees them (B8).
   const energySystems = [
-    quarks.impactSpall, quarks.shieldShards, quarks.muzzleSparks,
+    quarks.shieldShards, quarks.muzzleSparks,
     quarks.retroVenting, quarks.damageVenting,
   ];
   for (const sys of energySystems) {
@@ -194,7 +188,7 @@ test('Quarks batches receive authored 3D geometry instead of the library default
   // The old nested emission option was ignored, silently emitting ten particles per second
   // from every idle family. Construction alone must never create an effect at world origin.
   for (let frame = 0; frame < 12; frame++) quarks.update(0.05);
-  for (const name of ['impactSpall', 'shieldShards', 'muzzleSparks', 'casingEjection',
+  for (const name of ['shieldShards', 'muzzleSparks', 'casingEjection',
     'retroVenting', 'miningEjecta', 'collisionSpall', 'damageVenting', 'shrapnel']) {
     const sys = quarks[name];
     assert.equal(sys.particleNum, 0, `${name} must stay empty without a causal burst`);

@@ -11,6 +11,31 @@ import {
   CONTACT_VFX_MERGE_MAX_PRIORITY, SPARK_MERGE_CELL_PIXELS, contactVfxPriority, sparkMergeCellKey,
 } from './vfxBudget.js';
 import { CHASE_CAMERA_DISTANCE, CHASE_CAMERA_FOV_DEG, worldSizeForPixels } from '../weapons/pixelFloor.js';
+import { hash32 } from '../../core/rng.js';
+
+// A receipt supplies one fan. The pool owns flight, deck bounce, cooling and retirement.
+export function spawnImpactSparks(pool, x, y, z, angle, spread, speedMin, speedMax, count, eventSeed,
+  intensity, bilateral = false) {
+  const total = Math.min(24, Math.max(1, Math.round(count)));
+  for (let i = 0; i < total; i++) {
+    const seed = hash32(eventSeed, i);
+    const a = angle + ((seed & 255) / 255 - 0.5) * spread + (bilateral && i % 2 ? Math.PI : 0);
+    const speed = speedMin + ((seed >>> 8) & 255) / 255 * (speedMax - speedMin);
+    const lift = 3 + ((seed >>> 16) & 255) / 255 * 14;
+    pool.spawnSpark(x, y, z, Math.cos(a) * speed, lift, Math.sin(a) * speed, seed, intensity);
+  }
+}
+
+export function spawnCollisionSparks(pool, local, receipt, angle, reduced, seed) {
+  const closingSpeed = Math.max(0, finite(receipt.preSolveClosingSpeed, finite(receipt.feelDeltaV)));
+  const momentum = Math.max(0, finite(receipt.dp, finite(receipt.exchangedMomentum, Math.abs(finite(receipt.impulse)))));
+  const energy = 0.5 * momentum * closingSpeed;
+  const count = Math.max(2, energy / 60000) * (reduced ? 0.5 : 1);
+  const reach = Math.min(1.8, 0.65 + energy / 1e6) * (reduced ? 0.65 : 1);
+  const intensity = Math.min(1.4, 0.55 + energy / 1.5e6) * (reduced ? 0.5 : 1);
+  spawnImpactSparks(pool, local.x, finite(receipt.pos.y, 0.3), local.z,
+    angle, 1.1, 14 * reach, 58 * reach, count, seed, intensity, true);
+}
 
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));

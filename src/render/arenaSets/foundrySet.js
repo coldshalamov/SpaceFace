@@ -9,6 +9,8 @@ import {
 import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
+import { hash32 } from '../../core/rng.js';
+import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
   FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
@@ -1342,6 +1344,7 @@ function* createFoundrySetSteps(scene, {
   let hallAnchorEntity = null;
   let hallFound = false;
   scene.add(root);
+  setSceneParticleFloor(scene, FOUNDRY_DECK_Y);
   yield 'lights';
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   let publishStaticSectorVisibility = null;
@@ -1759,10 +1762,21 @@ function* createFoundrySetSteps(scene, {
         const warning = clock?.phase === 'warning' && (flashReduce || Math.floor(clock.time * 8) % 2 === 0);
         if (hearth && active) hearthSwell = 1;
         // A furnace spits slag onto the deck the moment it surges: one orange pool at its mouth.
-        if (!hearth && storedLight) {
+        if (!hearth) {
           if (active && !fixture.surging) {
-            storedLight.eventLight.pulse(fixture.machine.x, fixture.machine.z - (fixture.machine.halfZ ?? 15) - 14,
+            const mouthZ = fixture.machine.z - (fixture.machine.halfZ ?? 15) - 14;
+            storedLight?.eventLight.pulse(fixture.machine.x, mouthZ,
               foundryGroundEventSpec('slagSpit', '', { distance: 100, intensityScale: flashReduce ? 0.5 : 1 }));
+            const pool = gpuParticlePoolForScene(scene);
+            if (pool) {
+              const count = flashReduce ? 4 : 8;
+              const cycleStart = simTime - clock.time;
+              for (let i = 0; i < count; i++) {
+                const seed = hash32(fixture.machine.id, Math.round(cycleStart * 60), i);
+                pool.spawnEmber(local.x + fixture.machine.x, FOUNDRY_DECK_Y + 3, local.z + mouthZ,
+                  ((seed & 255) / 255 - 0.5) * 20, 16 + ((seed >>> 8) & 15), -12 - ((seed >>> 16) & 15), seed);
+              }
+            }
           }
           fixture.surging = active;
         }
@@ -1813,6 +1827,7 @@ function* createFoundrySetSteps(scene, {
       publishBankSightlineCutaway = null;
       setBackdropSuppressed(owner, false);
       setCameraOccluderFloor(owner, null);
+      setSceneParticleFloor(scene, null);
       root.removeFromParent();
       for (const mesh of tintedMeshes.keys()) releaseBodyTint(mesh);
       root.traverse(object => { if (object.castShadow) object.castShadow = false; });

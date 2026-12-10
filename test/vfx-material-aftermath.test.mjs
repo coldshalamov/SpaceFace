@@ -3,18 +3,21 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vfx } from '../src/render/vfx.js';
 import { createShardStreakCloud, resizeShardStreakCloud } from '../src/render/particleShards.js';
+import { createGpuParticlePool, GPU_PARTICLE_RECORD_STRIDE } from '../src/render/vfx/gpuParticlePool.js';
 
 function fixture() {
-  const sparks = [], solids = [], surfaces = [];
+  const solids = [], surfaces = [];
   const miner = { pos: { x: -20, z: 0 } };
+  const scene = new THREE.Scene();
+  const pool = createGpuParticlePool(scene);
   const system = Object.assign(Object.create(vfx), {
-    _scene: new THREE.Scene(), _burst: 1, _c0: new THREE.Color(), _c1: new THREE.Color(),
+    _scene: scene, _leanEffects: pool, _burst: 1, _c0: new THREE.Color(), _c1: new THREE.Color(),
     _spawnLocalXZ: {}, state: { playerId: 1, simTime: 3 },
     helpers: { player: () => miner },
     _ent: () => miner,
     _posFrom: (p) => p.pos,
     _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
-    _spawnParticle: (...args) => sparks.push(args),
+    _spawnParticle: () => assert.fail('mineral matter uses lit solids and cutting heat uses the GPU spark family'),
     _spawnSprite: (...args) => surfaces.push(args),
     _flashLight() {}, _emitJuiceCue() {},
     _weaponPresenter: { quarks: {
@@ -27,35 +30,41 @@ function fixture() {
       emitFromImpact: (rec) => { solids.push({ kind: rec.materialId, args: [rec] }); return 1; },
     } },
   });
-  return { system, sparks, solids, surfaces };
+  return { system, pool, solids, surfaces };
 }
 
-test('mining contact ejects brief cutting sparks off the work face and delegates mineral mass to lit solids', () => {
-  const { system, sparks, solids, surfaces } = fixture();
-  system._onMiningTick({ pos: { x: 0, z: 0 }, oreType: 'iron' });
+test('mining contact feeds GPU sparks off the work face and delegates mineral mass to lit solids', (t) => {
+  const { system, pool, solids, surfaces } = fixture();
+  t.after(() => pool.dispose());
+  system._onMiningTick({ pos: { x: 0, z: 0 }, oreType: 'iron', sourceEntityId: 1, targetId: 2 });
   // One contact, one composed recipe: the mineral yield AND the cut-face spall, which are
   // different materials, not the same burst emitted twice.
   assert.deepEqual(solids.map((s) => s.kind), ['ore', 'rock']);
   const ore = solids.find((s) => s.kind === 'ore');
   assert.ok(ore.args[3] < 0, 'chips leave the rock face toward the source, not through the rock');
-  assert.ok(sparks.length > 0 && sparks.length <= 5, 'hot cutting accent is distinct from the mineral fragments');
-  assert.ok(sparks.every((s) => s[2] < 0 && s[4] <= 0.28 && s[5] < 1));
+  assert.equal(pool.liveCount('spark'), 5, 'the hot accent has its own bounded GPU family');
+  for (let i = 0; i < 5; i++) {
+    const velocityX = pool.families.spark.data[i * GPU_PARTICLE_RECORD_STRIDE + 4];
+    assert.ok(velocityX < 0, 'each spark travels toward the miner');
+  }
   assert.ok(surfaces.length >= 2, 'contact and evolving dust remain');
 });
 
-test('yield and asteroid fracture carry solid matter without duplicating it as luminous glitter', () => {
-  const { system, sparks, solids, surfaces } = fixture();
+test('yield and asteroid fracture carry solid matter without duplicating it as luminous glitter', (t) => {
+  const { system, pool, solids, surfaces } = fixture();
+  t.after(() => pool.dispose());
   system._onMiningYield({ pos: { x: 4, z: 8 }, qty: 6 });
   system._onAsteroidShatter({ pos: { x: 4, z: 8 } }, false);
   assert.deepEqual(solids.map((s) => s.kind), ['ore', 'rock']);
-  assert.equal(sparks.length, 0);
+  assert.equal(pool.liveCount('spark'), 0);
   assert.ok(surfaces.length >= 4, 'fracture contact and dust still articulate both events');
 });
 
-test('collection resolves into the collector without a surrounding particle celebration', () => {
-  const { system, sparks, surfaces } = fixture();
+test('collection resolves into the collector without a surrounding particle celebration', (t) => {
+  const { system, pool, surfaces } = fixture();
+  t.after(() => pool.dispose());
   system._onPickup({ pos: { x: 8, z: 0 }, amount: 2, qty: 2, kind: 'credits' });
-  assert.equal(sparks.length, 0);
+  assert.equal(pool.liveCount('spark'), 0);
   assert.ok(surfaces.length > 1, 'the actual approach and intake still receive feedback');
 });
 
