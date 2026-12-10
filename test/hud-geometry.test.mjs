@@ -124,18 +124,35 @@ test('the flight HUD funnels no longer touch the DOM for geometry: source pins o
   void slice;
 });
 
-test('plate A grows, plate B (laid out after A) moves without resizing: the cached rect of B changes on the next trigger', async () => {
+// Changed rule (fh2-perf-fight-hud-bench): a trigger re-reads only the plates that fired plus their
+// same-parent siblings (the pushed-down case), not every tracked plate — the old re-read-all rule
+// cost ~18 rect+scrollHeight reads a frame in a fight. A placer that moved an unrelated plate touches
+// it, and refreshTouched() re-reads exactly the touched plates.
+test('plate A grows, same-parent plate B pushed without resizing re-reads; an unrelated plate waits for touch+refreshTouched', async () => {
   const ro = fakeObserver();
-  const g = createHudGeometry({ windowRef: null, makeObserver: (cb) => ro.make(cb), onChange: () => {} });
+  const queue = [];
+  const g = createHudGeometry({ windowRef: null, makeObserver: (cb) => ro.make(cb), defer: (fn) => queue.push(fn), onChange: () => {} });
+  const lane = {};
   const a = plate({ x: 0, y: 0, width: 300, height: 40 });
   const b = plate({ x: 0, y: 40, width: 300, height: 40 });
-  g.rect(a.el); g.rect(b.el);
-  ro.fire([a.el, b.el]);
+  const c = plate({ x: 500, y: 40, width: 300, height: 40 });
+  a.el.parentElement = lane; b.el.parentElement = lane; c.el.parentElement = {};
+  g.rect(a.el); g.rect(b.el); g.rect(c.el);
+  ro.fire([a.el, b.el, c.el]);
   assert.equal(g.rect(b.el).top, 40);
+  const cReads = c.reads.rect;
   a.move({ x: 0, y: 0, width: 300, height: 100 }); // A grows; B is pushed down and keeps its size
   b.move({ x: 0, y: 100, width: 300, height: 40 });
+  c.move({ x: 500, y: 100, width: 300, height: 40 }); // unrelated plate also moved, silently
   ro.fire([a.el]); // the observer only reports A
-  assert.equal(g.rect(b.el).top, 100, 'every tracked plate is re-read on any trigger');
+  assert.equal(g.rect(b.el).top, 100, 'the same-parent sibling pushed by A is re-read on the trigger');
+  assert.equal(g.rect(c.el).top, 40, 'an unrelated plate is not re-read by someone else\'s trigger');
+  assert.equal(c.reads.rect, cReads, 'no DOM read was spent on the unrelated plate');
+  g.touch(c.el);
+  g.refreshTouched();
+  assert.equal(queue.length, 1, 'one deferred touched sweep');
+  queue.shift()();
+  assert.equal(g.rect(c.el).top, 100, 'touch + refreshTouched re-reads exactly the touched plate');
   g.note(b.el, { top: 140 });
   assert.equal(g.rect(b.el).top, 140, 'a placer that moves a plate records the rect it wrote');
   assert.equal(g.rect(b.el).bottom, 180);

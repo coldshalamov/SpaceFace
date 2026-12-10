@@ -64,7 +64,7 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
     const next = measure(el);
     if (!next) return false;
     const prev = entries.get(el);
-    entries.set(el, next);
+    entries.set(el, { ...next, dirty: false });
     return !prev || !sameRect(prev.rect, next.rect) || Math.abs(prev.scrollHeight - next.scrollHeight) >= EPS
       || (prev.style && next.style && (prev.style.display !== next.style.display
         || prev.style.visibility !== next.style.visibility || prev.style.opacity !== next.style.opacity));
@@ -72,13 +72,24 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
 
   const onEntries = (list) => {
     if (destroyed) return;
-    // ResizeObserver reports SIZE changes only: a plate pushed by a growing neighbour, or moved by a class
-    // toggle or transform, changes position without resizing. Layout is clean in here, so on any callback
-    // every tracked plate is re-read, not just the entries that fired.
+    // ResizeObserver reports SIZE changes only. Re-reading every tracked plate on any callback was
+    // ~18 rect+scrollHeight reads a frame in a fight (one resizing lane re-read the whole HUD), and
+    // the onChange it fed looped into another full sweep. Now only the plates that fired are re-read,
+    // plus same-parent siblings (the pushed-by-a-growing-neighbour case: lane columns stack siblings).
+    // Position-only moves by a placer are its own writes: it touches (or notes) the plate it moved, and
+    // refreshTouched() re-reads exactly those. A window resize still takes the full refresh() below.
     let changed = false;
-    for (const item of list) if (item.target && !entries.has(item.target)) register(item.target);
+    const fired = new Set();
+    const parents = new Set();
+    for (const item of list) {
+      if (!item.target) continue;
+      if (!entries.has(item.target)) register(item.target);
+      fired.add(item.target);
+      if (item.target.parentElement) parents.add(item.target.parentElement);
+    }
     for (const el of Array.from(entries.keys())) {
       if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
+      if (!fired.has(el) && !(el.parentElement && parents.has(el.parentElement))) continue;
       if (read(el)) changed = true;
     }
     if (changed) { version += 1; notify(); }
@@ -100,16 +111,23 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
     else setTimeout(fn, 0);
   });
 
-  /** Re-read every registered plate in a task queued after the next paint (layout is clean there). */
-  function refresh() {
+  /** Re-read registered plates in a task queued after the next paint (layout is clean there).
+   *  With `onlyDirty`, just the plates a placer touched since their last read (its own writes moved
+   *  them); a full refresh stays for window resize, where everything may have moved. */
+  let refreshWantsFull = false;
+  function refresh(onlyDirty = false) {
+    if (!onlyDirty) refreshWantsFull = true;
     if (destroyed || refreshQueued) return;
     refreshQueued = true;
     later(() => {
       refreshQueued = false;
+      const full = refreshWantsFull;
+      refreshWantsFull = false;
       if (destroyed) return;
       let changed = false;
       for (const el of Array.from(entries.keys())) {
         if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
+        if (!full && !entries.get(el)?.dirty) continue;
         if (read(el)) changed = true;
       }
       if (changed) { version += 1; notify(); }
@@ -143,8 +161,16 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
       const top = Number.isFinite(box.top) ? box.top : e.rect.top;
       const width = Number.isFinite(box.width) ? box.width : e.rect.width;
       const height = Number.isFinite(box.height) ? box.height : e.rect.height;
-      entries.set(el, { ...e, rect: { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top } });
+      entries.set(el, { ...e, dirty: false, rect: { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top } });
     },
+    /** Mark a plate a placer just wrote as needing a re-read after the next paint (refreshTouched). */
+    touch(el) {
+      if (!el) return;
+      register(el);
+      const e = entries.get(el);
+      if (e) e.dirty = true;
+    },
+    refreshTouched() { refresh(true); },
     has(el) { const e = entries.get(el); return !!(e && e.rect); },
     refresh,
     forget(el) { entries.delete(el); if (ro) ro.unobserve(el); },

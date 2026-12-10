@@ -3415,7 +3415,7 @@ export function createHud(ctx, alerts) {
     setClass(slot.el, 'is-compact', false);
     slot.el.classList.remove('is-pulse', ...TELL_KIND_CLASSES);
     slot.el.hidden = true;
-    slot.linkEl.hidden = true;
+    setHidden(slot.linkEl, true); // binder-guarded: a direct `hidden =` re-set queued a mutation record a frame per live tell
     slot.layoutOffset = null;
     slot.geometryKey = null;
     slot.geometryRead = null;
@@ -3615,7 +3615,7 @@ export function createHud(ctx, alerts) {
       const ent = doctrineTellSlotSource(state, slot);
       if (!ent || ent.alive === false || !ent.pos) { retireTell(slot); continue; }
       if (lead) {
-        if (slot !== lead.slot) { setDisplay(slot.el, false); slot.linkEl.hidden = true; continue; }
+        if (slot !== lead.slot) { setDisplay(slot.el, false); setHidden(slot.linkEl, true); continue; }
         const label = lead.count > 1 ? `${slot.tellId} · ${lead.count}` : slot.tellId;
         setText(slot.kindEl, label);
         setText(slot.hintEl, DOCTRINE_TELL_HINT[slot.tellId] || '');
@@ -3624,7 +3624,7 @@ export function createHud(ctx, alerts) {
         // The shared live-region announcement remains available, but a visual chip without an
         // authoritative projection would lie about direction and therefore stays hidden.
         setDisplay(slot.el, false);
-        slot.linkEl.hidden = true;
+        setHidden(slot.linkEl, true); // binder-guarded: a direct `hidden =` re-set queued a mutation record a frame per live tell
         continue;
       }
       tellProjectionWorld.x = ent.pos.x;
@@ -3676,7 +3676,7 @@ export function createHud(ctx, alerts) {
           { edgeAnchor: true, origin: playerOrigin, subjectRect },
         );
       }
-      if (!placement) { setDisplay(slot.el, false); slot.linkEl.hidden = true; continue; }
+      if (!placement) { setDisplay(slot.el, false); setHidden(slot.linkEl, true); continue; }
       reserved.push(tellBlockerAt(reserved.length,
         placement.x - placement.width / 2, placement.y - placement.height / 2,
         placement.width, placement.height));
@@ -3685,7 +3685,7 @@ export function createHud(ctx, alerts) {
       setClass(slot.el, 'is-offscreen', !placement.onScreen || !!placement.edgeAnchored);
       setClass(slot.el, 'is-edge', !!placement.edgeAnchored);
       setHudScreenTransform(slot.el, placement.x, placement.y, tellTransformCentered);
-      slot.linkEl.hidden = true;
+      setHidden(slot.linkEl, true); // binder-guarded: a direct `hidden =` re-set queued a mutation record a frame per live tell
       const bearing = tellBearingMark(placement);
       if (slot.dirEl) {
         setHidden(slot.dirEl, bearing == null);
@@ -6085,7 +6085,14 @@ export function createHud(ctx, alerts) {
     return box && box.width > 0 && box.height > 0 ? box : null;
   }
   function invalidateObjectiveEdgeBoxes() {
-    geometry.refresh(); // plates may have moved without resizing: one re-read after the next paint
+    // Only the plates objectiveEdgeObstacles() reads may have moved: touch those and re-read just
+    // them after the next paint, instead of sweeping every registered plate on every invalidation
+    // (in a fight that loop ran a full geometry sweep a frame). Window resize still takes
+    // hudGeometry's own full refresh.
+    for (const el of [leftContext, rightDock, objectiveEdgeBoxes.railEl, objectiveEdgeBoxes.orreryEl]) {
+      if (el) geometry.touch(el);
+    }
+    geometry.refreshTouched();
     objectiveEdgeBoxes.stale = true;
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
@@ -6713,6 +6720,8 @@ export function createHud(ctx, alerts) {
     const prev = el._sfStyle ? el._sfStyle[prop] : undefined;
     setStyle(el, prop, value);
     if (el._sfStyle[prop] === prev) return;
+    // The write moved this plate: queue its re-read for the post-paint touched sweep.
+    if (prop !== 'pointerEvents' && prop !== 'opacity') geometry.touch(el);
     if (prop !== 'pointerEvents' && prop !== 'opacity' && receiptGeometryRects) {
       // Only these absolute/fixed overlay roots are independent of sibling layout. Their
       // descendants (receipt/alert cards) and ancestors must still be measured after writes.
@@ -7237,7 +7246,9 @@ export function createHud(ctx, alerts) {
     receiptGeometryRects.measured = false;
     // Share Swarm membership only inside this flush. Its owners can remount between flushes.
     receiptGeometryRects.q?.delete('.sf-crun, .sf-sj__col');
-    try { placeReceiptLane(); geometry.refresh(); }
+    // Placement wrote lane plates through setReceiptStyle (which touches them): re-read only those
+    // after the next paint, not every registered plate, every flush of a busy fight lane.
+    try { placeReceiptLane(); geometry.refreshTouched(); }
     catch (error) {
       // A failed placement cannot retain a half-invalidated snapshot.
       receiptGeometryRects = null;

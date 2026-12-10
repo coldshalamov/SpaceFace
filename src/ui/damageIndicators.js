@@ -350,18 +350,20 @@ export function createDamageIndicators() {
         marker.element.style.display = 'flex';
       }
       const brightness = marker.cue.brightness == null ? 1 : marker.cue.brightness;
-      const nextOpacity = String(fadeIn * fadeOut * brightness);
+      // Quantised like every other HUD mark (bind.js tenths): unrounded floats changed the
+      // string every tick even when the wedge had not visibly moved, costing a DOM write a tick.
+      const nextOpacity = String(Math.round(fadeIn * fadeOut * brightness * 200) / 200);
       if (marker._sfOpacity !== nextOpacity) {
         marker._sfOpacity = nextOpacity;
         marker.element.style.opacity = nextOpacity;
       }
-      const nextTransform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
+      const nextTransform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`;
       if (marker._sfHudTransform !== nextTransform) {
         marker._sfHudTransform = nextTransform;
         marker.element.style.transform = nextTransform;
       }
       // The kit wedge is authored pointing up; screen angle 0 is right, so swing the extra 90°.
-      const nextChevron = `rotate(${screenAngle + Math.PI * 0.5}rad)`;
+      const nextChevron = `rotate(${(screenAngle + Math.PI * 0.5).toFixed(3)}rad)`;
       if (marker._sfChevron !== nextChevron) {
         marker._sfChevron = nextChevron;
         marker.chevron.style.transform = nextChevron;

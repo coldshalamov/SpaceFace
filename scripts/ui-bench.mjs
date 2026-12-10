@@ -147,6 +147,7 @@ async function runFlightHudFightTime() {
       tape: result.tape, frames: result.frames, warmup: result.warmup,
       viewport: args.viewport, wallMs: Date.now() - started,
       summary, layoutReadApis: result.layoutByApi, hostiles: result.hostiles,
+      topWriteOwners: result.topWriteOwners || [],
       ms: result.ms, domWrites: result.domWrites, layoutReads: result.layoutReads,
     };
     const outDir = path.resolve(ROOT, args.out || '.devshots/ui-bench');
@@ -155,6 +156,7 @@ async function runFlightHudFightTime() {
     writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
     console.log(`flight-hud-fight ui.frame p50 ${summary.ms.p50} ms p95 ${summary.ms.p95} ms mean ${summary.ms.mean} ms max ${summary.ms.max} ms (${result.frames} frames, ${result.warmup} warmup discarded, ${args.viewport.width}x${args.viewport.height})`);
     console.log(`flight-hud-fight DOM writes/frame mean ${summary.domWrites.mean} p95 ${summary.domWrites.p95} max ${summary.domWrites.max} | forced-layout reads/frame mean ${summary.layoutReads.mean} p95 ${summary.layoutReads.p95} max ${summary.layoutReads.max}`);
+    for (const owner of report.topWriteOwners) console.log(`flight-hud-fight top write owner ${owner.owner}: ${owner.count} writes (${owner.perFrame}/frame)`);
     console.log(`flight-hud-fight report ${path.relative(ROOT, file)}`);
   } finally {
     if (browser) { try { await browser.close(); } catch { /* already gone */ } }
@@ -248,6 +250,22 @@ async function flightHudFightTapeMain() {
   const observerRoot = document.getElementById('ui-root') || document.getElementById('hud');
   const observer = new MutationObserver(() => {});
   observer.observe(observerRoot, { subtree: true, childList: true, attributes: true, characterData: true });
+  // Top write owners (fh2-perf-fight-hud-bench): bucket every drained mutation by the element it
+  // lands on, so the report names which lane still writes the DOM per frame in a fight.
+  const writeBuckets = new Map();
+  let bucketWrites = false;
+  const drainWrites = () => {
+    const records = observer.takeRecords();
+    if (bucketWrites) for (const rec of records) {
+      const t = rec.target;
+      const cls = t && typeof t.className === 'string' ? t.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
+      const owner = rec.type === 'attributes'
+        ? `${t ? t.tagName.toLowerCase() : '?'}${cls ? '.' + cls : ''} @${rec.attributeName}`
+        : rec.type === 'characterData' ? `#text in ${t && t.parentElement ? t.parentElement.tagName.toLowerCase() : '?'}` : `childList ${t ? t.tagName.toLowerCase() : '?'}`;
+      writeBuckets.set(owner, (writeBuckets.get(owner) || 0) + 1);
+    }
+    return records.length;
+  };
 
   // Seeded tape maths (same every run): positions are pure functions of the frame index, so the
   // velocity is the exact per-frame difference a sim step would publish.
@@ -322,6 +340,7 @@ async function flightHudFightTapeMain() {
     }
     // Warmup ended mid-interval; start the presented-frame accounting at a clean boundary.
     observer.takeRecords();
+    bucketWrites = true;
     let readsBefore = layout.total;
     for (let f = WARMUP; f < WARMUP + FRAMES; f++) {
       await nextPresentedFrame();
@@ -329,7 +348,7 @@ async function flightHudFightTapeMain() {
       const t0 = performance.now();
       try { hud.frame(DT); } catch (error) { throw new Error(`tape frame ${f - WARMUP}: ${error.message}`); }
       ms.push(Math.round((performance.now() - t0) * 1000) / 1000);
-      domWrites.push(observer.takeRecords().length);
+      domWrites.push(drainWrites());
       layoutReads.push(layout.total - readsBefore);
       readsBefore = layout.total;
     }
@@ -341,6 +360,9 @@ async function flightHudFightTapeMain() {
     tape: 'seeded swarm6 fight: player weave + 6 orbiting hostiles + 2 rocks, hull/shield/heat/boost/target cycling, combat:damage every 7f/23f, ai:telegraph every 180f (seed 73311)',
     frames: FRAMES, warmup: WARMUP, ms, domWrites, layoutReads,
     layoutByApi: { ...layout.byApi }, hostiles: hostiles.map((e) => e.id),
+    topWriteOwners: [...writeBuckets.entries()]
+      .map(([owner, count]) => ({ owner, count, perFrame: Math.round(count / FRAMES * 100) / 100 }))
+      .sort((a, b) => b.count - a.count).slice(0, 15),
   };
 }
 
