@@ -130,8 +130,11 @@ function liveCycle(cycle, kind, now) {
  * Returns { id, kind, cycle }: id is null when nothing is selectable (cycle is then null).
  * The first press takes the body nearest the pointer (the ship when there is no pointer); presses
  * within SELECT_CYCLE_WINDOW_S walk the list frozen at the first press, wrapping.
+ * `coneDeg` (optional, degrees) narrows a fresh pick to the bodies whose bearing from the ship is
+ * within coneDeg/2 of the bearing to `pointer` — the pad flick's directional pick. With no body
+ * in the cone it falls through to the same nearest-the-pointer pick over all rows.
  */
-export function selectNext(state, kind, pointer, cycle) {
+export function selectNext(state, kind, pointer, cycle, coneDeg) {
   const k = kind === 'object' ? 'object' : 'hostile';
   const player = playerOf(state);
   const now = simNow(state);
@@ -160,12 +163,34 @@ export function selectNext(state, kind, pointer, cycle) {
   const hasPointer = !!(pointer && Number.isFinite(pointer.x) && Number.isFinite(pointer.z));
   const ax = hasPointer ? pointer.x : player.pos.x;
   const az = hasPointer ? pointer.z : player.pos.z;
-  let best = 0;
+  // Cone narrowing (pad flick): only bodies inside the cone compete; none inside keeps the
+  // unrestricted nearest-the-pointer pick below as the fallback.
+  const coneCos = (hasPointer && Number.isFinite(coneDeg) && coneDeg > 0)
+    ? Math.cos((coneDeg / 2) * Math.PI / 180) : null;
+  let pdx = 0;
+  let pdz = 0;
+  let plen = 0;
+  if (coneCos != null) {
+    pdx = ax - player.pos.x;
+    pdz = az - player.pos.z;
+    plen = Math.hypot(pdx, pdz);
+    if (!(plen > 1e-9)) { pdx = 0; pdz = 0; }
+  }
+  let best = -1;
   let bestCost = Infinity;
-  for (let i = 0; i < rows.length; i++) {
-    const e = rows[i].e;
-    const cost = Math.max(0, Math.hypot(e.pos.x - ax, e.pos.z - az) - Math.max(0, finite(e.radius)));
-    if (cost < bestCost) { bestCost = cost; best = i; }
+  for (let pass = 0; pass < 2 && best < 0; pass++) {
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i].e;
+      if (pass === 0 && coneCos != null && plen > 1e-9) {
+        const dx = e.pos.x - player.pos.x;
+        const dz = e.pos.z - player.pos.z;
+        const len = Math.hypot(dx, dz);
+        if (!(len > 1e-9) || (dx * pdx + dz * pdz) / (len * plen) < coneCos) continue;
+      }
+      const cost = Math.max(0, Math.hypot(e.pos.x - ax, e.pos.z - az) - Math.max(0, finite(e.radius)));
+      if (cost < bestCost) { bestCost = cost; best = i; }
+    }
+    if (best < 0) bestCost = Infinity;
   }
   const ids = rows.map((row) => row.e.id);
   return { id: ids[best], kind: k, cycle: { kind: k, ids, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
@@ -278,12 +303,17 @@ function applyEdge(state, memo, player, edge) {
     // pointer, and when that pick is already the lock (the kill hand-off, or any other non-cycle
     // write of the same body) the press walks one more so it never leaves the lock where it was.
     const walking = liveCycle(cycle, want, now);
-    let pick = selectNext(state, want, pointer, cycle);
+    // A cone edge (the pad flick) is a fresh directional pick, never a cycle walk, and it keeps
+    // its pick even when that body is already locked — flicking at it again means that one.
+    const coneDeg = Number.isFinite(edge.coneDeg) && edge.coneDeg > 0 ? edge.coneDeg : null;
+    let pick = coneDeg != null
+      ? selectNext(state, want, pointer, null, coneDeg)
+      : selectNext(state, want, pointer, cycle);
     if (pick.id == null) {
       // Nothing of that kind in reach: the lock stays as it is.
       return;
     }
-    if (!walking && pick.id === state.player.targetId) {
+    if (!walking && coneDeg == null && pick.id === state.player.targetId) {
       // Step off the pick's own cycle: the next body in the frozen walk, or the same id when it is
       // the only one.
       const stepped = selectNext(state, want, pointer, pick.cycle);

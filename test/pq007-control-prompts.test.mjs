@@ -46,9 +46,9 @@ const SCHEME_OVERRIDES = Object.freeze({
 // the pause button Menu and the Massline A; a connected PlayStation pad reads its own glyphs at runtime.
 const PRESERVED_NON_KBM = Object.freeze({
   gamepad: Object.freeze({
-    flight: 'Left stick fly  •  Right stick aim  •  RT fire  •  ← mine / selected Site beam  •  RB boost  •  L3 brake  •  B shove  •  LB + A countermeasure  •  LT Rope: hold to reel, let go to throw  •  ↑ dock when prompted  •  LB + R3 target  •  View star map  •  Menu → Pause → Mission Log',
+    flight: 'Left stick fly  •  Right stick aim  •  RT fire  •  ← mine / selected Site beam  •  RB boost  •  L3 brake  •  B shove  •  LB + A countermeasure  •  LT Rope: hold to reel, let go to throw  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → Pause → Mission Log',
     mining: '← hold to mine  •  Release to cool  •  Fly through cargo drift  •  LB + R3 next signal',
-    combat: 'RT fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + A countermeasure  •  Y bomb  •  RB boost to dodge  •  Menu pause',
+    combat: 'RT fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb  •  RB boost to dodge  •  Menu pause',
     station: '↑ dock when prompted  •  Hub: LB/RB tabs  •  D-pad/left stick focus  •  A act  •  B leave once aboard',
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',

@@ -1785,14 +1785,52 @@ export const input = {
    * reticle, the fire button (RT / the touch fire key) throws along the aim, a second press cancels.
    * They publish the same ordered edges as the mouse, so the telekinesis system has one input path.
    */
-  /** Pad pair: LB+R3 picks a hostile (Tab), LB+L3 picks an object (Shift-Tab). Same edges as the keys. */
-  _deviceSelect(gp, inp) {
+  /** Pad pair: LB+R3 picks a hostile (Tab), LB+L3 picks an object (Shift-Tab). Same edges as the keys.
+   *  While LB is held, a fast right-stick flick (below 0.3 within the last 7 ticks, now past 0.7)
+   *  is a directional Tab: a cone pick at the stick aim point (player + aim direction x 300 WU).
+   *  LB+B with a lock held clears it (the same 'clear' edge Backspace writes) instead of pinging
+   *  the scanner; with no lock the press stays the scanner ping. Runs after the stick-aim block
+   *  so `inp.aimAngle` is this tick's. Flick tracking updates even under a cast so no stale
+   *  crossing fires when the cast ends; sim ticks only, never wall time. */
+  _deviceSelect(gp, inp, p) {
+    const st = this.state;
+    const tick = st && Number.isFinite(st.tick) ? st.tick | 0 : 0;
+    const flick = this._padFlick || (this._padFlick = { lastLowTick: -1000, prevMag: 0 });
+    let flicked = false;
+    if (gp && typeof gp.isConnected === 'function' && gp.isConnected() && gp.axes) {
+      const mag = Math.hypot(gp.axes.rightX || 0, gp.axes.rightY || 0);
+      if (mag < 0.3) flick.lastLowTick = tick;
+      const lbHeld = typeof gp.modifierHeld === 'function'
+        ? gp.modifierHeld('l1')
+        : !!(gp.actions && gp.actions.rig && gp.actions.rig.held);
+      flicked = lbHeld && gp.captureMode !== true && mag > 0.7 && flick.prevMag <= 0.7
+        && tick - flick.lastLowTick <= 7;
+      flick.prevMag = mag;
+    } else {
+      flick.prevMag = 0;
+    }
     if (telekinesisAiming(this)) return;
     const aim = inp.aimWorld;
     if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
     const edges = inp.selectEdges || (inp.selectEdges = []);
     if (this._padEdge(gp, 'cycleTarget')) edges.push({ kind: 'tab', x: aim.x, z: aim.z });
     if (this._padEdge(gp, 'cycleObject')) edges.push({ kind: 'shiftTab', x: aim.x, z: aim.z });
+    if (flicked && p && p.pos && Number.isFinite(inp.aimAngle)) {
+      edges.push({
+        kind: 'tab',
+        x: p.pos.x + Math.cos(inp.aimAngle) * 300,
+        z: p.pos.z + Math.sin(inp.aimAngle) * 300,
+        coneDeg: 40,
+      });
+    }
+    if (this._padScanClearsLock(gp)) edges.push({ kind: 'clear', x: aim.x, z: aim.z });
+  },
+
+  /** LB+B (the scanPulse chord) with a lock held: the press clears the lock, never pings. One
+   *  helper so the edge in _deviceSelect and the ping gate below cannot disagree. */
+  _padScanClearsLock(gp) {
+    const targetId = this.state && this.state.player ? this.state.player.targetId : null;
+    return targetId != null && this._padEdge(gp, 'scanPulse');
   },
 
   _deviceTelekinesis(state, gp, tp, p, inp, gpFire, tpFire) {
@@ -2307,7 +2345,6 @@ export const input = {
     // Pad and touch reach telekinesis through the same edges the mouse makes; while a cast is open
     // the fire button throws instead of shooting.
     this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
-    this._deviceSelect(gp, inp);
     const tkDeviceAiming = telekinesisPhase(this) === 'aim';
     inp.fire = kbdFire || (!tkDeviceAiming && (gpFire || tpFire));
     // Explicit device input interrupts G-stick steering without switching off gun targeting.
@@ -2483,6 +2520,9 @@ export const input = {
       if (inp.autoFire) publishAutoTargetStick(this, inp);
       else writeAutoTargetVector(inp);
     }
+    // After the stick-aim block: the pad flick reads this tick's aimAngle, and the cycle edges
+    // read the freshly aimed (assist-shaped) aimWorld. Nothing above reads selectEdges.
+    this._deviceSelect(gp, inp, p);
 
     // Middle-click has no flight authority (the hull burst's old middle-click trigger is gone; the
     // upgrade rides the boost). G auto-target is owned by autoTargetAssist.
@@ -2721,7 +2761,8 @@ export const input = {
     acts.swarmBombThrow = false;
     acts.dropBomb = fire.bomb && !bombDetonates && !bombThrowsCharge;
     acts.chargeDetonate = bombDetonates;
-    acts.scanPulse = edge('scanPulse') || this._padEdge(gp, 'scanPulse');
+    acts.scanPulse = edge('scanPulse')
+      || (this._padEdge(gp, 'scanPulse') && !this._padScanClearsLock(gp));
     acts.cruise = edge('cruise') || this._padEdge(gp, 'cruise');
     acts.autopursuit = false;
     acts.deployBeacon = edge('deployBeacon') || this._padEdge(gp, 'deployBeacon');

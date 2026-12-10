@@ -1389,6 +1389,13 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       return this.actions[name] || { held: false, pressed: false, released: false, value: 0 };
     },
 
+    /** Raw held state of one standard button ('l1', 'r1', ...) from the newest sample — the
+     *  same snapshot the chord layer reads. A modifier query, not a verb: LB-held is how the
+     *  stick flick reads its shift gate without spending a chord action on it. */
+    modifierHeld(name) {
+      return !!(this._downNow && this._downNow[name] === true);
+    },
+
     _laneSamples: [],
     _laneGroups: [],
     _laneResync: false,
