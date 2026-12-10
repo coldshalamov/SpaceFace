@@ -1356,7 +1356,9 @@ export const survivalArena = {
    */
   _containSpace(state, dt) {
     const level = activeSwarmSpaceLevel(state);
-    if (!level) {
+    // Lagrange's visible hulls are the boundary. The old rectangle would push a pilot
+    // back while they were still approaching an arc, or while flying through an open gate.
+    if (!level || level.arenaId === LAGRANGE_ARENA_ID) {
       this._setSpaceBoundaryAlert(false);
       return;
     }

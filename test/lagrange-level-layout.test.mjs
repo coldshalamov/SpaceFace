@@ -61,38 +61,43 @@ test('Lagrange Rift passes the open-space audit at local and translated room anc
     assert.equal(report.metrics.gates, 4);
     assert.equal(report.metrics.shops, 8);
     assert.equal(report.metrics.lights, 4);
-    assert.equal(report.metrics.looseDebris, 12);
+    assert.equal(report.metrics.looseDebris, 14);
     assert.equal(level.planInstall, undefined, 'geometry owns no competing arena-law planner');
   }
 });
 
-test('six boulders per calm ore cove have exactly zero ambient pull, including sampled bodies', () => {
+test('the launch stock and both ore coves place their debris outside the installed wells', () => {
   for (const at of [{ x: 0, z: 0 }, { x: -710, z: 920 }]) {
     const level = spaceLevelFor(ARENA, at);
     const install = planLagrangeSpaceInstall({ arenaPhase: 'idle', at });
-    assert.equal(level.debrisPockets.length, 2);
-    assert.equal(level.maxDebris, 12);
-    assert.deepEqual(level.debrisPockets.map((pocket) => [pocket.x - at.x, pocket.z - at.z]),
-      [[140, -760], [140, 760]]);
+    const [north, south, launch] = level.debrisPockets;
+    assert.deepEqual([north, south].map(pocket => [pocket.x - at.x, pocket.z - at.z, pocket.radius]),
+      [[140, -760, 160], [140, 760, 160]]);
+    assert.equal(launch.id, 'crucible-cove-start');
+    assert.equal(launch.radius, 140);
+    assert.equal(level.maxDebris, 14);
     for (const pocket of level.debrisPockets) {
-      assert.equal(pocket.radius, 160);
       assert.equal(pocket.count, 6);
       assert.equal(spaceFieldPullAt(install.fields, pocket).magnitude, 0, `${pocket.id} rests`);
     }
     const existing = level.solids.map((solid) => ({ ...solid.pos, radius: solid.radius }));
     const spots = planSpaceDebris(level, { existing, want: level.maxDebris, rng: mulberry32(4242) });
-    assert.equal(spots.length, 12, 'the two coves supply their six resting boulders each');
-    for (const pocket of level.debrisPockets) {
-      assert.equal(spots.filter((spot) => spot.pocketId === pocket.id).length, 6);
-    }
+    assert.deepEqual(level.debrisPockets.map(pocket => spots.filter(spot => spot.pocketId === pocket.id).length),
+      [4, 4, 6], 'the launch stock has first call on the loose-body cap');
+    const launchSpots = spots.filter(spot => spot.pocketId === launch.id);
+    assert.equal(launchSpots.filter(spot => spot.material === 'debris').length, 2);
+    assert.ok(launchSpots.every(spot => Math.hypot(spot.x - level.start.x, spot.z - level.start.z) <= 350));
+    const fields = install.fields.map(normalizeField);
     for (const spot of spots) {
       const pocket = level.debrisPockets.find((candidate) => candidate.id === spot.pocketId);
       assert.ok(Math.hypot(spot.x - pocket.x, spot.z - pocket.z) + spot.radius <= pocket.radius);
       assert.equal(level.fieldSpot(spot.x, spot.z, spot.radius), true);
-      assert.equal(spaceFieldPullAt(install.fields, spot).magnitude, 0,
-        `${spot.pocketId} boulder ${spot.x}, ${spot.z} starts outside both active fields`);
+      for (const field of fields) {
+        const { ax, az } = fieldRawAcceleration(field, spot.x, spot.z, { ax: 0, az: 0 });
+        assert.ok(Math.hypot(ax, az) < 1, `${spot.pocketId} starts outside both installed fields`);
+      }
     }
-    assert.deepEqual(spots, planSpaceDebris(level, { existing, want: 12, rng: mulberry32(4242) }),
+    assert.deepEqual(spots, planSpaceDebris(level, { existing, want: level.maxDebris, rng: mulberry32(4242) }),
       'the room consumes only the supplied random stream');
   }
 });
@@ -142,26 +147,36 @@ test('every static setpiece collider matches renderedSizeFor to 0.01 WU with uni
     }
   }
   assert.equal(ids.size, level.solids.length, 'drawn hulls and installed static hulls are one set');
+  const rim = level.setpieces.filter(piece => piece.toys[0].spaceStructure === 'rim');
+  assert.equal(rim.length, 18, 'four runways interrupt the 22-slot rim');
+  for (const piece of rim) {
+    const { x, z, yaw, fit } = piece.prop;
+    assert.equal(piece.id, 'place_sedna_ringworld_arc');
+    assert.equal(fit, 540);
+    near(Math.hypot(x / 2150, z / 1580), 1, 'rim piece sits on the authored ellipse');
+    near((Math.sin(yaw) * x) / 2150 ** 2 + (Math.cos(yaw) * z) / 1580 ** 2, 0,
+      'long edge runs tangent to the rim', 1e-6);
+    assert.ok(level.gates.every(gate => Math.hypot(gate.pos.x - x, gate.pos.z - z) >= 270));
+  }
   assert.equal(level.setpieces.filter((piece) => piece.id === 'place_ceres_second_measure_long_plate').length, 2);
   for (const id of ['place_ceres_second_measure_crossbeam', 'place_sensor_mast', 'place_radiator_bank']) {
     assert.ok(level.setpieces.some((piece) => piece.id === id), `${id} completes the industrial spine`);
   }
 });
 
-test('open north and south lanes stay 420 WU clear and a blocked spine crossing gets a waypoint', () => {
+test('inside the rim, both spine crossings have 420 WU of open lane and blocked approaches get a waypoint', () => {
   const level = spaceLevelFor(ARENA);
   const out = { x: NaN, z: NaN };
-  for (const z of [-1520, 1520]) {
+  for (const z of [-420, 420]) {
     const pair = level.lanePairs.find((candidate) => candidate.a.z === z && candidate.b.z === z);
     assert.ok(pair, `the ${z < 0 ? 'north' : 'south'} open lane is authored`);
-    assert.deepEqual(pair.a, { x: -1800, z });
-    assert.deepEqual(pair.b, { x: 1600, z });
-    assert.equal(spaceLevelRoute(level, -1800, z, 1600, z, out), false);
+    assert.equal(pair.clearanceWu * 2, 420);
+    assert.equal(spaceLevelRoute(level, pair.a.x, z, pair.b.x, z, out), false);
     for (const solid of level.solids) {
-      const dx = Math.max(0, solid.pos.x - solid.levelBox.hx - 1600,
-        -1800 - solid.pos.x - solid.levelBox.hx);
+      const dx = Math.max(0, solid.pos.x - solid.levelBox.hx - pair.b.x,
+        pair.a.x - solid.pos.x - solid.levelBox.hx);
       const dz = Math.max(0, Math.abs(z - solid.pos.z) - solid.levelBox.hz);
-      assert.ok(Math.hypot(dx, dz) >= 420, `${solid.id} leaves the whole open lane at least 420 WU clear`);
+      assert.ok(Math.hypot(dx, dz) >= pair.clearanceWu, `${solid.id} leaves the 420 WU lane open`);
     }
   }
   assert.equal(spaceLevelRoute(level, -800, 0, 120, 0, out), true,
@@ -337,23 +352,37 @@ function readApproachChevron(batch, index, arm, length) {
 function assertApproachChevrons(stage) {
   const batch = stage.root.getObjectByName('space-arena-buoy-pips');
   const first = stage.diagnostics().buoys;
-  const westArms = 20;
+  const runwayArms = 4;
+  const branchArms = 6;
+  const westArms = runwayArms + 2 * branchArms;
   const coveArms = 8;
   assert.equal(batch.count - first, westArms + coveArms, 'both routes share the perimeter draw');
   const level = spaceLevelFor(ARENA);
   const gate = level.gates.find(value => value.id === 'crucible-gate-west');
   const arm = new Matrix4();
+  let runwayTip = gate.pos;
+  for (let i = 0; i < runwayArms; i += 2) {
+    const { tip, heading } = readApproachChevron(batch, first + i, arm, 24);
+    near(tip.z, gate.pos.z, 'the shared west trail follows the gate runway');
+    near(heading.x, 1, 'the shared marker points into the room');
+    assert.ok(tip.x > runwayTip.x);
+    for (const hull of level.solids) {
+      assert.equal(runwayOverlapsSolid({ pos: runwayTip, dir: gate.dir }, hull, (tip.x - runwayTip.x) / 2, 0, 60),
+        false, `the shared runway stays at least 60 WU clear of ${hull.id}`);
+    }
+    runwayTip = tip;
+  }
   for (const side of [-1, 1]) {
     const tips = [];
     const headings = [];
-    for (let i = 0; i < 5; i++) {
-      const index = first + (side < 0 ? 0 : 10) + i * 2;
+    for (let i = 0; i < branchArms; i += 2) {
+      const index = first + runwayArms + (side < 0 ? 0 : branchArms) + i;
       const { tip, heading } = readApproachChevron(batch, index, arm, 24);
       assert.ok(tip.z * side > 0, 'each chevron stays on its gate flank');
       tips.push(tip);
       headings.push(heading);
     }
-    let from = gate.pos;
+    let from = runwayTip;
     for (let i = 0; i < tips.length; i++) {
       const tip = tips[i];
       const dir = { x: tip.x - from.x, z: tip.z - from.z };
@@ -411,7 +440,7 @@ test('Lagrange launch-to-cove chevrons share the west trail batch and clear the 
   }
 });
 
-test('the shared stage mounts the shelf, vortex, gate approaches and four stationary lights and the warm accretion pool', async () => {
+test('the shared stage mounts the shelf, vortex, rim, gate approaches and the core’s own lights', async () => {
   const scene = new Group();
   const loaded = [];
   const lights = [];
@@ -474,10 +503,10 @@ test('the shared stage mounts the shelf, vortex, gate approaches and four statio
     }
     assert.equal(stage.root.getObjectByName('space-arena-thermal-plume'), undefined);
     assert.equal(stage.diagnostics().gates, 4);
+    assert.equal(stage.diagnostics().setpieces, 29, 'the stage queues all eighteen rim placements with the room set');
     assert.ok(loaded.some((file) => file.endsWith('place_gate_jump_ring.glb')));
     assert.ok(loaded.some((file) => file.endsWith('place_interdiction_buoy.glb')));
-    assert.equal(lights.length, 5);
-    assert.deepEqual(lights.map((light) => light.options.color), [0x6ad4ff, 0x9bc8ff, 0xff7b38, 0xffb84d, 0xffb066]);
+    assert.deepEqual(lights.map((light) => light.options.color), [0x6ad4ff, 0x9bc8ff, 0xffb066]);
     const accretion = stage.root.getObjectByName('space-arena-singularity-accretion');
     assert.ok(accretion && accretion.material.blending === 2, 'the core carries an additive accretion glow');
     assert.equal(stage.root.getObjectByName('space-arena-singularity-inflow').count, 200, 'inflow dust stays within 200 streaks');

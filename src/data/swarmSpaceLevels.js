@@ -14,6 +14,7 @@
 
 import { LAGRANGE_SPACE_LEVEL } from './lagrangeLevel.js';
 import { CRYO_SPACE_LEVEL } from './cryoLevel.js';
+import { solidsForSetpiece } from './spaceSetpieceCatalog.js';
 
 export const SPACE_LEVEL_ARENA_IDS = Object.freeze([
   'lagrange_crucible',
@@ -35,6 +36,44 @@ function finite(value, fallback = 0) {
 
 function translate(point, at) {
   return { x: finite(point && point.x) + at.x, z: finite(point && point.z) + at.z };
+}
+
+/** Fit catalogue hulls along the ellipse at equal arc lengths, leaving the gate runways open. */
+export function spaceRimSetpieces({ halfX, halfZ, slots, fit, setpieceId, instancePrefix, gates, collisionProxyManifest }) {
+  const samples = slots * 16;
+  const angleStep = (2 * Math.PI) / samples;
+  const distances = [0];
+  let previousX = halfX;
+  let previousZ = 0;
+  for (let i = 1; i <= samples; i++) {
+    const x = halfX * Math.cos(i * angleStep);
+    const z = halfZ * Math.sin(i * angleStep);
+    distances.push(distances[i - 1] + Math.hypot(x - previousX, z - previousZ));
+    previousX = x;
+    previousZ = z;
+  }
+
+  const step = distances[samples] / slots;
+  const pieces = [];
+  let sample = 1;
+  for (let slot = 0; slot < slots; slot++) {
+    // A quarter-slot phase keeps the plates beside cardinal gates off their runways.
+    const distance = (slot + 0.25) * step;
+    while (distances[sample] < distance) sample++;
+    const before = distances[sample - 1];
+    const angle = (sample - 1 + (distance - before) / (distances[sample] - before)) * angleStep;
+    const x = halfX * Math.cos(angle);
+    const z = halfZ * Math.sin(angle);
+    if (gates.some(gate => Math.hypot(gate.pos.x - x, gate.pos.z - z) < gate.runwayWu / 2 + 120)) continue;
+
+    // The arc's long local Z axis follows the tangent in the catalogue's yaw convention.
+    const yaw = Math.atan2(-halfX * Math.sin(angle), halfZ * Math.cos(angle));
+    pieces.push(solidsForSetpiece({
+      id: setpieceId, instance: `${instancePrefix}-${slot}`, x, z, yaw, fit,
+      extra: { spaceStructure: 'rim', ...(collisionProxyManifest ? { collisionProxyManifest } : {}) },
+    }));
+  }
+  return pieces;
 }
 
 /** Materialize the arena's authored level at a world anchor. Returns null for other arenas. */
@@ -201,10 +240,11 @@ export function spaceDebrisCap(level) {
 
 /**
  * R11-safe debris plan: every spot sits inside an authored pocket, clear of existing solids and
- * of the start pocket. Fill only missing pocket slots in authored order with a seeded stream.
+ * of the pilot. Fixed stockpiles reserve their seats before the coves share the remaining cap.
  */
 export function planSpaceDebris(level, {
   existing = [], occupied = new Map(), want = 0, rng = () => 0.5, radiusFor = size => size, accept = null,
+  canFillPocket = () => true,
 } = {}) {
   const pockets = level && Array.isArray(level.debrisPockets) ? level.debrisPockets : [];
   const cap = spaceDebrisCap(level);
@@ -219,7 +259,8 @@ export function planSpaceDebris(level, {
       unassigned -= count;
       legacyPockets--;
     }
-    return Math.max(0, count - (occupied.get(pockets[index].id) ?? 0));
+    const pocket = pockets[index];
+    return pocket.spots ? 0 : Math.max(0, count - (occupied.get(pocket.id) ?? 0));
   });
   const room = cap - [...occupied.values()].reduce((sum, count) => sum + count, 0);
   const n = Math.min(room, Math.max(0, Math.trunc(want)));
@@ -227,33 +268,55 @@ export function planSpaceDebris(level, {
   const placed = (existing || []).map(e => ({ x: e.x, z: e.z, radius: Math.max(e.radius || 0, e.footprint || 0) }));
   const start = level.start || { x: 0, z: 0 };
   const out = [];
+  function place(pocket, x, z, size, radius, material) {
+    if (Math.hypot(x - pocket.x, z - pocket.z) + radius > pocket.radius
+      || Math.hypot(x - start.x, z - start.z) < 180 + radius) return false;
+    if (level.fieldSpot && !level.fieldSpot(x, z, radius)) return false;
+    for (const other of placed) {
+      if (Math.hypot(x - other.x, z - other.z) < radius + other.radius + 26) return false;
+    }
+    if (accept && !accept({ x, z }, radius)) return false;
+    out.push({ x, z, radius: size, layoutId: 'space-pocket', pocketId: pocket.id, material });
+    placed.push({ x, z, radius });
+    return true;
+  }
+
+  let reserved = 0;
+  let coveOccupancy = 0;
+  for (const pocket of pockets) {
+    const present = occupied.get(pocket.id) ?? 0;
+    if (!pocket.spots) {
+      coveOccupancy += present;
+      continue;
+    }
+    if (pocket.spots.length > cap - reserved) continue;
+    reserved += pocket.spots.length;
+    if (present || !canFillPocket(pocket)) continue;
+    for (const spot of pocket.spots) {
+      if (out.length >= n) break;
+      const material = spot.material || pocket.material || 'rock';
+      place(pocket, pocket.x + spot.dx, pocket.z + spot.dz, spot.radius,
+        radiusFor(spot.radius, pocket, material), material);
+    }
+  }
+
+  const limit = Math.min(n, out.length + Math.max(0, cap - reserved - coveOccupancy));
   let attempts = remaining.reduce((sum, count) => sum + count, 0);
-  for (let i = 0; attempts > 0 && out.length < n; i++) {
+  for (let i = 0; attempts > 0 && out.length < limit; i++) {
     const index = i % pockets.length;
     if (!remaining[index]) continue;
     const pocket = pockets[index];
+    const material = pocket.material || 'rock';
     remaining[index]--;
     attempts--;
     for (let attempt = 0; attempt < 48; attempt++) {
       const size = 11 + rng() * 10;
       const angle = rng() * Math.PI * 2;
-      const radius = radiusFor(size, pocket);
+      const radius = radiusFor(size, pocket, material);
       const dist = Math.sqrt(rng()) * Math.max(0, pocket.radius - radius - 6);
       const x = pocket.x + Math.cos(angle) * dist;
       const z = pocket.z + Math.sin(angle) * dist;
-      if (radius > pocket.radius || Math.hypot(x - start.x, z - start.z) < 180 + radius) continue;
-      if (level.fieldSpot && !level.fieldSpot(x, z, radius)) continue;
-      let clear = true;
-      for (const other of placed) {
-        if (Math.hypot(x - other.x, z - other.z) < radius + other.radius + 26) { clear = false; break; }
-      }
-      if (!clear || (accept && !accept({ x, z }, radius))) continue;
-      out.push({
-        x, z, radius: size, layoutId: 'space-pocket', pocketId: pocket.id,
-        material: pocket.material || 'rock',
-      });
-      placed.push({ x, z, radius });
-      break;
+      if (place(pocket, x, z, size, radius, material)) break;
     }
   }
   return out;

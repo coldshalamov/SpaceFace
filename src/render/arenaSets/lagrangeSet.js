@@ -10,10 +10,11 @@ import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { setLookKeyTarget } from '../look.js';
 import { createSpaceStageSet } from './spaceStageSet.js';
 
-// Two visual trails bend off the west gate's straight approach. The last
-// legs run tangent to the core, inside the gaps between the containment jaws.
+// Stay straight through the Jump-Ring before the trail branches around the rim.
+// The final legs skim the core through the openings between its containment jaws.
+const WEST_RUNWAY = [-1900, -1560].map(x => ({ x, z: 0, yaw: 0 }));
 const WEST_APPROACH = [
-  [-2012, 96], [-1900, 310], [-1600, 370], [-1320, 370], [-1050, 370],
+  [-1440, 260], [-1320, 370], [-1050, 370],
 ];
 const westApproachChevrons = [-1, 1].flatMap(side => WEST_APPROACH.map(([x, z], i) => {
   const [fromX, fromZ] = i + 1 < WEST_APPROACH.length ? WEST_APPROACH[i] : WEST_APPROACH[i - 1];
@@ -48,7 +49,7 @@ export function createLagrangeSet(scene, opts = {}) {
     },
     plume: null,
     lights: level.lights.filter(({ id }) => id === 'core' || id === 'spine'),
-  }, { ...opts, approachChevrons: [...westApproachChevrons, ...coveChevrons] });
+  }, { ...opts, approachChevrons: [...WEST_RUNWAY, ...westApproachChevrons, ...coveChevrons] });
   const dispose = set.dispose;
   setLookKeyTarget(level.ambient.core.center.x, level.ambient.core.center.z);
   set.dispose = () => {

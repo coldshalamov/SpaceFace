@@ -1825,7 +1825,9 @@ export const swarmArena = {
     // freight strip or in a door's mouth.
     const hall = activeFoundryHall(state);
     const spaceLevel = activeSwarmSpaceLevel(state);
-    const anchor = spaceLevel ? { x: spaceLevel.at.x, z: spaceLevel.at.z } : playerAnchor(state);
+    const pilot = playerAnchor(state);
+    const anchor = spaceLevel ? spaceLevel.at : pilot;
+    const openingStock = opts?.roundStart && this._lastTerrainAnchor !== anchor;
     if (hall) {
       this._topUpHallStockpiles(run, wave, hall, opts);
       return;
@@ -1897,7 +1899,7 @@ export const swarmArena = {
           // A themed rock is the room's family whatever pocket it rests in; the pocket's own
           // material still decides for ballast and unthemed debris.
           if (pocket && spaceLevel.fieldSpot(x, z, radius)
-            && (isThemedArenaRock(entity, run && run.arenaId)
+            && (pocket.spots || isThemedArenaRock(entity, run && run.arenaId)
               || environmentMaterialOf(entity) === spaceDebrisMaterial(pocket.material, ballast))) {
             occupiedPockets.set(pocket.id, (occupiedPockets.get(pocket.id) ?? 0) + 1);
           }
@@ -1964,8 +1966,11 @@ export const swarmArena = {
     const spots = spaceLevel
       ? planSpaceDebris(spaceLevel, {
         occupied: occupiedPockets, want, rng,
-        radiusFor: (size, pocket) => asteroidColliderRadius(
-          spaceDebrisMaterial(pocket.material, ballast) === 'metal' ? 'ast_metallic' : TYPE_ID, size),
+        // A fixed ore seat must also clear the wider metallic member of the room's rock family.
+        radiusFor: (size, pocket, material) => asteroidColliderRadius(
+          !ballast && (material === 'metal' || (pocket.spots && material === 'rock')) ? 'ast_metallic' : TYPE_ID,
+          size),
+        canFillPocket: pocket => openingStock || Math.hypot(pilot.x - pocket.x, pilot.z - pocket.z) > 600,
         accept: (spot, radius) => swarmPlacementIsClear(state, spot, radius, placementOptions),
       })
       : openingStage
