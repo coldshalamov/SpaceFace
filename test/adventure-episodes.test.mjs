@@ -16,6 +16,7 @@ import {
 import { composeEncounter } from '../src/systems/encounterComposer.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { normalizeFirstHourMissionRows } from '../src/systems/missions.js';
+import { shouldVirtualizeFarActor } from '../src/world/farActorTable.js';
 
 function makeBus() {
   const events = [];
@@ -30,7 +31,8 @@ function makeBus() {
 function makeState({ sectorId, episodes = {}, healed = true, run = null, docked = false } = {}) {
   const entities = new Map();
   const player = {
-    id: 1, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 40, alive: true, data: {},
+    id: 1, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 40,
+    alive: true, hull: 1000, hullMax: 1000, data: {},
   };
   entities.set(1, player);
   const missions = {
@@ -56,16 +58,26 @@ function makeState({ sectorId, episodes = {}, healed = true, run = null, docked 
 
 function makeHelpers(state) {
   let nextId = 100;
-  return {
+  let nextGeneration = 5000;
+  const helpers = {
     spawnBudget: makeBudgetApi(state),
+    removeCalls: [],
     spawnEntity(spec) {
-      const entity = { ...spec, id: nextId++, alive: true };
+      // Shaped like coreSystem's spawnEntity: a fresh body under a fresh id, stamped with
+      // its occupant generation (ids recycle; generations are the identity proof).
+      const entity = { ...spec, id: nextId++, alive: true, occupantGeneration: nextGeneration++ };
       entity.pos = { ...spec.pos };
       entity.data = spec.data || {};
       state.entities.set(entity.id, entity);
       return entity;
     },
+    removeEntity(id) {
+      helpers.removeCalls.push(id);
+      state.entities.delete(id);
+      return true;
+    },
   };
+  return helpers;
 }
 
 function yardSite() {
@@ -227,6 +239,186 @@ test('an unhealed pre-episode save clear writes through the normalize path and k
   assert.deepEqual(state.missions.episodes, { episode_yard_raid: { clearedAt: 900 } },
     'the open-map episodes bag is healed around the clear');
   assert.equal(state.missions.starterJobStep.starter_hitch, 1, 'the rest of the bag survives');
+});
+
+test('the cast is pinned resident: far-tier shelving refuses it, and fleeing out never reads as a kill', () => {
+  const site = yardSite();
+  const state = makeState({ sectorId: 'sector_vesta_forge' });
+  const bus = makeBus();
+  const helpers = makeHelpers(state);
+  const player = state.entities.get(1);
+  player.pos = { ...site.center };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  const cast = castOf(state, 'episode_yard_raid');
+  assert.equal(cast.length, 6);
+  for (const entity of cast) {
+    assert.equal(entity.data.missionPinned, true, 'every cast hull carries the residency pin');
+  }
+
+  // The exact gate the world tick consults: with the scheduler's far tier on the hull
+  // (S3_DORMANT, the tier that shelves), an unpinned twin virtualizes and the pinned cast
+  // hull does not — the pin at farActorTable's missionPinned check is the deciding gate.
+  const hull = cast[0];
+  hull.activity = { simTier: 'S3_DORMANT' };
+  hull.pos = { x: site.center.x + 20000, z: site.center.z };
+  assert.equal(shouldVirtualizeFarActor(hull, state), false, 'pinned cast refuses shelving');
+  const twin = { ...hull, data: { ...hull.data }, flags: { ...(hull.flags || {}) } };
+  delete twin.data.missionPinned;
+  delete twin.flags.missionPinned;
+  delete twin.data.missionId;
+  assert.equal(shouldVirtualizeFarActor(twin, state), true, 'the unpinned twin shelves');
+
+  // Fleeing far out of the ring with the cast still alive and resident: no clear, no despawn.
+  player.pos = { x: site.center.x - 20000, z: site.center.z };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(bus.find('episode:cleared').length, 0, 'a pinned live cast never reads as killed');
+  assert.equal(state.entities.get(hull.id), hull, 'the hull object is still resident and referenced');
+  assert.equal(hull.alive, true);
+  assert.equal(state.missions.episodes.episode_yard_raid, undefined);
+});
+
+test('sector change sweeps the cast: despawned, budget released, entry dropped, ring re-arms whole', () => {
+  const site = yardSite();
+  const state = makeState({ sectorId: 'sector_vesta_forge' });
+  const bus = makeBus();
+  const helpers = makeHelpers(state);
+  const player = state.entities.get(1);
+  player.pos = { ...site.center };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  const castIds = castOf(state, 'episode_yard_raid').map((e) => e.id).sort((a, b) => a - b);
+  assert.equal(castIds.length, 6);
+  assert.equal(helpers.spawnBudget.current(), 6);
+
+  state.world.currentSectorId = 'sector_ceres_belt';
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.deepEqual([...helpers.removeCalls].sort((a, b) => a - b), castIds,
+    'every tracked hull is despawned on sector departure');
+  assert.equal(castOf(state, 'episode_yard_raid').length, 0);
+  assert.equal(helpers.spawnBudget.current(), 0, 'the episode reservation is released');
+  assert.equal(state.world.adventureEpisodes.active.episode_yard_raid, undefined, 'the entry is dropped');
+  assert.equal(bus.find('episode:cleared').length, 0, 'leaving sector is not a clear');
+  assert.equal(state.missions.episodes.episode_yard_raid, undefined);
+
+  // Back in the sector, the ring arms the fight whole again — no phantom clear from the
+  // missing bodies of the abandoned cast.
+  state.world.currentSectorId = 'sector_vesta_forge';
+  player.pos = { ...site.center };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(bus.find('episode:spawned').length, 2, 'the abandoned fight re-arms on return');
+  assert.equal(castOf(state, 'episode_yard_raid').length, 6);
+  assert.equal(bus.find('episode:cleared').length, 0);
+});
+
+test('without a remover the sector sweep keeps the entry and releases nothing', () => {
+  const site = yardSite();
+  const state = makeState({ sectorId: 'sector_vesta_forge' });
+  const bus = makeBus();
+  const helpers = makeHelpers(state);
+  const player = state.entities.get(1);
+  player.pos = { ...site.center };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(castOf(state, 'episode_yard_raid').length, 6);
+
+  const noRemover = { spawnEntity: helpers.spawnEntity, spawnBudget: helpers.spawnBudget };
+  state.world.currentSectorId = 'sector_ceres_belt';
+  updateAdventureArenaSites(state, bus, 1 / 60, noRemover);
+  assert.ok(state.world.adventureEpisodes.active.episode_yard_raid, 'the entry survives unswept');
+  assert.equal(helpers.spawnBudget.current(), 6, 'and its reservation with it');
+  assert.equal(castOf(state, 'episode_yard_raid').length, 6, 'and its cast with it');
+
+  // Returning to the sector resumes the same fight: still tracked, still no clear.
+  state.world.currentSectorId = 'sector_vesta_forge';
+  player.pos = { x: site.center.x + 3000, z: site.center.z };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.ok(state.world.adventureEpisodes.active.episode_yard_raid);
+  assert.equal(bus.find('episode:cleared').length, 0);
+});
+
+test('a recycled id under a tracked hull counts down by generation, not by the stranger occupying it', () => {
+  const site = yardSite();
+  const state = makeState({ sectorId: 'sector_vesta_forge' });
+  const bus = makeBus();
+  const helpers = makeHelpers(state);
+  const player = state.entities.get(1);
+  player.pos = { ...site.center };
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  const cast = castOf(state, 'episode_yard_raid');
+  const live = state.world.adventureEpisodes.active.episode_yard_raid;
+  for (const entity of cast) {
+    assert.equal(live.generations[String(entity.id)], entity.occupantGeneration,
+      'each cast id records its occupant generation at spawn');
+  }
+
+  // The first hull dies and its id is recycled by an unrelated live body.
+  const victim = cast[0];
+  const stranger = {
+    id: victim.id, type: 'ship', alive: true, hull: 100, hullMax: 100,
+    occupantGeneration: 999999, pos: { ...victim.pos }, vel: { x: 0, z: 0 },
+    data: { episodeId: 'episode_yard_raid' },
+  };
+  state.entities.set(victim.id, stranger);
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(bus.find('episode:cleared').length, 0, 'five hulls still stand: no clear yet');
+
+  for (const entity of cast.slice(1)) entity.alive = false;
+  state.simTime = 812;
+  updateAdventureArenaSites(state, bus, 1 / 60, helpers);
+  assert.equal(bus.find('episode:cleared').length, 1,
+    'the recycled slot counts as the down hull it replaced, so the clear lands');
+  assert.deepEqual(state.missions.episodes.episode_yard_raid, { clearedAt: 812 });
+});
+
+test('a dead pilot in the ring spawns nothing', () => {
+  const site = yardSite();
+
+  const corpse = makeState({ sectorId: 'sector_vesta_forge' });
+  const corpseBus = makeBus();
+  corpse.entities.get(1).alive = false;
+  corpse.entities.get(1).pos = { ...site.center };
+  updateAdventureArenaSites(corpse, corpseBus, 1 / 60, makeHelpers(corpse));
+  assert.equal(corpseBus.find('episode:spawned').length, 0, 'alive === false arms nothing');
+
+  const spent = makeState({ sectorId: 'sector_vesta_forge' });
+  const spentBus = makeBus();
+  spent.entities.get(1).hull = 0;
+  spent.entities.get(1).pos = { ...site.center };
+  updateAdventureArenaSites(spent, spentBus, 1 / 60, makeHelpers(spent));
+  assert.equal(spentBus.find('episode:spawned').length, 0, 'hull 0 arms nothing');
+  assert.equal(castOf(spent, 'episode_yard_raid').length, 0);
+});
+
+test('a corrupt live bag drops its entries once and never throws per tick', () => {
+  const site = yardSite();
+  const state = makeState({ sectorId: 'sector_vesta_forge' });
+  const bus = makeBus();
+  const helpers = makeHelpers(state);
+  const player = state.entities.get(1);
+  player.pos = { x: site.center.x + 3000, z: site.center.z };
+  state.world.adventureEpisodes = {
+    active: {
+      episode_yard_raid: { entityIds: 'nope', sectorId: 'sector_vesta_forge' },
+      episode_sluice_run: null,
+      episode_bogus: { entityIds: [999], sectorId: 'sector_elsewhere' },
+    },
+  };
+  assert.doesNotThrow(() => updateAdventureArenaSites(state, bus, 1 / 60, helpers));
+  assert.deepEqual(state.world.adventureEpisodes.active, {}, 'every corrupt or stale entry is dropped');
+  assert.equal(bus.find('episode:cleared').length, 0);
+  assert.equal(bus.find('episode:spawned').length, 0);
+  assert.doesNotThrow(() => updateAdventureArenaSites(state, bus, 1 / 60, helpers));
+
+  // A corrupt generations map on an otherwise live entry degrades to identity-by-id.
+  const liveState = makeState({ sectorId: 'sector_vesta_forge' });
+  const liveBus = makeBus();
+  const liveHelpers = makeHelpers(liveState);
+  liveState.entities.get(1).pos = { x: site.center.x + 3000, z: site.center.z };
+  liveState.world.adventureEpisodes = {
+    active: { episode_yard_raid: { entityIds: [1], generations: 'garbage', sectorId: 'sector_vesta_forge' } },
+  };
+  assert.doesNotThrow(() => updateAdventureArenaSites(liveState, liveBus, 1 / 60, liveHelpers));
+  assert.ok(liveState.world.adventureEpisodes.active.episode_yard_raid,
+    'the live tracked pilot hull keeps the entry; no throw, no phantom clear');
+  assert.equal(liveBus.find('episode:cleared').length, 0);
 });
 
 test('swarm runs and docked players never spawn a cast', () => {

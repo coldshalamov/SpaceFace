@@ -26,6 +26,7 @@ import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { composeEncounter } from './encounterComposer.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
+import { occupantGenerationOf } from '../core/entity.js';
 
 const SITE_BY_ID = new Map(ADVENTURE_ARENA_SITES.map((site) => [site.siteId, site]));
 const FAR_RIM_FRACTION = 0.8;
@@ -58,14 +59,61 @@ export function episodeRequiresMet(state, row) {
   return row.requires.every((id) => clearedEntry(state, id) !== null);
 }
 
-function hullDown(state, entityId) {
+function generationsOf(live) {
+  const gens = live && live.generations;
+  return gens && typeof gens === 'object' && !Array.isArray(gens) ? gens : {};
+}
+
+// A tracked hull is down when it is gone, dead, or spent. Entity ids recycle through freeIds,
+// so a live body under a tracked id only counts as OUR hull when its occupant generation
+// still matches the one recorded at spawn; a mismatched generation is a different body that
+// recycled the id, and the cast hull it replaced is down.
+function hullDown(state, entityId, recordedGeneration) {
   const entities = state.entities;
   if (!entities || typeof entities.get !== 'function') return true;
   const entity = entities.get(entityId);
   if (!entity) return true;
+  if (recordedGeneration != null && occupantGenerationOf(entity) !== recordedGeneration) return true;
   if (entity.alive === false) return true;
   if (Number.isFinite(entity.hull) && Number.isFinite(entity.hullMax) && entity.hullMax > 0 && entity.hull <= 0) return true;
   return false;
+}
+
+// Pre-gate sweep, run before any sector filtering: a cast left behind by a sector change is
+// despawned whole (tracked ids only — a recycled stranger under a tracked id is never
+// removed), its spawn-budget reservation released, and its entry dropped, so returning to
+// the sector re-arms the fight instead of "clearing" it from missing bodies. With no remover
+// available the entry stays, untouched, for a later tick that can sweep it. Corrupt entries
+// (a hand-edited or garbled bag) are dropped here too, once, instead of throwing every tick.
+function sweepStaleEpisodes(state, bag, sectorId, helpers) {
+  const remover = helpers && typeof helpers.removeEntity === 'function' ? helpers.removeEntity : null;
+  const budget = helpers && helpers.spawnBudget;
+  for (const [episodeId, live] of Object.entries(bag.active)) {
+    if (!live || typeof live !== 'object' || Array.isArray(live) || !Array.isArray(live.entityIds)) {
+      delete bag.active[episodeId];
+      continue;
+    }
+    if (live.sectorId === sectorId) continue;
+    if (!remover) continue;
+    const generations = generationsOf(live);
+    let swept = true;
+    for (const entityId of live.entityIds) {
+      const entity = state.entities && typeof state.entities.get === 'function'
+        ? state.entities.get(entityId) : null;
+      if (!entity) continue;
+      const recorded = generations[String(entityId)];
+      if (recorded != null && occupantGenerationOf(entity) !== recorded) continue;
+      try {
+        remover(entityId, { immediate: true });
+      } catch (_) {
+        swept = false;
+        break;
+      }
+    }
+    if (!swept) continue;
+    if (budget && typeof budget.release === 'function') budget.release(`episode:${episodeId}`);
+    delete bag.active[episodeId];
+  }
 }
 
 // Far-rim staging: hulls arc around the rim point on the far side of the site centre from the
@@ -123,6 +171,7 @@ function spawnCast(state, bus, helpers, row, site) {
   }
 
   const entityIds = [];
+  const generations = {};
   for (let i = 0; i < hulls.length; i++) {
     const hull = hulls[i];
     const pos = rimSpot(site.center, player.pos, row.ring.radiusWu, i, hulls.length);
@@ -134,6 +183,11 @@ function spawnCast(state, bus, helpers, row, site) {
       spec.data = spec.data || {};
       spec.data.episodeId = row.id;
       spec.data.episodeSpawn = true;
+      // Pinned cast: shouldVirtualizeFarActor (world/farActorTable.js) shelves far ships
+      // unless flags/data missionPinned (or a missionId) holds them resident. A shelved
+      // hull would vanish from the entity map while still alive and read as killed here.
+      spec.data.missionPinned = true;
+      spec.flags = { ...(spec.flags || {}), missionPinned: true };
       const tx = player.pos.x - pos.x;
       const tz = player.pos.z - pos.z;
       const tlen = Math.hypot(tx, tz) || 1;
@@ -151,14 +205,17 @@ function spawnCast(state, bus, helpers, row, site) {
     entity.data = entity.data || {};
     entity.data.episodeId = row.id;
     entity.data.episodeSpawn = true;
+    entity.data.missionPinned = true;
     if (hull.champion) stampChampion(entity, row);
     entityIds.push(entity.id);
+    const generation = occupantGenerationOf(entity);
+    if (generation != null) generations[String(entity.id)] = generation;
   }
   if (!entityIds.length) return null;
   if (bus && typeof bus.emit === 'function') {
     bus.emit('episode:spawned', { id: row.id, siteId: row.siteId, entityIds: entityIds.slice() });
   }
-  return { entityIds, spawnedAt: Number(state.simTime) || 0, sectorId: row.sectorId };
+  return { entityIds, generations, spawnedAt: Number(state.simTime) || 0, sectorId: row.sectorId };
 }
 
 function clearEpisode(state, bus, row) {
@@ -186,6 +243,9 @@ export function updateAdventureEpisodes(state, bus, dt, helpers, rows = ADVENTUR
   if (!sectorId || !Array.isArray(rows)) return;
   const docked = !!(state.ui && (state.ui.docked === true || state.ui.dockedStationId != null));
   const bag = episodesWorldBag(state);
+  // Sector-change sweep and corrupt-entry drop run before the per-row sector filter below;
+  // behind that filter a stale entry from another sector could never be recognized.
+  if (bag) sweepStaleEpisodes(state, bag, sectorId, helpers);
 
   for (const row of rows) {
     if (!row || row.sectorId !== sectorId) continue;
@@ -194,13 +254,13 @@ export function updateAdventureEpisodes(state, bus, dt, helpers, rows = ADVENTUR
 
     const live = bag ? bag.active[row.id] : undefined;
     if (live) {
-      if (live.sectorId !== sectorId) {
-        // The cast was left behind in another sector's despawn; it does not count as killed.
-        // Forget it quietly — crossing back in re-arms the fight whole.
+      if (!Array.isArray(live.entityIds)) {
         delete bag.active[row.id];
         continue;
       }
-      if (live.entityIds.length && live.entityIds.every((id) => hullDown(state, id))) {
+      const generations = generationsOf(live);
+      if (live.entityIds.length
+        && live.entityIds.every((id) => hullDown(state, id, generations[String(id)]))) {
         delete bag.active[row.id];
         if (!clearedEntry(state, row.id)) clearEpisode(state, bus, row);
       }
@@ -208,6 +268,9 @@ export function updateAdventureEpisodes(state, bus, dt, helpers, rows = ADVENTUR
     }
 
     if (docked) continue;
+    // A corpse in the ring spawns nothing: the pilot must be alive and flying to arm a fight.
+    if (player.alive === false) continue;
+    if (Number.isFinite(player.hull) && player.hull <= 0) continue;
     if (clearedEntry(state, row.id)) continue;
     if (!episodeRequiresMet(state, row)) continue;
     const dx = player.pos.x - site.center.x;
