@@ -1416,6 +1416,10 @@ function createRendererRecovery({
     // One GPU failure can take the renderer down with it. The canonical navigation already
     // under way owns that recovery and will report a failed replacement if it cannot load.
     if (autoReloading && autoReloading.source !== source) {
+      // A GPU-triggered reload already answers the original renderer's exit: that exit is part
+      // of the same failure that started the reload, and the replacement load (or its deadline)
+      // reports any real failure. Only a loss in the replacement itself earns the dialog.
+      if (source === 'renderer' && autoReloading.source === 'gpu') return;
       autoReloading.pairedLoss = true;
       return;
     }
@@ -1645,6 +1649,7 @@ async function createWindow() {
   let canonicalRetryAvailable = !launchConfig.isolatedEvidence;
   let retryableNavigationFailure = null;
   let onInitialRendererGone = null;
+  let startupPairedGoneSource = null;
   let initialLoadReady = false;
   let firstPaintReady = false;
   let startupTimer = null;
@@ -1677,8 +1682,10 @@ async function createWindow() {
 
   // Normal close remains cancellable until the renderer's save owner has settled its
   // existing exit save and shared-store writes. Forced process termination has no such guarantee.
+  const QUIT_SAVE_DEADLINE_MS = 30 * 1000;
   let quitPrepared = false;
   let quitPreparing = false;
+  let quitDeadlineTimer = null;
   let quitToken = 0;
   let installAfterSave = null;
   let closeAfterSave = false;
@@ -1691,13 +1698,37 @@ async function createWindow() {
   };
   const canPrepareQuit = () => canonicalLoadCommitted && !quitContents.isDestroyed()
     && !quitContents.isCrashed?.();
+  const clearQuitDeadline = () => {
+    if (quitDeadlineTimer === null) return;
+    try { clearTimeout(quitDeadlineTimer); } catch (_) {}
+    quitDeadlineTimer = null;
+  };
   const releaseInterruptedQuit = () => {
     if (!quitPreparing) return;
+    clearQuitDeadline();
     quitPreparing = false;
     quitToken += 1;
     installAfterSave = null;
     closeAfterSave = false;
     appQuitting = false;
+  };
+  // The save acknowledgement has a deadline: a failed replacement page may never answer, and
+  // its close must not trust the original page's commit forever. Expiry finishes an ordinary
+  // close like a renderer death does; an update restart still needs the save receipt, so its
+  // preparation is released instead of closing.
+  const onQuitDeadline = (token) => {
+    if (!quitPreparing || token !== quitToken) return;
+    const shouldClose = closeAfterSave;
+    const install = installAfterSave;
+    releaseInterruptedQuit();
+    if (install || !shouldClose) return;
+    quitPrepared = true;
+    if (!win.isDestroyed()) win.close();
+  };
+  const armQuitDeadline = (token) => {
+    clearQuitDeadline();
+    quitDeadlineTimer = setTimeout(() => onQuitDeadline(token), QUIT_SAVE_DEADLINE_MS);
+    quitDeadlineTimer?.unref?.();
   };
   const onQuitRendererGone = () => {
     if (!quitPreparing || win.isDestroyed()) return;
@@ -1711,6 +1742,7 @@ async function createWindow() {
   };
   const onQuitPrepared = async (event, token, result) => {
     if (event.sender !== quitContents || !quitPreparing || token !== quitToken) return;
+    clearQuitDeadline();
     quitPreparing = false;
     const install = installAfterSave;
     installAfterSave = null;
@@ -1755,6 +1787,7 @@ async function createWindow() {
   quitContents.on('did-navigate', releaseInterruptedQuit);
   win.once('closed', () => {
     cancelStartupTimer();
+    clearQuitDeadline();
     clearPreparedUpdateQuit();
     windowQuitPreparation.delete(win);
     windowTitleProbe.delete(win);
@@ -1772,7 +1805,11 @@ async function createWindow() {
     if (quitPreparing) return;
     quitPreparing = true;
     installAfterSave = install;
-    try { quitContents.send('spaceface:prepare-quit', ++quitToken); }
+    const token = ++quitToken;
+    try {
+      quitContents.send('spaceface:prepare-quit', token);
+      armQuitDeadline(token);
+    }
     catch (_) {
       releaseInterruptedQuit();
       if (install) return;
@@ -1807,6 +1844,15 @@ async function createWindow() {
   bindWindowLifecycle(win);
   function onStartupProcessGone(details, source) {
     if (!onInitialRendererGone || details?.reason === 'clean-exit') return;
+    // One failure can report twice, once per process: the GPU and renderer notifications reach
+    // this same reject. The counterpart report still belongs to the navigation that failed, so
+    // the retry spends it here instead of letting it reject the replacement attempt. Only a
+    // further loss in the replacement can reject the retry.
+    if (startupPairedGoneSource === source) {
+      startupPairedGoneSource = null;
+      return;
+    }
+    startupPairedGoneSource = source === 'gpu' ? 'renderer' : 'gpu';
     const error = new Error('The game picture stopped while opening SpaceFace.');
     error.code = 'SPACEFACE_INITIAL_RENDERER_GONE';
     error.reason = receiptText(details?.reason);

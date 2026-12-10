@@ -19,6 +19,7 @@ const MAIN_PATH = path.join(ROOT, 'electron', 'main.cjs');
 const realRequire = createRequire(MAIN_PATH);
 const EPOCH = Date.parse('2026-10-22T12:00:00.000Z');
 const RELOAD_DEADLINE_MS = 90_000; // ELECTRON_STARTUP_TIMEOUT_MS in the fake launch protocol below
+const QUIT_SAVE_DEADLINE_MS = 30_000; // QUIT_SAVE_DEADLINE_MS in electron/main.cjs
 
 function emitter(base = {}) {
   const listeners = new Map();
@@ -358,6 +359,88 @@ test('a GPU process lost during a reload that aborts keeps its retry', async () 
     assert.equal(h.dialog.messageBoxes.length, 1, 'paired loss is not ignored as superseded');
     assert.deepEqual([...h.dialog.messageBoxes[0].options.buttons], ['Reload', 'Quit']);
     assert.equal(h.quits.count, 1, 'Quit (the queued answer) leaves the app');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a paired GPU and renderer loss at startup spends only the one retry', async () => {
+  const h = await loadShell({ loadPlan: ['hang', 'hang'] });
+  try {
+    const { win } = h;
+    assert.equal(win.loads.length, 1, 'first navigation is loading');
+
+    // The GPU process is lost during the first navigation: the one retry starts.
+    h.loseGpuProcess();
+    await settle();
+    assert.equal(win.loads.length, 2, 'the retry navigation started');
+
+    // The original renderer's paired exit arrives after the retry started. It belongs to the
+    // navigation that already failed, so it must not reject the replacement attempt.
+    h.crashRenderer();
+    await settle();
+    assert.equal(win.loads.length, 2, 'no further navigation');
+    assert.equal(h.dialog.messageBoxes.length, 0, 'no failure dialog while the retry loads');
+
+    // The replacement loads: startup succeeds on the retry.
+    assert.equal(h.pendingLoads.length, 2);
+    h.pendingLoads[1].resolve();
+    await settle();
+    assert.equal(win.loads.length, 2, 'the retry is the last navigation');
+    assert.ok(!h.receipts.some(({ status }) => status === 'startup-failed'), 'launch did not fail after the retry');
+    assert.ok(h.receipts.some(({ status }) => status === 'window-ready'), 'the retry opened the window');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('the original renderer exit after a GPU-triggered reload earns no failure dialog', async () => {
+  const h = await loadShell({});
+  try {
+    const { win } = h;
+    assert.equal(win.loads.length, 1, 'first load settled and recovery is armed');
+
+    // The GPU dies first and starts the automatic reload, which loads. The original
+    // renderer's paired exit follows before the reload settles.
+    h.loseGpuProcess();
+    h.crashRenderer();
+    await settle();
+
+    assert.equal(win.loads.length, 2, 'one automatic reload, to the canonical route');
+    assert.equal(win.loads[1], win.loads[0]);
+    assert.equal(h.dialog.messageBoxes.length, 0, 'a loaded replacement earns no Reload / Quit dialog');
+    assert.equal(h.quits.count, 0, 'the game carries on');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('Quit from a failed replacement closes the window when the save handoff deadline expires', async () => {
+  const h = await loadShell({ dialogResponses: [1], loadPlan: ['resolve', 'hang'] });
+  try {
+    const { win } = h;
+    h.crashRenderer();
+    await settle();
+    assert.equal(win.loads.length, 2, 'automatic reload is loading');
+
+    // Its deadline fires: the player is asked, and picks Quit.
+    const reloadDeadline = h.timers.find((timer) => timer.ms === RELOAD_DEADLINE_MS && !timer.cleared);
+    assert.ok(reloadDeadline, 'the automatic reload has a deadline');
+    reloadDeadline.fn();
+    await settle();
+    assert.equal(h.dialog.messageBoxes.length, 1, 'failed replacement asks the player');
+    assert.equal(h.quits.count, 1, 'Quit leaves the app');
+    assert.equal(win.destroyed, false, 'the replacement page still owes a save acknowledgement');
+
+    const prepare = win.webContents.sent.find(([channel]) => channel === 'spaceface:prepare-quit');
+    assert.ok(prepare, 'the shell asked the replacement page to save before closing');
+    const quitDeadline = h.timers.find((timer) => timer.ms === QUIT_SAVE_DEADLINE_MS && !timer.cleared);
+    assert.ok(quitDeadline, 'the save handoff carries a deadline');
+
+    // The failed page never answers. The deadline closes the window instead of trapping it.
+    quitDeadline.fn();
+    await settle();
+    assert.equal(win.destroyed, true, 'expiry closes the dark window');
   } finally {
     h.cleanup();
   }
