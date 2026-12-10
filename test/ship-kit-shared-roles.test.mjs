@@ -187,7 +187,9 @@ test('Reaver damage changes its nav light without dimming drive accents', () => 
   assert.ok(accent);
   assert.notEqual(nav.material, accent);
   const intensity = accent.emissiveIntensity;
-  root.userData.updateDamageState({ hull: 30, hullMax: 100 }, 1);
+  // 40% hull is the smoke tier = 'damaged' on the folded body ladder (30% is now the
+  // sparks/critical band, whose lamp flicker passes through full brightness at some instants).
+  root.userData.updateDamageState({ hull: 40, hullMax: 100 }, 1);
   assert.equal(accent.emissiveIntensity, intensity);
   assert.ok(nav.material.emissiveIntensity < intensity);
 });

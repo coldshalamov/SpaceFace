@@ -1,13 +1,15 @@
 // SF-K0 Kestrel damage-state system (spec §9.11).
 //
-// Five named states, driven by the entity's live hull fraction so the damage is readable without only
-// reading the HUD hull bar (spec §22 acceptance bullet):
+// Named states, driven by the entity's live hull fraction so the damage is readable without only
+// reading the HUD hull bar (spec §22 acceptance bullet). The thresholds are NOT owned here: they are
+// the one body ladder (bodyDamageTier in ../vfx/bodyHitRead.js, 60/30/10 %), folded to names by
+// shipDamage.js's damageStateFor, re-exported below so the Kestrel and every shipKit hull present
+// the identical states:
 //
-//   1. Operational — stable drive, all navigation lights, intact silhouette.        (hull > 0.75)
-//   2. Stressed   — local heat, minor flicker, venting only under load.            (0.50–0.75)
-//   3. Damaged    — displaced armor, one failed light group, exposed substructure. (0.25–0.50)
-//   4. Critical   — unstable axial drive, intermittent sensors, debris shedding.   (0.05–0.25)
-//   5. Destruction— authored breakup at engine, shoulder, hull, utility zones.     (hull <= 0)
+//   1. Operational — stable drive, all navigation lights, intact silhouette.        (hull > 0.60)
+//   2. Damaged    — displaced armor, one failed light group, exposed substructure. (0.30–0.60)
+//   3. Critical   — unstable axial drive, intermittent sensors, debris shedding.   (<= 0.30)
+//   4. Destruction— authored breakup at engine, shoulder, hull, utility zones.     (hull <= 0)
 //
 // The ship must remain RECOGNIZABLE through the critical state; random fragmentation begins only at
 // destruction (spec §9.11). We therefore never hide the core hull/canopy/drive-ring silhouette — we
@@ -18,26 +20,9 @@
 // The builder (kestrelHero.js) marks the addressable parts with userData.role tags and keeps them out
 // of static batching (keepSeparate). This module attaches a per-frame update closure to the mesh that
 // the renderer calls from syncEntityViews; it holds no global state and allocates nothing per frame.
-import * as THREE from 'three';
+import { DAMAGE_STATES, damageStateFor } from './shipDamage.js';
 
-// Hull-fraction thresholds for each named state (spec §9.11). Ordered high→low.
-export const DAMAGE_STATES = Object.freeze({
-  OPERATIONAL: { id: 'operational', min: 0.75 },
-  STRESSED: { id: 'stressed', min: 0.50 },
-  DAMAGED: { id: 'damaged', min: 0.25 },
-  CRITICAL: { id: 'critical', min: 0.05 },
-  DESTRUCTION: { id: 'destruction', min: -Infinity },
-});
-
-// Resolve the current damage-state id from a hull fraction in [0,1].
-export function damageStateFor(hullFrac) {
-  if (hullFrac <= 0) return 'destruction';
-  if (hullFrac < 0.05) return 'critical';
-  if (hullFrac < 0.25) return 'critical';
-  if (hullFrac < 0.50) return 'damaged';
-  if (hullFrac < 0.75) return 'stressed';
-  return 'operational';
-}
+export { DAMAGE_STATES, damageStateFor };
 
 // Cache a cheap deterministic RNG per-mesh so flicker/shedding looks stable-ish, not white-noise.
 function makeShedRng(seed) {
@@ -94,7 +79,7 @@ export function attachDamageStateDriver(root, hullGroup, baseDriveGlowOpacity) {
     // Operational: all on. Stressed: all on (steady). Damaged: one nav group fails (port) + flicker.
     // Critical: sensors intermittent, both nav groups stutter. The drive core is destabilized.
     const flicker = (period, depth) => 1 - depth * (0.5 + 0.5 * Math.sin(now * period)); // 1→(1-depth)
-    if (stateId === 'operational' || stateId === 'stressed') {
+    if (stateId === 'operational') {
       for (let i = 0; i < parts.navLights.length; i++) parts.navLights[i].material.emissiveIntensity = original.navEmissive[i];
       for (let i = 0; i < parts.sensorSlits.length; i++) parts.sensorSlits[i].material.emissiveIntensity = original.sensorEmissive[i];
     } else if (stateId === 'damaged') {

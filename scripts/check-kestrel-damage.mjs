@@ -1,6 +1,6 @@
 // Kestrel damage-state smoke test (spec §9.11).
 //
-// Verifies the five named damage states exist, transition correctly from the live hull fraction, are
+// Verifies the named damage states exist, transition correctly from the live hull fraction, are
 // reversible through Critical (only Destruction is terminal), and that the core silhouette stays
 // recognizable in every non-terminal state (spec §9.11: "The ship remains recognizable through the
 // critical state"). Headless — mirrors check-kestrel-hero.mjs (stubbed 2D canvas, no jsdom/GPU).
@@ -47,11 +47,14 @@ const root = buildKestrelHero({ id: 'p', type: 'ship', team: 0, radius: 14, pos:
 const entity = { id: 'p', hull: HULLMAX, hullMax: HULLMAX };
 const tick = (hull) => { entity.hull = hull; root.userData.updateDamageState(entity, 0); };
 
-// ---- the five named states exist + the threshold resolver is correct (spec §9.11) ----
-check('state resolver: >0.75 = operational', damageStateFor(0.80) === 'operational');
-check('state resolver: 0.50–0.75 = stressed', damageStateFor(0.60) === 'stressed');
-check('state resolver: 0.25–0.50 = damaged', damageStateFor(0.35) === 'damaged');
-check('state resolver: 0.05–0.25 = critical', damageStateFor(0.15) === 'critical');
+// ---- the named states exist + the threshold resolver is correct (spec §9.11) ----
+// New rule (fh2 damage-stages fold): the states derive from the one body ladder
+// (bodyDamageTier 60/30/10 % in vfx/bodyHitRead.js) — clean operational, smoke damaged,
+// sparks+fire critical, <=0 destruction. The old 75/50/25/5 table is deleted; 'stressed'
+// (visually identical to operational) is retired as a produced state.
+check('state resolver: >0.60 = operational', damageStateFor(0.80) === 'operational');
+check('state resolver: 0.30–0.60 = damaged', damageStateFor(0.60) === 'damaged' && damageStateFor(0.35) === 'damaged');
+check('state resolver: <=0.30 = critical', damageStateFor(0.30) === 'critical' && damageStateFor(0.15) === 'critical');
 check('state resolver: <=0 = destruction', damageStateFor(0) === 'destruction');
 
 // ---- contract declares all five states ----
@@ -69,7 +72,7 @@ check('secondary part addressable (utility pod)', parts.secondary.length >= 1, `
 // ---- transitions: hull fraction drives the mesh's userData.damageState ----
 const snap = () => root.userData.damageState;
 tick(HULLMAX);       check('full hull -> operational', snap() === 'operational');
-tick(600);           check('60% hull -> stressed', snap() === 'stressed', `got ${snap()}`);
+tick(600);           check('60% hull -> damaged (smoke tier)', snap() === 'damaged', `got ${snap()}`);
 tick(350);           check('35% hull -> damaged', snap() === 'damaged', `got ${snap()}`);
 tick(100);           check('10% hull -> critical', snap() === 'critical', `got ${snap()}`);
 

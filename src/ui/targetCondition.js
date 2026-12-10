@@ -12,6 +12,7 @@
 // Law: pure and DOM-free; every clock is (expiresTick − state.tick) / 60 — sim time only, no
 // wall clock, no rng, no writes. Expired status keys are treated as absent, matching the
 // kernel's own recompute skip (src/combat/subsystems.js recomputeCombatantModifiers).
+import { BODY_TIER_SPARKS, bodyDamageTier } from '../render/vfx/bodyHitRead.js';
 import { ACTION_DEFS } from '../data/combatDefs.js';
 import { HEAVY_AS_TERRAIN_MASS } from '../combat/impulseKernel.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -158,9 +159,10 @@ export function targetConditionReadout(state, target) {
   const armorMismatch = playerArmorMismatchFor(state, target) ? true : null;
   // W1 pack call / hull critical / shield down: standing hull facts in the same class as mass and
   // warhead. packCallUntil is stamped on the caller by survivalWave with exactly the reinforcement
-  // lead; HULL CRITICAL shares shipDamage.js's <25% critical band so panel and hull picture never
-  // disagree; SHIELD DOWN is the live shield-collapse fact on a shielded hull (never printed for
-  // unshielded ones) and clears the moment the bubble regenerates.
+  // lead; HULL CRITICAL is the body ladder's sparks tier (<=30% hull, the same band shipDamage
+  // presents as 'critical') so panel and hull picture never disagree; SHIELD DOWN is the live
+  // shield-collapse fact on a shielded hull (never printed for unshielded ones) and clears the
+  // moment the bubble regenerates.
   const simTimeS = Number.isFinite(state.simTime) ? state.simTime : ((state.tick | 0) / TICK_HZ);
   const packCall = Number.isFinite(target.data && target.data.packCallUntil)
     && target.data.packCallUntil > simTimeS ? true : null;
@@ -173,8 +175,7 @@ export function targetConditionReadout(state, target) {
     && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious')
     && (simTimeS - sense.lastTransitionS) <= 2.5 ? true : null;
   const hullCritical = (target.type === 'ship' || target.type === 'drone')
-    && Number.isFinite(target.hull) && Number.isFinite(target.hullMax) && target.hullMax > 0
-    && target.hull > 0 && target.hull < target.hullMax * 0.25 ? true : null;
+    && bodyDamageTier(target.hull, target.hullMax) >= BODY_TIER_SPARKS ? true : null;
   const shieldDown = Number.isFinite(target.shieldMax) && target.shieldMax > 0
     && Number.isFinite(target.shield) && target.shield <= 0 ? true : null;
   const table = state.combat && state.combat.entities;

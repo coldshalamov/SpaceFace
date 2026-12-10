@@ -3,50 +3,42 @@
 // The Kestrel originally had a bespoke damage driver (kestrelDamage.js) hardcoded to its specific
 // nav-light/armor/utility-pod parts. This module generalizes it so EVERY bespoke ship can show
 // readable damage without the HUD hull bar: the builder passes in its own part buckets and this
-// driver applies the same 5 named states with the same thresholds and reversible behavior.
+// driver applies the same named states with the same thresholds and reversible behavior.
 //
 // The ship must remain RECOGNIZABLE through the critical state; random fragmentation begins only at
 // destruction (which is terminal and owned by the VFX entity-death path). So we never hide the core
 // hull/drive silhouette — we modulate emissive light groups, destabilize the drive plume, displace
 // armor panels, and shed named secondary parts. All visual change is reversible on hull recovery.
 //
-// THRESHOLDS ARE IDENTICAL to the original kestrelDamage.js so the Kestrel check (which asserts exact
-// state strings + the 5-state renderContract array) keeps passing byte-for-byte.
+// THRESHOLDS: there is ONE ladder — bodyDamageTier in ../vfx/bodyHitRead.js (60/30/10 %). The named
+// states below are folded onto it by bodyDamageStateName, shared verbatim with kestrelDamage.js:
+// clean (>60 %) operational, smoke (30–60 %) damaged, sparks+fire (<=30 %) critical, <=0 destruction.
+// The retired 'stressed' state (50–75 %, visually identical to operational) no longer exists.
 import * as THREE from 'three';
-import { bodyHitEnabled, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
+import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, bodyHitEnabled, lampFlicker, plumeStutter } from '../vfx/bodyHitRead.js';
 
-// Hull-fraction thresholds for each named state (spec §9.11). Ordered high→low. Frozen — the Kestrel
-// check asserts these exact boundary behaviors, so do not renumber.
+// Named states this driver can present, boundary-keyed to the body ladder fractions. Frozen.
 export const DAMAGE_STATES = Object.freeze({
-  OPERATIONAL: { id: 'operational', min: 0.75 },
-  STRESSED: { id: 'stressed', min: 0.50 },
-  DAMAGED: { id: 'damaged', min: 0.25 },
-  CRITICAL: { id: 'critical', min: 0.05 },
+  OPERATIONAL: { id: 'operational', min: BODY_TIER_FRACTIONS[0] },
+  DAMAGED: { id: 'damaged', min: BODY_TIER_FRACTIONS[1] },
+  CRITICAL: { id: 'critical', min: BODY_TIER_FRACTIONS[2] },
   DESTRUCTION: { id: 'destruction', min: -Infinity },
 });
 
-// Resolve the current damage-state id from a hull fraction in [0,1]. Exact string outputs match the
-// original Kestrel implementation (check-kestrel-damage.mjs asserts these).
+// Resolve the current damage-state id from a hull fraction in [0,1] — the shared body ladder.
 export function damageStateFor(hullFrac) {
-  if (hullFrac <= 0) return 'destruction';
-  if (hullFrac < 0.05) return 'critical';
-  if (hullFrac < 0.25) return 'critical';
-  if (hullFrac < 0.50) return 'damaged';
-  if (hullFrac < 0.75) return 'stressed';
-  return 'operational';
+  return bodyDamageStateName(hullFrac);
 }
 
 /**
- * True while the entity sits in a continuously animated damage state (damaged or critical): the
- * nav-light flicker, plume sputter and sensor intermittents are clock-driven, so the renderer must
- * call updateDamageState every frame even when hull/shield stop changing. Operational/stressed
- * hulls are static presentations and pay only the hull-change write.
+ * True while the entity sits in a continuously animated damage state (damaged or critical, i.e.
+ * the smoke tier and below): the nav-light flicker, plume sputter and sensor intermittents are
+ * clock-driven, so the renderer must call updateDamageState every frame even when hull/shield
+ * stop changing. Operational hulls are a static presentation and pay only the hull-change write.
  */
 export function isAnimatedDamageState(entity) {
   if (!entity || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return false;
-  if (entity.hull <= 0) return false;
-  const frac = entity.hull / entity.hullMax;
-  return frac < 0.50;
+  return bodyDamageTier(entity.hull, entity.hullMax) >= BODY_TIER_SMOKE;
 }
 
 // Cache a cheap deterministic RNG per-mesh so flicker/shedding looks stable-ish, not white-noise.
@@ -96,7 +88,7 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
   function setStateVisuals(stateId, frac, now, entityId = root.uuid, reducedFlash = false) {
     // ----- emissive light groups: failed lights are the most readable damage cue -----
     const flicker = (period, depth) => 1 - depth * (0.5 + 0.5 * Math.sin(now * period)); // 1→(1-depth)
-    if (stateId === 'operational' || stateId === 'stressed') {
+    if (stateId === 'operational') {
       for (let i = 0; i < navLights.length; i++) navLights[i].material.emissiveIntensity = navLightBase[i];
       for (let i = 0; i < sensorSlits.length; i++) sensorSlits[i].material.emissiveIntensity = sensorBase[i];
     } else if (stateId === 'damaged') {
@@ -142,9 +134,8 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
     if (plume && plume.material) {
       if (stateId === 'critical') {
         plume.material.opacity = bodyHitEnabled()
-          // Critical is hull < 25%, but bodyDamageTier's own fire band stops at 10%: a ship at
-          // 11-24% read as tier-2 sparks while every other critical cue (shed panels, dead lamps)
-          // shouted fire. The critical state always stutters at BODY_TIER_FIRE (3).
+          // Critical is the sparks+fire tiers (<=30 %): the whole band stutters at BODY_TIER_FIRE
+          // (3), matching the shed panels and dead lamps that open at the sparks tier.
           ? plumeBaseOpacity * plumeStutter(entityId, now, 3, reducedFlash)
           : plumeBaseOpacity * (0.5 + 0.4 * rng()) * flicker(13, 0.4);
       }

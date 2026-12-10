@@ -42,6 +42,30 @@ export function bodyDamageTier(hull, hullMax) {
   return BODY_TIER_CLEAN;
 }
 
+/**
+ * The named hull states the ship-body drivers (shipDamage.js, kestrelDamage.js) present, folded
+ * onto the one ladder above — there is no second threshold table. Mapping:
+ *   frac <= 0        -> 'destruction' (checked first: bodyDamageTier reads a dead hull as clean,
+ *                       and destruction is terminal — the entity-death path owns the breakup)
+ *   tier FIRE/SPARKS -> 'critical'    (<= 30 %: severe body cue — shed parts, dead lamps, plume
+ *                       stutter; the old critical band opened at <25 %)
+ *   tier SMOKE       -> 'damaged'     (30–60 %: moderate body cue — displaced armor, flickering
+ *                       lamps; the old damaged band opened at <50 %)
+ *   tier CLEAN       -> 'operational' (> 60 %: no body damage cue)
+ * The old 'stressed' state (50–75 %, visually identical to operational) is retired: the smoke
+ * tier carries the first body cue instead. Particle rates stay with tierEmitRates below.
+ */
+export function bodyDamageStateName(hullFrac) {
+  if (hullFrac <= 0) return 'destruction';
+  const tier = bodyDamageTier(hullFrac, 1);
+  if (tier >= BODY_TIER_SPARKS) return 'critical';
+  if (tier >= BODY_TIER_SMOKE) return 'damaged';
+  return 'operational';
+}
+
+/** At most this many damaged hulls emit smoke/sparks/fire at once — the ones nearest the camera. */
+export const DAMAGE_EMIT_CAP = 12;
+
 // ---- seeds -----------------------------------------------------------------------------------
 
 /** Integer hash of (id, tick, salt) -> [0, 1). Same inputs, same number, on every machine. */

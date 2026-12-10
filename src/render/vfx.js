@@ -542,7 +542,7 @@ import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
-import { bodyHitEnabled, bodyDamageTier as bodyDamageTierRaw, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
+import { DAMAGE_EMIT_CAP, bodyHitEnabled, bodyDamageTier as bodyDamageTierRaw, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { hullHitFlashBook } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
 // With the A/B switch off the ladder is the old one: smoke from 40 % hull, nothing above it.
@@ -16850,6 +16850,9 @@ export const vfx = {
     this._refreshTrailCandidates();
     const list = this._trailCandidates;
     const ctx = this._trailContext();
+    // Damage-emission budget for this tick: only the DAMAGE_EMIT_CAP damaged hulls nearest the
+    // camera may smoke/spark/burn (see _damageEmitAllows); the rest stay silent this tick.
+    this._refreshDamageEmitRanking(list, ctx.cameraX, ctx.cameraZ, true);
     const screenChecks = this._trailScreenChecks();
     let reducedEmitted = 0;
     let anyBusy = false;
@@ -17218,8 +17221,82 @@ export const vfx = {
     return active;
   },
 
+  /**
+   * Rank the damaged hulls among `candidates` by distance to the camera and keep the nearest
+   * DAMAGE_EMIT_CAP ids in a reused Set (insertion into a fixed top-cap scratch — no allocation
+   * after warm-up). Stamped with the current trail frame so _damageEmitAllows is O(1) inside
+   * the trail tick that computed it.
+   */
+  _refreshDamageEmitRanking(candidates, camX, camZ, fromTrailTick = false) {
+    const allowed = this._damageEmitAllowedIds || (this._damageEmitAllowedIds = new Set());
+    allowed.clear();
+    if (!candidates || !candidates.length) {
+      this._damageEmitRankFrame = this._trailFrameIndex;
+      this._damageEmitRankFromTrail = fromTrailTick;
+      return allowed;
+    }
+    const dists = this._damageRankDists || (this._damageRankDists = new Float64Array(DAMAGE_EMIT_CAP));
+    const ids = this._damageRankIds || (this._damageRankIds = new Array(DAMAGE_EMIT_CAP));
+    let count = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i];
+      if (!e || !e.alive || (e.type !== 'ship' && e.type !== 'drone')) continue;
+      if (e.flags && e.flags.docked) continue;
+      if (!e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
+      if (!(bodyDamageTier(e.hull, e.hullMax) > 0)) continue;
+      const dx = e.pos.x - camX;
+      const dz = e.pos.z - camZ;
+      const d2 = dx * dx + dz * dz;
+      let pos = count;
+      while (pos > 0 && dists[pos - 1] > d2) pos -= 1;
+      if (pos >= DAMAGE_EMIT_CAP) continue;
+      if (count < DAMAGE_EMIT_CAP) count += 1;
+      for (let j = count - 1; j > pos; j--) {
+        dists[j] = dists[j - 1];
+        ids[j] = ids[j - 1];
+      }
+      dists[pos] = d2;
+      ids[pos] = e.id;
+    }
+    for (let i = 0; i < count; i++) allowed.add(ids[i]);
+    this._damageEmitRankFrame = this._trailFrameIndex;
+    this._damageEmitRankFromTrail = fromTrailTick;
+    return allowed;
+  },
+
+  /**
+   * May this hull emit damage smoke/sparks/fire right now? Only the DAMAGE_EMIT_CAP damaged
+   * hulls nearest the camera may; further hulls emit nothing (their static directed wear still
+   * reads). Non-ship bodies are exempt — dying wrecks keep their stage-4 smoke seam untouched.
+   * Outside a trail tick (direct calls) the ranking is recomputed on the spot from the live
+   * trail candidates, camera falling back to the player position.
+   */
+  _damageEmitAllows(e) {
+    if (!e || (e.type !== 'ship' && e.type !== 'drone')) return true;
+    // The trail tick's ranking is authoritative for its frame; an on-demand ranking is recomputed
+    // per call so a hull that recovers (or a new wreck) re-ranks immediately.
+    if (this._damageEmitRankFromTrail && this._damageEmitAllowedIds
+      && this._damageEmitRankFrame === this._trailFrameIndex) {
+      return this._damageEmitAllowedIds.has(e.id);
+    }
+    if (!Array.isArray(this._trailCandidates) || !this.state || !this.state.entities) return true;
+    this._refreshTrailCandidates();
+    const camera = this.state.render && this.state.render.camera;
+    const camPos = camera && camera.position;
+    let camX = camPos && Number.isFinite(camPos.x) ? camPos.x : 0;
+    let camZ = camPos && Number.isFinite(camPos.z) ? camPos.z : 0;
+    if (!camPos) {
+      const player = this.state.entities.get(this.state.playerId);
+      if (player && player.pos) { camX = player.pos.x || 0; camZ = player.pos.z || 0; }
+    }
+    return this._refreshDamageEmitRanking(this._trailCandidates, camX, camZ).has(e.id);
+  },
+
   _emitDamageSmoke(e, frac, dt) {
     if (!this._scene) return;
+    // Emission budget: beyond the DAMAGE_EMIT_CAP damaged hulls nearest the camera this hull
+    // emits no smoke, sparks or fire (dying wrecks are exempt — see _damageEmitAllows).
+    if (!this._damageEmitAllows(e)) return;
     // severity 0..1: 0 at the first damage state (60%, OVH-06b), 1 at death's door (0%)
     const severe = bodyHitEnabled() ? Math.max(0, Math.min(1, (0.60 - frac) / 0.60))
       : Math.max(0, Math.min(1, (0.40 - frac) / 0.40));

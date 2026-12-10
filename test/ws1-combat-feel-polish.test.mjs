@@ -15,15 +15,23 @@ import { createCombatCatalog } from '../src/combat/runtime.js';
 import { compileAttackSpec, mergeWeaponView } from '../src/combat/attackSpec.js';
 import { ATTACK_TRAIT_BY_ID } from '../src/data/attackTraits.js';
 
-test('damage state: every hull under 25% reads critical and animated; healthy hulls stay static', () => {
+test('damage state: the one body ladder drives the named states — smoke tier is damaged, sparks+fire critical', () => {
+  // New rule (fh2 damage-stages fold): named states derive from bodyDamageTier (60/30/10 %) —
+  // clean operational, smoke damaged, sparks+fire critical, <=0 destruction. The old
+  // 75/50/25/5 table (incl. the visually-empty 'stressed') is deleted.
+  assert.equal(damageStateFor(0.61), 'operational');
+  assert.equal(damageStateFor(0.60), 'damaged', '60% enters the smoke tier = damaged');
+  assert.equal(damageStateFor(0.31), 'damaged');
+  assert.equal(damageStateFor(0.30), 'critical', '30% enters the sparks tier = critical');
   assert.equal(damageStateFor(0.24), 'critical');
-  assert.equal(damageStateFor(0.11), 'critical', 'the 11-24% band must never fall back to tier-2 sparks');
-  assert.equal(damageStateFor(0.30), 'damaged');
-  assert.equal(damageStateFor(0.60), 'stressed');
+  assert.equal(damageStateFor(0.11), 'critical', 'the sparks band is the critical body state');
+  assert.equal(damageStateFor(0.10), 'critical', 'the fire tier stays critical');
+  assert.equal(damageStateFor(0.0), 'destruction');
   const ship = (frac) => ({ hull: frac * 100, hullMax: 100 });
   assert.equal(isAnimatedDamageState(ship(0.2)), true, 'critical flicker clocks every frame');
   assert.equal(isAnimatedDamageState(ship(0.4)), true, 'damaged flicker clocks every frame');
-  assert.equal(isAnimatedDamageState(ship(0.6)), false, 'stressed is a static presentation');
+  assert.equal(isAnimatedDamageState(ship(0.6)), true, 'the smoke tier flickers lamps every frame');
+  assert.equal(isAnimatedDamageState(ship(0.61)), false, 'operational is a static presentation');
   assert.equal(isAnimatedDamageState(ship(0.9)), false, 'operational pays zero per-frame work');
   assert.equal(isAnimatedDamageState(ship(0.0)), false, 'a dead hull is the death path, not flicker');
 });
@@ -44,8 +52,10 @@ test('target panel: CALLING PACK / HULL CRITICAL / SHIELD DOWN surface as standi
   const critical = targetConditionReadout(state, { id: 6, type: 'ship', hull: 20, hullMax: 100, data: {} });
   assert.equal(critical.hullCritical, true);
   assert.match(critical.text, /HULL CRITICAL/);
-  const notCritical = targetConditionReadout(state, { id: 7, type: 'ship', hull: 30, hullMax: 100, data: {} });
-  assert.equal(notCritical, null, '25% is the shipDamage.js critical band — 30% stays quiet');
+  const notCritical = targetConditionReadout(state, { id: 7, type: 'ship', hull: 31, hullMax: 100, data: {} });
+  assert.equal(notCritical, null, '31% is the smoke tier — the panel critical band opens at the 30% sparks tier');
+  const atBand = targetConditionReadout(state, { id: 7, type: 'ship', hull: 30, hullMax: 100, data: {} });
+  assert.equal(atBand.hullCritical, true, '30% enters the sparks/critical band on panel and hull alike');
 
   const broken = targetConditionReadout(state, { id: 8, type: 'ship', hull: 90, hullMax: 100, shield: 0, shieldMax: 40, data: {} });
   assert.equal(broken.shieldDown, true);
