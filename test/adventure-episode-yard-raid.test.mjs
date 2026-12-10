@@ -51,7 +51,8 @@ function universalMissions(state) {
 }
 
 test('the shipped frozen table holds the yard raid and the real validator passes it', () => {
-  assert.equal(ADVENTURE_EPISODES.length, 1, 'episode one is the only shipped episode');
+  assert.equal(ADVENTURE_EPISODES.filter((row) => row.id === 'episode_yard_raid').length, 1,
+    'episode one shipped once (episode two followed in fh2-content-first-hour-sluice-run-episode)');
   const row = yardRow();
   assert.ok(row, 'episode_yard_raid is in ADVENTURE_EPISODES');
   assert.deepEqual(validateEpisode(row), [], 'the row validates through the landed validator');

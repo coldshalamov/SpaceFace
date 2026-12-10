@@ -134,13 +134,38 @@ export const STARTER_TICKET_OFFERED = 'starter_ticket_offered';
 // gate reads the landed chain directly: step 1 settled for whichever hull is active.
 export const STARTER_EPISODE_ID = 'episode_yard_raid';
 
+// Episode two (fh2-content-first-hour-sluice-run-episode) is the second tier of the starter
+// board: it posts only once episode one is cleared in this save (the row's `requires`), and
+// stops posting once it is itself cleared. Same seam as episode one — the cleared bag in
+// `missions.episodes`, written by the unlanded episode-frame runner's `episode:cleared`.
+export const SLUICE_RUN_EPISODE_ID = 'episode_sluice_run';
+
+function episodeClearedAt(state, episodeId) {
+  const cleared = state && state.missions && state.missions.episodes
+    && state.missions.episodes[episodeId];
+  return cleared && cleared.clearedAt != null ? cleared.clearedAt : null;
+}
+
 /** True when the yard-raid episode may be posted on the Helios starter board for this save. */
 export function starterEpisodeOfferReady(state) {
   const ship = activeOwnedShip(state);
   if (!ship) return false;
   const job = starterJobForShip(ship.defId);
   if (!job || starterJobStepsDone(state, job.id) < 1) return false;
-  const cleared = state && state.missions && state.missions.episodes
-    && state.missions.episodes[STARTER_EPISODE_ID];
-  return !(cleared && cleared.clearedAt != null);
+  return episodeClearedAt(state, STARTER_EPISODE_ID) == null;
+}
+
+/** True when the sluice-run episode may be posted: yard raid cleared, sluice run not yet. */
+export function sluiceRunEpisodeOfferReady(state) {
+  if (!activeOwnedShip(state)) return false;
+  if (episodeClearedAt(state, STARTER_EPISODE_ID) == null) return false;
+  return episodeClearedAt(state, SLUICE_RUN_EPISODE_ID) == null;
+}
+
+/** The starter-episode rows ready to post on the Helios board, in episode order. */
+export function starterEpisodeOfferIdsReady(state) {
+  const ids = [];
+  if (starterEpisodeOfferReady(state)) ids.push(STARTER_EPISODE_ID);
+  if (sluiceRunEpisodeOfferReady(state)) ids.push(SLUICE_RUN_EPISODE_ID);
+  return ids;
 }

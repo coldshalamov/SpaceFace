@@ -47,9 +47,10 @@ function preChangeMissionBag(extra = {}) {
   };
 }
 
-test('the shipped table holds only the yard raid at the Forge site', () => {
-  // fh2-content-first-hour-yard-raid-round landed its row; this premise test follows it.
-  assert.deepEqual(ADVENTURE_EPISODES.map((row) => row.id), ['episode_yard_raid']);
+test('the shipped table holds the yard raid at the Forge and the sluice run at Cinder', () => {
+  // fh2-content-first-hour-yard-raid-round landed its row; fh2-content-first-hour-sluice-run-episode
+  // landed the second; this premise test follows them.
+  assert.deepEqual(ADVENTURE_EPISODES.map((row) => row.id), ['episode_yard_raid', 'episode_sluice_run']);
   assert.ok(Object.isFrozen(ADVENTURE_EPISODES));
   assert.equal(episodeForSite('zone_vesta_forge')?.id, 'episode_yard_raid');
   for (const bad of ['', null, undefined, 42]) {

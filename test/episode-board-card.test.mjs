@@ -57,10 +57,10 @@ function stateWith({ active = [], episodes = {} } = {}) {
 }
 
 test('a synthetic offer with no row in the shipped table renders no card, no marker, no crash', () => {
-  // fh2-content-first-hour-yard-raid-round landed its row: the shipped table now holds exactly
-  // that episode, so a synthetic id still resolves nothing by default (the yard-raid card
-  // itself is proven in test/adventure-episode-yard-raid.test.mjs).
-  assert.deepEqual(ADVENTURE_EPISODES.map((row) => row.id), ['episode_yard_raid']);
+  // fh2-content-first-hour-yard-raid-round and fh2-content-first-hour-sluice-run-episode landed
+  // their rows: a synthetic id still resolves nothing by default (the shipped cards themselves
+  // are proven in the yard-raid and sluice-run suites).
+  assert.deepEqual(ADVENTURE_EPISODES.map((row) => row.id), ['episode_yard_raid', 'episode_sluice_run']);
   const offer = episodeOffer();
   assert.equal(episodeBoardPresentation(offer), null, 'no row in the shipped table, no card');
   assert.equal(episodeBoardPresentation(offer, { state: stateWith() }), null);

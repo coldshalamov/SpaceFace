@@ -190,19 +190,30 @@ function seedRiskScaleShot(state, kind) {
   board.slots = slots;
   if (kind === 'firstDock') seedFirstDockBoard(state, board);
   else unseedFirstDockBoard(state);
-  if (kind === 'episode') seedEpisodeBoard(state, board);
+  if (kind === 'episode' || kind === 'sluiceEpisode') seedEpisodeBoard(state, board, kind);
   else unseedEpisodeBoard(state);
 }
 
 /** fh2-content-first-hour-yard-raid-round: the Helios board after the Hitch's first ticket is
  *  settled — the game's own starter sync posts the yard-raid episode row from the shipped
- *  episode table, exactly as the ordinary route does. Nothing hand-shaped is added. */
+ *  episode table, exactly as the ordinary route does. Nothing hand-shaped is added.
+ *  fh2-content-first-hour-sluice-run-episode reuses the same seeder with the yard raid cleared
+ *  in the save bag, so the real sync posts episode two instead. */
 let benchEpisodeSaved = null;
-function seedEpisodeBoard(state, board) {
+function seedEpisodeBoard(state, board, kind = 'episode') {
   if (!benchEpisodeSaved) {
-    benchEpisodeSaved = { starterJobStep: structuredClone(state.missions.starterJobStep ?? null) };
+    benchEpisodeSaved = {
+      starterJobStep: structuredClone(state.missions.starterJobStep ?? null),
+      episodes: structuredClone(state.missions.episodes ?? null),
+    };
   }
   state.missions.starterJobStep = { starter_hitch: 1 };
+  if (kind === 'sluiceEpisode') {
+    state.missions.episodes = {
+      ...(state.missions.episodes || {}),
+      episode_yard_raid: { clearedAt: 754 },
+    };
+  }
   const owner = benchMissionOwner;
   const info = owner && stationInfoFor(state, 'station_helios');
   if (!owner || !info) return;
@@ -212,6 +223,8 @@ function unseedEpisodeBoard(state) {
   if (!benchEpisodeSaved) return;
   if (benchEpisodeSaved.starterJobStep == null) delete state.missions.starterJobStep;
   else state.missions.starterJobStep = benchEpisodeSaved.starterJobStep;
+  if (benchEpisodeSaved.episodes == null) delete state.missions.episodes;
+  else state.missions.episodes = benchEpisodeSaved.episodes;
   benchEpisodeSaved = null;
 }
 

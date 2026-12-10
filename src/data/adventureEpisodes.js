@@ -13,9 +13,10 @@
 //   champion — { affixId, ...extra hull fields } | null.
 //   requires — episode ids that must already be cleared to arm this one.
 //
-// The table ships its first row here (episode_yard_raid, fh2-content-first-hour-yard-raid-round);
-// sluice-run-episode adds the next. Freeze every nested part of a row you add (row, ring, recipe
-// and its groups/cast, champion, requires) — the deep freeze below owns that.
+// The table ships its first two rows here (episode_yard_raid, fh2-content-first-hour-yard-raid-round;
+// episode_sluice_run, fh2-content-first-hour-sluice-run-episode). Freeze every nested part of a
+// row you add (row, ring, recipe and its groups/cast, champion, requires) — the deep freeze below
+// owns that.
 // Clearing an episode is save progress, not table state: `mission_save.episodes` starts as {}
 // (registered in src/data/firstHourProfileKeys.js) and gains `{ clearedAt: simTime }` per id.
 
@@ -56,6 +57,37 @@ export const ADVENTURE_EPISODES = deepFreeze([
     rewardItemId: null,
     rewardCr: 1400,
     requires: [],
+  },
+  // Episode two (fh2-content-first-hour-sluice-run-episode): a convoy of raiders working upstream
+  // through the Cinder Sluice's current at Ceres, gated on the yard raid being cleared. Site
+  // `world_site_ceres_cinder_sluice` (`CINDER_SLUICE_SITE_ID`, centre 1950, -1250 —
+  // src/data/adventureArenaSites.js, law `current`, sector_ceres_belt); the ring uses the yard
+  // raid's 900 WU radius, and the current itself is already live in that sector
+  // (`_updateCinder` in environmentalMachinery) — this row arms nothing new. Cast through
+  // composeEncounter: group A three burst darts (detonator_dart) in `line` formation ordered
+  // upstream, group B two reach snipers (lancer_sniper) on the rim in `line`, and the champion —
+  // one seize hull (tether_control_raider, the wrangler that grabs you with a line) carrying the
+  // `rider` affix from swarmThreats.js ("rides the room current"), nameplate "Sluice Warden".
+  // Six hulls in all. Pay 2,200 cr, above the yard raid's 1,400: the second fight outranks the
+  // first. `rewardItemId` stays null for the same reason as episode one above.
+  {
+    id: 'episode_sluice_run',
+    name: 'The Cinder Sluice run',
+    sectorId: 'sector_ceres_belt',
+    siteId: 'world_site_ceres_cinder_sluice',
+    ring: { radiusWu: 900 },
+    recipe: {
+      id: 'episode_sluice_run',
+      groups: [
+        { cast: [{ enemyId: 'detonator_dart', count: 3 }], formation: 'line' },
+        { cast: [{ enemyId: 'lancer_sniper', count: 2 }], formation: 'line' },
+      ],
+    },
+    champion: { enemyId: 'tether_control_raider', affixId: 'rider', name: 'Sluice Warden' },
+    kilnLine: 'The river keeps the change. Make it keep them.',
+    rewardItemId: null,
+    rewardCr: 2200,
+    requires: ['episode_yard_raid'],
   },
 ]);
 

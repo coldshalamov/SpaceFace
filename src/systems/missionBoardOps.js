@@ -42,7 +42,7 @@ import { TENDER_HAUL_TUNING, TENDER_HAUL_TYPE, buildTenderOffer } from '../data/
 import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperation, getPickSideStake } from '../story/campaign47a/index.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, nextStarterStep, STARTER_EPISODE_ID, starterEpisodeOfferReady } from '../data/starterJobs.js';
+import { activeOwnedShip, nextStarterStep, starterEpisodeOfferIdsReady } from '../data/starterJobs.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { raceCourseForSector } from '../data/raceCourses.js';
 import { attachTwistClauses, isMissionConditionRow, missionConditionById, serializableMissionCondition } from '../data/missionConditions.js';
@@ -1527,40 +1527,48 @@ export const missionBoardOps = {
   },
 
   /**
-   * Episode one (fh2-content-first-hour-yard-raid-round): post the yard-raid episode on the
-   * Helios starter board once the active hull's first ticket step is settled (the gate lives in
-   * starterJobs.js). The slot rides the ordinary offer shape — id and params.episodeId name the
-   * frozen episode row, kind/type `episode` — so the landed board-card builders render it from
-   * the episode record. Appended after the starter step, deduped by episode id on the board and
-   * in the active list. No accept or arming behaviour here: entering the fight is flying into
-   * the ring, owned by the episode-frame runner (unlanded).
+   * Episodes one and two (fh2-content-first-hour-yard-raid-round,
+   * fh2-content-first-hour-sluice-run-episode): post whichever starter episode is ready on the
+   * Helios board (the gates live in starterJobs.js — episode one after the first ticket step,
+   * episode two once episode one is cleared; a cleared episode never reposts). Each slot rides
+   * the ordinary offer shape — id and params.episodeId name the frozen episode row, kind/type
+   * `episode` — so the landed board-card builders render it from the episode record. Inserted
+   * just behind the pinned starter step, deduped by episode id on the board and in the active
+   * list. No accept or arming behaviour here: entering the fight is flying into the ring, owned
+   * by the episode-frame runner (unlanded).
    */
   _injectStarterEpisodeOffer(info, offers, cap) {
     if (!info || info.id !== 'station_helios' || !Array.isArray(offers)) return false;
-    if (!starterEpisodeOfferReady(this.state)) return false;
-    const row = ADVENTURE_EPISODES.find((entry) => entry && entry.id === STARTER_EPISODE_ID);
-    if (!row || validateEpisode(row).length) return false;
-    const named = (offer) => offer && (offer.id === row.id
-      || (offer.params && offer.params.episodeId === row.id));
-    if (offers.some(named)) return false;
-    const active = (this.state.missions && this.state.missions.active) || [];
-    if (active.some((job) => job && named(job))) return false;
-    // Just behind the pinned starter step: authored rows displace the rolled tail, never each other.
-    offers.splice(1, 0, {
-      id: row.id,
-      kind: 'episode',
-      type: 'episode',
-      title: row.name,
-      reward_cr: row.rewardCr,
-      collateral_cr: 0,
-      riskTier: 0,
-      source: 'starterEpisode',
-      params: { episodeId: row.id },
-      destStationId: info.id,
-      destSectorId: info.sectorId,
-    });
-    if (offers.length > cap) offers.length = cap;
-    return true;
+    let posted = false;
+    let slot = 1;
+    for (const episodeId of starterEpisodeOfferIdsReady(this.state)) {
+      const row = ADVENTURE_EPISODES.find((entry) => entry && entry.id === episodeId);
+      if (!row || validateEpisode(row).length) continue;
+      const named = (offer) => offer && (offer.id === row.id
+        || (offer.params && offer.params.episodeId === row.id));
+      if (offers.some(named)) continue;
+      const active = (this.state.missions && this.state.missions.active) || [];
+      if (active.some((job) => job && named(job))) continue;
+      // Just behind the pinned starter step, in episode order: authored rows displace the
+      // rolled tail, never each other.
+      offers.splice(slot, 0, {
+        id: row.id,
+        kind: 'episode',
+        type: 'episode',
+        title: row.name,
+        reward_cr: row.rewardCr,
+        collateral_cr: 0,
+        riskTier: 0,
+        source: 'starterEpisode',
+        params: { episodeId: row.id },
+        destStationId: info.id,
+        destSectorId: info.sectorId,
+      });
+      slot += 1;
+      posted = true;
+    }
+    if (posted && offers.length > cap) offers.length = cap;
+    return posted;
   },
 
   /**

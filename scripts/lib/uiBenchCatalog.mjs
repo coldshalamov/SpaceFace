@@ -186,6 +186,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // shipped episode table (the bench seeder's 'episode' kind settles the Hitch's first ticket
   // step, then runs the real sync — no synthetic offer).
   { id: 'station-contracts-episode', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'episode' },
+  // fh2-content-first-hour-sluice-run-episode: the same Helios board after the yard raid is
+  // cleared — the real starter sync posts the Cinder Sluice run (episode two) from the shipped
+  // table (the 'sluiceEpisode' seeder kind clears episode one in the save bag, then runs the
+  // real sync — no synthetic offer).
+  { id: 'station-contracts-episode-sluice', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'sluiceEpisode' },
   { id: 'station-hub-first-dock', screen: 'station', tab: 'concourse', backdrop: 'shell', risk: 'firstDock' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },
   { id: 'station-bar', screen: 'station', tab: 'bar', backdrop: 'shell' },
