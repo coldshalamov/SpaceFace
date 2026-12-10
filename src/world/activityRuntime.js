@@ -3422,25 +3422,33 @@ export function entityNeedsPhysics(entity) {
  * uncovered set) latches on this epoch rather than walking entityList every call.
  */
 let PHYSICS_PARTITION_EPOCH = 0;
+let HULL_PHYSICS_PARTITION_EPOCH = 0;
 export function physicsPartitionEpoch() { return PHYSICS_PARTITION_EPOCH; }
+export function hullPhysicsPartitionEpoch() { return HULL_PHYSICS_PARTITION_EPOCH; }
+
+function notePhysicsPartitionChange(entity) {
+  PHYSICS_PARTITION_EPOCH += 1;
+  // Projectile partition churn cannot change the non-projectile hull query.
+  if (entity.type === 'ship' || entity.type === 'drone') HULL_PHYSICS_PARTITION_EPOCH += 1;
+}
 
 export function refreshPhysicsPartition(entity) {
   const before = entity && entity._physicsPartition;
   if (!entity || entity.alive === false) {
     if (entity) {
       entity._physicsPartition = 0;
-      if (before === 1 || before === 2) PHYSICS_PARTITION_EPOCH += 1;
+      if (before === 1 || before === 2) notePhysicsPartitionChange(entity);
     }
     return 0;
   }
   if (!entityNeedsPhysics(entity) || !shouldSyncPhysicsBodyEntity(entity)) {
     entity._physicsPartition = 0;
-    if (before === 1 || before === 2) PHYSICS_PARTITION_EPOCH += 1;
+    if (before === 1 || before === 2) notePhysicsPartitionChange(entity);
     return 0;
   }
   const kind = (isDynamicPhysicsBodyEntity(entity) || entity.type === 'projectile') ? 2 : 1;
   entity._physicsPartition = kind;
-  if (kind !== before) PHYSICS_PARTITION_EPOCH += 1;
+  if (kind !== before) notePhysicsPartitionChange(entity);
   return kind;
 }
 

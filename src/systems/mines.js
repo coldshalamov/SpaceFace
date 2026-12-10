@@ -29,7 +29,7 @@ import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/im
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { physicsPartitionEpoch } from '../world/activityRuntime.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
 import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
@@ -415,7 +415,7 @@ export const mines = {
     const lane = state.entityIndex?.shipLike || state.entityList;
     const source = queryNearbyEntities(state, mine.pos, r, scratch, lane);
     if (source === scratch) {
-      appendProximityHullSupplements(state, scratch, physicsPartitionEpoch(), collidesFlipEpoch());
+      appendProximityHullSupplements(state, scratch, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
     }
     for (const e of source) {
       if (!e || !e.alive || e.id === mine.id || !e.pos) continue;

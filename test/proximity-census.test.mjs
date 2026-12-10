@@ -9,6 +9,7 @@ import { addCargo } from '../src/systems/cargo.js';
 import { npcCrossfireAdmits } from '../src/combat/damage.js';
 import { DETONATOR_TAG, entityListWalkCount, queryTagged } from '../src/core/entityQuery.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
+import { refreshPhysicsPartition } from '../src/world/activityRuntime.js';
 
 const DART_DEF = ENEMY_TYPES.find((e) => e.id === 'detonator_dart');
 
@@ -161,6 +162,17 @@ test('overlapping traps batch their gathers and keep the later trap armed after 
   tickSystem(t, 35);
   assert.equal(thrown.length, 2, 'both traps were laid through the brake throw');
   assert.ok(thrown.every((trap) => trap.data.armed));
+
+  t.state.spatialHash.rebuild(t.state.entityList);
+  tickSystem(t);
+  const lane = t.state.entityIndex.shipLike;
+  const hullWalk = testContext.mock.fn(lane[Symbol.iterator]);
+  lane[Symbol.iterator] = hullWalk;
+  const projectile = t.sim.spawn({ type: 'projectile', pos: { x: 500, z: 0 } });
+  assert.equal(refreshPhysicsPartition(projectile), 2);
+  tickSystem(t);
+  assert.equal(hullWalk.mock.callCount(), 0, 'a projectile did not rebuild the hull census');
+  delete lane[Symbol.iterator];
 
   const poorHull = t.sim.spawn({
     type: 'ship', team: 1, pos: { ...thrown[0].pos }, radius: 10,

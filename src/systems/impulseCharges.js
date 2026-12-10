@@ -41,7 +41,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
 } from '../core/entityQuery.js';
-import { physicsPartitionEpoch } from '../world/activityRuntime.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
 import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
@@ -1327,7 +1327,7 @@ export const impulseCharges = {
           const scratch = this._trapCandidateScratch || (this._trapCandidateScratch = []);
           const candidates = request ? request.out : queryNearbyEntities(state, e.pos, trapDef.triggerRadius, scratch);
           if (request || candidates === scratch) {
-            appendProximityHullSupplements(state, candidates, physicsPartitionEpoch(), collidesFlipEpoch());
+            appendProximityHullSupplements(state, candidates, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
           }
           if (this._repulsionTrapIntruded(e, d.ownerId, trapDef, candidates)) {
             this._detonateOne(e, d, d.ownerId, state, 'proximity');

@@ -22,7 +22,7 @@ import {
 } from '../combat/orbitNodes.js';
 import { appendProximityHullSupplements, queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { physicsPartitionEpoch } from '../world/activityRuntime.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
 import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 const HOST_TYPES = new Set(['ship', 'drone']);
@@ -145,7 +145,7 @@ function orbitTargets(fieldsSys, state, world, host, pose) {
   const scratch = fieldsSys._orbitTargetScratch || (fieldsSys._orbitTargetScratch = []);
   const list = queryNearbyEntities(state, pose, reach, scratch, indexedShipLikeScan(state));
   if (list === scratch) {
-    appendProximityHullSupplements(state, scratch, physicsPartitionEpoch(), collidesFlipEpoch());
+    appendProximityHullSupplements(state, scratch, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
   }
   const out = [];
   for (let i = 0; i < list.length; i++) {
