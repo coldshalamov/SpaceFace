@@ -42,6 +42,7 @@ import { recordMountedRootForUnreadyScan } from './bloom.js';
 import { CRUSHER_CYCLE, crusherPhase, SHUTTER_CYCLE, shutterPhase } from '../data/arenaModuleLibrary.js';
 import { CINDER_ARENA_ID, stepCinderMachinery } from '../systems/cinderSluiceArena.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
+import { HOSTILE_TRIM } from '../data/palettes.js';
 import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
 import { CRYO_ARENA_ID } from '../systems/cryoDriftArena.js';
 import { MILL_ARENA_ID, MILL_GRIND_STRENGTH } from '../systems/asteroidMillArena.js';
@@ -1573,17 +1574,18 @@ function easeOutCubic(t) {
 // entity-backed bodies ever carry affixes (the stamp pass never reaches the buffer-drawn
 // brood), so a mesh-bound mark covers every hull the trick can land on.
 //
-// The silhouette carries the identity; the law hues back it:
-//   shielded  — a squat dome with a cold rim, the bubble's wall made metal   (tide cyan)
-//   splitter  — twin pods on a yoke, the two wasps it becomes                (brood green)
+// The silhouette carries the identity; the hue stays in the hostile warm family
+// (HOSTILE_TRIM in palettes.js — cool light is reserved for the player and friendlies):
+//   shielded  — a squat dome with a warm rim, the bubble's wall made metal   (amber)
+//   splitter  — twin pods on a yoke, the two wasps it becomes                (ember)
 //   volatile  — a charge drum with a hot collar; the drum shivers            (ember)
-//   magnetic  — a two-prong claw that pinches over the field                 (tide cyan — the drag hue)
-//   commander — a mast, pennant and rally lamp                               (brood green — feeds the cohort)
+//   magnetic  — a two-prong claw that pinches over the field                 (amber, crimson claw tips)
+//   commander — a mast, pennant and rally lamp                               (crimson — feeds the cohort)
 //   hasted    — swept fins raked aft with hot tips                           (ember — it runs hot)
+//   cover / diver / rider — the law-room tells, lit warm like every other mark (amber/ember)
 // A veteran's pair is joined by a dark collar so two tricks read as double-marked at a
-// glance. Mark meshes ride the 'sf-swarm-threat' name prefix on purpose: that is the
-// hostile repaint's own exemption in tintSwarmHostileHull — without it a re-tint pass
-// (LOD child swap) would crimson the seams and erase the per-affix hue the mark carries.
+// glance. Mark meshes ride the 'sf-swarm-threat' name prefix so name-based probes and
+// passes can find a mark by the family it belongs to.
 // ---------------------------------------------------------------------------
 
 const AFFIX_MARK_ROOT = 'sf-swarm-threat-affix';
@@ -1596,10 +1598,11 @@ const AFFIX_MARK_DECK = 0.55;       // deck height the marks mount at
 const AFFIX_MARK_DECK_VETERAN = 0.5;
 const AFFIX_VOLATILE_SHIVER = 21;   // the charge's nervous tremble (rad·s⁻¹)
 
-/** Shielded: the bubble's wall made metal — a squat dome with a cold rim at its foot. */
+/** Shielded: the bubble's wall made metal — a squat dome with a warm rim at its foot. */
 function buildAffixShielded(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
+  const seam = cloneEmissive(shared.amberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.medium);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-shielded';
   const rim = mesh(shared.curbPadGeo, seam, 'sf-swarm-threat-affix-shielded-rim');
@@ -1620,7 +1623,8 @@ function buildAffixShielded(r, sink) {
 /** Splitter: the two wasps it bursts into, carried as pods on a yoke — twin bumps, one hull. */
 function buildAffixSplitter(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.broodMat, sink);
+  const seam = cloneEmissive(shared.emberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.light);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-splitter';
   const yoke = mesh(shared.boxGeo, shared.darkMat, 'sf-swarm-threat-affix-splitter-yoke');
@@ -1684,7 +1688,10 @@ function buildAffixVolatile(r, sink) {
 /** Magnetic: a two-prong claw reaching past the nose — the pinch that drags chips in. */
 function buildAffixMagnetic(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
+  const seam = cloneEmissive(shared.amberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.medium);
+  const tipMat = cloneEmissive(shared.emberMat, sink);
+  tipMat.emissive.setHex(HOSTILE_TRIM.heavy);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-magnetic';
   const base = mesh(shared.boxGeo, shared.darkMat, 'sf-swarm-threat-affix-magnetic-base');
@@ -1697,11 +1704,11 @@ function buildAffixMagnetic(r, sink) {
     prong.position.set(r * 0.04, r * 0.04, side * r * 0.05);
     prong.rotation.y = -side * 0.5; // arms splay outboard — a claw opening forward
     group.add(prong);
-    const arm = mesh(shared.boxGeo, shared.metalMat, 'sf-swarm-threat-affix-magnetic-arm');
+    const arm = mesh(shared.boxGeo, seam, 'sf-swarm-threat-affix-magnetic-arm');
     arm.scale.set(r * 0.3, r * 0.04, r * 0.05);
     arm.position.x = r * 0.15;
     prong.add(arm);
-    const tip = mesh(shared.boxGeo, seam, 'sf-swarm-threat-affix-magnetic-tip');
+    const tip = mesh(shared.boxGeo, tipMat, 'sf-swarm-threat-affix-magnetic-tip');
     tip.scale.set(r * 0.05, r * 0.07, r * 0.07);
     tip.position.x = r * 0.3;
     prong.add(tip);
@@ -1721,7 +1728,8 @@ function buildAffixMagnetic(r, sink) {
 /** Commander: the rally mast — pennant forward, a lamp the cohort reads over the pack. */
 function buildAffixCommander(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.broodMat, sink);
+  const seam = cloneEmissive(shared.emberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.heavy);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-commander';
   const mast = mesh(shared.boxGeo, shared.darkMat, 'sf-swarm-threat-affix-commander-mast');
@@ -1775,7 +1783,8 @@ function buildAffixHasted(r, sink) {
  *  and an aft needle vane that swings to the water it rides. The drive-cut trick made metal. */
 function buildAffixRider(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
+  const seam = cloneEmissive(shared.amberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.medium);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-rider';
   const keel = mesh(shared.boxGeo, shared.darkMat, 'sf-swarm-threat-affix-rider-keel');
@@ -1819,7 +1828,8 @@ function buildAffixRider(r, sink) {
  *  actionable state survives reduced motion. */
 function buildAffixCover(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
+  const seam = cloneEmissive(shared.amberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.medium);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-cover';
   const plate = mesh(shared.boxGeo, shared.metalMat, 'sf-swarm-threat-affix-cover-plate');
@@ -1850,7 +1860,8 @@ function buildAffixCover(r, sink) {
  *  is live, so the actionable state survives reduced motion or flashing disabled. */
 function buildAffixDiver(r, sink) {
   const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
+  const seam = cloneEmissive(shared.emberMat, sink);
+  seam.emissive.setHex(HOSTILE_TRIM.light);
   const group = new THREE.Group();
   group.name = 'sf-swarm-threat-affix-diver';
   for (const side of [-1, 1]) {
