@@ -408,6 +408,9 @@ export const HITCH_CLAIM_BODY_ID = 'helios_boulder_mass';
 export const HITCH_CLAIM_CENTRE_LOCAL = Object.freeze({ x: 600, z: -300 });
 export const HITCH_HOPPER_OFFSET_WU = 400;
 export const HITCH_HOPPER_RADIUS_WU = 90;
+// The mission boulder spawns this far from the pinned field rock (same centre, radius 20) along
+// the claim→hopper line, clear of it — never on top of the shelf rock the world already placed.
+export const HITCH_BOULDER_SPAWN_OFFSET_WU = 180;
 
 function hitchHopperLocal() {
   const station = { x: 1280, z: -420 };
@@ -434,6 +437,7 @@ export const HITCH_CLAIM_STAGE = Object.freeze({
   hopperLocal: HITCH_HOPPER_LOCAL,
   hopperOffsetWu: HITCH_HOPPER_OFFSET_WU,
   hopperRadiusWu: HITCH_HOPPER_RADIUS_WU,
+  spawnOffsetWu: HITCH_BOULDER_SPAWN_OFFSET_WU,
 });
 
 

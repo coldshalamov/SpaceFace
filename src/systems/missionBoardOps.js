@@ -1468,6 +1468,12 @@ export const missionBoardOps = {
     const ship = activeOwnedShip(this.state);
     const next = ship && nextStarterStep(this.state, ship.defId);
     if (!next) return;
+    // Never repost a step already being flown: board-slot dedupe alone let accept → sync repost
+    // the same step (paying twice, spawning a second body). A migrating save holding the old
+    // iron leg plus the new rope leg likewise keeps to the one active starter job.
+    const activeStarter = this.state.missions && this.state.missions.active;
+    if (Array.isArray(activeStarter) && activeStarter.some((row) => row && row.params
+      && row.params.starterJobId === next.job.id)) return;
     const already = offers.some((offer) => offer && offer.params
       && offer.params.starterJobId === next.job.id
       && offer.params.starterStep === next.step.step);

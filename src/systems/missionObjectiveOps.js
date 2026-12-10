@@ -1936,10 +1936,19 @@ export const missionObjectiveOps = {
       const buoy = starterBuoySpec(m, sectorLocalToGlobalForSector);
       const ropeStage = ropeDeliverStageFor(m);
       if (ropeStage) {
+        // Offset clear of the pinned field boulder at the centre (the world spawns it there):
+        // 180 WU from the centre toward the hopper, so the stamped mission copy never lands on it.
+        const toHopperX = ropeStage.hopperLocal.x - ropeStage.centreLocal.x;
+        const toHopperZ = ropeStage.hopperLocal.z - ropeStage.centreLocal.z;
+        const toHopperLen = Math.hypot(toHopperX, toHopperZ) || 1;
+        const spawnLocal = {
+          x: ropeStage.centreLocal.x + (toHopperX / toHopperLen) * ropeStage.spawnOffsetWu,
+          z: ropeStage.centreLocal.z + (toHopperZ / toHopperLen) * ropeStage.spawnOffsetWu,
+        };
         spawnAt(durableSlot, {
           type: 'asteroid',
           team: 2,
-          pos: sectorLocalToGlobalForSector(ropeStage.centreLocal, ropeStage.sectorId),
+          pos: sectorLocalToGlobalForSector(spawnLocal, ropeStage.sectorId),
           vel: { x: 0, z: 0 },
           rot: 0,
           radius: ropeStage.radiusWu,
@@ -2748,6 +2757,14 @@ export const missionObjectiveOps = {
     return ropeDeliverStageFor(m);
   },
 
+  // Provenance for rope receipts: a latch payload naming any hand but the player's is foreign
+  // (flail payloads name none and pass). Reel receipts are stricter — see _onPhysicalTetherReel.
+  _ropeLatchFromPlayer(p) {
+    const ids = [p && p.sourceId, p && p.ownerId, p && p.actorId, p && p.controllerId]
+      .filter((value) => value != null);
+    return ids.every((id) => id === this.state.playerId);
+  },
+
   _ropeBodyInHopper(m, stage, entity) {
     if (!entity || !entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
     if (this.state.world && this.state.world.currentSectorId !== stage.sectorId) return false;
@@ -2861,7 +2878,7 @@ export const missionObjectiveOps = {
         const index = this.state.missions.active.indexOf(m);
         if (index >= 0) this._tryCompleteAuthored(m, index, 'latch', role, target);
       }
-      if (this._ropeDeliverStage(m)) {
+      if (this._ropeDeliverStage(m) && this._ropeLatchFromPlayer(p)) {
         const index = this.state.missions.active.indexOf(m);
         if (index >= 0) this._tryRopeDeliver(m, index, target, 'latched');
       }
@@ -2891,8 +2908,12 @@ export const missionObjectiveOps = {
       }
       if (this._ropeDeliverStage(m)) {
         const body = this.state.entities.get(targetId);
-        const clean = !p.classification || CLEAN_PHYSICAL_RELEASE.has(p.classification);
-        if (clean && body && this._tryRopeDeliver(m, i, body, 'release')) continue;
+        if (body && m.targetEntityIds && m.targetEntityIds.includes(targetId)) {
+          const clean = !p.classification || CLEAN_PHYSICAL_RELEASE.has(p.classification);
+          const fromPlayer = !(p.sourceId != null && p.sourceId !== this.state.playerId);
+          if (clean && fromPlayer) this._tryRopeDeliver(m, i, body, 'release');
+          continue; // a rope leg never settles through the generic tow release below
+        }
       }
       if (m.type !== 'tow_recovery') continue;
       if (!m.targetEntityIds || !m.targetEntityIds.includes(targetId)) continue;
@@ -3031,7 +3052,8 @@ export const missionObjectiveOps = {
       }
       if (this._ropeDeliverStage(m)) {
         const body = this.state.entities.get(p.targetId);
-        if (body && this._tryRopeDeliver(m, i, body, 'reel')) continue;
+        // Reel receipts must name the player: an actorless reel never delivers the boulder.
+        if (body && p.actorId === this.state.playerId && this._tryRopeDeliver(m, i, body, 'reel')) continue;
       }
       if (m.type !== 'rescue_under_fire') continue;
       if (!m.targetEntityIds || !m.targetEntityIds.includes(p.targetId)) continue;

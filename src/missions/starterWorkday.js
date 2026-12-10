@@ -1,5 +1,6 @@
 import { occupantGenerationOf } from '../core/entity.js';
 import { activeOwnedShip, shipCarriesModule } from '../data/starterJobs.js';
+import { HITCH_HOPPER_LOCAL, HITCH_HOPPER_RADIUS_WU } from '../data/claimableBodies.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 
 // Authored places, not another mission owner. Existing mission targets own custody,
@@ -9,6 +10,11 @@ export const STARTER_WORK_SITES = Object.freeze({
   starter_hitch: Object.freeze([
     { label: 'Inner claim — first iron', line: 'Mine 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
       brief: 'Cut 2 iron for Kessler’s repairs. Inner claim marked; any Helios iron you cut counts. For a working position, hail the seam cutter (hold Alt, or tap HAIL), then pick Mark first iron. The cutter keeps working if you pass by. This ticket pays for your cut; scoop the loose ore yourself. A small face may not fill the quota. Afterward, dock at Helios: the Market buys free iron, and Kessler at the Bar can read your two receipts.' },
+    // fh2-content-first-hour-hitch-iron-then-rope fix round: step 2 is the rope leg, so its row
+    // stands at the claim hopper (400 WU from the claim centre toward Helios, claimableBodies);
+    // the two iron sites shift onto steps 3/4.
+    { label: 'Claim hopper — heavy boulder', line: 'Rope the claim boulder into the hopper', pos: { ...HITCH_HOPPER_LOCAL }, radius: HITCH_HOPPER_RADIUS_WU,
+      brief: 'Rope the heavy claim boulder at the Inner claim and swing it into the claim hopper, 400 WU toward Helios on the same claim. Keep the line on and reel it into the hopper mouth.' },
     { label: 'Claim rim — replacement stock', line: 'Mine 2 iron at the Claim rim', pos: { x: 830, z: -180 }, radius: 300,
       brief: '2 more iron for replacement rails. Work the claim rim, or find your own Helios face.' },
     { label: 'Outer seam — yard order', line: 'Mine 2 iron at the Outer seam', pos: { x: -900, z: 640 }, radius: 380,
