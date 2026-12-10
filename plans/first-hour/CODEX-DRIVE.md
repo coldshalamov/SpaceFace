@@ -6,6 +6,23 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 14:45: OWNER: "there's almost never any reason for agents to queue."** NO WAITING, from now on:
+  - **The lock is only for full boots.** `game-lock` is ONLY for a full game boot (check:play-route, gate:show,
+    Electron). Run tests, `check:sim:quick`, replays and ui-bench directly. Never wrap them in game-lock, never wait
+    on a lock, a slot or another manager.
+  - **Don't wait between jobs.** Launch the next job while the last one is in review; review and build in parallel.
+  - **If a launch is deferred, retry it at once.** Use another Ember route or codex, never sleep.
+  - **No batched check:sim.** The lead re-records all goldens once at the end. Each sim job's gate is
+    `check:sim:quick` twice with the same hash.
+  - Memory admission now only refuses when the machine is genuinely short (about 2 GB free RAM).
+- **12-10 14:45: OWNER PRIORITY for everything that starts from now on: performance, stability, bugs, and general
+  functionality and UX/playability.** No new look or feature jobs start. Finish the ones in flight.
+  - The lead's agent is fixing the tether: F grabs what you point at, and a held tethered spin holds without
+    drifting. Nobody else touches tetherGameplay, orbitAssist or flightV3 aim.
+  - **Every manager, between jobs, looks for playability bugs in its own area and fixes them:** controls that don't
+    do what the player expects, wrong targets, drift, dead buttons, stuck states, hitches. Use the owner's tether
+    complaint as the model of what matters.
+
 - **12-10 14:15: round-2 calls.**
   - **The Foundry gatehouse reveal stays first.** It is the opening moment. Close `fh2-feel-environment-foundry-first-frame`
     by decision; do not rerun it.
