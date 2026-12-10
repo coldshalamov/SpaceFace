@@ -720,7 +720,9 @@ export const aiPorts = {
       const ai = (entity.data && entity.data.ai) || entity.ai;
       const factionBehavior = normalizeFactionBehaviorProfile(ai.factionPresenceDoctrine);
       const doctrine = String(ai.doctrine || doctrineFor(entity));
-      const faction = String(entity.factionId || ai.faction || `team_${entity.team == null ? 'unknown' : entity.team}`);
+      const factionSource = entity.factionId || ai.faction;
+      const explicitFaction = factionSource ? String(factionSource) : null;
+      const faction = explicitFaction ?? `team_${entity.team == null ? 'unknown' : entity.team}`;
       const squadId = String(ai.squadId || ai.wingId || `${doctrine}:${faction}`);
       let squad = squads.get(squadId);
       if (!squad) {
@@ -760,7 +762,7 @@ export const aiPorts = {
           team: entity.team,
           rosterRevision: rosterRevisionFor(entity),
           doctrine,
-          faction,
+          explicitFaction,
           squadId: ai.squadId || ai.wingId || '',
           formation: String(ai.formation || defaultFormation(doctrine)),
           formationSpacing: positive(ai.formationSpacing, DEFAULT_FORMATION_SPACING),
@@ -2334,8 +2336,9 @@ function liveRosterMatchesSnapshot(snapshot, candidates, capabilitiesFor) {
     if (rosterRevisionFor(entity) !== snap.rosterRevision) return false;
     const doctrine = String(ai.doctrine || doctrineFor(entity));
     if (doctrine !== snap.doctrine) return false;
-    const faction = String(entity.factionId || ai.faction || `team_${entity.team == null ? 'unknown' : entity.team}`);
-    if (faction !== snap.faction) return false;
+    // Team already matched. Its fallback faction is only needed when building a squad.
+    const factionSource = entity.factionId || ai.faction;
+    if ((factionSource ? String(factionSource) : null) !== snap.explicitFaction) return false;
     if ((ai.squadId || ai.wingId || '') !== snap.squadId) return false;
     if (String(ai.formation || defaultFormation(doctrine)) !== snap.formation) return false;
     if (positive(ai.formationSpacing, DEFAULT_FORMATION_SPACING) !== snap.formationSpacing) return false;
