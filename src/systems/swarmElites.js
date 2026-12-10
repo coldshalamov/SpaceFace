@@ -936,31 +936,13 @@ export const swarmElites = {
     const playerId = state.playerId;
     const player = playerId != null && state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(playerId) : null;
-    if (!player || player.alive === false || !Number.isFinite(player.hullMax)) return;
+    if (!player?.data || player.alive === false || !Number.isFinite(player.hullMax)) return;
     const bonus = swarmPassiveHullBonus(run);
-    const applied = state.swarmPlatingHullApplied;
-    if (applied === bonus) return;
-    if (applied == null) {
-      state.swarmPlatingHullApplied = bonus;
-      state.swarmPlatingHullBase = player.hullMax;
-      if (bonus > 0) {
-        const gained = addSwarmHullMaxBonus(player, bonus);
-        player.hull = Math.min(player.hullMax, player.hull + gained);
-      }
-      return;
-    }
-    const delta = bonus - applied;
-    if (delta !== 0) {
-      // A01-05 - the bonus joins the Glass Cannon base at one seam (playerModifiers).
-      if (delta > 0) {
-        const gained = addSwarmHullMaxBonus(player, delta);
-        player.hull = Math.min(player.hullMax, player.hull + gained);
-      } else {
-        addSwarmHullMaxBonus(player, delta, state.swarmPlatingHullBase || 0);
-        player.hull = Math.min(player.hull, player.hullMax);
-      }
-    }
-    state.swarmPlatingHullApplied = bonus;
+    const delta = bonus - (player.data.swarmPlatingHullApplied || 0);
+    if (delta === 0) return;
+    const gained = addSwarmHullMaxBonus(player, delta, player.data.derived?.hullMax || 0);
+    player.hull = Math.min(player.hullMax, player.hull + Math.max(0, gained));
+    player.data.swarmPlatingHullApplied = bonus;
   },
 
   _onImpact(payload) {

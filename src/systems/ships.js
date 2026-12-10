@@ -76,6 +76,7 @@ import { settleOwnedVesselYardOperation } from '../shipjack/ownedOperations.js';
 import { componentAfterRemoval, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
 import { counted } from '../core/numberFormat.js';
 import { syncEntityTags } from '../core/entityQuery.js';
+import { addSwarmHullMaxBonus } from './playerModifiers.js';
 
 
 /** Non-negative finite reading of a receipt amount; a missing measurement stays zero, never NaN. */
@@ -2647,17 +2648,23 @@ export const ships = {
     const prev = e.data.derived || {};
     const ownedForQuirk = isPlayer ? this.ownedShip() : (options.owned || null);
     const derived = derivedForOwned(defId, fit, player, ownedForQuirk);
+    const swarm = this.state.run?.kind === 'survival' && this.state.run.ruleset === SWARM_RULESET;
+    const hasPlating = isPlayer && swarm && e.data.swarmPlatingHullApplied > 0;
 
     // preserve current hull/shield/cap fractions so a refit doesn't fully heal a damaged ship,
     // but lift caps that grew. (Fresh spawn already starts full via getDerivedStats.)
-    const hullFrac = prev.hullMax ? clamp01(e.hull / prev.hullMax) : 1;
+    const previousHullMax = hasPlating ? e.hullMax : prev.hullMax;
+    const hullFrac = previousHullMax ? clamp01(e.hull / previousHullMax) : 1;
     const shieldFrac = prev.shieldMax ? clamp01(e.shield / prev.shieldMax) : 1;
     const capFrac = prev.capMax ? clamp01(e.cap / prev.capMax) : 1;
     const armorHp = e.armorHp;
     const armorMax = e.armorMax;
 
+    // Rebase the fitting's contribution while the live max still includes Plating and Glass Cannon.
+    if (hasPlating) addSwarmHullMaxBonus(e, derived.hullMax - prev.hullMax);
+    else e.hullMax = derived.hullMax;
     copyDerivedOntoEntity(e, derived);
-    e.hull = derived.hullMax * hullFrac;
+    e.hull = e.hullMax * hullFrac;
     e.shield = derived.shieldMax * shieldFrac;
     e.cap = derived.capMax * capFrac;
     // The fitting derivation does not own physical armor; preserve its existing condition.
@@ -2687,7 +2694,6 @@ export const ships = {
     // visible change (hull def or loadout) and ask the render track to rebuild the mesh.
     const shipDef = SHIP_BY_ID.get(defId) || SHIP_BY_ID.get('ship_kestrel');
     const prevAppearance = e.data._appearance || '';
-    const swarm = this.state.run?.kind === 'survival' && this.state.run.ruleset === SWARM_RULESET;
     const legacyWeaponFallback = !swarm && ownedForQuirk?.legacyWeaponFallback !== false;
     const newWeapons = buildWeaponList(shipDef, fit, isPlayer, derived || null, legacyWeaponFallback);
     if (ownedForQuirk?.shipjackNoLegacyWeapon && !fit.some(id => WEAPON_BY_ID.has(id))) {
@@ -4039,7 +4045,6 @@ function legacyRoleIdentity(defId) {
 
 /** Copy the flat derived stat fields onto the entity top level so flight/physics read them. */
 function copyDerivedOntoEntity(e, d) {
-  e.hullMax = d.hullMax;
   e.armorHp = d.armorHp; e.armorMax = d.armorMax; e.armorFlat = d.armorFlat;
   e.shieldMax = d.shieldMax; e.shieldRegenRate = d.shieldRegenRate; e.shieldRegenDelay = d.shieldRegenDelay;
   e.capMax = d.capMax; e.capRegen = d.capRegen;
