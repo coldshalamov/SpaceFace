@@ -186,3 +186,58 @@ test('K1 Fulfillment blackout fences keyboard, touch, and gamepad UI intents wit
     globalThis.window = priorWindow;
   }
 });
+
+test('gamepad B closes the open radio log before flight input, and the stick scrolls it', () => {
+  const priorDocument = globalThis.document;
+  const priorWindow = globalThis.window;
+  const documentTarget = new FakeEventTarget();
+  documentTarget.body = {};
+  documentTarget.activeElement = documentTarget.body;
+  documentTarget.documentElement = { classList: { add() {}, remove() {} } };
+  const backlogList = { scrollTop: 0 };
+  const backlogEl = { querySelector: () => backlogList, contains: () => false };
+  documentTarget.querySelector = (selector) => (selector === '#sf-comm-backlog' ? backlogEl : null);
+  const windowTarget = new FakeEventTarget();
+  globalThis.document = documentTarget;
+  globalThis.window = windowTarget;
+
+  const bus = createBus();
+  const opened = [];
+  const screenManager = {
+    isOpen: () => opened.length > 0,
+    pushScreen: (id) => opened.push(id),
+    popScreen: () => opened.pop(),
+    top: () => opened.at(-1) || null,
+    getActiveScreenDef: () => null,
+  };
+  const state = {
+    mode: 'flight',
+    timeScale: 1,
+    ui: { docked: false, commsBacklogOpen: true },
+    settings: { controls: { gamepad: { enabled: true } } },
+  };
+  const gamepad = {
+    axes: { leftX: 0, leftY: 0 },
+    actions: { cancel: { pressed: true }, pause: { pressed: true } },
+    isConnected: () => true,
+  };
+  let closes = 0;
+  bus.on('ui:closeComms', () => { closes += 1; });
+  let input;
+  try {
+    input = createUiInput({ state, bus, gamepad }, screenManager);
+    input.tick(1 / 60);
+    assert.equal(closes, 1, 'B closes the open radio log');
+    assert.deepEqual(opened, [], 'the same tick must not fall through to flight pause');
+
+    gamepad.actions.cancel.pressed = false;
+    gamepad.actions.pause.pressed = false;
+    gamepad.axes.leftY = 1;
+    input.tick(1 / 60);
+    assert.ok(backlogList.scrollTop > 0, 'stick down scrolls the open log instead of steering');
+  } finally {
+    if (input) input.dispose();
+    globalThis.document = priorDocument;
+    globalThis.window = priorWindow;
+  }
+});

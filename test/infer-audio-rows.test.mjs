@@ -373,6 +373,23 @@ test('two comms phrases release independently and a frozen clock cannot stick th
   assert.equal(h.rt._commsPhrases.length, 0);
 });
 
+test('a released comms phrase ends its bow early without lifting a later phrase', () => {
+  const h = boot();
+  frame(h, 10);
+  const first = audio._commsDuck(5, 0.5);
+  const second = audio._commsDuck(6, 0.5);
+  frame(h, 4);
+  assert.ok(h.rt._commsDuckLive < 1, 'both phrases bow the mix');
+  audio._commsDuckRelease(first);
+  frame(h, 4);
+  assert.ok(h.rt._commsDuckLive < 1, 'the later phrase keeps the bow');
+  assert.ok(second.endS > h.ctx.currentTime, 'the later phrase is still live');
+  audio._commsDuckRelease(second);
+  frame(h, 4);
+  assert.equal(h.rt._commsDuckLive, 1, 'releasing the last phrase lifts the bow at once');
+  assert.equal(h.rt._commsPhrases.length, 0);
+});
+
 test('mute and resume keep the tether tone and do not replay the latch', () => {
   const h = boot();
   h.state.player.tether = { active: true, phase: 'loaded', strain: 1, load: 1 };

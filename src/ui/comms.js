@@ -38,6 +38,7 @@ import { isAdventureFlight } from './attentionGlass.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { createSpeakerCard, castPortraitFor } from './speakerCard.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { wallNowMs as nowMs } from '../core/wallNow.js';
 
 // G16-02: the injected sheet retired to styles/ui.css. The backlog log and the endgame
 // choice scrim seat inside the Stage's dialog slot (the screens host — the same tier they
@@ -762,12 +763,29 @@ export function createComms(ctx) {
     if (payload.kilnLine) queueLine(commsLine('Kiln', payload.kilnLine, 3, payload.commsOutcome, payload.text));
     else queueLine(commsLine(payload.speaker, payload.text, 3, payload.commsOutcome));
   });
+  // A new Adventure or a loaded save starts with an empty radio: the retained history, the
+  // held chatter queue and the rows on the feed all belong to the run that just ended.
+  function resetRadioHistory() {
+    clearLine();
+    pendingLines.length = 0;
+    lastLine = null;
+    held.length = 0;
+    nextDripAt = 0;
+    backlog.length = 0;
+    while (live.length) {
+      const rec = live.pop();
+      rec._released = true;
+      if (rec.el?.parentNode) rec.el.parentNode.removeChild(rec.el);
+      releaseCommNode(rec._node);
+      rec._node = null;
+    }
+    recomputeNextSweep();
+    if (backlogOpen) closeBacklog();
+    backlogList?.replaceChildren?.();
+    backlogBtn.classList.remove('sf-comm-backlog-btn--pulse');
+  }
   for (const event of ['game:started', 'save:restoreCommitted']) {
-    listen(event, () => {
-      clearLine();
-      pendingLines.length = 0;
-      lastLine = null;
-    });
+    listen(event, resetRadioHistory);
   }
   listen('scenario:branchResolved', (payload) => {
     const comms = branchLifecycleCommsPayload(payload || {});
@@ -1155,12 +1173,6 @@ function finite(value, fallback = 0) {
 function clamp01(value) {
   const n = finite(value, 0);
   return n < 0 ? 0 : n > 1 ? 1 : n;
-}
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
-    ? performance.now()
-    : Date.now();
 }
 
 function resolveCommsFactionId(payload, state, fallback = 'faction_scn') {

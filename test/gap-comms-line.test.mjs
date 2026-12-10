@@ -352,3 +352,25 @@ test('the strip prompts and keys follow a rebound binding and a pad swap', (t) =
   assert.equal(h.line(), text);
   assert.deepEqual(keycaps(), ['Space', 'Y'], 'on a pad the replay keycap is the Y seat it borrows');
 });
+
+test('a new-game boundary empties the radio log history', (t) => {
+  const h = mount(t);
+  const logText = () => h.doc.querySelector('.sf-comm-backlog__list')?.textContent || '';
+
+  h.bus.emit('toast', { speaker: 'Kiln', text: 'Old run marker line.', commsOutcome: 'complete' });
+  h.bus.emit('ui:toggleComms');
+  assert.equal(h.state.ui.commsBacklogOpen, true);
+  assert.match(logText(), /Old run marker line\./);
+
+  h.bus.emit('game:started');
+  assert.equal(h.state.ui.commsBacklogOpen, false, 'the boundary closes the log');
+  h.bus.emit('ui:toggleComms');
+  // The new run may speak its own first line straight away; what must be gone is the old run.
+  assert.doesNotMatch(logText(), /Old run marker line\./);
+  h.bus.emit('ui:toggleComms');
+
+  h.bus.emit('toast', { speaker: 'Kiln', text: 'Restored run marker.', commsOutcome: 'complete' });
+  h.bus.emit('save:restoreCommitted');
+  h.bus.emit('ui:toggleComms');
+  assert.doesNotMatch(logText(), /Restored run marker\./);
+});

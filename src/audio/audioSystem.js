@@ -4890,7 +4890,8 @@ export const audio = {
     const duckGain = Number.isFinite(gain) ? gain : COMMS_DUCK.gain;
     const endS = now + dur;
     const phrases = rt._commsPhrases || (rt._commsPhrases = []);
-    phrases.push({ endS, endWall: this._wallClockMs() + dur * 1000, gain: duckGain });
+    const phrase = { endS, endWall: this._wallClockMs() + dur * 1000, gain: duckGain };
+    phrases.push(phrase);
     if (phrases.length > 8) phrases.shift();
     rt._commsDuckUntilS = Math.max(rt._commsDuckUntilS || 0, endS);
     rt._commsDuckGain = duckGain;
@@ -4906,6 +4907,28 @@ export const audio = {
    * phrase keeps the bow when an earlier one ends.
    */
   _activeCommsDuck(nowS) {
+    return phrase;
+  },
+
+  /** Release one `_commsDuck` phrase early (a spoken line ended or was cancelled). A later
+   *  phrase keeps the bow when an earlier one ends, exactly as timed expiry behaves. */
+  _commsDuckRelease(phrase) {
+    const rt = this.rt;
+    if (!rt || !phrase) return;
+    const phrases = rt._commsPhrases || [];
+    const index = phrases.indexOf(phrase);
+    if (index >= 0) phrases.splice(index, 1);
+    let maxEnd = 0;
+    let gain = COMMS_DUCK.gain;
+    for (const live of phrases) {
+      if (live.endS >= maxEnd) { maxEnd = live.endS; gain = live.gain; }
+    }
+    rt._commsDuckUntilS = maxEnd;
+    rt._commsDuckGain = gain;
+    invalidateBusGainCache(rt, 'engine');
+    invalidateBusGainCache(rt, 'ambient');
+    invalidateBusGainCache(rt, 'combat');
+    invalidateBusGainCache(rt, 'music');
     const rt = this.rt;
     if (!rt) return 1;
     const wall = this._wallClockMs();

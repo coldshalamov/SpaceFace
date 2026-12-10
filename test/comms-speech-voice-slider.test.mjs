@@ -64,3 +64,42 @@ test('playCommsLine treats an unset Voice as full and Voice 0 as silent', (t) =>
   playCommsLine(commsCtx(0), { text: 'Muted voice.' });
   assert.equal(speeches.length, 1, 'Voice 0 speaks no utterance');
 });
+
+test('playCommsLine holds the comms duck while speaking and releases it on finish or cancel', (t) => {
+  const speeches = installSpeech(t);
+  const duckStarts = [];
+  const duckReleases = [];
+  const handle = { phrase: 'duck' };
+  const duckingCtx = (voice) => ({
+    bus: { emit() {} },
+    state: {
+      settings: { audio: { muted: false, master: 0.55, sfx: 0.7, comms: 0.7, voice } },
+      render: { focusLossMuted: false },
+    },
+    registry: {
+      get: () => ({
+        _isMuted: () => false,
+        _commsDuck: (seconds) => { duckStarts.push(seconds); return handle; },
+        _commsDuckRelease: (phrase) => duckReleases.push(phrase),
+      }),
+    },
+  });
+
+  const stop = playCommsLine(duckingCtx(1), { text: 'Hold the duck.' });
+  assert.equal(duckStarts.length, 1, 'the duck is requested at utterance start');
+  assert.ok(duckStarts[0] >= 2.95, `duck covers the held line, got ${duckStarts[0]}`);
+  speeches.at(-1).onend();
+  assert.deepEqual(duckReleases, [handle], 'finish releases the duck');
+  stop();
+  assert.deepEqual(duckReleases, [handle], 'cancel after finish does not release twice');
+
+  const stopReplay = playCommsLine(duckingCtx(1), { text: 'Replay still ducks.' }, true);
+  assert.equal(duckStarts.length, 2, 'a replayed line ducks too');
+  stopReplay();
+  assert.deepEqual(duckReleases, [handle, handle], 'cancel releases the duck');
+  stopReplay();
+  assert.equal(duckReleases.length, 2, 'a second cancel does not release twice');
+
+  playCommsLine(duckingCtx(0), { text: 'Silent voice.' });
+  assert.equal(duckStarts.length, 2, 'no speech, no duck');
+});

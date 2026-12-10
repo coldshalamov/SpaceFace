@@ -64,7 +64,18 @@ export function playCommsLine({ bus, state, registry }, line, replaying) {
   speech.volume = volume;
   speech.rate = 1.25;
   let finished = false;
-  speech.onend = speech.onerror = () => { finished = true; };
+  // The spoken line itself holds the comms duck for its own length: a stinger's duck runs
+  // under a second against a line held at least 2.5 s, so without this the words ride the
+  // full mix. Released when the utterance ends or when the caller cancels it (skip/replay).
+  const duckSeconds = Math.max(2.5, line.holdSec || 0, String(line.text || '').length * 0.05) + 0.45;
+  const duck = audio?._commsDuck?.(duckSeconds) || null;
+  let duckReleased = false;
+  const releaseDuck = () => {
+    if (duckReleased) return;
+    duckReleased = true;
+    if (duck) audio?._commsDuckRelease?.(duck);
+  };
+  speech.onend = speech.onerror = () => { finished = true; releaseDuck(); };
   synth.speak(speech);
-  return () => { if (!finished) synth.cancel(); };
+  return () => { releaseDuck(); if (!finished) synth.cancel(); };
 }
