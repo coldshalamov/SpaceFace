@@ -7,6 +7,7 @@ import { createMasslineRuntime, stepMassline, scaleMasslineDefForClass } from '.
 import { SIM_DT } from '../core/sim.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
+import { adventureFittedRank } from '../data/pilotAdventure.js';
 import {
   SWARM_RANK_LONG_REEL_ID, SWARM_RANK_LONG_REEL_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
 } from '../data/swarmRanks.js';
@@ -196,12 +197,15 @@ function baseTetherMaxLength(def) {
  * tetherGameplay's acquisition/latch/pair checks multiply the same number, so a 500 WU latch
  * stops being clamped back to 390 by the physics contract. Player-only: the pilot record is the
  * player's own, and an NPC owner never matches it.
- * Swarm's ranked Long Reel adds 25% per rank; the Adventure node rigger_long_reel keeps its
- * single +50% promise (curve-06: two doors, two magnitudes, one scale reader).
+ * Swarm's ranked Long Reel adds 25% per rank; Adventure's fitted Long Reel ranks count the same
+ * (curve-27 moved the +50% node onto fitted rank 2), and a legacy rigger_long_reel node kept by a
+ * save that predates the move still reads its +50% until the v30 migration lands it.
  */
 export function tetherReachScale(state, owner) {
   if (!state || !owner || owner.id !== state.playerId) return 1;
-  const ranked = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_LONG_REEL_ID));
+  const pilot = activePilotRecord(state);
+  const ranked = Math.min(SWARM_RANK_MAX,
+    pilotRankIn(pilot, SWARM_RANK_LONG_REEL_ID) + adventureFittedRank(pilot, SWARM_RANK_LONG_REEL_ID));
   if (ranked > 0) return 1 + ranked * SWARM_RANK_LONG_REEL_PER_RANK;
   return pilotHas(state, 'rigger_long_reel') ? 1.5 : 1;
 }
