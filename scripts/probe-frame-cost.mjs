@@ -83,7 +83,7 @@ const launchProtocol = (await import('./lib/electronLaunchProtocol.cjs')).defaul
 const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro } = await import('./player-truth/routes.mjs');
+const { dismissCinematicIntro } = await import('./player-truth/routes.mjs');
 const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 const processScheduling = createRequire(import.meta.url)('./lib/processScheduling.cjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, KeyE: { key: 'e', vk: 69 }, KeyX: { key: 'x', vk: 88 }, Enter: { key: 'Enter', vk: 13 } });
@@ -551,7 +551,6 @@ async function waitTitle(label) {
   }
   mark(`${label}-menu-in-dom`);
   const intro = await dismissCinematicIntro(page, () => {}, { timeout: 30_000 }).catch((e) => ({ error: String(e).slice(0, 120) }));
-  await answerFirstRunPrompt(page, () => {}).catch(() => {});
   await page.waitForFunction(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"], [data-screen="mainMenu"] [data-action="newGame"]'); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0; }, null, { timeout: 90_000 });
   mark(`${label}-title-usable`, { intro });
 }
@@ -632,7 +631,6 @@ try {
   ownedRuntime.canonicalUrlTracker = tracker;
   ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90_000));
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push({ at: Date.now(), text: String(e.message || e).slice(0, 300) }); });
   page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 80) report.bricks.push({ at: Date.now(), text: t.slice(0, 600) }); });
   await waitTitle('boot1');
@@ -836,7 +834,7 @@ try {
     // A profile with a save asks "Start a new game?" first (src/ui/confirm.js): answer it.
     await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame' || !!document.querySelector('#sf-confirm-root .sf-confirm__ok'), null, { timeout: 30_000 }).catch(() => {});
     await page.evaluate(() => { const ok = document.querySelector('#sf-confirm-root .sf-confirm__ok'); if (ok && ok.getClientRects().length) ok.click(); });
-    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }).catch(async () => { await answerFirstRunPrompt(page, () => {}).catch(() => {}); await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); }); await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }); });
+    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 });
     report.times.doorToSetupS = +((Date.now() - pressAt) / 1000).toFixed(2);
     await shot('new-game-setup');
     const launchAt = mark('new-game-launch');

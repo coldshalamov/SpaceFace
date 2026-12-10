@@ -28,7 +28,6 @@ import {
   createIsolatedElectronLaunch,
 } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 import { FLIGHT_CORE_KEYS } from '../src/data/swarmControls.js';
 import { consumePageConditionValue } from './lib/playwrightCspPolling.mjs';
 import {
@@ -1415,7 +1414,6 @@ async function capturePq024H3Png(page, name) {
 }
 
 async function bootSeededFlight(page, rootUrl, { navigateInitialRoot = true } = {}) {
-  await installFirstLightPromptHandler(page, (_label, _ok, detail) => console.log(detail));
   if (navigateInitialRoot) {
     await page.goto(rootUrl, { waitUntil: 'domcontentloaded' });
   } else {

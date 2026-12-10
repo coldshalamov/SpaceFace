@@ -32,7 +32,6 @@ import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { acquireVisualProbeServer } from './lib/visualProbeServer.mjs';
-import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 import { createPhaseClock, raceStartupFailure, startupFailureFromConsole } from './lib/shaderCompileBoot.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -75,7 +74,6 @@ try {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
     console.log(`[shader-compile] CPU throttle ${throttle}x (SF_SHADER_CPU_THROTTLE)`);
   }
-  await installFirstLightPromptHandler(page, () => {});
 
   // Both listeners are armed BEFORE navigation: a module that fails to parse does so during the
   // very first evaluation, and a listener attached after goto() would miss the only report of it.

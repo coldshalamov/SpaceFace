@@ -31,7 +31,6 @@ import {
 } from './lib/electronPackagedStartup.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
-import { answerFirstRunPrompt, installFirstLightPromptHandler } from './player-truth/routes.mjs';
 
 const { parseLaunchReceipts } = launchProtocol;
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -104,7 +103,6 @@ try {
 
   page = await app.firstWindow({ timeout: STARTUP_TIMEOUT_MS });
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page);
   pageIssues = collectPageIssues(page, { ignoreProbeWarnings: true, includeWarnings: true });
   canonicalUrlTracker = createElectronCanonicalUrlTracker(page, {
     bootstrapTimeoutMs: 10_000,
@@ -132,7 +130,6 @@ try {
     await page.keyboard.press('Space');
     await splash.waitFor({ state: 'hidden', timeout: 5_000 });
   }
-  await answerFirstRunPrompt(page);
   const newGame = page.getByRole('button', { name: 'New Game', exact: true });
   await newGame.waitFor({ state: 'visible', timeout: STARTUP_TIMEOUT_MS });
   timing = { launchAt: new Date(launchAt).toISOString(), menuVisibleAt: new Date().toISOString(), bootToMenuMs: Date.now() - launchAt };

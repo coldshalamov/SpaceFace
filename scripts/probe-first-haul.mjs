@@ -65,7 +65,7 @@ const launchProtocol = (await import('./lib/electronLaunchProtocol.cjs')).defaul
 const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro } = await import('./player-truth/routes.mjs');
+const { dismissCinematicIntro } = await import('./player-truth/routes.mjs');
 const { TRAVEL_PUBLIC_HELPERS } = await import('./lib/professionalTravelPublicRoute.mjs');
 const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 const { buildLaneGeometry, LANE_HELIOS_CERES } = await import('../src/data/travelLaneRoutes.js');
@@ -813,7 +813,6 @@ async function waitTitle(label) {
   }
   mark(`${label}-menu-in-dom`);
   const intro = await dismissCinematicIntro(page, () => {}, { timeout: 30_000 }).catch((e) => ({ error: String(e).slice(0, 120) }));
-  await answerFirstRunPrompt(page, () => {}).catch(() => {});
   await page.waitForFunction(() => {
     const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"], [data-screen="mainMenu"] [data-action="newGame"]');
     return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0;
@@ -866,7 +865,6 @@ try {
     });
     page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 40) report.bricks.push({ at: Date.now(), text: t.slice(0, 400) }); });
     installCspSafePlaywrightPolling(page);
-    await installFirstLightPromptHandler(page, () => {});
     await page.goto(server.baseUrl, { waitUntil: 'commit', timeout: 120_000 });
   } else {
     const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
@@ -880,7 +878,6 @@ try {
     ownedRuntime.canonicalUrlTracker = tracker;
     ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90_000));
     installCspSafePlaywrightPolling(page);
-    await installFirstLightPromptHandler(page, () => {});
     page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push({ at: Date.now(), text: String(e.message || e).slice(0, 300) }); });
     page.on('console', (m) => {
       const t = m.text();

@@ -191,7 +191,7 @@ test('applyDevSectorJump with valid sector ID launches fresh run with overrides'
   assert.deepEqual(h.emittedEvents[0].payload, { seed: 999 });
 
   // Onboarding overrides applied
-  assert.equal(h.state.settings.accessibility.firstLightOffered, true);
+  assert.equal(h.state.settings.accessibility.firstLightOffered, false, 'a sector jump leaves accessibility settings alone');
   assert.equal(h.sessionData.get('sf.cinematicSeen'), '1');
   assert.equal(h.getConfirmDismissed(), 1);
   assert.equal(h.newGameDefaults.startingSectorId, 'sector_vesta_forge');

@@ -20,7 +20,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { createIsolatedElectronLaunch } = await import('./lib/electronTestIsolation.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler } = await import('./player-truth/routes.mjs');
 const { PRESS_THROUGH_SCREENS } = await import('./lib/playHand.mjs');
 const { _electron: electron } = await loadPlaywright();
 const launch = createIsolatedElectronLaunch({ root: ROOT, taskId: 'autopilot-manual', timeout: 180000, baseEnv: { ...process.env, SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1' } });
@@ -30,7 +29,6 @@ try {
   app = await electron.launch(launch.options);
   const page = await app.firstWindow({ timeout: 180000 });
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 20) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
   await page.evaluate(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });

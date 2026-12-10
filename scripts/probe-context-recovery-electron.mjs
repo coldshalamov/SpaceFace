@@ -35,7 +35,6 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { requireGameLock } from './lib/gameLockOwnership.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import { bootToAuthoredFlight } from './lib/professionalTravelPublicRoute.mjs';
-import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DEFAULT_OUTPUT_ROOT = path.join(ROOT, '.devshots', 'context-recovery-electron');
@@ -747,7 +746,6 @@ export async function runContextRecoveryElectronDiagnostic({
       mark('buffer-resize-diagnostic-armed', { performanceClaimsEligible: false, canonicalRootPreserved: true });
     }
     mark('canonical-root', { rootUrl });
-    await installFirstLightPromptHandler(page, (name, _ok, detail) => mark(name, { note: detail }));
 
     // This helper is the same public New Game -> Launch implementation used by the travel route;
     // no debug route, injected game event, save cycle, docking cycle, or alternate launcher is used.

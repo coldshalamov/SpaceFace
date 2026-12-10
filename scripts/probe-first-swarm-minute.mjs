@@ -32,9 +32,7 @@ import launchProtocol from './lib/electronLaunchProtocol.cjs';
 import { provisionElectronRuntime } from './lib/electronRuntimeProvisioning.mjs';
 import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
 import {
-  answerFirstRunPrompt,
   dismissCinematicIntro,
-  installFirstLightPromptHandler,
   readLoadError,
   readStartupFailure,
 } from './player-truth/routes.mjs';
@@ -546,7 +544,6 @@ async function pump() {
 // ---------- boot ----------
 async function bootToTitleElectron() {
   installCspSafePlaywrightPolling(page);
-  installFirstLightPromptHandler(page, (name, ok, detail) => step(name, ok, detail));
   await page.waitForLoadState('domcontentloaded', { timeout: 120_000 });
   await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus), null, { timeout: 180_000 });
   const deadline = Date.now() + 180_000;
@@ -566,7 +563,6 @@ async function bootToTitleElectron() {
     await page.waitForTimeout(400);
   }
   await dismissCinematicIntro(page, (name, ok, detail) => step(name, ok, detail), { timeout: 30_000 });
-  await answerFirstRunPrompt(page, (name, ok, detail) => step(name, ok, detail));
   await page.waitForFunction(() => {
     const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"]');
     if (!b) return false;

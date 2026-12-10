@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url';
 
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { answerFirstRunPrompt } from './player-truth/routes.mjs';
 
 const require = createRequire(import.meta.url);
 const { createGameServer } = require('./lib/gameServer.cjs');
@@ -201,10 +200,6 @@ async function openNewGameWithKeyboard(page, url = null) {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 20000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 'Main Menu');
   await waitForBootOverlayGone(page);
-  // A first-ever profile gets the deliberate once-only first-light offer before the menu is
-  // reachable; a player answers it. 'Play' keeps the default cut and releases focus to the menu.
-  await answerFirstRunPrompt(page);
-  await page.locator('#sf-confirm-root .sf-confirm').waitFor({ state: 'detached', timeout: 5000 });
   await focusButtonWithKeyboard(page, 'New Game');
   await page.keyboard.press('Enter');
   await waitForVisible(page, '[data-screen="newGame"]', 'New Game');

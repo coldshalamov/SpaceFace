@@ -27,12 +27,20 @@ test('pressNewGame presses the New Game hook and waits for the New Game screen',
   assert.deepEqual(page.log[page.log.length - 1], ['wait', '[data-screen="newGame"]', 'visible']);
 });
 
-test('pressNewGame answers the "Start a new game?" ask that a save on disk puts first', async () => {
+test('pressNewGame reaches the save confirmation even when a prewarmed New Game screen comes first in the DOM', async () => {
   const page = fakePage();
   const base = page.locator;
   page.locator = (sel) => (sel.includes('sf-confirm__ok')
     ? { first: () => ({ isVisible: async () => true, click: async () => { page.log.push(['click', sel]); } }) }
     : base(sel));
+  const waitForSelector = page.waitForSelector;
+  page.waitForSelector = async (selector, options) => {
+    if (selector.includes('sf-confirm__ok')) {
+      assert.ok(selector.startsWith('[data-screen="newGame"]:visible,'),
+        'the hidden screen must be excluded before Playwright picks the first matching element');
+    }
+    await waitForSelector(selector, options);
+  };
   await pressNewGame(page);
   assert.ok(page.log.some((e) => e[0] === 'click' && e[1].includes('sf-confirm__ok')));
 });

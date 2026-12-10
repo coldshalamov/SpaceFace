@@ -11,7 +11,7 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { waitForPageCondition } from './lib/playwrightCspPolling.mjs';
 import { launchChromium } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, installFirstLightPromptHandler, waitBootOverlayGone } from './player-truth/routes.mjs';
+import { bootToMenu, waitBootOverlayGone } from './player-truth/routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '.devshots', 'swarm', 's4-route');

@@ -16,7 +16,6 @@ import {
 } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
-import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OUT = path.join(ROOT, '.devshots', 'worker-physics-probe');
@@ -62,7 +61,6 @@ const childProcess = app.process();
 const processMonitor = createElectronProcessMonitor({ electronApp: app, childProcess });
 const page = await app.firstWindow({ timeout: 180_000 });
 installCspSafePlaywrightPolling(page);
-await installFirstLightPromptHandler(page, (label, _ok, detail) => log(`${label}: ${detail}`));
 
 // CDP: auto-attach so the sim worker target becomes attachable.
 const cdp = await page.context().newCDPSession(page);

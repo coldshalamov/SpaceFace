@@ -25,9 +25,6 @@ export async function applyDevSectorJump({
     return { launched: false, targetSectorId: null };
   }
 
-  // Emulate a returning player so First Light cannot intercept the launch.
-  const access = state && state.settings && state.settings.accessibility;
-  if (access && typeof access === 'object') access.firstLightOffered = true;
   try { if (sessionStorage) sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {}
 
   const devSeed = devSectorQuery.has('seed') ? Number.parseInt(devSectorQuery.get('seed'), 10) : undefined;

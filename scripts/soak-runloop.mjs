@@ -16,7 +16,7 @@ import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs'
 import { installSoakFrameRecorder } from './lib/soakFrameRecorder.mjs';
 import { launchSwarmRoundOne, leaveAdventure, leaveSwarmRunOver, settleSwarmRunOver,
   SWARM_RUN_OVER_AGAIN, swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
-import { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } from './player-truth/routes.mjs';
+import { dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } from './player-truth/routes.mjs';
 
 export { swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
 
@@ -350,7 +350,6 @@ async function waitTitle() {
     return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0;
   }, null, { timeout: 240000 });
   await dismissCinematicIntro(page, () => {}, { timeout: 30000 }).catch(() => {});
-  await answerFirstRunPrompt(page, () => {}).catch(() => {});
   return page.evaluate(() => performance.now()).catch(() => null);
 }
 
@@ -578,7 +577,6 @@ async function runSoak() {
   ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90000));
   installCspSafePlaywrightPolling(page);
   report.debugger = await installDebugger();
-  await installFirstLightPromptHandler(page, () => {});
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     if (report.consoleErrors.length < 200) report.consoleErrors.push({ atS: round((Date.now() - t00) / 1000, 1), text: msg.text().slice(0, 500) });

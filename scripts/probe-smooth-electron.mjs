@@ -188,7 +188,6 @@ const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker,
   createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling, withPlaywrightDeadline } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler } = await import('./player-truth/routes.mjs');
 const { createHand, PRESS_THROUGH_SCREENS } = await import('./lib/playHand.mjs');
 const { summarizeSmoothProfile, formatSmoothProfile, summarizeSmoothTrace, formatSmoothTrace, summarizeSmoothInvalidations, formatSmoothInvalidations, SMOOTH_PROFILE_SYNC_FN } = await import('./lib/smoothProfile.mjs');
 const { installSmoothCensus, collectSmoothCensus, formatSmoothCensus } = await import('./lib/smoothCensus.mjs');
@@ -281,7 +280,6 @@ try {
   ownedRuntime.canonicalUrlTracker = canonicalUrlTracker;
   ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await canonicalUrlTracker.waitForCanonicalRoot(90_000));
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });

@@ -8,7 +8,7 @@ import {
   validateFinalStationFrameSuffix,
 } from './alphaLiveBaselineContracts.mjs';
 import { consumePageConditionValue } from './playwrightCspPolling.mjs';
-import { dismissCinematicIntro, installFirstLightPromptHandler } from '../player-truth/routes.mjs';
+import { dismissCinematicIntro } from '../player-truth/routes.mjs';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../../src/data/collisionProxyManifests.js';
 
 export {
@@ -149,9 +149,6 @@ export async function runBrowserPublicRoute({
       log(`[route] ${name}${detail.note ? ` - ${detail.note}` : ''}`);
       return record;
     };
-    // A fresh profile may show the public First light settings choice over the title. Install
-    // its public Play handler before startup/menu actions so it cannot intercept New Game.
-    await installFirstLightPromptHandler(page, (name, _ok, detail) => mark(name, { note: detail }));
     const recordCanonicalUrl = (boundary) => {
       const check = { boundary, ...inspectCanonicalRootUrl(page.url(), expectedRootUrl) };
       urlChecks.push(check);

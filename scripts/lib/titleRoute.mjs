@@ -29,8 +29,8 @@ export async function pressTitleAction(page, action, { timeout = 60000 } = {}) {
  */
 export async function pressNewGame(page, { timeout = 60000 } = {}) {
   await pressTitleAction(page, 'newGame', { timeout });
-  const confirmOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
-  await page.waitForSelector(`[data-screen="newGame"], ${confirmOk}`, { state: 'visible', timeout });
+  const confirmOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok:visible';
+  await page.waitForSelector(`[data-screen="newGame"]:visible, ${confirmOk}`, { state: 'visible', timeout });
   const ask = page.locator(confirmOk).first();
   if (await ask.isVisible().catch(() => false)) await ask.click({ timeout });
   await page.waitForSelector('[data-screen="newGame"]', { state: 'visible', timeout });

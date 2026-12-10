@@ -52,7 +52,7 @@ import {
 import { provisionElectronRuntime } from './electronRuntimeProvisioning.mjs';
 import { loadPlaywright } from './load-playwright.mjs';
 import { installCspSafePlaywrightPolling } from './playwrightCspPolling.mjs';
-import { dismissCinematicIntro, installFirstLightPromptHandler } from '../player-truth/routes.mjs';
+import { dismissCinematicIntro } from '../player-truth/routes.mjs';
 import {
   PQ020_ROUTE_TARGETS,
   pq020FunctionalRouteDrivers,
@@ -1829,7 +1829,6 @@ export async function runCeresFiveMinutePublicRoute({
   };
 
   try {
-    await installFirstLightPromptHandler(page, (name, _ok, detail) => mark(name, { note: detail }));
     await page.waitForFunction(() => !!(window.SF?.state && window.SF?.bus && window.SF?.registry),
       null, { timeout: 60_000 });
     await dismissCinematicIntro(page, (name, _ok, detail) => mark(name, { note: detail }), { timeout: 15_000 });

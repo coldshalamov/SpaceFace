@@ -9,7 +9,6 @@ import playerStore from './lib/playerSaveStore.cjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './lib/electronTestIsolation.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
-import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 import {
   createElectronCanonicalUrlTracker, createElectronProcessMonitor, closeOwnedElectronRuntime,
 } from './lib/alphaLiveBaselineElectronContracts.mjs';
@@ -82,7 +81,6 @@ try {
   await page.waitForFunction(() => window.SF?.state, null, { timeout: 90000 });
   const skip = page.getByRole('button', { name: /^(Skip|Skip cinematic)$/i }).first();
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await installFirstLightPromptHandler(page, (name, ok, detail) => { if (ok) log(`${name}: ${detail}`); });
   if (continueDir) await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 60000 });
   else {
     await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 60000 });

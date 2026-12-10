@@ -37,7 +37,6 @@ process.env.SPACEFACE_TEST_VISIBLE = '1'; // this probe takes focus on purpose
 const { createIsolatedElectronLaunch } = await import('./lib/electronTestIsolation.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler } = await import('./player-truth/routes.mjs');
 const { captureForegroundWindow, restoreForegroundWindow } = await import('./lib/quietLaunch.mjs');
 const pw = await loadPlaywright();
 const ownerForeground = (() => { try { return captureForegroundWindow(); } catch (_) { return null; } })();
@@ -49,7 +48,6 @@ try {
   app = await pw._electron.launch(launch.options);
   const page = await app.firstWindow({ timeout: 180000 });
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 20) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });

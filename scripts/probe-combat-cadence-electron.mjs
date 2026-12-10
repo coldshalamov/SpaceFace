@@ -32,7 +32,6 @@ import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/pl
 import { installGameCadenceProbe, summarizeGameCadence } from './lib/gameCadenceProbe.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import {
-  answerFirstRunPrompt,
   armoryLaunchWord,
   bootToMenu,
   clickText,
@@ -828,7 +827,6 @@ export async function runCombatCadenceProbe({
 
     const routeStep = (name, ok, detail) => writeLog(`route ${name}: ${ok} ${detail || ''}`);
     await bootToMenu(page, rootUrl, routeStep);
-    await answerFirstRunPrompt(page, routeStep);
     await page.screenshot({ path: path.join(resolvedOutputDir, 'title.png'), timeout: 5_000 })
       .catch((error) => writeLog(`title capture: ${error.message.split('\n')[0]}`));
     if (args.mode === 'swarm') {

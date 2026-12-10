@@ -15,7 +15,7 @@ import {
   awaitElectronInitialCanonicalLoad, cleanupIsolatedElectronProfile, launchIsolatedElectronApplication,
   provisionPerformanceAttributionElectronRuntime,
 } from './lib/releaseSoakProbe.mjs';
-import { dismissCinematicIntro, installFirstLightPromptHandler } from './player-truth/routes.mjs';
+import { dismissCinematicIntro } from './player-truth/routes.mjs';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 
@@ -410,7 +410,6 @@ async function verify() {
         }, forceLocal);
       }
       if (!reuseTitle) await page.goto(rootUrl, { waitUntil: 'domcontentloaded', timeout: 90_000 });
-      await installFirstLightPromptHandler(page);
       await dismissCinematicIntro(page, undefined, { timeout: 90_000 });
       if (reuseTitle) {
         await page.waitForFunction(() => !!window.SF?.bus, null, { timeout: 90_000 });

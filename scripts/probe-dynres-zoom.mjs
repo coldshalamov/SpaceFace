@@ -10,7 +10,7 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { waitForPageCondition } from './lib/playwrightCspPolling.mjs';
 import { launchChromium } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, waitBootOverlayGone, answerFirstRunPrompt } from './player-truth/routes.mjs';
+import { bootToMenu, waitBootOverlayGone } from './player-truth/routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '.devshots', 'dynres-zoom');
@@ -37,11 +37,7 @@ try {
   try {
     await bootToMenu(page, server.baseUrl, step);
   } catch (bootErr) {
-    // Slow-box race: the menu can mount near the deadline with the First light
-    // prompt already up. Answer the prompt publicly and confirm the menu before
-    // declaring boot a failure.
     await page.screenshot({ path: path.join(OUT, 'boot-late.png') }).catch(() => {});
-    await answerFirstRunPrompt(page, step).catch(() => {});
     const menuUp = await waitForPageCondition(page,
       () => { const el = document.querySelector('[data-screen="mainMenu"]');
         return !!(window.SF && window.SF.state && el && getComputedStyle(el).display !== 'none'); },

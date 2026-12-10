@@ -63,7 +63,7 @@ import { distribution, installGameCadenceProbe, summarizeGameCadence } from './l
 import { captureHostPowerState } from './lib/performancePowerState.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
 import {
-  armoryLaunchWord, bootToMenu, clickText, crucibleToArmory, installFirstLightPromptHandler,
+  armoryLaunchWord, bootToMenu, clickText, crucibleToArmory,
   racingToFlight, readLaunchedRunSeed, waitForPreparationLaunch,
 } from './player-truth/routes.mjs';
 import { pressNewGame } from './lib/titleRoute.mjs';
@@ -1281,12 +1281,7 @@ async function clickNewGameAndLaunch(page) {
 }
 
 async function openNewGameWithSeed(page) {
-  const step = (name, ok, detail) => { if (ok) log(`${name}: ${detail}`); };
-  await installFirstLightPromptHandler(page, step);
   try {
-    // Locator actions let the existing public First Light handler answer its one known prompt;
-    // after the menu action, wait for ScreenManager's canonical top-screen transition before
-    // addressing New Game controls.
     await pressNewGame(page);
     await page.waitForFunction(
       () => window.SF?.ctx?.screenManager?.top?.() === 'newGame',
@@ -1940,7 +1935,6 @@ async function runSteadyFlightProfile(page, cdp) {
     // reader so a real start failure exits immediately without shortening the genuine route wait.
     if (RACING) {
       const step = (name, ok, detail) => log(`${name}: ${ok} ${detail}`);
-      await installFirstLightPromptHandler(page, step);
       const flightWaitAbort = new AbortController();
       const route = racingToFlight(page, step);
       try {

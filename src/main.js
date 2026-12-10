@@ -1096,10 +1096,6 @@ async function bootBody(handoff = null) {
           else console.error('[SpaceFace] dev screen route gave up waiting for a run: mode =', state.mode);
         };
         setTimeout(async () => {
-          // A screen-inspection route emulates a returning player: mark the first-run First Light
-          // offer as already shown so the title screen cannot raise its confirm mid-mount.
-          const access = state && state.settings && state.settings.accessibility;
-          if (access && typeof access === 'object') access.firstLightOffered = true;
           // Startup has no wall budgets: an inspection route on a slow or software-GL host simply
           // waits for its work, and the load stall watch fails a launch that stops moving.
           // &devsetup=<sandbox preset id> launches through the harness's own pipeline instead of
@@ -1163,10 +1159,6 @@ async function bootBody(handoff = null) {
           const ui = registry.get('ui');
           const manager = ui && (ui.screenManager || ui.manager);
           if (manager && typeof manager.hasScreen === 'function' && manager.hasScreen('crucibleDraft')) {
-            // Like the screen route, emulate a returning player so First Light cannot raise
-            // its confirm over the armory the launch is about to open.
-            const access = state && state.settings && state.settings.accessibility;
-            if (access && typeof access === 'object') access.firstLightOffered = true;
             requestCrucibleRun(bus, setup, SWARM_RULESET);
             return;
           }

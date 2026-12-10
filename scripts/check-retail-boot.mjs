@@ -48,7 +48,6 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
-import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
 import { DEFAULT_STARTER_ID, starterById } from '../src/data/newGameDefaults.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -493,7 +492,6 @@ async function exerciseFlight(page, options, record) {
   const flight = { lastObservation: null, thrust: null, worldPicture: null, screenshots: [] };
   let check = 'flight';
   try {
-    await installFirstLightPromptHandler(page);
     const swarm = options.mode === 'swarm';
     if (swarm) {
       await launchSwarm(page, options, flight);

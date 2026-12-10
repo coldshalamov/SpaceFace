@@ -24,7 +24,7 @@ import { observePlayerLineResponse, readLineAimPoints } from './lib/playerLineRe
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { pressTitleAction } from './lib/titleRoute.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
-import { armoryLaunchWord, clickText, crucibleToArmory, installFirstLightPromptHandler, waitForPreparationLaunch } from './player-truth/routes.mjs';
+import { armoryLaunchWord, clickText, crucibleToArmory, waitForPreparationLaunch } from './player-truth/routes.mjs';
 import {
   formatRuntimeWitnessProductionMatrix,
   productionRouteById,
@@ -3559,7 +3559,6 @@ try {
     });
   }
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, (label, _ok, detail) => log(`${label}: ${detail}`));
   const urlDeadline = Date.now() + 20_000;
   while (Date.now() < urlDeadline) {
     const liveUrl = page.url();

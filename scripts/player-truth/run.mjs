@@ -45,7 +45,7 @@ import { analyzeReadability } from './readability.mjs';
 import { buildContactSheet } from './contactSheet.mjs';
 import { renderVerdict, printSummary } from './verdict.mjs';
 import { verifyHarnessEnvironment, ENVIRONMENT_EXIT, renderEnvironmentAbort, quoteLoadError } from './environment.mjs';
-import { bootToMenu, crucibleToArmory, readLoadError, waitUntilFlight, readArmoryShelf, classifyOfferRead, fitFreeStartingGun, readFittedRows, auditItems, swapProbe, armoryLaunchWord, waitForPreparationLaunch, clickText, waitBootOverlayGone, adventureToFlight, racingToFlight, listDoorArenas, listHulls, installFirstLightPromptHandler, readLaunchedRunSeed, T } from './routes.mjs';
+import { bootToMenu, crucibleToArmory, readLoadError, waitUntilFlight, readArmoryShelf, classifyOfferRead, fitFreeStartingGun, readFittedRows, auditItems, swapProbe, armoryLaunchWord, waitForPreparationLaunch, clickText, waitBootOverlayGone, adventureToFlight, racingToFlight, listDoorArenas, listHulls, readLaunchedRunSeed, T } from './routes.mjs';
 import { waitSim, simNow, wallNow, controlProbes, fightBeat, cruiseBeat, readPlaySample, drainPlayerTruth, noteKey, foldTargetRejections } from './driver.mjs';
 import { createPlayWatch, formatPlayStop } from './playWatch.mjs';
 import { createFreezeWatch, readHostPressure } from './freezeWatch.mjs';
@@ -847,7 +847,6 @@ async function runOne(args, arena, extra = {}) {
       const launchUrl = new URL(server.baseUrl);
       launchUrl.searchParams.set('swarmRound', String(startRound));
       if (arena) launchUrl.searchParams.set('swarmArena', String(arena));
-      await installFirstLightPromptHandler(page, step);
       await page.goto(launchUrl.toString(), { waitUntil: 'commit' });
       await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus),
         null, { timeout: T(180000) });

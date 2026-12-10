@@ -55,7 +55,7 @@ const { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } = await im
 const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro } = await import('./player-truth/routes.mjs');
+const { dismissCinematicIntro } = await import('./player-truth/routes.mjs');
 const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, Enter: { key: 'Enter', vk: 13 } });
 
@@ -755,7 +755,6 @@ async function waitTitle() {
     await sleep(250);
   }
   await dismissCinematicIntro(page, () => {}, { timeout: 30_000 }).catch(() => {});
-  await answerFirstRunPrompt(page, () => {}).catch(() => {});
   await page.waitForFunction(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"], [data-screen="mainMenu"] [data-action="newGame"]'); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0; }, null, { timeout: 90_000 });
 }
 const clickButton = (source) => page.evaluate((src) => {
@@ -802,7 +801,6 @@ try {
   ownedRuntime.canonicalUrlTracker = tracker;
   ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90_000));
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, () => {});
   page.on('crash', () => { rendererCrashed = true; report.errors.push(`renderer crashed at +${Math.round((Date.now() - t00) / 1000)} s`); log('RENDERER CRASHED'); onCrash(); });
   page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push(String(e.message || e).slice(0, 300)); });
   await waitTitle();

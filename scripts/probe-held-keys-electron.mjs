@@ -26,7 +26,6 @@ const { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } = await im
 const { createElectronCanonicalUrlTracker, closeOwnedElectronRuntime, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installFirstLightPromptHandler } = await import('./player-truth/routes.mjs');
 const { _electron: electron } = await loadPlaywright();
 const launch = createIsolatedElectronLaunch({ root: ROOT, taskId: 'held-keys-probe', timeout: 180000, baseEnv: { ...process.env } });
 let browser = null; let app = null; const server = { kill() {} };
@@ -35,7 +34,6 @@ try {
   app = await electron.launch(launch.options);
   const page = await app.firstWindow({ timeout: 180000 });
   installCspSafePlaywrightPolling(page);
-  await installFirstLightPromptHandler(page, () => {});
   page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
   const tracker = createElectronCanonicalUrlTracker(page, { bootstrapTimeoutMs: 10000, pollIntervalMs: 75, allowAnyLoopbackPort: true });
   const rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(30000));

@@ -3,6 +3,7 @@
 
 import { quoteLoadError } from './environment.mjs';
 import { consumePageConditionValue } from '../lib/playwrightCspPolling.mjs';
+import { pressNewGame } from '../lib/titleRoute.mjs';
 
 // Readiness budgets are wall-clock: a saturated machine makes a healthy route read as broken.
 // SF_CHECK_BUDGET_SCALE multiplies every fresh budget below (check-game-playable.mjs and
@@ -11,36 +12,6 @@ const BUDGET_SCALE = Math.max(1, Number(process.env.SF_CHECK_BUDGET_SCALE) || 1)
 export const T = (ms) => Math.round(ms * BUDGET_SCALE);
 
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const firstLightHandlerPages = new WeakSet();
-const firstLightHandlerActivePages = new WeakSet();
-
-export function isFirstLightPrompt(title, cancelLabel, confirmLabel = '') {
-  // confirm.js appends an aria-hidden ESC keycap inside the button.
-  const cancel = norm(cancelLabel).toUpperCase().replace(/\s*ESC$/, '');
-  return norm(title) === 'Start with a calmer picture?' && (cancel === 'KEEP MY SETTINGS'
-    || cancel === 'START CALMER' && norm(confirmLabel).toUpperCase() === 'PLAY AS-IS');
-}
-
-// First light is scheduled after the title is painted. On a busy renderer it can appear
-// after the menu is ready, while a real New Game click is waiting for actionability.
-// Playwright's public locator handler answers that one known settings choice; all other
-// dialogs retain normal input ownership. It uses the trusted page mouse for the inner choice
-// because a locator action from inside its own locator handler waits on that same handler.
-export async function installFirstLightPromptHandler(page, step) {
-  if (firstLightHandlerPages.has(page) || typeof page.addLocatorHandler !== 'function') return;
-  await page.addLocatorHandler(page.locator('#sf-confirm-root.sf-confirm--in #sf-confirm-title').filter({ hasText: /^Start with a calmer picture\?$/ }), async () => {
-    try {
-      await answerFirstRunPrompt(page, step);
-    } catch (error) {
-      // A route timeout can close the browser while this auto-handler is still completing its
-      // trusted click. That teardown rejection is already downstream of the route failure; only
-      // suppress it when Playwright confirms the page has closed, and preserve all live-page errors.
-      if (typeof page.isClosed === 'function' && page.isClosed()) return;
-      throw error;
-    }
-  }, { noWaitAfter: true });
-  firstLightHandlerPages.add(page);
-}
 
 /** Page text that is a load failure, or null. The sentence is the player's, quoted unchanged. */
 export async function readLoadError(page) {
@@ -128,7 +99,6 @@ function startupFailureError(quote) {
 }
 
 export async function bootToMenu(page, baseUrl, step) {
-  await installFirstLightPromptHandler(page, step);
   // The module entrypoint can keep DOMContentLoaded pending while the game initializes. Commit
   // is enough to begin polling the public startup surface; the readiness loop below owns the
   // longer menu deadline and can report the game's terminal startup pane directly.
@@ -147,9 +117,6 @@ export async function bootToMenu(page, baseUrl, step) {
     if (ready) {
       await dismissCinematicIntro(page, step, { timeout: T(15_000) });
       step('main menu', true, 'menu visible');
-      // The registered handler owns a First light prompt that arrives after the intro/title
-      // readiness boundary. A second explicit answer would race its public click.
-      if (!firstLightHandlerPages.has(page)) await answerFirstRunPrompt(page, step);
       return;
     }
     await page.waitForTimeout(400);
@@ -161,199 +128,45 @@ export async function bootToMenu(page, baseUrl, step) {
   throw new Error(`main menu did not appear within ${Math.round(budgetMs / 1000)}s`);
 }
 
-// A fresh profile can be asked a first-run question on the menu (the shared confirm surface, e.g.
-// "Start with a calmer picture?", the comfort offer). A measured run keeps the shipped settings, so it
-// chooses the actual "Play" control (legacy "keep" cancel) and records the answer; nothing else is
-// dismissed. The dialog and its choices are selected by their public accessible names.
-export async function answerFirstRunPrompt(page, step = () => {}) {
-  // The choice is inside the matching dialog. The shared helper uses page.mouse rather than a
-  // locator click so an installed handler never waits for itself while activating its own target.
-  if (firstLightHandlerActivePages.has(page)) return;
-  firstLightHandlerActivePages.add(page);
-  try {
-    return await answerFirstRunPromptOnce(page, step);
-  } finally {
-    firstLightHandlerActivePages.delete(page);
-  }
-}
-
-async function answerFirstRunPromptOnce(page, step) {
-  const prompt = await readFirstLightDialogState(page);
-  if (!prompt.active) {
-    if (prompt.dialogPresent) await waitForFirstLightInputRelease(page);
-    return false;
-  }
-  const title = 'Start with a calmer picture?';
-  const dialog = page.getByRole('dialog', { name: 'Start with a calmer picture?', exact: true });
-  const play = dialog.getByRole('button', { name: /^Play as-is$/i });
-  const keep = dialog.getByRole('button', { name: /^Keep my settings$/i });
-  const playCount = await play.count();
-  const keepCount = await keep.count();
-  const choice = playCount === 1 ? { control: play, name: 'Play as-is' }
-    : playCount === 0 && keepCount === 1 ? { control: keep, name: 'Keep my settings' } : null;
-  if (!choice) {
-    // Confirm owns a 160 ms close animation: its title can remain in the DOM while the
-    // controls have already left the accessibility tree. A locator handler scheduled just
-    // before the close must treat that dismissed snapshot as complete, not a broken dialog.
-    // A still-active First light with unsupported controls remains a hard gate failure.
-    if (!await isActiveFirstLightPrompt(page)) {
-      if ((await readFirstLightDialogState(page)).dialogPresent) await waitForFirstLightInputRelease(page);
-      return false;
-    }
-    const labels = await dialog.getByRole('button').allTextContents();
-    if (!await isActiveFirstLightPrompt(page)) {
-      if ((await readFirstLightDialogState(page)).dialogPresent) await waitForFirstLightInputRelease(page);
-      return false;
-    }
-    throw new Error(`The comfort preset prompt has no uniquely supported settings choice (expected Play as-is or Keep my settings); controls: ${JSON.stringify(labels.map(norm))}`);
-  }
-  // Keep the semantic accessible-name lookup, then click the actual visible control with trusted
-  // mouse input. Locator.click() here re-enters the active locator handler and can wait on itself.
-  const box = await choice.control.boundingBox({ timeout: T(10000) }).catch(error => {
-      if (error?.name !== 'TimeoutError') throw error;
-      return null;
-    });
-  if (!box || !(box.width > 0) || !(box.height > 0) || !(await choice.control.isEnabled())) {
-    const current = await readFirstLightDialogState(page);
-    if (!current.active) {
-      if (current.dialogPresent) await waitForFirstLightInputRelease(page);
-      return false;
-    }
-    throw new Error(`The comfort preset prompt's ${choice.name} control is not visibly actionable`);
-  }
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await waitForFirstLightInputRelease(page);
-  step('first-run prompt', true, `answered "${title}" with ${choice.name} (shipped settings)`);
-  return true;
-}
-
-async function readFirstLightDialogState(page) {
-  return page.evaluate(() => {
-    const root = document.getElementById('sf-confirm-root');
-    const dialog = root?.querySelector('[role="dialog"]');
-    const title = String(dialog?.querySelector('#sf-confirm-title')?.textContent || '').replace(/\s+/g, ' ').trim();
-    return { active: !!(root?.classList.contains('sf-confirm--in') && title === 'Start with a calmer picture?'),
-      dialogPresent: !!(dialog && title === 'Start with a calmer picture?') };
-  });
-}
-
-async function waitForFirstLightInputRelease(page) {
-  const cleanupHandle = await page.waitForFunction(() => {
-    const root = document.getElementById('sf-confirm-root');
-    const dialog = root?.querySelector('[role="dialog"]');
-    const currentTitle = String(dialog?.querySelector('#sf-confirm-title')?.textContent || '').replace(/\s+/g, ' ').trim();
-    if (dialog && currentTitle !== 'Start with a calmer picture?') return { superseded: true, title: currentTitle || 'another confirmation' };
-    if (dialog) return false;
-    if (root && (root._sfConfirmToken != null || root.innerHTML.trim())) return false;
-    return { released: true };
-  }, null, { timeout: T(5000) });
-  const cleanup = await consumePageConditionValue(cleanupHandle);
-  if (cleanup?.superseded) {
-    throw new Error(`The comfort preset prompt was superseded before input release; preserving ${cleanup.title}`);
-  }
-  if (cleanup?.released !== true) throw new Error('The comfort preset dialog did not release its modal input fence');
-  return true;
-}
-
-// Cinematic-loop only: resolves when a present First light either becomes visible (opening) or
-// releases its input fence (closing). Other callers keep the strict release wait above.
-async function waitForFirstLightOpenOrRelease(page, timeout) {
-  try {
-    const outcomeHandle = await page.waitForFunction(() => {
-      const root = document.getElementById('sf-confirm-root');
-      const dialog = root?.querySelector('[role="dialog"]');
-      const title = String(dialog?.querySelector('#sf-confirm-title')?.textContent || '').replace(/\s+/g, ' ').trim();
-      if (dialog && title !== 'Start with a calmer picture?') return { superseded: true, title: title || 'another confirmation' };
-      if (dialog) return root.classList.contains('sf-confirm--in') ? { opened: true } : false;
-      if (root && (root._sfConfirmToken != null || root.innerHTML.trim())) return false;
-      return { released: true };
-    }, null, { timeout });
-    const outcome = await consumePageConditionValue(outcomeHandle);
-    if (outcome?.superseded) {
-      throw new Error(`The comfort preset prompt was superseded before input release; preserving ${outcome.title}`);
-    }
-    if (outcome?.opened !== true && outcome?.released !== true) {
-      throw new Error('The comfort preset prompt did not open or release its modal input fence');
-    }
-  } catch (error) {
-    if (error?.name !== 'TimeoutError') throw error;
-  }
-}
-
-async function isActiveFirstLightPrompt(page) {
-  return page.evaluate(() => {
-    const root = document.getElementById('sf-confirm-root');
-    if (!root || !root.classList.contains('sf-confirm--in')) return false;
-    const dialog = root.querySelector('[role="dialog"]');
-    const title = dialog?.querySelector('#sf-confirm-title');
-    if (!title || String(title.textContent || '').replace(/\s+/g, ' ').trim() !== 'Start with a calmer picture?') return false;
-    const style = getComputedStyle(title);
-    return style.display !== 'none' && style.visibility !== 'hidden' && title.getClientRects().length > 0;
-  }).catch(() => false);
-}
-
-/** Dismiss the public cinematic, allowing First light to interrupt and consume one Space press. */
+/** Dismiss the public cinematic through its Space control. */
 export async function dismissCinematicIntro(page, step = () => {}, { timeout = 15_000 } = {}) {
   const deadline = Date.now() + T(timeout);
   let shown = false;
   let spacePresses = 0;
-  let promptAnswers = 0;
-  let last = { splashVisible: false, firstLightVisible: false };
+  const readState = () => page.evaluate(() => {
+    const visible = (node) => {
+      if (!node || node.hidden) return false;
+      const style = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      return style.display !== 'none' && style.visibility !== 'hidden'
+        && rect.width > 0 && rect.height > 0;
+    };
+    const splash = document.getElementById('cinematic-splash');
+    const otherModal = [...document.querySelectorAll('[aria-modal="true"]')].find((node) => {
+      if (node.id === 'cinematic-splash') return false;
+      // perf-lane: the main menu is the screen the cinematic plays over (bootToMenu waits for it), not an unrelated modal.
+      if (node.closest?.('[data-screen="mainMenu"]')) return false;
+      return visible(node);
+    });
+    return { splashVisible: visible(splash), splashClosing: !!splash?.classList.contains('is-closing'),
+      otherModalActive: !!otherModal,
+      otherModalTitle: String(otherModal?.getAttribute('aria-label') || otherModal?.querySelector('h1,h2,[role="heading"]')?.textContent || '').replace(/\s+/g, ' ').trim() || null };
+  });
   const finish = () => {
     if (shown) {
       const message = spacePresses ? 'visible cinematic dismissed with Space' : 'visible cinematic finished';
-      const interruption = promptAnswers ? ` after ${promptAnswers} comfort preset interruption` : '';
-      step('intro-dismissed', true, message + interruption);
+      step('intro-dismissed', true, message);
     } else step('intro-not-shown', true, 'fresh route reached the menu without a visible cinematic');
-    return { shown, spacePresses, promptAnswers };
+    return { shown, spacePresses };
   };
 
   while (Date.now() < deadline) {
-    last = await page.evaluate(() => {
-      const visible = (node) => {
-        if (!node || node.hidden) return false;
-        const style = getComputedStyle(node);
-        const rect = node.getBoundingClientRect();
-        return style.display !== 'none' && style.visibility !== 'hidden'
-          && rect.width > 0 && rect.height > 0;
-      };
-      const splash = document.getElementById('cinematic-splash');
-      const root = document.getElementById('sf-confirm-root');
-      const dialog = root?.querySelector('[role="dialog"]');
-      const title = dialog?.querySelector('#sf-confirm-title');
-      const firstLightDialogPresent = !!(title && String(title.textContent || '').replace(/\s+/g, ' ').trim() === 'Start with a calmer picture?');
-      const firstLightVisible = !!(root?.classList.contains('sf-confirm--in') && firstLightDialogPresent && visible(title));
-      const otherModal = [...document.querySelectorAll('[aria-modal="true"]')].find((node) => {
-        if (node.id === 'cinematic-splash') return false;
-        // perf-lane: the main menu is the screen the cinematic plays over (bootToMenu waits for it), not an unrelated modal.
-        if (node.closest?.('[data-screen="mainMenu"]')) return false;
-        if (firstLightDialogPresent && (node === dialog || node.contains(title))) return false;
-        return visible(node);
-      });
-      return { splashVisible: visible(splash), splashClosing: !!splash?.classList.contains('is-closing'),
-        firstLightVisible, firstLightDialogPresent,
-        otherModalActive: !!otherModal,
-        otherModalTitle: String(otherModal?.getAttribute('aria-label') || otherModal?.querySelector('h1,h2,[role="heading"]')?.textContent || '').replace(/\s+/g, ' ').trim() || null };
-    });
+    const last = await readState();
     if (!last.splashVisible) return finish();
     shown = true;
 
-    if (last.otherModalActive && !last.firstLightVisible) {
+    if (last.otherModalActive) {
       throw new Error(`cinematic input is blocked by an unrelated active modal; ${JSON.stringify(last)}`);
-    }
-
-    if (last.firstLightVisible) {
-      if (await answerFirstRunPrompt(page, step)) promptAnswers++;
-      continue;
-    }
-
-    if (last.firstLightDialogPresent) {
-      // perf-lane: a present-but-hidden First light is either closing (160 ms fade) or opening
-      // (confirm.js mounts the dialog, then adds sf-confirm--in on the next frame; a busy software-GL
-      // boot can hold that frame for seconds). Waiting only for release timed out on the opening
-      // case, so wait for either outcome and let the loop answer or continue.
-      await waitForFirstLightOpenOrRelease(page, Math.max(1, deadline - Date.now()));
-      continue;
     }
 
     // Focus returns to the menu while the cinematic is still fading. Space would activate that menu.
@@ -372,57 +185,24 @@ export async function dismissCinematicIntro(page, step = () => {}, { timeout = 1
             && rect.width > 0 && rect.height > 0;
         };
         const splash = document.getElementById('cinematic-splash');
-        const root = document.getElementById('sf-confirm-root');
-        const title = root?.querySelector('[role="dialog"] #sf-confirm-title');
-        const firstLightDialogPresent = !!(title && String(title.textContent || '').replace(/\s+/g, ' ').trim() === 'Start with a calmer picture?');
-        const firstLightVisible = !!(root?.classList.contains('sf-confirm--in') && firstLightDialogPresent && visible(title));
         const otherModal = [...document.querySelectorAll('[aria-modal="true"]')].find((node) => {
           if (node.id === 'cinematic-splash') return false;
           // perf-lane: the main menu is the screen the cinematic plays over (bootToMenu waits for it), not an unrelated modal.
           if (node.closest?.('[data-screen="mainMenu"]')) return false;
-          if (firstLightDialogPresent && (node === root?.querySelector('[role="dialog"]') || node.contains(title))) return false;
           return visible(node);
         });
         return !visible(splash) || (!waitingForFade && splash.classList.contains('is-closing'))
-          || firstLightVisible || firstLightDialogPresent || !!otherModal;
+          || !!otherModal;
       }, last.splashClosing, { timeout: remaining });
     } catch (error) {
       if (error?.name !== 'TimeoutError') throw error;
     }
   }
 
-  // Prompt answering and its input-fence cleanup can finish at the route deadline. The last loop
-  // sample may predate that cleanup, so use the same visibility test as the loop before reporting
-  // a timeout; an already-dismissed cinematic is complete even if its final animation crossed the
-  // deadline. A still-visible splash remains a real failure below.
-  last = await page.evaluate(() => {
-    const visible = (node) => {
-      if (!node || node.hidden) return false;
-      const style = getComputedStyle(node);
-      const rect = node.getBoundingClientRect();
-      return style.display !== 'none' && style.visibility !== 'hidden'
-        && rect.width > 0 && rect.height > 0;
-    };
-    const splash = document.getElementById('cinematic-splash');
-    const root = document.getElementById('sf-confirm-root');
-    const dialog = root?.querySelector('[role="dialog"]');
-    const title = dialog?.querySelector('#sf-confirm-title');
-    const firstLightDialogPresent = !!(title && String(title.textContent || '').replace(/\s+/g, ' ').trim() === 'Start with a calmer picture?');
-    const firstLightVisible = !!(root?.classList.contains('sf-confirm--in') && firstLightDialogPresent && visible(title));
-    const otherModal = [...document.querySelectorAll('[aria-modal="true"]')].find((node) => {
-      if (node.id === 'cinematic-splash') return false;
-      // perf-lane: the main menu is the screen the cinematic plays over (bootToMenu waits for it), not an unrelated modal.
-      if (node.closest?.('[data-screen="mainMenu"]')) return false;
-      if (firstLightDialogPresent && (node === dialog || node.contains(title))) return false;
-      return visible(node);
-    });
-    return { splashVisible: visible(splash), splashClosing: !!splash?.classList.contains('is-closing'),
-      firstLightVisible, firstLightDialogPresent,
-      otherModalActive: !!otherModal,
-      otherModalTitle: String(otherModal?.getAttribute('aria-label') || otherModal?.querySelector('h1,h2,[role="heading"]')?.textContent || '').replace(/\s+/g, ' ').trim() || null };
-  });
+  // The fade can finish at the deadline, after the last poll.
+  const last = await readState();
   if (!last.splashVisible) return finish();
-  throw new Error(`cinematic did not dismiss within ${T(timeout)}ms; ${JSON.stringify({ ...last, spacePresses, promptAnswers })}`);
+  throw new Error(`cinematic did not dismiss within ${T(timeout)}ms; ${JSON.stringify({ ...last, spacePresses })}`);
 }
 
 /** Flight, or a quoted load error. `active` also requires the run phase to be active. */
@@ -1144,25 +924,7 @@ export async function readLaunchedRunSeed(page) {
 }
 
 export async function adventureToFlight(page, step, { seed = null } = {}) {
-  const door = page.locator('[data-screen="mainMenu"] [data-action="newGame"]').first();
-  await door.waitFor({ state: 'attached', timeout: T(60000) });
-  const openDoor = async () => {
-    if (await door.isVisible()) await door.click({ timeout: T(60000) });
-    else await door.press('Enter', { timeout: T(60000) });
-  };
-  await openDoor();
-  const opened = await page.waitForFunction(() => {
-    if (window.SF.ctx.screenManager.top() === 'newGame') return 'newGame';
-    const root = document.getElementById('sf-confirm-root');
-    if (root?.classList.contains('sf-confirm--in')
-      && root.querySelector('#sf-confirm-title')?.textContent?.trim() === 'Start with a calmer picture?') return 'firstLight';
-    return false;
-  }, null, { timeout: T(60000) });
-  if (await consumePageConditionValue(opened) === 'firstLight') {
-    await answerFirstRunPrompt(page, step);
-    await openDoor();
-    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: T(60000) });
-  }
+  await pressNewGame(page, { timeout: T(60000) });
   const tutorials = await page.evaluate(() => window.SF.state.settings && window.SF.state.settings.gameplay ? window.SF.state.settings.gameplay.tutorialHints : null);
   step('mode select', true, `New Game (Adventure) · tutorial hints ${tutorials}`);
   if (seed != null) {
