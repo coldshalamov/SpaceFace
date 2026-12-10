@@ -6,6 +6,11 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 16:00: CUTOFF.** No new jobs start.
+  - Fixes from the bug hunts and the wrap-up boots (the lead's sweep agent) continue until 17:15. Each must be small:
+    one cause, one file or two, under 30 minutes.
+  - At 17:15 every builder stops. What is not landed by then is reverted to its own hunks.
+
 - **12-10 15:30: A and C join the bug hunt (B rests; its list is blocked).** Same method as D and E: read-only `codexro`
   hunts over today's commits, then one builder per real player-facing finding. Do not overlap D (sim, flight,
   combat, save, input) or E (render, UI, audio, camera).
