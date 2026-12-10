@@ -17,6 +17,13 @@
 - **Deletes:** The duplicate rim and terminator shader code in the second of the two files.
 - **Done means on:** Every Adventure sector with a painted planet.
 - **Check:** Own-tree `node --test test/painted-planet-read.test.mjs`; one still opened by eye.
-- **Budget:** 80 minutes. **Seat:** lane
+- **Lead amendment (12-09, verified at HEAD — overrides stale lines above):**
+  1. **Seat: deepseek 3D route** (`opencode run -m opencode/deepseek-v4.1-flash-free`, iterate on adv-helios-station-t500 stills several rounds). Audit reprioritizes playerValue 3->2.
+  2. **Sun source corrected:** Helios hero light is `background.composition.signatureHero.lightAngle: 3.05` (sectorVisualProfiles.js:106), consumed spaceBackground.js:2946-47/:1920. Generic planets random lightAngle — Helios hero only gets this treatment unless mechanism naturally generalises from same field.
+  3. **Ring shadow scope = painted sprite path only:** procedural bake PLANET_FRAG already has planet-shadow-across-ring (:1089-1093) + terminator + Fresnel. Missing only on painted path (PLANET_STYLE_GLSL:73-103 body-only shading, ring art unchanged). Do not touch bake.
+  4. **Disc-space helper, not sphere shader drop-in:** planetFactory terminator is 3D-sphere (dot(N,uSunDir), view Fresnel); painted path reconstructs disc normal vec2 (spaceBackground.js:95-102 uPLightDir/uPDiscR). Author disc helper there; paintedPlanets.js has no shader (texture/diameters only) — justify any edit there or drop it. Third copy planetSiteVisual.js:131 exists — leave it, note in report.
+  5. **Size/clamp decided:** raise frac clamp 0.34 -> 0.40 in sectorVisualProfiles resolver so Helios 0.28 x 1.35 = 0.378 actually lands; update pinned tests (sector-visual-profiles, x1-one-sun) with rule stated. PLANET_PAR >= 0.055 kept.
+  6. **Test corrected:** painted uniform reachable via userData.sfPlanetStyle.uPLightDir after spawn (spaceBackground:2921,2948); PLANET_PAR non-exported = text-scan only; DROP "only one limb chunk in src/render" (ATMSHELL_FRAG, bake Fresnel, planetSiteVisual legitimately remain) — assert painted-path disc helper defined once instead. Deletes line revised likewise: no wholesale limb-chunk deletion.
+- **Budget:** 80 minutes. **Seat:** deepseek (amended)
 - **Depends on:** none
 - **Wave:** 3
