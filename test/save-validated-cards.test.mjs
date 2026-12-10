@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { resetSharedPlayerStoreMemoForTests } from '../src/save/sharedPlayerStore.js';
 
 import { save } from '../src/save/saveSystem.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -186,4 +188,135 @@ test('mounted Load screen repaints from the validated cards after the receipt', 
   const sub = findAll(root, node => node.classList?.contains('k-t-emph'))[0];
   assert.match(sub?.textContent || '', /Oct 15, 2026/,
     'the count line now flies from the validated slot, not the corrupt newest index card');
+});
+
+test('a shared-store sync invalidates the facade validated-card map', async (t) => {
+  const payload = await validatedPayload(t);
+  const ctx = facadeCtx();
+  ctx.bus.emit('save:slotsValidated', payload);
+  assert.deepEqual(Object.keys(ctx.registry.get('save').validatedSlotCards()), ['1'],
+    'the validated map is cached for the menus to prefer');
+
+  // The late retry lands saves the boot fetch timed out on: its store sync
+  // must drop the stale (possibly empty) map until fresh validation lands.
+  ctx.bus.emit('save:store-synced', { ok: true, mirror: 'shared', durableStore: 'local' });
+  assert.equal(ctx.registry.get('save').validatedSlotCards(), null,
+    'after a store sync the facade no longer hands out the pre-sync map');
+
+  ctx.bus.emit('save:slotsValidated', payload);
+  assert.deepEqual(Object.keys(ctx.registry.get('save').validatedSlotCards()), ['1'],
+    'the next validation receipt repopulates the map');
+});
+
+test('a late shared-store retry schedules validation for the generation it applied', async (t) => {
+  storageFor(t);
+  const envelope = currentEnvelope();
+  const owner = saveOwner();
+  owner._sharedStoreLateRetry = false;
+  owner._sharedStoreLateRetryPromise = null;
+  owner.listSlotsIndexCards(); // boot-timeout paint: empty store, validation kicked
+  await owner._slotIndexValidationInFlight?.promise;
+  const firstReceipt = owner.events.find((e) => e.name === 'save:slotsValidated');
+  assert.ok(firstReceipt, 'the empty-store validation publishes its receipt');
+  assert.deepEqual(firstReceipt.payload.slots, {}, 'the timed-out boot validated no slots');
+
+  const previousLocation = globalThis.location;
+  const previousFetch = globalThis.fetch;
+  resetSharedPlayerStoreMemoForTests();
+  globalThis.location = { protocol: 'http:', origin: 'http://store.test', host: 'store.test' };
+  globalThis.fetch = async (_url, opts = {}) => (opts.method || 'GET') === 'PUT'
+    ? { ok: true, status: 200 }
+    : { ok: true, status: 200, json: async () => ({ keys: { 'sf.save.1': envelope } }) };
+  t.after(() => {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+    if (previousFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = previousFetch;
+    resetSharedPlayerStoreMemoForTests();
+  });
+  owner.events.length = 0;
+
+  assert.equal(await owner._runSharedStoreLateRetry(), true, 'the late retry applies the remote store');
+  await owner._slotIndexValidationInFlight?.promise;
+  assert.equal(globalThis.localStorage.getItem('sf.save.1'), envelope,
+    'the retry brought the remote save into local storage');
+
+  const syncedAt = owner.events.findIndex((e) => e.name === 'save:store-synced');
+  const validated = owner.events.filter((e) => e.name === 'save:slotsValidated');
+  assert.ok(syncedAt >= 0, 'the retry emits its store sync');
+  assert.equal(validated.length, 1, 'the retry generation gets a fresh validation receipt');
+  assert.deepEqual(Object.keys(validated[0].payload.slots || {}), ['1'],
+    'the fresh validation names the save the retry brought in');
+  assert.ok(owner.events.indexOf(validated[0]) > syncedAt,
+    'validation publishes after the sync that invalidated the old map');
+});
+
+test('paused capture of store-synced/slotsValidated wakes the real worker save-reply queue', async (t) => {
+  const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
+  const source = readFileSync(new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function requestAsyncSaveReply()');
+  const end = source.indexOf('\nfunction scheduleLocalClock()', start);
+  assert.ok(start >= 0 && end > start, 'the real worker save-reply queue is in the worker source');
+
+  const previousStorage = globalThis.localStorage;
+  const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+  const ticks = [];
+  let lane;
+  const scope = {
+    chain: Promise.resolve(),
+    localClock: { enabled: true, stopped: false, active: false, scale: 0,
+      saveReplyQueued: false, lifecycleGeneration: 0 },
+    hasPendingDurable: () => lane.hasPendingDurable(),
+    // The zero-step tick stub: drain exactly what a real tick reply would carry.
+    runLocalClockTick: async () => {
+      ticks.push(lane.host.pendingEvents.map((event) => event.t));
+      lane.host.pendingEvents.length = 0;
+      lane.drainStorageOps?.();
+    },
+    postErrorToMain: (message) => { throw new Error(message?.message || 'worker save reply failed'); },
+  };
+  runInNewContext(`${source.slice(start, end)}\nglobalThis.__saveReplyQueue = requestAsyncSaveReply;`, scope);
+  assert.equal(typeof scope.__saveReplyQueue, 'function', 'the extracted queue is callable');
+
+  lane = createSimHost({ onAsyncSaveReady: () => scope.__saveReplyQueue() });
+  t.after(() => {
+    try { lane.shutdown(); } catch (_) {}
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  });
+  // bridgeAll is the production lane's capture mode (simWorkerChannel): every
+  // worker emit is captured for the bridge, save receipts included.
+  await lane.init({ profile: 'production', seed: 4242, scenarioContract: contract, bridgeAll: true });
+
+  // Let boot-time async save receipts drain through the queue, then reset:
+  // from here the worker is paused and no command or tick is ever sent.
+  const settle = async () => {
+    for (let i = 0; i < 200; i++) {
+      await scope.chain;
+      const saveOwner = lane.host.registry?.get('save');
+      if (lane.host.pendingEvents.length === 0 && !saveOwner?._slotIndexValidationInFlight) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.fail('boot-time save receipts did not settle');
+  };
+  await settle();
+  ticks.length = 0;
+  lane.host.pendingEvents.length = 0;
+  lane.drainStorageOps?.();
+  assert.equal(scope.localClock.saveReplyQueued, false, 'the queue is idle before the paused capture');
+
+  for (const [type, payload] of [
+    ['save:store-synced', { ok: true, durableStore: 'local', mirror: 'none' }],
+    ['save:slotsValidated', { slots: { 1: { slot: '1' } } }],
+  ]) {
+    const before = ticks.length;
+    lane.host.bus.emit(type, payload);
+    for (let i = 0; i < 200 && ticks.length === before; i++) {
+      await scope.chain;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.ok(ticks.length > before,
+      `${type} captured while paused is sent by a zero-step reply with no unrelated command`);
+    assert.ok(ticks.flat().includes(type), `the reply carried the captured ${type}`);
+  }
 });

@@ -849,6 +849,13 @@ export const save = {
             this._sharedStoreMirrorHealthy = true;
             this._publishSharedStoreStatus();
             this._emitSharedStoreSynced({ ok: true, mirrorConfigured: true });
+            // The apply above invalidated the index cache under a fresh store
+            // generation; validate that generation so the title's cards are
+            // republished for the saves this retry just brought in (the boot
+            // validation ran against the pre-retry, possibly empty store).
+            if (typeof this._scheduleSlotIndexValidation === 'function') {
+              this._scheduleSlotIndexValidation(saveStoreSignature());
+            }
           },
         });
         if (!reconciled.pushed) {

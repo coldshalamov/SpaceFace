@@ -62,8 +62,9 @@ export function createLaneSystemFacade(ctx) {
   // The worker's validated slot-card map crosses on the 'save:slotsValidated'
   // receipt ({slots}); cache it here so the title and Load screens can prefer
   // the validated map over the persisted index cards they repaint from. Null
-  // until the first receipt lands — and again after a completed write or a
-  // delete moves the store past what was validated, until the next receipt.
+  // until the first receipt lands — and again after a completed write, a
+  // delete, or a shared-store sync moves the store past what was validated,
+  // until the next receipt.
   let validatedCards = null;
   const _saveBus = ctx && ctx.bus;
   if (_saveBus && typeof _saveBus.on === 'function') {
@@ -73,6 +74,11 @@ export function createLaneSystemFacade(ctx) {
     });
     _saveBus.on('save:completed', () => { validatedCards = null; });
     _saveBus.on('save:deleted', () => { validatedCards = null; });
+    // A shared-store sync (including the late retry that lands saves the boot
+    // fetch timed out on) moves the store past the validated map: drop it so
+    // the menus fall back to the index cards until the fresh validation
+    // receipt for the new generation lands.
+    _saveBus.on('save:store-synced', () => { validatedCards = null; });
   }
 
   function laneSystemFacade(name) {
