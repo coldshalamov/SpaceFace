@@ -36,15 +36,15 @@ test('replays, the sim checks, ui-bench stills and the test runner are headless;
   for (const cmd of no) assert.equal(isHeadlessCommand(cmd), false, `needs the game lock: ${cmd.join(' ')}`);
 });
 
-test('two runs hold the two slots; a third waits until one is released', async () => {
+test('when every slot is held (two here), the next run waits until one is released', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'headless-slots-'));
   try {
-    const a = await takeHeadlessSlot(dir, 'a', { pollMs: 20 });
-    const b = await takeHeadlessSlot(dir, 'b', { pollMs: 20 });
+    const a = await takeHeadlessSlot(dir, 'a', { slots: 2, pollMs: 20 });
+    const b = await takeHeadlessSlot(dir, 'b', { slots: 2, pollMs: 20 });
     assert.ok(a && b && a.path !== b.path, 'the first two runs get different slots');
-    const timedOut = await takeHeadlessSlot(dir, 'c', { pollMs: 20, waitMaxMs: 150, note: () => {} });
+    const timedOut = await takeHeadlessSlot(dir, 'c', { slots: 2, pollMs: 20, waitMaxMs: 150, note: () => {} });
     assert.equal(timedOut, null, 'a third run cannot take a held slot');
-    const waiting = takeHeadlessSlot(dir, 'd', { pollMs: 20, note: () => {} });
+    const waiting = takeHeadlessSlot(dir, 'd', { slots: 2, pollMs: 20, note: () => {} });
     a.release();
     const d = await waiting;
     assert.equal(d.path, a.path, 'the released slot goes to the waiter');
