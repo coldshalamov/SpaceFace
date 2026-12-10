@@ -29,6 +29,9 @@ const PMO = `html:root:root[data-sf-mobile="1"] body #screens#screens#screens#sc
 // Yard/outlaw (stationOwnerClass resolves outlaw to yard): same seven-id reach, disjoint attribute.
 const PAY = `html:root:root:root:not([data-sf-mobile="1"]) body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station[data-station-owner="yard"]`;
 const PMY = `html:root:root[data-sf-mobile="1"] body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station[data-station-owner="yard"]`;
+// First-dock sizes (fh2-look-screens-sizes-station-first-dock): seven-id reach like the owner
+// plates, so these layout rules hold over the six-id flat sheet without naming an owner.
+const PS = 'html:root:root:root body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station';
 
 const BONE = '236 230 216';
 const AMBER = '242 185 80';
@@ -2027,6 +2030,24 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
   ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt { left:0 !important; right:0 !important; max-width:none !important; bottom:calc(100% + 8px) !important; }
 }
 .sx-mkt__guide { font-size:12px; line-height:1.35; opacity:0.68; padding:2px 0 6px; letter-spacing:0.01em; }
+
+/* ==== FIRST-DOCK SIZES (fh2-look-screens-sizes-station-first-dock) ==========================
+   Bench findings at 1920x1080 / 1536x864 / 1280x720 / 844x390(--phone), grouped by root cause:
+   1. Shipworks stats at 1536x864: the Builds/Save band pinned sticky over the readings column
+      (shipworksLayouts' 1367-1000px band), burying the capability "Next:" line under Save and
+      slicing the Details dl rows at the fold. In the station the band stays in flow and scrolls
+      with the readings, so every line is reachable clear of it.
+   2. The concourse purse: credits/vitals sat 7-11px from the purse edge; its padding now
+      clears most of that (the remaining 11px is the hero card's edge, not the purse's).
+      Inline-padding bumps for the service/teach keys, market cells, bar rows and ship rail
+      rows were tried here and measured inert on the identical rerun (their tight edge is
+      vertical centering in fixed-height keys, or a grid track edge), so they are not kept. */
+${PS} .sx-sw__stats .sx-sw-band--presets { position:relative !important; inset:auto !important; z-index:auto !important; }
+${PS} .sx-cc__purse { padding:12px 20px !important; }
+/* The flat sheet paints every tile badge pale gold (stationFlatLayouts), which on the badge's
+   own orange pill measured 1.63:1 with a same-hue clash. Dark ink is the pill's designed text
+   colour (stationLayouts); at seven ids this holds over the flat sheet's six. */
+${PS} .sx-tile .sx-tile__badge { color:rgb(16 17 20) !important; }
 
 /* ==== OWNER PLATE: civil & institutional strips are painted plate ============================
    At a civil or institutional port the strips read as ivory painted plate --dp-ink with a 1px
