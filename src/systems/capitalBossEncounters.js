@@ -7,7 +7,7 @@ import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
-import { ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { hasSwarmIronMawMouth, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
 import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   bindCapitalBossWing,stepCapitalBossFight,validFightId } from '../combat/capitalBossScore.js';
@@ -391,8 +391,8 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
   };
   const mawCounter = () => ironMawRecoveryInstruction(ctx.state);
   const publishMawCounter = record => {
-    if (isSwarmIronMawFight(record)
-        && record.phase === 'recovery' && record.recovery && mawSpec.openingBeats.includes(record.recovery.beatId)) {
+    if (record.phase === 'recovery' && record.recovery && mawSpec.openingBeats.includes(record.recovery.beatId)
+        && hasSwarmIronMawMouth(record, ctx.state.entities.get(record.bossId))) {
       record.recovery.mawCounter = mawCounter();
     }
   };
@@ -472,7 +472,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       } else {
         r.recovery.durationTicks = c.durationTicks = mawSpec.openTicks;
         r.nextAt = r.recovery.startedAt + mawSpec.openTicks;
-        c.mouthLine = `${mawSpec.recoveryTitle}. ${mawCounter()}`;
+        if (hasSwarmIronMawMouth(r, ctx.state.entities.get(r.bossId))) {
+          c.mouthLine = `${mawSpec.recoveryTitle}. ${mawCounter()}`;
+        }
       }
     }
     if (c.type === 'attack' && isSwarmIronMawFight(r)) {

@@ -2332,10 +2332,9 @@ export function liveSolidGlbCatalog() {
     });
   }
 
-  // Keep this measurement separate from the shared dreadnought collision profile.
-  {
-    const hull = BOSS_HULL_BY_DRESSING_KIND.tidal_engine;
-    const selection = liveWholeShipSelection(hull.file, hull.assetId, 'tidal_engine');
+  // Measure the arena-specific boss hulls at their live radii.
+  for (const [kind, hull] of Object.entries(BOSS_HULL_BY_DRESSING_KIND)) {
+    const selection = liveWholeShipSelection(hull.file, hull.assetId, kind);
     const dreadnought = ENEMY_BY_ID.get('dreadnought_boss');
     add({
       id: selection.roleId,
@@ -2344,7 +2343,7 @@ export function liveSolidGlbCatalog() {
       lodFamily: selection.lodFamily,
       fit: 'ship',
       targetLength: wholeShipHullPlacement({ assetId: hull.assetId }).targetLength,
-      entityRadius: dreadnought.collisionRadius,
+      entityRadius: kind === 'manifold_warden' ? IRON_MAW_BODY_RADIUS : dreadnought.collisionRadius,
       colliderKind: 'capsule',
       proportionsKey: dreadnought.silhouette,
       silhouette: dreadnought.silhouette,

@@ -89,6 +89,12 @@ export function isSwarmIronMawFight(record) {
     && record.mode === 'swarm';
 }
 
+/** The Cryo champion borrows the Maw's score but its hull has no intake. */
+export function hasSwarmIronMawMouth(record, boss) {
+  const dressing = boss?.data?.bossDressing;
+  return isSwarmIronMawFight(record) && (dressing?.kind ?? dressing) !== 'manifold_warden';
+}
+
 export function liveSwarmIronMaw(state) {
   const run = state?.run;
   if (run?.kind !== 'survival' || run.phase !== 'active') return null;
@@ -139,7 +145,7 @@ export function readIronMawMouth(state, out = {}) {
   const stuckOpen = fight.clock >= spec.stuckOpenTicks;
   if (!jawOpen && !stunnedOpen && !stuckOpen) return null;
   const boss = state.entities.get(fight.bossId);
-  if (!boss?.alive || !(boss.radius > 0)) return null;
+  if (!boss?.alive || !(boss.radius > 0) || !hasSwarmIronMawMouth(fight, boss)) return null;
 
   const { centerAhead, radius } = spec;
   out.fight = fight;
