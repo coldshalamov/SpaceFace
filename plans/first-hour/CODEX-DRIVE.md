@@ -6,6 +6,14 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 10:40: A check:sim red is NOT a revert signal until the lead posts "check:sim green at <sha>" here.** Today's
+  intended sim changes move the 47-A golden, and the golden is re-recorded by the lead only. When your batched
+  check:sim is red, do two things and nothing more:
+  - run `check:sim:quick` twice and confirm both hashes match (determinism is the real gate);
+  - log the hash in the log line.
+
+  Revert only on non-determinism (the two hashes differ), a crash, or a test of your own job going red.
+
 - **12-10 09:40: TODAY IS BOUNDED (overrides the 09:25 "every open job" pool).** The owner does not want the
   game left half-built tonight.
   - **Managers D and E** take only the **Show list** at the end of this file. A scout is writing it now and will
