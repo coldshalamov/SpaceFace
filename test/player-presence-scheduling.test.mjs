@@ -1,7 +1,5 @@
-// The focused game states its own scheduling: above-normal priority and the Windows power-throttling
-// opt-out go on together when its window gains focus and come off together when it loses it.
-// The opt-out is an outside call (a short PowerShell script), so it must be made once per change
-// of state, never once per presence tick.
+// The focused game uses a short PowerShell script to opt out of Windows power throttling.
+// It runs once per change of state, never once per presence tick.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -40,16 +38,15 @@ test('the throttling opt-out is applied once per focus change and once more when
     assert.equal(calls[2].on, false);
     await sleep(80);
     assert.equal(calls.length, 3, 'unfocused ticks make no further calls');
-    assert.match(lines[0].line, /focused: above-normal priority and no power throttling for 1 of 1/);
+    assert.match(lines[0].line, /focused: no power throttling for 1 of 1/);
     assert.equal(lines[0].details.ok, true);
-    assert.match(lines.at(-1).line, /not focused: normal priority, power throttling back to Windows/);
+    assert.match(lines.at(-1).line, /not focused: power throttling back to Windows/);
   } finally {
     stop();
-    try { os.setPriority(process.pid, os.constants.priority.PRIORITY_NORMAL); } catch (_) { /* test host */ }
   }
 });
 
-test('a failed opt-out is reported, not thrown, and the game keeps its priority', async () => {
+test('a failed throttling opt-out is reported once', async () => {
   const lines = [];
   const stop = startPlayerPresence({
     isFocused: () => true,
@@ -65,7 +62,6 @@ test('a failed opt-out is reported, not thrown, and the game keeps its priority'
     assert.match(lines[0], /not applied: timed out/);
   } finally {
     stop();
-    try { os.setPriority(process.pid, os.constants.priority.PRIORITY_NORMAL); } catch (_) { /* test host */ }
   }
 });
 

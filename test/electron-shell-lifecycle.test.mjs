@@ -137,6 +137,7 @@ async function loadMain({
     isPackaged: updateDialogResponse !== null,
     commandLine: { appendSwitch() {} },
     disableHardwareAcceleration() {},
+    getAppMetrics() { return []; },
     getPath(name) { return path.join(shellDir, `.electron-${name}`); },
     setPath(name, value) { this.pathSets.push([name, value]); },
     getVersion() { return '0.0.0-test'; },
@@ -164,6 +165,7 @@ async function loadMain({
         setPermissionRequestHandler(handler) { security.permissionRequestHandler = handler; },
       },
       isDestroyed() { return this.destroyed; },
+      getOSProcessId() { return 42; },
       getURL() { return currentUrl; },
       async executeJavaScript(source) { titleState.sources.push(source); return titleState.atTitle; },
       setWindowOpenHandler(handler) { this.windowOpenHandler = handler; },
@@ -301,6 +303,7 @@ async function loadMain({
       if (specifier === 'http') return { get() { throw new Error('unexpected HTTP probe'); } };
       if (specifier === 'path') return path;
       if (specifier === 'fs') return fs;
+      if (specifier === 'node:os') return { constants: os.constants, setPriority() {} };
       if (specifier === './releaseIdentity.cjs') {
         return {
           resolveReleaseIdentity() {
@@ -483,7 +486,7 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-test('normal player window restores Chromium background throttling and starts windowed', async () => {
+test('normal player window keeps the default WebContents preference and starts windowed', async () => {
   const h = await loadMain({ allowBackgroundExecution: true });
   assert.equal(h.win.options.fullscreen, false, 'the first launch should start windowed');
   assert.equal(h.win.options.webPreferences.contextIsolation, true);
@@ -493,7 +496,7 @@ test('normal player window restores Chromium background throttling and starts wi
   assert.equal(h.win.options.webPreferences.allowRunningInsecureContent, false);
   assert.equal(h.win.options.webPreferences.experimentalFeatures, false);
   assert.equal(h.win.options.webPreferences.backgroundThrottling, true,
-    'the evidence env var alone must not disable player throttling');
+    'the evidence env var alone must not change the player WebContents preference');
   assert.equal(h.win.options.webPreferences.preload, PRELOAD_PATH);
 
   // Test F11 toggle
@@ -650,7 +653,7 @@ test('Electron 43 console details and runtime identity remain diagnostic-only re
   );
 });
 
-test('only an isolated evidence process may disable background throttling', async () => {
+test('only an isolated evidence process may override the WebContents throttling preference', async () => {
   const ordinaryEvidence = await loadMain({ isolatedEvidence: true });
   assert.equal(ordinaryEvidence.win.options.webPreferences.backgroundThrottling, true);
 
