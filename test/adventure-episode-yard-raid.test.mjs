@@ -125,8 +125,8 @@ test('the board card reads the shipped row with no rows argument: place, cast, a
   const html = episodeDossierHtml(offer, state);
   assert.match(html, /The Forge yard raid/);
   assert.match(html, /1,400/);
-  assert.match(html, /Fly there yourself/);
-  assert.equal(html.includes('data-accept'), false, 'no accept invention: the runner owns entering');
+  assert.match(html, /Take it and your chart marks the ring/);
+  assert.match(html, /data-accept="episode_yard_raid"/, 'the ticket accept key takes the episode (fh2-content-first-hour-episode-take); entering is still flying in');
 });
 
 test('the starter-board offer posts only after the first ticket step is settled, once', () => {

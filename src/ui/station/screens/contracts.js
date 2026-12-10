@@ -461,16 +461,18 @@ export function episodeClearedLabel(clearedAt) {
 
 /**
  * The episode's own dossier card: place, who is there, the plain answer, the pay and the item —
- * one more row kind in this screen, not a new screen. No Enter or Travel button and no commit
- * word: entering is flying into the ring (the episode-frame runner, unlanded, arms it), so the
- * card never promises a teleport it cannot perform. A cleared episode reads struck-through with
- * when the save cleared it.
+ * one more row kind in this screen, not a new screen. Taking it is the ticket's own Accept key
+ * on the ordinary hold-and-commit path (fh2-content-first-hour-episode-take): it puts the
+ * episode in YOURS and lights the goal, gate and ring markers. The key never promises a
+ * teleport — entering is still flying into the ring. A cleared episode reads struck-through
+ * with when the save cleared it.
  */
 export function episodeDossierHtml(offer, state, options = {}) {
   const presentation = options.presentation
     || episodeBoardPresentation(offer, { rows: options.rows || ADVENTURE_EPISODES, state });
   if (!presentation) return '';
   const cleared = presentation.clearedAt != null;
+  const accepted = presentation.accepted && !cleared;
   const place = presentation.sectorName && presentation.sectorName !== presentation.placeName
     ? `${presentation.placeName} · ${presentation.sectorName}` : presentation.placeName;
   const title = cleared
@@ -489,11 +491,21 @@ export function episodeDossierHtml(offer, state, options = {}) {
         (presentation.rewardItemName ? termRow('Item', escapeHtml(presentation.rewardItemName)) : '') +
         (cleared
           ? termRow('Status', `<span style="text-decoration:line-through">Cleared</span>`, escapeHtml(episodeClearedLabel(presentation.clearedAt)))
-          : termRow('Status', 'Not yet fought', `fly to the ring at ${escapeHtml(presentation.placeName)}`)) +
+          : accepted
+            ? termRow('Status', 'Taken — in your log', `fly to the ring at ${escapeHtml(presentation.placeName)}`)
+            : termRow('Status', 'Not yet taken', `take it, then fly to the ring at ${escapeHtml(presentation.placeName)}`)) +
       `</ul>` +
       (cleared
         ? ''
-        : `<p class="k-sentence">Fly there yourself — the ring at ${escapeHtml(presentation.placeName)} is where this fight starts. Nothing sends you there.</p>`) +
+        : accepted
+          ? `<p class="k-sentence">Taken. Your chart marks the ring at ${escapeHtml(presentation.placeName)} — fly into it to start the fight.</p>`
+          : `<p class="k-sentence">Take it and your chart marks the ring at ${escapeHtml(presentation.placeName)} — the fight starts when you fly into it.</p>` +
+            commitWordHtml({
+              id: mid(offer) ?? presentation.id, ready: true, focus: !!options.focusAccept,
+              readyLabel: 'Accept', blockedLabel: 'Not ready yet',
+              aria: `Accept ${presentation.name} and put it in your log; the ring at ${presentation.placeName} is marked on your chart`,
+              reason: '',
+            })) +
     `</div>`
   );
 }
@@ -1804,11 +1816,25 @@ export function createContractsScreen(ctx) {
     }
     const episodeHtml = episodeDossierHtml(m, state, {
       rows: (ctx && ctx.episodeRows) || ADVENTURE_EPISODES,
+      focusAccept,
     });
     if (episodeHtml) {
       endHold();
+      // The episode's Accept rides the same hold-and-commit path as a ticket's, read with the
+      // ticket's own terms: no collateral is posted for an episode, so no hold is owed — and a
+      // stale hold owed to the last ticket viewed must not survive into this dossier.
+      const consequences = missionConsequenceSummary(m, state);
+      acceptNeedsHold = consequences.collateral > 0;
+      acceptHoldMs = acceptNeedsHold ? 720 : 180;
       dossierEl.innerHTML = episodeHtml;
       dressDossier();
+      const accept = dossierEl.querySelector('.sx-ct-commit[data-accept]:not(:disabled)');
+      if (accept && !accept.querySelector('.dp-holdring')) {
+        const ring = document.createElement('span');
+        ring.className = 'dp-holdring';
+        ring.setAttribute('aria-hidden', 'true');
+        accept.appendChild(ring);
+      }
       return;
     }
     const recommended = boardRecommendedOfferId(list, state);
