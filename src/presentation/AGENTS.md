@@ -2,7 +2,7 @@
 
 Pure cue data and classifiers. Not a registered system. The system is `systems/presentationOrchestrator.js` plus `presentationAdapters.js`.
 
-- `cueSchema.js`, `cueRecipes.js`, and `cueRecipesSignatures.js` are the envelope. `cueArbitration.js` reserves lanes; it does not sort. `*.none` is free. Camera reserve is 1.
+- `cueSchema.js` and `cueRecipes.js` are the envelope. `cueArbitration.js` reserves lanes; it does not sort. `*.none` is free. Camera reserve is 1.
 - `causalVfxGrammar.js` is how contact happened. `render/forceLanguage/` is what acts.
 - `vfxAdmissionPriority.js` takes priority from the receipt. Do not treat an event id as an entity id unless the cue has no lanes, budgets, or source event.
 - `throttleAnswer.js` is the one throttle window for the idle cue and the plume.

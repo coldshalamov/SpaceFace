@@ -6,7 +6,7 @@ The default `installLiveClipDirector(bus, { stateOf, tickOf, seedOf })` installs
 
 Capture is bounded to thirty seconds, ten frames per second, 640 px width and 32 MiB of encoded WebCodecs chunks. Pause and hidden windows stop capture. New game, load, menu and disposal release streams and clear recordings.
 
-There is no in-game export surface: the Clips/Replay screens and their export path are deleted, and `exportSelectedMomentRequest` is deleted with them. Exportable encoding stays in git history for whoever builds an export button.
+There is no in-game export surface: the Clips/Replay screens and their export path are deleted. Exportable encoding stays in git history for whoever builds an export button.
 
 `tools/moment-machine/headedCapture.mjs` can consume the capture ring from an already-running public flight page for offline encoding. Without that page it reports `live-flight-page-required`; opening a menu or generating a title card never verifies video.
 
