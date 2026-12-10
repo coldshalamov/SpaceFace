@@ -552,7 +552,7 @@ import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, corkscrewOffset, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
-import { hullHitFlashBook } from './hullHitFlash.js';
+import { hullHitFlashBook, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
 import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
@@ -3286,6 +3286,12 @@ export const vfx = {
     });
     add('presentation:vfxCue', (p) => this._onPresentationCue(p));
     add('pickup:collected', (p) => this._onPickup(p));
+    // fh2-feel-verbs-rank-up-moment — a taken power card flares the player's hull in the
+    // card family's colour for 250 ms (hullHitFlash machinery, no screen flash).
+    add('swarm:rankUp', (p) => {
+      if (!p || p.entityId == null) return;
+      noteRankUpFlash(p.entityId, Number(this.state && worldNowFor(this.state)) || 0, p.family);
+    });
     // Aerospace locomotion receipts, emitted render-side by shipMicroMotion (never sim).
     add('ship:rcsPulse', (p) => this._onShipRcsPulse(p));
     add('ship:deathPop', (p) => this._onShipDeathPop(p));
@@ -5936,8 +5942,9 @@ export const vfx = {
       this._emitKillFlash(pos, p && Number.isFinite(p.radius) ? p.radius : scaledRadius);
       this._noteKillHandoff(p, pos);
     }
-    const recipe = killBeatRecipe(classId);
-    if (!(recipe.offsetS > 0)) {
+    const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
+    const at = contact + killBeatRecipe(classId).offsetS;
+    if (at <= now) {
       this._startKillFireball(p, classId, scaledRadius, cause, mass);
       return;
     }
@@ -5951,7 +5958,7 @@ export const vfx = {
     }
     this._pendingDetonationsQuietEmpty = false;
     rec.active = true;
-    rec.at = now + recipe.offsetS;
+    rec.at = at;
     rec.p = p;
     rec.classId = classId;
     rec.radius = scaledRadius;

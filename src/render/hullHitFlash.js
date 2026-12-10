@@ -11,6 +11,11 @@
 // the authored materials are exactly as they were between flashes.
 //
 // Presentation only: nothing here reads or writes the simulation, and nothing uses randomness.
+//
+// fh2-feel-verbs-rank-up-moment rides the same machinery for the rank-up flare: taking a Swarm
+// power card flares the player's hull in the card family's colour for RANK_UP_FLARE_S (250 ms),
+// faded linearly and dimmed under reduced flash. The sim announces the pick (`swarm:rankUp` from
+// swarmJuice); the VFX owner notes it here (`noteRankUpFlash`); this pass paints it.
 import { createHitFlashBook } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
@@ -27,6 +32,45 @@ const FLASH_B = 0.55;
 export const HULL_FLASH_INTENSITY = 0.7;
 
 const records = new WeakMap();
+
+// ---- the rank-up flare (fh2-feel-verbs-rank-up-moment) -----------------------------------------
+
+export const RANK_UP_FLARE_S = 0.25;
+/** Family colours in the brief's words: gun amber-white, body green, mind violet, line cyan. */
+export const RANK_UP_FAMILY_COLOURS = Object.freeze({
+  gun: Object.freeze([1.0, 0.85, 0.6]),
+  body: Object.freeze([0.3, 1.0, 0.45]),
+  mind: Object.freeze([0.6, 0.35, 1.0]),
+  line: Object.freeze([0.25, 0.85, 1.0]),
+});
+const RANK_UP_REDUCED_SCALE = 0.35;
+// entityId -> { born, rgb, family }; pruned on read once expired (one ship in practice).
+const rankFlares = new Map();
+
+/** Note a rank-up flare for an entity: family colour, 250 ms. Returns false without an id. */
+export function noteRankUpFlash(entityId, now, family = null) {
+  if (entityId == null || !Number.isFinite(now)) return false;
+  const rgb = RANK_UP_FAMILY_COLOURS[family] || null;
+  rankFlares.set(entityId, { born: now, rgb, family: rgb ? family : null });
+  return true;
+}
+
+/** Live rank flare for an entity at `now`: `{ level, rgb, family }`, or null when idle/expired. */
+export function rankUpFlareState(entityId, now, reducedFlash = false) {
+  if (entityId == null) return null;
+  const flare = rankFlares.get(entityId);
+  if (!flare) return null;
+  const age = now - flare.born;
+  if (!(age >= 0) || age >= RANK_UP_FLARE_S) {
+    // Expired — or stamped in a previous run's clock (ids restart with a run): never let a
+    // stale flare paint in the new run.
+    rankFlares.delete(entityId);
+    return null;
+  }
+  let level = 1 - age / RANK_UP_FLARE_S;
+  if (reducedFlash) level *= RANK_UP_REDUCED_SCALE;
+  return { level, rgb: flare.rgb || [FLASH_R, FLASH_G, FLASH_B], family: flare.family };
+}
 
 function isFlashable(mat) {
   return !!(mat && mat.emissive && mat.emissive.isColor
@@ -111,8 +155,11 @@ function swapOut(rec) {
   rec.active = false;
 }
 
-function paint(rec, level) {
+function paint(rec, level, rgb = null) {
   const flash = level * HULL_FLASH_INTENSITY;
+  const r = rgb ? rgb[0] : FLASH_R;
+  const g = rgb ? rgb[1] : FLASH_G;
+  const b = rgb ? rgb[2] : FLASH_B;
   for (let i = 0; i < rec.clones.length; i += 1) {
     const clone = rec.clones[i];
     if (!clone || rec.meshes[i].material !== clone) continue;
@@ -121,9 +168,9 @@ function paint(rec, level) {
     // Three uploads color times intensity. Add in that linear space so the authored
     // intensity scales its own glow and cannot amplify the flash.
     clone.emissive.setRGB(
-      base.emissive.r * authoredIntensity + FLASH_R * flash,
-      base.emissive.g * authoredIntensity + FLASH_G * flash,
-      base.emissive.b * authoredIntensity + FLASH_B * flash,
+      base.emissive.r * authoredIntensity + r * flash,
+      base.emissive.g * authoredIntensity + g * flash,
+      base.emissive.b * authoredIntensity + b * flash,
     );
     clone.emissiveIntensity = 1;
   }
@@ -135,7 +182,10 @@ function paint(rec, level) {
  */
 export function syncHullHitFlash(entityId, group, now, reducedFlash = false, book = hullHitFlashBook) {
   if (!group || entityId == null) return 0;
-  const level = book.level(entityId, now, reducedFlash);
+  // The rank-up flare rides the same pass: while it lives, the brighter of the two levels
+  // paints in the flare's family colour; otherwise the warm combat colour stands.
+  const rank = rankUpFlareState(entityId, now, reducedFlash);
+  const level = Math.max(book.level(entityId, now, reducedFlash), rank ? rank.level : 0);
   let rec = records.get(group);
   if (level <= 0) {
     if (rec && rec.active) swapOut(rec);
@@ -148,7 +198,7 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
   if (!rec.active) {
     swapIn(group, rec);
   }
-  paint(rec, level);
+  paint(rec, level, rank ? rank.rgb : null);
   return level;
 }
 

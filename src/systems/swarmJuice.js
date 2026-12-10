@@ -21,6 +21,11 @@
 //   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
 //                      `feat:earned` receipt (achievements store) forwarded for the six verb
 //                      firsts only; chain_25/clean_round earn silently here
+//   swarm:rankUp       { entityId, id, rank, family } — fh2-feel-verbs-rank-up-moment: a power
+//                      card was taken; the render owner flares the hull in the family's colour
+//                      (250 ms, hullHitFlash) and the word path below stencils the card's name
+//   swarm:word         { pos, word, kind: 'rank', cause: 'rank', atS } — the rank-up word at
+//                      the ship ("+1 SHOT", "BOUNCE II"), drawn by the impact word path
 //   swarm:announce     { kind: 'overdrive', text, count } — the chain's score cap opens its one
 //                      overdrive window (guns cycle ×rate while the chain holds); the call names
 //                      the gear change when it opens and when the break takes it away
@@ -48,6 +53,8 @@ import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swa
 import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { swarmBroodNewcomerFor } from '../data/swarmBrood.js';
 import { swarmBroodStrainDebutFor } from '../data/swarmBroodLate.js';
+import { SWARM_RANK_META } from '../data/swarmRanks.js';
+import { getPilotCard } from '../data/pilotTree.js';
 import {
   SWARM_CHAIN_TIERS,
   SWARM_CLOSE_CALL_HULL,
@@ -77,6 +84,18 @@ const HERO_WORDS = Object.freeze({
   [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'RAZOR RELEASE',
   [HERO_BEAT_CAUSES.BOSS_BREAK]: 'BOSS DOWN',
 });
+
+/** Roman marks by rank index (rank 1 says nothing — "+1 SHOT", then "BOUNCE II"). */
+const RANK_UP_MARKS = Object.freeze(['', 'II', 'III', 'IV', 'V']);
+
+/** The stencil word for a taken rank: the card's name uppercased, with its rank mark past I. */
+export function swarmRankUpWord(id, rank) {
+  const card = typeof id === 'string' ? getPilotCard(id) : null;
+  const name = (card && card.name) || String(id || '');
+  const r = Math.trunc(rank) || 0;
+  const mark = r >= 2 ? RANK_UP_MARKS[Math.min(r - 1, RANK_UP_MARKS.length - 1)] : '';
+  return mark ? `${name.toUpperCase()} ${mark}` : name.toUpperCase();
+}
 
 function impactFeedbackLive(state) {
   return state?.mode === 'flight' && !state.ui?.docked
@@ -207,6 +226,8 @@ export const swarmJuice = {
     // the stamp surface. Ungated by ruleset on purpose: a first is a first in Swarm and in
     // Adventure alike, and the store already proved the deed once-ever.
     this._unsubs.push(this.bus.on('feat:earned', (p) => this._onMasteryFeat(p)));
+    // fh2-feel-verbs-rank-up-moment — a taken power card flares the ship and stencils its name.
+    this._unsubs.push(this.bus.on('run:primitiveRanked', (p) => this._onPrimitiveRanked(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -291,6 +312,7 @@ export const swarmJuice = {
     if (this._deathLedger && !this._deathLedger.claim(victim)) return;
 
     const now = simTimeOf(st);
+    const contact = Number.isFinite(payload.simTime) ? payload.simTime : now;
     const killerId = payload.killerId;
     const playerKill = isPlayerCreditedKill(st, payload, victim);
     const killer = killerId != null && st.entities && typeof st.entities.get === 'function'
@@ -317,10 +339,10 @@ export const swarmJuice = {
         score: Math.max(0, Math.round(threat && threat.baseScore || 0)),
         credits: Math.max(0, Math.round(threat && threat.credits || 0)),
         wave: run.wave,
-        atS: now + IMPACT_CHAIN.scorePopS,
+        atS: contact + IMPACT_CHAIN.scorePopS,
       };
       this._emit('swarm:killPopup', popup);
-      this._noteImpactKill(payload, popup, now, swarmKillClass(payload, victim, st) === 'room'
+      this._noteImpactKill(payload, popup, now, contact, swarmKillClass(payload, victim, st) === 'room'
         ? SWARM_ROOM_KILL_PAY : null);
       this._onPlayerKill(victim, now);
     } else if (friendlyFire) {
@@ -345,6 +367,7 @@ export const swarmJuice = {
 
   _onAdventureKill(payload) {
     const now = simTimeOf(this.state);
+    const contact = Number.isFinite(payload.simTime) ? payload.simTime : now;
     const cause = styleCauseFromKill(payload);
     const popup = {
       pos: payload.pos,
@@ -352,17 +375,17 @@ export const swarmJuice = {
       word: swarmKillCauseWord({ cause, surface: payload.presentation?.surface }),
       score: 0,
       credits: Math.max(0, Math.round(Number(payload.bountyCr) || 0)),
-      atS: now + IMPACT_CHAIN.scorePopS,
+      atS: contact + IMPACT_CHAIN.scorePopS,
     };
     if (popup.credits > 0) this._emit('swarm:killPopup', popup);
-    if (payload.type === 'ship') this._noteImpactKill(payload, popup, now);
+    if (payload.type === 'ship') this._noteImpactKill(payload, popup, now, contact);
   },
 
-  _noteImpactKill(payload, popup, now, mult = null) {
+  _noteImpactKill(payload, popup, now, contact, mult = null) {
     const tick = this.state.tick;
     const pos = payload.presentation?.position || popup.pos;
-    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, mult };
-    this._recordKillWindow(popup, now, 1, mult, payload.id);
+    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, mult, contact };
+    this._recordKillWindow(popup, now, 1, mult, payload.id, contact);
     const crush = this._crushPending.get(payload.id);
     if (crush && tick - crush.tick <= 1) this._nameMachineKill(payload.id, crush.toyId);
     this._crushPending.delete(payload.id);
@@ -379,7 +402,7 @@ export const swarmJuice = {
     this._queueKillWord({
       pos: beat.pos, word: match ? kill.word : HERO_WORDS[beat.cause],
       mult: match ? kill.mult : null, cause: match ? kill.cause : beat.cause, kind: 'hero',
-    }, simTimeOf(this.state));
+    }, match ? kill.contact : simTimeOf(this.state));
   },
 
   _onCrushed(payload) {
@@ -421,7 +444,7 @@ export const swarmJuice = {
     };
   },
 
-  _recordKillWindow(popup, now, count, mult = null, entityId = null) {
+  _recordKillWindow(popup, now, count, mult = null, entityId = null, contact = now) {
     const { cause, pos } = popup;
     for (let i = 0; i < count; i++) this._recent.push({ t: now, cause });
     while (this._recent.length && now - this._recent[0].t > SWARM_MULTI_WINDOW_S + 1e-9) this._recent.shift();
@@ -429,7 +452,7 @@ export const swarmJuice = {
     if (kills < 3) return;
     const word = swarmPileUp(this._recent.map((k) => k.cause))
       ? `Pile-up ${kills}` : swarmMultiKillWord(kills);
-    this._queueKillWord({ pos, word, cause, mult, kind: 'multi' }, now, entityId);
+    this._queueKillWord({ pos, word, cause, mult, kind: 'multi' }, contact, entityId);
   },
 
   _onPlayerKill(victim, now) {
@@ -704,6 +727,37 @@ export const swarmJuice = {
       hero: stamp.hero,
     });
     if (!stamp.hero) this._emit('audio:cue', { ...SWARM_MASTERY_STAMP_CUE });
+  },
+
+  /**
+   * fh2-feel-verbs-rank-up-moment — a power card was taken (`run:primitiveRanked { id, rank,
+   * total }` from runSession: one receipt per ranking). The ship flares in the card family's
+   * colour (the render owner takes `swarm:rankUp` and notes the 250 ms hull flare) and the
+   * impact word path stencils the card's name at the ship. The pick already has its sound
+   * (`pick:rank`, swarm-curve-07) — no second voice, no world stop, no time effect: the break
+   * is not a fight. A receipt with no id names nothing and flares nothing.
+   */
+  _onPrimitiveRanked(payload) {
+    if (!payload || typeof payload.id !== 'string' || !payload.id) return;
+    const st = this.state;
+    if (!st) return;
+    const rank = Number.isFinite(payload.rank) && payload.rank > 0 ? Math.trunc(payload.rank) : 1;
+    const meta = SWARM_RANK_META[payload.id];
+    const family = meta && meta.family ? meta.family : 'gun';
+    const entityId = st.playerId != null ? st.playerId : null;
+    this._emit('swarm:rankUp', { entityId, id: payload.id, rank, family });
+    const player = entityId != null && st.entities && typeof st.entities.get === 'function'
+      ? st.entities.get(entityId)
+      : null;
+    const pos = player && player.pos;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    this._emit('swarm:word', {
+      pos: { x: pos.x, z: pos.z },
+      word: swarmRankUpWord(payload.id, rank),
+      kind: 'rank',
+      cause: 'rank',
+      atS: simTimeOf(st) + IMPACT_CHAIN.wordS,
+    });
   },
 
   _onChain(payload) {
