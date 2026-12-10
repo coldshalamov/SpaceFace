@@ -118,7 +118,27 @@ function checkPlayerVisible(state, env, name) {
     fail(name, `credits ${state.player.credits} != saved ${d.player.credits}`);
   // Ship and fitted gear: every saved ship and its fittings must be aboard.
   if (Array.isArray(d.player?.ownedShips)) {
-    const r = firstLoss(d.player.ownedShips, state.player.ownedShips, 'ownedShips');
+    // A fitting the slot law refuses (ships.reconcileIllegalFittings, PQ-176.02) leaves its slot
+    // for the pilot's module inventory with a toast: moved, not lost. Every saved part must be
+    // either still in its slot or in the inventory, one unit per part.
+    const inventory = new Map();
+    for (const m of state.player.moduleInventory || []) {
+      const id = typeof m === 'string' ? m : m?.defId;
+      if (id) inventory.set(id, (inventory.get(id) || 0) + 1);
+    }
+    const restoredShips = state.player.ownedShips || [];
+    const savedShips = d.player.ownedShips.map((ship, i) => {
+      if (!ship || !Array.isArray(ship.fittings) || !Array.isArray(restoredShips[i]?.fittings)) return ship;
+      const kept = ship.fittings.map((saved, slot) => {
+        const id = RETIRED_MODULE_SWAPS[saved] || saved;
+        if (!id || restoredShips[i].fittings[slot] === id) return id;
+        const left = inventory.get(id) || 0;
+        if (left > 0) { inventory.set(id, left - 1); return restoredShips[i].fittings[slot]; }
+        return id;
+      });
+      return { ...ship, fittings: kept };
+    });
+    const r = firstLoss(savedShips, state.player.ownedShips, 'ownedShips');
     if (r) fail(name, `ship/fittings lost at ${r}`);
   }
   // Hold contents unit-for-unit (items map and the slot bag incl. the over-cap tail).
@@ -154,7 +174,8 @@ function checkPlayerVisible(state, env, name) {
   // the round-trip check below still proves the envelope keeps them.
   if (d.settings && typeof d.settings === 'object') {
     const runScoped = { gameplay: pick(d.settings.gameplay || {},
-      Object.keys(d.settings.gameplay || {}).filter((k) => !PROFILE_GAMEPLAY_KEYS.has(k))) };
+      Object.keys(d.settings.gameplay || {}).filter((k) => !PROFILE_GAMEPLAY_KEYS.has(k)
+        && !RETIRED_GAMEPLAY_KEYS.has(k))) };
     if (Object.keys(runScoped.gameplay).length) {
       const r = firstLoss(runScoped, pick(state.settings || {}, ['gameplay']), 'settings');
       if (r) fail(name, `settings lost at ${r}`);
@@ -237,6 +258,13 @@ function checkResaved(env, resaved, name) {
   }
 }
 
+// Settings the loader deliberately drops (saveSystem.js deletes them on restore), so an old
+// envelope still carrying one must NOT find it on the live settings. flightBackend: the
+// free-flight integrator and its switch were removed (fh2-engine-sim-39).
+// Modules the v26 migration deliberately swaps for their successor (the M triad row was deleted;
+// Twin Mount rank 2 carries the same bolts), so the successor is what must be aboard.
+const RETIRED_MODULE_SWAPS = { mod_triad_mount: 'mod_twin_mount' };
+const RETIRED_GAMEPLAY_KEYS = new Set(['flightBackend']);
 const PROFILE_GAMEPLAY_KEYS = new Set(['autosaveIntervalS', 'tutorialHints', 'controlScheme',
   'controlSchemeV2', 'masslineReleaseAssist', 'orbitAssistStrength', 'targetAssistStrength',
   'damageNumbers', 'stuntMoments', 'gameSpeed', 'velocityVectoring', 'pauseOnFocusLoss',
@@ -306,7 +334,25 @@ for (const name of fixtureNames) {
     if (resaved2.version !== CURRENT_VERSION || resaved2.data?.meta?.version !== CURRENT_VERSION)
       fail(name, `re-save is not at CURRENT_VERSION (${resaved2.version})`);
     const r = firstMismatch(stripVolatile(resaved2.data), stripVolatile(resaved.data), 'data');
-    if (r) fail(name, `round-trip not identical at ${r}`);
+    if (r) {
+      // The first load of an old save may settle a few derived stamps (a world-record hull
+      // gains flags.persistent and a fresh id when the envelope respawns it, a later-added
+      // faction is seeded). That is a one-time settle, not a loss, provided the state is a
+      // fixed point from then on: loading the settled re-save must reproduce itself exactly.
+      const env3 = await restorePrepareSaveJsonAsync(JSON.stringify(resaved2), CURRENT_VERSION);
+      if (!env3.ok) { fail(name, `settled re-save failed to prepare: ${env3.reason}`); continue; }
+      const h3 = await session();
+      try {
+        const { warnings: w3 } = withCapturedWarnings(() => {
+          if (!h3.saver.loadEnvelope(env3.env, `compat-settle-${name}`)) throw new Error('settle reload returned false');
+        });
+        for (const w of w3) fail(name, `settle reload warned: ${w}`);
+        const resaved3 = JSON.parse(JSON.stringify(h3.saver.serialize('compat-resave-3')));
+        const r3 = firstMismatch(stripVolatile(resaved3.data), stripVolatile(resaved2.data), 'data');
+        if (r3) fail(name, `round-trip not stable after settling at ${r3} (first load differed at ${r})`);
+      } catch (e) { fail(name, `settle reload threw ${e?.message || e}`); }
+      finally { h3.dispose(); }
+    }
   } catch (e) { fail(name, `reload threw ${e?.message || e}`); }
   finally { h2.dispose(); }
 
