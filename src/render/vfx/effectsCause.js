@@ -34,6 +34,9 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     brake: num(src.brake),
     dashFired: !!src.dashFired,
     paceStretch: Number.isFinite(src.paceStretch) ? src.paceStretch : 1,
+    // God-rank player trail scale (fh2-feel-swarm-curve-25), authored as 1 for every
+    // other hull; the plasma stream clamps it.
+    trailScale: Number.isFinite(src.trailScale) ? src.trailScale : 1,
     picture: 'jet',
   };
   if (!actuators) return out;

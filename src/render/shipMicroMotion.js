@@ -83,6 +83,7 @@ import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
 import { WEAPONS } from '../data/weapons.js';
+import { GOD_RANK_TOTAL, swarmRankTotal } from '../data/swarmRanks.js';
 import {
   integrateBellHeat,
   resolveSlipstreamInto,
@@ -657,6 +658,77 @@ export function lineHaulPose(stretch, lean, pullFwd, pullLat, out) {
   return { x, y, z, shiftX, shiftZ, bank, yaw };
 }
 
+// --- God-rank ship look (fh2-feel-swarm-curve-25): the hull itself shows total ranks -------
+// Three sources only, scaled by totalRanks / GOD_RANK_TOTAL: the engine trail lengthens
+// (x1 -> x2.5, applied by the plasma stream's trail cap), the gun cooling fins carry a heat
+// floor (none -> white-orange), and the running lights brighten (x1 -> x2). Every glow sits
+// on the hull: no aura, no ring, no shake. At GOD_RANK_TOTAL all three sit at max.
+export function godRankShipParams(totalRanks) {
+  const total = Number.isFinite(totalRanks) ? Math.max(0, totalRanks) : 0;
+  const fraction = GOD_RANK_TOTAL > 0 ? Math.min(1, total / GOD_RANK_TOTAL) : 0;
+  return {
+    fraction,
+    trailScale: 1 + 1.5 * fraction,
+    lightScale: 1 + fraction,
+    heatFloor: 0.9 * fraction,
+  };
+}
+
+/** Blackbody tiers for weapon cooling fins (shared by firing heat and the god-rank floor). */
+export function finGlowForHeat(heat, out = {}) {
+  const h = Number.isFinite(heat) ? Math.max(0, Math.min(1, heat)) : 0;
+  if (h < 0.2) { out.r = 0; out.g = 0; out.b = 0; out.intensity = 0; return out; }
+  if (h < 0.55) {
+    const k = (h - 0.2) / 0.35;
+    out.r = 0.5 + 0.5 * k; out.g = 0.05 * k; out.b = 0.01 * k; out.intensity = 0.5 + 1.2 * k;
+  } else if (h < 0.85) {
+    const k = (h - 0.55) / 0.3;
+    out.r = 1.0; out.g = 0.1 + 0.45 * k; out.b = 0.05 * k; out.intensity = 1.7 + 1.5 * k;
+  } else {
+    const k = (h - 0.85) / 0.15;
+    out.r = 1.0; out.g = 0.55 + 0.4 * k; out.b = 0.1 + 0.7 * k; out.intensity = 3.2 + 2.0 * k;
+  }
+  return out;
+}
+
+/**
+ * Stamp the god-rank look on a statically built ship mesh (shipShot stills): running lights at
+ * their authored base times the rank light scale, cooling fins at the rank heat floor. The live
+ * per-frame path in the tracker below applies the same params without fighting the damage
+ * driver; this one-shot form is for meshes nothing else updates.
+ */
+export function applyGodRankShipLook(mesh, totalRanks) {
+  if (!mesh || !mesh.userData) return false;
+  const params = godRankShipParams(totalRanks);
+  const hull = mesh.userData.hull || null;
+  const parts = mesh.userData.damageParts
+    || (hull && hull.userData && hull.userData.damageParts) || null;
+  if (parts && Array.isArray(parts.navLights)) {
+    const bases = Array.isArray(parts.navLightBase) ? parts.navLightBase : null;
+    for (let i = 0; i < parts.navLights.length; i++) {
+      const mat = parts.navLights[i] && parts.navLights[i].material;
+      if (!mat || !Number.isFinite(mat.emissiveIntensity)) continue;
+      const base = bases && Number.isFinite(bases[i]) ? bases[i] : mat.emissiveIntensity;
+      mat.emissiveIntensity = base * params.lightScale;
+    }
+  }
+  const weapons = mesh.userData.weapons || (hull && hull.userData && hull.userData.weapons);
+  if (weapons && Array.isArray(weapons)) {
+    const glow = finGlowForHeat(params.heatFloor);
+    for (let i = 0; i < weapons.length; i++) {
+      const fins = weapons[i] && weapons[i].userData && weapons[i].userData.coolingFins;
+      if (!fins) continue;
+      for (let f = 0; f < fins.length; f++) {
+        const mat = fins[f] && fins[f].material;
+        if (!mat || !mat.emissive || typeof mat.emissive.setRGB !== 'function') continue;
+        mat.emissive.setRGB(glow.r, glow.g, glow.b);
+        mat.emissiveIntensity = glow.intensity;
+      }
+    }
+  }
+  return true;
+}
+
 export function createShipMicroMotionTracker() {
   // Pool of active micro-motion records keyed by entity ID
   const craftMotion = new Map();
@@ -798,6 +870,12 @@ export function createShipMicroMotionTracker() {
         weaponHeat: 0,
         isVenting: false,
         ventDuration: 0,
+        // God-rank running lights (player only, written by applyRankNavLights below):
+        // the lights array last scaled, our last written intensity per light, and the
+        // scale that write carried — together they keep steady frames from compounding.
+        rankNavLights: null,
+        rankNavSet: null,
+        rankNavScale: 1,
 
         // Environmental hazard buffet
         inHazard: false,
@@ -1797,6 +1875,63 @@ export function createShipMicroMotionTracker() {
     rememberedTargetId = null;
   }
 
+  const finGlowScratch = { r: 0, g: 0, b: 0, intensity: 0 };
+
+  // Cooling-fin blackbody glow at an effective heat (firing heat, floored by god rank for
+  // the player). One writer for both the live and settled weapon loops.
+  function writeFinGlow(wProp, glow) {
+    const fins = wProp && wProp.userData && wProp.userData.coolingFins;
+    if (!fins || !fins.length) return;
+    for (let f = 0; f < fins.length; f++) {
+      const mat = fins[f] && fins[f].material;
+      if (!mat) continue;
+      if (glow.intensity <= 0) {
+        if (mat.emissiveIntensity > 0) mat.emissiveIntensity = 0;
+      } else if (mat.emissive && typeof mat.emissive.setRGB === 'function') {
+        mat.emissive.setRGB(glow.r, glow.g, glow.b);
+        mat.emissiveIntensity = glow.intensity;
+      }
+    }
+  }
+  function applyWeaponFinGlow(weapons, heat) {
+    const glow = finGlowForHeat(heat, finGlowScratch);
+    for (let i = 0; i < weapons.length; i++) writeFinGlow(weapons[i], glow);
+  }
+
+  // God-rank running lights: scale whatever the damage driver just wrote this frame (its
+  // authored base, flicker and all) by the rank light scale. The damage driver rewrites
+  // every damaged/critical frame but leaves operational steady frames alone, so an
+  // untouched light (still holding our last write) first has our previous scale divided
+  // back out — repeated frames brighten once, never compound.
+  function applyRankNavLights(rec, mesh, hull, lightScale) {
+    const parts = (mesh.userData && mesh.userData.damageParts)
+      || (hull && hull.userData && hull.userData.damageParts) || null;
+    const lights = parts && Array.isArray(parts.navLights) ? parts.navLights : null;
+    if (!lights || !lights.length) {
+      rec.rankNavLights = null;
+      rec.rankNavSet = null;
+      rec.rankNavScale = 1;
+      return;
+    }
+    if (rec.rankNavLights !== lights || !rec.rankNavSet || rec.rankNavSet.length !== lights.length) {
+      rec.rankNavLights = lights;
+      rec.rankNavSet = new Float32Array(lights.length).fill(NaN);
+      rec.rankNavScale = 1;
+    }
+    const prevScale = rec.rankNavScale || 1;
+    for (let i = 0; i < lights.length; i++) {
+      const mat = lights[i] && lights[i].material;
+      if (!mat || !Number.isFinite(mat.emissiveIntensity)) continue;
+      const cur = mat.emissiveIntensity;
+      const last = rec.rankNavSet[i];
+      const untouched = Number.isFinite(last)
+        && Math.abs(cur - last) <= 1e-3 * Math.max(1, Math.abs(last));
+      mat.emissiveIntensity = untouched ? (cur / prevScale) * lightScale : cur * lightScale;
+      rec.rankNavSet[i] = mat.emissiveIntensity;
+    }
+    rec.rankNavScale = lightScale;
+  }
+
   function updateCraftMicroMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
     const hull = mesh.userData && mesh.userData.hull;
@@ -1808,6 +1943,9 @@ export function createShipMicroMotionTracker() {
     const rec = getRecord(entity.id);
     rec.frameSim = simTime;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
+    // God-rank ship look (fh2-feel-swarm-curve-25): player only, from the live run record
+    // the renderer passes as options.run (the same record the rank picker writes).
+    const rankParams = isPlayer ? godRankShipParams(swarmRankTotal(options && options.run)) : null;
     if (isPlayer) {
       rememberedPlayerId = entity.id;
       rec.impactYaw = 0;
@@ -1972,6 +2110,11 @@ export function createShipMicroMotionTracker() {
               turretHead.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
             }
           }
+          // God-rank heat floor: a parked god-rank player's barrels stay hot (settled
+          // craft skip the live fin block below, so the floor lands here too).
+          applyWeaponFinGlow(weapons, rankParams
+            ? Math.max(rec.weaponHeat || 0, rankParams.heatFloor)
+            : (rec.weaponHeat || 0));
           rec.lastFiredHardpoint = -999;
         }
         const drill = (mesh.userData && mesh.userData.drill)
@@ -1983,6 +2126,7 @@ export function createShipMicroMotionTracker() {
             drill.userData.drillBit.rotation.x += dt * 32.0;
           }
         }
+        if (rankParams) applyRankNavLights(rec, mesh, hull, rankParams.lightScale);
         return;
       }
     }
@@ -2610,39 +2754,15 @@ export function createShipMicroMotionTracker() {
           turretHead.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
         }
 
-        // --- Cooling fins thermal blackbody glow ---
-        const fins = wProp.userData.coolingFins;
-        if (fins && fins.length > 0) {
-          const heat = rec.weaponHeat || 0;
-          if (heat < 0.2) {
-            for (let f = 0; f < fins.length; f++) {
-              const mat = fins[f].material;
-              if (mat && mat.emissiveIntensity > 0) mat.emissiveIntensity = 0;
-            }
-          } else {
-            let r = 0, g = 0, b = 0, intensity = 0;
-            if (heat < 0.55) {
-              const k = (heat - 0.2) / 0.35;
-              r = 0.5 + 0.5 * k; g = 0.05 * k; b = 0.01 * k; intensity = 0.5 + 1.2 * k;
-            } else if (heat < 0.85) {
-              const k = (heat - 0.55) / 0.3;
-              r = 1.0; g = 0.1 + 0.45 * k; b = 0.05 * k; intensity = 1.7 + 1.5 * k;
-            } else {
-              const k = (heat - 0.85) / 0.15;
-              r = 1.0; g = 0.55 + 0.4 * k; b = 0.1 + 0.7 * k; intensity = 3.2 + 2.0 * k;
-            }
-            for (let f = 0; f < fins.length; f++) {
-              const mat = fins[f].material;
-              if (mat && mat.emissive) {
-                mat.emissive.setRGB(r, g, b);
-                mat.emissiveIntensity = intensity;
-              }
-            }
-          }
-        }
+        // --- Cooling fins thermal blackbody glow (god-rank floor for the player) ---
+        writeFinGlow(wProp, finGlowForHeat(rankParams
+          ? Math.max(rec.weaponHeat || 0, rankParams.heatFloor)
+          : (rec.weaponHeat || 0), finGlowScratch));
       }
       rec.lastFiredHardpoint = -999;
     }
+
+    if (rankParams) applyRankNavLights(rec, mesh, hull, rankParams.lightScale);
 
     // 11. Mining drill auger rotation
     const drill = (mesh.userData && mesh.userData.drill)

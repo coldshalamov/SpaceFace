@@ -1143,6 +1143,7 @@ const _craftMicroMotionOptions = {
   playerId: 0,
   playerTargetId: 0,
   entities: null,
+  run: null,
   tetherActive: false,
   tetherTargetId: null,
   tetherLoad: 0,
@@ -22374,7 +22375,7 @@ export const render = {
     const craftOptions = {
       motionReduce: false, playerMiningActive: false, playerId: null, playerTargetId: null,
       entities: new Map(), tetherActive: false, tetherTargetId: null, tetherLoad: 0, tetherPhase: '',
-      flashReduce: false, arenaId: null,
+      flashReduce: false, arenaId: null, run: null,
     };
     const lean = createLeanBodies({
       build: (spec) => vf.build(spec),
@@ -22394,6 +22395,7 @@ export const render = {
         const type = entity.type;
         if (type === 'ship' || type === 'drone' || type === 'freighter') {
           craftOptions.arenaId = this.state?.run?.arenaId || null;
+          craftOptions.run = this.state?.run || null;
           trackers.craft.updateCraftMicroMotion(entity, root, t, dt, craftOptions);
           trackers.crown.updateForgeCrown(entity, root, t, dt, craftOptions);
           trackers.boss.updateBossDressing(entity, root, t, dt, craftOptions);
@@ -30971,6 +30973,7 @@ export const render = {
               _craftMicroMotionOptions.playerId = this.state && this.state.playerId;
               _craftMicroMotionOptions.playerTargetId = this.state && this.state.player && this.state.player.targetId;
               _craftMicroMotionOptions.entities = this.state && this.state.entities;
+              _craftMicroMotionOptions.run = this.state && this.state.run;
               const tetherView = this.state && this.state.player && this.state.player.tether;
               _craftMicroMotionOptions.tetherActive = !!(tetherView && tetherView.active);
               _craftMicroMotionOptions.tetherTargetId = tetherView ? tetherView.targetId : null;

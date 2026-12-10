@@ -587,6 +587,8 @@ import {
   duplicateBombDropsFlash,
   causeSilhouetteSegments,
 } from './vfx/effectsCause.js';
+import { godRankShipParams } from './shipMicroMotion.js';
+import { swarmRankTotal } from '../data/swarmRanks.js';
 import { resolveAdditionalActionVfxReceipt } from './vfx/actionEventRecipes.js';
 import { spawnCausalStructuralBurst } from './combat/causalStructuralBurst.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
@@ -15281,7 +15283,7 @@ export const vfx = {
       out = this._driveScratch = {
         drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
         cruise: 0, reverse: 0, retroOnly: false, brake: 0,
-        hullFrac: 1, paceStretch: 1,
+        hullFrac: 1, paceStretch: 1, trailScale: 1,
       };
     }
     if (!e || isCeresWorkfleetPropulsion(e)) {
@@ -15289,6 +15291,7 @@ export const vfx = {
       out.cruise = 0; out.reverse = 0; out.retroOnly = false; out.brake = 0;
       out.dashFired = false;
       out.paceStretch = 1;
+      out.trailScale = 1;
       return out;
     }
     const frame = e._flightFrame || {};
@@ -15423,6 +15426,11 @@ export const vfx = {
       if (tumblePlumeStutterOn(stutterNow)) out.dashFired = true;
     }
     out.paceStretch = 1;
+    // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
+    // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
+    out.trailScale = e.id === this.state.playerId
+      ? godRankShipParams(swarmRankTotal(this.state && this.state.run)).trailScale
+      : 1;
     return out;
   },
 

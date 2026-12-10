@@ -202,9 +202,25 @@ function boltsRank0(ctx) { return boltsAtRanks(ctx, 0); }
 function boltsRank3(ctx) { return boltsAtRanks(ctx, 3); }
 function boltsRank12(ctx) { return boltsAtRanks(ctx, 12); }
 
+// God-rank ship stills (fh2-feel-swarm-curve-25): the same real rank record at 0, 6 and 12
+// total held ranks, so the ship presentation reads trail length, barrel heat and running
+// lights off swarmRankTotal like the live game does. Nothing else is staged.
+function godshipAtRanks(ctx, total) {
+  const { state } = ctx;
+  setStripRankNodes(state, total);
+  const pl = state.entities.get(state.playerId);
+  return { events: [], holdFrames: 3, ranks: total,
+    focus: pl && pl.pos ? { x: pl.pos.x, z: pl.pos.z } : null };
+}
+
+function godshipRank0(ctx) { return godshipAtRanks(ctx, 0); }
+function godshipRank6(ctx) { return godshipAtRanks(ctx, 6); }
+function godshipRank12(ctx) { return godshipAtRanks(ctx, 12); }
+
 export const STAGES = Object.freeze({
   slowtime, tumble, herobeat, shatter, bolts,
   'bolts-rank0': boltsRank0, 'bolts-rank3': boltsRank3, 'bolts-rank12': boltsRank12,
+  'godship-rank0': godshipRank0, 'godship-rank6': godshipRank6, 'godship-rank12': godshipRank12,
 });
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */

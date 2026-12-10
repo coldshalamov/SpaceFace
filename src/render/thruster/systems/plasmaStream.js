@@ -537,8 +537,13 @@ export class PlasmaStreamSystem {
     // stays the clearest thing on screen. Only enforce when the owner carries a hull radius
     // (live ships) or is actively boosting.
     const hasHullRadius = !!(owner && Number.isFinite(owner.radius) && owner.radius > 0);
+    // God-rank trail (fh2-feel-swarm-curve-25): the player stream scales the CX-086 cap
+    // x1 -> x2.5 with total held ranks (driveInfo.trailScale, 1 everywhere else).
+    const trailScale = Number.isFinite(driveInfo && driveInfo.trailScale)
+      ? Math.max(1, Math.min(2.5, driveInfo.trailScale))
+      : 1;
     const maxTrailCapWU = (hasHullRadius || boostSm > 0.01)
-      ? maxBoostTrailLengthWU(owner)
+      ? maxBoostTrailLengthWU(owner) * trailScale
       : 0;
     let reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
       * paceStretch

@@ -7,6 +7,8 @@
 //
 // Entry: ?dev=shipshot  (see main.js). Captures: kestrel_hero_live.jpg.
 import * as THREE from 'three';
+import { GOD_RANK_TOTAL } from '../data/swarmRanks.js';
+import { applyGodRankShipLook } from './shipMicroMotion.js';
 
 // The live scene has matrixWorldAutoUpdate=false (one walk per game frame in _renderPostRoute);
 // this off-loop tool refreshes it before its own renders.
@@ -95,6 +97,15 @@ export async function runShipShot(SF) {
   video.bloom = prevBloom; // restore
   // Top-down smallest-scale view (the §22 'silhouette at smallest camera scale' bullet, live).
   await captureAt('kestrel_topdown', [0, 70, 0.01]);
+
+  // God-rank ship look (fh2-feel-swarm-curve-25): the same hero mesh at GOD_RANK_TOTAL held
+  // ranks — running lights x2, barrel fins white-orange — through the live presentation's
+  // own params, then restored so the damage captures after this read authored.
+  try {
+    applyGodRankShipLook(mesh, GOD_RANK_TOTAL);
+    await captureAt('kestrel_godrank12', [34, 26, 34]);
+    applyGodRankShipLook(mesh, 0);
+  } catch (err) { console.error('[shipShot] godrank capture failed', err); }
 
   // Diagnostics report: draw calls / tris / frame-time. One sample isn't a p95, but it confirms the
   // pipeline runs and records the structure (real per-frame p95 needs the live loop on target HW).

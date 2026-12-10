@@ -66,6 +66,12 @@ export const STILLS = [
   { id: 'verb-bolts-rank0', replay: 'boss-iron_maw', tick: 800, stage: 'bolts-rank0', covers: 'Bolt strip at 0 total ranks: authored player bolt width, one bounce flash' },
   { id: 'verb-bolts-rank3', replay: 'boss-iron_maw', tick: 800, stage: 'bolts-rank3', covers: 'Bolt strip at 3 total ranks: player bolts 30% wider, one bounce flash' },
   { id: 'verb-bolts-rank12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts-rank12', covers: 'Bolt strip at 12 total ranks: player bolts 60% wider (cap), one bounce flash' },
+  // God-rank ship strip (fh2-feel-swarm-curve-25): the player ship close in the round-1
+  // opening frame at 0, 6 and 12 total held ranks — barrel-fin heat none/half/white-orange,
+  // running lights x1/x1.5/x2 (the trail cap scales live too; a held still cannot fly it).
+  { id: 'godship-rank0', replay: 'swarm-r1', tick: 100, stage: 'godship-rank0', covers: 'Player ship at 0 total ranks: cold barrels, running lights x1' },
+  { id: 'godship-rank6', replay: 'swarm-r1', tick: 100, stage: 'godship-rank6', covers: 'Player ship at 6 total ranks: barrel heat halfway, running lights x1.5' },
+  { id: 'godship-rank12', replay: 'swarm-r1', tick: 100, stage: 'godship-rank12', covers: 'Player ship at 12 total ranks (god): white-orange barrels, running lights x2' },
   // Place stills (fh2-look-world-place-stills): every place at play zoom, so each look job shoots a named stage.
   // `look.follow` is a host camera flag: 'boss' | 'station' (nearest station entity) | 'scene:<object name>'.
   { id: 'foundry-r1-t000', replay: 'swarm-r1', tick: 1, covers: 'Foundry round 1 reveal frame (start pocket)' },
