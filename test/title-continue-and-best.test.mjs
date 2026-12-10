@@ -49,21 +49,16 @@ test('Continue targets the older save with real progress when the newest slot is
   ], 'the under-five-seconds shell does not hide the older campaign');
 });
 
-test('a provisional Continue (no save registry yet) hands off latest; a settled one hands the exact slot', (t) => {
+test('Continue always hands the exact displayed slot, registry or not (one rule: newest with real progress; see continue-one-rule.test.mjs)', (t) => {
   storageFor(t, {
     'sf.save.index': JSON.stringify({
       auto: { savedAt: '2026-10-16T10:00:00.000Z', playtimeS: 4000 },
       1: { savedAt: '2026-10-15T10:00:00.000Z', playtimeS: 3600 },
     }),
   });
-  const provisional = pressContinue({ registry: null });
-  assert.deepEqual(provisional, [
-    { name: 'fade' }, { name: 'game:load', payload: { slot: 'latest' } },
-  ], 'before the registry exists, latest lets the save owner skip an unreadable newest slot');
-  const settled = pressContinue({ registry: { get: () => ({ name: 'save' }) } });
-  assert.deepEqual(settled, [
-    { name: 'fade' }, { name: 'game:load', payload: { slot: 'auto' } },
-  ], 'with the registry live, Continue hands over the displayed slot exactly');
+  const want = [{ name: 'fade' }, { name: 'game:load', payload: { slot: 'auto' } }];
+  assert.deepEqual(pressContinue({ registry: null }), want);
+  assert.deepEqual(pressContinue({ registry: { get: () => ({ name: 'save' }) } }), want);
 });
 
 // The title-door-ladder harness: mini-dom plus the dataset/layout shims the mount needs.

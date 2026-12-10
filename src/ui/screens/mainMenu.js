@@ -450,17 +450,6 @@ export function latestContinueSave(slots) {
   return latestSave(eligible);
 }
 
-/** The slot Continue hands to the save owner. Before the save registry exists (the streaming
- *  title), the choice came from persisted index cards, which can name an unreadable newest
- *  slot: 'latest' is the only spelling whose owner-side fallback skips past it. Once the
- *  registry is live the displayed slot is settled and is handed over exactly. */
-function titleContinueHandSlot(ctx, slot) {
-  try {
-    const sys = ctx && ctx.registry && typeof ctx.registry.get === 'function' ? ctx.registry.get('save') : null;
-    return sys ? slot : 'latest';
-  } catch (_) { return 'latest'; }
-}
-
 /** Swarm's best round on the door face, reread from the settled record each time the title
  *  shows, so a best set on the last run is standing there right after Run Over. Blank when
  *  no run has been played. The records store loads after the title is up; failures stay blank. */
@@ -1006,7 +995,7 @@ export const mainMenuScreen = {
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
         this._showContinueFade(ctx, String(loc));
-        ctx.bus.emit('game:load', { slot: titleContinueHandSlot(ctx, latest.slot) });
+        ctx.bus.emit('game:load', { slot: latest.slot });
         return;
       }
       case 'newGame': {
