@@ -20457,7 +20457,7 @@ export const render = {
           }
         }
       }
-      if (p.key === 'resolution' || p.key === 'renderGraph' || p.key == null) this.onResize();
+      if (p.key === 'resolution' || p.key === 'renderGraph' || p.key === 'pixelRatioCap' || p.key == null) this.onResize();
       // FOV: the feel system (feel.js) adds a transient punch on top of this base. We update the
       // camera's base fov here; feel.frame() re-derives its cached base from settings when no punch
       // is active, so the slider and the punch never fight.
@@ -26096,7 +26096,8 @@ export const render = {
       norm.bloom === false ? 0 : 1,
       norm.bloomStrength.toFixed(4),
       norm.bloomThreshold.toFixed(4),
-      typeof norm.exposure === 'number' ? norm.exposure.toFixed(4) : '',
+      // Brightness-adjusted exposure: a brightness-only change must miss the cache or the slider is a no-op.
+      exposedWithVideoBrightness(norm.exposure, video).toFixed(4),
       norm.acesToneMapping ? 1 : 0,
       // Must participate in the cache key, or a sector that changes the grade is a silent no-op.
       typeof norm.grade === 'number' ? norm.grade.toFixed(4) : '',
