@@ -540,4 +540,38 @@ function presenceServiceForStationByRep(stationId, repByFaction = {}) {
   return null;
 }
 
+// Hour-one faction cap (fh2-content-first-hour-first-board-and-faction-cap): the opening
+// hour shows at most four of the fourteen factions. The four are the ones the landed first
+// hour already puts on screen — the Concord desk that owns Helios and its rolled board
+// (faction_scn), the Fulfillment convoy walking the Tethys lane through Helios, the Archive
+// reading rooms at the Helios berth, and the Pitborn yards the episode sectors and the iron
+// claim answer to. Posting seams (the Helios first board in missionBoardOps) admit only
+// these ids while the first board is up; later hours keep the full fourteen.
+export const FIRST_HOUR_FACTION_CAP = 4;
+
+export const FIRST_HOUR_FACTION_IDS = freeze([
+  'faction_scn',
+  'faction_fulfillment',
+  'faction_archive',
+  'faction_pitborn',
+]);
+
+const FIRST_HOUR_FACTION_SET = new Set(FIRST_HOUR_FACTION_IDS);
+
+/** True when a faction may be shown/posted during hour one. */
+export function firstHourFactionAllowed(factionId) {
+  return FIRST_HOUR_FACTION_SET.has(factionId);
+}
+
+/** The hour-one subset of `factionIds`, de-duplicated in first-seen order, capped at four. */
+export function capFirstHourFactionIds(factionIds) {
+  const allowed = [];
+  for (const factionId of Array.isArray(factionIds) ? factionIds : []) {
+    if (!FIRST_HOUR_FACTION_SET.has(factionId) || allowed.includes(factionId)) continue;
+    allowed.push(factionId);
+    if (allowed.length >= FIRST_HOUR_FACTION_CAP) break;
+  }
+  return Object.freeze(allowed);
+}
+
 export default FACTION_PRESENCE_NODES;

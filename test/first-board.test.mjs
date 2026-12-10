@@ -1,0 +1,203 @@
+// fh2-content-first-hour-first-board-and-faction-cap: after the opening ticket, the Helios
+// board leads with three authored tickets — rope, ram, mine — from at most four factions,
+// until three starter tickets are settled. Driven through the live producer: real Helios
+// board offers from the missions system, real accept/settlement, the landed starter-step
+// and episode gates beside it. No five-beats onboarding sequence is invented here: that
+// rewrite lives in uncommitted onboarding working-tree files, so "first-board state" reads
+// the landed starterJobStep bag exactly as the board sync does.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createSimulation } from '../src/core/sim.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { SECTORS } from '../src/data/sectors.js';
+import {
+  FIRST_BOARD_DONE_TICKETS, FIRST_BOARD_TICKETS, firstBoardActive, starterJobStepsDone,
+} from '../src/data/starterJobs.js';
+import {
+  FIRST_HOUR_FACTION_CAP, FIRST_HOUR_FACTION_IDS, capFirstHourFactionIds, firstHourFactionAllowed,
+} from '../src/data/factionPresence.js';
+import { FACTION_KITS } from '../src/data/factions/index.js';
+import { missions } from '../src/systems/missions.js';
+import { fittingsFromDefaultModules } from '../src/systems/ships.js';
+
+const SEED = 4242;
+
+function helios() {
+  for (const sector of SECTORS) {
+    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
+    if (station) return { ...station, sectorId: sector.id };
+  }
+  return null;
+}
+
+function boot(starterId = 'starter_hitch') {
+  const starter = NEW_GAME_STARTERS.find((row) => row.id === starterId);
+  const sim = createSimulation({ seed: SEED, systems: [missions], updateOrder: [] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.player.credits = 5000;
+  const player = sim.spawn({
+    type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 8,
+  });
+  state.playerId = player.id;
+  state.player.activeShipIndex = 0;
+  state.player.ownedShips = [{
+    defId: starter.shipId,
+    fittings: fittingsFromDefaultModules(starter.shipId, starter.fittedModules),
+  }];
+  const info = helios();
+  state.world.currentSectorId = info.sectorId;
+  const payouts = [];
+  sim.bus.on('economy:grantCredits', (payload) => {
+    if (payload && String(payload.reason || '').startsWith('mission:')) payouts.push(payload.amount);
+  });
+  return { sim, state, player, info, payouts, missionsSys: sim.registry.get('missions') };
+}
+
+function firstBoardOffers(slots) {
+  return (slots || []).filter((offer) => offer && offer.source === 'firstBoard');
+}
+
+function offerByVerb(slots, verb) {
+  return (slots || []).find((offer) => offer && offer.params
+    && offer.params.firstBoardVerb === verb) || null;
+}
+
+test('the first board is three authored tickets, one verb each, inside the four-faction cap', () => {
+  assert.equal(FIRST_BOARD_TICKETS.length, 3);
+  assert.deepEqual(FIRST_BOARD_TICKETS.map((row) => row.verb), ['rope', 'ram', 'mine']);
+  assert.deepEqual(FIRST_BOARD_TICKETS.map((row) => row.type),
+    ['tow_recovery', 'bounty_hunt', 'mining_quota']);
+  assert.equal(FIRST_HOUR_FACTION_CAP, 4);
+  assert.equal(FIRST_HOUR_FACTION_IDS.length, 4, 'hour one names at most four factions');
+  const kitIds = new Set(FACTION_KITS.map((kit) => kit.id));
+  assert.equal(kitIds.size, 14, 'the cap is four of the fourteen factions');
+  for (const id of FIRST_HOUR_FACTION_IDS) assert.ok(kitIds.has(id), `${id} is a real faction`);
+  for (const row of FIRST_BOARD_TICKETS) {
+    assert.ok(firstHourFactionAllowed(row.factionId), `${row.id} posts from a capped faction`);
+  }
+  const distinct = capFirstHourFactionIds(FIRST_BOARD_TICKETS.map((row) => row.factionId));
+  assert.ok(distinct.length <= FIRST_HOUR_FACTION_CAP);
+  assert.deepEqual(capFirstHourFactionIds([...FIRST_HOUR_FACTION_IDS, 'faction_choir', 'faction_scn']),
+    [...FIRST_HOUR_FACTION_IDS], 'a fifth faction never enters the hour-one set');
+  assert.equal(firstHourFactionAllowed('faction_choir'), false);
+  assert.equal(FIRST_BOARD_DONE_TICKETS, 3);
+});
+
+test('live Helios board: starter step pinned first, then rope/ram/mine, factions capped', () => {
+  const h = boot();
+  try {
+    const slots = h.missionsSys.ensureBoard(h.info.id).slots;
+    const pinnedIndex = slots.findIndex((o) => o.source === 'starterJob');
+    assert.ok(pinnedIndex >= 0, 'the landed starter step is posted');
+    assert.equal(slots[pinnedIndex].params.starterStep, 1);
+    const board = firstBoardOffers(slots);
+    assert.equal(board.length, 3, 'all three first-board tickets post');
+    assert.deepEqual(board.map((o) => o.params.firstBoardVerb), ['rope', 'ram', 'mine']);
+    assert.deepEqual(board.map((o) => o.type), ['tow_recovery', 'bounty_hunt', 'mining_quota']);
+    assert.deepEqual(board.map((o) => o.reward_cr), [520, 500, 420],
+      'pays reuse the landed chain rates per verb');
+    for (const offer of board) {
+      assert.ok(firstHourFactionAllowed(offer.factionId), `${offer.id} faction inside the cap`);
+      assert.equal(offer.destStationId, 'station_helios');
+    }
+    const shownFactions = new Set(slots.map((o) => o.factionId).filter(Boolean));
+    assert.ok(shownFactions.size <= FIRST_HOUR_FACTION_CAP,
+      `the whole first board shows ${shownFactions.size} factions, at most four`);
+    // The three tickets sit at the head of the choice: behind the pinned starter step and
+    // ahead of the first rolled row (a set-piece row may head the board from another seam).
+    const firstBoardIndex = slots.findIndex((o) => o.source === 'firstBoard');
+    assert.ok(pinnedIndex < firstBoardIndex, 'starter step posts ahead of the first board');
+    const firstRolledIndex = slots.findIndex((o, i) => i > firstBoardIndex && !o.source);
+    assert.ok(firstRolledIndex > firstBoardIndex + 2,
+      'all three verb tickets post ahead of the rolled rows');
+  } finally { h.sim.dispose(); }
+});
+
+test('live producer: the mine ticket accepts and settles, the ram ticket refuses the Hitch, rope accepts', () => {
+  const h = boot('starter_hitch');
+  try {
+    const slots = h.missionsSys.ensureBoard(h.info.id).slots;
+    const mine = offerByVerb(slots, 'mine');
+    assert.ok(mine, 'the mine ticket is on the board');
+    assert.equal(h.missionsSys.acceptMission(mine.id), true);
+    const mineMission = h.state.missions.active
+      .find((row) => row.params && row.params.firstBoardVerb === 'mine');
+    assert.ok(mineMission && mineMission.type === 'mining_quota');
+    h.sim.bus.emit('mining:yield', {
+      commodityId: mineMission.params.cmdtyId, qty: mineMission.objectiveTarget, minerId: h.state.playerId,
+    });
+    assert.equal(h.state.missions.active.some((row) => row.id === mineMission.id), false,
+      'the mine ticket settled through the ordinary mining seam');
+    assert.ok(h.payouts.includes(420), 'the mine ticket paid its board rate');
+
+    // The ram ticket follows the landed starter-ram convention: readable, refused at accept
+    // without the plate the Hitch does not carry.
+    const ram = offerByVerb(firstBoardOffers(h.missionsSys.ensureBoard(h.info.id).slots), 'ram');
+    assert.ok(ram, 'the ram ticket is still posted');
+    assert.equal(h.missionsSys.acceptMission(ram.id), false,
+      'the Hitch cannot take the ram ticket without the plate');
+    assert.equal(h.state.missions.active.some((row) => row.params && row.params.firstBoardVerb === 'ram'),
+      false, 'no ram mission went active');
+
+    const rope = offerByVerb(firstBoardOffers(h.missionsSys.ensureBoard(h.info.id).slots), 'rope');
+    assert.ok(rope);
+    assert.equal(h.missionsSys.acceptMission(rope.id), true);
+    const ropeMission = h.state.missions.active
+      .find((row) => row.params && row.params.firstBoardVerb === 'rope');
+    assert.ok(ropeMission && ropeMission.type === 'tow_recovery', 'the rope ticket arms as a tow');
+  } finally { h.sim.dispose(); }
+});
+
+test('the ram ticket accepts on a hull carrying the plate (the Mule)', () => {
+  const h = boot('starter_mule');
+  try {
+    const slots = h.missionsSys.ensureBoard(h.info.id).slots;
+    assert.equal(firstBoardOffers(slots).length, 3, 'the Mule sees the same three tickets');
+    const ram = offerByVerb(slots, 'ram');
+    assert.ok(ram);
+    assert.equal(h.missionsSys.acceptMission(ram.id), true);
+    const mission = h.state.missions.active
+      .find((row) => row.params && row.params.firstBoardVerb === 'ram');
+    assert.ok(mission && mission.type === 'bounty_hunt');
+    assert.equal(mission.params.markName, 'Kestrel Vale');
+  } finally { h.sim.dispose(); }
+});
+
+test('the first board retires at three settled starter tickets; the episode gate is unchanged', () => {
+  const h = boot();
+  try {
+    h.state.missions.starterJobStep = { starter_hitch: 1 };
+    const withEpisode = h.missionsSys.ensureBoard(h.info.id).slots;
+    assert.ok(withEpisode.some((o) => o.source === 'starterEpisode'),
+      'the landed episode row still posts after ticket one');
+    assert.equal(firstBoardOffers(withEpisode).length, 3,
+      'the first board still leads beside the episode');
+
+    h.state.missions.starterJobStep = { starter_hitch: 3 };
+    for (const board of Object.values(h.state.missions.boards || {})) board.refreshEpoch = -1;
+    const after = h.missionsSys.ensureBoard(h.info.id).slots;
+    assert.equal(firstBoardOffers(after).length, 0, 'three tickets done: ordinary board again');
+    assert.ok(after.some((o) => o.source === 'starterJob' && o.params.starterStep === 4),
+      'the Hitch chain continues at step 4 on the ordinary board');
+    assert.equal(firstBoardActive(h.state), false);
+  } finally { h.sim.dispose(); }
+});
+
+test('previous-shape saves load: missing and partial starter bags read the board window honestly', () => {
+  const stateWithBag = (bag) => ({
+    player: { ownedShips: [{ defId: 'ship_kestrel', fittings: [] }], activeShipIndex: 0 },
+    missions: { starterJobStep: bag == null ? {} : { starter_hitch: bag }, episodes: {}, active: [] },
+  });
+  assert.equal(firstBoardActive(stateWithBag(undefined)), true, 'a fresh save gets the first board');
+  assert.equal(firstBoardActive(stateWithBag(2)), true, 'two tickets done: one ticket of window left');
+  assert.equal(firstBoardActive(stateWithBag(3)), false, 'three done: window closed');
+  assert.equal(firstBoardActive({
+    player: { ownedShips: [], activeShipIndex: 0 }, missions: { starterJobStep: {}, active: [] },
+  }), false, 'no hull aboard: no authored board');
+  assert.equal(firstBoardActive(null), false);
+  assert.equal(starterJobStepsDone(stateWithBag(undefined), 'starter_hitch'), 0,
+    'the landed bag reader is untouched');
+});

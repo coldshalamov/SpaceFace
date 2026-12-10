@@ -42,7 +42,8 @@ import { TENDER_HAUL_TUNING, TENDER_HAUL_TYPE, buildTenderOffer } from '../data/
 import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperation, getPickSideStake } from '../story/campaign47a/index.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, nextStarterStep, starterEpisodeOfferIdsReady } from '../data/starterJobs.js';
+import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, starterEpisodeOfferIdsReady } from '../data/starterJobs.js';
+import { capFirstHourFactionIds } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { raceCourseForSector } from '../data/raceCourses.js';
 import { attachTwistClauses, isMissionConditionRow, missionConditionById, serializableMissionCondition } from '../data/missionConditions.js';
@@ -1458,6 +1459,7 @@ export const missionBoardOps = {
       if (trapIdx >= 0) offers[trapIdx] = seedHeliosOfferTrap(offers[trapIdx]);
       this._injectStarterJob(info, offers, S);
       this._injectStarterEpisodeOffer(info, offers, S);
+      this._injectFirstBoardOffers(info, offers, S, true);
     }
     this._markFeaturedOffer(offers, info, epoch);
     return offers.map((offer) => referenceTrapRefusal(offer, this.state));
@@ -1529,7 +1531,89 @@ export const missionBoardOps = {
     const before = board.slots.length;
     this._injectStarterJob(info, board.slots, before + 2);
     this._injectStarterEpisodeOffer(info, board.slots, before + 2);
-    return board.slots.length !== before;
+    const firstBoardChanged = this._injectFirstBoardOffers(info, board.slots, before + 3);
+    // The authored first board retires the moment its third ticket settles: a retained board
+    // from the first-board window drops its first-board rows on the next sync instead of
+    // carrying them into the ordinary rolled board. Accepted rows already left the slots.
+    let pruned = false;
+    if (!firstBoardActive(this.state)) {
+      const kept = board.slots.filter((offer) => !(offer && offer.source === 'firstBoard'));
+      if (kept.length !== board.slots.length) { board.slots = kept; pruned = true; }
+    }
+    return pruned || firstBoardChanged || board.slots.length !== before;
+  },
+
+  /**
+   * The fixed first board (fh2-content-first-hour-first-board-and-faction-cap; rows and the
+   * three-ticket window live in starterJobs.js): while the window is up, the Helios board
+   * leads — behind the pinned starter step and any ready episode row — with the three
+   * authored verb tickets (rope, ram, mine), each on an ordinary rolled offer body so
+   * accept/settle/save need no special case. The hour-one faction cap is enforced here at
+   * the posting seam: a row whose faction falls outside factionPresence's first-hour set
+   * never posts. Deduped by firstBoardId on the board and in the active list, like the
+   * starter step above it.
+   */
+  _injectFirstBoardOffers(info, offers, cap, shedTail = false) {
+    if (!info || info.id !== 'station_helios' || !Array.isArray(offers)) return false;
+    if (!firstBoardActive(this.state)) return false;
+    const allowedFactions = new Set(capFirstHourFactionIds(FIRST_BOARD_TICKETS.map((row) => row.factionId)));
+    const active = (this.state.missions && this.state.missions.active) || [];
+    const headEnd = offers.findIndex((offer) => offer && offer.source !== 'starterJob' && offer.source !== 'starterEpisode');
+    let slot = headEnd < 0 ? offers.length : headEnd;
+    let posted = false;
+    for (const row of FIRST_BOARD_TICKETS) {
+      if (!allowedFactions.has(row.factionId)) continue;
+      const named = (offer) => offer && offer.params && offer.params.firstBoardId === row.id;
+      if (offers.some(named) || active.some(named)) continue;
+      const offer = this._rollOffer(row.type, info, () => 0.2, 0, 90, { attachConditions: false });
+      if (!offer) continue;
+      offer.id = `first-board-${row.verb}`;
+      offer.title = row.title;
+      offer.reward_cr = row.rewardCr;
+      offer.collateral_cr = 0;
+      offer.riskTier = 0;
+      offer.source = 'firstBoard';
+      offer.factionId = row.factionId;
+      offer.params = offer.params || {};
+      offer.params.firstBoardId = row.id;
+      offer.params.firstBoardVerb = row.verb;
+      if (row.requiredModule) offer.params.requiredModule = row.requiredModule;
+      if (row.cmdtyId) { offer.params.cmdtyId = row.cmdtyId; offer.params.qty = row.qty; }
+      if (row.runnerName) {
+        offer.params.markName = row.runnerName;
+        offer.brief = `${row.runnerName} is running the Helios lane. The plate closes the writ. A gun does not.`;
+        offer.summary = offer.brief;
+        const prior = offer.storyTarget && typeof offer.storyTarget === 'object' ? offer.storyTarget : {};
+        offer.storyTarget = {
+          ...prior,
+          id: prior.id || `mark:${offer.id}`,
+          name: row.runnerName,
+          label: `${row.runnerName.toUpperCase()} — RUNNER`,
+          role: prior.role || 'board_writ',
+        };
+      }
+      offer.destStationId = info.id;
+      offer.destSectorId = info.sectorId;
+      offers.splice(slot, 0, offer);
+      slot += 1;
+      posted = true;
+    }
+    if (posted && shedTail) {
+      // Generation only: the fresh board sheds rolled tail rows to the cap so the authored
+      // head fits. Authored rows (starter step, episodes, first board) are never truncated
+      // away. The sync path never sheds an existing offer (the landed append-only contract
+      // the episode sync tests pin): it posts missing rows and lets the board grow.
+      while (offers.length > cap) {
+        let drop = -1;
+        for (let i = offers.length - 1; i >= 0; i--) {
+          const source = offers[i] && offers[i].source;
+          if (source !== 'starterJob' && source !== 'starterEpisode' && source !== 'firstBoard') { drop = i; break; }
+        }
+        if (drop < 0) break;
+        offers.splice(drop, 1);
+      }
+    }
+    return posted;
   },
 
   /**

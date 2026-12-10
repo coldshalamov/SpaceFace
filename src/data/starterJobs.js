@@ -176,3 +176,44 @@ export function starterEpisodeOfferIdsReady(state) {
   if (sluiceRunEpisodeOfferReady(state)) ids.push(SLUICE_RUN_EPISODE_ID);
   return ids;
 }
+
+// The fixed first board (fh2-content-first-hour-first-board-and-faction-cap): after the opening
+// ticket is offered, the Helios board leads with three authored tickets — one per verb (rope,
+// ram, mine) — so the first choice is which way to fly, not a wall of rolled rows. The rows
+// ride the ordinary offer types (tow_recovery / bounty_hunt / mining_quota) through the landed
+// board sync in missionBoardOps, behind the pinned starter step and the episode rows; each
+// names its posting faction, and the board sync only posts rows whose faction is inside the
+// first-hour cap owned by factionPresence.js. Pays reuse the landed chain rates for the same
+// verb (rope 520 first-tow, ram 500 first writ, iron 420 first cut). The board stays authored
+// until three starter tickets are settled (the landed starterJobStep bag — no new save shape);
+// a save at three or more, or with no starter hull active, reads the ordinary rolled board.
+// The ram row follows the landed starter-ram convention: readable by any hull, refused at
+// accept without the plate. The five-beats onboarding sequence this brief was written against
+// has not landed in HEAD (its rewrite is uncommitted working-tree work in onboarding files this
+// job does not touch), so "after the ticket" here reads the landed starter-step state instead.
+export const FIRST_BOARD_DONE_TICKETS = 3;
+
+export const FIRST_BOARD_TICKETS = Object.freeze([
+  Object.freeze({
+    id: 'first_board_rope', verb: 'rope', type: 'tow_recovery', factionId: 'faction_scn',
+    title: 'Rope the drifting claim buoy home', rewardCr: 520,
+  }),
+  Object.freeze({
+    id: 'first_board_ram', verb: 'ram', type: 'bounty_hunt', factionId: 'faction_fulfillment',
+    title: 'Ram the lane runner', runnerName: 'Kestrel Vale', requiredModule: 'mod_ram_plate',
+    rewardCr: 500,
+  }),
+  Object.freeze({
+    id: 'first_board_mine', verb: 'mine', type: 'mining_quota', factionId: 'faction_pitborn',
+    title: 'Cut 2 iron for the yards', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420,
+  }),
+]);
+
+/** True while the authored first board leads the Helios board for this save. */
+export function firstBoardActive(state) {
+  const ship = activeOwnedShip(state);
+  if (!ship) return false;
+  const job = starterJobForShip(ship.defId);
+  if (!job) return false;
+  return starterJobStepsDone(state, job.id) < FIRST_BOARD_DONE_TICKETS;
+}
