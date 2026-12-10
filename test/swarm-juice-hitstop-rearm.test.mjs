@@ -1,5 +1,7 @@
-// R10: a sustained kill storm keeps the clock normal. Champion defeat alone has a
-// short Swarm chase hold, with an admission budget on the presentation clock.
+// R10: a sustained kill storm keeps the clock normal. Champion defeat arms the boss-break
+// camera LOOK only — the camera-only hold and its presentation re-arm are deleted
+// (fh2-feel-verbs-time-beats-presentation). Rule: one 45 ms world stop through timeBeats,
+// no camera hold — the hero stop is named by hero:beat (sim gate) and held by timeBeats.js.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -89,9 +91,12 @@ function defeatChampion(h, wave) {
   kill(h, { runWave: wave, boss: { kind: 'swarm', wave: wave } }, true);
 }
 
-test('champion defeat owns one 50 ms chase hold with an 800 ms presentation re-arm', () => {
+test('champion defeat arms the boss-break look and never a camera hold — one 45 ms world stop through timeBeats, no camera hold', () => {
   const h = boot();
   const camera = h.state.render.cameraCtrl = createChaseCamera(h.state);
+  const looks = [];
+  const requestLook = camera.requestLook.bind(camera);
+  camera.requestLook = (req) => { looks.push(req); return requestLook(req); };
   const feel = initFeel(h);
   const defeats = [];
   const stingers = [];
@@ -101,19 +106,16 @@ test('champion defeat owns one 50 ms chase hold with an 800 ms presentation re-a
     defeatChampion(h, 5);
     assert.equal(camera.holdRemaining(), 0, 'capital kill does not add a longer hold');
     feel.frame(DT, h.state);
-    assert.equal(camera.holdRemaining(), 0.05);
-    assert.equal(h.state.timeScale, 1);
-    camera.follow(0.06);
-    assert.equal(camera.holdRemaining(), 0);
+    assert.equal(camera.holdRemaining(), 0, 'the camera-only hold is gone: defeat arms no hold');
+    assert.deepEqual(looks.map((l) => l.kind), ['bossBreak'], 'the boss-break look is asked for, once');
+    assert.equal(h.state.timeScale, 1, 'feel never writes the clock — timeBeats owns the bend');
 
-    feel.frame(0.79, h.state);
     defeatChampion(h, 10);
     feel.frame(0, h.state);
-    assert.equal(camera.holdRemaining(), 0, 'a second champion cannot bypass presentation re-arm');
-    feel.frame(0.02, h.state);
+    assert.equal(camera.holdRemaining(), 0, 'a second champion arms no hold either (no presentation re-arm left)');
     defeatChampion(h, 15);
     feel.frame(0, h.state);
-    assert.equal(camera.holdRemaining(), 0.05, 'elapsed presentation time re-arms while sim time is unchanged');
+    assert.equal(camera.holdRemaining(), 0);
     assert.deepEqual(defeats, [5, 10, 15]);
     assert.equal(stingers.length, 3);
     assert.equal(h.state.timeScale, 1);
@@ -123,14 +125,18 @@ test('champion defeat owns one 50 ms chase hold with an 800 ms presentation re-a
   }
 });
 
-test('reduced and off effects skip the hero hold, and explicit Pause owns its own clock', () => {
+test('reduced and off effects skip the boss-break look, and explicit Pause owns its own clock', () => {
   for (const effects of ['reduced', 'off']) {
     const h = boot({ effects });
     const camera = h.state.render.cameraCtrl = createChaseCamera(h.state);
+    const looks = [];
+    const requestLook = camera.requestLook.bind(camera);
+    camera.requestLook = (req) => { looks.push(req); return requestLook(req); };
     const feel = initFeel(h);
     defeatChampion(h, 5);
     feel.frame(DT, h.state);
     assert.equal(camera.holdRemaining(), 0);
+    assert.deepEqual(looks.filter((l) => l.kind === 'bossBreak'), [], 'non-full effects ask for no boss-break look');
     assert.equal(h.state.timeScale, 1);
     feel.destroy();
     swarmJuice.destroy();
