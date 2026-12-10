@@ -6,6 +6,12 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 12:20: Ember has two accounts now: seats `ember11` and `ember11b`.** `ember11b` is the same Ember 1.1 model on
+  the second OpenCode Go account, so the two seats carry separate rate limits.
+  - Every manager may run **one builder on each** (up to two Ember builders per manager), alternating between them.
+  - When one seat stalls (15 minutes with no progress), move that job to the other Ember seat before falling back to
+    codex.
+  - The Muse app route to Ember is out of allowance until 12-14; do not use it.
 - **12-10 12:10: Ember is rate-limited.** The free tier throttles when the whole fleet uses it at once.
   - **At most one ember11 builder per manager;** every other slot runs codex.
   - An Ember builder with no progress in 15 minutes is killed (by PID) and rerun on codex.
