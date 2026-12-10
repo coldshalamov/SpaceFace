@@ -3455,6 +3455,9 @@ export const HUD_CSS = `
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
     .sf-target-edge .sf-objarrow__chev { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
+    /* the slam title's spray shadow outranks the juice layer's forced-colours none
+       by specificity; remove it at matching specificity here */
+    .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
   }
   ${MOBILE_FLIGHT_LAYOUT_CSS}
   `;

@@ -1585,5 +1585,8 @@ html.sf-reduce-motion .sf-swhud__boss-fill {
   .sf-swhud__round, .sf-swhud__boss, .sf-swhud__purse, .sf-swhud__lv, .sf-swhud__picks, .sf-swhud__chain {
     background: Canvas; color: CanvasText; text-shadow: none;
   }
+  /* the chapter name's own spray shadow is a direct rule, so the plate's none above
+     (inherited) would lose to it; forced colours remove it at the element itself */
+  .sf-swhud__round-name { text-shadow: none; }
 }
 `;
