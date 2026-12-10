@@ -59,11 +59,14 @@ export function injectManifestLayouts(doc = globalThis.document) {
     ${MF} .manifest-label { text-transform:none; letter-spacing:0; font-weight:600; font-size:13px; color:rgb(242 240 234 / .64); }
     ${MF} .manifest-table { border:1px solid rgb(255 255 255 / .13); border-radius:8px; background:#121d1f; }
     ${MF} .manifest-card { border:1px solid rgb(255 255 255 / .13); border-radius:8px; background:#1a2422; box-shadow:none; }
-    ${MF} button.manifest-card:enabled:is(:hover,:focus-visible) { background:#22302b; border-color:var(--suit); box-shadow:none; }
+    ${MF} button.manifest-card.sf-key:enabled:is(:hover,:focus-visible) { background:#22302b; border-color:var(--suit); box-shadow:none; }
     ${MF} .manifest-rank { box-shadow:none; border-radius:0 0 4px 4px; }
     ${MF} .sf-key { border-radius:8px; min-height:40px; box-shadow:none; }
     ${MF} .sf-key:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-    ${MF} .sf-key:not(.sf-key--ghost):not(.sf-key--text):not([disabled]):is(:hover,:focus-visible) { background:#ffcf5c; border-color:#ffcf5c; }
+    /* a manifest card is an sf-key too, but it is a playing card, not a gold key: the generic gold
+       hover/focus fill (more specific than the card rules below) painted it gold under paper text
+       at ~1.2:1. Cards keep their own dark hover/focus below. */
+    ${MF} .sf-key:not(.sf-key--ghost):not(.sf-key--text):not(.manifest-card):not([disabled]):is(:hover,:focus-visible) { background:#ffcf5c; border-color:#ffcf5c; }
     ${MF} .sf-key--ghost { background:#1a1a1d; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
     ${MF} .sf-key--ghost:is(:hover,:focus-visible) { background:#26262a; border-color:rgb(255 255 255 / .13); color:#f2f0ea; }
     ${MF} .sf-key--ghost[disabled], ${MF} .sf-key--ghost[aria-disabled="true"] { opacity:1; background:#1a1a1d; border-color:rgb(255 255 255 / .08); color:rgb(242 240 234 / .64); }
@@ -100,7 +103,7 @@ export function injectManifestLayouts(doc = globalThis.document) {
     ${MF} .manifest-suit { color:var(--suit); margin:10px 12px 2px; font-size:12px; }
     ${MF} .manifest-card-name { font:690 clamp(17px,1.28vw,21px)/1.12 var(--dp-face-label); letter-spacing:-.018em; margin:0 12px; }
     ${MF} .manifest-card-copy { color:#d1d7cf; font:450 13px/1.38 var(--dp-face-read); margin:5px 12px 0; }
-    ${MF} button.manifest-card:enabled:is(:hover,:focus-visible) { background:#30413a; color:var(--paper);
+    ${MF} button.manifest-card.sf-key:enabled:is(:hover,:focus-visible) { background:#30413a; color:var(--paper);
       border-color:var(--suit); box-shadow:inset 0 -2px var(--suit); }
     ${MF} .manifest-portfolio { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:12px 0 16px; border-block:1px solid var(--rule); }
     ${MF} .manifest-hold { padding:13px 9px 14px 0; min-width:0; }

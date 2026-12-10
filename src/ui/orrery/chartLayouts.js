@@ -82,6 +82,14 @@ ${C} .gm-search-input.k-input { padding-bottom:10px !important; caret-color:rgb(
 ${C} .gm-search-input.k-input:focus { background:linear-gradient(0deg, transparent 5px, rgb(248 244 234) 5px 7px, transparent 7px) 0 100% / 100% 100% no-repeat,
     linear-gradient(0deg, transparent 2px, rgb(${BONE} / .44) 2px 10px, transparent 10px) 0 100% / 100% 100% no-repeat,
     repeating-linear-gradient(90deg, rgb(${BONE} / .6) 0 1.5px, transparent 1.5px 9px) 0 100% / 100% 3px no-repeat !important; }
+/* search palette: the panel was narrower than its rows — a place name and its detail (or the
+   services line) printed past the panel's right edge, and the last row was sliced at the fold.
+   A wider panel, rows that may shrink and wrap instead of overflowing, and a height that uses
+   the space under the header keep every row inside the card. Desktop only; the phone sheet owns
+   its full-width panel. */
+${DESK} .gm-search-results { width:min(460px, calc(100vw - 28px)) !important; max-height:min(560px, calc(100dvh - 190px)) !important; }
+${DESK} .gm-search-item :is(.gm-search-item-name, .gm-search-item-detail, .gm-search-services) { min-width:0 !important; overflow-wrap:anywhere !important; }
+${DESK} .gm-search-item .gm-search-place > * { min-width:0 !important; }
 ${C} .gm-weather { text-shadow:0 1px 12px rgb(5 7 10 / .8); }
 ${C} .gm-weather-head { color:rgb(${BONE} / .86); }
 
@@ -110,9 +118,15 @@ ${C} .gm-left-rail { background:${SPINE} !important; background-attachment:local
    maskless rail (the deckplate's own forced-colors block). */
 ${C}[data-layout="wide"] .gm-left-rail {
   padding-bottom:34px !important;
+  /* bounded scroller: with Route alternatives open the rail's content is taller than its card, and
+     overflow:visible let the last rows (and the planner note) print past the card onto the map and
+     under the foot. The rows now scroll inside the card; the mask fade above still softens the fold. */
+  max-height:100% !important; min-height:0 !important; overflow-y:auto !important; overflow-x:hidden !important;
+  overscroll-behavior:contain !important; scrollbar-width:thin !important;
   -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 36px), transparent) !important;
   mask-image:linear-gradient(180deg, #000 calc(100% - 36px), transparent) !important;
 }
+${C}[data-layout="wide"] .gm-rail-item { padding-top:2px !important; padding-bottom:2px !important; }
 @media (forced-colors:active) { ${C}[data-layout="wide"] .gm-left-rail { -webkit-mask-image:none !important; mask-image:none !important; } }
 ${C} .gm-rail-sec { position:relative; background:none !important; border:0 !important; padding:2px 0 !important; }
 ${C} .gm-rail-sum { position:relative; padding:3px 0 3px 34px !important; min-height:26px; align-items:center !important; white-space:nowrap !important;
@@ -644,7 +658,7 @@ ${F} :is(button, .k-word, summary, input, select, a, [role="button"], [role="lin
   outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
 
 /* the four plates */
-${F} .gm-head { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 8px !important; }
+${F} .gm-head { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 12px !important; }
 ${F} .gm-left-rail { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
 ${F} .gm-right-inspector { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:14px !important; }
 ${F} .gm-navfoot { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; padding:12px 18px 10px !important; }
