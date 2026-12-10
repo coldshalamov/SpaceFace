@@ -13,6 +13,11 @@
 - **Deletes:** String-keyed tick-path sorts and quadratic dedupes.
 - **Done means on:** On. No flag, no default-off switch.
 - **Check:** node --test test/string-key-sorts.test.mjs; check:sim and lock through own-tree (replay-exact). Replay-exact: every replay and the check:sim golden stay unchanged; a moved hash is a bug in this job.
+- **Lead ruling (12-09, verified at HEAD — resolves the determinism contradiction in the design call above):**
+  1. **Replay-exact wins.** The toy-pass "iterate index order instead of sorted bodies" change is REJECTED: `_tickToys` delivers impulses/emits sequentially per entity, so candidate-set order is behaviour. Instead every converted sort is decorate-once with key computed once per element and the IDENTICAL String(id) ordering preserved — same output order bit-for-bit, check:sim golden unchanged, moved hash = bug. The two-spawn-order impulse test proves the decorate-once equivalence, not an index-order switch.
+  2. **Spec committed:** perf.string-key-sorts.md landed at eaaf27f67b1 (was untracked). Its P1/P3-P8 site list is the scope; reconcile against HEAD before building (several sites already landed: sim-02 removed wave-director minting, sim-47 did copyBucket — do NOT redo copyBucket; survivalWave/swarmChain may be no-ops — verify and report per site).
+  3. **Remaining verified sites at HEAD:** fields.js well-grind sort :2456, cmpEntityId def :3197 uses :3654/:3667, _releasedIds sort :3685; survivalArena compareEntityIds :1008-1014 uses :1040/:1099, inline String tie-break :3084.
+  4. **Blocker stands:** survivalArena.js is MM dirty (staged swallowAt removal + unstaged entityIndexLane refactor overlapping job-34 regions) owned by another agent — do not dispatch until it lands/clears. When dispatched: own-commit begin per file, own hunks only.
 - **Budget:** 90 minutes. **Seat:** lane
 - **Depends on:** fh2-engine-sim-02
 - **Wave:** 1
