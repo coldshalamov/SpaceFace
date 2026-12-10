@@ -2,13 +2,14 @@
 // (advisor call 2 / R16). This file owns only the record shape and the shipped table. The
 // runner (fh2-content-first-hour-episode-frame, src/systems/adventureEpisodes.js) consumes a
 // row through `episodeForSite` and builds its cast with `composeEncounter(recipe)` later;
-// nothing here calls the composer.
+// nothing here calls the composer (the formation list and job lookup are imported from their
+// owners so a typo fails validation instead of silently at spawn).
 //
 // Row shape, frozen:
 //   { id, name, sectorId, siteId, ring: { radiusWu }, recipe, champion, kilnLine,
 //     rewardItemId, rewardCr, requires }
-//   recipe   — a composeEncounter recipe: { groups: [{ cast: [{ enemyId, count }],
-//              formation?, entrance? }] }. Validated structurally here, built by the runner.
+//   recipe   — a composeEncounter recipe: { id (= row.id), groups: [{ cast: [{ enemyId,
+//              count }], formation?, entrance? }] }. Validated here, built by the runner.
 //   champion — { affixId, ...extra hull fields } | null.
 //   requires — episode ids that must already be cleared to arm this one.
 //
@@ -16,6 +17,9 @@
 // every nested part of a row you add (row, ring, recipe and its groups/cast, champion, requires).
 // Clearing an episode is save progress, not table state: `mission_save.episodes` starts as {}
 // (registered in src/data/firstHourProfileKeys.js) and gains `{ clearedAt: simTime }` per id.
+
+import { enemyJobFor } from './enemyJobs.js';
+import { ENCOUNTER_FORMATIONS } from '../systems/encounterComposer.js';
 
 export const ADVENTURE_EPISODES = Object.freeze([]);
 
@@ -49,9 +53,15 @@ export function validateEpisode(row) {
 
   if (!isPlainObject(row.recipe)) {
     fail('recipe', 'a plain object with at least one group is required');
-  } else if (!Array.isArray(row.recipe.groups) || row.recipe.groups.length === 0) {
-    fail('recipe.groups', 'at least one group is required');
   } else {
+    if (!isNonEmptyString(row.recipe.id)) {
+      fail('recipe.id', 'a non-empty string equal to the episode id is required');
+    } else if (row.recipe.id !== row.id) {
+      fail('recipe.id', 'must equal the episode id so plan group ids name this episode');
+    }
+    if (!Array.isArray(row.recipe.groups) || row.recipe.groups.length === 0) {
+      fail('recipe.groups', 'at least one group is required');
+    } else {
     row.recipe.groups.forEach((group, gi) => {
       if (!isPlainObject(group)) {
         fail(`recipe.groups[${gi}]`, 'a plain object is required');
@@ -61,21 +71,23 @@ export function validateEpisode(row) {
         fail(`recipe.groups[${gi}].cast`, 'at least one cast entry is required');
       } else {
         group.cast.forEach((entry, ci) => {
-          if (!isPlainObject(entry) || !isNonEmptyString(entry.enemyId)) {
-            fail(`recipe.groups[${gi}].cast[${ci}].enemyId`, 'a non-empty string is required');
+          if (!isPlainObject(entry) || !enemyJobFor(entry.enemyId)?.job) {
+            fail(`recipe.groups[${gi}].cast[${ci}].enemyId`, 'a known enemy id with a combat job is required');
           }
           if (!isPlainObject(entry) || !(Number.isInteger(entry.count) && entry.count >= 1)) {
             fail(`recipe.groups[${gi}].cast[${ci}].count`, 'a positive integer is required');
           }
         });
       }
-      if (group.formation !== undefined && !isNonEmptyString(group.formation)) {
-        fail(`recipe.groups[${gi}].formation`, 'a non-empty string is required when present');
+      if (group.formation !== undefined && !ENCOUNTER_FORMATIONS.includes(group.formation)) {
+        fail(`recipe.groups[${gi}].formation`,
+          `one of ${ENCOUNTER_FORMATIONS.join(', ')} is required when present`);
       }
       if (group.entrance !== undefined && !isPlainObject(group.entrance)) {
         fail(`recipe.groups[${gi}].entrance`, 'a plain object is required when present');
       }
     });
+    }
   }
 
   if (row.champion !== null) {
@@ -96,8 +108,16 @@ export function validateEpisode(row) {
 
   if (!Array.isArray(row.requires)) {
     fail('requires', 'an array of episode ids is required');
-  } else if (row.requires.some((entry) => !isNonEmptyString(entry))) {
-    fail('requires', 'every entry must be a non-empty episode id');
+  } else {
+    if (row.requires.some((entry) => !isNonEmptyString(entry))) {
+      fail('requires', 'every entry must be a non-empty episode id');
+    }
+    if (isNonEmptyString(row.id) && row.requires.includes(row.id)) {
+      fail('requires', 'an episode cannot require itself');
+    }
+    if (new Set(row.requires).size !== row.requires.length) {
+      fail('requires', 'episode ids must not repeat');
+    }
   }
 
   return issues;

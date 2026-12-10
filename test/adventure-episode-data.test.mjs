@@ -11,7 +11,7 @@ import {
   ADVENTURE_EPISODES, episodeForSite, validateEpisode,
 } from '../src/data/adventureEpisodes.js';
 import { firstHourRowsFor } from '../src/data/firstHourProfileKeys.js';
-import { composeEncounter } from '../src/systems/encounterComposer.js';
+import { composeEncounter, ENCOUNTER_FORMATIONS } from '../src/systems/encounterComposer.js';
 import { missions, normalizeFirstHourMissionRows } from '../src/systems/missions.js';
 
 function validEpisodeRow(overrides = {}) {
@@ -131,6 +131,52 @@ test('a valid row recipe runs through the live encounter composer the runner wil
   assert.equal(plan.id, row.id);
   assert.equal(plan.packages.reduce((sum, pkg) => sum + pkg.count, 0), 5);
   assert.deepEqual([...plan.jobs].sort(), ['rush', 'wall']);
+});
+
+test('the validator rejects a formation the composer does not know', () => {
+  const typo = validEpisodeRow();
+  typo.recipe.groups[0].formation = 'rver';
+  const issues = validateEpisode(typo);
+  assert.ok(issues.some((issue) => issue.includes('formation')),
+    `a typo formation is rejected instead of composing as the default: ${issues.join('; ')}`);
+  for (const formation of ENCOUNTER_FORMATIONS) {
+    const row = validEpisodeRow();
+    row.recipe.groups[0].formation = formation;
+    assert.deepEqual(validateEpisode(row), [], `formation ${formation} stays legal`);
+  }
+});
+
+test('the validator rejects cast ids with no combat job', () => {
+  for (const enemyId of ['nope_ship', 'patrol_lawman', 'mule_trader']) {
+    const row = validEpisodeRow();
+    row.recipe.groups[0].cast = [{ enemyId, count: 1 }];
+    const issues = validateEpisode(row);
+    assert.ok(issues.some((issue) => issue.includes('enemyId')),
+      `${enemyId} is rejected: ${issues.join('; ')}`);
+  }
+  assert.deepEqual(validateEpisode(validEpisodeRow()), [], 'a cast with real combat jobs stays legal');
+});
+
+test('the validator requires the recipe id to name the episode', () => {
+  const missing = validEpisodeRow();
+  delete missing.recipe.id;
+  assert.ok(validateEpisode(missing).some((issue) => issue.includes('recipe.id')),
+    'a missing recipe id is rejected');
+  const mismatched = validEpisodeRow({ recipe: { ...validEpisodeRow().recipe, id: 'episode_other' } });
+  assert.ok(validateEpisode(mismatched).some((issue) => issue.includes('recipe.id')),
+    'a recipe id naming another episode is rejected');
+  assert.deepEqual(validateEpisode(validEpisodeRow()), [], 'recipe.id equal to the episode id stays legal');
+});
+
+test('the validator rejects requires that list itself or repeat an id', () => {
+  const self = validEpisodeRow({ requires: ['episode_synthetic'] });
+  assert.ok(validateEpisode(self).some((issue) => issue.includes('requires')),
+    'requiring itself is rejected');
+  const repeated = validEpisodeRow({ requires: ['episode_yard_raid', 'episode_yard_raid'] });
+  assert.ok(validateEpisode(repeated).some((issue) => issue.includes('requires')),
+    'a repeated requirement is rejected');
+  const distinct = validEpisodeRow({ requires: ['episode_yard_raid', 'episode_sluice_run'] });
+  assert.deepEqual(validateEpisode(distinct), [], 'distinct other episodes stay legal');
 });
 
 test('the episodes save key is the one registered mission_save row with an empty default', () => {
