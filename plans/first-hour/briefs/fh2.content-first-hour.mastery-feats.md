@@ -8,6 +8,12 @@
 - **Deletes:** none. The Run Over feats row goes to the run-over job.
 - **Done means on:** feats earn on the ordinary route in either door.
 - **Check:** `node --test test/swarm-mastery-feats.test.mjs`; `npm run -s check:sim`.
+- **Lead correction (12-09, verified at HEAD — reconciles storage, feat list and events):**
+  1. **Feat table = union of 8 rows** (this brief's five + downstream mastery-marks' six stamps overlap in razor/heavy/plough): `first_rope` (tether:latched), `first_throw` (massline:throw), `razor_release`, `throw_kill_heavy`, `plough_kill`, `tk_box_3`, `chain_25`, `clean_round`. Downstream stamps six of them (all except chain_25/clean_round, which earn silently); ids above are the contract — builder may adjust spelling but must report exact final ids.
+  2. **Events exact, RAW only (never hero:beat — its 0.8s rearm can swallow a first feat):** razor = `tether:releaseRated` with classification==='razor' (tetherGameplay.js:500,1489,2264); heavy = `combat:throwKillHeavy` (collisionConsequences.js:836/844); plough = `combat:ploughKill` (ploughFlight.js:141,151 via collisionConsequences:837); tk box = `telekinesis:cast` thrown.length>=3; chain = `swarm:chain` chain>=25 (swarmChain.js:107 milestones, emits :349,:416); first rope/throw per above.
+  3. **Clean round built, not read:** survivalResults wave stats carry only {wave,kills,simTime} (no per-wave hull damage) and _damageTrail has no wave field. Build tracker inside achievements: hull damage taken since `run:waveCleared` (survivalResults:575) — zero damage in a cleared wave earns clean_round once.
+  4. **Storage decided:** `feats` lives ONLY in achievements store via migrateBag (achievements.js:10,198; mind existing local `feats = src.trickFeats` :231 — merge, don't clobber), default {} for old profiles. DROP the firstHourProfileKeys row (its stores crucible_meta/mission_save/profile are the wrong record; a row alone is dead code). Tier 3: old-profile load test with previous shape fixture.
+  5. Subscribe in achievements installer (main.js:539), both doors; chain_25/clean_round naturally Swarm-only.
 - **Budget:** 75 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-profile-keys-one-owner
 - **Wave:** 2
