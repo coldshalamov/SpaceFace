@@ -92,12 +92,9 @@ import { fieldSignature } from './forceLanguage/catalog.js';
 import { createForceSurfacePrecompileMesh, SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
 import { createEnergyVolume, createMasslineRibbonMaterial, createPlumeMaterial, createPlumeVolume, updateEnergyMaterial } from './energy/energyMaterials.js';
 import {
-  commitTrailStreakInstances,
   createPrecompileTrailSurfaces,
   createRibbonTrail,
   createRibbonTrailBatch,
-  initTrailStreakPool,
-  updateTrailStreakInstance,
 } from './engineTrailSurfaces.js';
 import {
   createShardStreakCloud,
@@ -2066,7 +2063,6 @@ export const vfx = {
     // Dynamic upload owners must be detached while the renderer's scene/coordinator still exists;
     // the renderer is a registry teardown owner and follows this dependent.
     releaseVfxDynamicBufferOwner(this._particleDynamicBufferOwner);
-    releaseVfxDynamicBufferOwner(this._trailStreakPool && this._trailStreakPool.dynamicBufferOwner);
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
       releaseVfxDynamicBufferOwner(bucket && bucket.dynamicBufferOwner);
     }
@@ -2143,7 +2139,6 @@ export const vfx = {
     // each InstancedMesh's instance buffer and retries any owner whose release failed above.
     invokeVfxDisposer(this._leanEffects, 'lean effects pool');
     this._leanEffects = null;
-    disposeVfxRoot(this._trailStreakPool && this._trailStreakPool.mesh, disposeState);
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
       disposeVfxRoot(bucket && bucket.mesh, disposeState);
     }
@@ -2220,7 +2215,6 @@ export const vfx = {
     this._trailCandidates = null;
     this._ribbonCandidates = null;
     this._projectileCandidates = null;
-    this._ts = null;
     this._spr = null;
     this._doctrineTells = null;
     this._stationSideEventSlots = null;
@@ -2239,9 +2233,6 @@ export const vfx = {
     this._activeParticlePos = null;
     this._pPackedParticleSlots = null;
     this._freeParticles = null;
-    this._activeTrailStreaks = null;
-    this._activeTrailStreakPos = null;
-    this._freeTrailStreaks = null;
     this._trailStreakColor = null;
     this._activeSprites = null;
     this._activeSpritePos = null;
@@ -2298,7 +2289,6 @@ export const vfx = {
     this._alive = null;
     this._glowTex = null;
     this._ringTex = null;
-    this._trailStreakPool = null;
     this._spriteBatches = null;
     this._seamMarkers = null;
     this._fieldGeom = null;
@@ -2374,7 +2364,6 @@ export const vfx = {
     add(this._powerFx && this._powerFx.shells.mesh);
     add(this._powerFx?.sheets?.root);
     add(this._shipMarkers && this._shipMarkers.mesh);
-    add(this._trailStreakPool && this._trailStreakPool.mesh);
     add(this._spriteBatches && this._spriteBatches.glow.mesh);
     add(this._spriteBatches && this._spriteBatches.ring.mesh);
     add(this._spriteBatches && this._spriteBatches.smoke.mesh);
@@ -2779,25 +2768,11 @@ export const vfx = {
     // textures are generated here; the material owner shares one compact density film.
     this._glowTex = null;
     this._ringTex = null;
-    this._trailStreakPool = initTrailStreakPool(scene, TRAIL_STREAK_CAP);
-    this._ts = [];
-    for (let i = 0; i < TRAIL_STREAK_CAP; i++) {
-      this._ts.push({
-        alive: false, age: 0, life: 1, size0: 1, size1: 1, op0: 1,
-        x: 0, y: 0, z: 0, vx: 0, vz: 0, ax: 1, az: 0, stretch: 3.2, r: 1, g: 1, b: 1,
-        admissionPriority: DEFAULT_VFX_ADMISSION_PRIORITY, admissionSerial: -1,
-        ceresJobActionOwner: false,
-      });
-    }
+    // One trail system: streaks spawn into the GPU-aged lean pool below (streakCapacity
+    // TRAIL_STREAK_CAP). The former CPU-integrated instanced pool is deleted — it was
+    // initialised next to the GPU trails on every boot but never drew, because
+    // effectsLeanEnabled() is always on and every spawn routed to the lean family.
     this._trailStreakColor = new THREE.Color();
-    this._tsHead = 0;
-    this._liveTrailStreakCount = 0;
-    this._activeTrailStreaks = new Int32Array(TRAIL_STREAK_CAP);
-    this._activeTrailStreakPos = new Int32Array(TRAIL_STREAK_CAP);
-    this._activeTrailStreakPos.fill(-1);
-    this._freeTrailStreaks = new Int32Array(TRAIL_STREAK_CAP);
-    for (let i = 0; i < TRAIL_STREAK_CAP; i++) this._freeTrailStreaks[i] = TRAIL_STREAK_CAP - 1 - i;
-    this._freeTrailStreakCount = TRAIL_STREAK_CAP;
 
     // Engine jets/history keep their dedicated owners; discrete event effects use this pool.
     this._spr = []; // parallel CPU state
@@ -3398,15 +3373,7 @@ export const vfx = {
           st.z += oz;
         }
       }
-      // Trail streaks
-      if (this._ts) {
-        for (let i = 0; i < this._ts.length; i++) {
-          const st = this._ts[i];
-          if (!st || !st.alive) continue;
-          st.x += ox;
-          st.z += oz;
-        }
-      }
+      // Trail streaks ride the lean pool's reproject shift above.
       // Event lights
       if (this._lights) {
         for (const slot of this._lights) {
@@ -3841,83 +3808,14 @@ export const vfx = {
     return st;
   },
 
-  _lowestPriorityTrailStreakSlot() {
-    if (this._liveTrailStreakCount <= 0) return -1;
-    const active = this._activeTrailStreaks;
-    let weakest = active[0];
-    for (let cursor = 1; cursor < this._liveTrailStreakCount; cursor++) {
-      const candidateIndex = active[cursor];
-      const candidate = this._ts[candidateIndex];
-      const resident = this._ts[weakest];
-      if (candidate.admissionPriority < resident.admissionPriority
-        || (candidate.admissionPriority === resident.admissionPriority
-          && candidate.admissionSerial < resident.admissionSerial)) weakest = candidateIndex;
-    }
-    return weakest;
-  },
-
-  _claimTrailStreak(admissionPriority) {
-    const priority = normalizeVfxAdmissionPriority(
-      admissionPriority,
-      this._spawnAdmissionPriority,
-    );
-    let index;
-    if (this._freeTrailStreakCount > 0) {
-      index = this._freeTrailStreaks[--this._freeTrailStreakCount];
-    } else {
-      index = this._lowestPriorityTrailStreakSlot();
-      if (index < 0 || priority < this._ts[index].admissionPriority) return -1;
-    }
-    this._tsHead = (index + 1) % TRAIL_STREAK_CAP;
-    const slot = this._ts[index];
-    slot.admissionPriority = priority;
-    slot.admissionSerial = this._admissionSerial++;
-    return index;
-  },
-
   _spawnTrailStreak(x, y, z, life, size0, size1, op0, color, vx, vz, admissionPriority) {
     if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
     if (!richEngineTrailsEnabled(this.state && this.state.settings && this.state.settings.video)) return null;
-    if (!this._scene || !this._trailStreakPool) return null;
-    if (this._leanEffects) {
-      const receipt = this._spawnLeanStreak(x, y, z, life, size0, size1, op0, color, vx, vz,
-        null, null, admissionPriority);
-      if (receipt && this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'trail-streak');
-      return receipt;
-    }
-    const i = this._claimTrailStreak(admissionPriority);
-    if (i < 0) return null;
-    const st = this._ts[i];
-    const wasAlive = st.alive;
-    const width = Math.max(0.04, size0);
-    const length = Math.max(0.5, size1);
-    const baseSize = width / 0.42;
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    st.alive = true;
-    st.ceresJobActionOwner = false;
-    st.age = 0;
-    st.life = life;
-    st.size0 = baseSize;
-    st.size1 = baseSize;
-    st.op0 = op0;
-    st.x = local.x;
-    st.y = y || 0;
-    st.z = local.z;
-    st.vx = vx || 0;
-    st.vz = vz || 0;
-    st.ax = st.vx;
-    st.az = st.vz;
-    if (Math.hypot(st.ax, st.az) < 1e-6) { st.ax = 1; st.az = 0; }
-    st.stretch = length / baseSize;
-    this._trailStreakColor.set(color);
-    st.r = this._trailStreakColor.r;
-    st.g = this._trailStreakColor.g;
-    st.b = this._trailStreakColor.b;
-    if (!wasAlive) this._activateTrailStreak(i);
-    this._writeTrailStreakInstance(i, this._activeTrailStreakPos[i], baseSize, op0);
-    this._commitTrailStreakInstances();
-    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'trail-streak');
-    return st;
+    if (!this._scene || !this._leanEffects) return null;
+    const receipt = this._spawnLeanStreak(x, y, z, life, size0, size1, op0, color, vx, vz,
+      null, null, admissionPriority);
+    if (receipt && this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'trail-streak');
+    return receipt;
   },
 
   // Projectile rail wisps — thin constant-width streak; not gated on engineTrails setting.
@@ -3926,78 +3824,19 @@ export const vfx = {
     admissionPriority,
   ) {
     if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
-    if (!this._scene || !this._trailStreakPool) return null;
-    if (this._leanEffects) {
-      return this._spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz,
-        axisX, axisZ, admissionPriority);
-    }
-    const i = this._claimTrailStreak(admissionPriority);
-    if (i < 0) return null;
-    const st = this._ts[i];
-    const wasAlive = st.alive;
-    const w = Math.max(0.04, width);
-    const len = Math.max(0.5, length);
-    const baseSize = w / 0.42;
-    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-    st.alive = true;
-    st.ceresJobActionOwner = false;
-    st.age = 0;
-    st.life = life;
-    st.size0 = baseSize;
-    st.size1 = baseSize;
-    st.op0 = op0;
-    st.x = local.x;
-    st.y = y || 0;
-    st.z = local.z;
-    st.vx = vx || 0;
-    st.vz = vz || 0;
-    st.ax = Number.isFinite(axisX) ? axisX : st.vx;
-    st.az = Number.isFinite(axisZ) ? axisZ : st.vz;
-    if (Math.hypot(st.ax, st.az) < 1e-6) { st.ax = 1; st.az = 0; }
-    st.stretch = len / baseSize;
-    this._trailStreakColor.set(color);
-    st.r = this._trailStreakColor.r;
-    st.g = this._trailStreakColor.g;
-    st.b = this._trailStreakColor.b;
-    if (!wasAlive) this._activateTrailStreak(i);
-    this._writeTrailStreakInstance(i, this._activeTrailStreakPos[i], baseSize, op0);
-    this._commitTrailStreakInstances();
-    return st;
+    if (!this._scene || !this._leanEffects) return null;
+    return this._spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz,
+      axisX, axisZ, admissionPriority);
   },
 
-  _activateTrailStreak(i) {
-    this._activeTrailStreakPos[i] = this._liveTrailStreakCount;
-    this._activeTrailStreaks[this._liveTrailStreakCount++] = i;
-  },
-
-  _retireTrailStreak(i) {
-    const st = this._ts[i];
-    if (!st || !st.alive) return;
-    st.alive = false;
-    st.ceresJobActionOwner = false;
-    st.admissionPriority = DEFAULT_VFX_ADMISSION_PRIORITY;
-    st.admissionSerial = -1;
-    const pos = this._activeTrailStreakPos[i];
-    if (pos >= 0) {
-      const lastPos = --this._liveTrailStreakCount;
-      const moved = this._activeTrailStreaks[lastPos];
-      if (pos !== lastPos) {
-        this._activeTrailStreaks[pos] = moved;
-        this._activeTrailStreakPos[moved] = pos;
-      }
-      this._activeTrailStreakPos[i] = -1;
-    }
-    this._freeTrailStreaks[this._freeTrailStreakCount++] = i;
-  },
+  // Capture/acceptance scripts still call the old CPU-pool housekeeping names.
+  // There is one trail system now (the GPU-aged lean streak family): records
+  // retire by age in the vertex stage, so retiring/committing a CPU slot is a
+  // no-op here; clearing still empties the lean streak family.
+  _retireTrailStreak() {},
 
   _clearTrailStreaks() {
     this._leanEffects?.clear(['streak']);
-    if (!this._ts || !this._activeTrailStreaks) return false;
-    while (this._liveTrailStreakCount > 0) {
-      this._retireTrailStreak(this._activeTrailStreaks[this._liveTrailStreakCount - 1]);
-    }
-    this._tsHead = 0;
-    if (this._trailStreakPool) this._commitTrailStreakInstances();
     return true;
   },
 
@@ -4029,24 +3868,7 @@ export const vfx = {
     this._weaponPresenter?.resetTransientMatter?.();
   },
 
-  _writeTrailStreakInstance(i, packedIndex, scale, opacity) {
-    const s = this._ts[i];
-    updateTrailStreakInstance(this._trailStreakPool, packedIndex, {
-      x: s.x, y: s.y, z: s.z, vx: s.ax, vz: s.az,
-      width: scale * 0.42,
-      length: scale * (s.stretch || 3.2),
-      opacity,
-      color: s,
-    });
-  },
-
-  _commitTrailStreakInstances() {
-    const scroll = ((this._t || 0) * 0.35) % 1;
-    commitTrailStreakInstances(this._trailStreakPool, this._liveTrailStreakCount, {
-      scroll,
-      time: this._t || 0,
-    });
-  },
+  _commitTrailStreakInstances() {},
 
   _activateParticle(i) {
     this._alive[i] = 1;
@@ -7333,13 +7155,6 @@ export const vfx = {
       if (this._spr[index].ceresJobActionOwner === true) this._retireSprite(index);
       else cursor++;
     }
-    cursor = 0;
-    while (this._ts && cursor < this._liveTrailStreakCount) {
-      const index = this._activeTrailStreaks[cursor];
-      if (this._ts[index].ceresJobActionOwner === true) this._retireTrailStreak(index);
-      else cursor++;
-    }
-    if (this._trailStreakPool) this._commitTrailStreakInstances();
     if (this._spriteBatches) this._integrateSprites(0);
     return true;
   },
@@ -12862,10 +12677,7 @@ export const vfx = {
       this._commitLeanEffects(vfxBudgetOn, spriteChargeFresh);
       if (this._leanEffects.families.shard.highWater > 0) sub.particles = 1;
     }
-    if (this._liveTrailStreakCount > 0) {
-      this._integrateTrailStreaks(dt);
-      sub.trails = 1;
-    }
+    if (this._leanEffects && this._leanEffects.liveCount('streak') > 0) sub.trails = 1;
     // Emit after shared streak integration. Momentum residue is intentionally <= one 12 Hz period;
     // placing it earlier would let a clamped 100 ms frame create and retire the same cue before its
     // first draw. Status clear is still pull-validated and drains by the following cadence.
@@ -17761,29 +17573,10 @@ export const vfx = {
     }
   },
 
-  _integrateTrailStreaks(dt) {
-    if (this._liveTrailStreakCount <= 0) return;
-    const st = this._ts;
-    const active = this._activeTrailStreaks;
-    let cursor = 0;
-    while (cursor < this._liveTrailStreakCount) {
-      const i = active[cursor];
-      const s = st[i];
-      s.age += dt;
-      const t = s.age / s.life;
-      if (t >= 1) { this._retireTrailStreak(i); continue; }
-      s.x += s.vx * dt;
-      s.z += s.vz * dt;
-      const scale = s.size0 + (s.size1 - s.size0) * t;
-      // Hold the authored streak brightness, then erode the final stretch to nothing:
-      // the streak runs out of material instead of popping out while still 15% visible.
-      const erode = t < 0.55 ? 1 : 1 - smoothstep01((t - 0.55) / 0.45);
-      const op = s.op0 * (1 - t * 0.85) * erode;
-      this._writeTrailStreakInstance(i, cursor, scale, op);
-      cursor++;
-    }
-    this._commitTrailStreakInstances();
-  },
+  // Kept for capture/acceptance scripts that step integrators by hand: lean
+  // streaks age on the GPU clock (advanced in update()), so there is no CPU
+  // integration left to run here.
+  _integrateTrailStreaks() {},
 
   _integrateSprites(dt) {
     if (this._liveSpriteCount <= 0 && !this._tetherWispLive) {
