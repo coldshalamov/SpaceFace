@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createFreePointer } from './freePointer.js';
+import { createMarksFade } from './frameMarks.js';
 import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
 
 // The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
@@ -180,6 +181,8 @@ export function createTargetReticle({
   resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, z, radius, klass} | null
 } = {}) {
   const sigil = new SelectionSigil(scene);
+  // The hand-open / death hide (frameMarks.js): one fade scalar for the sigil, pointer and lead glyph.
+  const marksFade = createMarksFade();
 
   // ---- the one Points draw ----
   const positions = new Float32Array(RETICLE_PARTICLES * 3);
@@ -381,6 +384,10 @@ export function createTargetReticle({
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
     // stays live while the world is held or in slow time. No private clock.
     const step = Math.min(Math.max(Number(opts && opts.wallDt) || 0, 0), 0.1);
+    // The card-screen hide: one verdict for the sigil, the free pointer and the hard lead glyph. The
+    // fade is stepped on the same wall clock so it leaves while the world is held behind the cards.
+    const marks = marksFade.update(state, step);
+    sigil.setFade(marks);
     material.uniforms.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
@@ -412,7 +419,7 @@ export function createTargetReticle({
         // Pad, touch and combat-stick play: no pointer to draw, but the lock still shows where the
         // guns meet the target and flashes landed hits, on the same glyph the mouse sees.
         alphas.fill(0);
-        placeGlyph(only, reduced);
+        placeGlyph(only, reduced, marks);
         points.visible = true;
         for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
       } else {
@@ -423,7 +430,7 @@ export function createTargetReticle({
           // No lock, but a landed hit still confirms at the gunsight (pad, stick, autofire).
           localize(aw.x, aw.z, pl); cx = pl.x; cz = pl.z; mode = 'free';
           alphas.fill(0);
-          placeGlyph(null, reduced);
+          placeGlyph(null, reduced, marks);
           points.visible = true;
           for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
         } else if (points.visible) points.visible = false;
@@ -511,7 +518,7 @@ export function createTargetReticle({
     }
 
     // ---- particles ----
-    draw(step, reduced, wpp, sub);
+    draw(step, reduced, wpp, sub, marks);
     for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
     const show = cursor.ok || mode !== 'free';
     points.visible = show;
@@ -528,17 +535,17 @@ export function createTargetReticle({
     const led = rec && rec.valid === true && rec.targetId === sub.id && Number.isFinite(rec.dx) && Number.isFinite(rec.dz);
     return led ? rec : null;
   }
-  function placeGlyph(sub, reduced) {
+  function placeGlyph(sub, reduced, marks = 1) {
     glyph.on = mode === 'locked' && !!sub;
     if (glyph.on) {
       const led = leadOffset(sub);
       glyph.x = sub.x + (led ? led.dx : 0) + leanX;
       glyph.z = sub.z + (led ? led.dz : 0) + leanZ;
-      putShape(I_GLYPH, glyph.x, glyph.z, Math.min(1, burstT / 0.1 + 0.4), GLYPH_PX, GLYPH_COLOR);
+      putShape(I_GLYPH, glyph.x, glyph.z, Math.min(1, burstT / 0.1 + 0.4) * marks, GLYPH_PX, GLYPH_COLOR);
     } else alphas[I_GLYPH] = 0;
     const tickLen = hitKind ? HIT_TICK_S[hitKind] : 0;
     if (hitKind && hitT < tickLen && (glyph.on || mode === 'free')) {
-      const fade = reduced ? 1 : 1 - (hitT / tickLen) * 0.6;
+      const fade = (reduced ? 1 : 1 - (hitT / tickLen) * 0.6) * marks;
       putShape(I_TICK, glyph.on ? glyph.x : cx, glyph.on ? glyph.z : cz, fade, TICK_PX, HIT_COLOR[hitKind]);
     } else {
       alphas[I_TICK] = 0;
@@ -546,7 +553,7 @@ export function createTargetReticle({
     }
   }
 
-  function draw(step, reduced, wpp, sub) {
+  function draw(step, reduced, wpp, sub, marks = 1) {
     // The core colour: the lock colour while locked, neutral once it is leaving.
     tint.copy(NEUTRAL).lerp(lockSecondary, colorMix);
     tint2.copy(NEUTRAL).lerp(lockPrimary, colorMix);
@@ -560,7 +567,7 @@ export function createTargetReticle({
     put(I_CORE, cx, cz, showSpark ? sparkA : 0, CORE_PX, tint);
     const ptrA = (cursor.ok || mode !== 'free') && gather > 0.02 ? Math.min(1, gather * 1.4) : 0;
     const flashCalm = !!(stateRef && stateRef.settings && stateRef.settings.video && stateRef.settings.video.flashReduce);
-    pointer.draw(cx, RETICLE.y, cz, screen.x, screen.y, step, clock, ptrA, 0.45 + 0.55 * gather, reduced, flashCalm);
+    pointer.draw(cx, RETICLE.y, cz, screen.x, screen.y, step, clock, ptrA * marks, 0.45 + 0.55 * gather, reduced, flashCalm);
 
     // The old crosshair arms are retired: the free pointer is drawn by freePointer.js.
     hideRange(I_ARM, N_ARM);
@@ -593,7 +600,7 @@ export function createTargetReticle({
         (0.4 + 0.6 * k) * Math.min(1, lean / (6 * wpp + 1e-6)), 3 + 3 * k, tint2);
     }
 
-    placeGlyph(sub, reduced);
+    placeGlyph(sub, reduced, marks);
 
     // Assembly burst: motes run out from the centre to the rim as the circle draws itself.
     const burstOn = mode === 'locked' && burstT < RETICLE.burstS && sub;

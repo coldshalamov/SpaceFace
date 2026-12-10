@@ -280,6 +280,7 @@ uniform float uOut;
 uniform float uKlass;
 uniform vec3 uPrimary;
 uniform float uPhase;
+uniform float uFade;
 void main() {
   float r = length(vP);
   if (r > 0.995) discard;
@@ -297,6 +298,9 @@ void main() {
   g *= 0.55 + 0.45 * sin(ang * 6.0 - uPhase * 2.0);
   float lit = g * 0.38 * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.3 : 1.0);
   float aa = clamp(a, 0.0, 1.0);
+  // The card-screen hide: both the pool body and its guide line leave together with the light.
+  aa *= uFade;
+  lit *= uFade;
   if (aa <= 0.002 && lit <= 0.002) discard;
   gl_FragColor = vec4(vec3(12.0, 15.0, 22.0) / 255.0 * aa + uPrimary * lit, aa);
 }
@@ -542,6 +546,7 @@ const PARTICLE_FRAG = /* glsl */`
 precision highp float;
 varying vec3  vCol;
 varying float vHot;
+uniform float uFade;     // 1 = on; fades to 0 with the card screens (multiplies the white specular too)
 void main() {
   vec2 c = gl_PointCoord * 2.0 - 1.0;
   float d2 = dot(c, c);
@@ -549,7 +554,7 @@ void main() {
   float body = exp(-d2 * 2.6) * 0.62;
   float core = exp(-d2 * 14.0);
   vec3 col = vCol * body + mix(vCol, vec3(1.0), 0.55) * core * (0.5 + vHot * 1.6);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * uFade, 1.0);
 }
 `;
 
@@ -615,6 +620,9 @@ export class SelectionSigil {
       uParallax: { value: SIGIL_PARALLAX_MIN },
       uViewH: { value: 800 },
       uHull: { value: 1 / SIGIL_RADIUS_SCALE },
+      // The card-screen hide: a persistent multiplier both shaders honour (uGain is reset every
+      // setSubject and the ink shader ignores it, so the hide needs its own uniform).
+      uFade: { value: 1 },
       // The selected body is the combat subject. Keep the light below the radiance of a weapon
       // contact so chips, shield hits and attached tools stay readable inside it.
       uGain: { value: 1.0 },
@@ -832,6 +840,16 @@ export class SelectionSigil {
     return true;
   }
 
+  /**
+   * The card-screen hide multiplier (frameMarks.js). 1 = fully on, 0 = gone. Kept out of setSubject so
+   * a subject refresh does not pop the fade back on mid-hand; the reticle writes it once per frame.
+   */
+  setFade(a) {
+    if (this._disposed || !this._u) return;
+    const v = Number(a);
+    this._u.uFade.value = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+  }
+
   _syncBreath() {
     // The outer gear breathes (reduced motion holds it at half).
     this._u.uBreath.value = this._motionReduce ? 0.5 : 0.5 + 0.5 * Math.sin(this._clock * Math.PI * 2 / SIGIL_BREATH_SECONDS);
@@ -886,6 +904,7 @@ export class SelectionSigil {
       visible: !!(this.mesh && this.mesh.visible),
       renderOrder: this._points ? this._points.renderOrder : null,
       klass: this._klass,
+      fade: this._u ? this._u.uFade.value : 1,
       radius: this._radius,
       x: this._x,
       z: this._z,
