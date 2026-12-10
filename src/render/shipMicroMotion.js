@@ -72,6 +72,7 @@
 
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { massYieldScale } from './bodyImpactCompression.js';
+import { resolveGunHullNudge } from './feel.js';
 export { massYieldScale } from './bodyImpactCompression.js';
 import {
   hullBankAuthorityFor,
@@ -620,6 +621,7 @@ export function resolveContactKick(kind, massT, amountScale = 1) {
 export const LINE_HAUL_STRETCH = 0.14;  // light-hull elongate at full strain
 export const LINE_HAUL_BANK = 0.11;     // rad, lean into a line off the bow
 export const LINE_HAUL_YAW = 0.055;     // rad, nose yaws toward the line
+export const TOW_GLYPH_INTERVAL_S = 0.35; // s between hitch glyphs while tow-locked
 const LINE_HAUL_FOLLOW = 6.5;
 const LINE_RELEASE_FOLLOW = 14;
 const TAUT_LINE_PHASES = new Set(['capture', 'loaded', 'overload']);
@@ -684,6 +686,10 @@ export function createShipMicroMotionTracker() {
   // Reused emission payloads. bus.emit is synchronous and every listener copies numbers
   // immediately, so sharing one object per event kind is safe and allocation-free.
   const rcsPulsePayload = { x: 0, z: 0, dirX: 1, dirZ: 0, intensity: 0, radius: 6, shipId: 0, runaway: false };
+  const towGlyphPayload = {
+    id: 'tether.towLock', lane: 'tether', position: { x: 0, z: 0 },
+    direction: { x: 1, z: 0 }, particles: 6, lights: 0, magnitude: 1, targetId: 0,
+  };
   const deathPopPayload = { x: 0, z: 0, radius: 6, shipId: 0, seam: 0 };
   const contactSquashPayload = { entityId: null, dv: 0, mass: 0, normal: { x: 1, z: 0 }, pos: null };
 
@@ -777,6 +783,7 @@ export function createShipMicroMotionTracker() {
         linePullFwd: 1,
         linePullLat: 0,
         lineLatched: false,
+        towGlyphCd: 0,
         lineRelease: 0,
         lineSnapStamp: -1,
         haulPose: null,
@@ -893,10 +900,17 @@ export function createShipMicroMotionTracker() {
     const rec = getRecord(payload.ownerId);
     const rClass = resolveRecoilClass(payload.weaponId);
 
-    // Apply backward kick along local -X and slight muzzle pitch
-    rec.recoilVelX -= rClass.kickX * 18.0;
-    rec.recoilVelPitch += rClass.pitchRise * 12.0;
-    rec.recoilShudder = Math.max(rec.recoilShudder, rClass.kickX * 0.4);
+    // Gun hull weight (feel.js owns the family table): thump/needle/boom nudge the hull model
+    // backward along local -X with a muzzle pitch tickle; every other family (hose included)
+    // leaves the hull still. Presentation only — the sim already applied the gun's real recoil
+    // to velocity, and this spring writes hull transforms, never forces. The barrel stroke and
+    // heat below keep their per-weapon class: the gun itself still works on every shot.
+    const nudge = resolveGunHullNudge(payload.weaponId);
+    if (nudge > 0) {
+      rec.recoilVelX -= nudge * 14.0;
+      rec.recoilVelPitch += nudge * 0.66;
+      rec.recoilShudder = Math.max(rec.recoilShudder, nudge * 0.19);
+    }
 
     // Accumulate weapon thermal load
     rec.weaponHeat = Math.min(1.0, (rec.weaponHeat || 0) + (rClass.heatCost || 0.12));
@@ -1457,6 +1471,20 @@ export function createShipMicroMotionTracker() {
     rcsPulsePayload.shipId = entity.id != null ? entity.id : 0;
     rcsPulsePayload.runaway = runaway === true;
     busRef.emit('ship:rcsPulse', rcsPulsePayload);
+  }
+
+  // Tow-lock glyph: a short cool streak at the hitch (the hull edge facing the towed body),
+  // drawn by the existing presentation-cue pool as a tether flash along the pull. While the
+  // line is locked taut the hull cannot fly freely, and this is the visible reason at the
+  // point the load takes hold.
+  function emitTowGlyph(entity, hitchX, hitchZ, dirX, dirZ) {
+    if (!busRef || typeof busRef.emit !== 'function') return;
+    towGlyphPayload.position.x = hitchX;
+    towGlyphPayload.position.z = hitchZ;
+    towGlyphPayload.direction.x = dirX;
+    towGlyphPayload.direction.z = dirZ;
+    towGlyphPayload.targetId = entity.id != null ? entity.id : 0;
+    busRef.emit('presentation:vfxCue', towGlyphPayload);
   }
 
   // Iterative mount scan, duck-typed for THREE groups and plain mock graphs. Runs once per
@@ -2316,6 +2344,9 @@ export function createShipMicroMotionTracker() {
     let haulTargetStretch = 0;
     const haulInvolved = !!(options && options.tetherActive
       && (entity.id === options.playerId || entity.id === options.tetherTargetId));
+    let haulDirX = 0;
+    let haulDirZ = 0;
+    let haulOtherKnown = false;
     if (haulInvolved && options.tetherLoad > 0.05 && options.entities
         && typeof options.entities.get === 'function') {
       const otherId = entity.id === options.playerId ? options.tetherTargetId : options.playerId;
@@ -2327,6 +2358,9 @@ export function createShipMicroMotionTracker() {
         if (hlen > 1) {
           rec.linePullFwd = (hdx * cf + hdz * sf) / hlen;
           rec.linePullLat = (hdx * -sf + hdz * cf) / hlen;
+          haulDirX = hdx / hlen;
+          haulDirZ = hdz / hlen;
+          haulOtherKnown = true;
           const taut = TAUT_LINE_PHASES.has(options.tetherPhase);
           const loadPose = (taut ? 1 : 0.35) * clamp(options.tetherLoad, 0, 1);
           haulTargetLean = loadPose;
@@ -2345,6 +2379,18 @@ export function createShipMicroMotionTracker() {
     const haulBlend = 1 - Math.exp(-haulFollow * dt);
     rec.lineLean += (haulTargetLean - rec.lineLean) * haulBlend;
     rec.lineStrain += (haulTargetStretch - rec.lineStrain) * haulBlend;
+
+    // Tow-lock glyph at the hitch: while the line is latched taut, pulse the short streak
+    // cue on the hull edge facing the other end. Slack or released lines stay silent.
+    rec.towGlyphCd = Math.max(0, (rec.towGlyphCd || 0) - dt);
+    const towLocked = haulInvolved && haulOtherKnown && rec.lineLatched && rec.towGlyphCd <= 0
+      && TAUT_LINE_PHASES.has(options.tetherPhase)
+      && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z);
+    if (towLocked) {
+      rec.towGlyphCd = TOW_GLYPH_INTERVAL_S;
+      const hitchR = (Number.isFinite(rec.radius) && rec.radius > 0 ? rec.radius : 12) * 0.75;
+      emitTowGlyph(entity, entity.pos.x + haulDirX * hitchR, entity.pos.z + haulDirZ * hitchR, haulDirX, haulDirZ);
+    }
 
     const haulVis = reducedMotion ? 0.45 : 1;
     if (!rec.haulPose) {

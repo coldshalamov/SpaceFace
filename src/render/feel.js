@@ -45,6 +45,7 @@ import {
   resolveContactSquashTier,
   resolvePlayerHeavyStrikeTier,
 } from './bodyImpactCompression.js';
+import { gunFamilyOf } from '../data/gunFamilies.js';
 
 /**
  * Player Screen Shake slider (0–100). Absent means full shake, matching the slider's
@@ -309,6 +310,73 @@ export function stepDamageVignette(v, profile, dt) {
   return v;
 }
 
+// --- Ship never ignores you (fh2-feel-verbs-flight-never-ignores) --------------------------------
+// When the player's hull cannot fly freely it says so on the hull instead of staying silent: a
+// blue spark pulse every STUN_SPARK_INTERVAL_S while a control-loss status is worn. The statuses
+// are the ones STATUS_DEFS actually applies to the player hull and that restrict free flight —
+// movement multipliers/slow (pinned, goo), thrust/control scaling (ionized, cryo lock), sensor
+// and lock loss (scrambled), or hard drive+weapon shutdown (shipjack). Burning and overheated
+// restrict nothing about flight and stay out. The sim already applies every one of these; this
+// only reads the streamed combat:statusApplied/Expired facts, never sim state.
+export const STUN_SPARK_INTERVAL_S = 0.2;   // s between blue spark pulses on a stunned hull
+export const STUN_STATUS_IDS = Object.freeze([
+  'status_tumbling',
+  'status_pinned',
+  'status_scrambled',
+  'status_goo',
+  'status_shipjack_shutdown',
+  'status_ionized',
+  'status_cryo_lock',
+]);
+const STUN_STATUS_SET = new Set(STUN_STATUS_IDS);
+
+/** True when a combat status id is one that stops the hull flying freely. */
+export function isStunStatusId(statusId) {
+  return STUN_STATUS_SET.has(statusId);
+}
+
+/**
+ * One stun-spark cadence step. `cadence` = { sinceS, active } is written in place: the onset
+ * pulses at once (the cause shows the moment it lands), then every STUN_SPARK_INTERVAL_S of
+ * presented world time while stunned. Losing the stun resets the clock so the next onset pulses.
+ */
+export function stepStunSparkCadence(cadence, stunned, dt) {
+  const c = cadence || (cadence = {});
+  if (!stunned) {
+    c.sinceS = 0;
+    c.active = false;
+    return false;
+  }
+  if (!c.active) {
+    c.active = true;
+    c.sinceS = 0;
+    return true;
+  }
+  c.sinceS = (Number.isFinite(c.sinceS) ? c.sinceS : 0)
+    + (Number.isFinite(dt) && dt > 0 ? dt : 0);
+  if (c.sinceS >= STUN_SPARK_INTERVAL_S) {
+    c.sinceS -= STUN_SPARK_INTERVAL_S;
+    return true;
+  }
+  return false;
+}
+
+// Gun hull weight (catalog og.gun-hull-recoil): the sim already applies each gun's real recoil
+// to the shared velocity; this is only the hull-model nudge so the shot's weight reads on the
+// ship. By gun family (src/data/gunFamilies.js): the cannon families kick the hull, a hose of
+// fire does not. `src/render/shipMicroMotion.js` is the hull owner that applies it.
+export const GUN_HULL_NUDGE_BY_FAMILY = Object.freeze({
+  thump: 1.0,
+  needle: 0.5,
+  boom: 1.2,
+});
+
+/** Presentation hull nudge for a weapon id, by its gun family. 0 for hose/pew/burn/flame/trick/unknown. */
+export function resolveGunHullNudge(weaponId) {
+  const family = gunFamilyOf(weaponId);
+  return family ? (GUN_HULL_NUDGE_BY_FAMILY[family] || 0) : 0;
+}
+
 // Speed-line ceilings. The streak drive is `intensity`, documented as 0..1 but historically never
 // clamped: it is derived from speed/maxSpeed, and long-distance travel and cruise push that ratio
 // far past 1 (ratio 10 produced intensity 15.5). Every downstream term scaled with it, and since
@@ -453,6 +521,8 @@ export const feel = {
     this._vigHoldS = 0;       // seconds the stretched wash stays at peak after the latest hit
     this._vigStep = { level: 0, target: 0, hold: 0 };
     this._hullCritEl = null;
+    this._stunStatuses = new Set(); // control-loss status ids the player hull currently wears
+    this._stunSpark = { sinceS: 0, active: false };
     this._hullCritOn = false;
     this._hullCritDepth = 0;
     this._bodyImpactCompression = createBodyImpactCompressionBook();
@@ -1088,6 +1158,18 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (peak > 0) this._flashVignette(peak, 'hit');
     }), { committedPresentation: true });
 
+    // Stun spark source: the streamed control-loss facts the kernel already publishes for the
+    // statuses the player hull wears (combat/statuses.js). Tracked by status id so a refresh
+    // re-apply is one entry and the matching expiry clears exactly that status.
+    bus.on('combat:statusApplied', (p) => {
+      if (!p || p.targetId !== state.playerId || !isStunStatusId(p.statusId)) return;
+      (this._stunStatuses || (this._stunStatuses = new Set())).add(p.statusId);
+    });
+    bus.on('combat:statusExpired', (p) => {
+      if (!p || p.targetId !== state.playerId || !this._stunStatuses) return;
+      this._stunStatuses.delete(p.statusId);
+    });
+
     // Player death is the single biggest beat in the game — red wash and a death cam (PQ-159.02)
     // so the wreck is a picture, not a cut.
     bus.on('player:death', () => {
@@ -1481,6 +1563,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     this._pendingSwarmBossLook = null;
     this._pendingSwarmBossSubject = null;
     this._pendingSwarmBossEntrance = null;
+    if (this._stunStatuses) this._stunStatuses.clear();
+    if (this._stunSpark) { this._stunSpark.sinceS = 0; this._stunSpark.active = false; }
   },
 
   // The render submission owner reads this lease before any stage/prewarm/world draw.
@@ -1495,6 +1579,35 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         || video?.motionReduce || video?.flashReduce
         || state.settings?.accessibility?.flashReduce) this._deathBellFrameHoldS = 0;
     return this._deathBellFrameHoldS > 0;
+  },
+
+  // Stun spark: while a control-loss status is worn, pulse the existing blue hull-spark cue
+  // (the ship.rcsDisrupt style tumbleStates already emits) on the 0.2 s cadence at the player
+  // hull. Presentation only — the cue moves no state and applies no impulse.
+  _stepStunSpark(frameDt, photoFeel) {
+    const stunned = !!(this._stunStatuses && this._stunStatuses.size > 0);
+    const due = stepStunSparkCadence(
+      this._stunSpark || (this._stunSpark = { sinceS: 0, active: false }), stunned, frameDt);
+    if (!due) return;
+    const state = this.state;
+    if (!state || state.mode !== 'flight' || !this._modalClear()) return;
+    if (photoFeel.silencePunch) return;
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    if (!player || player.alive === false || !player.pos
+      || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return;
+    if (!this.bus || typeof this.bus.emit !== 'function') return;
+    this.bus.emit('presentation:vfxCue', {
+      id: 'ship.rcsDisrupt',
+      lane: 'combat',
+      position: { x: player.pos.x, z: player.pos.z },
+      particles: 10,
+      lights: 1,
+      magnitude: 1,
+      material: 'ion',
+      targetId: state.playerId,
+      flashReduced: resolveVfxAccessibilityProfile(state.settings).id !== 'full',
+    });
   },
 
   // `frameDt` is the presented world-frame delta: beats, punches and speed effects tied to world
@@ -1630,6 +1743,9 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         this._hullCritEl.style.setProperty('--crit', depth.toFixed(2));
       }
     }
+
+    // ---- stun spark on the hull (ship never ignores you) ----
+    this._stepStunSpark(frameDt, photoFeel);
 
     // ---- speed-lines overlay ----
     this._updateSpeedLines(frameDt);

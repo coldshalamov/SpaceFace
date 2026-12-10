@@ -45,8 +45,9 @@ test('ship micro-motion: weapon fire induces recoil kick and spring-damped recov
   tracker.updateCraftMicroMotion(entity, mesh, 1.0, 0.016);
   assert.equal(mesh.userData.hull.position.x, 0, 'starts at rest');
 
-  // Trigger weapon fire (heavy railgun)
-  tracker.onFire({ ownerId: 42, weaponId: 'railgun_heavy', hardpointIdx: 0 });
+  // Trigger weapon fire (needle railgun: family hull nudge 0.5 — the fake 'railgun_heavy' id
+  // the substring ladder used to match has no gun family and no longer kicks the hull).
+  tracker.onFire({ ownerId: 42, weaponId: 'wpn_railgun_m', hardpointIdx: 0 });
 
   // Update next frame: recoil kick should displace hull along -X
   tracker.updateCraftMicroMotion(entity, mesh, 1.016, 0.016);
