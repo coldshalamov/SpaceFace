@@ -427,13 +427,23 @@ export function createComms(ctx) {
     speakerCard.clear();
   }
 
-  function showLine(line, now, replaying = false) {
+  function interruptLine(now) {
+    if (activeLine?.entry.line.stinger && now < activeLine.until) {
+      pendingLines.unshift(activeLine.entry);
+    }
+    clearLine();
+  }
+
+  function showLine(entry, now) {
+    const { line } = entry;
     if (!speakerCard.show(line, { skip: skipLine, replay: replayLine, docked: state.ui?.docked })) return false;
-    lastLine = line;
+    lastLine = entry;
     activeLine = {
+      entry,
       until: now + line.holdSec * 1000,
-      stopSpeech: playCommsLine(ctx, line, replaying),
+      stopSpeech: playCommsLine(ctx, line, entry.shown),
     };
+    entry.shown = true;
     return true;
   }
 
@@ -449,10 +459,13 @@ export function createComms(ctx) {
     const now = nowMs();
     discardStaleLines(now);
     if (!activeLine && !pendingLines.length) return;
-    const lull = lineLull();
-    if (activeLine && (now >= activeLine.until || !lull)) clearLine();
-    if (!activeLine && lull && !backlogOpen && pendingLines.length
-      && showLine(pendingLines[0].line, now)) pendingLines.shift();
+    if (!lineLull()) {
+      interruptLine(now);
+      return;
+    }
+    if (activeLine && now >= activeLine.until) clearLine();
+    if (!activeLine && !backlogOpen && pendingLines.length
+      && showLine(pendingLines[0], now)) pendingLines.shift();
   }
 
   function queueLine(line) {
@@ -461,10 +474,10 @@ export function createComms(ctx) {
     const now = nowMs();
     discardStaleLines(now);
     const index = pendingLines.findIndex((entry) => entry.line.priority < line.priority);
-    if (index < 0 && pendingLines.length >= MAX_PENDING_LINES) return;
     const expiresAt = line.stinger ? Infinity : now + MAX_LINE_WAIT_MS;
     pendingLines.splice(index < 0 ? pendingLines.length : index, 0, { line, expiresAt });
-    if (pendingLines.length > MAX_PENDING_LINES) pendingLines.pop();
+    // The chatter limit can evict dialogue, but every settled contract needs a turn.
+    if (pendingLines.length > MAX_PENDING_LINES && !pendingLines.at(-1).line.stinger) pendingLines.pop();
   }
 
   function skipLine() {
@@ -476,7 +489,10 @@ export function createComms(ctx) {
     if (!lastLine || !lineLull()) return false;
     if (backlogOpen) closeBacklog();
     clearLine();
-    return showLine(lastLine, nowMs(), true);
+    if (!showLine(lastLine, nowMs())) return false;
+    const index = pendingLines.indexOf(lastLine);
+    if (index >= 0) pendingLines.splice(index, 1);
+    return true;
   }
 
   function onLineKey(event) {
@@ -494,8 +510,8 @@ export function createComms(ctx) {
     }
   }
 
-  // Tap Y/Triangle to replay during a lull. A hold stays available for Bomb and a press
-  // that begins in combat keeps its ordinary flight meaning. Let bumper chords pass through.
+  // Tap Y/Triangle to replay during a lull. Forward holds and give Bomb the press as soon
+  // as the lull ends. Let bumper chords pass through.
   const offReplayPad = setCommsReplayPadHandler((buttons, capture) => {
     const down = buttons?.[3]?.pressed === true;
     if (capture || !buttons || state.settings?.controls?.gamepad?.enabled === false) {
@@ -504,12 +520,12 @@ export function createComms(ctx) {
       return false;
     }
     const now = nowMs();
-    if (down && !padHeld && lastLine && !buttons[4]?.pressed && !buttons[5]?.pressed && lineLull()) {
+    if (down && !padHeld && lastLine && !buttons[4]?.pressed && !buttons[5]?.pressed) {
       padReplayAt = now + REPLAY_TAP_MS;
     }
     padHeld = down;
     if (padReplayAt == null) return false;
-    if (down && now < padReplayAt) return true;
+    if (down && now < padReplayAt && lineLull()) return true;
     padReplayAt = null;
     if (!down && !buttons[4]?.pressed && !buttons[5]?.pressed) replayLine();
     return false;
@@ -815,7 +831,7 @@ export function createComms(ctx) {
   function openBacklog() {
     backlogOpener = document.activeElement;
     backlogOpen = true;
-    clearLine();
+    interruptLine(nowMs());
     if (state.ui) state.ui.commsBacklogOpen = true;
     backlogBtn.classList.remove('sf-comm-backlog-btn--pulse');
     backlogReplayBtn.hidden = !lastLine;

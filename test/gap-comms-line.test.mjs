@@ -3,15 +3,20 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { audio } from '../src/audio/audioSystem.js';
+import { createDockIntent } from '../src/core/dockIntent.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
+import { MISSION_TUNING } from '../src/data/missionsData.js';
 import { updateAdventureEpisodes } from '../src/systems/adventureEpisodes.js';
 import { sampleGamepadFrame } from '../src/systems/gamepad.js';
+import { input } from '../src/systems/input.js';
 import { missions } from '../src/systems/missions.js';
+import { heldPower } from '../src/systems/powerVerbs.js';
 import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
 import { createComms } from '../src/ui/comms.js';
+import { resolveHudAttention, resolveVoiceSeat } from '../src/ui/hudAttention.js';
 import { createStage } from '../src/ui/stage.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
 
@@ -64,13 +69,16 @@ function mount(t) {
     value: class { constructor(text) { this.text = text; } },
   });
   const stage = createStage({ document: doc });
-  const comms = createComms({ state, bus, registry, stage });
+  let screen = null;
+  const screenManager = { top: () => screen, isOpen: () => screen !== null };
+  const comms = createComms({ state, bus, registry, stage, screenManager });
   const missionHost = Object.create(missions);
   missionHost.init({ state, bus, registry, helpers: {} });
   const cues = [];
   bus.on('audio:cue', (cue) => cues.push(cue));
   t.after(() => {
     comms.destroy();
+    missionHost.destroy();
     stage.destroy();
     audioHost.destroy();
     for (const [name, descriptor] of speechDescriptors) {
@@ -80,7 +88,27 @@ function mount(t) {
     restore();
   });
   return { doc, state, bus, comms, cues, speeches, missionHost, advanceTime, press,
+    setScreen: (name) => { screen = name; },
     line: () => doc.querySelector('.sf-speaker__line')?.textContent || null };
+}
+
+function dockWithPassengerContracts(h, count) {
+  const stationId = 'station_helios';
+  const contracts = Array.from({ length: count }, (_, i) => ({
+    id: `passenger-${i + 1}`,
+    title: `Passenger ${i + 1}`,
+    type: 'passenger_transport',
+    status: 'active',
+    destStationId: stationId,
+    reward_cr: 200 + i,
+    params: {},
+  }));
+  h.state.missions.active.push(...contracts);
+  h.state.ui.docked = true;
+  h.setScreen('station');
+  h.bus.emit('dock:docked', createDockIntent(h.state, { stationId }));
+  assert.ok(contracts.every((contract) => contract.status === 'completed'));
+  return contracts.reverse().map((contract) => `Mission complete: ${contract.title} +${contract.reward_cr} cr`);
 }
 
 test('the live episode clear puts Kiln, the payout and one hero stinger on the speaker strip', (t) => {
@@ -170,7 +198,56 @@ test('the queue waits for a lull, puts authored dialogue first and drops chatter
   assert.equal(h.line(), null);
 });
 
-test('mission failure uses the same strip and a pad tap replays its words without firing the bomb', (t) => {
+test('all contracts that pay out on the same dock get a line and a stinger', (t) => {
+  const h = mount(t);
+  const payouts = dockWithPassengerContracts(h, MISSION_TUNING.maxActive);
+  h.advanceTime(10000);
+  for (const [i, text] of payouts.entries()) {
+    h.comms.tickLines();
+    assert.equal(h.line(), text);
+    assert.equal(h.cues.length, i + 1);
+    assert.equal(h.cues.at(-1).id, 'sfx_mission_complete');
+    h.advanceTime(10000);
+  }
+  h.comms.tickLines();
+  assert.equal(h.line(), null);
+});
+
+test('the active payout returns ahead of later payouts after the map and danger clear', (t) => {
+  const h = mount(t);
+  const [first, second] = dockWithPassengerContracts(h, 2);
+  h.state.ui.docked = false;
+  h.setScreen(null);
+  h.comms.tickLines();
+  assert.equal(h.line(), first);
+
+  h.advanceTime(500);
+  h.setScreen('map');
+  h.comms.tickLines();
+  assert.equal(h.line(), null);
+  h.advanceTime(10000);
+  h.setScreen(null);
+  h.comms.tickLines();
+  assert.equal(h.line(), first);
+
+  h.advanceTime(500);
+  const { seat } = resolveVoiceSeat({ danger: true, speaker: true });
+  h.doc.body.setAttribute('data-sf-voice-seat', seat);
+  h.comms.tickLines();
+  assert.equal(h.line(), null);
+  h.doc.body.removeAttribute('data-sf-voice-seat');
+  h.comms.tickLines();
+  assert.equal(h.line(), first);
+  assert.deepEqual(h.speeches.map(({ text }) => text), [first, first, first]);
+  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete']);
+  h.press('Space');
+  assert.equal(h.line(), second);
+  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete', 'sfx_mission_complete']);
+  h.press('Space');
+  assert.equal(h.line(), null);
+});
+
+test('a pad tap replays a mission failure in a lull and hands Bomb its edge when combat starts', (t) => {
   const h = mount(t);
   const mission = { id: 'lost-freight', title: 'Lost freight', type: 'delivery', status: 'active', params: {} };
   h.state.missions.active.push(mission);
@@ -192,21 +269,40 @@ test('mission failure uses the same strip and a pad tap replays its words withou
     if (oldGetGamepads) Object.defineProperty(navigator, 'getGamepads', oldGetGamepads);
     else delete navigator.getGamepads;
   });
+  h.state.settings.gameplay.powerFire = 'aim';
+  const inputHost = Object.create(input);
+  inputHost.init({ state: h.state, bus: h.bus, helpers: {} });
+  t.after(() => inputHost.destroy());
+
   function pressY(held) {
     buttons[3] = { pressed: held, value: Number(held) };
-    return sampleGamepadFrame().pads[0].buttons[3].pressed;
+    const frame = sampleGamepadFrame();
+    inputHost.ingestLaneDomEvent({ type: 'gamepadFrame', frame, promptDevice: 'gamepad' });
+    h.state.tick++;
+    h.state.simTime += 1 / 60;
+    inputHost.update(1 / 60, h.state);
+    return frame.pads[0].buttons[3].pressed;
   }
   assert.equal(pressY(true), false);
   assert.equal(pressY(false), false);
+  assert.equal(h.state.input.actions.dropBomb, false);
   assert.equal(h.line(), outcome);
   assert.equal(h.cues.length, 1);
   assert.deepEqual(h.speeches.map((line) => line.text), [outcome, outcome]);
 
   h.press('Space');
   assert.equal(pressY(true), false);
-  h.doc.body.setAttribute('data-hud-attention', 'fight');
-  assert.equal(pressY(true), false, 'entering a fight does not leak the replay tap to Bomb');
+  h.doc.body.setAttribute('data-hud-attention', resolveHudAttention(h.state, {
+    lastPlayerHullHitAt: h.state.simTime,
+  }));
+  assert.equal(pressY(true), true);
+  assert.deepEqual(h.state.input.actions.bomb, { pressed: true, held: true });
+  assert.equal(heldPower(h.state), 'bomb');
+  assert.equal(h.state.input.actions.dropBomb, false, 'Aim first starts the preview before release');
   assert.equal(pressY(false), false);
+  assert.equal(h.state.input.actions.dropBomb, true);
+  assert.equal(h.state.input.actions.dropBombHoldTicks, 1);
+  assert.equal(heldPower(h.state), null);
   assert.equal(h.line(), null);
   h.doc.body.removeAttribute('data-hud-attention');
 
