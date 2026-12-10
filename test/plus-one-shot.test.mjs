@@ -2,8 +2,8 @@
 // the first hand offers the card, a taken rank feeds the shared attack compiler, and the weapons
 // fire path spawns the row perpendicular to the aim line. Every bolt flies the aim heading at
 // full damage; heat rises 20% per rank; spacing is 16 WU between neighbours, centred.
-// Ranks 4-5 (five/six bolts) exceed the Swarm hand cap (SWARM_RANK_SHOT_MAX = 2, ticket-cost
-// ceiling until fh2-feel-swarm-curve-26b) — the volley layout itself is proven to six bolts here.
+// Rank 3 (four bolts) is the Swarm hand cap (SWARM_RANK_SHOT_MAX = 3, fh2-feel-swarm-curve-26b);
+// ranks 4-5 (five/six bolts) exceed it — the volley layout itself is proven to six bolts here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { compileAttackSpec } from '../src/combat/attackSpec.js';
 import { describeVolley } from '../src/combat/attackPropagation.js';
 import { collectAttackModifiers } from '../src/combat/adventureAttackReaders.js';
 import { createSimulation } from '../src/core/sim.js';
-import { createRunState } from '../src/core/runState.js';
+import { createRunState, runXpForLevel } from '../src/core/runState.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RANK_SHOT_ID, swarmRankAttackStacks } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -21,6 +21,7 @@ import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import { CURRENT_VERSION } from '../src/save/migrations.js';
 import { runMigrations } from '../src/save/saveSystem.js';
+import { pilotCardFace } from '../src/ui/pilotCards.js';
 
 const gun = WEAPONS.find((w) => w.id === 'wpn_pulse_laser_s');
 const times = (id, n) => Array.from({ length: n }, () => id);
@@ -55,8 +56,9 @@ test('+1 Shot: first hand offers it, ranks lay out parallel rows at 16 WU, full 
     { bolts: 1, lanes: [0], heat: 1 },
     { bolts: 2, lanes: [-8, 8], heat: 1.2 },
     { bolts: 3, lanes: [-16, 0, 16], heat: 1.44 },
+    { bolts: 4, lanes: [-24, -8, 8, 24], heat: 1.728 },
   ];
-  for (let rank = 0; rank <= 2; rank += 1) {
+  for (let rank = 0; rank <= 3; rank += 1) {
     const spec = specForShotRank(rank);
     const volley = describeVolley(spec);
     assert.equal(volley.rootCount, expected[rank].bolts, `rank ${rank}: ${expected[rank].bolts} bolt(s)`);
@@ -72,7 +74,7 @@ test('+1 Shot: first hand offers it, ranks lay out parallel rows at 16 WU, full 
   }
 
   // The layout itself extends to the table's ranks 4-5 (five/six bolts) even though the
-  // Swarm hand caps at rank 2 today: centred rows, 16 WU apart, all on the aim heading.
+  // Swarm hand caps at rank 3 today: centred rows, 16 WU apart, all on the aim heading.
   const wide = specForShotRank(2);
   const tables = [
     [0],
@@ -89,38 +91,66 @@ test('+1 Shot: first hand offers it, ranks lay out parallel rows at 16 WU, full 
   }
 });
 
-test('weapons fire path spawns the +1 Shot row perpendicular to aim, velocities parallel', (t) => {
-  const sim = createSimulation({ seed: 99, systems: [weapons, physics, combat] });
+test('the third dealt +1 Shot pick fires four parallel bolts and leaves the next hand full', (t) => {
+  const seed = 99;
+  const sim = createSimulation({ seed, systems: [runSession, weapons, physics, combat] });
   t.after(() => sim.dispose());
-  const { state, registry } = sim;
+  const { state, bus, registry } = sim;
+  const transition = (nextPhase) => {
+    bus.emit('run:transitionRequested', {
+      expectedPhase: state.run.phase, nextPhase, reason: 'test', tick: state.tick,
+    });
+    assert.equal(state.run.phase, nextPhase);
+  };
+  const clearRound = (wave, level) => {
+    bus.emit('run:awardRequested', { xp: runXpForLevel(level) - state.run.xp, reason: 'wave_cleared', wave });
+    transition('cleanup');
+    transition('draft');
+  };
+  const takeShot = () => {
+    const index = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
+    assert.ok(index >= 0, 'the live hand deals +1 Shot');
+    bus.emit('run:pilotCardRequested', { index });
+  };
+
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, zeroScrapOpening: true });
+  transition('arena_intro');
+  transition('wave_intro');
+  transition('active');
+  clearRound(1, 3);
+  takeShot();
+  takeShot();
+  transition('wave_intro');
+  transition('active');
+  clearRound(2, 5);
+  const face = pilotCardFace(state, SWARM_RANK_SHOT_ID);
+  assert.equal(face.tag, 'Rank 3 of 3');
+  assert.equal(face.text, 'Fire four bolts at once, side by side.');
+  takeShot();
+  const nextHand = state.run.pilot.offer.cards;
+  assert.equal(nextHand.length, 3, 'another card takes the slot after the final +1 Shot pick');
+  assert.ok(!nextHand.includes(SWARM_RANK_SHOT_ID), '+1 Shot cannot be dealt past rank 3');
+  transition('wave_intro');
+  transition('active');
+
   state.mode = 'flight';
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } });
   state.playerId = player.id;
-  const owner = registry.get('weapons');
-  const spec = specForShotRank(2);
-  const w = { ...gun, defId: gun.id };
-
-  const fireRow = (dir) => {
-    const before = state.entityIndex.projectiles.length;
-    owner._emitProjectileVolley(player, w, gun, dir, null, false, state, spec);
-    return state.entityIndex.projectiles.slice(before);
-  };
-
-  // Aim along +x: the row spreads across z, every bolt flying +x at full damage.
-  const east = fireRow(0);
-  assert.equal(east.length, 3, 'rank 2 spawns three bolt rows in the projectile batch');
-  assert.deepEqual(east.map((p) => p.data.spawnPos.z - east[1].data.spawnPos.z), [-16, 0, 16]);
-  assert.ok(east.every((p) => near(p.data.spawnPos.x, east[0].data.spawnPos.x)), 'no spread along the aim line');
-  assert.ok(east.every((p) => near(p.vel.x, east[0].vel.x) && near(p.vel.z, east[0].vel.z)), 'velocities parallel');
-  assert.ok(east.every((p) => p.data.damage === gun.dmg), 'every bolt carries full damage');
-
-  // Aim along +z: the same row now spreads across x — perpendicular follows the aim.
-  const south = fireRow(Math.PI / 2);
-  assert.equal(south.length, 3);
-  const xs = south.map((p) => p.data.spawnPos.x).sort((a, b) => a - b);
-  assert.ok(near(xs[1] - xs[0], 16) && near(xs[2] - xs[1], 16), '16 WU spacing across the aim line');
-  assert.ok(south.every((p) => near(p.data.spawnPos.z, south[0].data.spawnPos.z)), 'constant along the aim line');
-  assert.ok(south.every((p) => near(p.vel.x, south[0].vel.x) && near(p.vel.z, south[0].vel.z)), 'velocities parallel');
+  registry.get('weapons')._serviceProjectileWeapon(
+    player, { ...gun, defId: gun.id }, gun, true, 100, 1 / 60, state, 0, null,
+  );
+  const row = state.entityIndex.projectiles;
+  assert.equal(row.length, 4, 'rank 3 spawns four bolts in the projectile batch');
+  const { vel, data: { spawnPos } } = row[0];
+  const speed = Math.hypot(vel.x, vel.z);
+  for (const [index, bolt] of row.entries()) {
+    const dx = bolt.data.spawnPos.x - spawnPos.x;
+    const dz = bolt.data.spawnPos.z - spawnPos.z;
+    assert.ok(near(dx * vel.x + dz * vel.z, 0), 'the row is perpendicular to the firing direction');
+    assert.ok(near((dz * vel.x - dx * vel.z) / speed, index * 16), 'adjacent bolts are 16 WU apart');
+    assert.ok(near(bolt.vel.x, vel.x) && near(bolt.vel.z, vel.z), 'all four travel in parallel');
+    assert.equal(bolt.data.damage, gun.dmg, 'every bolt carries full damage');
+  }
 });
 
 test('a pre-+1-Shot save converts its fitted triad/twin rigs to the parallel rig (v27 fixture)', () => {

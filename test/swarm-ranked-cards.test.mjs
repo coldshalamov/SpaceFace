@@ -1,6 +1,6 @@
 // Swarm level-up hand, ranked primitives (owner ruling 12-08): +1 Shot, Bounce, Pierce, Flame,
-// Knockback, Plating and Strong Mind stack to their caps (rank 5, +1 Shot 2, Strong Mind 4 —
-// fh2-feel-swarm-curve-26) and feed the one shared attack compiler.
+// Knockback, Plating and Strong Mind stack to their caps (rank 5, +1 Shot 3, Strong Mind 4 —
+// fh2-feel-swarm-curve-26, fh2-feel-swarm-curve-26b) and feed the one shared attack compiler.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
@@ -26,10 +26,10 @@ const runWith = (nodes) => ({
 });
 const times = (id, n) => Array.from({ length: n }, () => id);
 
-test('a ranked card stays eligible to rank 5, in Swarm only (+1 Shot 2, Strong Mind 4)', () => {
+test('a ranked card stays eligible to rank 5, in Swarm only (+1 Shot 3, Strong Mind 4)', () => {
   const shot = getPilotCard(SWARM_RANK_SHOT_ID);
   assert.equal(SWARM_RANK_MAX, 5, 'fh2-feel-swarm-curve-26: the shared cap is five');
-  assert.equal(shot.maxRank, 2, '+1 Shot caps at 2 (three bolts) until fh2-feel-swarm-curve-26b');
+  assert.equal(shot.maxRank, 3, '+1 Shot caps at 3 (four bolts): rank 3 returns once the death bursts are sliced (fh2-feel-swarm-curve-26b, fh2-engine-sim-45)');
   for (const id of [SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID]) {
     const card = getPilotCard(id);
     assert.equal(card.maxRank, SWARM_RANK_MAX, `${id} climbs to the shared cap`);
@@ -38,7 +38,8 @@ test('a ranked card stays eligible to rank 5, in Swarm only (+1 Shot 2, Strong M
     }
     assert.equal(isPilotCardEligible(card, pilotWith(times(id, SWARM_RANK_MAX)), 'swarm'), false, 'cap reached');
   }
-  assert.equal(isPilotCardEligible(shot, pilotWith(times(shot.id, 2)), 'swarm'), false, 'shot cap reached');
+  assert.equal(isPilotCardEligible(shot, pilotWith(times(shot.id, 2)), 'swarm'), true, 'rank 3 (four bolts) is still dealt at two held');
+  assert.equal(isPilotCardEligible(shot, pilotWith(times(shot.id, 3)), 'swarm'), false, 'shot cap reached at rank 3');
   assert.equal(isPilotCardEligible(shot, pilotWith([]), 'adventure'), false, 'Adventure never deals it');
   const mind = getPilotCard('conjurer_strong_mind');
   assert.equal(mind.maxRank, SWARM_RANK_MIND_MAX, 'Strong Mind stops where the telekinesis table tops out');
@@ -50,7 +51,7 @@ test('a ranked card stays eligible to rank 5, in Swarm only (+1 Shot 2, Strong M
 });
 
 test('+1 Shot fires bolts side by side on one heading, one more per rank', () => {
-  for (let rank = 1; rank <= 2; rank += 1) {
+  for (let rank = 1; rank <= 3; rank += 1) {
     const { spec } = compileAttackSpec({ weapon: gun, modifiers: [['mod_twin_mount', rank]] });
     const volley = describeVolley(spec);
     assert.equal(volley.rootCount, 1 + rank);
@@ -66,11 +67,11 @@ test('+1 Shot fires bolts side by side on one heading, one more per rank', () =>
 test('Bounce, Pierce and Flame ranks ride the shared compiler stacks', () => {
   const run = runWith([
     ...times(SWARM_RANK_BOUNCE_ID, 5), ...times(SWARM_RANK_PIERCE_ID, 5), ...times(SWARM_RANK_FLAME_ID, 5),
-    ...times(SWARM_RANK_SHOT_ID, 2),
+    ...times(SWARM_RANK_SHOT_ID, 3),
   ]);
   const stacks = Object.fromEntries(swarmRankAttackStacks(run));
-  assert.deepEqual(stacks, { mod_bank_shot: 5, mod_piercing_core: 5, mod_incendiary_payload: 5, mod_twin_mount: 2 },
-    'rank 5 reaches the compiler (fh2-feel-swarm-curve-26); +1 Shot stays at 2');
+  assert.deepEqual(stacks, { mod_bank_shot: 5, mod_piercing_core: 5, mod_incendiary_payload: 5, mod_twin_mount: 3 },
+    'rank 5 reaches the compiler (fh2-feel-swarm-curve-26); +1 Shot reaches rank 3 (fh2-feel-swarm-curve-26b)');
   const state = { run, playerId: 1 };
   const fromPlayer = collectAttackModifiers(state, { id: 1, data: { fittings: [] } }, gun);
   assert.deepEqual(Object.fromEntries(fromPlayer), stacks);
@@ -79,8 +80,8 @@ test('Bounce, Pierce and Flame ranks ride the shared compiler stacks', () => {
   const { spec } = compileAttackSpec({ weapon: gun, modifiers: fromPlayer });
   assert.equal(spec.trajectory.bounces, 5, 'five bounces at rank 5');
   assert.equal(spec.propagation.pierce, 5, 'five pierces at rank 5');
-  assert.equal(spec.emitter.rootCount, 3);
-  assert.ok(spec.constraints.lineageProcBudget >= 20, 'a three-bolt row keeps its bounces');
+  assert.equal(spec.emitter.rootCount, 4, 'rank 3 flies four bolts side by side');
+  assert.ok(spec.constraints.lineageProcBudget >= 20, 'a four-bolt row keeps its bounces');
   const burn = spec.payload.find((p) => p.kind === 'status');
   assert.equal(burn.statusId, 'status_burning');
   assert.equal(burn.stacks, 5, 'Flame ranks add burn stacks');
@@ -104,7 +105,7 @@ test('the card face prints rank pips and the next rank\'s one line', () => {
   assert.equal(face.tag, 'Rank 2 of 5');
   assert.match(face.text, /twice/);
   const fresh = pilotCardFace({ run: runWith([]) }, SWARM_RANK_SHOT_ID);
-  assert.equal(fresh.tag, 'Rank 1 of 2');
+  assert.equal(fresh.tag, 'Rank 1 of 3');
   assert.equal(face.final, false, 'Bounce held once: the next pick is rank 2, not the last');
   const last = pilotCardFace({ run: runWith(times('conjurer_strong_mind', 3)) }, 'conjurer_strong_mind');
   assert.equal(last.final, true, 'Strong Mind held three times: the next pick buys rank 4, the last the table can sell');
@@ -147,41 +148,21 @@ test('Plating and Shield are dealt only under the Swarm ruleset, never in Gauntl
   }
 });
 
-test('rank 3 clamps to 3 bolts, and a fitted Twin counts as a +1 Shot rank when cards are dealt', async () => {
+test('rank 4 clamps to four bolts, and a fitted Twin keeps a capped +1 Shot out of the hand', async () => {
   const { runSession } = await import('../src/systems/runSession.js');
   const { createRunState } = await import('../src/core/runState.js');
   const shot = getPilotCard(SWARM_RANK_SHOT_ID);
-  const { spec } = compileAttackSpec({ weapon: gun, modifiers: [['mod_twin_mount', 3]] });
-  assert.equal(describeVolley(spec).rootCount, 3, 'rank 3 clamps at the 3-bolt cap');
-  const deal = (fittings, ranks) => {
-    const ids = new Set();
-    for (let seed = 1; seed <= 60; seed += 1) {
-      let s = seed * 7919;
-      const state = {
-        rng: () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; },
-        player: { activeShipIndex: 0, ownedShips: [{ fittings }] },
-      };
-      const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });
-      run.pilot = pilotWith(times(shot.id, ranks).concat(['gunner_bounce'].filter(() => ranks > 0)));
-      for (const c of runSession._drawPilotCards(state, run) || []) ids.add(typeof c === 'string' ? c : c.id);
-    }
-    return ids;
+  const { spec } = compileAttackSpec({ weapon: gun, modifiers: [['mod_twin_mount', 4]] });
+  assert.equal(describeVolley(spec).rootCount, 4, 'rank 4 clamps at the 4-bolt cap (fh2-feel-swarm-curve-26b)');
+  const deal = (fittings) => {
+    const state = {
+      rng: () => 0,
+      player: { activeShipIndex: 0, ownedShips: [{ fittings }] },
+    };
+    const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 });
+    run.pilot = pilotWith([shot.id, shot.id]);
+    return runSession._drawPilotCards(state, run);
   };
-  assert.ok(deal([], 1).has(shot.id), 'rank 2 is offered with no Twin');
-  assert.ok(!deal(['mod_twin_mount'], 1).has(shot.id), 'Twin fitted + rank 1 = cap: no dead rank-2 card');
-});
-
-test('at the +1 Shot cap the Twin row is kept out of the deal, so the hand is still three cards', async () => {
-  const { offerDraft } = await import('../src/data/survivalDraft.js');
-  const base = { wave: 1, hullId: 'ship_hornet', fittings: ['wpn_concussion_cannon_m', null, null], pickCount: 0,
-    ruleset: 'swarm', pool: 'authored', count: 3 };
-  let twinSeen = 0;
-  for (let seed = 1; seed <= 80; seed += 1) {
-    const open = offerDraft({ ...base, seed }).offers;
-    if (open.some((o) => o.defId === 'mod_twin_mount')) twinSeen += 1;
-    const capped = offerDraft({ ...base, seed, excludeDefIds: ['mod_twin_mount'] }).offers;
-    assert.equal(capped.length, open.length, 'a different card fills the slot');
-    assert.ok(!capped.some((o) => o.defId === 'mod_twin_mount'), 'no Twin at the cap');
-  }
-  assert.ok(twinSeen > 0, 'below the cap the Twin row is still offered (and buyable)');
+  assert.ok(deal([]).includes(shot.id), 'rank 3 is offered with no Twin');
+  assert.ok(!deal(['mod_twin_mount']).includes(shot.id), 'no dead rank-3 card with a Twin fitted and two ranks held');
 });

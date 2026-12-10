@@ -24,12 +24,8 @@ export const SWARM_RANK_PLATING_HULL = 14;
 /** Impulse each Knockback rank adds to a gun's hit, as a fraction of the base. */
 export const SWARM_RANK_KNOCK_PER_RANK = 0.35;
 
-/**
- * +1 Shot stops at rank 2 (three bolts abreast): bench-sim-fight at rank 3 cost +32% sim time
- * (physics doubled from three times the kills), at rank 2 within noise of the base. The pooled
- * projectile core lifts it to rank 5 (plans/first-hour advisor call 1).
- */
-export const SWARM_RANK_SHOT_MAX = 2;
+/** +1 Shot stops at four bolts after spawn and death bursts were spread over several ticks. */
+export const SWARM_RANK_SHOT_MAX = 3;
 export const SWARM_RANK_SHOT_ID = 'gunner_plus_shot';
 export const SWARM_RANK_BOUNCE_ID = 'gunner_bounce';
 export const SWARM_RANK_PIERCE_ID = 'gunner_pierce';
@@ -87,6 +83,7 @@ export const SWARM_RANK_STEPS = Object.freeze({
   [SWARM_RANK_SHOT_ID]: Object.freeze([
     'Fire two bolts at once, side by side.',
     'Fire three bolts at once, side by side.',
+    'Fire four bolts at once, side by side.',
   ]),
   [SWARM_RANK_BOUNCE_ID]: Object.freeze([
     'Your shots bounce once off rock and walls.',
@@ -276,7 +273,7 @@ export function canRank(run, id) {
  * The build's sayable name (fh2-content-first-hour-build-name): skill made
  * identity. Families are the landed ranked families (gun, line, mind, body);
  * the line family joined when Long Reel landed ranked (curve-06). The picker
- * reads the live rank record — capped per card (Shot and Wide Mind 2, Strong
+ * reads the live rank record — capped per card (Shot 3, Wide Mind 2, Strong
  * Mind 4, the rest 5) — sums each family, and names the top two families held. Ties
  * settle gun > line > mind > body, stated here so every caller agrees.
  * ------------------------------------------------------------------------- */

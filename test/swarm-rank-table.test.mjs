@@ -19,7 +19,7 @@ test('every ranked id has a step line and a meta row', () => {
   for (const id of swarmRankCardIds()) {
     assert.ok(SWARM_RANK_STEPS[id]?.length > 0, `${id} has step lines`);
     assert.equal(SWARM_RANK_STEPS[id].length, swarmRankCapFor(id),
-      `${id}: one step line per rank it can be dealt (rank 5, +1 Shot/Wide Mind 2, Strong Mind 4)`);
+      `${id}: one step line per rank it can be dealt (rank 5, +1 Shot 3, Wide Mind 2, Strong Mind 4)`);
     const meta = SWARM_RANK_META[id];
     assert.ok(meta, `${id} has a meta row`);
     assert.ok(['gun', 'body', 'mind', 'line'].includes(meta.family), `${id} family`);

@@ -6,6 +6,8 @@
 // lives in core/surfaceContact.js. Chain selection lives in combat/attackChain.js. Status ids
 // name the existing combatDefs catalog; this file does not own status or field behavior.
 
+import { SWARM_RANK_SHOT_MAX } from './swarmRanks.js';
+
 export const ATTACK_TRAIT_SCHEMA_VERSION = 1;
 
 export const ATTACK_TRAIT_TIERS = Object.freeze([
@@ -97,7 +99,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Twin Mount',
     tier: 'foundation',
     family: 'volley',
-    maxRank: 2, // = SWARM_RANK_SHOT_MAX: 3 bolts is the tick-cost ceiling, armory Twin included,
+    maxRank: SWARM_RANK_SHOT_MAX,
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],
@@ -107,8 +109,8 @@ export const ATTACK_TRAITS = freezeDeep([
       { mode: 'add', target: 'emitter.rootCount', perRank: 1 },
       // Parallel layout (fh2-feel-swarm-curve-02): rootCount is the parallel bolt count and
       // laneWu the parallel spacing — 16 WU between neighbouring bolts, centred on the aim
-      // line (rank 1: -8/+8, rank 2: -16/0/+16). Every bolt flies the aim heading at full
-      // damage; the shot runs 20% hotter per rank.
+      // line (rank 1: -8/+8, rank 2: -16/0/+16, rank 3: -24/-8/+8/+24). Every bolt
+      // flies the aim heading at full damage. The shot runs 20% hotter per rank.
       { mode: 'set', target: 'emitter.laneWu', perRank: 16 },
       { mode: 'mul', target: 'costs.heatScale', perRank: 1.2 },
       { mode: 'add', target: 'constraints.lineageProcBudget', perRank: 4 },

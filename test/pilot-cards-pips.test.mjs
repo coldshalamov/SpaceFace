@@ -97,8 +97,8 @@ test('rank pips read the cap from the card, and the composes line names the held
     assert.equal(face.rank.held, 1, `${id}: one held copy fills one pip`);
   }
   const shot = pilotCardFace(runState(), 'gunner_plus_shot');
-  assert.deepEqual(shot.rank, { held: 0, max: 2 });
-  assert.equal(shot.tag, 'Rank 1 of 2');
+  assert.deepEqual(shot.rank, { held: 0, max: 3 });
+  assert.equal(shot.tag, 'Rank 1 of 3');
   assert.match(shot.text, /two bolts/, 'the delta line is the NEXT rank');
   assert.equal(shot.composes, null, 'no partner held, no composes line');
 
@@ -149,8 +149,8 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   assert.equal(dominoCard.dataset.frame, 'legendary', 'the legendary card wears the rare frame');
 
   const pipsOf = (card) => card.all((n) => n.className === 'pc__pips')[0];
-  assert.equal(pipsOf(shotCard).children.length, 2, 'Shot pips stop at its own cap of 2');
-  assert.equal(pipsOf(shotCard).dataset.rank, '2/2', 'held 1 of 2: this pick buys the last rank');
+  assert.equal(pipsOf(shotCard).children.length, 3, 'Shot pips stop at its own cap of 3 (fh2-feel-swarm-curve-26b)');
+  assert.equal(pipsOf(shotCard).dataset.rank, '2/3', 'held 1 of 3: this pick buys rank 2');
   assert.equal(pipsOf(bounceCard).children.length, 5, 'Bounce pips read its cap of 5');
   assert.equal(pipsOf(bounceCard).dataset.rank, '2/5');
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
