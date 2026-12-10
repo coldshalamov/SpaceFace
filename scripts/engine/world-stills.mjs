@@ -12,6 +12,9 @@
 //         1920x1080 viewport unless WS_VIEWPORT says otherwise; p50/p95 prepare+draw ms, draw
 //         calls, opaque program switches, scene objects, matrixWorld updates, heap/frame;
 //         JSON to .devshots/world-stills/time-bench.json, one TIME line per still)
+//   node scripts/engine/world-stills.mjs gpu [<id>] [--hide=particles|actors|deck|atmosphere]
+//        (Balanced at 1920x1080; WS_RESOLUTION=720 or 1080 restricts the default two rows per still)
+//        (per-pass and same-frame total GPU p50/p95 in .devshots/world-stills/gpu-bench.json)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss   (frame the live capital boss's mouth, not the player)
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss --maw=open   (look-dev: hold the Iron Maw's jaw open)
@@ -63,6 +66,8 @@ export const STILLS = [
  *  late, the round-1 fight, and open-space Adventure traffic. The brief named the round-1 row
  *  `swarm-r1-t900`; the still table calls it `foundry-r1-t900`, so the alias resolves to it. */
 export const TIME_IDS = ['foundry-r12-t300', 'foundry-r12-t700', 'foundry-r1-t900', 'adv-helios-traffic-t800'];
+const GPU_IDS = ['foundry-r12-t300', 'adv-helios-traffic-t800'];
+const GPU_HIDE_GROUPS = ['particles', 'actors', 'deck', 'atmosphere'];
 export const TIME_ID_ALIASES = { 'swarm-r1-t900': 'foundry-r1-t900' };
 
 export function stillForTimeId(id) {
@@ -153,6 +158,12 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
       await page.evaluate(() => window.__WS__.attach());
       const settle = await page.evaluate(() => window.__WS__.settle());
+      if (flags.gpu) {
+        if (!settle.settled) throw new Error(`scene still loading after ${settle.frames} frames (readiness: ${settle.scene.text})`);
+        const bench = await page.evaluate((hide) => window.__WS__.benchGpu(hide), flags.hide);
+        out.push({ still, digest, pop, facts, settle, bench });
+        continue;
+      }
       if (flags.time) {
         const bench = await page.evaluate((n) => window.__WS__.benchTime({ frames: n, warmup: 30 }), Number(flags.frames) > 0 ? Number(flags.frames) : 240);
         out.push({ still, digest, pop, facts, settle, bench });
@@ -230,7 +241,7 @@ async function runAll(wanted, flags = {}) {
       }
       catch (error) {
         const msg = String(error.message || error).split(String.fromCharCode(10))[0].slice(0, 200);
-        if (attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
+        if (flags.gpu || attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
         console.log(`  retry ${stills[0].id}: ${msg}`);
         await new Promise((r) => setTimeout(r, 4000));
       }
@@ -285,8 +296,57 @@ async function compare(specA, specB, wanted) {
   process.exitCode = bad ? 1 : 0;
 }
 
+async function runGpuBench() {
+  const id = rest.find((arg) => !arg.startsWith('--'));
+  const hide = argv.hide ?? null;
+  const resolution = process.env.WS_RESOLUTION;
+  if ((id && !GPU_IDS.includes(id)) || (hide !== null && !GPU_HIDE_GROUPS.includes(hide))
+      || (resolution && resolution !== '720' && resolution !== '1080') || process.env.WS_NORENDER) {
+    console.error('usage: WS_RESOLUTION=720|1080 world-stills.mjs gpu [<still-id>] [--hide=particles|actors|deck|atmosphere]');
+    process.exitCode = 2;
+    return;
+  }
+
+  process.env.WS_VIEWPORT ||= '1920x1080';
+  argv.jobs = 1;
+  const stills = (id ? [id] : GPU_IDS).map(stillForTimeId);
+  const rows = [];
+  for (const res of resolution ? [resolution] : ['720', '1080']) {
+    const results = await runAll(stills, { gpu: true, preset: 'medium', resolution: res, hide });
+    for (const result of results) {
+      const { still, bench, error } = result;
+      const row = { id: still.id, tick: still.tick, resolution: res, viewport: process.env.WS_VIEWPORT,
+        ...(error ? { error } : { digest: result.digest, population: result.pop, bench }) };
+      rows.push(row);
+      const label = `GPU ${row.id} res=${res}`;
+      if (error) {
+        console.error(`${label} ERROR ${error}`);
+        continue;
+      }
+      const { adapter, preset, content, buffer, samples } = bench;
+      console.log(`${label} preset=${preset} content=${content.width}x${content.height} buffer=${buffer.width}x${buffer.height} adapter=${adapter}`);
+      for (const sample of samples) {
+        const name = `${label} hide=${sample.hide ?? 'none'}`;
+        if (sample.error) {
+          console.error(`${name} ERROR ${sample.error}`);
+          continue;
+        }
+        const stats = Object.entries({ ...sample.passes, total: sample.total }).map(([pass, timing]) =>
+          `${pass} p50=${timing.p50}ms p95=${timing.p95}ms (n=${timing.samples})`);
+        console.log(`${name} calls=${sample.drawCalls.min}..${sample.drawCalls.max} hidden=${sample.hidden} | ${stats.join(' | ')}`);
+      }
+    }
+  }
+  const artifact = join(WORK, 'gpu-bench.json');
+  writeFileSync(artifact, JSON.stringify({ schema: 'spaceface.gpuFrameBench.v1', generatedAt: new Date().toISOString(), rows }, null, 2) + '\n');
+  const failures = rows.filter((row) => row.error || row.bench.samples.some((sample) => sample.error)).length;
+  console.log(`GPU ${rows.length} rows, ${failures} errors -> ${artifact}`);
+  process.exitCode = failures ? 1 : 0;
+}
+
 async function main() {
   mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
+  if (command === 'gpu') return runGpuBench();
   const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
@@ -370,5 +430,5 @@ async function main() {
 }
 if (command === 'check' && process.exitCode) { /* set above */ }
 if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
-if (['record', 'check', 'show', 'compare', 'time'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
-console.log('usage: world-stills.mjs record|check|show|time');
+if (['record', 'check', 'show', 'compare', 'time', 'gpu'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+console.log('usage: world-stills.mjs record|check|show|time|gpu');

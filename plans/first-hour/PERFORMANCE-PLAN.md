@@ -43,7 +43,7 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
 | Sim step, swarm6 (headless bench, VM) | 17.8 ms mean, p99 46 ms, max 128 ms; physics 4.5, tacticalAI 4.3, reply tail 3.1, fields 1.1, rest 4.8 plus 1.4 untimed; 1.63 MB per tick, 88-124 GC pauses a minute (plain Node; Electron pins a 128 MB semi-space) | mean about 7 ms (AI 1.5, physics 2.2 against Rapier's own 0.95, tail 0.5, fields 0.4, rest 2.5); p99 at most 14 ms (two times the mean: the tail is bursts and GC, owned by sim-45, sim-48/48b, sim-49 and sim-60) and max at most 33 ms at swarm12. **These are bench budgets for relative before and after only.** |
 | Sim step on the laptop (proof record) | No reading exists | The gate that counts: `simStepP99Ms` at most 16 ms and worst-10 s `worldPace` at least 0.99 at swarm12, from `read-proof` on the 155U at the default launch. The stage 1 laptop reading is taken before any stage 2 number becomes a gate; headless ms translate to the laptop only through that reading (Electron semi-space and the hybrid CPU change GC and scheduling). |
 | Main thread | 11-07 ledger (stale): draw 15.75, prepare 8.19, setProgram 5.72, 152 draws; round 12 task 100 ms (49 before draw, 28 inside, 23 after); UI p95 11-18 ms. No reading after the 12-08 landings | per lane, 10 ms total: prepare 1.5, draw 4, vfx 1, ui+feel 3, input+audio 0.5 |
-| GPU | None exists for Balanced. High colour pass 19.8 ms at 1080p. The "2.25x pixels moved 1 ms" slope was taken while CPU-bound at 0.33-0.75 MP | Balanced at 1080 at most 11 ms total |
+| GPU | First Balanced laptop iGPU measurements in the GPU frame bench below. High colour pass 19.8 ms at 1080p. The "2.25x pixels moved 1 ms" slope was taken while CPU-bound at 0.33-0.75 MP | Balanced at 1080 at most 11 ms total |
 
 All projected sim savings are arithmetic from the recorded breakdown, not measurements of finished work. Stage 1
 produces the first current readings and the numbers get written back here.
@@ -75,6 +75,26 @@ pass, not across passes. Reproduce with the same command; JSON lands in
 | foundry-r12-t700 | 1080 | 3.47 / 6.02 | 2.51 / 3.73 | 69 | 11 | 45 | 689 | 246 |
 | foundry-r1-t900 | 1080 | 6.42 / 8.69 | 6.30 / 9.50 | 117 | 15 | 46 | 799 | 270 |
 | adv-helios-traffic-t800 | 1080 | 2.64 / 3.92 | 4.22 / 5.96 | 96 | 11 | 72 | 1090 | 309 |
+
+**GPU frame bench baseline (fh2-perf-frame-bench-gpu, 2026-12-10).**
+`node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs gpu` runs both stills at
+both resolutions, one browser at a time. Balanced (`medium`), 1920x1080 display buffer, Intel Graphics
+through ANGLE D3D11, based on `ba9e86b4f57` with the GPU bench change. The content raster is 1280x720
+or 1920x1080. Each row has 240 draws of the prepared scene after the GPU warmup. The pass and total
+columns show p50 / p95 GPU milliseconds. The total sums the timed passes for each frame before
+computing percentiles. The JSON report is in `.devshots/world-stills/gpu-bench.json`.
+
+| Still | Res | Scene | Bloom downsample | Composite | Total | Draw calls/frame |
+|---|---|---|---|---|---|---|
+| foundry-r12-t300 | 720 | 7.880 / 16.466 | 0.582 / 9.270 | 2.266 / 8.278 | 13.079 / 19.321 | 80 |
+| adv-helios-traffic-t800 | 720 | 4.154 / 5.627 | 0.667 / 0.797 | 2.547 / 2.756 | 7.445 / 9.202 | 188 |
+| foundry-r12-t300 | 1080 | 5.705 / 6.518 | 1.324 / 2.834 | 2.820 / 3.274 | 9.890 / 11.936 | 79 |
+| adv-helios-traffic-t800 | 1080 | 6.269 / 7.619 | 1.874 / 1.914 | 3.906 / 3.921 | 12.033 / 13.439 | 194 |
+
+Draw calls held steady within all four measurements. Across the three 80-frame windows, the total
+medians varied by 5.6–11.3% of the lowest reading in three rows and by 16.7% at Foundry 1080.
+Separate browser launches can admit different draws, and these readings do not establish a 720-to-1080
+cost ratio. At 1080, both p95 totals exceeded 11 ms.
 
 ## 3. Work stages
 

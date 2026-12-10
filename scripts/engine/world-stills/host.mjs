@@ -13,6 +13,7 @@ import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotB
 import { createTimeEffects } from '/src/core/timeEffects.js';
 import * as THREE from 'three';
 import { render } from '/src/render/renderer.js';
+import { ensurePerfRuntime } from '/src/core/perfRuntime.js';
 import { applyQualityPreset } from '/src/core/videoSettingsDefaults.js';
 import { opaqueSortStats, resetOpaqueSortStats } from '/src/render/opaqueStateSort.js';
 import { visualFactoryFallbackCount } from '/src/render/visualFactory.js';
@@ -152,6 +153,51 @@ function mawDiag(r) {
       mandibleDeg: rig ? { L: deg(rig.mandL, rig.restL), R: deg(rig.mandR, rig.restR) } : null } : null,
     ndc,
     direct: (() => { try { const ok = updateIronMawFirebox(render, 1 / 60); const f = render._ironMawFirebox; return { ok, rigReady: !!(f && f.rig && f.rig.ready), light: f && r1(f.light.intensity), sameOwner: render._foundrySet ? 'set' : 'noSet', sameState: render.state === st, mode: render.state.mode }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 400) }; } })(),
+  };
+}
+
+function gpuPercentiles(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const percentile = (p) => +sorted[Math.ceil(p * sorted.length) - 1].toFixed(3);
+  return { p50: percentile(0.50), p95: percentile(0.95), samples: sorted.length };
+}
+
+function suppressGpuGroup(group) {
+  if (group === 'particles') {
+    const isolation = S.rt.state.render.perfVfxIsolation;
+    return { hidden: isolation.hideAll().hidden, restore: () => isolation.restore() };
+  }
+  if (group === 'atmosphere') {
+    const atmosphere = render._nocturne?.atmosphere;
+    const enabled = atmosphere?.getDiagnostics().enabled;
+    atmosphere?.setEnabled(false);
+    return { hidden: enabled ? 1 : 0, restore: () => atmosphere?.setEnabled(enabled) };
+  }
+  const layers = new Map();
+  const hide = (object) => {
+    if (layers.has(object)) return;
+    layers.set(object, object.layers.mask);
+    object.layers.disableAll();
+  };
+  if (group === 'actors') {
+    for (const [id, root] of render._meshes) {
+      const type = S.rt.state.entities.get(id)?.type;
+      if (type === 'ship' || type === 'drone' || type === 'creature') root.traverse(hide);
+    }
+    render.scene.traverse((object) => {
+      if (object.name.startsWith('SF_RigidOpaqueBatch_')) hide(object);
+    });
+  }
+  if (group === 'deck') {
+    const deckNames = ['Foundry deck foundation', 'Foundry steel plating', 'Foundry floor paint', 'Foundry stencils'];
+    render._foundrySet?.root.traverse((object) => {
+      if (deckNames.includes(object.name)) hide(object);
+    });
+    render._floorMarks?.root.traverse(hide);
+  }
+  return {
+    hidden: layers.size,
+    restore: () => { for (const [object, mask] of layers) object.layers.mask = mask; },
   };
 }
 
@@ -296,6 +342,11 @@ export const api = {
   async settle({ fixedFrames = 3, quietMs = 6000, capMs = 60000, drain = false } = {}) {
     clock.on = false; // load on the real clock, exactly as the game does; the stepped clock takes over for the photographed frames
     const r = S.rt.state.render;
+    if (window.__wsFlags?.gpu) {
+      const { rt } = S;
+      S.gpuVfx = (await import('/src/render/vfx.js')).vfx;
+      S.gpuVfx.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers() });
+    }
     const cam = r.cameraCtrl;
     try { cam?.snapToPlayer?.(); } catch (_) { /* camera snaps on its own */ }
     S.journal.requestRebuild('world-stills');
@@ -370,7 +421,12 @@ export const api = {
     // Re-seat it on the player and run 4 s of stepped frames so every run photographs the same settled framing.
     try { cam?.snapToPlayer?.(); } catch (_) { /* camera snaps on its own */ }
     resetWorldFrame();
-    for (let k = 0; k < 240; k++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); if (k % 20 === 19) drawFollowed(); }
+    for (let k = 0; k < 240; k++) {
+      clock.t += 1000 / 60;
+      render.prepareFrame(1, DT);
+      S.gpuVfx?.update(DT);
+      if (k % 20 === 19) drawFollowed();
+    }
     for (let k = 0; k < fixedFrames; k++) frame();
     S.final = { text: last, meshes: s.meshes, tris: s.tris, authored: s.authored };
     return { settled, hall: owed.length ? hallDone : null, frames, ms: Math.round(clock.real() - t0), scene: S.final };
@@ -420,6 +476,128 @@ export const api = {
         lights: lights.length, lightKinds: lights.sort().join(',') },
       fallbacks: visualFactoryFallbackCount.count,
     };
+  },
+
+  /** Measure the real draw route from the same prepared scene, one query frame per browser turn. */
+  async benchGpu(hide) {
+    const frames = 240;
+    const warmup = { minFrames: 30, quietMs: 2000, capMs: 12000 };
+    const r = S.rt.state.render;
+    const native = r.renderer;
+    const info = native.info;
+    const gl = native.getContext();
+    const adapterInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    const adapter = gl.getParameter(adapterInfo?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+    const gpu = r.gpuTimers;
+    const capability = gpu?.getCapability();
+    const bufferSize = native.getDrawingBufferSize(new THREE.Vector2());
+    const buffer = { width: bufferSize.x, height: bufferSize.y };
+    const content = render.bloom?.readContentSize() ?? buffer;
+    const preset = S.rt.state.settings.video.qualityPreset;
+    const report = { adapter, preset, content, buffer, frames, warmup, samples: [] };
+    if (!capability?.available) {
+      report.samples.push({ hide: null, error: capability?.reason || 'GPU timer unavailable' });
+      return report;
+    }
+
+    const perf = ensurePerfRuntime(S.rt.state);
+    const nextFrame = () => new Promise(requestAnimationFrame);
+    const autoReset = info.autoReset;
+    const clockOn = clock.on;
+    info.autoReset = false;
+    async function draw() {
+      const timestamp = await nextFrame();
+      perf.beginFrame(DT, clock.real(), timestamp);
+      info.reset();
+      if (render.drawPreparedFrame() === false) throw new Error('renderer refused a GPU bench frame');
+    }
+
+    try {
+      for (const group of hide ? [null, hide] : [null]) {
+        const suppression = suppressGpuGroup(group);
+        try {
+          // Fixed staging can start shader links and VFX texture admissions after settle().
+          // Let that work finish before sampling a stable submitted draw list.
+          const deadline = clock.real() + warmup.capMs;
+          let warmupFrames = 0;
+          let stableSince = clock.real();
+          let lastDraws = -1;
+          let programCount = -1;
+          do {
+            await draw();
+            warmupFrames++;
+            const programs = info.programs ?? [];
+            if (lastDraws !== info.render.calls || programCount !== programs.length
+                || programs.some((program) => program.isReady?.() === false)) {
+              stableSince = clock.real();
+            }
+            lastDraws = info.render.calls;
+            programCount = programs.length;
+          } while (clock.real() < deadline
+            && (warmupFrames < warmup.minFrames || clock.real() - stableSince < warmup.quietMs));
+          if (clock.real() - stableSince < warmup.quietMs || warmupFrames < warmup.minFrames) {
+            report.samples.push({ hide: group, error: 'draw list did not stabilize in the GPU warmup', warmupFrames });
+            continue;
+          }
+          gpu.reset();
+          if (!gpu.setEnabled(true)) throw new Error('could not enable GPU timer');
+          const terminals = new Map();
+          const drawCalls = [];
+          const collect = (snapshot) => {
+            for (const entry of snapshot.terminals) terminals.set(entry.queryId, entry);
+          };
+          for (let k = 0; k < frames; k++) {
+            await draw();
+            drawCalls.push(info.render.calls);
+            // Copy out the bounded terminal ring as it advances. The production timer still owns
+            // query polling and disjoint checks.
+            if (k % 8 === 7) collect(gpu.getReport());
+          }
+          gl.flush();
+          clock.on = false;
+          const drain = await gpu.drainPending();
+          clock.on = clockOn;
+          const snapshot = gpu.getReport();
+          collect(snapshot);
+          const byFrame = new Map();
+          const byPass = new Map();
+          for (const entry of terminals.values()) {
+            if (entry.state !== 'completed') continue;
+            if (!byPass.has(entry.label)) byPass.set(entry.label, []);
+            byPass.get(entry.label).push(entry.elapsedMs);
+            byFrame.set(entry.renderFrameId, (byFrame.get(entry.renderFrameId) ?? 0) + entry.elapsedMs);
+          }
+          if (!drain.drained || !snapshot.captureValid || terminals.size !== snapshot.queryCounts.completed
+              || byFrame.size !== frames) {
+            report.samples.push({ hide: group, error: `incomplete GPU capture (${snapshot.status}, ${byFrame.size}/${frames} frames)`,
+              queries: snapshot.queryCounts });
+            continue;
+          }
+          const totals = [...byFrame.values()];
+          const windows = [];
+          for (let start = 0; start < frames; start += 80) {
+            const calls = drawCalls.slice(start, start + 80);
+            windows.push({
+              drawCalls: { min: Math.min(...calls), max: Math.max(...calls) },
+              total: gpuPercentiles(totals.slice(start, start + 80)),
+            });
+          }
+          report.samples.push({
+            hide: group, hidden: suppression.hidden, warmupFrames, queries: snapshot.queryCounts,
+            drawCalls: { min: Math.min(...drawCalls), max: Math.max(...drawCalls) },
+            passes: Object.fromEntries([...byPass].map(([pass, values]) => [pass, gpuPercentiles(values)])),
+            total: gpuPercentiles(totals), windows,
+          });
+        } finally {
+          gpu.setEnabled(false);
+          suppression.restore();
+          clock.on = clockOn;
+        }
+      }
+      return report;
+    } finally {
+      info.autoReset = autoReset;
+    }
   },
 
   /**
