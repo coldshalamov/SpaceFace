@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  compareBudget, recordBudget, lowerBudget, allowedFor, parseBenchRows, ROW_IDS, MARGIN,
+  compareBudget, recordBudget, lowerBudget, allowedFor, parseBenchRows, parseP99Rows,
+  ROW_IDS, ADVISORY_ROW_IDS, MARGIN,
 } from '../scripts/engine/budget-check.mjs';
+import { stepStats, burstWindows, P99_ROW_IDS } from '../scripts/lib/bench-rows/p99.mjs';
 
 const budget = {
   scenes: {
@@ -49,4 +51,49 @@ test('recordBudget keeps the rows it was given and parseBenchRows reads the benc
   assert.deepEqual(Object.keys(rec.scenes.swarm6).sort(), ROW_IDS.filter((id) => id !== 'entityWalksPerTick').sort());
   assert.deepEqual(parseBenchRows('noise\nBUDGET_ROWS {"ticks":3}\n'), { ticks: 3 });
   assert.equal(parseBenchRows('nothing'), null);
+});
+
+const budgetWithP99 = {
+  scenes: {
+    swarm12: { ...fine, stepP99Ms: 46.24, stepMaxMs: 128.1, waveArrivalP99Ms: 50, massDeathMaxMs: 90 },
+  },
+};
+const fineP99 = { ...fine, stepP99Ms: 46.24, stepMaxMs: 128.1, waveArrivalP99Ms: 50, massDeathMaxMs: 90 };
+
+test('p99/max rows are advisory: over the allowance or missing, they report but never fail the gate', () => {
+  assert.deepEqual(P99_ROW_IDS, ADVISORY_ROW_IDS);
+  const over = compareBudget(budgetWithP99, { swarm12: { ...fineP99, stepP99Ms: 900, stepMaxMs: 900 } });
+  assert.equal(over.ok, true);
+  assert.deepEqual(
+    over.rows.filter((x) => x.status === 'over').map((x) => [x.row, x.advisory]),
+    [['stepP99Ms', true], ['stepMaxMs', true]],
+  );
+  const missing = compareBudget(budgetWithP99, { swarm12: { ...fine, stepP99Ms: null } });
+  assert.equal(missing.ok, true);
+  assert.equal(missing.rows.find((x) => x.row === 'stepP99Ms').status, 'missing');
+  // A counter over its allowance in the same run still fails the whole gate.
+  const counterOver = compareBudget(budgetWithP99, { swarm12: { ...fineP99, aiThinksPerTick: 11.1 } });
+  assert.equal(counterOver.ok, false);
+});
+
+test('recordBudget records the p99/max rows; lowerBudget never re-baselines milliseconds down', () => {
+  const rec = recordBudget({ swarm12: fineP99 });
+  assert.equal(rec.scenes.swarm12.stepP99Ms, 46.24);
+  assert.equal(rec.scenes.swarm12.waveArrivalP99Ms, 50);
+  const { budget: next, moved } = lowerBudget(budgetWithP99, { swarm12: { ...fineP99, stepP99Ms: 8, systemsPerTick: 38 } });
+  assert.equal(next.scenes.swarm12.systemsPerTick, 38);
+  assert.equal(next.scenes.swarm12.stepP99Ms, 46.24);
+  assert.deepEqual(moved.map((m) => m.row), ['systemsPerTick']);
+  assert.deepEqual(parseP99Rows('noise\nP99_ROWS {"stepP99Ms":46.24}\n'), { stepP99Ms: 46.24 });
+  assert.equal(parseP99Rows('nothing'), null);
+});
+
+test('stepStats uses the bench quantile and burstWindows splits the span into two segments', () => {
+  const times = Array.from({ length: 100 }, (_, i) => i + 1); // 1..100 ms
+  assert.deepEqual(stepStats(times), { p99: 99, max: 100, ticks: 100 });
+  assert.deepEqual(stepStats([]), { p99: null, max: null, ticks: 0 });
+  const w = burstWindows(1200);
+  assert.deepEqual(w, { waveArrival: { at: 400, len: 120 }, massDeath: { at: 800, len: 120 } });
+  assert.equal(stepStats(times.slice(w.waveArrival.at, w.waveArrival.at + w.waveArrival.len)).ticks, 0);
+  assert.equal(burstWindows(60), null);
 });

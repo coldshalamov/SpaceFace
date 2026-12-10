@@ -3,32 +3,52 @@
   "margin": 1.1,
   "scenes": {
     "swarm6": {
-      "allocBytesPerTick": 1528578,
+      "allocBytesPerTick": 1651159,
       "entityWalksPerTick": 0,
       "systemsPerTick": 63.033,
-      "aiThinksPerTick": 3.698,
-      "projectileHitsPerTick": 0.244
+      "aiThinksPerTick": 7.073,
+      "projectileHitsPerTick": 0.233,
+      "stepP99Ms": 37.201,
+      "stepMaxMs": 75.848,
+      "waveArrivalP99Ms": 31.596,
+      "waveArrivalMaxMs": 35.956,
+      "massDeathP99Ms": 37.201,
+      "massDeathMaxMs": 64.452
     },
     "swarm12": {
-      "allocBytesPerTick": 1816709,
+      "allocBytesPerTick": 1990292,
       "entityWalksPerTick": 0,
       "systemsPerTick": 63.033,
-      "aiThinksPerTick": 7.093,
-      "projectileHitsPerTick": 0.276
+      "aiThinksPerTick": 8.793,
+      "projectileHitsPerTick": 0.242,
+      "stepP99Ms": 57.865,
+      "stepMaxMs": 93.99,
+      "waveArrivalP99Ms": 36.216,
+      "waveArrivalMaxMs": 57.865,
+      "massDeathP99Ms": 66.727,
+      "massDeathMaxMs": 71.68
     },
     "adventure": {
-      "allocBytesPerTick": 2223333,
+      "allocBytesPerTick": 2219740,
       "entityWalksPerTick": 0,
       "systemsPerTick": 112.933,
       "aiThinksPerTick": 0.122,
-      "projectileHitsPerTick": 0.097
+      "projectileHitsPerTick": 0.096,
+      "stepP99Ms": 158.881,
+      "stepMaxMs": 428.891
     },
     "god": {
-      "allocBytesPerTick": 2238869,
+      "allocBytesPerTick": 1855902,
       "entityWalksPerTick": 0,
       "systemsPerTick": 63.033,
-      "aiThinksPerTick": 17.984,
-      "projectileHitsPerTick": 21.553
+      "aiThinksPerTick": 19.844,
+      "projectileHitsPerTick": 21.682,
+      "stepP99Ms": 104.718,
+      "stepMaxMs": 134.735,
+      "waveArrivalP99Ms": 81.836,
+      "waveArrivalMaxMs": 84.979,
+      "massDeathP99Ms": 84.004,
+      "massDeathMaxMs": 88.414
     }
   }
 }

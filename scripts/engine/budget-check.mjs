@@ -5,8 +5,18 @@
 //
 // The gate reads exact counters, never wall time (a +-20% noisy machine fails honest changes and invites
 // re-runs). Each scene runs `bench-sim-fight --budget` (the production-shaped bench) in its own child
-// started with --expose-gc and a large semi-space, so no scavenge lands inside a 60-tick allocation window.
+// started with --expose-gc under the shell semi-space flags (electron/main.cjs pins the nursery at
+// 128 MB per semi-space, --min/--max-semi-space-size=128, forwarded to every isolate) so the bench's
+// GC pacing matches the player's shell instead of Node's ~16 MB utilization settle.
 // Millisecond means and p95 per system print as advisory rows and never set the exit code.
+//
+// Step p99/max (fh2-perf-p99-gate): the owner goal is p99 step, not mean, so the bench reports the
+// overall step p99 and max per scene plus a wave-arrival and a mass-death burst segment (bench-rows/
+// p99.mjs). Those millisecond rows are recorded per scene in budget.json at the current numbers and
+// the lead reads them once per landed batch, tightening them per job; they NEVER set the exit code
+// (a shared machine's wall time fails honest runs). Final goals at swarm12: p99 at most 8 ms and max
+// at most 33 ms; the hard ceilings owned by the allocation job are 150 KB allocated per tick and
+// 6 GC pauses a minute. --lower re-baselines only the exact counters, never the millisecond rows.
 //
 //   node scripts/engine/budget-check.mjs [--scenes=swarm6,swarm12,adventure,god] [--steps=1200 --warm=300]
 //        [--bench-json=<file>]   compare a saved { scene: rows } JSON instead of running the bench (tests use this)
@@ -31,6 +41,15 @@ export const SCENES = Object.freeze({
 export const ROW_IDS = Object.freeze([
   'allocBytesPerTick', 'entityWalksPerTick', 'systemsPerTick', 'aiThinksPerTick', 'projectileHitsPerTick',
 ]);
+/** Step p99/max milliseconds: recorded per scene, reported every run, never gating (see header). */
+export const ADVISORY_ROW_IDS = Object.freeze([
+  'stepP99Ms', 'stepMaxMs',
+  'waveArrivalP99Ms', 'waveArrivalMaxMs',
+  'massDeathP99Ms', 'massDeathMaxMs',
+]);
+export const ALL_ROW_IDS = Object.freeze([...ROW_IDS, ...ADVISORY_ROW_IDS]);
+/** The shell semi-space flags the bench child runs under (electron/main.cjs js-flags). */
+export const SEMI_SPACE_FLAGS = Object.freeze(['--min-semi-space-size=128', '--max-semi-space-size=128']);
 
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
@@ -41,32 +60,38 @@ export function allowedFor(recorded) {
 
 /**
  * Compare one bench output against the budget. `bench` is { scene: { rowId: number|null } }.
- * A recorded row that the bench no longer reports is a failure (a counter must not vanish to pass);
- * a bench row the budget does not record yet is listed as "unrecorded" and does not fail.
+ * A recorded counter row that the bench no longer reports is a failure (a counter must not vanish
+ * to pass); an over-allowance counter fails the gate. The p99/max millisecond rows are advisory:
+ * they are compared and reported the same way (ok/over/lower/missing) but NEVER set `ok` — the
+ * lead reads them per landed batch and tightens budget.json by hand. A bench row the budget does
+ * not record yet is listed as "unrecorded" and does not fail.
  */
 export function compareBudget(budget, bench) {
   const rows = [];
   let ok = true;
   const scenes = (budget && budget.scenes) || {};
-  for (const scene of Object.keys(scenes)) {
+  const judge = (scene, id, advisory) => {
+    const recorded = scenes[scene][id];
+    if (recorded == null) return;
     const got = bench && bench[scene];
-    for (const id of ROW_IDS) {
-      const recorded = scenes[scene][id];
-      if (recorded == null) continue;
-      const actual = got ? got[id] : undefined;
-      const allowed = allowedFor(recorded);
-      let status;
-      if (actual == null || !Number.isFinite(actual)) status = 'missing';
-      else if (actual > allowed) status = 'over';
-      else if (actual < recorded) status = 'lower';
-      else status = 'ok';
-      if (status === 'missing' || status === 'over') ok = false;
-      rows.push({ scene, row: id, recorded, allowed, actual: actual ?? null, status });
-    }
+    const actual = got ? got[id] : undefined;
+    const allowed = allowedFor(recorded);
+    let status;
+    if (actual == null || !Number.isFinite(actual)) status = 'missing';
+    else if (actual > allowed) status = 'over';
+    else if (actual < recorded) status = 'lower';
+    else status = 'ok';
+    if (!advisory && (status === 'missing' || status === 'over')) ok = false;
+    rows.push({ scene, row: id, recorded, allowed, actual: actual ?? null, status, advisory });
+  };
+  for (const scene of Object.keys(scenes)) {
+    for (const id of ROW_IDS) judge(scene, id, false);
+    for (const id of ADVISORY_ROW_IDS) judge(scene, id, true);
+    const got = bench && bench[scene];
     if (got) {
-      for (const id of ROW_IDS) {
+      for (const id of ALL_ROW_IDS) {
         if (scenes[scene][id] == null && got[id] != null) {
-          rows.push({ scene, row: id, recorded: null, allowed: null, actual: got[id], status: 'unrecorded' });
+          rows.push({ scene, row: id, recorded: null, allowed: null, actual: got[id], status: 'unrecorded', advisory: !ROW_IDS.includes(id) });
         }
       }
     }
@@ -79,17 +104,22 @@ export function compareBudget(budget, bench) {
   return { ok, rows };
 }
 
-/** A budget built from a bench output (the first run records everything it measured). */
+/** A budget built from a bench output (the first run records everything it measured, counters and p99/max alike). */
 export function recordBudget(bench, previous = null) {
   const scenes = { ...((previous && previous.scenes) || {}) };
   for (const scene of Object.keys(bench)) {
     scenes[scene] = {};
-    for (const id of ROW_IDS) if (bench[scene][id] != null) scenes[scene][id] = round3(bench[scene][id]);
+    for (const id of ALL_ROW_IDS) if (bench[scene][id] != null) scenes[scene][id] = round3(bench[scene][id]);
   }
   return { schema: BUDGET_SCHEMA, margin: MARGIN, scenes };
 }
 
-/** Lower every row that came in below its record; never raises one. Returns the new budget and what moved. */
+/**
+ * Lower every counter row that came in below its record; never raises one. The p99/max
+ * millisecond rows are deliberately left alone: re-baselining wall time down on a quiet minute
+ * would chase noise, so those move only when the lead tightens budget.json by hand.
+ * Returns the new budget and what moved.
+ */
 export function lowerBudget(budget, bench) {
   const next = JSON.parse(JSON.stringify(budget));
   const moved = [];
@@ -112,13 +142,20 @@ export function parseBenchRows(stdout) {
   return line ? JSON.parse(line.slice('BUDGET_ROWS '.length)) : null;
 }
 
+/** The P99_ROWS line the bench prints (bench-rows/p99.mjs), from its stdout. */
+export function parseP99Rows(stdout) {
+  const line = String(stdout).split(/\r?\n/).reverse().find((l) => l.startsWith('P99_ROWS '));
+  return line ? JSON.parse(line.slice('P99_ROWS '.length)) : null;
+}
+
 export function formatReport(result) {
-  const out = ['sim budget gate (allowed = recorded x ' + MARGIN + ')'];
+  const out = ['sim budget gate (allowed = recorded x ' + MARGIN + '; p99/max rows advisory, counters gate)'];
   for (const r of result.rows) {
     const tag = r.status.toUpperCase().padEnd(10);
-    out.push(`  ${tag} ${r.scene.padEnd(10)} ${r.row.padEnd(22)} actual ${r.actual ?? '-'}  recorded ${r.recorded ?? '-'}  allowed ${r.allowed ?? '-'}`);
+    const adv = r.advisory ? '  advisory (ms: lead reads, never gates)' : '';
+    out.push(`  ${tag} ${r.scene.padEnd(10)} ${r.row.padEnd(22)} actual ${r.actual ?? '-'}  recorded ${r.recorded ?? '-'}  allowed ${r.allowed ?? '-'}${adv}`);
   }
-  out.push(result.ok ? 'BUDGET OK' : 'BUDGET FAILED: a row is over its allowance or no longer reported');
+  out.push(result.ok ? 'BUDGET OK' : 'BUDGET FAILED: a counter row is over its allowance or no longer reported');
   return out.join('\n');
 }
 
@@ -127,14 +164,19 @@ function runScene(scene, argv) {
   mkdirSync(dir, { recursive: true });
   const out = join(dir, scene + '.json');
   const args = [
-    '--expose-gc', '--max-semi-space-size=256', '--min-semi-space-size=256',
+    '--expose-gc', ...SEMI_SPACE_FLAGS,
     join(ROOT, 'scripts/bench-sim-fight.mjs'), ...SCENES[scene], '--budget', `--steps=${argv.steps || 1200}`,
     `--warm=${argv.warm || 300}`, `--out=${out}`,
   ];
   const res = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (res.status !== 0) throw new Error(`bench failed for ${scene} (exit ${res.status}): ${String(res.stderr || res.stdout).slice(-600)}`);
+  if (res.status !== 0) {
+    const text = String(res.stderr || res.stdout || '');
+    throw new Error(`bench failed for ${scene} (exit ${res.status}): ${text.slice(0, 400)} ... ${text.slice(-400)}`);
+  }
   const rows = parseBenchRows(res.stdout);
   if (!rows) throw new Error(`bench printed no BUDGET_ROWS for ${scene}`);
+  const p99 = parseP99Rows(res.stdout);
+  if (p99) for (const id of ADVISORY_ROW_IDS) if (p99[id] != null) rows[id] = p99[id];
   let advisory = [];
   try {
     const report = JSON.parse(readFileSync(out, 'utf8'));
