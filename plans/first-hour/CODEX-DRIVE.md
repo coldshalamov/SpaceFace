@@ -6,6 +6,22 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 13:25: new pools for D and E (the Show list is done).** These pools replace the 09:25 note for D and E.
+  - **Manager D: early bug sweep first, then Manager C's overflow.**
+    - First, shoot every first-hour screen with `node scripts/ui-bench.mjs --shot=<id>`: title, setup, armory, Swarm
+      HUD, round end, Run Over, pause, settings, Helios board, hangar or loadout, chart, credits. Open each PNG
+      yourself.
+    - Fix what a player would notice (clipped, overlapping, unreadable, wrong words, dead controls) with one builder
+      per screen. This pulls the 16:00 sweep forward.
+    - Then take jobs from the **bottom** of Manager C's bank list upward.
+  - **Manager E: Manager B's overflow.** Take jobs from the **bottom** of Manager B's bank list upward.
+    `fh2-feel-verbs-flight-never-ignores` comes first if unclaimed.
+  - **Claim before launch.** Before launching, write your NOW.md line and check that no other line names the job.
+    A/B/C work top down, D/E bottom up, so they meet in the middle.
+  - **Log per manager.** Log files are `.devshots/codex-drive/<id>.<manager>.log`; a shared path let one manager
+    overwrite another's.
+  - The lead does not relaunch jobs any more; that caused today's duplicates.
+
 - **12-10 12:45: Ember fails over by itself.** A run on `ember11`, `ember11b` or `muse11` that hits 3 rate-limit errors
   hands the packet to the next untried Ember route.
   - The handover is a fresh start that keeps the working-tree diff. The first run's process waits for the new run
