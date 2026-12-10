@@ -22,12 +22,15 @@
 // reads custody, not every bump.
 //
 // Determinism: arm/trigger timers use state.simTime only; no Math.random / wall clock.
+import { appendProximityHullSupplements, watchProximityHullSpawns } from '../core/entityQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { physicsPartitionEpoch } from '../world/activityRuntime.js';
+import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
 import { swarmMineMagnetRange } from './playerModifiers.js';
@@ -113,6 +116,7 @@ export const mines = {
     this._scratch = [];
     this._strikeScratch = [];
     this._triggerScratch = [];
+    watchProximityHullSpawns(this.state, this.bus);
     this._strikeLineAt = null;
     // Encounter scripts / mine-layer AI place through this helper (no direct entity writes).
     this.helpers.placeMine = (opts) => this.placeMine(opts || {});
@@ -407,13 +411,12 @@ export const mines = {
       && state.run && state.run.kind === 'survival' && state.run.ruleset === SWARM_RULESET;
     let best = null;
     let bestDistance = Infinity;
-    // Radius gather, not a ship-like walk: the spatial hash answers the trigger disc the way
-    // the strike fuse below already reads it (the full-list fallback keeps the same answer
-    // when no hash is live). Candidates arrive in hash order, so the nearest-wins tie-break
-    // is the stable id — the same winner the lane-order walk picked whenever lane order and
-    // id order agree, and a deterministic winner when they do not.
     const scratch = this._triggerScratch || (this._triggerScratch = []);
-    const source = queryNearbyEntities(state, mine.pos, r, scratch);
+    const lane = state.entityIndex?.shipLike || state.entityList;
+    const source = queryNearbyEntities(state, mine.pos, r, scratch, lane);
+    if (source === scratch) {
+      appendProximityHullSupplements(state, scratch, physicsPartitionEpoch(), collidesFlipEpoch());
+    }
     for (const e of source) {
       if (!e || !e.alive || e.id === mine.id || !e.pos) continue;
       if (!TRIGGER_TYPES.has(e.type)) continue;
@@ -441,13 +444,15 @@ export const mines = {
       // the assist-chain window), or threw/pushed/struck the mine itself. Read after the range
       // test so the mine loop pays the lookup only for bodies inside the trigger radius.
       if (swarmArenaMine && e.id !== playerId && !readPlayerAssistChain(e, state, OBSERVE_ONLY)) continue;
+      // The old fuse kept the first hull in its lane. Consult that order only on an exact
+      // tie, since recycled IDs and hash bucket order can disagree with lane order.
       if (distance < bestDistance
-        || (distance === bestDistance && best && compareStableIds(e.id, best.id) < 0)) {
+        || (distance === bestDistance && best && source === scratch && lane
+          && lane.indexOf(e) < lane.indexOf(best))) {
         bestDistance = distance;
         best = e;
       }
     }
-    // The fallback source is the live entityList itself; only our own scratch may be cleared.
     if (source === scratch) scratch.length = 0;
     return best;
   },

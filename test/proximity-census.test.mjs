@@ -1,7 +1,3 @@
-// fh2-engine-sim-32 — proximity fuses read the census, not every ship ever:
-// the detonator fuse ticks over the tagged detonator lane (zero darts = zero hulls visited),
-// a live dart is still in that lane after save:loaded, and the mine fuse's nearest-wins answer
-// matches the old ship-like walk on a 50-hull fixture.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -9,6 +5,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { mines } from '../src/systems/mines.js';
 import { combat } from '../src/systems/combat.js';
+import { addCargo } from '../src/systems/cargo.js';
 import { npcCrossfireAdmits } from '../src/combat/damage.js';
 import { DETONATOR_TAG, entityListWalkCount, queryTagged } from '../src/core/entityQuery.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
@@ -40,7 +37,7 @@ function tickSystem(t, n = 1) {
   }
 }
 
-test('zero detonator darts: the fuse tick performs no ship-like walk', () => {
+test('the dart census skips ordinary hulls and keeps a live fuse across save:loaded', () => {
   const t = boot(7101);
   for (let i = 0; i < 30; i++) {
     t.sim.spawn({
@@ -53,15 +50,20 @@ test('zero detonator darts: the fuse tick performs no ship-like walk', () => {
   assert.deepEqual(queryTagged(t.state, DETONATOR_TAG), [], 'no dart is on the census');
   const detonations = [];
   t.bus.on('detonator:detonated', (p) => detonations.push(p));
+  const lane = t.state.entityIndex.shipLike;
+  const iterateLane = lane[Symbol.iterator];
+  let shipLikeWalks = 0;
+  lane[Symbol.iterator] = function () {
+    shipLikeWalks++;
+    return iterateLane.call(this);
+  };
   const walksBefore = entityListWalkCount();
   tickSystem(t, 10);
-  assert.equal(entityListWalkCount(), walksBefore,
-    'ten fuse ticks with zero darts visited zero hulls (no entity-list walk)');
+  assert.equal(entityListWalkCount() - walksBefore, 0, 'zero fallback entity-list walks');
+  assert.equal(shipLikeWalks, 0, 'zero ship-like lane walks');
   assert.equal(detonations.length, 0);
-});
+  delete lane[Symbol.iterator];
 
-test('a live dart stays on the census across save:loaded and still pops on proximity', () => {
-  const t = boot(7102);
   const dart = t.sim.spawn({
     type: 'ship', team: 1, pos: { x: 900, z: 0 }, radius: 10, mass: 20,
     hull: 34, hullMax: 34, shield: 0, armorHp: 0,
@@ -70,8 +72,6 @@ test('a live dart stays on the census across save:loaded and still pops on proxi
   t.sim.runTicks(1);
   assert.ok(queryTagged(t.state, DETONATOR_TAG).includes(dart), 'the spawn put the dart on the census');
 
-  const detonations = [];
-  t.bus.on('detonator:detonated', (p) => detonations.push(p));
   tickSystem(t, 2);
   assert.equal(detonations.length, 0, 'a dart far from any hostile stays quiet');
 
@@ -104,12 +104,15 @@ test('mine fuse: nearest-wins matches the old lane walk on a 50-hull fixture (ex
   // fillers ring outside the 55 WU trigger disc, and two eligible hostiles tie at exactly
   // 30 WU — the earlier-spawned (lower id) hull is the old walk's winner.
   t.sim.spawn({ type: 'ship', team: 1, pos: { x: 210, z: 0 }, radius: 10, hull: 80, hullMax: 80, data: {} });
-  const tieA = t.sim.spawn({ type: 'ship', team: 2, pos: { x: 230, z: 0 }, radius: 10, hull: 80, hullMax: 80, data: {} });
-  const tieB = t.sim.spawn({ type: 'drone', team: 2, pos: { x: 200, z: 30 }, radius: 10, hull: 80, hullMax: 80, data: {} });
+  const retired = t.sim.spawn({ type: 'drone', team: 2, pos: { x: 900, z: 0 } });
+  const tieA = t.sim.spawn({ type: 'ship', team: 2, pos: { x: 230, z: 0 }, radius: 10, hull: 80, hullMax: 80,
+    collides: false, data: {} });
+  t.sim.helpers.removeEntity(retired.id, { immediate: true });
+  const tieB = t.sim.spawn({ type: 'drone', team: 2, pos: { x: 170, z: 0 }, radius: 10, hull: 80, hullMax: 80, data: {} });
   const farther = t.sim.spawn({ type: 'ship', team: 2, pos: { x: 200, z: -45 }, radius: 10, hull: 80, hullMax: 80, data: {} });
-  assert.ok(tieA.id < tieB.id, 'fixture sanity: the tie pair spawns in id order');
-  for (let i = 0; i < 43; i++) {
-    const angle = (i / 43) * Math.PI * 2;
+  assert.ok(tieB.id < tieA.id, 'fixture sanity: the later hull recycled the earlier ID');
+  for (let i = 0; i < 44; i++) {
+    const angle = (i / 44) * Math.PI * 2;
     t.sim.spawn({
       type: i % 2 ? 'drone' : 'ship', team: 2,
       pos: { x: 200 + Math.cos(angle) * (90 + i * 7), z: Math.sin(angle) * (90 + i * 7) },
@@ -120,7 +123,7 @@ test('mine fuse: nearest-wins matches the old lane walk on a 50-hull fixture (ex
   // The old walk, replayed as an oracle over the live list in lane order.
   let expected = null;
   let expectedDistance = Infinity;
-  for (const e of t.state.entityList) {
+  for (const e of t.state.entityIndex.shipLike) {
     if (!e || !e.alive || e.id === mine.id || (e.type !== 'ship' && e.type !== 'drone')) continue;
     if (e.id === owner.id) continue;
     if (e.team != null && e.team === mine.team
@@ -132,6 +135,9 @@ test('mine fuse: nearest-wins matches the old lane walk on a 50-hull fixture (ex
   assert.equal(expected.id, tieA.id, 'oracle sanity: the tied earlier hull wins the old walk');
   assert.ok(farther.id > tieB.id);
 
+  t.state.spatialHash.rebuild(t.state.entityList);
+  assert.ok(t.state.spatialHash.diagnostics.activeBuckets > 0);
+  tickSystem(t, 2); // age out the spawn supplement so the non-colliding hull uses the census
   const triggered = [];
   t.bus.on('mines:triggered', (p) => triggered.push(p));
   t.minesSys.update(SIM_DT, t.state);
@@ -139,4 +145,44 @@ test('mine fuse: nearest-wins matches the old lane walk on a 50-hull fixture (ex
   assert.equal(triggered[0].targetId, expected.id,
     'the radius-query fuse picks the same nearest hull as the old walk');
   assert.equal(mine.alive, false);
+});
+
+test('overlapping traps batch their gathers and keep the later trap armed after a lethal blast', (testContext) => {
+  const t = boot(7104);
+  t.state.player.activeShipIndex = 0;
+  t.state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: ['mod_repulsion_trap_s'] }];
+  assert.equal(addCargo(t.state, 'cmdty_impulse_charge', 2), 2);
+  const thrown = [];
+  t.bus.on('charge:thrown', ({ chargeId }) => thrown.push(t.state.entities.get(chargeId)));
+
+  t.state.input.actions = { brake: true, chargeThrow: true };
+  tickSystem(t, 68);
+  t.state.input.actions.chargeThrow = true;
+  tickSystem(t, 35);
+  assert.equal(thrown.length, 2, 'both traps were laid through the brake throw');
+  assert.ok(thrown.every((trap) => trap.data.armed));
+
+  const poorHull = t.sim.spawn({
+    type: 'ship', team: 1, pos: { ...thrown[0].pos }, radius: 10,
+    hull: 1, hullMax: 1, shield: 0, shieldMax: 0, armorHp: 0, data: {},
+  });
+  t.state.spatialHash.rebuild(t.state.entityList);
+  const batch = testContext.mock.method(t.state.spatialHash, 'queryRadiusBatch');
+  const popped = [];
+  t.bus.on('charge:detonated', ({ id, trigger }) => {
+    if (trigger === 'proximity') popped.push(id);
+  });
+
+  tickSystem(t);
+  assert.equal(batch.mock.callCount(), 1);
+  assert.equal(poorHull.alive, false);
+  assert.deepEqual(popped, [thrown[0].id]);
+  assert.equal(thrown[1].alive, true);
+
+  // Its center is outside the trigger disc, but its hull reaches the trap. This spawn
+  // happens before the next physics sync, so the batched hash cannot supply it yet.
+  t.sim.spawn({ type: 'ship', team: 1, pos: { x: thrown[1].pos.x + 65, z: thrown[1].pos.z },
+    radius: 20, hull: 80, hullMax: 80 });
+  tickSystem(t);
+  assert.deepEqual(popped, [thrown[0].id, thrown[1].id]);
 });

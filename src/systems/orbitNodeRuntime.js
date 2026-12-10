@@ -20,6 +20,7 @@ import {
   stepOrbitWorld,
   trySpawnOrbitNodes,
 } from '../combat/orbitNodes.js';
+import { queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 const HOST_TYPES = new Set(['ship', 'drone']);
@@ -89,7 +90,7 @@ function idOfModifier(entry) {
  * Reading the fit is cheap and involves no compiler, so ask that question first and only pay for the
  * compile when an orbit-granting trait is actually fitted.
  */
-function couldHaveOrbit(state, entity) {
+function couldHaveOrbit(entity) {
   if (!ORBIT_TRAIT_IDS.size) return false;
   const weaponId = firstWeaponId(entity);
   const weapon = typeof weaponId === 'string' ? ORBIT_WEAPON_BY_ID.get(weaponId) : weaponId;
@@ -103,8 +104,11 @@ function couldHaveOrbit(state, entity) {
   return false;
 }
 
+// Spawn and restore register the fit, and ships re-evaluates tags after a refit.
+const ORBIT_HOST_TAG = registerEntityTag('orbitHost',
+  (entity) => HOST_TYPES.has(entity.type) && couldHaveOrbit(entity));
+
 function orbitSpecForHost(state, entity) {
-  if (!couldHaveOrbit(state, entity)) return null;
   const compiled = compileFittedAttackSpec(state, entity, firstWeaponId(entity));
   if (!compiled || !compiled.ok || !compiled.spec) return null;
   const orbit = compiled.spec.propagation && compiled.spec.propagation.orbit;
@@ -154,16 +158,20 @@ function orbitTargets(state, host) {
   return out;
 }
 
-function collectLiveHosts(state) {
-  const list = indexedShipLikeScan(state);
+function collectLiveHosts(fieldsSys, state) {
+  const scratch = fieldsSys._orbitHostScratch || (fieldsSys._orbitHostScratch = []);
+  const members = queryTagMembers(state, ORBIT_HOST_TAG, scratch);
   const hosts = [];
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false) continue;
-    if (!HOST_TYPES.has(entity.type)) continue;
+  for (const entity of members) {
+    if (entity.alive === false) continue;
     const spec = orbitSpecForHost(state, entity);
-    if (!spec) continue;
-    hosts.push({ entity, spec });
+    if (spec) hosts.push({ entity, spec });
+  }
+  scratch.length = 0;
+  if (hosts.length > 1) {
+    // A refit can join the tag later than the ship joined the original lane.
+    const lane = indexedShipLikeScan(state);
+    hosts.sort((a, b) => lane.indexOf(a.entity) - lane.indexOf(b.entity));
   }
   return hosts;
 }
@@ -255,7 +263,7 @@ export function countLiveOrbitNodes(state) {
 export function syncOrbitRuntime(fieldsSys, state) {
   const world = fieldsSys && fieldsSys._orbitWorld;
   if (!world || !state) return { count: 0, nodes: [], events: [] };
-  const hosts = collectLiveHosts(state);
+  const hosts = collectLiveHosts(fieldsSys, state);
   const liveIds = new Set();
   for (let i = 0; i < hosts.length; i++) liveIds.add(hosts[i].entity.id);
 

@@ -769,11 +769,90 @@ export const COMBAT_ACTIVE_TAG = registerEntityTag('combatActive', isCombatRoste
  * (usually zero) armed darts. The marker is written only in spawn-spec data literals, so the
  * core's append-time tag evaluation (and the index rebuild on save load) keeps the lane exact.
  */
-export function isDetonatorDart(e) {
-  return !!(e && e.data && e.data.detonator);
+function isProximityHull(e) {
+  return e && (e.type === 'ship' || e.type === 'drone');
+}
+
+function isDetonatorDart(e) {
+  return !!(isProximityHull(e) && e.data?.detonator);
 }
 
 export const DETONATOR_TAG = registerEntityTag('detonator', isDetonatorDart);
+
+/** Read-only tag members in the same append/removal order as the ship-like lane. */
+export function queryTagMembers(state, tag, scratch) {
+  if (!entityIndexFresh(state)) return queryTagged(state, tag, scratch);
+  return ensureTagSet(state, state.entityIndex, TAGS.get(tag));
+}
+
+const uncoveredProximityHulls = new WeakMap();
+const recentProximityHulls = new WeakMap();
+
+/** Both ordnance owners run before physics syncs new hulls into the spatial hash. */
+export function watchProximityHullSpawns(state, bus) {
+  if (!state || !bus?.on || recentProximityHulls.get(state)?.bus === bus) return;
+  const recent = { bus, list: null, byTick: new Map() };
+  recentProximityHulls.set(state, recent);
+  bus.on('entity:spawned', ({ entity }) => {
+    if (!isProximityHull(entity)) return;
+    if (recent.list !== state.entityList) {
+      recent.byTick.clear();
+      recent.list = state.entityList;
+    }
+    const tick = state.tick;
+    let batch = recent.byTick.get(tick);
+    if (!batch) {
+      for (const stamp of recent.byTick.keys()) {
+        if (stamp < tick - 1 || stamp > tick) recent.byTick.delete(stamp);
+      }
+      recent.byTick.set(tick, batch = []);
+    }
+    batch.push(entity);
+  });
+}
+
+/** Add the live hulls the collider gather cannot see, without scanning the ship-like lane. */
+export function appendProximityHullSupplements(state, out, partitionEpoch, collisionEpoch) {
+  const version = queryVersion(state, 'shipLike');
+  const index = state.entityIndex;
+  const staticVersion = index?.physicsStaticVersion;
+  let uncovered = uncoveredProximityHulls.get(state);
+  if (!uncovered) {
+    uncovered = { hulls: [] };
+    uncoveredProximityHulls.set(state, uncovered);
+  }
+  if (uncovered.index !== index || version < 0 || uncovered.version !== version
+    || uncovered.partitionEpoch !== partitionEpoch || uncovered.collisionEpoch !== collisionEpoch
+    || uncovered.staticVersion !== staticVersion) {
+    uncovered.index = index;
+    uncovered.version = version;
+    uncovered.partitionEpoch = partitionEpoch;
+    uncovered.collisionEpoch = collisionEpoch;
+    uncovered.staticVersion = staticVersion;
+    uncovered.hulls.length = 0;
+    const shipLike = version >= 0 ? index.shipLike : state.entityList || [];
+    for (const e of shipLike) {
+      if (isProximityHull(e) && (!e.collides || (e._physicsPartition !== 1 && e._physicsPartition !== 2))) {
+        uncovered.hulls.push(e);
+      }
+    }
+  }
+  for (const e of uncovered.hulls) {
+    if (e.alive && !out.includes(e)) out.push(e);
+  }
+  const recent = recentProximityHulls.get(state);
+  if (!recent || recent.list !== state.entityList) return;
+  // A hull spawned after last tick's physics pass also misses the current gather.
+  for (const [tick, batch] of recent.byTick) {
+    if (tick < state.tick - 1 || tick > state.tick) {
+      recent.byTick.delete(tick);
+      continue;
+    }
+    for (const e of batch) {
+      if (e.alive && state.entities.get(e.id) === e && !out.includes(e)) out.push(e);
+    }
+  }
+}
 
 /**
  * Combatants that need per-tick combat work, in insertion order for the kernel to sort by id.

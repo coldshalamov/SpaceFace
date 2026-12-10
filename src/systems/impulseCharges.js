@@ -38,8 +38,11 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { occupantGenerationOf } from '../core/entity.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { DETONATOR_TAG, queryTagged } from '../core/entityQuery.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
+import {
+  appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
+} from '../core/entityQuery.js';
+import { physicsPartitionEpoch } from '../world/activityRuntime.js';
+import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
@@ -76,10 +79,6 @@ export function ordnanceChargeDebit(stock, request) {
   return have - 1;
 }
 const STICK_TYPES = new Set(['ship', 'drone', 'asteroid']);
-// The repulsion-trap intruder test is surface-based (triggerRadius + target.radius), so the one
-// batched radius query pads the ring by more than the largest authored hull radius (190 WU on the
-// last_argument boss). The exact per-target test still decides; the pad only widens the gather.
-const REPULSION_TRAP_QUERY_PAD_WU = 256;
 const DETONATOR_LINE_REARM_TICKS = 15; // 0.25 s at the authoritative 60 Hz.
 const DETONATOR_LINE_DEFS = new Set([
   'tether_standard', 'attachment_massline', 'attachment_twin_bridle', 'attachment_flail_link',
@@ -240,6 +239,7 @@ export const impulseCharges = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     this._stickScratch = [];
+    watchProximityHullSpawns(this.state, this.bus);
     this._blastScratch = [];
     this._resetChainState();
     if (this.bus && typeof this.bus.on === 'function') {
@@ -304,8 +304,8 @@ export const impulseCharges = {
     this._lineDartFuses = new Map();
     this._lineDartContactScratch = [];
     this._detonatorScratch = [];
-    this._trapRows = [];
-    this._trapTripped = [];
+    this._trapRequests = [];
+    this._trapRequestByCharge = new Map();
     this._trapBatchList = [];
     this._trapCandidateScratch = [];
     // Entity-object keyed, not id keyed: core recycles ids into freeIds the same step a body
@@ -716,11 +716,7 @@ export const impulseCharges = {
    * room physics, not a weapon fire, and it belongs to the same lane the cook-offs use.
    */
   _tickDetonatorFuses(state) {
-    // The detonator census (entityQuery's tagged lane, fed at spawn append and rebuilt with the
-    // index on save load) — zero armed darts means zero hulls visited, instead of a ship-like
-    // walk every tick to prove it. List order matches the lane order this pass used before.
-    const darts = queryTagged(
-      state, DETONATOR_TAG, this._detonatorScratch || (this._detonatorScratch = []));
+    const darts = queryTagMembers(state, DETONATOR_TAG, this._detonatorScratch || (this._detonatorScratch = []));
     for (const dart of darts) {
       if (!dart || dart.alive === false || !dart.pos) continue;
       const spec = dart.data && dart.data.detonator;
@@ -1311,23 +1307,32 @@ export const impulseCharges = {
 
   _tickCharges(dt, state) {
     const charges = liveChargeList(state);
-    const armedTraps = [];
+    const trapDef = chargeDef('charge_repulsion_trap');
+    const now = simNow(state);
+    const trapCandidates = this._gatherRepulsionTraps(state, charges, trapDef, now);
     for (const e of charges) {
       if (!e.alive || e.type !== 'charge') continue;
       const d = e.data;
       if (!d) continue;
 
       if (d.chargeId === 'charge_repulsion_trap') {
-        const def = chargeDef(d.chargeId);
-        const age = simNow(state) - d.spawnedAt;
-        if (age >= def.lifetimeS) { e.alive = false; continue; }
-        if (!d.armed && age >= def.armingDelayS) {
+        const age = now - d.spawnedAt;
+        if (age >= trapDef.lifetimeS) { e.alive = false; continue; }
+        if (!d.armed && age >= trapDef.armingDelayS) {
           d.armed = true;
           this.bus.emit('charge:armed', { chargeId: e.id, pos: { x: e.pos.x, z: e.pos.z } });
         }
-        // The intruder probe runs after this walk as ONE batched radius query for every armed
-        // trap (see _tickRepulsionTraps) instead of a ship-like scan per trap per tick.
-        if (d.armed) armedTraps.push({ charge: e, data: d, def });
+        if (d.armed) {
+          const request = trapCandidates?.get(e);
+          const scratch = this._trapCandidateScratch || (this._trapCandidateScratch = []);
+          const candidates = request ? request.out : queryNearbyEntities(state, e.pos, trapDef.triggerRadius, scratch);
+          if (request || candidates === scratch) {
+            appendProximityHullSupplements(state, candidates, physicsPartitionEpoch(), collidesFlipEpoch());
+          }
+          if (this._repulsionTrapIntruded(e, d.ownerId, trapDef, candidates)) {
+            this._detonateOne(e, d, d.ownerId, state, 'proximity');
+          }
+        }
         continue;
       }
 
@@ -1360,67 +1365,44 @@ export const impulseCharges = {
       e.pos.z += e.vel.z * dt;
       this._tryStick(e, d, state);
     }
-    if (armedTraps.length) this._tickRepulsionTraps(state, armedTraps);
+    // Requests are pooled, but their entity references are needed only during this pass.
+    if (trapCandidates) {
+      for (const request of this._trapBatchList) request.out.length = 0;
+      trapCandidates.clear();
+    }
+    if (this._trapCandidateScratch) this._trapCandidateScratch.length = 0;
   },
 
-  /**
-   * One batched radius query for every armed repulsion trap this tick (deployment caps bound
-   * the count to a handful). The query ring pads the trap's trigger radius by
-   * REPULSION_TRAP_QUERY_PAD_WU so surface contact (`triggerRadius + target.radius`) is inside
-   * the gather; `_repulsionTrapIntruded` then applies the exact authored test per candidate.
-   * Trapped charges detonate in list order after the gather, so no blast moves a hull between
-   * another trap's gather and its test within the same tick.
-   */
-  _tickRepulsionTraps(state, traps) {
-    const rows = this._trapRows || (this._trapRows = []);
-    const tripped = this._trapTripped || (this._trapTripped = []);
-    let rowCount = 0;
-    let trippedCount = 0;
+  // Gather once, then test and detonate in charge order against the current live candidates.
+  // An earlier blast can kill the only intruder before a later trap checks its fuse.
+  _gatherRepulsionTraps(state, charges, def, now) {
     const hash = state && state.spatialHash;
-    const canBatch = !!(hash && typeof hash.queryRadiusBatch === 'function'
-      && hasActiveSpatialHash(hash));
-    const batchList = this._trapBatchList || (this._trapBatchList = []);
-    batchList.length = 0;
-    for (let i = 0; i < traps.length; i++) {
-      const trap = traps[i];
-      let row = rows[rowCount];
-      if (!row) row = rows[rowCount] = { charge: null, data: null, def: null, queryR: 0, request: null };
-      row.charge = trap.charge;
-      row.data = trap.data;
-      row.def = trap.def;
-      row.queryR = trap.def.triggerRadius + REPULSION_TRAP_QUERY_PAD_WU;
-      rowCount += 1;
-      if (canBatch) {
-        let request = row.request;
-        if (!request) request = row.request = { x: 0, z: 0, r: 0, out: [] };
-        request.x = trap.charge.pos.x;
-        request.z = trap.charge.pos.z;
-        request.r = row.queryR;
-        request.out.length = 0;
-        batchList.push(request);
-      }
+    if (!hasActiveSpatialHash(hash) || typeof hash.queryRadiusBatch !== 'function') return null;
+    const requests = this._trapRequests;
+    const batch = this._trapBatchList;
+    const byCharge = this._trapRequestByCharge;
+    batch.length = 0;
+    for (const charge of charges) {
+      const data = charge.data;
+      if (!charge.alive || charge.type !== 'charge' || data?.chargeId !== 'charge_repulsion_trap') continue;
+      const age = now - data.spawnedAt;
+      if (age >= def.lifetimeS || (!data.armed && !(age >= def.armingDelayS))) continue;
+      const i = batch.length;
+      const request = requests[i] || (requests[i] = { x: 0, z: 0, r: 0, out: [] });
+      request.x = charge.pos.x;
+      request.z = charge.pos.z;
+      // Hash membership covers the hull's extent, so the gather needs only the trap radius.
+      request.r = def.triggerRadius;
+      batch.push(request);
+      byCharge.set(charge, request);
     }
-    if (canBatch) hash.queryRadiusBatch(batchList);
-    const scratch = this._trapCandidateScratch || (this._trapCandidateScratch = []);
-    for (let i = 0; i < rowCount; i++) {
-      const row = rows[i];
-      const candidates = canBatch
-        ? row.request.out
-        : queryNearbyEntities(state, row.charge.pos, row.queryR, scratch);
-      if (this._repulsionTrapIntruded(row, candidates)) tripped[trippedCount++] = row;
-    }
-    for (let i = 0; i < trippedCount; i++) {
-      const row = tripped[i];
-      if (row.charge.alive) this._detonateOne(row.charge, row.data, row.data.ownerId, state, 'proximity');
-    }
+    if (batch.length) hash.queryRadiusBatch(batch);
+    return byCharge;
   },
 
-  /** The trap's authored surface test over gathered candidates — existence only, order-free. */
-  _repulsionTrapIntruded(row, candidates) {
-    const { charge, data, def } = row;
-    for (let i = 0; i < candidates.length; i++) {
-      const target = candidates[i];
-      if (target && target.alive && target.pos && target.id !== data.ownerId
+  _repulsionTrapIntruded(charge, ownerId, def, candidates) {
+    for (const target of candidates) {
+      if (target && target.alive && target.pos && target.id !== ownerId
         && (target.type === 'ship' || target.type === 'drone') && target.team !== charge.team
         && Math.hypot(target.pos.x - charge.pos.x, target.pos.z - charge.pos.z)
           <= def.triggerRadius + (target.radius || 0)) {
