@@ -11,6 +11,11 @@
 - **Deletes:** The dark-glass strip look for civil and institutional ports.
 - **Done means on:** Every dock at a civil or institutional station, first dock included.
 - **Check:** `node scripts/ui-bench.mjs --shot=station-hub,station-market,station-contracts --walk`.
+- **Lead correction (12-09, verified at HEAD; audit reprioritizes this job to playerValue 2 — cosmetic):**
+  1. **Import:** `stationOwnerClass` lives in `src/data/stationOwnerClass.js:11` (beside palettes, not in it — importing from palettes fails). Table at `palettes.js:234`.
+  2. **Host file:** `.sx-berth.orr-station` host is created in `src/ui/station/stationApp.js:332` — add it to Files and set `data-station-owner` there (stationScreen.js is a thin mount adapter; setting only in its mount never refreshes onShow). Alternatively set in stationScreen mount AND onShow — stationApp.js is cleaner and is the correction's pick.
+  3. **Tokens:** `--dp-rule` (tokens.js:120) is a LIGHT hairline; dark rule is `--dp-sheet` (:119). Plate = light ink token as briefed; use sheet for the 1px ink rule. No new hex.
+  4. `stationStyles.js` is only a stylesheet-href list at HEAD — drop it from Files unless your grep proves a rule lives there.
 - **Budget:** 55 minutes. **Seat:** lane
 - **Depends on:** fh2-look-screens-station-one-hull-read, fh2-look-bodies-station-owner-material-split
 - **Wave:** 2
