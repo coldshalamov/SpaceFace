@@ -288,11 +288,13 @@ export function decodeShareBlock(text, expectedPrefix = null) {
  *
  *   v=2 describes a bare Round 1 Swarm launch funded at zero. It adds q (Threat IDs) and
  *   o (optional one-enemy opening), and carries no prefit, dated challenge, ghost or wreck.
- *   v=2 also carries the build's sayable name (optional `buildName`, a plain string) when the
- *   writer knew one; the checksum covers it like every other field. Cosmetic only: a missing,
- *   blank or non-string name reads as no name and never changes comparability. v1 codes carry
- *   no name and are byte-unchanged. An old build meeting a named v2 code refuses it (its strict
- *   v2 key set has no `buildName`) — accepted, since the name is cosmetic.
+ *   Both versions also carry the build's sayable name (optional `buildName`, a plain string of
+ *   at most 64 chars) when the writer knew one; the checksum covers it like every other field.
+ *   Cosmetic only: a missing, blank, overlong or non-string name reads as no name and never
+ *   changes comparability. On an old build a named v1 code still decodes (its field-picking
+ *   normalizer ignores the extra key, so the name is silently dropped); an old build meeting a
+ *   named v2 code refuses it (its strict v2 key set has no `buildName`) — accepted, since the
+ *   name is cosmetic.
  * ------------------------------------------------------------------------- */
 
 function asId(value) {
@@ -315,9 +317,14 @@ function asDateKey(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
-/** The build's sayable name, or null: a non-string or blank name is no name, never a refusal. */
+/** Authored build names are short; anything past this is not a name anyone wrote. */
+const BUILD_NAME_MAX_LENGTH = 64;
+
+/** The build's sayable name, or null: a non-string, blank or overlong name is no name, never a refusal. */
 function asBuildName(value) {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  return name && name.length <= BUILD_NAME_MAX_LENGTH ? name : null;
 }
 
 const ORDINARY_SWARM_SHARE_KEYS = new Set(['v', 's', 'r', 'a', 'k', 'h', 't', 'm', 'q', 'o', 'buildName']);
@@ -409,6 +416,10 @@ export function normalizeRunShareSpec(input) {
     if (!wreck) return null;
     spec.e = wreck;
   }
+  // The finished-run envelope carries the build's sayable name too. An absent,
+  // blank, overlong or non-string name simply enters no field.
+  const buildName = asBuildName(src.buildName);
+  if (buildName) spec.buildName = buildName;
   return spec;
 }
 
@@ -497,8 +508,8 @@ export function runShareSpecFields(spec) {
     stake: asId(s.t),
     ...(s.v === ORDINARY_SWARM_SHARE_VERSION ? {
       zeroScrapOpening: true, swarmThreats: s.q?.slice() ?? [], openingLesson: s.o === true,
-      ...(asBuildName(s.buildName) ? { buildName: asBuildName(s.buildName) } : {}),
     } : {}),
+    ...(asBuildName(s.buildName) ? { buildName: asBuildName(s.buildName) } : {}),
     ...(s.e != null ? { wreck: normalizeRunShareWreck(s.e) } : {}),
   };
 }

@@ -3949,7 +3949,7 @@ function shareCopyRow(band, { summary, ghostText, ghostField }) {
   band.appendChild(status);
 }
 
-export function buildShareBand(result) {
+export function buildShareBand(result, runRecord = null) {
   // Without a settled record there is nothing honest to share: the old plate printed a run code
   // beside 'No flight record was kept for that run.' (DEMO-SWARM-UX-2 contradiction).
   if (!result) return null;
@@ -3965,7 +3965,7 @@ export function buildShareBand(result) {
   const ghost = ghostShareForRun(profile, {
     seed: result && Number.isInteger(result.seed) ? result.seed : null,
   });
-  const code = runShareCodeForRun(setup, result, { ghostHash: ghost ? ghost.hash : null });
+  const code = runShareCodeForRun(setup, result, { ghostHash: ghost ? ghost.hash : null, run: runRecord });
   const hasCard = result?.ruleset === SWARM_RULESET;
   if (!code && !(ghost && ghost.text)) return null;
 
@@ -4396,7 +4396,7 @@ export const crucibleResultsScreen = {
 
     // PQ-160.02: the run as a code, its ghost as a block. Sharing must never take the plate down.
     try {
-      const shareBand = buildShareBand(result);
+      const shareBand = buildShareBand(result, ctx?.state?.run ?? null);
       const cabinetBand = createCabinetEntryBand({ doc: rootEl.ownerDocument || document, result,
         onSaved: initials => shareBand?.refreshCard?.(initials) });
       if (cabinetBand) ledger.appendChild(cabinetBand);
@@ -4825,7 +4825,7 @@ export const crucibleResultsScreen = {
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so
     // the panel reads alone and the plate never grows past the frame.
     let shareBand = null;
-    try { shareBand = buildShareBand(result); } catch { shareBand = null; }
+    try { shareBand = buildShareBand(result, ctx?.state?.run ?? null); } catch { shareBand = null; }
     if (shareBand) {
       const share = quiet('Share', 'sf-runover__share-toggle');
       shareBand.hidden = true;

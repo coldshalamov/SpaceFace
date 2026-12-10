@@ -24,7 +24,7 @@ import {
   saveCrucibleMeta,
   roundProgress,
 } from '../../systems/survivalRecords.js';
-import { isSwarmRankCardId, pickBuildName } from '../../data/swarmRanks.js';
+import { SWARM_BUILD_NAMES, isSwarmRankCardId, pickBuildName } from '../../data/swarmRanks.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { survivalArenaById } from '../../data/survivalArenas.js';
 import { SHIPS } from '../../data/ships.js';
@@ -50,12 +50,15 @@ function starterKnown(starterId) {
 
 /**
  * The build's sayable name for a share code, from a run or pilot rank record when the caller
- * has one. Null when it does not — a missing record must never stamp 'Bare Hull' on a run
- * whose ranks were simply not handed over.
+ * has one. A record counts only when it actually carries a nodes list — a missing or shapeless
+ * record yields no name, never a stamped 'Bare Hull' for ranks nobody handed over.
  */
 function buildNameForShareRecord({ run = null, pilot = null } = {}) {
-  if (run && typeof run === 'object') return pickBuildName(run);
-  if (pilot && typeof pilot === 'object') return pickBuildName({ pilot });
+  const runNodes = run && typeof run === 'object'
+    ? (Array.isArray(run.pilot?.nodes) ? run.pilot.nodes : (Array.isArray(run.nodes) ? run.nodes : null))
+    : null;
+  if (runNodes) return pickBuildName(run);
+  if (pilot && typeof pilot === 'object' && Array.isArray(pilot.nodes)) return pickBuildName({ pilot });
   return null;
 }
 
@@ -77,8 +80,7 @@ function buildNameFromPicks(result) {
  * record; `result` is a survivalResults summary. Either may be missing — the code keeps whatever
  * is real. Returns null without a remembered launch — a seed-only code cannot promise the build.
  * The build's sayable name rides along from an explicit `run`/`pilot` rank record or from
- * ranked picks on the result; the v1 finished-run envelope drops it (v1 codes are unchanged),
- * v2 codes carry it.
+ * ranked picks on the result, into the v1 finished-run payload and v2 codes alike.
  */
 export function runShareCodeForRun(setup, result, { ghostHash = null, run = null, pilot = null } = {}) {
   const hasSetup = setup && typeof setup === 'object' && Number.isInteger(setup.seed);
@@ -128,7 +130,11 @@ export function doorRunShareCode({
       : 'Swarm setup invalid';
     return { ok: false, error: reason };
   }
-  const buildName = buildNameForShareRecord({ run, pilot });
+  // The door is pre-run: no ranked commitment exists yet, so an empty record
+  // there stamps nothing. 'Bare Hull' comes only from a real empty ranked
+  // record on a finished run, through the picker.
+  const pickedName = buildNameForShareRecord({ run, pilot });
+  const buildName = pickedName && pickedName !== SWARM_BUILD_NAMES.bare ? pickedName : null;
   const code = zeroScrapOpening ? encodeRunShareCode({
     zeroScrapOpening: true, seed: setup.value.seed, ruleset, arenaId, starterId, hullId: setup.value.hullId,
     loadout: setup.value.loadout, stake, mutators, dailyDateKey, weeklyMutatorId, swarmThreats, openingLesson,
