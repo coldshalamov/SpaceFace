@@ -179,15 +179,20 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
       '\t\tmix( mix( sfWreckHash( i + vec3( 0.0, 0.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 0.0, 1.0 ) ), f.x ),',
       '\t\t\t mix( sfWreckHash( i + vec3( 0.0, 1.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 1.0, 1.0 ) ), f.x ), f.y ), f.z );',
       '}',
-      // A handful of thin warped ridges, not a lattice. The band runs at ~0.20 cycles per object
-      // unit, so a whole hull crosses only 2-4 ridges; a narrow ridge makes each one a crisp seam
-      // rather than a smear, and the patch threshold breaks them into a few segments.
+      // A handful of thin warped ridges, not a lattice. `sfWreckPos` is the mesh's OBJECT-space
+      // position, and a wreck's individual parts are small (measured on wreck 381: hull core spans
+      // ~2.0 x 0.3 x 0.9 units, drive core ~0.5 x 2.0 x 2.0, not tens or hundreds). The band must
+      // therefore run at ~1.15 cycles per unit so a part crosses 2-3 ridges; at the old 0.20 the
+      // band never reached a ridge centre and every part stayed dark. The ridge width is real
+      // units (~0.03 phase -> ~1.5 px at grab distance) and the patch mask keeps a 0.6 floor, so
+      // the ridge alone guarantees visible segments on every part instead of a threshold that
+      // could silence a whole part.
       'float sfWreckSeam( vec3 p ) {',
       '\tfloat n = sfWreckNoise( p * 0.9 ) * 0.65 + sfWreckNoise( p * 2.3 + 7.0 ) * 0.35;',
       '\tfloat warp = sfWreckNoise( p * 0.55 + 13.0 ) - 0.5;',
-      '\tfloat band = abs( fract( ( p.x + p.y * 0.6 + p.z * 0.5 ) * 0.20 + warp * 0.5 ) - 0.5 );',
-      '\tfloat ridge = 1.0 - smoothstep( 0.06, 0.15, band );',
-      '\tfloat patchMask = smoothstep( 0.38, 0.56, n );',
+      '\tfloat band = abs( fract( ( p.x + p.y * 0.7 + p.z * 0.6 ) * 1.15 + warp * 0.55 ) - 0.5 );',
+      '\tfloat ridge = 1.0 - smoothstep( 0.006, 0.032, band );',
+      '\tfloat patchMask = 0.6 + 0.4 * smoothstep( 0.30, 0.60, n );',
       '\treturn clamp( ridge * patchMask, 0.0, 1.0 );',
       '}',
     ].join('\n'));

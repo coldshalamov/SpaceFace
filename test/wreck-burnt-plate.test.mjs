@@ -142,6 +142,15 @@ test('installWreckBurntPlate tints the plate toward burnt grey and gates emissiv
     'emissive is one seam-gated term, not a hull term plus an additive ember');
   assert.doesNotMatch(built, /totalEmissiveRadiance \+=/, 'the seam ember is not counted twice');
   assert.match(built, /diffuseColor\.rgb = mix\( diffuseColor\.rgb, vec3\(/, 'plate is tinted toward burnt');
+  // A wreck's parts are small (~2 units on wreck 381). A slow band never reached a ridge centre and
+  // every part stayed dark, so the band must run fast enough for a part to cross several ridges and
+  // the ridge must stay a thin sub-0.05-phase line (reviewer spec 0.005-0.03 -> ~1-2 px at grab).
+  const bandFreq = built.match(/\) \* ([\d.]+) \+ warp \* /);
+  assert.ok(bandFreq && Number(bandFreq[1]) >= 0.8,
+    `seam band must cross ridges on small parts, got freq ${bandFreq && bandFreq[1]}`);
+  const ridge = built.match(/smoothstep\( ([\d.]+), ([\d.]+), band \)/);
+  assert.ok(ridge && Number(ridge[2]) <= 0.05,
+    `seam ridge must be a thin line, got upper ${ridge && ridge[2]}`);
 });
 
 test('a real wreck asset resolves and deadens through the live path', () => {
