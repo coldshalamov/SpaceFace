@@ -7,6 +7,20 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 
 509 build jobs across look, feel and backend. One writer per lane at a time; jobs in different lanes that touch the same file are ordered by depends on. Wave 0 is flip-only or very-low-risk work before the 10:00 show cut. Source of truth: `.devshots/director/pipeline/fh2-jobs.json`; briefs in `plans/first-hour/briefs/`.
 
+### Asset lane order (fh2-gap-assets-lane-split)
+
+The four asset long poles run one at a time, in this fixed order, so art lands steadily instead of two assets jobs colliding on the release manifest. Each entry is a single one-sitting job (at most 90 min) with its own brief; the depends-on column in the wave tables below carries the same chain, so no two of these run in parallel.
+
+| order | job | brief | lane | budget | wave | depends on |
+|---|---|---|---|---|---|---|
+| 1 | fh2-look-bodies-foundry-cargo-pod-livery | `plans/first-hour/briefs/fh2.look-bodies.foundry-cargo-pod-livery.md` | assets | 90 min | 1 | none |
+| 2 | fh2-look-bodies-helios-civil-paint | `plans/first-hour/briefs/fh2.look-bodies.helios-civil-paint.md` | assets | 60 min | 1 | fh2-look-bodies-foundry-cargo-pod-livery (asset order 1) |
+| 3 | fh2-feel-environment-foundry-billet-prop | `plans/first-hour/briefs/fh2.feel-environment.foundry-billet-prop.md` | sim* | 60 min | 4 | fh2-feel-environment-foundry-machines-catch-throws, fh2-look-bodies-helios-civil-paint (asset order 2) |
+| 4a | fh2-feel-environment-totem-models-foundry | `plans/first-hour/briefs/fh2.feel-environment.totem-models-foundry.md` | assets | 90 min | 4 | fh2-feel-environment-foundry-billet-prop (asset order 3) |
+| 4b | fh2-feel-environment-totem-models-space | `plans/first-hour/briefs/fh2.feel-environment.totem-models-space.md` | assets | 90 min | 4 | fh2-feel-environment-space-totem-director, fh2-feel-environment-totem-models-foundry (asset order 4, Arc Coil first) |
+
+\* The billet prop is a sim-lane job in its own brief (its look reuses the Foundry crate material); it holds asset order 3 so the prop lands before the totem models publish. The totem set (order 4) runs Arc Coil first: the Foundry models (4a) before the Gravity and Heat Core models (4b).
+
 ### Wave 0 (13 jobs)
 
 | id | title | lane | seat | budget | depends on |
@@ -59,7 +73,7 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-environment-lagrange-throat-swallows | The Lagrange core throat swallows hulls and the room pays | sim | lane | 90 min | fh2-feel-environment-foundry-machines-catch-throws |
 | content.swarm-rounds-1-5 | Rounds 1-5 teach one verb each; one debut clock; ladder test | sim | lane | 75 min | none |
 | fh2-content-first-hour-helios-berth-window | Docking at Helios shows the berth window | screens | lane | 60 min | none |
-| fh2-look-bodies-helios-civil-paint | Helios Station is clean painted plate with a livery band and no cyan tube | assets | lane | 60 min | none |
+| fh2-look-bodies-helios-civil-paint | Helios Station is clean painted plate with a livery band and no cyan tube | assets | lane | 60 min | fh2-look-bodies-foundry-cargo-pod-livery |
 | fh2-look-bodies-rock-solid-placeholder | A rock is always a solid lit rock with a lit edge, never a see-through ghost | render | lane | 60 min | none |
 | fh2-look-bodies-dead-body-render-deletes | Delete the never-on authored-plate opaque batch | render | lane | 75 min | none |
 | fh2-look-bodies-ashline-palette-delete | Delete the bench-only Ashline factor palette | render | lane | 70 min | fh2-look-bodies-dead-body-render-deletes |
@@ -436,11 +450,11 @@ Rules: one job per lane per wave, one movesSim per wave (104 movesSim jobs, so a
 | fh2-feel-environment-delete-law-only-rooms-sim | The four law-only rooms leave the Swarm data tables | sim | deepseek | 60 min | fh2-feel-environment-delete-law-only-rooms-door, fh2-feel-swarm-curve-30, fh2-feel-swarm-curve-32b, fh2-feel-swarm-curve-35, fh2-feel-environment-machine-kill-word |
 | fh2-feel-environment-delete-law-only-rooms-systems | The four law-only rooms leave the Swarm systems | sim | lane | 70 min | fh2-feel-environment-delete-law-only-rooms-sim, fh2-feel-environment-switches-closeout, fh2-feel-environment-foundry-machines-catch-throws, fh2-engine-sim-34 |
 | fh2-feel-environment-totem-read-space | Gravity bends the light, heat lights the frost | render | lane | 85 min | fh2-feel-environment-space-totem-director, fh2-feel-environment-cryo-warmth-read, fh2-feel-environment-heat-core-cryo, fh2-feel-environment-totem-floor-read |
-| fh2-feel-environment-foundry-billet-prop | A 55 t steel billet is a real prop that flattens what it lands on | sim | lane | 60 min | fh2-feel-environment-foundry-machines-catch-throws |
+| fh2-feel-environment-foundry-billet-prop | A 55 t steel billet is a real prop that flattens what it lands on | sim | lane | 60 min | fh2-feel-environment-foundry-machines-catch-throws, fh2-look-bodies-helios-civil-paint |
 | fh2-feel-environment-foundry-bridge-crane | The bridge crane: a billet falls where the siren says | sim | lane | 60 min | fh2-feel-environment-foundry-billet-prop, fh2-feel-environment-foundry-hazard-markings, fh2-feel-environment-delete-law-only-rooms-systems |
 | fh2-feel-environment-adventure-slag-yard-coil | A coil in the first raiders' scrap yard | sim | lane | 70 min | fh2-feel-environment-space-totem-director, fh2-feel-environment-switches-closeout, fh2-content-first-hour-47a-towed-sample |
-| fh2-feel-environment-totem-models-foundry | GLB models for the coil and the brazier (assets only) | assets | lane | 90 min | none |
-| fh2-feel-environment-totem-models-space | GLB models for the Gravity Core and Heat Core (assets only) | assets | lane | 90 min | fh2-feel-environment-space-totem-director |
+| fh2-feel-environment-totem-models-foundry | GLB models for the coil and the brazier (assets only) | assets | lane | 90 min | fh2-feel-environment-foundry-billet-prop |
+| fh2-feel-environment-totem-models-space | GLB models for the Gravity Core and Heat Core (assets only) | assets | lane | 90 min | fh2-feel-environment-space-totem-director, fh2-feel-environment-totem-models-foundry |
 | fh2-content-first-hour-kill-record-delete | Delete the Swarm-death kill replay and best-moment recorder | sim | deepseek | 45 min | fh2-feel-verbs-again-instant, fh2-content-first-hour-one-press-play, fh2-feel-swarm-curve-11, fh2-feel-environment-delete-law-only-rooms-door |
 | fh2-look-world-boss-arena-entry-look | A boss turns the hall amber and dark; its fall snaps the light back | render | lane | 60 min | fh2-feel-frame-34-boss-framing, fh2-look-world-place-stills, fh2-look-world-foundry-light-splat-sources, fh2-engine-render-static-matrices-freeze |
 | fh2-look-world-between-rounds-lit-surfaces | Tally board, wager card and Run Over frame lit by the hall | screens | lane | 50 min | fh2-content-first-hour-run-over-build-and-again, fh2-content-first-hour-kiln-wager-and-run-over-line, fh2-look-world-foundry-light-splat-hdr-lit-deck, fh2-look-world-texture-sharpness |
