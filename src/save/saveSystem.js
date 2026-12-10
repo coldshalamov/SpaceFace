@@ -230,6 +230,11 @@ export const SAVE_IMPORT_LIMITS = Object.freeze({
   maxPersistentEntities: SAVE_IMPORT_MAX_PERSISTENT_ENTITIES,
 });
 const AUTOSAVE_DEBOUNCE_MS = 10000; // ≤1 autosave write per 10s (§4.5)
+// Unload-home cadence: in calm flight a fresh snapshot lands through the ordinary autosave
+// writer every 30 s of playtime, so closing the window or quitting loses at most ~30 s of calm
+// progress (the interval autosave alone is 300 s in the default settings). Cadence is sim
+// playtime, never wall time, so replays stay deterministic run to run.
+const UNLOAD_HOME_PUSH_PLAYTIME_S = 30;
 // Autosave policy (CX-145 "Saves"): every automatic autosave, forced ones included, waits for a
 // calm second: no hostile within 1,000 world units, not mid-dock, not in a raid. A blocked job
 // retries once per second (one scan per attempt, never per frame) with no cap, so it writes at the
@@ -345,6 +350,8 @@ export const save = {
     this._pendingRunTransitionSuperseded = null;
     this._lastAutosaveAt = -Infinity;  // wall-clock ms of last successful autosave (first is eligible)
     this._lastAutosavePlaytime = 0;    // meta.playtimeS at last interval autosave
+    this._lastUnloadHomePlaytimeS = null; // playtimeS anchor of the last unload-home push (null = unanchored)
+    this._lastUnloadHomeAttemptPlaytimeS = null; // last due attempt, so the calm scan retries at most 1/s
     this._playerDead = false;          // set by player:death, cleared by player:respawn (autosave gate)
     this._autosavePending = null;      // accepted/coalesced job waiting beyond the current event stack
     this._autosaveInFlight = false;    // prevents forced triggers from starting concurrent writes
@@ -376,6 +383,8 @@ export const save = {
     this._profileMirrorDirty = null;
     this._dirtyJournal = createSaveDirtyJournal();
     this._openingAutosaveRequested = false;
+    this._lastUnloadHomePlaytimeS = null;
+    this._lastUnloadHomeAttemptPlaytimeS = null;
     this._lastSaveSnapshotBoundary = null;
     this._playerCollectionRevision = 0;
 
@@ -1061,7 +1070,7 @@ export const save = {
     this._autosavePending = null;
   },
 
-  // Interval autosave is the only periodic job; playtime accrual is core's (§ core.preStep).
+  // Interval autosave is the periodic job; playtime accrual is core's (§ core.preStep).
   update(dt, state) {
     const st = state || this.state;
     if (!st || this._restoring || st.mode !== 'flight') return;
@@ -1070,6 +1079,41 @@ export const save = {
     if (intervalS > 0 && st.meta && (st.meta.playtimeS - this._lastAutosavePlaytime) >= intervalS) {
       this.requestAutosave('interval');
     }
+    // The unload-home push is a periodic write like the interval autosave, so the player's
+    // Off setting (interval 0) disables it too; the unload-time exit save is separate.
+    if (intervalS > 0) this._maybePushUnloadHome(st);
+  },
+
+  /**
+   * Unload-home push (fh2 …37): a calm-flight snapshot through the ordinary autosave writer
+   * every UNLOAD_HOME_PUSH_PLAYTIME_S of playtime since the last successful autosave write of
+   * any kind. The paced capture writes the same autosave slot with the same recovery rotation,
+   * read-back verify and index update as every other autosave, and in the worker lane its
+   * storage ops ride the next reply onto main's localStorage — so the bytes are already durable
+   * when `pagehide` arrives, which is the only write that can complete while a page unloads.
+   * The calm gate is checked here before queueing and again in `_flushAutosave`, so a push
+   * never starts mid-fight. Returns true when a job was accepted.
+   */
+  _maybePushUnloadHome(st) {
+    const playtimeS = st && st.meta && st.meta.playtimeS;
+    if (!Number.isFinite(playtimeS)) return false;
+    if (this._lastUnloadHomePlaytimeS == null || playtimeS < this._lastUnloadHomePlaytimeS) {
+      this._lastUnloadHomePlaytimeS = playtimeS;
+      return false;
+    }
+    const lastWriteS = Math.max(this._lastAutosavePlaytime || 0, this._lastUnloadHomePlaytimeS);
+    if (playtimeS - lastWriteS < UNLOAD_HOME_PUSH_PLAYTIME_S) return false;
+    // Due: retry at most once per second of playtime, so a long fight does not pay a calm
+    // scan per tick. The accepted job's own flush re-checks the gate before writing.
+    if (this._lastUnloadHomeAttemptPlaytimeS != null
+      && playtimeS - this._lastUnloadHomeAttemptPlaytimeS < 1) return false;
+    this._lastUnloadHomeAttemptPlaytimeS = playtimeS;
+    if (this._campaignAutosaveSuppressed()) return false;
+    if (this._playerDead || this._restoring) return false;
+    if (!this._autosaveCalm().ok) return false;
+    if (!this.requestAutosave('unload-home', { force: true })) return false;
+    this._lastUnloadHomePlaytimeS = playtimeS;
+    return true;
   },
 
   /** Record a durable mutation for the next save boundary; never serializes live state here. */

@@ -17,6 +17,7 @@ import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { createScreenAwake } from './core/screenAwake.js';
 import { createLeaveGuard } from './core/leaveGuard.js';
+import STORAGE_KEYS from './save/storageKeys.json' with { type: 'json' };
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
 
@@ -120,6 +121,47 @@ function adoptTitleState(title, fresh) {
 // The live game state, once boot() has made it. The recovery pane's "Copy details" and the
 // diagnostics report read it; null until then (a failure before the state exists still reports).
 let diagnosticsState = null;
+
+// Unload-home holder (fh2 …37): the newest autosave bytes, kept unparsed on the main thread.
+// Calm-flight pushes land through the save writer every 30 s of playtime (saveSystem), so these
+// bytes are normally already durable in localStorage; the holder is the last-resort copy the
+// unload edges flush when the stored autosave is missing or older — the one write that can
+// complete during pagehide. Flush fails closed: it never overwrites a newer stored save and
+// never throws into an unload handler. Pure over the injected storage so tests can drive it.
+function unloadHomeSavedAt(raw) {
+  if (typeof raw !== 'string') return null;
+  const match = raw.slice(0, 4096).match(/"savedAt"\s*:\s*"([^"]+)"/);
+  return match ? match[1] : null;
+}
+
+function createUnloadHomeHolder(storage, autosaveKey) {
+  let held = null;
+  return {
+    capture(raw) {
+      if (typeof raw === 'string' && raw) held = raw;
+    },
+    get has() { return held != null; },
+    flush() {
+      if (held == null) return false;
+      try {
+        const current = storage.getItem(autosaveKey);
+        if (current === held) return false;
+        if (current == null) {
+          storage.setItem(autosaveKey, held);
+          return true;
+        }
+        const heldAt = unloadHomeSavedAt(held);
+        const currentAt = unloadHomeSavedAt(current);
+        if (heldAt && currentAt && heldAt > currentAt) {
+          storage.setItem(autosaveKey, held);
+          return true;
+        }
+        return false;
+      } catch (_) { return false; }
+    },
+  };
+}
+// unload-home holder end
 
 async function bootBody(handoff = null) {
   bootMark('main-boot-begin');
@@ -367,6 +409,16 @@ async function bootBody(handoff = null) {
     // again; everything afterwards belongs to Settings → Video. (Boot never rewrites an existing
     // profile: only a profile with no stored video can reach the emit.)
     publishChosenPhoneProfile(state, bus);
+    // Unload-home holder: capture the newest autosave bytes as each autosave lands so the
+    // pagehide/beforeunload edges (and a dead-worker Electron quit) can put them back if the
+    // stored autosave was lost or superseded by an older generation. Capture is unparsed;
+    // flush compares envelope stamps and fails closed.
+    const autosaveStorageKey = STORAGE_KEYS.savePrefix + 'auto';
+    const unloadHome = createUnloadHomeHolder(globalThis.localStorage, autosaveStorageKey);
+    bus.on('save:completed', (payload) => {
+      if (!payload || payload.slot !== 'auto') return;
+      try { unloadHome.capture(globalThis.localStorage?.getItem(autosaveStorageKey)); } catch (_) { /* storage unavailable: holder stays empty */ }
+    });
     // The shell's normal close waits for the existing exit-save owner and queued mirrors.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
       const noLane = simLaneQuitShortcut({
@@ -374,7 +426,10 @@ async function bootBody(handoff = null) {
         isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
         readyOk: simLaneReadyOk,
       });
-      if (noLane) return noLane;
+      if (noLane) {
+        unloadHome.flush();
+        return noLane;
+      }
       const owner = ctx.registry?.get?.('save');
       const result = owner?.prepareForQuit ? await owner.prepareForQuit() : { ok: false, reason: 'save-system-unavailable' };
       if (result?.ok !== true) return result;
@@ -532,6 +587,10 @@ async function bootBody(handoff = null) {
       closeJournal: () => presentationJournal.close(),
     });
     if (typeof window !== 'undefined') {
+      // pagehide is the reliable unload edge (tab close, navigation, bfcache): land the held
+      // autosave bytes synchronously — the one write that completes while the page unloads.
+      // A bfcache restore simply re-reads localStorage, which the flush leaves newer-or-equal.
+      window.addEventListener('pagehide', () => { unloadHome.flush(); });
       window.addEventListener('beforeunload', () => {
         // The leave guard is about to ask the browser "Leave this run?". Every
         // beforeunload handler runs before that prompt, so tearing the runtime
@@ -540,6 +599,7 @@ async function bootBody(handoff = null) {
         // the page dies anyway and the save/telemetry flush listeners (which
         // never consult the guard) still run.
         if (leaveGuard.willPromptOnUnload()) return;
+        unloadHome.flush();
         const receipt = closeRuntime();
         if (receipt.errorCount > 0) {
           console.error('[SpaceFace] runtime teardown completed with errors:', receipt.errors);
