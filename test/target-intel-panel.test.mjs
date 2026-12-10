@@ -40,7 +40,8 @@ test('tactical readout separates intent, motive, range and threat', () => {
   assert.equal(intel.motive, 'ROBBERY');
   assert.equal(intel.rangeBand, 'IN RANGE');
   assert.ok(intel.threatTier >= 1);
-  assert.match(intel.threatPips, /▰/);
+  assert.match(intel.threatPips, /^#+-*$/, 'threat pips are plain ASCII the HUD font draws (no ▰/▱ tofu)');
+  assert.equal(intel.threatPips.length, 3);
 
   const ally = {
     id: 'escort', type: 'ship', alive: true, team: 1, mass: 180,

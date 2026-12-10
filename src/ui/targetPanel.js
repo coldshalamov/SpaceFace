@@ -104,10 +104,12 @@ const FAMILY_CHANNELS = {
 };
 const TRIANGLE_REF = 1.35; // multiplier that maps to a full bar
 
+// Plain ASCII only: the bundled HUD fonts carry no ▰/▱ glyphs, so the panel printed
+// missing-glyph squares beside the threat word. '#' lit, '-' unlit — every codepoint is in
+// the font subset, and the element is hidden wherever the word carries the tier alone.
 function tierPips(tier) {
-  let s = '';
-  for (let i = 0; i < 3; i++) s += i < tier ? '▰' : '▱';
-  return s;
+  const t = Math.max(0, Math.min(3, Math.floor(Number(tier) || 0)));
+  return '#'.repeat(t) + '-'.repeat(3 - t);
 }
 
 function outerLayerMultipliers(t) {

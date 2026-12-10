@@ -1,0 +1,105 @@
+// The HUD contact roster (src/ui/hud.js overview rows) printed empty squares after the
+// ALLY/HOSTILE state tags: hollow unlit tier-pip slots, the U+2060 word-joiner in names, and
+// the target panel's ▰/▱ pip text are all outside the bundled HUD font subsets
+// (styles/fonts/*.woff2 carry no ◆ ▲ ■ ▰ ▱ ➤ ◎ or arrow glyphs beyond ↑/↓). This pins every
+// string the roster and its target card can emit to codepoints those fonts actually draw.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { contactStateWord } from '../src/systems/scanner.js';
+import { contactOverflowSummary, manifestSummary } from '../src/ui/hud.js';
+import { formatRosterCount } from '../src/ui/hudAttention.js';
+import { formatDistance } from '../src/ui/units.js';
+import { targetIntelReadout } from '../src/ui/targetPanel.js';
+
+// Union of the shipped subsets' cmaps (Instrument Sans, Archivo latin + latin-ext,
+// Bricolage Grotesque) — extracted from styles/fonts/*.woff2. A roster character outside
+// these ranges paints as a missing-glyph box wherever no fallback font carries it.
+const FONT_RANGES = [
+  [0x000D, 0x000D], [0x0020, 0x007E], [0x00A0, 0x017F], [0x018F, 0x018F], [0x0192, 0x0192],
+  [0x019D, 0x019D], [0x01A0, 0x01A1], [0x01AF, 0x01B0], [0x01C4, 0x01DC], [0x01E6, 0x01E7],
+  [0x01EA, 0x01EB], [0x01FA, 0x021B], [0x022A, 0x022D], [0x0230, 0x0233], [0x0237, 0x0237],
+  [0x0259, 0x0259], [0x0272, 0x0272], [0x02B9, 0x02BA], [0x02BC, 0x02BC], [0x02C6, 0x02C7],
+  [0x02C9, 0x02C9], [0x02DA, 0x02DA], [0x02DC, 0x02DD], [0x0300, 0x0301], [0x0303, 0x0304],
+  [0x0308, 0x0309], [0x0323, 0x0323], [0x1E24, 0x1E25], [0x1E62, 0x1E63], [0x1E6C, 0x1E6D],
+  [0x1E80, 0x1E85], [0x1E9E, 0x1E9E], [0x1EF2, 0x1EF9], [0x2002, 0x2002], [0x2009, 0x2009],
+  [0x200B, 0x200B], [0x2013, 0x2014], [0x2018, 0x201A], [0x201C, 0x201E], [0x2020, 0x2020],
+  [0x2022, 0x2022], [0x2026, 0x2026], [0x2032, 0x2033], [0x2039, 0x203A], [0x2044, 0x2044],
+  [0x20A1, 0x20A1], [0x20A3, 0x20A4], [0x20A6, 0x20A7], [0x20A9, 0x20A9], [0x20AB, 0x20AD],
+  [0x20B1, 0x20B2], [0x20B5, 0x20B5], [0x20B9, 0x20BA], [0x20BC, 0x20BD], [0x2113, 0x2113],
+  [0x2122, 0x2122], [0x2191, 0x2191], [0x2193, 0x2193], [0x2212, 0x2212], [0x2215, 0x2215],
+  [0xFEFF, 0xFEFF],
+];
+const inFont = (cp) => FONT_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
+
+function assertInFont(strings, label) {
+  for (const s of strings) {
+    assert.equal(typeof s, 'string', `${label} must be a string`);
+    for (const ch of s) {
+      const cp = ch.codePointAt(0);
+      assert.ok(inFont(cp),
+        `${label} ${JSON.stringify(s)} carries U+${cp.toString(16).toUpperCase()} outside the HUD font subsets`);
+    }
+    assert.ok(!s.includes('\u2060'), `${label} ${JSON.stringify(s)} still carries the U+2060 word-joiner`);
+  }
+}
+
+test('every roster state word, count, overflow and manifest string is in the HUD font', () => {
+  const state = { playerId: 'player', world: { currentSectorId: 'sector_helios_prime' } };
+  // Entity shapes the live producers send (scanner.js branches): a hunting raider, a
+  // team-0 wingman/ally, a passive trader, a lawful patrol and a wreck-like derelict.
+  const entities = [
+    { id: 'raider', type: 'ship', team: 3, data: { ai: { huntPlayer: true, fsm: 'attack' }, role: 'pirate' } },
+    { id: 'wing', type: 'ship', team: 0, data: { isWingman: true } },
+    { id: 'ally', type: 'ship', team: 0, data: {} },
+    { id: 'trader', type: 'ship', team: 2, data: { ai: { passive: true }, trafficRole: 'hauler' } },
+    { id: 'patrol', type: 'ship', team: 2, data: { ai: { lawful: true }, trafficRole: 'patrol' } },
+    { id: 'wreck', type: 'wreck', team: 0, data: {} },
+  ];
+  const words = entities.map((e) => contactStateWord(e, 1, state));
+  assert.ok(words.includes('HOSTILE') && words.includes('ALLY') && words.includes('WINGMAN'),
+    `live state words covered: ${words.join(', ')}`);
+  assertInFont(words, 'contact state word');
+
+  // The roster's own producers, fed the row records updateOverview builds per sample.
+  const contacts = [
+    { hostile: true, ally: false, isWreck: false },
+    { hostile: true, ally: false, isWreck: false },
+    { hostile: false, ally: true, isWreck: false },
+    { hostile: false, ally: false, isWreck: true },
+    { hostile: false, ally: false, isWreck: false },
+  ];
+  assertInFont([
+    formatRosterCount(contacts),
+    formatRosterCount(contacts.slice(0, 1)),
+    formatRosterCount([{ hostile: false, ally: false, isWreck: false }]),
+    contactOverflowSummary(contacts, 2),
+    contactOverflowSummary(contacts, 4),
+    manifestSummary({ data: { manifest: [{ id: 'ore_iron', qty: 4 }, { id: 'ore_copper', qty: 2 }, { id: 'ore_zinc', qty: 1 }] } }),
+    manifestSummary({ data: {} }),
+    formatDistance(238),
+    formatDistance(null),
+    '??? UNSCANNED',
+  ], 'roster string');
+});
+
+test('target card intent and threat pips are plain in-font text', () => {
+  const player = { id: 'player', team: 1, pos: { x: 0, y: 0, z: 0 } };
+  const state = { playerId: 'player', world: { currentSectorId: 'sector_helios_prime' } };
+  const hostile = {
+    id: 'raider', type: 'ship', alive: true, team: 3, mass: 1500,
+    data: { ai: { huntPlayer: true }, weapons: ['wpn_pulse_s'], trafficRole: 'raider' },
+  };
+  const ally = {
+    id: 'escort', type: 'ship', alive: true, team: 1, mass: 180,
+    data: { ai: {}, role: 'escort' },
+  };
+  const strings = [];
+  for (const target of [hostile, ally]) {
+    const intel = targetIntelReadout(target, player, state, 800);
+    strings.push(intel.intent, intel.motive, intel.threatPips, intel.workStatus || '');
+  }
+  assertInFont(strings, 'target intel string');
+  assert.match(targetIntelReadout(hostile, player, state, 800).threatPips, /^#+-*$/,
+    'threat pips use only ASCII the HUD font draws');
+});

@@ -4453,21 +4453,21 @@ export function createHud(ctx, alerts) {
     HOSTILE: 'hostile', PATROL: 'patrol', DERELICT: 'derelict', TRADER: 'trader',
     MINER: 'miner', WINGMAN: 'ally', ALLY: 'ally', NEUTRAL: 'neutral',
   };
-  // Threat tier is DRAWN, never typeset: three slanted segment pips, lit up to the tier — the
+  // Threat tier is DRAWN, never typeset: slanted segment bars, lit up to the tier — the
   // same gauge language as the vital meters. The ▰/▱ codepoints rendered as missing-glyph boxes
   // on platforms whose fallback fonts lack them (craft critic 2026-10-26), so the pips are
-  // elements: <i> children, .is-lit up to the tier. Structure is built once per row, toggled after.
+  // elements. Only LIT bars render: hollow unlit slots read as empty tofu squares after
+  // ALLY/NEUTRAL (tier 0) and behind a HOSTILE tag alike, so tier 0 paints nothing at all.
   function paintTierSegments(el, tier) {
     const t = Number.isFinite(tier) ? Math.max(0, Math.min(3, tier)) : 0;
-    if (el.childElementCount !== 3) {
+    if (el.childElementCount !== t) {
       const frag = document.createDocumentFragment();
-      for (let i = 0; i < 3; i++) frag.appendChild(document.createElement('i'));
+      for (let i = 0; i < t; i++) {
+        const seg = document.createElement('i');
+        seg.classList.add('is-lit');
+        frag.appendChild(seg);
+      }
       el.replaceChildren(frag);
-    }
-    const segs = el.children;
-    for (let i = 0; i < 3; i++) {
-      const lit = i < t;
-      if (segs[i].classList.contains('is-lit') !== lit) segs[i].classList.toggle('is-lit', lit);
     }
     // The pips are decorative <i> elements; the word still needs to reach assistive tech, which
     // the ▰▱ text only ever read as noise. role=img makes the label announce.
@@ -4619,12 +4619,11 @@ export function createHud(ctx, alerts) {
     if (rec.icon !== iff.icon) { rec.iffIcon.innerHTML = glyphSvg(iff.icon, 11); rec.icon = iff.icon; }
     if (rec.glyph !== glyph) { rec.glyphEl.innerHTML = glyphSvg(glyph, 13); rec.glyph = glyph; }
     if (rec.name !== name) {
-      // WORD JOINER after each hyphen: an explicit hyphen is a soft wrap opportunity, so a
-      // callsign like "Relief-Freighter Choir-Tender" broke "Choir-/Tender" mid-token and the
-      // checker read the run as cut off. With U+2060 the only breaks left are at spaces — the
-      // name wraps whole words (craft critic 2026-10-26). rec.name keeps the raw string for
-      // the selection toast.
-      rec.nameTextEl.textContent = name.replace(/-/g, '-⁠');
+      // Plain name text only: the old U+2060 word-joiner after each hyphen is outside every
+      // bundled HUD font subset (styles/fonts/*.woff2), so it could paint as a missing-glyph
+      // box on platforms without a fallback that carries it. Hyphenated callsigns wrap after
+      // the hyphen instead; rec.name keeps the raw string for the selection toast.
+      rec.nameTextEl.textContent = name;
       rec.name = name;
     }
     // A contact whose only name IS its state ("Derelict" + "DERELICT") reads as a stutter;
