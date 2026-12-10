@@ -170,7 +170,7 @@ export function resolveSelectionSigil(state) {
   const r = resolveSelectionSigilSubject(state);
   if (r) {
     // A hostile lock is the aim, never the rope's pick (F ropes something else and throws it there).
-    r.reach = r.klass === SIGIL_CLASS.CARGO ? selectionReach(state, r.id) : null;
+    r.reach = (r.klass === SIGIL_CLASS.CARGO || r.hailGlyph === true) ? selectionReach(state, r.id) : null;
     r.fKey = ropeKeyIsF(state);
   }
   return r;

@@ -33,7 +33,7 @@ function traderState({ targetKind = 'object', dist = 300, tick = 1 } = {}) {
   return {
     mode: 'flight', playerId: 1, simTime: tick / 60, tick,
     settings: { video: {}, accessibility: {} },
-    player: { id: 1, team: 0, targetId: 7, targetKind },
+    player: { id: 1, team: 0, pos: { x: 0, z: 0 }, targetId: 7, targetKind },
     entities: new Map([[1, player], [7, trader]]),
     render: {
       frameRecord: {
@@ -79,6 +79,7 @@ test('a locked hailable contact wears the blue friendly sigil with the hail glyp
   assert.ok(subject, 'the lock is drawn');
   assert.equal(subject.klass, SIGIL_CLASS.FRIENDLY, 'blue, not the grey cargo circle');
   assert.equal(subject.hailGlyph, true);
+  assert.equal(subject.reach, 'in-reach', 'the rope affordance survives the friendly class (reach is still computed for a hailable lock)');
   assert.equal(sigil._u.uHail.value, 1, 'the broadcast glyph lights in the shader');
   assert.equal(sigil.inspect().hailGlyph, true);
   sigil.dispose();
