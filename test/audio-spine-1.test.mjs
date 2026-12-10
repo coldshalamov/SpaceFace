@@ -247,7 +247,7 @@ function playerDamagePayload(attackerId) {
   };
 }
 
-test('fix 1: camera-frame stereo pan puts screen-right (-X) in right ear and removes Foundry hand flips', () => {
+test('fix 1: camera-frame stereo pan puts screen-right (-X) in right ear and removes Foundry hand flips', async () => {
   const { state, rt, ctx } = boot({ playerPos: { x: 0, z: 0 } });
 
   const vRight = audio.play('sfx_wpn_autocannon', { position: { x: -120, z: 0 }, gain: 0.8 });
@@ -296,6 +296,8 @@ test('fix 1: camera-frame stereo pan puts screen-right (-X) in right ear and rem
   let spy = spyOnPlay();
   try {
     audio._onBarkVoice({ factionId: 'faction_dmc', situation: 'taunt', text: 'Move.', entityId: 11 });
+    // A cold bark schedules after its bounded buffer wait; flush before reading the spy.
+    for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
     const bark = spy.calls.find((call) => call.recipeId === 'sfx_bark_radio');
     assert.ok(bark && bark.opts.pan > 0.5, 'screen-right bark voice must pan positive');
   } finally {

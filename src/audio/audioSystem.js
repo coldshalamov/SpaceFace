@@ -1876,6 +1876,14 @@ export const INSTRUCTOR_REPEAT_WINDOW_S = 8;
  *  register sample fallback speaks (worker failure only; the line still starts promptly). */
 export const INSTRUCTOR_BUFFER_WAIT_MS = 150;
 
+/** Cold situated bark waits at most this long for its worker-rendered buffer before the
+ *  register sample fallback speaks (worker failure only; the line still starts promptly). */
+export const BARK_BUFFER_WAIT_MS = 150;
+
+/** One bowling throw, one room boom: qualifying room-kill fireballs inside this window
+ *  collapse to a single `sfx_room_kill_punch` instead of stacking per victim. */
+export const ROOM_KILL_PUNCH_COLLAPSE_MS = 350;
+
 // W1: forged hero forms shift their weapon voice into a distinct register — Wrecking Ball
 // cracks deeper, Pinball ticks brighter, Skewer colder, Sunlance heavier, Ricochet Saw a
 // faster metallic chirp, Event Horizon a deeper sub voice. Pure presentation pitch scale.
@@ -6236,6 +6244,16 @@ export const audio = {
       this._duckMusic(undefined, { source: 'collision' });
       this._triggerHush({ kind: body.hush, pos: p.pos });
     }
+    // One bowling throw, one room boom: victims of the same throw land inside one
+    // 350 ms window, so only the first fireball speaks the punch. The stamp rides the
+    // sim clock `nowMs` already used for kill admission above; a backwards clock
+    // (new run) re-opens the window instead of swallowing the first punch.
+    if (roomKill) {
+      const lastRoomPunchMs = rt ? rt._roomKillLastMs : null;
+      const sinceLastPunchMs = Number.isFinite(lastRoomPunchMs) ? nowMs - lastRoomPunchMs : Infinity;
+      if (sinceLastPunchMs >= 0 && sinceLastPunchMs < ROOM_KILL_PUNCH_COLLAPSE_MS) return;
+      if (rt) rt._roomKillLastMs = nowMs;
+    }
     this.play(recipeId, {
       position: p.presentation?.position || p.pos,
       gain: roomKill ? 0.85 : body.gain,
@@ -8794,61 +8812,94 @@ export const audio = {
     const voiced = withRadioBand(resolved, speakerDistanceWu);
     const pan = speakerPos && player && player.pos
       ? cameraFramePan(speakerPos.x, player.pos.x) : 0;
-    // Industrial punctuation: the mic solenoid keys open, the voice rides the carrier, then the
-    // squelch tail collapses it. Scheduled starts keep the gap tight and sample-accurate.
-    this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: t0, captionOwned: true });
-    const body = this.play(resolved.recipeId, {
-      captionOwned: true,
-      gain: resolved.gain * (rt && Number.isFinite(rt._barkVoiceScale) ? rt._barkVoiceScale : 1),
-      rate,
-      barkPcmBuffer: ctx && ctx.state === 'running' && !this._isMuted()
-        ? cachedBarkBuffer(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), voiced) : null,
-      barkSampleId: resolved.sampleId,
-      critical: true,
-      pan,
-      duckSeconds: BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + COMMS_DUCK.releasePadS,
-      startTime: t0 + BARK_PUNCT.keyLeadS,
-    });
-    // A dying hull does not get a tidy squelch — the channel dies with it.
-    this.play(payload.situation === 'distress' ? 'sfx_squelch_danger' : 'sfx_comms_squelch_tail', {
-      captionOwned: true,
-      gain: BARK_PUNCT.tailGain,
-      startTime: t0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS,
-    });
-    if (rt0) {
-      rt0._commsContext = context;
-      if (verdict.immediate) rt0._commsImmediateUntilS = nowS + heardDur + 0.35;
-      else if (ctx) rt0._commsChatterUntilS = t0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + BARK_CHATTER.gapS;
-    }
-    if (body) {
-      const captionOpts = {
-        assertive: resolved.assertive,
-        shape: 'radio',
-        durationMs: Math.ceil((BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + 0.3) * 1000),
-      };
-      // The caption lands when the voice body starts, not when the floor surfaced — but only a
-      // genuinely deferred start waits; a line keying the mic now captions now (the 90 ms key lead
-      // is beneath notice), so queue-free hosts still see the caption at admit time.
-      const captionAt = t0 + BARK_PUNCT.keyLeadS;
-      if (ctx && t0 - ctx.currentTime > 0.05) {
-        const queue = rt._pendingBarkCaptions || (rt._pendingBarkCaptions = []);
-        if (queue.length >= 6) queue.shift(); // drop the oldest, never the newest
-        queue.push({ at: captionAt, text: resolved.caption, opts: captionOpts });
-        queue.sort((a, b) => a.at - b.at);
-      } else {
-        this._emitPresentationCaption(resolved.caption, captionOpts);
+    // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
+    // voice and then hold silence for the rest of the line while the tail and the next radio
+    // slot still schedule on the full duration. Wait (bounded) for the worker's rendered
+    // buffer and schedule key, body and tail together; the sample fallback stays only for
+    // worker failure. A cached buffer (or no live context to render into) schedules on the
+    // spot, exactly as before.
+    let barkPcmBuffer = null;
+    let bufferPromise = null;
+    if (ctx && ctx.state === 'running' && typeof ctx.createBuffer === 'function' && !this._isMuted()) {
+      const cache = rt._barkPcmCache || (rt._barkPcmCache = new Map());
+      barkPcmBuffer = cachedBarkBuffer(ctx, cache, voiced);
+      if (!barkPcmBuffer) {
+        bufferPromise = requestBarkBufferWithin(ctx, cache, voiced, BARK_BUFFER_WAIT_MS);
       }
     }
-    if (resolved.factionId) {
-      this.rt._themeFactionId = resolved.factionId;
-      const theme = resolveThemeMatrix({
-        docked: !!(this.rt && this.rt._docked),
-        wanted: false,
-        sectorId: this.rt && this.rt._themeSectorId,
-        factionId: resolved.factionId,
+    const schedule = (buffer) => {
+      if (!rt0 || rt0._destroyed || this.rt !== rt0) return;
+      // The start is taken at schedule time: a line that waited for its buffer must not
+      // key into a mic another bark has since taken, nor start in the recent past.
+      let startT0 = ctx ? ctx.currentTime : 0;
+      if (ctx && !verdict.immediate) {
+        const busyUntil = rt0 && Number.isFinite(rt0._commsChatterUntilS) ? rt0._commsChatterUntilS : 0;
+        if (busyUntil - startT0 > BARK_CHATTER.deferCapS) return;
+        startT0 = Math.max(startT0, busyUntil);
+      }
+      const scheduleNowS = ctx ? ctx.currentTime : nowS;
+      // Industrial punctuation: the mic solenoid keys open, the voice rides the carrier, then the
+      // squelch tail collapses it. Scheduled starts keep the gap tight and sample-accurate.
+      this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: startT0, captionOwned: true });
+      const body = this.play(resolved.recipeId, {
+        captionOwned: true,
+        gain: resolved.gain * (rt && Number.isFinite(rt._barkVoiceScale) ? rt._barkVoiceScale : 1),
+        rate,
+        barkPcmBuffer: buffer,
+        barkSampleId: resolved.sampleId,
+        critical: true,
+        pan,
+        duckSeconds: BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + COMMS_DUCK.releasePadS,
+        startTime: startT0 + BARK_PUNCT.keyLeadS,
       });
-      this._applyFactionSting(theme.sting);
+      // A dying hull does not get a tidy squelch — the channel dies with it.
+      this.play(payload.situation === 'distress' ? 'sfx_squelch_danger' : 'sfx_comms_squelch_tail', {
+        captionOwned: true,
+        gain: BARK_PUNCT.tailGain,
+        startTime: startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS,
+      });
+      if (rt0) {
+        rt0._commsContext = context;
+        if (verdict.immediate) rt0._commsImmediateUntilS = scheduleNowS + heardDur + 0.35;
+        else if (ctx) rt0._commsChatterUntilS = startT0 + BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + BARK_CHATTER.gapS;
+      }
+      if (body) {
+        const captionOpts = {
+          assertive: resolved.assertive,
+          shape: 'radio',
+          durationMs: Math.ceil((BARK_PUNCT.keyLeadS + heardDur + BARK_PUNCT.tailPadS + 0.3) * 1000),
+        };
+        // The caption lands when the voice body starts, not when the floor surfaced — but only a
+        // genuinely deferred start waits; a line keying the mic now captions now (the 90 ms key lead
+        // is beneath notice), so queue-free hosts still see the caption at admit time.
+        const captionAt = startT0 + BARK_PUNCT.keyLeadS;
+        if (ctx && startT0 - ctx.currentTime > 0.05) {
+          const queue = rt._pendingBarkCaptions || (rt._pendingBarkCaptions = []);
+          if (queue.length >= 6) queue.shift(); // drop the oldest, never the newest
+          queue.push({ at: captionAt, text: resolved.caption, opts: captionOpts });
+          queue.sort((a, b) => a.at - b.at);
+        } else {
+          this._emitPresentationCaption(resolved.caption, captionOpts);
+        }
+      }
+      if (resolved.factionId) {
+        this.rt._themeFactionId = resolved.factionId;
+        const theme = resolveThemeMatrix({
+          docked: !!(this.rt && this.rt._docked),
+          wanted: false,
+          sectorId: this.rt && this.rt._themeSectorId,
+          factionId: resolved.factionId,
+        });
+        this._applyFactionSting(theme.sting);
+      }
+    };
+    if (bufferPromise) {
+      return (async () => {
+        const buffer = await bufferPromise.catch(() => null);
+        schedule(buffer);
+      })();
     }
+    schedule(barkPcmBuffer);
   },
 
   // The first-hour instructor (tutorial:say). Same industrial punctuation as the barks — key

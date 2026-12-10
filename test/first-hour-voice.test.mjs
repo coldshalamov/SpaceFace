@@ -85,10 +85,11 @@ globalThis.performance = { now: () => FAKE_NOW_MS };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 
-const { audio, INSTRUCTOR_REPEAT_WINDOW_S, INSTRUCTOR_BUFFER_WAIT_MS } = await import('../src/audio/audioSystem.js');
+const { audio, INSTRUCTOR_REPEAT_WINDOW_S, INSTRUCTOR_BUFFER_WAIT_MS, BARK_BUFFER_WAIT_MS } = await import('../src/audio/audioSystem.js');
 const { configureSharedAudioPcmWorkerClient } = await import('../src/audio/audioPcmWorkerClient.js');
 const { createBus } = await import('../src/core/eventBus.js');
 const barkVoice = await import('../src/audio/barkVoice.js');
+const { barkPlaybackRate } = await import('../src/audio/barkPcmCache.js');
 const { SAMPLE_MANIFEST } = await import('../src/audio/sampleLibrary.js');
 
 const failures = [];
@@ -303,6 +304,82 @@ section('§4d worker failure: the register sample fallback speaks, within the bo
     const h = boot();
     h.bus.emit('tutorial:say', { text: 'Hold thrust until the marker is behind you.' });
     await settleInstructor(INSTRUCTOR_BUFFER_WAIT_MS + 150);
+    const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
+    assert.equal(voice.length, 1, 'a silent worker must not hang the line past the bounded wait');
+    assert.equal(voice[0].opts.barkPcmBuffer, null, 'timeout falls back to the register sample');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
+});
+
+section('§4e cold bark: a newly heard contact line waits for the worker buffer, then key/body/tail schedule together at full length', async () => {
+  // The live producer (barkDirector:voice on the bus) with the worker seam answering after a
+  // render-like delay: a fresh run has no cached buffer for this line. Before this fix the
+  // cold line burst the ~1 s register sample now, while the tail and the next radio slot
+  // still scheduled on the full resolved duration.
+  const pcm = new Float64Array(16000 * 3);
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => new Promise((resolve) => setTimeout(() => resolve(pcm), 30)),
+    requestBedPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const h = boot();
+    const line = 'Hold position, freighter. Manifest check follows: every crate in your hold gets counted against the scale before you are cleared to move.';
+    h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: line });
+    assert.equal(h.plays.filter((p) => p.id === 'sfx_bark_radio').length, 0,
+      'a cold bark must not burst the register sample while its buffer renders');
+    assert.equal(h.plays.filter((p) => p.id === 'sfx_comms_key_click').length, 0,
+      'key, body and tail must schedule together once the buffer lands, not key first');
+    await settleInstructor(90);
+    const click = h.plays.filter((p) => p.id === 'sfx_comms_key_click');
+    const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
+    const tail = h.plays.filter((p) => p.id === 'sfx_comms_squelch_tail');
+    assert.equal(click.length, 1, 'mic keys once the buffer lands');
+    assert.equal(voice.length, 1, 'voice speaks once');
+    assert.equal(tail.length, 1, 'squelch closes once');
+    assert.ok(voice[0].opts.barkPcmBuffer, 'voice body must be the worker-rendered buffer, not the sample fallback');
+    assert.equal(voice[0].opts.barkPcmBuffer.length, pcm.length, 'buffer length must match the rendered line');
+    const resolved = barkVoice.resolveBarkVoice({ factionId: 'faction_scn', situation: 'warn', line });
+    const heardDur = resolved.speech.durationS / barkPlaybackRate(resolved);
+    assert.ok(heardDur > 1.05, 'test line must outlast the register sample');
+    assert.ok(voice[0].opts.startTime >= click[0].opts.startTime, 'key click leads the voice');
+    assert.ok(tail[0].opts.startTime - voice[0].opts.startTime >= heardDur - 1e-9,
+      'squelch follows the full heard duration of the rendered line, not the sample burst');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
+});
+
+section('§4f cold bark worker failure: the register sample fallback speaks, within the bounded wait', async () => {
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => Promise.resolve(null),
+    requestBedPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const h = boot();
+    h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: 'Hold position, freighter.' });
+    await settleInstructor();
+    const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
+    assert.equal(voice.length, 1, 'worker failure must still speak (sample fallback)');
+    assert.equal(voice[0].opts.barkPcmBuffer, null, 'no buffer on worker failure');
+    assert.ok(voice[0].opts.barkSampleId, 'fallback body is the register sample');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
+  // Worker never answers: the wait is bounded, then the fallback speaks — never a hang.
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => new Promise(() => {}),
+    requestBedPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const h = boot();
+    h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: 'Your cargo is clear. Move along now, freighter.' });
+    assert.equal(h.plays.filter((p) => p.id === 'sfx_bark_radio').length, 0,
+      'a silent worker must not be answered with an instant sample burst');
+    await settleInstructor(BARK_BUFFER_WAIT_MS + 150);
     const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
     assert.equal(voice.length, 1, 'a silent worker must not hang the line past the bounded wait');
     assert.equal(voice[0].opts.barkPcmBuffer, null, 'timeout falls back to the register sample');

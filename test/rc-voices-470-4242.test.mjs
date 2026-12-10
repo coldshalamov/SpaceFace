@@ -42,8 +42,10 @@ function host() {
 test('two faction lines use their own cached utterance PCM and deterministic playback pitch walk', async () => {
   // The utterance render runs in the audio PCM worker (fh2-perf-audio-pcm-check); stand in
   // for it with the same render function so cache behaviour is what this test proves. A cold
-  // line plays the register sample voice (barkPcmBuffer null); the directed PCM serves the
-  // next identical line from cache.
+  // line now waits (bounded) for that render and schedules key/body/tail together at full
+  // length — it no longer bursts the ~1 s register sample while the tail schedules on the
+  // full duration (CX-fh2-fix-bark-cold-and-room-punch); the directed PCM then serves the
+  // next identical line from cache on the spot.
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: async (resolved) => renderBarkUtterancePcm(resolved, { sampleRate: 16000 }),
     requestBedPcm: async () => null,
@@ -55,11 +57,16 @@ test('two faction lines use their own cached utterance PCM and deterministic pla
     const buffers = [];
     const cache = h.rt._barkPcmCache || (h.rt._barkPcmCache = new Map());
     for (const line of lines) {
+      const bodiesBefore = played.filter(p => p.recipeId === 'sfx_bark_radio').length;
       bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'scan', line });
-      let body = played.findLast(p => p.recipeId === 'sfx_bark_radio');
-      assert.equal(body.opts.barkPcmBuffer, null, 'a cold line renders in the worker, not on the spot');
-      assert.ok(body.opts.barkSampleId, 'the cold line still speaks through the register sample');
+      assert.equal(played.filter(p => p.recipeId === 'sfx_bark_radio').length, bodiesBefore,
+        'a cold line must not burst the register sample while its buffer renders');
       await requestBarkBuffer(h.rt.ctx, cache, resolveBarkVoice({ factionId: 'faction_scn', situation: 'scan', line }));
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+      let body = played.findLast(p => p.recipeId === 'sfx_bark_radio');
+      assert.ok(body, 'the cold line speaks once its buffer lands');
+      assert.ok(body.opts.barkPcmBuffer, 'the cold line plays the rendered PCM at full length, not the sample burst');
+      assert.ok(body.opts.barkSampleId, 'the register sample stays bound as the fallback identity');
       bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'scan', line });
       body = played.findLast(p => p.recipeId === 'sfx_bark_radio');
       assert.ok(body.opts.barkPcmBuffer, 'the rendered line now plays its directed PCM');

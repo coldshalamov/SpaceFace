@@ -216,13 +216,17 @@ test('combat escalation produces measurably rising mix pressure in the bus-meter
 // ===========================================================================
 // 2 — critical comms duck the mix
 // ===========================================================================
-test('a critical comms phrase bows the world mix and releases it', () => {
+test('a critical comms phrase bows the world mix and releases it', async () => {
   const h = boot();
   frame(h, 24);
   const base = { ...h.rt._busLevels };
   assert.ok(base.music > 0 && base.combat > 0 && base.ambient > 0, 'world buses must be live');
 
   h.bus.emit('barkDirector:voice', { factionId: 'faction_scn', situation: 'warn', text: 'Hold position, freighter.' });
+  // A cold bark now waits (bounded) for its worker buffer and schedules key/body/tail
+  // together; headless there is no worker, so the fallback resolves promptly — flush
+  // the microtasks/timers before framing on (CX-fh2-fix-bark-cold-and-room-punch).
+  for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
   frame(h, 3);
   const rt = h.rt;
   assert.ok(rt._commsDuckUntilS > h.ctx.currentTime, 'the comms duck window must be open');

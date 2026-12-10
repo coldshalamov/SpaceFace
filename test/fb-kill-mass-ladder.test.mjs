@@ -11,6 +11,7 @@ import { RECIPES } from '../src/data/audioRecipes.js';
 import {
   audio,
   KILL_ADMIT_MS,
+  ROOM_KILL_PUNCH_COLLAPSE_MS,
   killVoiceAdmitted,
   resolveCollisionCue,
   resolveKillMassVoice,
@@ -121,6 +122,35 @@ test('a capital kill still gets its hush and composed beat', () => {
   const ids = played.map((row) => row.id);
   assert.deepEqual(hushes.map((h) => h.kind), ['capital']);
   assert.deepEqual(ids, ['sfx.killCapital']);
+});
+
+test('one bowling throw plays one room boom: fireballs inside 350 ms collapse to a single punch', () => {
+  // Driven through the real fireball handoff (_startKillFireball emits
+  // audio:cue combat.damage.kill {kill, mass}; _onCue routes it to _onKilled).
+  assert.equal(ROOM_KILL_PUNCH_COLLAPSE_MS, 350);
+  const { host, played } = killedHost();
+  const fireball = (id) => host._onCue({
+    id: 'combat.damage.kill',
+    kill: { id, killerId: 'player', cause: 'thrown', mass: 64, type: 'ship', pos: { x: 0, z: 0 } },
+    mass: 64,
+  });
+  const punches = () => played.filter((row) => row.id === 'sfx_room_kill_punch').length;
+
+  host.state.simTime = 10;
+  fireball('bowled-1');
+  assert.equal(punches(), 1, 'the first qualifying fireball speaks the room punch');
+
+  host.state.simTime = 10.2; // 200 ms after the punch — inside the collapse window
+  fireball('bowled-2');
+  assert.equal(punches(), 1, 'a second victim of the same throw must not stack a second punch');
+
+  host.state.simTime = 10.349; // 349 ms after the punch — still inside
+  fireball('bowled-3');
+  assert.equal(punches(), 1, 'the window holds until 350 ms has passed');
+
+  host.state.simTime = 10.35; // 350 ms after the punch — window expired
+  fireball('bowled-4');
+  assert.equal(punches(), 2, 'a later qualifying kill earns its own punch again');
 });
 
 test('per-target admission holds the 40 ms law', () => {

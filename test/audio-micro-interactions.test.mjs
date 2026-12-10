@@ -442,9 +442,12 @@ test('a live gun never clacks', () => {
 // ---------------------------------------------------------------------------
 // radio punctuation
 // ---------------------------------------------------------------------------
-test('bark voice: key click leads the voice, squelch tail follows it', () => {
+test('bark voice: key click leads the voice, squelch tail follows it', async () => {
   const { host, plays } = makeHost({ ctx: fakeCtx(50) });
   host._onBarkVoice({ factionId: 'faction_free', situation: 'scan', line: 'Hold still.' });
+  // A cold bark schedules key/body/tail together after its bounded buffer wait
+  // (headless worker resolves null promptly -> sample fallback); flush before reading.
+  for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
   assert.equal(plays[0].recipeId, 'sfx_comms_key_click');
   assert.ok(Math.abs(plays[0].opts.startTime - 50) < 1e-9);
   const voice = plays.find((p) => p.recipeId === 'sfx_bark_radio');
