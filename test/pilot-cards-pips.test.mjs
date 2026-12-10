@@ -105,7 +105,7 @@ test('rank pips read the cap from the card, and the composes line names the held
   // Hold +1 Shot, and Bounce's face teaches the pair in job 01's own line — both ways round.
   const held = runState({ nodes: ['gunner_plus_shot'] });
   const bounce = pilotCardFace(held, 'gunner_bounce');
-  assert.deepEqual(bounce.rank, { held: 0, max: 3 });
+  assert.deepEqual(bounce.rank, { held: 0, max: 5 }, 'Bounce ladder is five (fh2-feel-swarm-curve-26)');
   assert.match(bounce.text, /bounce once/, 'Bounce delta is rank 1');
   assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', name: '+1 Shot', line: 'Every bolt in the spread bounces.' });
   const shot2 = pilotCardFace(runState({ nodes: ['gunner_bounce'] }), 'gunner_plus_shot');
@@ -151,8 +151,8 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   const pipsOf = (card) => card.all((n) => n.className === 'pc__pips')[0];
   assert.equal(pipsOf(shotCard).children.length, 2, 'Shot pips stop at its own cap of 2');
   assert.equal(pipsOf(shotCard).dataset.rank, '2/2', 'held 1 of 2: this pick buys the last rank');
-  assert.equal(pipsOf(bounceCard).children.length, 3, 'Bounce pips read its cap of 3');
-  assert.equal(pipsOf(bounceCard).dataset.rank, '2/3');
+  assert.equal(pipsOf(bounceCard).children.length, 5, 'Bounce pips read its cap of 5');
+  assert.equal(pipsOf(bounceCard).dataset.rank, '2/5');
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);

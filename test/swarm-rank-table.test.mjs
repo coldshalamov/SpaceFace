@@ -8,8 +8,8 @@ import { getPilotCard } from '../src/data/pilotTree.js';
 import { withPilotLiveNodesForTest, PILOT_LIVE_NODE_IDS } from '../src/data/pilotLive.js';
 import {
   GOD_RANK_TOTAL, SWARM_RANK_MAX, SWARM_RANK_META, SWARM_RANK_PAIRS, SWARM_RANK_SHOT_ID,
-  SWARM_RANK_SHOT_MAX, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_STEPS,
-  canRank, partnersOf, swarmRankCardIds, swarmRankTotal,
+  SWARM_RANK_SHOT_MAX, SWARM_RANK_MIND_ID, SWARM_RANK_MIND_MAX, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_STEPS,
+  canRank, partnersOf, swarmRankCapFor, swarmRankCardIds, swarmRankTotal,
 } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 
@@ -18,6 +18,8 @@ const runWith = (nodes) => ({ pilot: { points: {}, nodes, banked: 0, offer: null
 test('every ranked id has a step line and a meta row', () => {
   for (const id of swarmRankCardIds()) {
     assert.ok(SWARM_RANK_STEPS[id]?.length > 0, `${id} has step lines`);
+    assert.equal(SWARM_RANK_STEPS[id].length, swarmRankCapFor(id),
+      `${id}: one step line per rank it can be dealt (rank 5, +1 Shot/Wide Mind 2, Strong Mind 4)`);
     const meta = SWARM_RANK_META[id];
     assert.ok(meta, `${id} has a meta row`);
     assert.ok(['gun', 'body', 'mind', 'line'].includes(meta.family), `${id} family`);
@@ -45,6 +47,13 @@ test('the total counts held ranks and canRank stops at each cap', () => {
   assert.equal(canRank(runWith(Array(SWARM_RANK_SHOT_MAX).fill(shot)), shot), false);
   assert.equal(canRank(runWith(Array(SWARM_RANK_MAX).fill(SWARM_RANK_PIERCE_ID)), SWARM_RANK_PIERCE_ID), false);
   assert.equal(canRank(runWith([]), 'gunner_steady_hands'), false);
+  assert.equal(SWARM_RANK_MAX, 5, 'fh2-feel-swarm-curve-26: the shared cap is five');
+  assert.equal(canRank(runWith(Array(4).fill(SWARM_RANK_BOUNCE_ID)), SWARM_RANK_BOUNCE_ID), true,
+    'rank 5 is still there to take');
+  assert.equal(canRank(runWith(Array(SWARM_RANK_MIND_MAX - 1).fill(SWARM_RANK_MIND_ID)), SWARM_RANK_MIND_ID), true,
+    'Strong Mind rank 4 is still there to take');
+  assert.equal(canRank(runWith(Array(SWARM_RANK_MIND_MAX).fill(SWARM_RANK_MIND_ID)), SWARM_RANK_MIND_ID), false,
+    'Strong Mind stops at the telekinesis table top');
   assert.ok(Number.isInteger(GOD_RANK_TOTAL) && GOD_RANK_TOTAL > SWARM_RANK_MAX);
 });
 

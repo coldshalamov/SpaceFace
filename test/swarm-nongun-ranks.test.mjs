@@ -32,8 +32,8 @@ test('the three cards are ranked, Swarm-only, and dealt by the live draw', async
   const rapid = getPilotCard(SWARM_RANK_RAPID_ID);
   assert.ok(wide && reel && rapid, 'all three cards exist in the Pilot Tree');
   assert.equal(wide.maxRank, SWARM_RANK_WIDE_MAX, 'Wide Mind stops at the cast maximum');
-  assert.equal(reel.maxRank, 3);
-  assert.equal(rapid.maxRank, 3);
+  assert.equal(reel.maxRank, 5, 'Long Reel climbs to rank 5 (fh2-feel-swarm-curve-26)');
+  assert.equal(rapid.maxRank, 5, 'Rapid Fire climbs to rank 5 (fh2-feel-swarm-curve-26)');
   for (const card of [wide, reel, rapid]) {
     assert.equal(card.swarmOnly, true, `${card.id} is a Swarm card`);
     assert.equal(isPilotCardEligible(card, pilotWith([]), 'adventure'), false, `${card.id} never deals in Adventure`);
@@ -83,6 +83,8 @@ test('each rank moves its one reader: boxes, reach and gun rate', () => {
   assert.equal(tetherReachScale(swarmState(times(SWARM_RANK_LONG_REEL_ID, 1)), owner), 1.25);
   assert.equal(tetherReachScale(swarmState(times(SWARM_RANK_LONG_REEL_ID, 2)), owner), 1.5);
   assert.equal(tetherReachScale(swarmState(times(SWARM_RANK_LONG_REEL_ID, 3)), owner), 1.75);
+  assert.equal(tetherReachScale(swarmState(times(SWARM_RANK_LONG_REEL_ID, 5)), owner), 2.25,
+    'rank 5 Long Reel: +25% a rank, five times');
   assert.equal(tetherReachScale(swarmState(['rigger_long_reel']), owner), 1.5,
     'the Adventure node still reaches half again as far');
   assert.equal(tetherReachScale(swarmState(times(SWARM_RANK_LONG_REEL_ID, 3)), { id: 2 }), 1,
@@ -92,8 +94,10 @@ test('each rank moves its one reader: boxes, reach and gun rate', () => {
   assert.equal(swarmRapidFireScale(swarmState([])), 1);
   assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 1))) - 1.12) < 1e-9);
   assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 3))) - 1.36) < 1e-9);
-  assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 9))) - 1.36) < 1e-9,
-    'Rapid Fire ranks clamp at the cap');
+  assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 5))) - 1.6) < 1e-9,
+    'rank 5 Rapid Fire: +12% a rank, five times');
+  assert.ok(Math.abs(swarmRapidFireScale(swarmState(times(SWARM_RANK_RAPID_ID, 9))) - 1.6) < 1e-9,
+    'Rapid Fire ranks clamp at the rank-5 cap (was rank 3)');
 });
 
 test('the passive shelf is gone: Plating ranks are the hull bonus, old copies grant nothing', () => {

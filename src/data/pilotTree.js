@@ -22,7 +22,7 @@
 import { counted } from '../core/numberFormat.js';
 import { pilotLiveNodeIds } from './pilotLive.js';
 import {
-  SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
   SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID, pilotRankIn,
 } from './swarmRanks.js';
@@ -76,7 +76,8 @@ export const PILOT_EVOLUTION_BRANCH_POINTS = 4;
 export const PILOT_REROLL_SCRAP = 150;
 
 // Ranked primitives (owner ruling 12-08): Swarm's level-up hand may deal these again until rank
-// SWARM_RANK_MAX (+1 Shot stops at SWARM_RANK_SHOT_MAX). `text` is rank 1's line; the card face prints the NEXT rank's line from
+// SWARM_RANK_MAX (+1 Shot stops at SWARM_RANK_SHOT_MAX, Wide Mind at its cast maximum, Strong Mind
+// at SWARM_RANK_MIND_MAX). `text` is rank 1's line; the card face prints the NEXT rank's line from
 // SWARM_RANK_STEPS. They live in Swarm only, and grant a branch point per pick like any card.
 function rankedExtra(id, maxRank = SWARM_RANK_MAX) {
   return { id, maxRank, swarmOnly: true };
@@ -125,7 +126,7 @@ const CONJURER = branchNodes('conjurer', [
   // Telekinesis (right mouse). Swarm owns it from round one, so the root is Adventure only; the nodes
   // that build on it count as unlocked in Swarm (see needMet).
   [1, 'Telekinesis', 'Right mouse: time almost stops. Box what you want, drag an arrow, and throw it all.', { adventureOnly: true, minLevel: 3 }],
-  [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MAX }],
+  [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MIND_MAX }],
   [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
   [1, 'Wide Mind', SWARM_RANK_STEPS[SWARM_RANK_WIDE_ID][0], { needs: 'conjurer_telekinesis', ...rankedExtra(SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX) }],
   [1, 'Cold Grip', 'Boxed bodies stop dead and lose control for two seconds, ready for the throw.', { needs: 'conjurer_telekinesis' }],
