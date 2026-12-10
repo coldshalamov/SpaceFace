@@ -19,6 +19,7 @@ import {
 } from '../src/render/cameraFraming.js';
 import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 import {
+  COMPOSITION_ZOOM_MAX,
   applyMasslineReleaseCameraCue,
   createChaseCamera,
 } from '../src/render/camera.js';
@@ -268,14 +269,15 @@ test('CX-019 threat bias pulls toward centroid of active threats within 1.2 scre
   assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'player stays inside central 70%');
 });
 
-// ── 4. Approach E: Fight-extent zoom (~0.8 s, clamped ±15%) ───────────────────
+// ── 4. Approach E: Fight-extent zoom (~0.8 s); armed flanks past the ±15% band ──
+//    ceiling widen through group fit instead of being cropped by the band (new rule).
 
-test('CX-019 fight-extent zoom opens smoothly over ~0.8 s when >80% of view and clamps within ±15%', () => {
+test('CX-019 fight-extent zoom opens smoothly over ~0.8 s; armed flanks past the band ceiling widen through group fit rather than being cropped by the ±15% clamp (new rule)', () => {
   const baseZoom = 144;
   const { state, cam } = makeRig({ zoom: baseZoom });
   // Place active threats near the viewport edges so fight extent > 80% of view.
-  spawnHostile(state, 30, 118, 55);
-  spawnHostile(state, 31, -118, -50);
+  const east = spawnHostile(state, 30, 118, 55);
+  const west = spawnHostile(state, 31, -118, -50);
 
   cam.follow(DT, 1);
   const startZoom = state.camera.displayedZoom;
@@ -295,7 +297,12 @@ test('CX-019 fight-extent zoom opens smoothly over ~0.8 s when >80% of view and 
   const settledZoom = state.camera.displayedZoom;
 
   assert.ok(settledZoom > baseZoom * 1.10, `fight extent should open camera zoom (settled=${settledZoom.toFixed(2)})`);
-  assert.ok(settledZoom <= baseZoom * 1.15 + 1e-4, `zoom must clamp within +15% band (settled=${settledZoom.toFixed(2)})`);
+  assert.ok(settledZoom <= COMPOSITION_ZOOM_MAX + 1e-4, `zoom must stay inside the composition ceiling (settled=${settledZoom.toFixed(2)})`);
+  assert.equal(cam.zoomDiagnostics().framing.groupFit, true, 'armed flanks past the band ceiling engage group fit (new rule)');
+  for (const [label, ent] of [['east', east], ['west', west]]) {
+    const ndc = projectNdc(cam.obj, ent.pos.x, ent.pos.z);
+    assert.ok(Math.abs(ndc.x) <= 0.95 && Math.abs(ndc.y) <= 0.95, `${label} flank stays in frame (got ${ndc.x.toFixed(2)}, ${ndc.y.toFixed(2)})`);
+  }
   const progressAt08s = (zoomAt08s - startZoom) / Math.max(1e-6, settledZoom - startZoom);
   assert.ok(progressAt08s >= 0.75 && progressAt08s <= 0.98, `expected smooth ~0.8 s zoom-out (progress=${progressAt08s.toFixed(3)})`);
 });

@@ -382,3 +382,19 @@ test('G4: the camera settles back to the pilot when a dense pack is defeated', (
   assert.ok(Math.abs(previous - 144) < 1, 'quiet flight returns to the pilot zoom');
   assertInFrame(camera, player, 0.05, 'the pilot at the centre of the settled frame');
 });
+
+test('G5: two armed ships on opposite flanks both stay in frame with the pilot centred', () => {
+  globalThis.window = { innerWidth: 1600, innerHeight: 1000 };
+  const player = ship(1, 0, 0, 0, { radius: 7 });
+  const flankers = [attackerShip(2, -200, 0), attackerShip(3, 200, 0)];
+  const state = stateWith(player, flankers);
+  const camera = settleChase(state);
+
+  const diag = camera.zoomDiagnostics();
+  assert.equal(diag.framing.groupFit, true,
+    `flank pair must engage framing group fit (groupFitZoom=${diag.framing.groupFitZoom})`);
+  assert.ok(diag.framing.groupFitZoom <= COMPOSITION_ZOOM_MAX + 1e-6,
+    `group fit zoom ${diag.framing.groupFitZoom.toFixed(1)} must stay inside the composition ceiling`);
+  assertInFrame(camera, player, 0.70, 'the pilot');
+  for (const ent of flankers) assertInFrame(camera, ent, 0.92, `flank attacker ${ent.id}`);
+});

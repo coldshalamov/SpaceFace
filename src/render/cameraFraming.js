@@ -1206,14 +1206,13 @@ export function stepCameraFraming(
   const maxConsidered = Math.min(cfg.threatBias.maxThreatsConsidered, threats.length);
   const threatProj = framingState._proj;
   // Group-fit inputs collected in this same scan (fh2-feel-frame-07): hostiles inside the
-  // legacy 600 WU compose range (the nearby count the over-band gate reads) and attackers
+  // legacy 600 WU compose range and attackers
   // inside GROUP_FIT_RANGE_WU (actively shooting at the player, or the flyby lease contact —
   // the lease promotion the legacy composition kept for this move). The scan previously
   // skipped everything past 1.2 screens before the hostility read; the 600 WU disc is the
   // wider gate that replaces it, still a cheap distance prefilter for the quiet majority.
   const groupAttackers = framingState._groupAttackers;
   let groupAttackerCount = 0;
-  let nearbyHostileCount = 0;
   let nearestAttackerD2 = Infinity;
   let nearestAttackerX = px;
   let nearestAttackerZ = pz;
@@ -1238,7 +1237,6 @@ export function stepCameraFraming(
       const inNearbyRange = dist2Wu < 600 * 600;
       if (!inThreatRange && !inNearbyRange) continue;
       if (!isHostileToPlayer(ent, player.team, state)) continue;
-      if (inNearbyRange) nearbyHostileCount++;
 
       const combat = ent.data && ent.data.combat;
       const locked = !!(combat && (combat.targetId === player.id || combat.lockTarget === player.id))
@@ -1354,10 +1352,11 @@ export function stepCameraFraming(
   //     (latched swing, telekinesis aim, live Gyre snare, held lock/hail, flyby lease,
   //     throw tail) owns the frame and group fit stands down entirely; the director queue in
   //     camera.js sits above this whole step and overrides it when it owns the picture.
-  //     The legacy live gate is preserved: the fit only widens past the ordinary band when
-  //     it needs more than double the base distance AND (a dense pack: fight extent past
-  //     the frame with >= 3 nearby hostiles, or a lone active attacker outside the imminent
-  //     set). Entry/exit glide through groupSpring + the zoom spring below.
+  //     The fit widens past the ordinary band when it needs more than the band ceiling AND
+  //     (the fight extent is still past the frame at that ceiling — two armed ships closing
+  //     on opposite flanks count here, whatever the pack size — or an active attacker sits
+  //     outside the imminent set, whose hull the threat pool never sees). Entry/exit glide
+  //     through groupSpring + the zoom spring below.
   const currentAttackerCount = groupAttackerCount;
   const groupFitOut = framingState._groupFit;
   groupFitOut.active = false;
@@ -1446,14 +1445,16 @@ export function stepCameraFraming(
         zoomCap: clamp(finiteOr(view.groupFitZoomCap, GROUP_FIT_RANGE_WU), CAMERA_ZOOM_FLOOR, GROUP_FIT_RANGE_WU),
         tanHalf: groupTanHalf, aspect, tiltRad: tiltDeg * Math.PI / 180,
       }, groupFitOut);
-      if (groupFitOut.active && groupFitOut.minZoom > baseZoom * 2) {
-        // Provisional fight extent at the player-centred frame (the legacy gate read the
-        // extent at the biased focus; player-centred is the conservative superset and is
-        // what the extent step below recomputes for output).
+      if (groupFitOut.active && groupFitOut.minZoom > baseZoom * (1 + zoomBand)) {
+        // Provisional fight extent at the band-ceiling frame, player-centred (the legacy
+        // gate read the extent at the biased focus; player-centred is the conservative
+        // superset and is what the extent step below recomputes for output). Past the frame
+        // even at the widest ordinary zoom is the line the group fit exists to hold: inside
+        // it, the band zoom already frames the pack and the fit stands down.
         let provMaxAbs = 0;
         const provProj = framingState._proj;
         const provInclude = (ax, az, ar) => {
-          projectGroundPointNdc(ax, az, px, pz, baseZoom, fov, aspect, tiltDeg, provProj);
+          projectGroundPointNdc(ax, az, px, pz, baseZoom * (1 + zoomBand), fov, aspect, tiltDeg, provProj);
           if (!(provProj.depth > 1)) return;
           const rNX = ar / (provProj.depth * groupTanHalf * aspect);
           const rNY = ar / (provProj.depth * groupTanHalf);
@@ -1464,7 +1465,7 @@ export function stepCameraFraming(
         };
         provInclude(px, pz, playerRadius);
         for (let i = 0; i < threatCount; i++) provInclude(threats[i].x, threats[i].z, threats[i].radius);
-        groupGatePass = (provMaxAbs > 1 && nearbyHostileCount >= 3)
+        groupGatePass = provMaxAbs > 1
           || (currentAttackerCount > 0 && imminentCount === 0);
       }
     }
