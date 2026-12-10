@@ -17,7 +17,6 @@ import {
 } from '../src/render/pipelineReadiness.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import {
-  compileGraphNormalSubjects,
   POST_PROCESS_ROUTE,
   render as renderSystem,
 } from '../src/render/renderer.js';
@@ -354,160 +353,7 @@ test('render graph exposes every off-scene target to context-loss cleanup', () =
   graph.dispose();
 });
 
-test('graph normal pass replays the captured list, dropping zero-count instanced pools and never touching layers', () => {
-  let activeTarget = null;
-  let throwOnNormal = false;
-  const normalVisibility = [];
-  const renderer = {
-    isWebGLRenderer: true,
-    capabilities: { isWebGL2: false },
-    autoClear: true,
-    getRenderTarget: () => activeTarget,
-    setRenderTarget(target) { activeTarget = target; },
-    clear() {},
-    render() {
-      if (activeTarget === graph.normalTarget && throwOnNormal) throw new Error('normal target interrupted');
-    },
-    renderAndCaptureList(scene, camera) {
-      this.render(scene, camera);
-      const captured = { opaque: [], transmissive: [], transparent: [] };
-      scene.traverse((object) => { if (object.isInstancedMesh) captured.opaque.push({ object }); });
-      return captured;
-    },
-    renderCapturedList(scene, camera, captured) {
-      // The vendor replay drops count<=0 instanced items before drawing (PERF-138 F1).
-      const drawn = [];
-      for (const item of captured.opaque) {
-        const object = item.object;
-        if (object.isInstancedMesh === true && object.count <= 0) continue;
-        drawn.push(object);
-      }
-      normalVisibility.push({ inactive: drawn.includes(inactive), active: drawn.includes(active), child: drawn.includes(child), parentVisible: inactive.visible });
-      this.render(scene, camera);
-    },
-  };
-  const graph = new SpaceRenderGraph(renderer, { ao: true, bloom: false });
-  graph.setSize(64, 64);
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry();
-  const material = new THREE.MeshBasicMaterial();
-  const inactive = new THREE.InstancedMesh(geometry, material, 1);
-  inactive.count = 0;
-  const active = new THREE.InstancedMesh(geometry, material, 1);
-  const child = new THREE.InstancedMesh(geometry, material, 1);
-  inactive.add(child);
-  inactive.layers.enable(3);
-  const originalMask = inactive.layers.mask;
-  scene.add(inactive, active);
-  const camera = new THREE.PerspectiveCamera();
-
-  graph.render(scene, camera, { time: 0 });
-  assert.deepEqual(normalVisibility, [{ inactive: false, active: true, child: true, parentVisible: true }],
-    'only zero-instance pools leave the normal pass');
-  assert.equal(inactive.visible, true);
-  assert.equal(active.visible, true);
-  assert.equal(inactive.layers.mask, originalMask, 'replay never mutates layer masks');
-
-  throwOnNormal = true;
-  assert.throws(() => graph.render(scene, camera, { time: 1 }), /normal target interrupted/);
-  assert.equal(inactive.layers.mask, originalMask, 'nothing to restore — replay never masked');
-  assert.equal(inactive.visible, true, 'inactive parent remains visible so its live children can render');
-  assert.equal(active.visible, true);
-  graph.dispose();
-  geometry.dispose();
-  material.dispose();
-});
-
-test('graph AO uses ordinary render passes when either capture-list method is absent', () => {
-  for (const partial of ['neither', 'capture-only', 'replay-only']) {
-    const previousTarget = { name: 'previous' };
-    const previousOverride = new THREE.MeshBasicMaterial();
-    let activeTarget = previousTarget;
-    let failNormal = false;
-    const calls = [];
-    const renderer = {
-      isWebGLRenderer: true,
-      capabilities: { isWebGL2: false },
-      autoClear: false,
-      getRenderTarget: () => activeTarget,
-      setRenderTarget(target) { activeTarget = target; },
-      clear() {},
-      render(scene, camera) {
-        calls.push({ scene, camera, target: activeTarget, override: scene.overrideMaterial });
-        if (activeTarget === graph.normalTarget && failNormal) throw new Error('normal pass failed');
-      },
-    };
-    const forbidden = () => { throw new Error('partial capture API must not be used'); };
-    if (partial === 'capture-only') renderer.renderAndCaptureList = forbidden;
-    if (partial === 'replay-only') renderer.renderCapturedList = forbidden;
-    const graph = new SpaceRenderGraph(renderer, { ao: true, bloom: false });
-    graph.setSize(64, 64);
-    const scene = new THREE.Scene();
-    scene.overrideMaterial = previousOverride;
-    const camera = new THREE.PerspectiveCamera();
-
-    graph.render(scene, camera);
-    const worldPasses = calls.filter((call) => call.scene === scene);
-    assert.equal(worldPasses.length, 2, partial);
-    assert.deepEqual(worldPasses.map((call) => call.target), [graph.sceneTarget, graph.normalTarget]);
-    assert.deepEqual(worldPasses.map((call) => call.override), [previousOverride, graph.normalMaterial]);
-    assert.ok(calls.some((call) => call.target === graph.aoTarget), 'AO is rendered');
-    assert.strictEqual(graph.compositeMaterial.uniforms.tAo.value, graph.aoTarget.texture);
-    assert.strictEqual(scene.overrideMaterial, previousOverride);
-    assert.strictEqual(activeTarget, previousTarget);
-    assert.equal(renderer.autoClear, false);
-
-    failNormal = true;
-    assert.throws(() => graph.render(scene, camera), /normal pass failed/);
-    assert.strictEqual(scene.overrideMaterial, previousOverride, 'normal override is restored on error');
-    assert.strictEqual(activeTarget, previousTarget);
-    assert.equal(renderer.autoClear, false);
-    graph.dispose();
-    previousOverride.dispose();
-  }
-});
-
-test('graph normal admission substitutes exact subject materials for compile and restores them', async () => {
-  const normal = { name: 'normal prepass' };
-  const original = { name: 'normal-eligible', allowOverride: true };
-  const protectedMaterial = { name: 'protected', allowOverride: false };
-  const unmarkedMaterial = { name: 'unmarked' };
-  const originalMaterials = [original, protectedMaterial, unmarkedMaterial];
-  const subject = { material: originalMaterials };
-  const calls = [];
-  const renderer = {
-    getRenderTarget: () => null,
-    setRenderTarget() {},
-    async compileAsync(compiledSubject, camera, lightingScene) {
-      calls.push({
-        materials: [...compiledSubject.material],
-        overridePresent: Object.hasOwn(compiledSubject, 'overrideMaterial'),
-        camera,
-        lightingScene,
-      });
-    },
-    info: { programs: [] },
-  };
-  const camera = {};
-  const lightingScene = {};
-  await compileGraphNormalSubjects(renderer, { name: 'normal target' }, [subject], camera, lightingScene, normal);
-  assert.deepEqual(calls, [{
-    materials: [normal, protectedMaterial, unmarkedMaterial],
-    overridePresent: false,
-    camera,
-    lightingScene,
-  }], 'compile-compatible renderers receive the actual temporary material substitution');
-  assert.strictEqual(subject.material[0], original);
-  assert.strictEqual(subject.material[1], protectedMaterial);
-  assert.strictEqual(subject.material, originalMaterials);
-  renderer.compileAsync = async () => { throw new Error('compile interrupted'); };
-  await assert.rejects(() => compileGraphNormalSubjects(
-    renderer, {}, [subject], camera, lightingScene, normal,
-  ), /compile interrupted/);
-  assert.strictEqual(subject.material, originalMaterials, 'an interrupted compile restores the exact material array');
-});
-
-test('render graph prepares only active private passes and delegates its normal prepass to exact subjects', async () => {
+test('render graph warms and draws AO from the scene depth attachment', async () => {
   const initializedTargets = [];
   const renders = [];
   const priorTarget = { name: 'prior target' };
@@ -523,7 +369,7 @@ test('render graph prepares only active private passes and delegates its normal 
     setRenderTarget: (target) => { activeTarget = target; },
     initRenderTarget: (target) => { initializedTargets.push(target); },
     clear() {},
-    render(scene, camera) { renders.push({ scene, camera, target: activeTarget }); },
+    render(scene, camera) { renders.push({ scene, camera, target: activeTarget, material: scene.children[0]?.material }); },
     getContext: () => gl,
     info: { programs: [screen] },
     properties: { get: () => record },
@@ -534,22 +380,28 @@ test('render graph prepares only active private passes and delegates its normal 
   };
   const graph = new SpaceRenderGraph(renderer, { ao: true, bloom: true, bloomStrength: 0.5 });
   graph.setSize(64, 64);
-  let normalSubjectPasses = 0;
-  const result = await graph.prepareResources({
-    camera: new THREE.PerspectiveCamera(),
-    prepareNormalSubjects: async () => { normalSubjectPasses += 1; },
-  });
+  const camera = new THREE.PerspectiveCamera();
+  const result = await graph.prepareResources({ camera });
   assert.equal(result.skipped, false);
-  assert.equal(normalSubjectPasses, 1);
-  assert.ok(initializedTargets.includes(graph.normalTarget));
   assert.ok(initializedTargets.includes(graph.aoTarget));
+  assert.ok(initializedTargets.includes(graph.aoBlurTarget));
   assert.ok(initializedTargets.includes(graph.bloomTargets[0]));
-  assert.ok(renders.some((entry) => entry.target === graph.aoTarget));
+  assert.ok(renders.some((entry) => entry.target === graph.aoTarget && entry.material === graph.aoMaterial));
+  assert.ok(graph.openingProgramMaterials().includes(graph.aoMaterial));
   assert.ok(renders.some((entry) => entry.target === graph.bloomTargets[0]));
   assert.deepEqual(result, { skipped: false, targets: initializedTargets.length });
   assert.strictEqual(activeTarget, priorTarget);
   // Two display programs link: the composite and the CAS reconstruct (the opening plan lists both).
   assert.equal(screenFirstUses, 2);
+
+  const world = new THREE.Scene();
+  renders.length = 0;
+  assert.equal(graph.render(world, camera), true);
+  assert.deepEqual(renders.filter((entry) => entry.scene === world).map((entry) => entry.target), [graph.sceneTarget]);
+  const ao = renders.find((entry) => entry.material === graph.aoMaterial);
+  assert.equal(ao.target, graph.aoTarget);
+  assert.equal(ao.material.uniforms.tDepth.value, graph.sceneTarget.depthTexture);
+  assert.equal(graph.compositeMaterial.uniforms.tAo.value, graph.aoTarget.texture);
   graph.dispose();
 });
 
@@ -809,8 +661,6 @@ test('AO and zero/off bloom skip their pass families without skipping presentati
     setRenderTarget(target) { activeTarget = target; },
     clear() {},
     render(scene) { renders.push(scene); },
-    renderAndCaptureList(scene, camera) { this.render(scene, camera); return { opaque: [], transmissive: [], transparent: [] }; },
-    renderCapturedList(scene, camera) { this.render(scene, camera); },
   };
   const graph = new SpaceRenderGraph(renderer, {
     ao: false,
@@ -821,14 +671,13 @@ test('AO and zero/off bloom skip their pass families without skipping presentati
   const scene = new THREE.Scene();
   graph.render(scene, new THREE.PerspectiveCamera(), { time: 0 });
 
-  assert.equal(renders.filter((candidate) => candidate === scene).length, 1,
-    'AO off renders the world once and performs no normal override pass');
+  assert.equal(renders.filter((candidate) => candidate === scene).length, 1, 'AO off renders the world once');
   // Non-WebGL2 here means a single-sampled scene target, so the present pass runs FXAA:
   // scene + canonical composite + FXAA present.
   assert.equal(renders.length, 3, 'scene plus canonical composite and its FXAA present remain');
   assert.deepEqual(graph.diagnostics().passFamilies,
     {
-      scene: 1, normal: 0, ao: 0, atmosphere: 0, bloom: 0,
+      scene: 1, ao: 0, atmosphere: 0, bloom: 0,
       distortion: 0, composite: 1, photoGrade: 0, fxaa: 1,
     });
 

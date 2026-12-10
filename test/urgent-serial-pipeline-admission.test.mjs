@@ -22,7 +22,7 @@ const body = source.slice(begin + 'const compileForCurrentTarget = '.length, end
 
 test('real batched owner restores staged roots before another pending link issues', async () => {
   const homesBegin = source.indexOf('function captureObjectHome(');
-  const homesEnd = source.indexOf('export async function compileGraphNormalSubjects(', homesBegin);
+  const homesEnd = source.indexOf('export const CONTEXT_RESTORE_MAX_RETRIES', homesBegin);
   const homeFns = new Function('isRetiredRigidOpaqueBatch', `${source.slice(homesBegin, homesEnd)}; return { captureObjectHome, restoreObjectHome };`)(() => false);
   const scene = new THREE.Scene(), roots = [0, 1, 2].map(() => new THREE.Group());
   const programs = roots.map(() => ({ program: {}, ready: false, isReady() { return this.ready; } }));

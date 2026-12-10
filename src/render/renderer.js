@@ -6353,32 +6353,6 @@ function restoreObjectHome(home) {
   children.splice(Math.min(index, children.length), 0, object);
 }
 
-export async function compileGraphNormalSubjects(
-  renderer, normalTarget, subjects, camera, lightingScene, normalMaterial,
-) {
-  for (const subject of subjects || []) {
-    if (!subject || !subject.material) continue;
-    const originalMaterial = subject.material;
-    const normalMaterialFor = (material) => (
-      material?.allowOverride === true ? normalMaterial : material
-    );
-    const replacement = Array.isArray(originalMaterial)
-      ? originalMaterial.map(normalMaterialFor)
-      : normalMaterialFor(originalMaterial);
-    const changed = Array.isArray(originalMaterial)
-      ? replacement.some((material, index) => material !== originalMaterial[index])
-      : replacement !== originalMaterial;
-    if (changed) subject.material = replacement;
-    try {
-      await compileScenePipelinesForRenderTarget(
-        renderer, normalTarget, subject, camera, lightingScene,
-      );
-    } finally {
-      if (changed) subject.material = originalMaterial;
-    }
-  }
-}
-
 /** Keep every draw/readiness boundary closed until a restored context finishes rebuilding. */
 export const CONTEXT_RESTORE_MAX_RETRIES = 8;
 
@@ -10458,10 +10432,6 @@ export const render = {
                     camera: cam.obj,
                     yieldToMain: yieldRestore,
                     isActive: () => this._renderGraph === graph && ownsRestore(),
-                    prepareNormalSubjects: () => compileGraphNormalSubjects(
-                      renderer, graph.normalTarget, collectOpeningSubmissionLeaves(scene, { camera: cam.obj }),
-                      cam.obj, scene, graph.normalMaterial,
-                    ),
                   });
                   assertRestoreOwner();
                 }
@@ -20684,14 +20654,6 @@ export const render = {
             camera: cam.obj,
             isActive: () => this._renderGraph === graph && state.contextRestoreSeq === graphContext
               && !openingStale() && (!options.isActive || options.isActive()),
-            prepareNormalSubjects: () => compileGraphNormalSubjects(
-              renderer,
-              graph.normalTarget,
-              plan.compileSubjects,
-              cam.obj,
-              scene,
-              graph.normalMaterial,
-            ),
           });
           assertOpeningActive();
           openingPostMaterials = graph.openingProgramMaterials();
@@ -34342,12 +34304,7 @@ export const render = {
     const t0 = useCpu ? performance.now() : 0;
     // Post options sync on settings:changed, init, context restore, and render-graph creation —
     // not every draw (video settings are event-driven).
-    // Render path selection (INTEGRATION_MAP §8.1). The SpaceRenderGraph is a capability-aware HDR
-    // pipeline (GTAO-lite ambient occlusion + multiscale bloom + ACES/grade composite) that
-    // supersedes the monolithic bloom wrapper. It is opt-in behind settings.video.renderGraph so the
-    // proven bloom path stays the default; the render graph module is no longer tree-shaken because
-    // it is reachable from this live branch. The energy materials I wired write HDR radiance that the
-    // render graph composites with contact-depth AO.
+    // High uses the HDR graph for depth-derived AO. The other presets select bloom.
     const postFrameToken = frameOrigin ? beginPostRenderTargetFrameOrigin(frameOrigin) : 0;
     let dynamicBufferEpoch = null;
     let disposeRegistrationProbe = null;
@@ -36584,7 +36541,7 @@ export const render = {
       bloomPasses: pathDetails && Number.isFinite(pathDetails.bloomPasses) ? pathDetails.bloomPasses : 0,
       passFamilies: pathDetails && pathDetails.passFamilies
         ? { ...pathDetails.passFamilies }
-        : { scene: 1, normal: 0, ao: 0, bloom: 0, composite: 0 },
+        : { scene: 1, ao: 0, bloom: 0, composite: 0 },
       renderTargetCount: pathDetails && Number.isFinite(pathDetails.renderTargetCount)
         ? pathDetails.renderTargetCount
         : (pathDetails && Number.isFinite(pathDetails.targets) ? pathDetails.targets : 0),
@@ -36653,7 +36610,7 @@ export const render = {
     }
     // All transform writes for the frame are complete before this dispatch. One explicit walk
     // here replaces the per-pass walk every renderer.render(scene, …) would otherwise repeat
-    // (scene.matrixWorldAutoUpdate is false; bloom, graph scene+normal passes, and the internal
+    // (scene.matrixWorldAutoUpdate is false; bloom, the graph scene pass, and the internal
     // shadow-map pass all reuse this result). No force flag: clean subtrees keep their
     // matrixWorldNeedsUpdate skip, matching the old per-pass call's multiply work.
     updatePresentedSceneMatrices(scene);

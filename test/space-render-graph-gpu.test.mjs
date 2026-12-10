@@ -4,7 +4,7 @@ import { OneFactor, PerspectiveCamera, Scene } from 'three';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/bloom.js';
 
-function fixture({ ao, shadows, fail = false, capture = 'saved draw list' } = {}) {
+function fixture({ ao, shadows, fail = false } = {}) {
   const events = [];
   const camera = {};
   const scene = { overrideMaterial: null };
@@ -38,14 +38,11 @@ function fixture({ ao, shadows, fail = false, capture = 'saved draw list' } = {}
     setRenderTarget: (next) => { target = next; },
     clear() {},
     render: () => draw('scene'),
-    renderAndCaptureList() { draw('scene'); return capture; },
-    renderCapturedList(_scene, _camera, list) {
-      assert.equal(list, capture);
-      draw('normal');
-    },
+    renderAndCaptureList() { assert.fail('AO must not capture the world list'); },
+    renderCapturedList() { assert.fail('AO must not replay the world list'); },
   };
   const graph = Object.assign(Object.create(SpaceRenderGraph.prototype), {
-    renderer, options: { ao, vignette: 0.125 }, sceneTarget: {}, normalTarget: {}, normalMaterial: {},
+    renderer, options: { ao, vignette: 0.125 }, sceneTarget: {},
     compositeMaterial: { uniforms: { uVignette: { value: 0.125 }, uPresentationScale: { value: { set() {} } } } },
     _renderAo() { events.push(['ao', active]); },
     _bloomActive: () => true,
@@ -64,7 +61,7 @@ function fixture({ ao, shadows, fail = false, capture = 'saved draw list' } = {}
   return { graph, scene, camera, timers, origin, events, checkRestored };
 }
 
-test('graph queries attribute scene, normal, shadow, AO, bloom and composite without nested draws', () => {
+test('graph queries attribute the single world draw, shadow, AO, bloom and composite', () => {
   const timed = fixture({ ao: true, shadows: true });
   const guard = {
     hide(scene, target) {
@@ -78,7 +75,6 @@ test('graph queries attribute scene, normal, shadow, AO, bloom and composite wit
   assert.deepEqual(timed.events, [
     ['guard in'],
     ['depth', 'graphShadow'], ['scene', 'graphScene'],
-    ['depth', 'graphNormalShadow'], ['normal', 'graphNormal'],
     ['guard out'],
     ['ao', 'graphAo'], ['bloom', 'graphBloom'], ['composite', 'graphComposite'],
   ]);
@@ -93,27 +89,12 @@ test('graph queries attribute scene, normal, shadow, AO, bloom and composite wit
   ordinary.checkRestored();
 });
 
-test('the normal pass keeps a general draw when its color list is unavailable', () => {
-  const missing = fixture({ ao: true, shadows: false, capture: null });
-  assert.equal(missing.graph.render(missing.scene, missing.camera), true);
-  assert.equal(missing.events.filter(([pass]) => pass === 'normal').length, 1);
-  missing.checkRestored();
-});
-
-test('a rejected batch is replaced in both world targets before post processing', () => {
+test('a rejected batch is replaced before AO and composite read the accepted world draw', () => {
   const { graph, scene, camera, timers, origin, events, checkRestored } = fixture({ ao: true, shadows: true });
   let direct = false;
-  let currentList;
   const { renderer } = graph;
-  renderer.renderAndCaptureList = () => {
+  renderer.render = () => {
     events.push([direct ? 'direct-color' : 'batch-color']);
-    return currentList = { direct };
-  };
-  renderer.renderCapturedList = (_scene, _camera, list) => {
-    assert.equal(list, currentList);
-    assert.equal(list.direct, direct);
-    assert.equal(scene.overrideMaterial, graph.normalMaterial);
-    events.push([direct ? 'direct-normal' : 'batch-normal']);
   };
   const confirmWorld = () => {
     assert.equal(scene.overrideMaterial, null);
@@ -123,7 +104,7 @@ test('a rejected batch is replaced in both world targets before post processing'
   };
   assert.equal(graph.render(scene, camera, { confirmWorld }, timers, origin), true);
   assert.deepEqual(events.map(([pass]) => pass), [
-    'batch-color', 'batch-normal', 'direct-color', 'direct-normal', 'ao', 'bloom', 'composite',
+    'batch-color', 'direct-color', 'ao', 'bloom', 'composite',
   ]);
   checkRestored();
 });
@@ -134,57 +115,13 @@ test('a second incomplete world never reaches the composite', () => {
     let checks = 0;
     const confirmWorld = () => ++checks === 1 ? RETRY_WORLD_DRAW : next;
     assert.equal(graph.render(scene, camera, { confirmWorld }), false);
-    assert.deepEqual(events.map(([pass]) => pass), ['scene', 'normal', 'scene', 'normal']);
+    assert.deepEqual(events.map(([pass]) => pass), ['scene', 'scene']);
     assert.equal(checks, 2);
     checkRestored();
   }
 });
 
-test('native normal scope projects a fresh list and restores captured replay on direct retry', () => {
-  const { graph, scene, camera, events, checkRestored } = fixture({ ao: true });
-  const { renderer } = graph;
-  let batched = true;
-  let inNormalScope = false;
-  let nativeShadowDraws = 0;
-  const fixtureShadowDraw = renderer.shadowMap.render;
-  Object.assign(renderer.shadowMap, {
-    autoUpdate: true, needsUpdate: true, render() { nativeShadowDraws++; },
-  });
-  const nativeShadows = renderer.shadowMap.render;
-  renderer.render = () => {
-    const normal = renderer.getRenderTarget() === graph.normalTarget;
-    assert.equal(inNormalScope, normal);
-    renderer.shadowMap.render([], scene, camera);
-    events.push([normal ? 'native-normal' : 'batch-color']);
-  };
-  renderer.renderAndCaptureList = () => { events.push(['direct-color']); return {}; };
-  renderer.renderCapturedList = () => events.push(['direct-replay']);
-  const normalScope = draw => {
-    assert.equal(scene.overrideMaterial, graph.normalMaterial);
-    inNormalScope = true;
-    try { return draw(); }
-    finally { inNormalScope = false; }
-  };
-  assert.equal(graph.render(scene, camera, {
-    getWorldNormalScope: () => batched ? normalScope : null,
-    confirmWorld() {
-      assert.equal(inNormalScope, false);
-      if (!batched) return true;
-      batched = false;
-      return RETRY_WORLD_DRAW;
-    },
-  }), true);
-  assert.deepEqual(events.slice(0, 4).map(([pass]) => pass),
-    ['batch-color', 'native-normal', 'direct-color', 'direct-replay']);
-  assert.equal(nativeShadowDraws, 1);
-  assert.equal(renderer.shadowMap.render, nativeShadows);
-  assert.equal(renderer.shadowMap.autoUpdate, true);
-  assert.equal(renderer.shadowMap.needsUpdate, true);
-  renderer.shadowMap.render = fixtureShadowDraw;
-  checkRestored();
-});
-
-test('authored caster scope surrounds only native shadow traversal for both world passes', () => {
+test('authored caster scope surrounds only the world shadow traversal', () => {
   for (const timed of [false, true]) {
     const { graph, scene, camera, timers, origin, events, checkRestored } = fixture({ ao: true, shadows: true });
     const hooks = [];
@@ -201,7 +138,7 @@ test('authored caster scope surrounds only native shadow traversal for both worl
     };
     assert.equal(graph.render(scene, camera, { withWorldShadows, confirmWorld: () => !inShadow },
       timed ? timers : undefined, origin), true);
-    assert.deepEqual(hooks, [{ before: undefined, after: 'depth' }, { before: 'scene', after: 'depth' }]);
+    assert.deepEqual(hooks, [{ before: undefined, after: 'depth' }]);
     checkRestored();
   }
   const broken = fixture({ ao: true, shadows: true });
@@ -210,29 +147,19 @@ test('authored caster scope surrounds only native shadow traversal for both worl
   broken.checkRestored();
 });
 
-test('the compiled world comparison uses one command table for both world passes', () => {
+test('the compiled world comparison submits the compiled scene once with AO enabled', () => {
   const { graph, scene, camera } = fixture({ ao: true, shadows: false });
   const renderer = graph.renderer;
   const passes = [];
-  const captured = { draws: [] };
-  renderer.renderCompiledWorld = () => assert.fail('AO needs the captured color list');
-  renderer.renderAndCaptureList = (world, view, commands) => {
+  renderer.renderCompiledWorld = (world, view, commands) => {
     assert.equal(world, scene);
     assert.equal(view, camera);
     passes.push(commands);
-    return captured;
-  };
-  renderer.renderCapturedList = (_world, _view, list, commands) => {
-    assert.equal(list, captured);
-    passes.push(commands);
   };
   graph.options.compiledWorldDrawCommands = true;
-  graph._renderWorld(scene, camera, null, null, null);
+  assert.equal(graph.render(scene, camera), true);
+  assert.equal(passes.length, 1);
   assert.ok(passes[0]);
-  assert.equal(passes[1], passes[0]);
-  graph.options.compiledWorldDrawCommands = false;
-  graph._renderWorld(scene, camera, null, null, null);
-  assert.deepEqual(passes.slice(2), [undefined, undefined]);
 });
 
 test('unavailable AO/shadows do not mint phantom timings and a failed draw closes its query', () => {

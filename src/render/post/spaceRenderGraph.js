@@ -2,7 +2,7 @@
 //
 // This is an integration-grade replacement for a monolithic bloom wrapper. It
 // preserves the existing renderer's strongest choices (half-float scene color,
-// ACES, PMREM, selective emissive radiance) while adding explicit depth/normal,
+// ACES, PMREM, selective emissive radiance) while adding depth-derived
 // GTAO-lite, multi-scale bloom and one final color-management pass.
 //
 // Deliberately absent: fake TAA without motion vectors. The graph exposes a
@@ -114,7 +114,6 @@ const AO_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tDepth;
-  uniform sampler2D tNormal;
   uniform vec2 uInvResolution;
   uniform mat4 uProjectionInv;
   uniform float uNear;
@@ -134,11 +133,36 @@ const AO_FRAG = /* glsl */`
     return view.xyz / max(view.w, 1e-6);
   }
 
+  // At a silhouette, take the one-sided slope from the side closest in depth.
+  // Use scene texels because AO usually runs at half the scene resolution.
+  vec3 depthSlope(ivec2 pixel, ivec2 axis, ivec2 size, vec2 texel, float depth, vec3 position) {
+    ivec2 before = max(pixel - axis, ivec2(0));
+    ivec2 after = min(pixel + axis, size - 1);
+    float beforeDepth = texelFetch(tDepth, before, 0).x;
+    float afterDepth = texelFetch(tDepth, after, 0).x;
+    bool useBefore = all(equal(after, pixel)) || (any(notEqual(before, pixel))
+      && abs(beforeDepth - depth) <= abs(afterDepth - depth));
+    ivec2 neighbor = useBefore ? before : after;
+    float neighborDepth = useBefore ? beforeDepth : afterDepth;
+    // An isolated surface has no slope to the clear background.
+    if (neighborDepth >= 0.999999) neighborDepth = depth;
+    vec3 delta = viewPosition((vec2(neighbor) + 0.5) * texel, neighborDepth) - position;
+    return useBefore ? -delta : delta;
+  }
+
   void main() {
-    float depth = texture2D(tDepth, vUv).x;
+    ivec2 size = textureSize(tDepth, 0);
+    vec2 texel = 1.0 / vec2(size);
+    ivec2 pixel = ivec2(vUv * vec2(size));
+    float depth = texelFetch(tDepth, pixel, 0).x;
     if (depth >= 0.999999) { gl_FragColor = vec4(1.0); return; }
-    vec3 p = viewPosition(vUv, depth);
-    vec3 n = normalize(texture2D(tNormal, vUv).xyz * 2.0 - 1.0);
+    vec2 centerUv = (vec2(pixel) + 0.5) * texel;
+    vec3 p = viewPosition(centerUv, depth);
+    vec3 dx = depthSlope(pixel, ivec2(1, 0), size, texel, depth, p);
+    vec3 dy = depthSlope(pixel, ivec2(0, 1), size, texel, depth, p);
+    vec3 normal = cross(dx, dy);
+    float normalLengthSq = dot(normal, normal);
+    vec3 n = normalLengthSq > 0.0 ? normal * inversesqrt(normalLengthSq) : vec3(0.0, 0.0, 1.0);
     float z = linearDepth(depth);
     float pixelRadius = clamp(uRadius / max(z, 0.25), 1.5, 18.0);
 
@@ -155,10 +179,11 @@ const AO_FRAG = /* glsl */`
     float weight = 0.0;
     for (int i=0; i<SAMPLES; i++) {
       float ring = 0.35 + 0.65 * float((i % 3) + 1) / 3.0;
-      vec2 suv = clamp(vUv + dirs[i] * uInvResolution * pixelRadius * ring, vec2(0.001), vec2(0.999));
-      float sd = texture2D(tDepth, suv).x;
+      vec2 suv = clamp(centerUv + dirs[i] * uInvResolution * pixelRadius * ring, vec2(0.001), vec2(0.999));
+      ivec2 samplePixel = ivec2(suv * vec2(size));
+      float sd = texelFetch(tDepth, samplePixel, 0).x;
       if (sd >= 0.999999) continue;
-      vec3 q = viewPosition(suv, sd);
+      vec3 q = viewPosition((vec2(samplePixel) + 0.5) * texel, sd);
       vec3 d = q - p;
       float dist = length(d);
       float nd = max(0.0, dot(n, d / max(dist, 1e-5)) - uBias);
@@ -281,12 +306,9 @@ export class SpaceRenderGraph {
     this.neutralAoTexture = solidTexture(255, 255, 255, 255);
     this.blackBloomTexture = solidTexture(0, 0, 0, 255);
 
-    this.normalMaterial = new THREE.MeshNormalMaterial({ blending: THREE.NoBlending });
-    this.normalMaterial.name = 'SpaceRenderGraph:normal-prepass';
-    this._hiddenNormalPassInstances = null; // retired: captured-list replay filters count<=0 instanced items
     this.quad = new FullscreenQuad();
     this.aoMaterial = shaderMaterial(AO_FRAG, {
-      tDepth: null, tNormal: null, uInvResolution: new THREE.Vector2(1,1),
+      tDepth: null, uInvResolution: new THREE.Vector2(1,1),
       uProjectionInv: new THREE.Matrix4(), uNear: 0.1, uFar: 4000,
       uRadius: 10, uIntensity: 1.2, uBias: 0.02,
     });
@@ -438,13 +460,11 @@ export class SpaceRenderGraph {
     const censusWalk = census ? census.beginFrame() : false;
     if (census) census.lapStart(renderer);
     try {
-      this._renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard,
-        frame.withWorldShadows, frame.getWorldNormalScope?.());
+      this._renderGuardedWorld(scene, camera, gpu, gpuOrigin, worldGuard, frame.withWorldShadows);
       if (frame.confirmWorld) {
         const complete = frame.confirmWorld();
         if (complete === RETRY_WORLD_DRAW) {
-          this._renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard,
-            frame.withWorldShadows, frame.getWorldNormalScope?.());
+          this._renderGuardedWorld(scene, camera, gpu, gpuOrigin, worldGuard, frame.withWorldShadows);
           if (frame.confirmWorld() !== true) return false;
         } else if (complete !== true) return false;
       }
@@ -501,31 +521,26 @@ export class SpaceRenderGraph {
     }
   }
 
-  _renderGuardedWorld(scene, camera, previousOverride, gpu, gpuOrigin, worldGuard, withWorldShadows, normalScope) {
-    const shadowMap = (withWorldShadows || normalScope) && this.renderer.shadowMap;
+  _renderGuardedWorld(scene, camera, gpu, gpuOrigin, worldGuard, withWorldShadows) {
+    const shadowMap = withWorldShadows && this.renderer.shadowMap;
     const renderShadows = shadowMap?.render;
     if (renderShadows) {
-      const normalMaterial = this.normalMaterial;
-      // The renderer has already selected its color (or captured normal) list here.
-      // The original caster layers can be exposed to shadow traversal alone.
+      // Expose the original caster layers only during shadow traversal.
       shadowMap.render = function (...args) {
         if (args[1] !== scene || args[2] !== camera) return renderShadows.apply(this, args);
-        // The replayed normal list has no shadow lights. Fresh normal projection must
-        // likewise keep the color pass's map and the caller's update flags untouched.
-        if (normalScope && scene.overrideMaterial === normalMaterial) return;
-        return withWorldShadows ? withWorldShadows(() => renderShadows.apply(this, args)) : renderShadows.apply(this, args);
+        return withWorldShadows(() => renderShadows.apply(this, args));
       };
     }
     try {
       worldGuard?.hide(scene, this.sceneTarget);
-      this._renderWorld(scene, camera, previousOverride, gpu, gpuOrigin, normalScope);
+      this._renderWorld(scene, camera, gpu, gpuOrigin);
     } finally {
       if (renderShadows) shadowMap.render = renderShadows;
       worldGuard?.restore();
     }
   }
 
-  _renderWorld(scene, camera, previousOverride, gpu, gpuOrigin, normalScope) {
+  _renderWorld(scene, camera, gpu, gpuOrigin) {
     const renderer = this.renderer;
     const renderWorldPass = this._renderWorldPass ??= createGraphWorldPass(renderer);
     const compiled = this.options.compiledWorldDrawCommands === true;
@@ -533,50 +548,10 @@ export class SpaceRenderGraph {
       ? (this._worldDrawCommands ??= createCompiledWorldDrawCommands()) : undefined;
     renderer.setRenderTarget(this.sceneTarget);
     renderer.clear(true, true, true);
-    // Pass 2's drawable set is exactly pass 1's (same scene, same camera, same epoch) —
-    // capture the finished sorted render list once and replay it under the AO override
-    // instead of paying a second whole-scene projectObject plus a traverseVisible
-    // instanced mask (PERF-138 F1). The replay drops count<=0 instanced items itself.
-    // Contract: nothing mutates the scene between capture and replay — only the
-    // override material changes in this window. With AO off there is no second pass —
-    // render plainly and skip the capture allocations entirely.
-    if (this.options.ao) {
-      const canReplay = !normalScope && typeof renderer.renderAndCaptureList === 'function'
-        && typeof renderer.renderCapturedList === 'function';
-      let captured = null;
-      if (canReplay) {
-        captured = renderWorldPass(() => renderer.renderAndCaptureList(scene, camera, commands),
-          gpu, gpuOrigin, 'graphScene', 'graphShadow');
-      } else {
-        renderWorldPass(() => renderer.render(scene, camera),
-          gpu, gpuOrigin, 'graphScene', 'graphShadow');
-      }
-      if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
-      scene.overrideMaterial = this.normalMaterial;
-      renderer.setRenderTarget(this.normalTarget);
-      renderer.clear(true, true, true);
-      const previousNormalPass = renderer.__sfGraphNormalPass;
-      renderer.__sfGraphNormalPass = true;
-      try {
-        if (canReplay) {
-          renderWorldPass(() => renderer.renderCapturedList(scene, camera, captured, commands),
-            gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
-        } else {
-          const drawNormals = () => renderer.render(scene, camera);
-          renderWorldPass(normalScope ? () => normalScope(drawNormals) : drawNormals,
-            gpu, gpuOrigin, 'graphNormal', 'graphNormalShadow');
-        }
-        if (this.drawCensus) this.drawCensus.lap(renderer, 'normal');
-      } finally {
-        renderer.__sfGraphNormalPass = previousNormalPass;
-        scene.overrideMaterial = previousOverride;
-      }
-    } else {
-      renderWorldPass(commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
-        : () => renderer.render(scene, camera),
-        gpu, gpuOrigin, 'graphScene', 'graphShadow');
-      if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
-    }
+    renderWorldPass(commands ? () => renderer.renderCompiledWorld(scene, camera, commands)
+      : () => renderer.render(scene, camera),
+      gpu, gpuOrigin, 'graphScene', 'graphShadow');
+    if (this.drawCensus) this.drawCensus.lap(renderer, 'scene');
   }
 
   get sceneColorTexture() { return this.sceneTarget.texture; }
@@ -657,7 +632,6 @@ export class SpaceRenderGraph {
   attachDistortionProducers(producers) {
     this.distortionProducers = Array.isArray(producers) ? producers : null;
   }
-  get normalTexture() { return this.normalTarget ? this.normalTarget.texture : null; }
 
   diagnostics() {
     const atmosphere = this.atmosphere ? this.atmosphere.getDiagnostics() : null;
@@ -686,9 +660,9 @@ export class SpaceRenderGraph {
       grainSource: 'quantized-interleaved-gradient',
       grainFps: POST_GRAIN_FPS,
       bloomLevels: this.bloomTargets.length,
-      fullFramePasses: 2 + (this.options.ao ? 1 : 0),
+      fullFramePasses: 2,
       bloomPasses: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
-      renderTargetCount: 1 + (this.options.ao ? 3 : 0) + this.bloomTargets.length + 1
+      renderTargetCount: 1 + (this.options.ao ? 2 : 0) + this.bloomTargets.length + 1
         + (this.gradeTarget ? 1 : 0) + (this.casTarget ? 1 : 0) + (atmosphere?.targets || 0),
       atmosphere,
       presentationComposite: true,
@@ -696,7 +670,6 @@ export class SpaceRenderGraph {
       bloomKernelParity: true,
       passFamilies: {
         scene: 1,
-        normal: this.options.ao ? 1 : 0,
         ao: this.options.ao ? 3 : 0,
         atmosphere: this.atmosphere?.active ? 1 : 0,
         bloom: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
@@ -718,7 +691,7 @@ export class SpaceRenderGraph {
 
   openingProgramMaterials() {
     const materials = [this.compositeMaterial, this.casMaterial];
-    if (this.options.ao) materials.push(this.normalMaterial, this.aoMaterial, this.blurMaterial);
+    if (this.options.ao) materials.push(this.aoMaterial, this.blurMaterial);
     if (this._bloomActive()) materials.push(this.bloomDownsampleMaterial, this.bloomUpsampleMaterial);
     if (this._photoFiltersActive()) materials.push(this.gradeMaterial);
     if (this.atmosphere) materials.push(...this.atmosphere.openingProgramMaterials());
@@ -742,7 +715,7 @@ export class SpaceRenderGraph {
     assertActive();
     const targets = [
       this.sceneTarget,
-      ...(this.options.ao ? [this.normalTarget, this.aoTarget, this.aoBlurTarget] : []),
+      ...(this.options.ao ? [this.aoTarget, this.aoBlurTarget] : []),
       ...(this._bloomActive() ? this.bloomTargets : []),
       // Composite warms against this private destination, but never samples it during admission.
       this.distortionTarget,
@@ -770,11 +743,6 @@ export class SpaceRenderGraph {
         assertActive();
         onPreparationStep?.('initialize-graph-target', target.texture.name);
         renderer.initRenderTarget(target);
-      }
-      if (this.options.ao && typeof options.prepareNormalSubjects === 'function') {
-        onPreparationStep?.('prepare-normal-subjects');
-        await options.prepareNormalSubjects();
-        assertActive();
       }
       if (this.options.ao) {
         onPreparationStep?.('warm-graph-ao');
@@ -862,7 +830,6 @@ export class SpaceRenderGraph {
   contextLossResources() {
     return [
       this.sceneTarget,
-      this.normalTarget,
       this.aoTarget,
       this.aoBlurTarget,
       this.distortionTarget,
@@ -876,7 +843,6 @@ export class SpaceRenderGraph {
   dispose() {
     this.attachAtmosphere(null);
     this._disposeTargets();
-    this.normalMaterial.dispose();
     this.aoMaterial.dispose();
     this.blurMaterial.dispose();
     this.bloomDownsampleMaterial.dispose();
@@ -896,7 +862,6 @@ export class SpaceRenderGraph {
     const renderer = this.renderer;
     const aoU = this.aoMaterial.uniforms;
     aoU.tDepth.value = this.sceneTarget.depthTexture;
-    aoU.tNormal.value = this.normalTarget.texture;
     aoU.uInvResolution.value.set(1/this.aoTarget.width, 1/this.aoTarget.height);
     aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse);
     aoU.uNear.value = camera.near;
@@ -1003,15 +968,13 @@ export class SpaceRenderGraph {
     const rw = this._scaledWidth();
     const rh = this._scaledHeight();
     this.sceneTarget = hdrTarget(rw, rh, true, this.capabilities.webgl2 ? 4 : 0);
-    this.normalTarget = null;
     this.aoTarget = null;
     this.aoBlurTarget = null;
     if (this.options.ao) {
-      this.normalTarget = ldrTarget(rw, rh, true);
       const aw = Math.max(1, Math.floor(rw * this.options.aoScale));
       const ah = Math.max(1, Math.floor(rh * this.options.aoScale));
-      this.aoTarget = ldrTarget(aw, ah, false);
-      this.aoBlurTarget = ldrTarget(aw, ah, false);
+      this.aoTarget = ldrTarget(aw, ah);
+      this.aoBlurTarget = ldrTarget(aw, ah);
     }
     // Bloom pyramid only exists while the option is on: composite binds blackBloomTexture
     // with zero strength while disabled, so the levels are pure dead memory then. Same
@@ -1127,10 +1090,10 @@ export class SpaceRenderGraph {
   }
 
   _disposeTargets() {
-    for (const target of [this.sceneTarget,this.normalTarget,this.aoTarget,this.aoBlurTarget,this.distortionTarget,...(this.bloomTargets||[])]) {
+    for (const target of [this.sceneTarget,this.aoTarget,this.aoBlurTarget,this.distortionTarget,...(this.bloomTargets||[])]) {
       if (target) target.dispose();
     }
-    this.sceneTarget = this.normalTarget = this.aoTarget = this.aoBlurTarget = this.distortionTarget = null;
+    this.sceneTarget = this.aoTarget = this.aoBlurTarget = this.distortionTarget = null;
     this.bloomTargets = [];
     if (this.casTarget) this.casTarget.dispose();
     this.casTarget = null;
@@ -1278,12 +1241,12 @@ function hdrTarget(width,height,depth,samples) {
   return target;
 }
 
-function ldrTarget(width,height,depth) {
+function ldrTarget(width,height) {
   recordPostRenderTargetAllocation('renderGraph:ldr');
   return new THREE.WebGLRenderTarget(width,height,{
     type:THREE.UnsignedByteType, format:THREE.RGBAFormat,
     minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter,
-    depthBuffer:depth, stencilBuffer:false,
+    depthBuffer:false, stencilBuffer:false,
   });
 }
 

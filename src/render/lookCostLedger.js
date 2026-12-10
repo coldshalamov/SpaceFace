@@ -5,7 +5,7 @@
 
 // Post passes the compositor makes today. Measured, not typed: the test reads every draw-census lap name
 // in post/spaceRenderGraph.js and fails when the distinct count passes this number plus reserved passes.
-export const BASE_POST_PASS_COUNT = 9; // atmosphere scene normal ao bloom composite photoGrade distortion cas
+export const BASE_POST_PASS_COUNT = 8; // atmosphere scene ao bloom composite photoGrade distortion cas
 
 // Reserved headroom for look jobs, not shipped cost. A job that lands a draw, light or pass raises the
 // ceiling by adding a row here in the same commit, so the ceilings sit above the measured base only by
