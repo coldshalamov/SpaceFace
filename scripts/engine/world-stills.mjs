@@ -49,6 +49,13 @@ export const STILLS = [
   { id: 'boss-iron-maw-t800', replay: 'boss-iron_maw', tick: 800, covers: 'Swarm boss, Iron Maw round' },
   { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside Helios with the ringed planet in view', look: { stationOffset: { id: 'station_helios', x: -145, z: -25 } } },
   { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
+  // Verb stills (scripts/engine/world-stills/stages.mjs): the same replays with the moment a verb leaves behind staged
+  // over them, so a look job can name a frame. Stage events fire inside capture(), after settle (host.mjs).
+  { id: 'verb-slowtime-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'slowtime', covers: 'Slow time: aiming, one box over three bodies, Tab target set, grey-out at full depth' },
+  { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
+  { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
+  { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
+  { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
   // Place stills (fh2-look-world-place-stills): every place at play zoom, so each look job shoots a named stage.
   // `look.follow` is a host camera flag: 'boss' | 'station' (nearest station entity) | 'scene:<object name>'.
   { id: 'foundry-r1-t000', replay: 'swarm-r1', tick: 1, covers: 'Foundry round 1 reveal frame (start pocket)' },
@@ -156,6 +163,7 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       const t2 = Date.now();
       if (process.env.WS_NORENDER) { console.log('digest-only', digest, JSON.stringify(await page.evaluate(() => window.__WS__.popDigest()))); continue; }
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
+      if (still.stage) { const staged = await page.evaluate((s) => window.__WS__.stage(s), still.stage); log('  [' + still.id + '] stage ' + still.stage + ' ' + JSON.stringify(staged)); }
       await page.evaluate(() => window.__WS__.attach());
       const settle = await page.evaluate(() => window.__WS__.settle());
       if (flags.gpu) {

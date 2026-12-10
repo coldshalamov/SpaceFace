@@ -19,7 +19,11 @@ import { applyQualityPreset } from '/src/core/videoSettingsDefaults.js';
 import { opaqueSortStats, resetOpaqueSortStats } from '/src/render/opaqueStateSort.js';
 import { visualFactoryFallbackCount } from '/src/render/visualFactory.js';
 import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/src/render/partsLibrary.js';
-import { resetWorldFrame } from '/src/render/worldFrame.js';
+import { resetWorldFrame, getWorldFrame } from '/src/render/worldFrame.js';
+import { vfx } from '/src/render/vfx.js';
+import { applyStage } from './stages.mjs';
+import { SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY } from '/src/render/telekinesisVfx.js';
+import { TELEKINESIS_SCALE, TELEKINESIS_TIME_SOURCE } from '/src/data/telekinesis.js';
 import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeometry.js';
 import { IRON_MAW } from '/src/data/encounters/capital-boss/iron-maw.js';
 import { updateIronMawFirebox } from '/src/render/ironMawFirebox.js';
@@ -65,6 +69,18 @@ export function buildArenaStartScene(arenaId, seed = 73311, hullId = 'ship_horne
  *  gameplay camera is not touched. 'boss' = the live capital boss's mouth point; 'station' = the nearest
  *  station entity; 'scene:<name>' = the named scene object (e.g. 'Foundry wall tag', "Kiln's tally board"). */
 function followShift() {
+  if (S && S.stageFocus) { // a verb stage names the body the still is about: centre the frame on it
+    const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
+    if (r && r.camera && pl) {
+      r.camera.position.x += S.stageFocus.x - pl.pos.x;
+      r.camera.position.z += S.stageFocus.z - pl.pos.z;
+      // Slow time: drop the camera by a third for this stage only, so the boxed bodies fill the frame.
+      // Applied only on the photographed draw (capture sets slowZoomNow): applied every settle draw it compounds.
+      if (S.stageName === 'slowtime' && S.slowZoomNow) r.camera.position.y *= 2 / 3;
+      r.camera.updateMatrixWorld(true);
+    }
+    return;
+  }
   const follow = window.__wsFlags && window.__wsFlags.follow;
   if (!follow) return;
   const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
@@ -126,6 +142,15 @@ function poseMaw() {
   }
   // A posed still advances no game time, so the fades would never run: show the jaw fully open and the throat at full glow.
   if (render._ironMawFirebox) { render._ironMawFirebox.alpha = 1; render._ironMawFirebox.jaw = 1; }
+}
+/** One presentation step. Staged stills also run the VFX system, as the main loop does after prepareFrame; the unstaged stills stay exactly as recorded. */
+function prep() {
+  render.prepareFrame(1, DT);
+  if (!S || !S.vfxOn) return;
+  // The presented sim moment is frozen in a still, so the world frame reports dt 0 and the VFX pools
+  // would never age: step them by the presented frame step instead, as the live loop does at 60 Hz.
+  const dt = getWorldFrame().dt > 0 ? getWorldFrame().dt : DT;
+  try { vfx.update(dt, S.rt.state); } catch (e) { if (!S.vfxErr) { S.vfxErr = String(e); console.log('[ws] vfx update failed ' + S.vfxErr.slice(0, 200)); } }
 }
 const drawFollowed = () => {
   poseMaw();
@@ -299,6 +324,26 @@ export const api = {
     return S.step;
   },
 
+  /** A still's verb stage (stages.mjs): runs after the digests, before attach. It only prepares; capture() emits the held events after settle. */
+  stage(name) {
+    const { rt } = S;
+    const out = applyStage(name, {
+      state: rt.state,
+      spawn: (spec) => rt.getHelpers().spawnEntity(spec),
+      timeEffects: createTimeEffects(rt.state),
+      consts: { scale: TELEKINESIS_SCALE, timeSource: TELEKINESIS_TIME_SOURCE, weaponId: 'wpn_autocannon_m' },
+    });
+    S.stageName = name;
+    S.stageEvents = out.events || [];
+    S.stageVictimId = out.victimId ?? null;
+    S.stageHoldFrames = out.holdFrames ?? 0;
+    S.vfxOn = true;
+    S.stageFocus = out.focus || null;
+    if (name === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
+    const { events, focus, ...facts } = out;
+    return { ...facts, focus: focus || null, held: S.stageEvents.length };
+  },
+
   /** Attach the real renderer to the run's state as it stands now. */
   async attach() {
     const { rt, replay, rendererArrivalEvents } = S;
@@ -357,6 +402,10 @@ export const api = {
     const ctx = { state: rt.state, bus: renderBus, helpers: rt.getHelpers(), presentationJournal: journal };
     render.init(ctx);
     S.apronVfx?.init(ctx);
+    // No raycast on the staged VFX helpers: the canvas has no HUD frame insets to clip against, and the
+    // clip raycast resolves against the live frame membrane this host never seated, which culled the
+    // whole telekinesis panel out of the still.
+    if (S.vfxOn && !S.apronVfx) await vfx.init({ state: rt.state, bus: rt.bus, helpers: { ...rt.getHelpers(), raycastToPlane: undefined } });
     for (const [event, payload] of replay) {
       // Deliver the captured arrival to the newly attached renderer. The replayed simulation
       // has already processed it.
@@ -453,12 +502,12 @@ export const api = {
       return { viewPending, text: [objects, viewPending, meshes, tris, authored, q.pending, q.inFlight, q.compiling, i.programs?.length, i.memory.geometries, i.memory.textures].join(','),
         owed: (q.pending | 0) + (q.inFlight | 0) + (q.compiling | 0), meshes, tris, authored, objects };
     };
-    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); render.prepareFrame(1, DT); if (window.__verbose && frames < 3) console.log('[frame] prepared'); drawFollowed(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
+    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); prep(); if (window.__verbose && frames < 3) console.log('[frame] prepared'); drawFollowed(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
     // The hall's scenery admits asynchronously (set.ready); photographing before it lands gives a half-built room.
     const owed = [render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function');
     for (let k = 0; k < 6 && !owed.length; k++) { // the set is made by the first frames: pump until it exists or the run has none
       if (!(r.scene && S.rt.state.run?.arenaId)) break;
-      clock.on = false; render.prepareFrame(1, DT); drawFollowed();
+      clock.on = false; prep(); drawFollowed();
       await new Promise((res) => setTimeout(res, 20));
       owed.push(...[render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function'));
     }
@@ -495,7 +544,7 @@ export const api = {
     resetWorldFrame();
     for (let k = 0; k < 240; k++) {
       clock.t += 1000 / 60;
-      render.prepareFrame(1, DT);
+      prep();
       S.gpuVfx?.update(DT);
       if (k % 20 === 19) drawFollowed();
     }
@@ -509,7 +558,24 @@ export const api = {
     const r = S.rt.state.render; const t = {}; const m = new Set(); let emis = 0;
     r.scene.traverse((o) => { const st = o.userData && o.userData.authoredAssetState; if (st) t[st] = (t[st] || 0) + 1;
       if (o.isMesh && o.visible && o.material) for (const mm of [].concat(o.material)) { if (!m.has(mm.uuid)) { m.add(mm.uuid); emis += mm.emissiveIntensity || 0; } } });
-    return { envSource: r.renderer ? render._envMapSource : null, states: t, materials: m.size, emis: +emis.toFixed(2), maw: mawDiag(r), qd: describeAuthoredUpgradeQueue(r.scene) };
+    const st = S.rt.state, pl = st.entities.get(st.playerId), tk = st.player && st.player.telekinesis;
+    const tkDbg = vfx._telekinesisVfx && vfx._telekinesisVfx._debug;
+    const stage = S.stageName ? {
+      name: S.stageName, focus: S.stageFocus, heldEvents: (S.stageEvents || []).length, holdFrames: S.stageHoldFrames,
+      cam: r.camera ? [+r.camera.position.x.toFixed(1), +r.camera.position.y.toFixed(1), +r.camera.position.z.toFixed(1)] : null,
+      pl: pl ? [+pl.pos.x.toFixed(1), +pl.pos.z.toFixed(1)] : null,
+      tkPhase: tk ? tk.phase : null, boxes: tk ? tk.boxes : null, targetId: st.player ? st.player.targetId : null,
+      uSlowTime: SLOW_TIME_POST_UNIFORMS.uSlowTime.value,
+      tkBodies: tkDbg ? tkDbg.bodies.n : null, tkBoxesDrawn: tkDbg ? tkDbg.boxes.length : null,
+      tkGroupVisible: vfx._telekinesisVfx ? vfx._telekinesisVfx.group.visible : null,
+      tkMeshVisible: vfx._telekinesisVfx ? vfx._telekinesisVfx.group.children.map((c) => c.visible) : null,
+      tkEntryAge: tkDbg ? +tkDbg.entryAge[0].toFixed(3) : null,
+      vfxLive: vfx._liveCount ?? null, vfxSprites: vfx._liveSpriteCount ?? null,
+      contactLive: vfx._combatContactVfx ? vfx._combatContactVfx.live : null,
+      worldDt: getWorldFrame().dt, worldT: +getWorldFrame().t.toFixed(3),
+      vfxErr: S.vfxErr || null,
+    } : null;
+    return { envSource: r.renderer ? render._envMapSource : null, states: t, materials: m.size, emis: +emis.toFixed(2), maw: mawDiag(r), qd: describeAuthoredUpgradeQueue(r.scene), stage };
   },
 
   /** Read the canvas in the same task as the last draw, plus the draw list. */
@@ -517,12 +583,66 @@ export const api = {
     const r = S.rt.state.render;
     const info = r.renderer.info;
     const wasAuto = info.autoReset;
+    if (S && S.stageName) {
+      // The staged events fire here, after settle: step exactly holdFrames present frames, draw once.
+      const held = S.stageEvents || [];
+      S.stageEvents = [];
+      // hero:beat fires on the photographed frame, not with the consequence: its hit-stop would freeze
+      // the presented moment for the first ticks of the hold and starve the seat of age. The beat still
+      // lands in the frame; the burst gets its full hold to reach its peak around it.
+      const deferred = held.filter(([event]) => event === 'hero:beat');
+      for (const [event, payload] of held) {
+        if (event === 'hero:beat') continue;
+        try { S.rt.bus.emit(event, payload); } catch (e) { console.log('[ws] staged event ' + event + ' failed ' + String(e).slice(0, 200)); }
+      }
+      const hold = Math.max(1, S.stageHoldFrames | 0);
+      const before = r.worldSubmittedFrames | 0;
+      for (let k = 0; k < hold; k++) {
+        // Step the sim with the frame, as the live loop does: the presented moment only advances when
+        // new packs land, and every pool keyed on it (contact seats, structural bursts, sprite ages)
+        // would otherwise stay frozen at age zero in the photograph.
+        api.stepTo(S.step + 1);
+        clock.t += 1000 / 60;
+        prep();
+        if (k === hold - 1) {
+          if (S.stageName === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
+          for (const [event, payload] of deferred) {
+            try { S.rt.bus.emit(event, payload); } catch (e) { console.log('[ws] staged event ' + event + ' failed ' + String(e).slice(0, 200)); }
+          }
+          // The shattered rock is gone in the live game the tick its burst fires; retire its mesh
+          // presentation-side for this draw so the cleavage, flash and dust are not hidden inside it.
+          if (S.stageName === 'shatter' && S.stageVictimId != null && render._meshes && typeof render._meshes.get === 'function') {
+            const rockMesh = render._meshes.get(S.stageVictimId);
+            if (rockMesh) rockMesh.visible = false;
+          }
+          render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
+          info.autoReset = false; info.reset();
+          S.slowZoomNow = true;
+          drawFollowed();
+          S.slowZoomNow = false;
+        }
+      }
+      const submittedFrame = (r.worldSubmittedFrames | 0) > before;
+      const png = r.renderer.domElement.toDataURL('image/png');
+      info.autoReset = wasAuto;
+      const lights = [];
+      r.scene.traverse((o) => { if (o.isLight && o.visible) lights.push(o.type); });
+      const prog = (info.programs || []).map((p) => p.name || p.cacheKey?.slice(0, 20)).length;
+      return {
+        submittedFrame, png,
+        staged: { name: S.stageName, held: held.length, holdFrames: hold },
+        draw: { calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines,
+          programs: info.programs ? info.programs.length : prog, geometries: info.memory.geometries, textures: info.memory.textures,
+          lights: lights.length, lightKinds: lights.sort().join(',') },
+        fallbacks: visualFactoryFallbackCount.count,
+      };
+    }
     let submittedFrame = false;
     for (let k = 0; k < 60 && !submittedFrame; k++) {
       const before = r.worldSubmittedFrames | 0;
       info.autoReset = false; info.reset();
       clock.t += 1000 / 60;
-      render.prepareFrame(1, DT);
+      prep();
       drawFollowed();
       submittedFrame = (r.worldSubmittedFrames | 0) > before;
     }
@@ -530,11 +650,11 @@ export const api = {
     let png = r.renderer.domElement.toDataURL('image/png');
     for (let k = 0; k < 3; k++) {
       render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
-      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); drawFollowed(); }
+      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; prep(); drawFollowed(); }
     }
     // One last frame with fresh counters so the draw list describes a single frame.
     render._shadowMapDirty = true;
-    info.reset(); clock.t += 1000 / 60; render.prepareFrame(1, DT); drawFollowed();
+    info.reset(); clock.t += 1000 / 60; prep(); drawFollowed();
     png = r.renderer.domElement.toDataURL('image/png');
     info.autoReset = wasAuto;
     const lights = [];

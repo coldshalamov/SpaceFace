@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STILLS, specForStill } from '../scripts/engine/world-stills.mjs';
 import { isSpaceLevelArena } from '../src/data/swarmSpaceLevels.js';
+import { applyStage, STAGES, nearestBodies } from '../scripts/engine/world-stills/stages.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('../design/program/engine/replays/manifest.json', import.meta.url), 'utf8'));
 const byId = new Map(STILLS.map((s) => [s.id, s]));
@@ -80,4 +81,136 @@ test('camera-override stages name the host follow target they are centred on', (
   assert.equal(byId.get('helios-berth').look.follow, 'station');
   assert.equal(byId.get('yard-station').look.follow, 'station');
   assert.equal(byId.get('boss-arena-iron-maw-entry').look.follow, 'boss');
+});
+
+// Verb stages (fh2-feel-verbs-verb-stills): a stage stages the moment a verb leaves behind and never moves a simulated body.
+function deepFreeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) deepFreeze(o[k]); }
+  return o;
+}
+
+function stageWorld({ rocks = true } = {}) {
+  const mk = (id, type, team, x, z, extra = {}) => ({ id, type, team, alive: true, radius: 10, mass: 400, hull: 100,
+    pos: deepFreeze({ x, z }), vel: deepFreeze({ x: 1, z: 0 }), rot: 0, data: {}, ...extra });
+  const list = [mk(1, 'ship', 0, 0, 0), mk(2, 'ship', 1, 60, 20), mk(3, 'drone', 1, 90, -30)];
+  if (rocks) list.push(mk(4, 'asteroid', 0, -50, 40), mk(5, 'asteroid', 0, 120, 120));
+  const sim = { tick: 700, simTime: 11.6, rng: deepFreeze({ s: 7 }) };
+  deepFreeze(sim);
+  return { ...sim, playerId: 1, entities: new Map(list.map((e) => [e.id, e])), entityList: list,
+    player: { telekinesis: { phase: 'idle', boxes: [], aimUntil: 0, lastCast: null }, targetId: null }, sim };
+}
+
+function stageCtx(state) {
+  const spawned = [];
+  const requests = [];
+  return { state, spawned, requests,
+    spawn: (spec) => { const e = { id: 100 + spawned.length, alive: true, ...spec }; spawned.push(e); return e; },
+    timeEffects: { set: (source, req) => requests.push([source, req]), clear: () => {} },
+    consts: { scale: 0.03, timeSource: 'player:bullet-time', weaponId: 'wpn_autocannon_m' } };
+}
+
+test('verb stills are in the table with their stage, replay and tick', () => {
+  const rows = {
+    'verb-slowtime-foundry': ['slowtime', 'swarm-r12-tape', 700],
+    'verb-tumble-foundry': ['tumble', 'swarm-r12-tape', 700],
+    'verb-herobeat-foundry': ['herobeat', 'swarm-r12-tape', 700],
+    'verb-shatter-foundry': ['shatter', 'swarm-r12-tape', 700],
+    'verb-bolts-r12': ['bolts', 'boss-iron_maw', 800],
+  };
+  for (const [id, [stage, replay, tick]] of Object.entries(rows)) {
+    const still = byId.get(id);
+    assert.ok(still, `missing verb still ${id}`);
+    assert.equal(still.stage, stage, `${id} stage`);
+    assert.equal(still.replay, replay, `${id} replay`);
+    assert.equal(still.tick, tick, `${id} tick`);
+    assert.ok(STAGES[stage], `${id} stage ${stage} exists`);
+  }
+});
+
+test('every stage runs over a frozen simulation slice without writing it, and returns events plus holdFrames', () => {
+  const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 10, bolts: 3 };
+  for (const name of Object.keys(STAGES)) {
+    const state = stageWorld();
+    const ctx = stageCtx(state);
+    const out = applyStage(name, ctx);
+    assert.ok(Array.isArray(out.events), `${name} events`);
+    assert.equal(out.holdFrames, holds[name], `${name} holdFrames`);
+    assert.equal(state.tick, 700); assert.equal(state.simTime, 11.6);
+    for (const e of state.entityList) assert.equal(e.hull, 100, `${name} leaves hull ${e.id} alone`);
+  }
+});
+
+test('slowtime puts the player aiming with one tight box over the three nearest bodies, a Tab target, and the slow request', () => {
+  const state = stageWorld(); const ctx = stageCtx(state);
+  applyStage('slowtime', ctx);
+  const tk = state.player.telekinesis;
+  assert.equal(tk.phase, 'aim');
+  assert.equal(tk.boxes.length, 1);
+  // Pad 6 round radius-10 bodies: bodies 2 (60,20), 3 (90,-30), 4 (-50,40) give exactly this box.
+  assert.deepEqual(tk.boxes[0], { x0: -66, z0: -46, x1: 106, z1: 56 });
+  assert.equal(state.player.targetId, 2);
+  assert.deepEqual(ctx.requests[0], ['player:bullet-time', { scale: 0.03, easeMs: 0, releaseEaseMs: 0 }]);
+});
+
+test('tumble marks the nearest enemy and names combat:tumbled for it', () => {
+  const state = stageWorld();
+  const out = applyStage('tumble', stageCtx(state));
+  assert.equal(state.entities.get(2).presentation.tumble.mode, 'tumbling');
+  assert.equal(out.events[0][0], 'combat:tumbled');
+  assert.equal(out.events[0][1].victimId, 2);
+  assert.equal(out.holdFrames, 20);
+});
+
+test('herobeat carries the gates the collision handler reads: tumble control, real damage, slam momentum and closing speed', () => {
+  const hb = applyStage('herobeat', stageCtx(stageWorld()));
+  assert.deepEqual(hb.events.map((e) => e[0]), ['combat:collisionConsequence', 'hero:beat']);
+  const p = hb.events[0][1];
+  assert.equal(p.targetId, 2);
+  assert.equal(p.control, 'tumble');
+  assert.ok(p.impactDamage > 0, 'real damage');
+  assert.equal(p.exchangedMomentum, 40000);
+  assert.ok(p.feelDeltaV >= 150, 'closing speed at the reference slam');
+  assert.ok(p.deltaV > 0, 'applied deltaV');
+  assert.equal(p.targetKilled, true);
+  assert.equal(p.hard, true);
+  assert.equal(p.hero, true);
+  assert.deepEqual(p.pos, { x: 60, z: 20 });
+  assert.equal(hb.events[1][1].cause, 'throwKillHeavy');
+  assert.equal(hb.holdFrames, 8);
+});
+
+test('shatter targets the nearest rock with a crystal payload sized to read', () => {
+  const sh = applyStage('shatter', stageCtx(stageWorld()));
+  assert.equal(sh.events[0][0], 'asteroid:destroyed');
+  const p = sh.events[0][1];
+  assert.equal(p.id, 4);
+  assert.equal(p.material, 'crystal');
+  assert.ok(p.radius >= 14, 'radius at least 14');
+  assert.equal(sh.holdFrames, 10);
+});
+
+test('shatter spawns a display-only rock 60 units ahead when no rock is near the player', () => {
+  const ctx = stageCtx(stageWorld({ rocks: false }));
+  const sh = applyStage('shatter', ctx);
+  assert.equal(ctx.spawned.length, 1);
+  const rock = ctx.spawned[0];
+  assert.equal(rock.type, 'asteroid');
+  assert.equal(rock.collides, false);
+  assert.deepEqual(rock.pos, { x: 60, z: 0 }); // player at the origin facing rot 0
+  assert.equal(sh.events[0][1].id, rock.id);
+  assert.deepEqual(sh.focus, { x: 60, z: 0 });
+});
+
+test('bolts spawn 400 player and 60 enemy projectiles through the entity feed', () => {
+  const ctx = stageCtx(stageWorld());
+  applyStage('bolts', ctx);
+  assert.equal(ctx.spawned.length, 460);
+  assert.equal(ctx.spawned.filter((e) => e.team === 0).length, 400);
+  assert.equal(ctx.spawned.filter((e) => e.team === 1).length, 60);
+  assert.ok(ctx.spawned.every((e) => e.type === 'projectile' && e.data.weaponId === 'wpn_autocannon_m'));
+});
+
+test('an unknown stage throws and nearestBodies orders by distance', () => {
+  assert.throws(() => applyStage('nope', stageCtx(stageWorld())), /unknown still stage/);
+  assert.deepEqual(nearestBodies(stageWorld(), ['ship', 'drone'], 5, { enemy: true }).map((e) => e.id), [2, 3]);
 });
