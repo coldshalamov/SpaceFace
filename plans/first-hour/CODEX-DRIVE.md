@@ -6,6 +6,10 @@ it while drivers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 08:10.** The OpenCode Ember run restarts beside you, at up to 4 agents, on screens and assets jobs and on
+  light (risk 1-2, no perfStage) sim and render jobs. It writes the same `.devshots/claims/` files: respect them.
+  - The screens driver keeps going until its current batch ends.
+  - Codex drivers favour `perfStage` jobs and tier 3 jobs, where Codex's care pays.
 - **12-10, after the machine crash.** Three jobs were mid-build when the machine went down:
   `fh2-engine-boot-save-input-40-first-run-graphics-preset`, `fh2-engine-sim-48b` and
   `fh2-look-world-helios-planet-read`. Their files hold that job's own unfinished Codex edits, so the dirty-file rule

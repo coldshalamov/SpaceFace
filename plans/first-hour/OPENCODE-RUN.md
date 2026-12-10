@@ -12,6 +12,18 @@ agent runs.
 
 ## Lead notes (newest first; read these at the start of every batch, and they override anything below)
 
+- **12-10 08:10: THE RUN RESTARTS BESIDE THE CODEX DRIVE, ON A NARROWER LANE.** Codex drivers (see
+  `plans/first-hour/CODEX-DRIVE.md`) now own every job with a `perfStage`, every tier 3 job, and every render
+  look and 3D job.
+  - **Yours, in this order:**
+    1. lane `screens` and lane `assets` jobs without a `perfStage`;
+    2. then lane `sim` and lane `render` jobs with no `perfStage` and `risk` 1 or 2.
+  - **Claims are shared with the Codex drivers.** Before you start a job, skip it if `.devshots/claims/<id>` exists,
+    or if any of its files show in `git status --short`. Otherwise write that claim file (`opencode <time>`), and
+    delete it when the job ends.
+  - **At most 4 agents at once** (the Codex drive runs beside you; the machine has crashed under load).
+  - Everything else below still applies.
+
 - **12-09 14:30: PERFORMANCE FIRST, THEN EVERYTHING ELSE.** The owner's top worry is that the game is too slow and
   hitchy to play.
   - **The plan is `plans/first-hour/PERFORMANCE-PLAN.md`; read it in full now.** It fixes the target architecture
