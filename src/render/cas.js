@@ -1,6 +1,8 @@
-// FidelityFX Contrast Adaptive Sharpening (AQ-CAS). Reconstruct active-resolution sRGB content
-// into the drawing buffer; equal input/output sizes use sharpen-only (the browser still owns
-// any remaining drawing-buffer-to-display upscale). vendor/fidelityfx-cas/README.md.
+// Final present pass, one material for both present routes: FidelityFX Contrast Adaptive
+// Sharpening (AQ-CAS) reconstructs below-display-resolution sRGB content into the drawing
+// buffer, and FXAA 3.11 (quality preset 12) anti-aliases at native size. Which half runs is
+// a uniform branch in the one admitted program — a size or sample-count transition never
+// links a new shader variant in-frame. vendor/fidelityfx-cas/README.md.
 //
 // The AMD headers are NOT rewritten: casHeaders.generated.js carries ffx_a.h byte-exact and
 // ffx_cas.h with exactly one documented ES3 uint-literal fix inside CasSetup (the CPU-side
@@ -23,6 +25,29 @@ export function resolveCasSharpenActive(bufferW, bufferH, displayW, displayH) {
   const dw = Math.floor(Number(displayW) || 0);
   const dh = Math.floor(Number(displayH) || 0);
   return bw > 0 && bh > 0 && (dw > bw || dh > bh);
+}
+
+// FXAA 3.11 (Timothy Lottes) quality preset 12 — a four-step edge search, the cheapest
+// quality row; the brief's cost class for integrated GPUs, where MSAA on the scene target
+// is not paid and TAA has no velocity buffer to trust. The thresholds are the FXAA sample
+// defaults except subpixel removal, dialled from 0.75 down to 0.25 so thin neon trims keep
+// their authored bite instead of reading blurred.
+export const FXAA_QUALITY_PRESET = 12;
+export const FXAA_EDGE_THRESHOLD = 0.125;
+export const FXAA_EDGE_THRESHOLD_MIN = 0.03125; // 1/32 — FXAA's default floor under the relative gate
+export const FXAA_SUBPIXEL = 0.25;
+
+/**
+ * The FXAA gate: the active raster equals the buffer (nothing for CAS to reconstruct) and
+ * the scene target is single-sampled (MSAA already anti-aliases those edges). Callers
+ * combine it with the CAS gate — below-display frames take CAS, never both.
+ */
+export function resolveFxaaActive(contentW, contentH, bufferW, bufferH, sceneSamples) {
+  const cw = Math.floor(Number(contentW) || 0);
+  const ch = Math.floor(Number(contentH) || 0);
+  const bw = Math.floor(Number(bufferW) || 0);
+  const bh = Math.floor(Number(bufferH) || 0);
+  return (Number(sceneSamples) || 0) <= 0 && bw > 0 && bh > 0 && cw === bw && ch === bh;
 }
 
 /** The vendored CasSupportScaling contract: at most four times the input pixel area. */
@@ -68,6 +93,9 @@ export function createCasUniforms() {
     uConst1: { value: new Uint32Array(4) },
     uInputSize: { value: new Int32Array([1, 1]) },
     uNoScaling: { value: true },
+    // Present-mode branch: false runs CasFilter (below-res reconstruction and every CAS-only
+    // caller, e.g. uiStageUpscale); true runs FXAA at native size. Set via syncPresentSetup.
+    uFxaa: { value: false },
   };
 }
 
@@ -122,9 +150,97 @@ void CasInput(inout AF1 r,inout AF1 g,inout AF1 b){}
 ${FFX_CAS_H}
 uniform highp uvec4 uConst0;
 uniform highp uvec4 uConst1;
+uniform bool uFxaa;
+// --- FXAA 3.11 quality, preset 12 -------------------------------------------------
+// Lottes' edge-directed search on the presented sRGB bytes: a 5-tap range gate, the
+// corner-tap edge direction clamped to an 8-texel span, two along-edge samples kept only
+// while their luma stays inside the local range, then a four-step walk (preset 12: 1,2,3,4
+// texels) that sizes the subpixel blend. ${FXAA_EDGE_THRESHOLD} is the relative edge
+// threshold, ${FXAA_EDGE_THRESHOLD_MIN} its absolute floor, and ${FXAA_SUBPIXEL} caps how far
+// a pixel may move toward the along-edge average — the crispness dial.
+float FxaaLuma(vec3 rgb){
+  return dot(rgb, vec3(0.299, 0.587, 0.114));
+}
+vec3 FxaaPixelShader(vec2 uv, vec2 rcpFrame){
+  vec3 rgbN = texture(tSrc, uv + vec2( 0.0,-1.0) * rcpFrame).rgb;
+  vec3 rgbW = texture(tSrc, uv + vec2(-1.0, 0.0) * rcpFrame).rgb;
+  vec3 rgbM = texture(tSrc, uv).rgb;
+  vec3 rgbE = texture(tSrc, uv + vec2( 1.0, 0.0) * rcpFrame).rgb;
+  vec3 rgbS = texture(tSrc, uv + vec2( 0.0, 1.0) * rcpFrame).rgb;
+  float lumaM = FxaaLuma(rgbM);
+  float lumaN = FxaaLuma(rgbN);
+  float lumaW = FxaaLuma(rgbW);
+  float lumaE = FxaaLuma(rgbE);
+  float lumaS = FxaaLuma(rgbS);
+  float lumaMin = min(lumaM, min(min(lumaN, lumaW), min(lumaE, lumaS)));
+  float lumaMax = max(lumaM, max(max(lumaN, lumaW), max(lumaE, lumaS)));
+  float rangeMax = lumaMax - lumaMin;
+  if (rangeMax < max(${FXAA_EDGE_THRESHOLD_MIN}, lumaMax * ${FXAA_EDGE_THRESHOLD})) return rgbM;
+  vec3 rgbNW = texture(tSrc, uv + vec2(-1.0,-1.0) * rcpFrame).rgb;
+  vec3 rgbNE = texture(tSrc, uv + vec2( 1.0,-1.0) * rcpFrame).rgb;
+  vec3 rgbSW = texture(tSrc, uv + vec2(-1.0, 1.0) * rcpFrame).rgb;
+  vec3 rgbSE = texture(tSrc, uv + vec2( 1.0, 1.0) * rcpFrame).rgb;
+  float lumaNW = FxaaLuma(rgbNW);
+  float lumaNE = FxaaLuma(rgbNE);
+  float lumaSW = FxaaLuma(rgbSW);
+  float lumaSE = FxaaLuma(rgbSE);
+  float lumaMinS = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+  float lumaMaxS = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+  // Edge direction from the corner taps, span-clamped in texel units (reduce floor 1/128).
+  vec2 dir = vec2(
+    -((lumaNW + lumaNE) - (lumaSW + lumaSE)),
+      ((lumaNW + lumaSW) - (lumaNE + lumaSE)));
+  float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.001953125, 0.0078125);
+  float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+  dir = clamp(dir * rcpDirMin, vec2(-8.0), vec2(8.0));
+  float lengthNorm = max(abs(dir.x), abs(dir.y));
+  vec2 dirUv = dir * rcpFrame;
+  vec3 rgbA = 0.5 * (
+    texture(tSrc, uv + dirUv * (1.0 / 3.0 - 0.5)).rgb +
+    texture(tSrc, uv + dirUv * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 rgbB = rgbA * 0.5 + 0.25 * (
+    texture(tSrc, uv + dirUv * -0.5).rgb +
+    texture(tSrc, uv + dirUv *  0.5).rgb);
+  float lumaB = FxaaLuma(rgbB);
+  vec3 rgbFinal = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+  if (lengthNorm < 0.00001) return rgbM;
+  // Preset-12 edge walk: four 1-texel steps each way; a side stops where luma leaves the
+  // 3x3 neighbourhood range. No extent on either side means a junction, not an edge.
+  vec2 edgeStep = dirUv / lengthNorm;
+  float spanPos = 0.0;
+  float spanNeg = 0.0;
+  bool donePos = false;
+  bool doneNeg = false;
+  for (int i = 0; i < 4; i++) {
+    float dist = float(i + 1);
+    if (!donePos) {
+      float lumaP = FxaaLuma(texture(tSrc, uv + edgeStep * dist).rgb);
+      if (lumaP < lumaMinS || lumaP > lumaMaxS) donePos = true; else spanPos = dist;
+    }
+    if (!doneNeg) {
+      float lumaQ = FxaaLuma(texture(tSrc, uv - edgeStep * dist).rgb);
+      if (lumaQ < lumaMinS || lumaQ > lumaMaxS) doneNeg = true; else spanNeg = dist;
+    }
+    if (donePos && doneNeg) break;
+  }
+  float spanLength = spanPos + spanNeg;
+  if (spanLength <= 0.00001) return rgbM;
+  float spanDistance = (spanPos * spanNeg) / spanLength;
+  float subpix = clamp(2.0 * spanDistance / spanLength, 0.0, 1.0);
+  subpix = subpix * subpix * (3.0 - 2.0 * subpix);
+  subpix *= ${FXAA_SUBPIXEL};
+  return mix(rgbM, rgbFinal, subpix);
+}
 // GLSL3 materials declare their own output (three defines gl_FragColor only for GLSL1).
 layout(location = 0) out highp vec4 sfCasOut;
 void main(){
+  // FXAA at native size: input and output texels coincide, so the pixel centre in
+  // gl_FragCoord space is the shader's uv. CAS below never reads uFxaa's neighbours.
+  if (uFxaa) {
+    vec2 inputSize = vec2(uInputSize);
+    sfCasOut = vec4(FxaaPixelShader(gl_FragCoord.xy / inputSize, 1.0 / inputSize), 1.0);
+    return;
+  }
   AU2 ip=AU2(ASU2(gl_FragCoord.xy));
   AF3 c=AF3(0.0,0.0,0.0);
   // The vendor requires literal noScaling arguments. A uniform branch keeps both modes in

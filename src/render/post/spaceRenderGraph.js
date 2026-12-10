@@ -21,7 +21,7 @@ import {
   resolveEffectiveSectorPost,
   SPACE_POST_PRESENTATION_GLSL,
 } from '../bloom.js';
-import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, createCasUniforms } from '../cas.js';
+import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, createCasUniforms, resolveFxaaActive } from '../cas.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
@@ -265,6 +265,8 @@ export class SpaceRenderGraph {
       toe: post.toe,
       vignette: post.vignette,
       grain: post.grain,
+      // MSAA eligibility from the renderer (mirrors bloom's sceneSamples): >0 retires FXAA.
+      sceneSamples: Math.max(0, Number(options.sceneSamples) || 0),
     };
     this.width = 1;
     this.height = 1;
@@ -323,8 +325,9 @@ export class SpaceRenderGraph {
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
       uPresentationScale:new THREE.Vector2(1, 1),
     });
-    // Below display size the composite lands in this byte target and FidelityFX CAS reconstructs it
-    // to the canvas: one upscale path for every preset (bloom.js uses the same pass).
+    // Present pass target: below display size the composite lands here and FidelityFX CAS
+    // reconstructs it to the canvas; at native size on a single-sampled scene target the
+    // same material runs FXAA instead (bloom.js uses the same pass and the same gate).
     this.casMaterial = new THREE.ShaderMaterial({
       uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
@@ -477,14 +480,16 @@ export class SpaceRenderGraph {
         this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finite(frame.combatVignette, 0));
         const finalTarget = frame.outputTarget || null;
         const cas = this._casActive();
-        const presented = cas ? this._ensureCasTarget() : finalTarget;
+        const fxaa = this._fxaaActive();
+        const present = cas || fxaa;
+        const presented = present ? this._ensureCasTarget() : finalTarget;
         this.compositeMaterial.uniforms.uPresentationScale.value.set(
           cas ? this.width / this.sceneTarget.width : 1, cas ? this.height / this.sceneTarget.height : 1);
         if (this._renderComposite(filtersOn ? this._ensureGradeTarget() : presented) === false) {
           return false;
         }
         if (filtersOn && this._renderPhotoGrade(presented) === false) return false;
-        return !cas || this._renderCas(finalTarget) !== false;
+        return !present || this._renderCas(finalTarget) !== false;
       } finally {
         if (timedComposite) gpu.end();
       }
@@ -698,8 +703,13 @@ export class SpaceRenderGraph {
         distortion: this._distortionLive ? 1 : 0,
         composite: 1,
         photoGrade: this._photoFiltersActive() ? 1 : 0,
+        fxaa: this._fxaaActive() ? 1 : 0,
       },
       photoFilterLook: this._photoFiltersActive() ? this._photoFilters.look : null,
+      fxaaActive: this._fxaaActive(),
+      fxaaEdgeThreshold: FXAA_EDGE_THRESHOLD,
+      fxaaSubpixel: FXAA_SUBPIXEL,
+      sceneSamples: Number(this.options.sceneSamples) || 0,
       distortionProducers: this._distortionProducerLiveCount,
       temporal: false,
       capabilities: this.capabilities,
@@ -737,7 +747,7 @@ export class SpaceRenderGraph {
       // Composite warms against this private destination, but never samples it during admission.
       this.distortionTarget,
       ...(this._photoFiltersActive() ? [this._ensureGradeTarget()] : []),
-      ...(this._casActive() ? [this._ensureCasTarget()] : []),
+      ...(this._casActive() || this._fxaaActive() ? [this._ensureCasTarget()] : []),
     ].filter(Boolean);
     const previousTarget = typeof renderer.getRenderTarget === 'function'
       ? renderer.getRenderTarget()
@@ -1078,15 +1088,26 @@ export class SpaceRenderGraph {
       && (this.sceneTarget.width < this.width || this.sceneTarget.height < this.height);
   }
 
+  // FXAA takes the present pass when the raster equals the buffer and no MSAA ran: the
+  // renderer's resolved scene-sample eligibility (options.sceneSamples, mirroring bloom)
+  // or this graph's own multisampled scene target both retire it. Below native, CAS owns
+  // the pass instead — resolveFxaaActive's size equality already excludes that case.
+  _fxaaActive() {
+    if (!this.sceneTarget) return false;
+    const samples = Math.max(this.sceneTarget.samples || 0, Number(this.options.sceneSamples) || 0);
+    return resolveFxaaActive(this.sceneTarget.width, this.sceneTarget.height, this.width, this.height, samples);
+  }
+
   _ensureCasTarget() {
     const w = this.sceneTarget.width;
     const h = this.sceneTarget.height;
     if (!this.casTarget || this.casTarget.width !== w || this.casTarget.height !== h) {
       if (this.casTarget) this.casTarget.dispose();
       recordPostRenderTargetAllocation('renderGraph:cas');
+      // Linear: CasFilter texelFetches (filter-blind), FXAA samples sub-texel along edges.
       this.casTarget = new THREE.WebGLRenderTarget(w, h, {
         type: THREE.UnsignedByteType, format: THREE.RGBAFormat,
-        magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter,
+        magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter,
         depthBuffer: false, stencilBuffer: false,
       });
       this.casTarget.texture.name = 'SpaceRenderGraph:Cas';
@@ -1097,6 +1118,7 @@ export class SpaceRenderGraph {
   _renderCas(outputTarget) {
     const u = this.casMaterial.uniforms;
     u.tSrc.value = this.casTarget.texture;
+    u.uFxaa.value = this._fxaaActive();
     applyCasSetup(u, CAS_SHARPNESS, this.casTarget.width, this.casTarget.height, this.width, this.height);
     const ok = this.quad.render(this.renderer, this.casMaterial, outputTarget);
     u.tSrc.value = null;

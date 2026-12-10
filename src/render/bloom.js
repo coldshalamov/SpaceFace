@@ -10,9 +10,10 @@
 //   pass 1  bright+down rtScene   -> down[0] (½)   bright-pass + 5-tap 2D downsample
 //   pass 2  downsample  down[0]   -> down[1] (¼)   5-tap 2D downsample  [if levels>=2]
 //   pass 3  composite   rtScene + multi-scale bloom (down[0]+w*down[1]) -> default framebuffer
-//   pass 4  [below-res only] composite -> active rtPost viewport, then FidelityFX CAS -> default
-//           framebuffer. CAS reconstructs active content into the drawing buffer; equal sizes
-//           use sharpen-only. The browser owns any remaining buffer-to-display upscale.
+//   pass 4  [present pass] composite -> rtPost, then ONE present material -> default
+//           framebuffer: FidelityFX CAS when the raster is below the buffer, FXAA 3.11 at
+//           native size on a single-sampled scene target (skipped when MSAA already ran).
+//           The browser owns any remaining buffer-to-display upscale.
 //
 // Structural note: the old additive upsample chain allocated a separate half-res RT and an extra
 // fullscreen pass per frame. Multi-scale composite sampling (same idea as SpaceRenderGraph) keeps
@@ -52,7 +53,7 @@ import {
 } from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from './compilePresentSlice.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
-import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
+import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive, resolveFxaaActive } from './cas.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
 import { SLOW_TIME_POST_UNIFORMS } from './telekinesisVfx.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
@@ -2784,20 +2785,25 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   // Reuse one options object so we do not allocate a fresh descriptor on every RT create/resize.
   const pyramidRtOpts = packedHdrTargetOptions(PACKED_HDR_MODE.OFF);
   const sceneRtOpts = { ...packedHdrTargetOptions(PACKED_HDR_MODE.OFF, true), samples: 0 };
-  // rtPost carries the presented sRGB bytes for the CAS pass — exactly what would reach the
-  // canvas, so byte storage is honest (no depth, no filtering; CasFilter texelFetches).
+  // rtPost carries the presented sRGB bytes for the present pass — exactly what would reach
+  // the canvas, so byte storage is honest (no depth). CasFilter texelFetches, so its filter
+  // never mattered; the FXAA half samples at sub-texel offsets along edges and needs linear.
   const postRtOpts = {
     type: THREE.UnsignedByteType,
-    magFilter: THREE.NearestFilter,
-    minFilter: THREE.NearestFilter,
+    magFilter: THREE.LinearFilter,
+    minFilter: THREE.LinearFilter,
     depthBuffer: false,
     stencilBuffer: false,
   };
   let rtPost = null;
-  // A below-display-resolution frame runs CasFilter; a full-res frame skips it entirely.
+  // One present pass, two halves: a below-display-resolution frame runs CasFilter, a native
+  // single-sampled frame runs FXAA; MSAA/supersampled frames present directly. `presentActive`
+  // below is the composite-to-rtPost routing both halves share.
   let casEnabled = true;
   let casActive = false;
   let casScaling = false;
+  let fxaaActive = false;
+  const presentActive = () => (casActive || fxaaActive) && !!rtPost;
   // The display footprint the CAS gate compares against is owned by the caller (renderer
   // passes it to setSize). Cache it so internal re-entry (a bloomLevels cap change from
   // setOptions re-running setSize at the same buffer size) keeps the same gate inputs.
@@ -3780,12 +3786,13 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     }
     compositeMat.uniforms.uUvScale.value.set(contentW / W, contentH / H);
     compositeMat.uniforms.uUvOffset.value.set(0, 0);
-    // Compose at the active resolution, preserving sRGB/tone-map ownership, then let CAS
-    // reconstruct those bytes instead of sharpening an already bilinearly enlarged image.
-    // Ratios beyond the vendor's 4x-area limit keep the legacy linear + sharpen handoff.
-    // Native/supersampled content presents directly, with no CAS draw.
-    const sharpen = casActive && rtPost;
-    const useContentResComposite = sharpen && casScaling;
+    // Compose at the active resolution, preserving sRGB/tone-map ownership, then let the
+    // present pass finish those bytes. CAS scaling composes at content res and reconstructs;
+    // ratios beyond the vendor's 4x-area limit keep the legacy linear + sharpen handoff; at
+    // native size the composite lands at buffer res in rtPost and FXAA takes the same pass.
+    // MSAA (sceneSamples > 0) and supersampled content present directly, with no present draw.
+    const sharpen = presentActive();
+    const useContentResComposite = casActive && casScaling && sharpen;
     const compositeW = useContentResComposite ? contentW : W;
     const compositeH = useContentResComposite ? contentH : H;
     compositeMat.uniforms.uPresentationScale.value.set(W / compositeW, H / compositeH);
@@ -3795,7 +3802,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       casMat.uniforms.tSrc.value = rtPost.texture;
       blit(casMat, null);
       casMat.uniforms.tSrc.value = null;
-      if (tier1) tier1.countRenderPassPixels(W * H, 'cas-sharpen');
+      if (tier1) tier1.countRenderPassPixels(W * H, fxaaActive ? 'fxaa-present' : 'cas-sharpen');
     }
   }
 
@@ -3928,8 +3935,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       renderer.setRenderTarget(null);
       if (typeof renderer.compile === 'function') renderer.compile(quadScene, quadCam);
       if (rtPost) {
-        // CAS presents the composite through this target. Its output-color-space key differs
-        // from the canvas variant, so link it here before the first sharpened frame.
+        // The present pass (CAS below res, FXAA at native) presents the composite through
+        // this target. Its output-color-space key differs from the canvas variant, so link
+        // the composite here before the first present-pass frame.
         renderer.setRenderTarget(rtPost);
         if (typeof renderer.compile === 'function') renderer.compile(quadScene, quadCam);
         renderer.setRenderTarget(null);
@@ -4011,7 +4019,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     contentH = Math.max(1, Math.round(H * contentScale));
     // Preserve the reserved pool even when context loss lands during native-resolution bypass.
     syncCasSetup();
-    if (casActive || (casDisplayW > 0 && casDisplayH > 0)) rtPost = allocRenderTarget(W, H, postRtOpts, 'contextRestore');
+    if (casActive || fxaaActive || (casDisplayW > 0 && casDisplayH > 0)) rtPost = allocRenderTarget(W, H, postRtOpts, 'contextRestore');
     if (rtDistortion) {
       rtDistortion.dispose();
       rtDistortion = allocRenderTarget(distortionAllocW(), distortionAllocH(), distortionRtOpts, 'contextRestore');
@@ -4150,7 +4158,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // Auto's first reduction then changes only uniforms/viewports; prepareResources also admits
     // the exact offscreen composite variant before flight. Keep this pool through recovery.
     syncCasSetup();
-    if (casActive || (casDisplayW > 0 && casDisplayH > 0)) {
+    if (casActive || fxaaActive || (casDisplayW > 0 && casDisplayH > 0)) {
       if (!rtPost) rtPost = allocRenderTarget(W, H, postRtOpts, 'cas-sharpen');
     }
   }
@@ -4159,8 +4167,12 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     casActive = casEnabled && resolveCasSharpenActive(contentW, contentH, casDisplayW, casDisplayH);
     casScaling = casActive && (contentW !== W || contentH !== H)
       && casSupportsScaling(contentW, contentH, W, H);
+    // FXAA takes the same present pass at native size on a single-sampled scene target;
+    // CAS takes it below native. Never both: casActive already implies content < buffer.
+    fxaaActive = !casActive && resolveFxaaActive(contentW, contentH, W, H, sceneSamples);
     applyCasSetup(casMat.uniforms, CAS_SHARPNESS,
       casScaling ? contentW : W, casScaling ? contentH : H, W, H);
+    casMat.uniforms.uFxaa.value = fxaaActive;
   }
 
   // Dyn-res only: change the active content sub-rect without reallocating any render target.
@@ -4260,6 +4272,8 @@ export function createBloom(renderer, width, height, instrumentation = null) {
           attachSceneDepth(rtScene);
           atmosphere.invalidateHistory('scene-samples');
         }
+        // Sample count is the FXAA gate's other input: MSAA on retires FXAA, off re-arms it.
+        syncCasSetup();
       }
     }
     if (typeof o.sharpen === 'boolean') sharpenAmount = o.sharpen ? 0.35 : 0;
@@ -4315,7 +4329,12 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       targetPoolMaxWidth: W,
       targetPoolMaxHeight: H,
       casSharpenActive: casActive,
-      casReconstruction: !casActive ? 'bypass' : casScaling ? 'active-cas-upscale'
+      fxaaActive,
+      fxaaEdgeThreshold: FXAA_EDGE_THRESHOLD,
+      fxaaSubpixel: FXAA_SUBPIXEL,
+      presentPassActive: presentActive(),
+      presentMode: casActive ? 'cas' : fxaaActive ? 'fxaa' : 'direct',
+      casReconstruction: !casActive ? (fxaaActive ? 'fxaa-edge-aa' : 'bypass') : casScaling ? 'active-cas-upscale'
         : (contentW !== W || contentH !== H) ? 'bilinear-sharpen-area-limit' : 'sharpen-only',
       casSharpenTarget: rtPost ? { width: rtPost.width, height: rtPost.height } : null,
       packedHdrRequested: packedHdrRequestedMode,
@@ -4328,7 +4347,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       contrastLutSize: contrastLutTexture ? CONTRAST_LUT_SIZE : 0,
       contrastLutFormat: contrastLutTexture ? CONTRAST_LUT_FORMAT : null,
       contrastLutContrast: Number.isFinite(contrastLutContrast) ? contrastLutContrast : null,
-      fullFramePasses: casActive && rtPost ? 3 : 2,
+      fullFramePasses: presentActive() ? 3 : 2,
       // Downsample pyramid only — multi-scale composite replaced the upsample chain.
       bloomPasses: enabled && strength > 0.0001 ? levels : 0,
       passFamilies: {
@@ -4341,6 +4360,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
         atmosphere: atmosphere?.active ? 1 : 0,
         composite: 1,
         cas: casActive && rtPost ? 1 : 0,
+        fxaa: fxaaActive && rtPost ? 1 : 0,
       },
     };
   }

@@ -569,7 +569,9 @@ test('render graph admits its composite resources with no AO or bloom pass and r
   const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: false });
   graph._distortionLive = true;
   const result = await graph.prepareResources({ camera: new THREE.PerspectiveCamera() });
-  assert.deepEqual(result, { skipped: false, targets: 2 });
+  // Scene + distortion warm targets, plus the present target: this single-sampled
+  // (non-WebGL2) graph runs FXAA at native size, so its present target warms too.
+  assert.deepEqual(result, { skipped: false, targets: 3 });
   assert.deepEqual(renderedTargets, [graph.distortionTarget]);
   assert.strictEqual(graph.compositeMaterial.uniforms.tDistortion.value, graph.blackBloomTexture,
     'the composite warmup destination is never sampled as an active distortion input');
@@ -821,21 +823,23 @@ test('AO and zero/off bloom skip their pass families without skipping presentati
 
   assert.equal(renders.filter((candidate) => candidate === scene).length, 1,
     'AO off renders the world once and performs no normal override pass');
-  assert.equal(renders.length, 2, 'scene plus canonical composite remain');
+  // Non-WebGL2 here means a single-sampled scene target, so the present pass runs FXAA:
+  // scene + canonical composite + FXAA present.
+  assert.equal(renders.length, 3, 'scene plus canonical composite and its FXAA present remain');
   assert.deepEqual(graph.diagnostics().passFamilies,
     {
       scene: 1, normal: 0, ao: 0, atmosphere: 0, bloom: 0,
-      distortion: 0, composite: 1, photoGrade: 0,
+      distortion: 0, composite: 1, photoGrade: 0, fxaa: 1,
     });
 
   renders.length = 0;
   graph.setOptions({ bloom: true, bloomStrength: 0 });
   assert.equal(graph.diagnostics().bloomLevels, 0,
     'zero effective strength must release the unused bloom pyramid');
-  assert.equal(graph.diagnostics().renderTargetCount, 2,
-    'zero-strength bloom must retain only the scene and distortion targets');
+  assert.equal(graph.diagnostics().renderTargetCount, 3,
+    'zero-strength bloom retains the scene, distortion and FXAA present targets');
   graph.render(scene, new THREE.PerspectiveCamera(), { time: 0 });
-  assert.equal(renders.length, 2, 'zero strength also skips every bloom pass');
+  assert.equal(renders.length, 3, 'zero strength also skips every bloom pass (scene, composite, FXAA present)');
   assert.equal(graph.diagnostics().bloomPasses, 0);
   graph.setOptions({ bloomStrength: 0.5 });
   assert.equal(graph.diagnostics().bloomLevels, 4,

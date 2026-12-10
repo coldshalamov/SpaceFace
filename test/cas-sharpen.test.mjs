@@ -6,9 +6,12 @@ import { createBloom } from '../src/render/bloom.js';
 import {
   CAS_FRAG,
   CAS_SHARPNESS,
+  FXAA_EDGE_THRESHOLD,
+  FXAA_SUBPIXEL,
   applyCasSetup,
   createCasUniforms,
   resolveCasSharpenActive,
+  resolveFxaaActive,
 } from '../src/render/cas.js';
 import { FFX_A_H, FFX_CAS_H } from '../src/render/casHeaders.generated.js';
 import { buildCasHeadersModule } from '../scripts/build-cas-shader.mjs';
@@ -54,6 +57,51 @@ test('CAS gate: below-display-resolution frames sharpen, full-res and supersampl
   assert.equal(resolveCasSharpenActive(1600, 900, 1600.5, 900.5), false);
   assert.equal(resolveCasSharpenActive(1600, 900, 1601, 900), true);
   assert.equal(resolveCasSharpenActive(1440, 810, 1600.5, 900.5), true);
+});
+
+test('FXAA gate: native single-sampled frames anti-alias, below-res and MSAA frames do not', () => {
+  assert.equal(resolveFxaaActive(1920, 1080, 1920, 1080, 0), true);
+  assert.equal(resolveFxaaActive(1280, 720, 1920, 1080, 0), false, 'below the buffer is CAS territory');
+  assert.equal(resolveFxaaActive(1920, 1080, 1920, 1080, 4), false, 'MSAA already anti-aliases');
+  assert.equal(resolveFxaaActive(0, 0, 0, 0, 0), false);
+  assert.equal(FXAA_EDGE_THRESHOLD, 0.125);
+  assert.equal(FXAA_SUBPIXEL, 0.25);
+  // One admitted program: the FXAA half and the CAS filter share CAS_FRAG behind uFxaa.
+  assert.ok(CAS_FRAG.includes('FxaaPixelShader'), 'FXAA 3.11 quality lives in the present shader');
+  assert.ok(CAS_FRAG.includes('if (uFxaa)'), 'present mode is a uniform branch, never a second variant');
+  assert.ok(CAS_FRAG.includes('0.125') && CAS_FRAG.includes('0.25'), 'brief thresholds ship in the shader');
+  assert.equal(createCasUniforms().uFxaa.value, false, 'CAS-only callers default to the CAS half');
+});
+
+test('an MSAA scene target retires FXAA: native composite presents straight to screen', () => {
+  // A WebGL2 context that proves a 4-sample scene target complete (probeMultisampleSceneTarget).
+  const gl = { FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 1, checkFramebufferStatus: () => 1 };
+  let target = null;
+  const draws = [];
+  const renderer = {
+    capabilities: { isWebGL2: true, maxSamples: 4 },
+    autoClear: true,
+    getContext: () => gl,
+    initRenderTarget() {},
+    getRenderTarget: () => target,
+    setRenderTarget(value) { target = value; },
+    setViewport() {}, getViewport(out) { return out.set(0, 0, 640, 360); },
+    setScissor() {}, getScissor(out) { return out.set(0, 0, 640, 360); },
+    setScissorTest() {}, getScissorTest() { return false; },
+    clear() {},
+    render() { draws.push(target); },
+  };
+  // High is the one preset row whose post-chain plan leaves scene samples unclamped.
+  const bloom = createBloom(renderer, 640, 360, { sceneSamples: 4, getPreset: () => 'high' });
+  try {
+    assert.equal(bloom.diagnostics().sceneSamples, 4, 'the probe admits the requested MSAA scene target');
+    bloom.setSize(640, 360, 640, 360);
+    assert.equal(bloom.diagnostics().fxaaActive, false, 'scene samples above 0 skip FXAA');
+    assert.equal(bloom.diagnostics().presentMode, 'direct');
+    bloom.render({ kind: 'scene' }, { kind: 'camera' });
+    assert.equal(draws.at(-1), null, 'composite is the last draw, straight to screen');
+    assert.equal(bloom.diagnostics().passFamilies.fxaa, 0);
+  } finally { bloom.dispose(); }
 });
 
 test('CAS fragment shader embeds the vendored AMD headers byte-for-byte — the filter is not rewritten', () => {
@@ -154,18 +202,23 @@ test('below-res bloom frame runs composite into rtPost then CasFilter to screen'
     ]);
     assert.equal(bloom.diagnostics().passFamilies.cas, 1);
 
-    // Full-res: the same buffer at a same-size display footprint skips CAS entirely —
-    // composite writes straight to screen like it always has.
+    // Full-res: CAS retires, but the same present pass now runs FXAA — composite lands in
+    // rtPost at buffer size and the present material anti-aliases it onto the canvas.
     harness.events.length = 0;
     bloom.setSize(640, 360, 640, 360);
     assert.equal(bloom.diagnostics().casSharpenActive, false);
+    assert.equal(bloom.diagnostics().fxaaActive, true);
+    assert.equal(bloom.diagnostics().presentMode, 'fxaa');
     bloom.render({ kind: 'scene' }, { kind: 'camera' });
     assert.deepEqual(harness.events.filter((e) => e.startsWith('render:')), [
       'render:scene:640x360',
       ...pyramid,
+      'render:quad:640x360',
       'render:quad:screen',
     ]);
     assert.equal(bloom.diagnostics().passFamilies.cas, 0);
+    assert.equal(bloom.diagnostics().passFamilies.fxaa, 1);
+    assert.equal(bloom.openingProgramMaterials()[2].uniforms.uFxaa.value, true);
   } finally {
     bloom.dispose();
   }
@@ -181,7 +234,7 @@ test('a frame returning to full resolution drops the CAS pass without losing rtP
     bloom.setSize(640, 360, 640, 360);
     bloom.render({ kind: 'scene' }, { kind: 'camera' });
     const tail = harness.events.filter((e) => e.startsWith('render:')).slice(-1)[0];
-    assert.equal(tail, 'render:quad:screen', 'CAS pass fully retires at full res');
+    assert.equal(tail, 'render:quad:screen', 'at full res the present pass is FXAA, still ending on screen');
     // Context restore while active re-arms the post target at the current size.
     bloom.setSize(640, 360, 1280, 720);
     bloom.rebuild();

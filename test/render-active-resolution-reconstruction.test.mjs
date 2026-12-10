@@ -42,6 +42,7 @@ function harness() {
         scissor: target?.scissor.toArray(),
         inputSize: uniforms?.uInputSize ? Array.from(uniforms.uInputSize.value) : null,
         noScaling: uniforms?.uNoScaling?.value,
+        fxaa: uniforms?.uFxaa?.value,
         source: uniforms?.tSrc?.value,
         uvScale: uniforms?.uUvScale?.value.toArray(),
         presentationScale: uniforms?.uPresentationScale?.value.toArray(),
@@ -83,7 +84,9 @@ test('actual sizing owner handles the first Auto drop, active composite, CAS and
     const pool = h.bloom.contextLossResources().filter(r => r.isWebGLRenderTarget);
     const allocations = getPostRenderTargetTelemetry().renderTargetAllocationsTotal;
     const [downsample, composite, cas] = h.bloom.openingProgramMaterials();
-    assert.equal(present(h).filter(d => d.material === cas).length, 0);
+    // Native size runs the present material's FXAA half (no CAS reconstruct), so the
+    // present draw happens once and last, flagged fxaa rather than scaling.
+    assert.equal(present(h).filter(d => d.material === cas).length, 1);
 
     for (const scale of [0.5, 0.75, 1, 0.85, 0.5, 1]) {
       h.owner.state.render.dynResScale = scale;
@@ -93,7 +96,8 @@ test('actual sizing owner handles the first Auto drop, active composite, CAS and
       const draws = present(h);
       const compositeDraw = draws.find(d => d.material === composite);
       const casDraws = draws.filter(d => d.material === cas);
-      assert.equal(casDraws.length, active ? 1 : 0);
+      // The one present material draws at every scale: CAS below native, FXAA at native.
+      assert.equal(casDraws.length, 1);
       if (active) {
         const w = Math.round(640 * scale), height = Math.round(360 * scale);
         assert.deepEqual(compositeDraw.viewport, [0, 0, w, height]);
@@ -111,9 +115,14 @@ test('actual sizing owner handles the first Auto drop, active composite, CAS and
         assert.ok(Math.abs(values.constants[1] - height / 360) < 1e-7);
         assert.ok(Math.abs(values.constants[2] - (0.5 * w / 640 - 0.5)) < 1e-7);
       } else {
-        assert.equal(compositeDraw.target, null);
+        // Native: composite lands in rtPost at buffer size; FXAA presents it to screen.
+        assert.ok(compositeDraw.target, 'native composite writes rtPost for the FXAA present');
         assert.deepEqual(compositeDraw.presentationScale, [1, 1]);
-        assert.strictEqual(draws.at(-1), compositeDraw);
+        assert.equal(casDraws[0].fxaa, true, 'native present runs the FXAA half');
+        assert.deepEqual(casDraws[0].inputSize, [640, 360]);
+        assert.strictEqual(casDraws[0].source, compositeDraw.target.texture);
+        assert.equal(casDraws[0].target, null);
+        assert.strictEqual(draws.at(-1), casDraws[0]);
       }
       assert.equal(getPostRenderTargetTelemetry().renderTargetAllocationsTotal, allocations);
       assert.deepEqual(h.bloom.contextLossResources().filter(r => r.isWebGLRenderTarget), pool);
@@ -190,7 +199,8 @@ test('opening at native resolution prepares the future offscreen composite and b
     h.bloom.setContentScale(0.5);
     assert.equal(present(h).at(-1).material, cas);
     h.bloom.setContentScale(1);
-    assert.equal(present(h).at(-1).material, composite);
+    assert.equal(present(h).at(-1).material, cas, 'native still ends on the present pass — its FXAA half');
+    assert.equal(h.bloom.diagnostics().fxaaActive, true);
     assert.equal(composite.toneMapped, false);
     assert.equal(cas.toneMapped, false);
     const post = h.bloom.contextLossResources().find(r => r.isWebGLRenderTarget && r.texture.type === THREE.UnsignedByteType);

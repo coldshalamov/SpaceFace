@@ -118,6 +118,7 @@ import { createLiveGeometryAdmissionQueue } from './liveGeometryAdmission.js';
 import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
 import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming } from '../runtime/adventureArrival.js';
 import { createCameraGate, createShakeAdmission } from './shakeAdmission.js';
+import { registerTimeBeats } from './timeBeats.js';
 import {
   clearanceCellInRange,
   clearanceLayoutFromBox,
@@ -11526,6 +11527,11 @@ export const render = {
     state.render.cameraCtrl = cam;   // chase camera controller — exposed for feel.js / ui
     // OVH-06a / R10: the one gate every camera motion passes (cause-tagged; room events refused).
     if (!state.render.cameraGate) state.render.cameraGate = createCameraGate();
+    // fh2-feel-verbs-time-beats-presentation: the one presentation owner of beats that bend
+    // time. The sim names each hero beat once; this subscribes and holds the hero row on the
+    // wall clock. Re-init disposes the previous registration so a beat is never held twice.
+    if (this._timeBeats && typeof this._timeBeats.dispose === 'function') this._timeBeats.dispose();
+    this._timeBeats = registerTimeBeats({ state, bus, timeEffects: ctx.timeEffects });
     state.render.vf = vf;   // exposed for the dev-only ship turntable preview (shipPreview.js)
     state.render.warmPostProcess = () => {
       const dynamicBufferEpoch = dynamicBuffers.arm();

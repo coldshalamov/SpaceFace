@@ -113,7 +113,9 @@ test('the grade stage turns on with one pass and the authored uniforms, and off 
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 1);
   assert.equal(graph.diagnostics().photoFilterLook, 'warm');
   graph.render(new THREE.Scene(), new THREE.PerspectiveCamera(), { time: 0 });
-  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 1,
+  // +2: the grade intermediate, plus the FXAA present target this single-sampled native
+  // graph creates on its first presented frame (baseTargets predates any render).
+  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 2,
     'the photo-grade intermediate created for presentation appears in the target census');
   assert.equal(graph.contextLossResources().length, graph.diagnostics().renderTargetCount,
     'the target census must match resources invalidated on context loss');
@@ -133,8 +135,8 @@ test('the grade stage turns on with one pass and the authored uniforms, and off 
   assert.equal(graph._photoFiltersActive(), false);
   assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
   assert.equal(graph.gradeTarget, null);
-  assert.equal(graph.diagnostics().renderTargetCount, baseTargets,
-    'turning grading off removes its intermediate from the target census');
+  assert.equal(graph.diagnostics().renderTargetCount, baseTargets + 1,
+    'turning grading off removes its intermediate from the target census (the FXAA present target stays)');
   graph.dispose();
 });
 

@@ -95,7 +95,9 @@ test('quality survives orientation resize, disabled updates and compositor recon
     bloom.enabled = false;
     bloom.setOptions({ bloomLevels: 1 });
     assertLevels(bloom, 0);
-    assert.equal(targets(bloom).length, 1);
+    // Bloom off frees the pyramid, but the native FXAA present still owns rtPost: the
+    // composite presents through it even with no halo (scene target + present target).
+    assert.equal(targets(bloom).length, 2);
     bloom.enabled = true;
     assertLevels(bloom, 1);
     bloom.rebuild();
