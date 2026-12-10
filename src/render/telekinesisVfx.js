@@ -18,8 +18,11 @@
 //     barely move (heavies) read muted grey.
 //   - slow time drains the picture toward grey and deepens the vignette (one uniform on both post
 //     composites, `SLOW_TIME_POST_UNIFORMS`).
-//   - on release each panel flashes and collapses along the throw in ~150 ms and thrown bodies get a
-//     short streak.
+//   - a box stencils in over 80 ms when it first appears (corner brackets from 1.6x scale and
+//     nothing, ease-out, to full), so a press reads as a breath in instead of a pop.
+//   - on release each panel flashes and collapses over 120 ms (ease-in) along the throw and onto
+//     the bracket square of the bodies it caught (the pointer, when it caught none), then vanishes;
+//     each caught body wears a 1.3x bracket flash for 60 ms and a short streak.
 //
 // Every stroke is a flat quad of constant world width (a GL line is always one pixel). Both batches
 // are built once; nothing allocates per frame and nothing runs while telekinesis is idle.
@@ -75,7 +78,15 @@ const PATH_MAX_WU = 420;
 /** A path shorter than this many body radii (plus a floor) is a heavy that barely moves: it reads muted. */
 const MUTED_PATH_RADII = 2;
 const MUTED_PATH_FLOOR_WU = 12;
-const COLLAPSE_S = 0.15;
+/** Box entry beat: a new box stencils in over this long (wall seconds), brackets from 1.6x. */
+export const BOX_ENTRY_S = 0.08;
+/** Box release beat: the collapse onto the caught bodies hides the box after this long. */
+export const BOX_RELEASE_S = 0.12;
+/** Per-caught-body bracket flash at release: 1.3x for this long (wall seconds). */
+export const BODY_FLASH_S = 0.06;
+export const BODY_FLASH_SCALE = 1.3;
+const ENTRY_BRACKET_SCALE = 1.6;
+const COLLAPSE_S = BOX_RELEASE_S;
 const STREAK_S = 0.35;
 const RECORD_MAX_S = 15;         // a released box the sim never confirms is dropped after this many wall seconds
 const CATCH_QUERY_S = 1 / 20;    // the caught set is re-queried at 20 Hz; poses refresh every frame
@@ -364,6 +375,17 @@ export function createTelekinesisVfx({
   const queryOut = [];
   const queryCenter = { center: { x: 0, z: 0 }, radius: 0 };
   let queryClock = 1;
+  // Entry-beat ages, preallocated: last frame's drawn boxes (coords + age) so a box keeps its
+  // stencil-in age across sources (drag -> released record -> sim mirror, same coords verbatim)
+  // and a moving rubber band inherits the drag's age instead of restarting every frame.
+  const ENTRY_SLOTS = TELEKINESIS_MAX_BOXES + 1;
+  const entryPrevX0 = new Float64Array(ENTRY_SLOTS); const entryPrevZ0 = new Float64Array(ENTRY_SLOTS);
+  const entryPrevX1 = new Float64Array(ENTRY_SLOTS); const entryPrevZ1 = new Float64Array(ENTRY_SLOTS);
+  const entryPrevAge = new Float64Array(ENTRY_SLOTS);
+  const entryCurX0 = new Float64Array(ENTRY_SLOTS); const entryCurZ0 = new Float64Array(ENTRY_SLOTS);
+  const entryCurX1 = new Float64Array(ENTRY_SLOTS); const entryCurZ1 = new Float64Array(ENTRY_SLOTS);
+  const entryCurAge = new Float64Array(ENTRY_SLOTS);
+  let entryPrevN = 0; let entryPrevExtra = -1;
   const frame = { player: null, level: 1, playerId: null };
 
   // The caught set is the sim's: the same spatial query (so dormant field rocks count), then the
@@ -396,13 +418,19 @@ export function createTelekinesisVfx({
     }
   }
 
-  // release animation: panels collapse along the throw, thrown bodies streak
+  // release animation: panels collapse along the throw onto their caught bodies, thrown bodies
+  // flash their brackets at 1.3x and streak. `tx0/tz0/tx1/tz1` is the release target snapshotted
+  // at the cast: the union of the caught bodies' own bracket squares in that box, or a small
+  // square on the pointer when it caught none. The cast record carries ids only, so poses come
+  // from the live entities map.
   const collapse = {
     n: 0, t: 0, dirX: 1, dirZ: 0,
-    box: boxPool.slice(0, TELEKINESIS_MAX_BOXES).map(() => ({ x0: 0, z0: 0, x1: 0, z1: 0 })),
+    box: boxPool.slice(0, TELEKINESIS_MAX_BOXES).map(() => ({ x0: 0, z0: 0, x1: 0, z1: 0, tx0: 0, tz0: 0, tx1: 0, tz1: 0, has: false })),
   };
   const streaks = [];
   for (let i = 0; i < MAX_STREAKS; i++) streaks.push({ id: null, age: STREAK_S, dirX: 1, dirZ: 0 });
+  const flashes = [];
+  for (let i = 0; i < MAX_STREAKS; i++) flashes.push({ id: null, age: BODY_FLASH_S });
   let seenCast = undefined; // lastCast.tick last seen (undefined = first sight: never flash on load)
   let easedDepth = 0;
   let drew = false;
@@ -410,23 +438,47 @@ export function createTelekinesisVfx({
   function startRelease(cast, entities) {
     const dir = cast.dir;
     const cb = cast.boxes;
+    const ids = cast.ids;
     collapse.n = 0;
     if (cb && dir && Number.isFinite(dir.x) && Number.isFinite(dir.z)) {
+      // The pointer at the cast instant (the true screen cursor, not the slow-time-lagged aimWorld
+      // the sim casts from): a box that caught nothing collapses onto it.
+      updateCursor();
+      const getBody = entities && typeof entities.get === 'function' ? (id) => entities.get(id) : null;
       for (let i = 0; i < cb.length && i < collapse.box.length; i++) {
         const s = collapse.box[i]; const b = cb[i];
         s.x0 = b.x0; s.z0 = b.z0; s.x1 = b.x1; s.z1 = b.z1;
+        let ux0 = Infinity; let uz0 = Infinity; let ux1 = -Infinity; let uz1 = -Infinity; let cnt = 0;
+        if (ids && getBody) {
+          for (let k = 0; k < ids.length && k < MAX_STREAKS; k++) {
+            const body = getBody(ids[k]);
+            if (!body || !body.pos || !telekinesisCatches([b], body)) continue;
+            const r = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 6;
+            const e2 = r * 1.25 + 2.5;
+            if (body.pos.x - e2 < ux0) ux0 = body.pos.x - e2;
+            if (body.pos.x + e2 > ux1) ux1 = body.pos.x + e2;
+            if (body.pos.z - e2 < uz0) uz0 = body.pos.z - e2;
+            if (body.pos.z + e2 > uz1) uz1 = body.pos.z + e2;
+            cnt++;
+          }
+        }
+        if (cnt > 0) { s.tx0 = ux0; s.tz0 = uz0; s.tx1 = ux1; s.tz1 = uz1; s.has = true; }
+        else if (cursor.ok) { s.tx0 = cursor.x - 6; s.tz0 = cursor.z - 6; s.tx1 = cursor.x + 6; s.tz1 = cursor.z + 6; s.has = true; }
+        else { s.tx0 = (b.x0 + b.x1) / 2 - 6; s.tz0 = (b.z0 + b.z1) / 2 - 6; s.tx1 = (b.x0 + b.x1) / 2 + 6; s.tz1 = (b.z0 + b.z1) / 2 + 6; s.has = false; }
         collapse.n++;
       }
       collapse.dirX = dir.x; collapse.dirZ = dir.z; collapse.t = 0;
     }
-    const ids = cast.ids;
     if (ids && dir) {
       for (let i = 0; i < MAX_STREAKS; i++) {
         const s = streaks[i];
         if (i < ids.length) { s.id = ids[i]; s.age = 0; s.dirX = dir.x; s.dirZ = dir.z; } else s.age = STREAK_S;
+        const f = flashes[i];
+        if (i < ids.length) { f.id = ids[i]; f.age = 0; } else f.age = BODY_FLASH_S;
       }
+    } else {
+      for (let i = 0; i < MAX_STREAKS; i++) flashes[i].age = BODY_FLASH_S;
     }
-    void entities;
   }
 
   // One sprayed stroke along (x0,z0)->(x1,z1): segmented so the hashed stroke parameter can roughen
@@ -469,8 +521,10 @@ export function createTelekinesisVfx({
 
   // A sprayed box: 6 percent cream fill on the rectangle, the four spray strokes on that same
   // rectangle's edges (the one cut-out edge), and bright corner brackets in the marks batch.
-  // `seed` keeps a placed box's spray pattern still frame to frame.
-  function drawBox(x0, z0, x1, z1, strength, seed) {
+  // `seed` keeps a placed box's spray pattern still frame to frame. `bracketScale` is the entry
+  // beat: the corner brackets sit scaled about the box centre (1.6x at first sight) and settle
+  // onto the corners at 1.0x; the fill and strokes themselves never move.
+  function drawBox(x0, z0, x1, z1, strength, seed, bracketScale = 1) {
     let fx0 = x0; let fz0 = z0; let fx1 = x1; let fz1 = z1;
     if (clip.ok) {
       fx0 = Math.max(fx0, clip.x0); fz0 = Math.max(fz0, clip.z0);
@@ -484,24 +538,30 @@ export function createTelekinesisVfx({
     drawSprayEdge(x1, z0, x1, z1, seed * 4 + 1, strength);
     drawSprayEdge(x1, z1, x0, z1, seed * 4 + 2, strength);
     drawSprayEdge(x0, z1, x0, z0, seed * 4 + 3, strength);
-    const arm = Math.min(BRACKET_ARM_WU, 0.45 * Math.min(Math.abs(x1 - x0), Math.abs(z1 - z0)));
+    const bs = bracketScale > 0 ? bracketScale : 1;
+    const arm = Math.min(BRACKET_ARM_WU, 0.45 * Math.min(Math.abs(x1 - x0), Math.abs(z1 - z0))) * bs;
     if (arm >= 1) {
       const a = 0.95 * strength;
-      if (insideFrameClip(x0, z0)) {
-        marks.seg(x0, z0, x0 + arm, z0, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
-        marks.seg(x0, z0, x0, z0 + arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      const mx = (x0 + x1) / 2; const mz = (z0 + z1) / 2;
+      const c00x = mx + (x0 - mx) * bs; const c00z = mz + (z0 - mz) * bs;
+      const c10x = mx + (x1 - mx) * bs;
+      const c11x = c10x; const c11z = mz + (z1 - mz) * bs;
+      const c01x = c00x; const c01z = c11z;
+      if (insideFrameClip(c00x, c00z)) {
+        marks.seg(c00x, c00z, c00x + arm, c00z, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(c00x, c00z, c00x, c00z + arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
       }
-      if (insideFrameClip(x1, z0)) {
-        marks.seg(x1, z0, x1 - arm, z0, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
-        marks.seg(x1, z0, x1, z0 + arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      if (insideFrameClip(c10x, c00z)) {
+        marks.seg(c10x, c00z, c10x - arm, c00z, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(c10x, c00z, c10x, c00z + arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
       }
-      if (insideFrameClip(x1, z1)) {
-        marks.seg(x1, z1, x1 - arm, z1, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
-        marks.seg(x1, z1, x1, z1 - arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      if (insideFrameClip(c11x, c11z)) {
+        marks.seg(c11x, c11z, c11x - arm, c11z, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(c11x, c11z, c11x, c11z - arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
       }
-      if (insideFrameClip(x0, z1)) {
-        marks.seg(x0, z1, x0 + arm, z1, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
-        marks.seg(x0, z1, x0, z1 - arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+      if (insideFrameClip(c01x, c01z)) {
+        marks.seg(c01x, c01z, c01x + arm, c01z, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
+        marks.seg(c01x, c01z, c01x, c01z - arm, BRACKET_HALF_WU, CREAM[0], CREAM[1], CREAM[2], a);
       }
     }
   }
@@ -561,16 +621,30 @@ export function createTelekinesisVfx({
     const midX = (b.x0 + b.x1) / 2; const midZ = (b.z0 + b.z1) / 2;
     const hx = (b.x1 - b.x0) / 2; const hz = (b.z1 - b.z0) / 2;
     const reach = hx * Math.abs(dx) + hz * Math.abs(dz);
-    const e = k * k * (3 - 2 * k);
+    // Ease-in: the box hangs for a breath, then snaps onto its target square (the caught bodies'
+    // own brackets, or the pointer) over the 120 ms release beat, and vanishes there.
+    const e = k * k;
     cx[0] = b.x0; cz[0] = b.z0; cx[1] = b.x1; cz[1] = b.z0; cx[2] = b.x1; cz[2] = b.z1; cx[3] = b.x0; cz[3] = b.z1;
     for (let i = 0; i < 4; i++) {
       const rx = cx[i] - midX; const rz = cz[i] - midZ;
-      const u = rx * dx + rz * dz;
-      const px = rx - u * dx; const pz = rz - u * dz;
-      const u2 = u * (1 - e) + reach * 1.2 * e;
-      const narrow = 1 - 0.35 * e;
-      cx[i] = midX + dx * u2 + px * narrow;
-      cz[i] = midZ + dz * u2 + pz * narrow;
+      let px2; let pz2;
+      if (b.has) {
+        // Primary path: the corner itself travels to its target-bracket corner, with a small
+        // throw-direction bulge mid-flight that returns to zero as it lands on the target.
+        const txp = rx >= 0 ? b.tx1 : b.tx0;
+        const tzp = rz >= 0 ? b.tz1 : b.tz0;
+        const bulge = reach * 0.5 * e * (1 - e);
+        px2 = cx[i] + (txp - cx[i]) * e + dx * bulge;
+        pz2 = cz[i] + (tzp - cz[i]) * e + dz * bulge;
+      } else {
+        const u = rx * dx + rz * dz;
+        const px = rx - u * dx; const pz = rz - u * dz;
+        const u2 = u * (1 - e) + reach * 1.2 * e;
+        const narrow = 1 - 0.35 * e;
+        px2 = midX + dx * u2 + px * narrow;
+        pz2 = midZ + dz * u2 + pz * narrow;
+      }
+      cx[i] = px2; cz[i] = pz2;
     }
     const fade = 1 - k;
     // The release flash is the same cream spray, brighter than the held 6 percent fill and fading
@@ -585,10 +659,10 @@ export function createTelekinesisVfx({
     }
   }
 
-  function drawBrackets(x, z, r, rgb, alpha) {
-    const e = r * 1.25 + 2.5;
+  function drawBrackets(x, z, r, rgb, alpha, scale = 1) {
+    const e = (r * 1.25 + 2.5) * scale;
     // The same 18 px arms as the box corners, capped so a small body's arms stay on its own square.
-    const arm = Math.min(BRACKET_ARM_WU, Math.max(3, e * 0.75));
+    const arm = Math.min(BRACKET_ARM_WU * scale, Math.max(3, e * 0.75));
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sz = -1; sz <= 1; sz += 2) {
         const px = x + sx * e; const pz = z + sz * e;
@@ -599,6 +673,17 @@ export function createTelekinesisVfx({
         marks.seg(px, pz + sz * BRACKET_HALF_WU, px, pz - sz * arm, BRACKET_HALF_WU, rgb[0], rgb[1], rgb[2], alpha);
       }
     }
+  }
+
+  // The release payoff on each caught body: its own brackets at 1.3x for 60 ms, marking exactly
+  // what launched before the streak takes over.
+  function drawFlash(entities, f, wallDt) {
+    f.age += wallDt;
+    if (f.age >= BODY_FLASH_S || f.id == null || !entities) return;
+    const body = entities.get(f.id);
+    if (!body || !body.pos) { f.age = BODY_FLASH_S; return; }
+    const r = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 6;
+    drawBrackets(body.pos.x, body.pos.z, r, CREAM, 0.95, BODY_FLASH_SCALE);
   }
 
   function mutedBody(i) {
@@ -716,10 +801,35 @@ export function createTelekinesisVfx({
         }
         if (extra) boxes.push(extra);
 
+        // Entry beat: age each box from its first sighting (inherited across sources when the
+        // coords match last frame's, or from the drag for the moving rubber band), ease-out over
+        // 80 ms wall time. Strength carries the alpha stencil-in; bracket scale the 1.6x settle.
+        const extraIdx = extra ? boxes.indexOf(extra) : -1;
         for (let i = 0; i < boxes.length; i++) {
           const b = boxes[i];
-          drawBox(b.x0, b.z0, b.x1, b.z1, b === extra ? extraStrength : 1, i);
+          let age = 0;
+          let matched = false;
+          for (let j = 0; j < entryPrevN; j++) {
+            if (entryPrevX0[j] === b.x0 && entryPrevZ0[j] === b.z0 && entryPrevX1[j] === b.x1 && entryPrevZ1[j] === b.z1) {
+              age = entryPrevAge[j]; matched = true; break;
+            }
+          }
+          if (!matched && i === extraIdx && entryPrevExtra >= 0) age = entryPrevAge[entryPrevExtra];
+          age += wallDt;
+          entryCurAge[Math.min(i, ENTRY_SLOTS - 1)] = age;
+          entryCurX0[i] = b.x0; entryCurZ0[i] = b.z0; entryCurX1[i] = b.x1; entryCurZ1[i] = b.z1;
+          const ek = clamp01(age / BOX_ENTRY_S);
+          const eased = 1 - Math.pow(1 - ek, 3);
+          const base = b === extra ? extraStrength : 1;
+          drawBox(b.x0, b.z0, b.x1, b.z1, base * eased, i, ENTRY_BRACKET_SCALE + (1 - ENTRY_BRACKET_SCALE) * eased);
         }
+        for (let i = 0; i < boxes.length && i < ENTRY_SLOTS; i++) {
+          entryPrevX0[i] = entryCurX0[i]; entryPrevZ0[i] = entryCurZ0[i];
+          entryPrevX1[i] = entryCurX1[i]; entryPrevZ1[i] = entryCurZ1[i];
+          entryPrevAge[i] = entryCurAge[i];
+        }
+        entryPrevN = Math.min(boxes.length, ENTRY_SLOTS);
+        entryPrevExtra = extraIdx;
 
         // caught bodies (re-queried at 20 Hz, poses refreshed every frame)
         if (!boxes.length) bodies.n = 0;
@@ -762,6 +872,7 @@ export function createTelekinesisVfx({
         if (right.held || left.held) { right.held = false; left.held = false; }
         pending.n = 0; pending.hidden = 0;
         bodies.n = 0;
+        entryPrevN = 0; entryPrevExtra = -1;
       }
 
       if (collapse.n > 0) {
@@ -770,6 +881,7 @@ export function createTelekinesisVfx({
         if (k >= 1) collapse.n = 0;
         else for (let i = 0; i < collapse.n; i++) drawCollapsing(collapse.box[i], k, reduced);
       }
+      for (let i = 0; i < MAX_STREAKS; i++) if (flashes[i].age < BODY_FLASH_S) drawFlash(entities, flashes[i], wallDt);
       for (let i = 0; i < MAX_STREAKS; i++) if (streaks[i].age < STREAK_S) drawStreak(entities, streaks[i], wallDt, reduced);
 
       const n = glow.flush() + marks.flush();
@@ -786,7 +898,7 @@ export function createTelekinesisVfx({
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
     },
     /** Test seam: the live pointer state. */
-    _debug: { right, left, cursor, screen, pending, collapse, bodies, boxes },
+    _debug: { right, left, cursor, screen, pending, collapse, bodies, boxes, flashes, entryAge: entryCurAge },
   };
 
   function streakLive() {

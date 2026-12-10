@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import {
-  SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, createTelekinesisVfx, slowTimeDepth,
+  SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, BOX_ENTRY_S, BOX_RELEASE_S, BODY_FLASH_S,
+  createTelekinesisVfx, slowTimeDepth,
 } from '../src/render/telekinesisVfx.js';
 import { frameInsetNdcRect, getFrameInsets, setFrameInsets } from '../src/render/frameInsets.js';
 import { TELEKINESIS_SCALE, telekinesisCatches, telekinesisEligible } from '../src/data/telekinesis.js';
@@ -76,6 +77,7 @@ test('a box is a 6 percent cream fill under segmented spray strokes over a dark 
     { x0: 0, z0: 0, x1: 100, z1: 100 }, { x0: 200, z0: 0, x1: 300, z1: 80 },
   ];
   assert.equal(r.tick(), true);
+  r.tick(100); // past the 80 ms entry stencil-in: steady-state spray from here on
   assert.equal(r.mesh(GLOW).visible, true);
   const mesh = r.mesh(GLOW);
   const quads = r.quads(mesh);
@@ -129,6 +131,7 @@ test('one cream throughout: a tiny box and a huge box spray the identical cream 
     r.state.player.telekinesis.phase = 'aim';
     r.state.player.telekinesis.boxes = [box];
     r.tick();
+    r.tick(100); // entry beat complete: steady-state fill and core
     const mesh = r.mesh(GLOW);
     const fill = quadRgba(mesh, 0);
     let maxCore = 0;
@@ -239,6 +242,7 @@ test('a dragged right-press shows a dimmer rubber-band; a released box stays lit
   r.click('mousedown', 2, 0, 0);
   r.state.input.aimWorld.x = 120; r.state.input.aimWorld.z = 90;
   r.tick();
+  r.tick(100); // the drag's entry beat settles; steady rubber-band strength from here on
   const during = r.quads(r.mesh(GLOW));
   assert.ok(during > 5, 'the rubber band is a sprayed box, not a hairline');
   const full = r.mesh(GLOW).geometry.attributes.color.array[3];
@@ -353,7 +357,7 @@ test('nothing draws under the HUD panels: the box is clipped to the frame-inset 
   assert.equal(collapseOutsideMarks, 0, 'a collapse wholly under the panel draws no marks');
 });
 
-test('a cast flashes and collapses the panels in about 150 ms and streaks the thrown bodies, then goes quiet', () => {
+test('a cast flashes and collapses the panels in about 120 ms and streaks the thrown bodies, then goes quiet', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
@@ -366,7 +370,8 @@ test('a cast flashes and collapses the panels in about 150 ms and streaks the th
   assert.equal(r.tick(16), true);
   assert.equal(r.vfx._debug.collapse.n, 1);
   assert.ok(r.quads(r.mesh(GLOW)) > 5, 'the collapsing sprayed panel and its strokes');
-  assert.equal(r.quads(r.mesh(MARKS)), 1, 'one streak on the thrown body');
+  // 8 bracket-flash arms at 1.3x on the thrown body for 60 ms, plus its one streak.
+  assert.equal(r.quads(r.mesh(MARKS)), 9, 'the 1.3x bracket flash plus one streak on the thrown body');
   for (let i = 0; i < 4; i++) r.tick(60);
   assert.equal(r.vfx._debug.collapse.n, 0);
   for (let i = 0; i < 12; i++) r.tick(60);
@@ -396,6 +401,122 @@ test('nothing allocates per frame while aiming: the batches keep their buffers a
   assert.equal(r.mesh(MARKS).geometry.attributes.position.array, pos);
   assert.equal(r.mesh(GLOW).geometry.attributes.color.array, col);
   assert.equal(r.vfx.group.children.length, kids);
+  r.vfx.dispose();
+});
+
+test('entry beat: a new box stencils in over 80 ms, brackets from 1.6x and fading, reaching full at 80 ms', () => {
+  const r = rig();
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
+  r.tick(16);
+  const earlyFill = r.mesh(GLOW).geometry.attributes.color.array[3];
+  assert.ok(earlyFill > 0 && earlyFill < 0.06, `still stencil-ing in at 16 ms (${earlyFill})`);
+  const earlyAge = r.vfx._debug.entryAge[0];
+  assert.ok(earlyAge < BOX_ENTRY_S, 'entry age running');
+  const mpos = r.mesh(MARKS).geometry.attributes.position.array;
+  const mn = r.quads(r.mesh(MARKS));
+  let earlyMinX = Infinity; let earlyMaxX = -Infinity;
+  for (let i = 0; i < mn * 12; i += 3) {
+    if (mpos[i] < earlyMinX) earlyMinX = mpos[i];
+    if (mpos[i] > earlyMaxX) earlyMaxX = mpos[i];
+  }
+  assert.ok(earlyMinX < -5 && earlyMaxX > 105, `brackets start scaled out past the box (${earlyMinX}..${earlyMaxX})`);
+  const earlyBracketAlpha = r.mesh(MARKS).geometry.attributes.color.array[3];
+  assert.ok(earlyBracketAlpha > 0 && earlyBracketAlpha < 0.95, `brackets fade in (${earlyBracketAlpha})`);
+  r.tick(64); // 80 ms of wall time since first sight
+  assert.ok(Math.abs(r.vfx._debug.entryAge[0] - BOX_ENTRY_S) < 1e-6, 'entry age reaches the beat length');
+  assert.ok(near(r.mesh(GLOW).geometry.attributes.color.array[3], 0.06), 'fill at full strength at 80 ms');
+  assert.ok(near(r.mesh(MARKS).geometry.attributes.color.array[3], 0.95), 'brackets at full alpha at 80 ms');
+  const pos2 = r.mesh(MARKS).geometry.attributes.position.array;
+  let minX = Infinity; let maxX = -Infinity;
+  for (let i = 0; i < mn * 12; i += 3) {
+    if (pos2[i] < minX) minX = pos2[i];
+    if (pos2[i] > maxX) maxX = pos2[i];
+  }
+  assert.ok(minX > -1 && maxX < 101, `brackets settled onto the corners (${minX}..${maxX})`);
+  r.vfx.dispose();
+});
+
+test('entry beat on the real right-press drag: a moving rubber band finishes its stencil-in and a released box inherits it', () => {
+  const r = rig();
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  r.click('mousedown', 2, 0, 0);
+  r.state.input.aimWorld.x = 120; r.state.input.aimWorld.z = 90;
+  r.tick(16);
+  const early = r.mesh(GLOW).geometry.attributes.color.array[3];
+  assert.ok(early > 0 && early < 0.06 * 0.45, `the drag stencils in dimmed (${early})`);
+  r.state.input.aimWorld.x = 160; r.state.input.aimWorld.z = 110; // the box moves: entry must not restart
+  r.tick(64);
+  assert.ok(near(r.mesh(GLOW).geometry.attributes.color.array[3], 0.06 * 0.45), 'moving drag reaches full rubber-band strength at 80 ms');
+  r.click('mouseup', 2, 160, 110);
+  r.tick(16);
+  assert.ok(near(r.mesh(GLOW).geometry.attributes.color.array[3], 0.06), 'the placed box inherits the finished entry at full strength');
+  r.vfx.dispose();
+});
+
+test('release beat: the box collapses onto its caught body bracket square, hides at 120 ms, and the body flashes 1.3x for 60 ms', () => {
+  const r = rig();
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
+  r.entities.set(2, ent(2, 80, 50));
+  r.tick(100);
+  tk.phase = 'idle'; tk.boxes = [];
+  tk.lastCast = { tick: 77, boxes: [{ x0: 0, z0: 0, x1: 100, z1: 100 }], dir: { x: 1, z: 0 }, ids: [2] };
+  r.tick(16);
+  const tgt = r.vfx._debug.collapse.box[0];
+  assert.ok(tgt.has && (tgt.tx0 + tgt.tx1) / 2 === 80 && (tgt.tz0 + tgt.tz1) / 2 === 50, 'release target is the caught body bracket square');
+  // Bracket flash: a corner vertex sits at the 1.3x square (offset 19.5 per axis from the body).
+  const mpos = r.mesh(MARKS).geometry.attributes.position.array;
+  const mn = r.quads(r.mesh(MARKS));
+  let flashCorner = false;
+  for (let i = 0; i < mn * 12; i += 3) {
+    const d = Math.hypot(mpos[i] - 80, mpos[i + 2] - 50);
+    if (d > 25 && d < 30) flashCorner = true;
+  }
+  assert.ok(flashCorner, 'a 1.3x bracket-flash corner is drawn on the caught body');
+  r.tick(44); // 60 ms since the cast: the flash is over, the streak carries on
+  assert.equal(r.quads(r.mesh(MARKS)), 1, 'only the streak remains after the 60 ms flash');
+  const gpos = r.mesh(GLOW).geometry.attributes.position.array;
+  const gn = r.quads(r.mesh(GLOW));
+  let minX = Infinity; let maxX = -Infinity;
+  for (let i = 0; i < gn * 12; i += 3) {
+    if (gpos[i] < minX) minX = gpos[i];
+    if (gpos[i] > maxX) maxX = gpos[i];
+  }
+  assert.ok(maxX - minX < 100 && minX > 10, `mid-release the box has shrunk toward the body (${minX}..${maxX})`);
+  r.tick(60); // 120 ms since the cast
+  assert.equal(r.vfx._debug.collapse.n, 0, 'the release beat ends the collapse');
+  assert.equal(r.quads(r.mesh(GLOW)), 0, 'the box is hidden at 120 ms');
+  r.vfx.dispose();
+});
+
+test('release beat with zero caught bodies collapses to the pointer', () => {
+  const r = rig();
+  const tk = r.state.player.telekinesis;
+  tk.phase = 'aim';
+  tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
+  r.tick(100);
+  r.state.input.aimWorld.x = 200; r.state.input.aimWorld.z = 50; // the pointer at the cast
+  tk.phase = 'idle'; tk.boxes = [];
+  tk.lastCast = { tick: 78, boxes: [{ x0: 0, z0: 0, x1: 100, z1: 100 }], dir: { x: 1, z: 0 }, ids: [] };
+  r.tick(16);
+  const tgt = r.vfx._debug.collapse.box[0];
+  assert.ok(tgt.has && (tgt.tx0 + tgt.tx1) / 2 === 200 && (tgt.tz0 + tgt.tz1) / 2 === 50, 'release target is the pointer');
+  r.tick(84); // 100 ms in: most of the way onto the pointer
+  const gpos = r.mesh(GLOW).geometry.attributes.position.array;
+  const gn = r.quads(r.mesh(GLOW));
+  let minX = Infinity; let maxX = -Infinity;
+  for (let i = 0; i < gn * 12; i += 3) {
+    if (gpos[i] < minX) minX = gpos[i];
+    if (gpos[i] > maxX) maxX = gpos[i];
+  }
+  assert.ok(maxX - minX < 50 && (minX + maxX) / 2 > 140, `the empty box has collapsed toward the pointer (${minX}..${maxX})`);
+  r.tick(20); // 120 ms
+  assert.equal(r.vfx._debug.collapse.n, 0);
+  assert.equal(r.quads(r.mesh(GLOW)), 0, 'hidden at 120 ms');
   r.vfx.dispose();
 });
 
