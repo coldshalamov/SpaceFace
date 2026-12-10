@@ -460,15 +460,23 @@ export const api = {
       return originalUpdateMatrixWorld.call(this, force);
     };
     const wasAutoReset = info.autoReset;
-    const prepareMs = [], drawMs = [], drawCalls = [], programSwitches = [], matrixUpdates = [];
-    resetOpaqueSortStats();
+    const prepareMs = [], drawMs = [], drawCalls = [], programSwitches = [], matrixUpdates = [], opaquePerFrame = [];
     info.autoReset = false;
-    heapCollect();
-    const heapBefore = heapNow();
+    // Cumulative counters (opaque sorts, heap) snapshot at the warmup boundary below, so the
+    // artifact describes exactly the measured frames — warmup draws divided by `frames`
+    // inflated the old mean by warmup/frames (12.5% at 30/240). Per-frame deltas were
+    // always measured-window only.
+    let heapBefore = null;
     try {
       for (let k = 0; k < warmup + frames; k++) {
+        if (k === warmup) {
+          resetOpaqueSortStats();
+          heapCollect();
+          heapBefore = heapNow();
+        }
         clock.t = 1e7 + k * (1000 / 60); // frozen presentation step, as settle() leaves it
         const switchesBefore = opaqueSortStats.switches;
+        const drawsBefore = opaqueSortStats.draws;
         const matrixBefore = matrixRecomputes;
         const t0 = clock.real();
         render.prepareFrame(1, DT);
@@ -482,6 +490,7 @@ export const api = {
           drawMs.push(t2 - t1);
           drawCalls.push(info.render.calls);
           programSwitches.push(opaqueSortStats.switches - switchesBefore);
+          opaquePerFrame.push(opaqueSortStats.draws - drawsBefore);
           matrixUpdates.push(matrixRecomputes - matrixBefore);
         }
       }
@@ -499,7 +508,8 @@ export const api = {
       drawPreparedFrameMs: summary(drawMs),
       drawCalls: summary(drawCalls),
       programSwitchesPerFrame: summary(programSwitches),
-      opaqueDrawsPerFrame: opaqueSortStats.draws / Math.max(1, frames),
+      opaqueDrawsPerFrame: summary(opaquePerFrame),
+      opaqueDrawsTotal: opaqueSortStats.draws,
       matrixWorldUpdatesPerFrame: summary(matrixUpdates),
       sceneObjects,
       programs: info.programs ? info.programs.length : null,

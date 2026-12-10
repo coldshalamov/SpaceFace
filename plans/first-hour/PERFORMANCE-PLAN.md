@@ -48,27 +48,33 @@ Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp 
 All projected sim savings are arithmetic from the recorded breakdown, not measurements of finished work. Stage 1
 produces the first current readings and the numbers get written back here.
 
-**Frame bench baseline (fh2-perf-frame-bench, 2026-12-10).** `node scripts/engine/world-stills.mjs time
---resolution=720,1080`: 240 frozen presented frames per still after settle and 30 warmup, Balanced preset
-(`medium`), 1920x1080 viewport, on this laptop iGPU through the game lock. p50/p95 CPU ms per frame; counters
-(draw calls, opaque program switches counted inside `opaqueStateSort`, matrixWorld recomputes) were identical
-within every run. Heap growth per frame 0 B in all rows (GC'd sample at both ends). The drawing buffer measured
-1920x1080 at both resolutions (the display-size buffer; the resolution setting picks the content raster), so the
-720/1080 split is a content-size split, not a buffer split. The machine was busy with other lanes during the
-reading: treat p95 spikes as noise, and note scene/calls move a little between separate boots as async authored
-admission lands (worst: foundry-r12-t300). Reproduce with the same command; JSON lands in
+**Frame bench baseline (fh2-perf-frame-bench, 2026-12-10, serial re-run after review fix).**
+`node scripts/engine/world-stills.mjs time --resolution=720,1080`: 240 frozen presented frames per still after
+settle and 30 warmup, Balanced preset (`medium`), 1920x1080 viewport, on this laptop iGPU through the game lock,
+**one still at a time (`--jobs=1` forced in the time branch)** — the first pass ran the stills four browsers
+wide and their shared CPU/iGPU queue inflated every millisecond (prepare p50s 4.5–7.9 ms then, 2.0–6.4 ms
+serially now); those contaminated numbers are superseded by this table. p50/p95 CPU ms per frame; counters
+(draw calls, opaque program switches counted inside `opaqueStateSort`, opaque draws, matrixWorld recomputes)
+were identical within every measured run, and opaque draws are now exact per-frame integers (the sorter
+counters reset at the warmup boundary; the first pass divided 270 frames of draws by 240). Heap growth per
+frame 0 B in all rows (GC'd sample at both ends of the measured window). The drawing buffer measured
+1920x1080 at both resolutions (the display-size buffer; the resolution setting picks the content raster), so
+the 720/1080 split is a content-size split, not a buffer split. Scene and call counters still move between
+separate boots as async authored admission lands — observed across the two passes: foundry-r1-t900 calls
+82–120, foundry-r12-t300 scene objects 440–596 — so judge a job on milliseconds and on counters from the same
+pass, not across passes. Reproduce with the same command; JSON lands in
 `.devshots/world-stills/time-bench.json`.
 
-| Still | Res | prepare p50/p95 ms | draw p50/p95 ms | calls | switches | scene objects | matrixWorld/frame |
-|---|---|---|---|---|---|---|---|
-| foundry-r12-t300 | 720 | 7.62 / 13.78 | 6.79 / 13.41 | 62 | 11 | 596 | 78 |
-| foundry-r12-t700 | 720 | 6.99 / 8.58 | 5.55 / 7.36 | 70 | 11 | 646 | 226 |
-| foundry-r1-t900 | 720 | 5.59 / 8.21 | 6.23 / 8.54 | 120 | 16 | 798 | 269 |
-| adv-helios-traffic-t800 | 720 | 5.35 / 6.86 | 7.90 / 10.13 | 99 | 12 | 1153 | 339 |
-| foundry-r12-t300 | 1080 | 6.84 / 22.44 | 5.90 / 23.87 | 71 | 12 | 440 | 78 |
-| foundry-r12-t700 | 1080 | 7.87 / 14.10 | 5.73 / 10.07 | 78 | 13 | 644 | 226 |
-| foundry-r1-t900 | 1080 | 4.64 / 6.88 | 4.36 / 6.66 | 82 | 12 | 781 | 268 |
-| adv-helios-traffic-t800 | 1080 | 4.54 / 5.25 | 6.99 / 8.24 | 97 | 12 | 1130 | 319 |
+| Still | Res | prepare p50/p95 ms | draw p50/p95 ms | calls | switches | opaque draws | scene objects | matrixWorld/frame |
+|---|---|---|---|---|---|---|---|---|
+| foundry-r12-t300 | 720 | 3.16 / 5.20 | 2.74 / 3.81 | 62 | 11 | 44 | 596 | 78 |
+| foundry-r12-t700 | 720 | 2.60 / 3.97 | 2.09 / 2.97 | 70 | 11 | 45 | 646 | 226 |
+| foundry-r1-t900 | 720 | 4.53 / 7.37 | 4.68 / 6.88 | 83 | 12 | 28 | 781 | 268 |
+| adv-helios-traffic-t800 | 720 | 2.05 / 3.91 | 3.37 / 5.15 | 98 | 12 | 73 | 1152 | 349 |
+| foundry-r12-t300 | 1080 | 3.04 / 4.43 | 2.31 / 3.24 | 72 | 13 | 55 | 596 | 78 |
+| foundry-r12-t700 | 1080 | 3.47 / 6.02 | 2.51 / 3.73 | 69 | 11 | 45 | 689 | 246 |
+| foundry-r1-t900 | 1080 | 6.42 / 8.69 | 6.30 / 9.50 | 117 | 15 | 46 | 799 | 270 |
+| adv-helios-traffic-t800 | 1080 | 2.64 / 3.92 | 4.22 / 5.96 | 96 | 11 | 72 | 1090 | 309 |
 
 ## 3. Work stages
 

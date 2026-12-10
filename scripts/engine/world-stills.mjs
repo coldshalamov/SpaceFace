@@ -302,6 +302,9 @@ async function main() {
     const resolutions = typeof argv.resolution === 'string' ? argv.resolution.split(',').map((s) => s.trim()).filter(Boolean)
       : process.env.WS_RESOLUTION ? [process.env.WS_RESOLUTION] : [null];
     const frames = Number(argv.frames) > 0 ? Number(argv.frames) : 240;
+    // Serial only (review fix): the default --jobs=4 runs four browsers at once, and their
+    // shared CPU/iGPU queue contaminates every prepare/draw millisecond. One still at a time.
+    argv.jobs = 1;
     const rows = [];
     for (const resolution of resolutions) {
       const flags = { time: true, preset: 'medium', frames, ...(resolution ? { resolution } : {}) };
@@ -321,7 +324,7 @@ async function main() {
     }
     const artifact = join(WORK, 'time-bench.json');
     mkdirSync(WORK, { recursive: true });
-    writeFileSync(artifact, JSON.stringify({ schema: 'spaceface.frameBench.v1', generatedAt: new Date().toISOString(), frames, rows }, null, 1) + '\n');
+    writeFileSync(artifact, JSON.stringify({ schema: 'spaceface.frameBench.v1', generatedAt: new Date().toISOString(), frames, jobs: 1, rows }, null, 1) + '\n');
     const failures = rows.filter((r) => r.error).length;
     console.log(`TIME ${rows.length} rows, ${failures} errors -> ${artifact}`);
     process.exitCode = failures ? 1 : 0;
