@@ -21,7 +21,6 @@
 
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
-import { takeModelTruthCensusBytes } from '../data/modelTruth.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { noteHitchTelemetryEvent } from './hitchTelemetry.js';
 import {
@@ -54,10 +53,9 @@ import {
 } from '../../scripts/lib/simCommandChannel.mjs';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
-import { createSimLaneJournal, createLaneSabJournalArena } from './simLaneJournal.js';
-import { createGameplayFactReader, createSharedGameplayFactChannel } from './simGameplayFactChannel.js';
+import { createSimLaneJournal } from './simLaneJournal.js';
+import { createGameplayFactReader } from './simGameplayFactChannel.js';
 import {
-  createSharedPoseTable,
   createPoseTableReader,
   setActivePoseFeed,
   POSE_ROW_STRIDE,
@@ -68,19 +66,22 @@ import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
 const WORLD_HOLD_PLATE_MS = 200;
 import { flattenEventPayload, resolveEventEntityRef } from '../../scripts/lib/simEventBridge.mjs';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
-import { createBrowserChannel, getSimWorkerChannel } from '../runtime/simWorkerChannel.js';
+import {
+  buildSimInitParts, buildSimInitPayload, collectSimInitStorageKeys, createBrowserChannel,
+  getSimWorkerChannel, simInitTransferList,
+} from '../runtime/simWorkerChannel.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
-import { applySharedPlayerStoreCapability, collectLocalSharedStoreKeys, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
+import { applySharedPlayerStoreCapability, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
 import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  createRenderTable, createRenderTableReader, getActiveRenderTable, setActiveRenderTable,
+  createRenderTableReader, getActiveRenderTable, setActiveRenderTable,
 } from './renderTable.js';
-import { createSimEventRingBuffer, SimEventRingConsumer } from './simEventRing.js';
+import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
 import { registerActivityPresentationMirror } from './worldActivityManager.js';
@@ -554,6 +555,17 @@ export function createSimLaneRuntime({
     return null;
   }
 
+  // Init parts (tables, arena, pose port) are allocated by simWorkerChannel
+  // at spawn on the production route and adopted here; a channel without a
+  // frame-zero init (injected test channels, a lane-built browser channel)
+  // gets the same parts from the same builder, never a second allocator.
+  const channelInitParts = channel.simInitParts ?? null;
+  const initParts = channelInitParts ?? buildSimInitParts({
+    sab: resolved.sab === true,
+    extendedFlightTiming: resolved.extendedFlightTiming === true,
+    withPoseChannel: typeof channelFactory !== 'function',
+  });
+
   const readModel = createReadModel();
   // This is a diagnostic-only profile selected before the first diff. The
   // same object is installed in this facade realm and sent on init so the
@@ -774,14 +786,13 @@ export function createSimLaneRuntime({
   // path is asked for (SF_RENDER_PATH=lean, or the track default once it flips). Main switches to
   // the lean reader only when the worker's `ready` says its lean publication is on: a worker (or a
   // test channel) that answers without it keeps the legacy reply + ACK protocol, unchanged.
-  const renderTableDescriptor = workerClockMode === 'worker-local' ? createRenderTable({ shared: true }) : null;
+  const renderTableDescriptor = workerClockMode === 'worker-local' ? initParts.renderTableDescriptor : null;
   // A plain-buffer table is invisible to a worker realm (it would be copied, not shared).
   const renderTableForWorker = renderTableDescriptor?.shared === true ? renderTableDescriptor : null;
   if (renderTableDescriptor) setActiveRenderTable(renderTableDescriptor);
   const leanRequested = workerClockMode === 'worker-local';
-  const leanRingBuffer = leanRequested ? createSimEventRingBuffer({ shared: true }) : null;
-  const leanRingShared = !!leanRingBuffer && typeof SharedArrayBuffer === 'function'
-    && leanRingBuffer instanceof SharedArrayBuffer && globalThis.crossOriginIsolated !== false;
+  const leanRingBuffer = leanRequested ? initParts.leanRingBuffer : null;
+  const leanRingShared = leanRequested ? initParts.leanRingShared === true : false;
   let leanActive = false;
   let lean = null;
   let leanReady = null;
@@ -926,14 +937,12 @@ export function createSimLaneRuntime({
   // Poses and the player's HUD vitals never travel through the reliable reply/ACK pipe: the
   // worker writes them latest-wins after every step, and every presented frame reads them here
   // once, refreshes the facade rows, and hands the same coherent copy to the renderer.
-  const poseShared = workerClockMode === 'worker-local' ? createSharedPoseTable() : null;
-  const gameplayFactShared = workerClockMode === 'worker-local' ? createSharedGameplayFactChannel() : null;
+  const poseShared = workerClockMode === 'worker-local' ? initParts.poseTable : null;
+  const gameplayFactShared = workerClockMode === 'worker-local' ? initParts.gameplayFactChannel : null;
   const gameplayFactReader = gameplayFactShared ? createGameplayFactReader(gameplayFactShared) : null;
   // The independent port carries outcomes on both transports and draw packets
   // when shared memory is unavailable. Compatibility replies use another lane.
-  const poseChannel = workerClockMode === 'worker-local'
-    && typeof channelFactory !== 'function' && typeof MessageChannel === 'function'
-    ? new MessageChannel() : null;
+  const poseChannel = workerClockMode === 'worker-local' ? initParts.poseChannel : null;
   let nextCombatPictureToken = 0;
   let stagedCombatPicture = null;
 
@@ -4033,78 +4042,60 @@ export function createSimLaneRuntime({
   };
 
   // ---- init directive --------------------------------------------------------------
-  let initialSharedStoreKeys = null;
-  try { initialSharedStoreKeys = collectLocalSharedStoreKeys(); }
-  catch (_) { /* This shell may deny access to localStorage. */ }
-  const initSeq = nextToken();
-  const initPayload = {
-    kind: 'init',
-    seq: initSeq,
-    generation: lifecycleGeneration,
-    admissionGeneration: drawAdmissionGeneration(),
-    profile: 'production',
-    clockMode: workerClockMode,
-    // The worker compiles its combat paths in a throwaway fight before the real game (behind boot).
-    bootRehearsal: workerClockMode === 'worker-local',
-    timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
-    timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
-    seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,
-    settings: canonicalClone(state.settings || {}),
-    // Seed the worker's boot reconciliation from the browser's durable storage.
-    initialSharedStoreKeys,
-    initialRacingStorage: collectLaneRacingStorage(),
-    domainMirroring,
-    bridgeAll: true,
-    shipInputSnapshots: snapshotObserver !== null,
-    tacticalAI: true,
-    viewport: viewportSize(),
-    // The worker realm has no filesystem — the scenario contract the main lane
-    // already parsed rides the directive (host falls back to realm fs only when
-    // this is absent, which is the node-adapter path).
-    scenarioContract: helpers && helpers.scenarioContract ? canonicalClone(helpers.scenarioContract) : null,
-    scenarioContractPath: helpers && helpers.scenarioContractPath ? helpers.scenarioContractPath : null,
-    scenarioContractHash: helpers && helpers.scenarioContractHash ? helpers.scenarioContractHash : null,
-    // The worker loads complete measurements in its own realm from the same immutable release.
-    modelTruthCensusUrl: helpers?.modelTruthCensusUrl || null,
-    // …or installs the bytes the main thread already downloaded, transferred zero-copy with the
-    // init. Take-once: the first lane init carries them, a later one falls back to the URL.
-    modelTruthCensusBytes: (() => { try { return takeModelTruthCensusBytes() || null; } catch (_) { return null; } })(),
-    // A shared realm's one reply path: the journal slots plus the envelope rings. Every
-    // worker reply lands in the reply ring and the presented frame drains it, so a
-    // reply never waits on message-task delivery (which a heavy fight starves for
-    // seconds while animation frames keep running).
-    sabArena: resolved.sab ? createLaneSabJournalArena() : null,
-    // Shared table, or a dedicated transferable latest-state port without shared memory.
-    poseTable: poseShared,
-    gameplayFactChannel: gameplayFactShared,
-    // Worker-local transport uses an event ring, or spill-only when it cannot share memory.
-    ...(renderTableForWorker ? { renderTable: renderTableForWorker } : {}),
-    ...(leanRequested ? { eventRing: leanRingShared ? leanRingBuffer : { spillOnly: true } } : {}),
-    combatDrawTransport: workerClockMode === 'worker-local'
-      ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
-    ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
-    ...(resolved.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
-    // E2 profiler: `?simProfile=1` asks the worker realm to measure per-system step time and
-    // allocation and ride a bounded summary back on the reply (one per simulated second).
-    systemProfile: (() => {
-      try {
-        return typeof globalThis !== 'undefined' && globalThis.location
-          ? (new URLSearchParams(globalThis.location.search).get('simProfile') === '1'
-            || ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof localStorage !== 'undefined' && localStorage.getItem('sf.simProfile') === '1'))
-          : false;
-      } catch (_) { return false; }
-    })(),
-  };
+  // Production route: simWorkerChannel built the payload (tables, arena,
+  // storage keys, settings snapshot, census bytes, the 47-A contract) and
+  // posted init right after prepare at spawn, while the title was up. The
+  // lane adopts that init — same seq, same parts — and only waits for its
+  // ready; Launch then waits on the run itself (newGameBoot), not on init.
+  // A channel with no frame-zero init (injected test channels, a lane-built
+  // browser channel) builds the identical payload here from the adopted-or-
+  // built parts, with the census falling back to the worker's own download:
+  // the main thread's census copy is the render side's, never forwarded.
+  const adoptedInitSeq = channelInitParts && channel.simInitParts === initParts
+    && typeof channel.simInitSeq === 'string' ? channel.simInitSeq : null;
+  const initSeq = adoptedInitSeq ?? nextToken();
   const readyPromise = new Promise((resolve, reject) => {
     pending.set(initSeq, { kind: 'init', resolve, reject });
   });
-  const initTransfer = [];
-  if (poseChannel) initTransfer.push(poseChannel.port2);
-  if (initPayload.modelTruthCensusBytes) initTransfer.push(initPayload.modelTruthCensusBytes);
-  if (initTransfer.length) channel.post(initPayload, initTransfer);
-  else channel.post(initPayload);
-  if (initPayload.sabArena) {
-    journal.attachSabArena(initPayload.sabArena);
+  if (!adoptedInitSeq) {
+    // Seed the worker's boot reconciliation from the browser's durable storage.
+    const { initialSharedStoreKeys, initialRacingStorage } = collectSimInitStorageKeys({
+      racingKeys: [RACING_RECORD_STORAGE_KEY, RACING_GHOST_STORAGE_KEY],
+    });
+    const initPayload = buildSimInitPayload({
+      parts: initParts,
+      seq: initSeq,
+      generation: lifecycleGeneration,
+      admissionGeneration: drawAdmissionGeneration(),
+      clockMode: workerClockMode,
+      // The worker compiles its combat paths in a throwaway fight before the real game (behind boot).
+      bootRehearsal: workerClockMode === 'worker-local',
+      timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
+      timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
+      seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,
+      settings: state.settings || {},
+      initialSharedStoreKeys,
+      initialRacingStorage,
+      domainMirroring,
+      shipInputSnapshots: snapshotObserver !== null,
+      viewport: viewportSize(),
+      // The worker realm has no filesystem — the scenario contract the main lane
+      // already parsed rides the directive (host falls back to realm fs only when
+      // this is absent, which is the node-adapter path).
+      scenarioContract: helpers && helpers.scenarioContract ? canonicalClone(helpers.scenarioContract) : null,
+      scenarioContractPath: helpers && helpers.scenarioContractPath ? helpers.scenarioContractPath : null,
+      scenarioContractHash: helpers && helpers.scenarioContractHash ? helpers.scenarioContractHash : null,
+      // The worker loads complete measurements in its own realm from the same immutable release.
+      modelTruthCensusUrl: helpers?.modelTruthCensusUrl || null,
+      modelTruthCensusBytes: null,
+      sab: resolved.sab,
+    });
+    const initTransfer = simInitTransferList(initPayload, initParts);
+    if (initTransfer.length) channel.post(initPayload, initTransfer);
+    else channel.post(initPayload);
+  }
+  if (initParts.sabArena) {
+    journal.attachSabArena(initParts.sabArena);
   }
 
   function applyClosingStorage(msg) {

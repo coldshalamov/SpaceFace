@@ -7,8 +7,15 @@
 // (or a fake Worker here) and keep their immediate-init contract; a lane
 // built without either reuses the live singleton, else this module's
 // browser channel.
-import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { wallNowMs } from '../core/wallNow.js';
+import { fetchBootText } from './bootFetch.js';
+import { createSharedPoseTable } from '../core/simPoseTable.js';
+import { createRenderTable } from '../core/renderTable.js';
+import { createSharedGameplayFactChannel } from '../core/simGameplayFactChannel.js';
+import { createSimEventRingBuffer } from '../core/simEventRing.js';
+import { createLaneSabJournalArena } from '../core/simLaneJournal.js';
+import { collectLocalSharedStoreKeys } from '../save/sharedPlayerStore.js';
 
 // The worker rehearsal's existing wall budget (rehearseSimWorkload's default
 // in scripts/lib/simRehearsal.mjs). The budget clock starts at spawn, so a
@@ -41,6 +48,145 @@ export function waitForSimWorkerRehearsalBudget({
   const remaining = simWorkerRehearsalRemainingMs({ spawnedAtMs, nowMs, budgetMs });
   if (remaining <= 0) return Promise.resolve();
   return new Promise((resolve) => { setTimer(resolve, remaining); });
+}
+
+// ---- init at title (fh2 …07) --------------------------------------------------------
+// The whole init payload is built here at spawn, while the title is still up:
+// the shared tables and the SAB arena are plain allocations, the storage keys
+// are a localStorage scan, the census bytes are one fetch, and the 47-A
+// contract already rides the prepare kick. None of it needs the game graph
+// (registry, systems, renderer) — every import above is a leaf allocation
+// module both realms already load. createSimLaneRuntime adopts these parts
+// (channel.simInitParts) instead of allocating them at bootBody time, and a
+// lane built on a channel without a frame-zero init (injected test channels)
+// asks this module to build the same parts and payload on the lane path.
+// Settings ride a snapshot taken at spawn; an edit after init reaches the
+// worker through the existing title-edit replay (titleEntry) and the lane's
+// settings:changed forward, so there is no second settings path.
+
+/** Allocate the shared tables, event ring, SAB arena and pose port init ships. */
+export function buildSimInitParts({
+  sab = false, extendedFlightTiming = false, withPoseChannel = true,
+} = {}) {
+  const poseTable = createSharedPoseTable();
+  const gameplayFactChannel = createSharedGameplayFactChannel();
+  const renderTableDescriptor = createRenderTable({ shared: true });
+  const leanRingBuffer = createSimEventRingBuffer({ shared: true });
+  const leanRingShared = !!leanRingBuffer && typeof SharedArrayBuffer === 'function'
+    && leanRingBuffer instanceof SharedArrayBuffer && globalThis.crossOriginIsolated !== false;
+  const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
+    ? new MessageChannel() : null;
+  return {
+    poseTable,
+    gameplayFactChannel,
+    renderTableDescriptor,
+    renderTableForWorker: renderTableDescriptor?.shared === true ? renderTableDescriptor : null,
+    leanRingBuffer,
+    leanRingShared,
+    // Render-table/lean diagnostics on the lane read these back off the parts.
+    sabArena: sab === true ? createLaneSabJournalArena() : null,
+    poseChannel,
+    extendedFlightTiming: extendedFlightTiming === true,
+  };
+}
+
+/** The durable-storage snapshot init seeds the worker's boot reconciliation with. */
+export function collectSimInitStorageKeys({ storage = globalThis.localStorage, racingKeys = [] } = {}) {
+  let initialSharedStoreKeys = null;
+  try { initialSharedStoreKeys = collectLocalSharedStoreKeys(storage); }
+  catch (_) { initialSharedStoreKeys = null; }
+  const initialRacingStorage = {};
+  try {
+    for (const key of racingKeys) {
+      const value = storage?.getItem?.(key);
+      if (typeof value === 'string') initialRacingStorage[key] = value;
+    }
+  } catch (_) { /* browser storage can be unavailable */ }
+  return { initialSharedStoreKeys, initialRacingStorage };
+}
+
+function cloneInitSettings(settings) {
+  if (!settings || typeof settings !== 'object') return {};
+  try { return structuredClone(settings); }
+  catch (_) {
+    try { return JSON.parse(JSON.stringify(settings)); }
+    catch (_) { return { ...settings }; }
+  }
+}
+
+function simInitSystemProfile() {
+  try {
+    return typeof globalThis !== 'undefined' && globalThis.location
+      ? (new URLSearchParams(globalThis.location.search).get('simProfile') === '1'
+        || ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof localStorage !== 'undefined' && localStorage.getItem('sf.simProfile') === '1'))
+      : false;
+  } catch (_) { return false; }
+}
+
+/**
+ * Assemble the one init payload from allocated parts plus the spawn-time
+ * fields. The field set mirrors the payload simLaneMain used to build at
+ * bootBody time; `sab` (the resolved SAB flag, possibly undefined on test
+ * lanes) only picks the combat-draw transport label.
+ */
+export function buildSimInitPayload({
+  parts, seq, generation = 0, admissionGeneration = 0,
+  profile = 'production', clockMode = 'worker-local', bootRehearsal = true,
+  timeScale = 0, timeEffectsSnapshot = null, seed = 1, settings = {},
+  initialSharedStoreKeys = null, initialRacingStorage = {},
+  domainMirroring = null, viewport = null, shipInputSnapshots = false,
+  scenarioContract = null, scenarioContractPath = null, scenarioContractHash = null,
+  modelTruthCensusUrl = null, modelTruthCensusBytes = null,
+  sab = false, systemProfile = null,
+} = {}) {
+  const poseTable = parts?.poseTable ?? null;
+  return {
+    kind: 'init',
+    seq,
+    generation,
+    admissionGeneration,
+    profile,
+    clockMode,
+    bootRehearsal,
+    timeScale: Number.isFinite(timeScale) ? timeScale : 0,
+    timeEffectsSnapshot: timeEffectsSnapshot ?? null,
+    seed: (Number(seed) >>> 0) || 1,
+    settings: cloneInitSettings(settings),
+    initialSharedStoreKeys,
+    initialRacingStorage,
+    domainMirroring: domainMirroring ?? null,
+    bridgeAll: true,
+    shipInputSnapshots: shipInputSnapshots === true,
+    tacticalAI: true,
+    viewport: viewport ?? {
+      w: (typeof window !== 'undefined' && window && Number.isFinite(window.innerWidth)) ? window.innerWidth : 0,
+      h: (typeof window !== 'undefined' && window && Number.isFinite(window.innerHeight)) ? window.innerHeight : 0,
+    },
+    scenarioContract: scenarioContract ?? null,
+    scenarioContractPath: scenarioContractPath ?? null,
+    scenarioContractHash: scenarioContractHash ?? null,
+    modelTruthCensusUrl: modelTruthCensusUrl ?? null,
+    modelTruthCensusBytes: modelTruthCensusBytes ?? null,
+    sabArena: parts?.sabArena ?? null,
+    poseTable,
+    gameplayFactChannel: parts?.gameplayFactChannel ?? null,
+    ...(parts?.renderTableForWorker ? { renderTable: parts.renderTableForWorker } : {}),
+    ...(clockMode === 'worker-local'
+      ? { eventRing: parts?.leanRingShared ? parts.leanRingBuffer : { spillOnly: true } } : {}),
+    combatDrawTransport: clockMode === 'worker-local'
+      ? (poseTable && sab !== false ? 'shared' : 'transfer') : null,
+    ...(parts?.poseChannel ? { posePort: parts.poseChannel.port2 } : {}),
+    ...(parts?.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
+    systemProfile: systemProfile ?? simInitSystemProfile(),
+  };
+}
+
+/** Transfer list for an init payload: the pose port and the census bytes, when present. */
+export function simInitTransferList(payload, parts) {
+  const transfer = [];
+  if (parts?.poseChannel) transfer.push(parts.poseChannel.port2);
+  if (payload?.modelTruthCensusBytes) transfer.push(payload.modelTruthCensusBytes);
+  return transfer;
 }
 
 // The channel contract simLaneMain consumes. A browser Worker is the default;
@@ -172,6 +318,7 @@ export function getSimWorkerChannel() {
 export function startSimWorker({
   channelFactory, WorkerImpl, url, now = wallNowMs,
   profile = 'production', bootRehearsal = true, scenarioContract = null, contractPromise = null,
+  initFields = null, censusUrl = null, censusFetchText = null,
 } = {}) {
   if (liveSimWorkerChannel) return liveSimWorkerChannel;
   const channel = typeof channelFactory === 'function'
@@ -187,6 +334,7 @@ export function startSimWorker({
     if (liveSimWorkerChannel === channel) liveSimWorkerChannel = null;
     terminateChannel?.();
   };
+  let preparePosted = false;
   const postPrepare = (contract) => {
     const msg = {
       kind: 'prepare', profile, bootRehearsal,
@@ -195,6 +343,7 @@ export function startSimWorker({
     if (contract?.path != null) msg.scenarioContractPath = contract.path;
     if (contract?.sha256 != null) msg.scenarioContractHash = contract.sha256;
     channel.post(msg);
+    preparePosted = true;
   };
   if (contractPromise && typeof contractPromise.then === 'function') {
     // A late post into a terminated channel is a teardown already decided;
@@ -210,6 +359,85 @@ export function startSimWorker({
       try { terminateChannel?.(); } catch (_) { /* already failing */ }
       throw error;
     }
+  }
+  // Init at title: when the caller supplies the spawn-time fields (main.js at
+  // module evaluation), allocate the parts now, fetch the census bytes in
+  // parallel with the contract, and post init right after prepare. The lane
+  // adopts channel.simInitParts and the ready reply for channel.simInitSeq
+  // whenever bootBody builds it — possibly long after the worker answered,
+  // so a ready that lands before the lane registers is buffered here and
+  // replayed to the first registrant (deferred to a microtask, like the
+  // buffered-error replay, so the lane's pending-init entry exists by then).
+  // A census fetch failure posts init without bytes: the worker falls back
+  // to its own census download from modelTruthCensusUrl, as before.
+  if (initFields && typeof initFields === 'object') {
+    const parts = buildSimInitParts({
+      sab: initFields.sab === true,
+      extendedFlightTiming: initFields.extendedFlightTiming === true,
+      withPoseChannel: initFields.withPoseChannel !== false,
+    });
+    const initSeq = 'sim-init-title';
+    channel.simInitParts = parts;
+    channel.simInitSeq = initSeq;
+    let bufferedReady = null;
+    let readyReplayed = false;
+    if (typeof channel.onMessage === 'function') {
+      const registerHandler = channel.onMessage.bind(channel);
+      registerHandler((msg) => {
+        if (msg?.kind === 'ready' && msg.seq === initSeq && bufferedReady === null) bufferedReady = msg;
+      });
+      channel.onMessage = (cb) => {
+        registerHandler(cb);
+        if (bufferedReady !== null && !readyReplayed) {
+          readyReplayed = true;
+          const msg = bufferedReady;
+          queueMicrotask(() => { try { cb(msg); } catch (_) { /* handler faults are caller bugs */ } });
+        }
+      };
+      channel.simInitReadyResult = () => bufferedReady;
+    }
+    const resolvedCensusUrl = censusUrl
+      ?? runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
+    const censusPromise = (async () => {
+      try {
+        const text = censusFetchText
+          ? await censusFetchText(resolvedCensusUrl)
+          : await fetchBootText(resolvedCensusUrl, { label: 'Model truth census' });
+        if (text == null) return null;
+        if (text instanceof ArrayBuffer) return text;
+        if (ArrayBuffer.isView(text)) return text.buffer.slice(text.byteOffset, text.byteOffset + text.byteLength);
+        return new TextEncoder().encode(String(text)).buffer;
+      } catch (_) { return null; }
+    })();
+    const contractForInit = contractPromise && typeof contractPromise.then === 'function'
+      ? contractPromise.then((contract) => contract, () => null)
+      : Promise.resolve(null);
+    Promise.allSettled([contractForInit, censusPromise]).then(([contractSettled, censusSettled]) => {
+      if (liveSimWorkerChannel !== channel) return;
+      const contract = contractSettled.status === 'fulfilled' ? contractSettled.value : null;
+      try {
+        if (!preparePosted) postPrepare(contract);
+      } catch (_) { return; }
+      const censusBytes = censusSettled.status === 'fulfilled' ? censusSettled.value : null;
+      const { sab: _sab, extendedFlightTiming: _eft, withPoseChannel: _wpc, ...initFieldValues } = initFields;
+      const payload = buildSimInitPayload({
+        parts,
+        seq: initSeq,
+        ...initFieldValues,
+        scenarioContract: contract?.document ?? initFields.scenarioContract ?? null,
+        scenarioContractPath: contract?.path ?? initFields.scenarioContractPath ?? null,
+        scenarioContractHash: contract?.sha256 ?? initFields.scenarioContractHash ?? null,
+        modelTruthCensusUrl: resolvedCensusUrl,
+        modelTruthCensusBytes: censusBytes,
+        sab: initFields.sab,
+      });
+      channel.simInitPayload = payload;
+      try {
+        const transfer = simInitTransferList(payload, parts);
+        if (transfer.length) channel.post(payload, transfer);
+        else channel.post(payload);
+      } catch (_) { /* a terminated channel already decided the teardown */ }
+    });
   }
   return channel;
 }

@@ -2,14 +2,20 @@
 // flight scene, and runs the loop. The skeleton bootstraps a playable scene directly; once the
 // save system is implemented it owns newGame() and this delegates to it.
 import * as THREE from 'three';
-import { getLoadSession } from './core/loadSession.js';
+import { getLoadSession, writeBootMark } from './core/loadSession.js';
+import { defaultSettings } from './core/defaultSettings.js';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
 import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, publishChosenGraphicsProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
-import { startSimWorker, waitForSimWorkerRehearsalBudget } from './runtime/simWorkerChannel.js';
+import {
+  collectSimInitStorageKeys, startSimWorker, waitForSimWorkerRehearsalBudget,
+} from './runtime/simWorkerChannel.js';
+import { createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
+import { RACING_RECORD_STORAGE_KEY } from './systems/racingSteer.js';
+import { RACING_GHOST_STORAGE_KEY } from './systems/racingGhosts.js';
 import { startLoop } from './core/loop.js';
 import { createPresentationJournal } from './core/presentationJournal.js';
 import { entityIsJournaled } from './world/presentationSources.js';
@@ -1337,6 +1343,9 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           newGamePlus: newGamePlus || null,
         });
         const bootResult = (await physicsPrep)?.result;
+        // The per-run boot is its own named stage: init finished under the
+        // title, so this rpc is all Launch still waits on besides the render legs.
+        writeBootMark('sf:boot:new-game-boot');
         if (!bootResult || bootResult.aborted || !isCurrent()) return;
         // state.ui is main-owned — the boot's reset ran against the worker's
         // copy, so replay the same ui write here or the menu screens pinned on
@@ -2190,8 +2199,9 @@ export function bootGameRuntime(handoff) { return boot(handoff); }
 // so the first point main.js itself can start the simulation worker is as
 // this module evaluates — before boot() runs and before bootBody builds the
 // lane. The prepare sent here (once the contract fetch kicked here
-// resolves) starts the worker's boot rehearsal at spawn; the init bootBody
-// sends later skips it (once per worker) and Launch waits
+// resolves) starts the worker's boot rehearsal at spawn, and the init the
+// channel posts right behind it (once its own census fetch lands) builds the
+// worker runtime under the title — bootBody's lane adopts both. Launch waits
 // out only what remains of the spawn-time budget. bootBody adopts this one
 // channel (ctx.simWorkerChannel). Node-side imports have no Worker and
 // spawn nothing; a failed spawn leaves the lane's own construction attempt
@@ -2200,7 +2210,8 @@ let simWorkerContractPromise = null;
 const simWorkerChannel = (() => {
   try {
     if (typeof Worker === 'undefined') return null;
-    if (resolveSimLaneFlags().lane !== 'worker') return null;
+    const laneFlags = resolveSimLaneFlags();
+    if (laneFlags.lane !== 'worker') return null;
     // The prepare gate fields mirror simLaneMain's init payload (profile
     // 'production', bootRehearsal for the worker-local clock). Kick the
     // scenario-contract fetch here: the rehearsal host needs the contract
@@ -2210,8 +2221,33 @@ const simWorkerChannel = (() => {
     simWorkerContractPromise = loadScenarioContract(
       new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
     simWorkerContractPromise.catch(() => {});
+    // Init at title (fh2 …07): the channel builds the whole init payload from
+    // these spawn-time fields and posts init right after prepare, so the
+    // worker's runtime is ready under the title and Launch waits only on the
+    // run itself. The settings snapshot is the title's own: defaults plus the
+    // persisted profile, exactly what the title chunk applied. A title edit
+    // after this snapshot reaches the worker through the existing title-edit
+    // replay at handoff. The init seed is this spawn's wall clock; the run's
+    // seed and loadout still ride newGameBoot. The channel fetches its own
+    // census copy here — bootBody's loadModelTruthCensus below stays the
+    // render side's copy and nothing awaits it before init any more.
+    const initSettingsProbe = { settings: defaultSettings() };
+    bootstrapProfileSettingsBeforeRegistry(initSettingsProbe);
     return startSimWorker({
       profile: 'production', bootRehearsal: true, contractPromise: simWorkerContractPromise,
+      censusUrl: runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url),
+      initFields: {
+        seed: (Date.now() & 0x7fffffff) >>> 0,
+        settings: initSettingsProbe.settings,
+        timeScale: 0,
+        timeEffectsSnapshot: null,
+        sab: laneFlags.sab === true,
+        extendedFlightTiming: laneFlags.extendedFlightTiming === true,
+        domainMirroring: createDomainMirroringProfile(laneFlags.domainProfile || 'station'),
+        ...collectSimInitStorageKeys({
+          racingKeys: [RACING_RECORD_STORAGE_KEY, RACING_GHOST_STORAGE_KEY],
+        }),
+      },
     });
   } catch (_) { return null; }
 })();
