@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 <!-- LIFETIME: VOLATILE -->
 <!-- HISTORY-2026-11-20 -->
 > **History, not instructions (2026-11-20).** This file no longer assigns, orders or blocks any work.

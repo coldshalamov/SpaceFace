@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 # DIRECTOR-BRIEF: the game hiding in here, what is wrong with it today, and the order we fix it (2026-12-02)
 
 **Who wrote this:** the director the owner brought in on 2026-12-02 to run the last stretch of development.

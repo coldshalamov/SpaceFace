@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 <!-- LIFETIME: LIVE — the only active engine/performance plan. Supersedes SPEED_CHECKLIST.md. -->
 # Engine plan (lead, 2026-12-04)
 

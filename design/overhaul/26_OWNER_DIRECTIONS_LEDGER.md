@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 # 26 — Owner directions ledger (every idea, where it lives, whether it is done)
 
 The owner, 2026-11-30: "I don't want you to get focused on one thing I've told you and not pay attention to the others,

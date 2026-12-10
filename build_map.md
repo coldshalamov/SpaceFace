@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 # SpaceFace Build Map — the big chunks of work
 
 **This file is the plan of work.** Big chunks for powerful agents live here, as do ideas that still

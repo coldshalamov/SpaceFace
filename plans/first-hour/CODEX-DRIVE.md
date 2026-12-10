@@ -6,6 +6,16 @@ edits it while managers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10 11:10: Show list overlaps, settled by the lead.**
+  - `fh2-show-first-light-answerer`: **do not build.** `fh2-converge-first-light-offer-delete` wins (one path, the
+    prompt goes away).
+  - `fh2-show-swarm-worker-death`: build it **on top of** the existing worker heartbeat and restart path
+    (`fh2-engine-boot-save-input-17-worker-heartbeat-restart`; check whether it has landed). The restart must land
+    the player in round 1 with the armory stop. Never add a second death handler.
+  - `fh2-show-warm-shader-samples`: extend the **one** existing program table and warm-up path so it covers every
+    variant a first fight uses. Never add a second warm-up.
+  - The 49 new `fh2-u-*` jobs from the plan unification are **not today's work.**
+
 - **12-10 10:40: A check:sim red is NOT a revert signal until the lead posts "check:sim green at <sha>" here.** Today's
   intended sim changes move the 47-A golden, and the golden is re-recorded by the lead only. When your batched
   check:sim is red, do two things and nothing more:

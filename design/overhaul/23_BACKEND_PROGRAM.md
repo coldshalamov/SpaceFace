@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 # 23 — The backend program, ranked by return
 
 2026-11-29. Reference for making SpaceFace run like a shipped game (the work list is `plans/first-hour/fh2-jobs.json`; this page is not an order). Rows were ranked top to bottom. Each row is ranked

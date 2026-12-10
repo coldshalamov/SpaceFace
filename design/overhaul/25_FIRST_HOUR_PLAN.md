@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 # 25 — The first hour, made professional (historical reference, not a plan; the work list is plans/first-hour/fh2-jobs.json; written 2026-11-30 → 2026-12-01 evening)
 
 Lead: Claude Opus (director seat). Owner, 2026-11-30: he plays the game in front of people tomorrow evening.

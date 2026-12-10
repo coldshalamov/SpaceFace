@@ -1,3 +1,5 @@
+> **HISTORY ONLY (12-10).** This is not the plan and gives no orders. The plan is `plans/first-hour/README.md`.
+
 # The game — the design authority
 
 **This folder is what SpaceFace is.** When any other document disagrees with it, this folder wins
