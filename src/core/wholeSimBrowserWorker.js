@@ -1017,6 +1017,7 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
 
 let chain = Promise.resolve();
 let rehearsed = false;
+let rehearsalReceipt = null;
 let sabEnv = null;
 let directiveDecodeFailed = false;
 
@@ -2264,31 +2265,43 @@ async function primeCombatPictureOpening(token) {
   }
 }
 
+// Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
+// its own host so the combat paths are compiled and optimised before the player's first
+// fight instead of inside it. Once per worker — a `prepare` at spawn runs it (the payload
+// carries the same profile/bootRehearsal gate fields init carries), and the init that
+// follows then skips it. A real browser worker only (node fixtures drive this module
+// through a stub self). Returns the receipt, or null when it did not run here.
+async function runBootRehearsalOnce(msg) {
+  if (rehearsed || msg.profile !== 'production' || msg.bootRehearsal !== true
+    || typeof WorkerGlobalScope === 'undefined') return rehearsalReceipt;
+  rehearsed = true;
+  rehearsalReceipt = await rehearseSimWorkload(createSimHost, { scenarioContract: msg.scenarioContract || null });
+  // The rehearsal ran in this realm: give storage and the Crucible record runtime back clean.
+  reclaimLaneStorage();
+  try { resetCrucibleRuntime(); } catch (_) { /* nothing to reset */ }
+  return rehearsalReceipt;
+}
+
 // One directive, one dispatch — shared by the pre-arm message path and the
 // post-arm ring park loop. Returns true only for 'shutdown'.
 async function dispatchDirective(msg) {
   if (directiveDecodeFailed) return true;
   try {
-    if (msg.kind === 'init') {
+    if (msg.kind === 'prepare') {
+      // Spawn-time rehearsal: the fight runs now, while the title is still
+      // streaming in, so init (and Launch behind it) never waits on it.
+      await runBootRehearsalOnce(msg);
+    } else if (msg.kind === 'init') {
       // Simulation publishes authored source strings; locale selection belongs to the main
       // presentation owner. Optional keyed catalogs must not delay this realm's init.
       // The bytes ride the init zero-copy when the main thread already downloaded them —
       // the network fetch is only the fallback (a restart, a node fixture, a hiccup-free path).
       if (msg.modelTruthCensusBytes) installModelTruthCensusBytes(msg.modelTruthCensusBytes);
       else await loadModelTruthCensus(msg.modelTruthCensusUrl);
-      // Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
-      // its own host so the combat paths are compiled and optimised before the player's first
-      // fight instead of inside it. Once per worker.
-      let bootRehearsal = null;
-      if (!rehearsed && msg.profile === 'production' && msg.bootRehearsal === true
-        // A real browser worker only (node fixtures drive this module through a stub self).
-        && typeof WorkerGlobalScope !== 'undefined') {
-        rehearsed = true;
-        bootRehearsal = await rehearseSimWorkload(createSimHost, { scenarioContract: msg.scenarioContract || null });
-        // The rehearsal ran in this realm: give storage and the Crucible record runtime back clean.
-        reclaimLaneStorage();
-        try { resetCrucibleRuntime(); } catch (_) { /* nothing to reset */ }
-      }
+      // The spawn-time prepare already ran the boot rehearsal; this is the
+      // once-per-worker fallback for a worker spawned without one. The
+      // receipt rides the ready reply either way.
+      const bootRehearsal = await runBootRehearsalOnce(msg);
       combatDrawTransport = msg.profile === 'production' && msg.clockMode === 'worker-local'
         && ['shared', 'transfer'].includes(msg.combatDrawTransport)
         ? msg.combatDrawTransport : null;
