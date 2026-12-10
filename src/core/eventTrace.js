@@ -15,6 +15,7 @@ export const DEFAULT_TRACE_EVENTS = Object.freeze([
   'combat:beamStop',
   'projectile:hit',
   'entity:killed',
+  'swarm:word',
   'player:death',
   'player:respawn',
   'ai:stateChange',

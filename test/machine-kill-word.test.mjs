@@ -145,7 +145,7 @@ test('a heavy hull bitten but not killed, shot dead ticks later, gets no machine
   assert.equal(heavy.alive, true, 'the bite only wounded the heavy hull (mass cap below its hull)');
   assert.deepEqual(words, [], 'a non-lethal bite speaks no word');
 
-  // The pilot finishes it by hand half a second later — a plain 1x gun kill.
+  // The pilot finishes it by hand half a second later.
   state.tick += 30;
   state.simTime += 0.5;
   heavy.alive = false;
@@ -153,5 +153,6 @@ test('a heavy hull bitten but not killed, shot dead ticks later, gets no machine
     id: heavy.id, killerId: pilot.id, pos: { ...heavy.pos },
     presentation: buildKillPresentationReceipt(state, heavy, pilot.id, null),
   });
-  assert.deepEqual(words, [], 'a stale bite receipt must not crown a later gun kill PRESSED x2.5');
+  assert.deepEqual(words.filter((word) => word.cause === 'machine'), [],
+    'a stale bite receipt must not crown a later gun kill PRESSED x2.5');
 });

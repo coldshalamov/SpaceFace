@@ -3,6 +3,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { combat } from '../src/systems/combat.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 
 function mount() {
@@ -54,4 +58,79 @@ test('per-kill popups paint nothing', () => {
   bus.emit('swarm:killPopup', { pos: { x: 0, z: 0 }, word: 'PUNCHED', score: 100 });
   assert.deepEqual(live(), []);
   swarmJuiceHud.destroy();
+});
+
+function bootSim(t) {
+  const state = createGameState(4);
+  state.mode = 'flight';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+  Object.assign(state.run, { phase: 'active', wave: 1 });
+  const player = { id: state.nextEntityId++, type: 'ship', alive: true, team: 0 };
+  state.playerId = player.id;
+  state.entities.set(player.id, player);
+  const bus = createBus();
+  const ctx = { state, bus, helpers: {} };
+  const combatSystem = Object.create(combat);
+  const juiceSystem = Object.create(swarmJuice);
+  combatSystem.init(ctx);
+  juiceSystem.init(ctx);
+  t.after(() => juiceSystem.destroy());
+
+  const words = [];
+  bus.on('swarm:word', (p) => words.push({ tick: state.tick, ...p }));
+  function kill(tick, mass = 16, lethal = { origin: { kind: 'weapon' } }) {
+    state.tick = tick;
+    state.simTime = tick / 60;
+    const id = state.nextEntityId++;
+    const victim = {
+      id, type: 'ship', alive: true, team: 1, mass, pos: { x: id, z: -4 },
+      data: { runCohort: 'survival', stuntThreat: { baseScore: 120, credits: 4 } },
+    };
+    state.entities.set(id, victim);
+    combatSystem.kill(victim, player.id, lethal);
+    assert.equal(victim.alive, false);
+    return victim.pos;
+  }
+  return { kill, words };
+}
+
+test('ordinary Swarm kills mark DOUBLE and TRIPLE inside the kill window', (t) => {
+  const { kill, words } = bootSim(t);
+  kill(60);
+  assert.deepEqual(words, []);
+  const doublePos = kill(75);
+  const triplePos = kill(90);
+  kill(130);
+  assert.deepEqual(words, [
+    { tick: 75, pos: doublePos, word: 'DOUBLE', score: 120, credits: 4, mult: null, kind: 'multi' },
+    { tick: 90, pos: triplePos, word: 'TRIPLE', score: 120, credits: 4, mult: null, kind: 'multi' },
+  ]);
+});
+
+test('a capital death marks one hero even when the same kill qualifies as a multi', (t) => {
+  const { kill, words } = bootSim(t);
+  kill(60);
+  const pos = kill(75, 240);
+  kill(75, 240);
+  assert.deepEqual(words.map((w) => [w.tick, w.pos, w.kind]), [[75, pos, 'hero']]);
+});
+
+test('a collision receipt credits a thrown heavy kill as a hero', (t) => {
+  const { kill, words } = bootSim(t);
+  const lethal = {
+    origin: { kind: 'collision' },
+    packet: {
+      source: {
+        kind: 'collision_craft',
+        collisionPresentation: {
+          surface: 'craft',
+          provenance: { tag: 'massline_throw', appliedTick: 57 },
+        },
+      },
+    },
+  };
+  kill(60, 55, lethal);
+  assert.deepEqual(words, []);
+  const pos = kill(120, 110, lethal);
+  assert.deepEqual(words.map((w) => [w.tick, w.pos, w.kind, w.mult]), [[120, pos, 'hero', 2.5]]);
 });
