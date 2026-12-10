@@ -33,13 +33,71 @@ const registryFacade = (rt) => ({ get: (n) => rt.getSystem(n), ctx: { state: rt.
 
 let S = null; // the live replay
 
-/** --follow=boss (look-dev only): after the gameplay camera has posed for the player, slide it over so the live
- *  capital boss's mouth point is the frame centre. Same height and pitch; the gameplay camera is not touched. */
+/** Hand-built sandbox launch for a space-level arena start (Lagrange/Cryo -- no behaviour-lock replay exists).
+ *  Same shape swarmLaunchConfig builds, with the arena asked for instead of its hardcoded helios_core:
+ *  validateCombatLabSetup/applySandboxSetup read survivalSetup.arenaId (src/ui/sandbox/sandboxSetup.js) and
+ *  place the pilot at that arena's COMBAT_LAB spawn, where round planning anchors the level so the pilot's
+ *  launch position IS the authored start pocket (swarmSpaceLevelRuntime). */
+export function buildArenaStartScene(arenaId, seed = 73311, hullId = 'ship_hornet') {
+  return {
+    seed,
+    survivalRuleset: 'swarm',
+    openArmoryBeforeRound1: false,
+    zeroScrapOpening: true,
+    survivalSetup: {
+      schema: 'spaceface.combatLabSetup.v1',
+      hullId,
+      loadout: [{ slotIndex: 0, defId: 'wpn_autocannon_m' }],
+      enemyPackageId: 'physics_swarm',
+      arenaId,
+      seed,
+      wave: 1,
+    },
+  };
+}
+
+/** Camera follow flags (look-dev only; per-still `look.follow` in world-stills.mjs): after the gameplay camera
+ *  has posed for the player, slide it over so a named target is the frame centre. Same height and pitch; the
+ *  gameplay camera is not touched. 'boss' = the live capital boss's mouth point; 'station' = the nearest
+ *  station entity; 'scene:<name>' = the named scene object (e.g. 'Foundry wall tag', "Kiln's tally board"). */
 function followShift() {
-  if (!window.__wsFlags || window.__wsFlags.follow !== 'boss') return;
+  const follow = window.__wsFlags && window.__wsFlags.follow;
+  if (!follow) return;
   const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
+  if (!r || !r.camera || !pl) return;
+  if (follow === 'station') {
+    let best = null, bestD = Infinity;
+    for (const e of st.entityList) {
+      if (e.alive === false || e.type !== 'station') continue;
+      const d = Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (!best) return;
+    r.camera.position.x += best.pos.x - pl.pos.x;
+    r.camera.position.z += best.pos.z - pl.pos.z;
+    r.camera.updateMatrixWorld(true);
+    return;
+  }
+  if (typeof follow === 'string' && follow.startsWith('scene:')) {
+    const name = follow.slice('scene:'.length);
+    let target = null;
+    r.scene.traverse((o) => { if (!target && o.name === name) target = o; });
+    if (!target) return;
+    // Baked setpieces (the wall tag) sit at the scene origin with hall-local geometry, so their mesh
+    // position is not the feature's place: the world bounding-box centre is.
+    const v = new THREE.Vector3();
+    new THREE.Box3().setFromObject(target).getCenter(v);
+    r.camera.position.x += v.x - pl.pos.x;
+    r.camera.position.z += v.z - pl.pos.z;
+    // Scene targets can stand off the flight plane (a wall tag, the gatehouse-roof board): lift the camera
+    // by the same height so the target lands centre-frame instead of cropped at the top edge.
+    r.camera.position.y += v.y - (pl.pos.y || 0);
+    r.camera.updateMatrixWorld(true);
+    return;
+  }
+  if (follow !== 'boss') return;
   const fights = st.capitalBossEncounters && st.capitalBossEncounters.fights;
-  if (!r || !r.camera || !pl || !fights) return;
+  if (!fights) return;
   for (const id in fights) {
     const rec = fights[id], boss = rec && !rec.terminal && st.entities.get(rec.bossId);
     if (!boss || boss.alive === false) continue;
@@ -100,8 +158,12 @@ export const api = {
   async start(spec, { seed }) {
     await loadModelTruthCensus('/src/data/modelTruthCensus.json');
     const b = spec.boot;
-    const swarm = b.kind === 'swarm';
-    const launch = swarm ? swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 }) : null;
+    const arenaStart = b.kind === 'arena-start';
+    const place = b.kind === 'adventure-place';
+    const swarm = b.kind === 'swarm' || arenaStart;
+    const launch = arenaStart ? buildArenaStartScene(b.arenaId, b.seed, b.hullId || 'ship_hornet')
+      : swarm ? swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 })
+      : place ? { sectorId: b.sectorId } : null;
     const rt = createAuthoritativeRuntime({ profileId: 'production', seed: b.seed, nodeSafeOnly: true });
     // The renderer is attached after the replay reaches its tick (attach()). Attached earlier it takes part in the run:
     // the Foundry round-start hold waits on its asset stock, so the round phase would then depend on load timing.
@@ -118,6 +180,11 @@ export const api = {
     const boot = await runNewGameSimBoot({
       state: rt.state, helpers: rt.getHelpers(), bus: rt.bus, registry, opts, awaitPhysicsPrep: true,
       beforeScenePrepared: async () => {
+        if (place) {
+          // Retarget the New Game at the named sector through the same sandbox sector seam a launch uses.
+          applySandboxSetup({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry }, launch);
+          return true;
+        }
         if (!swarm) return false;
         const applied = applySandboxSetup({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry }, launch);
         return applied && applied.ok === true;

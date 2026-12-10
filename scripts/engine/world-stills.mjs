@@ -41,7 +41,49 @@ export const STILLS = [
   { id: 'boss-iron-maw-t800', replay: 'boss-iron_maw', tick: 800, covers: 'Swarm boss, Iron Maw round' },
   { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside a station' },
   { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
+  // Place stills (fh2-look-world-place-stills): every place at play zoom, so each look job shoots a named stage.
+  // `look.follow` is a host camera flag: 'boss' | 'station' (nearest station entity) | 'scene:<object name>'.
+  { id: 'foundry-r1-t000', replay: 'swarm-r1', tick: 1, covers: 'Foundry round 1 reveal frame (start pocket)' },
+  { id: 'foundry-wall-t100', replay: 'swarm-r1', tick: 100, covers: 'Foundry gatehouse wall tag, camera centred on the tag', look: { follow: 'scene:Foundry wall tag' } },
+  { id: 'foundry-between-rounds', replay: 'swarm-chain', tick: 1200, covers: 'Foundry tally board on the gatehouse roof, camera centred on the board (round 1, lamps lit)', look: { follow: "scene:Kiln's tally board" } },
+  { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 400, covers: 'Iron Maw boss entry frame, camera centred on the boss', look: { follow: 'boss' } },
+  { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
+  { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
+  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station' } },
+  { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb and core vortex in frame' },
+  { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb in frame' },
 ];
+
+/** Hand-built spec for a space-level Swarm start (no behaviour-lock replay exists for these arenas). The host
+ *  (host.mjs buildArenaStartScene) turns boot.kind 'arena-start' into a sandbox survival launch in that arena. */
+export function arenaStartSpec(arenaId) {
+  return {
+    id: `arena-start:${arenaId}`,
+    ticks: 900,
+    boot: { kind: 'arena-start', arenaId, seed: 73311, hullId: 'ship_hornet', wave: 1 },
+    driver: { kind: 'idle' },
+  };
+}
+
+/** Hand-built spec for a named Adventure place (a sector arrival frame, no replay needed). The host turns
+ *  boot.kind 'adventure-place' into a New Game retargeted at boot.sectorId via the sandbox sector seam. */
+export function placeSpec(sectorId) {
+  return {
+    id: `place:${sectorId}`,
+    ticks: 900,
+    boot: { kind: 'adventure-place', sectorId, seed: 73311 },
+    driver: { kind: 'idle' },
+  };
+}
+
+/** The host spec a still row boots from: its replay manifest entry, or the hand-built arena-start/place spec. */
+export function specForStill(still, manifest) {
+  if (still.arenaStart) return arenaStartSpec(still.arenaStart);
+  if (still.place) return placeSpec(still.place);
+  const spec = (manifest.replays || []).find((r) => r.id === still.replay);
+  if (!spec) throw new Error(`still ${still.id}: replay ${still.replay} not in manifest`);
+  return spec;
+}
 
 const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
   '--force-color-profile=srgb', '--disable-lcd-text', '--font-render-hinting=none'];
@@ -50,7 +92,7 @@ const CHROMIUM_ARGS = process.env.WS_SOFTWARE ? SOFTWARE_ARGS : GPU_ARGS;
 
 async function shootGroup(server, pw, replay, stills, log, flags = {}) {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-  const spec = manifest.replays.find((r) => r.id === replay);
+  const spec = specForStill(stills[0], manifest);
   const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
   const out = [];
   try {
@@ -148,7 +190,7 @@ async function runAll(wanted, flags = {}) {
     // The checkout is shared and source files change under the server; one retry rides out a half-written file.
     for (let attempt = 1; ; attempt++) {
       try {
-        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log, flags);
+        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log, { ...flags, ...(stills[0].look || {}) });
         // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
         if (attempt < 2 && got.some((g) => g.settle && g.settle.settled === false)) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
         results.push(...got); break;
@@ -233,7 +275,7 @@ async function main() {
     const id = r.still.id, file = join(STILL_DIR, `${id}.png`);
     if (command === 'record') {
       writeFileSync(file, r.png);
-      index.stills[id] = { replay: r.still.replay, tick: r.still.tick, covers: r.still.covers, pop: r.pop, draw: r.draw,
+      index.stills[id] = { replay: r.still.replay || (r.still.arenaStart ? `arena-start:${r.still.arenaStart}` : r.still.place ? `place:${r.still.place}` : null), tick: r.still.tick, covers: r.still.covers, pop: r.pop, draw: r.draw,
         scene: { meshes: r.settle.scene.meshes, triangles: r.settle.scene.tris, authored: r.settle.scene.authored } };
       console.log(`RECORDED ${id}  ${drawText(r.draw)}  fallbacks ${r.fallbacks}  pop ${r.pop.digest} (${r.pop.n} bodies)`);
       continue;
