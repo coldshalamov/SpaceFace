@@ -296,6 +296,46 @@ export function createWeaponImpactVfxMethods({
     });
   },
 
+  // A bounced bolt survives its contact, so the sim announces the bounce beside the hit — but
+  // the hit's committed picture is snapshotted in the worker before the weapons handler resolves
+  // the bounce, so the snapshot cannot carry it. Hold the bounce receipt by projectile until the
+  // committed hit presents, then draw its fan once at that presented surface (see _onProjectileHit).
+  // Bounded: a bounce whose hit never presents (an ambient contact the outcome lane dropped) is
+  // evicted oldest-first and simply draws nothing.
+  _noteProjectileBounce(p) {
+    if (!p) return;
+    if (p.projectileId == null) {
+      // No contact identity to pair on: keep the immediate fan.
+      this._weaponPresenter?.handleBounce(p);
+      return;
+    }
+    let pending = this._pendingProjectileBounces;
+    if (!pending) pending = this._pendingProjectileBounces = new Map();
+    const key = String(p.projectileId);
+    pending.delete(key);
+    if (pending.size >= 64) {
+      const oldest = pending.keys().next();
+      if (!oldest.done) pending.delete(oldest.value);
+    }
+    pending.set(key, {
+      x: Number(p.x) || 0, z: Number(p.z) || 0,
+      nx: Number(p.nx) || 0, ny: Number(p.ny) || 0,
+      weaponId: p.weaponId ?? null, rank: p.rank ?? null,
+      projectileId: p.projectileId, ownerId: p.ownerId ?? null, targetId: p.targetId ?? null,
+    });
+  },
+
+  _takeProjectileBounce(p) {
+    if (!p || p.projectileId == null || !this._pendingProjectileBounces) return null;
+    const key = String(p.projectileId);
+    const bounce = this._pendingProjectileBounces.get(key);
+    if (!bounce) return null;
+    if (bounce.targetId != null && p.targetId != null && bounce.targetId !== p.targetId) return null;
+    if (bounce.ownerId != null && p.ownerId != null && bounce.ownerId !== p.ownerId) return null;
+    this._pendingProjectileBounces.delete(key);
+    return bounce;
+  },
+
   // resolve a heading angle from a payload `dir` that may be a number (radians), a {x,z} vector, or
   // absent (fall back to the owner entity's rotation, else +X).
   _dirAngle(dir, ownerId) {
@@ -344,8 +384,21 @@ export function createWeaponImpactVfxMethods({
       this._noteWeaponHitScar(pos, tgt, wax / wl, waz / wl, profile);
     }
     let presenterHit = null;
+    // The bounce is resolved after the worker snapshots this contact, so it cannot ride the
+    // snapshot: its receipt waited on this presenter (see _noteProjectileBounce) and is carried
+    // onto the committed contact here. The bounce fan is the contact's one flash — drawn at this
+    // presented surface instead of the hit fan beside it.
+    const bounce = this._takeProjectileBounce(p);
+    if (bounce) {
+      p.bounced = bounce;
+      bounce.x = pos.x;
+      bounce.z = pos.z;
+      if (p.weaponId != null) bounce.weaponId = p.weaponId;
+    }
     if (this._weaponPresenter) {
-      presenterHit = this._weaponPresenter.handleHit(p, hitShield);
+      presenterHit = bounce
+        ? this._weaponPresenter.handleBounce(bounce)
+        : this._weaponPresenter.handleHit(p, hitShield);
     }
     {
       // Each family hits the way it plays: hose pin-pricks, thump wallop (vfx/kit/powerFx.js).
@@ -389,12 +442,16 @@ export function createWeaponImpactVfxMethods({
     const sparkEnergy = Math.max(0, p.damage ?? p.amount ?? 18);
     const sparkCount = (2 + sparkEnergy / 8) * (recipe.hull.sparks ? 1 : 0.65) * (reducedSparks ? 0.5 : 1);
     const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
-    if (contact) contact.sparksPictured = true;
-    if (!this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed)) {
-      const reach = Math.min(1.8, (0.8 + sparkEnergy / 150) * (recipe.hull.sparkScale || 1))
-        * (reducedSparks ? 0.65 : 1);
-      this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.05, 18 * reach, 60 * reach,
-        sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
+    // Bare hull/armor throws the pooled hot-spark fan; an intact shield is a field — the shield
+    // presenter owns its contact and no hull sparks spray off it.
+    if (!hitShield) {
+      if (contact) contact.sparksPictured = true;
+      if (!this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed)) {
+        const reach = Math.min(1.8, (0.8 + sparkEnergy / 150) * (recipe.hull.sparkScale || 1))
+          * (reducedSparks ? 0.65 : 1);
+        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.05, 18 * reach, 60 * reach,
+          sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
+      }
     }
     if (presenterHit && !keepLegacyHit) return;
     const materialColor = hitShield ? this._shieldColor(fid) : profile.accentColor;
@@ -691,9 +748,9 @@ export function createWeaponImpactVfxMethods({
       const tx = -nz;
       const tz = nx;
       this._spawnProjectileTrailStreak(pos.x, 0.18, pos.z, 0.18, 0.21 * scale, 3.4 * scale,
-        0.48, shieldColor, 0, 0, tx, tz);
+        0.48, materialColor, 0, 0, tx, tz);
       this._spawnProjectileTrailStreak(pos.x, 0.18, pos.z, 0.18, 0.19 * scale, 2.7 * scale,
-        0.38, shieldColor, 0, 0, -tx, -tz);
+        0.38, materialColor, 0, 0, -tx, -tz);
     }
     // The contact receipt resolved above owns the light too: `combat:damage` for the same
     // attacker/target/tick shares this record and will not light a second contact.
@@ -702,7 +759,7 @@ export function createWeaponImpactVfxMethods({
       { x: pos.x, z: pos.z },
       hitShield ? 'shield' : 'impact',
       {
-        color: hitShield ? shieldColor : profile.accentColor,
+        color: materialColor,
         peak: profile.lightPeak * scale,
         distance: 110 * scale,
       },

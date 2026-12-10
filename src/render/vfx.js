@@ -3072,8 +3072,10 @@ export const vfx = {
     add('combat:beamStop', (p) => this._onBeamStop(p), { committedPresentation: true });
     add('projectile:hit', committedImpact((p) => this._onProjectileHit(p)), { committedPresentation: true });
     // Rank bounce flash (fh2-feel-swarm-curve-08): the sim announces every spec bounce with its
-    // surface normal; the weapon presenter draws the one short fan at that point.
-    add('projectile:bounced', committedImpact((p) => { if (this._weaponPresenter) this._weaponPresenter.handleBounce(p); }));
+    // surface normal. The matching hit presents on the committed lane after this receipt lands,
+    // and its snapshot cannot carry the bounce (resolved later, in the weapons handler) — so hold
+    // the bounce here and let the committed contact draw the one fan at its presented surface.
+    add('projectile:bounced', committedImpact((p) => this._noteProjectileBounce(p)));
     add('projectile:bank', (p) => this._onArcadeBankShot(p, 'projectile:bank'));
     add('projectile:ricochet', (p) => this._onArcadeBankShot(p, 'projectile:ricochet'));
     add('combat:bankShot', (p) => this._onArcadeBankShot(p, 'combat:bankShot'));
