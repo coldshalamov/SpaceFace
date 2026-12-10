@@ -1740,6 +1740,10 @@ ${PA} .sx-dh__station {
    every owner plate, so the inset holds over the P spray rule at yard ports. */
 ${PAY} :is(.sxb-berth__name, .sx-dh__station, .sx-cc__name) { text-shadow:0 1px 0 rgb(0 0 0 / .55) !important; }
 ${PMY} :is(.sxb-berth__name, .sx-dh__station, .sx-cc__name) { text-shadow:0 1px 0 rgb(0 0 0 / .55) !important; }
+/* forced colours: deckplate drops .dp-title__name's shadow in HC, but the berth spray and the
+   yard inset above are !important and would blur a double glyph for HC players at every dock.
+   Matched-reach removals (round-titles parity): flat system-palette names under forced colours. */
+@media (forced-colors:active){ ${P} .sxb-berth__name{text-shadow:none !important} ${PA} :is(.sx-cc__name,.sx-dh__station){text-shadow:none !important} ${PAY} :is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important} ${PMY} :is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important} }
 ${PA} .sx-dh__door {
   margin:0; font-family:${TITLE}; font-size:28px; font-weight:700; line-height:1.05; letter-spacing:.01em; color:#f4f7f5;
 }

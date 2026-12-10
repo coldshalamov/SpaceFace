@@ -641,6 +641,9 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
 
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
+/* forced colours: the spray edge is colourwork — high-contrast players get the flat
+   system-palette title, matching the round-titles parity fix. */
+@media (forced-colors:active){ ${RO} .sf-runover__title{text-shadow:none !important} }
 `;
 
 export function injectRunOverLayouts(doc = globalThis.document) {

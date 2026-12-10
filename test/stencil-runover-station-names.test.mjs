@@ -47,3 +47,18 @@ test('the station name plates are stencil; yard ports add the 1px dark inset', (
     assert.match(rule, /text-shadow:0 1px 0 rgb\(0 0 0 \/ \.55\) !important/, '1px dark inset on yard/outlaw names');
   }
 });
+
+test('forced-colors players get flat stencil titles: every spray/inset shadow is dropped at matched reach', () => {
+  const hcRun = RUN_OVER_CSS.match(/@media \(forced-colors:active\)\{[^@]*\.sf-runover__title\{text-shadow:none !important\}[^@]*\}/);
+  assert.ok(hcRun, 'Run Over sheet carries the forced-colors shadow removal for the title');
+  const hcStart = STATION_STANDARD_CSS.indexOf('@media (forced-colors:active)');
+  assert.ok(hcStart >= 0, 'station sheet carries a forced-colors block');
+  const hcEnd = STATION_STANDARD_CSS.indexOf('\n', hcStart);
+  const hcBlock = STATION_STANDARD_CSS.slice(hcStart, hcEnd);
+  assert.match(hcBlock, /\.sxb-berth__name\{text-shadow:none !important\}/,
+    'berth spray is dropped under forced colours (deckplate HC removal parity)');
+  assert.match(hcBlock, /:is\(\.sx-cc__name,\.sx-dh__station\)\{text-shadow:none !important\}/,
+    'hero and dock-header names drop their shadows under forced colours');
+  assert.equal(hcBlock.split(':is(.sxb-berth__name,.sx-dh__station,.sx-cc__name){text-shadow:none !important}').length - 1, 2,
+    'desktop and phone yard reaches both drop the 1px inset under forced colours');
+});
