@@ -85,18 +85,28 @@ globalThis.performance = { now: () => FAKE_NOW_MS };
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};
 
-const { audio, INSTRUCTOR_REPEAT_WINDOW_S } = await import('../src/audio/audioSystem.js');
+const { audio, INSTRUCTOR_REPEAT_WINDOW_S, INSTRUCTOR_BUFFER_WAIT_MS } = await import('../src/audio/audioSystem.js');
+const { configureSharedAudioPcmWorkerClient } = await import('../src/audio/audioPcmWorkerClient.js');
 const { createBus } = await import('../src/core/eventBus.js');
 const barkVoice = await import('../src/audio/barkVoice.js');
 const { SAMPLE_MANIFEST } = await import('../src/audio/sampleLibrary.js');
 
 const failures = [];
+let sectionChain = Promise.resolve();
 function section(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); } catch (err) {
-    failures.push(`${name}: ${err && err.message}`);
-    console.log(`  FAIL ${name}\n       ${err && err.message}`);
-  }
+  sectionChain = sectionChain.then(async () => {
+    try { await fn(); console.log(`  ok  ${name}`); } catch (err) {
+      failures.push(`${name}: ${err && err.message}`);
+      console.log(`  FAIL ${name}\n       ${err && err.message}`);
+    }
+  });
 }
+// Instructor scheduling waits (bounded) for the worker buffer, so live-wire sections
+// settle the chain before asserting plays.
+const settleInstructor = async (ms = 0) => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+};
 
 function makeState() {
   return {
@@ -179,10 +189,11 @@ section('§3 bark_instructor sample: manifest row, on disk, byte-pinned to the r
 // ---------------------------------------------------------------------------
 // §4 — the live wire: tutorial:say → instructor radio treatment
 // ---------------------------------------------------------------------------
-section('§4 tutorial:say plays key click, instructor voice, squelch — once per line', () => {
+section('§4 tutorial:say plays key click, instructor voice, squelch — once per line', async () => {
   const h = boot();
   const line = 'Contract 47-A: the manifest says one mass — your instruments say another.';
   h.bus.emit('tutorial:say', { text: line });
+  await settleInstructor();
   const click = h.plays.filter((p) => p.id === 'sfx_comms_key_click');
   const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
   const tail = h.plays.filter((p) => p.id === 'sfx_comms_squelch_tail');
@@ -204,17 +215,19 @@ section('§4 tutorial:say plays key click, instructor voice, squelch — once pe
   assert.equal(h.plays.filter((p) => p.id === 'sfx_bark_radio').length, 0, 'repeat inside the window must not re-speak');
   // A different line still speaks, and it waits until the first transmission has closed.
   h.bus.emit('tutorial:say', { text: 'Hitch is armed: fire the Pulse Laser S, then let the heat clear.' });
+  await settleInstructor();
   const nextVoice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
   const nextClick = h.plays.filter((p) => p.id === 'sfx_comms_key_click');
   assert.equal(nextVoice.length, 1, 'a new line must speak');
   assert.ok(nextClick[0].opts.startTime >= firstTailAt, 'the next key waits for the squelch');
 });
 
-section('§4b two lines in one tick take the mic in order', () => {
+section('§4b two lines in one tick take the mic in order', async () => {
   const h = boot();
   // The thrust beat does this: a hidden premise, then the visible line, same frame.
   h.bus.emit('tutorial:say', { text: 'Contract 47-A: the manifest says one mass — your instruments say another.' });
   h.bus.emit('tutorial:say', { text: 'Hold thrust until the marker is behind you.' });
+  await settleInstructor();
   const clicks = h.plays.filter((p) => p.id === 'sfx_comms_key_click');
   const voices = h.plays.filter((p) => p.id === 'sfx_bark_radio');
   const tails = h.plays.filter((p) => p.id === 'sfx_comms_squelch_tail');
@@ -225,6 +238,77 @@ section('§4b two lines in one tick take the mic in order', () => {
   assert.ok(clicks[1].opts.startTime >= tails[0].opts.startTime, 'second key starts after the first squelch');
   assert.ok(voices[1].opts.startTime > voices[0].opts.startTime, 'the second voice follows the first');
   assert.ok(voices[1].opts.startTime >= clicks[1].opts.startTime, 'the second voice still follows its own key click');
+});
+
+section('§4c cold cue: the instructor waits for the worker buffer, then key/body/tail schedule together at full length', async () => {
+  // The live producer (tutorial:say on the bus) with the worker seam answering after a
+  // render-like delay: a fresh run has no cached buffer for this line.
+  const pcm = new Float64Array(16000 * 3);
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => new Promise((resolve) => setTimeout(() => resolve(pcm), 30)),
+    requestBedPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const h = boot();
+    const line = 'Contract 47-A: the manifest says one mass — your instruments say another. Tow it clear of the lane, then read the manifest against the scale.';
+    h.bus.emit('tutorial:say', { text: line });
+    assert.equal(h.plays.filter((p) => p.id === 'sfx_bark_radio').length, 0,
+      'a cold cue must not burst the ~1 s register sample while its buffer renders');
+    await settleInstructor(90);
+    const click = h.plays.filter((p) => p.id === 'sfx_comms_key_click');
+    const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
+    const tail = h.plays.filter((p) => p.id === 'sfx_comms_squelch_tail');
+    assert.equal(click.length, 1, 'mic keys once the buffer lands');
+    assert.equal(voice.length, 1, 'voice speaks once');
+    assert.equal(tail.length, 1, 'squelch closes once');
+    assert.ok(voice[0].opts.barkPcmBuffer, 'voice body must be the worker-rendered buffer, not the sample fallback');
+    assert.equal(voice[0].opts.barkPcmBuffer.length, pcm.length, 'buffer length must match the rendered line');
+    const speechDur = barkVoice.resolveInstructorVoice(line).speech.durationS;
+    assert.ok(speechDur > 1.05, 'test line must outlast the register sample');
+    // Key, body and tail were scheduled together off one t0, spanning the full line.
+    assert.ok(voice[0].opts.startTime >= click[0].opts.startTime, 'key click leads the voice');
+    assert.ok(tail[0].opts.startTime - voice[0].opts.startTime >= speechDur - 1e-9,
+      'squelch follows the full-length speech window, not the sample burst');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
+});
+
+section('§4d worker failure: the register sample fallback speaks, within the bounded wait', async () => {
+  // Worker answers null (failure): only now may the sample fallback speak.
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => Promise.resolve(null),
+    requestBedPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const h = boot();
+    h.bus.emit('tutorial:say', { text: 'Hold thrust until the marker is behind you.' });
+    await settleInstructor();
+    const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
+    assert.equal(voice.length, 1, 'worker failure must still speak (sample fallback)');
+    assert.equal(voice[0].opts.barkPcmBuffer, null, 'no buffer on worker failure');
+    assert.equal(voice[0].opts.barkSampleId, 'bark_instructor', 'fallback body is the instructor register sample');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
+  // Worker never answers: the wait is bounded, then the fallback speaks — never a hang.
+  configureSharedAudioPcmWorkerClient({
+    requestBarkPcm: () => new Promise(() => {}),
+    requestBedPcm: () => Promise.resolve(null),
+    dispose() {},
+  });
+  try {
+    const h = boot();
+    h.bus.emit('tutorial:say', { text: 'Hold thrust until the marker is behind you.' });
+    await settleInstructor(INSTRUCTOR_BUFFER_WAIT_MS + 150);
+    const voice = h.plays.filter((p) => p.id === 'sfx_bark_radio');
+    assert.equal(voice.length, 1, 'a silent worker must not hang the line past the bounded wait');
+    assert.equal(voice[0].opts.barkPcmBuffer, null, 'timeout falls back to the register sample');
+  } finally {
+    configureSharedAudioPcmWorkerClient(null);
+  }
 });
 
 section('§5 instructor repeat window is authored and finite', () => {
@@ -251,6 +335,8 @@ section('§7 ui:firstRunSplash:active plays the cold-open swell', () => {
 });
 
 // ---------------------------------------------------------------------------
+
+await sectionChain;
 
 try { audio.destroy(); } catch (_) { /* harness teardown */ }
 console.log('');

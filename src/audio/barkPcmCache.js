@@ -59,6 +59,23 @@ export function requestBarkBuffer(ctx, cache, resolved) {
   return promise;
 }
 
+/**
+ * Bounded await of the worker render: the buffer when it lands within timeoutMs, else null
+ * (the caller keeps its sample fallback; the render still lands in the cache for next time).
+ */
+export function requestBarkBufferWithin(ctx, cache, resolved, timeoutMs) {
+  const promise = requestBarkBuffer(ctx, cache, resolved);
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    promise.then(
+      (buffer) => { clearTimeout(timer); resolve(buffer); },
+      () => { clearTimeout(timer); resolve(null); },
+    );
+  });
+}
+
 /** Synchronous play-path peek: cached buffer or null (and a kicked render on miss). */
 export function cachedBarkBuffer(ctx, cache, resolved) {
   if (!ctx || typeof ctx.createBuffer !== 'function' || !cache || !resolved) return null;
