@@ -6,6 +6,13 @@ it while drivers run, and the newest version wins.
 
 ## Lead notes (newest first; they override anything below)
 
+- **12-10, after the machine crash.** Three jobs were mid-build when the machine went down:
+  `fh2-engine-boot-save-input-40-first-run-graphics-preset`, `fh2-engine-sim-48b` and
+  `fh2-look-world-helios-planet-read`. Their files hold that job's own unfinished Codex edits, so the dirty-file rule
+  does not block these three.
+  - The driver that picks one tells Codex the edits in the job's files (`git diff -- <files>`) are its own
+    unfinished work from a crashed run: finish from them, or remove them hunk by hunk if they are wrong.
+  - Never `git checkout` a whole file without first checking that `git diff` shows only this job's hunks.
 - **12-10.** The drive starts. Lanes and their owners:
   - **sim** and **render**: Codex drivers. This includes 3D looks: Codex's 3D work is the strongest available.
   - **screens** and **assets**: the Ember driver.
