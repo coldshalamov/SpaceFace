@@ -1,7 +1,6 @@
 <!-- HISTORY-2026-11-20 -->
 > **History, not instructions (2026-11-20).** This file no longer assigns, orders or blocks any work.
-> Read it for facts about what was built or planned. The rule and the live board are in the root
-> `AGENTS.md` and `design/overhaul/12_PIPELINE.md`.
+> Read it for facts about what was built or planned. History and reference only; the plan is plans/first-hour/README.md.
 
 # SpaceFace Production System
 
@@ -11,7 +10,7 @@
 > should implement a coherent result across every required integration seam. Campaign roles,
 > submission states, dispatch quotas, and writable-path lanes do not constrain ordinary work.
 
-**Status:** DRAFT, live planning workspace
+**Status:** history
 **Roadmap authority:** `design/vision/ALPHA_PROGRAM.md`
 
 **Unified live status:** `design/program/README.md`. This production folder defines process and

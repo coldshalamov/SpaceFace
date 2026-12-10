@@ -6,8 +6,8 @@ receipts, but it is **not** the current whole-game backlog.
 
 ## Read order
 
-1. [`../program/README.md`](../program/README.md) — sole global status and pickup surface.
-2. [`../../build_map.md`](../../build_map.md) — where admitted Alpha + Depth work is named now.
+1. History and reference only; the plan is plans/first-hour/README.md.
+2. [`../program/README.md`](../program/README.md) and [`../../build_map.md`](../../build_map.md) — older status maps, for facts about the code only.
 3. [`REVAMP_MASTER.md`](REVAMP_MASTER.md) — revamp north star and packet map; recheck its dated
    architecture, ownership, and status claims against the live repo.
 4. The activated `BP-*` packet or detail file.

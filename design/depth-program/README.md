@@ -6,9 +6,8 @@ status system.
 
 ## Read order
 
-1. [`../program/README.md`](../program/README.md) — sole whole-program status and pickup surface.
-2. [`../../build_map.md`](../../build_map.md) — the chunks and reservoir that admit Depth scope and
-   their current next outcomes.
+1. History and reference only; the plan is plans/first-hour/README.md.
+2. [`../program/README.md`](../program/README.md) and [`../../build_map.md`](../../build_map.md) — older status and chunk maps, for facts about the code only.
 3. [`BUILD_PLAN.md`](BUILD_PLAN.md) — canonical 31-chunk Depth scope, dependencies, and acceptance
    intent.
 4. [`PROGRESS_LEDGER.md`](PROGRESS_LEDGER.md) — detailed receipts and chunk evidence; it cannot

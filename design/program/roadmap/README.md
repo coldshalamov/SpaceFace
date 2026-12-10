@@ -1,7 +1,9 @@
 <!-- LIFETIME: STABLE -->
 # Roadmap control files
 
-This directory contains the stable queue index, the execution protocol, executable active packets,
+> History and reference only; the plan is plans/first-hour/README.md.
+
+This directory contains the old queue index, the execution protocol, executable active packets,
 and exact-revision receipts. It does not define permanent file ownership or chronological order in
 prose; the dependency graph supplies integration order, while any thread may take a dependency-front
 unit and finish it.

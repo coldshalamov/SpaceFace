@@ -145,7 +145,7 @@ most 5 bodies per case (`ADVENTURE_SPECTRUM_RESERVE_LIMIT`).
   module exists today (`mod_sensor_post` in `src/data/claimableBodies.js`); it widens reach
   and offers one local rumor card, and nothing links posts into a network.
 
-No job in `plans/first-hour/jobs-v2.json` is named for these. WF-10 is a design brief
+No job in `plans/first-hour/fh2-jobs.json` is named for these. WF-10 is a design brief
 for producing chains, not a list of built features. The Spectrum survey design is already
 built (section 2), and nothing here contradicts `00_RULINGS.md` or `01_THE_GAME.md`.
 

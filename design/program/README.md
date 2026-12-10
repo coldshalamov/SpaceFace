@@ -1,8 +1,7 @@
 <!-- LIFETIME: STABLE -->
 # design/program/ — what lives here
 
-This folder holds the **INFERENCE board** (small, exact work for small agents), the **program banks
-and ticket ledgers** (open work with a standing home), and the fleet runner's packet surface.
+This folder holds the INFERENCE material, the program banks and ticket ledgers, and the fleet runner's packet surface. History and reference only; the plan is plans/first-hour/README.md.
 Everything else that used to live here — landed packets, receipts, old boards — is history and
 lives in git.
 
@@ -53,6 +52,4 @@ banks and ticket ledgers". The folders:
 - [`docs/systems/weapons.md`](../../docs/systems/weapons.md) — the weapons-and-powers audit matrix.
 - [`ORPHAN_HARVEST_*`](./ORPHAN_HARVEST_PLAYBOOK.md), [`WORKTREE_RECOVERY.md`](./WORKTREE_RECOVERY.md) — orphaned-work recovery playbooks.
 
-Work is planned on [`../../build_map.md`](../../build_map.md) (chunks and banks) and dispatched
-through the INFERENCE contract or the fleet runner; status lives on
-[`../overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md).
+History and reference only; the plan is plans/first-hour/README.md.

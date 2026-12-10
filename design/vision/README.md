@@ -2,7 +2,7 @@
 
 **Created:** 2026-07-09  
 **Purpose:** Route product-framing and Alpha-scope questions without competing with
-`design/program/`, which is the sole whole-program status and pickup surface.
+`plans/first-hour/README.md`. History and reference only; the plan is plans/first-hour/README.md.
 
 ---
 
@@ -10,7 +10,7 @@
 
 | # | Doc | What it is |
 |---|---|---|
-| ★ status | [`../program/README.md`](../program/README.md) | **Unified pickup index.** Verified done, remaining Alpha + Depth work, live acceptance matrix, dirty-tree inventory, and final-review procedure. |
+| ★ status | [`../program/README.md`](../program/README.md) | **Older pickup index (history and reference only).** Verified done, remaining Alpha + Depth work, live acceptance matrix, dirty-tree inventory, and final-review procedure. |
 | ★ current | [`ALPHA_PROGRAM.md`](./ALPHA_PROGRAM.md) | **Current product-sprint scope/order authority.** Locked solo-alpha scope, milestone order, task boundaries, and evidence contract. `design/program/**` alone owns cross-program status. |
 | ★ direction | [`GAME_DIRECTION_EXPANSION.md`](./GAME_DIRECTION_EXPANSION.md) | **Durable cross-system direction.** Thirty portfolio axes and five player-story coherence frames; never status, priority, a gate, a lease, or implementation authority. Future slices enter through admitted program packets. |
 | ★ method | [`INFERENCE_CONVERGENCE_METHOD.md`](./INFERENCE_CONVERGENCE_METHOD.md) | **Durable supporting production method.** Diagnose ordinary-player truth, compare alternatives, cut weak ideas, review causal defects, and compose before multiplying. It never admits work or grants acceptance. |

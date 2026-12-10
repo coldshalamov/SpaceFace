@@ -13,7 +13,7 @@ flagship task each: tow-the-hulk salvage, a working-miner shift, a readable law 
 getaway raider, tether-repair rescue, aftermath-to-job chains, durable swarm wrecks, live
 shortage contracts, and one physical sector oddity.
 
-It is deliberately **not** a second SpaceFace roadmap or acceptance authority. The live program queue still owns admitted product work. A bank task is a candidate cloud job. A smarter local integrator decides whether its PR is correct, current, valuable, collision-free, and mergeable.
+It is deliberately **not** a second SpaceFace roadmap or acceptance authority. History and reference only; the plan is plans/first-hour/README.md. A bank task is a candidate cloud job. A smarter local integrator decides whether its PR is correct, current, valuable, collision-free, and mergeable.
 
 ## What the bank optimizes for
 

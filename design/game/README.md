@@ -2,12 +2,9 @@
 
 **This folder is what SpaceFace is.** When any other document disagrees with it, this folder wins
 (after the owner's own words, `design/VISION.md`, and `design/overhaul/`, whose
-[rulings](../overhaul/00_RULINGS.md) amend this folder where they say so). Work is planned on
-[`build_map.md`](../../build_map.md) (big chunks), extended and ordered by the current Director's cut
-([`DIRECTOR-BRIEF.md`](../program/codex/DIRECTOR-BRIEF.md) →
-[`PRIORITIES.md`](../program/codex/PRIORITIES.md) → the marked plans), and the INFERENCE board
-([`../inference-workflows/README.md`](../inference-workflows/README.md)); this folder says what the
-work must produce.
+[rulings](../overhaul/00_RULINGS.md) amend this folder where they say so). Work is
+planned in [`plans/first-hour/README.md`](../../plans/first-hour/README.md); this folder says what the
+work must produce. build_map.md, the Director's cut and the INFERENCE board are older plans: History and reference only; the plan is plans/first-hour/README.md.
 
 The per-area commission briefs (EC-S01…S25, G01…G21, A01…A07, Z01…Z04, C01) were landed on master
 on 2026-11-14 from their PRs and are retained in git history; where a brief disagrees with this

@@ -69,7 +69,7 @@ Swarm has no campaign. All of this is Adventure.
 - The raid warning two in-game hours before a yard raid, with Mara and Kiln radio lines and a `Defend {yard}` objective countdown (CX-142).
 - Wingman command replies ("On your six.", "Going in.", "Latching.", "Holding.", "Heading in.", "Taking hits. Backing off.") (CX-142). Not present in `src`.
 - The sixteen-mission Acts I to V table (Shift Start through The Ledger) with exact radio lines and the rule that failure mutates the situation instead of failing the campaign (CX-125). The live campaign is the eight 47-A books. Only the failure-mutation idea exists, as the scar in `storySpine.js`.
-- Staging each book as a physical beat, not a popup: the weighted sample tow and the Skim in B0, Kessler's scale flipping the board, Elroy resolving to CIVILIAN on scan, a final physical act per ending door, and faces at windows for the cast (`design/game/16_THE_STORY_SHOWN.md`). Rule: if a popup can deliver it, it is not staged. No jobs-v2 job names this.
+- Staging each book as a physical beat, not a popup: the weighted sample tow and the Skim in B0, Kessler's scale flipping the board, Elroy resolving to CIVILIAN on scan, a final physical act per ending door, and faces at windows for the cast (`design/game/16_THE_STORY_SHOWN.md`). Rule: if a popup can deliver it, it is not staged. No fh2-jobs job names this.
 - Dropped as contradicting the live catalog: CX-142's Burn, Keep and Return endings with Ash, Ledger and Audit hull trims. The shipped endings are A to E in `ENDING_DEFS`. The trims and raid multipliers are not carried.
 
 ## 5. Traps

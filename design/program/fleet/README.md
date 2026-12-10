@@ -1,9 +1,7 @@
 <!-- LIFETIME: ACTIVE_PROGRAM -->
 # design/program/fleet/ — the worker surface
 
-This folder is what the headless fleet runner and the worker lanes use. Work is planned on
-[`build_map.md`](../../../build_map.md) (chunks) and dispatched from the INFERENCE board or a
-packet; live status is the [owner directions ledger](../../overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and the [first-hour plan](../../overhaul/25_FIRST_HOUR_PLAN.md).
+This folder is what the headless fleet runner and the worker lanes use. History and reference only; the plan is plans/first-hour/README.md.
 
 | Path | What it is |
 |---|---|

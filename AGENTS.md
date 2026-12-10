@@ -43,8 +43,8 @@ lands it.
 
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
-- The plan of record is [`plans/first-hour/`](plans/first-hour/README.md): the schedule of what
-  builds next, one build brief per job, and every job's files and intent. Architecture law is
+- The plan of record is [`plans/first-hour/`](plans/first-hour/README.md): the front door.
+  The work list is `fh2-jobs.json` (status from `fh2-status.mjs`), with one build brief per job in `briefs/`. Architecture law is
   [`INVARIANTS.md`](design/program/engine/INVARIANTS.md) beside
   [`TARGET.md`](design/program/engine/TARGET.md). What the game is (`01`) and the owner's rulings (`00`)
   stay in [`design/overhaul/`](design/overhaul/README.md); for freezes, hitches, frame rate, and flight
@@ -98,8 +98,8 @@ Several agents edit this one folder at the same time.
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
-| Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `schedule-v2.md` (next waves), `briefs/` (build briefs), `jobs-v2.json` (every job) |
-| What landed and who is building what | the head of [`schedule-v2.md`](plans/first-hour/schedule-v2.md) (landed and building jobs), then `git log` |
+| Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (every job; `node plans/first-hour/fh2-status.mjs --open`), `briefs/` (one build brief per job) |
+| What landed and who is building what | `NOW.md` (who is building what), `fh2-status.mjs` (landed and open jobs), then `git log` |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
 | Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |

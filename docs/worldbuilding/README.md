@@ -25,8 +25,7 @@ valuable future work that has not reached the game yet.
 
 Repository-wide authority remains `ARCHITECTURE.md` for technical contracts,
 `design/GDD_2_0.md` for game design, [`design/overhaul/`](../../design/overhaul/README.md) for the
-plan of record, and [`design/overhaul/12_PIPELINE.md`](../../design/overhaul/12_PIPELINE.md) for
-live status.
+game's design. History and reference only; the plan is plans/first-hour/README.md.
 
 ## Canon, future work, and history
 

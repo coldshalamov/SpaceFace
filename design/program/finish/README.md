@@ -4,9 +4,7 @@
 > Read it for facts about what was built or planned. The rule and the live board are in the root
 > `AGENTS.md` and `design/overhaul/12_PIPELINE.md`.
 
-> **HISTORY — not a source of work.** Superseded (2026-11-27): work is planned on `build_map.md` (chunks) and dispatched
-> through the INFERENCE board (`design/program/INFERENCE_LANES.md`) or a fleet packet;
-> `design/overhaul/12_PIPELINE.md` owns status. Read for background only.
+> **HISTORY — not a source of work.** Superseded (2026-11-27). History and reference only; the plan is plans/first-hour/README.md.
 
 # The Finish Program — the outcome boards under the master plan
 

@@ -152,7 +152,7 @@ G mining beam, V cloak. Pad: LT is the Line, RB boosts (tap plus direction dashe
 - One speed model with an honest stop: boost about 2.1 times combat cruise, finite stop horizons
   with a real brake bite (today `stopHorizonS` 4.0 on `drive_reaction_m` makes the stop long), zero
   angular damping on controlled hulls, no cruise multiplier writing speed, no throttle crush while
-  tethered. Job `gameplay.flight-tune` (plans/first-hour/jobs-v2.json).
+  tethered. Job `gameplay.flight-tune` (plans/first-hour/fh2-jobs.json).
 - Per-class feel targets in sim seconds: light, medium and heavy reach 90 percent speed in 0.9, 1.3
   and 2.0 s; turn 180 degrees in 0.45, 0.65 and 1.0 s; stop from top speed in 0.8, 1.2 and 1.9 s;
   velocity re-aligns after a hard turn in 0.35, 0.5 and 0.8 s; boost top speed times 1.6, 1.5 and
