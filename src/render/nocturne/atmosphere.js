@@ -298,7 +298,11 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   let disposed = false;
   let media = null, lights = null;
   let W = Math.max(1, width | 0), H = Math.max(1, height | 0);
-  let lowW = Math.max(1, Math.ceil(W * policy.scale)), lowH = Math.max(1, Math.ceil(H * policy.scale));
+  // Post-chain plan cap (fh2-perf-bloom-size-table): an upper bound on the quality scale, never a
+  // raise — null means the quality policy alone decides, as before.
+  let scaleCap = Number.isFinite(options.scaleCap) && options.scaleCap > 0 ? Math.min(1, options.scaleCap) : null;
+  const effectiveScale = () => (scaleCap == null ? policy.scale : Math.min(policy.scale, scaleCap));
+  let lowW = Math.max(1, Math.ceil(W * effectiveScale())), lowH = Math.max(1, Math.ceil(H * effectiveScale()));
   let supported = false, unsupportedReason = null;
   const capabilities = renderer?.capabilities;
   const gl = renderer?.getContext?.();
@@ -590,7 +594,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     const nextW = Math.max(1, w | 0), nextH = Math.max(1, h | 0);
     if (nextW === W && nextH === H) return;
     W = nextW; H = nextH;
-    lowW = Math.max(1, Math.ceil(W * policy.scale)); lowH = Math.max(1, Math.ceil(H * policy.scale));
+    lowW = Math.max(1, Math.ceil(W * effectiveScale())); lowH = Math.max(1, Math.ceil(H * effectiveScale()));
     for (const target of targets) target.setSize(lowW, lowH);
     invalidateHistory('resize');
   }
@@ -600,9 +604,18 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     if (quality === next) return;
     quality = next; policy = NOCTURNE_ATMOSPHERE_QUALITY[quality];
     uniforms.uSteps.value = policy.steps;
-    lowW = Math.max(1, Math.ceil(W * policy.scale)); lowH = Math.max(1, Math.ceil(H * policy.scale));
+    lowW = Math.max(1, Math.ceil(W * effectiveScale())); lowH = Math.max(1, Math.ceil(H * effectiveScale()));
     for (const target of targets) target.setSize(lowW, lowH);
     invalidateHistory('quality-change');
+  }
+
+  function setScaleCap(value) {
+    const next = Number.isFinite(value) && value > 0 ? Math.min(1, value) : null;
+    if (next === scaleCap) return;
+    scaleCap = next;
+    lowW = Math.max(1, Math.ceil(W * effectiveScale())); lowH = Math.max(1, Math.ceil(H * effectiveScale()));
+    for (const target of targets) target.setSize(lowW, lowH);
+    invalidateHistory('scale-cap-change');
   }
 
   function bindComposite(targetUniforms, depthTexture, camera, fallbackTexture = emptyTexture) {
@@ -646,7 +659,8 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
 
   function getDiagnostics() {
     return {
-      enabled, supported, unsupportedReason, active, quality, width: lowW, height: lowH,
+      enabled, supported, unsupportedReason, active, quality, scale: effectiveScale(), scaleCap,
+      width: lowW, height: lowH,
       steps: policy.steps, media: uniforms.uMediumCount.value, lights: uniforms.uLightCount.value,
       mediaCap: NOCTURNE_MEDIA_CAP, lightCap: NOCTURNE_SCATTER_LIGHT_CAP,
       passes: active ? 1 : 0, targets: targets.length, textures: targets.length * 2,
@@ -673,7 +687,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   }
 
   return {
-    render, hasRenderWork, setSize, setQuality, bindComposite, prepareResources, rebuild, getDiagnostics, dispose,
+    render, hasRenderWork, setSize, setQuality, setScaleCap, bindComposite, prepareResources, rebuild, getDiagnostics, dispose,
     invalidateHistory,
     setMedia(value) { media = Array.isArray(value) ? value : null; },
     setLights(value) { lights = Array.isArray(value) ? value : null; },

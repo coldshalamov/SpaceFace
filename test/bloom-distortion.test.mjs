@@ -117,14 +117,16 @@ test('distortion participates in opening admission, resize, context rebuild and 
     await bloom.prepareResources();
     assert.ok(h.initialized.includes(first), 'target is admitted during loading, before the first shot');
     bloom.setSize(1024, 768);
-    assert.equal(first.width, 512);
-    assert.equal(first.height, 384);
+    // Post-chain plan (fh2-perf-bloom-size-table): a bare compositor resolves to the Balanced row,
+    // whose distortion divisor is 4 — a quarter target (256x192), not the historical half.
+    assert.equal(first.width, 256);
+    assert.equal(first.height, 192);
     const afterResize = firstDisposed;
     bloom.rebuild();
     assert.equal(firstDisposed, afterResize + 1);
     const rebuilt = bloom.contextLossResources().find((rt) => rt.texture.name === 'Bloom:Distortion');
     assert.notEqual(rebuilt, first);
-    assert.deepEqual([rebuilt.width, rebuilt.height], [512, 384]);
+    assert.deepEqual([rebuilt.width, rebuilt.height], [256, 192]);
     let rebuiltDisposed = 0;
     rebuilt.addEventListener('dispose', () => rebuiltDisposed++);
     bloom.attachDistortionProducers(null);

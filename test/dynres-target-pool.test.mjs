@@ -174,12 +174,14 @@ test('scaled render uses target-scoped content sub-rects and never touches the c
       `scene target must carry the half-res content rect; got ${JSON.stringify(sceneBind.viewport)}`,
     );
     assert.equal(sceneBind.scissorTest, true, 'scene target must scissor to the content rect');
-    // Downsample level 0 writes half of half = 160x90 content into the half-res pyramid target.
-    const downBind = harness.binds.find((b) => b.size === '320x180');
-    assert.ok(downBind, 'downsample must bind the half-res pyramid target');
+    // Downsample level 0 writes quarter of the 320x180 content = 80x45 into the pyramid target.
+    // Post-chain plan (fh2-perf-bloom-size-table): a bare compositor resolves to the Balanced row,
+    // whose first bloom level is 1/4 of the scene target (160x90), not the historical half.
+    const downBind = harness.binds.find((b) => b.size === '160x90');
+    assert.ok(downBind, 'downsample must bind the quarter-res pyramid target');
     assert.deepEqual(
       downBind.viewport,
-      { x: 0, y: 0, w: 160, h: 90 },
+      { x: 0, y: 0, w: 80, h: 45 },
       `downsample target must carry its content sub-rect; got ${JSON.stringify(downBind.viewport)}`,
     );
 

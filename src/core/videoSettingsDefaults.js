@@ -250,6 +250,37 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
   }),
 });
 
+// Post-chain sizing (fh2-perf-bloom-size-table): one fixed table by preset, resolved at load and
+// never changed by frame time. Bloom pyramid and atmosphere targets used to size from the full
+// buffer, so flipping the world raster to native (1080) grew those passes 2.25x. Every preset but
+// High starts its bloom pyramid at 1/4 of the scene target (the existing 13-tap dual filter steps
+// straight there), caps atmosphere at 1/2 (its composite already depth-aware-upsamples), sizes the
+// distortion target at 1/4 (drawn only with a live producer), and clamps scene MSAA samples to 0.
+// High quality is unchanged: 1/2 first level, half-res distortion, quality-driven atmosphere scale
+// and scene samples. These are derived from the preset id at load — deliberately NOT in
+// PRESET_VIDEO_KEYS, so nothing here is persisted into settings.video or changes the save shape.
+// AO needs no row: the default bloom route has no AO pass on any preset, and the opt-in render
+// graph (renderGraph: true only on the High tier above) is High-only already.
+export const POST_CHAIN_SIZING = Object.freeze({
+  standard: Object.freeze({
+    bloomFirstLevelDivisor: 4,
+    distortionDivisor: 4,
+    atmosphereScaleCap: 0.5,
+    sceneSamples: 0,
+  }),
+  high: Object.freeze({
+    bloomFirstLevelDivisor: 2,
+    distortionDivisor: 2,
+    atmosphereScaleCap: null,
+    sceneSamples: null,
+  }),
+});
+
+/** The post-chain sizing a preset id selects. Unknown ids get the Balanced (standard) row. */
+export function postChainSizingForPreset(presetId) {
+  return presetId === 'high' ? POST_CHAIN_SIZING.high : POST_CHAIN_SIZING.standard;
+}
+
 export const QUALITY_PRESETS = Object.freeze([
   Object.freeze({
     id: 'low',

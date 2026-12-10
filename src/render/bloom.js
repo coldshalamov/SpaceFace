@@ -60,6 +60,7 @@ import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
 } from './nocturne/atmosphere.js';
+import { planForPreset } from './post/postChainPlan.js';
 import {
   orientationDetachedHoldActive,
   orientationHoldHidesDrawable,
@@ -2715,6 +2716,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   let W = Math.max(1, width | 0);
   let H = Math.max(1, height | 0);
   let instrument = instrumentation && typeof instrumentation === 'object' ? instrumentation : null;
+  // Post-chain plan (fh2-perf-bloom-size-table): one frozen row per quality preset, resolved from
+  // the live preset at load. The renderer already hands us getPreset(); a preset switch re-resolves
+  // through setOptions/setSize (see syncPostChainPlan) — a settings event, never frame time.
+  let postChainPlan = planForPreset(instrument?.getPreset?.());
   let atmosphere = null;
   let atmosphereCamera = null;
   // Draw census (uf.unified-frame R2-2): per pass, per category, per quality preset. Counters only;
@@ -2839,9 +2844,13 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       ? Math.max(0, request | 0)
       : BALANCED_BLOOM_MSAA_SAMPLES;
     if (requested <= 0) return 0;
+    // Post-chain plan clamp: scene samples are 0 on every preset but High (the plan's null row).
+    const planMax = postChainPlan.sceneSamples;
+    const effectiveRequest = planMax == null ? requested : Math.min(requested, planMax);
+    if (effectiveRequest <= 0) return 0;
     if (!caps || caps.isWebGL2 !== true) return 0;
     const maxSamples = Number.isFinite(caps.maxSamples) ? caps.maxSamples : 0;
-    const samples = Math.min(requested, maxSamples);
+    const samples = Math.min(effectiveRequest, maxSamples);
     if (samples <= 0) return 0;
     return probeMultisampleSceneTarget(samples) ? samples : 0;
   }
@@ -2886,6 +2895,16 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   selectPackedHdrMode();
   applyPackedHdrTargetOptions();
 
+  // Pyramid level i is W >> (i + shift): shift 1 is the historical ½,¼,⅛,1⁄16 ladder; the
+  // post-chain plan's divisor-4 row shifts it to ¼,⅛,1⁄16,1⁄32 so native resolution does not pay
+  // 2.25x for the first (dominant) level. The small-size gate below stays keyed on the half size.
+  function bloomShift() { return postChainPlan.bloomFirstLevelDivisor >= 4 ? 2 : 1; }
+  function distortionShift() { return postChainPlan.distortionDivisor >= 4 ? 2 : 1; }
+  function levelAllocW(i) { return Math.max(1, W >> (i + bloomShift())); }
+  function levelAllocH(i) { return Math.max(1, H >> (i + bloomShift())); }
+  function distortionAllocW() { return Math.max(1, W >> distortionShift()); }
+  function distortionAllocH() { return Math.max(1, H >> distortionShift()); }
+
   function levelCountForSize(w, h) {
     const halfW = Math.max(1, w >> 1);
     const halfH = Math.max(1, h >> 1);
@@ -2926,9 +2945,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     const newLevels = enabled === false ? 0 : Math.min(allocLevels, levelCountForSize(W, H));
     const down = [];
     for (let i = 0; i < allocLevels; i++) {
-      const dw = Math.max(1, W >> (i + 1));
-      const dh = Math.max(1, H >> (i + 1));
-      down.push(allocRenderTarget(dw, dh, pyramidRtOpts, reason));
+      down.push(allocRenderTarget(levelAllocW(i), levelAllocH(i), pyramidRtOpts, reason));
     }
     return { rtScene, halfW, halfH, levels: newLevels, down };
   }
@@ -2945,7 +2962,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     } else if (enabled && down.length === 0) {
       const allocLevels = allocLevelsForSize(W, H);
       for (let i = 0; i < allocLevels; i++) {
-        down.push(allocRenderTarget(Math.max(1, W >> (i + 1)), Math.max(1, H >> (i + 1)), pyramidRtOpts, 'bloom-enable'));
+        down.push(allocRenderTarget(levelAllocW(i), levelAllocH(i), pyramidRtOpts, 'bloom-enable'));
       }
       levels = Math.min(allocLevels, levelCountForSize(W, H));
     }
@@ -2985,6 +3002,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     compositeMat.uniforms.tNocturneDepth.value = null;
     compositeMat.uniforms.tNocturneSceneDepth.value = null;
     if (atmosphere) {
+      if (typeof atmosphere.setScaleCap === 'function') atmosphere.setScaleCap(postChainPlan.atmosphereScaleCap);
       atmosphere.setSize(W, H);
       atmosphere.invalidateHistory('compositor-attached');
     }
@@ -3013,7 +3031,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     distortionProducers = next;
     distortionLiveCount = 0;
     if (next && !rtDistortion) {
-      rtDistortion = allocRenderTarget(halfW, halfH, distortionRtOpts, 'distortion-attach');
+      rtDistortion = allocRenderTarget(distortionAllocW(), distortionAllocH(), distortionRtOpts, 'distortion-attach');
       rtDistortion.texture.name = 'Bloom:Distortion';
     } else if (!next && rtDistortion) {
       rtDistortion.dispose();
@@ -3049,7 +3067,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
         const producer = distortionProducers[i];
         if (producer && producer.hasLive && producer.scene) renderer.render(producer.scene, camera);
       }
-      if (tier1) tier1.countRenderPassPixels(halfW * halfH, 'weapon-distortion');
+      if (tier1) tier1.countRenderPassPixels(rtDistortion.width * rtDistortion.height, 'weapon-distortion');
     } finally {
       renderer.autoClear = priorAutoClear;
       renderer.setClearColor(priorDistortionClear, priorAlpha);
@@ -3671,8 +3689,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     if (compactBloom) {
       // Use the retained quarter-resolution level directly on budget-constrained sets.
       // Two-source-texel spacing keeps the filter's footprint proportional to the target.
-      const target = down[1] || down[0];
-      const divisor = down[1] ? 4 : 2;
+      // On a divisor-4 plan level 0 already IS the quarter level; on High it is level 1.
+      const quarterIndex = bloomShift() >= 2 ? 0 : 1;
+      const target = down[quarterIndex] || down[0];
+      const divisor = down[quarterIndex] ? 4 : 2;
       const width = Math.max(1, Math.floor(contentW / divisor));
       const height = Math.max(1, Math.floor(contentH / divisor));
       downsampleMat.uniforms.tDiffuse.value = rtScene.texture;
@@ -3686,17 +3706,21 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       return;
     }
     let src = rtScene.texture;
+    const shift = bloomShift();
     for (let i = 0; i < levels; i++) {
       // Allocated source size (max pool) vs active content size (dyn-res sub-rect).
-      const allocW = i === 0 ? W : Math.max(1, W >> i);
-      const allocH = i === 0 ? H : Math.max(1, H >> i);
-      const srcContentW = i === 0 ? contentW : Math.max(1, contentW >> i);
-      const srcContentH = i === 0 ? contentH : Math.max(1, contentH >> i);
-      const dstContentW = Math.max(1, contentW >> (i + 1));
-      const dstContentH = Math.max(1, contentH >> (i + 1));
+      const allocW = i === 0 ? W : Math.max(1, W >> (i - 1 + shift));
+      const allocH = i === 0 ? H : Math.max(1, H >> (i - 1 + shift));
+      const srcContentW = i === 0 ? contentW : Math.max(1, contentW >> (i - 1 + shift));
+      const srcContentH = i === 0 ? contentH : Math.max(1, contentH >> (i - 1 + shift));
+      const dstContentW = Math.max(1, contentW >> (i + shift));
+      const dstContentH = Math.max(1, contentH >> (i + shift));
       downsampleMat.uniforms.tDiffuse.value = src;
-      // One allocated texel in texture UV == one content pixel when packed at the origin.
-      downsampleMat.uniforms.uTexel.value.set(1 / allocW, 1 / allocH);
+      // One allocated texel in texture UV == one content pixel when packed at the origin. Level 0
+      // on a divisor-4 plan steps 4x in one pass, so its taps space two source texels apart (the
+      // same proportional footprint the compact path uses) instead of one.
+      const texelSpacing = i === 0 ? (1 << shift) / 2 : 1;
+      downsampleMat.uniforms.uTexel.value.set(texelSpacing / allocW, texelSpacing / allocH);
       downsampleMat.uniforms.uUvScale.value.set(srcContentW / allocW, srcContentH / allocH);
       downsampleMat.uniforms.uUvOffset.value.set(0, 0);
       downsampleMat.uniforms.uThreshold.value = threshold;
@@ -3708,12 +3732,12 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // LOOK-04 upsample chain: deepest to shallowest, tent-filter level i+1 into level i in place.
     const { scatter } = bloomChainWeights(levels);
     for (let i = levels - 2; i >= 0; i--) {
-      const srcAllocW = Math.max(1, W >> (i + 2));
-      const srcAllocH = Math.max(1, H >> (i + 2));
-      const srcContentW = Math.max(1, contentW >> (i + 2));
-      const srcContentH = Math.max(1, contentH >> (i + 2));
-      const dstContentW = Math.max(1, contentW >> (i + 1));
-      const dstContentH = Math.max(1, contentH >> (i + 1));
+      const srcAllocW = Math.max(1, W >> (i + 1 + shift));
+      const srcAllocH = Math.max(1, H >> (i + 1 + shift));
+      const srcContentW = Math.max(1, contentW >> (i + 1 + shift));
+      const srcContentH = Math.max(1, contentH >> (i + 1 + shift));
+      const dstContentW = Math.max(1, contentW >> (i + shift));
+      const dstContentH = Math.max(1, contentH >> (i + shift));
       upsampleMat.uniforms.tDiffuse.value = down[i + 1].texture;
       upsampleMat.uniforms.uTexel.value.set(1 / srcAllocW, 1 / srcAllocH);
       upsampleMat.uniforms.uUvScale.value.set(srcContentW / srcAllocW, srcContentH / srcAllocH);
@@ -3730,7 +3754,8 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // Bind initialized scene color when bloom is inactive. Zero weights would normally be enough,
     // but sampling an uninitialized pyramid and multiplying by zero is not guaranteed to suppress a
     // driver NaN. The canonical presentation pass therefore remains deterministic at off/zero.
-    const bloomTexture = bloomActive ? (compactBloom && down[1] ? down[1] : down[0]).texture : rtScene.texture;
+    const compactIndex = bloomShift() >= 2 ? 0 : 1;
+    const bloomTexture = bloomActive ? (compactBloom && down[compactIndex] ? down[compactIndex] : down[0]).texture : rtScene.texture;
     compositeMat.uniforms.tScene.value = rtScene.texture;
     compositeMat.uniforms.tBloom0.value = bloomTexture;
     compositeMat.uniforms.tDistortion.value = distortionLiveCount > 0 ? rtDistortion.texture : rtScene.texture;
@@ -3989,7 +4014,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     if (casActive || (casDisplayW > 0 && casDisplayH > 0)) rtPost = allocRenderTarget(W, H, postRtOpts, 'contextRestore');
     if (rtDistortion) {
       rtDistortion.dispose();
-      rtDistortion = allocRenderTarget(halfW, halfH, distortionRtOpts, 'contextRestore');
+      rtDistortion = allocRenderTarget(distortionAllocW(), distortionAllocH(), distortionRtOpts, 'contextRestore');
       rtDistortion.texture.name = 'Bloom:Distortion';
     }
     if (contrastLutRequested && !contrastLutSupported()) {
@@ -4045,7 +4070,49 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     return [downsampleMat, compositeMat, casMat, upsampleMat, ...(atmosphere ? atmosphere.openingProgramMaterials() : [])];
   }
 
+  // Re-resolve the post-chain plan from the live preset (settings switch only — the identity
+  // compare makes the per-frame setOptions call from the Nocturne runtime a no-op). A different
+  // row reallocates the pyramid at the new fractions, resizes the distortion target, re-caps the
+  // atmosphere and re-clamps scene samples (rebuilding rtScene alone when the MSAA count moves).
+  function applyPostChainPlan(next) {
+    if (!next || next === postChainPlan) return;
+    postChainPlan = next;
+    const allocLevels = enabled === false ? 0 : allocLevelsForSize(W, H);
+    while (down.length > allocLevels) { const rt = down.pop(); rt.dispose(); }
+    while (down.length < allocLevels) {
+      const i = down.length;
+      down.push(allocRenderTarget(levelAllocW(i), levelAllocH(i), pyramidRtOpts, 'post-chain-plan'));
+    }
+    for (let i = 0; i < down.length; i++) resizeRenderTarget(down[i], levelAllocW(i), levelAllocH(i), 'post-chain-plan');
+    levels = enabled === false ? 0 : Math.min(down.length, levelCountForSize(W, H));
+    resizeRenderTarget(rtDistortion, distortionAllocW(), distortionAllocH(), 'post-chain-plan');
+    if (atmosphere) {
+      if (typeof atmosphere.setScaleCap === 'function') atmosphere.setScaleCap(postChainPlan.atmosphereScaleCap);
+      atmosphere.setSize(W, H);
+    }
+    const nextSamples = resolveSceneSampleCount(sceneSamplesRequest);
+    if (nextSamples !== sceneSamples) {
+      sceneSamples = nextSamples;
+      sceneRtOpts.samples = nextSamples;
+      rtScene.dispose();
+      rtScene = allocRenderTarget(W, H, sceneRtOpts, 'post-chain-plan');
+      if (atmosphere?.supported) {
+        attachSceneDepth(rtScene);
+        atmosphere.invalidateHistory('post-chain-plan');
+      }
+    }
+  }
+
+  function syncPostChainPlan(explicitPreset) {
+    let nextPreset = explicitPreset;
+    if (typeof nextPreset !== 'string') {
+      try { nextPreset = instrument?.getPreset?.(); } catch (_) { return; }
+    }
+    applyPostChainPlan(planForPreset(nextPreset));
+  }
+
   function setSize(w, h, displayW, displayH) {
+    syncPostChainPlan();
     const nextW = Math.max(1, w | 0);
     const nextH = Math.max(1, h | 0);
     if (Number.isFinite(displayW) && displayW > 0) casDisplayW = displayW;
@@ -4065,14 +4132,14 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       // grow/shrink the pyramid level array if depth changed (resize may cross the 320px threshold)
       while (down.length < allocLevels) {
         const i = down.length;
-        down.push(allocRenderTarget(Math.max(1, W >> (i + 1)), Math.max(1, H >> (i + 1)), pyramidRtOpts, 'resize'));
+        down.push(allocRenderTarget(levelAllocW(i), levelAllocH(i), pyramidRtOpts, 'resize'));
       }
       while (down.length > allocLevels) { const rt = down.pop(); rt.dispose(); }
       for (let i = 0; i < down.length; i++) {
-        resizeRenderTarget(down[i], Math.max(1, W >> (i + 1)), Math.max(1, H >> (i + 1)), 'resize');
+        resizeRenderTarget(down[i], levelAllocW(i), levelAllocH(i), 'resize');
       }
       if (rtPost) resizeRenderTarget(rtPost, W, H, 'resize');
-      resizeRenderTarget(rtDistortion, halfW, halfH, 'resize');
+      resizeRenderTarget(rtDistortion, distortionAllocW(), distortionAllocH(), 'resize');
       // Keep the active content sub-rect proportional to the new max pool size.
       contentW = Math.max(1, Math.round(W * contentScale));
       contentH = Math.max(1, Math.round(H * contentScale));
@@ -4114,6 +4181,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   // Accept partial option updates (wired from settings:changed by the render layer).
   function setOptions(o) {
     if (!o) return;
+    syncPostChainPlan(typeof o.qualityPreset === 'string' ? o.qualityPreset : undefined);
     if (Object.prototype.hasOwnProperty.call(o, 'packedHdr')) {
       setPackedHdrMode(o.packedHdr);
     } else if (Object.prototype.hasOwnProperty.call(o, 'packedHdrMode')) {
@@ -4209,6 +4277,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       height: H,
       levels,
       compactBloom,
+      postChainPlan: { ...postChainPlan },
+      firstLevelWidth: levelAllocW(0),
+      firstLevelHeight: levelAllocH(0),
       sceneSamples,
       maxLevels: BALANCED_BLOOM_MAX_LEVELS,
       halfWidth: halfW,
