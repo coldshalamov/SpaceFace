@@ -10977,7 +10977,16 @@ export const render = {
       globalThis.__sfDrawCensus.arm = (on) => drawCensus.arm(on);
     }
     try {
+      const slowTimeMaskFrame = { boxesAndBodies: null, roots: null, selectionInk: null };
       this.bloom = createBloom(renderer, drawSize.x, drawSize.y, {
+        readSlowTimeMask: (presentedScene = scene) => {
+          if (presentedScene !== scene) return null;
+          const vfx = ctx.registry?.get('vfx');
+          slowTimeMaskFrame.boxesAndBodies = vfx?._telekinesisVfx?.slowTimeMaskInputs();
+          slowTimeMaskFrame.roots = this._meshes;
+          slowTimeMaskFrame.selectionInk = vfx?._targetReticle?.sigil.mesh;
+          return slowTimeMaskFrame;
+        },
         getPerf: () => state.perfRuntime,
         getGpuTimers: () => this._gpuFrameOrigin ? this._gpuTimers : null,
         getGpuOrigin: () => this._gpuFrameOrigin || null,

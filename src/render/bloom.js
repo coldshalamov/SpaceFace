@@ -55,7 +55,9 @@ import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from 
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, FXAA_EDGE_THRESHOLD, FXAA_SUBPIXEL, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive, resolveFxaaActive } from './cas.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
-import { SLOW_TIME_POST_UNIFORMS } from './telekinesisVfx.js';
+import {
+  createSlowTimeMask, SLOW_TIME_MASK_THRESHOLD, SLOW_TIME_POST_GLSL, SLOW_TIME_POST_UNIFORMS,
+} from './post/compositeSlowTime.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
   createAtmosphereCompositeUniforms,
@@ -312,7 +314,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   uniform float uLookVibrance;      // extra saturation for muted colours only
   uniform float uLookInk;           // painted-edge deposit and value steps (0 = clean)
   uniform float uLookToneNeutral;   // 0 = ACES fit, 1 = Khronos PBR Neutral (LOOK-04)
-  uniform float uSlowTime;          // telekinesis slow time: share of colour drained to grey (0 = none)
+  ${SLOW_TIME_POST_GLSL}
 
   // Edge resolve + wet-ink finish, fused into the existing composite. The scene target is
   // single-sampled by design, so this is where post-AA lives: a Lottes-style tap resolve that
@@ -487,11 +489,8 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
       float shadowMask = 1.0 - smoothstep(0.0, 0.22, toeLuma);
       c += vec3(${POST_TOE_TINT.join(', ')}) * toeAmount * shadowMask;
     }
-    // Slow time drains colour toward grey and leans on the vignette (render/telekinesisVfx.js).
     float vigAmount = min(1.0, vignetteAmount + uSlowTime * 0.45);
-    if (uSlowTime > 0.001) {
-      c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(uSlowTime, 1.0));
-    }
+    c = applySlowTimeColour(c);
     if (vigAmount > 0.001) {
       vec2 d = uv - vec2(0.5);
       float dist = dot(d, d) * 2.2;
@@ -1574,6 +1573,7 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uGrade;     // color-grade blend 0..1 (0 = off, 1 = full cyberpunk-noir LUT)
   uniform float uToe;       // lifted black floor 0..0.06 (0 = true blacks, the default)
   uniform float uGrainFrame;
+  #define SF_SLOW_TIME_MASK
   ${SPACE_POST_PRESENTATION_GLSL}
   ${POST_UNSHARP_GLSL}
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
@@ -1595,6 +1595,7 @@ const COMPOSITE_FRAG = /* glsl */`
       sceneUv = clamp(sceneUv + distortion.xy
         * step(1e-5, distortion.z) * uUvScale, vec2(0.0), vec2(1.0));
     }
+    if (uSlowTimeMaskReady > 0.5) slowTimeMaskUv = (sceneUv - uUvOffset) / uUvScale;
     float edgeDetail = 0.0;
     vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, sceneUv, uUvScale, edgeDetail);
     // Participating media transports linear HDR radiance before the one exposure/tone-map/encode.
@@ -2691,6 +2692,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   let W = Math.max(1, width | 0);
   let H = Math.max(1, height | 0);
   let instrument = instrumentation && typeof instrumentation === 'object' ? instrumentation : null;
+  const slowTimeMask = instrumentation?.readSlowTimeMask ? createSlowTimeMask(renderer, W, H) : null;
   // Post-chain plan (fh2-perf-bloom-size-table): one frozen row per quality preset, resolved from
   // the live preset at load. The renderer already hands us getPreset(); a preset switch re-resolves
   // through setOptions/setSize (see syncPostChainPlan) — a settings event, never frame time.
@@ -3216,6 +3218,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     compositeMat.uniforms.tNocturneScatter.value = null;
     compositeMat.uniforms.tNocturneDepth.value = null;
     compositeMat.uniforms.tNocturneSceneDepth.value = null;
+    if (SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskReady.value) {
+      SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskReady.value = 0;
+      SLOW_TIME_POST_UNIFORMS.tSlowTimeMask.value = null;
+    }
     casMat.uniforms.tSrc.value = null;
     const glState = renderer && renderer.state;
     if (!glState || typeof glState.unbindTexture !== 'function') return;
@@ -3780,6 +3786,15 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // from here we only draw the full-screen quad; disable autoClear so blits don't wipe each other
     renderer.autoClear = false;
 
+    if (slowTimeMask && SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD) {
+      const inputs = instrumentation.readSlowTimeMask(scene);
+      const texture = inputs && slowTimeMask.draw(camera, inputs.boxesAndBodies, inputs.roots, inputs.selectionInk);
+      if (texture) {
+        SLOW_TIME_POST_UNIFORMS.tSlowTimeMask.value = texture;
+        SLOW_TIME_POST_UNIFORMS.uSlowTimeMaskReady.value = 1;
+      }
+    }
+
     if (atmosphere) {
       // The current-frame preflight avoids timing a disabled, unsupported, or empty-media no-op.
       // Still call the owner when it will not draw so vacuum/history state advances.
@@ -3836,6 +3851,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     if (atmosphere) {
       atmosphere.setSize(W, H);
       await atmosphere.prepareResources(yieldToMain);
+    }
+    if (slowTimeMask) {
+      await yieldToMain();
+      slowTimeMask.prepare(quadCam, instrumentation.readSlowTimeMask()?.selectionInk);
     }
     const targets = [rtScene, rtPost, rtDistortion, ...down].filter(Boolean);
     const allocations = [];
@@ -3933,6 +3952,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // Re-probe the opt-in packed target against the restored context before allocating replacement
     // targets; unsupported restore paths fall back to the ordinary HalfFloat descriptors.
     if (atmosphere) atmosphere.rebuild();
+    slowTimeMask?.rebuild();
     selectPackedHdrMode();
     // Apply the (possibly flipped) packed-HDR descriptor FIRST: the MSAA probe below allocates
     // its proof target from `{ ...sceneRtOpts, samples }`, so it must prove the exact color
@@ -4007,6 +4027,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       compositeMat,
       casMat,
       contrastLutTexture,
+      ...(slowTimeMask ? slowTimeMask.resources() : []),
       ...(atmosphere ? atmosphere.contextLossResources() : []),
     ].filter(Boolean))];
   }
@@ -4073,6 +4094,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
         compositeMat.uniforms.uSceneTexel.value.set(1 / W, 1 / H);
       }
       resizeRenderTarget(rtScene, W, H, 'resize');
+      slowTimeMask?.resize(W, H);
       if (atmosphere) atmosphere.setSize(W, H);
       // grow/shrink the pyramid level array if depth changed (resize may cross the 320px threshold)
       while (down.length < allocLevels) {
@@ -4307,6 +4329,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     atmosphereCamera = null;
     attachDistortionProducers(null);
     singleDistortionProducer[0] = null;
+    slowTimeMask?.dispose();
     rtScene.dispose();
     if (rtPost) { rtPost.dispose(); rtPost = null; }
     for (const rt of down) rt.dispose();

@@ -64,6 +64,28 @@ export function buildArenaStartScene(arenaId, seed = 73311, hullId = 'ship_horne
   };
 }
 
+// Fit the frozen tableau in one draw, preserving the chase camera's pitch and lens.
+function frameSlowTime(camera, pilot, panel) {
+  const margin = Math.max(16, pilot.radius || 0);
+  const x0 = Math.min(panel.x0, pilot.pos.x) - margin;
+  const x1 = Math.max(panel.x1, pilot.pos.x) + margin;
+  const z0 = Math.min(panel.z0, pilot.pos.z) - margin;
+  const z1 = Math.max(panel.z1, pilot.pos.z) + margin;
+  const focus = vfx._toLocalXZ((x0 + x1) / 2, (z0 + z1) / 2, {});
+  const view = camera.quaternion.clone().invert();
+  const corner = new THREE.Vector3();
+  const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2) * 0.9;
+  let distance = 0;
+  for (const x of [x0, x1]) {
+    for (const z of [z0, z1]) {
+      corner.set(x - (x0 + x1) / 2, 0, z - (z0 + z1) / 2).applyQuaternion(view);
+      distance = Math.max(distance, corner.z + Math.max(Math.abs(corner.x) / camera.aspect, Math.abs(corner.y)) / halfFov);
+    }
+  }
+  camera.getWorldDirection(corner);
+  camera.position.set(focus.x, 0, focus.z).addScaledVector(corner, -distance);
+}
+
 /** Camera follow flags (look-dev only; per-still `look.follow` in world-stills.mjs): after the gameplay camera
  *  has posed for the player, slide it over so a named target is the frame centre. Same height and pitch; the
  *  gameplay camera is not touched. 'boss' = the live capital boss's mouth point; 'station' = the nearest
@@ -72,11 +94,12 @@ function followShift() {
   if (S && S.stageFocus) { // a verb stage names the body the still is about: centre the frame on it
     const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
     if (r && r.camera && pl) {
-      r.camera.position.x += S.stageFocus.x - pl.pos.x;
-      r.camera.position.z += S.stageFocus.z - pl.pos.z;
-      // Slow time: drop the camera by a third for this stage only, so the boxed bodies fill the frame.
-      // Applied only on the photographed draw (capture sets slowZoomNow): applied every settle draw it compounds.
-      if (S.stageName === 'slowtime' && S.slowZoomNow) r.camera.position.y *= 2 / 3;
+      const panel = S.stageName === 'slowtime' && st.player.telekinesis?.boxes[0];
+      if (panel) frameSlowTime(r.camera, pl, panel);
+      else {
+        r.camera.position.x += S.stageFocus.x - pl.pos.x;
+        r.camera.position.z += S.stageFocus.z - pl.pos.z;
+      }
       r.camera.updateMatrixWorld(true);
     }
     return;
@@ -398,7 +421,8 @@ export const api = {
         return rt.bus.on(event, listener, options);
       },
     } : rt.bus;
-    const ctx = { state: rt.state, bus: renderBus, helpers: rt.getHelpers(), presentationJournal: journal };
+    const ctx = { state: rt.state, bus: renderBus, helpers: rt.getHelpers(), presentationJournal: journal,
+      registry: { get: (name) => name === 'vfx' ? vfx : rt.getSystem(name) } };
     render.init(ctx);
     S.apronVfx?.init(ctx);
     // No raycast on the staged VFX helpers: the canvas has no HUD frame insets to clip against, and the
@@ -610,9 +634,7 @@ export const api = {
           }
           render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
           info.autoReset = false; info.reset();
-          S.slowZoomNow = true;
           drawFollowed();
-          S.slowZoomNow = false;
         }
       }
       const submittedFrame = (r.worldSubmittedFrames | 0) > before;

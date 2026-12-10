@@ -16,8 +16,8 @@
 //   - during the left drag: a stick with an arrowhead from the press point to the cursor, and each
 //     caught body's straight predicted path (deltaV x 0.5 s) ending in an arrowhead. Bodies that
 //     barely move (heavies) read muted grey.
-//   - slow time drains the picture toward grey and deepens the vignette (one uniform on both post
-//     composites, `SLOW_TIME_POST_UNIFORMS`).
+//   - slow time drains the room toward grey and deepens the vignette. The post mask keeps the
+//     clipped box fills, player hull, lock and nearest caught bodies in colour.
 //   - a box stencils in over 80 ms when it first appears (corner brackets from 1.6x scale and
 //     nothing, ease-out, to full), so a press reads as a breath in instead of a pop.
 //   - on release each panel flashes and collapses over 120 ms (ease-in) along the throw and onto
@@ -31,12 +31,17 @@ import * as timeEffects from '../core/timeEffects.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
 import {
+  SLOW_TIME_BODY_LIMIT, SLOW_TIME_BOX_FLOATS, SLOW_TIME_BOX_LIMIT, SLOW_TIME_GREY,
+  SLOW_TIME_MASK_THRESHOLD, SLOW_TIME_POST_UNIFORMS,
+} from './post/compositeSlowTime.js';
+import {
   TELEKINESIS_MAX_BOXES,
   TELEKINESIS_BASE_BOXES,
   TELEKINESIS_SCALE,
   TELEKINESIS_EASE_IN_MS,
   TELEKINESIS_EASE_OUT_MS,
   telekinesisBox,
+  telekinesisBoxCatches,
   telekinesisBoxQuery,
   telekinesisCatches,
   telekinesisDeltaV,
@@ -44,10 +49,7 @@ import {
   telekinesisEligible,
 } from '../data/telekinesis.js';
 
-/** Shared with both post composites (bloom.js and post/spaceRenderGraph.js): 0 = normal, 1 = full slow grey. */
-export const SLOW_TIME_POST_UNIFORMS = Object.freeze({ uSlowTime: { value: 0 } });
-/** Share of colour drained at full slow time ("about 65% grey"). */
-export const SLOW_TIME_GREY = 0.65;
+export { SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY };
 
 const MAX_BODIES = 32;
 const MAX_STREAKS = 24;
@@ -119,9 +121,9 @@ function sprayHash(n) {
 }
 
 /** 0..1 how deep slow time is. Prefers the eased pacing scale the clock host exposes. */
-export function slowTimeDepth(pacingScale) {
+export function slowTimeDepth(pacingScale, normalScale = 1) {
   if (!Number.isFinite(pacingScale)) return NaN;
-  return clamp01((1 - pacingScale) / (1 - TELEKINESIS_SCALE));
+  return clamp01((normalScale - pacingScale) / (normalScale - TELEKINESIS_SCALE));
 }
 
 export function createTelekinesisVfx({
@@ -372,6 +374,12 @@ export function createTelekinesisVfx({
     dv: new Float64Array(MAX_BODIES),
     ids: new Array(MAX_BODIES).fill(null),
   };
+  const maskInputs = {
+    bodyIds: new Array(SLOW_TIME_BODY_LIMIT), bodyCount: 0,
+    boxPositions: new Float32Array(SLOW_TIME_BOX_FLOATS), boxVertexCount: 0, boxCount: 0,
+  };
+  const maskDistance = new Float64Array(SLOW_TIME_BODY_LIMIT);
+  let masking = false;
   const queryOut = [];
   const queryCenter = { center: { x: 0, z: 0 }, radius: 0 };
   let queryClock = 1;
@@ -388,16 +396,52 @@ export function createTelekinesisVfx({
   let entryPrevN = 0; let entryPrevExtra = -1;
   const frame = { player: null, level: 1, playerId: null };
 
+  function addMaskBody(body, reserved) {
+    const ids = maskInputs.bodyIds;
+    const n = maskInputs.bodyCount;
+    for (let i = 0; i < n; i++) if (ids[i] === body.id) return;
+    let distance = Infinity;
+    for (const box of boxes) {
+      if (!telekinesisBoxCatches(box, body)) continue;
+      const dx = body.pos.x - (box.x0 + box.x1) * 0.5;
+      const dz = body.pos.z - (box.z0 + box.z1) * 0.5;
+      distance = Math.min(distance, dx * dx + dz * dz);
+    }
+    let i = n;
+    while (i > reserved && distance < maskDistance[i - 1]) i--;
+    const countLimit = reserved + SLOW_TIME_BODY_LIMIT - 2;
+    if (i >= countLimit) return;
+    const last = Math.min(n, countLimit - 1);
+    for (let j = last; j > i; j--) {
+      ids[j] = ids[j - 1]; maskDistance[j] = maskDistance[j - 1];
+    }
+    ids[i] = body.id;
+    maskDistance[i] = distance;
+    maskInputs.bodyCount = last + 1;
+  }
+
+  function resetMaskBodies(state) {
+    maskInputs.bodyCount = 0;
+    const playerId = state.playerId;
+    const targetId = state.player?.targetId;
+    if (playerId != null) maskInputs.bodyIds[maskInputs.bodyCount++] = playerId;
+    if (targetId != null && targetId !== playerId) maskInputs.bodyIds[maskInputs.bodyCount++] = targetId;
+    return maskInputs.bodyCount;
+  }
+
   // The caught set is the sim's: the same spatial query (so dormant field rocks count), then the
   // rulebook's own eligibility and contains tests, once per body across all boxes.
   function gatherCaught(state) {
     bodies.n = 0;
-    for (let b = 0; b < boxes.length && bodies.n < MAX_BODIES; b++) {
+    const reserved = masking ? resetMaskBodies(state) : 0;
+    for (let b = 0; b < boxes.length && (masking || bodies.n < MAX_BODIES); b++) {
       telekinesisBoxQuery(boxes[b], queryCenter);
       queryPhysicalBodies(state, queryCenter.center, queryCenter.radius, null, queryOut, { readOnly: true });
-      for (let k = 0; k < queryOut.length && bodies.n < MAX_BODIES; k++) {
+      for (let k = 0; k < queryOut.length && (masking || bodies.n < MAX_BODIES); k++) {
         const body = queryOut[k];
         if (!body || !body.pos || !telekinesisEligible(body, frame.playerId) || !telekinesisCatches(boxes, body)) continue;
+        if (masking) addMaskBody(body, reserved);
+        if (bodies.n >= MAX_BODIES) continue;
         let seen = false;
         for (let j = 0; j < bodies.n; j++) if (bodies.ids[j] === body.id) { seen = true; break; }
         if (seen) continue;
@@ -533,6 +577,11 @@ export function createTelekinesisVfx({
     if (fx1 > fx0 && fz1 > fz0) {
       const fill = FILL_ALPHA * strength;
       glow.quad(fx0, fz0, fx1, fz0, fx1, fz1, fx0, fz1, CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+      if (masking && maskInputs.boxCount < SLOW_TIME_BOX_LIMIT) {
+        cx[0] = fx0; cz[0] = fz0; cx[1] = fx1; cz[1] = fz0;
+        cx[2] = fx1; cz[2] = fz1; cx[3] = fx0; cz[3] = fz1;
+        addMaskFill(cx, cz, 4);
+      }
     }
     drawSprayEdge(x0, z0, x1, z0, seed * 4 + 0, strength);
     drawSprayEdge(x1, z0, x1, z1, seed * 4 + 1, strength);
@@ -568,6 +617,24 @@ export function createTelekinesisVfx({
 
   // A box mid-collapse: each corner slides along the throw direction toward (and past) the leading edge.
   const cx = [0, 0, 0, 0]; const cz = [0, 0, 0, 0];
+
+  function addMaskFill(xs, zs, count) {
+    if (!masking || maskInputs.boxCount >= SLOW_TIME_BOX_LIMIT) return;
+    maskInputs.boxCount++;
+    for (let i = 1; i + 1 < count; i++) {
+      addMaskVertex(xs[0], zs[0]);
+      addMaskVertex(xs[i], zs[i]);
+      addMaskVertex(xs[i + 1], zs[i + 1]);
+    }
+  }
+
+  function addMaskVertex(x, z) {
+    const p = loc(x, z);
+    const offset = maskInputs.boxVertexCount++ * 3;
+    maskInputs.boxPositions[offset] = p.x;
+    maskInputs.boxPositions[offset + 1] = PANEL_Y;
+    maskInputs.boxPositions[offset + 2] = p.z;
+  }
   // Scratch polygons for clipping the collapse fill quad to the frame-inset rectangle
   // (Sutherland–Hodgman against the four clip planes; a quad clipped by a rect has at most 8 vertices).
   const fillPolyAX = new Float64Array(8); const fillPolyAZ = new Float64Array(8);
@@ -599,6 +666,7 @@ export function createTelekinesisVfx({
   function drawClippedFill(fill) {
     if (!clip.ok) {
       glow.quad(cx[0], cz[0], cx[1], cz[1], cx[2], cz[2], cx[3], cz[3], CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
+      addMaskFill(cx, cz, 4);
       return;
     }
     for (let i = 0; i < 4; i++) { fillPolyAX[i] = cx[i]; fillPolyAZ[i] = cz[i]; }
@@ -611,6 +679,7 @@ export function createTelekinesisVfx({
       const tz = srcZ; srcZ = dstZ; dstZ = tz;
     }
     if (n < 3) return;
+    addMaskFill(srcX, srcZ, n);
     for (let i = 1; i + 1 < n; i++) {
       glow.quad(srcX[0], srcZ[0], srcX[i], srcZ[i], srcX[i + 1], srcZ[i + 1], srcX[i + 1], srcZ[i + 1],
         CREAM[0], CREAM[1], CREAM[2], fill, fill, fill, fill);
@@ -714,6 +783,7 @@ export function createTelekinesisVfx({
 
   return {
     group,
+    slowTimeMaskInputs: () => masking ? maskInputs : null,
     /**
      * @param {object} state read-only main-thread mirror
      * @param {(x:number,z:number,out:{x:number,z:number})=>any} [localize] world -> render-local (floating origin)
@@ -736,6 +806,7 @@ export function createTelekinesisVfx({
         || SLOW_TIME_POST_UNIFORMS.uSlowTime.value > 0.002 || drew || streakLive();
       if (!busy) {
         if (SLOW_TIME_POST_UNIFORMS.uSlowTime.value !== 0) SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
+        masking = false;
         if (group.visible) group.visible = false;
         return false;
       }
@@ -748,7 +819,8 @@ export function createTelekinesisVfx({
       const reduced = !!(opts && opts.reduced);
 
       // Slow time: the eased pacing scale if the clock host exposes one, else our own ease to the same ends.
-      let depth = slowTimeDepth(opts && Number.isFinite(opts.rate) ? opts.rate : NaN);
+      const normalScale = timeEffects.normalizeGameSpeed(state?.settings?.gameplay?.gameSpeed);
+      let depth = slowTimeDepth(opts?.rate, normalScale);
       if (!Number.isFinite(depth)) {
         const target = aiming ? 1 : 0;
         const rate = wallDt / ((aiming ? TELEKINESIS_EASE_IN_MS : TELEKINESIS_EASE_OUT_MS) / 1000);
@@ -756,6 +828,11 @@ export function createTelekinesisVfx({
         depth = easedDepth;
       } else easedDepth = depth;
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = depth * SLOW_TIME_GREY;
+      const wasMasking = masking;
+      masking = SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD;
+      maskInputs.boxCount = 0;
+      maskInputs.boxVertexCount = 0;
+      if (masking && !wasMasking) resetMaskBodies(state);
 
       glow.reset(); marks.reset();
       computeFrameClip();
@@ -838,10 +915,13 @@ export function createTelekinesisVfx({
         entryPrevExtra = extraIdx;
 
         // caught bodies (re-queried at 20 Hz, poses refreshed every frame)
-        if (!boxes.length) bodies.n = 0;
+        if (!boxes.length) {
+          bodies.n = 0;
+          if (masking) resetMaskBodies(state);
+        }
         else {
           queryClock += wallDt;
-          if (queryClock >= CATCH_QUERY_S || extra) {
+          if (queryClock >= CATCH_QUERY_S || extra || (masking && !wasMasking)) {
             queryClock = 0;
             frame.level = tk.level || 1;
             frame.playerId = state.playerId;
@@ -900,6 +980,7 @@ export function createTelekinesisVfx({
         for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
       }
       scene.remove(group);
+      masking = false;
       for (const m of [glow.mesh, marks.mesh]) { m.geometry.dispose(); m.material.dispose(); }
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
     },
