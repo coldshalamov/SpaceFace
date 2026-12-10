@@ -42,6 +42,9 @@ export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a select
 export const ROW_FLAG_WORKFLEET = 4;        // last Ceres workfleet role evaluation found a role
 export const ROW_FLAG_WORKFLEET_CACHED = 8; // workfleet inputs hold the last evaluation's inputs
 export const ROW_FLAG_KIN_KNOWN = 16;       // kin* columns hold the record's published kinematics
+export const ROSTER_CCD = 1;
+export const ROSTER_FLOOR = 2;
+export const ROSTER_WORKFLEET = 4;
 
 /** Floats per row in `post` / `staged` (rapierBodyIO.js planar layout). */
 export const POST_STRIDE = 13;
@@ -99,6 +102,28 @@ export class PhysicsBodyTable {
     this.proxyId = [];
     this.proxyKey = [];
     this.workfleetInputs = [];
+    this.handle = new Float64Array(0);
+    this.slot = new Int32Array(0);
+    this.pred = new Float32Array(0);
+    this.appliedForce = new Float64Array(0);
+    this.appliedTorque = new Float64Array(0);
+    this.controlForce = new Float64Array(0);
+    this.controlTorque = new Float64Array(0);
+    this.maxSpeed = new Float64Array(0);
+    this.stepFlags = new Uint8Array(0);
+    this.rosterRows = new Int32Array(0);
+    this.rosterIndex = new Int32Array(0);
+    this.rosterByInput = new Int32Array(0);
+    this.rosterReady = new Int32Array(0);
+    this.rosterFlags = new Uint8Array(0);
+    this.rosterBody = [];
+    this.rosterSpec = [];
+    this.rosterType = [];
+    this.rosterLife = [];
+    this.rosterProxyId = [];
+    this.rosterPos = [];
+    this._rosterCount = 0;
+    this._rosterDirty = true;
     // Coincident-spawn partner reach, cached against the spine array it was computed from.
     this.reachSpines = [];
     this.reach = new Float64Array(0);
@@ -140,6 +165,19 @@ export class PhysicsBodyTable {
     this.flags = copy(Uint8Array, this.flags);
     this.proxyKind = copy(Uint8Array, this.proxyKind);
     this.stamp = copy(Int32Array, this.stamp, -1);
+    this.handle = copy(Float64Array, this.handle, NaN);
+    this.slot = copy(Int32Array, this.slot, -1);
+    this.pred = copy(Float32Array, this.pred, 0, POST_STRIDE);
+    this.appliedForce = copy(Float64Array, this.appliedForce, 0, 3);
+    this.appliedTorque = copy(Float64Array, this.appliedTorque, 0, 3);
+    this.controlForce = copy(Float64Array, this.controlForce, 0, 3);
+    this.controlTorque = copy(Float64Array, this.controlTorque, 0, 3);
+    this.maxSpeed = copy(Float64Array, this.maxSpeed, Infinity);
+    this.stepFlags = copy(Uint8Array, this.stepFlags);
+    this.rosterRows = copy(Int32Array, this.rosterRows);
+    this.rosterIndex = copy(Int32Array, this.rosterIndex, -1);
+    this.rosterReady = copy(Int32Array, this.rosterReady, -1);
+    this.rosterFlags = copy(Uint8Array, this.rosterFlags);
     this.post = copy(Float32Array, this.post, 0, POST_STRIDE);
     this.staged = copy(Float64Array, this.staged, 0, POST_STRIDE);
     this.postFlags = copy(Uint8Array, this.postFlags);
@@ -156,6 +194,12 @@ export class PhysicsBodyTable {
     pushFill(this.entities, added, null);
     pushFill(this.ids, added, null);
     pushFill(this.proxyId, added, null);
+    pushFill(this.rosterBody, added, null);
+    pushFill(this.rosterSpec, added, null);
+    pushFill(this.rosterType, added, undefined);
+    pushFill(this.rosterLife, added, undefined);
+    pushFill(this.rosterProxyId, added, null);
+    pushFill(this.rosterPos, added, null);
     pushFill(this.reachSpines, added, null);
     pushFill(this.proxyKey, added * PROXY_KEY_SLOTS, undefined);
     pushFill(this.workfleetInputs, added * WORKFLEET_INPUT_SLOTS, undefined);
@@ -174,6 +218,8 @@ export class PhysicsBodyTable {
     this.records[row] = rec;
     this.entities[row] = entity;
     this.ids[row] = entity ? entity.id : null;
+    this.handle[row] = rec?.body?.handle ?? NaN;
+    this._rosterDirty = true;
     this.proxyId[row] = null;
     this.reachSpines[row] = null;
     this.reach[row] = 0;
@@ -228,6 +274,27 @@ export class PhysicsBodyTable {
     this.records[row] = null;
     this.entities[row] = null;
     this.ids[row] = null;
+    this.handle[row] = NaN;
+    this.slot[row] = -1;
+    const predOffset = row * POST_STRIDE;
+    this.pred.fill(0, predOffset, predOffset + POST_STRIDE);
+    const vectorOffset = row * 3;
+    this.appliedForce.fill(0, vectorOffset, vectorOffset + 3);
+    this.appliedTorque.fill(0, vectorOffset, vectorOffset + 3);
+    this.controlForce.fill(0, vectorOffset, vectorOffset + 3);
+    this.controlTorque.fill(0, vectorOffset, vectorOffset + 3);
+    this.maxSpeed[row] = Infinity;
+    this.stepFlags[row] = 0;
+    this.rosterIndex[row] = -1;
+    this.rosterReady[row] = -1;
+    this.rosterFlags[row] = 0;
+    this.rosterBody[row] = null;
+    this.rosterSpec[row] = null;
+    this.rosterType[row] = undefined;
+    this.rosterLife[row] = undefined;
+    this.rosterProxyId[row] = null;
+    this.rosterPos[row] = null;
+    this._rosterDirty = true;
     this.proxyId[row] = null;
     this.reachSpines[row] = null;
     this.flags[row] = 0;
@@ -260,6 +327,24 @@ export class PhysicsBodyTable {
 
   /** True when `row` belongs to `rec` in this table. */
   owns(row, rec) { return row >= 0 && row < this.capacity && this._live[row] === 1 && this.records[row] === rec; }
+
+  // The ordered projection is rebuilt on row lifetime edges. A stand-in record without an
+  // owned row is picked up by reconciliation and the next projection includes its new row.
+  orderDynamicRows(dynamicRecords, inputLength) {
+    if (inputLength > this.rosterByInput.length) {
+      this.rosterByInput = new Int32Array(Math.max(inputLength, this.rosterByInput.length * 2));
+    }
+    if (this._rosterDirty || this._rosterCount !== dynamicRecords.size) {
+      let count = 0;
+      for (const rec of dynamicRecords) {
+        const row = rec._row;
+        if (this.owns(row, rec)) this.rosterRows[count++] = row;
+      }
+      this._rosterCount = count;
+      this._rosterDirty = false;
+    }
+    return this._rosterCount;
+  }
 
   // ---- pose mirror ----
 

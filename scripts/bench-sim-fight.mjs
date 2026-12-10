@@ -741,7 +741,7 @@ async function runArm(label, flags) {
     const floorCreep = floor ? createFloorCreepMeter(lane.host, state) : null;
     const profiler = getSimStepProfiler();
     const TAIL_IDS = ['physics', 'physics.authority', 'physics.worldStep', 'physics.impacts', 'physics.post', 'physics.sync',
-      'sg02.worldStep', 'sg02.preStep', 'sg02.syncDynamic', 'sg02.publish', 'sg02.readback', 'sg02.contacts', 'tacticalAI', 'fields'];
+      'sg02.worldStep', 'sg02.preStep', 'body.roster', 'sg02.publish', 'sg02.readback', 'sg02.contacts', 'tacticalAI', 'fields'];
     const tail = TAIL ? { step: [], ids: Object.fromEntries(TAIL_IDS.map((id) => [id, []])), gc: [], measuring: false } : null;
     let gcObserver = null;
     if (tail) {

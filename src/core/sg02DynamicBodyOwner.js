@@ -13,7 +13,7 @@ import { claimsOrchardFrame, claimsOrchardPod, prepareOrchardFrameConstruction, 
 import { stepLatchNative } from './latchNineNative.js';
 import {
   PhysicsBodyTable, RowKinematics, ROW_FLAG_POSE_KNOWN, POST_STRIDE, POST_HAS, POST_P_DIRTY,
-  POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ,
+  POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ, ROSTER_CCD, ROSTER_FLOOR, ROSTER_WORKFLEET,
 } from './physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
@@ -572,6 +572,7 @@ export class Sg02DynamicBodyOwner {
       syncFullEntities: 0,
       syncStaticEntities: 0,
       syncDynamicEntities: 0,
+      rosterObjectVisits: 0,
       syncStaticVersion: -1,
       frameOriginSeq: this._frameOriginSeq,
     };
@@ -1301,19 +1302,27 @@ export class Sg02DynamicBodyOwner {
     let matchedDynamicRoster = !orderedEntities;
     const requireDynamicMints = options?.requireDynamicMints === true;
     let requiredMissing = null;
-    // The pass is one loop in the activity roster's order (the order every Rapier call below
-    // keeps). A body that keeps its record is a body-table row: its proxy key, pose mirror and
-    // roster stamp are read from the row's columns, and it stamps the row with the pass serial
-    // instead of entering the live-id Set. Every other live id (backed off, spec failure,
-    // (re)minted, or synced through the ordered static layer above) still enters `dynamicLive`.
-    // `liveCount` counts each live id once, so the removal sweep below runs exactly when today's
-    // Set size would have differed from the dynamic record count.
-    // Read table columns through the table every time: a mint inside this loop can grow the
-    // table, which replaces its column arrays.
     const table = this._bodyTable;
     const serial = this._syncSerial;
+    if (!orderedEntities) this._markSettledRosterRows(dynamicEntities, table, serial);
+    let rosterObjectVisits = 0;
     let liveCount = dynamicLive.size;
-    for (const entity of dynamicEntities) {
+    // The typed pass handles unchanged bodies in record insertion order. This scan consumes
+    // its marks and reconciles all remaining work in activity order, which also orders mints
+    // against scripted moves and CCD changes.
+    for (let index = 0; index < dynamicEntities.length; index++) {
+      const entity = dynamicEntities[index];
+      if (!orderedEntities) {
+        const row = table.rosterByInput[index];
+        if (table.rosterReady[row] === serial && table.rosterIndex[row] === index
+          && table.entities[row] === entity) {
+          if (table.stamp[row] !== serial
+            && (dynamicLive.size === 0 || !dynamicLive.has(table.ids[row]))) liveCount++;
+          table.stamp[row] = serial;
+          dynamicCount++;
+          continue;
+        }
+      }
       if (!entity || entity.alive === false) continue;
       const body = entity.physicsBody;
       const type = entity.type;
@@ -1322,6 +1331,7 @@ export class Sg02DynamicBodyOwner {
       const record = this.records.get(id);
       let row = -1;
       if (record !== undefined) {
+        rosterObjectVisits++;
         row = record._row;
         // A member record that arrived without a row of its own (swapped in outside the owner)
         // gets one now, its pose unknown until the next live read.
@@ -1341,9 +1351,10 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      if (row >= 0 && this._syncBoundRow(record, row, entity, id, body, type)) {
+      if (row >= 0 && this._reconcileBoundRosterRow(record, row, entity, id, body, type)) {
         if (!live) liveCount++;
         table.stamp[row] = serial;
+        table.rosterIndex[row] = index;
         dynamicCount++;
         continue;
       }
@@ -1366,6 +1377,10 @@ export class Sg02DynamicBodyOwner {
       if (reconciled?.spec.dynamic !== true) {
         matchedDynamicRoster = false;
         if (requireDynamicMints) (requiredMissing ??= []).push(entity);
+      } else {
+        const row = reconciled._row;
+        table.rosterIndex[row] = index;
+        if (reconciled === record) table.stamp[row] = serial;
       }
     }
     // The ordinary activity roster already visited every live dynamic handle.
@@ -1377,7 +1392,8 @@ export class Sg02DynamicBodyOwner {
         }
       }
     }
-    if (sphOn) { sph.record('sg02.syncDynamic', nowNs() - sphT); sphT = nowNs(); }
+    this._diagnostics.rosterObjectVisits = rosterObjectVisits;
+    if (sphOn) { sph.record('body.roster', nowNs() - sphT); sphT = nowNs(); }
     this._resumeSuspendedAttachments({ has: (id) => this._dynamicLiveThisPass(id) }, this._liveStaticEntityIds);
     // An entity that died or left the dynamic layer while waiting for its mint is no
     // longer a pending impulse target.
@@ -1398,29 +1414,75 @@ export class Sg02DynamicBodyOwner {
     if (requiredMissing?.some(entity => this._pendingNativeRebuilds.get(entity.id)?.entity !== entity)) return false;
   }
 
-  // The per-row half of the sync pass for a body that keeps its record: binding check, proxy
-  // selector from the row's key, workfleet articulation for rows that can have a role, pose
-  // resync from the pose columns, CCD gate from the velocity columns. Rapier calls keep their
-  // order and arguments.
-  _syncBoundRow(rec, row, entity, id, body, type) {
-    const binding = rec.bodyBinding;
-    if (!body || !binding || rec.entity !== entity || binding.entity !== entity
-      || binding.life !== entity.occupantGeneration || binding.type !== type
-      || binding.body !== body || rec.revision !== body.revision || !rec.spec.dynamic
-      || (this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id))) return false;
+  _markSettledRosterRows(entities, table, serial) {
+    const count = table.orderDynamicRows(this.dynamicRecords, entities.length);
+    for (let i = 0; i < count; i++) {
+      const row = table.rosterRows[i];
+      const index = table.rosterIndex[row];
+      const entity = entities[index];
+      const id = table.ids[row];
+      // The map comparison catches an out-of-band record swap. If the activity order changed,
+      // reconcile it once to learn the new input indices. The ordered row list never moves.
+      if (!entity || entity !== table.entities[row] || id !== entity.id
+        || this.records.get(id) !== table.records[row]) continue;
+      table.rosterByInput[index] = row;
+      const body = entity.physicsBody;
+      const type = entity.type;
+      if (entity.alive === false || type === 'projectile'
+        || !this._rosterBindingMatches(table, row, entity, id, body, type)) continue;
+      const spec = table.rosterSpec[row];
+      let proxyId = table.cachedProxyId(row, entity, body, spec);
+      if (proxyId === undefined && excludesImplicitRosterProxy(entity, body, type)) proxyId = null;
+      if (proxyId !== table.rosterProxyId[row]) continue;
+      const rowFlags = table.rosterFlags[row];
+      if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
+        && !table.workfleetSkippable(row, entity)) continue;
+      const flags = entity.flags;
+      if (this._reboundEntityIds.has(id) || flags?.noInterp
+        || !table.poseKnown(row) || !this._rosterPoseSettled(table, row, entity.pos)) continue;
+      const ccdEnabled = (rowFlags & ROSTER_CCD) !== 0;
+      if (spec.ccd && entity.physicsSleeping !== true
+        && this._ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) continue;
+      table.rosterReady[row] = serial;
+    }
+  }
+
+  _rosterBindingMatches(table, row, entity, id, body, type) {
+    return !!body && table.entities[row] === entity && table.rosterBody[row] === body
+      && table.rosterLife[row] === entity.occupantGeneration && table.rosterType[row] === type
+      && table.rosterSpec[row].revision === body.revision
+      && !(this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id));
+  }
+
+  _rosterPoseSettled(table, row, pos) {
+    const columns = ColumnVec3.tableOf(pos);
+    if (table.rosterPos[row] !== pos || !columns) {
+      table.rosterPos[row] = pos;
+      table.slot[row] = columns ? ColumnVec3.slotOf(pos) : -1;
+    }
+    const slot = table.slot[row];
+    const x = columns ? columns.pos.x[slot] : pos && pos.x;
+    const z = columns ? columns.pos.z[slot] : pos && pos.z;
+    const dx = finite(x) - this._frameOrigin.x - finite(table.poseX[row]);
+    const dz = finite(z) - this._frameOrigin.z - finite(table.poseZ[row]);
+    return dx * dx + dz * dz <= POSE_RESYNC_EPS2;
+  }
+
+  // A changed bound row may still keep its native body. Preserve the proxy, articulation,
+  // resync and CCD argument order for every row that reaches Rapier.
+  _reconcileBoundRosterRow(rec, row, entity, id, body, type) {
+    const table = this._bodyTable;
+    if (rec.entity !== entity || !this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
 
     // The ordinary body revision controls the native shape/material contract. Proxy
     // selection can also change with live authored identity (for example a hull swap)
     // without a body revision. The binding above proves entity, body, revision and type; the
     // canonical selector runs again only when the row's key (the resolver's own fast-dynamic
     // compare set) moved, or for bodies outside the resolver's fast-dynamic classes.
-    const table = this._bodyTable;
     const spec = rec.spec;
     let proxyId = table.cachedProxyId(row, entity, body, spec);
     if (proxyId === undefined) {
-      const hasAuthoredProxy = body.collisionProxyManifest != null || entity.data?.collisionProxy != null;
-      const excludesMeasuredProxy = type === 'projectile' || type === 'pickup' || type === 'sensor';
-      if (!hasAuthoredProxy && excludesMeasuredProxy) {
+      if (excludesImplicitRosterProxy(entity, body, type)) {
         proxyId = null;
         table.captureProxy(row, entity, body, spec, 0, null);
       } else {
@@ -1444,21 +1506,7 @@ export class Sg02DynamicBodyOwner {
     } else {
       let settled = false;
       if (!sleeping && !(flags && flags.noInterp) && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0) {
-        const pos = entity.pos;
-        const columns = ColumnVec3.tableOf(pos);
-        let ex;
-        let ez;
-        if (columns !== null) {
-          const slot = ColumnVec3.slotOf(pos);
-          ex = columns.pos.x[slot];
-          ez = columns.pos.z[slot];
-        } else {
-          ex = pos && pos.x;
-          ez = pos && pos.z;
-        }
-        const dx = finite(ex) - this._frameOrigin.x - finite(table.poseX[row]);
-        const dz = finite(ez) - this._frameOrigin.z - finite(table.poseZ[row]);
-        settled = dx * dx + dz * dz <= POSE_RESYNC_EPS2;
+        settled = this._rosterPoseSettled(table, row, entity.pos);
       }
       if (!settled) {
         this._maybeResyncBodyPose(rec, entity, row);
@@ -3571,7 +3619,6 @@ export class Sg02DynamicBodyOwner {
       entity,
       spec,
       revision: spec.revision,
-      bodyBinding: null,
       _anchoredRecoilProfile: undefined,
       body,
       collider,
@@ -4125,7 +4172,10 @@ export class Sg02DynamicBodyOwner {
       this.ceresWorkfleetRecords.delete(rec);
       return;
     }
-    if (row >= 0) this._bodyTable.captureWorkfleet(row, rec.entity, true);
+    if (row >= 0) {
+      this._bodyTable.captureWorkfleet(row, rec.entity, true);
+      this._bodyTable.rosterFlags[row] |= ROSTER_WORKFLEET;
+    }
     rec.ceresWorkfleetEntity = rec.entity;
     rec.ceresWorkfleetLife = rec.entity.occupantGeneration;
     syncCeresWorkfleetColliders(rec, coincidentSpineForCollider, this.RAPIER);
@@ -4180,7 +4230,7 @@ export class Sg02DynamicBodyOwner {
       if (rec && rec.proxyId === proxyId && massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec)) {
         if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
         rec.entity = entity;
-        retainRecordBodyBinding(rec, entity, authoredBody);
+        this._captureRosterBinding(rec, entity, authoredBody);
         this._syncCeresWorkfleetRecord(rec);
         if (preserveRebound) this._reboundEntityIds.delete(entity.id);
         else this._maybeResyncBodyPose(rec, entity);
@@ -4232,7 +4282,7 @@ export class Sg02DynamicBodyOwner {
             }
           }
           this._applyCcdGate(next, entity);
-          retainRecordBodyBinding(next, entity, authoredBody);
+          this._captureRosterBinding(next, entity, authoredBody);
           return next;
         }
       }
@@ -4262,13 +4312,13 @@ export class Sg02DynamicBodyOwner {
       else this._addStaticRecord(next);
       this._applyCcdGate(next, entity);
       retainOrchardResidentPod(this, next);
-      retainRecordBodyBinding(next, entity, authoredBody);
+      this._captureRosterBinding(next, entity, authoredBody);
       return next;
     }
     if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
     rec.entity = entity;
     this._syncCeresWorkfleetRecord(rec);
-    retainRecordBodyBinding(rec, entity, authoredBody);
+    this._captureRosterBinding(rec, entity, authoredBody);
     this._syncRecordMotion(rec, entity, id, preserveRebound, entity.type);
     return rec;
   }
@@ -4277,6 +4327,28 @@ export class Sg02DynamicBodyOwner {
     if (preserveRebound) this._reboundEntityIds.delete(id);
     else this._maybeResyncBodyPose(rec, entity);
     this._applyCcdGate(rec, entity, type);
+  }
+
+  _captureRosterBinding(rec, entity, body) {
+    if (!rec.spec.dynamic || entity.physicsBody !== body) return;
+    const row = this._ensureRow(rec);
+    const table = this._bodyTable;
+    const type = entity.type;
+    const life = entity.occupantGeneration;
+    if (table.entities[row] === entity && table.rosterBody[row] === body
+      && table.rosterSpec[row] === rec.spec && table.rosterType[row] === type && table.rosterLife[row] === life) return;
+    table.entities[row] = entity;
+    table.rosterBody[row] = body;
+    table.rosterSpec[row] = rec.spec;
+    table.rosterType[row] = type;
+    table.rosterLife[row] = life;
+    table.rosterProxyId[row] = rec.proxyId;
+    const pos = entity.pos;
+    table.rosterPos[row] = pos;
+    table.slot[row] = ColumnVec3.tableOf(pos) ? ColumnVec3.slotOf(pos) : -1;
+    table.rosterFlags[row] = (rec.ccdEnabled ? ROSTER_CCD : 0)
+      | (rec.floorBody === true ? ROSTER_FLOOR : 0)
+      | (rec.ceresWorkfleetEntity ? ROSTER_WORKFLEET : 0);
   }
 
   // Rank-1 CCD gate: reevaluate CCD on every sync from live speed/boost state, body-level only.
@@ -4289,49 +4361,50 @@ export class Sg02DynamicBodyOwner {
 
   // The gate's decision for an awake CCD-authored dynamic body; `flags` is entity.flags.
   _ccdGateDecide(rec, entity, type, flags) {
-    let desired = rec.ccdEnabled;
-    if (type === 'ship' || type === 'drone' || type === 'payload') {
-      if (flags && flags.boosting) {
-        desired = true;
-      } else {
-        const vel = entity.vel;
-        let speed = 0;
-        if (vel) {
-          // A column-backed velocity is read straight from its transform columns (no getters).
-          const columns = ColumnVec3.tableOf(vel);
-          if (columns !== null) {
-            const slot = ColumnVec3.slotOf(vel);
-            speed = Math.hypot(finite(columns.vel.x[slot]), finite(columns.vel.z[slot]));
-          } else {
-            speed = Math.hypot(finite(vel.x), finite(vel.z));
-          }
-        }
-        desired = rec.ccdEnabled ? speed >= CCD_GATE_DISABLE_SPEED : speed > CCD_GATE_ENABLE_SPEED;
-      }
-    } else {
-      // NO-FREEZE world speed (2026-11-21): rocks, wrecks, pods and pickups kept CCD on for life —
-      // measured 140 of 166 dynamic bodies sweeping every step in a busy Swarm round. Sweep only
-      // when the body can tunnel: it travels more than half its own radius in one fixed step
-      // (hysteresis at a third, so a body near the line does not flip every step).
-      const vel = entity && entity.vel;
-      // A floor body also falls and bounces: its sweep test is its full 3D speed.
-      let speed = 0;
-      if (vel) {
-        const columns = ColumnVec3.tableOf(vel);
-        if (columns !== null) {
-          const slot = ColumnVec3.slotOf(vel);
-          speed = Math.hypot(finite(columns.vel.x[slot]), rec.floorBody === true ? finite(columns.vel.y[slot]) : 0, finite(columns.vel.z[slot]));
-        } else {
-          speed = Math.hypot(finite(vel.x), rec.floorBody === true ? finite(vel.y) : 0, finite(vel.z));
-        }
-      }
-      const radius = Math.max(0.5, finite(entity && entity.radius, 1));
-      const travel = speed * this.fixedDt;
-      desired = rec.ccdEnabled ? travel >= radius / 3 : travel > radius / 2;
-    }
+    const desired = this._ccdWanted(entity, type, flags, rec.ccdEnabled, rec.floorBody === true);
     if (desired === rec.ccdEnabled) return;
     if (typeof rec.body.enableCcd === 'function') rec.body.enableCcd(desired);
     rec.ccdEnabled = desired;
+    const row = this._rowOf(rec);
+    if (row >= 0) {
+      const flags = this._bodyTable.rosterFlags;
+      flags[row] = desired ? flags[row] | ROSTER_CCD : flags[row] & ~ROSTER_CCD;
+    }
+  }
+
+  _ccdWanted(entity, type, flags, enabled, floorBody) {
+    if (type === 'ship' || type === 'drone' || type === 'payload') {
+      if (flags && flags.boosting) return true;
+      const vel = entity.vel;
+      let speed = 0;
+      if (vel) {
+        // A column-backed velocity is read straight from its transform columns (no getters).
+        const columns = ColumnVec3.tableOf(vel);
+        if (columns !== null) {
+          const slot = ColumnVec3.slotOf(vel);
+          speed = Math.hypot(finite(columns.vel.x[slot]), finite(columns.vel.z[slot]));
+        } else {
+          speed = Math.hypot(finite(vel.x), finite(vel.z));
+        }
+      }
+      return enabled ? speed >= CCD_GATE_DISABLE_SPEED : speed > CCD_GATE_ENABLE_SPEED;
+    }
+    // A loose body sweeps when it can travel half its radius in one step, with hysteresis
+    // at one third. Floor bodies also fall and bounce, so their speed includes y.
+    const vel = entity && entity.vel;
+    let speed = 0;
+    if (vel) {
+      const columns = ColumnVec3.tableOf(vel);
+      if (columns !== null) {
+        const slot = ColumnVec3.slotOf(vel);
+        speed = Math.hypot(finite(columns.vel.x[slot]), floorBody ? finite(columns.vel.y[slot]) : 0, finite(columns.vel.z[slot]));
+      } else {
+        speed = Math.hypot(finite(vel.x), floorBody ? finite(vel.y) : 0, finite(vel.z));
+      }
+    }
+    const radius = Math.max(0.5, finite(entity && entity.radius, 1));
+    const travel = speed * this.fixedDt;
+    return enabled ? travel >= radius / 3 : travel > radius / 2;
   }
 
   _captureContactImpacts() {
@@ -6359,13 +6432,9 @@ function recordBelongsToPriorLife(rec, entity) {
   return currentLife != null && recordedLife != null && currentLife !== recordedLife;
 }
 
-function retainRecordBodyBinding(rec, entity, body) {
-  if (!rec.spec.dynamic || entity.physicsBody !== body) return;
-  const type = entity.type;
-  const life = entity.occupantGeneration;
-  const binding = rec.bodyBinding;
-  if (binding?.entity === entity && binding.body === body && binding.type === type && binding.life === life) return;
-  rec.bodyBinding = { entity, body, type, life };
+function excludesImplicitRosterProxy(entity, body, type) {
+  return (type === 'pickup' || type === 'sensor' || type === 'projectile')
+    && body.collisionProxyManifest == null && entity.data?.collisionProxy == null;
 }
 
 function recordMatchesSpec(rec, spec) {
