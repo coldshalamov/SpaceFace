@@ -66,11 +66,15 @@ export function spaceRimSetpieces({ halfX, halfZ, slots, fit, setpieceId, instan
     const z = halfZ * Math.sin(angle);
     if (gates.some(gate => Math.hypot(gate.pos.x - x, gate.pos.z - z) < gate.runwayWu / 2 + 120)) continue;
 
-    // The arc's long local Z axis follows the tangent in the catalogue's yaw convention.
+    // Three.js and the native body use opposite yaw signs. Both long axes follow the tangent.
     const yaw = Math.atan2(-halfX * Math.sin(angle), halfZ * Math.cos(angle));
     pieces.push(solidsForSetpiece({
       id: setpieceId, instance: `${instancePrefix}-${slot}`, x, z, yaw, fit,
-      extra: { spaceStructure: 'rim', ...(collisionProxyManifest ? { collisionProxyManifest } : {}) },
+      extra: {
+        spaceStructure: 'rim',
+        normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
+        ...(collisionProxyManifest ? { collisionProxyManifest } : {}),
+      },
     }));
   }
   return pieces;
@@ -291,12 +295,17 @@ export function planSpaceDebris(level, {
     }
     if (pocket.spots.length > cap - reserved) continue;
     reserved += pocket.spots.length;
-    if (present || !canFillPocket(pocket)) continue;
+    // A fixed stockpile waits for enough room to refill as one batch.
+    if (present || !canFillPocket(pocket) || n - out.length < pocket.spots.length) continue;
+    const first = out.length;
     for (const spot of pocket.spots) {
-      if (out.length >= n) break;
       const material = spot.material || pocket.material || 'rock';
-      place(pocket, pocket.x + spot.dx, pocket.z + spot.dz, spot.radius,
-        radiusFor(spot.radius, pocket, material), material);
+      if (!place(pocket, pocket.x + spot.dx, pocket.z + spot.dz, spot.radius,
+        radiusFor(spot.radius, pocket, material), material)) break;
+    }
+    if (out.length - first < pocket.spots.length) {
+      placed.length -= out.length - first;
+      out.length = first;
     }
   }
 

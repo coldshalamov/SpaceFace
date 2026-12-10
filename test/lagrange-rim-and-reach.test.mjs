@@ -45,7 +45,7 @@ function openLagrange(t) {
   const pilot = helpers.spawnEntity(makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos: { x: 980, z: -410 } }));
   state.playerId = pilot.id;
   bus.emit('run:wavePlanned', { wave: run.wave, plan: planWave({ seed, arenaId: ARENA, wave: run.wave }), tick: state.tick });
-  return { state, helpers, pilot, room, terrain, level: activeSwarmSpaceLevel(state) };
+  return { state, bus, helpers, pilot, room, terrain, level: activeSwarmSpaceLevel(state) };
 }
 
 test('the Swarm opener stocks six bodies in reach and only refills an empty launch pocket after the pilot leaves', (t) => {
@@ -90,6 +90,19 @@ test('the Swarm opener stocks six bodies in reach and only refills an empty laun
   assert.equal(contents().length, 6);
   assert.equal(loose().length, 14, 'the coves cannot spend the launch pocket’s reserved supply');
 
+  const displaced = contents();
+  for (const [i, body] of displaced.entries()) {
+    body.pos.x = pocket.x - 350 - i * 50;
+    body.pos.z = pocket.z;
+  }
+  helpers.removeEntity(displaced[0].id);
+  topUp();
+  assert.equal(contents().length, 0, 'one free room slot cannot start a partial batch');
+  for (const body of displaced.slice(1)) helpers.removeEntity(body.id);
+  topUp();
+  assert.equal(contents().length, 6, 'the launch pocket refills when all six room slots free up');
+  assert.equal(loose().length, 14);
+
   pilot.pos.x = level.at.x + 2115;
   pilot.pos.z = level.at.z + 134;
   room.update(DT, state);
@@ -98,68 +111,102 @@ test('the Swarm opener stocks six bodies in reach and only refills an empty laun
     'there is no turn-back force before the exposed armor face');
 });
 
-test('live native footprints leave only the four Jump-Ring openings wider than 160 WU', async (t) => {
-  const { level, state } = openLagrange(t);
+const FREE_FLIGHT = { mode: 'tumbling', force: { x: 0, y: 0, z: 0 }, torque: { x: 0, y: 0, z: 0 }, source: 'hitstun_free' };
+const HULLS = {
+  Hitch: (pos, rot) => makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos, rot }),
+  Wasp: (pos, rot) => ({ ...makeEnemySpawnSpec('wasp_swarmer', 1, pos), rot }),
+};
+
+async function rimFlight(t) {
+  const fixture = openLagrange(t);
+  const { state, helpers, room, pilot } = fixture;
   const rim = state.entityList.filter(e => e.data?.roomToyId?.startsWith('crucible-rim-'));
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   t.after(() => owner.dispose());
   owner.syncFromEntities(rim);
-  const gaps = [];
+
+  function fly(name, point, outward, { start = -280, speed = 800, gate = false } = {}) {
+    const hull = helpers.spawnEntity({
+      ...HULLS[name]({ x: point.x + outward.x * start, z: point.z + outward.z * start },
+        Math.atan2(outward.z, outward.x)),
+      vel: { x: outward.x * speed, z: outward.z * speed },
+    });
+    if (name === 'Hitch') state.playerId = hull.id;
+    owner.syncFromEntities([...rim, hull]);
+    const { body } = owner.records.get(hull.id);
+    const along = ({ x, z }) => x * outward.x + z * outward.z;
+    const distance = () => along({ x: hull.pos.x - point.x, z: hull.pos.z - point.z });
+    assert.ok(Math.abs(along(body.linvel()) - speed) < 0.01, `${name} enters at ${speed} WU/s`);
+    let furthest = start;
+    let rebounded = false;
+    for (let step = 0; step < 65; step++) {
+      state.tick++;
+      state.simTime += DT;
+      if (gate) room.update(DT, state);
+      writePhysicsControl(hull, FREE_FLIGHT);
+      owner.step(DT, state.tick);
+      furthest = Math.max(furthest, distance());
+      if (along(body.linvel()) < -1) rebounded = true;
+    }
+    const final = distance();
+    helpers.removeEntity(hull.id);
+    state.playerId = pilot.id;
+    return { furthest, final, rebounded };
+  }
+  return { ...fixture, owner, rim, fly };
+}
+
+test('the native Hitch and Wasp stay inside every physical seam at 800 WU/s', async (t) => {
+  const { owner, rim, fly } = await rimFlight(t);
+  const plate = rim[0];
+  const face = fly('Wasp', plate.pos, { x: Math.cos(plate.rot), z: Math.sin(plate.rot) });
+  assert.ok(face.furthest > 35 && face.furthest < 90 && face.rebounded, 'the exposed plate face rebounds a Wasp');
+  const slot = plate => Number(plate.data.roomToyId.split('-')[2]);
+  let seams = 0;
   for (let i = 0; i < rim.length; i++) {
     const a = rim[i];
     const b = rim[(i + 1) % rim.length];
-    const aColliders = owner.records.get(a.id).colliders;
-    const bColliders = owner.records.get(b.id).colliders;
-    const near = aColliders.some(ca => bColliders.some(cb => {
-      const contact = ca.shape.contactShape(ca.translation(), ca.rotation(), cb.shape, cb.translation(), cb.rotation(), 160);
-      return contact && contact.distance <= 160;
-    }));
-    if (near) continue;
+    if ((slot(b) - slot(a) + 22) % 22 !== 1) continue; // Jump-Ring mouths are tested below.
+    seams++;
+    const label = `seam ${slot(a)}–${slot(b)}`;
+    let closest;
+    for (const ca of owner.records.get(a.id).colliders) {
+      for (const cb of owner.records.get(b.id).colliders) {
+        const contact = ca.contactShape(cb.shape, cb.translation(), cb.rotation(), 220);
+        if (contact && (!closest || contact.distance < closest.distance)) closest = contact;
+      }
+    }
+    assert.ok(closest && closest.distance <= 0, `${label} must overlap (${closest?.distance} WU gap)`);
+    const point = { x: (closest.point1.x + closest.point2.x) / 2, z: (closest.point1.z + closest.point2.z) / 2 };
     const dx = b.pos.x - a.pos.x;
     const dz = b.pos.z - a.pos.z;
-    const distance = Math.hypot(dx, dz);
-    const gate = level.gates.find(({ pos }) => {
-      const along = ((pos.x - a.pos.x) * dx + (pos.z - a.pos.z) * dz) / distance;
-      const across = Math.abs((pos.x - a.pos.x) * dz - (pos.z - a.pos.z) * dx) / distance;
-      return along > 270 && along < distance - 270 && across < 270;
-    });
-    assert.ok(gate, `unexpected opening between ${a.id} and ${b.id}`);
-    gaps.push(gate.id);
+    const length = Math.hypot(dx, dz);
+    const outward = { x: dz / length, z: -dx / length };
+    for (const name of Object.keys(HULLS)) {
+      const { furthest, final } = fly(name, point, outward);
+      assert.ok(furthest <= 2 && final < 0, `${name} escaped through ${label} (${furthest} WU past the join)`);
+    }
   }
-  assert.deepEqual(gaps.sort(), level.gates.map(gate => gate.id).sort());
+  assert.equal(seams, 14);
 });
 
-test('an 800 WU/s Wasp hull rebounds from the live rim in the native solver', async (t) => {
-  const { state, helpers } = openLagrange(t);
-  const rim = state.entityList.filter(e => e.data?.roomToyId?.startsWith('crucible-rim-'));
-  assert.equal(rim.length, 18);
-  const plate = rim[0];
-  const outward = { x: Math.cos(plate.rot), z: -Math.sin(plate.rot) };
-  const hull = helpers.spawnEntity({
-    ...makeEnemySpawnSpec('wasp_swarmer', 1, {
-      x: plate.pos.x - outward.x * 520,
-      z: plate.pos.z - outward.z * 520,
-    }),
-    vel: { x: outward.x * 800, z: outward.z * 800 },
-  });
-  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
-  t.after(() => owner.dispose());
-  // The room's live static bodies are the only containment here. No boundary impulses.
-  owner.syncFromEntities([...rim, hull]);
-  const nativeHull = owner.records.get(hull.id).body;
-  const control = { mode: 'tumbling', force: { x: 0, y: 0, z: 0 }, torque: { x: 0, y: 0, z: 0 }, source: 'hitstun_free' };
-  assert.ok(Math.abs(Math.hypot(nativeHull.linvel().x, nativeHull.linvel().z) - 800) < 0.01);
-  let furthest = -Infinity;
-  let rebounded = false;
-  for (let tick = 1; tick <= 90; tick++) {
-    writePhysicsControl(hull, control);
-    owner.step(DT, tick);
-    const { x, z } = nativeHull.translation();
-    const radial = (x - plate.pos.x) * outward.x + (z - plate.pos.z) * outward.z;
-    furthest = Math.max(furthest, radial);
-    const velocity = nativeHull.linvel();
-    if (velocity.x * outward.x + velocity.z * outward.z < -1) rebounded = true;
+test('every Jump-Ring turns the native Hitch and Wasp back at 800 WU/s and admits an inbound Wasp', async (t) => {
+  const { bus, level, fly } = await rimFlight(t);
+  const alerts = [];
+  bus.on('alert', alert => { if (alert.key === 'space-boundary') alerts.push(alert); });
+  for (const gate of level.gates) {
+    const length = Math.hypot(gate.dir.x, gate.dir.z);
+    const outward = { x: -gate.dir.x / length, z: -gate.dir.z / length };
+    for (const name of Object.keys(HULLS)) {
+      const { furthest, final, rebounded } = fly(name, gate.pos, outward, { gate: true });
+      assert.ok(furthest <= 1 && final < -60 && rebounded,
+        `${name} escaped ${gate.id} (${furthest} WU past the line, ended at ${final} WU)`);
+    }
+    const recovery = fly('Wasp', gate.pos, outward, { gate: true, start: 40 });
+    assert.ok(recovery.furthest <= 41 && recovery.final < 0, `${gate.id} restores a Wasp already past the line`);
+    const { final } = fly('Wasp', gate.pos, outward, { gate: true, start: 80, speed: -800 });
+    assert.ok(final < -260, `${gate.id} must keep its inbound runway clear`);
   }
-  assert.ok(furthest > 35 && furthest < 90, `the Wasp hits the actual inner armor face (reached ${furthest} WU)`);
-  assert.ok(rebounded, 'contact reverses the outward velocity');
+  assert.equal(alerts.filter(alert => alert.sev === 'warn').length, level.gates.length);
+  assert.equal(alerts.filter(alert => alert.action === 'clear').length, level.gates.length);
 });

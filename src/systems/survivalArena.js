@@ -1356,13 +1356,15 @@ export const survivalArena = {
    */
   _containSpace(state, dt) {
     const level = activeSwarmSpaceLevel(state);
-    // Lagrange's visible hulls are the boundary. The old rectangle would push a pilot
-    // back while they were still approaching an arc, or while flying through an open gate.
-    if (!level || level.arenaId === LAGRANGE_ARENA_ID) {
+    if (!level) {
       this._setSpaceBoundaryAlert(false);
       return;
     }
     const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 1 / 60;
+    if (level.arenaId === LAGRANGE_ARENA_ID) {
+      this._containLagrangeGates(state, level, safeDt);
+      return;
+    }
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     if (player && player.alive !== false && player.pos) {
@@ -1416,6 +1418,39 @@ export const survivalArena = {
         }, { tick: state.tick | 0, kind: 'space_boundary_debris', actorId: 'space_level' });
       }
     }
+  },
+
+  /** The plates handle contact around the rim. The Jump-Rings leave their inbound lanes open. */
+  _containLagrangeGates(state, level, dt) {
+    let alert = false;
+    for (const entity of indexedTypeScan(state, 'physicsDynamics')) {
+      if (!entity || entity.alive === false || !entity.pos || entity.physicsBody?.dynamic === false) continue;
+      if (entity.type !== 'ship' && entity.type !== 'drone'
+        && entity.type !== 'asteroid' && entity.type !== 'wreck') continue;
+      const pilot = entity.id === state.playerId;
+      for (const gate of level.gates) {
+        const dx = entity.pos.x - gate.pos.x;
+        const dz = entity.pos.z - gate.pos.z;
+        const { x, z } = gate.dir;
+        // The open seam between the two plates is wider than the marked arrival runway.
+        if (Math.abs(dx * z - dz * x) > gate.runwayWu + 120) continue;
+        const outside = -(dx * x + dz * z);
+        const outwardSpeed = -(entity.vel.x * x + entity.vel.z * z);
+        const crossing = outside >= 0 || outside + outwardSpeed * dt >= 0;
+        if (pilot && (crossing || (this._spaceBoundaryAlert && outside >= -60))) alert = true;
+        if (!crossing) continue;
+        const spec = resolvePhysicsBodySpec(entity);
+        if (!spec?.dynamic) continue;
+        // Catch a fast throw in the step that would cross the mouth, then keep restoring any
+        // body already beyond it. The impulse leaves tangential and inbound motion free.
+        const accel = Math.min(320, 140 + Math.max(0, outside) * 1.5);
+        const impulse = spec.mass * (Math.max(0, outwardSpeed) * 1.2 + accel * dt);
+        queuePhysicsImpulse(entity, { x: x * impulse, y: 0, z: z * impulse },
+          { tick: state.tick | 0, kind: 'space_boundary_restore', actorId: 'space_level' });
+        break;
+      }
+    }
+    this._setSpaceBoundaryAlert(alert);
   },
 
   _setSpaceBoundaryAlert(active) {
