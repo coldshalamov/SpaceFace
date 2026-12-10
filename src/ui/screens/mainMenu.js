@@ -1047,6 +1047,12 @@ export const mainMenuScreen = {
       if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
         offFailed = ctx.bus.on('game:startFailed', unlock);
       }
+      // Hear this run's feats from the title press on: the one-press launch and the run card
+      // both skip the Swarm setup screen, so a tracker installed only at the setup door or
+      // the Run Over plate would miss feats earned early in the run. One tracker per bus —
+      // installing here is a no-op when one already lives, and run:started clears it.
+      const { runOverFeatTrackerFor } = await import('./crucible.js');
+      runOverFeatTrackerFor(ctx.bus);
       const launch = await import('../crucibleLaunch.js');
       if (launch.swarmDoorRoute() === 'launch') {
         cue('confirm');
