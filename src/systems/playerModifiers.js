@@ -43,6 +43,7 @@ import { registerPropulsionScaler, resolvePropulsionProfile } from '../core/flig
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { pilotHas, activePilotRecord } from '../data/pilotTree.js';
 import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, pilotRankIn } from '../data/swarmRanks.js';
+import { adventureFittedRank } from '../data/pilotAdventure.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
@@ -212,8 +213,11 @@ export function swarmWeaponImpulseScale(state, entity, defId) {
   // bruiser_cue_sight — the kick-gun's hits land harder on rock: the second bounce the sight
   // previews is the throw the hit starts.
   const cueSight = pilotHas(state, 'bruiser_cue_sight') ? 1.15 : 1;
-  // Knockback ranks (Swarm level-up hand): each rank adds a fixed share of the base hit.
-  const knockRank = Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), SWARM_RANK_KNOCK_ID));
+  // Knockback ranks (Swarm level-up hand; Adventure's fitted ranks count the same since
+  // curve-27 moved bruiser_heavy_slugs onto knockback rank 1): each rank adds a fixed share.
+  const pilot = activePilotRecord(state);
+  const knockRank = Math.min(SWARM_RANK_MAX,
+    pilotRankIn(pilot, SWARM_RANK_KNOCK_ID) + adventureFittedRank(pilot, SWARM_RANK_KNOCK_ID));
   const ranked = knockRank > 0 ? 1 + knockRank * SWARM_RANK_KNOCK_PER_RANK : 1;
   return mods.knockMult * forge * cueSight * ranked;
 }

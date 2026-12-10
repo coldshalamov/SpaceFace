@@ -25,6 +25,10 @@ function prepare(envelope) {
   return prepared;
 }
 
+// v30 (fh2-feel-swarm-curve-27) adds the fitted record: this fixture's active ship carries the
+// triad rig in its fittings, which v28 renamed to the twin rig, so the +1 Shot primitive lands
+// at the twin rig's rank 2. The pilot holds none of the four legacy duplicate nodes, so nothing
+// else moves.
 const EXPECTED_PILOT = {
   schema: 1,
   xp: 1960,
@@ -40,6 +44,7 @@ const EXPECTED_PILOT = {
   granted: ['builder_tight_packing'],
   banked: 3,
   respecs: 0,
+  fitted: { gunner_plus_shot: 2 },
 };
 
 test('the v26 pilot fixture walks v26→current: refunds land and the feel migrations apply', () => {
@@ -68,8 +73,8 @@ test('loading twice gives the same result, and the v28→v29 step is idempotent 
   const twice = prepare(fixture()).data;
   assert.deepEqual(twice.player.pilot, once.player.pilot, 'two loads of the fixture agree');
 
-  const step = MIGRATIONS.find((m) => m.from === CURRENT_VERSION - 1 && m.to === CURRENT_VERSION);
-  assert.ok(step, 'the chain ends in the pilot-refund step');
+  const step = MIGRATIONS.find((m) => m.from === 28 && m.to === 29);
+  assert.ok(step, 'the chain holds the pilot-refund step (pinned: later steps append past it)');
   const rerun = clone(once);
   step.fn(rerun);
   step.fn(rerun);
@@ -91,7 +96,7 @@ test('loading twice gives the same result, and the v28→v29 step is idempotent 
 });
 
 test('a pilot record the ledger never paid for refunds nothing, and an absent pilot stays absent', () => {
-  const step = MIGRATIONS.find((m) => m.from === CURRENT_VERSION - 1 && m.to === CURRENT_VERSION);
+  const step = MIGRATIONS.find((m) => m.from === 28 && m.to === 29);
   assert.ok(step);
   // Stray unknown id with no matching spend in its branch: dropped, no free point minted,
   // and the known node's spend (hence tier-gate progress) is untouched.

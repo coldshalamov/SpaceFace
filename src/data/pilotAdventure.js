@@ -10,6 +10,12 @@
 //   BASE·n + STEP·n(n−1)/2  →  10 points ≈ 3,700 XP · 25 ≈ 20,500 · 40 ≈ 50,800.
 // A level is one point: level 1 holds none, level 11 holds ten.
 
+import {
+  SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID,
+  swarmRankCapFor, swarmRankCardIds,
+} from './swarmRanks.js';
+
 export const ADVENTURE_XP_POINT_BASE = 100;
 export const ADVENTURE_XP_POINT_STEP = 60;
 /** A single award never moves more than this (a bad caller shows up as a small award, not a jump). */
@@ -20,9 +26,87 @@ export const ADVENTURE_RESPEC_PER_POINT_CR = 400;
 
 export const ADVENTURE_PILOT_SCHEMA = 1;
 
+/**
+ * The fitted record (fh2-feel-swarm-curve-27): the ranked primitives this pilot has persistently
+ * bought and fitted in Adventure, as `{primitiveId: rank}` beside the tree nodes. Swarm drafts the
+ * same primitives per run (src/data/swarmRanks.js); Adventure buys and fits them for good, so the
+ * attack compiler and the knockback / reel / mind readers below count node picks and fitted ranks
+ * through the one cap table. A Swarm run record never carries this key, so nothing leaks between
+ * the doors.
+ */
+
+/** Old Adventure single-use nodes, moved onto fitted ranks (rank = the node's old promise). */
+export const ADVENTURE_FITTED_LEGACY_NODES = Object.freeze({
+  gunner_ricochet: Object.freeze([SWARM_RANK_BOUNCE_ID, 1]),
+  bruiser_heavy_slugs: Object.freeze([SWARM_RANK_KNOCK_ID, 1]),
+  // The node promised +50% reach and +2 boxes: two ranked steps each, the same numbers.
+  rigger_long_reel: Object.freeze([SWARM_RANK_LONG_REEL_ID, 2]),
+  conjurer_wide_mind: Object.freeze([SWARM_RANK_WIDE_ID, 2]),
+});
+
+/** Old ship trait fittings, converted to fitted ranks (Twin/Triad carry the rank-2 rig). */
+export const ADVENTURE_FITTED_LEGACY_TRAITS = Object.freeze({
+  mod_twin_mount: Object.freeze([SWARM_RANK_SHOT_ID, 2]),
+  mod_triad_mount: Object.freeze([SWARM_RANK_SHOT_ID, 2]),
+  mod_bank_shot: Object.freeze([SWARM_RANK_BOUNCE_ID, 1]),
+  mod_piercing_core: Object.freeze([SWARM_RANK_PIERCE_ID, 1]),
+  mod_incendiary_payload: Object.freeze([SWARM_RANK_FLAME_ID, 1]),
+});
+
+/** A fitted record made safe: only known primitives, positive integer ranks at their caps. */
+export function normalizeAdventureFitted(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const id of swarmRankCardIds()) {
+    const rank = raw[id];
+    if (Number.isInteger(rank) && rank > 0) out[id] = Math.min(swarmRankCapFor(id), rank);
+  }
+  return out;
+}
+
+/** Fitted rank of one primitive in a pilot record (0 for a Swarm run record or a missing key). */
+export function adventureFittedRank(pilot, primitiveId) {
+  const rank = pilot && pilot.fitted && typeof pilot.fitted === 'object' ? pilot.fitted[primitiveId] : 0;
+  if (!Number.isInteger(rank) || rank <= 0) return 0;
+  return Math.min(swarmRankCapFor(primitiveId), rank);
+}
+
+/**
+ * The attack-trait stacks an Adventure pilot's fitted primitives feed the shared compiler, in the
+ * same `[traitId, rank]` shape `swarmRankAttackStacks` returns for a Swarm run.
+ */
+export function adventureFittedAttackStacks(pilot) {
+  const out = [];
+  for (const [cardId, traitId] of Object.entries(SWARM_RANK_TRAITS)) {
+    const rank = adventureFittedRank(pilot, cardId);
+    if (rank > 0) out.push([traitId, rank]);
+  }
+  return out;
+}
+
+/**
+ * The fitted record a pre-v30 pilot record converts to: its own fitted ranks, max-folded with the
+ * ranks its legacy single-use nodes and its active ship's trait fittings already granted. Pure;
+ * the v29→v30 migration calls this, then drops the legacy nodes (their points stay spent).
+ */
+export function fittedFromLegacyAdventure(pilot, fittings) {
+  const out = normalizeAdventureFitted(pilot && pilot.fitted);
+  const fold = (row) => {
+    if (!row) return;
+    const [primitiveId, rank] = row;
+    out[primitiveId] = Math.min(swarmRankCapFor(primitiveId), Math.max(out[primitiveId] || 0, rank));
+  };
+  const nodes = pilot && Array.isArray(pilot.nodes) ? pilot.nodes : [];
+  for (const id of nodes) fold(ADVENTURE_FITTED_LEGACY_NODES[id]);
+  if (Array.isArray(fittings)) {
+    for (const id of fittings) fold(ADVENTURE_FITTED_LEGACY_TRAITS[id]);
+  }
+  return normalizeAdventureFitted(out);
+}
+
 /** A fresh Adventure pilot record (state.player.pilot). */
 export function createAdventurePilot() {
-  return { schema: ADVENTURE_PILOT_SCHEMA, xp: 0, level: 1, points: {}, nodes: [], granted: [], banked: 0, respecs: 0 };
+  return { schema: ADVENTURE_PILOT_SCHEMA, xp: 0, level: 1, points: {}, nodes: [], granted: [], banked: 0, respecs: 0, fitted: {} };
 }
 
 /** Total XP needed to have reached `level` (level 1 costs nothing). */
@@ -55,7 +139,8 @@ export function adventureRespecFee(pilot) {
 
 /**
  * A saved record made safe to read: unknown or malformed fields fall back to the fresh record,
- * nodes are de-duplicated strings, points are non-negative integers, and the level follows the XP.
+ * nodes are de-duplicated strings, points are non-negative integers, the level follows the XP, and
+ * fitted ranks are known primitives at their caps.
  * Used by the save migration and on every write.
  */
 export function normalizeAdventurePilot(raw) {
@@ -88,5 +173,6 @@ export function normalizeAdventurePilot(raw) {
     granted,
     banked,
     respecs: Number.isInteger(raw.respecs) && raw.respecs > 0 ? raw.respecs : 0,
+    fitted: normalizeAdventureFitted(raw.fitted),
   };
 }

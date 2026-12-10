@@ -4,6 +4,7 @@ import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { swarmRankAttackStacks } from '../data/swarmRanks.js';
+import { adventureFittedAttackStacks } from '../data/pilotAdventure.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
@@ -68,12 +69,23 @@ export function attackModifiersFromFit(entity, weapon) {
 }
 
 /**
- * Adventure: fitted equipment only.
- * Survival: fitted equipment plus the run draft note, so a ship you brought keeps its identity.
+ * Adventure: fitted equipment plus the pilot's fitted primitive ranks (fh2-feel-swarm-curve-27 —
+ * the same ranked traits Swarm drafts per run, bought and fitted for good). A fitted rank and the
+ * same rig still bolted to the hull are one rank heard once — the migration folds the rig's rank
+ * into the fitted record — so the two merge per trait at the higher rank, never summed.
+ * Survival: fitted equipment plus the run draft note, so a ship you brought keeps its identity;
+ * the Adventure fitted record never leaks into a Swarm run's pilot.
  */
 export function collectAttackModifiers(state, entity, weapon) {
   const fitted = attackModifiersFromFit(entity, weapon);
-  if (!isSurvivalRunLive(state && state.run)) return fitted;
+  if (!isSurvivalRunLive(state && state.run)) {
+    if (!entity || !state || entity.id !== state.playerId) return fitted;
+    const fromFitted = adventureFittedAttackStacks(state.player && state.player.pilot);
+    if (fromFitted.length === 0) return fitted;
+    const byTrait = new Map(fitted);
+    for (const [id, rank] of fromFitted) byTrait.set(id, Math.max(byTrait.get(id) || 0, rank));
+    return normalizeModifierStacks([...byTrait]).stacks;
+  }
   const fromRun = attackModifiersFromRun(state.run);
   // Swarm's ranked level-up cards (+1 Shot, Bounce, Pierce, Flame): the run's picks are the
   // player's own stacks, fed into this same compiler. A hostile never reads them.
