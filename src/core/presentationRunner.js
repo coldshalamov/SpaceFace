@@ -23,7 +23,7 @@ import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_E
 import { syncFocusLossHold } from './focusLossHold.js';
 import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
-import { createTimeEffects, readTimeEffectsRequests, pacingScaleForFrame, easedPacingScale } from './timeEffects.js';
+import { createTimeEffects, readTimeEffectsRequests, pacingScaleForFrame, easedPacingScale, nextTimeEffectDeadline } from './timeEffects.js';
 import { takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
@@ -1534,6 +1534,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     // cannot drift in behaviour. Only while pacing is still almost frozen.
     if (takeInstantTickRequest() && !workerPumpOwnsClock && !restoring && !veilHeld
         && easedPacingScale(state) < INSTANT_EDGE_PACING_BELOW
+        && nextTimeEffectDeadline(state) === Infinity
         && typeof simulationRunner.pullNextTick === 'function') simulationRunner.pullNextTick();
     const stepResult = warmStep
       ? simulationRunner.advance(warmDt, 1, 1)

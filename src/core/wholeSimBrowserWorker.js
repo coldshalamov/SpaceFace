@@ -32,7 +32,7 @@ import {
   FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
 } from './clock.js';
-import { readTimeEaseMs } from './timeEffects.js';
+import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
@@ -1697,6 +1697,7 @@ function localPerfRotate(now) {
 async function runLocalClockTick(force = false, explicitSteps = 0, publishReply = true, continueAdmissionReady = null) {
   if (!localClock.enabled || localClock.stopped) return;
   const now = localNowMs();
+  expireWorkerTimeHolds(now);
   const hasExplicit = Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   const elapsedMs = localClock.anchorMs > 0 ? Math.max(0, now - localClock.anchorMs) : 0;
   // NO-FREEZE: the world's clock never waits for the screen. A dense retained reply or a late
@@ -1973,6 +1974,9 @@ function scheduleLocalClock() {
       delayMs = Math.max(0, localClock.deadlineMs - now);
     }
   }
+  // A timed effect can expire before its slow pace would owe another fixed step.
+  const holdDeadline = nextTimeEffectDeadline(host.state);
+  delayMs = Math.min(delayMs, Math.max(0, Math.ceil(holdDeadline - now)));
   // Owed ticks can use a worker task to avoid nested timer delay. The task has a
   // timer fallback and yields regularly so incoming commands can still run.
   const useTask = hasWholeDebt
@@ -2022,7 +2026,15 @@ function scheduleLocalClock() {
   }
 }
 
-function refreshLocalClockScale(fallback) {
+function releaseWorkerTimeHold(deadline) {
+  refreshLocalClockScale(undefined, deadline);
+}
+
+function expireWorkerTimeHolds(now) {
+  expireTimeEffectHolds(host.state, now, releaseWorkerTimeHold);
+}
+
+function refreshLocalClockScale(fallback, deadline) {
   const authoritative = effectiveTimeScale();
   const next = Number.isFinite(authoritative) ? authoritative
     : Number.isFinite(fallback) ? Math.max(0, fallback) : localClock.scale;
@@ -2030,7 +2042,7 @@ function refreshLocalClockScale(fallback) {
   if (next > 0 && localClock.scale > 0) {
     // Close the elapsed interval at the previous rate before starting the new one.
     // A live ramp keeps its owed steps, deadline, and heartbeat history.
-    const now = localNowMs();
+    const now = Math.max(localClock.anchorMs, deadline ?? localNowMs());
     if (localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
       accrueLocalClockElapsed(now - localClock.anchorMs, now);
     }
@@ -2054,8 +2066,7 @@ async function handleLocalClockControl(msg) {
   acceptDrawAdmission(msg);
   localClock.generation = Number.isSafeInteger(msg.generation) ? msg.generation : localClock.generation + 1;
   advanceInputContext(msg.lifecycleGeneration);
-  applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
-  refreshLocalClockScale(msg.timeScale);
+  applyWorkerTimeEffects(msg);
   localClock.active = msg.active === true;
   applyContinueAdmissionReady(msg.continueAdmissionReady, 'clockControl', localClock.active);
   resetLocalClockTiming();
@@ -2081,6 +2092,14 @@ async function handleLocalClockControl(msg) {
 
 
 
+function applyWorkerTimeEffects(msg) {
+  const now = localNowMs();
+  expireWorkerTimeHolds(now);
+  applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
+  expireWorkerTimeHolds(now);
+  refreshLocalClockScale(msg.timeScale);
+}
+
 function commandIsInstantTelekinesisEdge(env) {
   return !!env && env.t === 'dom' && isInstantTelekinesisEdge(env.p && env.p.d);
 }
@@ -2094,8 +2113,7 @@ async function handleLocalClockCommand(msg) {
     if (msg.lifecycleGeneration !== localClock.lifecycleGeneration) resetLocalClockTiming();
     advanceInputContext(msg.lifecycleGeneration);
   }
-  applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
-  refreshLocalClockScale(msg.timeScale);
+  applyWorkerTimeEffects(msg);
   if (Number.isSafeInteger(msg.commandSequence)) {
     localClock.pendingCommandSequence = Math.max(localClock.pendingCommandSequence, msg.commandSequence);
   }
@@ -2119,7 +2137,8 @@ async function handleLocalClockCommand(msg) {
   if (localClock.active && localClock.scale > 0 && !continueAdmissionHeld() && Array.isArray(msg.commands)
       && msg.commands.some(commandIsInstantTelekinesisEdge)) {
     const now = localNowMs();
-    if (pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
+    if (nextTimeEffectDeadline(host.state) === Infinity
+      && pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
       if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
       localClock.anchorMs = now;
       fixedClock.pullNextTick();

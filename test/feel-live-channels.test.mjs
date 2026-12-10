@@ -258,27 +258,12 @@ test('player death sets the death wash and calls deathCam once', () => {
   noCameraCalls(ctrl, 'death (trauma channels)');
 });
 
-test('hero holds stay: a razor release holds the frame, a swarm boss break holds after the frame', () => {
-  {
-    const { state, bus, ctrl } = feelHost();
-    bus.emit('tether:releaseRated', { rating: 'razor' });
-    const holds = ctrl.calls.hold.filter(([, cause]) => cause === 'perfectRelease');
-    assert.equal(holds.length, 1, 'razor release: one perfectRelease hold');
-    assert.ok(holds[0][0] > 0 && holds[0][0] <= 0.05, 'clamped to the presentation-only ceiling');
-  }
-  {
-    const { state, bus, host, ctrl } = feelHost({ swarm: true, wave: 3 });
-    bus.emit('swarm:bossDown', { wave: 3 });
-    host.frame(DT, state);
-    const holds = ctrl.calls.hold.filter(([, cause]) => cause === 'bossBreak');
-    assert.equal(holds.length, 1, 'boss down: one bossBreak hold');
-  }
-  {
-    // An ordinary release earns no hold at all.
-    const { state, bus, ctrl } = feelHost();
-    bus.emit('tether:releaseRated', { rating: 'messy' });
-    assert.equal(ctrl.calls.hold.length, 0);
-  }
+test('razor releases and boss defeats never ask feel to hold the camera', () => {
+  const { state, bus, host, ctrl } = feelHost({ swarm: true, wave: 3 });
+  bus.emit('tether:releaseRated', { classification: 'razor' });
+  bus.emit('swarm:bossDown', { wave: 3 });
+  host.frame(DT, state);
+  assert.deepEqual(ctrl.calls.hold, []);
 });
 
 test('moment:holyShit emits exactly one audio stinger; the stunt grammar owns its own voice', () => {
@@ -442,7 +427,6 @@ test('feel.js exports exactly the section-3 list', () => {
     'EDGE_STATIC_TINT',
     'FOV_PUNCH_CAP',
     'FOV_PUNCH_RISE_RATE',
-    'HS_CAMERA_HOLD_MAX',
     'SL_ALPHA_MAX',
     'SL_FLOW_MAX',
     'SL_LEN_SCALE_MAX',

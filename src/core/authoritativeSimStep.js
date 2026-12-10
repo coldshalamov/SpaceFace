@@ -2,7 +2,6 @@
 import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
-import { consumeHitStopTick, wireHeroBeatHitStop } from './timeEffects.js';
 import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
 import { SYSTEM_IDLE } from '../runtime/authoritativeSystemManifest.js';
 
@@ -29,8 +28,6 @@ export function createAuthoritativeStepper({
     if (probe && typeof system[probe] === 'function') idleOwners.add(system);
   }
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
-  // A hero beat stops the whole world for 3 sim ticks; the stop is owed here and spent below.
-  wireHeroBeatHitStop(state, bus);
 
   function recordTiming(perf, profile, now, name, startTime) {
     const elapsed = now() - startTime;
@@ -56,8 +53,7 @@ export function createAuthoritativeStepper({
     const start = perf ? perfNow() : 0;
     const tier1 = worker ? null : (perf || state.perfRuntime)?.tier1;
     const countSystems = !!tier1 && tier1.isEnabled();
-    // A menu freeze owns the step first and never spends an owed hit stop.
-    const frozen = shouldSkipFullTickSystems(state) || consumeHitStopTick(state);
+    const frozen = shouldSkipFullTickSystems(state);
 
     // Worker presentation already flows through its journal. Preserve its spawn
     // batch independently of the registry's per-player presentation deferral.
@@ -74,7 +70,7 @@ export function createAuthoritativeStepper({
           keepalive(dt);
         } finally {
           keepaliveRequest.onInvoke = null;
-          // Live runners reserve an input command even on an owed frozen tick.
+          // Live runners reserve an input command even on a frozen tick.
           // Focused/headless ticks historically leave the tick counter unchanged.
           if (!headless) {
             state.tick += 1;

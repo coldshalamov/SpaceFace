@@ -3,6 +3,7 @@
 // watermarks. The same batch and credit work beside either draw transport.
 import { isRequiredWeaponOutcome } from './requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from './combatBeamFrames.js';
+import { HERO_BEAT_EVENT } from '../systems/heroBeat.js';
 
 const validInteger = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
 
@@ -200,6 +201,7 @@ export function resolveDoctrineDangerTellSource(state, payload, represented) {
 
 export function isRequiredCombatOutcome(kind, payload, playerId) {
   if (playerId == null || !payload) return false;
+  if (kind === HERO_BEAT_EVENT) return true;
   if (COMMITTED_IMPACT_CUE_EVENTS.has(kind)) {
     if (kind === 'entity:killed') return payload.id != null || payload.targetId != null || payload.entityId != null;
     if (kind === 'combat:damage') {
@@ -379,7 +381,7 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
  * must not trail the body it replaces.
  */
 export function combatCueRidesLeadClock(kind, payload, playerId) {
-  if (kind === 'entity:killed') return true;
+  if (kind === 'entity:killed' || kind === HERO_BEAT_EVENT) return true;
   if (playerId == null || !payload) return false;
   if (kind === 'combat:fire' || kind === 'combat:beamStop' || kind === 'projectile:hit') {
     return payload.ownerId === playerId;

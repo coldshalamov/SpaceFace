@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { feel, resolveHullBlowFeel } from '../src/render/feel.js';
-import { createCameraGate, HITSTOP_REARM_S } from '../src/render/shakeAdmission.js';
+import { createCameraGate } from '../src/render/shakeAdmission.js';
 
 // OVH-06a / ruling R10 - the camera answers the player, not the room. Real camera controller,
 // real feel owner, real gate; only the DOM is stubbed.
@@ -66,12 +66,12 @@ test('a seeded busy fight of fifty collisions and kills that do not involve the 
     }
     // The room's other emitters reach the camera only as refusals now (R10: camera shake is
     // gone — the controller has no trauma/kick API left). The renderer's camera:shake handler
-    // calls exactly this gate.refuse route; the hero hitstop still goes through the controller.
+    // calls exactly this gate.refuse route; the hero hitstop is gone from the camera entirely
+    // (timeBeats.js bends the world instead, fh2-feel-verbs-time-beats-presentation).
     gate.refuse('explosion', state.simTime, 'trauma');
     gate.refuse('kill', state.simTime, 'trauma');
     gate.refuse(undefined, state.simTime, 'trauma'); // untagged
     gate.refuse('collision', state.simTime, 'kick');
-    ctrl.hold(0.05, 'collision');
   }
   const admitted = gate.events().filter((e) => e.ok);
   assert.deepEqual(admitted, [], 'no room event moves the camera');
@@ -116,28 +116,17 @@ test('a hard blow under reduced motion or reduced flashing gets the static edge 
   assert.equal(resolveHullBlowFeel(0.05, 1, 0, 'full'), null);
 });
 
-test('two hero beats 0.3 s apart get one hitstop, and the simulation clock never moves for it', () => {
+test('the camera-only hitstop is deleted: no hold() on the controller, no hitstop() on the gate, hero causes never freeze the frame', () => {
+  // fh2-feel-verbs-time-beats-presentation: the sim names hero beats (0.8 s gate on simTime)
+  // and timeBeats.js holds the world on the wall clock. The camera holds nothing alone any
+  // more — the only hold left is the death cam's, armed by deathCam()/the death look.
   const { state, ctrl, gate } = rig();
   const before = state.simTime;
-  ctrl.hold(0.05, 'perfectRelease');
-  const first = ctrl.holdRemaining();
-  assert.ok(first >= 0.04 && first <= 0.06, `40-60 ms (got ${first})`);
-  state.simTime += 0.3;
-  ctrl.hold(0.05, 'throwKillHeavy');
-  const events = gate.events().filter((e) => e.kind === 'hitstop');
-  assert.equal(events.filter((e) => e.ok).length, 1);
-  assert.equal(events.filter((e) => !e.ok).length, 1);
-  state.simTime += HITSTOP_REARM_S;
-  ctrl.hold(0.05, 'bossBreak');
-  assert.equal(gate.events().filter((e) => e.kind === 'hitstop' && e.ok).length, 2, 'it re-arms after 0.8 s');
-  // hold is presentation only: nothing here wrote the clock or a time effect
-  assert.equal(state.timeScale, 1);
-  assert.equal(state.simTime, before + 0.3 + HITSTOP_REARM_S, 'only the test advanced simTime');
-  // non-hero holds never freeze the frame
-  const rig2 = rig();
-  rig2.ctrl.hold(0.05, 'collision');
-  rig2.ctrl.hold(0.05);
-  assert.equal(rig2.ctrl.holdRemaining(), 0);
+  assert.equal(typeof ctrl.hold, 'undefined', 'the chase controller offers no hold()');
+  assert.equal(typeof gate.hitstop, 'undefined', 'the camera gate admits no hitstop');
+  assert.equal(ctrl.holdRemaining(), 0, 'a hero beat arms no camera hold');
+  assert.equal(state.timeScale, 1, 'nothing here wrote the clock (timeBeats owns the bend)');
+  assert.equal(state.simTime, before, 'the simulation clock never moves for a camera beat');
 });
 
 test('a hero beat is admitted one at a time', () => {

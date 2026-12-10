@@ -1,5 +1,6 @@
 // Presentation feedback: the damage vignette, the hard-blow edge pulse, boost/jump FOV punches,
-// hero camera holds, and the speed-line overlay drive.
+// and the speed-line overlay drive. (Hero time beats live in timeBeats.js; this file never
+// holds the camera or bends time.)
 // Automatic feedback never owns simulation time. Contact/fragment storms must not
 // slow flight, and simulation progress must not depend on this render timer draining.
 //
@@ -23,7 +24,6 @@
 import { damp } from '../core/math.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
-import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { createCameraGate, HULL_BLOW_MIN_FRACTION, playerBlowFraction } from './shakeAdmission.js';
 import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
@@ -37,6 +37,7 @@ import {
 } from './velocityLanguage.js';
 import { resolveMasslineFeelPunch } from './masslinePresentation.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
+import { beatEffectsAllowed } from './timeBeats.js';
 import { shouldRedrawAfterLatePresent } from './admissionSliceBudget.js';
 import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeCache.js';
 import {
@@ -92,10 +93,6 @@ export function resolveHullBlowFeel(fraction, dirX, dirZ, a11yId = 'full') {
 // presentation.
 export const COLLISION_DELTA_V_FLOOR = 8;     // WU/s — bar B9's own floor; below this is touching
 export const COLLISION_DELTA_V_REF = 150;     // WU/s — reference slam; curve reaches its ceiling here
-// A hero camera hold rides the contact beat at most three frames at 60 Hz. The simulation never
-// pauses; only the camera's presentation clock is frozen.
-export const HS_CAMERA_HOLD_MAX = 0.05;
-const SWARM_HERO_HOLD_REARM_S = 0.8;
 // Contact-size ceiling. Named for what it drives now: sparks, flash, light and the physics
 // event's payload.trauma magnitude — no camera ever reads it.
 const CONTACT_MAGNITUDE_MAX = 0.35;
@@ -443,8 +440,7 @@ export const feel = {
     this.bus = ctx.bus;
     // live state
     this._deathBellFrameHoldS = 0; // framebuffer lease, drained only by presentation frameDt
-    this._swarmHeroHoldCooldownS = 0;
-    this._pendingSwarmBossBeat = null;
+    this._pendingSwarmBossLook = null;
     this._pendingSwarmBossSubject = null;
     this._pendingSwarmBossEntrance = null;
     this._unsubs = [];              // _subscribe listener offs — drained by destroy()
@@ -999,7 +995,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const clearBeats = () => {
       this._resetBeats();
       this._deathBellFrameHoldS = 0;
-      this._swarmHeroHoldCooldownS = 0;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     };
     bus.on('sim:pause', () => {
@@ -1015,14 +1010,13 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('game:over:dismissed', () => { this._deathBellFrameHoldS = 0; });
     bus.on('mode:changed', () => { this.isDeathBellFrameHeld(state); });
     bus.on('run:started', () => {
-      this._pendingSwarmBossBeat = null;
+      this._pendingSwarmBossLook = null;
       this._pendingSwarmBossSubject = null;
       this._pendingSwarmBossEntrance = null;
-      this._swarmHeroHoldCooldownS = 0;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     });
     bus.on('run:ended', () => {
-      this._pendingSwarmBossBeat = null;
+      this._pendingSwarmBossLook = null;
       this._pendingSwarmBossSubject = null;
       this._pendingSwarmBossEntrance = null;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
@@ -1030,8 +1024,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('swarm:bossDown', (payload) => {
       const run = state.run;
       if (run?.kind !== 'survival' || !isSwarmRuleset(run.ruleset) || payload?.wave !== run.wave) return;
-      if (this._swarmHeroHoldCooldownS > 0) return;
-      this._pendingSwarmBossBeat = run.wave;
+      this._pendingSwarmBossLook = run.wave;
       // bossDown fires only once every boss body is dead, and the body may be reaped before the
       // next presented frame: capture the (dead) subject now, while it is still in the graph.
       this._pendingSwarmBossSubject = this._bossBodyForWave(run.wave);
@@ -1267,9 +1260,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     this.bus.emit('audio:cue', { id: BEAT_STINGER, importance: 0.9 });
   },
 
-  // Massline punch, reduced to the two live channels: the vignette on a whip that carries one,
-  // and the perfect-release hero hold. resolveMasslineFeelPunch's `fov` and `trauma` fields are
-  // now unread here — the camera never takes a room punch (R10 / I32); F-CAMERA owns the camera.
+  // Massline punch, reduced to the one live channel: the vignette on a whip that carries one.
+  // resolveMasslineFeelPunch's `fov` and `trauma` fields are unread here — the camera never
+  // takes a room punch (R10 / I32); F-CAMERA owns the camera. A razor release's hero stop is
+  // named by the sim's hero:beat and held by timeBeats.js, not by a camera hold here.
   _applyMasslineFeelPunch(event) {
     if (this.state.mode !== 'flight' || !this._modalClear()) return;
     const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
@@ -1279,8 +1273,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     });
     if (!punch) return;
     if (punch.vig > 0) this._flashVignette(punch.vig, 'hit');
-    // OVH-06a: a perfect (razor) release is a hero beat and earns the only hitstop there is.
-    if (punch.id === 'release.razor') this._holdCameraBeat(punch.hsDur, 'perfectRelease');
   },
 
   /** The OVH-06a camera gate; created on first use so every camera motion shares one ledger. */
@@ -1376,14 +1368,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     if (!el) return;
     if (this._edgeLevel <= 0) { el.style.opacity = '0'; el.style.display = 'none'; }
     else el.style.opacity = String(this._edgeLevel);
-  },
-
-  /** Freeze the presentation camera for the contact beat; never the simulation clock. */
-  _holdCameraBeat(seconds, cause) {
-    if (!(Number.isFinite(seconds) && seconds > 0)) return false;
-    const ctrl = this.state && this.state.render && this.state.render.cameraCtrl;
-    if (!ctrl || typeof ctrl.hold !== 'function') return false;
-    return ctrl.hold(Math.min(HS_CAMERA_HOLD_MAX, seconds), cause) !== false;
   },
 
   /**
@@ -1494,7 +1478,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
   },
 
   _resetBeats() {
-    this._pendingSwarmBossBeat = null;
+    this._pendingSwarmBossLook = null;
     this._pendingSwarmBossSubject = null;
     this._pendingSwarmBossEntrance = null;
   },
@@ -1522,8 +1506,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     void state;
     const overlayDt = Number.isFinite(wallDt) ? Math.max(0, wallDt) : 0;
 
-    // R10: let the impact frame draw first, then hold the chase briefly while simulation runs.
-    this._swarmHeroHoldCooldownS = Math.max(0, this._swarmHeroHoldCooldownS - frameDt);
     // Champion entrance: the intro arms at plan time; fire once the live champion hull
     // exists (it lands at wave start, on its own schedule). Stays armed across the
     // gap, and dies with its wave — a stale arm never ambushes a later round.
@@ -1539,16 +1521,15 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         }
       }
     }
-    if (this._pendingSwarmBossBeat !== null) {
-      const wave = this._pendingSwarmBossBeat;
+    if (this._pendingSwarmBossLook !== null) {
+      const wave = this._pendingSwarmBossLook;
       const subject = this._pendingSwarmBossSubject;
-      this._pendingSwarmBossBeat = null;
+      this._pendingSwarmBossLook = null;
       this._pendingSwarmBossSubject = null;
       const st = this.state;
       if (st.run?.wave === wave && st.mode === 'flight' && this._modalClear()
         && !getLoadSession(st.render)?.holds.sectorShellAdmission && !photoModeFeelPresentation(st).silencePunch
-        && arcadeEffectsLevel(st.settings) === 'full' && this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'bossBreak')) {
-        this._swarmHeroHoldCooldownS = SWARM_HERO_HOLD_REARM_S;
+        && beatEffectsAllowed(st)) {
         this._bossBreakLook(subject);
       }
     }

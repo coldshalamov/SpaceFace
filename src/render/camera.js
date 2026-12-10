@@ -214,8 +214,9 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
   }
   return true;
 }
-// PQ-159.02 camera hold / death cam. Presentation-only: follow pose freezes, sim state is untouched.
-export const CAMERA_HOLD_S = 0.15;
+// PQ-159.02 death cam. Presentation-only: follow pose freezes, sim state is untouched.
+// (The general camera hold is gone: hero beats bend time through timeBeats.js, and nothing
+// holds the camera alone any more. The death hold below is the one deliberate exception.)
 export const DEATH_CAM_HOLD_S = 1.2;
 export const DEATH_CAM_PUSH_ZOOM = 0.22;
 
@@ -395,12 +396,6 @@ function readPlayerEntity(state) {
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, finiteOr(value, 0)));
-}
-
-/** The OVH-06a camera gate (src/render/shakeAdmission.js), when the host attached one. */
-function cameraGateOf(state) {
-  const gate = state && state.render && state.render.cameraGate;
-  return gate && typeof gate.motion === 'function' ? gate : null;
 }
 
 export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
@@ -851,17 +846,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     },
     // R10: camera shake is gone — there is no killCam: a kill reads through wreckage, fire,
     // light and audio, never through a camera beat.
-    // PQ-159.02: freeze chase composition for `durationS` so a rated moment reads. Reduce-motion
-    // skips the hold (a freeze is not vestibular motion).
-    hold(durationS, cause) {
-      if (motionReducedFromSettings(state?.settings)) return;
-      let d = Math.max(0, finiteOr(durationS, CAMERA_HOLD_S));
-      // OVH-06a / R10: hitstop belongs to hero beats only (40-60 ms, once per 0.8 s). A camera
-      // hold is presentation-only - the simulation never pauses.
-      const gate = cameraGateOf(state);
-      if (gate) { d = gate.hitstop(cause, d, state.simTime); if (d <= 0) return false; }
-      if (d > _holdT) _holdT = d;
-    },
+    // No general camera hold: a hero beat bends the whole world through timeBeats.js, never
+    // the camera alone. holdRemaining still reads the death-cam hold (_holdT), which is armed
+    // by the death look / deathCam below and nowhere else.
     holdRemaining() { return _holdT; },
     // fh2-feel-frame-10: the director's request queue answers looks (bossBreak from
     // feel.js arrives verbatim here). The death kind additionally arms the death-cam

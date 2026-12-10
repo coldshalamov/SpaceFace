@@ -157,8 +157,8 @@ test('feel punches select clean/razor, important tumble, and whip tiers; motionR
 
   const named = resolveMasslineFeelPunch({ type: 'massline.tumbled', important: true }, { mode: 'flight' });
   const ordinary = resolveMasslineFeelPunch({ type: 'massline.tumbled' }, { mode: 'flight' });
-  assert.ok(named.hsDur > 0 && named.hsDur <= 0.06,
-    'A Massline release should feel like something snapped loose.');
+  assert.equal(named.hsDur, undefined,
+    'fh2-feel-verbs-time-beats-presentation: punches carry no hitstop duration — hero beats are held by timeBeats.js');
   assert.ok(named.fov > ordinary.fov && named.trauma > ordinary.trauma,
     'important tumble punches harder than ordinary');
 
@@ -167,11 +167,10 @@ test('feel punches select clean/razor, important tumble, and whip tiers; motionR
   const glance = resolveMasslineFeelPunch({ type: 'tether.whip_impact', rating: 'glance' }, { mode: 'flight' });
   assert.ok(crush.trauma > solid.trauma && solid.trauma > glance.trauma);
   assert.ok(crush.fov > solid.fov);
-  assert.ok(crush.hsDur > 0 && crush.hsDur <= 0.06,
-    'A Massline release should feel like something snapped loose.');
+  assert.equal(crush.hsDur, undefined, 'no hitstop duration on a punch any more');
 
   const recover = resolveMasslineFeelPunch({ type: 'massline.tumbleEnd' }, { mode: 'flight' });
-  assert.ok(recover && recover.hsDur === 0 && recover.fov > 0,
+  assert.ok(recover && recover.fov > 0,
     'a settle is not a snap');
   assert.equal(
     resolveMasslineFeelPunch({ type: 'tether.release.razor' }, { motionReduce: true }),

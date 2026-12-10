@@ -21,6 +21,7 @@ import { perfNow } from './perfRuntime.js';
 
 const SERVICE_BY_STATE = new WeakMap();
 const BRIDGE_BY_STATE = new WeakMap();
+const timeOriginMs = globalThis.performance?.timeOrigin ?? 0;
 
 // Ceiling matches MAX_CATCHUP_STEPS in src/core/simulationRunner.js: the runner never takes more
 // than four fixed 60 Hz steps in one presentation frame, so a Lab speed above 4 cannot produce
@@ -53,12 +54,26 @@ const PACING_BY_STATE = new WeakMap();
 function pacingEntry(state, nowMs) {
   let entry = PACING_BY_STATE.get(state);
   if (!entry) {
-    entry = { ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1), lastMs: nowMs };
+    entry = {
+      ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1),
+      lastMs: nowMs, releasingHold: false, sampledAtMs: nowMs,
+    };
     PACING_BY_STATE.set(state, entry);
   }
-  const target = Number.isFinite(state.timeScale) ? state.timeScale : 0;
-  if (target !== entry.ramp.target) entry.ramp.retarget(target, readTimeEaseMs(state), nowMs);
+  if (nextTimeEffectDeadline(state) <= nowMs) {
+    expireTimeEffectHolds(state, nowMs, (deadline) => retargetPacing(state, entry, deadline, true));
+  }
+  retargetPacing(state, entry, nowMs);
+  entry.sampledAtMs = nowMs;
   return entry;
+}
+
+function retargetPacing(state, entry, nowMs, releasingHold = false) {
+  const target = Number.isFinite(state.timeScale) ? state.timeScale : 0;
+  if (target !== entry.ramp.target) {
+    entry.ramp.retarget(target, readTimeEaseMs(state), nowMs);
+    entry.releasingHold = releasingHold;
+  }
 }
 export function easedPacingScale(state, nowMs = perfNow()) {
   return pacingEntry(state, nowMs).ramp.value(nowMs);
@@ -70,42 +85,19 @@ export function pacingScaleForFrame(state, nowMs = perfNow()) {
   return mean;
 }
 
-// One entry point stops the world for a hit, counted in SIM ticks. A world stop is not a time-scale
-// request: a scale of 0 starves the fixed-step runner of ticks, so a tick deadline could never
-// count down. The stepper (core/authoritativeSimStep) holds the world instead: while ticks are
-// owed it runs the frozen keepalive step (the tick counter and input still run, no system
-// advances, simTime stands still) and spends one owed tick. Requests never add: a second request
-// while a stop is owed only raises it to the longest. Nothing here reads wall time, so replays
-// stay exact.
-export const HIT_STOP_MAX_TICKS = 3;
-const HIT_STOP_TICKS_OWED = new WeakMap();
-
-export function requestHitStop(state, ticks) {
-  assertState(state);
-  if (typeof ticks !== 'number' || !Number.isFinite(ticks) || ticks <= 0) return false;
-  const want = Math.min(Math.ceil(ticks), HIT_STOP_MAX_TICKS);
-  const owed = HIT_STOP_TICKS_OWED.get(state) || 0;
-  if (owed >= want) return false;
-  HIT_STOP_TICKS_OWED.set(state, want);
-  return true;
+export function nextTimeEffectDeadline(state) {
+  return BRIDGE_BY_STATE.get(state)?.readDeadline() ?? Infinity;
 }
 
-/** Spend one owed stop tick. True when this step must hold the world. */
-export function consumeHitStopTick(state) {
-  const owed = HIT_STOP_TICKS_OWED.get(state);
-  if (!owed) return false;
-  if (owed <= 1) HIT_STOP_TICKS_OWED.delete(state);
-  else HIT_STOP_TICKS_OWED.set(state, owed - 1);
-  return true;
+export function expireTimeEffectHolds(state, nowMs, onRelease) {
+  BRIDGE_BY_STATE.get(state)?.expireHolds(nowMs, onRelease);
 }
 
-/** The hero beat is the one thing that stops the world: three ticks, once per heroBeat's 0.8 s gate. */
-export const HERO_BEAT_STOP_TICKS = 3;
-export function wireHeroBeatHitStop(state, bus) {
-  if (!state || !bus || typeof bus.on !== 'function') return null;
-  const onBeat = () => { requestHitStop(state, HERO_BEAT_STOP_TICKS); };
-  const off = bus.on('hero:beat', onBeat);
-  return typeof off === 'function' ? off : () => { if (typeof bus.off === 'function') bus.off('hero:beat', onBeat); };
+// Read after sampling presentation pacing so the chase uses the same release frame.
+export function isTimedPacing(state) {
+  const entry = PACING_BY_STATE.get(state);
+  return nextTimeEffectDeadline(state) < Infinity
+    || (entry?.releasingHold === true && entry.ramp.active(entry.sampledAtMs));
 }
 
 export function readTimeEffectScale(state, source) {
@@ -182,6 +174,7 @@ export function createTimeEffects(state) {
   let revision = 0;
   let snapshot = Object.freeze({ generation, revision, requests: Object.freeze({}) });
   let effectiveScale = 1;
+  let nextDeadline = Infinity;
   // Ease for the most recent change of the effective scale, and the release ease of whichever
   // request currently holds the scale down (what a later lift will ease over).
   let easeMs = 0;
@@ -195,8 +188,10 @@ export function createTimeEffects(state) {
     let sawLabSpeed = false;
     let holderIn = 0;
     let holderOut = 0;
+    nextDeadline = Infinity;
     const labLive = isLiveLabRun(state);
     const visit = (request) => {
+      if (request.holdUntilMs !== undefined) nextDeadline = Math.min(nextDeadline, request.holdUntilMs);
       if (typeof request.scale === 'number') {
         if (request.scale < minScale) {
           minScale = request.scale;
@@ -229,14 +224,63 @@ export function createTimeEffects(state) {
 
   function publishLocal() {
     const local = {};
-    requests.forEach((request, source) => { local[source] = Object.freeze({ ...request }); });
+    requests.forEach(({ holdUntilMs, ...request }, source) => {
+      // Page and worker performance.now() have different origins.
+      if (holdUntilMs !== undefined) request.holdUntilEpochMs = timeOriginMs + holdUntilMs;
+      local[source] = Object.freeze(request);
+    });
     snapshot = Object.freeze({ generation, revision: ++revision, requests: Object.freeze(local) });
     laneTimeEffectsSnapshot(snapshot);
+  }
+
+  function storeRequest(source, request, holdUntilMs) {
+    assertSource(source);
+    const hasScale = hasOwn(request, 'scale');
+    const hasLabSpeed = hasOwn(request, 'labSpeed');
+    if (!hasScale && !hasLabSpeed) {
+      throw new RangeError('time-effects scale must be a finite number in [0, 1]');
+    }
+    if (hasScale) assertScale(request.scale);
+    if (hasLabSpeed) assertLabSpeed(request.labSpeed);
+    assertEase(request.easeMs); assertEase(request.releaseEaseMs);
+    const stored = {};
+    if (hasScale) stored.scale = request.scale;
+    if (hasLabSpeed) stored.labSpeed = request.labSpeed;
+    if (request.easeMs > 0) stored.easeMs = request.easeMs;
+    if (request.releaseEaseMs > 0) stored.releaseEaseMs = request.releaseEaseMs;
+    if (holdUntilMs !== undefined) stored.holdUntilMs = holdUntilMs;
+    const previous = requests.get(source);
+    requests.set(source, stored);
+    if (!previous || previous.scale !== stored.scale || previous.labSpeed !== stored.labSpeed
+      || previous.easeMs !== stored.easeMs || previous.releaseEaseMs !== stored.releaseEaseMs
+      || previous.holdUntilMs !== stored.holdUntilMs) publishLocal();
+    return applyMinimum();
+  }
+
+  function expireAt(requestMap, deadline) {
+    let removed = false;
+    for (const [source, request] of requestMap) {
+      if (request.holdUntilMs !== deadline) continue;
+      requestMap.delete(source);
+      removed = true;
+    }
+    return removed;
   }
 
   BRIDGE_BY_STATE.set(state, {
     snapshot: () => snapshot,
     readEaseMs: () => easeMs,
+    readDeadline: () => nextDeadline,
+    expireHolds(nowMs, onRelease) {
+      while (nextDeadline <= nowMs) {
+        const deadline = nextDeadline;
+        const localChanged = expireAt(requests, deadline);
+        for (const remote of remoteRequests.values()) expireAt(remote.requests, deadline);
+        const previousScale = effectiveScale;
+        if (applyMinimum() !== previousScale) onRelease(deadline);
+        if (localChanged) publishLocal();
+      }
+    },
     readScale(source) {
       let scale = requests.get(source)?.scale ?? 1;
       for (const remote of remoteRequests.values()) {
@@ -274,7 +318,9 @@ export function createTimeEffects(state) {
         if (hasOwn(request, 'scale')) assertScale(request.scale);
         if (hasOwn(request, 'labSpeed')) assertLabSpeed(request.labSpeed);
         assertEase(request.easeMs); assertEase(request.releaseEaseMs);
-        received.set(source, { ...request });
+        const { holdUntilEpochMs, ...stored } = request;
+        if (Number.isFinite(holdUntilEpochMs)) stored.holdUntilMs = holdUntilEpochMs - timeOriginMs;
+        received.set(source, stored);
       }
       remoteRequests.set(origin, { generation: incoming.generation, revision: incoming.revision, requests: received });
       applyMinimum();
@@ -283,26 +329,19 @@ export function createTimeEffects(state) {
   });
 
   const service = {
+    // Only presentation requests a hold. Either pacing host can expire it at the shared
+    // deadline without waiting for a new render frame or a second worker message.
+    holdFor(source, { scale, holdMs, easeOutMs }) {
+      assertEase(holdMs);
+      if (!(holdMs > 0)) throw new RangeError('time-effects holds need a positive duration');
+      const nowMs = perfNow();
+      const entry = pacingEntry(state, nowMs);
+      storeRequest(source, { scale, releaseEaseMs: easeOutMs }, nowMs + holdMs);
+      retargetPacing(state, entry, nowMs);
+    },
+
     set(source, request) {
-      assertSource(source);
-      const hasScale = hasOwn(request, 'scale');
-      const hasLabSpeed = hasOwn(request, 'labSpeed');
-      if (!hasScale && !hasLabSpeed) {
-        throw new RangeError('time-effects scale must be a finite number in [0, 1]');
-      }
-      if (hasScale) assertScale(request.scale);
-      if (hasLabSpeed) assertLabSpeed(request.labSpeed);
-      assertEase(request.easeMs); assertEase(request.releaseEaseMs);
-      const stored = {};
-      if (hasScale) stored.scale = request.scale;
-      if (hasLabSpeed) stored.labSpeed = request.labSpeed;
-      if (request.easeMs > 0) stored.easeMs = request.easeMs;
-      if (request.releaseEaseMs > 0) stored.releaseEaseMs = request.releaseEaseMs;
-      const previous = requests.get(source);
-      requests.set(source, stored);
-      if (!previous || previous.scale !== stored.scale || previous.labSpeed !== stored.labSpeed
-        || previous.easeMs !== stored.easeMs || previous.releaseEaseMs !== stored.releaseEaseMs) publishLocal();
-      return applyMinimum();
+      return storeRequest(source, request);
     },
 
     // `options.easeMs` overrides the released request's own `releaseEaseMs` for this release.

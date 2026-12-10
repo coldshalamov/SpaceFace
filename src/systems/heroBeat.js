@@ -7,8 +7,8 @@
 //   bossBreak      - a Swarm champion wing is down
 //
 // One gate for all four: at most one beat per HERO_BEAT_REARM_S of SIM time (0.8 s). The clock is
-// state.simTime, so replays stay exact. The stop is the sim's: the authoritative stepper
-// subscribes to hero:beat and holds the world for 3 ticks (core/timeEffects requestHitStop).
+// state.simTime, so replays stay exact. The renderer subscribes to hero:beat to request
+// the wall-time stop through timeEffects. The simulation keeps its fixed step.
 // The payload is deliberately free of wall time:
 //
 //   { cause, pos: { x, z }, impactNormal: { x, z }, massClass }
@@ -24,8 +24,6 @@ import { hullClassForMass } from '../data/hullFractureSeams.js';
 
 /** The one rearm window for hero beats, in sim seconds. */
 export const HERO_BEAT_REARM_S = 0.8;
-// The render gate's name for the same window (shakeAdmission.HITSTOP_REARM_S); kept as one value.
-export const HITSTOP_REARM_S = HERO_BEAT_REARM_S;
 export const HERO_BEAT_EVENT = 'hero:beat';
 
 export const HERO_BEAT_CAUSES = Object.freeze({

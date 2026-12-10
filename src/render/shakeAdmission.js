@@ -15,8 +15,6 @@
 // Pure and clock-parameterized (sim seconds); no ambient time, no randomness. Reduced motion is
 // applied downstream by the camera (trauma scale / kick refusal) - this rule only decides magnitude.
 
-import { HITSTOP_REARM_S } from '../systems/heroBeat.js';
-
 export const SHAKE_ADMISSION_LAW = Object.freeze({
   eventFloor: 0.08,
   referenceEnergy: 0.45,
@@ -59,11 +57,13 @@ export function createShakeAdmission(law = SHAKE_ADMISSION_LAW) {
 // ---------------------------------------------------------------------------------------------
 // OVH-06a / ruling R10 - the camera answers the player, not the room (03_COMBAT section 6).
 //
-// Every camera motion (trauma, directed kick, hold = hitstop) carries a `cause`. The class of that
+// Every camera motion (trauma, directed kick) carries a `cause`. The class of that
 // cause decides whether the camera may move at all:
 //
 //   hull  - the player's own hull took a hard blow (>= 8 % of max hull in one hit)
-//   hero  - one of the four hero beats; one at a time, the only source of hitstop
+//   hero  - one of the four hero beats; one at a time. (Their hitstop itself is owned by the
+//           sim's heroBeat gate and held in presentation by timeBeats.js — this gate only
+//           classes the causes, it no longer admits holds.)
 //   own   - the player's own continuous textures (boost, rope strain, the player's own tools)
 //   room  - everything else
 //
@@ -101,11 +101,6 @@ export const HERO_BEAT_GAP_S = 0.25;
 export const HERO_SAME_BEAT_S = 0.05;
 // One field-of-view beat per window, whatever its cause (HARMONY-FIX 5).
 export const FOV_BEAT_GAP_S = 0.25;
-export const HITSTOP_MIN_S = 0.04;
-export const HITSTOP_MAX_S = 0.06;
-// The sim's one hero-beat rearm window, imported above so the render gate and the sim can never
-// drift apart (feel-verbs hero-beat-world-stop).
-export { HITSTOP_REARM_S };
 const GATE_LOG_CAP = 512;
 
 /** The share of the player's max hull one damage receipt took (shield + armor + hull), 0..1+. */
@@ -125,7 +120,6 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
   let heroAt = -Infinity;
   let heroCause = null;
   let fovAt = -Infinity;
-  let hitstopAt = -Infinity;
   const bump = (map, key) => { map[key] = (map[key] || 0) + 1; };
   const note = (kind, cause, amount, nowS, ok) => {
     bump(ok ? admitted : refused, cause);
@@ -177,21 +171,6 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
       note(kind, key, out, nowS, true);
       return out;
     },
-    /** Hitstop belongs to hero beats only: 40-60 ms, at most once per 0.8 s. @returns seconds (0 = refused). */
-    hitstop(cause, seconds, nowS) {
-      const key = typeof cause === 'string' && cause ? cause : 'untagged';
-      const cls = typeof cause === 'string' && CAMERA_CAUSE_CLASS[cause] || 'room';
-      const s = Number(seconds);
-      if (cls !== 'hero' || !(s > 0)) { note('hitstop', key, s, nowS, false); return 0; }
-      if (Number.isFinite(nowS) && nowS >= hitstopAt && nowS - hitstopAt < HITSTOP_REARM_S) {
-        note('hitstop', key, s, nowS, false);
-        return 0;
-      }
-      if (Number.isFinite(nowS)) hitstopAt = nowS;
-      const out = Math.min(HITSTOP_MAX_S, Math.max(HITSTOP_MIN_S, s));
-      note('hitstop', key, out, nowS, true);
-      return out;
-    },
     /** Record a refusal that never reached the motion calls (a room event feel.js dropped itself). */
     refuse(cause, nowS = 0, kind = 'event') { note(kind, cause || 'untagged', 0, nowS, false); },
     /** Record an admission decided elsewhere (the hull-blow kick and edge pulse). */
@@ -206,7 +185,6 @@ export function createCameraGate(law = SHAKE_ADMISSION_LAW) {
       heroAt = -Infinity;
       heroCause = null;
       fovAt = -Infinity;
-      hitstopAt = -Infinity;
     },
   };
 }
