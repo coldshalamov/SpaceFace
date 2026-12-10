@@ -2656,15 +2656,31 @@ export const frontierHomesteads = {
     });
   },
 
+  /**
+   * O(1) owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
+   * Swarm arena with an empty board and no live Frontier body; every other mode, any open row,
+   * deed, debt clock or body answers true. Reads the board raw (normalized at init, deserialize,
+   * _afterRestore, _clearBoard and by every writer); a board not in normalized shape answers
+   * true, so update() heals it as before.
+   */
+  hasWork(state) {
+    if (state.run?.kind !== 'survival') return true;
+    const f = state.frontier;
+    if (!isObj(f) || !Array.isArray(f.homesteads) || !Array.isArray(f.supplyRuns)
+        || !Array.isArray(f.leads) || !Array.isArray(f.debts) || !Array.isArray(f.disputes)
+        || !Array.isArray(f.calls) || !Array.isArray(f.vendettas) || !isObj(f.sites)) return true;
+    if (f.barnAttempt || f.deeds || f.nextDebtAt || f.homesteads.length || f.supplyRuns.length
+        || f.leads.length || f.debts.length || f.disputes.length || f.calls.length
+        || f.vendettas.length) return true;
+    for (const _k in f.sites) return true;
+    return queryTagged(state, FRONTIER_LIVE_TAG, frontierLiveRows).length !== 0;
+  },
+
   update(dt, state) {
-    const f = ensureFrontierState(state);
-    // An arena has no ambient homestead/site business. Keep every existing
-    // board obligation and physical weld/frame path on the normal update.
-    if (state.run?.kind === 'survival' && !f.barnAttempt && !f.deeds && !f.nextDebtAt
-        && !f.homesteads.length && !f.supplyRuns.length && !f.leads.length
-        && !f.debts.length && !f.disputes.length && !f.calls.length && !f.vendettas.length
-        && !Object.keys(f.sites).length
-        && queryTagged(state, FRONTIER_LIVE_TAG, frontierLiveRows).length === 0) return;
+    // An arena has no ambient homestead/site business and normalizes nothing; every existing
+    // board obligation and physical weld/frame path wakes the owner (hasWork).
+    if (!this.hasWork(state)) return;
+    ensureFrontierState(state);
     this._tickBarnAttempt(state);
     this._tickSiteSeeding(state);
     this._tickRaising(state, dt);

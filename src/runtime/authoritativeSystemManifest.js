@@ -1116,6 +1116,9 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
 export const SYSTEM_IDLE = Object.freeze({
   vaelLiens: 'hasWork',
   understoryGardens: 'hasWork',
+  archiveRedaction: 'hasWork',
+  vergeCourt: 'hasWork',
+  frontierHomesteads: 'hasWork',
 });
 
 export function getDeclaredSystemModeScope(id) {

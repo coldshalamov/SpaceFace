@@ -555,8 +555,7 @@ export const vergeCourt = {
   },
 
   /** Freshness-weighted severity the treatment level reads — the record fades. */
-  _incidentWeight(state) {
-    const v = ensureVergeState(state);
+  _incidentWeight(state, v = ensureVergeState(state)) {
     const now = Number(state.simTime) || 0;
     let w = 0;
     for (const inc of v.incidents) {
@@ -599,20 +598,19 @@ export const vergeCourt = {
   },
 
   // ── treatment: Unread / Noticed / Measured / Kept as border posture ───────────
-  _tickTreatment(state) {
-    const v = ensureVergeState(state);
+  /** The posture the ledger should hold now: pure read of standing, incidents, permit and watch. */
+  _treatmentTarget(state, v) {
     const player = state.entities.get(state.playerId);
     const rank = rankForState(state, VERGE_FACTION_ID);
-    const severity = this._incidentWeight(state);
+    const severity = this._incidentWeight(state, v);
     const violations = v.violations.length;
     const inLaw = !!(player && player.pos && this._inLawZone(v, player.pos));
     const permit = v.permit;
     const permitLive = !!(permit && !permit.suspended && state.simTime < permit.expiresAt);
 
     // Challenged crossings raise the watch; the Line knows repeat hulls.
-    const newWatch = v.watch.unauthorized >= VERGE_BORDER.watchEscalateAt * 2 ? 2
+    const watch = v.watch.unauthorized >= VERGE_BORDER.watchEscalateAt * 2 ? 2
       : v.watch.unauthorized >= VERGE_BORDER.watchEscalateAt ? 1 : 0;
-    if (newWatch !== v.watch.level) v.watch.level = newWatch;
 
     let level;
     if (rank.step <= 0 || violations >= 3 || severity >= 8 || (inLaw && violations > 0)) {
@@ -627,7 +625,13 @@ export const vergeCourt = {
     } else {
       level = 1; // watched: the default border answer
     }
+    return { level, watch };
+  },
 
+  _tickTreatment(state) {
+    const v = ensureVergeState(state);
+    const { level, watch } = this._treatmentTarget(state, v);
+    if (watch !== v.watch.level) v.watch.level = watch;
     if (level !== v.treatment.level) {
       const from = v.treatment.level;
       v.treatment.level = level;
@@ -1908,17 +1912,46 @@ export const vergeCourt = {
     this.bus.emit('comms:log', { text: VERGE_LINE_TRIAL.trialLine, speaker: 'Measure Engine' });
   },
 
+  /**
+   * Swarm dormancy: no court, docket, zone, permit, escort, pursuit, return or pending patrol,
+   * and no Verge machine, checkpoint, issuer, directive or line-trial fragment alive. Reads the
+   * ledger raw (normalized at init, deserialize and by every writer); a ledger that is not in
+   * normalized shape is not dormant, so update() heals it as before.
+   */
+  _dormant(state) {
+    const v = state.verge;
+    if (state.run?.kind !== 'survival' || !v || typeof v !== 'object'
+        || !Array.isArray(v.violations) || !Array.isArray(v.lawZones) || !Array.isArray(v.returns)
+        || !v.scans || typeof v.scans !== 'object') return false;
+    if (v.court || v.violations.length || v.lawZones.length || v.permit || v.escort || v.pursuit
+        || v.returns.length || v.scans.pendingPatrol != null) return false;
+    return !state.entityList.some((e) => e && e.alive !== false
+      && (vergeMachineKind(e) != null || e.data?.vergeCheckpoint || e.data?.permitIssuer === true
+        || typeof e.data?.vergeDirective === 'string'
+        || e.data?.typeId === VERGE_LINE_TRIAL.fragmentTypeId));
+  },
+
+  /**
+   * O(1) owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). A dormant arena
+   * still owes the border posture: it answers true while the posture is not at rest (the
+   * treatment level or watch level the ledger holds differs from what the standing, incidents
+   * and watch count now say), and false once they agree, since a tick would then change nothing.
+   */
+  hasWork(state) {
+    if (!this._dormant(state)) return true;
+    const v = state.verge;
+    if (!v.treatment || typeof v.treatment !== 'object' || !v.watch || typeof v.watch !== 'object'
+        || !Array.isArray(v.incidents)) return true;
+    const t = this._treatmentTarget(state, v);
+    return t.level !== v.treatment.level || t.watch !== v.watch.level;
+  },
+
   update(dt, state) {
-    const v = ensureVergeState(state);
+    if (!this.hasWork(state)) return;
+    ensureVergeState(state);
     // Keep border posture current even without a machine. Dormant arenas need
     // no repeated machine/evidence walks; live authority and pending work do.
-    if (state.run?.kind === 'survival' && !v.court && !v.violations.length
-        && !v.lawZones.length && !v.permit && !v.escort && !v.pursuit
-        && !v.returns.length && v.scans.pendingPatrol == null
-        && !state.entityList.some((e) => e && e.alive !== false
-          && (vergeMachineKind(e) != null || e.data?.vergeCheckpoint || e.data?.permitIssuer === true
-            || typeof e.data?.vergeDirective === 'string'
-            || e.data?.typeId === VERGE_LINE_TRIAL.fragmentTypeId))) {
+    if (this._dormant(state)) {
       this._tickTreatment(state);
       return;
     }

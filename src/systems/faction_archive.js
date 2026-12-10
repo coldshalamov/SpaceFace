@@ -74,14 +74,19 @@ const FACTION_ID = 'faction_archive';
 // ── Query tag (lean sim C3) ───────────────────────────────────────────────────
 // Every Archive pass used to walk the whole entity list to find its own bodies. They now read
 // one tag lane (entityList order, live members) and keep every exact test at the read site, so
-// the tag is only the loosest presence test: any station (a desk candidate by type), the desk,
+// the tag is only the loosest presence test: any reading-room station, the desk,
 // courier, censor, page-drone and field-cast markers, and the redaction crumbs on a hull.
 // Writers: the markers are stamped only in spawn literals (this file's courier and field-cast
 // specs, authored desks); the crumbs are written only by this file, which syncs after each write.
 // Index Heads read lineHeads' holder lane.
 export const ARCHIVE_TAG = registerEntityTag('archiveBody', (e) => {
-  if (e.type === 'station') return true;
   const d = e.data;
+  // A station is an archive body only when _deskKind would name it a desk: archive faction, a
+  // reading-room station id or a reading-room service (all spawn-time). Bare stations, such as a
+  // room's fixed solids, never enter the lane.
+  if (e.type === 'station' && (e.factionId === FACTION_ID || (d && (d.factionId === FACTION_ID
+    || READING_ROOM_STATIONS.has(d.stationId)
+    || (Array.isArray(d.services) && d.services.some((s) => READING_ROOM_SERVICES.has(s))))))) return true;
   return !!(d && (d.archiveCourier === true || d.censorFrigate === true || d.archiveDesk === true
     || d.archiveReadingRoom === true || d.pageDrone || d.archiveFieldCast === true
     || d.redacted === true || d.enginesDark === true));
@@ -2015,16 +2020,30 @@ export const archiveRedaction = {
     return found;
   },
 
+  /**
+   * O(1)-ish owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
+   * Swarm arena whose book is empty and that holds no Archive body; every other mode, an open
+   * row, a live clock or a body answers true. Reads the book raw: it is normalized at init, by
+   * deserialize and by every writer, so a quiet tick never re-normalizes it. A book that is not
+   * in normalized shape answers true, so update() heals it exactly as before.
+   */
+  hasWork(state) {
+    if (state.run?.kind !== 'survival') return true;
+    const a = state.archive;
+    if (!a || typeof a !== 'object' || !Array.isArray(a.copiedLogs) || !Array.isArray(a.marks)
+        || !a.errands || !Array.isArray(a.errands.open) || !a.desk || typeof a.desk !== 'object'
+        || !a.traffic || typeof a.traffic !== 'object' || !a.traffic.live) return true;
+    if (a.redaction || a.copiedLogs.length || a.marks.length || a.errands.open.length
+        || a.desk.offer || a.annotatedUntil || a.expungedUntil || this._expungedWas
+        || !(a.traffic.nextSpawnAt < 0) || !(a.traffic.nextFieldAt < 0)) return true;
+    for (const _k in a.traffic.live) return true;
+    return this._anyArchiveBody(state);
+  },
+
   update(dt, state) {
-    const a = ensureArchiveState(state);
-    // Survival keeps the owner/listeners, but an empty book must not start an
-    // Adventure field cast. Actual heads, desks and unfinished work still tick.
-    if (state.run?.kind === 'survival' && !a.redaction
-        && !a.copiedLogs.length && !a.marks.length && !a.errands.open.length
-        && !a.desk.offer && !a.annotatedUntil && !a.expungedUntil && !this._expungedWas
-        && a.traffic.nextSpawnAt < 0 && a.traffic.nextFieldAt < 0
-        && !Object.keys(a.traffic.live).length
-        && !this._anyArchiveBody(state)) return;
+    // A dormant arena starts no Adventure field cast and normalizes nothing.
+    if (!this.hasWork(state)) return;
+    ensureArchiveState(state);
     if (strideDt(this, 'censors', dt, 3, state) > 0) this._tickCensors(state);
     this._tickPageDrones(state, dt);
     this._indexHead(state, dt);
