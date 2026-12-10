@@ -438,6 +438,18 @@ export function titleSaveHasRealProgress(meta) {
   return Number(meta.playtimeS) >= TITLE_CONTINUE_MIN_PLAYTIME_S;
 }
 
+/** Newest slot with real progress. A fresh shell saved a second ago must not hide an older
+ *  campaign: the threshold filters first, then the newest eligible slot wins. */
+export function latestContinueSave(slots) {
+  if (!slots || typeof slots !== 'object') return null;
+  const eligible = {};
+  for (const slot of Object.keys(slots)) {
+    const meta = slots[slot];
+    if (meta && titleSaveHasRealProgress(meta)) eligible[slot] = meta;
+  }
+  return latestSave(eligible);
+}
+
 /** The Continue door's own line: the ship, the place, the time played — never the slot, the clock
  *  or the bank balance (those stay on the Load screen). */
 function continueDoorLine(meta) {
@@ -969,7 +981,7 @@ export const mainMenuScreen = {
         this._render(ctx);
         const latest = this._latestSave !== undefined
           ? this._latestSave
-          : latestSave(readSaveIndex(ctx));
+          : latestContinueSave(readSaveIndex(ctx));
         if (!latest) {
           this._render(ctx);
           return;
@@ -1150,8 +1162,9 @@ export const mainMenuScreen = {
     if (refs.bPhysics) setScreenButtonReady(refs.bPhysics, ctx, 'physicsVenues', 'Physics challenges');
     const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
     const syncPending = !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && sys.isSharedStoreSyncPending());
-    const scannedLatest = latestSave(readSaveIndex(ctx));
-    const latest = scannedLatest && titleSaveHasRealProgress(scannedLatest.meta) ? scannedLatest : null;
+    const slots = readSaveIndex(ctx);
+    const scannedLatest = latestSave(slots);
+    const latest = latestContinueSave(slots);
     // Continue reads this cache instead of re-scanning localStorage on the click frame —
     // save:store-synced/save:completed re-render refreshes it, same horizon the summary shows.
     this._latestSave = latest;
