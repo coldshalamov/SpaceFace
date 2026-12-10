@@ -71,3 +71,58 @@ test('a loaded 120 fps cap remains visible without becoming a new choice', (t) =
   assert.equal(saved.disabled, true);
   assert.equal(state.settings.video.frameCap, 120);
 });
+
+test('Video tab has no VSync row: the loop is display-paced either way', (t) => {
+  const state = createGameState(4242);
+  const { root } = openVideo(t, state);
+  assert.equal(root.querySelector('[data-sf-row="vsync"]'), null, 'no VSync row is offered');
+  assert.ok(!root.querySelector('#sf-settings-pane').textContent.includes('VSync'),
+    'the Video pane never names VSync');
+});
+
+test('changing only the frame cap does not relabel Quality mode on revisit', (t) => {
+  const state = createGameState(4242);
+  const { root, cap } = openVideo(t, state);
+  const checked = () => root.querySelector('[data-sf-row="quality-mode"]')
+    .querySelectorAll('button').find((button) => button.getAttribute('aria-checked') === 'true');
+  assert.equal(checked().dataset.action, 'choice:medium', 'Balanced starts lit');
+
+  cap.value = '30';
+  dispatch(cap, 'change');
+  assert.equal(state.settings.video.frameCap, 30);
+  assert.equal(state.settings.video.qualityPreset, 'medium', 'the applied preset is still Balanced');
+
+  // Leave and come back: the lit mode is driven by the applied preset, not the cap row.
+  root.querySelector('#sf-settings-tab-audio').click();
+  root.querySelector('#sf-settings-tab-video').click();
+  assert.equal(checked().dataset.action, 'choice:medium', 'Balanced still reads lit after the revisit');
+});
+
+test('Hardware preset None is a disabled placeholder, and a real preset still applies', (t) => {
+  const state = createGameState(4242);
+  const { root } = openVideo(t, state);
+  root.querySelector('[data-sf-row="video-advanced"]').click();
+  const hardware = () => root.querySelector('[data-sf-row="hardware-preset"] select');
+  const none = hardware().querySelectorAll('option').find((option) => option.value === 'none');
+  assert.equal(none.disabled, true, 'None cannot be picked: it did nothing when picked');
+
+  hardware().value = 'igpu60';
+  dispatch(hardware(), 'change');
+  assert.equal(state.settings.video.qualityPreset, 'igpu60', 'picking iGPU 60 applies it');
+  const after = hardware().querySelectorAll('option');
+  assert.equal(after.find((option) => option.selected).value, 'igpu60');
+  assert.equal(after.find((option) => option.value === 'none').disabled, true,
+    'None stays a disabled placeholder beside the applied preset');
+});
+
+test('Render graph row no longer promises GTAO on Balanced, and says GTAO needs High quality', (t) => {
+  const state = createGameState(4242);
+  const { root } = openVideo(t, state);
+  root.querySelector('[data-sf-row="video-advanced"]').click();
+  const row = root.querySelector('[data-sf-row="render-graph"]');
+  assert.ok(row, 'the render graph row is there');
+  assert.ok(row.textContent.includes('Render graph'));
+  assert.ok(!row.textContent.includes('GTAO + bloom'), 'the label no longer promises GTAO it cannot give');
+  assert.ok(root.querySelector('#sf-settings-pane').textContent.includes('GTAO needs High quality.'),
+    'the short note says where GTAO lives');
+});

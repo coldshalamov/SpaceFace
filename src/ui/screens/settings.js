@@ -237,10 +237,10 @@ function settingsStops(node, out = []) {
   return out;
 }
 
-// One frame-cap controller for the whole screen. It resolves the effective cap (honouring VSync)
-// and publishes it to state.render.frameCap; it never rewrites settings.video, so the persisted
-// request and the live value stay separate. TODO(renderer): the render-frame scheduler is outside
-// this leaf's write set and does not yet consume state.render.frameCap.
+// One frame-cap controller for the whole screen. It resolves the effective cap and publishes it
+// to state.render.frameCap; it never rewrites settings.video, so the persisted request and the
+// live value stay separate. The loop is display-paced either way, so there is no VSync setting
+// here any more: a stored `video.vsync` from an older profile is simply ignored (not migrated).
 let frameCapController = null;
 
 function publishFrameCap(ctx) {
@@ -250,11 +250,9 @@ function publishFrameCap(ctx) {
   const vd = (state.settings && state.settings.video) || {};
   if (!frameCapController) {
     frameCapController = createFrameCap({
-      vsync: vd.vsync !== false,
       apply: (cap) => { state.render.frameCap = cap; },
     });
   }
-  frameCapController.setVsync(vd.vsync !== false);
   return frameCapController.setCap(vd.frameCap);
 }
 // --- Key rebinding (V2 §12) ---
@@ -569,16 +567,17 @@ export const INTERFACE_KEY_OWNERS = (() => {
 //
 // What a reset never touches, because it is not that page's preference to give back:
 //  - Audio: the default-mute migration stamp.
-//  - Video: motionReduce (the mirror of the motion choice made under Access) and the shadows
-//    migration stamp. The Video picture goes back through applyQualityPreset, not key by key, so the
-//    pinned keys stay consistent and the Quality mode lamp lights.
+//  - Video: motionReduce (the mirror of the motion choice made under Access), the shadows
+//    migration stamp, and the retired vsync key (the loop is display-paced either way; an old
+//    profile's stored value is ignored, never written back). The Video picture goes back through
+//    applyQualityPreset, not key by key, so the pinned keys stay consistent and the lamp lights.
 //  - Gameplay: the build-contract backends, the control scheme (a Controls row) and, while Ironman
 //    is chosen, difficulty (leaving Ironman has its own confirm). Key bindings are never touched.
 //  - Access: the recorded motion choice (an explicit Reduce is kept; motion is asked, never assumed)
 //    and the language.
 const RESET_SKIP = Object.freeze({
   audio: Object.freeze(['defaultMuteVersion']),
-  video: Object.freeze(['motionReduce', 'shadowsDefaultVersion']),
+  video: Object.freeze(['motionReduce', 'shadowsDefaultVersion', 'vsync']),
   gameplay: Object.freeze(['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']),
   accessibility: Object.freeze(['motionPreference', 'motionAsked', 'motionPrompted', 'motionDefaultVersion']),
 });
@@ -1005,7 +1004,6 @@ export const settingsScreen = {
         () => isModePreset ? matched : '',
         value => this._applyPreset(ctx, value));
       build.note(QUALITY_MODE_NOTE);
-      rowToggle('VSync', () => vd.vsync, (v) => { this._set(ctx, 'video', 'vsync', v); publishFrameCap(ctx); });
       const frameCap = normalizeFrameCap(vd.frameCap);
       const frameCapRow = rowSelect('Frame cap', () => String(frameCap), FRAME_CAP_CHOICES,
         (value) => {
@@ -1045,10 +1043,15 @@ export const settingsScreen = {
         }
         // The hardware bundles keep their own row: named pictures for a known machine class,
         // applied by the same applyQualityPreset contract. To leave one, pick a quality mode.
-        rowSelect('Hardware preset',
+        // "None" is only the placeholder shown while no hardware preset is in effect: it is
+        // disabled, so picking it can never look like a choice that silently does nothing.
+        const hardwareRow = rowSelect('Hardware preset',
           () => (['phone', 'igpu60', 'integrated'].includes(vd.qualityPreset) ? vd.qualityPreset : 'none'),
           [['none', 'None'], ['phone', 'Phone'], ['igpu60', 'iGPU 60'], ['integrated', 'Integrated GPU']],
           (value) => { if (value !== 'none') this._applyPreset(ctx, value); });
+        const noneOption = hardwareRow.querySelector('select').querySelectorAll('option')
+          .find((option) => option.value === 'none');
+        if (noneOption) noneOption.disabled = true;
         rowToggle('Bloom', () => vd.bloom, (v) => this._set(ctx, 'video', 'bloom', v));
         // Shadows are a sun-depth pass of nearby ships/rocks/stations so they darken each other.
         // Empty space does not receive them. Off skips that extra pass — now the shipped default
@@ -1070,10 +1073,13 @@ export const settingsScreen = {
         // HDR radiance into the bloom target. On by default for the beautiful flight look.
         if (vd.energyMaterials == null) vd.energyMaterials = true;
         rowToggle('HDR energy materials', () => !!vd.energyMaterials, (v) => this._set(ctx, 'video', 'energyMaterials', v));
-        // Modern render graph (spec §14.6 / INTEGRATION_MAP §8.1): GTAO-lite contact depth + multiscale
-        // bloom + ACES/grade composite. Replaces the bloom path when on; falls back on low-end GPUs.
+        // Modern render graph (spec §14.6 / INTEGRATION_MAP §8.1): multiscale bloom + ACES/grade
+        // composite, replacing the bloom path when on. Its GTAO contact shading only engages on
+        // the High quality preset (the renderer gates `ao` on qualityPreset === 'high'), so the
+        // row must not promise GTAO on Balanced.
         if (vd.renderGraph == null) vd.renderGraph = false;
-        rowToggle('Render graph (GTAO + bloom)', () => !!vd.renderGraph, (v) => this._set(ctx, 'video', 'renderGraph', v));
+        rowToggle('Render graph', () => !!vd.renderGraph, (v) => this._set(ctx, 'video', 'renderGraph', v));
+        build.note('GTAO needs High quality.');
         rowSlider('FOV', () => vd.fov, 35, 90, 1, (x) => Math.round(x) + '°', (v, persist) => this._set(ctx, 'video', 'fov', v, persist));
         rowSelect('Particle quality', () => vd.particleQuality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => this._set(ctx, 'video', 'particleQuality', v));
         rowToggle('Engine trails', () => vd.engineTrails !== false, (v) => this._set(ctx, 'video', 'engineTrails', v));

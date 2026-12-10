@@ -67,6 +67,7 @@ test('every page reset lists its shipped values and never a key it must keep', (
   const video = keysFor('Video');
   assert.ok(!video.includes('video.motionReduce'), 'Video reset keeps the mirrored motion switch');
   assert.ok(!video.includes('video.shadowsDefaultVersion'));
+  assert.ok(!video.includes('video.vsync'), 'Video reset never writes the retired VSync key back');
 
   const gameplay = keysFor('Gameplay');
   for (const kept of ['physicsBackend', 'aiBackend', 'runtimeProfile', 'controlScheme', 'controlSchemeV2']) {
@@ -114,7 +115,8 @@ test('Video still selects Balanced for a legacy raster profile with the same fix
   assert.equal(video.frameCap, 60);
   assert.equal(matchingQualityPreset(video), 'medium');
   assert.equal(matchingQualityPreset({ ...video, bloom: false }), null);
-  assert.equal(matchingQualityPreset({ ...video, frameCap: 0 }), null);
+  assert.equal(matchingQualityPreset({ ...video, frameCap: 0 }), 'medium',
+    'new rule: changing only the frame cap must not change the displayed (applied) mode');
 });
 
 test('Video recognizes the explicit iGPU 60 choice at its applied 60 fps cap', () => {

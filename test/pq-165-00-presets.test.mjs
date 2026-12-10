@@ -97,6 +97,13 @@ test('the chooser reflects the live picture: a fresh game is Balanced, a tweak u
   applyQualityPreset(state.settings, 'low');
   assert.equal(state.settings.video.qualityPreset, 'low');
   assert.equal(matchingQualityPreset(state.settings.video), 'low');
+  // A frame-cap-only change must not re-label the applied mode: Balanced capped at 30 fps
+  // still reads Balanced (the cap is its own row, not part of the preset's picture).
+  const capped = createGameState(SEED);
+  capped.settings.video.frameCap = 30;
+  assert.equal(capped.settings.video.qualityPreset, 'medium');
+  assert.equal(matchingQualityPreset(capped.settings.video), 'medium',
+    'the applied preset drives the displayed mode, whatever the cap row says');
   // One hand-tweak off the tier and no mode is pressed any more — the Modified note's contract.
   state.settings.video.particleQuality = 'high'; // renderScale is the Render resolution's job now, not a preset effect key
   assert.equal(matchingQualityPreset(state.settings.video), null);

@@ -434,10 +434,17 @@ export function videoMatchesQualityTier(video, presetId) {
 
 /** The preset whose tier `video` currently matches exactly, or null when the granular settings
  * have drifted into a modified picture no preset represents. */
+// The saved (applied) preset wins on its picture effects alone: the frame cap is a separate
+// row, so changing only the cap must not re-label the applied mode (Balanced at a 30 fps cap
+// still reads Balanced, not High performance). The cap-strict tier match below only decides
+// between presets when there is no saved one to drive the display from.
 export function matchingQualityPreset(video) {
   if (!video || typeof video !== 'object') return null;
   const saved = video.qualityPreset;
-  if (QUALITY_PRESET_IDS.has(saved) && videoMatchesQualityTier(video, saved)) return saved;
+  if (QUALITY_PRESET_IDS.has(saved)) {
+    const tier = qualityTierForPreset(saved);
+    if (PRESET_EFFECT_KEYS.every((key) => video[key] === tier[key])) return saved;
+  }
   for (const row of QUALITY_PRESETS) {
     if (row.id !== saved && videoMatchesQualityTier(video, row.id)) return row.id;
   }
