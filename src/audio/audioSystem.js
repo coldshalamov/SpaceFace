@@ -4907,14 +4907,6 @@ export const audio = {
     invalidateBusGainCache(rt, 'ambient');
     invalidateBusGainCache(rt, 'combat');
     invalidateBusGainCache(rt, 'music');
-  },
-
-  /**
-   * Live comms duck. Each phrase releases once, on the audio clock or the wall clock
-   * (a suspended context must not hold the bow after the phrase is over). A later
-   * phrase keeps the bow when an earlier one ends.
-   */
-  _activeCommsDuck(nowS) {
     return phrase;
   },
 
@@ -4937,6 +4929,14 @@ export const audio = {
     invalidateBusGainCache(rt, 'ambient');
     invalidateBusGainCache(rt, 'combat');
     invalidateBusGainCache(rt, 'music');
+  },
+
+  /**
+   * Live comms duck. Each phrase releases once, on the audio clock or the wall clock
+   * (a suspended context must not hold the bow after the phrase is over). A later
+   * phrase keeps the bow when an earlier one ends.
+   */
+  _activeCommsDuck(nowS) {
     const rt = this.rt;
     if (!rt) return 1;
     const wall = this._wallClockMs();
