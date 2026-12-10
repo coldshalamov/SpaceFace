@@ -18,6 +18,14 @@ const PA = 'html:root:root:root body #screens > .sx-berth.orr-station.orr-statio
 // The phone sheet (data-sf-mobile="1") styles the berth at three ids (mobileScreenLayouts.js); its
 // four-places and clean-exchange rules restate here at four so a phone gets the same station.
 const PM = 'html:root:root[data-sf-mobile="1"] body #screens#screens#screens#screens > .sx-berth.orr-station.orr-station';
+// Owner plate (civil / institutional): the host root carries data-station-owner from
+// stationOwnerClass (stationApp.js). Yard and outlaw roots keep the unscoped dark glass above.
+// Seven #screens: the flat finish sheet (stationFlatLayouts.js) pins its plates at six and is kept
+// last in <head>, so the owner plate must out-id it or its dark PANEL wins the background while this
+// sheet wins the ink (bench 2026-12-09: dark text on the flat sheet's dark plates).
+const OWN = ':is([data-station-owner="civil"],[data-station-owner="institutional"])';
+const PAO = `html:root:root:root:not([data-sf-mobile="1"]) body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station${OWN}`;
+const PMO = `html:root:root[data-sf-mobile="1"] body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station${OWN}`;
 
 const BONE = '236 230 216';
 const AMBER = '242 185 80';
@@ -2016,6 +2024,143 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
   ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt { left:0 !important; right:0 !important; max-width:none !important; bottom:calc(100% + 8px) !important; }
 }
 .sx-mkt__guide { font-size:12px; line-height:1.35; opacity:0.68; padding:2px 0 6px; letter-spacing:0.01em; }
+
+/* ==== OWNER PLATE: civil & institutional strips are painted plate ============================
+   At a civil or institutional port the strips read as ivory painted plate --dp-ink with a 1px
+   --dp-sheet rule and a 6px --dp-lamp livery band on the top edge, ink text. This block sits last
+   so it supersedes the dark-glass strip rules above for these owners only; yard/outlaw keep them.
+   No backdrop-filter: the plate is opaque print. */
+${PAO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-dh, .sxb-signs, .sxb-wire, .sx-receipt, .sf-journal-strip) {
+  border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
+  background:
+    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PAO} .sx-cc-door {
+  border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
+  background:
+    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PAO} .sx-cc-door.is-urgent {
+  border-color:var(--dp-danger) !important;
+  background:
+    linear-gradient(var(--dp-danger) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+}
+${PAO} .sx-cc-door:is(:hover, :focus-visible) {
+  background:
+    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, var(--dp-ink)) 0 0) !important;
+}
+${PAO} .sx-cc-door.is-urgent:is(:hover, :focus-visible) {
+  background:
+    linear-gradient(var(--dp-danger) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, var(--dp-ink)) 0 0) !important;
+}
+${PAO}:not([data-operation="concourse"]) .sxb-ops {
+  border:1px solid var(--dp-sheet) !important; border-radius:2px !important;
+  background:
+    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+  padding-top:12px !important;
+}
+${PMO}:not([data-operation="concourse"]) .sxb-ops {
+  border:1px solid var(--dp-sheet) !important;
+  background:
+    linear-gradient(var(--dp-lamp) 0 0) top left / 100% 6px no-repeat,
+    linear-gradient(var(--dp-ink) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+  padding-top:12px !important;
+}
+/* the band needs headroom above the first line of text */
+${PAO} :is(.sx-cc__news, .sx-cc__teach, .sf-journal-strip) { padding-top:12px !important; }
+${PAO} .sx-receipt { padding-top:14px !important; }
+/* ink text on the plate: every reading on these strips prints in the dark ink token */
+${PAO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-cc-door, .sx-dh, .sxb-signs, .sxb-wire, .sx-receipt, .sf-journal-strip) * { color:var(--dp-sheet) !important; }
+${PAO}:not([data-operation="concourse"]) .sxb-ops * { color:var(--dp-sheet) !important; }
+/* nested plates inside a plate step down to rule-and-ink, never a second dark box */
+${PAO} .sx-cc__purse { border:1px solid var(--dp-sheet) !important; background:none !important; box-shadow:none !important; }
+${PAO} .sx-cc-svc__item { border:1px solid var(--dp-sheet) !important; background:none !important; box-shadow:none !important; }
+${PAO} .sx-cc-svc__item:not(.is-done):not(.is-blocked):is(:hover, :focus-visible) {
+  background:linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, transparent) 0 0) !important; }
+${PAO} .sx-cc-svc__item.is-done { color:color-mix(in srgb, var(--dp-sheet) 76%, transparent) !important; }
+${PAO} .sx-cc-svc__item.is-blocked { border-color:var(--dp-danger) !important; color:color-mix(in srgb, var(--dp-sheet) 76%, transparent) !important; }
+${PAO} :is(.sx-cc-svc__item.is-done, .sx-cc-svc__item.is-blocked) .sx-cc-svc__item-price { color:color-mix(in srgb, var(--dp-sheet) 76%, transparent) !important; }
+/* the one primary word on a plate prints dark with bone ink, so it still leads */
+${PAO} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked),
+${PAO} .sx-cc__news .sx-cc__news-go {
+  border:1px solid var(--dp-sheet) !important;
+  background:linear-gradient(var(--dp-sheet) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-ink) !important;
+}
+${PAO} .sx-cc__service .sx-cc-svc__primary.is-ready {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PAO} .sx-cc__service .sx-cc-svc__primary.is-blocked {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:color-mix(in srgb, var(--dp-sheet) 68%, transparent) !important;
+}
+/* the foot inside a door: tiles and Back print on the plate; the open door inverts */
+${PAO}:not([data-operation="concourse"]) .sxb-ops :is(.sx-tile, .sx-dock__back) {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PAO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is(:hover, :focus-visible):not(.is-active):not([aria-selected="true"]) {
+  background:linear-gradient(color-mix(in srgb, var(--dp-sheet) 10%, transparent) 0 0) !important;
+}
+${PAO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is([aria-selected="true"], .is-active) {
+  border:1px solid var(--dp-sheet) !important;
+  background:linear-gradient(var(--dp-sheet) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-ink) !important;
+}
+${PAO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:is([aria-selected="true"], .is-active) * { color:var(--dp-ink) !important; }
+${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile {
+  border:1px solid var(--dp-sheet) !important; background:none !important; color:var(--dp-sheet) !important;
+}
+${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile.is-active {
+  background:linear-gradient(var(--dp-sheet) 0 0) !important; color:var(--dp-ink) !important;
+}
+${PAO} :is(.sx-tile__key, .sx-cc-door__key) {
+  border:1px solid var(--dp-sheet) !important; background:none !important;
+  box-shadow:none !important; color:var(--dp-sheet) !important;
+}
+${PAO} .sx-tile.is-active .sx-tile__key { border-color:var(--dp-ink) !important; color:var(--dp-ink) !important; }
+/* Undock inside a door leads as the dark primary; on the hub the foot stays clear of the painting */
+${PAO}:not([data-operation="concourse"]) .sxb-launch {
+  border:1px solid var(--dp-sheet) !important;
+  background:linear-gradient(var(--dp-sheet) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-ink) !important;
+}
+${PAO}:not([data-operation="concourse"]) .sxb-launch :is(.sxb-launch__label, .sxb-launch__state) { color:var(--dp-ink) !important; }
+${PMO}:not([data-operation="concourse"]) .sxb-launch {
+  border:1px solid var(--dp-sheet) !important;
+  background:linear-gradient(var(--dp-sheet) 0 0) !important;
+  box-shadow:none !important; color:var(--dp-ink) !important;
+}
+/* focus on a plate is an ink ring, never the lamp band the dark glass used */
+${PAO} :is(.sx-cc__hero, .sx-cc__news, .sx-cc__teach, .sx-cc__service, .sx-cc-door, .sx-dh, .sxb-signs) :focus-visible,
+${PAO}:not([data-operation="concourse"]) .sxb-ops :focus-visible { outline:2px solid var(--dp-sheet) !important; outline-offset:2px !important; }
+/* the rail tiles take their ring from the sf-finish layer (lamp-hot), which washes out on ivory
+   (bench walk: 1.0:1 against the plate). Re-ring them inside that same layer, flush on the tile
+   edge so the band stays on the ivory foot. The tone is a lamp/sheet mix: a mid bronze reads on
+   ivory and on the dark screen edge the foot band can cross, where ink or lamp alone fails. */
+@layer sf-finish {
+  ${PAO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:focus-visible,
+  ${PMO}:not([data-operation="concourse"]) .sxb-ops .sx-tile:focus-visible { outline:2px solid color-mix(in srgb, var(--dp-lamp) 55%, var(--dp-sheet)) !important; outline-offset:0 !important; }
+}
+/* the tab panel's own stop: its ring rides out on the plate strips above and below the body, in
+   the same crossing tone (an inside ring sampled the panel's edge shadow greys and a gap ring
+   sampled the bright painting in the slivers between body and strips, both 2.5:1 or worse in the
+   bench walk; on the ivory strips and the dark screen sides the bronze reads at 3:1+). */
+${PAO} #sx-panel:focus-visible { outline:2px solid color-mix(in srgb, var(--dp-lamp) 55%, var(--dp-sheet)) !important; outline-offset:9px !important; }
+/* on the hub the panel is the painting's own ground: the inset lamp ring passes there (bench walk,
+   run 3) where the doors' outriding bronze samples the bright painting at the frame edges. */
+${PAO}[data-operation="concourse"] #sx-panel:focus-visible { outline:2px solid var(--dp-lamp) !important; outline-offset:-2px !important; }
 `;
 
 export function injectStationStandard(doc = globalThis.document) {
