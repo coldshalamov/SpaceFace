@@ -181,6 +181,7 @@ test('sector profiles own a stable background composition instead of only a colo
   assert.equal(helios.signatureHero.kind, 'planet');
   assert.equal(helios.signatureHero.type, 'gas');
   assert.equal(helios.signatureHero.ring, true);
+  assert.equal(helios.signatureHero.frac, 0.378, 'Helios resolves to 1.35 times its original 0.28 diameter');
   assert.ok(helios.signatureHero.screenNdc[0] >= 0.5,
     'the Helios landmark stays in the right-side background rather than covering the player ship');
   assert.equal(helios.planetChance, 0,
@@ -201,6 +202,7 @@ test('background composition resolution clamps malformed optional profile data',
         wormholeChance: -4,
         ringChance: Number.NaN,
         cometInterval: [90, 10],
+        signatureHero: { kind: 'planet', frac: 0.55 },
       },
     },
   });
@@ -209,6 +211,7 @@ test('background composition resolution clamps malformed optional profile data',
   assert.equal(composition.wormholeChance, 0);
   assert.equal(composition.ringChance, 0.45);
   assert.deepEqual(composition.cometInterval, [10, 90]);
+  assert.equal(composition.signatureHero.frac, 0.40, 'signature planet diameter is capped at 40%');
 });
 
 test('palette classes resolve stable visual families after save round-trips', () => {

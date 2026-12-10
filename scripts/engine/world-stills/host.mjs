@@ -226,9 +226,12 @@ export const api = {
     // the Foundry round-start hold waits on its asset stock, so the round phase would then depend on load timing.
     // The few presentation-only events the renderer needs from the run are captured here and replayed at attach.
     const replay = new Map();
+    const poseAtStation = !!window.__wsFlags?.stationOffset;
     const emit0 = rt.bus.emit;
     rt.bus.emit = function capture(event, payload) {
-      if (event === 'survivalArena:hallBuilt' || event === 'run:wavePlanned' || event === 'run:waveProgress') replay.set(event, payload);
+      // The station pose needs the actual sector sky when the renderer attaches after entry.
+      if ((poseAtStation && event === 'sector:enter') || event === 'survivalArena:hallBuilt'
+          || event === 'run:wavePlanned' || event === 'run:waveProgress') replay.set(event, payload);
       return emit0.apply(this, arguments);
     };
     const registry = registryFacade(rt);
@@ -310,6 +313,16 @@ export const api = {
     const wsDecal = window.__wsFlags && window.__wsFlags.decal;
     const wsPlayer = wsDecal && rt.state.entities.get(rt.state.playerId);
     if (wsPlayer && wsPlayer.data) wsPlayer.data.appearance = { ...(wsPlayer.data.appearance || {}), decalId: wsDecal };
+    const stationOffset = window.__wsFlags?.stationOffset;
+    if (stationOffset) {
+      // Give the sky room beside the station while the ordinary chase camera frames the pilot.
+      const pilot = rt.state.entities.get(rt.state.playerId);
+      const station = rt.state.entityList.find((e) => e.alive !== false && e.data?.stationId === stationOffset.id);
+      if (!pilot || !station) throw new Error(`Missing still pose station: ${stationOffset.id}`);
+      pilot.pos.x = station.pos.x + stationOffset.x;
+      pilot.pos.z = station.pos.z + stationOffset.z;
+      if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
+    }
     const apronStationId = window.__wsFlags?.apronStationId;
     if (apronStationId) {
       // Pose the frozen capture at the named dock, inside the live berth-light range.
@@ -324,10 +337,26 @@ export const api = {
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
       S.apronVfx = (await import('/src/render/vfx.js')).vfx;
     }
-    const ctx = { state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), presentationJournal: journal };
+    const sectorListeners = [];
+    const renderBus = stationOffset ? {
+      ...rt.bus,
+      on(event, listener, options) {
+        if (event === 'sector:enter') sectorListeners.push(listener);
+        return rt.bus.on(event, listener, options);
+      },
+    } : rt.bus;
+    const ctx = { state: rt.state, bus: renderBus, helpers: rt.getHelpers(), presentationJournal: journal };
     render.init(ctx);
     S.apronVfx?.init(ctx);
-    for (const [event, payload] of replay) rt.bus.emit(event, payload);
+    for (const [event, payload] of replay) {
+      // Deliver the captured arrival to the newly attached renderer. The replayed simulation
+      // has already processed it.
+      if (event === 'sector:enter') {
+        for (const listener of sectorListeners) listener(payload);
+      } else {
+        rt.bus.emit(event, payload);
+      }
+    }
     clock.frozen = false; clock.t = performance.now(); clock.on = true;
     return true;
   },

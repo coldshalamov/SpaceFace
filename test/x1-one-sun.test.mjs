@@ -51,6 +51,7 @@ test('every PROFILE_BY_ID sky hero follows its projected key (one sun)', (t) => 
     const hero = resolveBackgroundComposition(profile).signatureHero;
     if (!hero) continue; // a plateless/hero-less sky keeps the construction rig
     heroes++;
+    assert.ok(hero.frac <= 0.40, `${sectorId} signature planet diameter exceeds the 0.40 cap`);
     assert.ok(Array.isArray(hero.screenNdc) && hero.screenNdc.length >= 2,
       `${sectorId} hero needs an authored screenNdc for the renderer to aim at`);
     const key = projectedKeyDirection(hero.screenNdc);

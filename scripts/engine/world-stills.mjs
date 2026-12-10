@@ -47,7 +47,7 @@ export const STILLS = [
   { id: 'foundry-r1-t100', replay: 'swarm-r1', tick: 100, covers: 'Foundry round 1 opening' },
   { id: 'foundry-r1-t900', replay: 'swarm-r1', tick: 900, covers: 'Foundry round 1 fight' },
   { id: 'boss-iron-maw-t800', replay: 'boss-iron_maw', tick: 800, covers: 'Swarm boss, Iron Maw round' },
-  { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside a station' },
+  { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside Helios with the ringed planet in view', look: { stationOffset: { id: 'station_helios', x: -145, z: -25 } } },
   { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
   // Place stills (fh2-look-world-place-stills): every place at play zoom, so each look job shoots a named stage.
   // `look.follow` is a host camera flag: 'boss' | 'station' (nearest station entity) | 'scene:<object name>'.

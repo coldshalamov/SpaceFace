@@ -10,15 +10,14 @@ export const PAINTED_RING_URL = '/assets/background/quiet-ringed-planet.png';
 export const PAINTED_RING_URL_2 = '/assets/background/quiet-ringed-planet-2.png';
 // The generated bodies fill about 86% of each cell. Transparent gutters isolate mip filtering.
 export const PAINTED_PLANET_DIAMETER = 0.86;
-// DUST P3: on the ringed images the BODY disc and the RING SYSTEM are different fractions of the
-// image, and paintedPlanetDiameter has always carried the SYSTEM fraction (0.445/0.474 — it sizes
-// the sprite quad). The terminator needs the BODY diameter (~0.88 of the image, the disc out to
-// where the measured coverage falls off). Using the system fraction there — as the first P3a
-// increment did — shaded only the inner half of ringed bodies, leaving an unlit outer annulus:
-// exactly the look gate's "ringed gas giant uniformly lit". paintedBodyDiameter is the body disc;
-// atlas views need no override (their bodies fill the cell).
-export const PAINTED_RING_BODY_DIAMETER = 0.885;
-export const PAINTED_RING_BODY_DIAMETER_2 = 0.88;
+// Fit the shading to each painted silhouette. Centers are in sprite UVs, opening is the
+// projected minor/major axis ratio, and ring radii are in units of the body's radius.
+export const PAINTED_RING_BODY_DIAMETER = 0.455;
+export const PAINTED_RING_BODY_DIAMETER_2 = 0.474;
+const PAINTED_RING_LAYOUTS = [
+  { discCenter: [0.491, 0.511], ringCenter: [0.504, 0.493], angle: 0.247, opening: 0.20, innerRadius: 1.24, outerRadius: 2.20 },
+  { discCenter: [0.501, 0.502], ringCenter: [0.496, 0.490], angle: -0.263, opening: 0.12, innerRadius: 1.34, outerRadius: 2.12 },
+];
 
 // Cells of the second atlas a planet type may wear, by index into `extraViews` (0 ember, 1 ice giant, 2 frozen, 3 dune).
 const EXTRA_CELLS = Object.freeze({ gas: [1], ice: [2], rocky: [0, 3] });
@@ -31,6 +30,7 @@ export class PaintedPlanets {
   /**
    * @param {object} [loader]        a THREE.TextureLoader (or anything with .load); the default
    *                                 also races each atlas through its sibling `url.ktx2`.
+   * @param {Function} [options.onTextureReady] receives a decoded atlas or ring texture.
    * @param {object} [options]
    * @param {object} [options.renderer]  WebGLRenderer, used to arm the shared KTX2 transcoder.
    */
@@ -87,9 +87,14 @@ export class PaintedPlanets {
     // Fetch one atlas KTX2-first, raster fallback; `adopt` runs as soon as the texture object
     // exists, `done` once its pixels are decoded (or immediately for an already-full KTX2).
     const loadAtlas = (url, adopt, done) => {
+      const ready = (texture) => {
+        if (this.disposed) return;
+        done();
+        options.onTextureReady?.(texture);
+      };
       const adoptRaster = () => {
         if (this.disposed) return;
-        adopt(rasterLoader.load(url, () => { if (!this.disposed) done(); }, undefined, onError));
+        adopt(rasterLoader.load(url, ready, undefined, onError));
       };
       // An injected loader keeps the constructor's original synchronous adopt so callers and
       // tests that read the atlas right after `new` see the same object graph as before.
@@ -101,7 +106,7 @@ export class PaintedPlanets {
           ktx2.load(`${url}.ktx2`, (texture) => {
             if (this.disposed) { texture?.dispose?.(); return; }
             adopt(texture);
-            done();
+            ready(texture);
           }, undefined, adoptRaster);
         } catch {
           adoptRaster();
@@ -117,6 +122,7 @@ export class PaintedPlanets {
         atlas.userData.paintedPlanet = true;
         atlas.userData.paintedPlanetDiameter = alternate ? 0.474 : 0.445;
         atlas.userData.paintedBodyDiameter = alternate ? PAINTED_RING_BODY_DIAMETER_2 : PAINTED_RING_BODY_DIAMETER;
+        atlas.userData.paintedRing = PAINTED_RING_LAYOUTS[variant];
       }, done);
     };
     if (this.fixedRingedPlanet) {

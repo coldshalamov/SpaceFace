@@ -90,11 +90,8 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
         cometInterval: [32, 68],
         // Screen-safe upper-right limb; placement is projection-aware (not XZ offset guess).
         signatureHero: {
-          // frac 0.26 -> 0.32 (the resolver clamps at 0.34) so the landmark has real presence.
-          // Independent review asked in every round for the planet to read larger and anchor the
-          // composition. It also asked for the planet to cross BEHIND the flight path — that part is
-          // deliberately NOT done: test/sector-visual-profiles.test.mjs pins screenNdc[0] >= 0.5.
-          kind: 'planet', type: 'gas', ring: true, frac: 0.28,
+          // 1.35 times the original 0.28 diameter, placed in the upper-right sky.
+          kind: 'planet', type: 'gas', ring: true, frac: 0.378,
           offset: [0.18, 0.16],
           screenNdc: [0.68, 0.42],
           // One sun: renderer._aimKeyLightAtSignatureHero places the key on this hero's authored
@@ -740,7 +737,7 @@ export function resolveBackgroundComposition(profile) {
       kind: 'planet',
       type: ['gas', 'rocky', 'ice'].includes(source.signatureHero.type) ? source.signatureHero.type : 'gas',
       ring: !!source.signatureHero.ring,
-      frac: finiteClamped(source.signatureHero.frac, 0.16, 0.06, 0.34),
+      frac: finiteClamped(source.signatureHero.frac, 0.16, 0.06, 0.40),
       offset: deepFreeze([
         finiteClamped(source.signatureHero.offset && source.signatureHero.offset[0], -0.25, -0.42, 0.42),
         finiteClamped(source.signatureHero.offset && source.signatureHero.offset[1], 0.2, -0.42, 0.42),

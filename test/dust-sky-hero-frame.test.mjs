@@ -208,7 +208,7 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   assert.equal(shader.uniforms.uPLightDir, style.uPLightDir, 'shader adopts the material-owned light dir');
   assert.equal(shader.uniforms.uPDiscR, style.uPDiscR, 'shader adopts the material-owned disc radius');
   assert.ok(shader.fragmentShader.includes('uPDiscR'), 'terminator math is injected into the sprite program');
-  assert.ok(shader.fragmentShader.includes('sfPlit'), 'day/night shading is present');
+  assert.ok(shader.fragmentShader.includes('outgoingLight = shadePaintedPlanetDisc('), 'day/night shading is present');
   bg._clearResidentHeroes(); // the constructor's own hero admission may hold the single slot
   bg._spawnPlanet({ kind: 'planet', bx: 40, bz: 20, type: 'ice', frac: 0.2, seed: 9,
     lightAngle: Math.PI / 2, ring: false, ringTilt: 0 });
@@ -220,17 +220,10 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
 }
 
 // -----------------------------------------------------------------------------------------
-// 3b. Terminator on the SECOND paint path — the ringed images. Their body diameter (what the
-//     terminator needs) and their quad fill (what sizing needs) are different fractions; the
-//     first increment conflated them, so ringed bodies kept an unlit outer annulus ("uniformly
-//     lit ringed gas giant" in the look gate). Both fractions must exist, the disc must cover
-//     the body, and the drawn size must not change.
+// 3b. The terminator uses the painted body's diameter in texture UVs. The calibrated quad
+//     sizing fraction remains independent so changing the shading fit cannot resize a landmark.
 // -----------------------------------------------------------------------------------------
 {
-  assert.ok(PAINTED_RING_BODY_DIAMETER > 0.8 && PAINTED_RING_BODY_DIAMETER < 1,
-    'ringed body nearly fills its image (body diameter fraction)');
-  assert.ok(RING_SYSTEM_DIAMETER > 0.3 && RING_SYSTEM_DIAMETER < PAINTED_RING_BODY_DIAMETER,
-    'the ring system extends past the body (quad fill < body diameter)');
   const { bg } = buildBackground();
   const expectedQuad = (frac) => frac * bg.H * Math.max(1.15, bg.heroSizeK) * 0.58 / RING_SYSTEM_DIAMETER;
   bg._clearResidentHeroes();
@@ -242,7 +235,6 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   const bodyRadiusUv = PAINTED_RING_BODY_DIAMETER * 0.5;
   assert.ok(Math.abs(discR - bodyRadiusUv) < 1e-9,
     `ringed terminator disc covers the full body (got ${discR}, body radius ${bodyRadiusUv})`);
-  assert.ok(discR > 0.4, 'the ringed disc is not the half-body quarter of the first increment');
   assert.ok(Math.abs(ringed.sprite.scale.x - expectedQuad(0.2)) < 1e-6,
     'ringed drawn size is unchanged (quad still sized against the ring system fill)');
   assert.ok(Math.abs(style.uPLightDir.value.y - 1) < 1e-9,

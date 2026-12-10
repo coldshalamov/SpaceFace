@@ -57,12 +57,80 @@ import {
   easeSectorTransition,
   SECTOR_VISUAL_TRANSITION_SECONDS,
 } from './sectorVisualTransition.js';
+import { observePipelineAdmission } from './pipelineReadiness.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { bootShellPacingActive, startupPictureRetired } from '../core/bootShellPacing.js';
 import { PaintedPlanets } from './paintedPlanets.js';
 import { readWorldRasterSize } from './worldRaster.js';
 import { applyBackdropSuppression, backdropSuppressed } from './backdropSuppression.js';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
+
+const PAINTED_PLANET_DISC_GLSL = /* glsl */`
+  varying vec2 vSfPlanetUv;
+  uniform vec2 uPLightDir;
+  uniform vec2 uPDiscCenter;
+  uniform float uPDiscR;
+  uniform vec2 uPRingCenter;
+  uniform vec2 uPRingAxis;
+  uniform vec3 uPRingShape; // projected opening, inner radius, outer radius
+
+  float paintedRingCoverage(float radius) {
+    return smoothstep(uPRingShape.y - 0.04, uPRingShape.y + 0.04, radius)
+         * (1.0 - smoothstep(uPRingShape.z - 0.05, uPRingShape.z + 0.05, radius));
+  }
+
+  vec3 shadePaintedPlanetDisc(vec3 color, vec2 uv) {
+    // Procedural fallback textures already carry their lighting.
+    if (uPDiscR <= 0.0) return color;
+    vec2 disc = (uv - uPDiscCenter) / uPDiscR;
+    float radius = length(disc);
+    float body = 1.0 - smoothstep(0.985, 1.02, radius);
+    vec3 surface = vec3(disc, sqrt(max(0.0, 1.0 - dot(disc, disc))));
+    vec3 sun = normalize(vec3(uPLightDir * 0.62, 0.50));
+    float facing = dot(surface, sun);
+    float daylight = smoothstep(-0.03, 0.36, facing);
+    float ringShadow = 0.0;
+    float planetShadow = 0.0;
+
+    if (uPRingShape.x > 0.0) {
+      vec2 crossAxis = vec2(-uPRingAxis.y, uPRingAxis.x);
+      mat2 toRing = mat2(uPRingAxis.x, crossAxis.x, uPRingAxis.y, crossAxis.y);
+      vec2 ringUV = toRing * ((uv - uPRingCenter) / uPDiscR);
+      float opening = uPRingShape.x;
+      float inclination = sqrt(1.0 - opening * opening);
+      // The lower half of the painted ellipse passes in front of the disc.
+      vec3 ringPoint = vec3(ringUV, -ringUV.y * inclination / opening);
+      vec3 ringCenter = vec3(toRing * ((uPRingCenter - uPDiscCenter) / uPDiscR), 0.0);
+      vec3 ringSun = vec3(toRing * sun.xy, sun.z);
+      float ring = paintedRingCoverage(length(ringPoint));
+      float front = 1.0 - step(0.0, ringUV.y);
+
+      // A ray from the ring toward the sun enters the sphere on the far side of the light.
+      vec3 fromPlanet = ringPoint + ringCenter;
+      float alongSun = dot(fromPlanet, ringSun);
+      float miss = length(fromPlanet - alongSun * ringSun);
+      planetShadow = ring * mix(1.0 - body, 1.0, front)
+        * (1.0 - step(0.0, alongSun)) * (1.0 - smoothstep(0.91, 1.06, miss));
+
+      // A ray leaving the disc toward the same sun can meet the painted ring's annulus.
+      vec3 ringNormal = vec3(0.0, inclination, opening);
+      float lightAcrossRing = dot(ringNormal, ringSun);
+      if (abs(lightAcrossRing) > 0.01) {
+        vec3 fromRing = vec3(toRing * surface.xy, surface.z) - ringCenter;
+        float hit = -dot(ringNormal, fromRing) / lightAcrossRing;
+        ringShadow = paintedRingCoverage(length(fromRing + hit * ringSun))
+          * smoothstep(0.0, 0.08, hit) * smoothstep(0.01, 0.05, abs(lightAcrossRing));
+      }
+      body *= 1.0 - ring * front;
+    }
+
+    float lit = daylight * (1.0 - 0.72 * ringShadow);
+    vec3 atmosphere = vec3(0.42, 0.71, 1.0) * 0.52 * pow(1.0 - surface.z, 4.0)
+      * smoothstep(0.02, 0.60, facing) * (1.0 - 0.72 * ringShadow);
+    vec3 bodyColor = color * mix(vec3(0.16, 0.19, 0.27), vec3(1.0), lit) + atmosphere;
+    return mix(color, bodyColor, body) * (1.0 - 0.72 * planetShadow);
+  }
+`;
 
 // The sky uses authored colour images rather than lit hull materials. Shape their value response
 // in the existing sprite pass so the painted sky and illustrated solids share cool shadows and
@@ -85,21 +153,7 @@ const PLANET_STYLE_GLSL = /* glsl */`
   // Chroma ease toward the pixel's own luminance — saturation a far body cannot carry — then a
   // final value pull that lands the brightest limb well under gameplay emissives.
   float sfSkyOut = dot(sfSkyLit, vec3(0.2126, 0.7152, 0.0722));
-  outgoingLight = mix(sfSkyLit, vec3(sfSkyOut), 0.20) * 0.82;
-  // DUST P3a — day/night terminator on the painted impostor. The atlas art is authored flat;
-  // without a terminator the hero body read as an unlit billboard (2026-10-31 capture audit).
-  // Same light direction law as the procedural bake (spec.lightAngle drives uPLightDir, sun
-  // biased overhead), so a planet keeps its day side whichever path drew it. The day side keeps
-  // the authored paint untouched; the night side sinks into a cool shadow floor so the disc
-  // reads as a lit sphere. Only the body is shaded (uPDiscR in quad space); ring art and the
-  // atlas alpha gutters pass through unchanged.
-  vec2 sfPd = (vSfPlanetUv - 0.5) / max(uPDiscR, 0.05);
-  float sfPr = length(sfPd);
-  vec3 sfPn = vec3(sfPd, sqrt(max(0.0, 1.0 - min(sfPr * sfPr, 1.0))));
-  vec3 sfPL = normalize(vec3(uPLightDir * 0.62, 0.72));
-  float sfPlit = smoothstep(0.02, 0.26, clamp(dot(sfPn, sfPL), 0.0, 1.0));
-  float sfPbody = 1.0 - smoothstep(0.96, 1.06, sfPr);
-  outgoingLight *= mix(vec3(1.0), mix(vec3(0.16, 0.19, 0.27), vec3(1.0), sfPlit), sfPbody);
+  outgoingLight = shadePaintedPlanetDisc(mix(sfSkyLit, vec3(sfSkyOut), 0.20) * 0.82, vSfPlanetUv);
 `;
 
 function stylePlanetMaterial(material) {
@@ -112,19 +166,12 @@ function stylePlanetMaterial(material) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vSfPlanetUv;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSfPlanetUv = uv;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
-      '#include <common>\nvarying vec2 vSfPlanetUv;\nuniform vec2 uPLightDir;\nuniform float uPDiscR;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PAINTED_PLANET_DISC_GLSL}`);
     shader.fragmentShader = shader.fragmentShader.replace(needle, PLANET_STYLE_GLSL);
-    // Per-material terminator uniforms (light angle + disc radius). The uniform holders live on
-    // the material so _spawnPlanet can retarget them without a recompile; the shader adopts the
-    // SAME objects, so writes flow straight through to the program.
-    const style = material.userData && material.userData.sfPlanetStyle;
-    if (style) {
-      shader.uniforms.uPLightDir = style.uPLightDir;
-      shader.uniforms.uPDiscR = style.uPDiscR;
-    }
+    // Use the material's uniform holders so _spawnPlanet can retarget the light without a recompile.
+    Object.assign(shader.uniforms, material.userData.sfPlanetStyle);
   };
-  material.customProgramCacheKey = () => 'spaceface-illustrated-planet-v3';
+  material.customProgramCacheKey = () => 'spaceface-illustrated-planet-v4';
 }
 
 // Retired: the old per-frame plate shader that shaded a 12-vertex outline by normalizing against
@@ -1547,6 +1594,7 @@ export class SpaceBackground {
     this.paintedPlanets = hasDocumentTextureLoader || opts.textureLoader
       ? new PaintedPlanets(opts.textureLoader || null, {
         renderer: this.renderer, fixedRingedPlanet: opts.fixedRingedPlanet,
+        onTextureReady: (texture) => this._promotePaintedPlanet(texture),
       }) : null;
     // Regional far-sky plates. This used to be one unconditional TextureLoader call for the Helios
     // plate, resident in every sector including the four that never sampled it, and uploaded to the
@@ -2899,7 +2947,7 @@ export class SpaceBackground {
     }
   }
 
-  // Shared sprite material for a baked planet texture: identical config for every impostor, so
+  // Shared sprite material per planet texture: identical program for every impostor, so
   // one cache entry per texture; all entries share (and pin) the single sprite GL program.
   _getPlanetSpriteMaterial(tex) {
     // Lazy-init: focused tests build this module via Object.create(prototype) with no constructor.
@@ -2914,45 +2962,59 @@ export class SpaceBackground {
         fog: false,
       });
       mat.dispose = () => {}; // cache-owned; the hero-clear path must not release the program
-      // DUST P3a: terminator uniforms owned per material (see stylePlanetMaterial). Defaults
-      // cover the atlas views; _spawnPlanet retargets them for the resident hero.
+      const { paintedPlanet, paintedPlanetDiameter, paintedBodyDiameter, paintedRing } = tex.userData;
+      const ringAngle = paintedRing?.angle || 0;
       mat.userData.sfPlanetStyle = {
         uPLightDir: { value: new THREE.Vector2(1, 0) },
-        uPDiscR: { value: (tex.userData?.paintedBodyDiameter
-          || tex.userData?.paintedPlanetDiameter || 0.42) * 0.5 },
+        uPDiscCenter: { value: new THREE.Vector2(...(paintedRing?.discCenter || [0.5, 0.5])) },
+        uPDiscR: { value: paintedPlanet ? (paintedBodyDiameter || paintedPlanetDiameter) * 0.5 : 0 },
+        uPRingCenter: { value: new THREE.Vector2(...(paintedRing?.ringCenter || [0.5, 0.5])) },
+        uPRingAxis: { value: new THREE.Vector2(Math.cos(ringAngle), Math.sin(ringAngle)) },
+        uPRingShape: { value: new THREE.Vector3(paintedRing?.opening, paintedRing?.innerRadius, paintedRing?.outerRadius) },
       };
       stylePlanetMaterial(mat);
+      applyBackgroundMaterialDepth(mat);
       this._spriteMatCache.set(tex, mat);
     }
     return mat;
   }
 
-  _spawnPlanet(spec) {
-    const tex = this._getPlanetTexture(spec);
-    const mat = this._getPlanetSpriteMaterial(tex);
-    const sprite = new THREE.Sprite(mat);
-    sprite.name = 'L5_planet';
-    // texture: planet radius = 0.42 of the quad half-extent → quad = diameter / 0.42.
-    // `frac` already expresses the authored gameplay-screen size. A second signature multiplier made
-    // the Helios planet cover most of the live frame even though the standalone camera looked safe.
-    const diameter = spec.frac * this.H * Math.max(1.15, this.heroSizeK) * 0.58;
-    const quad = diameter / (tex.userData?.paintedPlanetDiameter || 0.42);
-    // DUST P3a: aim the painted impostor's terminator at this planet's authored light angle.
-    // DUST P3: the disc radius follows the BODY diameter (paintedBodyDiameter) — on the ringed
-    // images the quad-sizing fraction (paintedPlanetDiameter) describes the ring SYSTEM, and
-    // using it here shaded only the inner half of the body ("uniformly lit" ringed giant).
-    const style = mat.userData && mat.userData.sfPlanetStyle;
-    if (style) {
-      const angle = Number.isFinite(spec.lightAngle) ? spec.lightAngle : 0;
-      style.uPLightDir.value.set(Math.cos(angle), Math.sin(angle));
-      style.uPDiscR.value = Math.max(0.05, (tex.userData?.paintedBodyDiameter
-        || tex.userData?.paintedPlanetDiameter || 0.42) * 0.5);
+  _promotePaintedPlanet(texture) {
+    const planet = this.planets?.[0];
+    if (!planet || planet.mat.map.userData.paintedPlanet) return;
+    const painted = this.paintedPlanets.get(planet.spec);
+    if (painted && painted.source === texture?.source) {
+      this._applyPlanetMaterial(planet, this._getPlanetSpriteMaterial(painted));
     }
+  }
+
+  _applyPlanetMaterial(planet, mat) {
+    const { spec, sprite } = planet;
+    // Keep the authored diameter as the procedural fallback and painted quad trade places.
+    const diameter = spec.frac * this.H * Math.max(1.15, this.heroSizeK) * 0.58;
+    const quad = diameter / (mat.map.userData.paintedPlanetDiameter || 0.42);
+    const angle = Number.isFinite(spec.lightAngle) ? spec.lightAngle : 0;
+    mat.userData.sfPlanetStyle.uPLightDir.value.set(Math.cos(angle), Math.sin(angle));
+    mat.opacity = planet.mat?.opacity ?? 1;
+    sprite.material = mat;
+    sprite.scale.set(quad, quad, 1);
+    planet.mat = mat;
+    planet.radius = quad * 0.5;
+    // Admit this sprite through the renderer's existing late pipeline lane. Queuing the whole
+    // backdrop for one changed material can keep the cold sprite masked behind the sky cook.
+    observePipelineAdmission(this.renderer?.userData?.spacefaceQueuePipelineAdmission?.(sprite));
+  }
+
+  _spawnPlanet(spec) {
+    const texture = this._getPlanetTexture(spec);
+    const mat = this._getPlanetSpriteMaterial(texture);
+    const sprite = new THREE.Sprite(mat);
+    const planet = { sprite, spec };
+    sprite.name = 'L5_planet';
     // ...and the resident planet becomes a faint real light source (see the constructor note).
     if (this.planetLight) {
       this.planetLight.color.set(PLANET_LIGHT_COLORS[spec.type] || PLANET_LIGHT_COLORS.rocky);
     }
-    sprite.scale.set(quad, quad, 1);
     sprite.renderOrder = -60;
     sprite.frustumCulled = false;
     sprite.position.y = HERO_DEPTH;
@@ -2960,7 +3022,8 @@ export class SpaceBackground {
     sprite.position.z = spec.bz - this.camZ * PLANET_PAR;
     sprite.userData = spec;
     this.group.add(sprite);
-    this.planets.push({ sprite, mat, spec, radius: quad * 0.5 });
+    this._applyPlanetMaterial(planet, mat);
+    this.planets.push(planet);
   }
 
   /** Dispose retired card or geometry macro structure. */
@@ -3667,10 +3730,7 @@ export class SpaceBackground {
     for (const p of this.planets) {
       if (this.paintedPlanets?.failed && p.mat.map?.userData?.paintedPlanet) {
         // Failed authored loads are reported by the library; preserve a visible landmark.
-        const bodyFraction = p.mat.map.userData.paintedPlanetDiameter;
-        p.mat = this._getPlanetSpriteMaterial(this._getPlanetTexture(p.spec));
-        p.sprite.material = p.mat;
-        p.sprite.scale.multiplyScalar(bodyFraction / 0.42);
+        this._applyPlanetMaterial(p, this._getPlanetSpriteMaterial(this._getPlanetTexture(p.spec)));
       }
       p.sprite.position.x = p.spec.bx - cx * PLANET_PAR;
       p.sprite.position.z = p.spec.bz - cz * PLANET_PAR;

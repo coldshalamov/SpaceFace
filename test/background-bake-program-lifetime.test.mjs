@@ -28,7 +28,8 @@ test('planet sprite style declares quad UV and linked terminator uniforms in the
   assert.match(shader.fragmentShader, /varying vec2 vSfPlanetUv;/);
   assert.match(shader.fragmentShader, /uniform vec2 uPLightDir;/);
   assert.match(shader.fragmentShader, /uniform float uPDiscR;/);
-  assert.match(shader.fragmentShader, /\(vSfPlanetUv - 0\.5\) \/ max\(uPDiscR, 0\.05\)/);
+  assert.match(shader.fragmentShader, /outgoingLight = shadePaintedPlanetDisc\(/);
+  assert.equal(shader.uniforms.uPDiscR.value, 0, 'procedural texture already carries its lighting');
   assert.equal(shader.uniforms.uPLightDir, material.userData.sfPlanetStyle.uPLightDir);
   assert.equal(shader.uniforms.uPDiscR, material.userData.sfPlanetStyle.uPDiscR);
   material.userData.sfPlanetStyle.uPDiscR.value = 0.31;
@@ -39,12 +40,10 @@ test('planet terminator radius follows the body fraction of atlas and ringed tex
   const library = new PaintedPlanets({ load() { return new THREE.Texture(); } });
   const background = Object.create(SpaceBackground.prototype);
   for (const texture of [library.views[0], library.ringTexture, library.ringTexture2]) {
-    const diameter = texture.userData.paintedPlanetDiameter;
-    const radius = background._getPlanetSpriteMaterial(texture).userData.sfPlanetStyle.uPDiscR.value;
-    assert.equal(radius, diameter / 2);
-    assert.ok(Math.abs(((0.5 + diameter / 2) - 0.5) / radius - 1) < 1e-12);
-    assert.ok(((0.5 + diameter * 0.6) - 0.5) / radius > 1.06,
-      'outside the body the terminator leaves ring art unchanged');
+    const { paintedBodyDiameter, paintedPlanetDiameter, paintedRing } = texture.userData;
+    const style = background._getPlanetSpriteMaterial(texture).userData.sfPlanetStyle;
+    assert.equal(style.uPDiscR.value, (paintedBodyDiameter || paintedPlanetDiameter) / 2);
+    assert.deepEqual(style.uPDiscCenter.value.toArray(), paintedRing?.discCenter || [0.5, 0.5]);
   }
   assert.equal(library.views[0].userData.paintedPlanetDiameter, PAINTED_PLANET_DIAMETER);
   library.dispose();
