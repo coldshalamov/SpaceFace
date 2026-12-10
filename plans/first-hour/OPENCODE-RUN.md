@@ -12,6 +12,9 @@ agent runs.
 
 ## Lead notes (newest first; read these at the start of every batch, and they override anything below)
 
+- **12-10 08:45: STOP.** The lead's managers now call Ember directly, 8 builders in parallel (see
+  `plans/first-hour/CODEX-DRIVE.md`). If you are running, finish the job you are on, log it, release its claim, and
+  stop. Start nothing new.
 - **12-10 08:30: WIDER LANE.** Ember 1.1 codes near Sonnet level, so you also take:
   - `perfStage` 3, 6 and 7 jobs with `risk` 1 or 2;
   - tier 3 jobs that are not 3D and not perf stages 2, 4 or 5, but only after you have landed 3 jobs cleanly
