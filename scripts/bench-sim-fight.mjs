@@ -50,7 +50,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
-import { parseLoadArgs, rankNodesFor, createGodLoadHolder, evaluateGate, GOD_SUB_ROWS } from './lib/simBenchGodLoad.mjs';
+import { parseLoadArgs, rankNodesFor, createGodLoadHolder } from './lib/simBenchGodLoad.mjs';
+import { loadBenchRows } from './lib/bench-rows/index.mjs';
 
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -92,9 +93,7 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
 const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
 const WARM = TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
-// --budget: the deterministic-counter rows of design/program/engine/budget.json (scripts/engine/budget-check.mjs).
-const BUDGET = argv.budget === true;
-const PROFILE = argv.profile === true || TAIL || LOAD.god || BUDGET;
+const PROFILE = argv.profile === true || TAIL || LOAD.god || argv.budget === true;
 const GC = argv.gc === true;
 const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
@@ -117,8 +116,6 @@ const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
-const ADVENTURE_ROW_IDS = ['sg02.syncStatic', 'physics.sweep.setup', 'plants', 'titles', 'world'];
-const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
 if (SOURCE_AB && (AB || EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
@@ -134,6 +131,7 @@ const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSour
 const installedSources = SOURCE_ARM
   ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
   : null;
+const benchRows = await loadBenchRows();
 
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
 const loadArmModule = (specifier) => COMPARE ? {} : import(specifier);
@@ -143,9 +141,6 @@ const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
 const { swarmStartAtRound, swarmArcadeSeedFor } = await loadArmModule('../src/data/swarmLadder.js');
 const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.js');
-const { PackBrain } = await loadArmModule('../src/ai/pack/packBrain.js');
-const { EnemyMindRuntime } = await loadArmModule('../src/ai/enemyMind/runtime.js');
-const entityQueryModule = await loadArmModule('../src/core/entityQuery.js');
 const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
@@ -158,7 +153,6 @@ const scenarioContract = COMPARE ? null : JSON.parse(readFileSync(join(ROOT, 'sr
 const now = () => performance.now();
 const q = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
-const r3 = (v) => Math.round(v * 1000) / 1000;
 
 function swarmOptions(round) {
   const bus = createBus();
@@ -658,6 +652,7 @@ async function runArm(label, flags) {
   const out = { label, flags, scene: SCENE };
   let ordinaryReplyPolicy = null;
   let h = null;
+  const rowCollectors = [];
   try {
     const opts = swarmRound ? swarmOptions(swarmRound) : { seed: 4242 };
     const beforeCommands = [];
@@ -748,10 +743,6 @@ async function runArm(label, flags) {
     const TAIL_IDS = ['physics', 'physics.authority', 'physics.worldStep', 'physics.impacts', 'physics.post', 'physics.sync',
       'sg02.worldStep', 'sg02.preStep', 'sg02.syncDynamic', 'sg02.publish', 'sg02.readback', 'sg02.contacts', 'tacticalAI', 'fields'];
     const tail = TAIL ? { step: [], ids: Object.fromEntries(TAIL_IDS.map((id) => [id, []])), gc: [], measuring: false } : null;
-    // --gc: every pause with its start, duration and kind; windows maps a measured step to the
-    // performance.now() span the reply occupied, so a pause can be placed in the step it hit.
-    const gcPauses = GC ? [] : null;
-    const hitch = GC ? { windows: [], candidates: [] } : null;
     let gcObserver = null;
     if (tail) {
       const { PerformanceObserver } = await import('node:perf_hooks');
@@ -760,16 +751,6 @@ async function runArm(label, flags) {
         for (const e of list.getEntries()) tail.gc.push({ ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
       });
       gcObserver.observe({ entryTypes: ['gc'] });
-    }
-    let gcHitchObserver = null;
-    if (GC) {
-      const { PerformanceObserver } = await import('node:perf_hooks');
-      gcHitchObserver = new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) {
-          gcPauses.push({ start: e.startTime, ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
-        }
-      });
-      gcHitchObserver.observe({ entryTypes: ['gc'] });
     }
     let measuredFrom = null;
     // --load=god: hold 30 hulls (topped up through materializeWaveBatch, the wave owner's own door)
@@ -812,37 +793,26 @@ async function runArm(label, flags) {
       }
       godBatch++;
     };
-    // --budget counters. Thinks are read off the two AI owners' own per-call stats; hits ride the bus;
-    // walks come from entityQuery's counter when it exports one; bytes are heapUsed over 60-tick windows
-    // that start from a full collection (a window that saw a scavenge reads negative and is dropped).
-    const budget = BUDGET ? { thinks: 0, hits: 0, windows: [], h0: 0, measuring: false, walks0: 0 } : null;
-    let unwrapBudget = null;
-    if (budget) {
-      const packStep = PackBrain.prototype.step;
-      const mindStep = EnemyMindRuntime.prototype.step;
-      PackBrain.prototype.step = function budgetPackStep(...a) {
-        const r = packStep.apply(this, a);
-        if (budget.measuring && this.lastStats) budget.thinks += this.lastStats.thinks | 0;
-        return r;
-      };
-      EnemyMindRuntime.prototype.step = function budgetMindStep(args, ...rest) {
-        const before = args && args.memory ? args.memory.stats : null;
-        const r = mindStep.call(this, args, ...rest);
-        const after = args && args.memory ? args.memory.stats : null;
-        if (budget.measuring && after && after !== before) budget.thinks += after.thinks | 0;
-        return r;
-      };
-      unwrapBudget = () => { PackBrain.prototype.step = packStep; EnemyMindRuntime.prototype.step = mindStep; };
-      lane.host.bus.on('projectile:hit', () => { if (budget.measuring) budget.hits++; });
+    const rowContext = { argv, scene: SCENE, profile: PROFILE, host: lane.host, state, profiler };
+    for (const row of benchRows) {
+      const collector = await row.collect(rowContext);
+      if (collector) rowCollectors.push(collector);
     }
-    const walkCount = () => (typeof entityQueryModule.entityListWalkCount === 'function' ? entityQueryModule.entityListWalkCount() : null);
+    const stepCollectors = rowCollectors.filter((row) => row.beforeStep || row.afterStep);
     const total = WARM + STEPS;
     if (ORDINARY_REPLIES) {
       ordinaryReplyPolicy = createOrdinaryReplyPolicy();
       out.ordinaryReplies = { detailIntervalSteps: ORDINARY_DETAIL_STEPS };
     }
     for (let i = 0; i < total; i++) {
-      if (i === WARM) { if (PROFILE) profiler.reset(); if (budget) { budget.measuring = true; budget.thinks = 0; budget.hits = 0; budget.walks0 = walkCount(); } measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
+      if (i === WARM) {
+        if (PROFILE) profiler.reset();
+        for (const row of rowCollectors) row.start?.();
+        measuredFrom = now();
+        deaths = 0;
+        spawned = 0;
+        if (tail) tail.measuring = true;
+      }
       const beat = Math.floor(i / 12);
       const sub = i % 12;
       const commands = [];
@@ -855,40 +825,17 @@ async function runArm(label, flags) {
         keepAlive();
       }
       if (god) await holdGodLoad();
-      if (budget && i >= WARM && (i - WARM) % 60 === 0 && typeof globalThis.gc === 'function') { globalThis.gc(); budget.h0 = process.memoryUsage().heapUsed; }
+      if (i >= WARM) for (const row of stepCollectors) row.beforeStep?.(i - WARM);
       const t0 = now();
       const c0 = process.cpuUsage();
       const reply = await send(1, ...commands);
       const dt = now() - t0;
       const c1 = process.cpuUsage(c0);
-      if (budget && i >= WARM && (i - WARM) % 60 === 59 && budget.h0 > 0) {
-        const d = process.memoryUsage().heapUsed - budget.h0;
-        if (d > 0) budget.windows.push(d / 60);
-        budget.h0 = 0;
-      }
+      if (i >= WARM) for (const row of stepCollectors) row.afterStep?.(i - WARM, t0, dt);
       if (statusTally) statusTally.tick();
       if (i >= WARM) {
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
-        if (hitch) {
-          hitch.windows.push({ start: t0, end: t0 + dt, tick: state.tick });
-          // Keep the 10 worst steps only, so their profile buckets can be read now (the
-          // profiler retains the last tick only). At most a few dozen lastTick() calls, not
-          // one per measured step: the extra allocation would perturb the GC being measured.
-          const smallest = hitch.candidates.length >= 10 ? hitch.candidates[hitch.candidates.length - 1] : null;
-          if (!smallest || dt > smallest.ms) {
-            // Read the profiler once: its retained tick and its buckets are the same step, so the
-            // printed tick names the step whose buckets are listed (the reply carries no sim tick
-            // of its own). Falls back to the host's tick when nothing was profiled this arm.
-            const last = profiler.lastTick();
-            const top = last.systems
-              .slice().sort((a, b) => b.ms - a.ms).slice(0, 3)
-              .map((row) => ({ id: row.id, ms: row.ms }));
-            hitch.candidates.push({ tick: last.simTick ?? state.tick, at: i - WARM, ms: dt, top });
-            hitch.candidates.sort((a, b) => b.ms - a.ms);
-            if (hitch.candidates.length > 10) hitch.candidates.length = 10;
-          }
-        }
         if (tail) {
           const last = profiler.lastTick();
           tail.step.push(last.ms);
@@ -952,60 +899,7 @@ async function runArm(label, flags) {
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
     }
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
-    if (GC) {
-      // Flush entries the observer has not delivered yet (the loop's last setImmediate may have
-      // run before the final pause was queued), then keep only pauses inside the measured span.
-      for (const e of gcHitchObserver.takeRecords()) {
-        gcPauses.push({ start: e.startTime, ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
-      }
-      gcHitchObserver.disconnect();
-      const windows = hitch.windows;
-      const spanStart = windows.length ? windows[0].start : 0;
-      const spanEnd = windows.length ? windows[windows.length - 1].end : 0;
-      const pauses = gcPauses.filter((g) => g.start < spanEnd && g.start + g.ms > spanStart);
-      const stepOf = (g) => {
-        // The pause's start, or the step it overlaps when it began in the gap before one.
-        let lo = 0; let hi = windows.length - 1;
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1;
-          const w = windows[mid];
-          if (g.start < w.start) hi = mid - 1;
-          else if (g.start >= w.end) lo = mid + 1;
-          else return mid;
-        }
-        for (let k = 0; k < windows.length; k++) {
-          if (g.start < windows[k].end && g.start + g.ms > windows[k].start) return k;
-        }
-        return null;
-      };
-      const longSteps = [];
-      for (let k = 0; k < times.length; k++) if (times[k] > 33) longSteps.push(k);
-      let longWithGc5 = 0;
-      for (const k of longSteps) {
-        const w = windows[k];
-        if (pauses.some((g) => g.ms >= 5 && g.start < w.end && g.start + g.ms > w.start)) longWithGc5++;
-      }
-      const fraction = longSteps.length ? longWithGc5 / longSteps.length : 0;
-      const kindCounts = {};
-      for (const g of pauses) kindCounts[g.kind] = (kindCounts[g.kind] || 0) + 1;
-      out.gcHitch = {
-        pauseCount: pauses.length,
-        totalMs: r2(pauses.reduce((a, g) => a + g.ms, 0)),
-        maxMs: r2(Math.max(0, ...pauses.map((g) => g.ms))),
-        over5ms: pauses.filter((g) => g.ms >= 5).length,
-        kinds: kindCounts,
-        longSteps: longSteps.length,
-        longStepsWithGc5: longWithGc5,
-        fraction: Math.round(fraction * 10000) / 10000,
-        verdict: fraction >= 0.5 ? 'allocation' : 'bursts',
-        windowMs: r2(spanEnd - spanStart),
-        pauses: pauses.map((g) => {
-          const at = stepOf(g);
-          return { tick: at == null ? null : windows[at].tick, start: r2(g.start), ms: r2(g.ms), kind: g.kind };
-        }),
-      };
-      out.worstSteps = hitch.candidates.map((c) => ({ tick: c.tick, at: c.at, ms: r2(c.ms), top: c.top }));
-    }
+    for (const row of rowCollectors) row.afterRun?.(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
     out.meanMs = r2(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length));
@@ -1131,14 +1025,7 @@ async function runArm(label, flags) {
         }
       }
     }
-    if (god) {
-      out.godLoad = god.report(STEPS / 60);
-      const rows = new Map((PROFILE ? profiler.snapshot().systems : []).map((r) => [r.id, r]));
-      out.godLoad.subRows = Object.fromEntries(GOD_SUB_ROWS.map((id) => {
-        const r = rows.get(id);
-        return [id, r ? { msPerTick: r.meanMsPerTick, p95: r.p95, max: r.max } : null];
-      }));
-    }
+    if (god) out.godLoad = god.report(STEPS / 60);
     out.run = state.run ? { phase: state.run.phase, wave: state.run.wave, kind: state.run.kind } : null;
     out.simTime = r2(state.simTime || 0);
     const diag = state.physicsRuntime && state.physicsRuntime.diagnostics;
@@ -1156,46 +1043,10 @@ async function runArm(label, flags) {
       h = fnv(h, state.tick); h = fnv(h, state.rng ? state.rng() : 0);
       out.hash = h.toString(16);
     }
-    if (PROFILE) {
-      const snap = profiler.snapshot();
-      out.profileStep = snap.step;
-      out.allocation = snap.allocation;
-      out.gc = snap.gc;
-      if (SCENE === 'adventure') {
-        // The Adventure opening's known per-tick taxes, read before the 0.004 ms filter drops
-        // them; a row that never ran reports zero instead of vanishing.
-        out.adventureRows = ADVENTURE_ROW_IDS.map((id) => {
-          const s = snap.systems.find((row) => row.id === id);
-          return { id, msPerTick: s ? s.meanMsPerTick : 0, p50: s ? s.p50 : 0, p95: s ? s.p95 : 0, max: s ? s.max : 0, calls: s ? s.calls : 0 };
-        });
-      }
-      out.systems = snap.systems.filter((s) => s.meanMsPerTick >= 0.004)
-        .sort((a, b) => b.meanMsPerTick - a.meanMsPerTick)
-        .map((s) => ({ id: s.id, nested: s.nested, msPerTick: s.meanMsPerTick, p50: s.p50, p95: s.p95, max: s.max, calls: s.calls }));
-      out.topLevelMsPerTick = r2(snap.topLevelMeasuredMs / Math.max(1, snap.ticksMeasured));
-      out.systemsMeasured = snap.systemsMeasured;
-    }
-    if (budget) {
-      const snap = profiler.snapshot();
-      const ticks = Math.max(1, snap.ticksMeasured);
-      let stepped = 0;
-      for (const sys of snap.systems) if (!sys.nested) stepped += sys.calls;
-      const w = budget.windows.slice().sort((a, b) => a - b);
-      const walks = walkCount();
-      budget.measuring = false;
-      out.budgetRows = {
-        scene: SCENE, ticks,
-        allocBytesPerTick: w.length ? Math.round(w[w.length >> 1]) : null,
-        entityWalksPerTick: walks == null || budget.walks0 == null ? null : r3((walks - budget.walks0) / ticks),
-        systemsPerTick: r3(stepped / ticks),
-        aiThinksPerTick: r3(budget.thinks / ticks),
-        projectileHitsPerTick: r3(budget.hits / ticks),
-        allocWindows: w.length,
-      };
-      if (unwrapBudget) unwrapBudget();
-    }
+    for (const row of rowCollectors) row.finish?.(out);
     out.wallS = r2((now() - measuredFrom) / 1000);
   } finally {
+    for (const row of rowCollectors) row.dispose?.();
     try { if (h) h.dispose(); } catch (_) { /* bench teardown */ }
   }
   return out;
@@ -1219,6 +1070,15 @@ function referenceFightKey(result) {
 const results = [];
 const flagSet = (names, on) => Object.fromEntries(names.map((n) => [n, on]));
 let exitCode = 0;
+function printRows(section, result) {
+  for (const row of benchRows) {
+    const report = row.format(result, { section, argv, emitResult: EMIT_RESULT, load: LOAD });
+    if (!report) continue;
+    for (const line of report.lines) console.log(line);
+    if (report.exitCode) exitCode = report.exitCode;
+  }
+}
+
 if (COMPARE) {
   // One process per arm. Sequential arms in a single process share the Rapier WASM heap:
   // the first arm's world is collected and freed only at GC time, so the next arm's world
@@ -1318,12 +1178,7 @@ if (COMPARE) {
       }
       for (const res of results) console.log(`  ${res.label} arm: physics ${JSON.stringify(res.tail?.systems?.physics)} spikes ${JSON.stringify(res.tail?.physicsSpikes)} gc ${JSON.stringify(res.tail?.gc)}${res.floor ? ' floor ' + JSON.stringify(res.floor) : ''}`);
     }
-    if (GC) {
-      for (const res of results) {
-        const { pauses, ...agg } = res.gcHitch || {};
-        console.log(`  ${res.label} arm hitch: >16.7 ${res.over16}/${res.ticks} >33 ${res.over33}/${res.ticks} gc ${JSON.stringify(agg)}`);
-      }
-    }
+    for (const res of results) printRows('comparison', res);
   }
 } else {
   const res = await runArm(LABEL, { ...flagSet(OFF, false), ...flagSet(ON, true) });
@@ -1331,7 +1186,7 @@ if (COMPARE) {
   results.push(res);
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
   console.log(line(res));
-  if (res.budgetRows) console.log('BUDGET_ROWS ' + JSON.stringify(res.budgetRows));
+  printRows('summary', res);
   if (!EMIT_RESULT) {
     if (res.crowd) {
       const { requested, effective, admitted, aiShips } = res.crowd;
@@ -1341,36 +1196,7 @@ if (COMPARE) {
     console.log(`steps >33 ms: ${res.over33} / ${res.ticks} (${r2((res.over33 / Math.max(1, res.ticks)) * 100)} %)`);
   }
   if (EMIT_RESULT) console.log(RESULT_SENTINEL + JSON.stringify(res));
-  if (res.systems) {
-    console.log(`per-system (ms per step, measured span; ${res.systemsMeasured} rows, top-level sum ${res.topLevelMsPerTick}):`);
-    for (const s of res.systems.slice(0, TOP)) console.log(`  ${(s.nested ? '. ' : '') + s.id}`.padEnd(40) + String(s.msPerTick).padStart(8) + '   p50 ' + String(s.p50).padStart(7) + '  p95 ' + String(s.p95).padStart(7) + '  max ' + String(s.max).padStart(7));
-    const rest = res.systems.slice(TOP).filter((s) => !s.nested);
-    console.log(`  (${rest.length} more top-level rows: ${r2(rest.reduce((a, s) => a + s.msPerTick, 0))} ms)`);
-  }
-  if (res.adventureRows && !EMIT_RESULT) {
-    console.log('adventure rows:');
-    for (const r of res.adventureRows) console.log(`  ${r.id}`.padEnd(24) + `mean ${r.msPerTick}  p50 ${r.p50}  p95 ${r.p95}  max ${r.max}  calls ${r.calls}`);
-  }
-  if (res.gcHitch && !EMIT_RESULT) {
-    console.log('worst steps (tick: sim tick of the measured step when profiling, host tick otherwise; total ms, top 3 profile buckets):');
-    for (const s of res.worstSteps) {
-      const top = s.top.length ? s.top.map((t) => `${t.id} ${t.ms}`).join(', ') : '(no --profile buckets)';
-      console.log(`  tick ${String(s.tick).padStart(6)}  ${String(s.ms).padStart(8)} ms  ${top}`);
-    }
-    const gh = res.gcHitch;
-    console.log(`gc pauses ${gh.pauseCount}  total ${gh.totalMs} ms  max ${gh.maxMs} ms  >=5 ms ${gh.over5ms}`);
-    console.log(`long steps (>33 ms) with a gc pause >=5 ms: ${gh.longStepsWithGc5}/${gh.longSteps} (${r2(gh.fraction * 100)} %) -> ${gh.verdict}`);
-  }
-  if (res.godLoad) {
-    const g = res.godLoad;
-    console.log(`god load: bolts mean ${g.boltsMean} max ${g.boltsMax} (target ${g.target.bolts}), hulls mean ${g.hullsMean} (target ${g.target.hulls}), chunks max ${g.chunksMax} (target ${g.target.chunks}), hits/s ${g.hitsPerSecond}, rof x${g.rofMultFinal}`);
-    for (const [id, r] of Object.entries(g.subRows)) console.log(`  ${id.padEnd(34)} ${r ? `${r.msPerTick} ms/tick  p95 ${r.p95}  max ${r.max}` : '(row absent)'}`);
-  }
-  if (LOAD.gateMs != null) {
-    const verdict = evaluateGate(res.meanMs, LOAD.gateMs);
-    console.log(verdict.message);
-    if (!verdict.ok) exitCode = 1;
-  }
+  printRows('detail', res);
   if (res.tail && !EMIT_RESULT) console.log('TAIL ' + JSON.stringify(res.tail));
 }
 if (!EMIT_RESULT) {
