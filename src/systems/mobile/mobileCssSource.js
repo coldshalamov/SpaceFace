@@ -42,7 +42,7 @@ export const FLIGHT_CSS = `
    phone type rule inside the ring */
 #sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:700 14px/1 var(--mf-face); font-stretch:80%; letter-spacing:.02em; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:13px; pointer-events:none; }
 /* ---- the powers arc: five verbs above the Line, More at its shoulder ---- */
-#sf-touch-overlay .mf-arc { position:absolute; z-index:6; right:calc(60px + var(--sf-safe-right,0px)); bottom:calc(222px + var(--sf-safe-bottom,0px)); display:flex; align-items:flex-start; gap:calc(4px * var(--mf-scale)); pointer-events:none; }
+#sf-touch-overlay .mf-arc { position:absolute; z-index:6; right:calc(60px + var(--sf-safe-right,0px)); bottom:calc(222px + var(--sf-safe-bottom,0px)); display:flex; align-items:flex-start; gap:calc(12px * var(--mf-scale)); pointer-events:none; }
 #sf-touch-overlay .mf-power { pointer-events:auto; touch-action:manipulation; position:relative; flex:none; box-sizing:border-box; width:calc(56px * var(--mf-scale)); height:calc(56px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:1px; padding:2px 2px; border:1px solid rgb(var(--mf-bone) / .34); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); }
 #sf-touch-overlay .mf-power:nth-child(1) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(2) { transform:translateY(calc(8px * var(--mf-scale))); }
@@ -255,9 +255,9 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-top { position:static; transform:none; width:auto; max-width:none;
   margin:0; padding:0 8px; justify-items:stretch; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tabs { display:flex; flex-wrap:wrap; gap:0; justify-content:space-evenly; }
-#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tab { min-height:44px; padding:6px; text-transform:none; letter-spacing:0; }
+#sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tab { min-width:44px; min-height:44px; padding:6px; text-transform:none; letter-spacing:0; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-nodes { position:static; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:6px; padding:8px 10px 12px; }
+  gap:12px; padding:8px 10px 12px; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-node { position:static; width:auto; min-width:0; min-height:72px; aspect-ratio:auto;
   gap:5px; transform:none; padding:5px 3px; border:1px solid var(--dp-rule); border-radius:5px;
   background:var(--dp-field); animation:none; }
@@ -383,11 +383,11 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-text { font-size:14px; line-height:1.3; }
 }
 @media (max-height:400px) and (orientation:landscape) {
- #sf-touch-overlay .mf-arc { bottom:calc(200px + var(--sf-safe-bottom,0px)); gap:calc(4px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-arc { bottom:calc(208px + var(--sf-safe-bottom,0px)); gap:calc(12px * var(--mf-scale)); }
  #sf-touch-overlay .mf-power { width:calc(54px * var(--mf-scale)); height:calc(54px * var(--mf-scale)); }
- #sf-touch-overlay .mf-edge { top:calc(-46px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-edge { top:calc(-52px * var(--mf-scale)); }
  #sf-touch-overlay .mf-buttons { bottom:calc(12px + var(--sf-safe-bottom,0px)); }
- #sf-touch-overlay .mf-tether { bottom:calc(96px * var(--mf-scale)); width:calc(84px * var(--mf-scale)); height:calc(84px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-tether { bottom:calc(88px * var(--mf-scale)); width:calc(84px * var(--mf-scale)); height:calc(84px * var(--mf-scale)); }
  #sf-touch-overlay .mf-gun { width:calc(74px * var(--mf-scale)); height:calc(74px * var(--mf-scale)); }
  #sf-touch-overlay .mf-reel { bottom:calc(12px + 72px * var(--mf-scale) + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-speed b { font-size:20px; }
@@ -495,15 +495,18 @@ export const SCREEN_CSS = `
  :root[data-sf-mobile="1"] .screen kbd { display:none!important; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #gl-canvas { touch-action:none; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] :is(.sf-prail,.sf-leftstack,.orr-hud-cluster,.sf-overview,.sf-target) { display:none!important; }
- :root[data-sf-mobile="1"] .sf-pslot[data-rail-lead="1"] { min-width:56px; min-height:56px; margin-inline:12px; }
+ /* No .sf-pslot[data-rail-lead] phone rule: the desktop rail is hidden above and its lead socket is
+    born on the live ORRERY cluster, never here; the phone Telekinesis target is the .mf-power arc. */
  /* the deck has its own DOCK key, so the keyboard-worded prompt goes; alerts and the travel tape clear the status strip */
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-alert--dock { display:none!important; }
  /* One mobile placement contract is defined below, after the desktop adaptation rules (PR #496). Master's
     portrait/landscape radar seating, leftcontext top and rightdock offsets that used to live here are superseded by
     that contract: they carried two ids of specificity and would have out-ranked it. */
  /* the objective tracker lives inside .sf-leftcontext: seat the stack, not the child (a relative
-    offset from its flow slot printed it mid-screen) */
- html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-leftcontext > .sf-mission-tracker { position:relative; inset:auto!important; }
+    offset from its flow slot printed it mid-screen). The 46px floor (44px target + border) and 12px padding keep the
+    invisible DETAILS stretch (44px) whole inside the card instead of clipped by its overflow,
+    and clear the status strip above by the deck's 12px gap. */
+ html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-leftcontext > .sf-mission-tracker { position:relative; inset:auto!important; padding:12px!important; min-height:46px!important; margin-top:11px!important; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-band-hud { display:none!important; }
  /* the right dock stacks law/intercept and contact cards up from the bottom-right corner, which is the key cluster's:
     on a phone it hangs from under the pause key instead; the radar's accessibility canvas must not eat a thumb */
