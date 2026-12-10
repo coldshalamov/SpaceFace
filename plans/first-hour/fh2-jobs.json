@@ -13741,5 +13741,800 @@
     "perfStage": 6,
     "perfSlot": "6g",
     "brief": "design/program/fleet/packets/CX-fh2-perf-hybrid-cpu-qos.md"
+  },
+  {
+    "id": "fh2-u-chart-contamination",
+    "title": "The chart shows how contaminated a sector is, once you have surveyed it",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/ui/galaxyMap.js",
+      "src/data/alienEcology.js",
+      "test/u-chart-contamination.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-chart-contamination.md"
+  },
+  {
+    "id": "fh2-u-survey-sale",
+    "title": "Sell your contamination surveys to the factions that want them",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 60,
+    "files": [
+      "src/systems/economy.js",
+      "src/data/alienEcology.js",
+      "test/u-survey-sale.test.mjs"
+    ],
+    "playerValue": 2,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-survey-sale.md"
+  },
+  {
+    "id": "fh2-u-biohazard-declare",
+    "title": "Docking with biohazard cargo asks you to declare it",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 60,
+    "files": [
+      "src/core/dockAccess.js",
+      "src/data/commodities.js",
+      "test/u-biohazard-declare.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-biohazard-declare.md"
+  },
+  {
+    "id": "fh2-u-food-web",
+    "title": "The fauna eat each other: predators hunt prey species",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 70,
+    "files": [
+      "src/data/alienEcology.js",
+      "src/systems/alienEcology.js",
+      "test/u-food-web.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-food-web.md"
+  },
+  {
+    "id": "fh2-u-drift-kelp",
+    "title": "Drift kelp strands snag your Line and swing you like a heavy anchor",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/data/alienEcology.js",
+      "src/systems/alienEcology.js",
+      "test/u-drift-kelp.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-drift-kelp.md"
+  },
+  {
+    "id": "fh2-u-shellbacks",
+    "title": "Shellbacks: slow armoured grazers that curl into cannonballs when hit",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/data/alienEcology.js",
+      "src/systems/alienEcology.js",
+      "test/u-shellbacks.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-shellbacks.md"
+  },
+  {
+    "id": "fh2-u-weather-front",
+    "title": "An announced rock stream crosses a lane: fly around it, ride it, or lure pirates into it",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/data/environmentalMachinery.js",
+      "src/systems/environmentalMachinery.js",
+      "src/ui/ionStormHud.js",
+      "test/u-weather-front.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-weather-front.md"
+  },
+  {
+    "id": "fh2-u-site-heat-machines",
+    "title": "Heat you can duct into the rock: radiator, coolant and battery machines",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 75,
+    "files": [
+      "src/systems/siteThermalModel.js",
+      "src/data/sites.js",
+      "src/ui/asteroid/buildPalette.js",
+      "test/u-site-heat-machines.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-site-heat-machines.md"
+  },
+  {
+    "id": "fh2-u-shuttle-drones",
+    "title": "Reusable shuttle drones fly ore home and bring goods back",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 75,
+    "files": [
+      "src/systems/siteLogistics.js",
+      "src/data/sites.js",
+      "test/u-shuttle-drones.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-shuttle-drones.md"
+  },
+  {
+    "id": "fh2-u-bank-plate",
+    "title": "Build your own reflective bank plate on your site and bank shots off it",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/data/sites.js",
+      "src/ui/asteroid/buildPalette.js",
+      "test/u-bank-plate.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-bank-plate.md"
+  },
+  {
+    "id": "fh2-u-site-machine-hulls",
+    "title": "Your site machines can be shot: machines get hulls",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/data/sites.js",
+      "src/systems/asteroidSites.js",
+      "test/u-site-machine-hulls.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-site-machine-hulls.md"
+  },
+  {
+    "id": "fh2-u-ore-purity-refined-goods",
+    "title": "Pure ore refines better, and refineries post contracts for refined goods",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/systems/mining.js",
+      "src/systems/claims.js",
+      "src/systems/missions.js",
+      "test/u-ore-purity-refined-goods.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-ore-purity-refined-goods.md"
+  },
+  {
+    "id": "fh2-u-radiation-totem",
+    "title": "Tow a Radiation Source that doses friend and foe alike",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 70,
+    "files": [
+      "src/data/hazardTotems.js",
+      "src/systems/hazardTotems.js",
+      "test/u-radiation-totem.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-feel-environment-space-totem-director"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-u-radiation-totem.md"
+  },
+  {
+    "id": "fh2-u-shield-bell",
+    "title": "Tow a Shield Bell that carries a protective bubble on your line",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 70,
+    "files": [
+      "src/data/hazardTotems.js",
+      "src/systems/hazardTotems.js",
+      "test/u-shield-bell.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-feel-environment-space-totem-director"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-u-shield-bell.md"
+  },
+  {
+    "id": "fh2-u-totem-combos",
+    "title": "Overlap two towed hazards and they combine into a named joint effect",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 70,
+    "files": [
+      "src/data/hazardTotems.js",
+      "src/systems/hazardTotems.js",
+      "test/u-totem-combos.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-u-radiation-totem",
+      "fh2-u-shield-bell"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-u-totem-combos.md"
+  },
+  {
+    "id": "fh2-u-lived-in-events",
+    "title": "Five more lived-in lane events reach every sector",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/data/sectorCausalChains.js",
+      "src/systems/traffic.js",
+      "test/u-lived-in-events.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-lived-in-events.md"
+  },
+  {
+    "id": "fh2-u-traffic-radio",
+    "title": "Traffic ships talk on the radio in role",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 3,
+    "budgetMin": 60,
+    "files": [
+      "src/systems/traffic.js",
+      "src/audio/barkVoice.js",
+      "src/data/barks.js",
+      "test/u-traffic-radio.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-traffic-radio.md"
+  },
+  {
+    "id": "fh2-u-juno-rival",
+    "title": "Juno Castellane takes the jobs you skip, and towns credit her for them",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/systems/missions.js",
+      "src/systems/plants/pl20JC.js",
+      "test/u-juno-rival.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-juno-rival.md"
+  },
+  {
+    "id": "fh2-u-race-from-tethys",
+    "title": "Racing starts from the Tethys bypass: fly there to enter",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/ui/screens/raceBoard.js",
+      "src/data/sectors.js",
+      "test/u-race-from-tethys.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-race-from-tethys.md"
+  },
+  {
+    "id": "fh2-u-line-trials",
+    "title": "Line Trials: swing-only timed courses with medals",
+    "lane": "screens",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/data/lineTrials.js",
+      "src/ui/screens/raceBoard.js",
+      "test/u-line-trials.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-line-trials.md"
+  },
+  {
+    "id": "fh2-u-line-techniques",
+    "title": "Five named Line techniques taught by one-line cards when you nearly do them",
+    "lane": "screens",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 70,
+    "files": [
+      "src/systems/swarmJuice.js",
+      "src/ui/swarmJuiceHud.js",
+      "test/u-line-techniques.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [
+      "fh2-feel-verbs-mastery-marks"
+    ],
+    "brief": "plans/first-hour/briefs/fh2-u-line-techniques.md"
+  },
+  {
+    "id": "fh2-u-endless-twists",
+    "title": "Past round 30, endless rounds stack named twists and Run Over reads the ledger back",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/data/swarmMode.js",
+      "src/data/survivalWaves.js",
+      "src/ui/survivalHud.js",
+      "test/u-endless-twists.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-endless-twists.md"
+  },
+  {
+    "id": "fh2-u-named-rounds",
+    "title": "Rounds have names (Dart Rush, Spitter Rain) and the lane read is shown",
+    "lane": "screens",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 50,
+    "files": [
+      "src/data/survivalWaves.js",
+      "src/ui/survivalHud.js",
+      "test/u-named-rounds.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-named-rounds.md"
+  },
+  {
+    "id": "fh2-u-hull-accretion-round",
+    "title": "A Swarm round where latched bodies stick to your hull and grow your mass until you can ram the boss",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/data/survivalMutators.js",
+      "src/systems/survivalMutators.js",
+      "src/systems/gyreSnare.js",
+      "test/u-hull-accretion-round.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-hull-accretion-round.md"
+  },
+  {
+    "id": "fh2-u-plate-orbit",
+    "title": "Kill plates orbit your ship as a shield you can throw",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/systems/telekinesis.js",
+      "src/data/telekinesis.js",
+      "test/u-plate-orbit.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-plate-orbit.md"
+  },
+  {
+    "id": "fh2-u-champion-bounties",
+    "title": "Swarm champions loose in the Reach: Pit champions return as Adventure bounties",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/systems/waveMaterialization.js",
+      "src/systems/missions.js",
+      "test/u-champion-bounties.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-champion-bounties.md"
+  },
+  {
+    "id": "fh2-u-pit-nights",
+    "title": "Pit nights: enter a lent-gear Swarm run from the Reach with your Adventure hull",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/data/swarmMode.js",
+      "src/systems/swarmHangar.js",
+      "src/systems/missions.js",
+      "test/u-pit-nights.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-pit-nights.md"
+  },
+  {
+    "id": "fh2-u-journey-acts",
+    "title": "Adventure is told in acts: the mission board steers you along the story spine",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 70,
+    "files": [
+      "src/story/campaign47a/storySpine.js",
+      "src/systems/missions.js",
+      "test/u-journey-acts.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-journey-acts.md"
+  },
+  {
+    "id": "fh2-u-ghost-eavesdrop",
+    "title": "Run cold beside a group to overhear its plan, then spoof a fake order that reroutes it into your hazards",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/systems/cloak.js",
+      "src/systems/bandRadio.js",
+      "src/ai/adventureSenses.js",
+      "test/u-ghost-eavesdrop.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-ghost-eavesdrop.md"
+  },
+  {
+    "id": "fh2-u-quiet-sabotage",
+    "title": "An undetected sabotage run: slip in quiet and finish a reactor job unseen",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/systems/cloak.js",
+      "src/systems/missions.js",
+      "src/ai/adventureSenses.js",
+      "test/u-quiet-sabotage.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-quiet-sabotage.md"
+  },
+  {
+    "id": "fh2-u-rock-jam",
+    "title": "Rock Jam: plough a jam of rocks through the picket sitting behind it",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/data/encounters/8300-the-rock-jam.js",
+      "test/u-rock-jam.test.mjs"
+    ],
+    "playerValue": 4,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-rock-jam.md"
+  },
+  {
+    "id": "fh2-u-shelf-drop",
+    "title": "The Shelf Drop: the face you are cutting lets go; latch the payable boulder or dive clear",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 70,
+    "files": [
+      "src/data/encounters/8301-the-shelf-drop.js",
+      "test/u-shelf-drop.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-shelf-drop.md"
+  },
+  {
+    "id": "fh2-u-insurance-hull",
+    "title": "The Insurance Hull: catch a hauler arranging its own scuttle for the payout",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/data/encounters/8302-the-insurance-hull.js",
+      "test/u-insurance-hull.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-insurance-hull.md"
+  },
+  {
+    "id": "fh2-u-blackout-courier",
+    "title": "Blackout Courier: chase a fleeing courier by the wide line or the shortcut and bring back one receipt",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/data/encounters/8303-the-blackout-courier.js",
+      "test/u-blackout-courier.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-blackout-courier.md"
+  },
+  {
+    "id": "fh2-u-ceres-freight-disaster",
+    "title": "Ceres Freight Disaster: a freight scene where workers, a captain and raiders each want a different outcome",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/data/encounters/8304-ceres-freight-disaster.js",
+      "test/u-ceres-freight-disaster.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-ceres-freight-disaster.md"
+  },
+  {
+    "id": "fh2-u-switchyard",
+    "title": "The Switchyard: an inhabited freight district whose working freight and traffic you can interrupt",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/systems/environmentalMachinery.js",
+      "src/data/environmentalMachinery.js",
+      "test/u-switchyard.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-switchyard.md"
+  },
+  {
+    "id": "fh2-u-niner-bastion",
+    "title": "Niner Bastion: a finite standing army at a known place whose strength you can wear down",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/data/sectorVisualProfiles.js",
+      "src/systems/factions.js",
+      "test/u-niner-bastion.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-niner-bastion.md"
+  },
+  {
+    "id": "fh2-u-countersign",
+    "title": "COUNTERSIGN: steal a machine's authority and use the same machine against its owners",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/data/encounters/8305-countersign.js",
+      "test/u-countersign.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-countersign.md"
+  },
+  {
+    "id": "fh2-u-fourth-toll",
+    "title": "Fourth Toll: a place whose whole drama is life without a firefight",
+    "lane": "sim",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 80,
+    "files": [
+      "src/data/encounters/8306-fourth-toll.js",
+      "test/u-fourth-toll.test.mjs"
+    ],
+    "playerValue": 2,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-fourth-toll.md"
+  },
+  {
+    "id": "fh2-u-habitation-kit",
+    "title": "A habitation and garrison art kit: civic machinery and inhabited-wreck dressing as reusable place parts",
+    "lane": "assets",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/render/partsLibrary.js",
+      "src/data/everydaySpaceKitDressing.js",
+      "test/u-habitation-kit.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-habitation-kit.md"
+  },
+  {
+    "id": "fh2-u-rock-interior-kit",
+    "title": "A rock-interior art kit: manufactured terrain inside asteroids as reusable parts",
+    "lane": "assets",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/render/partsLibrary.js",
+      "src/data/everydaySpaceKitDressing.js",
+      "test/u-rock-interior-kit.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-rock-interior-kit.md"
+  },
+  {
+    "id": "fh2-u-nest-baffle",
+    "title": "The Reach Nest cargo-module wreck gets its removable bay baffle",
+    "lane": "assets",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 60,
+    "files": [
+      "src/render/partsLibrary.js",
+      "src/data/nestVisit.js",
+      "test/u-nest-baffle.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-nest-baffle.md"
+  },
+  {
+    "id": "fh2-u-sector-landmarks",
+    "title": "Four named wreck zones get their own hero landmark instead of the shared dead hulk",
+    "lane": "assets",
+    "kind": "content",
+    "risk": 2,
+    "budgetMin": 90,
+    "files": [
+      "src/render/partsLibrary.js",
+      "src/data/sectorVisualProfiles.js",
+      "test/u-sector-landmarks.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-sector-landmarks.md"
+  },
+  {
+    "id": "fh2-u-station-parts",
+    "title": "Break a station's fuel tank and the place visibly loses what the tank did",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/data/stationLife.js",
+      "src/systems/stationParts.js",
+      "test/u-station-parts.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-station-parts.md"
+  },
+  {
+    "id": "fh2-u-heavy-hold-warning",
+    "title": "A heavy hold warns you in flight with your live stop distance",
+    "lane": "screens",
+    "kind": "polish",
+    "risk": 2,
+    "budgetMin": 45,
+    "files": [
+      "src/ui/hud.js",
+      "src/ui/panels/massDelta.js",
+      "test/u-heavy-hold-warning.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-heavy-hold-warning.md"
+  },
+  {
+    "id": "fh2-u-mining-noise-meter",
+    "title": "A mining noise meter in flight so you can choose loud rich seams or quiet work",
+    "lane": "screens",
+    "kind": "polish",
+    "risk": 2,
+    "budgetMin": 45,
+    "files": [
+      "src/ui/miningHud.js",
+      "src/systems/mining.js",
+      "test/u-mining-noise-meter.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-mining-noise-meter.md"
+  },
+  {
+    "id": "fh2-u-system-order-table",
+    "title": "A reordering that breaks the update order fails naming the broken rule",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 60,
+    "files": [
+      "src/core/registry.js",
+      "test/system-order-constraints.test.mjs"
+    ],
+    "playerValue": 2,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-system-order-table.md"
+  },
+  {
+    "id": "fh2-u-faction-strike-chains",
+    "title": "Push a faction war with strike chains at tense moments",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 80,
+    "files": [
+      "src/systems/factions.js",
+      "src/ui/galaxyMap.js",
+      "test/u-faction-strike-chains.test.mjs"
+    ],
+    "playerValue": 2,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-faction-strike-chains.md"
+  },
+  {
+    "id": "fh2-u-excavation-robots",
+    "title": "Manufacture excavation robots for your own asteroid works, then set them mining",
+    "lane": "sim",
+    "kind": "build",
+    "risk": 3,
+    "budgetMin": 90,
+    "files": [
+      "src/systems/automation.js",
+      "src/data/automation.js",
+      "src/ui/asteroid/buildPalette.js",
+      "test/u-excavation-robots.test.mjs"
+    ],
+    "playerValue": 3,
+    "dependsOn": [],
+    "brief": "plans/first-hour/briefs/fh2-u-excavation-robots.md"
   }
 ]
