@@ -1,0 +1,134 @@
+// CX-fh2-fix-swarm-words-one-at-a-time — Swarm words, once each, on the ordinary route:
+// a named ranked pair stencils its name when it first combines, a boss break does not
+// print BOSS DOWN a second time over the banner, and the final kill's LAST ONE rides
+// the clear tally instead of being swallowed by it.
+//
+// Run: node --test test/swarm-words.test.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from '../src/systems/heroBeat.js';
+import { WAVE_CLEARED_SEAM } from '../src/systems/survivalRun.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
+import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
+
+const DT = 1 / 60;
+let victimN = 0;
+
+function boot() {
+  const state = createGameState(9);
+  state.mode = 'flight';
+  state.simTime = 0;
+  const raw = createBus();
+  const emitted = [];
+  const bus = {
+    on: raw.on.bind(raw),
+    off: raw.off.bind(raw),
+    once: raw.once.bind(raw),
+    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
+  };
+  const player = {
+    id: state.nextEntityId++, alive: true, pos: { x: 3, z: 4 }, type: 'ship',
+    hull: 200, hullMax: 200,
+  };
+  state.entities.set(player.id, player);
+  state.entityList.push(player);
+  state.playerId = player.id;
+  const ctx = { state, bus, helpers: {}, timeEffects: createTimeEffects(state) };
+  swarmJuice.init(ctx);
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+  state.run.phase = 'active';
+  state.run.wave = 3;
+  return { state, bus, emitted, player };
+}
+
+function named(h, event) {
+  return h.emitted.filter((e) => e.event === event);
+}
+
+function kill(h) {
+  const id = h.state.nextEntityId++;
+  const victim = {
+    id, alive: false, type: 'ship', pos: { x: 10, z: 10 },
+    data: { runCohort: SURVIVAL_COHORT_TAG, tag: victimN++, stuntThreat: { baseScore: 120, credits: 4 } },
+  };
+  h.state.entities.set(id, victim);
+  h.state.entityList.push(victim);
+  h.bus.emit('entity:killed', {
+    id, killerId: h.state.playerId, type: 'ship', pos: { x: 10, z: 10 },
+    presentation: { cause: 'direct', surface: null, playerCaused: true },
+  });
+  return victim;
+}
+
+function advance(h) {
+  h.state.tick += 1;
+  h.state.simTime += DT;
+  swarmJuice.update(DT, h.state);
+}
+
+test('a named pair stencils its name once when it first combines (run:comboSeen -> swarm:word)', () => {
+  const h = boot();
+  try {
+    // Exactly the fields runSession._fireCombo emits: { id, name }.
+    h.bus.emit('run:comboSeen', { id: 'firestorm', name: 'FIRESTORM' });
+    const words = named(h, 'swarm:word').filter((e) => e.payload.word === 'FIRESTORM');
+    assert.equal(words.length, 1, 'the pair name reaches the word surface');
+    assert.deepEqual(words[0].payload.pos, { x: 3, z: 4 }, 'stencilled at the ship');
+    h.bus.emit('run:comboSeen', { id: 'firestorm', name: 'FIRESTORM' });
+    assert.equal(named(h, 'swarm:word').filter((e) => e.payload.word === 'FIRESTORM').length, 1,
+      'once per run per pair');
+  } finally {
+    swarmJuice.destroy();
+  }
+});
+
+test('a boss break adds no BOSS DOWN stencil word (the banner says it once); other hero words stay', () => {
+  const h = boot();
+  try {
+    h.bus.emit(HERO_BEAT_EVENT, {
+      cause: HERO_BEAT_CAUSES.BOSS_BREAK, pos: { x: 40, z: 0 },
+      impactNormal: { x: 0, z: 0 }, massClass: 'heavy',
+    });
+    advance(h);
+    assert.equal(named(h, 'swarm:word').filter((e) => e.payload.word === 'BOSS DOWN').length, 0,
+      'no second BOSS DOWN over the named banner');
+    h.bus.emit(HERO_BEAT_EVENT, {
+      cause: HERO_BEAT_CAUSES.RAZOR_RELEASE, pos: { x: 40, z: 0 },
+      impactNormal: { x: 0, z: 0 }, massClass: 'medium',
+    });
+    advance(h);
+    advance(h);
+    assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'RAZOR RELEASE'),
+      'the other hero beats still stencil');
+  } finally {
+    swarmJuice.destroy();
+  }
+});
+
+test('the final kill rides the clear tally as LAST ONE, with no second announcer stencil', () => {
+  const h = boot();
+  try {
+    h.bus.emit('run:waveStarted', { wave: 3 });
+    kill(h);
+    kill(h);
+    h.bus.emit(WAVE_CLEARED_SEAM, { wave: 3 });
+    const clear = named(h, 'swarm:roundClear');
+    assert.equal(clear.length, 1);
+    assert.equal(clear[0].payload.lastOne, true, 'the final-kill cue is carried into the tally');
+    assert.equal(named(h, 'swarm:announce').filter((e) => e.payload.kind === 'lastone').length, 0,
+      'no separate LAST ONE stencil competing with the tally');
+    const hud = Object.create(swarmJuiceHud);
+    hud.state = { simTime: h.state.simTime, run: { arenaId: h.state.run.arenaId } };
+    hud._dom = null;
+    hud._onClear(clear[0].payload);
+    assert.equal(hud._clear.lastOne, true, 'the HUD tally model carries LAST ONE into its line');
+  } finally {
+    swarmJuice.destroy();
+  }
+});

@@ -290,8 +290,11 @@ test('the clear tally: Flawless and Room kills land on the wave-cleared receipt'
   const ids = clear[0].payload.tally.map((r) => r.id);
   assert.ok(ids.includes('flawless'), 'no hull damage means FLAWLESS');
   assert.ok(ids.includes('kills'));
-  const last = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'lastone');
-  assert.equal(last.length, 1, 'the final kill right before the clear is the LAST ONE');
+  // CX-fh2-fix-swarm-words-one-at-a-time: the final kill's LAST ONE rides the tally line
+  // (one stencil) — a separate announcer call the same tick was swallowed by the tally.
+  assert.equal(clear[0].payload.lastOne, true, 'the final kill right before the clear is the LAST ONE');
+  assert.equal(named(h, 'swarm:announce').filter((e) => e.payload.kind === 'lastone').length, 0,
+    'no second LAST ONE stencil beside the tally');
   swarmJuice.destroy();
 });
 

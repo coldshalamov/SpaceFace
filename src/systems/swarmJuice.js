@@ -10,9 +10,10 @@
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
 //   swarm:killPopup    { pos, word, cause, friendlyFire, score, credits, wave, atS }
 //   swarm:word         { pos, word, mult, kind, atS } — one multi, hero or machine per impact tick
-//   swarm:announce     { kind, text, count } — COLLATERAL, REVENGE, CLOSE CALL, LAST ONE
+//   swarm:announce     { kind, text, count } — COLLATERAL, REVENGE, CLOSE CALL
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
-//   swarm:roundClear   { wave, tally } — the count-up rows (FLAWLESS / SPEED / KILLS / CHAIN)
+//   swarm:roundClear   { wave, tally, lastOne } — count-up rows (FLAWLESS / SPEED / KILLS /
+//                      CHAIN) plus the final-kill LAST ONE cue, carried on the tally line
 //   swarm:bossIntro    { name, line, wave } — the versus card
 //   swarm:bossHp       { frac, alive, total, name } — the boss bar
 //   swarm:bossDown     { name, wave } — champion defeat confirmation
@@ -78,11 +79,13 @@ function simTimeOf(state) {
   return Math.max(0, Number(state && state.tick) || 0) / 60;
 }
 
+// bossBreak deliberately has no word here: swarm:bossDown already prints the named
+// BOSS DOWN banner, and a second stencil would say it twice. The beat's own timing
+// (heroBeat -> hero:beat) is untouched.
 const HERO_WORDS = Object.freeze({
   [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'HEAVY GOES DOWN',
   [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'PLOUGH KILL',
   [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'RAZOR RELEASE',
-  [HERO_BEAT_CAUSES.BOSS_BREAK]: 'BOSS DOWN',
 });
 
 /** Roman marks by rank index (rank 1 says nothing — "+1 SHOT", then "BOUNCE II"). */
@@ -228,6 +231,9 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('feat:earned', (p) => this._onMasteryFeat(p)));
     // fh2-feel-verbs-rank-up-moment — a taken power card flares the ship and stencils its name.
     this._unsubs.push(this.bus.on('run:primitiveRanked', (p) => this._onPrimitiveRanked(p)));
+    // curve-32 — a named pair's first combination this run (runSession emits run:comboSeen
+    // { id, name } once per combo per run); the word surface below stencils the pair name.
+    this._unsubs.push(this.bus.on('run:comboSeen', (p) => this._onComboSeen(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -294,6 +300,7 @@ export const swarmJuice = {
     this._recoveryCalls = new Set(); // `${wave}:${text}` — each recovery named once per round
     this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
+    this._comboWordsSeen = new Set(); // combo ids already stencilled this run (runSession dedupes too)
   },
 
   _onKilled(payload) {
@@ -607,17 +614,17 @@ export const swarmJuice = {
     if (!run) return;
     const now = simTimeOf(this.state);
     const wave = Number.isInteger(payload && payload.wave) ? payload.wave : run.wave;
-    // LAST ONE gives the round's final kill its own call.
-    if (now - this._lastKillAt <= SWARM_LAST_ONE_WINDOW_S && this._waveKills > 0) {
-      this._emit('swarm:announce', { kind: 'lastone', text: 'LAST ONE', count: 1 });
-    }
+    // LAST ONE names the round's final kill — carried into the tally line itself, not a
+    // second stencil: the tally owns the top centre for longer than an announcer call
+    // lives, so a separate cue emitted this tick was never seen.
+    const lastOne = now - this._lastKillAt <= SWARM_LAST_ONE_WINDOW_S && this._waveKills > 0;
     const tally = swarmRoundTally({
       flawless: !this._hullLost,
       durationS: Math.max(0, now - this._waveStartAt),
       kills: this._waveKills,
       bestChain: this._bestChain,
     });
-    this._emit('swarm:roundClear', { wave, tally });
+    this._emit('swarm:roundClear', { wave, tally, lastOne });
     this._tallyCues(tally.length);
   },
 
@@ -783,6 +790,34 @@ export const swarmJuice = {
       word: swarmRankUpWord(payload.id, rank),
       kind: 'rank',
       cause: 'rank',
+      atS: simTimeOf(st) + IMPACT_CHAIN.wordS,
+    });
+  },
+
+  /**
+   * curve-32 — a ranked pair combined for the first time this run (`run:comboSeen
+   * { id, name }` from runSession, emitted once per combo per run). The pair's name is
+   * stencilled at the ship through the same swarm:word surface as a rank-up word, once
+   * per combo per run here as well, so a repeated receipt can never re-stencil it.
+   */
+  _onComboSeen(payload) {
+    if (!payload || typeof payload.id !== 'string' || !payload.id
+      || typeof payload.name !== 'string' || !payload.name.trim()) return;
+    if (!this._comboWordsSeen) this._comboWordsSeen = new Set();
+    if (this._comboWordsSeen.has(payload.id)) return;
+    this._comboWordsSeen.add(payload.id);
+    const st = this.state;
+    if (!st) return;
+    const player = st.playerId != null && st.entities && typeof st.entities.get === 'function'
+      ? st.entities.get(st.playerId)
+      : null;
+    const pos = player && player.pos;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    this._emit('swarm:word', {
+      pos: { x: pos.x, z: pos.z },
+      word: payload.name.trim().toUpperCase(),
+      kind: 'combo',
+      cause: 'combo',
       atS: simTimeOf(st) + IMPACT_CHAIN.wordS,
     });
   },

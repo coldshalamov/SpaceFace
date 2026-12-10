@@ -57,7 +57,7 @@ const MAX_CALL_LINES = 1;
 // Higher speaks over lower. Boss beats outrank kill words; counted repeats and small receipts
 // (a close call, a pile-up tick) never talk over a bigger moment.
 const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, overdrive: 3, chainstar: 3,
-  firstbeat: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, lastone: 2, pileup: 2, collateral: 1, discharge: 1,
+  firstbeat: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, pileup: 2, collateral: 1, discharge: 1,
   // A recovery word (SHIELD BACK, HULL PATCHED) is a receipt, never news over a fight word.
   recovery: 1 });
 const CALL_PRIORITY_DEFAULT = 2;
@@ -509,7 +509,7 @@ export const swarmJuiceHud = {
         setHidden(dom.tally, true);
       } else {
         setHidden(dom.tally, false);
-        this._text(dom.tallyTitle, `Round ${this._clear.wave} clear`);
+        this._text(dom.tallyTitle, `Round ${this._clear.wave} clear${this._clear.lastOne ? ' · LAST ONE' : ''}`);
         this._clear.rows.forEach((row, i) => {
           const node = dom.tallyRows[i];
           if (!node) return;
@@ -877,6 +877,8 @@ export const swarmJuiceHud = {
     this._clear = {
       wave: p.wave || 0,
       rows: p.tally,
+      // The final kill's LAST ONE rides this tally line (one stencil), never a second call.
+      lastOne: p.lastOne === true,
       at: now,
       shownAt: null,
       // SWARM-FIRST-RUN-1 — the host claps the round from under the tally.
