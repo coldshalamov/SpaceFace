@@ -22,8 +22,6 @@ import {
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
-// The init's renderPath must decide; a developer shell's SF_RENDER_PATH would override it.
-delete process.env.SF_RENDER_PATH;
 
 function waitFor(predicate, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -410,7 +408,7 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
   const consumer = new SimEventRingConsumer(ring);
   const worker = await startWorker('lean', { tap: true });
   try {
-    const ready = await worker.init({ renderTable: table, eventRing: ring, renderPath: 'lean' });
+    const ready = await worker.init({ renderTable: table, eventRing: ring });
     assert.deepStrictEqual(ready.leanTransport, { enabled: true, ringMode: 'ring', renderTable: true, initError: null, tableError: null });
     await runScript(worker, true);
     assert.equal(worker.ticks().length, 0, 'lean never posts a tick reply');
@@ -495,7 +493,7 @@ test('lean without shared memory: every record rides the spill on the durable ch
   const worker = await startWorker('lean-spill', { tap: true });
   const consumer = new SimEventRingConsumer(null);
   try {
-    const ready = await worker.init({ eventRing: { spillOnly: true }, renderPath: 'lean' });
+    const ready = await worker.init({ eventRing: { spillOnly: true } });
     assert.equal(ready.leanTransport.ringMode, 'spill');
     assert.equal(ready.leanTransport.renderTable, false);
     await worker.turn(BOOT, 0, true);
@@ -525,7 +523,7 @@ async function runThread(mode, ring = null) {
   };
   try {
     worker.postMessage({ kind: 'init', seq: 'init', profile: 'production', clockMode: 'worker-local', timeScale: 0,
-      seed: 4242, settings: {}, scenarioContract: SCENARIO, renderPath: mode,
+      seed: 4242, settings: {}, scenarioContract: SCENARIO,
       ...(ring ? { eventRing: ring } : {}) });
     // A cold worker boot takes 30-60 s on a busy shared machine: the ready wait allows three minutes.
     await waitFor(() => { check(); return posts.some((message) => message.kind === 'ready'); }, 180000);

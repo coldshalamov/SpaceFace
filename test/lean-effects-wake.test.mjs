@@ -13,7 +13,6 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import {
   VFX_WAKE_ALL_EVENTS,
   VFX_WAKE_PHASE_AFTER,
@@ -290,9 +289,7 @@ const LEGACY_RELEVANT_AFTER = {
   _runSeamMarkers: (s) => s._vfxSubsystemLast.seamMarkers === 1,
 };
 
-function makeOwner(path, { npcLive = false } = {}) {
-  globalThis.__sfRfx = { renderPath: path };
-  resetRenderPathForTests();
+function makeOwner({ npcLive = false } = {}) {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
   const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex() };
   const scene = new THREE.Scene();
@@ -369,8 +366,7 @@ function beaconEntity(id) {
   return { id, type: 'beacon', alive: true, pos: { x: -60, z: 30 }, radius: 4, view: { root }, data: {}, flags: {} };
 }
 
-// One recorded sequence: each step mutates state and / or emits bus events, identically for both
-// owners, then draws frames. State-only flips (no event) exercise the presence and change sources.
+// The sequence exercises both bus wakes and presence or change wakes from state alone.
 const LIVE_IN_SEQUENCE = [
   'stationNightLights', 'beaconLamps', 'tetherCable', 'miningBeam', 'freightLane', 'stormRead',
   'statusAttached',
@@ -421,69 +417,33 @@ const SEQUENCE = [
   { label: 'quiet tail', frames: 8 },
 ];
 
-test('lean runs every updater whenever legacy found it relevant, and publishes the same diagnostics', () => {
-  const legacy = makeOwner('legacy');
-  const lean = makeOwner('lean');
+test('a flight sequence wakes the effect owners as their cues become relevant', () => {
+  const owner = makeOwner();
+  const log = instrument(owner.system);
+  const ran = new Set();
   try {
-    assert.equal(legacy.system._wakeRegistry, null, 'legacy owner builds no wake registry');
-    assert.ok(lean.system._wakeRegistry, 'lean owner builds the wake registry');
-    const legacyLog = instrument(legacy.system);
-    const leanLog = instrument(lean.system);
-    const saved = Math.random;
-    let frameNo = 0;
-    let leanSkips = 0;
-    const liveFrames = new Map();
-    try {
-      for (const step of SEQUENCE) {
-        for (const o of [legacy, lean]) step.apply?.(o);
-        for (let f = 0; f < step.frames; f++) {
-          frameNo++;
-          for (const o of [legacy, lean]) {
-            o.state.simTime += 1 / 60;
-            o.state.tick++;
-          }
-          legacyLog.clear();
-          leanLog.clear();
-          Math.random = (() => { let s = frameNo >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-          legacy.system.update(1 / 60);
-          Math.random = (() => { let s = frameNo >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-          lean.system.update(1 / 60);
-          for (const [id, method] of Object.entries(UPDATER_METHODS)) {
-            const l = legacyLog.get(method);
-            const n = leanLog.get(method);
-            if (l && l.live) {
-              liveFrames.set(id, (liveFrames.get(id) || 0) + 1);
-              assert.ok(n && n.called > 0,
-                `frame ${frameNo} (${step.label || 'idle'}): legacy found ${id} relevant, lean did not run it`);
-            }
-            if (l && !n) leanSkips++;
-          }
-          const keys = Object.keys(legacy.system._vfxSubsystemLast);
-          for (const key of keys) {
-            assert.equal(lean.system._vfxSubsystemLast[key], legacy.system._vfxSubsystemLast[key],
-              `frame ${frameNo} (${step.label || 'idle'}): diagnostics row ${key}`);
-          }
+    for (const step of SEQUENCE) {
+      step.apply?.(owner);
+      for (let f = 0; f < step.frames; f++) {
+        log.clear();
+        owner.state.simTime += 1 / 60;
+        owner.state.tick++;
+        owner.system.update(1 / 60);
+        for (const id of LIVE_IN_SEQUENCE) {
+          if (log.get(UPDATER_METHODS[id])?.live) ran.add(id);
         }
       }
-    } finally {
-      Math.random = saved;
     }
-    assert.ok(leanSkips > 0, 'lean skipped idle updaters');
-    if (process.env.SF_WAKE_DEBUG) console.log(JSON.stringify(Object.fromEntries(liveFrames)), leanSkips);
-    // The sequence really exercises the sleeping paths: each of these went live on the legacy path.
-    for (const id of LIVE_IN_SEQUENCE) assert.ok(liveFrames.get(id) > 0, `sequence never made ${id} relevant`);
-    const stats = lean.system._wakeRegistry.stats();
-    assert.ok(stats.sleeps > 0 && stats.wakes > 0, JSON.stringify(stats));
+    for (const id of LIVE_IN_SEQUENCE) assert.ok(ran.has(id), `${id} ran while relevant`);
+    const { sleeps, wakes } = owner.system._wakeRegistry.stats();
+    assert.ok(sleeps > 0 && wakes > 0, 'the updater registry sleeps and wakes during flight');
   } finally {
-    legacy.system.destroy?.();
-    lean.system.destroy?.();
-    delete globalThis.__sfRfx;
-    resetRenderPathForTests();
+    owner.system.destroy?.();
   }
 });
 
 test('lean: idle open flight runs only a handful of updaters per frame', () => {
-  const lean = makeOwner('lean');
+  const lean = makeOwner();
   try {
     lean.index.shipLike.length = 0; // no hulls in any lane: the presence-held washes sleep too
     for (let f = 0; f < 4; f++) lean.system.update(1 / 60);
@@ -493,8 +453,6 @@ test('lean: idle open flight runs only a handful of updaters per frame', () => {
     assert.ok(awake.length <= 6, `awake while idle: ${awake.join(', ')}`);
   } finally {
     lean.system.destroy?.();
-    delete globalThis.__sfRfx;
-    resetRenderPathForTests();
   }
 });
 
@@ -541,7 +499,7 @@ const WAKE_ROWS = [
 ];
 
 test('every wake source wakes its updater on the next frame (lean owner)', () => {
-  const o = makeOwner('lean');
+  const o = makeOwner();
   const registry = o.system._wakeRegistry;
   const log = instrument(o.system);
   const settle = () => { for (let f = 0; f < 4; f++) { o.state.simTime += 1 / 60; o.system.update(1 / 60); } };
@@ -572,13 +530,11 @@ test('every wake source wakes its updater on the next frame (lean owner)', () =>
     assert.ok(registry.stats().gated > 0);
   } finally {
     o.system.destroy?.();
-    delete globalThis.__sfRfx;
-    resetRenderPathForTests();
   }
 });
 
 test('gated updaters are woken by their source before the frame runs', () => {
-  const o = makeOwner('lean');
+  const o = makeOwner();
   const registry = o.system._wakeRegistry;
   try {
     for (let f = 0; f < 4; f++) o.system.update(1 / 60);
@@ -594,8 +550,6 @@ test('gated updaters are woken by their source before the frame runs', () => {
     }
   } finally {
     o.system.destroy?.();
-    delete globalThis.__sfRfx;
-    resetRenderPathForTests();
   }
 });
 
@@ -609,8 +563,8 @@ test('the power probe reads the held power through the injected reader', () => {
 
 // ---- 4. npc-job intakes: delivered once, held frames included ---------------------------------------
 
-function intakeRun(path) {
-  const o = makeOwner(path, { npcLive: true });
+function intakeRun() {
+  const o = makeOwner({ npcLive: true });
   const miner = { id: 70, type: 'ship', alive: true, pos: { x: 30, z: 10 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, flags: {} };
   o.state.entities.set(70, miner);
   o.state.entityList.push(miner);
@@ -631,29 +585,20 @@ function intakeRun(path) {
     return { afterHeld, total: emits, pending: o.system._npcIntakePending.size };
   } finally {
     o.system.destroy?.();
-    delete globalThis.__sfRfx;
-    resetRenderPathForTests();
   }
 }
 
-test('a queued ore intake is delivered once, on the held frame, on both paths', () => {
-  const legacy = intakeRun('legacy');
-  const lean = intakeRun('lean');
-  assert.equal(legacy.afterHeld, 1, 'legacy delivers on the held frame');
-  assert.deepEqual(lean, legacy);
-  assert.equal(lean.total, 1, 'exactly once');
-  assert.equal(lean.pending, 0);
+test('a queued ore intake is delivered once on the held frame', () => {
+  assert.deepEqual(intakeRun(), { afterHeld: 1, total: 1, pending: 0 });
 });
 
 test('installNpcJobLiveSignatureDraw stays exported and passes update() straight through under lean', () => {
   assert.equal(typeof installNpcJobLiveSignatureDraw, 'function');
-  const o = makeOwner('lean', { npcLive: true });
+  const o = makeOwner({ npcLive: true });
   try {
     assert.equal(typeof o.system._drawNpcJobPendingIntakes, 'function');
     assert.ok(o.system._wakeRegistry.has('npcJobLiveIntakes'));
   } finally {
     o.system.destroy?.();
-    delete globalThis.__sfRfx;
-    resetRenderPathForTests();
   }
 });

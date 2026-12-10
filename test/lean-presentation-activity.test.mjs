@@ -21,7 +21,6 @@ import {
   setClassifyRockVisitRetainForBench,
 } from '../src/world/activityRuntime.js';
 import { getActivityFrame, activityPresentationLean } from '../src/core/worldActivityManager.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 
 const SKIP_STATE_KEYS = new Set([
   'entities', 'entityList', 'entityIndex', 'spatialHash', 'activityRuntime', 'camera',
@@ -395,26 +394,16 @@ test('lean activity: an id admitted into the published runway set between passes
   assert.equal(rt.runwayIds.has(987654), false);
 });
 
-test('lean activity gate: only the render mirror under the lean path takes it; the sim never does', () => {
-  const prior = process.env.SF_RENDER_PATH;
-  try {
-    const world = syntheticWorld();
-    const mirror = createMirror();
-    mirror.sync(world);
-    assert.equal(isActivityPresentationMirror(mirror.state), true);
-    assert.equal(isActivityPresentationMirror(world), false);
-
-    process.env.SF_RENDER_PATH = 'lean';
-    resetRenderPathForTests();
-    assert.equal(activityPresentationLean(mirror.state), true);
-    assert.equal(activityPresentationLean(world), false, 'the authoritative world keeps the full pass');
-    assert.match(getActivityFrame(mirror.state).classifyMode, /^lean/);
-    assert.doesNotMatch(getActivityFrame(world).classifyMode, /^lean/);
-  } finally {
-    if (prior === undefined) delete process.env.SF_RENDER_PATH;
-    else process.env.SF_RENDER_PATH = prior;
-    resetRenderPathForTests();
-  }
+test('only the render mirror uses the lean activity pass', () => {
+  const world = syntheticWorld();
+  const mirror = createMirror();
+  mirror.sync(world);
+  assert.equal(isActivityPresentationMirror(mirror.state), true);
+  assert.equal(isActivityPresentationMirror(world), false);
+  assert.equal(activityPresentationLean(mirror.state), true);
+  assert.equal(activityPresentationLean(world), false, 'the authoritative world keeps the full pass');
+  assert.match(getActivityFrame(mirror.state).classifyMode, /^lean/);
+  assert.doesNotMatch(getActivityFrame(world).classifyMode, /^lean/);
 });
 
 // --- Recorded states from the real game -----------------------------------------------------------

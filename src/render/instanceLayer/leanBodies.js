@@ -34,17 +34,14 @@
 // Budgets are Phase 0 family budgets (TARGET.md: 60 ships, 300 rocks); the layer itself doubles
 // every budget for headroom, so the numbers here are the Phase 0 numbers, not the doubled ones.
 import * as THREE from 'three';
-import { leanEnabled } from '../../runtime/renderPath.js';
 import { createInstanceLayer } from './instanceLayer.js';
 import { INSTANCE_OWNED_ATTRIBUTES } from './instanceAppearance.js';
 import { buildBodyArchetypeSteps, disposeArchetypeParts } from './bodyArchetypes.js';
 
-/** Track B default. The B cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
 export const BODIES_LEAN_DEFAULT = false;
 
-/** Whether the lean bodies path runs in this realm (memoised by renderPath.js). */
 export function leanBodiesEnabled() {
-  return leanEnabled(BODIES_LEAN_DEFAULT);
+  return BODIES_LEAN_DEFAULT;
 }
 
 export const LEAN_BODIES_GROUP_NAME = 'sf-lean-bodies';

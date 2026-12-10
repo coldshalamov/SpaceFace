@@ -14,7 +14,6 @@ import {
   isPackageGeometryDetached,
 } from '../src/render/packageCpuDetach.js';
 import { revealSubjectForCompile } from '../src/render/compilePresentSlice.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { render } from '../src/render/renderer.js';
 import { touchSubjectOnExactTarget, retryPendingExactTouch, admitOpeningUnitsAcrossSlices } from '../src/render/openingGpuAdmission.js';
 
@@ -868,25 +867,17 @@ test('explicit zero-instance pools bypass residency, readiness and inner draw se
 });
 
 test('lean passes: a proven pool at zero count still takes the zero-count shortcut first', () => {
-  const before = process.env.SF_RENDER_PATH;
-  process.env.SF_RENDER_PATH = 'lean';
-  resetRenderPathForTests();
+  const { renderer, draws } = rendererHarness();
+  const material = canonStampedMaterial();
+  const object = { isMesh: true, isInstancedMesh: true, count: 0, geometry: {}, material,
+    __sfLeanProven: { geometry: null, entries: [] } };
+  const guard = createUnreadyDrawableGuard(renderer);
+  guard.hide({ traverse() {} });
   try {
-    const { renderer, draws } = rendererHarness();
-    const material = canonStampedMaterial();
-    const object = { isMesh: true, isInstancedMesh: true, count: 0, geometry: {}, material,
-      __sfLeanProven: { geometry: null, entries: [] } };
-    const guard = createUnreadyDrawableGuard(renderer);
-    guard.hide({ traverse() {} });
-    try {
-      assert.equal(renderer.renderBufferDirect(null, { traverse() {} }, object.geometry, material, object, null), undefined);
-    } finally { guard.restore(); }
-    assert.equal(draws.length, 0);
-    assert.ok(object.__sfLeanProven, 'an empty draw never consults (or drops) the proof');
-  } finally {
-    if (before === undefined) delete process.env.SF_RENDER_PATH; else process.env.SF_RENDER_PATH = before;
-    resetRenderPathForTests();
-  }
+    assert.equal(renderer.renderBufferDirect(null, { traverse() {} }, object.geometry, material, object, null), undefined);
+  } finally { guard.restore(); }
+  assert.equal(draws.length, 0);
+  assert.ok(object.__sfLeanProven, 'an empty draw never consults (or drops) the proof');
 });
 
 test('a zero-instance pool immediately returns to ordinary readiness when activated', async () => {

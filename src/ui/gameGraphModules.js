@@ -656,7 +656,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../core/renderTable.js",
   "../core/simEventRing.js",
   "../core/leanTransport.js",
-  "../runtime/renderPath.js",
   "hudLeanInputs.js",
   "../core/worldActivityManager.js",
   "../data/inputCapturePredicates.js",

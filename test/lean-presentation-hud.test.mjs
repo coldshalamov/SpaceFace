@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { createHud } from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import {
   createHudLeanInputs, quantiseHudInput, hudActionMask, HUD_FAMILY, HUD_FAMILIES, HUD_SLOT,
@@ -291,17 +290,7 @@ function canvasContext() {
 
 
 // ---- the fixture: the real HUD on the shim, driven the way uiRoot drives it -------------------
-function withRenderPath(value, fn) {
-  const prev = globalThis.__sfRfx;
-  globalThis.__sfRfx = { ...(prev || {}), renderPath: value };
-  resetRenderPathForTests();
-  try { return fn(); } finally {
-    if (prev === undefined) delete globalThis.__sfRfx; else globalThis.__sfRfx = prev;
-    resetRenderPathForTests();
-  }
-}
-
-function mountLeanFixture({ renderPath = 'lean', motionReduce = false } = {}) {
+function mountLeanFixture({ motionReduce = false } = {}) {
   const prev = {
     document: globalThis.document, window: globalThis.window, performance: globalThis.performance,
     getComputedStyle: globalThis.getComputedStyle, requestAnimationFrame: globalThis.requestAnimationFrame,
@@ -375,8 +364,7 @@ function mountLeanFixture({ renderPath = 'lean', motionReduce = false } = {}) {
       return o;
     },
   };
-  // The switch is read once, at mount: the HUD and its cluster resolve it inside createHud.
-  const hud = withRenderPath(renderPath, () => createHud({ bus, state, helpers }));
+  const hud = createHud({ bus, state, helpers });
   return {
     doc, hudRoot, aimReticle, player, state, bus, hud,
     record: hud.getPresentationLean(),
@@ -454,8 +442,8 @@ const realWrites = (writes) => writes.filter((line) => !line.startsWith('attr:da
 
 // ---- the record itself (pure) -----------------------------------------------------------------
 
-test('the lean presentation path has no switch: SF_RENDER_PATH=legacy still builds the one HUD', () => {
-  const fx = mountLeanFixture({ renderPath: 'legacy' });
+test('the HUD builds its input record on mount', () => {
+  const fx = mountLeanFixture();
   try {
     assert.ok(fx.record, 'the HUD always owns an input record');
     fx.steps(30);

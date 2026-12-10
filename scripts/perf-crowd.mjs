@@ -44,8 +44,7 @@ if (argv.help || process.argv.length <= 2) {
   node scripts/perf-crowd.mjs --label=<name> --sim-only [--runs=3]   simulation only, no renderer
   node scripts/perf-crowd.mjs --compare=<labelA>,<labelB> [--sim-only]   delta, A is the baseline
   --hardware   require a hardware D3D11 GPU (the T4 VM); without it the software renderer runs
-  --runs=N     sim-only: repeat N times (default 3) and report the best (lowest) of each number
-  --render-path=legacy|lean   full run: force SF_RENDER_PATH in the page (default: unset, each track's default)`);
+  --runs=N     sim-only: repeat N times (default 3) and report the best (lowest) of each number`);
   process.exit(process.argv.length <= 2 ? 1 : 0);
 }
 
@@ -64,15 +63,6 @@ function sourceStamp() {
   const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', windowsHide: true }).trim(); } catch { return null; } };
   const status = git('status', '--porcelain', '--untracked-files=no', '--', 'src');
   return { commit: git('rev-parse', 'HEAD'), srcDirty: !!status };
-}
-
-function validRenderPath(value) {
-  if (value === undefined) return null;
-  if (value !== 'legacy' && value !== 'lean') {
-    console.error('Use --render-path=legacy or --render-path=lean');
-    process.exit(2);
-  }
-  return value;
 }
 
 function validLabel(label) {
@@ -166,7 +156,6 @@ function summarizeFull(arm) {
 
 async function runFull() {
   const label = validLabel(argv.label);
-  const renderPath = validRenderPath(argv['render-path']);
   checkTape();
   const dir = join(OUT_ROOT, label);
   mkdirSync(dir, { recursive: true });
@@ -174,7 +163,7 @@ async function runFull() {
   const hardware = argv.hardware === true;
   const code = await runProbe(['scripts/probe-adaptive-combat-pace.mjs', `--tape=${TAPE}`, '--transfer',
     '--steady-only', '--crowd-sampler', ...(hardware ? ['--hardware'] : []),
-    ...(renderPath ? [`--render-path=${renderPath}`] : []), `--out=${probeDir}`]);
+    `--out=${probeDir}`]);
   const reportPath = join(probeDir, 'report.json');
   const fail = (reason) => { console.log(`PERF crowd FAILED ${reason}`); process.exit(1); };
   if (!existsSync(reportPath)) fail(`(no report; probe exit ${code})`);
@@ -187,7 +176,7 @@ async function runFull() {
   const summary = summarizeFull(arm);
   const result = { schema: 'spaceface.perf-crowd.full.v1', label, at: new Date().toISOString(), ...sourceStamp(),
     tape: TAPE, tapeSha256: report.tapeSha256, viewport: report.viewport, backend: arm.backend ?? report.requestedBackend,
-    requestedBackend: report.requestedBackend, transport: report.transport, ...(renderPath ? { renderPath } : {}),
+    requestedBackend: report.requestedBackend, transport: report.transport,
     note: 'prep/draw/calls/undrawn600 are per displayed frame in the tape window; prep and draw lag one frame (the renderer records them after the draw returns).',
     headline: summary, proof: arm.proof ? { start: arm.proof.start, comparison: arm.proof.comparison } : null };
   writeFileSync(join(dir, 'perf-crowd.json'), JSON.stringify(result, null, 2));

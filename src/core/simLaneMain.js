@@ -3982,10 +3982,9 @@ export function createSimLaneRuntime({
     // Shared table, or a dedicated transferable latest-state port without shared memory.
     poseTable: poseShared,
     gameplayFactChannel: gameplayFactShared,
-    // Lean transport (A4): the shared render table in both modes; the event ring and the lean
-    // switch only when lean is asked for (spill-only when this realm cannot share the ring).
+    // Worker-local transport uses an event ring, or spill-only when it cannot share memory.
     ...(renderTableForWorker ? { renderTable: renderTableForWorker } : {}),
-    ...(leanRequested ? { renderPath: 'lean', eventRing: leanRingShared ? leanRingBuffer : { spillOnly: true } } : {}),
+    ...(leanRequested ? { eventRing: leanRingShared ? leanRingBuffer : { spillOnly: true } } : {}),
     combatDrawTransport: workerClockMode === 'worker-local'
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),

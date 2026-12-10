@@ -42,7 +42,6 @@
 //   v <- (v + a h) d,  p <- p + v h,  d = 1 - min(1, drag h)
 // in closed form via the geometric series (dampedAxis below; the shader is the same expression).
 import * as THREE from 'three';
-import { leanEnabled } from '../../runtime/renderPath.js';
 import { createShardStreakCloud } from '../particleShards.js';
 import { createInstancedTrailStreakMaterial, createTrailStreakGeometry } from '../engineTrailSurfaces.js';
 import { createFlipbookGeometry, createFlipbookMaterial } from '../combat/flipbookSprites.js';
@@ -54,12 +53,8 @@ import {
   registerDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
 
-/** Track E default. The E cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
-export const EFFECTS_LEAN_DEFAULT = true;
-
-/** True when the lean effects path (this pool) runs in this realm. */
 export function effectsLeanEnabled() {
-  return leanEnabled(EFFECTS_LEAN_DEFAULT);
+  return true;
 }
 
 /** The legacy integrators' reference step; the closed form is exact at whole multiples of it. */

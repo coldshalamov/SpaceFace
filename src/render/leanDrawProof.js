@@ -36,7 +36,6 @@
 // Known limit (needs a vendor hook, track C later): three keeps the live lights-state version
 // private, so the proof compares the version the material record was last bound with. A light
 // census change is therefore seen one draw late — the same exposure the full guard has today.
-import { leanEnabled } from '../runtime/renderPath.js';
 import {
   currentResidencyContextGeneration,
   geometryGpuResident,
@@ -45,34 +44,10 @@ import {
 import { materialTextureFault, materialTextureSlots } from './textureReadiness.js';
 import { detachedPresentedDrawBlocked, orientationDetachedHoldActive } from './packageCpuDetach.js';
 
-/** Lean is the default. SF_RENDER_PATH=legacy (or SF_LEAN_PASSES=legacy) forces the old pass path. */
 export const PASSES_LEAN_DEFAULT = true;
 
-/**
- * Track-only A/B: SF_LEAN_PASSES=lean|legacy (URL param, or globalThis.__sfRfx.leanPasses) decides
- * this track alone, over SF_RENDER_PATH, so a compare can isolate the pass proof from the other
- * lean tracks (e.g. --compare=SF_RENDER_PATH=lean+SF_LEAN_PASSES=legacy,SF_RENDER_PATH=lean).
- */
-export const LEAN_PASSES_PARAM = 'SF_LEAN_PASSES';
-function trackOverride() {
-  const root = typeof globalThis !== 'undefined' ? globalThis : null;
-  if (!root) return null;
-  let value;
-  try {
-    const search = root.location && root.location.search;
-    if (typeof search === 'string' && search) value = new URLSearchParams(search).get(LEAN_PASSES_PARAM);
-  } catch (_) { value = undefined; }
-  if (value == null || value === '') {
-    try { value = root.__sfRfx && root.__sfRfx.leanPasses; } catch (_) { value = undefined; }
-  }
-  const text = value == null ? '' : String(value).trim();
-  return text === 'lean' ? true : text === 'legacy' ? false : null;
-}
-
-/** Whether the lean pass path runs in this realm (memoised by renderPath.js). */
 export function leanPassesEnabled() {
-  const override = trackOverride();
-  return override !== null ? override : leanEnabled(PASSES_LEAN_DEFAULT);
+  return PASSES_LEAN_DEFAULT;
 }
 
 /** Pass kinds a variant is proven for. Three picks one program per (tone mapping, colour space). */

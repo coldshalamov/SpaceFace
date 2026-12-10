@@ -5,28 +5,14 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import {
   LEAN_PROOFS_PER_PASS,
-  PASSES_LEAN_DEFAULT,
-  leanPassesEnabled,
   proveDrawable,
   readLeanPassStats,
   requestLeanProof,
 } from '../src/render/leanDrawProof.js';
 
-function withRenderPath(value, fn) {
-  const before = process.env.SF_RENDER_PATH;
-  if (value == null) delete process.env.SF_RENDER_PATH; else process.env.SF_RENDER_PATH = value;
-  resetRenderPathForTests();
-  try { return fn(); } finally {
-    if (before === undefined) delete process.env.SF_RENDER_PATH; else process.env.SF_RENDER_PATH = before;
-    resetRenderPathForTests();
-  }
-}
-
-// A renderer whose properties records are stable objects, like three's WebGLProperties.
 function harness() {
   const records = new Map();
   const draws = [];
@@ -68,14 +54,13 @@ function body(material) {
 
 const scene = { traverse() {} };
 
-test('track C runs lean by default; SF_RENDER_PATH=legacy is the one-line way back', () => {
-  assert.equal(PASSES_LEAN_DEFAULT, true);
-  withRenderPath(null, () => assert.equal(leanPassesEnabled(), true));
-  withRenderPath('lean', () => assert.equal(leanPassesEnabled(), true));
-  withRenderPath('legacy', () => assert.equal(leanPassesEnabled(), false));
-});
-
-test('a proven body draws plainly: no residency admission after its one bookkeeping draw', () => withRenderPath('lean', () => {
+test('a proven body draws plainly even with a legacy render or pass override', (t) => {
+  const prior = globalThis.__sfRfx;
+  globalThis.__sfRfx = { ...prior, renderPath: 'legacy', leanPasses: 'legacy' };
+  t.after(() => {
+    if (prior === undefined) delete globalThis.__sfRfx;
+    else globalThis.__sfRfx = prior;
+  });
   const { renderer, draws, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const material = new THREE.MeshBasicMaterial();
@@ -97,9 +82,9 @@ test('a proven body draws plainly: no residency admission after its one bookkeep
   assert.equal(residency.notes, 1, 'the first lean draw records residency/presentation once');
   assert.equal(mesh.__sfPresentedMaterial, material, 'fallback record exists so the body can never blink out');
   assert.equal(readLeanPassStats().leanDraws - before, 5);
-}));
+});
 
-test('a failed proof stamps nothing and the body keeps the full guard', () => withRenderPath('lean', () => {
+test('a failed proof stamps nothing and the body keeps the full guard', () => {
   const { renderer, draws, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
 
@@ -133,9 +118,9 @@ test('a failed proof stamps nothing and the body keeps the full guard', () => wi
   assert.equal(renderer.__sfCompileRefusalCount, 1);
   assert.equal(linking.__sfLeanProven, undefined, 'a refused draw never proves its body');
   textured.map.dispose();
-}));
+});
 
-test('a material.version bump invalidates the proof and returns the body to the guard', () => withRenderPath('lean', () => {
+test('a material.version bump invalidates the proof and returns the body to the guard', () => {
   const { renderer, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const material = new THREE.MeshBasicMaterial();
@@ -151,9 +136,9 @@ test('a material.version bump invalidates the proof and returns the body to the 
     assert.equal(residency.admits, 1, 'the re-versioned material is checked by the full guard');
     assert.equal(mesh.__sfLeanProven, null, 'the stale proof is dropped');
   } finally { guard.restore(); }
-}));
+});
 
-test('texture re-version, disposal and a geometry swap each invalidate the proof', () => withRenderPath('lean', () => {
+test('texture re-version, disposal and a geometry swap each invalidate the proof', () => {
   const { renderer, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const material = new THREE.MeshBasicMaterial();
@@ -186,45 +171,29 @@ test('texture re-version, disposal and a geometry swap each invalidate the proof
     renderer.renderBufferDirect(null, scene, swapped, material, mesh, null);
     assert.equal(residency.admits, 3, 'a different geometry is never drawn on the old proof');
   } finally { guard.restore(); }
-}));
-
-test('legacy path, off-screen admission passes and exact touches keep the full guard', () => {
-  withRenderPath('legacy', () => {
-    const { renderer, residency, link } = harness();
-    const guard = createUnreadyDrawableGuard(renderer);
-    const material = new THREE.MeshBasicMaterial();
-    link(material);
-    const mesh = body(material);
-    assert.equal(proveDrawable(mesh, { renderer }).proven, true, 'proof itself is path-neutral');
-    guard.hide(scene);
-    try {
-      renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
-      renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
-    } finally { guard.restore(); }
-    assert.equal(residency.admits, 2, 'legacy never takes the plain branch');
-  });
-  withRenderPath('lean', () => {
-    const { renderer, residency, link } = harness();
-    const guard = createUnreadyDrawableGuard(renderer);
-    const material = new THREE.MeshBasicMaterial();
-    link(material);
-    const mesh = body(material);
-    assert.equal(proveDrawable(mesh, { renderer }).proven, true);
-    const before = readLeanPassStats().leanDraws;
-    // Outside a presented pass (admission, residency proxy, compile slices) the guard is untouched.
-    renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
-    guard.hide(scene);
-    try {
-      renderer.__sfExactTargetTouch = true;
-      renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
-      renderer.__sfExactTargetTouch = false;
-    } finally { guard.restore(); }
-    assert.equal(readLeanPassStats().leanDraws - before, 0, 'neither an off-screen pass nor an exact touch is a lean draw');
-    assert.equal(residency.notes, 0, 'an exact-target touch is not a presented lean draw');
-  });
 });
 
-test('the flight scene a presented pass opened is proven by clean draws; other scenes and opt-outs are not', () => withRenderPath('lean', () => {
+test('off-screen admission passes and exact touches keep the full guard', () => {
+  const { renderer, residency, link } = harness();
+  const guard = createUnreadyDrawableGuard(renderer);
+  const material = new THREE.MeshBasicMaterial();
+  link(material);
+  const mesh = body(material);
+  assert.equal(proveDrawable(mesh, { renderer }).proven, true);
+  const before = readLeanPassStats().leanDraws;
+  // Outside a presented pass (admission, residency proxy, compile slices) the guard is untouched.
+  renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
+  guard.hide(scene);
+  try {
+    renderer.__sfExactTargetTouch = true;
+    renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
+    renderer.__sfExactTargetTouch = false;
+  } finally { guard.restore(); }
+  assert.equal(readLeanPassStats().leanDraws - before, 0, 'neither an off-screen pass nor an exact touch is a lean draw');
+  assert.equal(residency.notes, 0, 'an exact-target touch is not a presented lean draw');
+});
+
+test('the flight scene a presented pass opened is proven by clean draws; other scenes and opt-outs are not', () => {
   const { renderer, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const flight = { traverse() {} };
@@ -261,9 +230,9 @@ test('the flight scene a presented pass opened is proven by clean draws; other s
     assert.equal(renderer.__sfLeanPresentedScene, flight);
   } finally { guard.restore(); }
   assert.equal(renderer.__sfLeanPresentedScene, null, 'closing the pass forgets the scene');
-}));
+});
 
-test('proofs per presented pass are capped so a spawn burst spreads over frames', () => withRenderPath('lean', () => {
+test('proofs per presented pass are capped so a spawn burst spreads over frames', () => {
   const { renderer, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const flight = { traverse() {} };
@@ -282,9 +251,9 @@ test('proofs per presented pass are capped so a spawn burst spreads over frames'
   assert.equal(bodies.filter(b => b.__sfLeanProven).length, LEAN_PROOFS_PER_PASS);
   drawAll();
   assert.equal(bodies.filter(b => b.__sfLeanProven).length, bodies.length, 'the rest are proven next pass');
-}));
+});
 
-test('A -> B -> A on a proven body keeps the record on A, so an unready C falls back to A', () => withRenderPath('lean', () => {
+test('A -> B -> A on a proven body keeps the record on A, so an unready C falls back to A', () => {
   const { renderer, draws, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const flight = { traverse() {} };
@@ -306,9 +275,9 @@ test('A -> B -> A on a proven body keeps the record on A, so an unready C falls 
     draw(c);
     assert.deepEqual(draws.map(d => d.material), [a], 'the unready swap keeps the look actually on screen');
   } finally { guard.restore(); }
-}));
+});
 
-test('a geometry released or refilled after its proof goes back to the guard', () => withRenderPath('lean', () => {
+test('a geometry released or refilled after its proof goes back to the guard', () => {
   const { renderer, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const flight = { traverse() {} };
@@ -329,9 +298,9 @@ test('a geometry released or refilled after its proof goes back to the guard', (
     renderer.renderBufferDirect(null, flight, mesh.geometry, material, mesh, null);
     assert.equal(residency.admits, 2, 'a refill that cleared the residency stamp is checked by the guard');
   } finally { guard.restore(); }
-}));
+});
 
-test('a swapped-in material falls back to the guard and keeps the last proven look', () => withRenderPath('lean', () => {
+test('a swapped-in material falls back to the guard and keeps the last proven look', () => {
   const { renderer, draws, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const proven = new THREE.MeshBasicMaterial();
@@ -347,9 +316,9 @@ test('a swapped-in material falls back to the guard and keeps the last proven lo
     assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, cold, mesh, null), 'drawn');
   } finally { guard.restore(); }
   assert.deepEqual(draws.map(d => d.material), [proven, proven], 'the unlinked swap draws the last proven material');
-}));
+});
 
-test('a new light state sends the body through the guard once, then its proof covers both states', () => withRenderPath('lean', () => {
+test('a new light state sends the body through the guard once, then its proof covers both states', () => {
   const { renderer, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const material = new THREE.MeshBasicMaterial();
@@ -374,9 +343,9 @@ test('a new light state sends the body through the guard once, then its proof co
     renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null);
     assert.equal(residency.admits, 1, 'passes that alternate light states both stay lean');
   } finally { guard.restore(); }
-}));
+});
 
-test('tone-mapping, colour-space and sprite-sheet changes invalidate the proof', () => withRenderPath('lean', () => {
+test('tone-mapping, colour-space and sprite-sheet changes invalidate the proof', () => {
   const { renderer, residency, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const material = new THREE.MeshBasicMaterial();
@@ -411,9 +380,9 @@ test('tone-mapping, colour-space and sprite-sheet changes invalidate the proof',
     renderer.renderBufferDirect(null, scene, pool.geometry, sprite, pool, null);
     assert.equal(residency.admits, 2, 'a swapped sheet goes back through the guard');
   } finally { guard.restore(); }
-}));
+});
 
-test('a material re-versioned every frame is not re-proven every pass', () => withRenderPath('lean', () => {
+test('a material re-versioned every frame is not re-proven every pass', () => {
   const { renderer, link } = harness();
   const guard = createUnreadyDrawableGuard(renderer);
   const flight = { traverse() {} };
@@ -427,4 +396,4 @@ test('a material re-versioned every frame is not re-proven every pass', () => wi
     material.needsUpdate = true;
   }
   assert.equal(readLeanPassStats().proofs - before, 1, 'one proof, then the churning body waits on the guard');
-}));
+});

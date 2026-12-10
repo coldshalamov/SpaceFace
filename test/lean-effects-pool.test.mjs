@@ -3,19 +3,16 @@
 // 1. The vertex-stage age maths (mirrored in JS by evaluateGpuRecord) equals the legacy CPU
 //    integrators at 10 ages per recipe: shards (every _spawnParticle recipe), trail streaks and
 //    smoke puffs. The legacy steppers below are independent copies of the code the pool replaces.
-// 2. Spawn counts per recipe are equal on the legacy and lean paths of the real vfx owner.
+// 2. The real VFX owner sends each recipe to the GPU pool.
 // 3. Clock, rebase, clear, admission and upload contracts.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import {
-  EFFECTS_LEAN_DEFAULT,
   GPU_PARTICLE_RECORD_STRIDE,
   createGpuParticlePool,
-  effectsLeanEnabled,
   evaluateGpuRecord,
 } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
@@ -120,25 +117,6 @@ function close(actual, expected, tol, label) {
   assert.ok(Math.abs(actual - expected) <= tol * Math.max(1, Math.abs(expected)),
     `${label}: ${actual} vs legacy ${expected}`);
 }
-
-test('effects lean path is on by default and SF_RENDER_PATH can force either way', () => {
-  assert.equal(EFFECTS_LEAN_DEFAULT, true);
-  const saved = globalThis.__sfRfx;
-  try {
-    globalThis.__sfRfx = undefined;
-    resetRenderPathForTests();
-    assert.equal(effectsLeanEnabled(), EFFECTS_LEAN_DEFAULT);
-    globalThis.__sfRfx = { renderPath: 'lean' };
-    resetRenderPathForTests();
-    assert.equal(effectsLeanEnabled(), true);
-    globalThis.__sfRfx = { renderPath: 'legacy' };
-    resetRenderPathForTests();
-    assert.equal(effectsLeanEnabled(), false);
-  } finally {
-    globalThis.__sfRfx = saved;
-    resetRenderPathForTests();
-  }
-});
 
 test('shard age maths equals the legacy CPU integrator at 10 ages per recipe', () => {
   for (const [name, r] of Object.entries(SHARD_RECIPES)) {
@@ -495,10 +473,8 @@ test('a quality resize frees the old GPU buffers', () => {
   assert.ok(family.geometry.getAttribute('position'), 'the base geometry carries over');
 });
 
-// ---- the real vfx owner, legacy vs lean ----------------------------------------------------------
-function makeOwner(path) {
-  globalThis.__sfRfx = { renderPath: path };
-  resetRenderPathForTests();
+// ---- the real VFX owner ------------------------------------------------------------------------
+function makeOwner() {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
   const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex() };
   const scene = new THREE.Scene();
@@ -531,48 +507,31 @@ function seededRandom(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-function countSpawns(path, recipe) {
-  // three.js mints material/geometry UUIDs from Math.random, so the lean pool's construction
-  // would shift a stream seeded before init; seed after construction, before the recipe.
-  const owner = makeOwner(path);
+function countSpawns(owner, recipe) {
+  // Three.js uses Math.random for UUIDs, so seed after the owner builds its meshes.
   const saved = Math.random;
   Math.random = seededRandom(7);
   try {
     recipe(owner);
-    const s = owner.system;
-    if (path === 'lean') {
-      const pool = s._leanEffects;
-      assert.ok(pool, 'lean owner builds the GPU pool');
-      return {
-        particles: pool.families.shard.spawned,
-        puffs: pool.families.puff ? pool.families.puff.spawned : 0,
-        streaks: pool.families.streak.spawned,
-        cpuParticles: s._liveCount,
-        cpuSprites: s._liveSpriteCount,
-        cpuStreaks: s._liveTrailStreakCount,
-      };
-    }
-    assert.equal(s._leanEffects, null, 'legacy owner builds no GPU pool');
-    let puffs = 0;
-    for (let k = 0; k < s._liveSpriteCount; k++) if (s._spr[s._activeSprites[k]].kind === 2) puffs++;
+    const pool = owner.system._leanEffects;
     return {
-      particles: s._liveCount,
-      puffs,
-      streaks: s._liveTrailStreakCount,
+      shard: pool.families.shard.spawned,
+      puff: pool.families.puff.spawned,
+      streak: pool.families.streak.spawned,
     };
   } finally {
     Math.random = saved;
   }
 }
 
-const OWNER_RECIPES = {
-  'damage smoke (wound smoke, embers, flame)': ({ system, player }) => {
+const OWNER_RECIPES = [
+  ['damage smoke (wound smoke, embers, flame)', ['shard'], ({ system, player }) => {
     for (let k = 0; k < 12; k++) system._emitDamageSmoke(player, 0.04, 0.05);
-  },
-  'hull dust wake': ({ system, state }) => {
+  }],
+  ['hull dust wake', ['shard'], ({ system, state }) => {
     for (let k = 0; k < 6; k++) { state.simTime += 0.2; system._hullDustWakeLastStep = null; system._updateHullDustWake(); }
-  },
-  'projectile trail particles + streak': ({ system }) => {
+  }],
+  ['projectile trail particles + streak', ['shard', 'puff', 'streak'], ({ system }) => {
     const diag = system._projectileTrailDiag;
     const base = {
       class: 'kinetic', origin: { x: 1, z: 2 }, vel: { x: 300, z: 0 }, backVel: { x: -1, z: 0 },
@@ -584,149 +543,131 @@ const OWNER_RECIPES = {
       ...base, mode: 'propelled', emitSmoke: true,
       streak: { width: 0.3, length: 3, opacity: 0.7 }, sprite: { size0: 0.6, size1: 2.4, aspect: 2.5 },
     }, diag);
-  },
-  'smoke puffs (engine cough, impact puff, thermal patch)': ({ system }) => {
+  }],
+  ['smoke puffs (engine cough, impact puff, thermal patch)', ['puff'], ({ system }) => {
     system._spawnSprite(2, 4, 0.05, 2, 0.4, 0.9, 2.8, 0.5, 0, '#18181c', 5, 0, 1.4, 0.3);
     system._spawnSprite(2, 0, 0.1, 0, 0.42, 0.8, 2.6, 0.32, 0, '#999999', 0, 0);
     system._drawThermalMark({ position: { x: 5, z: 5 }, radius: 6, life: 0.6 });
-  },
-};
+  }],
+];
 
-test('spawn counts per recipe are equal on the legacy and lean paths', () => {
-  const saved = globalThis.__sfRfx;
+test('the VFX owner builds the GPU pool even with a legacy render override', (t) => {
+  const prior = globalThis.__sfRfx;
+  globalThis.__sfRfx = { ...prior, renderPath: 'legacy' };
+  t.after(() => {
+    if (prior === undefined) delete globalThis.__sfRfx;
+    else globalThis.__sfRfx = prior;
+  });
+  const { system } = makeOwner();
   try {
-    for (const [name, recipe] of Object.entries(OWNER_RECIPES)) {
-      const legacy = countSpawns('legacy', recipe);
-      const lean = countSpawns('lean', recipe);
-      assert.ok(legacy.particles + legacy.puffs + legacy.streaks > 0, `${name}: the recipe spawns`);
-      assert.equal(lean.particles, legacy.particles, `${name}: particle count`);
-      assert.equal(lean.puffs, legacy.puffs, `${name}: puff count`);
-      assert.equal(lean.streaks, legacy.streaks, `${name}: streak count`);
-      assert.equal(lean.cpuParticles, 0, `${name}: no CPU-integrated particle under lean`);
-      assert.equal(lean.cpuStreaks, 0, `${name}: no CPU-integrated streak under lean`);
-    }
+    assert.ok(system._leanEffects, 'the VFX owner always builds the GPU pool');
   } finally {
-    globalThis.__sfRfx = saved;
-    resetRenderPathForTests();
+    system.destroy();
+  }
+});
+
+test('live VFX recipes send particles, puffs and streaks to the GPU pool', () => {
+  for (const [name, families, recipe] of OWNER_RECIPES) {
+    const owner = makeOwner();
+    try {
+      const counts = countSpawns(owner, recipe);
+      assert.deepEqual(Object.keys(counts).filter((family) => counts[family] > 0), families, name);
+    } finally {
+      owner.system.destroy();
+    }
   }
 });
 
 test('the lean owner ages records on the effects clock, and a held frame holds them', () => {
-  const saved = globalThis.__sfRfx;
-  try {
-    const { system } = makeOwner('lean');
-    const c = new THREE.Color('#ff8040');
-    const slot = system._spawnParticle(0, 0, 10, 0, 1, 2, 0.5, c, c, 1.2, 0, 0);
-    assert.equal(typeof slot, 'number');
-    system.update(H);
-    const pool = system._leanEffects;
-    const first = pool.evaluate('shard', slot);
-    assert.ok(first, 'drawn after its first frame');
-    close(first.x, 10 * (1 - 1.2 * H) * H, 1e-4, 'one legacy step');
-    assert.equal(system.inspect().liveParticles, pool.liveCount('shard'), 'diagnostics count GPU records');
-    assert.ok(pool.liveCount('shard') >= 1);
-    system.update(0);
-    assert.equal(pool.evaluate('shard', slot).x, first.x, 'a zero-delta frame holds the particle');
-    // The owner's held frame (world step 0) returns before any integrator runs, so the legacy
-    // pool never wrote a hit-stop spawn until time resumed; the lean pool is not advanced or
-    // committed either, and the spawn appears one step in when the world moves again.
-    const heldSlot = system._spawnParticle(3, 4, 10, 0, 1, 2, 0.5, c, c, 1.2, 0, 0);
-    system.update(0);
-    assert.equal(pool.evaluate('shard', heldSlot), null, 'a hold spawn waits for the world, as legacy');
-    system.update(H);
-    const resumed = pool.evaluate('shard', heldSlot);
-    assert.ok(resumed, 'drawn on the first moving frame');
-    close(resumed.x, system._toLocalXZ(3, 4, {}).x + 10 * (1 - 1.2 * H) * H, 1e-4, 'one legacy step from its spawn');
-    const beforeShift = pool.evaluate('shard', slot).x;
-    system.reprojectFrame(7, 0);
-    close(pool.evaluate('shard', slot).x, beforeShift + 7, 1e-5, 'origin rebase carries GPU records');
-    system._clearWorldTransientMatter();
-    assert.equal(pool.liveCount('shard'), 0, 'a new world drops GPU records');
-    const roots = system._vfxOwnerRoots();
-    for (const mesh of pool.meshes()) {
-      assert.ok(roots.includes(mesh), `${mesh.name} is a VFX owner root`);
-      assert.match(mesh.name, /^SF_VFX_.*_sprite_instances$/, 'admitted to the first-flight compile');
-      assert.equal(mesh.userData.sfLeanProof, true, 'opted in to the lean draw proof');
-    }
-  } finally {
-    globalThis.__sfRfx = saved;
-    resetRenderPathForTests();
+  const { system } = makeOwner();
+  const c = new THREE.Color('#ff8040');
+  const slot = system._spawnParticle(0, 0, 10, 0, 1, 2, 0.5, c, c, 1.2, 0, 0);
+  assert.equal(typeof slot, 'number');
+  system.update(H);
+  const pool = system._leanEffects;
+  const first = pool.evaluate('shard', slot);
+  assert.ok(first, 'drawn after its first frame');
+  close(first.x, 10 * (1 - 1.2 * H) * H, 1e-4, 'one legacy step');
+  assert.equal(system.inspect().liveParticles, pool.liveCount('shard'), 'diagnostics count GPU records');
+  assert.ok(pool.liveCount('shard') >= 1);
+  system.update(0);
+  assert.equal(pool.evaluate('shard', slot).x, first.x, 'a zero-delta frame holds the particle');
+  // The owner's held frame (world step 0) returns before any integrator runs, so the legacy
+  // pool never wrote a hit-stop spawn until time resumed; the lean pool is not advanced or
+  // committed either, and the spawn appears one step in when the world moves again.
+  const heldSlot = system._spawnParticle(3, 4, 10, 0, 1, 2, 0.5, c, c, 1.2, 0, 0);
+  system.update(0);
+  assert.equal(pool.evaluate('shard', heldSlot), null, 'a hold spawn waits for the world, as legacy');
+  system.update(H);
+  const resumed = pool.evaluate('shard', heldSlot);
+  assert.ok(resumed, 'drawn on the first moving frame');
+  close(resumed.x, system._toLocalXZ(3, 4, {}).x + 10 * (1 - 1.2 * H) * H, 1e-4, 'one legacy step from its spawn');
+  const beforeShift = pool.evaluate('shard', slot).x;
+  system.reprojectFrame(7, 0);
+  close(pool.evaluate('shard', slot).x, beforeShift + 7, 1e-5, 'origin rebase carries GPU records');
+  system._clearWorldTransientMatter();
+  assert.equal(pool.liveCount('shard'), 0, 'a new world drops GPU records');
+  const roots = system._vfxOwnerRoots();
+  for (const mesh of pool.meshes()) {
+    assert.ok(roots.includes(mesh), `${mesh.name} is a VFX owner root`);
+    assert.match(mesh.name, /^SF_VFX_.*_sprite_instances$/, 'admitted to the first-flight compile');
+    assert.equal(mesh.userData.sfLeanProof, true, 'opted in to the lean draw proof');
   }
 });
 
 test('on an integrated GPU the lean owner charges smoke to the sprite budget and keeps it alive', () => {
-  const saved = globalThis.__sfRfx;
-  try {
-    const { system, state } = makeOwner('lean');
-    state.render.gpu = { tier: 'integrated' };
-    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 4000);
-    camera.position.set(0, 300, 0);
-    state.render.camera = camera;
-    for (let k = 0; k < 20; k++) system._spawnSprite(2, k * 3, 0.1, 40, 4, 1, 2.5, 0.4, 0, '#777777', 0, 0);
-    system.update(H);
-    const pool = system._leanEffects;
-    assert.equal(pool.liveCount('puff'), 20, 'no puff is evicted by the budget');
-    let drawn = 0;
-    for (let slot = 0; slot < pool.families.puff.highWater; slot++) if (pool.evaluate('puff', slot)) drawn++;
-    assert.equal(drawn, 14, 'the flipSmoke bucket cap limits what draws');
-    assert.ok(system._spriteBatches.budgetDropped >= 6, 'hidden puffs count as budget drops');
-    assert.ok(system._spriteBatches.overdrawArea > 0, 'drawn smoke is charged to the overdraw area');
-    // Heavy fight: shock rings already spent the overdraw area, so from the fifth puff on the
-    // smoke waits (legacy wrote smoke last, against what flashes and rings left).
-    for (let k = 0; k < 2; k++) system._spawnSprite(1, 0, 0.5, 40, 2, 500, 520, 0.8, 0, '#88ccff', 0, 0);
-    system.update(H);
-    assert.ok(system._liveSpriteCount >= 2, 'the sprite pass runs in full');
-    drawn = 0;
-    for (let slot = 0; slot < pool.families.puff.highWater; slot++) if (pool.evaluate('puff', slot)) drawn++;
-    assert.equal(drawn, 4, 'only the always-admitted first four puffs draw over a spent budget');
-    assert.equal(pool.liveCount('puff'), 20, 'and every puff is still alive');
-    state.render.gpu = { tier: 'discrete' };
-    system.update(H);
-    drawn = 0;
-    for (let slot = 0; slot < pool.families.puff.highWater; slot++) if (pool.evaluate('puff', slot)) drawn++;
-    assert.equal(drawn, 20, 'off budget every puff draws');
-  } finally {
-    globalThis.__sfRfx = saved;
-    resetRenderPathForTests();
-  }
+  const { system, state } = makeOwner();
+  state.render.gpu = { tier: 'integrated' };
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 4000);
+  camera.position.set(0, 300, 0);
+  state.render.camera = camera;
+  for (let k = 0; k < 20; k++) system._spawnSprite(2, k * 3, 0.1, 40, 4, 1, 2.5, 0.4, 0, '#777777', 0, 0);
+  system.update(H);
+  const pool = system._leanEffects;
+  assert.equal(pool.liveCount('puff'), 20, 'no puff is evicted by the budget');
+  let drawn = 0;
+  for (let slot = 0; slot < pool.families.puff.highWater; slot++) if (pool.evaluate('puff', slot)) drawn++;
+  assert.equal(drawn, 14, 'the flipSmoke bucket cap limits what draws');
+  assert.ok(system._spriteBatches.budgetDropped >= 6, 'hidden puffs count as budget drops');
+  assert.ok(system._spriteBatches.overdrawArea > 0, 'drawn smoke is charged to the overdraw area');
+  // Heavy fight: shock rings already spent the overdraw area, so from the fifth puff on the
+  // smoke waits (legacy wrote smoke last, against what flashes and rings left).
+  for (let k = 0; k < 2; k++) system._spawnSprite(1, 0, 0.5, 40, 2, 500, 520, 0.8, 0, '#88ccff', 0, 0);
+  system.update(H);
+  assert.ok(system._liveSpriteCount >= 2, 'the sprite pass runs in full');
+  drawn = 0;
+  for (let slot = 0; slot < pool.families.puff.highWater; slot++) if (pool.evaluate('puff', slot)) drawn++;
+  assert.equal(drawn, 4, 'only the always-admitted first four puffs draw over a spent budget');
+  assert.equal(pool.liveCount('puff'), 20, 'and every puff is still alive');
+  state.render.gpu = { tier: 'discrete' };
+  system.update(H);
+  drawn = 0;
+  for (let slot = 0; slot < pool.families.puff.highWater; slot++) if (pool.evaluate('puff', slot)) drawn++;
+  assert.equal(drawn, 20, 'off budget every puff draws');
 });
 
 test('the opening hold keeps lean spawns out, like the legacy pool', () => {
-  const saved = globalThis.__sfRfx;
-  try {
-    const { system, state } = makeOwner('lean');
-    getLoadSession(state.render).holds.vfxFrozen = true;
-    const c = new THREE.Color('#ffffff');
-    assert.equal(system._spawnParticle(0, 0, 1, 0, 1, 1, 1, c, c, 1, 0, 0), null);
-    assert.equal(system._leanEffects.stats.spawns, 0);
-  } finally {
-    globalThis.__sfRfx = saved;
-    resetRenderPathForTests();
-  }
+  const { system, state } = makeOwner();
+  getLoadSession(state.render).holds.vfxFrozen = true;
+  const c = new THREE.Color('#ffffff');
+  assert.equal(system._spawnParticle(0, 0, 1, 0, 1, 1, 1, c, c, 1, 0, 0), null);
+  assert.equal(system._leanEffects.stats.spawns, 0);
 });
 
 test('destroy releases the lean families from the dynamic upload coordinator', () => {
-  const saved = globalThis.__sfRfx;
-  try {
-    globalThis.__sfRfx = { renderPath: 'lean' };
-    resetRenderPathForTests();
-    // makeOwner's scene has no coordinator; build one first so the families register as owners.
-    const scene = new THREE.Scene();
-    const coordinator = createDynamicBufferCoordinator(scene);
-    const { system, state } = makeOwner('lean');
-    state.render.scene = scene;
-    system._initLeanEffects(scene, 64);
-    const poolOwners = () => coordinator.owners.filter((owner) => /^vfx-gpu-pool-/.test(owner.id));
-    assert.ok(poolOwners().length >= 2, 'the lean families register as upload owners');
-    const pool = system._leanEffects;
-    const meshes = pool.meshes();
-    system.destroy();
-    assert.deepEqual(poolOwners().map((owner) => owner.id), [], 'no vfx-gpu-pool owner outlives destroy');
-    assert.equal(system._leanEffects, null);
-    for (const mesh of meshes) assert.equal(mesh.parent, null, `${mesh.name} is detached`);
-    coordinator.dispose();
-  } finally {
-    globalThis.__sfRfx = saved;
-    resetRenderPathForTests();
-  }
+  // makeOwner's scene has no coordinator; build one first so the families register as owners.
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const { system, state } = makeOwner();
+  state.render.scene = scene;
+  system._initLeanEffects(scene, 64);
+  const poolOwners = () => coordinator.owners.filter((owner) => /^vfx-gpu-pool-/.test(owner.id));
+  assert.ok(poolOwners().length >= 2, 'the lean families register as upload owners');
+  const pool = system._leanEffects;
+  const meshes = pool.meshes();
+  system.destroy();
+  assert.deepEqual(poolOwners().map((owner) => owner.id), [], 'no vfx-gpu-pool owner outlives destroy');
+  assert.equal(system._leanEffects, null);
+  for (const mesh of meshes) assert.equal(mesh.parent, null, `${mesh.name} is detached`);
+  coordinator.dispose();
 });

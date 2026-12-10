@@ -43,7 +43,6 @@ import {
 import { createRenderTableWriter } from './renderTable.js';
 import { SimEventRingProducer } from './simEventRing.js';
 import { buildLeanDurable, writeLeanTurnRecords } from './leanTurnPublish.js';
-import { setRenderPathFromInit } from '../runtime/renderPath.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketWriter,
@@ -132,8 +131,7 @@ function releasePoseTableTransfer(msg) {
 // init message carries a table descriptor: one feed for the renderer whatever the transport. It is
 // read-only of sim state, latest wins, nobody replies.
 //
-// Under SF_RENDER_PATH=lean (the init's renderPath, setRenderPathFromInit) plus an event ring
-// descriptor, the worker stops replying. Each turn's projected reply is fanned out instead:
+// With an event ring descriptor, each turn's projected reply is fanned out instead:
 // ordered records into the event ring (simEventRing.js), the rare ordered items onto the durable
 // channel (one `leanDurable` message, never merged, never dropped). The wire contract is written
 // out in simGameplayFactChannel.js. The worker's clock then runs free on its own fixed 60 Hz
@@ -246,9 +244,6 @@ function configureLeanTransport(msg, result = null) {
     result.storageOps = Array.isArray(result.storageOps) && result.storageOps.length
       ? carriedStorage.concat(result.storageOps) : carriedStorage;
   }
-  // Every init sets the switch, an absent value included: renderPath.js is one module instance per
-  // realm, so a lean value must not leak into a later legacy init.
-  setRenderPathFromInit(msg.renderPath);
   renderTableWriter = null;
   renderTableLifecycle = localClock.lifecycleGeneration;
   lean.enabled = false;

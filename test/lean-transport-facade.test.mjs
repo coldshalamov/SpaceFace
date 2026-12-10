@@ -16,12 +16,10 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
 import { createLeanTransport, LEAN_FRAME_BUDGET_MS } from '../src/core/leanTransport.js';
 import { SimEventRingConsumer } from '../src/core/simEventRing.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { applyFacadeHotFields } from '../scripts/lib/simReadModel.mjs';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
-delete process.env.SF_RENDER_PATH;
 
 function waitFor(predicate, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
@@ -112,8 +110,6 @@ function facadeOf(state) {
 // ---- the two lanes -----------------------------------------------------------------------------
 
 function makeLane(t, path, { forward = null } = {}) {
-  process.env.SF_RENDER_PATH = path;
-  resetRenderPathForTests();
   const posts = [];
   let receive = null;
   const state = {
@@ -123,23 +119,16 @@ function makeLane(t, path, { forward = null } = {}) {
     tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {},
   };
   const { bus, log, windows } = recordingBus();
-  let lane;
-  try {
-    lane = createSimLaneRuntime({
-      state, registry: {}, bus,
-      flags: { lane: 'worker', warnings: [] },
-      clockMode: 'worker-local',
-      channelFactory: () => ({
-        terminate() {},
-        post(msg) { posts.push(msg); forward?.(msg); },
-        onMessage(h) { receive = h; },
-      }),
-    });
-  } finally {
-    // The switch is read once, when the lane is made; the in-realm worker's init must decide alone.
-    delete process.env.SF_RENDER_PATH;
-    resetRenderPathForTests();
-  }
+  const lane = createSimLaneRuntime({
+    state, registry: {}, bus,
+    flags: { lane: 'worker', warnings: [] },
+    clockMode: 'worker-local',
+    channelFactory: () => ({
+      terminate() {},
+      post(msg) { posts.push(msg); forward?.(msg); },
+      onMessage(h) { receive = h; },
+    }),
+  });
   assert.ok(lane, `${path} lane installed`);
   t.after(() => { try { lane.close(); } catch (_) { /* best-effort teardown */ } });
   const diag = () => lane.getDiagnostics();
@@ -181,7 +170,7 @@ async function startWorker(tag) {
     durables: () => posts.filter((message) => message.kind === LEAN_DURABLE_KIND),
     async init(extra) {
       send({ kind: 'init', seq: `${tag}-init`, profile: 'production', clockMode: 'worker-local', timeScale: 0,
-        seed: 4242, settings: {}, scenarioContract: SCENARIO, renderPath: 'lean', ...extra });
+        seed: 4242, settings: {}, scenarioContract: SCENARIO, ...extra });
       await waitFor(() => posts.some((message) => message.kind === 'ready' || message.kind === 'error'));
       check();
       return posts.find((message) => message.kind === 'ready');
@@ -266,11 +255,9 @@ async function runParity(t, { ringMode, tag, script = SCRIPT }) {
   const legacyLane = makeLane(t, 'legacy');
   const init = leanLane.posts[0];
   assert.equal(init.kind, 'init');
-  assert.equal(init.renderPath, 'lean', 'the lean lane asks the worker for lean');
   assert.ok(init.renderTable, 'the lean lane hands the worker its render table');
   assert.ok(init.eventRing instanceof SharedArrayBuffer, 'and its shared event ring');
   const legacyInit = legacyLane.posts[0];
-  assert.equal(legacyInit.renderPath, undefined, 'a legacy lane never asks for lean');
   assert.equal(legacyInit.eventRing, undefined, 'a legacy lane has no ring');
   assert.ok(legacyInit.renderTable, 'a legacy lane still sends its render table');
 

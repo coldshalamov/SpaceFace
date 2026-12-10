@@ -1209,9 +1209,6 @@ function withDebugFlight(url) {
   // E2 per-system worker profile on the same run. The lane reads this at init; without it the
   // step cost is a single number with no owner and the next edit is a guess.
   u.searchParams.set('simProfile', '1');
-  // --render-path=legacy|lean times the old frame against the rebuilt one on the same route.
-  const renderPath = argv.renderPath || argv['render-path'];
-  if (renderPath) u.searchParams.set('SF_RENDER_PATH', String(renderPath));
   return String(u);
 }
 

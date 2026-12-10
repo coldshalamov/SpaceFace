@@ -6,7 +6,6 @@ import * as THREE from 'three';
 
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import {
   LEAN_PASS_OFFSCREEN,
@@ -71,21 +70,6 @@ function withStrict(on, fn) {
   const was = manifestStrict();
   setManifestStrict(on);
   try { return fn(); } finally { setManifestStrict(was); }
-}
-
-function withRenderPath(value, fn) {
-  const before = process.env.SF_RENDER_PATH;
-  if (value == null) delete process.env.SF_RENDER_PATH; else process.env.SF_RENDER_PATH = value;
-  resetRenderPathForTests();
-  const done = () => {
-    if (before === undefined) delete process.env.SF_RENDER_PATH; else process.env.SF_RENDER_PATH = before;
-    resetRenderPathForTests();
-  };
-  let out;
-  try { out = fn(); } catch (error) { done(); throw error; }
-  if (out && typeof out.then === 'function') return out.finally(done);
-  done();
-  return out;
 }
 
 test('node --test runs the manifest strict: a missing family is a test failure, not a warning', () => {
@@ -239,20 +223,14 @@ test('strict manifest: an unmanifested family in flight is a test failure, never
   });
 });
 
-test('legacy records no miss for an unmanifested body; lean latches one every time', () => {
+test('every unmanifested body sighting records a miss', () => {
   const ledger = manifestProofLedger();
   const gap = { data: { lootTableId: 'no_such_hull' } };
   withStrict(false, () => {
     ledger.consumeMisses();
-    withRenderPath('legacy', () => {
-      assert.equal(noteUnmanifestedFamily('ship|legacy_gap', gap, () => {}), true, 'still a gap');
-      assert.equal(ledger.missPending(), false, 'legacy writes nothing to the ledger');
-    });
-    withRenderPath('lean', () => {
-      noteUnmanifestedFamily('ship|lean_gap', gap, () => {});
-      noteUnmanifestedFamily('ship|lean_gap', gap, () => {});
-      assert.equal(ledger.consumeMisses(), 2, 'every repeat latches: the warn-once dedupe never hides a miss');
-    });
+    noteUnmanifestedFamily('ship|gap', gap, () => {});
+    noteUnmanifestedFamily('ship|gap', gap, () => {});
+    assert.equal(ledger.consumeMisses(), 2, 'every repeat latches: the warn-once dedupe never hides a miss');
   });
 });
 
@@ -513,21 +491,19 @@ test('linked-program check: only a subject whose every material holds a live pro
 });
 
 test('a loading-phase residency prepare scans everything even with lean on (the skip is opt-in for flight)', async () => {
-  await withRenderPath('lean', async () => {
-    const { renderer, residentTexture, provenMesh } = proofRenderer();
-    const proven = provenMesh(residentTexture());
-    const cold = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.Texture() }));
-    const root = new THREE.Group();
-    root.add(proven, cold);
-    assert.equal(leanResidencyProofCurrent(proven, renderer), true);
-    const loading = await prepareStartupGpuResidency(renderer, root, { ...prepareOptions });
-    assert.equal(loading.leanProvenSkipped, undefined, 'no skip unless the in-flight caller asks');
-    assert.equal(loading.textures, 2);
-    const adoption = await prepareStartupGpuResidency(renderer, root, {
-      ...prepareOptions, skipLeanProven: true, ignoreResidentStamps: true,
-    });
-    assert.equal(adoption.leanProvenSkipped, undefined, 'a context restore never skips, even when asked');
+  const { renderer, residentTexture, provenMesh } = proofRenderer();
+  const proven = provenMesh(residentTexture());
+  const cold = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.Texture() }));
+  const root = new THREE.Group();
+  root.add(proven, cold);
+  assert.equal(leanResidencyProofCurrent(proven, renderer), true);
+  const loading = await prepareStartupGpuResidency(renderer, root, { ...prepareOptions });
+  assert.equal(loading.leanProvenSkipped, undefined, 'no skip unless the in-flight caller asks');
+  assert.equal(loading.textures, 2);
+  const adoption = await prepareStartupGpuResidency(renderer, root, {
+    ...prepareOptions, skipLeanProven: true, ignoreResidentStamps: true,
   });
+  assert.equal(adoption.leanProvenSkipped, undefined, 'a context restore never skips, even when asked');
 });
 
 test('the proof epoch reads as a plain integer without allocating a stats copy', () => {
