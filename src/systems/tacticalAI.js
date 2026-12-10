@@ -49,7 +49,7 @@ import {
   cohortRecipeFromEntity,
   createFodderCohortDirector,
 } from '../ai/fodderCohort.js';
-import { ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
+import { activityClassificationCurrent, ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, entityIndexVersion } from '../world/livingWorldViews.js';
 import { applySpecialistCounterplay } from '../ai/specialistCounterplay.js';
@@ -836,7 +836,11 @@ export function createTacticalAISystem({
         counterplayBindingVersion = bindingVersion;
       }
       if (phOn) { ph.record('tacticalAI.pre', nowNs() - phT); phT = nowNs(); }
-      ensureActivityClassified(state);
+      // Version compare first: when this tick's frame is already classified at the current
+      // membership versions (an earlier owner classified, or a spawn/retire/type event
+      // updated the one moved body in place), ensure is a pure cache hit — skip its
+      // prune/tally refresh entirely. A stale version still pays the full ensure below.
+      if (!activityClassificationCurrent(state)) ensureActivityClassified(state);
       if (phOn) { ph.record('tacticalAI.classify', nowNs() - phT); phT = nowNs(); }
       // Quiet latch: no non-player needs AI think → skip cohort stamp, squad/fodder steps, stack
       // update, and maneuver replay. Probe think interest every tick (nextEventAtT / pins can flip
