@@ -46,12 +46,12 @@ export const STILLS = [
   { id: 'foundry-r1-t000', replay: 'swarm-r1', tick: 1, covers: 'Foundry round 1 reveal frame (start pocket)' },
   { id: 'foundry-wall-t100', replay: 'swarm-r1', tick: 100, covers: 'Foundry gatehouse wall tag, camera centred on the tag', look: { follow: 'scene:Foundry wall tag' } },
   { id: 'foundry-between-rounds', replay: 'swarm-chain', tick: 1200, covers: 'Foundry tally board on the gatehouse roof, camera centred on the board (round 1, lamps lit)', look: { follow: "scene:Kiln's tally board" } },
-  { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 400, covers: 'Iron Maw boss entry frame, camera centred on the boss', look: { follow: 'boss' } },
+  { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
   { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station' } },
-  { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb and core vortex in frame' },
-  { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb in frame' },
+  { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
+  { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },
 ];
 
 /** Hand-built spec for a space-level Swarm start (no behaviour-lock replay exists for these arenas). The host

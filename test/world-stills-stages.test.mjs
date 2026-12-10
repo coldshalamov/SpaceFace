@@ -21,12 +21,12 @@ const PLACE_STILLS = {
   'foundry-r1-t000': 'Foundry round 1 reveal frame (start pocket)',
   'foundry-wall-t100': 'Foundry gatehouse wall tag, camera centred on the tag',
   'foundry-between-rounds': 'Foundry tally board on the gatehouse roof, camera centred on the board (round 1, lamps lit)',
-  'boss-arena-iron-maw-entry': 'Iron Maw boss entry frame, camera centred on the boss',
+  'boss-arena-iron-maw-entry': 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)',
   'helios-apron-t300': 'Helios apron from Adventure flight (tick 300)',
   'helios-berth': 'Helios station berths, camera centred on the station',
   'yard-station': 'Ceres yard station, camera centred on the station',
-  'lagrange-start': 'Lagrange Rift start: pilot at the start pocket, scorched planet limb and core vortex in frame',
-  'cryo-start': 'Cryo Graveyard start: pilot at the start pocket, ice planet limb in frame',
+  'lagrange-start': 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge',
+  'cryo-start': 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge',
 };
 
 test('every pre-existing stage is still in the table', () => {
