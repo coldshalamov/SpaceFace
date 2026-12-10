@@ -1298,21 +1298,29 @@ function createRendererRecovery({
       try { contents.forcefullyCrashRenderer(); } catch (_) { ignoreGoneUntil = 0; }
     }
     if (autoReloading) finishAutoReload(autoReloading);
-    const attempt = source ? { source, pairedLoss: false, timer: null } : null;
+    // Every reload carries a deadline — the automatic one and the ones the player picks in the
+    // Reload dialogs alike. A load that never settles must surface as a failed restart, not a
+    // dark window with nothing left to click. A process death recorded while this load runs
+    // (pairedLoss) stays with the attempt, so settling — success, failure or timeout — reports it.
+    const attempt = { source: source || 'manual', pairedLoss: false, timer: null };
     autoReloading = attempt;
-    if (attempt && setTimer) {
+    if (setTimer) {
       attempt.timer = setTimer(() => {
         if (!finishAutoReload(attempt)) return;
-        onReloadFailed(new Error('The replacement game window did not finish opening in time.'));
+        onReloadFailed(new Error('The replacement game window did not finish opening in time.'), attempt.pairedLoss);
       }, ELECTRON_STARTUP_TIMEOUT_MS);
       attempt.timer?.unref?.();
     }
     let pending;
     try { pending = contents.loadURL(gameUrl); } catch (error) { pending = Promise.reject(error); }
     Promise.resolve(pending).then(() => {
-      if (attempt) finishAutoReload(attempt);
+      const pairedLoss = attempt.pairedLoss;
+      if (!finishAutoReload(attempt)) return;
+      // The page arrived even though a process died under the load. That death keeps its retry
+      // through the same dialog instead of being dropped with the finished attempt.
+      if (pairedLoss) onReloadFailed(new Error('A game process stopped while the replacement window was opening.'), true);
     }, (error) => {
-      if (!attempt || finishAutoReload(attempt)) onReloadFailed(error, attempt?.pairedLoss);
+      if (finishAutoReload(attempt)) onReloadFailed(error, attempt.pairedLoss);
     });
     return true;
   }
