@@ -82,17 +82,14 @@ test('drill grind lifecycle holds exactly one voice and releases it on contact l
   assert.equal(harness.rt.loops.drillGrind, undefined);
 });
 
-test('drill screen leaves semantic event audio to the presentation orchestrator', () => {
-  const screen = readFileSync(new URL('../src/ui/screens/drill.js', import.meta.url), 'utf8');
+test('drill events leave semantic event audio to the presentation orchestrator', () => {
   const orchestrator = readFileSync(new URL('../src/systems/presentationOrchestrator.js', import.meta.url), 'utf8');
   const adapters = readFileSync(new URL('../src/systems/presentationAdapters.js', import.meta.url), 'utf8');
 
-  assert.doesNotMatch(screen, /emit\(['"]audio:cue['"]/, 'screen must not stack generic drill cues');
   for (const event of ['drill:scanPulse', 'drill:yield', 'drill:gasHit']) {
     assert.match(orchestrator, new RegExp(event.replace(':', '\\:')));
   }
   for (const cue of ['mining.drill.seismic_pulse', 'mining.drill.yield', 'mining.drill.gas_hazard']) {
     assert.match(adapters, new RegExp(cue.replaceAll('.', '\\.')));
   }
-  assert.match(screen, /fillText\('ENERGY'/, 'canvas must show a spatial energy gauge');
 });

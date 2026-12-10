@@ -10,7 +10,6 @@ const checks = [
   ['../src/ui/station/stationScreen.js', 'stationScreen'],
   ['../src/ui/screens/techTree.js', 'techTreeScreen'],
   ['../src/ui/screens/automationPanel.js', 'automationScreen'],
-  ['../src/ui/screens/drill.js', 'drillScreen'],
   ['../src/ui/screens/base.js', 'baseScreen'],
   ['../src/ui/screens/mainMenu.js', 'mainMenuScreen'],
   ['../src/ui/screens/newGame.js', 'newGameScreen'],
@@ -156,7 +155,6 @@ const STILL_OWNS_CSS = Object.freeze({
   automationPanel: 'unmigrated',
   localmap: 'unmigrated',
   starmap: 'unmigrated',
-  drill: 'Asteroid Works keeps its own design law',
   asteroidRenderer3d: 'Asteroid Works keeps its own design law',
   galaxyMap: 'the chart builds its sheet from the deckplate tokens at runtime',
 });

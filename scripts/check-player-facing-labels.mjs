@@ -12,6 +12,7 @@ const hudMetaSource = readFileSync(new URL('../src/ui/hudMeta.js', import.meta.u
 const stationModelSource = readFileSync(new URL('../src/ui/station/stationHubModel.js', import.meta.url), 'utf8');
 const missionLogSource = readFileSync(new URL('../src/ui/screens/missionLog.js', import.meta.url), 'utf8');
 const drillSource = readFileSync(new URL('../src/ui/screens/drill.js', import.meta.url), 'utf8');
+const asteroidSource = readFileSync(new URL('../src/ui/asteroid/asteroidScreen.js', import.meta.url), 'utf8');
 const commodityNamesSource = readFileSync(new URL('../src/ui/commodityNames.js', import.meta.url), 'utf8');
 
 assert.equal(storyBeatDisplayName('honest_work'), 'Honest Work');
@@ -61,9 +62,9 @@ assert.doesNotMatch(
 );
 
 assert.match(drillSource, /COMMODITY_BY_ID/, 'drill yield flashes should resolve authored commodity names');
-assert.match(drillSource, /commodityName\(p\.commodityId\)/, 'drill yield copy should use authored commodity display names');
+assert.match(asteroidSource, /commodityName\(p\.commodityId\)/, 'live asteroid yield copy should use authored commodity display names');
 assert.doesNotMatch(
-  drillSource,
+  asteroidSource,
   /p\.commodityId \|\| ''\)\.replace\('cmdty_ore_'/,
   'drill yield copy must not leak ore ids through prefix replacement',
 );

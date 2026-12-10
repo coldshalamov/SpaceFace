@@ -303,7 +303,7 @@
   "src/ui/screens/crucibleDraft.js": "1ffeddac3065bd32b85881d2af894ce0155bd07e898598b14622fb1477967a84",
   "src/ui/screens/crucibleLabControls.js": "8d15c36c366b87de1ee9b61ee9d417c887706fb7ddecbf918d6722d4431ccc22",
   "src/ui/screens/crucibleLabTelemetry.js": "90b5e9f26ab148d527b373dbe45e4ad0ce116130b2468298d8789d7ea8cb3e39",
-  "src/ui/screens/drill.js": "04dfb0c229280daad83e54a6c16dcc1011182482e5648bc53098a6adf4a089e2",
+  "src/ui/screens/drill.js": "422359cea6b014a40d93b0eaca40c5a71890e46288dea94aaf2587feceab52fd",
   "src/ui/screens/flightFootage.js": "7cd8d6f04f5b9750541edb6debb0902608d16408318c2dec50a15dfc0d7e7f21",
   "src/ui/screens/flightFootageCapture.js": "0ac31cec02c12d92d8561b66c765278ccab332d824bd62aeb3d7275b5e114886",
   "src/ui/screens/footageVideoCodec.js": "49fd5959d2643189e94bc55706063cd19f83e148c490fe69c5655ebf17ab5d09",

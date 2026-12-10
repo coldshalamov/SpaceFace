@@ -482,38 +482,25 @@ assert.equal(DRILL_CONST.MOVE_CRUISE_INTERVAL_S, MOVE_CRUISE_INTERVAL_S, 'DRILL_
   console.log(JSON.stringify({ ok: true, section: 'retry-save-bindings', result, controls }));
 }
 
-// --- 10. Structural: UI uses avatarDrawPos + dense, accessible, cached presentation paths ---
+// --- 10. Structural: the live 3D dig uses avatarDrawPos + the shared particle and input helpers ---
+// The old 2D drill screen is deleted; these reads point at the live Asteroid Works files and at
+// the helper module they import (src/ui/screens/drill.js). Assertions that pinned the dead canvas
+// (strata cache, headlight sprite, ENERGY gauge, activity feed) are gone with it.
 {
-  const uiSrc = readFileSync(new URL('../src/ui/screens/drill.js', import.meta.url), 'utf8');
-  assert.match(uiSrc, /avatarDrawPos/, 'UI must import/use avatarDrawPos for time-interp draw');
-  assert.match(uiSrc, /spawnParticleBurst/, 'UI must densify FX via spawnParticleBurst');
-  assert.match(uiSrc, /drill:break/, 'UI must handle drill:break for break pop');
-  assert.match(uiSrc, /prefersReducedMotion|motionReduce/, 'UI must respect motionReduce');
-  assert.match(uiSrc, /stepParticles/, 'UI must step particles via shared helper');
-  assert.match(uiSrc, /data-drill-scan/, 'UI must expose the survey as a real button');
-  assert.match(uiSrc, /resolveDrillControlMap/, 'UI must resolve movement and survey from live bindings');
-  assert.match(uiSrc, /addEventListener\('keyup', onKeyUp\)/, 'UI must stop held drilling on physical key release');
-  assert.match(uiSrc, /PRESS_IMPULSE/,
+  const screenSrc = readFileSync(new URL('../src/ui/asteroid/asteroidScreen.js', import.meta.url), 'utf8');
+  const rendererSrc = readFileSync(new URL('../src/ui/asteroid/asteroidRenderer3d.js', import.meta.url), 'utf8');
+  const helpersSrc = readFileSync(new URL('../src/ui/screens/drill.js', import.meta.url), 'utf8');
+  assert.match(rendererSrc, /avatarDrawPos/, 'live dig must use avatarDrawPos for time-interp draw');
+  assert.match(rendererSrc, /spawnParticleBurst/, 'live dig must densify FX via spawnParticleBurst');
+  assert.match(rendererSrc, /stepParticles\(particles, dt\)/, 'live dig must step particles via shared helper');
+  assert.match(screenSrc, /drill:break/, 'live dig must handle drill:break for break pop');
+  assert.match(screenSrc, /prefersReducedMotion|motionReduce/, 'live dig must respect motionReduce');
+  assert.match(rendererSrc, /motionReduce/, 'renderer must gate motion on motionReduce');
+  assert.match(screenSrc, /resolveDrillControlMap/, 'live dig must resolve movement and survey from live bindings');
+  assert.match(screenSrc, /addEventListener\('keyup', onKeyUp\)/, 'live dig must stop held drilling on physical key release');
+  assert.match(helpersSrc, /impulse: true/,
     'the controller must hand the press to the drill clock instead of inventing a second cadence');
-  assert.match(uiSrc, /data-energy/, 'UI must expose actual rig energy');
-  assert.match(uiSrc, /Restart bore/, 'UI must expose deterministic retry');
-  assert.match(uiSrc, /Abort & return/, 'UI must expose an explicit abort action');
-  assert.match(uiSrc, /aria-live/, 'UI must announce drill receipts to assistive tech');
-  assert.match(uiSrc, /drill-activity-feed/, 'routine drill feedback must live in a sidebar activity feed');
-  assert.doesNotMatch(uiSrc, /canvasWrap\.appendChild\(toastContainer\)/,
-    'routine feedback must never be mounted over the drill playfield');
-  assert.match(uiSrc, /canvasDirty/, 'idle frames must be able to skip the expensive canvas repaint');
-  assert.match(uiSrc, /buildHeadlightSprite/, 'headlight gradient must be pre-rasterized');
-  assert.match(uiSrc, /buildStrataCache/, 'unchanged strata must be pre-rasterized instead of repainted per frame');
-  assert.match(uiSrc, /paintStrataNeighborhood/, 'movement and survey changes must repaint only nearby cached tiles');
-  assert.match(uiSrc, /ctx2d\.drawImage\(strataCanvas/, 'the hot render path must blit the cached strata layer');
-  assert.doesNotMatch(uiSrc, /const beamGrad = ctx2d\.createRadialGradient/, 'render loop must not allocate headlight gradients');
-  assert.doesNotMatch(uiSrc, /Object\.entries\(d\.yieldLog\)\.filter/, 'manifest must rebuild from events, not every frame');
-  // Must not rely solely on discrete col*TILE without interp helper
-  assert.ok(
-    !/drillScreen\._rx \+= \(targetX - drillScreen\._rx\) \* 16 \* dt/.test(uiSrc),
-    'legacy exponential snap lerp must be gone',
-  );
+  assert.match(screenSrc, /aria-live/, 'live dig must announce drill receipts to assistive tech');
   console.log(JSON.stringify({ ok: true, section: 'struct-ui' }));
 }
 
