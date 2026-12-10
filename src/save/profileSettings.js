@@ -68,8 +68,6 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   // Settings → Gameplay → "Aim first". Powers act on press; only 'aim' opts into hold-to-preview
   // (powersFireOnPress). The old stored default 'hold' normalises to 'press' (ruling 2026-11-20).
   powerFire: (g) => (g.powerFire === 'aim' ? 'aim' : 'press'),
-  // OVH-01b: level-up cards at once (fight at 15 %) instead of at the round's end. Opt-in.
-  pilotPickAtOnce: (g) => g.pilotPickAtOnce === true,
   // FB-001 opt-in chase assist; flightV3 gates on strict `=== true`.
   pursuitSlotAssist: (g) => g.pursuitSlotAssist === true,
   // FB-019 hit pips: on unless explicitly turned off.

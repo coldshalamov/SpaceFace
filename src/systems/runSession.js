@@ -49,7 +49,10 @@ import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdin
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
+import { isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
+
+/** At most this many hands are dealt per round break; surplus level-ups carry to the next break. */
+const PILOT_HANDS_PER_BREAK = 2;
 
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 // The per-wave body counters setThreat publishes (see the note on that handler).
@@ -213,10 +216,17 @@ export const runSession = {
     this._unsubs.push(this.bus.on('run:beginRequested', (payload) => this.begin(payload)));
     this._unsubs.push(this.bus.on('run:transitionRequested', (payload) => this.transition(payload)));
     // SWARM-FIRST-RUN-1 — a banked pick is dealt when the round reaches its breath. The
-    // mid-fight level-up banks it; entering `draft` is the owner's deal moment. Pick-at-once
-    // remains the opt-in exception and deals at the level-up commit below.
+    // mid-fight level-up banks it; entering `draft`
+    // is the owner's deal moment. At most two hands per break: the second is drawn after the first
+    // pick; surplus banked picks wait for the next break and none are lost.
     this._unsubs.push(this.bus.on('run:transitioned', (payload) => {
-      if (payload && payload.phase === 'draft') this._dealPilotHand();
+      if (payload && payload.phase === 'draft') {
+        // A hand carried into this break (sent away with Later last round) is this break's
+        // first hand: it counts toward the two, so the break never deals a third.
+        const carried = this._pilotRun(this.state);
+        this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
+        this._dealPilotHand();
+      }
     }));
     this._unsubs.push(this.bus.on('run:endRequested', (payload) => this.end(payload)));
     this._unsubs.push(this.bus.on('run:retireRequested', (payload) => this.retire(payload)));
@@ -542,11 +552,7 @@ export const runSession = {
       this._emit('pilot:levelUp', {
         door: 'swarm', level: next.level, previousLevel, banked: next.pilot.banked, entityId: this.state.playerId,
       });
-      // Ruling decision #1: the default pick waits for the breath — entering `draft` deals it
-      // through the listener above. The player's Pick-at-once setting is the one exception:
-      // the hand exists immediately so the slowed-fight overlay can show it without a second
-      // deal moment or a second draw.
-      if (this.state?.settings?.gameplay?.pilotPickAtOnce === true) this._dealPilotHand();
+      // The pick waits for the breath: entering `draft` deals it through the listener above.
     }
     return committed;
   },
@@ -819,8 +825,8 @@ export const runSession = {
     if (committed && isSwarmRankCardId(card.id)) {
       this._emit('run:primitiveRanked', { id: card.id, rank: pilotRankIn(next.pilot, card.id), total: swarmRankTotal(next) });
     }
-    // OVH-01a2: a second banked pick gets a fresh hand the moment this choice commits.
-    if (committed && next.pilot.banked > 0) this._dealPilotHand();
+    // A second banked pick gets a fresh hand the moment this choice commits, up to two hands a break.
+    if (committed && next.pilot.banked > 0 && (this._handsThisBreak || 0) < PILOT_HANDS_PER_BREAK) this._dealPilotHand();
     return committed;
   },
 
@@ -1039,6 +1045,18 @@ export const runSession = {
       const shot = eligible.find((card) => card.id === SWARM_RANK_SHOT_ID);
       if (firstHand && shot) pickedIds.push(shot.id);
       else drawFrom(heldRanked);
+      // The partner slot: a card that composes with the ranked card held most (partnersOf), so
+      // combinations are nudged. Falls through to the branch rule below when no partner is open.
+      let anchor = null;
+      let anchorRank = 0;
+      for (const id of swarmRankCardIds()) {
+        const rank = pilotRankIn(pilot, id);
+        if (rank > anchorRank) { anchor = id; anchorRank = rank; }
+      }
+      if (anchor && pickedIds.length < 2) {
+        const partnerIds = new Set(partnersOf(anchor).map((row) => row.id));
+        drawFrom(eligible.filter((card) => partnerIds.has(card.id) && !pickedIds.includes(card.id)));
+      }
     }
 
     // Rule 1 — the deepest branch (Swarm only once more than two points are invested). When no
@@ -1058,7 +1076,7 @@ export const runSession = {
     const currentBuildBranches = pilotBuildBranchIds(pilot, liveFittings);
     const usedBuildBranches = pilotBuildBranchIds(pilot, liveFittings, run.modifiers);
     const synergyBranches = pilotSynergyBranches(currentBuildBranches);
-    if (pickedIds.length < 3) {
+    if (pickedIds.length < 2) {
       const firstBranch = pickedIds.length > 0 ? branchOf(pickedIds[0]) : null;
       const differentBranch = (card) => card.branch && card.branch !== firstBranch
         && !pickedIds.includes(card.id);
@@ -1119,10 +1137,12 @@ export const runSession = {
     const next = forkRun(run, 'pilot');
     if (!next) return false;
     next.pilot.offer = { cards, rerolls: 0 };
-    return this._commitRun(next, 'run:pilotOffered', {
+    const dealt = this._commitRun(next, 'run:pilotOffered', {
       cards,
       banked: next.pilot.banked,
     }, ['pilot']);
+    if (dealt) this._handsThisBreak = (this._handsThisBreak || 0) + 1;
+    return dealt;
   },
 
   _onExitToMenu(payload) {
